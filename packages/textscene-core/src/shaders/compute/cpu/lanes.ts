@@ -9,7 +9,7 @@ export type Value = Lane | Value[];
 const HALF_BUFFER = new DataView(new ArrayBuffer(4));
 
 /** The nearest 16-bit float, ties to even, as a number: `f16vec` lanes keep this precision. */
-export function halfRound(value: number): number {
+function halfRound(value: number): number {
   return halfToFloat(floatToHalf(value));
 }
 

@@ -27,10 +27,7 @@ export function packageLayout(buildScriptUrl) {
 }
 
 /**
- * Builds the package's bundles, one per entry, into a clean `outDir`, with one metafile for
- * all of them. Each entry is `{ in, out }`: the bundle's source and its file name without
- * extension. The package installs esbuild, so the build reads it from the package's own
- * node_modules, not the repo root's.
+ * Builds one bundle per `{ in, out }` entry into a clean `outDir`, with the package's own esbuild.
  *
  * @canonical The esbuild build of a published package's bundles
  *   A clean dist, so no file of an earlier build reaches the tarball. The shared metafile is
@@ -38,12 +35,13 @@ export function packageLayout(buildScriptUrl) {
  *   library bundle.
  *
  * @param {ReturnType<typeof packageLayout>} layout - the package's files.
- * @param {{ entries: { in: string, out: string }[], external?: string[], platform?: 'node' | 'neutral' }} options -
- *   the bundles to build, the packages they read from the host's node_modules at run time, and
- *   `neutral` for a bundle that runs in a browser as well as in Node.
+ * @param {{ entries: { in: string, out: string }[], external?: string[], platform?: 'node' | 'neutral',
+ *   plugins?: import('esbuild').Plugin[] }} options - the bundles to build, the packages they read from
+ *   the host's node_modules at run time, `neutral` for a bundle that runs in a browser as well as in
+ *   Node, and the esbuild plugins the build runs.
  * @returns {Promise<{ inputs: Record<string, unknown> }>} the bundles' shared esbuild metafile.
  */
-export async function buildBundles(layout, { entries, external = [], platform = 'node' }) {
+export async function buildBundles(layout, { entries, external = [], platform = 'node', plugins = [] }) {
   const { build } = createRequire(resolve(layout.packageDir, 'package.json'))('esbuild');
   rmSync(layout.outDir, { recursive: true, force: true });
   const { metafile } = await build({
@@ -57,6 +55,7 @@ export async function buildBundles(layout, { entries, external = [], platform = 
     legalComments: 'inline',
     metafile: true,
     external,
+    plugins,
   });
   return metafile;
 }

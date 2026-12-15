@@ -1,0 +1,169 @@
+import { describe, expect, it, vi } from 'vitest';
+import { compileComputeStage } from './compileCompute.js';
+import { ComputeRunner, type ComputeWorker } from './computeRunner.js';
+import { dispatchCompute, type ComputeDispatch } from './dispatchCompute.js';
+import type { ComputeReply, ComputeRequest } from './worker/computeProtocol.js';
+import { installComputeWorker } from './worker/computeWorkerEntry.js';
+
+vi.mock('@textscene/utils/logger', () => ({ warn: vi.fn() }));
+
+const LANES = `#version 450
+layout(local_size_x = 8) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+shared uint lanes[8];
+void main() {
+  uint lane = gl_LocalInvocationID.x;
+  uint id = gl_GlobalInvocationID.x;
+  lanes[lane] = id * 3u + 1u;
+  barrier();
+  result.values[id] = id * 257u + lanes[7u - lane];
+}
+`;
+
+const TICKETS = `#version 450
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) buffer Tickets { uint next; uint taken[]; } tickets;
+void main() { tickets.taken[gl_GlobalInvocationID.x] = atomicAdd(tickets.next, 1u); }
+`;
+
+const RUNAWAY = `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+void main() { for (;;) result.values[0] += 1u; }
+`;
+
+function programOf(text: string) {
+  const { program, refusal } = compileComputeStage({ path: 'shader.glsl', text });
+  if (!program) throw new Error(refusal.message);
+  return program;
+}
+
+const dispatchOf = (groups: number, bytes: number, stepLimit?: number): ComputeDispatch => ({
+  groups: [groups, 1, 1],
+  bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(bytes) }],
+  ...(stepLimit ? { stepLimit } : {}),
+});
+
+/** A worker that answers in a later task, with its messages cloned as `postMessage` clones them. */
+function fakeWorker(): ComputeWorker & { requests: ComputeRequest[]; isTerminated: boolean } {
+  const listeners: ((event: { data?: unknown }) => void)[] = [];
+  let onRequest: (event: { data: ComputeRequest }) => void = () => undefined;
+  installComputeWorker({
+    addEventListener: (_type, listener) => {
+      onRequest = listener;
+    },
+    postMessage: (reply: ComputeReply) => {
+      setTimeout(() => {
+        if (!worker.isTerminated)
+          for (const listener of listeners) listener({ data: structuredClone(reply) });
+      });
+    },
+  });
+  const worker = {
+    requests: [] as ComputeRequest[],
+    isTerminated: false,
+    addEventListener: (type: string, listener: (event: { data?: unknown }) => void) => {
+      if (type === 'message') listeners.push(listener);
+    },
+    postMessage: (request: ComputeRequest) => {
+      worker.requests.push(request);
+      const copy = structuredClone(request);
+      setTimeout(() => onRequest({ data: copy }));
+    },
+    terminate: () => {
+      worker.isTerminated = true;
+    },
+  };
+  return worker;
+}
+
+const words = (buffer: ArrayBuffer | undefined) => [...new Uint32Array(buffer!)];
+
+describe('ComputeRunner', () => {
+  it('splits a program with no global atomic over its workers, with the bytes of one run', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 4,
+    });
+    const program = programOf(LANES);
+    const dispatch = dispatchOf(2048, 2048 * 8 * 4);
+
+    const result = await runner.dispatch(program, dispatch);
+
+    expect(result.path).toBe('cpu workers');
+    expect(workers).toHaveLength(4);
+    expect(words(result.bindings[0]!.buffer)).toEqual(
+      words(dispatchCompute(program, dispatch).bindings[0]!.buffer)
+    );
+    expect(result.statistics.invocations).toBe(2048 * 8);
+  });
+
+  it('runs a program whose atomic orders groups on one worker', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 4,
+    });
+    const program = programOf(TICKETS);
+
+    const result = await runner.dispatch(program, dispatchOf(256, 4 + 256 * 64 * 4));
+
+    expect(workers).toHaveLength(1);
+    expect(result.reason).toContain('one worker');
+    expect(words(result.bindings[0]!.buffer)[0]).toBe(256 * 64);
+  });
+
+  it('sends a program to a worker once', async () => {
+    const worker = fakeWorker();
+    const runner = new ComputeRunner({ createWorker: () => worker, workers: 1 });
+    const program = programOf(LANES);
+
+    await runner.dispatch(program, dispatchOf(1, 32));
+    await runner.dispatch(program, dispatchOf(2, 64));
+
+    expect(worker.requests.map((request) => request.kind)).toEqual(['program', 'dispatch', 'dispatch']);
+  });
+
+  it('stops the workers of an aborted dispatch and rejects it', async () => {
+    const worker = fakeWorker();
+    const runner = new ComputeRunner({ createWorker: () => worker, workers: 1 });
+    const abort = new AbortController();
+
+    const run = runner.dispatch(programOf(LANES), dispatchOf(4, 128), { signal: abort.signal });
+    await Promise.resolve();
+    abort.abort();
+
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    expect(worker.isTerminated).toBe(true);
+  });
+
+  it('rejects a runaway loop with the step limit the worker hit', async () => {
+    const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 1 });
+
+    const run = runner.dispatch(programOf(RUNAWAY), dispatchOf(1, 4, 1_000));
+
+    await expect(run).rejects.toMatchObject({ name: 'StepLimitError', limit: 1_000 });
+  });
+
+  it('rejects a dispatch whose binding is missing before any work', async () => {
+    const runner = new ComputeRunner({ createWorker: fakeWorker });
+
+    const run = runner.dispatch(programOf(LANES), { groups: [1, 1, 1], bindings: [] });
+
+    await expect(run).rejects.toMatchObject({ name: 'ComputeDispatchError' });
+  });
+
+  it('runs in this thread when no worker starts', async () => {
+    const runner = new ComputeRunner({
+      createWorker: () => {
+        throw new Error('no workers here');
+      },
+    });
+
+    const result = await runner.dispatch(programOf(LANES), dispatchOf(1, 32));
+
+    expect(result.path).toBe('cpu');
+    expect(words(result.bindings[0]!.buffer)[0]).toBe(0 * 257 + 7 * 3 + 1);
+  });
+});

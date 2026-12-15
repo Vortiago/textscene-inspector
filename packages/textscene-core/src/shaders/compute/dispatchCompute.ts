@@ -6,7 +6,7 @@ import { CompiledProgram, type SpecializationValues } from './cpu/compiledProgra
 import type { RunState } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName, type SamplerSettings } from './cpu/images.js';
 import { BoundMemory } from './cpu/memory.js';
-import { runGroups } from './cpu/runDispatch.js';
+import { runGroups, type GroupRange } from './cpu/runDispatch.js';
 
 /** An image's texels, row by row, each layer or slice after the last. */
 export interface ComputeImage {
@@ -43,10 +43,13 @@ export interface ComputeDispatch {
   readonly stepLimit?: number;
 }
 
+/** Where a dispatch ran: in the calling thread, or split over workers. */
+export type ComputePath = 'cpu' | 'cpu workers';
+
 /** What a dispatch wrote and what it cost. The caller's buffers are left as they were. */
 export interface ComputeResult {
   readonly bindings: readonly ComputeBinding[];
-  readonly path: 'cpu';
+  readonly path: ComputePath;
   /** Why this path ran. */
   readonly reason: string;
   readonly statistics: { readonly groups: number; readonly invocations: number; readonly steps: number };
@@ -55,10 +58,10 @@ export interface ComputeResult {
   readonly firstInvalidAccess?: SourcePosition;
 }
 
-/** A dispatch that cannot start: a binding is missing, too small, or not the kind the program declares. */
+/** A dispatch that cannot start: a bad group count, or a binding missing, too small or of another kind. */
 export class ComputeDispatchError extends Error {
   constructor(readonly problems: readonly string[]) {
-    super(`expected the program's bindings, found: ${problems.join('; ')}`);
+    super(`expected a dispatch the program can run, found: ${problems.join('; ')}`);
     this.name = 'ComputeDispatchError';
   }
 }
@@ -70,7 +73,7 @@ export const DEFAULT_STEP_LIMIT = 100_000_000;
 const compilationsOf = perObject((_program: ComputeProgram) => new Map<string, CompiledProgram>());
 
 /** The compiled program for `values`, compiled once. */
-export function compiledFor(
+function compiledFor(
   program: ComputeProgram,
   specialization: readonly SpecializationValue[] = []
 ): CompiledProgram {
@@ -111,7 +114,11 @@ function alignedCopy(buffer: ArrayBuffer): ArrayBuffer {
 }
 
 /** Copies of the bound bytes, so the dispatch writes its own and leaves the caller's. */
-function boundState(program: ComputeProgram, dispatch: ComputeDispatch, byKey: Map<string, ComputeBinding>) {
+function boundState(
+  program: ComputeProgram,
+  dispatch: ComputeDispatch,
+  byKey: ReadonlyMap<string, ComputeBinding>
+) {
   const byBinding = new Map<string, BoundMemory>();
   const memories = program.resources.map((resource) => {
     const key = keyOf(resource);
@@ -140,16 +147,48 @@ function boundState(program: ComputeProgram, dispatch: ComputeDispatch, byKey: M
   return { memories: [...memories, new BoundMemory(pushBytes)], images };
 }
 
-/** Runs every workgroup on the CPU in this thread; throws `ComputeDispatchError` for a binding problem. */
-export function dispatchCompute(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
-  const byKey = new Map(dispatch.bindings.map((binding) => [keyOf(binding), binding]));
-  const problems = program.resources.flatMap(
-    (resource) => bindingProblem(resource, byKey.get(keyOf(resource))) ?? []
-  );
+/** The workgroup count each axis may reach on every Vulkan device: `maxComputeWorkGroupCount`'s least. */
+const GROUPS_PER_AXIS_AT_MOST = 65_535;
+
+/** Godot refuses a zero or an over-limit count of groups (rendering_device.cpp:5530). */
+function groupProblems(groups: ComputeDispatch['groups']): string[] {
+  return groups.flatMap((count, axis) => {
+    const name = 'XYZ'[axis];
+    if (!Number.isInteger(count) || count < 1) return [`expected 1 or more ${name} groups, found ${count}`];
+    if (count > GROUPS_PER_AXIS_AT_MOST)
+      return [`expected at most ${GROUPS_PER_AXIS_AT_MOST} ${name} groups, found ${count}`];
+    return [];
+  });
+}
+
+/** Throws `ComputeDispatchError` for a bad group count, or a missing, short or mismatched binding. */
+export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
+  const byKey = bindingsByKey(dispatch);
+  const problems = [
+    ...groupProblems(dispatch.groups),
+    ...program.resources.flatMap((resource) => bindingProblem(resource, byKey.get(keyOf(resource))) ?? []),
+  ];
   if (problems.length > 0) throw new ComputeDispatchError(problems);
+}
+
+const bindingsByKey = (dispatch: ComputeDispatch) =>
+  new Map(dispatch.bindings.map((binding) => [keyOf(binding), binding]));
+
+export const groupCountOf = (dispatch: ComputeDispatch) =>
+  dispatch.groups[0] * dispatch.groups[1] * dispatch.groups[2];
+
+/** What the workgroups of one range wrote and what they cost. */
+export type GroupsResult = Omit<ComputeResult, 'path' | 'reason'>;
+
+/** Runs the workgroups of `range` on the CPU in this thread, over copies of the bound bytes. */
+export function dispatchGroups(
+  program: ComputeProgram,
+  dispatch: ComputeDispatch,
+  range: GroupRange
+): GroupsResult {
+  const byKey = bindingsByKey(dispatch);
   const compiled = compiledFor(program, dispatch.specialization);
   const { memories, images } = boundState(program, dispatch, byKey);
-  const groups = dispatch.groups[0] * dispatch.groups[1] * dispatch.groups[2];
   const run: RunState = {
     memories,
     images,
@@ -159,7 +198,7 @@ export function dispatchCompute(program: ComputeProgram, dispatch: ComputeDispat
     stepLimit: dispatch.stepLimit ?? DEFAULT_STEP_LIMIT,
     invalidAccesses: 0,
   };
-  runGroups(compiled, run, { first: 0, end: groups });
+  runGroups(compiled, run, range);
   const keys = program.resources.map(keyOf);
   const bindings = program.resources.flatMap((resource, index): ComputeBinding[] => {
     if (keys.indexOf(keys[index]!) !== index) return [];
@@ -171,13 +210,22 @@ export function dispatchCompute(program: ComputeProgram, dispatch: ComputeDispat
         : { ...given, buffer: memories[index]!.bytes.slice(0, given.buffer!.byteLength) },
     ];
   });
+  const groups = range.end - range.first;
   const invocations = groups * compiled.workgroupSize.reduce((product, size) => product * size, 1);
   return {
     bindings,
-    path: 'cpu',
-    reason: 'the CPU dispatch runs every construct the program uses',
     statistics: { groups, invocations, steps: run.steps },
     invalidAccesses: run.invalidAccesses,
     ...(run.firstInvalidAccess ? { firstInvalidAccess: run.firstInvalidAccess } : {}),
   };
+}
+
+/** Why a dispatch ran on the CPU in this thread. */
+const IN_THREAD_REASON = 'the host gave no worker, so the CPU dispatch runs in this thread';
+
+/** Runs every workgroup on the CPU in this thread; throws `ComputeDispatchError` for a binding problem. */
+export function dispatchCompute(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
+  checkDispatch(program, dispatch);
+  const result = dispatchGroups(program, dispatch, { first: 0, end: groupCountOf(dispatch) });
+  return { ...result, path: 'cpu', reason: IN_THREAD_REASON };
 }

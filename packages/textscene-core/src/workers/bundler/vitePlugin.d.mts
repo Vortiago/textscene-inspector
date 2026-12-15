@@ -1,3 +1,3 @@
 import type { Plugin } from 'vite';
 
-export function textureWorkerSource(): Plugin;
+export function workerSources(): Plugin;

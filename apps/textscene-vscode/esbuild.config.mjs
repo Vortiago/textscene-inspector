@@ -9,15 +9,15 @@ import cssModulesPlugin from 'esbuild-css-modules-plugin';
 import { globSync } from 'glob';
 import { resolve } from 'node:path';
 import { mergedFileInputs, writeBundledNotices } from '../../scripts/third-party-notices.mjs';
-import { textureWorkerPlugin } from '../../packages/textscene-core/src/workers/bundler/esbuildPlugin.mjs';
+import { workerSourcesPlugin } from '../../packages/textscene-core/src/workers/bundler/esbuildPlugin.mjs';
 import { WORKSPACE_RENDERER_ALIAS } from '../../scripts/workspaceRenderer.mjs';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 const skipTests = process.argv.includes('--skip-tests');
 
-/** The job worker's metafile, written by the worker plugin each time the webview build loads the worker. */
-let workerMetafile = { inputs: {} };
+/** The job workers' metafiles, written by the worker plugin each time the webview build loads a worker. */
+const workerMetafiles = [];
 
 // esbuild never deletes old outputs, and a stale file in dist/webview would be packaged into the VSIX.
 await rm('dist/webview', { recursive: true, force: true });
@@ -91,10 +91,10 @@ const webviewOptions = {
       emitDeclarationFile: true,
     }),
     // The job worker, as one script string the webview starts from a blob URL.
-    textureWorkerPlugin({
+    workerSourcesPlugin({
       minify: production,
       onMetafile: (metafile) => {
-        workerMetafile = metafile;
+        workerMetafiles.push(metafile);
       },
     }),
   ],
@@ -194,7 +194,7 @@ if (watch) {
   // `vsce package` runs this production build, and ships the notices beside package.json.
   if (production) {
     const shipped = [extensionResult, extensionWebResult, webviewResult].map((result) => result.metafile);
-    writeBundledNotices(mergedFileInputs([...shipped, workerMetafile]), {
+    writeBundledNotices(mergedFileInputs([...shipped, ...workerMetafiles]), {
       packageDir: import.meta.dirname,
       ownSourceDir: resolve(import.meta.dirname, 'src'),
     });

@@ -13,7 +13,7 @@ import {
 } from '../../resources/textures/noisetexture2d/pixelCases.testkit';
 import { installWorkerJobs, type WorkerJobScope } from '../workerEntry';
 import { buildWorkerSource } from './buildWorkerSource.mjs';
-import { TEXTURE_WORKER_MODULE, textureWorkerPlugin } from './esbuildPlugin.mjs';
+import { TEXTURE_WORKER_MODULE, workerSourcesPlugin } from './esbuildPlugin.mjs';
 
 /** A seamless ridged field, as core's decoders give it: the job input is plain data. */
 const NOISE_JOB_INPUT = {
@@ -100,7 +100,7 @@ async function buildWorker(): Promise<{ source: string; metafile: esbuild.Metafi
     format: 'iife',
     platform: 'browser',
     plugins: [
-      textureWorkerPlugin({
+      workerSourcesPlugin({
         minify: false,
         onMetafile: (workerMetafile) => {
           metafile = workerMetafile;
@@ -116,7 +116,7 @@ async function buildWorker(): Promise<{ source: string; metafile: esbuild.Metafi
   return { source: sandbox.__source, metafile };
 }
 
-describe('textureWorkerPlugin', () => {
+describe('workerSourcesPlugin', () => {
   it('embeds a worker script with no import or require left in it', async () => {
     const { source } = await buildWorker();
     expect(source).not.toMatch(/\bimport\s*[({'"]/);

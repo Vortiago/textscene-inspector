@@ -39,7 +39,7 @@ function columnStride(rows: number, packing: BlockPacking): number {
 }
 
 /** The memory type of `type`, an element of it when `arraySize` is given, as `packing` lays it out. */
-export function memoryType(
+function memoryType(
   type: string,
   arraySize: number | undefined,
   packing: BlockPacking,

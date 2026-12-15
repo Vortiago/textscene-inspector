@@ -1,21 +1,22 @@
 import process from 'node:process';
-import { TEXTURE_WORKER_MODULE, buildWorkerSource, workerSourceModule } from './buildWorkerSource.mjs';
+import { WORKER_SCRIPTS, buildWorkerSource, workerSourceModule } from './buildWorkerSource.mjs';
 
 // The `\0` prefix is Rollup's mark for a virtual module, which no other plugin tries to load.
-const RESOLVED_ID = `\0${TEXTURE_WORKER_MODULE}`;
+const RESOLVED_PREFIX = '\0';
 
 /** @returns {import('vite').Plugin} */
-export function textureWorkerSource() {
+export function workerSources() {
   let minify = false;
   return {
-    name: 'texture-worker-source',
+    name: 'worker-sources',
     configResolved(config) {
       minify = config.command === 'build';
     },
-    resolveId: (id) => (id === TEXTURE_WORKER_MODULE ? RESOLVED_ID : undefined),
+    resolveId: (id) => (Object.hasOwn(WORKER_SCRIPTS, id) ? `${RESOLVED_PREFIX}${id}` : undefined),
     async load(id) {
-      if (id !== RESOLVED_ID) return undefined;
-      const { text, inputFiles } = await buildWorkerSource({ workingDir: process.cwd(), minify });
+      const module = id.slice(RESOLVED_PREFIX.length);
+      if (!id.startsWith(RESOLVED_PREFIX) || !Object.hasOwn(WORKER_SCRIPTS, module)) return undefined;
+      const { text, inputFiles } = await buildWorkerSource({ workingDir: process.cwd(), minify, module });
       for (const file of inputFiles) this.addWatchFile(file);
       return workerSourceModule(text);
     },

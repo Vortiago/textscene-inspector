@@ -1,0 +1,281 @@
+import { warn } from '@textscene/utils/logger';
+import { perObject } from '@textscene/utils/perObject';
+import { groupBatches, mergedBytes } from './batches.js';
+import type { ComputeProgram } from './computeProgram.js';
+import type { GroupRange } from './cpu/runDispatch.js';
+import {
+  checkDispatch,
+  dispatchCompute,
+  groupCountOf,
+  type ComputeBinding,
+  type ComputeDispatch,
+  type ComputeResult,
+  type GroupsResult,
+} from './dispatchCompute.js';
+import { hasCrossGroupAtomics } from './groupIndependence.js';
+import { receivedError, type ComputeReply, type ComputeRequest } from './worker/computeProtocol.js';
+
+/** The part of a `Worker` the runner uses, so a test can stand in for one. */
+export interface ComputeWorker {
+  addEventListener(
+    type: 'message' | 'error',
+    listener: (event: { data?: unknown; message?: string }) => void
+  ): void;
+  postMessage(message: ComputeRequest): void;
+  terminate(): void;
+}
+
+/** How a host starts a compute worker. It may throw, and the runner then runs dispatches in this thread. */
+export type CreateComputeWorker = () => ComputeWorker;
+
+export interface ComputeRunnerOptions {
+  readonly createWorker?: CreateComputeWorker;
+  /** The most workers one dispatch splits over. */
+  readonly workers?: number;
+}
+
+export interface ComputeRunOptions {
+  /** Stops the dispatch: its workers end, and the promise rejects with an `AbortError`. */
+  readonly signal?: AbortSignal;
+}
+
+/** Four workers stop paying off at 131,072 invocations on a six-core host, as the benchmark measures. */
+const DEFAULT_WORKERS = 4;
+
+/** Below this many invocations a batch costs more in messages than it saves. */
+const INVOCATIONS_PER_BATCH_AT_LEAST = 4_096;
+
+/** A worker keeps this many programs; an older one is forgotten. */
+const PROGRAMS_PER_WORKER = 8;
+
+/** An id per program, for as long as the program lives. */
+let nextProgramId = 1;
+const programIdOf = perObject((_program: ComputeProgram) => nextProgramId++);
+
+interface Pending {
+  readonly resolve: (output: GroupsResult) => void;
+  readonly reject: (error: Error) => void;
+}
+
+/** One started worker: the programs it holds, newest last, and the job it runs. */
+class WorkerSlot {
+  readonly programs: number[] = [];
+  readonly pending = new Map<number, Pending>();
+
+  constructor(
+    readonly worker: ComputeWorker,
+    onError: (slot: WorkerSlot, message: string) => void
+  ) {
+    worker.addEventListener('message', ({ data }) => this.onReply(data as ComputeReply));
+    worker.addEventListener('error', ({ message }) => onError(this, message ?? 'worker error'));
+  }
+
+  run(
+    program: ComputeProgram,
+    dispatch: ComputeDispatch,
+    range: GroupRange,
+    job: number
+  ): Promise<GroupsResult> {
+    this.load(program);
+    return new Promise((resolve, reject) => {
+      this.pending.set(job, { resolve, reject });
+      this.worker.postMessage({ kind: 'dispatch', job, program: programIdOf(program), dispatch, range });
+    });
+  }
+
+  fail(error: Error): void {
+    for (const { reject } of this.pending.values()) reject(error);
+    this.pending.clear();
+  }
+
+  private load(program: ComputeProgram): void {
+    const id = programIdOf(program);
+    const known = this.programs.indexOf(id);
+    if (known !== -1) {
+      this.programs.splice(known, 1);
+      this.programs.push(id);
+      return;
+    }
+    this.worker.postMessage({ kind: 'program', id, program });
+    this.programs.push(id);
+    if (this.programs.length > PROGRAMS_PER_WORKER)
+      this.worker.postMessage({ kind: 'forget', id: this.programs.shift()! });
+  }
+
+  private onReply(reply: ComputeReply): void {
+    const pending = this.pending.get(reply.job);
+    if (!pending) return;
+    this.pending.delete(reply.job);
+    if (reply.ok) pending.resolve(reply.output);
+    else pending.reject(receivedError(reply.error));
+  }
+}
+
+const NO_WORKER_REASON = 'no compute worker started, so the CPU dispatch ran in this thread';
+
+const abortError = () => new DOMException('The compute dispatch was aborted', 'AbortError');
+
+/** Runs CPU dispatches in turn over a pool of workers, split by workgroup unless an atomic orders groups. */
+export class ComputeRunner {
+  private readonly createWorker: CreateComputeWorker | undefined;
+  private readonly workerCount: number;
+  /** Started on demand; a slot is cleared by an abort, a worker error and `release`. */
+  private readonly slots: (WorkerSlot | undefined)[] = [];
+  /** Set for good by the first worker that fails to start or load. */
+  private isInThread: boolean;
+  /** The dispatch before the next one, which waits for it. */
+  private queue: Promise<unknown> = Promise.resolve();
+  private nextJob = 1;
+
+  constructor(options: ComputeRunnerOptions = {}) {
+    this.createWorker = options.createWorker;
+    this.workerCount = Math.max(1, options.workers ?? DEFAULT_WORKERS);
+    this.isInThread = !options.createWorker;
+  }
+
+  /** Runs `dispatch` after the dispatches before it; a binding problem rejects before any work. */
+  dispatch(
+    program: ComputeProgram,
+    dispatch: ComputeDispatch,
+    options: ComputeRunOptions = {}
+  ): Promise<ComputeResult> {
+    const run = this.queue.then(() => this.runNow(program, dispatch, options.signal));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Stops every worker; a later dispatch starts them again. */
+  release(): void {
+    this.slots.forEach((_, index) => this.stop(index, abortError()));
+  }
+
+  private async runNow(
+    program: ComputeProgram,
+    dispatch: ComputeDispatch,
+    signal: AbortSignal | undefined
+  ): Promise<ComputeResult> {
+    if (signal?.aborted) throw abortError();
+    checkDispatch(program, dispatch);
+    if (this.isInThread) return this.inThread(program, dispatch);
+    const ranges = this.rangesOf(program, dispatch);
+    const onAbort = () => ranges.forEach((_, index) => this.stop(index, abortError()));
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      const parts = await Promise.all(
+        ranges.map((range, index) => this.slotAt(index).run(program, dispatch, range, this.nextJob++))
+      );
+      return {
+        ...mergedResult(dispatch, parts),
+        path: 'cpu workers',
+        reason: reasonOf(program, ranges.length),
+      };
+    } catch (error) {
+      if (signal?.aborted || !this.isInThread) throw error;
+      // A worker that failed to load: this dispatch and every later one run here.
+      return this.inThread(program, dispatch);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  private inThread(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
+    const result = dispatchCompute(program, dispatch);
+    return this.createWorker ? { ...result, reason: NO_WORKER_REASON } : result;
+  }
+
+  private rangesOf(program: ComputeProgram, dispatch: ComputeDispatch): GroupRange[] {
+    const groups = groupCountOf(dispatch);
+    if (hasCrossGroupAtomics(program)) return [{ first: 0, end: groups }];
+    const invocations = groups * program.workgroupSize.reduce((product, size) => product * size, 1);
+    const batches = Math.min(this.workerCount, Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST));
+    return groupBatches(groups, batches);
+  }
+
+  private slotAt(index: number): WorkerSlot {
+    const started = this.slots[index];
+    if (started) return started;
+    let worker: ComputeWorker;
+    try {
+      worker = this.createWorker!();
+    } catch (error) {
+      this.fallBack(String(error));
+      throw error;
+    }
+    const slot = new WorkerSlot(worker, (failed, message) => this.onWorkerError(failed, message));
+    this.slots[index] = slot;
+    return slot;
+  }
+
+  /** A worker that fails to load raises `error` and never answers. */
+  private onWorkerError(slot: WorkerSlot, message: string): void {
+    const index = this.slots.indexOf(slot);
+    if (index === -1) return;
+    this.fallBack(message);
+    this.stop(index, new Error(message));
+  }
+
+  private fallBack(reason: string): void {
+    if (!this.isInThread)
+      warn(`[ComputeRunner] No compute worker (${reason}); running dispatches in this thread`);
+    this.isInThread = true;
+  }
+
+  private stop(index: number, reason: Error): void {
+    const slot = this.slots[index];
+    if (!slot) return;
+    this.slots[index] = undefined;
+    slot.worker.terminate();
+    slot.fail(reason);
+  }
+}
+
+function reasonOf(program: ComputeProgram, batches: number): string {
+  if (hasCrossGroupAtomics(program))
+    return 'an atomic on a buffer or an image can order workgroups, so one worker ran them all';
+  return batches === 1
+    ? 'too few invocations to split, so one worker ran every workgroup'
+    : `no atomic on a buffer or an image, so ${batches} workers ran the workgroups in batches`;
+}
+
+/** The batches' writes merged in group order, and their costs summed. */
+function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[]): GroupsResult {
+  if (parts.length === 1) return parts[0]!;
+  const bindings = parts[0]!.bindings.map((first, index): ComputeBinding => {
+    const given = dispatch.bindings.find(
+      (binding) => binding.set === first.set && binding.binding === first.binding
+    )!;
+    const written = parts.map((part) => part.bindings[index]!);
+    if (given.buffer)
+      return {
+        ...first,
+        buffer: mergedBytes(
+          given.buffer,
+          written.map((part) => part.buffer!)
+        ),
+      };
+    return {
+      ...first,
+      image: {
+        ...first.image!,
+        bytes: mergedBytes(
+          given.image!.bytes,
+          written.map((part) => part.image!.bytes)
+        ),
+      },
+    };
+  });
+  const firstInvalidAccess = parts.find((part) => part.firstInvalidAccess)?.firstInvalidAccess;
+  return {
+    bindings,
+    statistics: {
+      groups: sum(parts, (part) => part.statistics.groups),
+      invocations: sum(parts, (part) => part.statistics.invocations),
+      steps: sum(parts, (part) => part.statistics.steps),
+    },
+    invalidAccesses: sum(parts, (part) => part.invalidAccesses),
+    ...(firstInvalidAccess ? { firstInvalidAccess } : {}),
+  };
+}
+
+const sum = <T>(items: readonly T[], of: (item: T) => number) =>
+  items.reduce((total, item) => total + of(item), 0);

@@ -2,19 +2,29 @@ import path from 'node:path';
 import * as esbuild from 'esbuild';
 
 export const TEXTURE_WORKER_MODULE = 'virtual:texture-worker-source';
+export const COMPUTE_WORKER_MODULE = 'virtual:compute-worker-source';
 
-const WORKER_SCRIPT = path.resolve(import.meta.dirname, '../workerScript.ts');
+/** The script each worker module bundles. */
+export const WORKER_SCRIPTS = {
+  [TEXTURE_WORKER_MODULE]: path.resolve(import.meta.dirname, '../workerScript.ts'),
+  [COMPUTE_WORKER_MODULE]: path.resolve(
+    import.meta.dirname,
+    '../../shaders/compute/worker/computeWorkerScript.ts'
+  ),
+};
 
 /**
- * @param {{ workingDir: string, minify: boolean }} options - `workingDir` is the outer build's, so the
- *   worker's metafile inputs merge with its own.
+ * @param {{ workingDir: string, minify: boolean, module?: string }} options - `workingDir` is the outer
+ *   build's, so the worker's metafile inputs merge with its own; `module` names the worker, the texture
+ *   worker where none is named.
  * @returns {Promise<{ text: string, metafile: esbuild.Metafile, inputFiles: string[] }>} the script, its
  *   metafile, and the absolute path of each file it holds, for a bundler's watch list.
  */
-export async function buildWorkerSource({ workingDir, minify }) {
+export async function buildWorkerSource({ workingDir, minify, module = TEXTURE_WORKER_MODULE }) {
+  const script = WORKER_SCRIPTS[module];
   const result = await esbuild.build({
     absWorkingDir: workingDir,
-    entryPoints: [WORKER_SCRIPT],
+    entryPoints: [script],
     bundle: true,
     write: false,
     // One classic script: a blob worker has no base URL to resolve a chunk against.
@@ -29,12 +39,12 @@ export async function buildWorkerSource({ workingDir, minify }) {
     logLevel: 'silent',
   });
   const [output] = result.outputFiles;
-  if (!output) throw new Error(`expected one worker bundle from ${WORKER_SCRIPT}, got none`);
+  if (!output) throw new Error(`expected one worker bundle from ${script}, got none`);
   const inputFiles = Object.keys(result.metafile.inputs).map((input) => path.resolve(workingDir, input));
   return { text: output.text, metafile: result.metafile, inputFiles };
 }
 
-/** The module text a bundler serves for `virtual:texture-worker-source`. */
+/** The module text a bundler serves for a worker module. */
 export function workerSourceModule(text) {
   return `export default ${JSON.stringify(text)};`;
 }

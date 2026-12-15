@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { packageLayout, writeBesideBundle } from '../../../scripts/packageBuild.mjs';
 import { mergedFileInputs } from '../../../scripts/third-party-notices.mjs';
-import { textureWorkerPlugin } from '../../../packages/textscene-core/src/workers/bundler/esbuildPlugin.mjs';
+import { workerSourcesPlugin } from '../../../packages/textscene-core/src/workers/bundler/esbuildPlugin.mjs';
 import { injectStyles } from './injectStyles.mjs';
 
 const layout = packageLayout(import.meta.url);
@@ -18,8 +18,8 @@ const layout = packageLayout(import.meta.url);
 const manifest = JSON.parse(readFileSync(resolve(layout.packageDir, 'package.json'), 'utf8'));
 const external = [...Object.keys(manifest.peerDependencies), ...Object.keys(manifest.dependencies)];
 
-/** The job worker's metafile, which the bundle's own metafile does not list. */
-let workerMetafile = { inputs: {} };
+/** The job workers' metafiles, which the bundle's own metafile does not list. */
+const workerMetafiles = [];
 
 const { metafile, outputFiles } = await build({
   absWorkingDir: layout.packageDir,
@@ -35,10 +35,10 @@ const { metafile, outputFiles } = await build({
   external,
   // The job worker, as one script string the bundle starts from a blob URL (ADR-0042).
   plugins: [
-    textureWorkerPlugin({
+    workerSourcesPlugin({
       minify: true,
       onMetafile: (worker) => {
-        workerMetafile = worker;
+        workerMetafiles.push(worker);
       },
     }),
   ],
@@ -54,4 +54,4 @@ writeFileSync(
   injectStyles(output('.js').text, output('.css')?.text ?? '')
 );
 // The notices name the worker's third-party code too, which only its own metafile lists.
-writeBesideBundle(layout, { ...metafile, inputs: mergedFileInputs([metafile, workerMetafile]).inputs });
+writeBesideBundle(layout, { ...metafile, inputs: mergedFileInputs([metafile, ...workerMetafiles]).inputs });
