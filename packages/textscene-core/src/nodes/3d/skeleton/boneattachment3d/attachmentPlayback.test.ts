@@ -1,16 +1,21 @@
 import { createElement } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AnimationMixer, AnimationClip, Object3D } from 'three';
+import type { Transform3D } from '../../../../godot/math/transform3d';
 import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
 import { usePushedWrites, type PushedClip } from '../../../../r3f/animation/usePushedWrites';
 import { newPushStore } from '../../../../r3f/contexts/pushStore.testkit';
 import '../limitangularvelocitymodifier3d/index.r3f';
 import { animatedPose } from '../../testing/animatedPose.testkit';
 import { describe, expect, it, vi } from 'vitest';
-import { liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
+import { liveTreeOfText, treeSnapshot, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import type { BoneTransport } from '../../skeleton3d/poseSample';
 import { attachmentClips, playbackFrames } from './attachmentPlayback';
 import '../copytransformmodifier3d/index.r3f';
+import '../lookatmodifier3d/index.r3f';
+import '../../meshinstance3d/index';
+import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
+import { seatBoneAttachments } from './boneAttachmentSeats';
 
 const start = '[gd_scene format=3]\n[node name="Root" type="Node3D"]\n';
 const rig = (name: string) => `[node name="${name}" type="Skeleton3D" parent="."]
@@ -68,7 +73,42 @@ function projected(scene: string, channels: readonly (readonly [string, number])
   return { out, forRig, advance, frames: plan.frames };
 }
 
+async function play(clip: PushedClip<BoneTransport>) {
+  const store = newPushStore<BoneTransport>();
+  const action = new AnimationMixer(new Object3D()).clipAction(new AnimationClip(clip.name, 1, []));
+  const actions = { current: new Map([[clip.name, action]]) };
+  function Driver({ selected, paused }: { selected: PushedClip<BoneTransport>; paused: boolean }) {
+    usePushedWrites(store, selected, paused ? 'paused' : 'playing', actions);
+    return null;
+  }
+  const view = (selected: PushedClip<BoneTransport>, paused = false) =>
+    createElement(Driver, { selected, paused });
+  const renderer = await ReactThreeTestRenderer.create(view(clip));
+  return { store, action, renderer, view };
+}
+
 describe('a clip carrying an external bone driver', () => {
+  it('projects fresh tracks whenever the caller samples at the same time', () => {
+    const channels: [string, number][] = [['A', 3]];
+    const { forRig, advance } = projected(a + b, channels);
+    expect(forRig('A').locals.get('Root/A/Seat')!.origin.x).toBe(3);
+    channels[0] = ['A', 7];
+    advance(0.1);
+    expect(forRig('A').locals.get('Root/A/Seat')!.origin.x).toBe(7);
+  });
+
+  it('drops pending carried writes when the clip produces an empty sample', () => {
+    const channels: [string, number][] = [['A', 3]];
+    const { out, advance } = projected(a + b, channels);
+    channels.length = 0;
+    advance(0.2);
+    advance();
+    expect(out.size).toBe(0);
+    channels.push(['A', 7]);
+    advance(0.3);
+    expect(out.has('Root/B')).toBe(false);
+  });
+
   it.each([
     ['B', ['A']],
     ['C', ['A', 'B']],
@@ -195,7 +235,7 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
     expect(result.drawn.globalPose(0).origin.x).toBe(aFirst ? 9 : 4);
   });
 
-  it('keeps a settled seek across an unrelated reparse and invalidates a changed driver', () => {
+  it('keeps a settled seek across an unrelated reparse and invalidates a changed driver', async () => {
     const back = follower('Seat', 'B') + writer('DriveBack', 'B/Seat', '../../../A', 2, 1);
     const scene = start + rig('B') + back + a + follower('Tip', 'A', 1);
     const project = attachmentClips({
@@ -204,30 +244,27 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
         out.set('Root/A', animatedPose('b0', { position: { x: 3, y: 0, z: 0 } }));
       },
     });
-    const out = new Map<string, BoneTransport>();
     const from = (text: string) => {
       const tree = liveTreeOfText(text);
-      const clip = project(playbackFrames(tree, treeSnapshot(tree), new Set(['Root/A'])));
-      out.clear();
-      clip.sample(0.1, out, false, { delta: 0.1, restarts: false });
-      return () => clip.advanceHeld?.((path, pose) => out.set(path, pose));
+      return project(playbackFrames(tree, treeSnapshot(tree), new Set(['Root/A'])));
     };
-    const tip = () => {
-      const sample = out.get('Root/A')!;
-      if (!('drawn' in sample)) throw new Error('Missing return sample');
-      return sample.locals.get('Root/A/Tip')!.origin.x;
-    };
-    const first = from(scene);
-    first();
-    first();
-    expect(tip()).toBe(6);
-    from(scene + '[node name="Other" type="Node3D" parent="."]\n');
-    expect(tip()).toBe(6);
-    const changed = from(scene.replace(',2,0,0)', ',4,0,0)'));
-    expect(tip()).toBe(5);
-    changed();
-    changed();
-    expect(tip()).toBe(8);
+    const { store, action, renderer, view } = await play(from(scene));
+    action.time = 0.1;
+    let tip: number | undefined;
+    store.subscribe('Root/A', (pose) => {
+      tip = pose && 'drawn' in pose ? pose.locals.get('Root/A/Tip')?.origin.x : undefined;
+    });
+    await renderer.advanceFrames(3, 0.1);
+    expect(tip).toBe(6);
+    await renderer.update(view(from(scene + '[node name="Other" type="Node3D" parent="."]\n')));
+    await renderer.advanceFrames(1, 0.1);
+    expect(tip).toBe(6);
+    await renderer.update(view(from(scene.replace(',2,0,0)', ',4,0,0)'))));
+    await renderer.advanceFrames(1, 0.1);
+    expect(tip).toBe(5);
+    await renderer.advanceFrames(2, 0.1);
+    expect(tip).toBe(8);
+    await renderer.unmount();
   });
 
   it('returns to a different bone on a directly sampled rig during one held seek', () => {
@@ -326,27 +363,20 @@ chains/0/end_bone = 0
     const tree = liveTreeOfText(text);
     return project(playbackFrames(tree, treeSnapshot(tree), new Set([path])));
   };
-  const store = newPushStore<BoneTransport>();
+  const clip = select(scene);
+  const { store, action, renderer, view } = await play(clip);
   let angle = 0;
   store.subscribe(path, (pose) => {
     if (!pose || !('drawn' in pose)) return;
     const { z, w } = pose.drawn.poseRotation(0);
     angle = 2 * Math.atan2(z, w);
   });
-  const action = new AnimationMixer(new Object3D()).clipAction(new AnimationClip('turn', 1, []));
-  const actions = { current: new Map([['turn', action]]) };
-  function Driver({ clip, paused }: { clip: PushedClip<BoneTransport>; paused: boolean }) {
-    usePushedWrites(store, clip, paused ? 'paused' : 'playing', actions);
-    return null;
-  }
-  const clip = select(scene);
-  const renderer = await ReactThreeTestRenderer.create(createElement(Driver, { clip, paused: false }));
   await renderer.advanceFrames(1, 0.1);
   action.time = 1;
   await renderer.advanceFrames(1, 0.75);
   expect(angle).toBeCloseTo(0.75);
   const hold = async (clip: PushedClip<BoneTransport>) => {
-    await renderer.update(createElement(Driver, { clip, paused: true }));
+    await renderer.update(view(clip, true));
     await renderer.advanceFrames(1, 0.1);
   };
   await hold(clip);
@@ -355,4 +385,66 @@ chains/0/end_bone = 0
   await hold(select(scene.replace(',1,0,0)', ',3,0,0)')));
   expect(angle).toBeCloseTo(2);
   await renderer.unmount();
+});
+
+async function heldExpoTurn(frames: number) {
+  const tree = liveTreeOfText(
+    start +
+      rig('A') +
+      writer('Driver', 'A', '..', 1, 1) +
+      follower('Seat', 'A') +
+      `[node name="Look" type="LookAtModifier3D" parent="A"]
+bone_name = "b0"
+target_node = NodePath("../../Target")
+forward_axis = 3
+primary_rotation_axis = 2
+duration = 0.5
+transition_type = 5
+ease_type = 0
+[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)
+[node name="Mesh" type="MeshInstance3D" parent="."]
+skeleton = NodePath("../A")
+`
+  );
+  const skin = runPass(bindMeshesToSkeletons, tree).get('Root/Mesh')!;
+  const seat = runPass(seatBoneAttachments, tree).get('Root/A/Seat')!;
+  const clip = attachmentClips({
+    name: 'turn',
+    sample(_time, out, _back, step) {
+      out.set('Root/A', animatedPose('b0', { position: { x: 0, y: 0, z: 0 } }, step));
+    },
+  })(playbackFrames(tree, treeSnapshot(tree)));
+  const { store, renderer } = await play(clip);
+  const matrices: Transform3D[] = [];
+  const locals: Transform3D[] = [];
+  store.subscribe('Root/A', (pose) => {
+    if (!pose || !('drawn' in pose)) return;
+    matrices.push(skin.matricesUnder(pose)[0]!);
+    locals.push(seat.localUnder(pose));
+  });
+  await renderer.advanceFrames(frames, 1 / 60);
+  await renderer.unmount();
+  return { matrices, locals };
+}
+
+describe('an EXPO turn at fixed editor clip time', () => {
+  it('keeps the skin and attachment together on every frame of the turn', async () => {
+    const { matrices, locals } = await heldExpoTurn(32);
+    expect(matrices).toHaveLength(32);
+    expect(locals).toEqual(matrices);
+  });
+
+  it('reaches the target one frame after the last eased angle', async () => {
+    const { matrices } = await heldExpoTurn(32);
+    const angles = matrices.map((matrix) => Math.atan2(matrix.basis_y.x, matrix.basis_x.x));
+    expect(angles[0]).toBe(0);
+    expect(angles[30]).toBeCloseTo(1.56922555, 5);
+    expect(angles[31]).toBeCloseTo(Math.PI / 2, 5);
+  });
+
+  it('stops publishing once the turn settles', async () => {
+    const { matrices } = await heldExpoTurn(35);
+    expect(matrices).toHaveLength(32);
+  });
 });

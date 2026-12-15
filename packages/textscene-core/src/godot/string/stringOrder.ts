@@ -3,7 +3,7 @@ export function isStringLess(left: string, right: string): boolean {
 }
 
 // str_compare (ustring.h:111): a string's end reads as code point 0.
-function codePointDifference(left: string, right: string): number {
+export function codePointDifference(left: string, right: string): number {
   let leftIndex = 0;
   let rightIndex = 0;
   for (;;) {
