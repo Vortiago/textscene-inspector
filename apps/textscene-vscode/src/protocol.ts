@@ -74,7 +74,14 @@ export type PreviewVisibilityMessage = {
   isVisible: boolean;
 };
 
+/** The webview's own script, which each render worker runs. Null when the host cannot read it. */
+export type RenderWorkerScriptMessage = {
+  type: 'renderWorkerScript';
+  script: Uint8Array | null;
+};
+
 export type HostToWebviewMessage =
+  | RenderWorkerScriptMessage
   | LoadTscnMessage
   | ResourceLoadedMessage
   | ResourceLoadErrorMessage

@@ -12,6 +12,7 @@ import { isHostToWebviewMessage, type WebviewToHostMessage } from '../protocol';
 import { looseDeclaredPath } from '@textscene/core/resources/resPath';
 import { WebviewResourceProvider } from './WebviewResourceProvider';
 import { readInitialConfig, resolveInitialViewportMode } from './initialConfig';
+import { renderWorkerScript, type RenderWorkerScript } from './renderWorker';
 
 // Read once at module load: `webviewHtml.ts` embeds `window.__TEXTSCENE_CONFIG__`
 // in a script tag before this module's entry, so the global is set by now.
@@ -53,9 +54,10 @@ interface WebviewAppProps {
   readonly vscode: VsCodeApi;
   /** The scene the webview opens with, under the default path, until the host names the document's path. */
   readonly firstScene: Scene;
+  readonly renderWorker: RenderWorkerScript['start'];
 }
 
-function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
+function R3FWebviewApp({ vscode, firstScene, renderWorker }: WebviewAppProps) {
   const [{ scene, sceneFile }, setDocument] = useState<{ scene: Scene; sceneFile?: string }>({
     scene: firstScene,
   });
@@ -169,6 +171,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
       initialViewportMode={INITIAL_VIEWPORT_MODE}
       onCaptureStateChange={handleCaptureStateChange}
       isVisible={isVisible}
+      renderWorker={renderWorker}
     />
   );
 }
@@ -214,6 +217,17 @@ function dataUrlOf(image: Blob): Promise<string> {
   });
 }
 
+/** Hears the host's script before React mounts, since a worker the first commit starts waits for it. */
+function listenForRenderWorkerScript(): RenderWorkerScript {
+  const script = renderWorkerScript();
+  window.addEventListener('message', (event: MessageEvent) => {
+    const message: unknown = event.data;
+    if (isHostToWebviewMessage(message) && message.type === 'renderWorkerScript')
+      script.supply(message.script);
+  });
+  return script;
+}
+
 export function mountR3FWebview(): void {
   const root = document.getElementById('r3f-root');
   if (!root) {
@@ -221,6 +235,7 @@ export function mountR3FWebview(): void {
   }
   const vscode: VsCodeApi = acquireVsCodeApi();
   setLogAdapter(new WebviewLogAdapter(vscode));
+  const { start: renderWorker } = listenForRenderWorkerScript();
 
   // Make the host fill the viewport so the canvas + sidebar layout
   // works inside the webview's full-bleed body.
@@ -232,7 +247,7 @@ export function mountR3FWebview(): void {
   const firstScene = openScene({ source: null, provider: new WebviewResourceProvider(vscode) });
   createRoot(root).render(
     <StrictMode>
-      <R3FWebviewApp vscode={vscode} firstScene={firstScene} />
+      <R3FWebviewApp vscode={vscode} firstScene={firstScene} renderWorker={renderWorker} />
     </StrictMode>
   );
 }

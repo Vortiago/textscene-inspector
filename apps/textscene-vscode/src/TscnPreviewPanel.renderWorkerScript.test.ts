@@ -1,0 +1,51 @@
+import { describe, expect, it, type Mock } from 'vitest';
+import * as vscode from 'vscode';
+import { openPreviewPanel, settle } from './previewPanel.testkit';
+import type { MockWebview } from './test-setup';
+
+const MINIMAL_TSCN = '[gd_scene format=3]\n[node name="Root" type="Node3D"]';
+
+function postedScripts(webview: MockWebview): (Uint8Array | null)[] {
+  return webview.postMessage.mock.calls
+    .map((call) => call[0] as { type: string; script?: Uint8Array | null })
+    .filter((message) => message.type === 'renderWorkerScript')
+    .map((message) => message.script!);
+}
+
+function readPaths(): string[] {
+  return (vscode.workspace.fs.readFile as Mock).mock.calls.map((call) => (call[0] as vscode.Uri).path);
+}
+
+describe('TscnPreviewPanel render worker script', () => {
+  it('posts the webview script’s bytes on the first ready', async () => {
+    const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
+    const bytes = new TextEncoder().encode('serveRenderWorker();');
+    (vscode.workspace.fs.readFile as Mock).mockResolvedValueOnce(bytes);
+
+    triggerMessage({ type: 'webviewReady' });
+    await settle();
+
+    expect(postedScripts(webview)).toEqual([bytes]);
+    expect(readPaths().at(-1)).toMatch(/\/dist\/webview\/webview\.js$/);
+  });
+
+  it('posts it once a document: a remounted tree keeps the page’s copy', async () => {
+    const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
+
+    triggerMessage({ type: 'webviewReady' });
+    triggerMessage({ type: 'webviewReady' });
+    await settle();
+
+    expect(postedScripts(webview)).toHaveLength(1);
+  });
+
+  it('posts no bytes when the host cannot read the script, so the page draws the view itself', async () => {
+    const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
+    (vscode.workspace.fs.readFile as Mock).mockRejectedValueOnce(new Error('ENOENT'));
+
+    triggerMessage({ type: 'webviewReady' });
+    await settle();
+
+    expect(postedScripts(webview)).toEqual([null]);
+  });
+});

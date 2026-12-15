@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import { error as logError, warn } from '@textscene/utils/logger';
 import type { HostToWebviewMessage, LoadTscnMessage } from './protocol';
 import { VSCodeResourceProvider } from './providers/VSCodeResourceProvider';
-import { buildPanelHtml } from './panelHtml';
+import { buildPanelHtml, webviewScriptUri } from './panelHtml';
 import { dispatchWebviewMessage, type WebviewMessageHandlers } from './webviewDispatch';
 import { jumpToNodeDefinition } from './jumpToNodeDefinition';
 import { relayWebviewLog } from './hostLogRelay';
@@ -49,6 +49,8 @@ export class TscnPreviewPanel {
 
   /** Posts wait on this flag: one before the webview's listener is dropped. `webviewReady` sets it. */
   private _webviewReady = false;
+  /** Written by `_postRenderWorkerScript`, cleared by `_loadDocument`. */
+  private _hasPostedWorkerScript = false;
   /**
    * The visibility last posted to the current document, so a view-state change that leaves it as
    * it was posts nothing. Written by `_postVisibility`, cleared by `webviewReady`.
@@ -119,6 +121,7 @@ export class TscnPreviewPanel {
         this._changedPaths.clear();
         this._webviewReady = true;
         this._hasReloadedDocument = false;
+        this._postRenderWorkerScript();
         this._captures.webviewLoaded();
         // A remounted tree has rendered nothing yet, so it hears the visibility again.
         this._postedVisibility = null;
@@ -328,6 +331,7 @@ export class TscnPreviewPanel {
 
   /** Sets a new document, which VS Code loads in place of the current one. */
   private _loadDocument(): void {
+    this._hasPostedWorkerScript = false;
     this._panel.webview.html = buildPanelHtml(this._panel.webview, this._extensionUri);
   }
 
@@ -455,6 +459,19 @@ export class TscnPreviewPanel {
         error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
+  }
+
+  /** Once per document: a remounted tree keeps the script its page already holds. */
+  private _postRenderWorkerScript(): void {
+    if (this._hasPostedWorkerScript) return;
+    this._hasPostedWorkerScript = true;
+    void vscode.workspace.fs.readFile(webviewScriptUri(this._extensionUri)).then(
+      (script) => this._postMessageToWebview({ type: 'renderWorkerScript', script }),
+      (error: unknown) => {
+        warn(`The render worker cannot start, the preview draws on the page: ${String(error)}`);
+        this._postMessageToWebview({ type: 'renderWorkerScript', script: null });
+      }
+    );
   }
 
   private _postMessageToWebview(message: HostToWebviewMessage): void {
