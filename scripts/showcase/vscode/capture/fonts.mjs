@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-import { fetchBytes, sha256 } from '../../../godot-templates/templateDownload.mjs';
+import { fetchBytes, sha256 } from '../../../download.mjs';
 import { TMP } from './paths.mjs';
 
 const FONT_DIR = `${TMP}/capture-fonts`;

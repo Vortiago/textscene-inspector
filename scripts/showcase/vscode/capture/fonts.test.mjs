@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sha256 } from '../../../godot-templates/templateDownload.mjs';
+import { sha256 } from '../../../download.mjs';
 import { checkedFont, fontConfigText } from './fonts.mjs';
 
 describe('fontConfigText', () => {
