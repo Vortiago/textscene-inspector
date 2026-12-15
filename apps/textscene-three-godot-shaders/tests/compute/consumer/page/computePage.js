@@ -3,10 +3,12 @@ import {
   compileCompute,
   compileComputeStage,
   ComputeRunner,
+  ComputeSession,
   startComputeWorker,
   Webgl2Compute,
 } from '@textscene/three-godot-shaders';
 import { runCaseWith, hexOfBytes } from './caseRun.mjs';
+import { liveFailures } from './liveScenario.js';
 
 const api = { compileCompute, compileComputeStage };
 const onWorkers = new ComputeRunner({ createWorker: startComputeWorker });
@@ -57,6 +59,20 @@ globalThis.timeComputeDispatch = async ({ text, groups, bytes, workers, warmups,
   } finally {
     timed.release();
   }
+};
+
+/** The live scenarios on workers, then with WebGL2 offered. */
+globalThis.runLiveScenarios = async () => {
+  const onCpu = await liveFailures(
+    { ComputeSession },
+    () => new ComputeRunner({ createWorker: startComputeWorker })
+  );
+  const gpu = new Webgl2Compute(new WebGLRenderer({ canvas: document.createElement('canvas') }));
+  const onGpu = await liveFailures(
+    { ComputeSession },
+    () => new ComputeRunner({ createWorker: startComputeWorker, gpu })
+  );
+  return [...onCpu, ...onGpu.map((failure) => `${failure} (WebGL2 offered)`)];
 };
 
 globalThis.pageReady = true;

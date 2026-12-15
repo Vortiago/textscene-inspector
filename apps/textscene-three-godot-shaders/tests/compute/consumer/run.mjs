@@ -63,7 +63,7 @@ async function orderedFailures(page) {
 
 async function main() {
   const runs = [];
-  const { comparisons, ordered } = await withConsumerPage(
+  const { comparisons, ordered, live } = await withConsumerPage(
     {
       pageDir: join(import.meta.dirname, 'page'),
       module: 'computePage.js',
@@ -75,6 +75,7 @@ async function main() {
       return {
         comparisons: await comparedRuns(page, runs),
         ordered: await orderedFailures(page),
+        live: await page.evaluate(() => globalThis.runLiveScenarios()),
       };
     }
   );
@@ -84,7 +85,7 @@ async function main() {
       (comparison) =>
         `${comparison.name}${comparison.isGpu ? ' (WebGL2 offered)' : ''}: ${JSON.stringify(comparison.mismatch)}`
     );
-  const failures = [...mismatches, ...pathFailures(runs), ...ordered];
+  const failures = [...mismatches, ...pathFailures(runs), ...ordered, ...live];
   const gpuCount = runs.filter((run) => run.paths.includes('webgl2')).length;
   const line = `${comparisons.length - mismatches.length} of ${comparisons.length} compute runs match Godot ${ANSWERS.godot}: each case on the package's workers, then with WebGL2 offered (${gpuCount} ran as draws)`;
   console.log(`[shader-compute] ${line}`);
