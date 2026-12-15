@@ -77,7 +77,8 @@ export function texelPass(
 function laneImages(stage: TemplateStageNode, calls: readonly CallNode[]): string[] {
   const lanes = declaredLanes(stage);
   if (lanes.length > 4) throw new Error(`expected at most four r32ui images, found ${lanes.join(', ')}`);
-  const other = calls.map(imageName).find((image) => !lanes.includes(image));
+  const declared = new Set(lanes);
+  const other = calls.map(imageName).find((image) => !declared.has(image));
   if (other) throw new Error(`expected every image of a texel pass to be r32ui, found ${other}`);
   return lanes;
 }

@@ -9,6 +9,7 @@ import { lifetimePlugin } from './scripts/frameGarbage/memoDispose.mjs';
 import { projectedKeyPlugin } from './scripts/frameGarbage/projectedKey.mjs';
 import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
+import { shaderWorkPlugin } from './scripts/shaderWork/nestedScan.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
 const REACT_AND_THREE_IMPORTS = [
@@ -505,6 +506,13 @@ export default [
     rules: {
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
     },
+  },
+  // A user program sets the lengths of a loop and of a scan inside it, so the pair costs their product.
+  {
+    files: ['packages/textscene-core/src/shaders/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    plugins: { work: shaderWorkPlugin },
+    rules: { 'work/no-nested-scan': 'error' },
   },
   // The apps repeat the source guards: no block above covers them.
   {

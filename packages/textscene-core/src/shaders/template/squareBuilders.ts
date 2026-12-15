@@ -79,7 +79,7 @@ function writes(node: Expression): boolean {
   if (!isCall(node)) return false;
   return (
     node.row.id === 'OP_CALL' ||
-    writtenArguments(node.function).length > 0 ||
+    writtenArguments(node.function).size > 0 ||
     /^(atomic|imageAtomic|imageStore)/.test(node.function)
   );
 }

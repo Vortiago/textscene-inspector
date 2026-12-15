@@ -104,9 +104,9 @@ function applied(run: BuiltIn, args: readonly Evaluate[]): Evaluate {
 /** The arguments `out` parameters take are the places the built-in writes, whichever their position. */
 function outputCall(node: CallNode, run: BuiltInWithOutputs, compiler: ExpressionCompiler): Evaluate {
   const outputIndexes = writtenArguments(node.function);
-  const inputs = node.operands.filter((_, index) => !outputIndexes.includes(index));
+  const inputs = node.operands.filter((_, index) => !outputIndexes.has(index));
   const [first, second] = inputs.map((operand) => compiler.expression(operand));
-  const outs = outputIndexes.map((index) => outputBinder(node.operands[index]!, compiler));
+  const outs = [...outputIndexes].map((index) => outputBinder(node.operands[index]!, compiler));
   const results = second
     ? (frame: Frame) => run(first!(frame), second(frame))
     : (frame: Frame) => (run as (a: Value) => readonly Value[])(first!(frame));

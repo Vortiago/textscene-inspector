@@ -87,7 +87,7 @@ function float16Row(name: string, row: InstructionRow): InstructionRow | undefin
 export function resolvedOverload(
   rows: readonly InstructionRow[],
   args: readonly string[],
-  written: readonly number[] = []
+  written?: ReadonlySet<number>
 ): InstructionRow | undefined {
   let best: InstructionRow | undefined;
   let fewest = Number.POSITIVE_INFINITY;
@@ -97,7 +97,7 @@ export function resolvedOverload(
     let conversions = 0;
     for (let index = 0; index < params.length; index++) {
       // An out argument takes the parameter's value, so the parameter converts to the argument.
-      const [from, to] = written.includes(index)
+      const [from, to] = written?.has(index)
         ? [params[index]!, args[index]!]
         : [args[index]!, params[index]!];
       if (from === to || canonicalType(from) === canonicalType(to)) continue;

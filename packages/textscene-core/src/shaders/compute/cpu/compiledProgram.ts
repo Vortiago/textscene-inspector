@@ -244,18 +244,21 @@ export class CompiledProgram implements ProgramContext {
 
   private declareGlobal(global: GlobalNode, compiler: ExpressionCompiler): void {
     const { words } = global.qualifiers;
+    const isUniform = words.includes('uniform');
+    const isShared = words.includes('shared');
+    const isConstant = words.includes('const');
     for (const declarator of global.declarators) {
       const { name, arraySize, value } = declarator;
-      if (words.includes('uniform')) {
+      if (isUniform) {
         this.scope.declare(name, {
           kind: global.type === 'sampler' ? 'sampler' : 'image',
           resource: this.resourceOf(name),
         });
-      } else if (words.includes('shared')) {
+      } else if (isShared) {
         this.sharedLanes.add(name, global.type, arraySize, this.structOf, declarator.position);
         this.scope.declare(name, { kind: 'shared', slot: this.sharedZeros.length });
         this.sharedZeros.push(this.zeroCopierOf(global.type, arraySize, declarator.position));
-      } else if (words.includes('const')) {
+      } else if (isConstant) {
         this.foldConstantGlobal(global, declarator);
         this.scope.declare(name, {
           kind: 'constant',

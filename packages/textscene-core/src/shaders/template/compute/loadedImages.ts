@@ -1,6 +1,6 @@
 import { variable } from '../../language/lowering/nodes.js';
 import type { CallNode, Expression } from '../../language/shaderTree.js';
-import { someIn, everyExpressionIn, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
+import { everyExpressionIn, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { glslCall, scalar } from './computeCalls.js';
 
@@ -9,11 +9,9 @@ export const computeLoadedName = (image: string) => `compute_loaded_${image}`;
 
 /** Samples each `readonly` image with `texelFetch` at level 0, as WebGL 2 has no image units to load from. */
 export function withReadOnlyImagesSampled(stage: TemplateStageNode): TemplateStageNode {
-  const images = stage.declarations.filter((part) => isImage(part) && isReadOnly(part)) as GlobalNode[];
+  const images = stage.declarations.filter(isReadOnlyImage);
   const samplers = samplersOf(images, (name) => name);
-  const declarations = stage.declarations.map((part) =>
-    images.includes(part as GlobalNode) ? asSampler(part as GlobalNode) : part
-  );
+  const declarations = stage.declarations.map((part) => (isReadOnlyImage(part) ? asSampler(part) : part));
   return withLoadsFetched({ ...stage, declarations }, samplers);
 }
 
@@ -21,8 +19,9 @@ export function withReadOnlyImagesSampled(stage: TemplateStageNode): TemplateSta
 export function withStoredImageLoadsSampled(stage: TemplateStageNode): TemplateStageNode {
   const images = stage.declarations.filter((part) => isImage(part) && !isReadOnly(part)) as GlobalNode[];
   const samplers = samplersOf(images, computeLoadedName);
+  const loads = loadedImagesIn(stage);
   const loaded = images
-    .filter((image) => image.declarators.some(({ name }) => isLoaded(stage, name)))
+    .filter((image) => image.declarators.some(({ name }) => loads.has(name)))
     .map((image) => ({
       ...asSampler(image),
       declarators: image.declarators.map((declarator) => ({
@@ -71,15 +70,20 @@ const isImage = (part: TemplateDeclaration): part is GlobalNode =>
 
 const isReadOnly = (image: GlobalNode) => image.qualifiers.words.includes('readonly');
 
-const isLoaded = (stage: TemplateStageNode, image: string) =>
-  stage.declarations.some(
-    (part) =>
-      part.kind === 'function' &&
-      someIn(
-        everyExpressionIn(part.body),
-        (expression) => isCall(expression) && loadedImage(expression) === image
-      )
-  );
+const isReadOnlyImage = (part: TemplateDeclaration): part is GlobalNode => isImage(part) && isReadOnly(part);
+
+/** The images an `imageLoad` of the stage reads, found in one walk of every function. */
+function loadedImagesIn(stage: TemplateStageNode): Set<string> {
+  const loads = new Set<string>();
+  for (const part of stage.declarations) {
+    if (part.kind !== 'function') continue;
+    for (const expression of everyExpressionIn(part.body)) {
+      const image = isCall(expression) ? loadedImage(expression) : undefined;
+      if (image !== undefined) loads.add(image);
+    }
+  }
+  return loads;
+}
 
 /** The sampler that stands for an image: its storage format and access words mean nothing to a texture. */
 function asSampler(image: GlobalNode): GlobalNode {

@@ -212,6 +212,7 @@ function integerDeclarations(types: string[], isSigned: boolean): string[] {
 
 /** `name` over each lane count of `from` that has a `to`, skipping the lane counts in `missing`. */
 const casts = (name: string, from: string[], to: string[], missing: number[] = []) =>
+  // eslint-disable-next-line work/no-nested-scan -- a fixed table of at most four lane counts
   from.flatMap((type, index) => (missing.includes(index) ? [] : [`${to[index]} ${name}(${type})`]));
 
 /** `frexp` and `ldexp` on halves, with an exponent of each lane count of `exponents`. */

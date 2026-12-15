@@ -657,7 +657,7 @@ export class GlslExpressionParser {
         name.position
       );
     const operands = args.map((arg, index) =>
-      written.includes(index) ? arg : this.converted(arg, row.args![index]!)
+      written.has(index) ? arg : this.converted(arg, row.args![index]!)
     );
     return builtInCall(name.text, row, operands, name.position);
   }

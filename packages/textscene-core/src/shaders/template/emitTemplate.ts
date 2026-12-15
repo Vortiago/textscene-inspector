@@ -281,15 +281,17 @@ function uniformGlobals(
   { textures, uniforms }: ProgramResources
 ): void {
   const { words } = global.qualifiers;
+  const isUniform = words.includes('uniform');
+  const isConstant = words.includes('const');
   for (const declarator of global.declarators) {
-    if (words.includes('uniform') && global.type === 'sampler') {
+    if (isUniform && global.type === 'sampler') {
       values.set(declarator.name, int(0) as unknown as Node);
-    } else if (words.includes('uniform') && (isTextureType(global.type) || isSamplerType(global.type))) {
+    } else if (isUniform && (isTextureType(global.type) || isSamplerType(global.type))) {
       values.set(declarator.name, textureValue(global.type, declarator, textures));
-    } else if (words.includes('uniform') && !isImageType(global.type)) {
+    } else if (isUniform && !isImageType(global.type)) {
       // A compute pass turns each image store into a draw, so no stage reads an image as a value.
       values.set(declarator.name, uniforms.plain(declarator.name, global.type, declarator.arraySize));
-    } else if (words.includes('const') && !declarator.arraySize) {
+    } else if (isConstant && !declarator.arraySize) {
       values.set(declarator.name, constantGlobal(global, declarator));
     }
   }

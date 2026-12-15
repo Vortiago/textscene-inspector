@@ -69,14 +69,14 @@ function boundSlots(
     claimed.add(bytes);
     return true;
   };
-  const isStored = program.slots.map((_, slot) =>
-    program.resources.some((resource) => resource.slot === slot && resource.access !== 'read')
+  const storedSlots = new Set(
+    program.resources.filter((resource) => resource.access !== 'read').map((resource) => resource.slot)
   );
   const memories = given.map((binding, slot) => {
     const buffer = binding?.buffer;
     if (!buffer) return undefined;
     const memory = new BoundMemory(isOwned(buffer) ? aligned(buffer) : alignedCopy(buffer));
-    if (recordsWrites && isStored[slot]) memory.recordWrites();
+    if (recordsWrites && storedSlots.has(slot)) memory.recordWrites();
     return memory;
   });
   return given.map((binding, slot) => {
@@ -87,7 +87,7 @@ function boundSlots(
         ? {
             images: images.map((image) => {
               const each = boundImageOver(image, isOwned(image.bytes) ? image.bytes : image.bytes.slice(0));
-              if (recordsWrites && isStored[slot]) each.recordWrites();
+              if (recordsWrites && storedSlots.has(slot)) each.recordWrites();
               return each;
             }),
           }

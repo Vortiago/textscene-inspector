@@ -137,9 +137,10 @@ export function groupTileMains(
     const filled = withoutStores({ ...main, body: block(shared, main.position) }).body.statements;
     // Only the writer reads a write after the last barrier, from its own locals.
     if (phase === phases.length - 1) continue;
+    const entriesOf = entriesByArray(written.entries);
     for (const array of arrays) {
-      const entries = written.entries.filter((entry) => entry.array === array);
-      if (entries.length === 0) continue;
+      const entries = entriesOf.get(array);
+      if (!entries) continue;
       const target = { kind: 'tile', array, phase } as const;
       const tiles = layout.writers.get(array.name);
       if (tiles) {
@@ -198,6 +199,16 @@ function writerTilesByArray(
 }
 
 /** An entry an invocation writes in a phase: locals keeping its last value, place and whether it ran. */
+function entriesByArray(entries: readonly WrittenEntry[]): Map<SharedArray, WrittenEntry[]> {
+  const byArray = new Map<SharedArray, WrittenEntry[]>();
+  for (const entry of entries) {
+    const list = byArray.get(entry.array);
+    if (list) list.push(entry);
+    else byArray.set(entry.array, [entry]);
+  }
+  return byArray;
+}
+
 interface WrittenEntry {
   readonly array: SharedArray;
   /** The text of the index the entry's writes name. */

@@ -17,6 +17,7 @@ export function lastLayoutOf<Name extends string>(
   qualifiers: GlobalQualifiers,
   names: readonly Name[]
 ): Name | undefined {
+  // eslint-disable-next-line work/no-nested-scan -- names holds the two or three rival ids of one family
   const matching = qualifiers.layout.filter(({ name }) => (names as readonly string[]).includes(name));
   return matching.at(-1)?.name as Name | undefined;
 }
