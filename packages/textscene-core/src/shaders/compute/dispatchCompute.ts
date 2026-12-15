@@ -166,13 +166,21 @@ function boundState(
   byKey: ReadonlyMap<string, ComputeBinding>,
   { ownsBytes = false, recordsWrites = false }: BatchOptions
 ) {
+  // A structured clone keeps one buffer bound at two bindings as one, so the second use is copied.
+  const claimed = new Set<ArrayBuffer>();
+  const isOwned = (bytes: ArrayBuffer) => {
+    if (!ownsBytes || claimed.has(bytes)) return false;
+    claimed.add(bytes);
+    return true;
+  };
   const byBinding = new Map<string, BoundMemory>();
   const memories = program.resources.map((resource) => {
     const key = keyOf(resource);
     const buffer = byKey.get(key)?.buffer;
     if (!buffer) return undefined;
     // Two blocks at one binding alias one buffer, as Godot's shader compiler accepts.
-    const memory = byBinding.get(key) ?? new BoundMemory(ownsBytes ? aligned(buffer) : alignedCopy(buffer));
+    const memory =
+      byBinding.get(key) ?? new BoundMemory(isOwned(buffer) ? aligned(buffer) : alignedCopy(buffer));
     if (recordsWrites && !memory.written) memory.recordWrites();
     byBinding.set(key, memory);
     return memory;
@@ -182,7 +190,7 @@ function boundState(
     const binding = byKey.get(keyOf(resource));
     const given = binding?.images ?? (binding?.image ? [binding.image] : undefined);
     return given?.map((image) => {
-      const bound = boundImageOver(image, ownsBytes ? image.bytes : image.bytes.slice(0));
+      const bound = boundImageOver(image, isOwned(image.bytes) ? image.bytes : image.bytes.slice(0));
       if (recordsWrites) bound.recordWrites();
       return bound;
     });

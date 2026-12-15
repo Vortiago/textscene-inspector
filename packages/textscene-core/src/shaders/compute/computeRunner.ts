@@ -285,10 +285,7 @@ function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[])
   if (parts.length === 1) return parts[0]!;
   const steps = sum(parts, (part) => part.statistics.steps);
   const stepLimit = dispatch.stepLimit ?? DEFAULT_STEP_LIMIT;
-  if (steps > stepLimit) {
-    const lastStep = parts.map((part) => part.lastStep).filter((position) => position !== undefined);
-    throw new StepLimitError(stepLimit, lastStep.at(-1)!);
-  }
+  if (steps > stepLimit) throw stepLimitError(parts, stepLimit);
   const byKey = bindingsByKey(dispatch);
   const bindings = parts[0]!.bindings.map((first, index): ComputeBinding => {
     const given = byKey.get(keyOf(first))!;
@@ -316,6 +313,13 @@ function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[])
     ...(firstInvalidAccess ? { firstInvalidAccess } : {}),
     ...(trace ? { trace } : {}),
   };
+}
+
+/** The error one run in group order raises: at the last step of the batch that crosses the limit. */
+function stepLimitError(parts: readonly GroupsResult[], stepLimit: number): StepLimitError {
+  let steps = 0;
+  const crossing = parts.find((part) => (steps += part.statistics.steps) > stepLimit) ?? parts.at(-1)!;
+  return new StepLimitError(stepLimit, crossing.lastStep!);
 }
 
 const sum = <T>(items: readonly T[], of: (item: T) => number) =>

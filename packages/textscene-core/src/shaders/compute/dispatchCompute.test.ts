@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
-import { checkDispatch, ComputeDispatchError } from './dispatchCompute.js';
+import { checkDispatch, ComputeDispatchError, dispatchGroups } from './dispatchCompute.js';
 
 const PARAMS = `#version 450
 layout(local_size_x = 1) in;
@@ -81,5 +81,26 @@ layout(local_size_y = 4) in;
 void main() {}
 `);
     expect(program.workgroupSizeIds[0]).toBe(0);
+  });
+});
+
+describe('a batch that owns its bytes', () => {
+  it('keeps two bindings of one buffer apart, as the in-thread run does', () => {
+    const program = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) buffer Out { uint value; } result;
+layout(set = 0, binding = 1, std430) buffer In { uint value; } source;
+void main() { result.value = 7u; result.value += source.value; }
+`);
+    const shared = new ArrayBuffer(16);
+    const dispatch = {
+      groups: [1, 1, 1] as const,
+      bindings: [
+        { set: 0, binding: 0, buffer: shared },
+        { set: 0, binding: 1, buffer: shared },
+      ],
+    };
+    const { bindings } = dispatchGroups(program, dispatch, { first: 0, end: 1 }, { ownsBytes: true });
+    expect(new Uint32Array(bindings[0]!.buffer!)[0]).toBe(7);
   });
 });

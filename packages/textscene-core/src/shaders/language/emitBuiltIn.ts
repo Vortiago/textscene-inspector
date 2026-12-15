@@ -11,11 +11,15 @@ const TSL_NAMES: Readonly<Record<string, string>> = {
   faceforward: 'faceForward',
 };
 
+const tslMember = (name: string) => (TSL as Record<string, unknown>)[TSL_NAMES[name] ?? name];
+
+/** Whether three/tsl has a function for the GLSL function `name`. */
+export const isTslFunction = (name: string): boolean => typeof tslMember(name) === 'function';
+
 /** three/tsl's function `name`, which takes any node of a GLSL type. */
 function tslFunction(name: string): (...operands: Node[]) => Node {
-  const operation = (TSL as Record<string, unknown>)[TSL_NAMES[name] ?? name];
-  if (typeof operation !== 'function') throw new Error(`expected a three/tsl function ${name}, found none`);
-  return operation as (...operands: Node[]) => Node;
+  if (!isTslFunction(name)) throw new Error(`expected a three/tsl function ${name}, found none`);
+  return tslMember(name) as (...operands: Node[]) => Node;
 }
 
 /** The node of the call of `row`, the built-in `name`, over `operands`, a node for each argument. */

@@ -46,4 +46,10 @@ describe('webgl2Plan', () => {
     const plan = webgl2Plan(programOf(IMAGES, '  ivec2 size = imageSize(dest);\n' + STORE));
     expect(plan).toEqual({ reason: 'a call to imageSize, which the WebGL2 passes do not emit' });
   });
+
+  it('plans a program whose uncalled helper asks an image its size', () => {
+    const helper = 'ivec2 sizeOfDest() { return imageSize(dest); }\n';
+    const plan = webgl2Plan(programOf(IMAGES + helper, STORE));
+    expect(plan).toMatchObject({ draws: [{ target: { kind: 'image', name: 'dest' } }] });
+  });
 });

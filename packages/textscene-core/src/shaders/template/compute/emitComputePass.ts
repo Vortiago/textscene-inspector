@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import * as TSL from 'three/tsl';
 import {
   int,
   ivec3,
@@ -16,8 +15,10 @@ import {
 } from 'three/tsl';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 import { compositeOf } from '../../language/builtInComposites.js';
+import { isTslFunction } from '../../language/emitBuiltIn.js';
 import type { Value } from '../../language/emitValue.js';
 import { isTextureFunction } from '../../language/textureCalls.js';
+import type { FunctionNode } from '../../language/shaderTree.js';
 import { everyExpressionIn, isCall } from '../../language/treeWalk.js';
 import type { InstructionRow } from '../../language/instructionTable.generated.js';
 import { readAsStored } from '../../language/readAsStored.js';
@@ -78,17 +79,10 @@ export function namedComputeDraw(draw: ComputeDraw, path: string, defines: strin
   return draw;
 }
 
-/** three/tsl's exports by lower-case name, which finds `inverseSqrt` for GLSL's `inversesqrt`. */
-const TSL_FUNCTIONS = new Set(
-  Object.entries(TSL)
-    .filter(([, member]) => typeof member === 'function')
-    .map(([name]) => name.toLowerCase())
-);
-
 /** Whether the emitter has a node for a built-in: a texture call, a composite or a three/tsl function. */
 const isCallEmitted = (name: string, row: InstructionRow) =>
   isTextureFunction(name) ||
-  TSL_FUNCTIONS.has(name.toLowerCase()) ||
+  isTslFunction(name) ||
   (row.args !== undefined && compositeOf(name, row.args) !== undefined);
 
 /** A call the emitter has no node for, which a draw of the program would only fail to link. */
@@ -98,10 +92,9 @@ export class UnemittedCallError extends Error {
   }
 }
 
-/** Throws `UnemittedCallError` for the first built-in `pass` calls the emitter has no node for. */
+/** Throws `UnemittedCallError` for the first built-in that `main` or a function it reaches calls. */
 function checkCallsEmitted(pass: ComputePass): void {
-  for (const declaration of pass.stage.declarations) {
-    if (declaration.kind !== 'function') continue;
+  for (const declaration of reachedFunctions(pass))
     for (const expression of everyExpressionIn(declaration.body))
       if (
         isCall(expression) &&
@@ -109,7 +102,17 @@ function checkCallsEmitted(pass: ComputePass): void {
         !isCallEmitted(expression.function, expression.row)
       )
         throw new UnemittedCallError(expression.function);
-  }
+}
+
+/** The functions `main` reaches, every overload of a called name among them: the emitter emits no other. */
+function reachedFunctions(pass: ComputePass): FunctionNode[] {
+  const functions = pass.stage.declarations.filter((declaration) => declaration.kind === 'function');
+  const reached = new Set(['main']);
+  for (const name of reached)
+    for (const declaration of functions.filter((each) => each.name === name))
+      for (const expression of everyExpressionIn(declaration.body))
+        if (isCall(expression) && expression.row.id === 'OP_CALL') reached.add(expression.function);
+  return functions.filter((declaration) => reached.has(declaration.name));
 }
 
 /** A pass's own nodes read every texture: the caller gives none. */
