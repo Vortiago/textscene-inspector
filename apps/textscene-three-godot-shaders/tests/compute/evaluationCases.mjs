@@ -175,4 +175,81 @@ void main() {
 `
     )
   ),
+  ...[
+    [
+      'the operands of an operator',
+      'int i = 1;\n  float x = float(i++) * 10.0 + float(i);',
+      'x',
+      '0.0',
+      '0.0',
+      '0.0',
+    ],
+    ['the arguments of a call', 'int i = 1;\n  float x = pair(i++, i);', 'x', '0.0', '0.0', '0.0'],
+    [
+      'an index and the value it is assigned',
+      'int i = 0;\n  a[i] = float(i++ + 7);',
+      'a[0]',
+      'a[1]',
+      'float(i)',
+      '0.0',
+    ],
+    [
+      'a compound assignment whose value changes its index',
+      'int i = 0;\n  a[i] += float(++i);',
+      'a[0]',
+      'a[1]',
+      'float(i)',
+      '0.0',
+    ],
+    [
+      'a compound assignment whose value replaces its target',
+      'a[0] += replace();',
+      'a[0]',
+      'a[1]',
+      '0.0',
+      '0.0',
+    ],
+    [
+      'a swizzle write whose value writes the vector',
+      'v.yx = vec2(setV(), 3.0);',
+      'v.x',
+      'v.y',
+      '0.0',
+      '0.0',
+    ],
+    [
+      'a choice that runs one side',
+      'int i = 0;\n  float x = (i == 0) ? float(i++) : float(i--);',
+      'x',
+      'float(i)',
+      '0.0',
+      '0.0',
+    ],
+    [
+      'an out argument after an argument that moves its index',
+      'int i = 0;\n  setOut(i++, a[i]);',
+      'a[0]',
+      'a[1]',
+      'float(i)',
+      '0.0',
+    ],
+  ].map(([name, body, ...reads]) =>
+    evaluationCase(
+      `evaluation order: ${name}`,
+      `float a[2];
+vec2 v;
+float pair(int p, int q) { return float(p) * 10.0 + float(q); }
+float replace() { a = float[2](4.0, 5.0); return 0.5; }
+float setV() { v = vec2(8.0, 9.0); return 1.0; }
+void setOut(int p, out float x) { x = float(p) + 20.0; }
+void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  a = float[2](1.0, 2.0);
+  v = vec2(6.0, 7.0);
+  ${body}
+${reads.map((read, at) => `  result.values[${at}] = ${read};`).join('\n')}
+}
+`
+    )
+  ),
 ];

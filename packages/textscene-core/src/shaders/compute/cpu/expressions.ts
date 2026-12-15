@@ -2,7 +2,7 @@ import { spendCompileWork } from '../../language/compileWork.js';
 import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { producesFreshValue } from '../../language/operators.js';
-import { fixedArraySizeOf, hasArraySize } from '../../language/treeWalk.js';
+import { everyExpression, fixedArraySizeOf, hasArraySize, someIn } from '../../language/treeWalk.js';
 import { glslShapeOf, laneCountOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { compileBuiltInCall, isBarrier } from './calls.js';
@@ -206,15 +206,7 @@ export class ExpressionCompiler implements PlaceContext {
       return (frame) => (condition!(frame) ? whenTrue!(frame) : whenFalse!(frame));
     }
     if (op === 'OP_AND' || op === 'OP_OR') return this.logical(op, operands);
-    if (op === 'OP_ASSIGN') {
-      const target = this.place(operands[0]!);
-      const value = this.owned(operands[1]!);
-      return (frame) => {
-        const result = value(frame);
-        target.write(frame, result);
-        return result;
-      };
-    }
+    if (op === 'OP_ASSIGN') return this.assign(operands[0]!, operands[1]!);
     if (op.startsWith('OP_ASSIGN_')) return this.compoundAssign(node);
     if (/^OP_(POST_)?(IN|DE)CREMENT$/.test(op)) return this.increment(node);
     if (operands.length === 1) {
@@ -240,15 +232,35 @@ export class ExpressionCompiler implements PlaceContext {
     return (frame) => (left!(frame) as boolean) || (right!(frame) as boolean);
   }
 
+  /** The target's indices run before the value, and its container is found after, as on Godot's GPU. */
+  private assign(targetNode: Expression, valueNode: Expression): Evaluate {
+    const target = this.place(targetNode);
+    const value = this.owned(valueNode);
+    if (!hasDynamicIndex(targetNode))
+      return (frame) => {
+        const result = value(frame);
+        target.write(frame, result);
+        return result;
+      };
+    return (frame) => {
+      const bound = target.bind(frame);
+      const result = value(frame);
+      bound.write(result);
+      return result;
+    };
+  }
+
   private compoundAssign(node: OperatorNode): Evaluate {
     const [targetNode, valueNode] = node.operands;
     const binary = binaryOperation(node.op.replace('OP_ASSIGN_', 'OP_'), targetNode!.type, valueNode!.type);
     if (!binary) return unsupported(`expected an operator this port runs, found ${node.op}`, node.position);
     const target = this.place(targetNode!);
     const value = this.expression(valueNode!);
+    // The target is read after the value runs, as Godot's GPU loads it after the right side.
     return (frame) => {
       const bound = target.bind(frame);
-      const result = binary(bound.read(), value(frame));
+      const right = value(frame);
+      const result = binary(bound.read(), right);
       bound.write(result);
       return result;
     };
@@ -422,3 +434,12 @@ function builtInVariable(name: string, position: SourcePosition): Evaluate {
       return unsupported(`expected a compute built-in this port runs, found ${name}`, position);
   }
 }
+
+/** Whether a place names an element by an index that is not a constant. */
+const hasDynamicIndex = (target: Expression) =>
+  someIn(
+    everyExpression(target),
+    (part) =>
+      (part.kind === 'array element' && part.index.kind !== 'constant') ||
+      (part.kind === 'operator' && part.op === 'OP_INDEX' && part.operands[1]?.kind !== 'constant')
+  );

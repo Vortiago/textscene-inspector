@@ -3230,6 +3230,94 @@
         "message": "Failed parse:\nERROR: 0:11: 'call argument' : sampler constructor must appear at point of use \nERROR: 0:11: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
       },
       "outputs": {}
+    },
+    "evaluation order: the operands of an operator": {
+      "hash": "6aa8f86d106cb8d1d63d28fce589a94ff2c715cac44798b624cdbc1467c4f80a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00004041000000000000000000000000"
+        }
+      }
+    },
+    "evaluation order: the arguments of a call": {
+      "hash": "d3b013ec7381e5d7c42b339c35a54bc3fb9988142f20593541649a4aa2142879",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00004041000000000000000000000000"
+        }
+      }
+    },
+    "evaluation order: an index and the value it is assigned": {
+      "hash": "4011a3d60844566c472ccac61d07a05b2a18fbfa1aa15b497fe519f5bafc6019",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000e040000000400000803f00000000"
+        }
+      }
+    },
+    "evaluation order: a compound assignment whose value changes its index": {
+      "hash": "81d6356fbbe63e31e19f1388771b247b3a30e6b0ce16b035c6fb59b096d86b75",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000040000000400000803f00000000"
+        }
+      }
+    },
+    "evaluation order: a compound assignment whose value replaces its target": {
+      "hash": "447debb0b5b11b4563bbdf0e5a7bb1d8da693d19bccbd1192a27a36a520e1767",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000090400000a0400000000000000000"
+        }
+      }
+    },
+    "evaluation order: a swizzle write whose value writes the vector": {
+      "hash": "3b82cde2264115ebf8f9240343aea46e3fb86b4820c00faad565cf8db452c326",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000040400000803f0000000000000000"
+        }
+      }
+    },
+    "evaluation order: a choice that runs one side": {
+      "hash": "a7f2ec7b2f18a32a0000da160bccfc4d9599c901a87c0bf14edee23206223fcc",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000000000000803f0000000000000000"
+        }
+      }
+    },
+    "evaluation order: an out argument after an argument that moves its index": {
+      "hash": "b2206c0b29413e39ea40d147f3e1fbcc84c942abe05b27047e03c99dcce487b0",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f0000a0410000803f00000000"
+        }
+      }
     }
   }
 }
