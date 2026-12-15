@@ -21,6 +21,7 @@ import {
 import { fixtureUrl } from './fixtureUrl.mjs';
 import { findCanvas2DFrame } from './viewportProbes.mjs';
 import { targetShooter } from './targetShot.mjs';
+import { workerFrameGate } from './workerFrames.mjs';
 import { writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 
@@ -106,12 +107,7 @@ export async function settledFrame(page, target, options) {
   return buffer;
 }
 
-/**
- * Screenshots the canvas once two consecutive captures are byte-identical, and never while a
- * loading status is on the page. A scene that never settles returns a reason instead of a frame,
- * so flakiness is rejected here, not absorbed by a tolerance downstream.
- * `waitForTextureWork: false` exists only for the control that proves the texture wait matters.
- */
+/** The canvas once two shots, a worker frame apart and with no loading status, are byte-identical. */
 export async function settleCanvas(
   page,
   canvas,
@@ -128,7 +124,14 @@ export async function settleCanvas(
   // A whole game world under SwiftShader can take longer to rasterise one frame than Playwright's
   // default action timeout. A per-scene raise keeps an ordinary scene's hang quick to report.
   const shooter = targetShooter(canvas, { timeout: screenshotTimeout });
-  const shot = () => shooter.shoot();
+  const frames = workerFrameGate(page);
+  const shot = async () => {
+    await frames.awaitFrames();
+    const buffer = await shooter.shoot();
+    await frames.markShot();
+    return buffer;
+  };
+  // `waitForTextureWork: false` exists only for the control that proves the texture wait matters.
   const statusIds = waitForTextureWork ? LOADING_STATUS_IDS : SCENE_STATUS_IDS;
   await page.waitForTimeout(SETTLE_INITIAL_MS);
   const loading = await statusesStillAttached(page, statusIds);
