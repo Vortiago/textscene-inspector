@@ -67,6 +67,31 @@ void main() {
     }
   ),
   resourceCase(
+    'texture and samplers apart: a constructed sampler passed to a function, through a second function',
+    `layout(local_size_x = 4, local_size_y = 4) in;
+${RESULTS}layout(set = 0, binding = 1) uniform texture2D colours;
+layout(set = 0, binding = 2) uniform sampler nearest;
+layout(set = 0, binding = 3) uniform sampler smooth_wrap;
+vec4 sampled(sampler2D source, vec2 uv) { return textureLod(source, uv, 0.0); }
+vec4 twice(sampler2D source, vec2 uv) { return sampled(source, uv) + sampled(source, uv * 0.5); }
+void main() {
+  vec2 uv = (vec2(gl_LocalInvocationID.xy) + vec2(0.3, 0.7)) / 3.0;
+  vec4 near = sampled(sampler2D(colours, nearest), uv);
+  vec4 smooth_value = twice(sampler2D(colours, smooth_wrap), uv);
+  result.values[gl_LocalInvocationIndex] = near.r + smooth_value.g * 10.0;
+}
+`,
+    {
+      resources: [
+        image(1, FLOAT4, 4, 4, patternFloats(64), 'texture'),
+        { set: 0, binding: 2, type: 'sampler', sampler: { filter: 'nearest', repeat: 'clamp' } },
+        { set: 0, binding: 3, type: 'sampler', sampler: { filter: 'linear', repeat: 'repeat' } },
+      ],
+      words: 16,
+      compare: FILTERED,
+    }
+  ),
+  resourceCase(
     'texture offsets and gathers: textureLodOffset and textureGather on a texture and an array texture',
     `layout(local_size_x = 4, local_size_y = 4) in;
 ${RESULTS}layout(set = 0, binding = 1) uniform sampler2D flat_colours;

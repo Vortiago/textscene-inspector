@@ -3222,6 +3222,14 @@
           "hex": "000040400000a040"
         }
       }
+    },
+    "texture and samplers apart: a constructed sampler passed to a function, through a second function": {
+      "hash": "0d86c00269682d3287fbb658324efbf99560c42649fc3492d7686fa001e70e66",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:11: 'call argument' : sampler constructor must appear at point of use \nERROR: 0:11: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
     }
   }
 }

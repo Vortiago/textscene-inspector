@@ -84,6 +84,10 @@ export interface TemplateScope {
   functionsNamed(name: string): readonly TemplateFunction[];
 }
 
+/** Only a built-in may take a constructed sampler: glslang refuses it as a user call's argument. */
+const isSamplerConstructor = (argument: Expression): boolean =>
+  argument.kind === 'operator' && argument.op === 'OP_CONSTRUCT' && isOpaqueType(argument.type);
+
 /** The overload a call of `args` takes: one that matches exactly, or else one its arguments convert to. */
 function resolvedUserCall(
   candidates: readonly TemplateFunction[],
@@ -640,6 +644,12 @@ export class GlslExpressionParser {
     candidates: readonly TemplateFunction[],
     args: readonly Expression[]
   ): Expression {
+    const constructed = args.find(isSamplerConstructor);
+    if (constructed)
+      this.tokens.fail(
+        "'call argument' : sampler constructor must appear at point of use",
+        constructed.position
+      );
     // The count in the key: a later declaration can give a call an exact match it lacked.
     const key = `${name.text}#${candidates.length}(${args.map((arg) => `${canonicalType(arg.type)}[${arraySizeOf(arg)}]`).join(',')})`;
     const chosen = this.resolvedCalls.get(key) ?? this.resolvedCall(candidates, args, name);

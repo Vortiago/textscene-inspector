@@ -15,7 +15,7 @@ function constantMain(main: string): string {
     'layout(set = 0, binding = 0) uniform texture2D a[2];',
     'layout(set = 0, binding = 1) uniform texture2D b[2];',
     'layout(set = 0, binding = 2) uniform sampler s;',
-    'vec4 both(sampler2D x, sampler2D y) {\n\treturn texture(x, vec2(0.5)) + texture(y, vec2(0.5));\n}',
+    'vec4 both(texture2D x, texture2D y) {\n\treturn texture(sampler2D(x, s), vec2(0.5)) + texture(sampler2D(y, s), vec2(0.5));\n}',
     `void main() {\n${main}\n}`,
   ].join('\n');
   const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
@@ -38,9 +38,7 @@ describe('withConstantTextureIndices', () => {
   });
 
   it('turns every computed index of one call constant, not only the first (edge case)', () => {
-    const main = constantMain(
-      'int i = 1;\nint j = 0;\nvec4 c = both(sampler2D(a[i], s), sampler2D(b[j], s));'
-    );
+    const main = constantMain('int i = 1;\nint j = 0;\nvec4 c = both(a[i], b[j]);');
     expect(main).not.toContain('a[i]');
     expect(main).not.toContain('b[j]');
   });
