@@ -12,6 +12,17 @@ function solidFrame(width, height, [r, g, b]) {
   return { data, width, height };
 }
 
+/** Each graphic control extension (0x21 0xF9 0x04): its transparency flag and transparent index. */
+function graphicControls(bytes) {
+  const controls = [];
+  for (let at = bytes.indexOf(GCE); at !== -1; at = bytes.indexOf(GCE, at + 1)) {
+    controls.push({ transparent: (bytes[at + 3] & 1) === 1, index: bytes[at + 6] });
+  }
+  return controls;
+}
+
+const GCE = Buffer.from([0x21, 0xf9, 0x04]);
+
 describe('scaleToWidth', () => {
   it('averages each block of source pixels into one pixel', () => {
     const frame = { data: new Uint8Array([0, 0, 0, 255, 200, 100, 50, 255]), width: 2, height: 1 };
@@ -42,11 +53,23 @@ describe('encodeGif', () => {
     expect(bytes.readUInt16LE(control + 4)).toBe(5);
   });
 
-  it('marks a pixel the previous frame already shows as transparent', () => {
+  it('makes every frame after the first transparent at the UNCHANGED index', () => {
     const still = solidFrame(8, 8, [40, 80, 120]);
-    const repeated = Buffer.from(encodeGif([still, still, still], 2));
-    const changing = Buffer.from(encodeGif([still, solidFrame(8, 8, [200, 10, 10]), still], 2));
-    expect(repeated.length).toBeLessThan(changing.length);
+    const bytes = Buffer.from(encodeGif([still, still, still], 2));
+    const [first, ...later] = graphicControls(bytes);
+    expect(first.transparent).toBe(false);
+    expect(later).toEqual([
+      { transparent: true, index: 255 },
+      { transparent: true, index: 255 },
+    ]);
+  });
+});
+
+describe('encodeGif palette', () => {
+  it('keeps a 256-entry colour table for frames of one colour, so the transparent index is in it', () => {
+    const bytes = encodeGif([solidFrame(4, 4, [10, 20, 30]), solidFrame(4, 4, [10, 20, 30])], 2);
+    // The packed byte of the logical screen descriptor: its low three bits give 2^(n + 1) entries.
+    expect(2 ** ((bytes[10] & 7) + 1)).toBe(256);
   });
 });
 

@@ -48,20 +48,27 @@ export function writeGifFromFrames(frameDir, gif, framesPerSecond) {
 
 /** One palette for every frame, so the colours hold still from frame to frame. */
 export function encodeGif(frames, framesPerSecond) {
-  const palette = [...quantize(paletteSample(frames), UNCHANGED), [0, 0, 0]];
+  const colours = quantize(paletteSample(frames), UNCHANGED);
+  // Padded, so the UNCHANGED slot sits at its index even when the frames hold few colours.
+  const palette = [
+    ...colours,
+    ...Array.from({ length: UNCHANGED - colours.length }, () => [0, 0, 0]),
+    [0, 0, 0],
+  ];
   const encoder = GIFEncoder();
   const delay = Math.round(1000 / framesPerSecond);
   let previous = null;
   for (const { data, width, height } of frames) {
     const index = applyPalette(data, palette.slice(0, UNCHANGED));
     const drawn = previous ? keepUnchanged(index, previous) : index;
-    // Dispose 1 keeps the last frame under this one, so an UNCHANGED pixel shows it through.
     encoder.writeFrame(drawn, width, height, {
-      palette,
+      // The first frame's palette becomes the global table, so no later frame repeats it.
+      palette: previous ? undefined : palette,
       delay,
       repeat: 0,
       transparent: Boolean(previous),
       transparentIndex: UNCHANGED,
+      // Dispose 1 keeps the last frame under this one, so an UNCHANGED pixel shows it through.
       dispose: 1,
     });
     previous = index;
