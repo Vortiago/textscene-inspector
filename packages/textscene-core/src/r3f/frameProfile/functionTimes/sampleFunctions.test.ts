@@ -117,6 +117,14 @@ describe('startFunctionSampling', () => {
     });
   });
 
+  it('says why a render worker gives no function times (edge case)', async () => {
+    vi.stubGlobal('Profiler', undefined);
+    vi.stubGlobal('document', undefined);
+    expect(await startFunctionSampling().end(RECORDED)).toEqual({
+      unavailableReason: 'a render worker draws the view, and Chrome gives a worker no JS Self-Profiling API',
+    });
+  });
+
   it('says why a page that may not profile gives no function times (error case)', async () => {
     vi.stubGlobal(
       'Profiler',

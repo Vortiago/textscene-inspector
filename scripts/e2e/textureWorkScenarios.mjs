@@ -45,6 +45,8 @@ function openProbedFixture(browser, baseUrl, fixture, initScripts) {
   return openFixture(browser, baseUrl, {
     fixture,
     label: 'texture',
+    // The probes wrap the page's Worker, and a render worker starts its texture workers out of their reach.
+    params: { renderThread: 'page' },
     initScripts: [[installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID], ...initScripts],
   });
 }

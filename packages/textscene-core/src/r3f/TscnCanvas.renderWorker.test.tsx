@@ -4,6 +4,8 @@ import * as logger from '@textscene/utils/logger';
 import { TscnCanvas } from './TscnCanvas';
 import { openScene } from '../scene/openScene';
 import { fakeRenderWorker } from './renderThread/renderThread.testkit';
+import { resourcePipelineOf } from './sceneResourcePipeline';
+import { EditableProvider } from '@textscene/dev-kit';
 
 vi.mock('@react-three/fiber', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@react-three/fiber')>()),
@@ -68,5 +70,17 @@ describe('<TscnCanvas renderWorker>', () => {
     unmount();
 
     expect(worker.isTerminated).toBe(true);
+  });
+
+  it("keeps the page's file rows in step with the files while the worker draws", () => {
+    transferableCanvases();
+    const provider = new EditableProvider();
+    const scene = openScene({ source: SCENE, provider });
+    const provideFile = vi.spyOn(resourcePipelineOf(scene).loader, 'provideFile');
+    render(<TscnCanvas scene={scene} renderWorker={() => fakeRenderWorker()} />);
+
+    act(() => provider.changed('res://icon.png'));
+
+    expect(provideFile).toHaveBeenCalledWith('res://icon.png');
   });
 });
