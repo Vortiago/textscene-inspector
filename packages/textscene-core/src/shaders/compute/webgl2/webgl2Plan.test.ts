@@ -125,6 +125,16 @@ describe('webgl2Plan', () => {
     expect(webgl2Plan(programOf(IMAGES, body))).toMatchObject({ draws: [{ target: { kind: 'image' } }] });
   });
 
+  it('leaves a program whose two images share one binding to the CPU path', () => {
+    const shared = `layout(set = 0, binding = 0, r32f) uniform image2D a;
+layout(set = 0, binding = 0, r32f) uniform image2D b;
+`;
+    const body = '  imageStore(a, ivec2(0), vec4(2.0));\n  imageStore(b, ivec2(1, 0), vec4(9.0));\n';
+    expect(webgl2Plan(programOf(shared, body))).toEqual({
+      reason: 'a and b share set 0, binding 0, which the WebGL2 path draws as two targets',
+    });
+  });
+
   describe('a loop', () => {
     const looped = (loop: string) => webgl2Plan(programOf(IMAGES, `${loop} {\n${STORE}  }\n`));
     const UNBOUNDED = { reason: expect.stringContaining('a loop at line 6 that no constant bounds') };

@@ -268,6 +268,24 @@ describe('ComputeRunner', () => {
     expect(result.reason).toContain('not WebGL2: its run failed: a shader error');
   });
 
+  it('starts no CPU run for a dispatch aborted while its GPU run fails', async () => {
+    const abort = new AbortController();
+    const gpu = {
+      reasonAgainst: () => undefined,
+      run: vi.fn(async () => {
+        abort.abort();
+        throw new Error('a shader error');
+      }),
+    };
+    const worker = fakeWorker();
+    const runner = new ComputeRunner({ gpu, createWorker: () => worker, workers: 1 });
+
+    const run = runner.dispatch(programOf(LANES), dispatchOf(1, 32), { signal: abort.signal });
+
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    expect(worker.requests).toEqual([]);
+  });
+
   it('rejects a dispatch, and runs nothing in this thread, when no worker starts', async () => {
     const runner = new ComputeRunner({
       createWorker: () => {

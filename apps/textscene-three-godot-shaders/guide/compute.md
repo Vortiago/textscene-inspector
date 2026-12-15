@@ -51,7 +51,7 @@ The result holds:
 
 The runner picks a path for each dispatch, on evidence from the program:
 
-- **WebGL2**: a program of float 2D images and textures alone, with no buffer, push constant, specialisation constant, array of resources, or atomic whose returned value it reads. Each loop is a `for` that a constant bounds, because a draw cannot stop: a `while`, a `do` or another `for` runs on the CPU, where the step limit and the abort signal apply. The runner draws it as fragment passes. If the program does not link or its run fails, the runner runs it on the CPU, and the reason says why.
+- **WebGL2**: a program of float 2D images and textures alone, with no buffer, push constant, specialisation constant, array of resources, two resources at one binding, or atomic whose returned value it reads. Each loop is a `for` that a constant bounds, because a draw cannot stop: a `while`, a `do` or another `for` runs on the CPU, where the step limit and the abort signal apply. The runner draws it as fragment passes. If the program does not link or its run fails, the runner runs it on the CPU, and the reason says why.
 - **CPU workers**: every other program. The runner splits the workgroups over workers in batches, unless an atomic on a buffer or an image can order the workgroups. Then one worker runs them all.
 - **CPU in this thread**: only when the host gives the runner no worker factory, as in Node and tests. A runner given a worker factory never runs in the thread: a worker that fails to start or load rejects the dispatch, because a runaway loop in the thread blocks the page and the abort signal cannot fire.
 

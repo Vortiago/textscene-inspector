@@ -182,6 +182,8 @@ export class ComputeRunner {
         gpuReason = `its run failed: ${messageOf(error)}`;
       }
     }
+    // An abort during the GPU run fired before the CPU run could listen for it.
+    if (signal?.aborted) throw abortError();
     const result = await this.onCpu(program, dispatch, signal);
     return gpuReason === undefined
       ? result

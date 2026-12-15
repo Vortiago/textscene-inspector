@@ -23,8 +23,23 @@ const isFloatImage = (format: string | undefined) => {
   return encoding === 'float' || encoding === 'half' || encoding === 'unorm';
 };
 
+/** Two resources at one binding are one slot, which the WebGL2 path, keyed by name, cannot share. */
+function sharedBindingReason({ resources }: ComputeProgram): string | undefined {
+  const named = new Map<string, string>();
+  for (const { name, set, binding } of resources) {
+    const key = `set ${set}, binding ${binding}`;
+    const first = named.get(key);
+    if (first !== undefined)
+      return `${first} and ${name} share ${key}, which the WebGL2 path draws as two targets`;
+    named.set(key, name);
+  }
+  return undefined;
+}
+
 /** Why the program needs the CPU path, from what it declares, or nothing. */
 function declaredReason(program: ComputeProgram): string | undefined {
+  const shared = sharedBindingReason(program);
+  if (shared) return shared;
   for (const resource of program.resources) {
     const where = `${resource.name} (set ${resource.set}, binding ${resource.binding})`;
     if (resource.count !== undefined)
