@@ -222,7 +222,8 @@ export class CompiledProgram implements ProgramContext {
       return convertedLane(typeof given === 'boolean' ? 'bool' : shape.scalar, shape.scalar, given);
     if (!value)
       throw new ComputeRefusal('compile error', 'expected a value for a const global', global.position);
-    const frame = { locals: [], shared: [], invocation: undefined, run: undefined } as unknown as Frame;
+    const run = { workgroupSize: this.workgroupSize };
+    const frame = { locals: [], shared: [], invocation: undefined, run } as unknown as Frame;
     return value(frame);
   }
 

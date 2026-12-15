@@ -435,6 +435,8 @@ export class GlslExpressionParser {
     if (token.text === 'true' || token.text === 'false')
       return { kind: 'constant', type: 'bool', values: [token.text === 'true'], position: token.position };
     if (isTypeKeyword(token.text)) return this.construction(token);
+    if (this.tokens.peekText() === '[' && this.scope.members(token.text))
+      return this.arrayConstruction(token.text, token.position);
     if (this.tokens.peekText() === '(') return this.call(token);
     const found = this.scope.variable(token.text);
     if (!found)
@@ -469,7 +471,7 @@ export class GlslExpressionParser {
     return { kind: 'operator', type, op: 'OP_CONSTRUCT', row, operands: args, position: typeToken.position };
   }
 
-  /** `float[](a, b)` or `float[2][3](a, b)`: the elements are arrays of the sizes after the first. */
+  /** `float[](a, b)`, `S[2](a, b)` or `float[2][3](a, b)`: each element is an array of the later sizes. */
   private arrayConstruction(base: string, position: SourcePosition): Expression {
     const [size = RUNTIME_SIZED, ...innerSizes] = this.arraySizes();
     if (innerSizes.includes(RUNTIME_SIZED)) this.tokens.fail('array size required', position);

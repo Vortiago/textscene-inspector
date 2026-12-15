@@ -135,8 +135,10 @@ function memoryAtomic(node: CallNode, update: Atomic, compiler: ExpressionCompil
   const round = laneStorer(shapeOf(node.type).scalar);
   return (frame) => {
     const bound = place.bind(frame);
+    const operandValue = operand!(frame) as number;
+    const extraValue = extra?.(frame) as number;
     const old = bound.read() as number;
-    bound.write(round(update(old, operand!(frame) as number, extra?.(frame) as number)));
+    bound.write(round(update(old, operandValue, extraValue)));
     return old;
   };
 }

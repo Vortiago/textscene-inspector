@@ -2,6 +2,7 @@ import { SHADER, WORD_BYTES, zeroBuffer } from './caseResources.mjs';
 import { IMAGE_CASES } from './imageCases.mjs';
 import { LANGUAGE_CASES } from './languageCases.mjs';
 import { LAYOUT_CASES } from './layoutCases.mjs';
+import { EVALUATION_CASES } from './evaluationCases.mjs';
 import { RESOURCE_CASES } from './resourceCases.mjs';
 
 /** The issue's ordered workload: lanes swap through shared memory after a barrier. */
@@ -146,6 +147,7 @@ const CASES = [
   ...IMAGE_CASES,
   ...RESOURCE_CASES,
   ...LAYOUT_CASES,
+  ...EVALUATION_CASES,
 ];
 
 /** Every case carries the path picked with WebGL2 offered: the workers, unless an image case says WebGL2. */

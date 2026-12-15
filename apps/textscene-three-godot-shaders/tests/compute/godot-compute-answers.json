@@ -935,6 +935,50 @@
           "hex": "00004040"
         }
       }
+    },
+    "an atomic whose value operand writes its target": {
+      "hash": "8ce043f7441ffb7e31c6d5b0b9bb4ceef0ad3728d59c1f4d353c4d9f738aff1f",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000c0400000a0400000000000000000"
+        }
+      }
+    },
+    "a whole array assigned inside a call that writes an element of it as an out argument": {
+      "hash": "4e4d223215d195327c9087347b1301f5ee843a113c1ce45f88251a1c0008a4ec",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000010410000a0400000000000000000"
+        }
+      }
+    },
+    "a const global that reads gl_WorkGroupSize": {
+      "hash": "880ee08ad948cb0a36f9fb4da18e661ecbed93aee7238448761e52a002897057",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000041000010410000204100003041"
+        }
+      }
+    },
+    "array constructors of a struct, sized and unsized": {
+      "hash": "7ae03426452695389fc13e3b927bc37055a13f702a92a76de9a6493ec39fa535",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000c0400000e0400000000000000000"
+        }
+      }
     }
   }
 }
