@@ -80,7 +80,14 @@ describe('worker job measurements', () => {
     expect((await third).texels.byteLength).toBe(60);
     const { jobs, summary } = recorder.snapshot();
     const bytes = levels.reduce((sum, l) => sum + l.data.byteLength, 0);
-    expect(summary).toMatchObject({ jobs: 3, attempts: 3, measured: 3, peak: 2, executionMs: 34 });
+    expect(summary).toMatchObject({
+      jobs: 3,
+      attempts: 3,
+      measured: 3,
+      peak: 2,
+      overlapMs: 4,
+      executionMs: 34,
+    });
     expect(jobs[0]).toMatchObject({
       queueDepth: 0,
       queueMs: 0,
@@ -204,11 +211,13 @@ describe('worker job measurements', () => {
           {
             path: 'worker',
             outcome: reason,
+            workers: reason === 'start-failed' ? 0 : 1,
             copiedInputBytes: reason === 'worker-error' ? 64 : 0,
             executionMs: null,
           },
           {
             path: 'in-thread',
+            workers: 0,
             outcome: 'success',
             executionMs: 0,
             copiedInputBytes: 0,

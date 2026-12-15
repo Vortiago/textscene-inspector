@@ -5,6 +5,7 @@ import type { WorkerJobName } from '../../workers/jobs.js';
 import { JobTrace, type JobClock, type JobDelivery, type JobRecord } from '../../workers/jobTrace.js';
 import { summarizeJobs } from './jobSummary.js';
 import { JobUploads } from './jobUploads.js';
+import { pageJobPolicy, type JobPolicy } from '../../workers/jobPolicy.js';
 
 const LIMIT = 512;
 const EVENT_LIMIT = 4096;
@@ -23,6 +24,7 @@ interface JobEvent {
 
 export interface JobReport {
   version: 1;
+  policy: JobPolicy;
   timeOrigin: number;
   startMs: number;
   endMs: number;
@@ -33,7 +35,21 @@ export interface JobReport {
   uploads?: JobEvent[];
 }
 
+function createTrace(
+  kind: WorkerJobName,
+  input: unknown,
+  source?: THREE.Texture,
+  clock: JobClock = performance
+): JobTrace {
+  const trace = new JobTrace(nextJob++, kind, input, clock);
+  // A readback can reverse the rows into a new buffer. Capture the original before dispatch.
+  const buffer = source && texelBuffer(source);
+  if (buffer) trace.inputOrigin = texelOrigin(buffer);
+  return trace;
+}
+
 export class JobRecorder {
+  readonly trace = createTrace;
   // Two recordings and a shared build may start on the same clock tick.
   private readonly firstJob = nextJob;
   private readonly traces = new Map<JobTrace, JobDelivery[]>();
@@ -54,12 +70,12 @@ export class JobRecorder {
     return new JobView(this, nextView++);
   }
 
-  create(kind: WorkerJobName, input: unknown): JobTrace | undefined {
+  create(kind: WorkerJobName, input: unknown, source?: THREE.Texture): JobTrace | undefined {
     if (this.traces.size >= LIMIT) {
       this.overflow++;
       return undefined;
     }
-    const trace = new JobTrace(nextJob++, kind, input, this.clock);
+    const trace = createTrace(kind, input, source, this.clock);
     this.traces.set(trace, []);
     return trace;
   }
@@ -141,6 +157,7 @@ export class JobRecorder {
   snapshot(events = false, pendingDraws?: Map<JobDelivery, JobDelivery>): JobReport {
     const jobs = [...this.traces].map(([trace, deliveries]) => ({
       ...trace.record,
+      ...(trace.record.schedule && { schedule: { ...trace.record.schedule } }),
       attempts: trace.record.attempts.map((a) => ({ ...a })),
       deliveries: deliveries.map((d) => {
         const copy = { ...d };
@@ -150,6 +167,7 @@ export class JobRecorder {
     }));
     return {
       version: 1,
+      policy: { ...pageJobPolicy() },
       timeOrigin: this.clock.timeOrigin,
       startMs: this.startMs,
       endMs: this.clock.now(),
@@ -209,7 +227,8 @@ export class JobView {
   readonly holds = perObject((_use: JobDelivery): Hold => ({ count: 0, shown: false }));
   private readonly groups = perObject((_trace: JobTrace): JobDelivery[] => []);
   private readonly uploaders = new WeakMap<object, JobDelivery>();
-  private readonly slots = new WeakMap<object, JobDelivery>();
+  // The same slot can have a new request, a padded image and a previous draw at once.
+  private readonly slots = perObject((_trace: JobTrace) => new WeakMap<object, JobDelivery>());
   private readonly sampled = new Map<JobDelivery, JobDelivery>();
   private frame = 0;
   constructor(
@@ -218,11 +237,7 @@ export class JobView {
   ) {}
 
   create(kind: WorkerJobName, input: unknown, source?: THREE.Texture): JobTrace | undefined {
-    const trace = this.recorder.create(kind, input);
-    // A readback can reverse the rows into a new buffer. Capture the original before dispatch.
-    const buffer = source && texelBuffer(source);
-    if (trace && buffer) trace.inputOrigin = texelOrigin(buffer);
-    return trace;
+    return this.recorder.create(kind, input, source);
   }
 
   interest(): JobInterest {
@@ -241,7 +256,7 @@ export class JobView {
     if (!trace) return undefined;
     const current = this.recorder.active(trace, this.id);
     const group = this.groups(trace);
-    const exact = slot && this.slots.get(slot);
+    const exact = slot && this.slots(trace).get(slot);
     const use =
       request ??
       (exact?.staleMs === null && group.includes(exact) ? exact : undefined) ??
@@ -250,7 +265,7 @@ export class JobView {
       this.recorder.request(trace, this.id, this.recorder.revision(), this.recorder.clock.now());
     if (!use) return undefined;
     if (job && texelOrigin(buffer) !== trace.origin) markTexels(texture, trace.origin);
-    if (slot) this.slots.set(slot, use);
+    if (slot) this.slots(trace).set(slot, use);
     if (use.deliveredMs === null) {
       use.deliveredMs = this.recorder.clock.now();
       // Resident GL storage can still point to an old uploader after every holder leaves.
@@ -264,11 +279,34 @@ export class JobView {
 
   hold(texture: THREE.Texture, slot?: object): (() => void) | undefined {
     const use = this.delivered(texture, undefined, undefined, slot);
+    if (use) this.holds(use).shown = true;
+    return this.retain(use, slot);
+  }
+
+  // A draw extends an existing delivery. It cannot create one or claim another slot's request.
+  holdDraw(texture: THREE.Texture, slot?: object): (() => void) | undefined {
+    const buffer = texelBuffer(texture);
+    return buffer && this.retain(this.delivery(this.recorder.source(buffer), slot), slot);
+  }
+
+  private delivery(trace: JobTrace | null, slot?: object): JobDelivery | undefined {
+    if (!trace) return undefined;
+    const exact = slot && this.slots(trace).get(slot);
+    if (exact) return exact.staleMs === null ? exact : undefined;
+    return this.recorder.active(trace, this.id);
+  }
+
+  private retain(use?: JobDelivery, slot?: object): (() => void) | undefined {
     if (!use || use.firstFrame !== null) return undefined;
     const held = this.holds(use);
     held.count++;
-    held.shown = true;
-    return () => this.release(use);
+    const origin = held.padded?.inputOrigin;
+    const source = origin && this.delivery(this.recorder.sourceOf(origin), slot);
+    if (source) this.holds(source).count++;
+    return () => {
+      if (source) this.release(source);
+      this.release(use);
+    };
   }
 
   release(use: JobDelivery): void {

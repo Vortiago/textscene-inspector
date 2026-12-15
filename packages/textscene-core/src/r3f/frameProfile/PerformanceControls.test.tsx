@@ -41,7 +41,7 @@ describe('optional Performance sections', () => {
       );
       const resources = { targets: [], targetBytes: 0, programBuilds: [] };
       rerender(<PerformancePanel stats={{ ...stats, resources, fps: 40 }} controls={controls} />);
-      expect(screen.getByTestId('performance-fps').textContent).toBe('40 FPS');
+      expect((await screen.findByTestId('performance-fps')).textContent).toBe('40 FPS');
       expect(await screen.findByText('Render resources unavailable')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Record' })).toBe(button);
     } finally {
@@ -65,7 +65,7 @@ describe('optional Performance sections', () => {
       expect(await screen.findByText('Procedural jobs unavailable')).toBeTruthy();
       expect(await screen.findByText('Record run unavailable')).toBeTruthy();
       publish(30);
-      expect(screen.getByTestId('performance-fps').textContent).toBe('30 FPS');
+      expect((await screen.findByTestId('performance-fps')).textContent).toBe('30 FPS');
     } finally {
       warning.mockRestore();
     }

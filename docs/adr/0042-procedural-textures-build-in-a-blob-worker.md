@@ -25,8 +25,8 @@ script from the extension's resource origin is cross-origin to the webview docum
 
 ## Decision
 
-**A procedural texture builds in a Web Worker that the loader of each opened scene starts
-from a `blob:` URL.** The webview CSP gains `worker-src blob:` and nothing else.
+**Independent procedural jobs share a bounded pool of Web Workers started from
+`blob:` URLs.** The webview CSP gains `worker-src blob:` and nothing else.
 
 - **The worker fetches nothing.** Every build that ships core bundles the worker as one
   self-contained script string (`workers/bundler/`: an esbuild plugin for the webview and
@@ -43,6 +43,29 @@ from a `blob:` URL.** The webview CSP gains `worker-src blob:` and nothing else.
   it gives the same bytes.
 - **Confirmed in Chromium only.** The worker path and the fallback under a blocked `blob:`
   worker are confirmed in Chromium. WebKit and Firefox were not run.
+
+**The loader borrows workers. The last consumer controls cancellation.** A provider has
+its own loader and watches. Providers using the same worker factory share one FIFO in
+the page. Each live pipeline can keep the workers warm. A content-matched build can
+outlive the pipeline that submitted it when a different view still needs it. Releasing
+a pipeline drops its lease. Aborting a build removes its queued request or terminates
+its own worker. An unresolved factory still occupies a slot until it settles. Both the
+worker connection and request ID must match before a reply can finish the current job.
+The resource's existing version and hold checks decide who can apply it.
+
+**Concurrency grows only on demand.** ADR-0104 still determines which first builds run
+synchronously. Other jobs keep their full image or volume and can finish out of order.
+The page leaves two logical processors for the editor and rendering where possible,
+uses one worker with an absent or low hint and never starts more than four. The
+[width comparison](../../scripts/perf/jobs.md#compare-worker-widths) covers the growth
+threshold, reuse and measured tradeoffs. No queued job can pass a job blocked by the
+128 MiB estimate for active pixel buffers. One oversized build runs alone.
+
+**Transfer results and keep inputs available.** A noise job receives decoded settings.
+Tile pixels can be a view into a texture still in use or held by another request.
+Structured clone copies the backing store, leaving the original available for a local
+retry even after a successful send. The job returns its newly allocated buffers once
+through the worker's transfer list. There is one implementation for both execution paths.
 
 **A large texture uploads in bands, at the site that draws it.** A built texture still
 reaches the GPU in one `texImage2D`, which took 34–435 ms for 4096² RGBA in headless

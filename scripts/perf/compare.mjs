@@ -611,11 +611,20 @@ export function compareReports(reports) {
     });
     for (const key of keys) {
       const series = values.map((item) => item[key]);
-      const median = (side) => batchTimes(series.filter((_, index) => index % 2 === side)).medianMs;
-      const before = median(0);
-      const after = median(1);
+      const stats = (side) => batchTimes(series.filter((_, index) => index % 2 === side));
+      const { medianMs: before, p90Ms: beforeP90 } = stats(0);
+      const { medianMs: after, p90Ms: afterP90 } = stats(1);
       const percent = before ? (100 * (after - before)) / before : null;
-      results.push({ label, metric: key, before, after, percent, series, paired: pairedChanges(series) });
+      results.push({
+        label,
+        metric: key,
+        before,
+        after,
+        ...(jobs && { beforeP90, afterP90 }),
+        percent,
+        series,
+        paired: pairedChanges(series),
+      });
     }
   }
   const result = { setup, pairs: runs.length / 2, results };

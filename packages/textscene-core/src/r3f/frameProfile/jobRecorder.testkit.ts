@@ -1,5 +1,14 @@
 import * as THREE from 'three';
+import { onTestFinished } from 'vitest';
+import { jobStoreOf } from '../../scene/jobStore';
+import { openScene } from '../../scene/openScene';
 import type { JobView } from './jobRecorder.js';
+
+export function jobScene() {
+  const scene = openScene({ source: null, provider: { loadResource: async () => null } });
+  onTestFinished(scene.dispose);
+  return { scene, view: () => jobStoreOf(scene).get()!.view() };
+}
 
 export function noiseSheet(jobs: JobView) {
   const sheet = new THREE.DataTexture(new Uint8Array(4 * 4 * 4), 4, 4);

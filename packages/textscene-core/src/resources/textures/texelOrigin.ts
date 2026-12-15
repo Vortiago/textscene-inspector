@@ -4,6 +4,7 @@ import type { JobTrace } from '../../workers/jobTrace.js';
 // Each copy has its own upload identity. The shared origin retains neither pixels nor a recording.
 let bindings: WeakMap<object, { origin: object }> | undefined;
 
+/** @perFrame */
 export function texelBinding(key: object): { origin: object } | undefined {
   return bindings?.get(key);
 }

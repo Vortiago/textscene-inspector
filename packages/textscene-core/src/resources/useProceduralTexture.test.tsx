@@ -3,8 +3,11 @@ import * as THREE from 'three';
 import { Component, StrictMode, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
 import { loadedValue } from './reading/reading.testkit';
-import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
+import { EditableProvider } from '@textscene/dev-kit';
+import { openScene } from '../scene/openScene';
+import { useSceneLoader } from '../r3f/sceneResourcePipeline';
 import { FakeWorker } from '../workers/fakeWorker.testkit';
+import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
 import { WorkerJobRunner } from '../workers/WorkerJobRunner';
 import { loadWorkerJobs } from '../workers/loadWorkerJobs';
 import { JobRecorder } from '../r3f/frameProfile/jobRecorder';
@@ -281,6 +284,19 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     expect(runs).toHaveLength(1);
   });
 
+  it('builds the first small image immediately when a larger one never landed', async () => {
+    const { runner, runs } = fakeJobRunner();
+    const large = noiseScene(1).replace('width = 4\nheight = 4', 'width = 512\nheight = 512');
+    const { result, rerender } = renderSlots(runner, large);
+    await flush();
+    expect(result.current[0]?.texture).toBeNull();
+    rerender(noiseScene(2));
+    expect(result.current[0]?.texture).toBeInstanceOf(THREE.DataTexture);
+    await flush();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.signal?.aborted).toBe(true);
+  });
+
   it('keeps the old texture while an edit rebuilds in the worker', async () => {
     const { runner } = fakeJobRunner();
     const { result, first } = renderEdited(runner);
@@ -288,6 +304,72 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
 
     expect(result.current[0]).toEqual({ texture: first, claimed: true, building: true });
   });
+
+  it.each([true, false])(
+    'lets the final holder across providers decide cancellation (survives = %s)',
+    async (survives) => {
+      const workers: FakeWorker[] = [];
+      vi.stubGlobal(
+        'Worker',
+        class extends FakeWorker {
+          constructor() {
+            super();
+            workers.push(this);
+          }
+        }
+      );
+      const mount = () => {
+        const provider = new EditableProvider();
+        const scene = openScene({
+          provider,
+          source: '[gd_scene format=3]\n[node name="Root" type="Node2D"]',
+        });
+        const hook = renderHook(
+          ({ seed }) => useProceduralTexture(useMemo(() => lookupOf(NOISE, noiseScene(seed)), [seed])),
+          {
+            initialProps: { seed: 7 },
+            wrapper: function SceneLoader({ children }) {
+              return (
+                <ResourceLoaderProvider loader={useSceneLoader(scene)}>{children}</ResourceLoaderProvider>
+              );
+            },
+          }
+        );
+        hook.rerender({ seed: 8 });
+        return { ...hook, provider, scene };
+      };
+      const left = mount();
+      const right = mount();
+      try {
+        const previous = right.result.current.texture;
+        expect(previous).toBeInstanceOf(THREE.DataTexture);
+        await vi.waitFor(() => expect(workers[0]?.held).toHaveLength(1));
+        expect(workers).toHaveLength(1);
+        left.unmount();
+        left.scene.dispose();
+        if (!survives) right.unmount();
+        await flush();
+        expect(left.provider.watcherCount()).toBe(0);
+        expect(right.provider.watcherCount()).toBe(Number(survives));
+        expect(workers[0]!.terminated).toBe(!survives);
+        if (survives) {
+          expect(right.result.current).toMatchObject({ building: true, texture: previous });
+          await act(async () => workers[0]!.respond());
+          expect(right.result.current.building).toBe(false);
+          const fresh = lookupOf(NOISE, noiseScene(8));
+          expect(fresh?.status === 'ready' && fresh.texture).toBe(right.result.current.texture);
+          expect(right.result.current.texture).not.toBe(previous);
+        }
+      } finally {
+        left.unmount();
+        right.unmount();
+        left.scene.dispose();
+        right.scene.dispose();
+        vi.unstubAllGlobals();
+      }
+      expect(workers[0]!.terminated).toBe(true);
+    }
+  );
 
   it('counts a pending rebuild as a pending load of its view', async () => {
     const { runner } = fakeJobRunner();
@@ -349,6 +431,38 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     expect(result.current[0]).toEqual({ texture: first, claimed: true, building: false });
     expect(runs).toHaveLength(0);
   });
+
+  it.each([false, true])(
+    'keeps a first image pinned through a competing rebuild and another edit (mipmaps = %s)',
+    async (mipmaps) => {
+      const { runner, runs } = fakeJobRunner();
+      const scene = (seed: number) =>
+        noiseScene(seed).replace('width = 4', `generate_mipmaps = ${mipmaps}\nwidth = 4`);
+      const a = renderSlots(runner, scene(1));
+      a.rerender(scene(2));
+      const b = renderSlots(runner, scene(2));
+      const first = b.result.current[0]!.texture!;
+      const dispose = vi.spyOn(first, 'dispose');
+      runs[0]!.complete();
+      await flush();
+      const second = a.result.current[0]!.texture;
+      expect(second).not.toBe(first);
+      a.unmount();
+      b.rerender(scene(2));
+      expect(b.result.current[0]!.texture).toBe(first);
+      b.rerender(scene(3));
+      expect(b.result.current[0]!.texture).toBe(first);
+      expect(dispose).not.toHaveBeenCalled();
+      b.rerender(scene(2));
+      await flush();
+      expect(runs[1]!.signal?.aborted).toBe(true);
+      expect(b.result.current[0]!.texture).toBe(first);
+      expect(dispose).not.toHaveBeenCalled();
+      b.unmount();
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(runs).toHaveLength(2);
+    }
+  );
 
   it('cancels a rebuild that a later edit supersedes, and never shows its result', async () => {
     const { runner, runs } = fakeJobRunner();

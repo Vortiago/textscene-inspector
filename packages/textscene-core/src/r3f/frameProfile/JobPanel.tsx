@@ -17,9 +17,14 @@ function Job({ job }: { job: JobRecord }) {
       <div>
         Queue {formatPendingMs(queueMs)} ms · apply {formatPendingMs(applyMs)} ms
       </div>
+      {job.schedule && (
+        <div>
+          {job.schedule.active} active · {formatBytes(job.schedule.inFlightBytes)} reserved
+        </div>
+      )}
       {job.attempts.map((a, index) => (
         <div key={index}>
-          {a.path === 'worker' ? `${a.workers} ${a.workers === 1 ? 'worker' : 'workers'}` : a.path}
+          {a.path === 'worker' ? `${a.workers} live ${a.workers === 1 ? 'worker' : 'workers'}` : a.path}
           {a.outcome !== outcome && ` · ${a.outcome}`} · startup {formatPendingMs(a.startupMs)} ms
           <div>
             Work {formatPendingMs(a.executionMs)} ms · residual {formatPendingMs(a.residualMs)} ms
@@ -86,6 +91,7 @@ export default function JobPanel({ report }: { report?: JobReport }) {
         <>
           <div>
             Since start · rev {report.revision} · peak running {summary.peak ?? PENDING}
+            {' · '}limit {report.policy.width} ({report.policy.requested})
           </div>
           <div>
             {summary.pending} pending · {summary.cancelled} cancelled · {summary.failed} failed ·{' '}

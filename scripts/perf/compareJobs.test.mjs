@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { hash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { jobPolicy } from '../../packages/textscene-core/src/workers/jobPolicy.ts';
+import { measurePool } from './pool.mjs';
+import { editPlan } from './editPlan.mjs';
 import { JobRecorder } from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.ts';
 import { summarizeJobs } from '../../packages/textscene-core/src/r3f/frameProfile/jobSummary.ts';
 import { compareReports } from './compare.mjs';
@@ -7,6 +14,7 @@ const digest = (digit) => String(digit).repeat(64);
 const size = { width: 63, height: 51 };
 const build = { cpu: 'cpu', node: '24', bundleSha256: digest(1) };
 const probe = { sent: 0, replies: 0, errorReplies: 0, sendFailures: 0 };
+const coldStart = () => ({ bytes: 11, inFlightBytes: 11, active: 1, cold: true });
 
 function sample(mode = 'events', empty = false, reupload = false) {
   let now = 2;
@@ -17,6 +25,8 @@ function sample(mode = 'events', empty = false, reupload = false) {
     const view = recorder.view();
     const use = recorder.request(trace, view.id, 2, 10);
     now = 13;
+    trace.record.queueDepth = 0;
+    trace.record.schedule = coldStart();
     trace.start('worker', 1);
     now = 14;
     trace.post();
@@ -100,6 +110,8 @@ async function sharedOpening(
   const trace = view.create('noise-texture-2d', {});
   const first = view.interest();
   first.start(trace);
+  trace.record.queueDepth = 0;
+  trace.record.schedule = coldStart();
   trace.start('worker', 1);
   trace.post();
   now = 15;
@@ -230,14 +242,22 @@ function desktop(report, received = 3) {
   return report;
 }
 
+function concurrentJob(trace) {
+  trace.policy = jobPolicy(2, 8);
+  const second = structuredClone(trace.jobs[0]);
+  second.id++;
+  Object.assign(second.schedule, { active: 2, inFlightBytes: 22 });
+  second.attempts[0].workers = 2;
+  trace.jobs.push(second);
+  return second;
+}
+
 function sameFrame(mode) {
   const report = edits(mode);
   const { sample, samples } = report.profile;
   const { trace } = sample;
-  const second = structuredClone(trace.jobs[0]);
-  second.id++;
+  const second = concurrentJob(trace);
   Object.assign(second.deliveries[0], { firstUploadMs: 36, lastUploadMs: 37 });
-  trace.jobs.push(second);
   trace.summary = summarizeJobs(trace.jobs);
   sample.revision = trace.revision = samples[1].revision = 3;
   samples[1].jobIds.push(second.id);
@@ -316,17 +336,25 @@ function refilter(mode, hidden = true) {
   return report;
 }
 
-function localAttempt(path, outcome) {
+function localAttempt(path, outcome, execute = 10.1, end = 24) {
   const report = edits('jobs');
   let now = 2;
   const recorder = new JobRecorder(() => 2, { timeOrigin: 500, now: () => now });
   now = 10;
   const job = recorder.create('noise-texture-3d', {});
   const use = recorder.request(job, recorder.view().id, 2, 10);
-  job.start(path, 0);
-  now = 10.1;
+  if (path !== 'sync') {
+    job.record.queueDepth = 0;
+    job.record.schedule = { bytes: 4, inFlightBytes: 4, active: 1, cold: path === 'retry' };
+  }
+  if (path === 'retry') {
+    job.start('worker', 0);
+    job.retry('start-failed');
+  }
+  job.start(path === 'retry' ? 'in-thread' : path, 0);
+  now = execute;
   if (outcome !== 'load') job.execute();
-  now = 24;
+  now = end;
   if (outcome === 'success') {
     job.finish('success', { texels: new Uint8Array(4) });
     job.apply(() => {});
@@ -338,6 +366,42 @@ function localAttempt(path, outcome) {
   return report;
 }
 
+function cancelledJobs(rows, policy = jobPolicy(2, 8)) {
+  const report = edits('jobs');
+  let now = 2;
+  const recorder = new JobRecorder(() => 2, { timeOrigin: 500, now: () => now });
+  for (const row of rows) {
+    const { start, end, retry, bytes = 11, active = 1, inFlightBytes = bytes } = row;
+    const { cold = true, posted, workers = 0, reason = 'start-failed' } = row;
+    now = 10;
+    const trace = recorder.create('noise-texture-2d', {});
+    recorder.request(trace, recorder.view().id, 2, now);
+    if (start !== undefined) {
+      now = start;
+      trace.record.queueDepth = 0;
+      trace.record.schedule = { bytes, inFlightBytes, active, cold };
+      trace.start('worker', workers);
+      if (posted !== undefined) {
+        now = posted;
+        trace.post();
+      }
+      if (retry !== undefined) {
+        now = retry;
+        trace.retry(reason);
+        trace.start('in-thread', 0);
+      }
+    }
+    now = end;
+    trace.finish('cancelled');
+  }
+  now = 55;
+  const trace = recorder.snapshot();
+  trace.policy = policy;
+  report.profile.samples[1].jobIds = trace.jobs.map((job) => job.id);
+  report.profile.sample.trace = trace;
+  return report;
+}
+
 describe('versioned job report comparison', () => {
   it('requires a request before dispatch in isolated recordings', () => {
     const bad = opening();
@@ -345,6 +409,65 @@ describe('versioned job report comparison', () => {
     use.requestedMs = use.deliveredMs;
     expect(() => compareReports([opening(), bad])).toThrow(/recording 2.*requestedMs/);
   });
+
+  it.each(['web', 'vscode'])('accounts for the entire unposted %s startup except a failed send', (host) => {
+    for (const row of [
+      { start: 12, end: 27 },
+      { start: 12, retry: 22, end: 27 },
+      { start: 12, posted: 16, workers: 1, end: 27 },
+      { start: 12, posted: 16, retry: 22, reason: 'send-failed', workers: 1, end: 27 },
+    ]) {
+      const report = cancelledJobs([row]);
+      if (host === 'vscode') desktop(report);
+      expect(compareReports([report, report]).pairs).toBe(1);
+      const bad = structuredClone(report);
+      const first = bad.profile.sample.trace.jobs[0].attempts[0];
+      expect(first.startupMs).toBe((row.posted ?? row.retry ?? row.end) - row.start);
+      if (row.posted) continue;
+      first.startupMs = 0;
+      expect(() => compareReports([report, bad])).toThrow(/recording 2.*startupMs/);
+    }
+  });
+
+  it.each(['web', 'vscode'])(
+    'serialises %s local execution across waits, retries and synchronous builds',
+    (host) => {
+      const pair = (path, start, end) => {
+        const report = path === 'worker' ? edits('jobs') : localAttempt(path, 'success', start);
+        if (host === 'vscode') desktop(report);
+        const { sample, samples } = report.profile;
+        const { trace } = sample;
+        const other = localAttempt(
+          path === 'in-thread' ? path : 'sync',
+          'success',
+          path === 'worker' ? 16 : 10.1,
+          end
+        );
+        const second = other.profile.sample.trace.jobs[0];
+        trace.policy = jobPolicy(2, 8);
+        if (path === 'in-thread') {
+          second.queueDepth = 1;
+          Object.assign(second.schedule, { active: 2, inFlightBytes: 8 });
+        }
+        trace.jobs.push(second);
+        samples[1].jobIds.push(second.id);
+        trace.summary = summarizeJobs(trace.jobs);
+        return report;
+      };
+      const worker = pair('worker', 16, 24);
+      expect(compareReports([worker, worker]).pairs).toBe(1);
+      for (const path of ['sync', 'in-thread', 'retry']) {
+        const adjacent = pair(path, 16, 16);
+        expect(compareReports([adjacent, pair(path, 24, 24)]).pairs).toBe(1);
+        expect(() => compareReports([adjacent, pair(path, 10.1, 24)])).toThrow(
+          /recording 2.*executionStartMs/
+        );
+        expect(() => compareReports([adjacent, pair(path, 15.99, 16)])).toThrow(
+          /recording 2.*executionStartMs/
+        );
+      }
+    }
+  );
 
   it.each(['events', 'jobs'])('attributes the remaining holder’s later submissions on %s', async (mode) => {
     for (const calls of [1, 3]) {
@@ -668,6 +791,9 @@ describe('versioned job report comparison', () => {
     }
     const report = opening(mode);
     report.profile.sample.trace.jobs[0].attempts[0].workers = 2;
+    expect(() => compareReports([report, report])).toThrow(/recording 1.*attempts\[0\].workers/);
+    // With no pool policy the page probe alone bounds the number of workers.
+    delete report.profile.sample.trace.policy;
     expect(() => compareReports([report, report])).toThrow(/recording 1.*textureWork.workers/);
     report.textureWork.workers = 2;
     expect(compareReports([report, report]).pairs).toBe(1);
@@ -681,6 +807,8 @@ describe('versioned job report comparison', () => {
       const view = recorder.view();
       const job = view.create('noise-texture-2d', {});
       recorder.request(job, view.id, 2, now);
+      job.record.queueDepth = 0;
+      job.record.schedule = coldStart();
       job.start('worker', Number(sent));
       now = 10;
       if (sent) job.post();
@@ -702,8 +830,7 @@ describe('versioned job report comparison', () => {
     const { trace } = report.profile.sample;
     const work = report.textureWork;
     const job = trace.jobs[0];
-    const concurrent = structuredClone(job);
-    concurrent.id++;
+    const concurrent = concurrentJob(trace);
     // The second request completes first, without producing a visible texture.
     concurrent.endedMs = concurrent.attempts[0].endMs = 25;
     concurrent.attempts[0].residualMs--;
@@ -717,7 +844,6 @@ describe('versioned job report comparison', () => {
       frameMs: null,
       frameRevision: null,
     });
-    trace.jobs.push(concurrent);
     trace.summary = summarizeJobs(trace.jobs);
     work.workers = work.replies = 2;
     Object.assign(work.jobs[job.kind], { sent: 2, replies: 2 });
@@ -757,6 +883,7 @@ describe('versioned job report comparison', () => {
     });
     Object.assign(local, {
       path: 'in-thread',
+      workers: 0,
       startMs: 14,
       postedMs: null,
       startupMs: 2,
@@ -774,9 +901,11 @@ describe('versioned job report comparison', () => {
     job.attempts[0].workers = 0;
     expect(() => compareReports([report, report])).toThrow(/recording 1.*attempts\[0\].workers/);
     job.attempts[0].outcome = 'start-failed';
-    report.textureWork.jobs[job.kind].sendFailures = local.workers = 0;
+    report.textureWork.jobs[job.kind].sendFailures = 0;
     expect(compareReports([report, report]).pairs).toBe(1);
     job.attempts[0].workers = 1;
+    expect(() => compareReports([report, report])).toThrow(/recording 1.*attempts\[0\].workers/);
+    delete trace.policy;
     expect(compareReports([report, report]).pairs).toBe(1);
   });
 
@@ -849,14 +978,54 @@ describe('versioned job report comparison', () => {
     expect(compareReports([report, changed]).pairs).toBe(1);
   });
 
-  it('allows compact multi-call ranges to interleave with other jobs', () => {
-    const report = sameFrame('jobs');
+  it.each(['web', 'vscode'])('allows interleaved compact %s calls only within the available time', (host) => {
+    const report = host === 'web' ? sameFrame('jobs') : desktop(sameFrame('jobs'));
     const { sample, samples } = report.profile;
     const calls = { uploads: 2, uploadBytes: 8, uploadCpuMs: 2, lastUploadMs: 38 };
     Object.assign(sample.trace.jobs[0].deliveries[0], calls);
     Object.assign(samples[1].submissions[0], calls);
     sample.trace.summary = summarizeJobs(sample.trace.jobs);
     expect(compareReports([report, report]).pairs).toBe(1);
+    const changed = structuredClone(report);
+    const { sample: after, samples: rows } = changed.profile;
+    after.trace.jobs[0].deliveries[0].uploadCpuMs = rows[1].submissions[0].uploadCpuMs = 3;
+    after.trace.summary = summarizeJobs(after.trace.jobs);
+    expect(() => compareReports([report, changed])).toThrow(/recording 2.*submissions overlap/);
+    rows.forEach((row) => delete row.submissions);
+    expect(() => compareReports([report, changed])).toThrow(/recording 2.*submissions overlap/);
+  });
+
+  it.each(['web', 'vscode'])('bounds two compact %s multi-call ranges even in reverse order', (host) => {
+    const report = host === 'web' ? sameFrame('jobs') : desktop(sameFrame('jobs'));
+    const { sample, samples } = report.profile;
+    for (const [i, cpu] of [1, 2].entries()) {
+      const calls = { uploads: 2, uploadBytes: 8, uploadCpuMs: cpu, lastUploadMs: 38 };
+      Object.assign(sample.trace.jobs[i].deliveries[0], calls);
+      Object.assign(samples[1].submissions[i], calls);
+    }
+    samples[1].submissions.reverse();
+    sample.trace.summary = summarizeJobs(sample.trace.jobs);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    sample.trace.jobs[0].deliveries[0].uploadCpuMs = samples[1].submissions[1].uploadCpuMs = 1.25;
+    sample.trace.summary = summarizeJobs(sample.trace.jobs);
+    expect(() => compareReports([report, report])).toThrow(/recording 1.*submissions overlap/);
+    sample.trace.jobs[1].deliveries[0].uploadCpuMs = samples[1].submissions[0].uploadCpuMs = 0;
+    sample.trace.summary = summarizeJobs(sample.trace.jobs);
+    expect(compareReports([report, report]).pairs).toBe(1);
+  });
+
+  it('checks compact upload capacity across views on opening', () => {
+    const report = opening('jobs');
+    report.uploads = [35, 36, 37].map((atMs) => ({ atMs, ms: 1, bytes: 4 }));
+    report.knownBytes = 12;
+    const { trace } = report.profile.sample;
+    const uses = trace.jobs[0].deliveries;
+    uses.push({ ...uses[0], view: uses[0].view + 1, index: 1, firstUploadMs: 36, lastUploadMs: 37 });
+    Object.assign(uses[0], { uploads: 2, uploadBytes: 8, uploadCpuMs: 2, lastUploadMs: 38 });
+    trace.summary = summarizeJobs(trace.jobs);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    uses[0].uploadCpuMs = 3;
+    expect(() => compareReports([report, report])).toThrow(/recording 1.*submissions overlap/);
   });
 
   it('checks the first single-call window even when a later save uploads again', () => {
@@ -907,6 +1076,256 @@ describe('versioned job report comparison', () => {
     const edited = edits(mode);
     edited.profile.sample.atMs = edited.profile.samples[1].atMs = 39.9;
     expect(() => compareReports([edits(mode), edited])).toThrow(/recording 2.*frameMs/);
+  });
+
+  it('retains timing and byte measurements for different widths of the same workload', () => {
+    const a = opening(),
+      b = opening();
+    a.profile.sample.trace.policy = jobPolicy(1, 8);
+    b.profile.sample.trace.policy = jobPolicy(4, 8);
+    a.profile.sample.memory = { rendererCount: 1, peakRendererRssBytes: 8192 };
+    b.profile.sample.memory = { rendererCount: 2, peakRendererRssBytes: 12288 };
+    const result = compareReports([a, b]);
+    expect(result.coverage.map((row) => row.policy.width)).toEqual([1, 4]);
+    expect(Object.fromEntries(result.results.map((row) => [row.metric, row.before]))).toMatchObject({
+      jobPeakActive: 1,
+      jobPeakLiveWorkers: 1,
+      jobScheduledBytes: 11,
+      jobPeakReservedBytes: 11,
+      jobColdStarts: 1,
+      jobColdStartToExecutionMs: 3,
+      jobElapsedMs: 16,
+      jobThroughApplyMs: 22,
+      jobOverlapMs: 0,
+      rendererCount: 1,
+      peakRendererRssBytes: 8192,
+    });
+    expect(result.results.find((row) => row.metric === 'peakRendererRssBytes')).toMatchObject({
+      beforeP90: 8192,
+      afterP90: 12288,
+      series: [8192, 12288],
+    });
+    b.profile.sample.trace.policy = jobPolicy(4, 6);
+    expect(() => compareReports([a, b])).toThrow(/hardwareConcurrency/);
+    b.profile.sample.trace.policy = jobPolicy(4, 8);
+    expect(() => compareReports([a, b, b, b])).toThrow(/same side.*policy/);
+  });
+
+  it.each([14, 15])('checks worker counts with an overlapping post at %i ms', (post) => {
+    const report = sameFrame('events');
+    const trace = report.profile.sample.trace;
+    const second = trace.jobs[1];
+    Object.assign(second.attempts[0], {
+      postedMs: post,
+      startupMs: post - 13,
+      residualMs: 26 - post - 8,
+    });
+    expect(
+      compareReports([report, report]).results.find((r) => r.metric === 'jobOverlapMs' && r.label === 'burst')
+        .before
+    ).toBe(8);
+    const first = trace.jobs[0].attempts[0];
+    first.workers = 2;
+    expect(() => compareReports([report, report])).toThrow(/workers/);
+    second.attempts[0].workers = 1;
+    if (post === 14) expect(compareReports([report, report]).pairs).toBe(1);
+    else expect(() => compareReports([report, report])).toThrow(/workers/);
+    first.workers = 1;
+    expect(() => compareReports([report, report])).toThrow(/workers/);
+    trace.policy = jobPolicy(1, 8);
+    Object.assign(second.schedule, { active: 1, inFlightBytes: 11 });
+    expect(() => compareReports([report, report])).toThrow(/policy.width/);
+  });
+
+  it('requires a completed cold acquisition before warm reuse, even with failed starts', () => {
+    const report = cancelledJobs([
+      { start: 10, retry: 11, end: 12 },
+      { start: 13, end: 14 },
+      { start: 15, posted: 16, end: 19, workers: 1 },
+    ]);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    const last = report.profile.sample.trace.jobs.at(-1);
+    last.schedule.cold = false;
+    expect(() => compareReports([report, report])).toThrow(/cold/);
+    last.schedule.cold = true;
+    last.attempts[0].workers = 2;
+    expect(() => compareReports([report, report])).toThrow(/workers/);
+  });
+
+  it('checks live workers through a lost worker retry and a tied replacement', () => {
+    const report = cancelledJobs([
+      { start: 11, posted: 12, end: 24, workers: 1 },
+      {
+        start: 13,
+        posted: 14,
+        retry: 16,
+        reason: 'worker-error',
+        end: 18,
+        active: 2,
+        inFlightBytes: 22,
+        workers: 2,
+      },
+      { start: 18, retry: 19, end: 20, active: 2, inFlightBytes: 22, workers: 1 },
+      { start: 20, end: 21, active: 2, inFlightBytes: 22, workers: 1 },
+      { start: 24, posted: 24, end: 26, workers: 1 },
+    ]);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    const failed = report.profile.sample.trace.jobs[2].attempts[0];
+    failed.workers = 0;
+    expect(() => compareReports([report, report])).toThrow(/workers/);
+    failed.workers = 2;
+    expect(() => compareReports([report, report])).toThrow(/workers/);
+  });
+
+  it('allows idle worker loss after failed sends and reuse on the same clock tick', () => {
+    const report = cancelledJobs([
+      { start: 11, posted: 12, retry: 12, reason: 'send-failed', end: 15, workers: 1 },
+      {
+        start: 13,
+        posted: 14,
+        retry: 14,
+        reason: 'send-failed',
+        end: 15,
+        active: 2,
+        inFlightBytes: 22,
+        workers: 2,
+      },
+      { start: 15, posted: 15, end: 15, workers: 1, cold: false },
+      { start: 16, posted: 17, end: 18, workers: 1 },
+    ]);
+    expect(compareReports([report, report]).pairs).toBe(1);
+  });
+
+  it.each([13, 16])('checks whole-pool occupancy and bytes with a second dispatch at %i ms', (start) => {
+    const report = cancelledJobs([
+      { start: 13, end: 26 },
+      { start, end: 24, active: 2, bytes: 7, inFlightBytes: 18 },
+    ]);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    const second = report.profile.sample.trace.jobs[1].schedule;
+    second.inFlightBytes = second.bytes;
+    expect(() => compareReports([report, report])).toThrow(/schedule.*inFlightBytes/);
+    second.active = 1;
+    expect(() => compareReports([report, report])).toThrow(/schedule.active/);
+  });
+
+  it('rejects concurrent reservations over the cap even if both claim to run alone', () => {
+    const bytes = 100 * 1024 * 1024;
+    const report = cancelledJobs([
+      { start: 13, end: 26, bytes },
+      { start: 14, end: 24, bytes },
+    ]);
+    expect(() => compareReports([report, report])).toThrow(/policy.byteLimit/);
+  });
+
+  it('checks occupancy through the end of a local retry', () => {
+    const report = cancelledJobs([
+      { start: 13, retry: 14, end: 26 },
+      { start: 16, end: 24, active: 2, inFlightBytes: 22 },
+    ]);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    const trace = report.profile.sample.trace;
+    Object.assign(trace.jobs[1].schedule, { active: 1, inFlightBytes: 11 });
+    expect(() => compareReports([report, report])).toThrow(/schedule.active/);
+    trace.policy = jobPolicy('auto', 2);
+    expect(() => compareReports([report, report])).toThrow(/policy.width/);
+  });
+
+  it('allows either dispatch order across a tied release and a zero-duration cancellation', () => {
+    const report = cancelledJobs([
+      { start: 11, end: 20, bytes: 9 },
+      { start: 20, end: 25, bytes: 30, active: 2, inFlightBytes: 38 },
+      { start: 20, end: 24, bytes: 8, active: 2, inFlightBytes: 17 },
+      { start: 20, end: 20, bytes: 10, active: 2, inFlightBytes: 19 },
+    ]);
+    expect(compareReports([report, report]).pairs).toBe(1);
+  });
+
+  it('accepts an oversized exclusive job followed by an immediate cancellation on a two-core host', () => {
+    const report = cancelledJobs(
+      [
+        { start: 13, end: 26, bytes: 160 * 1024 * 1024 },
+        { end: 17 },
+        { start: 26, end: 26 },
+        { start: 26, end: 27 },
+      ],
+      jobPolicy(4, 2)
+    );
+    expect(compareReports([report, report]).pairs).toBe(1);
+  });
+
+  it('rejects an extra slot with no other scheduled job', () => {
+    const report = cancelledJobs([{ start: 10, end: 14, active: 2, inFlightBytes: 22 }]);
+    expect(() => compareReports([report, report])).toThrow(/schedule.active/);
+  });
+
+  it('reserves both atlas backing stores and the output', () => {
+    const report = edits();
+    const trace = report.profile.sample.trace;
+    const job = trace.jobs[0];
+    job.kind = 'padded-atlas';
+    job.inputBytes = job.attempts[0].copiedInputBytes = 36864;
+    job.outputBytes = job.attempts[0].transferredOutputBytes = 46656;
+    trace.uploads[0].bytes = job.deliveries[0].uploadBytes = job.outputBytes;
+    trace.summary = summarizeJobs(trace.jobs);
+    const reserve = (bytes) => Object.assign(job.schedule, { bytes, inFlightBytes: bytes });
+    reserve(120384);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    for (const bytes of [120383, 83520, 46656]) {
+      reserve(bytes);
+      expect(() => compareReports([report, report])).toThrow(/schedule/);
+    }
+  });
+
+  it.each([undefined, 14])('reserves the atlas and its clone before output with retry at %s', (retry) => {
+    const report = cancelledJobs([{ start: 13, retry, end: 26, bytes: 73728 }]);
+    const job = report.profile.sample.trace.jobs[0];
+    job.kind = 'padded-atlas';
+    job.inputBytes = 36864;
+    expect(compareReports([report, report]).pairs).toBe(1);
+    Object.assign(job.schedule, { bytes: 73727, inFlightBytes: 73727 });
+    expect(() => compareReports([report, report])).toThrow(/schedule/);
+  });
+
+  it.each([
+    ['policy', (s) => (s.trace.policy.width = 99)],
+    ['schedule', (s) => delete s.trace.jobs[0].schedule],
+    ['schedule', (s) => (s.trace.jobs[0].schedule.active = 0)],
+    ['schedule', (s) => (s.trace.jobs[0].schedule.inFlightBytes = 0)],
+    ['schedule', (s) => Object.assign(s.trace.jobs[0].schedule, { bytes: 0, inFlightBytes: 0 })],
+    ['queueDepth', (s) => (s.trace.jobs[0].queueDepth = null)],
+    ['queueDepth', (s) => (s.trace.jobs[0].queueDepth = -1)],
+    ['workers', (s) => (s.trace.jobs[0].attempts[0].workers = 0)],
+    ['cold', (s) => (s.trace.jobs[0].schedule.cold = false)],
+    ['memory', (s) => (s.memory = { rendererCount: 2, peakRendererRssBytes: 0 })],
+  ])('rejects corrupted scheduler data in %s', (reason, change) => {
+    const bad = opening();
+    change(bad.profile.sample);
+    expect(() => compareReports([opening(), bad])).toThrow(new RegExp('recording 2.*' + reason));
+  });
+
+  it('distinguishes unknown pool depth from a missing field and accepts legacy zeroes', () => {
+    const fallback = localAttempt('in-thread', 'success');
+    fallback.profile.sample.trace.jobs[0].queueDepth = null;
+    expect(() => compareReports([fallback, fallback])).toThrow(/recording 1.*queueDepth/);
+    delete fallback.profile.sample.trace.jobs[0].schedule;
+    for (const report of [fallback, localAttempt('sync', 'success'), cancelledJobs([{ end: 14 }])]) {
+      const job = report.profile.sample.trace.jobs[0];
+      expect(job.queueDepth).toBeNull();
+      expect(compareReports([report, report]).pairs).toBe(1);
+      job.queueDepth = 0;
+      expect(compareReports([report, report]).pairs).toBe(1);
+      delete job.queueDepth;
+      expect(() => compareReports([report, report])).toThrow(/recording 1.*queueDepth/);
+    }
+  });
+
+  it('rejects a compact draw with another window of uploads before the claimed frame', () => {
+    const bad = refilter('jobs', false);
+    const use = bad.profile.sample.trace.jobs[0].deliveries[0];
+    use.frameMs = 105;
+    use.frameRevision = 4;
+    expect(() => compareReports([refilter('jobs', false), bad])).toThrow(/recording 2.*lastUploadAtFrameMs/);
   });
 
   it.each(['events', 'jobs'])('attributes a later reveal and resubmissions by save in %s', (mode) => {
@@ -1158,6 +1577,25 @@ describe('versioned job report comparison', () => {
   });
 
   it.each([
+    ['roundTripMs', 9],
+    ['roundTripMs', 'broken'],
+    ['writeToMessage', { minMs: 0, maxMs: 3 }],
+    ['writeToReady', { minMs: 0, maxMs: 45 }],
+  ])('rejects desktop timing %s = %j on web', (key, value) => {
+    const report = edits('events');
+    const changed = structuredClone(report);
+    changed.edits[0].timing[key] = value;
+    expect(() => compareReports([report, changed])).toThrow(`edits[0].timing.${key}`);
+  });
+
+  it.each(['screenshotMs', 'statusClearMs'])('rejects web timing %s on desktop', (key) => {
+    const report = desktop(edits('events'));
+    const changed = structuredClone(report);
+    changed.edits[0].timing[key] = 45;
+    expect(() => compareReports([report, changed])).toThrow(`edits[0].timing.${key}`);
+  });
+
+  it.each([
     [0, 3],
     [0, 1e6],
     [1, 43.1],
@@ -1166,6 +1604,47 @@ describe('versioned job report comparison', () => {
     bad.edits[0].timing.applyMs[i] = duration;
     expect(() => compareReports([edits(), bad])).toThrow(`Invalid web report 2: applyMs[${i}]`);
   });
+
+  it.each(['off', 'events'])(
+    'compares web status clearance independently of draws with recording %s',
+    (mode) => {
+      const before = edits('off');
+      const after = edits(mode);
+      before.edits[0].timing.statusClearMs = 45;
+      after.edits[0].timing.statusClearMs = 3;
+      const { results } = compareReports([before, after]);
+      const series = (name) => results.find((row) => row.metric === name)?.series;
+      expect(series('writeToStatusClearMs')).toEqual([45, 3]);
+      expect(series('lastWriteToStatusClearMs')).toEqual([43, 1]);
+      expect(series('writeToScreenshotMs')).toEqual([45, 45]);
+      expect(series('writeToLastJobFrameMs')).toBeUndefined();
+    }
+  );
+
+  it('compares only status timings observed in every run for an edit, including a genuine zero', () => {
+    const reports = Array.from({ length: 4 }, () => refilter('events'));
+    for (const [index, { edits }] of reports.entries()) {
+      edits[0].timing.statusClearMs = index;
+      edits[0].timing.applyMs = [0];
+      if (index < 3) edits[1].timing.statusClearMs = index === 1 ? null : 20;
+    }
+    const { results } = compareReports(reports);
+    expect(results.filter((row) => row.metric.includes('StatusClear'))).toEqual([
+      expect.objectContaining({ label: 'show', metric: 'writeToStatusClearMs', series: [0, 1, 2, 3] }),
+    ]);
+    expect(
+      results.find((row) => row.label === 'show' && row.metric === 'writeToLastJobFrameMs')
+    ).toBeDefined();
+  });
+
+  it.each([-1, 0, 1, 2.99, 45.01, NaN, Infinity, '3', false])(
+    'rejects an invalid web statusClearMs of %s even when the control has none',
+    (value) => {
+      const bad = edits('off');
+      bad.edits[0].timing.statusClearMs = value;
+      expect(() => compareReports([edits('off'), bad])).toThrow(/web report 2.*statusClearMs/);
+    }
+  );
 
   it('accepts a real empty sample and rejects missing, disabled or silently dropped traces', () => {
     const empty = opening('jobs', true);
@@ -1385,4 +1864,284 @@ describe('versioned job report comparison', () => {
     change(other);
     expect(() => compareReports([edits(), other])).toThrow(new RegExp(why));
   });
+});
+
+async function matrix(twoEdits = false) {
+  const root = mkdtempSync(join(tmpdir(), 'job-pool-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = join(root, 'plan.json');
+  const output = join(root, 'recordings');
+  const project = join(root, 'original');
+  mkdirSync(project);
+  const scene = 'sample.tscn';
+  const file = 'ink.txt';
+  const save = (path, value) => writeFileSync(join(root, path), value);
+  save(join('original', scene), 'A');
+  save(join('original', file), 'B');
+  save('previous.txt', 'C');
+  save('final.txt', 'D');
+  const steps = twoEdits
+    ? [
+        { label: 'show', file, from: 'previous.txt' },
+        { label: 'sampler', file, from: 'final.txt' },
+      ]
+    : [{ label: 'burst', file, before: [{ from: 'previous.txt', waitMs: 2 }], from: 'final.txt' }];
+  writeFileSync(manifest, JSON.stringify({ project: 'original', scene, edits: steps }));
+  const { replaySha256 } = await editPlan(manifest, join(root, 'scratch'), output);
+  const load = (file) => JSON.parse(readFileSync(join(output, file), 'utf8'));
+  const run = vi.fn(({ out, host, width, round }) => {
+    mkdirSync(out);
+    const report = twoEdits ? refilter('events') : host === 'web' ? edits() : desktop(edits());
+    report.replaySha256 = replaySha256;
+    for (const [i, step] of steps.entries())
+      report.edits[i].sha256.contents = hash('sha256', readFileSync(join(root, step.from)));
+    report.profile.sample.trace.policy = jobPolicy(width, 8);
+    for (const sample of report.profile.samples)
+      sample.memory =
+        width === 'auto' && round === 1
+          ? null
+          : {
+              rendererCount: 2,
+              peakRendererRssBytes: round * 1024,
+            };
+    writeFileSync(join(out, 'edits.json'), JSON.stringify(report));
+  });
+  return { options: { manifest, output, samples: 2 }, run, load, save };
+}
+
+describe('job pool width replays', () => {
+  it('resumes across old, missing and measured status timings without re-running any samples', async () => {
+    const { options, run, load, save } = await matrix();
+    const web = { ...options, host: 'web', samples: 1 };
+    await measurePool(web, run);
+    run.mockClear();
+    for (const [width, statusClearMs] of [
+      [1, 24],
+      [2, null],
+      [4, 12],
+    ]) {
+      const file = `web-1-${width}-1/edits.json`;
+      const report = load(file);
+      report.edits[0].timing.statusClearMs = statusClearMs;
+      save('recordings/' + file, JSON.stringify(report));
+    }
+    await measurePool({ ...web, resume: true }, run);
+    expect(run).not.toHaveBeenCalled();
+    const measured = load('web.json').comparisons.filter(({ results }) =>
+      results.some(({ metric }) => metric === 'writeToStatusClearMs')
+    );
+    expect(measured.map(({ width }) => width)).toEqual([4]);
+  });
+
+  it.each(['original/sample.tscn', 'original/ink.txt', 'previous.txt', 'final.txt'])(
+    'rejects a completed resume after a one-byte change to %s',
+    async (path) => {
+      const { options, run, load, save } = await matrix();
+      await measurePool(options, run);
+      const original = load('runs.json');
+      run.mockClear();
+      await measurePool({ ...options, resume: true }, run);
+      save(path, 'X');
+      await expect(measurePool({ ...options, resume: true }, run)).rejects.toThrow(/workload/);
+      expect(run).not.toHaveBeenCalled();
+      expect(load('runs.json')).toEqual(original);
+    }
+  );
+
+  it('checks final saves before retrying a missing host and accepts the restored inputs', async () => {
+    const { options, run, save } = await matrix();
+    await expect(
+      measurePool(options, (entry) => {
+        if (entry.host === 'web') throw new Error('unavailable');
+        run(entry);
+      })
+    ).rejects.toThrow(/unavailable/);
+    run.mockClear();
+    save('final.txt', 'E');
+    await expect(measurePool({ ...options, resume: true }, run)).rejects.toThrow(/workload/);
+    expect(run).not.toHaveBeenCalled();
+    expect(existsSync(join(options.output, 'web.json'))).toBe(false);
+    save('final.txt', 'D');
+    await measurePool({ ...options, resume: true }, run);
+    expect(run).toHaveBeenCalledTimes(8);
+    expect(run.mock.calls.every(([entry]) => entry.host === 'web')).toBe(true);
+  });
+
+  it('verifies every saved record before attempting a replacement in an older index', async () => {
+    const { options, run, load, save } = await matrix();
+    await measurePool(options, run);
+    const index = load('runs.json');
+    delete index.inputs;
+    save('recordings/runs.json', JSON.stringify(index));
+    run.mockClear();
+    await measurePool({ ...options, resume: true }, run);
+    expect(run).not.toHaveBeenCalled();
+    rmSync(join(options.output, 'web-1-1-1', 'edits.json'));
+    const file = 'vscode-2-auto-1/edits.json';
+    const other = load(file);
+    other.edits[0].sha256.contents = digest(0);
+    save('recordings/' + file, JSON.stringify(other));
+    await expect(measurePool({ ...options, resume: true }, run)).rejects.toThrow(/workload/);
+    expect(run).not.toHaveBeenCalled();
+    expect(load('runs.json')).toEqual(index);
+    expect(existsSync(join(options.output, 'vscode.json'))).toBe(false);
+  });
+
+  it('stops before publishing a mixed run if a final save changes between hosts', async () => {
+    const { options, run, save } = await matrix();
+    await expect(
+      measurePool(options, (entry) => {
+        save('final.txt', entry.host === 'web' ? 'D' : 'X');
+        run(entry);
+      })
+    ).rejects.toThrow(/workload/);
+    for (const host of ['web', 'vscode'])
+      expect(existsSync(join(options.output, host + '.json'))).toBe(false);
+  });
+
+  it('checks the final saves in replay order even when every new width has them swapped', async () => {
+    const { options, run, save } = await matrix(true);
+    await expect(
+      measurePool({ ...options, host: 'web', samples: 1 }, (entry) => {
+        save('previous.txt', 'D');
+        save('final.txt', 'C');
+        run(entry);
+      })
+    ).rejects.toThrow(/workload/);
+    expect(existsSync(join(options.output, 'web.json'))).toBe(false);
+  });
+
+  it('retains other launches after failure, alternates order and resumes only the missing sample', async () => {
+    const { options, run, load } = await matrix();
+    run.mockImplementationOnce(() => {
+      throw new Error('failed launch');
+    });
+    await expect(measurePool(options, run)).rejects.toThrow(/failed launch/);
+    expect(run).toHaveBeenCalledTimes(16);
+    expect(
+      run.mock.calls
+        .map(([row]) => row)
+        .filter(({ host }) => host === 'web')
+        .map((row) => row.width)
+    ).toEqual([1, 2, 'auto', 4, 2, 4, 1, 'auto']);
+    expect(load('vscode.json').comparisons).toHaveLength(3);
+    expect(existsSync(join(options.output, 'web.json'))).toBe(false);
+    await measurePool({ ...options, resume: true }, run);
+    expect(run).toHaveBeenCalledTimes(17);
+    expect(run.mock.calls.at(-1)[0]).toMatchObject({ host: 'web', round: 1, width: 1 });
+    const summary = load('web.json');
+    expect(summary.images).toEqual([digest(3), digest(4)]);
+    expect(summary.comparisons[0]).toMatchObject({ pairs: 2, width: 2 });
+    expect(summary.memory[0]).toMatchObject({ measured: 2, medianBytes: 1024, p90Bytes: 2048 });
+    expect(summary.memory.at(-1)).toMatchObject({ measured: 1, peakRendererRssBytes: [null, 2048] });
+    const retries = load('runs.json').attempts['web-1-1'];
+    expect(retries).toMatchObject([{ ok: false }, { ok: true }]);
+    for (const { activity } of retries) {
+      expect(activity.available).toBeGreaterThan(0);
+      expect(activity.wallMs).toBeGreaterThan(0);
+    }
+    await expect(measurePool({ ...options, resume: true, samples: 3 }, run)).rejects.toThrow(/same plan/);
+  });
+
+  it.each([
+    ['missing', (path) => rmSync(path)],
+    ['truncated', (path) => writeFileSync(path, '{')],
+    ['invalid', (path) => writeFileSync(path, '{}')],
+  ])('replaces one %s recording on the first resume and keeps the history', async (_, damage) => {
+    const { options, run, load } = await matrix();
+    await measurePool(options, run);
+    const old = load('runs.json').attempts['web-1-2'];
+    const desktop = join(options.output, 'vscode.json');
+    const modified = statSync(desktop).mtimeMs;
+    damage(join(options.output, 'web-1-2-1', 'edits.json'));
+    run.mockClear();
+    await measurePool({ ...options, resume: true }, run);
+    expect(run).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ host: 'web', round: 1, width: 2, out: join(options.output, 'web-1-2-2') })
+    );
+    expect(load('runs.json').attempts['web-1-2']).toEqual([...old, expect.objectContaining({ ok: true })]);
+    expect(load('web.json').comparisons[0].files).toEqual(
+      ['web-1-1-1', 'web-1-2-2', 'web-2-1-1', 'web-2-2-1'].map((folder) => join(folder, 'edits.json'))
+    );
+    expect(statSync(desktop).mtimeMs).toBe(modified);
+  });
+
+  it('withdraws only the affected comparison before retrying a lost file, even if the retry fails', async () => {
+    const { options, run, load } = await matrix();
+    await measurePool(options, run);
+    const old = load('runs.json').attempts['web-1-2'];
+    const desktop = load('vscode.json');
+    const web = join(options.output, 'web.json');
+    rmSync(join(options.output, 'web-1-2-1', 'edits.json'));
+    const retry = vi.fn(() => {
+      expect(existsSync(web)).toBe(false);
+      throw new Error('retry failed');
+    });
+    await expect(measurePool({ ...options, resume: true }, retry)).rejects.toThrow(/retry failed/);
+    expect(retry).toHaveBeenCalledOnce();
+    expect(load('runs.json').attempts['web-1-2']).toEqual([...old, expect.objectContaining({ ok: false })]);
+    expect(existsSync(web)).toBe(false);
+    expect(load('vscode.json')).toEqual(desktop);
+  });
+
+  it.each([
+    ['Build', 'bundleSha256'],
+    ['workload', 'replaySha256'],
+  ])('withdraws a stale comparison if the saved %s changed', async (reason, key) => {
+    const { options, run, load } = await matrix();
+    await measurePool(options, run);
+    run.mockClear();
+    const file = join('web-1-2-1', 'edits.json');
+    writeFileSync(join(options.output, file), JSON.stringify({ ...load(file), [key]: digest(0) }));
+    await expect(measurePool({ ...options, resume: true }, run)).rejects.toThrow(new RegExp(reason));
+    expect(run).not.toHaveBeenCalled();
+    expect(existsSync(join(options.output, 'web.json'))).toBe(false);
+    expect(load('vscode.json').comparisons).toHaveLength(3);
+  });
+
+  it('keeps the high-water mark even if a renderer leaves or the last reading is unavailable', async () => {
+    const { options, run, load } = await matrix();
+    await measurePool({ ...options, host: 'web' }, (entry) => {
+      run(entry);
+      const file = join(entry.out, 'edits.json');
+      const record = JSON.parse(readFileSync(file));
+      record.profile.samples[0].memory = { rendererCount: 3, peakRendererRssBytes: 4096 };
+      if (entry.round === 1) record.profile.samples.at(-1).memory = null;
+      writeFileSync(file, JSON.stringify(record));
+    });
+    for (const row of load('web.json').memory)
+      expect(row).toMatchObject({ measured: 2, peakRendererRssBytes: [4096, 4096] });
+  });
+
+  it.each([
+    ['Build', (record) => (record.bundleSha256 = digest(7))],
+    ['width', (record) => (record.profile.sample.trace.policy = jobPolicy(4, 8))],
+    ['memory', (record) => delete record.profile.samples[0].memory],
+    ['differs', (record) => (record.profile.samples[0].rgbaSha256 = digest(6))],
+    ['hardwareConcurrency', (record) => (record.profile.sample.trace.policy = jobPolicy(1, 2))],
+    ['worker', (record) => (record.profile.sample.trace.jobs = [])],
+  ])('refuses a width comparison after changed or missing %s', async (reason, change) => {
+    const { options, run } = await matrix();
+    const launch = (entry) => {
+      run(entry);
+      if (entry.width !== 1) return;
+      const file = join(entry.out, 'edits.json');
+      const record = JSON.parse(readFileSync(file));
+      change(record);
+      writeFileSync(file, JSON.stringify(record));
+    };
+    await expect(measurePool({ ...options, host: 'web', samples: 1 }, launch)).rejects.toThrow(
+      new RegExp(reason)
+    );
+    expect(existsSync(join(options.output, 'web.json'))).toBe(false);
+  });
+
+  it.each([{ samples: 0 }, { samples: 1.1 }, { host: 'other' }, { port: 65536 }])(
+    'rejects invalid replay settings %j',
+    async (bad) => {
+      const { options, run } = await matrix();
+      await expect(measurePool({ ...options, ...bad }, run)).rejects.toThrow(/Usage/);
+      expect(run).not.toHaveBeenCalled();
+    }
+  );
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ComponentType, type Rea
 import type * as THREE from 'three';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
 import type { ScopedReference } from '../../resources/reading';
+import { referenceAddress } from '../../resources/reading/scopedReference';
 import type { ShaderTextureReference } from '../../resources/materials/shadermaterial/types';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers';
@@ -27,6 +28,9 @@ type SlotReport = (key: string, state: SlotState | undefined) => void;
 
 const NO_TEXTURES: Readonly<Record<string, SamplerValue>> = {};
 const NO_STATES: ReadonlyMap<string, SlotState> = new Map();
+
+// Importing these from the lazy translator splits the resource readers into extra first-paint requests.
+export const samplerReferences = { elementsOf, referenceAddress };
 
 /** The texture parameters of a shader and the samplers it declares, by uniform name. */
 export interface ShaderTextures {

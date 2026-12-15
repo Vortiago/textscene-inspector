@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fixtureFileUrl } from '../../apps/textscene-web/src/corpusRoot.ts';
 import { openFixture, shootCanvas } from '../e2e/openFixture.mjs';
+import { SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID } from '../visual/preview/appContract.mjs';
 import { errorReport, installStyle, loggedErrors, paintedOutChromeCss } from '../visual/previewServer.mjs';
 
 const root = 'games/replay';
@@ -33,9 +34,14 @@ async function deliver(page, workspace, scene, step) {
     base64: contents.toString('base64'),
     waitMs,
   }));
-  return page.evaluate(
-    async ({ target, saves }) => {
+  return page.evaluateHandle(
+    async ({ target, saves, statusIds }) => {
       const preview = globalThis.textscene;
+      if (target && typeof preview.uploadResource !== 'function')
+        throw new Error(
+          `Editing ${target} requires a web build with textscene.uploadResource. ` +
+            'For older builds generate a root scene plan with jobPlan.mjs --pool 4.'
+        );
       const data = saves.map(({ base64, waitMs }) => {
         const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
         const value = target ? new File([bytes], target.split('/').at(-1)) : new TextDecoder().decode(bytes);
@@ -43,7 +49,27 @@ async function deliver(page, workspace, scene, step) {
       });
       const starts = [];
       const applyMs = [];
-      for (const { value, waitMs } of data) {
+      const selector = statusIds.map((id) => `[data-testid="${id}"]`).join(',');
+      const pending = () => globalThis.document.querySelector(selector);
+      let statusClearMs = null;
+      // Inspect removals too. A whole wave can start and finish in one mutation batch.
+      const removedStatus = ({ removedNodes, oldValue }) =>
+        statusIds.includes(oldValue) ||
+        [...removedNodes].some(
+          (node) => node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector))
+        );
+      const observer = new globalThis.MutationObserver((records) => {
+        if (records.some(removedStatus) && !pending()) statusClearMs = performance.now() - starts[0];
+      });
+      for (const [i, { value, waitMs }] of data.entries()) {
+        // A wave still pending across writes counts. One already over cannot belong to the final save.
+        if (i === data.length - 1)
+          observer.observe(globalThis.document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributeFilter: ['data-testid'],
+            attributeOldValue: true,
+          });
         const start = performance.now();
         starts.push(start);
         if (target) preview.uploadResource(target, value);
@@ -51,9 +77,19 @@ async function deliver(page, workspace, scene, step) {
         applyMs.push(performance.now() - start);
         if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
-      return { startMs: starts[0], writeOffsetsMs: starts.map((ms) => ms - starts[0]), applyMs };
+      return () => {
+        const screenshotMs = performance.now() - starts[0];
+        observer.disconnect();
+        return {
+          startMs: starts[0],
+          writeOffsetsMs: starts.map((ms) => ms - starts[0]),
+          applyMs,
+          statusClearMs: pending() ? null : statusClearMs,
+          screenshotMs,
+        };
+      };
     },
-    { target, saves }
+    { target, saves, statusIds: [SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID] }
   );
 }
 
@@ -67,20 +103,27 @@ export async function driveWeb(browser, baseUrl, { workspace, scene, edit, outDi
   };
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, options);
   try {
-    async function picture(name) {
-      const image = await shootCanvas(page, name);
-      const atMs = await page.evaluate(() => performance.now());
+    async function picture(name, clock) {
+      let image, timing;
+      try {
+        image = await shootCanvas(page, name);
+      } finally {
+        if (clock) {
+          timing = await clock.evaluate((finish) => finish());
+          await clock.dispose();
+        }
+      }
       const canvasPath = path.join(outDir, name + '.png');
       writeFileSync(canvasPath, image);
       await onSettled(page, canvasPath);
-      return { canvasPath, atMs, sha256: hash('sha256', image) };
+      return { canvasPath, timing, sha256: hash('sha256', image) };
     }
     const opening = await picture('opening');
     let previous = opening;
     const edits = [];
     for (const step of edit ?? []) {
-      const timing = await deliver(page, workspace, scene, step);
-      const next = await picture('save-' + (edits.length + 1));
+      const clock = await deliver(page, workspace, scene, step);
+      const next = await picture('save-' + (edits.length + 1), clock);
       const { width, height } = await page
         .locator('canvas')
         .evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
@@ -89,7 +132,7 @@ export async function driveWeb(browser, baseUrl, { workspace, scene, edit, outDi
         canvasPath: next.canvasPath,
         width,
         height,
-        timing: { ...timing, screenshotMs: next.atMs - timing.startMs },
+        timing: next.timing,
         sha256: { before: previous.sha256, contents: hash('sha256', step.contents), after: next.sha256 },
       });
       previous = next;

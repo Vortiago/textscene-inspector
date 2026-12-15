@@ -248,8 +248,10 @@ flowchart TD
 - **Materials.** `nodeMaterial` and `useSurfaceMaterial` give every material one path to a
   surface: the reference reads with the `MATERIAL` kind, every texture binds, and the two bags come out. `SurfaceMaterialSlot`
   and the GLB override only install those bags (ADR-0039, ADR-0041).
-- **Procedural textures.** A NoiseTexture2D builds as a job in a worker (`workers/jobs.ts`,
-  ADR-0042). A large texture uploads in bands (`r3f/tiledUpload/`).
+- **Procedural textures.** One typed registry builds NoiseTexture2D, NoiseTexture3D and padded
+  tile atlases (`workers/jobs.ts`). Small first noise images can build synchronously (ADR-0104).
+  Shared builds live until the final consumer releases them. A large texture uploads in bands
+  (`r3f/tiledUpload/`).
 
 ## The preview shell
 
@@ -270,8 +272,11 @@ the selected node (ADR-0012). Playback starts stopped.
   `project.godot`, or from the own directory of a loose scene inside the workspace.
 - **Web.** The Source pane renders only a buffer the lenient parser accepts, and lints every
   buffer (ADR-0020).
-- **Job workers.** The loader of each opened scene starts one worker from a `blob:` URL of a
-  script that every build embeds (`packages/textscene-core/src/workers/bundler/`, ADR-0042).
+- **Job workers.** Loaders sharing a worker factory in one page share a bounded pool for
+  independent builds. `workers/resourceJobs.ts` loads it on demand. Each worker starts from
+  a `blob:` URL of the same embedded script (`packages/textscene-core/src/workers/bundler/`,
+  ADR-0042). `workers/jobPolicy.ts` sets the CPU and memory limits. The
+  [recording guide](scripts/perf/jobs.md#compare-worker-widths) explains how to measure them.
 - **Changed files.** A host's `ResourceProvider.watch` names a file that changed, and every
   scene a mounted view shows loads it again (`resources/createResourcePipeline.ts`).
 
@@ -295,6 +300,7 @@ A test or a script fails when one of these rules breaks.
 | A rule reports only through its declared arms, and derives `emits` from them | the ESLint rule-arm guard, `ruleCoverage.emits.test.ts`, `ruleArms.test.ts` |
 | A resource slice has the slice shape | `resourceSliceConformance`, `resourceSliceIsolation` |
 | The raw properties agree between parsers | `parser/rawPropertyParity.test.ts` |
+| Resource types schedule builds through the loader | ESLint `no-restricted-syntax`, `scripts/eslintJobWorkers.test.mjs` |
 | The worker's import closure holds no React, three.js or `.tsx` | `workers/workerClosure.test.ts` |
 | Every texture view a component draws goes through the tiled upload | `r3f/tiledUpload/textureViewGuard.test.ts` |
 | The VS Code host bundles hold no React or three.js | `scripts/check-bundle-size/hostBundles.mjs` |

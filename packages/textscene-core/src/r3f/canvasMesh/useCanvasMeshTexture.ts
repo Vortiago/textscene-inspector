@@ -43,6 +43,8 @@ export interface CanvasMeshTexture {
   /** The reported size, for a drawer that builds UVs or a quad from it. Undefined unless 'ready'. */
   readonly size: ImageSize | undefined;
   readonly [DRAWN_TEXTURE]: {
+    textureOwner?: object;
+    jobSlot?: object;
     /** The UV window and animated image region used only by the mesh material. */
     window: UvWindow | null;
     pixelRect: Rect2 | undefined;
@@ -64,6 +66,8 @@ export function useCanvasMeshTexture(
 ): CanvasMeshTexture {
   const {
     texture: source,
+    textureOwner,
+    jobSlot,
     size,
     missing,
     isCyclic = false,
@@ -89,6 +93,8 @@ export function useCanvasMeshTexture(
       state,
       size: state === 'ready' ? size : undefined,
       [DRAWN_TEXTURE]: {
+        textureOwner,
+        jobSlot,
         window,
         pixelRect,
         canvasTexture,
@@ -97,6 +103,6 @@ export function useCanvasMeshTexture(
         atlasCell,
       },
     }),
-    [state, size, window, pixelRect, canvasTexture, source, sampler, atlasCell]
+    [state, size, window, pixelRect, canvasTexture, source, sampler, atlasCell, textureOwner, jobSlot]
   );
 }

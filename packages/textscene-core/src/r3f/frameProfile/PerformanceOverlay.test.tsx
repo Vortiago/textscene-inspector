@@ -30,10 +30,11 @@ function renderOverlay(showPerformance: boolean) {
 }
 
 describe('PerformanceOverlay', () => {
-  it("shows the profile's latest window while the toggle is on", () => {
+  it('shows the latest window even when two arrive while the totals load', async () => {
     const store = renderOverlay(true);
     act(() => store.frameMeasured(STATS));
-    expect(screen.getByTestId('performance-fps').textContent).toBe('50 FPS');
+    act(() => store.frameMeasured({ ...STATS, fps: 40 }));
+    expect((await screen.findByTestId('performance-fps')).textContent).toBe('40 FPS');
   });
 
   it('shows that it is measuring before the first window arrives', () => {
@@ -45,6 +46,7 @@ describe('PerformanceOverlay', () => {
     const store = renderOverlay(true);
     act(() => store.frameMeasured(STATS));
     const button = await screen.findByRole('button', { name: 'Record run' });
+    await screen.findByTestId('performance-fps');
     expect(screen.queryByText(/shader builds/)).toBeNull();
     const resources = { targets: [], targetBytes: 0, programBuilds: [] };
     act(() => store.frameMeasured({ ...STATS, resources, fps: 40 }));

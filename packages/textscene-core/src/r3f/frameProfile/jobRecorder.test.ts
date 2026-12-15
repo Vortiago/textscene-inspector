@@ -4,9 +4,14 @@ import { FakeWorker } from '../../workers/fakeWorker.testkit';
 import { WORKER_JOBS } from '../../workers/jobs';
 import { WorkerJobRunner } from '../../workers/WorkerJobRunner';
 import { NOISE_PIXEL_CASES } from '../../resources/textures/noisetexture2d/pixelCases.testkit';
+import { noiseTexture2D } from '../../resources/textures/noisetexture2d/resolveNoiseTexture';
+import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
+import { releaseView, textureView } from '../../resources/textures/textureView';
+import { HOLD_TEXTURE, type HoldableTexture } from '../../resources/textures/textureHold';
 import { decodeAtlasTexture } from '../../resources/textures/atlastexture/decode';
 import { resolveAtlasTexture } from '../../resources/textures/atlastexture/resolveAtlasTexture';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
+import { texelOrigin } from '../../resources/textures/texelOrigin';
 import { setup as animatedTexture } from '../../resources/textures/animatedtexture/animatedTexture.testkit';
 import {
   proceduralBuild,
@@ -15,6 +20,7 @@ import {
 } from '../../resources/textures/proceduralBuilds';
 import { cpuOnlyRenderer, manualClock } from './frameProfile.testkit';
 import { JobRecorder, type JobView } from './jobRecorder';
+import { jobScene } from './jobRecorder.testkit';
 
 const field = NOISE_PIXEL_CASES[0]!;
 const plan: ProceduralBuildPlan<'noise-texture-2d'> = {
@@ -69,6 +75,242 @@ afterEach(() => {
 });
 
 describe('job recording across shared resources', () => {
+  it.each(
+    ['worker', 'in-thread'].flatMap((path) =>
+      ['one view', 'two views', 'two recorders'].map((scope) => ({ path, scope }))
+    )
+  )('keeps synchronous pixels and their uploads during rebuild ($path, $scope)', async ({ path, scope }) => {
+    const a = new JobRecorder(() => 1).view();
+    const b =
+      scope === 'one view' ? a : (scope === 'two views' ? a.recorder : new JobRecorder(() => 1)).view();
+    const worker = new FakeWorker();
+    const runner = new WorkerJobRunner(path === 'worker' ? { createWorker: () => worker } : {});
+    const lookup = (generateMipmaps: boolean) =>
+      noiseTexture2D({
+        form: 'noise',
+        texture: { ...field.tex, generateMipmaps },
+        sources: { noise: field.noise, colorRamp: field.colorRamp },
+      })!;
+    const base = lookup(false);
+    const full = lookup(true);
+    if (base.status !== 'pending' || full.status !== 'pending') throw new Error('expected cold noise');
+    const rebuild = base.start(runner, a);
+    const shared = base.start(runner, a);
+    const chain = full.start(runner, a);
+    const first = base.buildNow!(WORKER_JOBS, b) as THREE.DataTexture;
+    const unpin = (first as HoldableTexture)[HOLD_TEXTURE]!();
+    const drop = b.hold(first, {})!;
+    const origin = texelOrigin(first.image.data!.buffer);
+    const submit = (view: JobView, source: THREE.Texture, filter: number) => {
+      const texture = textureView(source, {
+        colorSpace: THREE.SRGBColorSpace,
+        filter: godotTextureFilterState(filter),
+      });
+      const data = (texture as THREE.DataTexture).image.data!;
+      const now = performance.now();
+      const owner = view.upload(data.buffer, data.byteLength, now, now);
+      releaseView(texture);
+      expect(owner).not.toBeNull();
+      return owner!;
+    };
+    try {
+      const firstUse = submit(b, first, 1);
+      const drawFirst = () => {
+        b.begin(1);
+        b.sample(firstUse);
+        b.drawn(1);
+      };
+      if (scope === 'two recorders') drawFirst();
+      if (path === 'worker') {
+        await vi.waitFor(() => expect(worker.held).toHaveLength(1));
+        worker.respond();
+      }
+      const landed = (await rebuild.settled) as THREE.DataTexture;
+      const secondSlot = {};
+      rebuild.interest!.delivered(landed, secondSlot);
+      const release = a.hold(landed, secondSlot)!;
+      expect(texelOrigin(first.image.data!.buffer)).toBe(origin);
+      expect(await shared.settled).toBe(landed);
+      expect(((await chain.settled) as THREE.DataTexture).image.data).toBe(landed.image.data);
+      expect(landed.image.data).not.toBe(first.image.data);
+      expect(landed.image.data).toEqual(first.image.data);
+      expect(base.buildNow!(WORKER_JOBS, b)).toBe(landed);
+      expect(submit(b, first, 0)).toBe(firstUse);
+      if (scope !== 'two recorders') drawFirst();
+      const secondUse = submit(a, landed, 1);
+      expect(secondUse.firstFrame).toBeNull();
+      a.begin(2);
+      a.sample(secondUse);
+      a.drawn(1);
+      release();
+      const sync = b.recorder.snapshot().jobs.at(-1)!;
+      const rebuilt = a.recorder.snapshot().jobs[0]!;
+      expect(sync).toMatchObject({
+        attempts: [{ path: 'sync' }],
+        deliveries: [{ uploads: 2, uploadBytes: 4488, firstFrame: 1 }],
+      });
+      expect(rebuilt).toMatchObject({
+        attempts: [{ path }],
+        deliveries: [{ uploads: 1, uploadBytes: 2244, firstFrame: 2 }],
+      });
+    } finally {
+      drop();
+      unpin();
+      rebuild.release();
+      shared.release();
+      chain.release();
+      runner.dispose();
+    }
+  });
+
+  it('only instruments shareable work while at least one scene is recording', async () => {
+    const left = jobScene().scene;
+    const right = jobScene().scene;
+    const runner = new WorkerJobRunner();
+    const run = vi.spyOn(runner, 'run');
+    const check = async (active: boolean) => {
+      const build = pending().start(runner);
+      expect(!!run.mock.lastCall![3]).toBe(active);
+      const texture = (await build.settled)! as THREE.DataTexture;
+      expect(!!texelOrigin(texture.image.data!.buffer)).toBe(active);
+      build.release();
+      resetProceduralTextures();
+    };
+    await Promise.all([left.recordJobs(), left.recordJobs(false)]);
+    await check(false);
+    await Promise.all([left.recordJobs(), left.recordJobs(), right.recordJobs()]);
+    await left.recordJobs();
+    await check(true);
+    const sync = pending().buildNow!(WORKER_JOBS) as THREE.DataTexture;
+    expect(texelOrigin(sync.image.data!.buffer)).toBeUndefined();
+    expect(left.jobs()?.jobs).toEqual([]);
+    resetProceduralTextures();
+    await left.recordJobs(false);
+    await left.recordJobs(false);
+    await check(true);
+    const restart = right.recordJobs();
+    right.dispose();
+    await restart;
+    await check(false);
+    runner.dispose();
+  });
+
+  it('keeps timing after the initiator stops, excluding a same-tick restart', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(42);
+    const first = jobScene(),
+      second = jobScene(),
+      reset = jobScene();
+    await Promise.all([first.scene.recordJobs(), second.scene.recordJobs(), reset.scene.recordJobs()]);
+    const runner = new WorkerJobRunner();
+    const started = pending().start(runner, first.view());
+    const id = first.scene.jobs()!.jobs[0]!.id;
+    await first.scene.recordJobs(false);
+    await reset.scene.recordJobs();
+    const joined = pending().start(runner, second.view());
+    const late = pending().start(runner, reset.view());
+    started.release();
+    const texture = (await joined.settled)!;
+    joined.interest!.delivered(texture);
+    late.interest!.delivered(texture);
+    expect(first.scene.jobs()).toBeNull();
+    expect(second.scene.jobs()).toMatchObject({
+      jobs: [{ id, queuedMs: 42, appliedMs: 42, deliveries: [{ requestedMs: 42, deliveredMs: 42 }] }],
+    });
+    expect(reset.scene.jobs()).toMatchObject({ startMs: 42, jobs: [], overflow: 0 });
+    joined.release();
+    late.release();
+    runner.dispose();
+  });
+
+  it('counts a shared cancellation independently even when the initiating recorder is full', async () => {
+    const first = jobScene(),
+      second = jobScene();
+    await Promise.all([first.scene.recordJobs(), second.scene.recordJobs()]);
+    const full = first.view();
+    for (let i = 0; i < 512; i++) full.create('noise-texture-2d', field);
+    const worker = new FakeWorker();
+    let ready!: (worker: FakeWorker) => void;
+    const createWorker = vi.fn(() => new Promise<FakeWorker>((resolve) => (ready = resolve)));
+    const runner = new WorkerJobRunner({ createWorker });
+    const started = pending().start(runner, full);
+    await vi.waitFor(() => expect(createWorker).toHaveBeenCalledOnce());
+    const joined = pending().start(runner, second.view());
+    expect(second.scene.jobs()!.jobs[0]?.attempts).toMatchObject([{ path: 'worker', postedMs: null }]);
+    ready(worker);
+    await vi.waitFor(() => expect(worker.held).toHaveLength(1));
+    joined.release();
+    await Promise.resolve();
+    expect(worker.terminated).toBe(false);
+    expect(second.scene.jobs()!.jobs).toMatchObject([
+      { outcome: 'pending', deliveries: [{ staleMs: expect.any(Number), deliveredMs: null }] },
+    ]);
+    started.release();
+    expect(await joined.settled).toBeNull();
+    expect(worker.terminated).toBe(true);
+    expect(first.scene.jobs()).toMatchObject({ overflow: 1, summary: { jobs: 512 } });
+    expect(second.scene.jobs()).toMatchObject({
+      overflow: 0,
+      summary: { jobs: 1, cancelled: 1, discarded: 1 },
+    });
+    runner.dispose();
+  });
+
+  it.each(['worker', 'in-thread'])(
+    'counts only the scene joining an unrecorded %s build after dispatch',
+    async (path) => {
+      const { scene, view } = jobScene();
+      const unrelated = jobScene();
+      await Promise.all([scene.recordJobs(), unrelated.scene.recordJobs()]);
+      const worker = new FakeWorker();
+      const runner = new WorkerJobRunner(path === 'worker' ? { createWorker: () => worker } : {});
+      const first = pending().start(runner);
+      if (path === 'worker') await vi.waitFor(() => expect(worker.held).toHaveLength(1));
+      expect(scene.jobs()?.jobs).toEqual([]);
+      const joining = view();
+      const requested = performance.now();
+      const second = pending().start(runner, joining);
+      first.release();
+      const job = scene.jobs()!.jobs[0]!;
+      expect(job).toMatchObject({
+        queueDepth: 0,
+        outcome: 'pending',
+        attempts: [{ path }],
+        deliveries: [{ view: joining.id, revision: scene.revision(), deliveredMs: null }],
+      });
+      expect(job.queuedMs).toBeLessThanOrEqual(requested);
+      expect(job.deliveries[0]!.requestedMs).toBeGreaterThanOrEqual(requested);
+      if (path === 'worker') worker.respond();
+      const built = (await second.settled)! as THREE.DataTexture;
+      expect(await first.settled).toBe(built);
+      second.interest!.delivered(built);
+      const release = joining.hold(built)!;
+      second.release();
+      const data = built.image.data!;
+      const now = performance.now();
+      const owner = joining.upload(data.buffer, data.byteLength, now, now)!;
+      joining.begin(4);
+      joining.sample(owner);
+      joining.drawn(scene.revision());
+      release();
+      expect(scene.jobs(true)).toMatchObject({
+        overflow: 0,
+        jobs: [
+          {
+            id: job.id,
+            outcome: 'success',
+            appliedMs: expect.any(Number),
+            attempts: [{ path, executionMs: expect.any(Number) }],
+            deliveries: [{ view: joining.id, firstFrame: 4, staleMs: null, uploads: 1 }],
+          },
+        ],
+        uploads: [{ view: joining.id, bytes: data.byteLength }],
+      });
+      expect(unrelated.view().hold(built)).toBeUndefined();
+      expect(unrelated.scene.jobs(true)).toMatchObject({ jobs: [], uploads: [], overflow: 0 });
+      runner.dispose();
+    }
+  );
+
   it('counts one synchronous first image, including work at time zero, then reuses its cache entry', () => {
     const clock = manualClock();
     const recorder = new JobRecorder(() => 3, { ...clock, timeOrigin: 500 });
@@ -527,6 +769,46 @@ describe('job recording across shared resources', () => {
       { requestedMs: 2, revision: 2, staleMs: null, uploads: 0, uploadDelivery: 0, frameMs: 8 },
     ]);
     expect(report).toEqual(recorder.snapshot(true));
+  });
+
+  it.each([false, true])('the draw holds just its own request with padding = %s', async (padded) => {
+    let revision = 1;
+    const recorder = new JobRecorder(() => revision);
+    const view = recorder.view();
+    const sheet = new THREE.DataTexture(new Uint8Array(16), 2, 2);
+    const noise = view.create('noise-texture-2d', {})!;
+    const first = view.interest();
+    first.start(noise);
+    revision++;
+    const second = view.interest();
+    second.start(noise);
+    const left = {};
+    const right = {};
+    first.delivered(sheet, left);
+    second.delivered(sheet, right);
+    let texture: THREE.Texture = topDownTexture(sheet);
+    if (padded) {
+      const trace = view.create('padded-atlas', { pixels: texture.image }, texture)!;
+      texture = new THREE.DataTexture(new Uint8Array(64), 4, 4);
+      view.delivered(texture, trace, undefined, right);
+    }
+    const release = view.holdDraw(texture, right)!;
+    expect(recorder.view().holdDraw(texture, right)).toBeUndefined();
+    first.release();
+    second.release();
+    await Promise.resolve();
+    expect(view.holdDraw(sheet, left)).toBeUndefined();
+    expect(recorder.snapshot().jobs[0]!.deliveries).toMatchObject([
+      { revision: 1, staleMs: expect.any(Number) },
+      { revision: 2, staleMs: null },
+    ]);
+    release();
+    await Promise.resolve();
+    expect(view.holdDraw(texture, right)).toBeUndefined();
+    expect(recorder.snapshot().summary).toMatchObject({ jobs: padded ? 2 : 1, uploads: 0 });
+    expect(recorder.snapshot().jobs.every((job) => job.deliveries.every((d) => d.staleMs !== null))).toBe(
+      true
+    );
   });
 
   it('binds all mip levels separately for two scenes that joined a single build', async () => {

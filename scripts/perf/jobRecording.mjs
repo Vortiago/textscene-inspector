@@ -4,7 +4,21 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { WEB_DIST_INDEX } from '../visual/preview/paths.mjs';
 
-export const jobFlags = { jobs: { type: 'boolean' }, 'job-events': { type: 'boolean' } };
+export const jobFlags = {
+  jobs: { type: 'boolean' },
+  'job-events': { type: 'boolean' },
+  'job-width': { type: 'string' },
+};
+
+/** @canonical validate the job worker width requested for a performance replay */
+export function jobWidth(options) {
+  const value = options['job-width'];
+  if (value === undefined) return 'auto';
+  if (!options.jobs) throw new Error('--job-width requires --jobs');
+  if (value === 'auto') return value;
+  if (!['1', '2', '4'].includes(value)) throw new Error('Expected --job-width auto, 1, 2 or 4');
+  return Number(value);
+}
 
 /** @canonical the job recording mode requested by the performance commands */
 export function recordingMode(options) {
@@ -13,9 +27,10 @@ export function recordingMode(options) {
 }
 
 /** @canonical opt into job timing before the shell mounts its first view */
-export function enableJobRecording() {
+export function enableJobRecording(width = 'auto') {
   try {
     globalThis.sessionStorage.setItem('tsi.recordJobs', 'true');
+    if (width !== 'auto') globalThis.sessionStorage.setItem('tsi.jobWidth', String(width));
   } catch {
     // A VS Code parent frame can lack storage. The preview itself must answer when read.
   }

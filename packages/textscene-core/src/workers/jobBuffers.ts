@@ -7,6 +7,11 @@ type JobBuffers = {
   };
 };
 
+/** @canonical the owner retains its input for retry while structured clone copies the backing store */
+export function jobBufferBytes(inputBytes: number, outputBytes: number | null): number {
+  return 2 * inputBytes + (outputBytes ?? 0);
+}
+
 /** @canonical the binary backing stores of every procedural job, including whole stores behind subarrays */
 export const jobBuffers: JobBuffers = {
   'noise-texture-2d': {

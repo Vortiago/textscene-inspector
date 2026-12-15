@@ -18,7 +18,7 @@ import type { PlaybackState } from './playback/scenePlayback.js';
 import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
-import { jobStoreOf } from './jobStore.js';
+import { jobStoreOf, setJobRecorder } from './jobStore.js';
 import type { JobReport } from '../r3f/frameProfile/jobRecorder.js';
 
 export { DEFAULT_ROOT_SCENE_PATH };
@@ -183,9 +183,9 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     async recordJobs(enabled = true) {
       if (isDisposed) throw new Error('Cannot record a disposed scene');
       const request = ++recordingRequest;
-      if (!enabled) return jobStoreOf(scene).set(undefined);
+      if (!enabled) return setJobRecorder(scene);
       const { JobRecorder } = await import('../r3f/frameProfile/jobRecorder.js');
-      if (!isDisposed && request === recordingRequest) jobStoreOf(scene).set(new JobRecorder(scene.revision));
+      if (!isDisposed && request === recordingRequest) setJobRecorder(scene, new JobRecorder(scene.revision));
     },
     jobs: (events) => jobStoreOf(scene).get()?.snapshot(events) ?? null,
     rootScenePath,
@@ -209,7 +209,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     sceneFailure: () => (isDisposed ? null : runtime().files(filesGraph()).failure),
     dispose() {
       isDisposed = true;
-      jobStoreOf(scene).set(undefined);
+      setJobRecorder(scene);
       listeners.clear();
       sceneRuntime?.dispose();
       sceneRuntime = null;

@@ -1,3 +1,4 @@
+import { rendererMemory } from './rendererMemory.mjs';
 import { recordPreview } from './recordPreview.mjs';
 import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
@@ -120,9 +121,9 @@ export function installUploadProbe() {
   }
 }
 
-export async function recordUploads(browser, baseUrl, { fixture, cpu, mode }) {
+export async function recordUploads(browser, baseUrl, { fixture, cpu, mode, width }) {
   const initScripts = [[installUploadProbe], [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID]];
-  if (mode && mode !== 'off') initScripts.push([enableJobRecording]);
+  if (mode && mode !== 'off') initScripts.push([enableJobRecording, width]);
   const options = { fixture, label: 'texture uploads', initScripts };
   let finish;
   let workload;
@@ -144,6 +145,10 @@ export async function recordUploads(browser, baseUrl, { fixture, cpu, mode }) {
     }
     if (mode) {
       const sample = await page.evaluate(readJobSample, mode);
+      if (sample.trace && width !== undefined) {
+        if (sample.trace.policy?.requested !== width) throw new Error('Incorrect job width in preview');
+        sample.memory = await rendererMemory(page);
+      }
       report.profile = {
         version: 1,
         mode,

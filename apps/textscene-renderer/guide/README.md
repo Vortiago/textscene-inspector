@@ -313,8 +313,9 @@ console.table(report?.jobs);
 await scene.recordJobs(false);
 ```
 
-`scene.jobs()` returns a version 1 snapshot with `summary`, `jobs`, `revision`, `timeOrigin`,
-`startMs`, `endMs` and `overflow`. Pass `true` for per-upload events. While `show.performance`
+`scene.jobs()` returns a version 1 snapshot with `policy`, `summary`, `jobs`, `revision`,
+`timeOrigin`, `startMs`, `endMs` and `overflow`. Compare `policy.width`, the worker limit,
+with `summary.peak`, the number of measured executions that ran at once. Pass `true` for per-upload events. While `show.performance`
 is on, `view.status().frame?.jobs` holds the latest window's snapshot. Each delivery can
 give its first sampled frame and time on the page clock. A null time means no measurement.
 Frame times describe submitted draws and WebGL timings cover the CPU calls.
@@ -696,6 +697,8 @@ SwiftShader draws in software, so a large scene can take seconds for its first f
 
 The package exports these names.
 
+- `configureJobWorkers(width)` sets the shared procedural worker limit before mounting a view.
+  The `JobWidth` type accepts `'auto'`, `1`, `2` or `4`. See [Styles and workers](#styles-and-workers).
 - `openScene({ source, provider, rootScenePath? })`: opens the text of a scene and returns a
   `Scene`. It parses the text once, the first time a view reads it. Use `source: null` while
   the host waits for a source. For a text scene, an empty string represents a zero-byte file and
@@ -748,10 +751,24 @@ from the canvas's `ref`.
 The bundle adds one `<style>` element to the page when it loads. Your app needs no CSS-module
 support and no stylesheet import. A page with a strict `style-src` policy must allow that element.
 
-The renderer builds procedural textures, such as `NoiseTexture2D`, in a Web Worker that it starts
-from a `blob:` URL. The worker script is inside the bundle, so nothing loads from another host. A
-page with a `worker-src` policy must allow `blob:`. When the worker cannot start, the renderer builds
-the same pixels on the main thread.
+Independent procedural textures and padded tile atlases share workers across the page's views.
+Each worker starts on demand from a `blob:` URL of the same script inside the bundle. A page
+with a `worker-src` policy must allow `blob:`. When a worker cannot start, the renderer builds
+the same pixels on the main thread. A shared build survives closing one of its views.
+
+The default `'auto'` setting starts at most four workers, leaves two logical processors available
+where possible, and uses one worker if the browser supplies no usable CPU hint. To serialize
+the queue or limit it to a smaller number of workers, call this before mounting the first view.
+
+```ts
+import { configureJobWorkers } from '@textscene/renderer';
+
+configureJobWorkers(1);
+```
+
+A numeric request bypasses the automatic size threshold. The CPU and pixel memory limits
+still apply. A single oversized build runs alone. The first asynchronous request locks the
+setting for this page. Repeating the same setting is safe. Changing it after that throws.
 
 ## Load a file again when it changes
 

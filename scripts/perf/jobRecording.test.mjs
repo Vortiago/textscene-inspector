@@ -31,6 +31,15 @@ describe('job recording in a preview', () => {
     expect(() => readJobSample('events')).toThrow(/recorder/);
   });
 
+  it('sets the requested worker width only for an explicit override', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('sessionStorage', { setItem });
+    enableJobRecording();
+    expect(setItem.mock.calls).toEqual([['tsi.recordJobs', 'true']]);
+    enableJobRecording(2);
+    expect(setItem).toHaveBeenLastCalledWith('tsi.jobWidth', '2');
+  });
+
   it('tolerates embedded host frames without storage and still requires a live preview', () => {
     vi.stubGlobal('sessionStorage', {
       setItem: () => {

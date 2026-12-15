@@ -7,16 +7,23 @@ import { imageSize } from '../../resources/formats/image/imagePixels';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import { decodeAtlasTexture } from '../../resources/textures/atlastexture/decode';
 import { resolveAtlasTexture } from '../../resources/textures/atlastexture/resolveAtlasTexture';
-import type { AtlasSourceModel } from '../../resources/tileset/types';
+import { defaultTileData, type AtlasSourceModel } from '../../resources/tileset/types';
 import { createPendingProbe } from '../../resources/testing/pendingProbe';
+import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
+import { referenceIn } from '../../resources/reading/scopedReference.testkit';
+import { parseTresFile, type ParsedResource } from '../../parser/parsedResource';
+import { useTexture2D } from '../../resources/useTexture2D';
+import { resetProceduralTextures } from '../../resources/textures/proceduralBuilds';
 import { ResourceLoader } from '../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
-import { inThreadJobRunner } from '../../workers/WorkerJobRunner';
+import { FakeWorker } from '../../workers/fakeWorker.testkit';
+import { loadWorkerJobs } from '../../workers/loadWorkerJobs';
+import { inThreadJobRunner } from '../../workers/resourceJobs';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
-import { useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
+import { useRuntimeAtlasTexture as useAtlasDraw, type RuntimeAtlas } from './paddedAtlasTexture';
 import { JobRecorder, type JobView } from '../frameProfile/jobRecorder';
-import { noiseSheet } from '../frameProfile/jobRecorder.testkit';
+import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 
 const SOURCE: AtlasSourceModel = {
@@ -33,6 +40,10 @@ function textureOf(): THREE.DataTexture {
 }
 
 const slotOf = (texture: THREE.Texture) => ({ texture });
+
+function useRuntimeAtlasTexture(...args: Parameters<typeof useAtlasDraw>): RuntimeAtlas {
+  return useAtlasDraw(...args).texture;
+}
 
 function mountRecorded(jobs: JobView, texture: THREE.Texture) {
   const value = { sceneGraph: null, panelId: 'atlas', jobs };
@@ -53,7 +64,7 @@ const flushMicrotasks = () => Promise.resolve();
 
 async function builtCopy(texture: THREE.Texture, source = SOURCE) {
   const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), source));
-  await vi.waitFor(() => expect(hook.result.current).not.toBe('building'));
+  await waitFor(() => expect(hook.result.current).not.toBe('building'));
   return hook;
 }
 
@@ -68,21 +79,464 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function noiseAtlas(
+  seed: number,
+  file = 'res://room.tscn',
+  id = 'tiles',
+  width = 4,
+  height = 4
+): AtlasSourceModel {
+  const texture = tileTextureAt(`SubResource("${id}")`, [
+    { id: 'field', sourceFile: file, type: 'FastNoiseLite', data: { seed: String(seed), fractal_type: '0' } },
+    {
+      id,
+      sourceFile: file,
+      type: 'NoiseTexture2D',
+      data: {
+        noise: 'SubResource("field")',
+        width: String(width),
+        height: String(height),
+        generate_mipmaps: 'false',
+      },
+    },
+  ]);
+  return { ...SOURCE, texture };
+}
+
+function wrapped(source: AtlasSourceModel, id: string, region?: string): AtlasSourceModel {
+  const { ref, resources } = source.texture!;
+  const texture = referenceIn(`SubResource("${id}")`, resources.externalResources, [
+    ...resources.internalResources,
+    region
+      ? { id, type: 'AtlasTexture', data: { atlas: ref!, region } }
+      : { id, type: 'CanvasTexture', data: { diffuse_texture: ref! } },
+  ]);
+  return { ...source, texture };
+}
+
+const canvas = (source: AtlasSourceModel) => wrapped(source, 'canvas');
+const region = (source: AtlasSourceModel, x = 0) => wrapped(source, 'region', `Rect2(${x},0,4,4)`);
+const chain = (source: AtlasSourceModel) => canvas(region(wrapped(source, 'sheet')));
+
+describe('a procedural tile atlas during live edits', () => {
+  afterEach(resetProceduralTextures);
+
+  it.each([
+    ['opening', 'noise', ['noise-texture-2d', 'padded-atlas']],
+    ['noise', 'noise', ['padded-atlas']],
+    ['opening', 'padding', ['padded-atlas']],
+    ['padding', 'padding', []],
+    ['opening', 'cache', []],
+  ] as const)('records the second scene from %s when it joins during %s', async (start, join, kinds) => {
+    const first = jobScene();
+    const second = jobScene();
+    const worker = new FakeWorker();
+    const respond = async (job: string) => {
+      await vi.waitFor(() => expect(worker.held[0]).toMatchObject({ job }));
+      await act(async () => worker.respond());
+    };
+    const mount = (scene: typeof first.scene, jobs?: JobView) => {
+      const loader = new ResourceLoader(undefined, { createWorker: () => worker });
+      const source = noiseAtlas(159, scene.rootScenePath, 'tiles', 384, 384);
+      source.textureRegionSize = { x: 192, y: 192 };
+      const value = { sceneGraph: null, panelId: 'tiles', jobs, scene };
+      return renderHook(() => useRuntimeAtlasTexture(useTexture2D(source.texture), source), {
+        wrapper: ({ children }) => (
+          <ResourceLoaderProvider loader={loader}>
+            <HierarchyProvider value={value}>{children}</HierarchyProvider>
+          </ResourceLoaderProvider>
+        ),
+      });
+    };
+    if (start === 'opening') await second.scene.recordJobs();
+    const left = mount(first.scene);
+    await vi.waitFor(() => expect(worker.held[0]).toMatchObject({ job: 'noise-texture-2d' }));
+    if (start === 'noise') await second.scene.recordJobs();
+    if (join !== 'noise') {
+      await respond('noise-texture-2d');
+      await vi.waitFor(() => expect(worker.held[0]).toMatchObject({ job: 'padded-atlas' }));
+      if (start === 'padding') await second.scene.recordJobs();
+      if (join === 'cache') await respond('padded-atlas');
+    }
+    expect(second.scene.jobs()?.jobs).toEqual([]);
+    const view = second.view();
+    const right = mount(second.scene, view);
+    if (join === 'noise') await respond('noise-texture-2d');
+    if (join !== 'cache') await respond('padded-atlas');
+    await waitFor(() => expect(right.result.current).toBeInstanceOf(THREE.DataTexture));
+    expect(right.result.current).toBe(left.result.current);
+    const owner = submit(view, textureIn(right.result));
+    if (!kinds.length) expect(owner).toBeNull();
+    else {
+      expect(owner).toBeTruthy();
+      view.begin(3);
+      view.sample(owner);
+      view.drawn(second.scene.revision());
+    }
+    expect(first.scene.jobs()).toBeNull();
+    const report = second.scene.jobs(true)!;
+    expect(report.jobs.map((job) => job.kind)).toEqual(kinds);
+    expect(report.overflow).toBe(0);
+    for (const job of report.jobs) {
+      expect(job.deliveries).toMatchObject([
+        { view: view.id, firstFrame: 3, uploads: job.kind === 'padded-atlas' ? 1 : 0 },
+      ]);
+    }
+    if (kinds.length === 2) expect(report.jobs[0]!.deliveries[0]!.frameJob).toBe(report.jobs[1]!.id);
+    left.unmount();
+    right.unmount();
+  });
+
+  async function openAtlas(initialProps = noiseAtlas(1), files?: Record<string, ParsedResource>) {
+    await loadWorkerJobs();
+    let worker: FakeWorker;
+    const loader = new ResourceLoader(undefined, { createWorker: () => (worker = new FakeWorker()) });
+    if (files) {
+      vi.spyOn(loader.resources, 'getCached').mockImplementation((path) => files[path] ?? null);
+      vi.spyOn(loader.loadOutcomes, 'getCached').mockReturnValue(null);
+    }
+    let revision = 1;
+    const recorder = new JobRecorder(() => revision);
+    const value = { sceneGraph: null, panelId: 'tiles', jobs: recorder.view() };
+    const { Probe, work } = createPendingProbe();
+    const hook = renderHook((source) => useRuntimeAtlasTexture(useTexture2D(source.texture), source), {
+      initialProps,
+      wrapper: ({ children }) => (
+        <ResourceLoaderProvider loader={loader}>
+          <HierarchyProvider value={value}>
+            <Probe />
+            {children}
+          </HierarchyProvider>
+        </ResourceLoaderProvider>
+      ),
+    });
+    const waiting = (job: string) =>
+      vi.waitFor(() => {
+        expect(worker?.terminated).toBe(false);
+        expect(worker.held[0]).toMatchObject({ job });
+        return worker;
+      });
+    const respond = async (from = worker) => act(async () => from.respond());
+    await waiting('padded-atlas');
+    await respond();
+    const first = textureIn(hook.result) as THREE.DataTexture;
+    const edit = (source: AtlasSourceModel) => {
+      revision++;
+      hook.rerender(source);
+    };
+    return {
+      ...hook,
+      first,
+      edit,
+      waiting,
+      respond,
+      recorder,
+      view: value.jobs,
+      pending: () => work().textures.pending(),
+    };
+  }
+
+  it.each([
+    ['CanvasTexture', canvas],
+    ['AtlasTexture', region],
+    ['CanvasTexture over AtlasTexture over CanvasTexture', chain],
+  ] as const)('keeps the completed %s until the replacement has padding', async (_, wrap) => {
+    const { first, result, edit, waiting, respond, recorder, view } = await openAtlas(wrap(noiseAtlas(20)));
+    const pads = () => recorder.snapshot().jobs.filter((job) => job.kind === 'padded-atlas');
+    edit(wrap(noiseAtlas(20)));
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(result.current).toBe(first);
+    expect(pads()).toHaveLength(1);
+    view.begin(1);
+    view.sample(submit(view, first));
+    view.drawn(2);
+    edit(wrap(noiseAtlas(21)));
+    await waiting('noise-texture-2d');
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(result.current).toBe(first);
+    expect(pads()).toHaveLength(1);
+    await respond();
+    await waiting('padded-atlas');
+    expect(result.current).toBe(first);
+    await respond();
+    const latest = textureIn(result) as THREE.DataTexture;
+    expect(latest.image.data).not.toEqual(first.image.data);
+    expect(pads()).toHaveLength(2);
+    view.begin(2);
+    view.sample(submit(view, latest));
+    view.drawn(3);
+    const { jobs } = recorder.snapshot();
+    for (const [i, revision] of [1, 3].entries()) {
+      const frame = { revision, firstFrame: i + 1, frameRevision: i + 2 };
+      const pad = jobs[2 * i + 1]!;
+      expect(pad.deliveries).toMatchObject([{ ...frame, uploads: 1 }]);
+      expect(jobs[2 * i]!.deliveries).toMatchObject([
+        { ...frame, frameSource: 'padded-atlas', frameJob: pad.id, uploads: 0 },
+      ]);
+    }
+  });
+
+  it.each([
+    ['diffuse reference', canvas(noiseAtlas(20)), canvas(noiseAtlas(21, 'res://room.tscn', 'other'))],
+    ['inner file', chain(noiseAtlas(20)), chain(noiseAtlas(21, 'res://garden.tscn'))],
+    ['atlas region', region(noiseAtlas(20)), region(noiseAtlas(21), 1)],
+  ] as const)('drops the previous tiles when the %s changes', async (_, original, next) => {
+    const { result, edit, waiting, respond } = await openAtlas(original);
+    edit(next);
+    await waiting('noise-texture-2d');
+    expect(result.current).toBe('building');
+    await respond();
+    await waiting('padded-atlas');
+    expect(result.current).toBe('building');
+    await respond();
+    expect(textureIn(result)).toBeInstanceOf(THREE.DataTexture);
+  });
+
+  it('distinguishes two .tres sheets at the same ExtResource literal', async () => {
+    const sheet = (path: string) =>
+      region({
+        ...SOURCE,
+        texture: referenceIn('ExtResource("tex")', [{ id: 'tex', type: 'Texture2D', path }], []),
+      });
+    const noise = (seed: number) =>
+      parseTresFile(`[gd_resource type="NoiseTexture2D" format=3]
+[sub_resource type="FastNoiseLite" id="field"]
+seed = ${seed}
+[resource]
+noise = SubResource("field")
+width = 4
+height = 4
+generate_mipmaps = false
+`);
+    const { result, edit, waiting, respond } = await openAtlas(sheet('res://first.tres'), {
+      'res://first.tres': noise(20),
+      'res://second.tres': noise(21),
+    });
+    edit(sheet('res://second.tres'));
+    await waiting('noise-texture-2d');
+    expect(result.current).toBe('building');
+    await respond();
+    await waiting('padded-atlas');
+    expect(result.current).toBe('building');
+    await respond();
+    expect(textureIn(result)).toBeInstanceOf(THREE.DataTexture);
+  });
+
+  it('keeps the wrapped image on a cached revert, then releases it when the sheet disappears', async () => {
+    const { first, result, edit, waiting, respond } = await openAtlas(chain(noiseAtlas(20)));
+    edit(chain(noiseAtlas(21)));
+    await waiting('noise-texture-2d');
+    await respond();
+    await waiting('padded-atlas');
+    await respond();
+    const latest = textureIn(result);
+    expect(latest).not.toBe(first);
+    edit(chain(noiseAtlas(20)));
+    const pending = await waiting('padded-atlas');
+    expect(result.current).toBe(latest);
+    const dispose = vi.spyOn(latest, 'dispose');
+    edit(chain({ ...SOURCE, texture: tileTextureAt('SubResource("tiles")') }));
+    await act(flushMicrotasks);
+    expect(result.current).toBe('building');
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(pending.terminated).toBe(true);
+  });
+
+  it.each([noiseAtlas, (seed: number) => chain(noiseAtlas(seed))])(
+    'credits the hidden sheet first revealed during padding %#',
+    async (atlas) => {
+      const { result, first, edit, waiting, respond, recorder, view, pending } = await openAtlas(atlas(1));
+      const old = submit(view, first);
+      const requested = recorder.snapshot().jobs.map((job) => job.deliveries[0]!.requestedMs);
+      const dispose = vi.spyOn(first, 'dispose');
+      edit(atlas(2));
+      await waiting('noise-texture-2d');
+      expect(result.current).toBe(first);
+      await respond();
+      await waiting('padded-atlas');
+      expect(result.current).toBe(first);
+      expect(dispose).not.toHaveBeenCalled();
+      expect(pending()).toBeGreaterThan(0);
+      edit(atlas(2));
+      await flushMicrotasks();
+      view.begin(1);
+      view.sample(old);
+      view.drawn(3);
+      const hidden = recorder.snapshot();
+      expect(hidden.summary).toMatchObject({ discarded: 0, uploads: 1 });
+      expect(hidden.jobs.map((job) => job.deliveries)).toMatchObject([
+        [
+          {
+            revision: 1,
+            requestedMs: requested[0],
+            firstFrame: 1,
+            frameRevision: 3,
+            frameSource: 'padded-atlas',
+            frameJob: hidden.jobs[1]!.id,
+            uploads: 0,
+          },
+        ],
+        [{ revision: 1, requestedMs: requested[1], firstFrame: 1, frameRevision: 3, uploads: 1 }],
+        [{ firstFrame: null }],
+        [
+          { revision: 2, firstFrame: null, staleMs: expect.any(Number) },
+          { revision: 3, firstFrame: null, staleMs: null },
+        ],
+      ]);
+      expect(hidden.jobs.at(-1)!.deliveries.every((delivery) => delivery.deliveredMs === null)).toBe(true);
+      await respond();
+      const latest = textureIn(result) as THREE.DataTexture;
+      expect(latest.image.data).not.toEqual(first.image.data);
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(pending()).toBe(0);
+      view.begin(2);
+      view.sample(submit(view, latest));
+      view.drawn(3);
+      expect(recorder.snapshot().jobs.map((job) => job.deliveries.at(-1)?.firstFrame)).toEqual([1, 1, 2, 2]);
+    }
+  );
+
+  it('discards the hidden pair only once the layer leaves during padding', async () => {
+    const { first, edit, waiting, respond, recorder, view, unmount } = await openAtlas();
+    submit(view, first);
+    edit(noiseAtlas(2));
+    await waiting('noise-texture-2d');
+    await respond();
+    await waiting('padded-atlas');
+    expect(recorder.snapshot().summary.discarded).toBe(0);
+    unmount();
+    await flushMicrotasks();
+    const { jobs, summary } = recorder.snapshot();
+    expect(summary).toMatchObject({ discarded: 4, cancelled: 1, uploads: 1 });
+    expect(jobs.every((job) => job.deliveries[0]!.firstFrame === null)).toBe(true);
+  });
+
+  it.each(['wider', 'higher', 'added', 'moved', 'same'])(
+    'checks %s cells once while noise and padding are pending',
+    async (change) => {
+      const { first, result, edit, waiting, respond, recorder, view } = await openAtlas();
+      const old = submit(view, first);
+      const source = structuredClone(SOURCE);
+      const tile = source.tiles.get('0:0')!;
+      if (change === 'moved') source.tiles.delete('0:0');
+      if (change === 'added' || change === 'moved') source.tiles.set('1:0', tile);
+      if (change === 'wider') tile.sizeInAtlas.x = 2;
+      if (change === 'higher') tile.sizeInAtlas.y = 2;
+      const next = { ...noiseAtlas(2), tiles: source.tiles };
+      const entries = vi.spyOn(next.tiles, 'entries');
+      const expected = change === 'same' ? first : 'building';
+      edit(next);
+      await waiting('noise-texture-2d');
+      expect(result.current).toBe(expected);
+      await respond();
+      await waiting('padded-atlas');
+      for (let i = 0; i < 5; i++) edit(next);
+      expect(result.current).toBe(expected);
+      expect(entries.mock.calls.length).toBeLessThanOrEqual(1);
+      if (change === 'same') {
+        view.begin(1);
+        view.sample(old);
+        view.drawn(7);
+      }
+      await respond();
+      const latest = textureIn(result);
+      expect(latest).not.toBe(first);
+      view.begin(2);
+      view.sample(submit(view, latest));
+      view.drawn(7);
+      const frame = change === 'same' ? 1 : null;
+      expect(recorder.snapshot().jobs.map((job) => job.deliveries[0]!.firstFrame)).toEqual([
+        frame,
+        frame,
+        2,
+        2,
+      ]);
+    }
+  );
+
+  it('keeps the completed image when another save supersedes the pending padding', async () => {
+    const { result, first, edit, waiting, respond, unmount } = await openAtlas();
+    edit(noiseAtlas(2));
+    await waiting('noise-texture-2d');
+    await respond();
+    await waiting('padded-atlas');
+    edit(noiseAtlas(3));
+    await waiting('noise-texture-2d');
+    expect(result.current).toBe(first);
+    await respond();
+    const latest = await waiting('padded-atlas');
+    expect(result.current).toBe(first);
+    const dispose = vi.spyOn(first, 'dispose');
+    unmount();
+    await flushMicrotasks();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(latest.terminated).toBe(true);
+  });
+
+  it('holds across cached reverts and ignores a cancelled reply while its replacement is pending', async () => {
+    const { result, first, edit, waiting, respond, recorder } = await openAtlas();
+    edit(noiseAtlas(2));
+    await waiting('noise-texture-2d');
+    await respond();
+    const old = await waiting('padded-atlas');
+    edit(noiseAtlas(1));
+    await act(flushMicrotasks);
+    expect(old.terminated).toBe(true);
+    expect(result.current).toBe(first);
+
+    edit(noiseAtlas(2));
+    await waiting('padded-atlas');
+    await respond(old);
+    expect(recorder.snapshot().jobs.at(-2)).toMatchObject({ outcome: 'cancelled', staleReplies: 1 });
+    expect(result.current).toBe(first);
+    await respond();
+    const latest = textureIn(result);
+    expect(latest).not.toBe(first);
+
+    edit(noiseAtlas(1));
+    await waiting('padded-atlas');
+    expect(result.current).toBe(latest);
+    await respond();
+    expect((textureIn(result) as THREE.DataTexture).image.data).toEqual(first.image.data);
+  });
+
+  it.each([
+    ['resource', noiseAtlas(2, 'res://room.tscn', 'another')],
+    ['file', noiseAtlas(2, 'res://garden.tscn')],
+    ['image size', noiseAtlas(2, 'res://room.tscn', 'tiles', 5)],
+    ['grid', { ...noiseAtlas(2), margins: { x: 1, y: 0 } }],
+  ] as const)('does not bridge a change of %s', async (_, source) => {
+    const { result, edit, waiting, respond } = await openAtlas();
+    edit(source);
+    await waiting('noise-texture-2d');
+    await respond();
+    await waiting('padded-atlas');
+    expect(result.current).toBe('building');
+    await respond();
+    expect(result.current).toBeInstanceOf(THREE.DataTexture);
+  });
+});
+
 describe('useRuntimeAtlasTexture', () => {
   it.each([false, true])(
     'links the sampled padded output to the noise sheet with crop = %s',
     async (crop) => {
-      let revision = 2;
+      let revision = 1;
       const recorder = new JobRecorder(() => revision);
       const left = recorder.view();
       const right = recorder.view();
-      const { sheet, drop } = noiseSheet(left);
+      const { sheet, drop: leave } = noiseSheet(left);
+      leave();
+      await flushMicrotasks();
+      revision++;
       const releaseRight = right.hold(sheet)!;
-      const source = crop
-        ? resolveAtlasTexture(decodeAtlasTexture({ region: 'Rect2(1, 1, 2, 2)' }), sheet)!.texture
-        : sheet;
-      const first = mountRecorded(left, source);
-      const second = mountRecorded(right, source);
+      const drop = left.hold(sheet)!;
+      const source = (atlas: string) =>
+        crop
+          ? resolveAtlasTexture(decodeAtlasTexture({ atlas, region: 'Rect2(1, 1, 2, 2)' }), sheet)!.texture
+          : sheet;
+      const first = mountRecorded(left, source('SubResource("left")'));
+      const second = mountRecorded(right, source('SubResource("right")'));
       await waitFor(() => expect(first.result.current).toBeInstanceOf(THREE.DataTexture));
       expect(second.result.current).toBe(first.result.current);
       const built = textureIn(first.result);
@@ -107,6 +561,7 @@ describe('useRuntimeAtlasTexture', () => {
         { view: right.id, firstFrame: null, staleMs: null },
         {
           view: left.id,
+          revision: 2,
           firstFrame: 4,
           frameRevision: 3,
           frameJob: report.jobs[1]!.id,
@@ -204,6 +659,45 @@ describe('useRuntimeAtlasTexture', () => {
     slots[1 - removed]!.unmount();
     await flushMicrotasks();
     expect(recorder.snapshot().summary).toMatchObject({ stale: 2, discarded: 1 });
+  });
+
+  it('shares a crop across distinct wrappers without moving a draw or its delivery to another slot', async () => {
+    resetProceduralTextures();
+    await loadWorkerJobs();
+    let revision = 1;
+    const jobs = new JobRecorder(() => revision).view();
+    const value = { sceneGraph: null, panelId: 'atlas', jobs };
+    const source = (name: string) => region(wrapped(noiseAtlas(1), name));
+    const mount = (name: string) =>
+      renderHook((atlas) => useAtlasDraw(useTexture2D(atlas.texture), atlas), {
+        initialProps: source(name),
+        wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
+      });
+    const left = mount('left');
+    revision++;
+    const right = mount('right');
+    await waitFor(() => expect(left.result.current.texture).toBeInstanceOf(THREE.DataTexture));
+    const { texture, drawKey } = right.result.current;
+    expect(texture).toBe(left.result.current.texture);
+    const first = left.result.current.drawKey;
+    revision++;
+    left.rerender(source('different'));
+    expect(left.result.current.texture).toBe(texture);
+    expect(left.result.current.drawKey).not.toBe(first);
+    expect(right.result.current.drawKey).toBe(drawKey);
+    left.unmount();
+    await flushMicrotasks();
+    const use = submit(jobs, texture as THREE.Texture);
+    expect(use.revision).toBe(2);
+    jobs.begin(4);
+    jobs.sample(use);
+    jobs.drawn(revision);
+    right.unmount();
+    expect(jobs.recorder.snapshot().jobs[1]?.deliveries).toMatchObject([
+      { revision: 1, staleMs: expect.any(Number), firstFrame: null },
+      { revision: 2, staleMs: null, firstFrame: 4 },
+    ]);
+    resetProceduralTextures();
   });
 
   it('starts a fresh recording without bringing a settled atlas from the previous one', async () => {
@@ -354,6 +848,166 @@ describe('useRuntimeAtlasTexture', () => {
     const second = await builtCopy(texture);
 
     expect(second.result.current).toBe(first.result.current);
+  });
+
+  it('keeps one build across differently styled sources and releases it with the last layer', async () => {
+    const texture = textureOf();
+    let land: (padded: imagePixels.ImagePixels) => void = () => {};
+    const run = vi
+      .spyOn(inThreadJobRunner, 'run')
+      .mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    const layers = Array.from({ length: 16 }, (_, index) => {
+      const source = structuredClone(SOURCE);
+      source.tiles.get('0:0')!.alternatives.set(0, { ...defaultTileData(), zIndex: index });
+      return renderHook(() => useRuntimeAtlasTexture(slotOf(texture), source));
+    });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    layers.shift()!.unmount();
+    await act(flushMicrotasks);
+    expect(run.mock.calls[0]![2]?.aborted).toBe(false);
+    await act(async () => land({ data: new Uint8Array(64), width: 4, height: 4 }));
+    const shown = textureIn(layers[0]!.result);
+    const dispose = vi.spyOn(shown, 'dispose');
+    for (const layer of layers) {
+      expect(layer.result.current).toBe(shown);
+      layer.unmount();
+    }
+    const replacement = await builtCopy(texture, structuredClone(SOURCE));
+    expect(replacement.result.current).toBe(shown);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(dispose).not.toHaveBeenCalled();
+    replacement.unmount();
+    await flushMicrotasks();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('compares the replacement model once and keeps the finished texture across unrelated edits', async () => {
+    const texture = textureOf();
+    const run = vi.spyOn(inThreadJobRunner, 'run');
+    const hook = renderHook((source) => useRuntimeAtlasTexture(slotOf(texture), source), {
+      initialProps: SOURCE,
+    });
+    await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
+    const shown = textureIn(hook.result);
+    const replacement = structuredClone(SOURCE);
+    const entries = vi.spyOn(replacement.tiles, 'entries');
+    for (let i = 0; i < 10; i++) hook.rerender(replacement);
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(entries).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toBe(shown);
+  });
+
+  it('retries a read that failed before an equivalent source arrived', async () => {
+    const texture = textureOf();
+    vi.spyOn(imagePixels, 'readImagePixels').mockReturnValueOnce(undefined);
+    const first = await builtCopy(texture);
+    expect(first.result.current).toBe('unreadable');
+    const next = await builtCopy(texture, structuredClone(SOURCE));
+    expect(next.result.current).toBeInstanceOf(THREE.DataTexture);
+  });
+
+  it('reads only the latest image if the input changes between commit and readback', async () => {
+    const texture = textureOf();
+    const run = vi.spyOn(inThreadJobRunner, 'run');
+    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE));
+    texture.image = { data: new Uint8Array(32).fill(57), width: 4, height: 2 };
+    await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
+    const padded = textureIn(hook.result) as THREE.DataTexture;
+    expect([padded.image.width, padded.image.data![0]]).toEqual([8, 57]);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes every grid and ordered tile input on the same texture', async () => {
+    const texture = new THREE.DataTexture(
+      Uint8Array.from({ length: 64 }, (_, i) => i),
+      4,
+      4
+    );
+    const source = structuredClone(SOURCE);
+    const wide = { sizeInAtlas: { x: 2, y: 1 }, alternatives: new Map() };
+    source.tiles.set('1:0', source.tiles.get('0:0')!);
+    source.tiles.set('0:0', wide);
+    const original = await builtCopy(texture, source);
+    const shown = textureIn(original.result) as THREE.DataTexture;
+    const run = vi.spyOn(inThreadJobRunner, 'run');
+    const reordered = await builtCopy(texture, { ...source, tiles: new Map([...source.tiles].reverse()) });
+    expect((textureIn(reordered.result) as THREE.DataTexture).image.data).not.toEqual(shown.image.data);
+    const changes = [
+      { margins: { x: 0, y: 1 } },
+      { separation: { x: 1, y: 0 } },
+      { textureRegionSize: { x: 1, y: 2 } },
+      { tiles: new Map([['0:0', wide]]) },
+      { tiles: new Map([...SOURCE.tiles, ['1:0', wide] as const]) },
+      { tiles: new Map([...source.tiles, ['0:1', wide] as const]) },
+      {
+        tiles: new Map([
+          ['0:0', wide],
+          ['0:1', source.tiles.get('1:0')!],
+        ]),
+      },
+    ];
+    for (const change of changes) {
+      const next = await builtCopy(texture, { ...source, ...change });
+      expect(next.result.current).not.toBe(shown);
+    }
+    expect(run).toHaveBeenCalledTimes(changes.length + 1);
+  });
+
+  it('refreshes replaced pixels, dimensions, color space, orientation and version', async () => {
+    const texture = textureOf();
+    const hook = await builtCopy(texture);
+    const run = vi.spyOn(inThreadJobRunner, 'run');
+    const refresh = async () => {
+      const shown = hook.result.current;
+      hook.rerender();
+      await waitFor(() => {
+        expect(hook.result.current).toBeInstanceOf(THREE.DataTexture);
+        expect(hook.result.current).not.toBe(shown);
+      });
+      return textureIn(hook.result) as THREE.DataTexture;
+    };
+    texture.image.data = new Uint8Array(32).fill(23);
+    expect((await refresh()).image.data![0]).toBe(23);
+    texture.image.width = 4;
+    expect((await refresh()).image.width).toBe(8);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    expect((await refresh()).colorSpace).toBe(THREE.SRGBColorSpace);
+    texture.image.data![0] = 99;
+    texture.flipY = true;
+    expect((await refresh()).image.data![0]).toBe(99);
+    texture.image.data![0] = 123;
+    texture.needsUpdate = true;
+    expect((await refresh()).image.data![0]).toBe(123);
+    expect(run).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps the latest pixels when two older versions arrive late after an edit', async () => {
+    const texture = textureOf();
+    const hook = await builtCopy(texture);
+    const shown = textureIn(hook.result);
+    const pending: ((pixels: imagePixels.ImagePixels) => void)[] = [];
+    const run = vi
+      .spyOn(inThreadJobRunner, 'run')
+      .mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    for (let i = 1; i <= 3; i++) {
+      texture.needsUpdate = true;
+      hook.rerender();
+      await vi.waitFor(() => expect(pending).toHaveLength(i));
+      expect(hook.result.current).toBe(shown);
+    }
+    expect(run.mock.calls.map((call) => call[2]?.aborted)).toEqual([true, true, false]);
+    const land = (i: number) =>
+      act(async () => pending[i]!({ data: new Uint8Array(64).fill(i), width: 4, height: 4 }));
+    await land(2);
+    const latest = textureIn(hook.result) as THREE.DataTexture;
+    expect(latest.image.data![0]).toBe(2);
+    await land(0);
+    await land(1);
+    const twin = await builtCopy(texture, structuredClone(SOURCE));
+    expect(hook.result.current).toBe(latest);
+    expect(twin.result.current).toBe(latest);
+    expect(run).toHaveBeenCalledTimes(3);
   });
 
   it('disposes the shared copy when its last run releases it', async () => {

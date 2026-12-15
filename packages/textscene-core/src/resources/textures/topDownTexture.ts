@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { isBottomUp, reversedRows } from '../../utils/reversedRows';
 import { perObject } from '@textscene/utils/perObject';
 import { inheritTexelOrigin } from './texelOrigin';
+import { HOLD_TEXTURE, type HoldableTexture } from './textureHold';
 
 interface Pixels {
   data: Uint8Array | Uint16Array | Float32Array;
@@ -15,8 +16,9 @@ interface TopDownCopy {
   version: number;
 }
 
-const topDownCopyOf = perObject((texture: THREE.Texture): TopDownCopy => {
+const topDownCopyOf = perObject((texture: HoldableTexture): TopDownCopy => {
   const copy = texture.clone();
+  if (texture[HOLD_TEXTURE]) copy[HOLD_TEXTURE] = texture[HOLD_TEXTURE];
   texture.addEventListener('dispose', () => copy.dispose());
   return { copy, version: -1 };
 });

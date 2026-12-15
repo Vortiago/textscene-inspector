@@ -37,13 +37,17 @@ export default defineConfig({
     // more than double the size of dist/.
     sourcemap: !isPublicSite,
     rollupOptions: {
-      // Only the three.js build: an addon here loads with the first paint, and a split react crashes on boot.
       output: {
         // The function form classifies only modules in the graph. The object form treats ids as
         // entry points, which fails under pnpm's strict layout and can pull in unused modules.
         manualChunks(id: string): string | undefined {
+          // Group just the three.js build. Addons would load on first paint and splitting React breaks boot.
           if (id.includes('/node_modules/') && id.includes('/three/build/')) {
             return 'three';
+          }
+          // Keep the small data modules read on every opening together.
+          if (id.endsWith('/packages/textscene-core/dist/resources/reading/snapshot.js')) {
+            return 'resource-snapshot';
           }
           return undefined;
         },

@@ -146,6 +146,8 @@ For browser heap samples, see [Compare several builds](allocations.md#compare-se
 For individual WebGL transfers during opening, see [Measure texture uploads](textureUploads.md).
 To follow one build from its request to the first frame that samples it, see
 [Trace a procedural texture](jobs.md). It includes mixed and 3D replays for web and desktop.
+[Compare worker widths](jobs.md#compare-worker-widths) with `pnpm perf:pool` for alternating
+serial, two-worker, four-worker and automatic runs with memory and pixel checks.
 
 Use the same version of the benchmark for both checkouts. Supply each pair in before, after
 order even if you ran it in reverse. Use an odd number of pairs to get one middle run.
@@ -276,6 +278,7 @@ webview still awaits at least one response for it.
 
 Use `--host web` for the browser or `--host vscode` for the default desktop run.
 Add `--jobs` to trace procedural work, and optionally `--job-events` for each WebGL submission.
+With recording on, use `--job-width 1`, `2`, `4` or `auto` to request a worker limit.
 The [job recording guide](jobs.md#replay-single-and-rapid-saves-in-both-hosts) explains how to
 match a job to its edit when several saves share one scene revision.
 

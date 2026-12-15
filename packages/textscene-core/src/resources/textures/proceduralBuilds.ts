@@ -11,9 +11,10 @@ import type { WorkerJob, WorkerJobInput, WorkerJobName, WorkerJobOutput } from '
 import type { WorkerJobTable } from '../../workers/loadWorkerJobs';
 import type { JobTrace } from '../../workers/jobTrace';
 import type { JobInterest, JobView } from '../../r3f/frameProfile/jobRecorder';
+import { traceSharedJob } from '../../scene/jobStore';
 import { unlessAllocationFails } from './pixelAllocation';
 import { allocationLabel } from './rasterizedTexture';
-import { applyTexture } from './texelOrigin';
+import { applyTexture, texelBuffer } from './texelOrigin';
 import {
   cachedProceduralTexture,
   cacheProceduralTexture,
@@ -155,8 +156,14 @@ function joinDerived(
   const handle = joinBuild(plan.contentKey, plan, label, runner, view);
   const { derived } = plan;
   if (!derived) return handle;
-  const derivedTexture = (built: THREE.Texture | null) =>
-    built && (cachedProceduralTexture(key) ?? cacheDerived(key, label, derived.derive, built));
+  const derivedTexture = (built: THREE.Texture | null) => {
+    if (!built) return null;
+    // A synchronous first image can fill this key while a rebuild of the same content is in flight.
+    const cached = cachedProceduralTexture(key);
+    const buffer = cached && texelBuffer(cached);
+    if (cached && buffer && buffer === texelBuffer(built)) return cached;
+    return cacheDerived(key, label, derived.derive, built);
+  };
   return { ...handle, settled: handle.settled.then(derivedTexture) };
 }
 
@@ -215,7 +222,7 @@ function startBuild(
   view?: JobView
 ): Build {
   const controller = new AbortController();
-  const trace = view?.create(plan.job, plan.input);
+  const trace = traceSharedJob(view, plan.job, plan.input);
   const settled = runner.run(plan.job, plan.input, controller.signal, trace).then(
     (output) => {
       const texture = trace ? applyTexture(trace, () => plan.wrap(output)) : plan.wrap(output);

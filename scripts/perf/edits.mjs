@@ -1,6 +1,5 @@
 import { hash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -18,11 +17,19 @@ import {
   editorRecording,
   GateResults,
 } from '../vscode/editChecks.mjs';
-import { editPlan } from './editPlan.mjs';
-import { enableJobRecording, jobFlags, readJobSample, recordingMode, webBuild } from './jobRecording.mjs';
+import { withEditPlan } from './editPlan.mjs';
+import {
+  enableJobRecording,
+  jobFlags,
+  jobWidth,
+  readJobSample,
+  recordingMode,
+  webBuild,
+} from './jobRecording.mjs';
 import { isPortFree, withPreviewBrowser, previewPort } from '../visual/previewServer.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { driveWeb } from './webEdits.mjs';
+import { rendererMemory } from './rendererMemory.mjs';
 import { PNG } from 'pngjs';
 
 function submissionDeltas(previous, next) {
@@ -53,13 +60,11 @@ export async function replayEdits({
   binary,
   host = 'vscode',
   mode,
+  width: requestedWidth,
   drive = driveScene,
   build = captureEditorBuild(),
 }) {
-  const folder = path.join(realpathSync(path.dirname(output)), path.basename(output));
-  const workspace = mkdtempSync(path.join(realpathSync(tmpdir()), 'textscene-replay-'));
-  try {
-    const { scene, changes, replaySha256 } = await editPlan(manifest, workspace, folder);
+  return withEditPlan(manifest, output, async ({ scene, changes, replaySha256, folder, workspace }) => {
     if (!Number.isInteger(port) || port < 1 || port + changes.length > 65535)
       throw new Error('Choose a starting port with room for the live and fresh launches');
     mkdirSync(folder);
@@ -89,6 +94,11 @@ export async function replayEdits({
         };
         if (edit) {
           const count = sample?.trace?.jobs.length ?? 0;
+          if (requestedWidth !== undefined && next.trace) {
+            if (next.trace.policy?.requested !== requestedWidth)
+              throw new Error('Incorrect job width in preview');
+            row.memory = await rendererMemory(frame);
+          }
           if (next.trace) row.jobIds = next.trace.jobs.slice(count).map((job) => job.id);
           if (selection === 'jobs') row.submissions = submissionDeltas(sample?.trace, next.trace);
           sample = next;
@@ -100,7 +110,10 @@ export async function replayEdits({
         scene,
         workspace,
         edit,
-        ...(mode && { initScripts: selection === 'off' ? [] : [[enableJobRecording]], onSettled }),
+        ...(mode && {
+          initScripts: selection === 'off' ? [] : [[enableJobRecording, requestedWidth]],
+          onSettled,
+        }),
         outDir: path.join(folder, name),
         port: editorPort,
         ...editCaptureOptions(),
@@ -152,9 +165,7 @@ export async function replayEdits({
     writeFileSync(destination, JSON.stringify(recording, null, 2) + '\n');
     if (!gate.ok) throw new Error(`Edit replay failed in ${destination}\n${gate.failures.join('\n')}`);
     return recording;
-  } finally {
-    rmSync(workspace, { recursive: true, force: true });
-  }
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -169,7 +180,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
   if (!values.out || positionals.length !== 1)
     throw new Error(
-      'Usage: pnpm perf:edits <plan.json> --out <new folder> [--host vscode|web] [--port 9520] [--jobs [--job-events]]'
+      'Usage: pnpm perf:edits <plan.json> --out <new folder> [--host vscode|web] [--port 9520] [--jobs [--job-events] [--job-width auto|1|2|4]]'
     );
   const output = path.resolve(values.out);
   const args = {
@@ -178,6 +189,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     host: values.host,
     port: Number(values.port),
     mode: recordingMode(values),
+    width: jobWidth(values),
   };
   let result;
   if (values.host === 'web') {

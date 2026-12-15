@@ -63,6 +63,12 @@ const TIMINGS: FrameTimings = {
 
 const STATS: FrameStats = { ...COUNTS, timings: TIMINGS };
 
+async function showWindow(stats: FrameStats, loadMs?: number) {
+  render(<PerformancePanel stats={stats} loadMs={loadMs} />);
+  await screen.findByTestId('performance-fps');
+  if (stats.timings) await screen.findByTestId(PERFORMANCE_TESTIDS.steps);
+}
+
 /** The text of each cell of the step table's row for `step`. */
 function rowCells(step: string): string[] {
   const table = screen.getByRole('table', { name: 'Time and draws by step' });
@@ -160,8 +166,8 @@ describe('PerformancePanel', () => {
     expect(screen.queryByText('Procedural jobs (0)')).toBeNull();
   });
 
-  it('shows the frame rate, the frame interval, the CPU and GPU time and the draw calls per frame', () => {
-    render(<PerformancePanel stats={STATS} />);
+  it('shows the frame rate, the frame interval, the CPU and GPU time and the draw calls per frame', async () => {
+    await showWindow(STATS);
     expect(screen.getByTestId('performance-fps').textContent).toBe('60 FPS');
     expect(screen.getByTestId('performance-frame').textContent).toBe('16.68 ms');
     expect(screen.getByTestId('performance-cpu').textContent).toBe('CPU 3.46 ms');
@@ -169,14 +175,14 @@ describe('PerformancePanel', () => {
     expect(screen.getByTestId('performance-draws').textContent).toBe('42.5 draws');
   });
 
-  it("shows the objects and primitives per frame, as Godot's editor monitor names them", () => {
-    render(<PerformancePanel stats={STATS} />);
+  it("shows the objects and primitives per frame, as Godot's editor monitor names them", async () => {
+    await showWindow(STATS);
     expect(screen.getByTestId('performance-objects').textContent).toBe('9 objects');
     expect(screen.getByTestId('performance-primitives').textContent).toBe('4248.5 primitives');
   });
 
-  it('shows submitted geometry separately from the scene primitive count', () => {
-    render(<PerformancePanel stats={STATS} />);
+  it('shows submitted geometry separately from the scene primitive count', async () => {
+    await showWindow(STATS);
     screen.getByText('Submitted geometry per frame').click();
     const table = screen.getByRole('table', { name: 'Submitted geometry by step' });
     expect(screen.getByTestId(PERFORMANCE_TESTIDS.geometry)).toBe(table);
@@ -186,62 +192,57 @@ describe('PerformancePanel', () => {
     expect(screen.getByTestId('performance-primitives').textContent).toBe('4248.5 primitives');
   });
 
-  it('distinguishes texture upload count from volume', () => {
-    render(<PerformancePanel stats={STATS} />);
+  it('distinguishes texture upload count from volume', async () => {
+    await showWindow(STATS);
     expect(screen.getByText('1.5 texture uploads')).toBeTruthy();
     expect(screen.getByText('122880 texels')).toBeTruthy();
     expect(screen.getByText('2.5 uniform buffer uploads')).toBeTruthy();
     expect(screen.getByText('6.0 KiB uniform data')).toBeTruthy();
   });
 
-  it('shows the programs the renderer holds, each one a compile the scene paid for', () => {
-    render(<PerformancePanel stats={STATS} />);
+  it('shows the programs the renderer holds, each one a compile the scene paid for', async () => {
+    await showWindow(STATS);
     expect(screen.getByTestId('performance-programs').textContent).toBe('4 programs');
   });
 
-  it('shows the load time, from the mount to the first settled frame', () => {
-    render(<PerformancePanel stats={STATS} loadMs={20250} />);
+  it('shows the load time, from the mount to the first settled frame', async () => {
+    await showWindow(STATS, 20250);
     expect(screen.getByTestId('performance-load').textContent).toBe('Load 20250.00 ms');
   });
 
-  it('shows a dash for the load time while the view has not settled (edge case)', () => {
-    render(<PerformancePanel stats={STATS} />);
+  it('shows a dash for the load time while the view has not settled (edge case)', async () => {
+    await showWindow(STATS);
     expect(screen.getByTestId('performance-load').textContent).toBe('Load –');
   });
 
-  it('shows the scene renders per frame, the React work outside the frame', () => {
-    render(<PerformancePanel stats={STATS} />);
+  it('shows the scene renders per frame, the React work outside the frame', async () => {
+    await showWindow(STATS);
     expect(screen.getByTestId('performance-scene-renders').textContent).toBe('0.5 scene renders');
   });
 
-  it('shows no GPU time and no step table for a window without timings (edge case)', () => {
-    render(<PerformancePanel stats={COUNTS} />);
+  it('shows no GPU time and no step table for a window without timings (edge case)', async () => {
+    await showWindow(COUNTS);
     expect(screen.queryByTestId('performance-gpu')).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it("lists each step's own CPU time, GPU time and draw calls, and its runs per frame", () => {
-    render(<PerformancePanel stats={STATS} />);
+  it("lists each step's own CPU time, GPU time and draw calls, and its runs per frame", async () => {
+    await showWindow(STATS);
     expect(rowCells('Shadows')).toEqual(['0.50', '4.25', '12', '2']);
     expect(rowCells('Other')).toEqual(['2.71', '0.88', '30', '1']);
   });
 
-  it('says the GPU time is unavailable when the context has no timer query', () => {
-    render(
-      <PerformancePanel
-        stats={{ ...COUNTS, timings: { ...TIMINGS, gpuMs: null, gpuBusyShare: null, hasGpuTimer: false } }}
-      />
-    );
+  it('says the GPU time is unavailable when the context has no timer query', async () => {
+    await showWindow({
+      ...COUNTS,
+      timings: { ...TIMINGS, gpuMs: null, gpuBusyShare: null, hasGpuTimer: false },
+    });
     expect(screen.getByTestId('performance-gpu').textContent).toBe('GPU n/a');
   });
 
-  it('shows a dash for a GPU time whose result has not arrived', () => {
+  it('shows a dash for a GPU time whose result has not arrived', async () => {
     const steps = TIMINGS.steps.map((s) => ({ ...s, gpuMs: null }));
-    render(
-      <PerformancePanel
-        stats={{ ...COUNTS, timings: { ...TIMINGS, gpuMs: null, gpuBusyShare: null, steps } }}
-      />
-    );
+    await showWindow({ ...COUNTS, timings: { ...TIMINGS, gpuMs: null, gpuBusyShare: null, steps } });
     expect(screen.getByTestId('performance-gpu').textContent).toBe('GPU –');
     expect(rowCells('Fog')).toEqual(['0.25', '–', '0.5', '1']);
   });

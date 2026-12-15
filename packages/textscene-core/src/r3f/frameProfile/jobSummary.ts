@@ -45,8 +45,12 @@ export function summarizeJobs(jobs: readonly JobRecord[]) {
       if (ms > 0) spans.push({ at: start, delta: 1 }, { at: start + ms, delta: -1 });
     }
   }
-  let active = 0;
+  let active = 0,
+    overlapMs = 0,
+    previous = 0;
   for (const point of spans.sort((a, b) => a.at - b.at || a.delta - b.delta)) {
+    if (active > 1) overlapMs += point.at - previous;
+    previous = point.at;
     active += point.delta;
     peak = Math.max(peak, active);
   }
@@ -60,6 +64,7 @@ export function summarizeJobs(jobs: readonly JobRecord[]) {
     discarded,
     measured,
     peak: measured ? peak : null,
+    overlapMs: measured ? overlapMs : null,
     executionMs: measured ? executionMs : null,
     discardedMs,
     discardedUnmeasured,

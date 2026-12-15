@@ -44,7 +44,8 @@ export interface JobRecord {
   id: number;
   kind: WorkerJobName;
   queuedMs: number;
-  queueDepth: number;
+  queueDepth: number | null;
+  schedule?: { bytes: number; inFlightBytes: number; active: number; cold: boolean };
   queueMs: number | null;
   attempts: JobAttempt[];
   inputBytes: number;
@@ -79,7 +80,7 @@ export class JobTrace {
       id,
       kind,
       queuedMs: clock.now(),
-      queueDepth: 0,
+      queueDepth: null,
       queueMs: null,
       attempts: [],
       inputBytes: jobBuffers[kind].input(input as never),
@@ -115,15 +116,17 @@ export class JobTrace {
     this.record.attempts.push(this.active);
   }
 
-  post(): void {
+  post(workers?: number): void {
     const attempt = this.active!;
+    if (workers !== undefined) attempt.workers = workers;
     attempt.postedMs = this.clock.now();
     attempt.startupMs = attempt.postedMs - attempt.startMs;
     attempt.copiedInputBytes = this.record.inputBytes;
   }
 
-  retry(reason: 'start-failed' | 'send-failed' | 'worker-error'): void {
+  retry(reason: 'start-failed' | 'send-failed' | 'worker-error', workers?: number): void {
     const attempt = this.active!;
+    if (workers !== undefined) attempt.workers = workers;
     attempt.endMs = this.clock.now();
     attempt.startupMs ??= attempt.endMs - attempt.startMs;
     attempt.outcome = reason;

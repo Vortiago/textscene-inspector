@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { recordFrames } from '@textscene/core';
-import { variant } from '@textscene/renderer';
+import { configureJobWorkers, variant } from '@textscene/renderer';
 import { R3FApp } from './r3f-main';
 
 const LEVEL = `[gd_scene load_steps=1 format=3]
@@ -27,6 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.removeItem('tsi.recordJobs');
+  sessionStorage.removeItem('tsi.jobWidth');
   delete window.textscene;
 });
 
@@ -35,6 +36,22 @@ describe('<R3FApp> scene console', () => {
     sessionStorage.setItem('tsi.recordJobs', value);
     render(<R3FApp />);
     await waitFor(() => expect(window.textscene?.scene.jobs()).toMatchObject({ version: 1, jobs: [] }));
+  });
+
+  it.each([
+    ['2', 2],
+    ['0', 'auto'],
+    ['42', 'auto'],
+    ['[4]', 'auto'],
+  ])('uses only a bounded session job width for %s', async (raw, expected) => {
+    sessionStorage.setItem('tsi.recordJobs', 'true');
+    sessionStorage.setItem('tsi.jobWidth', String(raw));
+    try {
+      render(<R3FApp />);
+      await waitFor(() => expect(window.textscene?.scene.jobs()?.policy.requested).toBe(expected));
+    } finally {
+      configureJobWorkers('auto');
+    }
   });
 
   it.each(['false', 'tru', '"true"', '1', '[true]'])('opens with recording off for %j', async (value) => {

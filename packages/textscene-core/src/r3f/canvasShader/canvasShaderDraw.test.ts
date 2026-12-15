@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import { referenceIn } from '../../resources/reading/scopedReference.testkit';
+import { samplerReferences } from '../shaderTextures/shaderTextures';
 import { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from '../../shaders/canvas/canvasTexture';
 import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';
 import { batchRecordsOf } from '../../shaders/canvas/canvasInstance';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import {
+  canvasShaderInputs,
+  sameCanvasSamplers,
   canvasShaderOf,
   canvasLinkSteps,
   holdCanvasViews,
@@ -124,6 +128,44 @@ function rectWorldLanes(batch: THREE.Object3D, index = 0): number[] {
 afterEach(() => vi.restoreAllMocks());
 
 describe('canvasShaderOf', () => {
+  it('compares sampler arrays by scoped addresses without keeping resource tables', () => {
+    const inputs = (path: string, local = false) => {
+      const ref = referenceIn('ExtResource("sheet")', [{ id: 'sheet', type: 'Texture2D', path }], [], local);
+      Object.assign(ref.resources, { cycle: ref });
+      return canvasShaderInputs({ ...shaderOf(VALID), textures: { images: [null, ref] } }, samplerReferences);
+    };
+    const first = inputs('res://ink.tres');
+    expect(JSON.stringify(first)).toContain('res://ink.tres');
+    expect(inputs('res://ink.tres')).toEqual(first);
+    expect(inputs('res://paper.tres')).not.toEqual(first);
+    expect(inputs('res://ink.tres', true)).not.toEqual(first);
+  });
+
+  it('checks actual sampler bindings by name, order and texture identity', () => {
+    const first = TEXTURE.clone();
+    const other = TEXTURE.clone();
+    first.userData.cycle = first;
+    other.userData.cycle = other;
+    const bindings = { images: [null, first] };
+    expect(sameCanvasSamplers({ ...bindings, ink: other }, { ink: other, ...bindings })).toBe(true);
+    expect(sameCanvasSamplers({ ink: first }, { ink: [first] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, { images: [null, first] })).toBe(true);
+    expect(sameCanvasSamplers(bindings, { images: [null, other] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, { images: [first, null] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, { layers: [null, first] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, {})).toBe(false);
+  });
+
+  it('keeps scalar and indexed sampler addresses distinct, including empty positions', () => {
+    const image = referenceIn('SubResource("image")', [], []);
+    const inputs = (textures: ShaderText['textures']) =>
+      canvasShaderInputs({ ...shaderOf(VALID), textures }, samplerReferences);
+    const first = inputs({ toString: image, ink: [null, image] });
+    expect(inputs({ ink: [null, image], toString: image })).toEqual(first);
+    expect(inputs({ ink: [image, null], toString: image })).not.toEqual(first);
+    expect(inputs({ ink: [null, image], toString: [image] })).not.toEqual(first);
+  });
+
   it('links each requested variant once per stage before emitting the draw', () => {
     const shader = canvasShaderOf(shaderOf(VALID), {});
     if ('refusal' in shader) throw new Error(shader.refusal);

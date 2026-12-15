@@ -48,7 +48,7 @@ import {
   type HeardStatusStore,
 } from './previewViewStatus.js';
 import type { ViewSettle } from './viewSettle.js';
-import type { CanvasView, Scene } from '@textscene/renderer';
+import { configureJobWorkers, type CanvasView, type Scene } from '@textscene/renderer';
 import type { TscnPreviewShellProps } from './previewShellProps.js';
 import { useResourceRows } from '../MissingResourcesPanel/resourceRows.js';
 import styles from './TscnPreviewShell.module.css';
@@ -77,6 +77,12 @@ function useJobRecording(scene: Scene): boolean {
   const [prepared, setPrepared] = useState<Scene | null>(null);
   useEffect(() => {
     if (!enabled) return undefined;
+    try {
+      const width = window.sessionStorage.getItem('tsi.jobWidth');
+      if (width === '1' || width === '2' || width === '4') configureJobWorkers(Number(width) as 1 | 2 | 4);
+    } catch {
+      // A locked or unavailable setting must not prevent opening the scene.
+    }
     let live = true;
     scene
       .recordJobs()

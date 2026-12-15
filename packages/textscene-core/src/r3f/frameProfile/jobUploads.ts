@@ -20,11 +20,11 @@ export class JobUploads {
   private readonly sources: JobDelivery['frameSource'][] = [];
   private readonly atlases: (TextureProperties | undefined)[] = [];
   private atlasCount = 0;
-  private atlasObject = -1;
-  private atlasMaterial = -1;
+  private atlasObjectId = -1;
+  private atlasMaterialId = -1;
   private binding = 0;
-  private object = -1;
-  private material = -1;
+  private objectId = -1;
+  private materialId = -1;
   private version = -1;
   private count = 0;
   private calls = 0;
@@ -79,9 +79,9 @@ export class JobUploads {
     this.drawing = true;
     this.calls = calls;
     // Three reuses the uniforms of consecutive draws of the same material (WebGLRenderer.js:2760).
-    if (this.material !== material.id || this.version !== material.version) this.binding++;
-    this.object = object.id;
-    this.material = material.id;
+    if (this.materialId !== material.id || this.version !== material.version) this.binding++;
+    this.objectId = object.id;
+    this.materialId = material.id;
     this.version = material.version;
   }
 
@@ -89,15 +89,15 @@ export class JobUploads {
   /** @perFrame */
   atlasDraw(object: THREE.Object3D, material: THREE.Material): void {
     this.clearAtlases();
-    this.atlasObject = object.id;
-    this.atlasMaterial = material.id;
+    this.atlasObjectId = object.id;
+    this.atlasMaterialId = material.id;
   }
 
   /** @perFrame */
   private clearAtlases(): void {
     for (let i = 0; i < this.atlasCount; i++) this.atlases[i] = undefined;
     this.atlasCount = 0;
-    this.atlasObject = this.atlasMaterial = -1;
+    this.atlasObjectId = this.atlasMaterialId = -1;
   }
 
   /** @perFrame */
@@ -122,7 +122,7 @@ export class JobUploads {
   end(calls: number, replayed: boolean): void {
     const submitted = this.drawing && (replayed || calls > this.calls);
     this.drawing = false;
-    const matching = this.object === this.atlasObject && this.material === this.atlasMaterial;
+    const matching = this.objectId === this.atlasObjectId && this.materialId === this.atlasMaterialId;
     if (this.count || !matching) this.binding++;
     for (let i = 0; i < this.count; i++) {
       const storage = this.slots[i];

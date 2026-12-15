@@ -197,6 +197,9 @@ function specialiseSurface(state: SurfaceDrawState): void {
 
 // Importing these from the optional recorder splits the surface code across extra first-paint requests.
 export const surfaceAtlasInputs = {
+  volume: new THREE.Box3(),
+  frustum: new THREE.Frustum(),
+  matrix: new THREE.Matrix4(),
   elements: boundSceneElements,
   layers: visualLayersOf,
   bounds: pairingBox,

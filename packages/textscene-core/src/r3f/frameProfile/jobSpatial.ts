@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import type { DecalOrder, DecalSource } from '../../shaders/spatial/decalOrder.js';
 import type { PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
 import type { SpatialDraw, SpatialScene } from '../../shaders/spatial/spatialBindings.js';
@@ -9,10 +9,6 @@ import type { SurfaceLightRow } from '../surfaceLight/positionalSurfaceLights.js
 import type { JobUploads } from './jobUploads.js';
 
 type AtlasInputs = typeof surfaceAtlasInputs;
-
-const volume = new THREE.Box3();
-const frustum = new THREE.Frustum();
-const matrix = new THREE.Matrix4();
 
 /** @perFrame */
 export function recordSpatialSources(
@@ -30,6 +26,7 @@ export function recordSpatialSources(
   if (!surface) return;
   const { decals, lights } = inputs.elements();
   const { camera } = scene;
+  const { frustum, matrix } = inputs;
   frustum.setFromProjectionMatrix(
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   );
@@ -62,6 +59,7 @@ function recordDecals(
   color: TextureProperties,
   linear?: TextureProperties
 ): void {
+  const { volume, frustum } = inputs;
   for (let i = 0; i < order.order.length; i++) {
     const decal = order.decal(order.order[i]!);
     if (!(decal.look.cull_mask & layers)) continue;
@@ -92,6 +90,7 @@ function recordLights(
   atlas: TextureProperties,
   scene: SpatialScene
 ): void {
+  const { volume, frustum } = inputs;
   const count = Math.min(lights.length, inputs.lightLimit);
   for (let i = 0; i < count; i++) {
     const light = lights[i]!;

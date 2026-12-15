@@ -95,10 +95,11 @@ on both hosts. Starting with the sprite visible gave 9, 9 and 9. Both runs had o
 Only the window with the first draw gets its request-to-frame time. This can include time
 spent hidden. Write-to-frame times start at that window's first write.
 
-With `--jobs`, each sample's `submissions` lists the additional calls, bytes, CPU time and
-last submission end for each job and delivery active in that window. With `--job-events`
-the comparison uses individual calls from the full trace instead. Older recordings without
-either detail are comparable when each delivery's calls fit in one window.
+With `--jobs` alone, `profile.samples[i].submissions` lists the additional calls, bytes,
+CPU time and last submission end for each job and delivery active in that window.
+Adding `--job-events` records individual calls in `profile.sample.trace.uploads` across
+the whole replay. The comparison groups those calls into windows by `atMs`. Older
+recordings without either detail are comparable when each delivery's calls fit in one window.
 
 For example, read the jobs started by the last burst.
 
@@ -131,6 +132,217 @@ An upload, a draw or a later reveal of a cached image can follow that signal.
 A burst also gives the time from the last write to the last result's first frame when observed,
 even if both writes started on the same clock tick.
 A job with no matching frame contributes no frame latency.
+
+### Replay a shaded tile atlas
+
+Generate one or two TileMapLayers with separate TileSets sampling one 1024² NoiseTexture2D.
+Both use the canvas shader and tile map from the runtime atlas fixture.
+
+```sh
+for layers in 1 2; do
+  plan="$run/tiles-$layers"
+  node scripts/perf/jobPlan.mjs "$plan" --tiles "$layers"
+  pnpm lint:fixtures "$plan"
+  for host in web vscode; do
+    pnpm perf:edits "$plan/plan.json" --host "$host" --jobs --job-events --out "$plan-$host"
+  done
+done
+```
+
+After opening, the saves move the first layer, change the noise seed, change the shader mix,
+shrink the first source's regions from 512² to 450², then restore them and move the layer.
+Count `padded-atlas` jobs in each sample's `jobIds`. A move or shader change needs no new
+pixels. The second layer keeps the original layout available for the final save.
+Count uploaded bytes separately because an existing texture can upload again. For the
+commands above, sum `bytes` in `profile.sample.trace.uploads`. For compact recordings,
+sum `uploadBytes` across all `profile.samples[i].submissions`.
+
+During a seed edit the layer can keep drawing the previous sheet if the image dimensions,
+grid, populated cells, tile sizes and copy order stay the same. A change to that layout
+holds the draw until its new pixels are ready. Revealing a hidden layer during that wait
+gives the previous sheet no first frame. A shaded tile or sprite switching to another
+resource also waits for its new pixels, even if a second item has started uploading them.
+
+In one Chromium replay, the recorded serial build and pooled build with atlas reuse
+matched on every image. All ten edits matched fresh loads. In opening and save order
+we measured the following work, with upload bytes summed across all six states.
+
+| Layers | Padded builds before | Padded builds with reuse | Recorded upload bytes before → after |
+| --- | --- | --- | ---: |
+| 1 | 1 / 1 / 2 / 1 / 1 / 1 | 1 / 0 / 1 / 0 / 1 / 1 | 32,858,816 → 15,950,272 |
+| 2 | 2 / 2 / 4 / 2 / 2 / 2 | 1 / 0 / 1 / 0 / 1 / 0 | 70,903,040 → 11,723,136 |
+
+### Compare web saves with job recording off
+
+Use the current replay scripts for both measurements. Older builds of main can edit the
+root scene through `scene.setSource`. Generate a plan that keeps all four textures in the
+scene. The mixed and volume plans above edit nested files and require both web builds to
+expose `textscene.uploadResource`.
+
+```sh
+node scripts/perf/jobPlan.mjs "$run/control" --pool 4
+pnpm lint:fixtures "$run/control"
+# With the control web build in place
+VISUAL_SKIP_BUILD=1 pnpm perf:edits "$run/control/plan.json" --host web --out "$run/before"
+# Replace it with the candidate web build and reuse the same plan
+VISUAL_SKIP_BUILD=1 pnpm perf:edits "$run/control/plan.json" --host web --out "$run/after"
+pnpm perf:compare "$run/before/edits.json" "$run/after/edits.json" --out "$run/status.json"
+```
+
+With or without `--jobs`, web `timing.statusClearMs` measures from the first write until
+the last observed clearance of both **Loading scene** and **Building textures** through
+capture. A status still active at the final write counts. A wave already over at that
+write does not. If no clearance was observed or work still shows, the value is `null`.
+For each edit with a measurement in every run, `perf:compare` gives `writeToStatusClearMs`
+and, for bursts, `lastWriteToStatusClearMs` from the final write. The change in shell
+feedback gives no direct timing for a draw, GPU completion or display presentation.
+`writeToScreenshotMs` includes the capture harness's wait for stable canvases.
+
+## Compare worker widths
+
+Use the same built browser preview and desktop extension for every launch. The default
+`--host both` runs each host separately. For one host use `--host web` or `--host vscode`.
+For an individual recording, both `perf:edits` and `perf:record --uploads` accept
+`--jobs --job-width 1`, `2`, `4` or `auto`. Omitting the width uses the ordinary automatic policy.
+
+```sh
+run=$(mktemp -d)
+node scripts/perf/jobPlan.mjs "$run/four" --pool 4
+pnpm lint:fixtures "$run/four"
+node scripts/perf/jobPlan.mjs "$run/one" --pool 1
+pnpm lint:fixtures "$run/one"
+node scripts/perf/jobPlan.mjs "$run/medium" --pool 1 --size 384
+pnpm lint:fixtures "$run/medium"
+node scripts/perf/jobPlan.mjs "$run/tiny" --pool 1 --size 128
+pnpm lint:fixtures "$run/tiny"
+node scripts/perf/jobPlan.mjs "$run/mixed" --fields 3
+pnpm lint:fixtures "$run/mixed"
+pnpm --filter @textscene/web-previewer build
+pnpm --filter textscene-inspector build
+for plan in four one medium tiny mixed; do
+  VISUAL_SKIP_BUILD=1 pnpm perf:pool "$run/$plan/plan.json" --host both --samples 4 --out "$run/$plan-runs"
+done
+```
+
+`--pool 4` draws four independent seamless 1024² fields with seeds 7 through 10. A fifth
+sprite uses the first texture. **warm** changes every seed by 100. **burst** replaces the
+first seed with 207, waits 150 ms and saves 307. **remove** drops the extra sprite while
+the first still draws the shared image. `--pool 1` omits the extra consumer and removal.
+Vary `--size` from 2 through 4096 to locate a crossover on your hardware. The generator
+excludes 1×1 fields because these seed changes produce the same white pixel. Inspect the trace
+to see whether a small opening ran synchronously and whether the earlier save completed
+or was cancelled. The mixed plan includes a small atlas queued alongside larger fields.
+
+The command runs serially, interleaving hosts in each round. Widths start in the order
+1, 2, auto, 4. Four rounds balance positions and preceding widths. The default is three
+rounds. `runs.json` checkpoints the order, inputs and each attempt. Each launch retains
+its own log, screenshots and `edits.json`. A failed launch leaves the others running
+and the command exits unsuccessfully at the end.
+
+Repeat the same command with `--resume` to validate the saved recordings. Before any
+retry, the command stages the project once and checks the replay hash and the ordered
+final save hashes. The replay hash covers the original project, scene, edit targets,
+intermediate saves and their delays. Every host and width must match those inputs.
+A changed workload stops the comparison. Restore the files or use a new output folder.
+
+The command retries failed launches and replaces missing or invalid recordings.
+Each retry gets a new directory and keeps the previous attempt in `runs.json`.
+The affected host's summary stays unavailable until all its recordings pass comparison.
+Keep the build, machine, plan and files unchanged.
+
+Each complete host gets a `web.json` or `vscode.json`. Check `images` for the ordered RGBA
+hashes. Each `comparisons` entry pairs width 1 and the requested width by round and retains
+the file names, setup, build IDs, policies and per-stage results from `perf:compare`.
+Read `before` and `after` for the medians, `beforeP90` and `afterP90` for nearest-rank p90,
+and `series` for each pair in order. The comparison checks equal images, including fresh
+loads after each edit, equal host and hardware within a comparison, and a fixed build.
+A recording with no successful worker, a local retry or a failed job cannot demonstrate
+a worker speedup. Use an individual recording to inspect fallback behavior.
+
+For a low-core control, choose CPUs from `taskset -pc $$` on Linux and constrain the
+whole launch. Check the observed `policy.hardwareConcurrency` in **both** hosts and
+compare the control with its own serial run. If the browser reports two processors,
+every requested width should have effective width one.
+
+```sh
+VISUAL_SKIP_BUILD=1 taskset --cpu-list 2,3 pnpm perf:pool "$run/four/plan.json" \
+  --host both --samples 4 --out "$run/two-cpus"
+```
+
+### Why allow four workers
+
+Repeat the **four** and **tiny** plans above with `--samples 12`. On 15 December 2026 we ran
+those controls on a shared Linux i7-8700T with 12 logical processors. Chromium 159 used a
+Quadro P620, VS Code 1.150 used llvmpipe. The build was `517061637` plus recording and pooling,
+before the refinements to shared draw timing, packed textures and tile atlas reuse.
+
+The table gives median / nearest-rank p90 milliseconds from saving all four seeds to the
+first reported draw of the last new texture. VS Code uses the upper bound.
+
+| Host | 1 | 2 | 4 | Auto |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 1993 / 2605 | 1128 / 1589 | 832 / 1196 | 874 / 1037 |
+| VS Code | 2703 / 3191 | 1622 / 2055 | 1191 / 1455 | 1134 / 1277 |
+
+Auto reached four simultaneous executions and beat serial in all 12 warm pairs per host.
+All 288 live saves matched fresh images. The simultaneous reservation rose from 12.4 to
+49.5 MiB. Median peak renderer RSS went from 335 to 350 MiB in Chromium and 529 to 532 MiB
+in VS Code. Forced four and auto used the same width. Their timings show run-to-run variation.
+
+The 128² control opened synchronously and started its only worker on the first save.
+For that save, the paired median change from serial to auto was −1.0 ms in Chromium and
++1.6 ms in VS Code, with no consistent advantage. On the two-CPU control, all 32 launches
+used one worker with zero overlap and matching pixels. The 65,536-texel growth threshold
+and CPU and memory caps are conservative choices. The crossover depends on the workload
+and machine.
+
+### Read the scheduling measurements
+
+- `policy` gives the requested and effective worker limits, the browser's CPU hint,
+  the byte ceiling and the automatic growth threshold. The limit allows at most four
+  workers and leaves two logical processors free where possible. An absent, invalid
+  or small hint gives width one. Automatic selection reuses an idle worker or starts a
+  second worker when the next job or an active one touches at least 65,536 source texels.
+  This lets a small atlas pass through while a large field is busy, and keeps a burst of
+  tiny builds on one worker when the pool is cold. A numeric request bypasses only the
+  growth threshold.
+- `schedule.active` counts jobs occupying slots at dispatch, including starting workers.
+  `schedule.cold` means acquiring a new worker. `attempts[].workers` counts live workers
+  at posting or a failed start. Local and synchronous attempts use zero. Synchronous
+  first builds, requests cancelled before dispatch and fallback on a missing scheduler
+  have no schedule. The panel shows these counts separately.
+- `jobColdStartToExecutionMs` is the longest observed interval from dispatch to actual
+  execution on a newly acquired worker. It includes script startup after posting.
+  `jobWarmQueueMs` sums waits for jobs that reuse a worker. `jobQueueMs` sums all waits,
+  including the first lazy scheduler load. `jobPeakLiveWorkers` and `jobPeakActive`
+  describe capacity and occupancy. `jobPeak` and `jobOverlapMs` describe measured work.
+  Overlap is the wall time when at least two measured executions ran at once. It includes
+  any synchronous work. Short overlaps can reflect independent clock rounding.
+- `jobElapsedMs` spans the earliest queue entry through the last result or cancellation
+  for jobs begun in that window. `jobThroughApplyMs` extends through wrapping.
+  Compare `openingLastJobFrameMs` and the write-to-frame measures for visible effects.
+  `jobDiscardedInFlightMs` includes attempts that ended before returning a measurement.
+- `schedule.bytes` estimates one job's pixel storage and `inFlightBytes` the total reserved
+  at dispatch. `jobScheduledBytes` sums job reservations. `jobPeakReservedBytes` is their
+  peak simultaneous estimate. Count normalized floats, grayscale samples including skirts,
+  seam blends, volume gathers, gradient and normal outputs and mip levels. Atlas reservations
+  include the whole borrowed backing store, a clone for the worker and padded output in
+  the same element format. The 128 MiB limit applies to concurrent pixel buffers. A larger
+  job runs alone. Engine, worker runtime, scene cache and GPU allocations are outside it.
+  A reservation lasts until the job ends, including any local retry. The CLI checks
+  simultaneous reservations against the recorded occupancy, width and byte limit
+  on the page clock. A dispatch and release can share a rounded timestamp.
+- On Linux the CLI samples `VmHWM` for renderer processes of the isolated browser after
+  each live capture. `memory.rendererCount` counts these renderers. `peakRendererRssBytes`
+  gives the highest individual resident memory high-water mark since launch, including
+  workers in that process. Keep separate renderer peaks separate. This cannot identify
+  worker-only memory, GPU use, heap size or a simultaneous machine total. Other platforms
+  and unavailable readings give `null`. The host report's `memory` takes the highest
+  available reading per run and reports coverage, median and p90 across runs.
+- Each launch's `activity` in `runs.json` includes wall time, logical processors and the
+  parallelism available to Node. CPU busy percentage and Linux CPU waiting pressure
+  appear when available. They cover the machine during the launch, including controls
+  and unrelated work. Check them when comparing runs under contention.
 
 ## Read the same records in code
 
@@ -167,9 +379,9 @@ available. A measured interval can round to zero.
 | Record | How to read it |
 | --- | --- |
 | `jobs[]` | A logical build has an `id`, `kind`, `outcome` and one or more deliveries. A cache hit starts no job. Views sharing a build keep one job and separate deliveries. |
-| Queue | `queuedMs` is entry and `queueDepth` counts work ahead including a running job. `queueMs` ends at the first attempt or cancellation. A pre-dispatch cancellation has no attempts. |
+| Queue | `queuedMs` marks the request. `queueDepth` counts queued and running jobs at pool entry. Zero means the pool was empty. A null depth means the pool never measured it, including a pending scheduler import, cancellation before entry, synchronous build or local fallback after an import failure. `queueMs` ends at the first attempt or cancellation. A pre-dispatch cancellation has no attempts. |
 | `attempts[]` | Each worker, in-thread fallback or synchronous first build has its own path, worker count, start, end and outcome. A failed worker start, send or worker error can lead to another attempt for this same job. |
-| Startup | `startupMs` covers worker acquisition up to posting or the in-thread wait up to execution, including lazy loading. A worker can still be loading its script after posting. |
+| Startup | `startupMs` covers worker acquisition up to posting or the in-thread wait up to execution, including lazy loading. A failed start or cancellation before posting counts the entire attempt. A failed send counts only the time before the send began. A worker can still be loading its script after posting. |
 | Execution | `executionMs` measures the job function on the executing thread. `executionStartMs` aligns its time origin with the page. `residualMs` is the post-to-reply round trip less measured work. It can include startup, copying, scheduling and message delivery. Independent clock rounding can give a small negative residual. |
 | Data size | `inputBytes` and `outputBytes` count binary backing stores, including the whole store behind a subarray. Attempts split copied and transferred bytes by direction. Metadata is excluded. In-thread work moves no message buffers. |
 | Application | `endedMs` marks result arrival or local completion. `applyStartMs` and `appliedMs` bracket wrapping the result in a texture. `jobApplicationMs` includes waiting after arrival. |
@@ -207,10 +419,23 @@ The return gets its own first frame and the original upload keeps its time and b
 submission by the returning or sharing request after that draw has `lastUploadAtFrameMs: null`.
 Further reuse of an already drawn result keeps its first frame.
 
-If one recording scene stops waiting before another scene receives the result, the original
-recording can still follow a cached return without adding a second build.
+While any scene records, each pending noise or padding build carries its own timing. A scene
+includes that build only when a view requests it during the recording. If another scene
+queued the work, even with recording off, the first local `requestedMs` can follow `queuedMs`.
+The CLI captures one scene per page and checks that its first request precedes or coincides
+with queuing.
+
+A scene that begins recording after noise starts can still record the padding that follows.
+Restarting at the same clock tick also excludes work already in flight. Joining only after
+the result entered the cache brings no earlier job into the recording. If a participating
+scene stops waiting before another receives the result, its original recording can follow
+a cached return without adding a second build. Stopping or disposing the last recording
+scene turns off timing for new builds. A synchronous first image belongs to its own view.
 
 `summary.peak` is the highest number of overlapping **measured** executions.
+`summary.overlapMs` counts elapsed time with at least two such executions.
+Synchronous builds and in-thread retries share the page thread. Their waits can overlap,
+but their executions run one at a time.
 `measured` gives coverage and `executionMs` sums those durations. Overlapping stages can
 sum to more than elapsed time. A cancelled build or a successful result stale for every
 request in the recording scene counts once in `discarded`. A different scene can still use
@@ -238,7 +463,7 @@ pnpm perf:edits "$run/mixed/plan.json" --host web --out "$run/web-control"
 pnpm perf:compare "$run/web-control/edits.json" "$run/web-mixed/edits.json"
 ```
 
-`perf:compare` keeps raw series, per-side medians and paired differences. It checks the host,
+`perf:compare` keeps raw series, per-side medians and p90s and paired differences. It checks the host,
 browser, CPU, GPU, build consistency, workload digest, dimensions and image hashes. It also
 checks complete samples, delivery ownership, stage order, per-save job IDs and summary totals.
 For a cold opening, each successful worker reply must fall between its post and receipt, in receipt order.

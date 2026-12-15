@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { summarizeJobs } from '../../packages/textscene-core/src/r3f/frameProfile/jobSummary.ts';
-import { jobBuffers } from '../../packages/textscene-core/src/workers/jobBuffers.ts';
+import { jobPolicy } from '../../packages/textscene-core/src/workers/jobPolicy.ts';
+import { jobBufferBytes, jobBuffers } from '../../packages/textscene-core/src/workers/jobBuffers.ts';
 
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const ms = (n) => Number.isFinite(n) && n >= 0;
@@ -18,7 +19,7 @@ const atlasSources = new Set([
 const WORKER_CLOCK_TOLERANCE_MS = 2;
 
 export function webEditMetrics(timing, problem) {
-  const { startMs, applyMs, screenshotMs, writeOffsetsMs: starts } = timing ?? {};
+  const { startMs, applyMs, screenshotMs, statusClearMs, writeOffsetsMs: starts } = timing ?? {};
   if (
     !ms(startMs) ||
     !ms(screenshotMs) ||
@@ -35,6 +36,15 @@ export function webEditMetrics(timing, problem) {
     if (offset + applyMs[i] > (starts[i + 1] ?? screenshotMs) + 1e-6)
       throw problem(`applyMs[${i}] extends past the next save or screenshot`);
   }
+  if (
+    statusClearMs !== undefined &&
+    statusClearMs !== null &&
+    (!ms(statusClearMs) ||
+      statusClearMs < starts.at(-1) ||
+      statusClearMs + 1e-6 < starts.at(-1) + applyMs.at(-1) ||
+      statusClearMs > screenshotMs)
+  )
+    throw problem('expected statusClearMs between the last save completing and the screenshot');
   return {
     writeToScreenshotMs: screenshotMs,
     applyMs: applyMs.reduce((sum, t) => sum + t, 0),
@@ -74,7 +84,8 @@ function validateAttempt(a, job, i, check) {
   const failedLoad = a.outcome === 'failed' && a.path === 'in-thread' && a.executionStartMs === null;
   const measured = a.outcome === 'success' || (a.outcome === 'failed' && !failedLoad);
   if (!measured) {
-    if (!worker) valid(a.startupMs === a.endMs - a.startMs, 'startupMs');
+    // A failed send clears postedMs but keeps startup measured up to the send.
+    if (!usedWorker(a)) valid(a.startupMs === a.endMs - a.startMs, 'startupMs');
     for (const key of [
       'executionStartMs',
       'executionMs',
@@ -124,11 +135,13 @@ function validateJob(job, { trace, atMs }, assertField, index) {
   check(count(job?.id), 'id');
   check(named(job.kind) && Object.hasOwn(jobBuffers, job.kind), 'kind');
   check(['success', 'failed', 'cancelled'].includes(job.outcome), 'outcome');
-  for (const key of ['inputBytes', 'queueDepth', 'staleReplies']) check(count(job[key]), key);
+  for (const key of ['inputBytes', 'staleReplies']) check(count(job[key]), key);
   check(at(job.queuedMs), 'queuedMs');
   check(at(job.endedMs, job.queuedMs), 'endedMs');
   check(Array.isArray(job.attempts) && (job.attempts.length || job.outcome === 'cancelled'), 'attempts');
   for (const [i, attempt] of job.attempts.entries()) validateAttempt(attempt, job, i, check);
+  const unmeasured = job.schedule === undefined && job.attempts[0]?.path !== 'worker';
+  check(count(job.queueDepth) || (unmeasured && job.queueDepth === null), 'queueDepth');
   check(
     ms(job.queueMs) && job.queueMs === (job.attempts[0]?.startMs ?? job.endedMs) - job.queuedMs,
     'queueMs'
@@ -143,6 +156,7 @@ function validateJob(job, { trace, atMs }, assertField, index) {
     for (const key of ['outputBytes', 'applyStartMs', 'appliedMs']) check(job[key] === null, key);
   }
   check(Array.isArray(job.deliveries) && job.deliveries.length, 'deliveries');
+  // Each CLI capture mounts one scene, so it includes the request that queued the build.
   check(
     job.deliveries.some((use) => at(use?.requestedMs) && use.requestedMs <= job.queuedMs),
     'deliveries[0].requestedMs'
@@ -335,6 +349,165 @@ function validateEvents(trace, assertField) {
   }
 }
 
+function validateSchedule(job, policy, assertField, index) {
+  const { schedule, attempts } = job;
+  const check = (test, key) => assertField(test, `jobs[${index}].${key}`);
+  for (const [i, a] of attempts.entries()) {
+    if (i) check(i === 1 && a.path === 'in-thread', `attempts[${i}].path`);
+    if (a.path !== 'worker') check(a.workers === 0, `attempts[${i}].workers`);
+  }
+  if (!schedule && attempts[0]?.path === 'in-thread') {
+    check(attempts.length === 1, 'schedule');
+    return;
+  }
+  if (!attempts.length || attempts[0].path === 'sync') {
+    check(!schedule, 'schedule');
+    return;
+  }
+  check(
+    count(schedule?.active) &&
+      schedule.active > 0 &&
+      schedule.active <= policy.width &&
+      count(schedule.bytes) &&
+      schedule.bytes >= jobBufferBytes(job.inputBytes, job.outputBytes) &&
+      count(schedule.inFlightBytes) &&
+      schedule.inFlightBytes >= schedule.bytes &&
+      (schedule.active === 1
+        ? schedule.inFlightBytes === schedule.bytes
+        : schedule.inFlightBytes <= policy.byteLimit) &&
+      typeof schedule.cold === 'boolean' &&
+      (!schedule.cold || attempts[0].path === 'worker'),
+    'schedule'
+  );
+  const [first] = attempts;
+  if (first.path !== 'worker') return;
+  if (['start-failed', 'send-failed'].includes(first.outcome))
+    check(first.postedMs === null, 'attempts[0].postedMs');
+  if (first.outcome === 'worker-error') check(first.postedMs !== null, 'attempts[0].postedMs');
+  if (first.postedMs === null && first.outcome !== 'send-failed') {
+    check(schedule.cold, 'schedule.cold');
+    check(first.workers < policy.width, 'attempts[0].workers');
+  } else check(first.workers > 0 && first.workers <= policy.width, 'attempts[0].workers');
+}
+
+// Isolated CLI runs start with an empty pool. A general scene recording can miss other owners.
+function validateLiveWorkers({ jobs }, assertField) {
+  const observations = [];
+  let firstReuse = Infinity;
+  for (const [index, job] of jobs.entries()) {
+    const a = job.attempts[0];
+    if (a?.path !== 'worker') continue;
+    const { cold } = job.schedule;
+    const lost = a.outcome === 'worker-error' || a.outcome === 'cancelled';
+    // A failed send still observed a live worker. A cancelled startup kept its count at dispatch.
+    const post = a.postedMs ?? (a.outcome === 'send-failed' ? a.startMs + a.startupMs : null);
+    const at = post ?? (a.outcome === 'start-failed' ? a.endMs : a.startMs);
+    if (cold && post !== null && !lost) firstReuse = Math.min(firstReuse, job.endedMs);
+    const { startMs, endMs, workers } = a;
+    observations.push({ index, startMs, endMs, workers, cold, lost, post, at });
+  }
+  const ticks = Map.groupBy(observations, (row) => row.at);
+  let busy = [];
+  let upper = 0;
+  let acquired = 0;
+  const losses = observations.filter((row) => row.lost && row.post !== null);
+  for (const [time, batch] of [...ticks].sort(([a], [b]) => a - b)) {
+    busy = busy.filter((row) => row.endMs > time);
+    const posts = batch.filter((row) => row.post !== null).sort((a, b) => a.workers - b.workers);
+    const starts = posts.filter((row) => row.cold);
+    const lasting = posts.filter((row) => row.endMs > time);
+    const field = (row) => `jobs[${row.index}].attempts[0].workers`;
+    // With rounded posts, the smallest counts could have come first, regardless of queue order.
+    for (const [i, row] of starts.entries()) assertField(row.workers <= upper + i + 1, field(row));
+    for (const [i, row] of lasting.entries()) assertField(row.workers >= busy.length + i + 1, field(row));
+    acquired += starts.length;
+    const possible = acquired - losses.filter((row) => row.endMs < time).length;
+    for (const row of batch) {
+      const { workers, cold, index, post, startMs } = row;
+      assertField(cold || firstReuse <= startMs, `jobs[${index}].schedule.cold`);
+      assertField(
+        workers >= busy.length + Number(post !== null) &&
+          workers <= Math.min(possible, upper + starts.length),
+        field(row)
+      );
+    }
+    // Idle connections can disappear between observations. Only acquisitions raise the count.
+    upper = Math.max(...batch.map((row) => row.workers));
+    busy.push(...lasting);
+  }
+}
+
+function validateReservations({ jobs, policy }, assertField) {
+  // The slot stays reserved through a local retry. Both endpoints use the page clock.
+  const scheduled = jobs.filter((job) => job.schedule);
+  const starts = Map.groupBy(scheduled, (job) => job.attempts[0].startMs);
+  const bytes = (rows) => rows.reduce((sum, job) => sum + job.schedule.bytes, 0);
+  let occupied = [];
+  for (const [time, batch] of [...starts].sort(([a], [b]) => a - b)) {
+    const held = occupied.filter((job) => job.endedMs > time);
+    const ending = occupied.filter((job) => job.endedMs === time);
+    const lasting = batch.filter((job) => job.endedMs > time);
+    const instant = batch.filter((job) => job.endedMs === time);
+    occupied = [...held, ...lasting];
+    assertField(occupied.length <= policy.width, 'sample.trace.policy.width');
+    assertField(occupied.length < 2 || bytes(occupied) <= policy.byteLimit, 'sample.trace.policy.byteLimit');
+
+    // A rounded end may fall on either side of a dispatch. A whole cancellation may fit in one tick.
+    function matches({ schedule }, live, optional) {
+      const extra = schedule.active - live.length - 1;
+      const reserved = schedule.inFlightBytes - schedule.bytes - bytes(live);
+      if (extra === 0) return reserved === 0;
+      if (extra < 0 || extra > optional.length) return false;
+      const costs = optional.toSorted((a, b) => a.schedule.bytes - b.schedule.bytes);
+      return reserved >= bytes(costs.slice(0, extra)) && reserved <= bytes(costs.slice(-extra));
+    }
+    for (const job of instant) {
+      const optional = [...ending, ...batch.filter((other) => other !== job)];
+      assertField(matches(job, held, optional), `jobs[${jobs.indexOf(job)}].schedule`);
+    }
+
+    // At most four slots can span a tick. Try the possible dispatch and release orders for tied marks.
+    function possible(live, pending) {
+      if (!pending.length) return true;
+      return (
+        pending.some(
+          (job) =>
+            matches(job, live, instant) &&
+            possible(
+              [...live, job],
+              pending.filter((other) => other !== job)
+            )
+        ) ||
+        live.some(
+          (job) =>
+            job.endedMs === time &&
+            possible(
+              live.filter((other) => other !== job),
+              pending
+            )
+        )
+      );
+    }
+    assertField(possible([...held, ...ending], lasting), `schedule.active/inFlightBytes at ${time} ms`);
+  }
+}
+
+// Waiting for modules or a worker can overlap another build. Running local code occupies the page.
+function validateLocalExecution(jobs, assertField) {
+  const spans = [];
+  for (const [i, job] of jobs.entries()) {
+    for (const [j, a] of job.attempts.entries()) {
+      if (a.path !== 'worker' && a.executionMs > 0)
+        spans.push({ start: a.executionStartMs, end: a.endMs, i, j });
+    }
+  }
+  let end = 0;
+  for (const span of spans.sort((a, b) => a.start - b.start)) {
+    assertField(span.start >= end, `jobs[${span.i}].attempts[${span.j}].executionStartMs`);
+    end = span.end;
+  }
+}
+
 function validateTrace({ sample, mode }, assertField) {
   const { trace, revision } = sample;
   if (mode === 'off') {
@@ -348,21 +521,37 @@ function validateTrace({ sample, mode }, assertField) {
   assertField(ms(trace.endMs) && trace.endMs >= sample.atMs, 'sample.trace.endMs');
   assertField(trace.overflow === 0, 'sample.trace.overflow');
   assertField(Array.isArray(trace.jobs), 'sample.trace.jobs');
+  if (trace.policy !== undefined) {
+    const policy = trace.policy;
+    assertField(
+      ['auto', 1, 2, 4].includes(policy?.requested) &&
+        isDeepStrictEqual(policy, jobPolicy(policy.requested, policy.hardwareConcurrency)),
+      'sample.trace.policy'
+    );
+  }
   const ids = new Set();
   for (const [i, job] of trace.jobs.entries()) {
     validateJob(job, sample, assertField, i);
+    if (trace.policy) validateSchedule(job, trace.policy, assertField, i);
     assertField(!ids.has(job.id), `jobs[${i}].id`);
     ids.add(job.id);
   }
   validateFrames(trace.jobs, assertField);
+  validateLocalExecution(trace.jobs, assertField);
+  if (trace.policy) {
+    validateReservations(trace, assertField);
+    validateLiveWorkers(trace, assertField);
+  }
   const summary = summarizeJobs(trace.jobs);
-  for (const [key, value] of Object.entries(summary))
+  for (const [key, value] of Object.entries(summary)) {
+    if (key === 'overlapMs' && !trace.policy && trace.summary?.overlapMs === undefined) continue;
     assertField(trace.summary?.[key] === value, `summary.${key}`);
+  }
   if (mode === 'events') validateEvents(trace, assertField);
   else assertField(trace.uploads === undefined, 'sample.trace.uploads');
   return trace.jobs;
 }
-function jobMetrics({ jobs, timing, submissions, draws }) {
+function jobMetrics({ host, jobs, timing, submissions, draws, sample }) {
   const summary = summarizeJobs(jobs);
   const metrics = {
     jobCount: jobs.length,
@@ -380,11 +569,39 @@ function jobMetrics({ jobs, timing, submissions, draws }) {
   function add(key, value) {
     if (value !== null) metrics[key] = (metrics[key] ?? 0) + value;
   }
+  function peak(key, value) {
+    metrics[key] = Math.max(metrics[key] ?? 0, value);
+  }
+  if (sample?.memory) {
+    metrics.rendererCount = sample.memory.rendererCount;
+    metrics.peakRendererRssBytes = sample.memory.peakRendererRssBytes;
+  }
+  if (jobs.length) {
+    const first = Math.min(...jobs.map((job) => job.queuedMs));
+    metrics.jobElapsedMs = Math.max(...jobs.map((job) => job.endedMs)) - first;
+    metrics.jobThroughApplyMs = Math.max(...jobs.map((job) => job.appliedMs ?? job.endedMs)) - first;
+  }
   add('jobPeak', summary.peak);
+  add('jobOverlapMs', summary.overlapMs);
   add('jobDiscardedMs', summary.discardedMs);
   for (const job of jobs) {
     add('jobQueueMs', job.queueMs);
+    const { schedule } = job;
+    if (schedule) {
+      add('jobScheduledBytes', schedule.bytes);
+      peak('jobPeakReservedBytes', schedule.inFlightBytes);
+      peak('jobPeakActive', schedule.active);
+      const attempt = job.attempts[0];
+      if (attempt.path === 'worker') {
+        if (schedule.cold) {
+          add('jobColdStarts', 1);
+          if (attempt.executionStartMs !== null)
+            peak('jobColdStartToExecutionMs', attempt.executionStartMs - attempt.startMs);
+        } else add('jobWarmQueueMs', job.queueMs);
+      }
+    }
     for (const a of job.attempts) {
+      peak('jobPeakLiveWorkers', a.workers);
       add('jobStartupMs', a.startupMs);
       add('jobExecutionMs', a.executionMs);
       add('jobResidualMs', a.residualMs);
@@ -411,7 +628,7 @@ function jobMetrics({ jobs, timing, submissions, draws }) {
   }
   function fromWrite(key, frame) {
     const max = frame - timing.startMs;
-    if (timing.roundTripMs === undefined) metrics[key + 'Ms'] = max;
+    if (host === 'web') metrics[key + 'Ms'] = max;
     else {
       metrics[key + 'MinMs'] = Math.max(0, max - timing.roundTripMs);
       metrics[key + 'MaxMs'] = max;
@@ -561,7 +778,7 @@ function validateProbe({ textureWork: probe, uploads }, jobs, atMs, assertField)
 
 function checkCapture(window, time, assertField) {
   const { i, timing, begin, sample } = window;
-  if (timing?.screenshotMs !== undefined) {
+  if (window.host === 'web' && timing) {
     assertField(time - begin <= timing.screenshotMs + 1e-6, `edits[${i - 1}].timing.screenshotMs`);
   }
   assertField(time >= begin && time <= sample.atMs + 1e-6, `samples[${i}] window`);
@@ -584,6 +801,12 @@ function assignDeltas(windows, uses, assertField) {
       if (!total.window) valid(total.first === window, 'firstUploadMs');
       const start = Math.max(window.begin, total.end);
       valid(validUploadCpu(delta, start, !total.window), 'uploadCpuMs');
+      const boundary = total.use.lastUploadAtFrameMs;
+      if (boundary != null)
+        valid(
+          delta.lastUploadMs <= boundary || delta.lastUploadMs >= total.use.frameMs,
+          'lastUploadAtFrameMs'
+        );
       if (total.frameEnd === window) {
         const end = total.use.lastUploadAtFrameMs;
         valid(
@@ -597,7 +820,7 @@ function assignDeltas(windows, uses, assertField) {
       total.bytes += delta.uploadBytes;
       total.cpu += delta.uploadCpuMs;
       total.end = delta.lastUploadMs;
-      window.submissions.push(delta);
+      window.submissions.push({ ...delta, firstUploadMs: start });
     }
   }
   for (const [key, { use, uploads, bytes, cpu, end, frameEnd }] of uses) {
@@ -609,6 +832,35 @@ function assignDeltas(windows, uses, assertField) {
         !frameEnd,
       `samples.submissions totals for job/delivery ${key}`
     );
+  }
+}
+
+function validateCompactUploads(submissions, assertField, field) {
+  const ranges = submissions
+    .filter((call) => call.uploads)
+    .map(({ uploads, uploadCpuMs: cpu, firstUploadMs, lastUploadMs: end }) => ({
+      start: uploads === 1 ? end - cpu : firstUploadMs,
+      single: uploads === 1,
+      end,
+      cpu,
+    }))
+    .sort((a, b) => a.end - b.end || b.cpu - a.cpu);
+  const interleaved = ranges.some((range) => !range.single);
+  let lastEnd = 0;
+  for (const { start, end, single } of ranges) {
+    // At a shared end time the positive-duration call precedes any rounded zeroes.
+    if (single) {
+      assertField(start >= lastEnd - 1e-6, field);
+      lastEnd = end;
+    }
+    if (!interleaved) continue;
+    // Calls may interleave, but the work wholly inside each interval must fit before its deadline.
+    let used = 0;
+    for (const range of ranges) {
+      if (range.start < start) continue;
+      used += range.cpu;
+      assertField(used <= range.end - start + 1e-6, field);
+    }
   }
 }
 
@@ -665,16 +917,8 @@ function assignResults(windows, trace, assertField) {
   }
   if (compact) assignDeltas(windows, uses, assertField);
   if (!trace.uploads) {
-    for (const { i, submissions, begin } of windows) {
-      const singles = submissions.filter((call) => call.uploads === 1);
-      // At a shared end time the positive-duration call precedes any rounded zeroes.
-      singles.sort((a, b) => a.lastUploadMs - b.lastUploadMs || b.uploadCpuMs - a.uploadCpuMs);
-      let end = begin;
-      for (const call of singles) {
-        assertField(call.lastUploadMs - call.uploadCpuMs >= end - 1e-6, `samples[${i}].submissions overlap`);
-        end = call.lastUploadMs;
-      }
-    }
+    for (const { i, submissions } of windows)
+      validateCompactUploads(submissions, assertField, `samples[${i}].submissions overlap`);
     return;
   }
   for (const [i, call] of trace.uploads.entries()) {
@@ -700,6 +944,17 @@ function comparisonWindows(report, run, index) {
   const setup = run.setup;
   setup.profile = { version: 1, host, gpu: sample.gpu };
   run.coverage = { ...run.coverage, mode };
+  if (sample.trace?.policy) run.coverage.policy = sample.trace.policy;
+  for (const row of samples ?? [sample]) {
+    if (row?.memory !== undefined && row.memory !== null)
+      assertField(
+        count(row.memory.rendererCount) &&
+          row.memory.rendererCount > 0 &&
+          count(row.memory.peakRendererRssBytes) &&
+          row.memory.peakRendererRssBytes > 0,
+        'sample.memory'
+      );
+  }
   if (!report.edits) {
     assertField(digest(profile.bundleSha256), 'bundleSha256');
     assertField(digest(profile.workloadSha256), 'workloadSha256');
@@ -716,7 +971,10 @@ function comparisonWindows(report, run, index) {
     const row = run.rows.get(report.fixture);
     row.metrics.openingSampleMs = sample.atMs;
     const uses = jobs.flatMap((job) => job.deliveries);
-    return [{ row, jobs, submissions: uses, draws: uses.filter((use) => use.frameMs !== null) }];
+    if (mode === 'jobs') validateCompactUploads(uses, assertField, 'sample.submissions overlap');
+    return [
+      { host, row, jobs, sample, submissions: uses, draws: uses.filter((use) => use.frameMs !== null) },
+    ];
   }
   assertField(digest(report.replaySha256), 'replaySha256');
   if (host === 'vscode') assertField(digest(report.extensionSha256), 'extensionSha256');
@@ -782,6 +1040,11 @@ function comparisonWindows(report, run, index) {
         `edits[${i - 1}].timing.startMs`
       );
       const elapsed = s.atMs - timing.startMs;
+      const otherHost =
+        host === 'web'
+          ? ['roundTripMs', 'writeToMessage', 'writeToReady']
+          : ['screenshotMs', 'statusClearMs'];
+      for (const key of otherHost) assertField(timing[key] === undefined, `edits[${i - 1}].timing.${key}`);
       if (host === 'vscode') {
         assertField(ms(timing.roundTripMs), `edits[${i - 1}].timing.roundTripMs`);
         // The driver sums only the synchronous writes, excluding any waits between them.
@@ -803,6 +1066,7 @@ function comparisonWindows(report, run, index) {
     }
     const window = {
       i,
+      host,
       row,
       jobs: batch,
       timing,
@@ -820,7 +1084,7 @@ function comparisonWindows(report, run, index) {
         `samples[${i}].jobIds window`
       );
       checkCapture(window, job.appliedMs ?? job.applyStartMs ?? job.endedMs, assertField);
-      if (timing?.writeToReady) {
+      if (host === 'vscode' && timing) {
         // A new build used in the final scene holds the view pending through delivery.
         for (const use of job.deliveries) {
           if (use.frameRevision !== s.revision || use.frameMs > s.atMs || use.requestedMs > job.appliedMs)
@@ -843,12 +1107,22 @@ function comparisonWindows(report, run, index) {
 /** @canonical validate job recordings and add comparable stage timings to each workload row */
 export function compareJobProfiles(reports, runs) {
   const windows = reports.map((report, i) => comparisonWindows(report, runs[i], i));
-  if (reports.some((report) => report.profile.mode === 'off')) return;
+  const jobs = reports.every((report) => report.profile.mode !== 'off');
+  if (jobs && runs.every((run) => run.coverage.policy))
+    for (const run of runs) run.setup.profile.hardwareConcurrency = run.coverage.policy.hardwareConcurrency;
   for (let i = 0; i < windows[0].length; i++) {
     const all = windows.map((list) => list[i]);
     const missing = all.findIndex((entry) => !entry);
     if (missing !== -1)
       throw new Error(`Report ${missing + 1} used a different workload (missing sample ${i})`);
+    if (all.every(({ host, timing }) => host === 'web' && ms(timing?.statusClearMs))) {
+      for (const { row, timing } of all) {
+        row.metrics.writeToStatusClearMs = timing.statusClearMs;
+        if (timing.writeOffsetsMs.length > 1)
+          row.metrics.lastWriteToStatusClearMs = timing.statusClearMs - timing.writeOffsetsMs.at(-1);
+      }
+    }
+    if (!jobs) continue;
     const samples = all.map(jobMetrics);
     for (const key of Object.keys(samples[0])) {
       // Cancellation can leave an entire window without a measured stage.
