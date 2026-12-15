@@ -1,8 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
+import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 
 /** A page whose in-page script answers `isStarted`, as the driver does once it finds its element. */
 const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
+
+/** Page frames a worker frame spans when the page waits on nothing: twelve hold one direction. */
+const PAGE_FRAMES_EACH_WAY = 12;
+
+const STAGE_GESTURES = Object.entries(CAMERA_GESTURES).filter(([, { target }]) => target === 'stage');
+
+describe('CAMERA_GESTURES', () => {
+  // A 2D view left unchanged skips work, such as its shadow atlas, so a there and back measures less.
+  it.each(STAGE_GESTURES)('holds the 2D %s one way for longer than a worker frame', (name, gesture) => {
+    const holdsOneWay = gesture.drifts === true || gesture.stepsEachWay >= PAGE_FRAMES_EACH_WAY;
+    expect(holdsOneWay, name).toBe(true);
+  });
+});
 
 describe('startCameraGesture', () => {
   it('keeps a 3D drag off the canvas of a 2D stage', async () => {
