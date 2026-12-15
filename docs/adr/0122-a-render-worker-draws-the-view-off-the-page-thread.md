@@ -43,9 +43,11 @@ page's own canvas.**
   nothing. So a late reply never clears the update indicator, outlines no stale node and fulfils
   no new capture. The first-load hold and the loading screen read the same status.
 - **Settled means shown.** An `OffscreenCanvas` frame reaches the page only after the GPU runs it.
-  So the worker holds a settled report until a fence after the next drawn frame passes. The
-  loading screen then leaves on the frame it covered. The stage carries a status element until
-  then, which a capture waits for, as it reads the canvas from the screen.
+  So the worker holds a settled report until a fence after the next drawn frame passes. A later
+  report with no command between them rides the same fence, so new frame numbers on every frame
+  cannot hold it back on a slow GPU. The loading screen then leaves on the frame it covered. The
+  stage carries a status element until then, which a capture waits for, as it reads the canvas
+  from the screen.
 - **The page owns the browser's defaults.** The page hears the canvas, its window and its document,
   takes each default action the stage takes (wheel scroll, the context menu, a press that starts a
   navigation, the view keys, the freelook toggle) and forwards the event as data. The worker's
@@ -61,10 +63,20 @@ page's own canvas.**
   too. Its content box, and the size of a `DPITexture` with no view box, come from a port of
   ThorVG's XML parser and loader tree, which needs no DOM and reads a document as Godot does. The page sends its URL and its touchscreen
   fact once, because the worker's location is its script's.
+- **The worker draws at the page's pixel ratio.** The page sends its `devicePixelRatio` with each
+  size, and each resize passes the stage's ratio to R3F: R3F's default reads `window`, which a
+  worker lacks, and gives 1.
+- **The page's frames pace the worker's.** A worker's own animation frames follow neither the
+  refresh rate the display picks nor a page that idles. So the worker asks the page for a frame,
+  and draws at most one frame for each page frame, on its own next animation frame. A page that
+  stalls holds the view's frames back, as it does on the page path. The `frame pacing` gate
+  scenario slows the page's frames and checks the worker's.
 - **A lint rule guards the worker.** View code names no bare DOM global and makes no three image
   loader. It reads `globalThis.<name>` where the global may be missing.
 - **The webview runs one script.** VS Code's service worker answers no request a worker makes,
-  so the host posts the webview script's bytes once a document. Each worker runs them from a
+  so the host posts the webview script's bytes to each document that asks, as a plain byte view:
+  VS Code serialises a Node `Buffer` through its `toJSON`. The document asks, not the host, as VS
+  Code can load a webview's document again on its own. Each worker runs them from a
   `blob:` URL, and a worker the page started earlier waits for them. The script branches on
   `document`. So the CSP stays `worker-src blob:`, and the bundle holds one renderer.
 - **The web previewer shares its chunks.** The worker is a second entry of the page's own build, so

@@ -107,6 +107,11 @@ export type WebviewReadyMessage = {
   type: 'webviewReady';
 };
 
+/** The page holds no render worker script yet: each new document asks once, before React mounts. */
+export type RenderWorkerScriptRequestMessage = {
+  type: 'renderWorkerScriptRequest';
+};
+
 /**
  * The import of the page's entry script failed to fetch, parse or run, so `webviewReady`
  * never comes. The page's own bootstrap posts this with the import's error.
@@ -197,6 +202,7 @@ export type CapturePongMessage = {
 
 export type WebviewToHostMessage =
   | WebviewReadyMessage
+  | RenderWorkerScriptRequestMessage
   | WebviewLoadFailedMessage
   | JumpToNodeMessage
   | CopyNodePathMessage

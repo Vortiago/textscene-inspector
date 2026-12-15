@@ -45,6 +45,7 @@ import { createStageElement, type StageElement } from './stageElement.js';
 import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
 import type { StageView } from '../world2D/stageView.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
+import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
 import { remoteProvider } from './remoteProvider.js';
 import { drawnStatusReport } from './drawnStatusReport.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
@@ -96,6 +97,19 @@ function afterNextFrame(task: () => void): void {
   invalidate();
 }
 
+/** R3F and three call the scope's `requestAnimationFrame`, so pacing the scope's paces every frame. */
+function followPageFrames(scope: Partial<AnimationFrames>, channel: PortChannel): void {
+  if (!scope.requestAnimationFrame || !scope.cancelAnimationFrame) return;
+  const own: AnimationFrames = {
+    requestAnimationFrame: scope.requestAnimationFrame.bind(scope),
+    cancelAnimationFrame: scope.cancelAnimationFrame.bind(scope),
+  };
+  const paced = pacePageFrames(own, () => channel.send('askFrame', null));
+  channel.on('pageFrame', paced.pageFrame);
+  scope.requestAnimationFrame = paced.requestAnimationFrame;
+  scope.cancelAnimationFrame = paced.cancelAnimationFrame;
+}
+
 /** A fence after the canvas's commands, or a passed one where its context is gone. */
 function fenceOn(canvas: OffscreenCanvas): GpuFence {
   const gl = canvas.getContext('webgl2');
@@ -103,11 +117,12 @@ function fenceOn(canvas: OffscreenCanvas): GpuFence {
 }
 
 export function serveRenderWorker(
-  endpoint: MessageEndpoint,
+  endpoint: MessageEndpoint & Partial<AnimationFrames>,
   { resolveDeclaredPath }: RenderWorkerOptions = {}
 ) {
   extend(THREE as never);
   const channel = createPortChannel(endpoint);
+  followPageFrames(endpoint, channel);
   const cameras = relayEditorCameras(channel, createEditorCameras(), () => countChange());
   const transport = workerTransport(channel, () => countChange());
   serveFrameRecording(channel);
@@ -299,7 +314,6 @@ function PageTransport({
   );
 }
 
-/** As each mode's `<Canvas>` props: the 2D world draws over the chrome, and only 3D takes a pointer. */
 /** The pixel ratio the stage's `<Canvas>` draws at on the page. */
 function stageDprOf({ mode, options }: MountedStage): number {
   return mode === 'in-game' ? deviceDpr() : previewDprOf(withQuality(DEFAULT_QUALITY, options.quality));

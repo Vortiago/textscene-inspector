@@ -1,0 +1,76 @@
+export interface AnimationFrames {
+  requestAnimationFrame(callback: FrameRequestCallback): number;
+  cancelAnimationFrame(id: number): void;
+}
+
+export interface PacedFrames extends AnimationFrames {
+  /** The page drew a frame, so the worker may draw its next one. */
+  pageFrame(): void;
+}
+
+/** One worker frame a page frame: a worker's own frames follow neither the display's rate nor idle pages. */
+export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void): PacedFrames {
+  let waiting = new Map<number, FrameRequestCallback>();
+  let lastId = 0;
+  let hasPageFrame = false;
+  let isAsking = false;
+  let isScheduled = false;
+
+  function schedule(): void {
+    if (waiting.size === 0) return;
+    if (hasPageFrame) {
+      if (isScheduled) return;
+      isScheduled = true;
+      worker.requestAnimationFrame(run);
+    } else if (!isAsking) {
+      isAsking = true;
+      askForFrame();
+    }
+  }
+
+  function run(time: number): void {
+    isScheduled = false;
+    hasPageFrame = false;
+    const due = waiting;
+    waiting = new Map();
+    for (const callback of due.values()) callback(time);
+    schedule();
+  }
+
+  return {
+    requestAnimationFrame(callback) {
+      waiting.set(++lastId, callback);
+      schedule();
+      return lastId;
+    },
+    cancelAnimationFrame: (id) => void waiting.delete(id),
+    pageFrame() {
+      isAsking = false;
+      hasPageFrame = true;
+      schedule();
+    },
+  };
+}
+
+export interface PageFrames {
+  /** The worker waits on a frame: the page sends its next one. */
+  ask(): void;
+  stop(): void;
+}
+
+/** One page frame answers every ask made before it. */
+export function servePageFrames(page: AnimationFrames, sendFrame: () => void): PageFrames {
+  let requested: number | null = null;
+  return {
+    ask() {
+      requested ??= page.requestAnimationFrame(() => {
+        requested = null;
+        sendFrame();
+      });
+    },
+    stop() {
+      if (requested !== null) page.cancelAnimationFrame(requested);
+      requested = null;
+    },
+  };
+}

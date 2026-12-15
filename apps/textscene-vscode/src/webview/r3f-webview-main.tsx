@@ -217,14 +217,15 @@ function dataUrlOf(image: Blob): Promise<string> {
   });
 }
 
-/** Hears the host's script before React mounts, since a worker the first commit starts waits for it. */
-function listenForRenderWorkerScript(): RenderWorkerScript {
+/** Asks for the host's script before React mounts, since a worker the first commit starts waits for it. */
+function requestRenderWorkerScript(vscode: VsCodeApi): RenderWorkerScript {
   const script = renderWorkerScript();
   window.addEventListener('message', (event: MessageEvent) => {
     const message: unknown = event.data;
     if (isHostToWebviewMessage(message) && message.type === 'renderWorkerScript')
       script.supply(message.script);
   });
+  vscode.postMessage({ type: 'renderWorkerScriptRequest' } satisfies WebviewToHostMessage);
   return script;
 }
 
@@ -235,7 +236,7 @@ export function mountR3FWebview(): void {
   }
   const vscode: VsCodeApi = acquireVsCodeApi();
   setLogAdapter(new WebviewLogAdapter(vscode));
-  const { start: renderWorker } = listenForRenderWorkerScript();
+  const { start: renderWorker } = requestRenderWorkerScript(vscode);
 
   // Make the host fill the viewport so the canvas + sidebar layout
   // works inside the webview's full-bleed body.

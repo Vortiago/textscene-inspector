@@ -98,6 +98,7 @@ import {
   runClickTravelScenario,
 } from './clickTravelScenario.mjs';
 import { checkPixelRatio, runPixelRatioScenario } from './pixelRatioScenario.mjs';
+import { checkFramePacing, PAGE_FRAME_MS, runFramePacingScenario } from './framePacingScenario.mjs';
 
 // The 4096x4096 noise field, drawn at 1/8 scale, fills a 512x512 square: most of it is ink.
 const INK_FLOOR_LARGE_TEXTURE = 20000;
@@ -309,6 +310,14 @@ export const SCENARIOS = [
     check: checkPixelRatio,
     measure: ({ page, worker }) =>
       `pixel ratio  page=${page.width}x${page.height} worker=${worker.width}x${worker.height}`,
+  },
+  {
+    name: 'frame pacing',
+    title: `frame pacing: ${FIXTURE_3D} drawn by the render worker while the page draws slowly`,
+    seconds: 10,
+    run: (browser, baseUrl) => runFramePacingScenario(browser, baseUrl, FIXTURE_3D),
+    check: checkFramePacing,
+    measure: ({ workerFrameMs }) => `frame pacing  worker=${workerFrameMs} ms page=${PAGE_FRAME_MS} ms`,
   },
   {
     name: 'phone',

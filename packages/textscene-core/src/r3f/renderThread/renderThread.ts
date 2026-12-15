@@ -5,6 +5,7 @@ import { watchSceneCommands } from '../../scene/sceneCommands.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import type { ViewportMode } from '../viewportMode.js';
 import { createPortChannel } from './portChannel.js';
+import { servePageFrames } from './pageFramePacing.js';
 import { providerReach, serveProvider } from './remoteProvider.js';
 import {
   createRemoteViewStatus,
@@ -85,6 +86,8 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     channel.send(name, payload);
   };
   const stopRecording = recordWorkerFrames(channel);
+  const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));
+  channel.on('askFrame', pageFrames.ask);
   const transport = servePageTransport(channel, () => remote.commandSent());
   channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
@@ -146,6 +149,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     },
     dispose() {
       stopRecording();
+      pageFrames.stop();
       stopCommands();
       stopServing();
       channel.send('dispose', null);

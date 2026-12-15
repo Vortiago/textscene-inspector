@@ -17,12 +17,12 @@ function readPaths(): string[] {
 }
 
 describe('TscnPreviewPanel render worker script', () => {
-  it('posts the webview script’s bytes on the first ready', async () => {
+  it('posts the webview script’s bytes when the page asks', async () => {
     const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
     const bytes = new TextEncoder().encode('serveRenderWorker();');
     (vscode.workspace.fs.readFile as Mock).mockResolvedValueOnce(bytes);
 
-    triggerMessage({ type: 'webviewReady' });
+    triggerMessage({ type: 'renderWorkerScriptRequest' });
     await settle();
 
     expect(postedScripts(webview)).toEqual([bytes]);
@@ -33,7 +33,7 @@ describe('TscnPreviewPanel render worker script', () => {
     const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
     (vscode.workspace.fs.readFile as Mock).mockResolvedValueOnce(Buffer.from('serveRenderWorker();'));
 
-    triggerMessage({ type: 'webviewReady' });
+    triggerMessage({ type: 'renderWorkerScriptRequest' });
     await settle();
 
     // As VS Code's serialiser reads a message: a view of bytes crosses as bytes.
@@ -46,21 +46,30 @@ describe('TscnPreviewPanel render worker script', () => {
     expect(crossed.script).toBe('serveRenderWorker();');
   });
 
-  it('posts it once a document: a remounted tree keeps the page’s copy', async () => {
+  it('posts it to each page that asks: a reloaded document holds no copy', async () => {
+    const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
+
+    triggerMessage({ type: 'renderWorkerScriptRequest' });
+    triggerMessage({ type: 'renderWorkerScriptRequest' });
+    await settle();
+
+    expect(postedScripts(webview)).toHaveLength(2);
+  });
+
+  it('posts no script on a ready: a remounted tree keeps the page’s copy', async () => {
     const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
 
     triggerMessage({ type: 'webviewReady' });
-    triggerMessage({ type: 'webviewReady' });
     await settle();
 
-    expect(postedScripts(webview)).toHaveLength(1);
+    expect(postedScripts(webview)).toEqual([]);
   });
 
   it('posts no bytes when the host cannot read the script, so the page draws the view itself', async () => {
     const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
     (vscode.workspace.fs.readFile as Mock).mockRejectedValueOnce(new Error('ENOENT'));
 
-    triggerMessage({ type: 'webviewReady' });
+    triggerMessage({ type: 'renderWorkerScriptRequest' });
     await settle();
 
     expect(postedScripts(webview)).toEqual([null]);

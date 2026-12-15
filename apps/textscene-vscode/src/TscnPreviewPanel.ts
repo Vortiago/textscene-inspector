@@ -49,8 +49,6 @@ export class TscnPreviewPanel {
 
   /** Posts wait on this flag: one before the webview's listener is dropped. `webviewReady` sets it. */
   private _webviewReady = false;
-  /** Written by `_postRenderWorkerScript`, cleared by `_loadDocument`. */
-  private _hasPostedWorkerScript = false;
   /**
    * The visibility last posted to the current document, so a view-state change that leaves it as
    * it was posts nothing. Written by `_postVisibility`, cleared by `webviewReady`.
@@ -121,7 +119,6 @@ export class TscnPreviewPanel {
         this._changedPaths.clear();
         this._webviewReady = true;
         this._hasReloadedDocument = false;
-        this._postRenderWorkerScript();
         this._captures.webviewLoaded();
         // A remounted tree has rendered nothing yet, so it hears the visibility again.
         this._postedVisibility = null;
@@ -131,6 +128,7 @@ export class TscnPreviewPanel {
           this._postMessageToWebview(this._previousLoad);
         }
       },
+      renderWorkerScriptRequest: () => this._postRenderWorkerScript(),
       webviewLoadFailed: (msg) => {
         this._handleFailedLoad(msg.error);
       },
@@ -331,7 +329,6 @@ export class TscnPreviewPanel {
 
   /** Sets a new document, which VS Code loads in place of the current one. */
   private _loadDocument(): void {
-    this._hasPostedWorkerScript = false;
     this._panel.webview.html = buildPanelHtml(this._panel.webview, this._extensionUri);
   }
 
@@ -461,10 +458,8 @@ export class TscnPreviewPanel {
     }
   }
 
-  /** Once per document: a remounted tree keeps the script its page already holds. */
+  /** The page asks, not the ready: VS Code can reload a webview's document without `_loadDocument`. */
   private _postRenderWorkerScript(): void {
-    if (this._hasPostedWorkerScript) return;
-    this._hasPostedWorkerScript = true;
     void vscode.workspace.fs.readFile(webviewScriptUri(this._extensionUri)).then(
       // A plain view, not the Node Buffer readFile gives: VS Code's JSON serialiser calls a Buffer's toJSON.
       (script) =>
