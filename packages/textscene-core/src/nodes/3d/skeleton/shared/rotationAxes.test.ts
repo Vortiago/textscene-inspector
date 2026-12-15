@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { IDENTITY_BASIS } from '../../../../godot/math/basis';
-import { projectedAngle, axisVector, basisVectorFromBoneAxis, secondaryRotationAxis } from './rotationAxes';
+import {
+  projectionVector,
+  projectedAngle,
+  axisVector,
+  basisVectorFromBoneAxis,
+  secondaryRotationAxis,
+} from './rotationAxes';
 
 describe('look-at axes', () => {
   it.each([
@@ -16,6 +22,16 @@ describe('look-at axes', () => {
   it('returns zero for unknown axis values', () => {
     expect(axisVector(3)).toEqual({ x: 0, y: 0, z: 0 });
     expect(basisVectorFromBoneAxis(IDENTITY_BASIS, -1)).toEqual({ x: 0, y: 0, z: 0 });
+  });
+  it.each([
+    [0, 3, 2],
+    [1, 1, 3],
+    [2, 2, 1],
+  ] as const)('projects onto the plane of axis %d in Godot component order', (axis, x, y) => {
+    expect(projectionVector({ x: 1, y: 2, z: 3 }, axis)).toEqual({ x, y });
+  });
+  it('returns a zero projection for an unknown axis', () => {
+    expect(projectionVector({ x: 1, y: 2, z: 3 }, 3)).toEqual({ x: 0, y: 0 });
   });
   it('measures a signed turn in each local plane', () => {
     const target = { x: 1, y: 2, z: 3 };
