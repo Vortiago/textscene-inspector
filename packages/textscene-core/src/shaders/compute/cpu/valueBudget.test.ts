@@ -96,3 +96,16 @@ describe('a workgroup whose main waits', () => {
     expect(statistics.invocations).toBe(64);
   });
 });
+
+describe('the zero values a compile builds', () => {
+  it('count each nested struct, not only its lanes, against the compile work', () => {
+    const depth = 200;
+    const structs = Array.from({ length: depth }, (_, index) =>
+      index === 0 ? 'struct S0 { float v; };' : `struct S${index} { S${index - 1} m; };`
+    ).join('\n');
+    const locals = Array.from({ length: 6000 }, (_, index) => `S${depth - 1} l${index};`).join('\n');
+    const refusal = refusalOf(stageOf(structs, locals));
+    expect(refusal.kind).toBe('unsupported');
+    expect(refusal.message).toContain('compile work');
+  });
+});

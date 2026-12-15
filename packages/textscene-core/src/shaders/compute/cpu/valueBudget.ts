@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../../language/compileWork.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { elementOf, glslShapeOf, laneCountOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
@@ -28,6 +29,18 @@ function lanesOf(type: string, arraySize: number | undefined, structOf: StructOf
   return laneCountOf(shape);
 }
 
+/** The arrays a declaration's zero value builds, with every array multiplied out: a scalar is inline. */
+function partsOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
+  if (arraySize !== undefined) return 1 + arraySize * partsOf(type, undefined, structOf);
+  const element = elementOf(type);
+  if (element.arraySize !== undefined) return partsOf(element.type, element.arraySize, structOf);
+  const struct = structOf(type);
+  if (struct)
+    return struct.members.reduce((sum, member) => sum + partsOf(member.type, member.arraySize, structOf), 1);
+  const shape = glslShapeOf(type);
+  return shape && laneCountOf(shape) === 1 ? 0 : 1;
+}
+
 /** Counts the lanes of declarations and refuses the one that passes `limit`, before it is built. */
 export class LaneBudget {
   total: number;
@@ -50,6 +63,17 @@ export class LaneBudget {
     structOf: StructOf,
     position: SourcePosition
   ): void {
+    this.count(name, type, arraySize, structOf, position);
+    spendCompileWork(partsOf(type, arraySize, structOf), position);
+  }
+
+  private count(
+    name: string,
+    type: string,
+    arraySize: number | undefined,
+    structOf: StructOf,
+    position: SourcePosition
+  ): void {
     const total = this.total + lanesOf(type, arraySize, structOf);
     if (total > this.limit)
       throw new ComputeRefusal(
@@ -57,7 +81,7 @@ export class LaneBudget {
         `${name} in ${this.owner}: expected at most ${this.limit} lanes, found ${total}`,
         position
       );
-    this.outer?.add(name, type, arraySize, structOf, position);
+    this.outer?.count(name, type, arraySize, structOf, position);
     this.total = total;
   }
 }
