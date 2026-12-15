@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
 import { checkDispatch, ComputeDispatchError } from './checkDispatch.js';
+import { StepLimitError } from './cpu/frame.js';
 import { dispatchGroups } from './dispatchCompute.js';
 
 const PARAMS = `#version 450
@@ -202,5 +203,18 @@ void main() {
       { first: 0, end: 1 }
     );
     expect([...new Uint32Array(bindings[0]!.image!.bytes)]).toEqual([2, 9]);
+  });
+});
+
+describe('the step limit of a loop-free main', () => {
+  const EMPTY = `#version 450
+layout(local_size_x = 1024) in;
+void main() {}
+`;
+
+  it('charges one step per invocation, so a vast dispatch of an empty main stops at the limit', () => {
+    const empty = compiled(EMPTY);
+    const dispatch = { groups: [65_535, 65_535, 65_535] as const, bindings: [], stepLimit: 4096 };
+    expect(() => dispatchGroups(empty, dispatch, { first: 0, end: 65_535 })).toThrow(StepLimitError);
   });
 });

@@ -264,6 +264,16 @@ describe('computePasses', () => {
     ]);
   });
 
+  it('counts the stores of the labels a case falls through into, up to its break', () => {
+    const stage = stageOf(
+      'uint m = gl_GlobalInvocationID.x;\nswitch (m) {\ncase 0u: imageStore(first, ivec2(m, 0), vec4(1.0));\ncase 1u: imageStore(first, ivec2(m, 1), vec4(1.0)); break;\ndefault: imageStore(first, ivec2(m, 2), vec4(1.0));\n}'
+    );
+    expect(computePasses(stage).map((pass) => pass.target)).toEqual([
+      { kind: 'scatter', images: ['first'], ordinal: 0 },
+      { kind: 'scatter', images: ['first'], ordinal: 1 },
+    ]);
+  });
+
   it("keeps a scatter's store in compute_value and its place in the atlas in compute_place", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(second, ivec2(id) * 2, vec4(1.0));'

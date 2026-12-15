@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
+import { webgl2Plan } from './webgl2/webgl2Plan.js';
 
 /** The steps every compile stage spends, counted here in place of the budget, which never refuses. */
 const work = vi.hoisted(() => ({ steps: 0 }));
@@ -77,5 +78,24 @@ describe('a stage of twice the declarations spends twice the compile work', () =
     ['macro parameters', macroParameters],
   ])('of %s', (_, stageOf) => {
     expect(stepsOf(stageOf, 4000) / stepsOf(stageOf, 2000)).toBeLessThan(LINEAR_RATIO_AT_MOST);
+  });
+});
+
+/** The steps the WebGL2 plan spends on a scattering switch of `count` labels that fall through. */
+function planStepsOf(count: number): number {
+  const labels = `${numbered(count, (index) => `case ${index}u:`).join('\n')}\nbreak;`;
+  const { program, refusal } = compileComputeStage({
+    path: 'switch.glsl',
+    text: `#version 450\nlayout(local_size_x = 8) in;\nlayout(set = 0, binding = 0, rgba16f) uniform restrict writeonly image2D image;\nvoid main() {\nuint m = gl_GlobalInvocationID.x;\nswitch (m) {\n${labels}\n}\nimageStore(image, ivec2(m, 0) * 2, vec4(1.0));\n}\n`,
+  });
+  if (!program) throw new Error(refusal.message);
+  work.steps = 0;
+  expect(webgl2Plan(program)).toEqual({ reason: 'a scatter pass, which the WebGL2 path does not read back' });
+  return work.steps;
+}
+
+describe('a WebGL2 plan of a switch of twice the falling labels', () => {
+  it('spends twice the planning work', () => {
+    expect(planStepsOf(2000) / planStepsOf(1000)).toBeLessThan(LINEAR_RATIO_AT_MOST);
   });
 });
