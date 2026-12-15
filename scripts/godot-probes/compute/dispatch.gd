@@ -1,0 +1,163 @@
+extends SceneTree
+
+# Imports each case's compute file or compiles its raw stage, dispatches it on a local
+# RenderingDevice and prints one `CASE <json>` line with Godot's verdict and every resource's bytes.
+
+const STORAGE_BUFFER := "storage buffer"
+const UNIFORM_BUFFER := "uniform buffer"
+const IMAGE := "image"
+const SAMPLED_TEXTURE := "sampled texture"
+
+var rd: RenderingDevice
+
+
+func _initialize():
+	rd = RenderingServer.create_local_rendering_device()
+	if rd == null:
+		printerr("expected a local RenderingDevice, found none")
+		quit(1)
+		return
+	print("DEVICE ", rd.get_device_name())
+	var cases: Array = JSON.parse_string(FileAccess.get_file_as_string("res://cases.json"))
+	for spec in cases:
+		print("CASE ", JSON.stringify(run_case(spec)))
+	rd.free()
+	quit()
+
+
+func run_case(spec: Dictionary) -> Dictionary:
+	var compiled := compile(spec)
+	if compiled.has("verdict"):
+		return {"name": spec.name, "verdict": compiled.verdict}
+	var shader := rd.shader_create_from_spirv(compiled.spirv)
+	if not shader.is_valid():
+		return {"name": spec.name, "verdict": {"kind": "pipeline error", "message": "shader_create_from_spirv failed"}}
+	var pipeline := rd.compute_pipeline_create(shader, specialization(spec.get("specialization", [])))
+	var resources := create_resources(spec.resources)
+	var sets := uniform_sets(spec.resources, resources, shader)
+	for step in spec.dispatches:
+		var list := rd.compute_list_begin()
+		rd.compute_list_bind_compute_pipeline(list, pipeline)
+		for index in sets:
+			rd.compute_list_bind_uniform_set(list, sets[index], index)
+		if step.has("pushConstant"):
+			var bytes: PackedByteArray = step.pushConstant.hex_decode()
+			rd.compute_list_set_push_constant(list, bytes, bytes.size())
+		rd.compute_list_dispatch(list, int(step.groups[0]), int(step.groups[1]), int(step.groups[2]))
+		rd.compute_list_end()
+		rd.submit()
+		rd.sync()
+	var outputs := {}
+	for index in spec.resources.size():
+		var resource: Dictionary = spec.resources[index]
+		outputs[key_of(resource)] = read_back(resource, resources[index]).hex_encode()
+	for set_rid in sets.values():
+		rd.free_rid(set_rid)
+	for rid in resources:
+		rd.free_rid(rid)
+	rd.free_rid(pipeline)
+	rd.free_rid(shader)
+	return {"name": spec.name, "verdict": {"kind": "accepted"}, "outputs": outputs}
+
+
+# The SPIR-V of the case, or a verdict when Godot refuses its file or its stage.
+func compile(spec: Dictionary) -> Dictionary:
+	if spec.has("raw"):
+		var source := RDShaderSource.new()
+		source.source_compute = spec.raw
+		var raw := rd.shader_compile_spirv_from_source(source)
+		if raw.compile_error_compute != "":
+			return {"verdict": {"kind": "compile error", "message": raw.compile_error_compute}}
+		return {"spirv": raw}
+	var file := load("res://" + spec.shader) as RDShaderFile
+	if file == null:
+		return {"verdict": {"kind": "load error", "message": "load() returned no RDShaderFile"}}
+	if file.base_error != "":
+		return {"verdict": {"kind": "file error", "message": file.base_error}}
+	var version: String = spec.get("version", "")
+	var spirv := file.get_spirv(version)
+	if spirv == null:
+		return {"verdict": {"kind": "file error", "message": "no version " + version}}
+	if spirv.compile_error_compute != "":
+		return {"verdict": {"kind": "compile error", "message": spirv.compile_error_compute}}
+	return {"spirv": spirv}
+
+
+func specialization(constants: Array) -> Array[RDPipelineSpecializationConstant]:
+	var out: Array[RDPipelineSpecializationConstant] = []
+	for constant in constants:
+		var entry := RDPipelineSpecializationConstant.new()
+		entry.constant_id = int(constant.id)
+		entry.value = constant.value
+		out.append(entry)
+	return out
+
+
+func create_resources(specs: Array) -> Array[RID]:
+	var out: Array[RID] = []
+	for resource in specs:
+		var bytes: PackedByteArray = resource.bytes.hex_decode()
+		match resource.type:
+			STORAGE_BUFFER:
+				out.append(rd.storage_buffer_create(bytes.size(), bytes))
+			UNIFORM_BUFFER:
+				out.append(rd.uniform_buffer_create(bytes.size(), bytes))
+			IMAGE, SAMPLED_TEXTURE:
+				out.append(rd.texture_create(texture_format(resource), RDTextureView.new(), [bytes]))
+	return out
+
+
+func texture_format(resource: Dictionary) -> RDTextureFormat:
+	var format := RDTextureFormat.new()
+	format.format = RenderingDevice[resource.format]
+	format.width = int(resource.width)
+	format.height = int(resource.height)
+	format.usage_bits = (
+		RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+		| RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+		| RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
+	)
+	return format
+
+
+# One uniform set for each descriptor set the resources name, by its index.
+func uniform_sets(specs: Array, resources: Array[RID], shader: RID) -> Dictionary:
+	var by_set := {}
+	for index in specs.size():
+		var resource: Dictionary = specs[index]
+		var set_index := int(resource.set)
+		if not by_set.has(set_index):
+			by_set[set_index] = []
+		by_set[set_index].append(uniform_of(resource, resources[index]))
+	var sets := {}
+	for set_index in by_set:
+		sets[set_index] = rd.uniform_set_create(by_set[set_index], shader, set_index)
+	return sets
+
+
+func uniform_of(resource: Dictionary, rid: RID) -> RDUniform:
+	var uniform := RDUniform.new()
+	uniform.binding = int(resource.binding)
+	match resource.type:
+		STORAGE_BUFFER:
+			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
+		UNIFORM_BUFFER:
+			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER
+		IMAGE:
+			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+		SAMPLED_TEXTURE:
+			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+			uniform.add_id(rd.sampler_create(RDSamplerState.new()))
+	uniform.add_id(rid)
+	return uniform
+
+
+func read_back(resource: Dictionary, rid: RID) -> PackedByteArray:
+	if resource.type == IMAGE or resource.type == SAMPLED_TEXTURE:
+		return rd.texture_get_data(rid, 0)
+	return rd.buffer_get_data(rid)
+
+
+func key_of(resource: Dictionary) -> String:
+	return "%d:%d" % [int(resource.set), int(resource.binding)]

@@ -1,0 +1,60 @@
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
+import type { BoundImage } from './images.js';
+import type { Value } from './lanes.js';
+import type { BoundMemory } from './memory.js';
+
+/** The IDs of one invocation (GLSL 4.60, 7.1.6). */
+export interface Invocation {
+  readonly globalId: readonly number[];
+  readonly localId: readonly number[];
+  readonly groupId: readonly number[];
+  readonly localIndex: number;
+  /** The private globals: GLSL gives each invocation its own copy. */
+  readonly globals: Value[];
+}
+
+/** What one dispatch holds: its resources, its counts and its budget. */
+export interface RunState {
+  readonly memories: readonly (BoundMemory | undefined)[];
+  readonly images: readonly (BoundImage | undefined)[];
+  readonly groupCount: readonly number[];
+  readonly workgroupSize: readonly number[];
+  /** Loop passes and calls so far, against `stepLimit`. */
+  steps: number;
+  readonly stepLimit: number;
+  /** The first out-of-range read or write of a value array, by its position in the source. */
+  firstInvalidAccess?: SourcePosition;
+  invalidAccesses: number;
+}
+
+/** One call of one function by one invocation. */
+export interface Frame {
+  readonly locals: Value[];
+  readonly invocation: Invocation;
+  /** The shared variables of the invocation's workgroup. */
+  readonly shared: Value[];
+  readonly run: RunState;
+  returned?: Value;
+}
+
+/** Thrown when a dispatch runs more loop passes and calls than its budget allows. */
+export class StepLimitError extends Error {
+  constructor(
+    readonly limit: number,
+    readonly position: SourcePosition
+  ) {
+    super(`${position.file}:${position.line}: the dispatch ran more than ${limit} loop passes and calls`);
+    this.name = 'StepLimitError';
+  }
+}
+
+/** Counts one loop pass or call, and stops a dispatch that runs past its budget. */
+export function step(frame: Frame, position: SourcePosition): void {
+  if (++frame.run.steps > frame.run.stepLimit) throw new StepLimitError(frame.run.stepLimit, position);
+}
+
+/** Records an index out of an array's range, which reads zero and writes nothing. */
+export function invalidAccess(frame: Frame, position: SourcePosition): void {
+  frame.run.invalidAccesses++;
+  frame.run.firstInvalidAccess ??= position;
+}

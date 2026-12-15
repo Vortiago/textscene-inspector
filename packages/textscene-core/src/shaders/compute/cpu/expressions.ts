@@ -1,0 +1,319 @@
+import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
+import { glslShapeOf } from '../../template/glslTypes.js';
+import { ComputeRefusal } from '../computeRefusal.js';
+import { compileBuiltInCall, isBarrier } from './calls.js';
+import { constructor } from './constructors.js';
+import type { Frame } from './frame.js';
+import { convertedLane, type Value } from './lanes.js';
+import { binaryOperation, stepped, unaryOperation } from './operators.js';
+import { placeOf, type Evaluate, type Place, type PlaceContext } from './places.js';
+import type { ProgramContext } from './compiledProgram.js';
+import { Scope, type Binding } from './scope.js';
+import { cloned } from './values.js';
+
+const unsupported = (reason: string, position: SourcePosition): never => {
+  throw new ComputeRefusal('unsupported', reason, position);
+};
+
+/** Compiles the expressions of one function body against its scope and its local slots. */
+export class ExpressionCompiler implements PlaceContext {
+  constructor(
+    readonly program: ProgramContext,
+    public scope: Scope,
+    /** The slots the function's locals take so far; each declaration takes a new one. */
+    readonly slots: { count: number }
+  ) {}
+
+  get structOf() {
+    return this.program.structOf;
+  }
+
+  binding(name: string, position: SourcePosition): Binding {
+    const binding = this.scope.lookup(name);
+    if (!binding) return unsupported(`expected a declaration of ${name}`, position);
+    return binding;
+  }
+
+  place(node: Expression): Place {
+    const place = placeOf(node, this);
+    if (!place) return unsupported(`expected a place to write, found ${node.kind}`, node.position);
+    return place;
+  }
+
+  expression(node: Expression): Evaluate {
+    switch (node.kind) {
+      case 'constant': {
+        const value = constantValue(node.type, node.values);
+        return () => value;
+      }
+      case 'variable':
+        return this.variable(node);
+      case 'array construct': {
+        const elements = node.elements.map((element) => this.expression(element));
+        return (frame) => elements.map((element) => cloned(element(frame)));
+      }
+      case 'array length':
+        return this.arrayLength(node.array);
+      case 'whole assign': {
+        const target = this.place(node.target);
+        const value = this.expression(node.value);
+        return (frame) => {
+          const result = value(frame);
+          target.write(frame, result);
+          return result;
+        };
+      }
+      case 'operator':
+        return this.operator(node);
+      default:
+        return this.placeRead(node);
+    }
+  }
+
+  private variable(node: Expression & { kind: 'variable' }): Evaluate {
+    const { name, position } = node;
+    const binding = this.binding(name, position);
+    switch (binding.kind) {
+      case 'local': {
+        const { slot } = binding;
+        return (frame) => frame.locals[slot]!;
+      }
+      case 'global': {
+        const { index } = binding;
+        return (frame) => frame.invocation.globals[index]!;
+      }
+      case 'shared': {
+        const { index } = binding;
+        return (frame) => frame.shared[index]!;
+      }
+      case 'constant': {
+        const { value } = binding;
+        return () => value;
+      }
+      case 'built-in':
+        return builtInVariable(binding.name, position);
+      case 'image':
+        return unsupported(`expected ${name} only as the first argument of an image function`, position);
+      default:
+        return this.placeRead(node);
+    }
+  }
+
+  private placeRead(node: Expression): Evaluate {
+    const place = placeOf(node, this);
+    if (place) return place.read;
+    return this.temporaryRead(node);
+  }
+
+  /** A part of a value no place holds, as `f()[1]` or `(a + b).x`: the whole value, then the part. */
+  private temporaryRead(node: Expression): Evaluate {
+    if (node.kind === 'member') {
+      const owner = this.expression(node.owner);
+      const lanes = [...node.name].map((letter) => 'xyzwrgbastpq'.indexOf(letter) % 4);
+      if (lanes.length === 1) return (frame) => (owner(frame) as Value[])[lanes[0]!]!;
+      return (frame) => {
+        const value = owner(frame) as Value[];
+        return lanes.map((lane) => value[lane]!);
+      };
+    }
+    if (node.kind === 'field') {
+      const owner = this.expression(node.owner);
+      const { name } = node;
+      const index = this.structOf(node.owner.type)!.members.findIndex((member) => member.name === name);
+      return (frame) => (owner(frame) as Value[])[index]!;
+    }
+    if (node.kind === 'array element' || (node.kind === 'operator' && node.op === 'OP_INDEX')) {
+      const [ownerNode, indexNode] =
+        node.kind === 'array element' ? [node.array, node.index] : [node.operands[0]!, node.operands[1]!];
+      const owner = this.expression(ownerNode);
+      const index = this.expression(indexNode);
+      const shape = glslShapeOf(ownerNode.type);
+      const rows =
+        shape && shape.columns > 1 && !('arraySize' in ownerNode && ownerNode.arraySize !== undefined)
+          ? shape.rows
+          : 0;
+      return (frame) => {
+        const value = owner(frame) as Value[];
+        const at = index(frame) as number;
+        if (rows > 0) return value.slice(at * rows, at * rows + rows);
+        return value[at] ?? 0;
+      };
+    }
+    return unsupported(`expected a readable expression, found ${node.kind}`, node.position);
+  }
+
+  private arrayLength(array: Expression): Evaluate {
+    if ('arraySize' in array && typeof array.arraySize === 'number') {
+      const length = array.arraySize;
+      return () => length;
+    }
+    const owner = this.expression(array);
+    return (frame) => (owner(frame) as Value[]).length;
+  }
+
+  private operator(node: OperatorNode): Evaluate {
+    const { op, operands, position } = node;
+    if (op === 'OP_CALL') return this.call(node as CallNode);
+    if (op === 'OP_EMPTY') return () => 0;
+    if (op === 'OP_CONSTRUCT') {
+      const build = constructor(
+        node.type,
+        operands.map((operand) => operand.type)
+      );
+      const parts = operands.map((operand) => this.expression(operand));
+      return (frame) => build(parts.map((part) => part(frame)));
+    }
+    if (op === 'OP_STRUCT') {
+      const parts = operands.map((operand) => this.expression(operand));
+      return (frame) => parts.map((part) => cloned(part(frame)));
+    }
+    if (op === 'OP_INDEX') return this.placeRead(node);
+    if (op === 'OP_SELECT_IF') {
+      const [condition, whenTrue, whenFalse] = operands.map((operand) => this.expression(operand));
+      return (frame) => (condition!(frame) ? whenTrue!(frame) : whenFalse!(frame));
+    }
+    if (op === 'OP_AND' || op === 'OP_OR') return this.logical(op, operands);
+    if (op === 'OP_ASSIGN') {
+      const target = this.place(operands[0]!);
+      const value = this.expression(operands[1]!);
+      return (frame) => {
+        const result = value(frame);
+        target.write(frame, result);
+        return result;
+      };
+    }
+    if (op.startsWith('OP_ASSIGN_')) return this.compoundAssign(node);
+    if (/^OP_(POST_)?(IN|DE)CREMENT$/.test(op)) return this.increment(node);
+    if (operands.length === 1) {
+      const unary = unaryOperation(op, operands[0]!.type);
+      if (!unary) return unsupported(`expected an operator this port runs, found ${op}`, position);
+      const operand = this.expression(operands[0]!);
+      return (frame) => unary(operand(frame));
+    }
+    const binary = binaryOperation(op, operands[0]!.type, operands[1]!.type);
+    if (!binary)
+      return unsupported(
+        `expected an operator this port runs, found ${op} on ${operands[0]!.type}`,
+        position
+      );
+    const [left, right] = operands.map((operand) => this.expression(operand));
+    return (frame) => binary(left!(frame), right!(frame));
+  }
+
+  private logical(op: string, operands: readonly Expression[]): Evaluate {
+    const [left, right] = operands.map((operand) => this.expression(operand));
+    if (op === 'OP_AND') return (frame) => (left!(frame) as boolean) && (right!(frame) as boolean);
+    return (frame) => (left!(frame) as boolean) || (right!(frame) as boolean);
+  }
+
+  private compoundAssign(node: OperatorNode): Evaluate {
+    const [targetNode, valueNode] = node.operands;
+    const binary = binaryOperation(node.op.replace('OP_ASSIGN_', 'OP_'), targetNode!.type, valueNode!.type);
+    if (!binary) return unsupported(`expected an operator this port runs, found ${node.op}`, node.position);
+    const target = this.place(targetNode!);
+    const value = this.expression(valueNode!);
+    return (frame) => {
+      const ref = target.locate(frame);
+      const result = binary(ref.get(), value(frame));
+      ref.set(result);
+      return result;
+    };
+  }
+
+  private increment(node: OperatorNode): Evaluate {
+    const isPost = node.op.startsWith('OP_POST_');
+    const next = stepped(node.type, node.op.endsWith('INCREMENT') ? 1 : -1);
+    const target = this.place(node.operands[0]!);
+    return (frame) => {
+      const ref = target.locate(frame);
+      const before = cloned(ref.get());
+      const after = next(before);
+      ref.set(after);
+      return isPost ? before : after;
+    };
+  }
+
+  private call(node: CallNode): Evaluate {
+    if (isBarrier(node.function))
+      return unsupported(
+        `expected ${node.function}() as a statement in the shader's control flow`,
+        node.position
+      );
+    const user = this.program.functionNamed(node.function);
+    if (user) {
+      if (this.program.hasBarrier(node.function))
+        return unsupported(
+          `expected a call of ${node.rname}, which waits at a barrier, as a statement`,
+          node.position
+        );
+      return this.userCall(node);
+    }
+    return compileBuiltInCall(node, this);
+  }
+
+  /** `in` arguments copy in, `out` and `inout` copy back once the call returns (GLSL 4.60, 6.1.1). */
+  userCall(node: CallNode): Evaluate {
+    const target = this.program.functionNamed(node.function)!;
+    const { args, writeBack } = this.callArguments(node);
+    return (frame) => {
+      const callee = target.enter(frame, args(frame));
+      target.run(callee);
+      writeBack(frame, callee);
+      return callee.returned ?? 0;
+    };
+  }
+
+  /** The values a call passes, and how it writes `out` parameters back to the caller's places. */
+  callArguments(node: CallNode): {
+    args: (frame: Frame) => Value[];
+    writeBack: (frame: Frame, callee: Frame) => void;
+  } {
+    const target = this.program.functionNamed(node.function)!;
+    const parts = node.operands.map((operand, index) =>
+      node.qualifiers[index] === 'out' ? undefined : this.expression(operand)
+    );
+    const outputs = node.operands.flatMap((operand, index) =>
+      node.qualifiers[index] === 'in'
+        ? []
+        : [{ place: this.place(operand), slot: target.parameterSlots[index]! }]
+    );
+    const zeros = target.parameterZeros;
+    return {
+      args: (frame) => parts.map((part, index) => (part ? cloned(part(frame)) : cloned(zeros[index]!))),
+      writeBack: (frame, callee) => {
+        for (const { place, slot } of outputs) place.write(frame, callee.locals[slot]!);
+      },
+    };
+  }
+
+  child(): ExpressionCompiler {
+    return new ExpressionCompiler(this.program, this.scope.child(), this.slots);
+  }
+}
+
+/** A constant's lanes, a float as the 32-bit float it is at run time: the parser holds doubles. */
+function constantValue(type: string, values: readonly (number | boolean)[]): Value {
+  const shape = glslShapeOf(type);
+  const lanes = values.map((value) => (shape ? convertedLane(shape.scalar, shape.scalar, value) : value));
+  return lanes.length === 1 ? lanes[0]! : lanes;
+}
+
+function builtInVariable(name: string, position: SourcePosition): Evaluate {
+  switch (name) {
+    case 'gl_GlobalInvocationID':
+      return (frame) => frame.invocation.globalId as Value[];
+    case 'gl_LocalInvocationID':
+      return (frame) => frame.invocation.localId as Value[];
+    case 'gl_WorkGroupID':
+      return (frame) => frame.invocation.groupId as Value[];
+    case 'gl_LocalInvocationIndex':
+      return (frame) => frame.invocation.localIndex;
+    case 'gl_NumWorkGroups':
+      return (frame) => frame.run.groupCount as Value[];
+    case 'gl_WorkGroupSize':
+      return (frame) => frame.run.workgroupSize as Value[];
+    default:
+      return unsupported(`expected a compute built-in this port runs, found ${name}`, position);
+  }
+}

@@ -1,0 +1,270 @@
+import type { ConstantNode, ControlFlowNode, DeclarationNode, Statement } from '../../language/shaderTree.js';
+import { ComputeRefusal } from '../computeRefusal.js';
+import { isBarrier } from './calls.js';
+import type { ExpressionCompiler } from './expressions.js';
+import { step, type Frame } from './frame.js';
+import type { Value } from './lanes.js';
+import { cloned, zeroValue } from './values.js';
+
+/** How a statement ends: on to the next, out of a loop or switch, to a loop's next pass, or out of the function. */
+export const enum Flow {
+  Next,
+  Break,
+  Continue,
+  Return,
+}
+
+/** A statement that runs to its end without waiting. */
+export type Execute = (frame: Frame) => Flow;
+
+/** A statement that may wait at a barrier: it yields at each wait and returns how it ends. */
+export type Steps = (frame: Frame) => Generator<void, Flow>;
+
+/** Whether a statement waits at a barrier, directly or in a function it calls. */
+export type Waits = (statement: Statement) => boolean;
+
+/** Compiles statements twice over: plainly, and as generators for the ones that wait at a barrier. */
+export class StatementCompiler {
+  constructor(
+    private compiler: ExpressionCompiler,
+    private readonly waits: Waits
+  ) {}
+
+  block(statements: readonly Statement[]): Execute {
+    const outer = this.compiler;
+    this.compiler = outer.child();
+    try {
+      const compiled = statements.map((statement) => this.statement(statement));
+      return (frame) => {
+        for (const run of compiled) {
+          const flow = run(frame);
+          if (flow !== Flow.Next) return flow;
+        }
+        return Flow.Next;
+      };
+    } finally {
+      this.compiler = outer;
+    }
+  }
+
+  steppedBlock(statements: readonly Statement[]): Steps {
+    const outer = this.compiler;
+    this.compiler = outer.child();
+    try {
+      const compiled = statements.map((statement) =>
+        this.waits(statement) ? this.steppedStatement(statement) : plainSteps(this.statement(statement))
+      );
+      return function* (frame) {
+        for (const run of compiled) {
+          const flow = yield* run(frame);
+          if (flow !== Flow.Next) return flow;
+        }
+        return Flow.Next;
+      };
+    } finally {
+      this.compiler = outer;
+    }
+  }
+
+  statement(statement: Statement): Execute {
+    switch (statement.kind) {
+      case 'declaration':
+        return this.declaration(statement);
+      case 'block':
+        return this.block(statement.statements);
+      case 'control flow':
+        return this.controlFlow(statement);
+      case 'slot':
+        throw new ComputeRefusal(
+          'unsupported',
+          'expected no material slot in a compute shader',
+          statement.position
+        );
+      default: {
+        const evaluate = this.compiler.expression(statement);
+        return (frame) => {
+          evaluate(frame);
+          return Flow.Next;
+        };
+      }
+    }
+  }
+
+  /** A name is in scope after its initialiser (GLSL 4.60, 4.2.2), so `int x = x;` reads the outer `x`. */
+  private declaration(node: DeclarationNode): Execute {
+    const stores = node.declarators.map((declarator) => {
+      const value = declarator.value && this.compiler.expression(declarator.value);
+      const slot = this.compiler.slots.count++;
+      this.compiler.scope.declare(declarator.name, { kind: 'local', slot });
+      const { structOf } = this.compiler;
+      const zero = zeroValue(node.type, declarator.arraySize, structOf);
+      return (frame: Frame) => {
+        frame.locals[slot] = value ? cloned(value(frame)) : cloned(zero);
+      };
+    });
+    return (frame) => {
+      for (const store of stores) store(frame);
+      return Flow.Next;
+    };
+  }
+
+  private controlFlow(node: ControlFlowNode): Execute {
+    const { expressions, blocks, position } = node;
+    switch (node.flow) {
+      case 'FLOW_OP_IF': {
+        const condition = this.compiler.expression(expressions[0]!);
+        const [then, otherwise] = blocks.map((block) => this.block(block.statements));
+        return (frame) => (condition(frame) ? then!(frame) : otherwise ? otherwise(frame) : Flow.Next);
+      }
+      case 'FLOW_OP_RETURN': {
+        const value = expressions[0] && this.compiler.expression(expressions[0]);
+        return (frame) => {
+          if (value) frame.returned = cloned(value(frame));
+          return Flow.Return;
+        };
+      }
+      case 'FLOW_OP_BREAK':
+        return () => Flow.Break;
+      case 'FLOW_OP_CONTINUE':
+        return () => Flow.Continue;
+      case 'FLOW_OP_SWITCH':
+        return this.switchStatement(node);
+      case 'FLOW_OP_FOR':
+      case 'FLOW_OP_WHILE':
+      case 'FLOW_OP_DO':
+        return this.loop(node);
+      default:
+        throw new ComputeRefusal(
+          'unsupported',
+          `expected a statement a compute shader runs, found ${node.flow}`,
+          position
+        );
+    }
+  }
+
+  private loop(node: ControlFlowNode): Execute {
+    const outer = this.compiler;
+    this.compiler = outer.child();
+    try {
+      const parts = this.loopParts(node);
+      const { init, condition, body, next, isDo } = parts;
+      return (frame) => {
+        init(frame);
+        for (let first = true; ; first = false) {
+          if (!(isDo && first) && !condition(frame)) return Flow.Next;
+          step(frame, node.position);
+          const flow = body!(frame);
+          if (flow === Flow.Break) return Flow.Next;
+          if (flow === Flow.Return) return flow;
+          next(frame);
+        }
+      };
+    } finally {
+      this.compiler = outer;
+    }
+  }
+
+  /** The parts of a `for`, `while` or `do`: a missing condition is true. */
+  private loopParts(node: ControlFlowNode, isStepped = false) {
+    const { expressions, blocks } = node;
+    const isFor = node.flow === 'FLOW_OP_FOR';
+    const init = isFor ? this.block(blocks[0]!.statements) : () => Flow.Next;
+    const conditionNode = isFor ? blocks[1]!.statements.at(-1) : expressions[0];
+    const condition = conditionNode ? this.compiler.expression(conditionNode as never) : () => true;
+    const bodyBlock = isFor ? blocks[3]! : blocks[0]!;
+    const steps = isFor
+      ? blocks[2]!.statements.map((statement) => this.compiler.expression(statement as never))
+      : [];
+    const next = (frame: Frame) => {
+      for (const run of steps) run(frame);
+    };
+    return {
+      init,
+      condition: condition as (frame: Frame) => Value,
+      body: isStepped ? undefined : this.block(bodyBlock.statements),
+      steppedBody: isStepped ? this.steppedBlock(bodyBlock.statements) : undefined,
+      next,
+      isDo: node.flow === 'FLOW_OP_DO',
+    };
+  }
+
+  /** Execution falls through from the matching label until a `break` (GLSL 4.60, 6.2). */
+  private switchStatement(node: ControlFlowNode): Execute {
+    const selector = this.compiler.expression(node.expressions[0]!);
+    const labels = node.blocks[0]!.statements as ControlFlowNode[];
+    const bodies = labels.map((label) => this.block(label.blocks[0]!.statements));
+    const entry = new Map<Value, number>();
+    labels.forEach((label, index) => {
+      if (label.flow === 'FLOW_OP_CASE') entry.set((label.expressions[0] as ConstantNode).values[0]!, index);
+    });
+    const fallback = labels.findIndex((label) => label.flow === 'FLOW_OP_DEFAULT');
+    return (frame) => {
+      const first = entry.get(selector(frame)) ?? fallback;
+      if (first === -1) return Flow.Next;
+      for (let index = first; index < bodies.length; index++) {
+        const flow = bodies[index]!(frame);
+        if (flow === Flow.Break) return Flow.Next;
+        if (flow !== Flow.Next) return flow;
+      }
+      return Flow.Next;
+    };
+  }
+
+  /** A statement that waits: a barrier, a call of a function that waits, or a block or branch around one. */
+  steppedStatement(statement: Statement): Steps {
+    if (statement.kind === 'block') return this.steppedBlock(statement.statements);
+    if (statement.kind === 'operator' && statement.op === 'OP_CALL') {
+      const call = statement as Statement & { function: string };
+      if (isBarrier(call.function))
+        return function* () {
+          yield;
+          return Flow.Next;
+        };
+      return this.compiler.program.steppedCall(call as never, this.compiler);
+    }
+    if (statement.kind === 'control flow' && statement.flow === 'FLOW_OP_IF') {
+      const condition = this.compiler.expression(statement.expressions[0]!);
+      const [then, otherwise] = statement.blocks.map((block) => this.steppedBlock(block.statements));
+      return function* (frame) {
+        if (condition(frame)) return yield* then!(frame);
+        return otherwise ? yield* otherwise(frame) : Flow.Next;
+      };
+    }
+    if (statement.kind === 'control flow' && /^FLOW_OP_(FOR|WHILE|DO)$/.test(statement.flow))
+      return this.steppedLoop(statement);
+    throw new ComputeRefusal(
+      'unsupported',
+      `expected a barrier only in blocks, branches, loops and calls, found ${statement.kind}`,
+      statement.position
+    );
+  }
+
+  private steppedLoop(node: ControlFlowNode): Steps {
+    const outer = this.compiler;
+    this.compiler = outer.child();
+    try {
+      const { init, condition, steppedBody, next, isDo } = this.loopParts(node, true);
+      return function* (frame) {
+        init(frame);
+        for (let first = true; ; first = false) {
+          if (!(isDo && first) && !condition(frame)) return Flow.Next;
+          step(frame, node.position);
+          const flow = yield* steppedBody!(frame);
+          if (flow === Flow.Break) return Flow.Next;
+          if (flow === Flow.Return) return flow;
+          next(frame);
+        }
+      };
+    } finally {
+      this.compiler = outer;
+    }
+  }
+}
+
+/** A statement that never waits, run as one step of a generator. */
+function plainSteps(run: Execute): Steps {
+  // eslint-disable-next-line require-yield -- a statement that never waits yields nothing
+  return function* (frame) {
+    return run(frame);
+  };
+}
