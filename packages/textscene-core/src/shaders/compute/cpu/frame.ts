@@ -38,7 +38,7 @@ export interface RunState {
   readonly samplers: readonly (SamplerSettings | undefined)[];
   readonly groupCount: readonly number[];
   readonly workgroupSize: readonly number[];
-  /** Loop passes and calls so far, against `stepLimit`. */
+  /** Loop passes, calls and the lanes of large copies so far, against `stepLimit`. */
   steps: number;
   readonly stepLimit: number;
   /** Where the last step was taken: a split dispatch over its limit in all reports it. */
@@ -63,13 +63,15 @@ export interface Frame {
   returned?: Value;
 }
 
-/** Thrown when a dispatch runs more loop passes and calls than its budget allows. */
+/** Thrown when a dispatch runs more steps than its budget allows. */
 export class StepLimitError extends Error {
   constructor(
     readonly limit: number,
     readonly position: SourcePosition
   ) {
-    super(`${position.file}:${position.line}: the dispatch ran more than ${limit} loop passes and calls`);
+    super(
+      `${position.file}:${position.line}: the dispatch ran more than ${limit} steps: loop passes, calls and copied lanes`
+    );
     this.name = 'StepLimitError';
   }
 }
@@ -78,6 +80,24 @@ export class StepLimitError extends Error {
 export function step(frame: Frame, position: SourcePosition): void {
   frame.run.lastStep = position;
   if (++frame.run.steps > frame.run.stepLimit) throw new StepLimitError(frame.run.stepLimit, position);
+}
+
+/** Counts the lanes a copy walks, which no loop pass or call accounts for. */
+export function spendSteps(run: RunState, steps: number, position: SourcePosition): void {
+  run.lastStep = position;
+  if ((run.steps += steps) > run.stepLimit) throw new StepLimitError(run.stepLimit, position);
+}
+
+/** Gives a fresh copy of a zero value on each call. */
+export type ZeroCopier = (run: RunState) => Value;
+
+/** A fresh copy of `zero` on each call, its lanes counted where `steps` is not zero. */
+export function zeroCopierOf(zero: Value, steps: number, position: SourcePosition): ZeroCopier {
+  if (steps === 0) return () => cloned(zero);
+  return (run) => {
+    spendSteps(run, steps, position);
+    return cloned(zero);
+  };
 }
 
 /** The lanes a trace may hold: each entry keeps its own copy, so the step limit does not bound them. */

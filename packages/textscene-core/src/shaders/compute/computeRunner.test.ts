@@ -189,7 +189,7 @@ describe('ComputeRunner', () => {
     const invocations = 2048 * 8;
     const dispatch = dispatchOf(2048, invocations * 4, invocations * 2);
 
-    expect(() => dispatchCompute(program, dispatch)).toThrow('loop passes and calls');
+    expect(() => dispatchCompute(program, dispatch)).toThrow('loop passes, calls and copied lanes');
     await expect(runner.dispatch(program, dispatch)).rejects.toMatchObject({ name: 'StepLimitError' });
   });
 

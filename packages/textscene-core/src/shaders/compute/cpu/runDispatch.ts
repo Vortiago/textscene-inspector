@@ -1,7 +1,6 @@
 import type { CompiledProgram } from './compiledProgram.js';
 import type { Frame, Invocation, RunState } from './frame.js';
 import type { Value } from './lanes.js';
-import { cloned } from './values.js';
 
 /** The workgroups `first` up to `end`, counted x fastest, as `gl_WorkGroupID` numbers them. */
 export interface GroupRange {
@@ -54,7 +53,7 @@ function invocationsOf(program: CompiledProgram, run: RunState, groupId: readonl
 }
 
 function runGroup(program: CompiledProgram, run: RunState, groupId: readonly number[]): void {
-  const shared = program.sharedZeros.map(cloned) as Value[];
+  const shared = program.newShared(run);
   if (program.mainWaits || run.traceTarget) runTogether(program, run, groupId, shared);
   else runInTurn(program, run, groupId, shared);
 }

@@ -32,6 +32,16 @@ function lanesOf(type: string, arraySize: number | undefined, structOf: StructOf
   return laneCountOf(shape);
 }
 
+/** A copy of at most this many lanes, a mat4, costs no more than the statement that makes it. */
+const FREE_COPY_LANES = 16;
+
+/** The steps a copy of a value of this type costs: its lanes and its arrays, or none for a small value. */
+export function copyStepsOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
+  const lanes = lanesOf(type, arraySize, structOf);
+  if (lanes <= FREE_COPY_LANES) return 0;
+  return lanes + partsOf(type, arraySize, structOf) * ARRAY_LANES;
+}
+
 /** The arrays a declaration's zero value builds, with every array multiplied out: a scalar is inline. */
 function partsOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
   if (arraySize !== undefined) return 1 + arraySize * partsOf(type, undefined, structOf);

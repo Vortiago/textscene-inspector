@@ -1,4 +1,5 @@
 import type { CallNode, FunctionNode, Statement } from '../../language/shaderTree.js';
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { asWritten, GlslangFolding } from '../../language/glslangFolding.js';
 import { bindConstantReads, bindReads, type ConstantScope } from '../../language/constantReads.js';
 import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
@@ -15,13 +16,13 @@ import {
 } from '../computeProgram.js';
 import { isBarrier } from './calls.js';
 import { ExpressionCompiler } from './expressions.js';
-import { step, type Frame } from './frame.js';
+import { step, zeroCopierOf, type Frame, type RunState, type ZeroCopier } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { BoundPlace, Evaluate } from './places.js';
 import { Scope, type Binding } from './scope.js';
 import { specialisedStage } from './specialisedStage.js';
 import { FLOW, StatementCompiler, stepsOf, type Flow, type Execute, type Steps } from './statements.js';
-import { cloned, zeroValue, type StructOf } from './values.js';
+import { zeroValue, type StructOf } from './values.js';
 import {
   LaneBudget,
   KEPT_LOCAL_LANES_AT_MOST,
@@ -29,6 +30,7 @@ import {
   SHARED_LANES_AT_MOST,
   ARRAY_LANES,
   WAITING_WORKGROUP_LANES_AT_MOST,
+  copyStepsOf,
 } from './valueBudget.js';
 
 /** A user function, compiled: how a call enters it and runs its body. */
@@ -108,8 +110,8 @@ export class CompiledProgram implements ProgramContext {
   /** The folded lanes of each `const` global that glslang folds; written only by `declareGlobal`. */
   private readonly constantGlobals: ConstantScope = new Map();
   readonly workgroupSize: readonly [number, number, number];
-  /** The shared variables a workgroup starts with. */
-  readonly sharedZeros: Value[] = [];
+  /** The shared variables a workgroup starts with, each a fresh copy. */
+  private readonly sharedZeros: ZeroCopier[] = [];
   readonly main: CompiledFunction;
   readonly mainWaits: boolean;
   private readonly scope = new Scope();
@@ -118,7 +120,7 @@ export class CompiledProgram implements ProgramContext {
   private readonly specializationIds: ReadonlyMap<string, number>;
   private readonly functions = new Map<string, CompiledFunction>();
   private readonly waiting = new Set<string>();
-  private readonly globalInits: { index: number; value: Evaluate | undefined; zero: Value }[] = [];
+  private readonly globalInits: { index: number; value: Evaluate | undefined; zero: ZeroCopier }[] = [];
   private globalCount = 0;
   private readonly globalLanes = new LaneBudget(PRIVATE_LANES_AT_MOST, 'the globals');
   private readonly sharedLanes = new LaneBudget(SHARED_LANES_AT_MOST, 'the shared memory');
@@ -192,7 +194,12 @@ export class CompiledProgram implements ProgramContext {
   /** Each invocation's private globals, their initialisers run in the invocation (GLSL 4.60, 4.3). */
   initialGlobals(frame: Frame): void {
     for (const { index, value, zero } of this.globalInits)
-      frame.invocation.globals[index] = value ? value(frame) : cloned(zero);
+      frame.invocation.globals[index] = value ? value(frame) : zero(frame.run);
+  }
+
+  /** The shared variables of a new workgroup. */
+  newShared(run: RunState): Value[] {
+    return this.sharedZeros.map((zero) => zero(run));
   }
 
   private declareStage(): void {
@@ -247,7 +254,7 @@ export class CompiledProgram implements ProgramContext {
       } else if (words.includes('shared')) {
         this.sharedLanes.add(name, global.type, arraySize, this.structOf, declarator.position);
         this.scope.declare(name, { kind: 'shared', slot: this.sharedZeros.length });
-        this.sharedZeros.push(zeroValue(global.type, arraySize, this.structOf));
+        this.sharedZeros.push(this.zeroCopierOf(global.type, arraySize, declarator.position));
       } else if (words.includes('const')) {
         this.foldConstantGlobal(global, declarator);
         this.scope.declare(name, {
@@ -260,11 +267,16 @@ export class CompiledProgram implements ProgramContext {
         this.globalInits.push({
           index,
           value: value && compiler.owned(value),
-          zero: zeroValue(global.type, arraySize, this.structOf),
+          zero: this.zeroCopierOf(global.type, arraySize, declarator.position),
         });
         this.scope.declare(name, { kind: 'global', slot: index });
       }
     }
+  }
+
+  private zeroCopierOf(type: string, arraySize: number | undefined, position: SourcePosition): ZeroCopier {
+    const steps = copyStepsOf(type, arraySize, this.structOf);
+    return zeroCopierOf(zeroValue(type, arraySize, this.structOf), steps, position);
   }
 
   /** A `const` global's value, a specialisation constant's from the dispatch where it gives one. */

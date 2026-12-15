@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { compileComputeStage } from '../compileCompute.js';
+import { dispatchGroups } from '../dispatchCompute.js';
+import { StepLimitError } from './frame.js';
+
+const STEP_LIMIT = 100_000;
+
+function dispatched(body: string, groups: readonly [number, number, number] = [1, 1, 1]) {
+  const { program, refusal } = compileComputeStage({
+    path: 'shader.glsl',
+    text: `#version 450\nlayout(local_size_x = 1) in;\n${body}`,
+  });
+  if (!program) throw new Error(`expected a program, got ${refusal?.message}`);
+  return () =>
+    dispatchGroups(program, { groups, bindings: [], stepLimit: STEP_LIMIT }, { first: 0, end: groups[0] });
+}
+
+describe('the steps of a copied array', () => {
+  it('counts the lanes an assignment of a whole array copies', () => {
+    const run = dispatched(`
+void main() {
+  uint source[65536];
+  uint target[65536];
+  target = source;
+  target = source;
+}`);
+    expect(run).toThrow(StepLimitError);
+  });
+
+  it('counts the lanes of a declaration that starts an array at zero', () => {
+    const run = dispatched(`
+void main() {
+  for (int i = 0; i < 4; i++) {
+    uint values[65536];
+  }
+}`);
+    expect(run).toThrow(StepLimitError);
+  });
+
+  it('counts the lanes of each invocation private global array', () => {
+    const run = dispatched('uint values[65536];\nvoid main() {}\n', [4, 1, 1]);
+    expect(run).toThrow(StepLimitError);
+  });
+
+  it('counts the lanes of each workgroup shared array', () => {
+    const run = dispatched('shared uint values[65536];\nvoid main() {}\n', [4, 1, 1]);
+    expect(run).toThrow(StepLimitError);
+  });
+
+  it('leaves a copy of a matrix at the cost of its statement', () => {
+    const run = dispatched(`
+void main() {
+  mat4 source = mat4(1.0);
+  mat4 target = source;
+  for (int i = 0; i < 1000; i++) target = source;
+}`);
+    expect(run).not.toThrow();
+  });
+});

@@ -7,7 +7,7 @@ import { glslShapeOf, laneCountOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { compileBuiltInCall, isBarrier } from './calls.js';
 import { construction } from './constructors.js';
-import type { Frame } from './frame.js';
+import { spendSteps, type Frame } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import { binaryOperation, stepped, unaryOperation } from './operators.js';
 import {
@@ -22,7 +22,7 @@ import {
 import type { CompiledFunction, OpaqueArgument, OpaqueArguments, ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
 import { cloned } from './values.js';
-import type { LaneBudget } from './valueBudget.js';
+import { copyStepsOf, type LaneBudget } from './valueBudget.js';
 
 const unsupported = (reason: string, position: SourcePosition): never => {
   throw new ComputeRefusal('unsupported', reason, position);
@@ -76,7 +76,17 @@ export class ExpressionCompiler implements PlaceContext {
   owned(node: Expression): Evaluate {
     const evaluate = this.expression(node);
     if (!needsCopy(node) || this.isFreshTemporary(node)) return evaluate;
-    return (frame) => cloned(evaluate(frame));
+    const steps = this.copyStepsOf(node);
+    if (steps === 0) return (frame) => cloned(evaluate(frame));
+    const { position } = node;
+    return (frame) => {
+      spendSteps(frame.run, steps, position);
+      return cloned(evaluate(frame));
+    };
+  }
+
+  private copyStepsOf(node: Expression): number {
+    return copyStepsOf(node.type, fixedArraySizeOf(node), this.structOf);
   }
 
   /** Whether the value is built anew on each evaluation, so nothing else holds it. */
@@ -316,7 +326,7 @@ export class ExpressionCompiler implements PlaceContext {
     const target = this.calleeOf(node)!;
     const opaque = this.opaqueArguments(node);
     const fills: ArgumentFill[] = [];
-    const outputs: { slot: number }[] = [];
+    const outputs: { slot: number; steps: number; position: SourcePosition }[] = [];
     node.operands.forEach((operand, index) => {
       const slot = target.parameterSlots[index]!;
       const passed = opaque[index];
@@ -333,10 +343,13 @@ export class ExpressionCompiler implements PlaceContext {
       }
       const place = this.place(operand);
       const initial = qualifier === 'out' ? target.parameterZeros[index]! : undefined;
-      outputs.push({ slot });
+      const steps = this.copyStepsOf(operand);
+      const { position } = operand;
+      outputs.push({ slot, steps, position });
       fills.push((frame, locals, bound) => {
         const found = place.bind(frame);
         bound.push(found);
+        if (steps !== 0) spendSteps(frame.run, steps, position);
         locals[slot] = cloned(initial ?? found.read());
       });
     });
@@ -348,8 +361,11 @@ export class ExpressionCompiler implements PlaceContext {
         return locals;
       },
       writeBack(callee, bound) {
-        for (let index = 0; index < outputs.length; index++)
-          bound[index]!.write(callee.locals[outputs[index]!.slot]!);
+        for (let index = 0; index < outputs.length; index++) {
+          const { slot, steps, position } = outputs[index]!;
+          if (steps !== 0) spendSteps(callee.run, steps, position);
+          bound[index]!.write(callee.locals[slot]!);
+        }
       },
     };
   }

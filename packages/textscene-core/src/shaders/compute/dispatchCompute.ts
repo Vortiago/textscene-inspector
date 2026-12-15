@@ -20,7 +20,7 @@ export interface ComputeResult {
   readonly path: ComputePath;
   /** Why this path ran. */
   readonly reason: string;
-  /** `steps` counts loop passes and calls; the WebGL2 path counts none. */
+  /** `steps` counts loop passes, calls and copied lanes; the WebGL2 path counts none. */
   readonly statistics: { readonly groups: number; readonly invocations: number; readonly steps?: number };
   /** Accesses out of range, which read zero and write nothing; the WebGL2 path counts none. */
   readonly invalidAccesses?: number;
@@ -29,7 +29,7 @@ export interface ComputeResult {
   readonly trace?: readonly ComputeTraceEntry[];
 }
 
-/** A dispatch with no limit of its own stops after this many loop passes and calls. */
+/** A dispatch with no limit of its own stops after this many steps. */
 export const DEFAULT_STEP_LIMIT = 100_000_000;
 
 /** Godot rounds a buffer's size up, so a runtime-sized array's `length()` counts the padding too. */
