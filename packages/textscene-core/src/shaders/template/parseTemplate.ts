@@ -135,8 +135,9 @@ class TemplateParser implements TemplateScope {
   private readonly overloadNames = new Map<string, string>();
   private readonly expressions: GlslExpressionParser;
   private readonly indexCheck: IndexCheck;
-  /** The sizes the `in` layouts give so far; nothing once one names a size by a specialisation id. */
+  /** The sizes the `in` layouts give so far; nothing once one gives a size that is not a constant. */
   private workgroupSize: Scalar[] | undefined = [1, 1, 1];
+  private isWorkgroupSpecialised = false;
 
   constructor(
     private readonly stage: StageName,
@@ -187,22 +188,34 @@ class TemplateParser implements TemplateScope {
     return declarations;
   }
 
-  /** `gl_WorkGroupSize` is a constant while each `in` layout gives its sizes literally (GLSL 4.60, 7.1.6). */
+  /** `gl_WorkGroupSize` folds while the `in` layouts give each size, by literal or specialisation id. */
   private bindWorkgroupSize({ layout, words }: GlobalQualifiers): void {
     if (this.stage !== 'compute' || !words.includes('in') || !this.workgroupSize) return;
     for (const { name, value } of layout) {
-      if (!name.startsWith('local_size_')) continue;
+      if (!name.startsWith('local_size_') || name.endsWith('_id')) continue;
       const axis = WORKGROUP_AXES.indexOf(name);
       const size = axis === -1 || !value ? undefined : constantScalar(value, this.constantLanes);
-      if (typeof size !== 'number') {
-        this.workgroupSize = undefined;
-        this.globals.variables.set('gl_WorkGroupSize', STAGE_VARIABLES.compute.gl_WorkGroupSize!);
-        return;
-      }
+      if (typeof size !== 'number') return this.unbindWorkgroupSize();
       this.workgroupSize[axis] = size;
     }
+    for (const { name, value } of layout) {
+      const axis = WORKGROUP_AXES.indexOf(name.replace(/_id$/, ''));
+      if (!name.endsWith('_id') || axis === -1 || value?.kind !== 'constant') continue;
+      this.isWorkgroupSpecialised = true;
+      this.workgroupSize[axis] =
+        this.specialisation?.get(Number(value.values[0])) ?? this.workgroupSize[axis]!;
+    }
     const variable = STAGE_VARIABLES.compute.gl_WorkGroupSize!;
-    this.globals.variables.set('gl_WorkGroupSize', { ...variable, values: [...this.workgroupSize] });
+    const values = [...this.workgroupSize];
+    this.globals.variables.set(
+      'gl_WorkGroupSize',
+      this.isWorkgroupSpecialised ? { ...variable, values, isSpecialization: true } : { ...variable, values }
+    );
+  }
+
+  private unbindWorkgroupSize(): void {
+    this.workgroupSize = undefined;
+    this.globals.variables.set('gl_WorkGroupSize', STAGE_VARIABLES.compute.gl_WorkGroupSize!);
   }
 
   /** One declaration, or a struct and the globals of its type: `struct S { ... } s;`. */
