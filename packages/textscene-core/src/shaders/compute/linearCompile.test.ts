@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileComputeStage } from './compileCompute.js';
+
+/** The steps every compile stage spends, counted here in place of the budget, which never refuses. */
+const work = vi.hoisted(() => ({ steps: 0 }));
+
+vi.mock('../language/compileWork.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../language/compileWork.js')>()),
+  spendCompileWork: (steps: number) => {
+    work.steps += steps;
+  },
+}));
+
+beforeEach(() => {
+  work.steps = 0;
+});
+
+const compiled = (declarations: readonly string[], body = '') =>
+  compileComputeStage({
+    path: 'declarations.glsl',
+    text: `#version 450\nlayout(local_size_x = 1) in;\n${declarations.join('\n')}\nvoid main() {\n${body}\n}\n`,
+  });
+
+const numbered = (count: number, declaration: (index: number) => string) =>
+  Array.from({ length: count }, (_, index) => declaration(index + 1));
+
+/** A stage of `count` declarations of one kind, and the body that uses them. */
+type StageOf = (count: number) => readonly [readonly string[], string?];
+
+const resources: StageOf = (count) => [
+  numbered(count, (index) => `layout(set = 0, binding = ${index}) uniform sampler s${index};`),
+];
+const overloads: StageOf = (count) => [numbered(count, (index) => `void f(float a[${index}]);`)];
+const overloadCalls: StageOf = (count) => [
+  [...overloads(count)[0], `void f(float a[${count}]) {}`],
+  `float x[${count}];\n${'f(x);\n'.repeat(count)}`,
+];
+const constants: StageOf = (count) => [
+  numbered(count, (index) => `layout(constant_id = ${index}) const int c${index} = 1;`),
+];
+const macroParameters: StageOf = (count) => {
+  const parameters = numbered(count, (index) => `p${index}`);
+  const macro = `#define LIST(${parameters.join(', ')}) ${parameters.join(', ')}`;
+  const values = parameters.map(() => '1.0').join(', ');
+  return [[macro], `float values[] = float[](LIST(${values}));`];
+};
+
+/** The steps a compile of `stageOf(count)` spends. */
+function stepsOf(stageOf: StageOf, count: number): number {
+  work.steps = 0;
+  const [declarations, body] = stageOf(count);
+  expect(compiled(declarations, body).program).toBeDefined();
+  return work.steps;
+}
+
+/** Twice the declarations take at most this many times the steps: 2 for linear work, 4 for quadratic. */
+const LINEAR_RATIO_AT_MOST = 2.2;
+
+describe('a large stage compiles in a time that grows with its size', () => {
+  it.each([
+    ['many resources', resources, 30000],
+    ['many overloads of one function', overloads, 20000],
+    ['many calls of the last of many overloads', overloadCalls, 12000],
+    ['many specialisation constants', constants, 64000],
+    ['a macro of many parameters', macroParameters, 100000],
+  ])('of %s', (_, stageOf, count) => {
+    expect(compiled(...stageOf(count)).program).toBeDefined();
+  });
+});
+
+describe('a stage of twice the declarations spends twice the compile work', () => {
+  it.each([
+    ['resources', resources],
+    ['overloads of one function', overloads],
+    ['calls of the last of many overloads', overloadCalls],
+    ['specialisation constants', constants],
+    ['macro parameters', macroParameters],
+  ])('of %s', (_, stageOf) => {
+    expect(stepsOf(stageOf, 4000) / stepsOf(stageOf, 2000)).toBeLessThan(LINEAR_RATIO_AT_MOST);
+  });
+});

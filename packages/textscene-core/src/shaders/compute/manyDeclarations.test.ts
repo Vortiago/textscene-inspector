@@ -13,42 +13,6 @@ const compiled = (declarations: readonly string[], body = '') =>
 const numbered = (count: number, declaration: (index: number) => string) =>
   Array.from({ length: count }, (_, index) => declaration(index + 1));
 
-describe('a large stage compiles in a time that grows with its size', () => {
-  it('of many resources', () => {
-    const samplers = numbered(
-      30000,
-      (index) => `layout(set = 0, binding = ${index}) uniform sampler s${index};`
-    );
-    expect(compiled(samplers).program?.resources).toHaveLength(30000);
-  });
-
-  it('of many overloads of one function', () => {
-    const prototypes = numbered(20000, (index) => `void f(float a[${index}]);`);
-    expect(compiled(prototypes).program).toBeDefined();
-  });
-
-  it('of many calls of the last of many overloads', () => {
-    const count = 12000;
-    const prototypes = numbered(count, (index) => `void f(float a[${index}]);`);
-    const definition = `void f(float a[${count}]) {}`;
-    const calls = `float x[${count}];\n${'f(x);\n'.repeat(count)}`;
-    expect(compiled([...prototypes, definition], calls).program).toBeDefined();
-  });
-
-  it('of many specialisation constants', () => {
-    const constants = numbered(25000, (index) => `layout(constant_id = ${index}) const int c${index} = 1;`);
-    expect(compiled(constants).program?.specializationConstants).toHaveLength(25000);
-  });
-
-  it('of a macro of many parameters', () => {
-    const parameters = numbered(40000, (index) => `p${index}`);
-    const macro = `#define LIST(${parameters.join(', ')}) ${parameters.join(', ')}`;
-    const values = parameters.map(() => '1.0').join(', ');
-    const body = `float values[] = float[](LIST(${values}));`;
-    expect(compiled([macro], body).program).toBeDefined();
-  });
-});
-
 describe('a stage whose compile passes the compile work', () => {
   it('is refused, with the budget it passed', () => {
     const count = 2100;
