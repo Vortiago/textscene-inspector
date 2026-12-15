@@ -24,10 +24,14 @@ export function drawnStatusReport({ send, fence, afterNextFrame, later }: DrawnS
     awaited = null;
     if (held === null) return;
     // The same commands draw what `gpu` covers, so new frame numbers on each frame cannot starve the send.
-    if (held.commands !== fenced.commands) return awaitFrame();
-    const drawn = held;
-    held = null;
-    send(drawn);
+    if (held.commands === fenced.commands) {
+      const drawn = held;
+      held = null;
+      return send(drawn);
+    }
+    // Drawn but behind the page: it carries the frame stats, and its count settles nothing there.
+    send(fenced);
+    awaitFrame();
   }
 
   function awaitFrame(): void {

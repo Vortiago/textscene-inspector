@@ -97,12 +97,23 @@ describe('drawnStatusReport', () => {
     report(later);
     finishGpu();
     runTasks();
-    expect(sent).toEqual([]);
+    runTasks();
+    runTasks();
 
-    runTasks();
-    runTasks();
-    expect(sent).toEqual([later]);
+    expect(sent.at(-1)).toEqual(later);
     expect(fences()).toBe(2);
+  });
+
+  it('sends the drawn report while later commands keep coming', () => {
+    const { sent, report, runTasks, finishGpu } = harness();
+
+    report(SETTLED);
+    runTasks();
+    report({ ...SETTLED, commands: 1 });
+    finishGpu();
+    runTasks();
+
+    expect(sent).toEqual([SETTLED]);
   });
 
   it('drops a held settled status when the view leaves it', () => {
