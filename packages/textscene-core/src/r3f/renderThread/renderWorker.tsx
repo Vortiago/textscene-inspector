@@ -21,6 +21,7 @@ import { createEditorCameras } from '../editorView/editorCamera/editorCameras.js
 import { EditorCamerasProvider } from '../editorView/editorCamera/EditorCamerasContext.js';
 import { StageElementProvider } from '../hooks/useStageElement.js';
 import { relayEditorCameras } from './editorCameraRelay.js';
+import { serveFrameRecording } from './frameRecorderRelay.js';
 import { decodeImagesOnPage } from '../../resources/formats/image/pageImageDecoder.js';
 import { servePageEnvironment, type PageEnvironment } from '../../utils/pageEnvironment.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
@@ -64,6 +65,7 @@ export function serveRenderWorker(
   extend(THREE as never);
   const channel = createPortChannel(endpoint);
   const cameras = relayEditorCameras(channel, createEditorCameras());
+  serveFrameRecording(channel);
   decodeImagesOnPage((url, scale) => channel.request<ImagePixels>('decodeImage', [url, scale]));
   let scene: Scene | null = null;
   let stage: MountedStage | null = null;

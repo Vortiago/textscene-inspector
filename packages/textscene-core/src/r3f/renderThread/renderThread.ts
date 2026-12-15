@@ -13,6 +13,7 @@ import type { StageInput, StageRequest, StageSize, WorkerViewOptions } from './r
 import type { EditorCameras } from '../editorView/editorCamera/editorCameras.js';
 import type { FreelookState } from '../editorView/freelook.js';
 import { followWorkerCameras } from './editorCameraRelay.js';
+import { recordWorkerFrames } from './frameRecorderRelay.js';
 import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { pageEnvironment } from '../../utils/pageEnvironment.js';
@@ -69,6 +70,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   let stopCommands = () => {};
   let failed = (reason: string): void => void reason;
   channel.send('environment', pageEnvironment());
+  const stopRecording = recordWorkerFrames(channel);
   channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
     (pixels as ImagePixels).data.buffer as ArrayBuffer,
@@ -120,6 +122,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       failed = listener;
     },
     dispose() {
+      stopRecording();
       stopCommands();
       stopServing();
       channel.send('dispose', null);

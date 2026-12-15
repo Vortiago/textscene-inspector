@@ -1,0 +1,42 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { channelPair } from './portChannel.testkit';
+import { recordWorkerFrames, serveFrameRecording } from './frameRecorderRelay';
+import * as frameProfile from '../frameProfile/frameProfile';
+import { frameRecorders } from '../frameProfile/frameRecorders';
+import type { FrameRecording } from '../frameProfile/frameStats';
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('the worker’s frame recording', () => {
+  it('records the worker’s views when the page records frames', async () => {
+    const recorded = [{ frames: 2 }] as unknown as FrameRecording[];
+    const record = vi.spyOn(frameProfile, 'recordFrames').mockResolvedValue(recorded);
+    const { page, worker } = channelPair();
+    serveFrameRecording(worker);
+    const stop = recordWorkerFrames(page);
+
+    const views = await frameRecorders()[0]!.recordFrames({ frames: 2 });
+
+    expect(views).toEqual(recorded);
+    expect(record).toHaveBeenCalledWith({ frames: 2 });
+    stop();
+  });
+
+  it('leaves the page’s recordings once the view’s worker ends', () => {
+    const { page } = channelPair();
+    const stop = recordWorkerFrames(page);
+
+    stop();
+
+    expect(frameRecorders()).toEqual([]);
+  });
+
+  it('refuses to end a read of effect stages it never started', async () => {
+    const { page, worker } = channelPair();
+    serveFrameRecording(worker);
+
+    await expect(page.request('endEffectStages', [])).rejects.toThrow(
+      'expected a read of effect stages to end, got none started'
+    );
+  });
+});

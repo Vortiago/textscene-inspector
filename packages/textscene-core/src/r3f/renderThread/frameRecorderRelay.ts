@@ -1,0 +1,40 @@
+import { recordFrames } from '../frameProfile/frameProfile.js';
+import { recordRun } from '../frameProfile/runIssue/recordRun.js';
+import { addFrameRecorder } from '../frameProfile/frameRecorders.js';
+import type { RecordOptions } from '../frameProfile/frameRecording.js';
+import type { EffectStage } from '../../shaders/effects/effectStages.js';
+import type { PortChannel } from './portChannel.js';
+
+/** The worker records its own views when the page asks, as the page's console and Record run do. */
+export function serveFrameRecording(channel: PortChannel): void {
+  let endStages: (() => EffectStage[]) | null = null;
+  channel.serve('recordFrames', (options: RecordOptions) => recordFrames(options));
+  channel.serve('recordRun', () => recordRun());
+  channel.serve('readEffectStages', async () => {
+    const { readEffectStages } = await import('../../shaders/effects/effectStages.js');
+    endStages?.();
+    endStages = readEffectStages();
+  });
+  channel.serve(
+    'endEffectStages',
+    () => {
+      if (!endStages) throw new Error('expected a read of effect stages to end, got none started');
+      const stages = endStages();
+      endStages = null;
+      return stages;
+    },
+    (stages) => (stages as EffectStage[]).map((stage) => stage.texels.buffer as ArrayBuffer)
+  );
+}
+
+/** The page's recordings take in the worker's views. Returns the removal. */
+export function recordWorkerFrames(channel: PortChannel): () => void {
+  return addFrameRecorder({
+    recordFrames: (options) => channel.request('recordFrames', [options]),
+    recordRun: () => channel.request('recordRun', []),
+    readEffectStages: async () => {
+      await channel.request('readEffectStages', []);
+      return () => channel.request('endEffectStages', []);
+    },
+  });
+}
