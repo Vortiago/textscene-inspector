@@ -109,12 +109,7 @@ function fileParts(source: ComputeSource): FileParts {
     }
     const included = includedText(stripped, source, index + 1);
     stageCharacters += included.text.length;
-    if (stageCharacters > STAGE_CHARACTERS_AT_MOST)
-      throw new ComputeRefusal(
-        'unsupported',
-        `the includes of this stage: expected at most ${STAGE_CHARACTERS_AT_MOST} characters, found ${stageCharacters}`,
-        position
-      );
+    checkStageCharacters(stageCharacters, 'the includes of this stage', position);
     stage.push(...linesOf(included));
   }
   return { versions, stageLines };
@@ -146,9 +141,17 @@ function readVersion(text: string, versions: Map<string, string>, position: Retu
   versions.set(name, `\n${cUnescape(value.slice(1, -1))}\n\n`);
 }
 
-/** The lines an `#include` adds, framed by the empty lines Godot adds around the text (`:132`). */
-/** Godot sets no limit; repeated includes grow a stage without bound, and its largest shader is 106 KB. */
+/** Godot sets no limit; includes or defines can grow a stage without bound. Its largest shader is 106 KB. */
 const STAGE_CHARACTERS_AT_MOST = 4 * 1024 * 1024;
+
+function checkStageCharacters(characters: number, what: string, position: ReturnType<typeof at>): void {
+  if (characters > STAGE_CHARACTERS_AT_MOST)
+    throw new ComputeRefusal(
+      'unsupported',
+      `${what}: expected at most ${STAGE_CHARACTERS_AT_MOST} characters, found ${characters}`,
+      position
+    );
+}
 
 interface IncludedText {
   readonly text: string;
@@ -171,6 +174,7 @@ function includedText(stripped: string, source: ComputeSource, line: number): In
   return { text, file: builtIn ? path : includePath(source.path, path) };
 }
 
+/** The lines an `#include` adds, framed by the empty lines Godot adds around the text (`:132`). */
 function linesOf({ text, file }: IncludedText): StageLine[] {
   const included = `\n${text}\n`.split('\n').slice(0, -1);
   return included.map((lineText, index) => ({ text: lineText, file, line: index }));
@@ -180,12 +184,19 @@ function linesOf({ text, file }: IncludedText): StageLine[] {
 const includePath = (from: string, path: string): string =>
   isAbsolutePath(path) ? path : simplifyPath(pathJoin(getBaseDir(from), path));
 
+const VERSION_DEFINES = 'VERSION_DEFINES';
+
 /** `VERSION_DEFINES` replaced as text, each added line placed where the word was. */
 function withVersionDefines(lines: readonly StageLine[], defines: string): StageLine[] {
+  const added = defines.length - VERSION_DEFINES.length;
+  let characters = 0;
+  for (const { text } of lines) characters += text.length + (text.split(VERSION_DEFINES).length - 1) * added;
+  if (lines.length)
+    checkStageCharacters(characters, 'the version defines of this stage', at(lines[0]!.file, 1));
   return lines.flatMap((line) =>
-    line.text.includes('VERSION_DEFINES')
+    line.text.includes(VERSION_DEFINES)
       ? line.text
-          .replaceAll('VERSION_DEFINES', defines)
+          .replaceAll(VERSION_DEFINES, defines)
           .split('\n')
           .map((text) => ({ ...line, text }))
       : [line]

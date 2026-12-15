@@ -124,4 +124,41 @@ describe('webgl2Plan', () => {
 `;
     expect(webgl2Plan(programOf(IMAGES, body))).toMatchObject({ draws: [{ target: { kind: 'image' } }] });
   });
+
+  describe('a loop', () => {
+    const looped = (loop: string) => webgl2Plan(programOf(IMAGES, `${loop} {\n${STORE}  }\n`));
+    const UNBOUNDED = { reason: expect.stringContaining('a loop at line 6 that no constant bounds') };
+
+    it.each([
+      ['a for that counts up to a constant', 'for (int i = 0; i < 4; i++)'],
+      ['a for that counts down by a constant step', 'for (int i = 8; i >= 0; i -= 2)'],
+    ])('plans %s', (_, loop) => {
+      expect(looped(loop)).toMatchObject({ draws: [{}] });
+    });
+
+    const loopedBody = (body: string) => webgl2Plan(programOf(IMAGES, body));
+
+    it.each([
+      ['a while', `while (texelFetch(source, ivec2(0), 0).x > 0.5) {\n${STORE}}\n`],
+      ['a do', `do {\n${STORE}} while (texelFetch(source, ivec2(0), 0).x > 0.5);\n`],
+      [
+        'a for whose bound a texture gives',
+        `for (int i = 0; i < int(texelFetch(source, ivec2(0), 0).x); i++) {\n${STORE}}\n`,
+      ],
+      ['a for that steps away from its bound', `for (int i = 0; i < 4; i--) {\n${STORE}}\n`],
+      ['a for with no condition', `for (int i = 0; ; i++) {\n${STORE}}\n`],
+      ['a for whose uint counter wraps below its bound', `for (uint i = 8u; i >= 0u; i--) {\n${STORE}}\n`],
+      [
+        'a for whose int counter wraps past its bound',
+        `for (int i = 0; i <= 2147483647; i++) {\n${STORE}}\n`,
+      ],
+      [
+        'a for whose float step can round to nothing',
+        `for (float x = 0.0; x < 1.0; x += 1e-30) {\n${STORE}}\n`,
+      ],
+      ['a for whose body writes its counter', `for (int i = 0; i < 4; i++) {\n${STORE}  i = 0;\n}\n`],
+    ])('leaves %s to the CPU path', (_, body) => {
+      expect(loopedBody(body)).toEqual(UNBOUNDED);
+    });
+  });
 });

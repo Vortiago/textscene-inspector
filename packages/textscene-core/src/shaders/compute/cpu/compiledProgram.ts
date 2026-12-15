@@ -258,24 +258,22 @@ export class CompiledProgram implements ProgramContext {
     return value(frame);
   }
 
+  /** Marks each function that reaches a barrier, walking callers back from each one that calls a barrier. */
   private findWaitingFunctions(): void {
-    const calls = new Map<string, string[]>();
+    const callers = new Map<string, string[]>();
+    const pending: string[] = [];
     for (const [name, node] of this.functionNodes)
-      calls.set(
-        name,
-        [...everyExpressionIn(node.body)].filter(isCall).map((call) => call.function)
-      );
-    let isGrowing = true;
-    while (isGrowing) {
-      isGrowing = false;
-      for (const [name, called] of calls)
-        if (
-          !this.waiting.has(name) &&
-          called.some((callee) => isBarrier(callee) || this.waiting.has(callee))
-        ) {
-          this.waiting.add(name);
-          isGrowing = true;
-        }
+      for (const call of everyExpressionIn(node.body)) {
+        if (!isCall(call)) continue;
+        if (isBarrier(call.function)) pending.push(name);
+        else if (callers.has(call.function)) callers.get(call.function)!.push(name);
+        else callers.set(call.function, [name]);
+      }
+    while (pending.length) {
+      const name = pending.pop()!;
+      if (this.waiting.has(name)) continue;
+      this.waiting.add(name);
+      pending.push(...(callers.get(name) ?? []));
     }
   }
 

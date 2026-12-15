@@ -9,6 +9,7 @@ import { isMultisampleType } from '../../language/types.js';
 import type { ComputeProgram } from '../computeProgram.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
+import { unboundedLoopOf } from './boundedLoops.js';
 import { imageLoadedAfterStore } from './loadedAfterStore.js';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -43,6 +44,9 @@ function declaredReason(program: ComputeProgram): string | undefined {
   if (program.specializationConstants.length > 0)
     return 'specialisation constants, which the WebGL2 path does not set';
   if (hasCrossGroupAtomics(program)) return 'an atomic whose returned value a draw cannot give';
+  const loop = unboundedLoopOf(program);
+  // A draw has no step limit or abort, so only a loop that ends by its form runs on the GPU.
+  if (loop) return `a loop at line ${loop.position.line} that no constant bounds, which a draw cannot stop`;
   const reloaded = imageLoadedAfterStore(program);
   if (reloaded !== undefined)
     return `${reloaded} is loaded after a store to it in one invocation, which a WebGL2 pass reads from before the dispatch`;

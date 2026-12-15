@@ -58,3 +58,16 @@ describe('a stage that its includes expand', () => {
     expect(textOf(source)).toContain('// a');
   });
 });
+
+describe('a stage that its version defines expand', () => {
+  it('refuses more text than the budget, before it replaces each VERSION_DEFINES', () => {
+    const defines = '// '.padEnd(64 * 1024, 'x');
+    const uses = Array.from({ length: 128 }, () => 'VERSION_DEFINES').join('\n');
+    const source = {
+      path: 'main.glsl',
+      version: 'big',
+      text: `#[versions]\nbig = "${defines}";\n#[compute]\n#version 450\n${uses}\n`,
+    };
+    expect(() => computeStageLines(source)).toThrow(/expected at most 4194304 characters/);
+  });
+});
