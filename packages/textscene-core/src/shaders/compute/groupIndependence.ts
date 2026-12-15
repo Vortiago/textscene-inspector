@@ -4,7 +4,7 @@ import { everyExpressionIn, isCall, someIn } from '../language/treeWalk.js';
 import { atomicOperationOf } from '../template/glslBuiltIns.js';
 import type { ComputeProgram } from './computeProgram.js';
 
-/** Whether an atomic can return another group's write; without one, groups meet only in unordered races. */
+/** Whether an atomic can return another group's write: an image atomic, or one on no shared variable. */
 const hasCrossGroupAtomicsIn = (program: ComputeProgram): boolean => {
   const shared = new Set(
     program.stage.declarations.flatMap((declaration) =>
@@ -17,8 +17,10 @@ const hasCrossGroupAtomicsIn = (program: ComputeProgram): boolean => {
     (declaration) =>
       declaration.kind === 'function' &&
       someIn(everyExpressionIn(declaration.body), (node) => {
-        if (!isCall(node) || !atomicOperationOf(node.function)) return false;
-        return !shared.has(rootName(node.operands[0]!));
+        if (!isCall(node)) return false;
+        const atomic = atomicOperationOf(node.function);
+        if (!atomic) return false;
+        return atomic.isImage || !shared.has(rootName(node.operands[0]!));
       })
   );
 };

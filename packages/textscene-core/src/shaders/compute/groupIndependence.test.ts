@@ -32,4 +32,12 @@ describe('hasCrossGroupAtomics', () => {
     const program = programOf('void bump() { atomicOr(result.values[1], 2u); }\nvoid main() { bump(); }\n');
     expect(hasCrossGroupAtomics(program)).toBe(true);
   });
+
+  it('finds an atomic on an image parameter named as a shared variable', () => {
+    const program = programOf(
+      'uint next(uimage2D total) { return imageAtomicAdd(total, ivec2(0), 1u); }\n' +
+        'void main() { result.values[0] = next(counts); }\n'
+    );
+    expect(hasCrossGroupAtomics(program)).toBe(true);
+  });
 });

@@ -175,11 +175,12 @@ export class ExpressionCompiler implements PlaceContext {
     return place ? place.read : temporaryRead(node, this);
   }
 
+  /** A fixed length is a constant that evaluates no index of its owner, as glslang folds it. */
   private arrayLength(array: Expression): Evaluate {
-    const inBuffer = runtimeArrayLength(array, this);
-    if (inBuffer) return inBuffer;
     const length = fixedArraySizeOf(array);
     if (length !== undefined) return () => length;
+    const inBuffer = runtimeArrayLength(array, this);
+    if (inBuffer) return inBuffer;
     const owner = this.expression(array);
     return (frame) => (owner(frame) as Value[]).length;
   }
