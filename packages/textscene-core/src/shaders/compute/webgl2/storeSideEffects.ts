@@ -16,7 +16,7 @@ export function storeWritingState(program: ComputeProgram): CallNode | undefined
   );
   const stores = functions.flatMap(({ body }) => [...everyExpressionIn(body)].filter(isImageStore));
   if (stores.length < 2) return undefined;
-  const writers = stateWriters(functions);
+  const writers = stateWriters(functions, globalNamesOf(program));
   return stores.find((store) => store.operands.some((operand) => writesState(operand, writers)));
 }
 
@@ -30,11 +30,11 @@ const writesState = (expression: Expression, writers: ReadonlySet<string>) =>
   );
 
 /** The functions that write a global or store an image, or call one that does, by one walk up the calls. */
-function stateWriters(functions: readonly FunctionNode[]): Set<string> {
+function stateWriters(functions: readonly FunctionNode[], globals: ReadonlySet<string>): Set<string> {
   const callers = new Map<string, string[]>();
   const pending: string[] = [];
   for (const definition of functions) {
-    if (writesOutsideLocals(definition)) pending.push(definition.name);
+    if (writesOutsideLocals(definition, globals)) pending.push(definition.name);
     for (const part of everyExpressionIn(definition.body))
       if (isCall(part)) {
         const known = callers.get(part.function);
@@ -52,12 +52,21 @@ function stateWriters(functions: readonly FunctionNode[]): Set<string> {
   return writers;
 }
 
-function writesOutsideLocals(definition: FunctionNode): boolean {
+/** A write to a name that is also a global counts as state: a local shadows it only in its own block. */
+function writesOutsideLocals(definition: FunctionNode, globals: ReadonlySet<string>): boolean {
   const locals = new Set(definition.arguments.map(({ name }) => name));
   for (const statement of everyStatement(definition.body))
     if (statement.kind === 'declaration') for (const { name } of statement.declarators) locals.add(name);
+  const isLocal = (name: string) => locals.has(name) && !globals.has(name);
   return someIn(
     everyExpressionIn(definition.body),
-    (part) => isImageStore(part) || writtenTargets(part).some((target) => !locals.has(rootName(target)))
+    (part) => isImageStore(part) || writtenTargets(part).some((target) => !isLocal(rootName(target)))
   );
+}
+
+function globalNamesOf(program: ComputeProgram): Set<string> {
+  const names = new Set<string>();
+  for (const declaration of program.stage.declarations)
+    if (declaration.kind === 'global') for (const { name } of declaration.declarators) names.add(name);
+  return names;
 }

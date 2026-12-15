@@ -130,6 +130,22 @@ describe('computePasses', () => {
     expect(computePasses(stage).map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'first' }]);
   });
 
+  it('scatters a store moved by a function that reads the invocation, not a direct pass', () => {
+    const stage = stageOf(
+      'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(first, pos + shift(), vec4(1.0));',
+      'ivec2 shift() { return ivec2(int(gl_GlobalInvocationID.x), 0); }'
+    );
+    expect(computePasses(stage)[0]!.target.kind).toBe('scatter');
+  });
+
+  it('scatters a store moved by a global that main writes from the invocation, not a direct pass', () => {
+    const stage = stageOf(
+      'held = ivec2(gl_GlobalInvocationID.xy);\nivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(first, pos + held, vec4(1.0));',
+      'ivec2 held;'
+    );
+    expect(computePasses(stage)[0]!.target.kind).toBe('scatter');
+  });
+
   it("gives a moved store's fragment the invocation the offset moved there, and discards one no group runs", () => {
     const stage = stageOf(
       'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(first, pos + offset, vec4(1.0));',

@@ -1,9 +1,12 @@
-import { rootName, writtenTargets } from '../../language/assignment.js';
+import { perObject } from '@textscene/utils/perObject';
+import { rootName, writtenNames, writtenTargets } from '../../language/assignment.js';
 import { block, declaration, flow, ifStatement, operator, variable } from '../../language/lowering/nodes.js';
 import type { BlockNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
+import type { TemplateStageNode } from '../templateTree.js';
 import {
   someIn,
   everyExpression,
+  isCall,
   everyStatement,
   statementBlocks,
   statementExpressions,
@@ -23,8 +26,28 @@ export interface DirectStore {
   readonly isLayerOfStore?: boolean;
 }
 
+/** The functions a stage defines and the names any of them writes: either can differ between invocations. */
+export interface StageWrites {
+  readonly functions: ReadonlySet<string>;
+  readonly written: ReadonlySet<string>;
+}
+
+export const stageWritesOf = perObject((stage: TemplateStageNode): StageWrites => {
+  const functions = stage.declarations.filter(
+    (declaration): declaration is FunctionNode => declaration.kind === 'function'
+  );
+  return {
+    functions: new Set(functions.map(({ name }) => name)),
+    written: new Set(functions.flatMap(({ body }) => [...writtenNames(body)])),
+  };
+});
+
 /** `address` as the invocation's texel: alone, in a constant layer, or plus an invocation-free offset. */
-export function directStoreOf(address: Expression, main: FunctionNode): DirectStore | undefined {
+export function directStoreOf(
+  address: Expression,
+  main: FunctionNode,
+  writes: StageWrites
+): DirectStore | undefined {
   const reading = { main, store: address };
   if (isInvocationTexel(address, reading)) return {};
   if (isInvocationVoxel(address, reading)) return { isEachLayer: true };
@@ -33,8 +56,8 @@ export function directStoreOf(address: Expression, main: FunctionNode): DirectSt
   if (isInvocationColumn(address, reading)) return { isEachLayer: true, isLayerOfStore: true };
   if (address.kind !== 'operator' || address.op !== 'OP_ADD') return undefined;
   const [left, right] = address.operands as [Expression, Expression];
-  if (isInvocationTexel(left, reading) && isUniform(right, main)) return { offset: right };
-  if (isInvocationTexel(right, reading) && isUniform(left, main)) return { offset: left };
+  if (isInvocationTexel(left, reading) && isUniform(right, main, writes)) return { offset: right };
+  if (isInvocationTexel(right, reading) && isUniform(left, main, writes)) return { offset: left };
   return undefined;
 }
 
@@ -193,12 +216,21 @@ function isInLoop(block: BlockNode, part: Expression, isLooped = false): boolean
 /** The built-ins every invocation of a dispatch shares. */
 const DISPATCH_BUILT_INS: ReadonlySet<string> = new Set(['gl_NumWorkGroups', 'gl_WorkGroupSize']);
 
-/** A value every invocation of the dispatch shares: it reads no local, parameter or own built-in. */
-function isUniform(value: Expression, main: FunctionNode): boolean {
-  const own = new Set([...main.arguments.map(({ name }) => name), ...declaredNames(main)]);
+/** A value every invocation shares: it calls no function of the stage and reads nothing one writes. */
+function isUniform(value: Expression, main: FunctionNode, writes: StageWrites): boolean {
+  const own = new Set([
+    ...main.arguments.map(({ name }) => name),
+    ...declaredNames(main),
+    ...writtenNames(main.body),
+  ]);
   const isShared = (name: string) =>
-    !own.has(name) && (!name.startsWith('gl_') || DISPATCH_BUILT_INS.has(name));
-  return !someIn(everyExpression(value), (part) => part.kind === 'variable' && !isShared(part.name));
+    !own.has(name) && !writes.written.has(name) && (!name.startsWith('gl_') || DISPATCH_BUILT_INS.has(name));
+  return !someIn(
+    everyExpression(value),
+    (part) =>
+      (part.kind === 'variable' && !isShared(part.name)) ||
+      (isCall(part) && writes.functions.has(part.function))
+  );
 }
 
 function declaredNames(main: FunctionNode): string[] {

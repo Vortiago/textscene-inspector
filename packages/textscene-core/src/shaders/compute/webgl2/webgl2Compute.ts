@@ -8,6 +8,7 @@ import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from '../c
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from '../cpu/images.js';
 import { DEFAULT_STEP_LIMIT, groupCountOf, invocationCount, type ComputeResult } from '../dispatchCompute.js';
 import { DrawStepLimitError, invocationSteps, stepBudget } from './drawSteps.js';
+import { STAGED_BYTES_AT_MOST, STAGED_TEXEL_BYTES, stagedBytes, stagingReason } from './stagedImages.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from '../dispatchTypes.js';
 import { installNodesHandler } from '../../nodesHandler.js';
 import { dispatchReason, messageOf, webgl2Plan } from './webgl2Plan.js';
@@ -126,6 +127,14 @@ function withShaderErrors(renderer: THREE.WebGLRenderer, draw: () => void): void
   if (log !== undefined) throw new Error(`a WebGL2 program fails to link: ${log}`);
 }
 
+/** The bytes a program's kept textures and targets hold on the GPU. */
+function keptBytes(images: ReadonlyMap<string, ImageResources>): number {
+  let bytes = 0;
+  for (const { texture, target } of images.values())
+    bytes += texture.image.width * texture.image.height * STAGED_TEXEL_BYTES * (target ? 2 : 1);
+  return bytes;
+}
+
 /** Programs whose images stay on the GPU between dispatches: a program past it loses its oldest's. */
 const PROGRAMS_KEPT = 8;
 
@@ -154,6 +163,7 @@ export class Webgl2Compute implements ComputeGpu {
     if ('reason' in plan) return plan.reason;
     return (
       dispatchReason(plan.draws, program, dispatch) ??
+      stagingReason(plan.draws, program, dispatch) ??
       this.tileReason(plan.dispatch, dispatch) ??
       this.failures.get(program)
     );
@@ -186,6 +196,18 @@ export class Webgl2Compute implements ComputeGpu {
     if (!('dispatch' in plan)) return;
     plan.dispatch.dispose();
     plan.draws.forEach(disposeDraw);
+  }
+
+  /** Forgets the oldest other programs until their images and `needed` bytes fit the staging budget. */
+  private makeRoom(program: ComputeProgram, needed: number): void {
+    let held = 0;
+    for (const [kept, images] of this.kept) if (kept !== program) held += keptBytes(images);
+    for (const oldest of [...this.kept.keys()]) {
+      if (held + needed <= STAGED_BYTES_AT_MOST) return;
+      if (oldest === program) continue;
+      held -= keptBytes(this.kept.get(oldest)!);
+      this.forget(oldest);
+    }
   }
 
   private resourcesOf(program: ComputeProgram): Map<string, ImageResources> {
@@ -229,6 +251,7 @@ export class Webgl2Compute implements ComputeGpu {
       tiled.draws.flatMap((draw) => (draw.target.kind === 'image' ? [draw.target.name] : []))
     );
     const targets = new Map<string, StoredImage>();
+    this.makeRoom(program, stagedBytes(plan.draws, program, dispatch));
     const values = this.uploadImages(program, imageOf, stored, targets);
     const spend = stepBudget(dispatch.stepLimit ?? DEFAULT_STEP_LIMIT, plan.steps);
     try {

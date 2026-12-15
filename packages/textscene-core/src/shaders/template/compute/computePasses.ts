@@ -30,7 +30,7 @@ import {
   lane,
   scalar,
 } from './computeCalls.js';
-import { directStoreOf, movedByOffset } from './directStores.js';
+import { directStoreOf, movedByOffset, stageWritesOf, type StageWrites } from './directStores.js';
 import { withFlatSharedArrays } from './flatSharedArrays.js';
 import { withGroupCallsInlined } from './groupCalls.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
@@ -153,7 +153,7 @@ function storingPasses(
   const stores = [...everyStatement(main.body)].filter(isStore);
   if (stores.length === 0) throw new Error('expected an imageStore in the compute stage, found none');
   const images = [...new Set(stores.map(imageOf))];
-  const direct = directImages(stores, main);
+  const direct = directImages(stores, main, stageWritesOf(stage));
   return direct
     ? directPasses(stage, main, direct, groupSize)
     : scatterPasses(stage, main, images, groupSize, storeCount());
@@ -166,10 +166,14 @@ interface DirectImage {
 }
 
 /** Each image's direct pass, or each layer's, when every store into it moves by the same offset. */
-function directImages(stores: readonly CallNode[], main: FunctionNode): DirectImage[] | undefined {
+function directImages(
+  stores: readonly CallNode[],
+  main: FunctionNode,
+  writes: StageWrites
+): DirectImage[] | undefined {
   const images = new Map<string, DirectImage>();
   for (const store of stores) {
-    const direct = directStoreOf(store.operands[1]!, main);
+    const direct = directStoreOf(store.operands[1]!, main, writes);
     if (!direct) return undefined;
     const name = imageOf(store);
     const key = `${name}@${direct.layer ?? ''}`;
@@ -252,7 +256,7 @@ function directPasses(
 ): ComputePass[] {
   return images.map(({ target, offset }) => ({
     target,
-    stage: withMain(stage, storingMovedBy(main, target, offset, groupSize)),
+    stage: withMain(stage, storingMovedBy(main, target, offset, groupSize, stageWritesOf(stage))),
     groupSize,
   }));
 }
@@ -261,9 +265,10 @@ function storingMovedBy(
   main: FunctionNode,
   image: Omit<ImageTarget, 'kind'>,
   offset: Expression | undefined,
-  groupSize: readonly [number, number, number]
+  groupSize: readonly [number, number, number],
+  writes: StageWrites
 ): FunctionNode {
-  const storing = withinDispatch(storingInto(main, image));
+  const storing = withinDispatch(storingInto(main, image, writes));
   return offset ? movedByOffset(storing, offset, groupSize) : storing;
 }
 
@@ -370,12 +375,13 @@ function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
 /** `main` keeping a store into `image`'s layer in `compute_color`, discarding where none ran. */
 function storingInto(
   main: FunctionNode,
-  { name, layer, layers, isLayerOfStore }: Omit<ImageTarget, 'kind'>
+  { name, layer, layers, isLayerOfStore }: Omit<ImageTarget, 'kind'>,
+  writes: StageWrites
 ): FunctionNode {
   return storingWhere(main, (statement, keep) => {
     if (!isStore(statement) || imageOf(statement) !== name) return isStore(statement) ? [] : statement;
     if (isLayerOfStore) return keptInDrawnLayer(statement, keep);
-    const stored = directStoreOf(statement.operands[1]!, main)?.layer;
+    const stored = directStoreOf(statement.operands[1]!, main, writes)?.layer;
     if (layers) return keep(statement.operands[2]!, computeColorName(layers.indexOf(stored!)));
     return layer === undefined || stored === layer ? keep(statement.operands[2]!) : [];
   });
