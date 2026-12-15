@@ -82,8 +82,8 @@ newly vendored demo needs a decision.
 - **Slice cuts replace the source clip on the cached template.** A positive `slices/amount`
   removes the source even when every cut is invalid. Each `slice_N` supplies its own `name`,
   `start_frame`, `end_frame` and `loop_mode`. The processor samples the original tracks at
-  `animation/fps` (default 30) and at the cut or clip end. A later slice replaces any clip of
-  the same name (`resource_importer_scene.cpp:1304-1334,1944-2097`, `animation_library.cpp:48-55`).
+  `animation/fps` (default 30) and at the cut or clip end. When names collide, the last slice wins
+  (`resource_importer_scene.cpp:1304-1334,1944-2097`, `animation_library.cpp:48-55`).
 
 ## Amendment: lightmap UV2 from the unwrap cache
 
