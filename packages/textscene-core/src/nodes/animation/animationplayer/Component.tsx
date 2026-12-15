@@ -258,8 +258,8 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => projectBones?.(frames, placement) ?? null,
     [projectBones, frames, placement]
   );
-  usePushedWrites(useAnimatedValueRegistry(), valueClip, isPlaying, actionsRef);
-  usePushedWrites(useBoneTransport(), boneClip, isPlaying, actionsRef);
+  usePushedWrites(useAnimatedValueRegistry(), valueClip, effectiveState, actionsRef, transport.playbackSpeed);
+  usePushedWrites(useBoneTransport(), boneClip, effectiveState, actionsRef, transport.playbackSpeed);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)} userData={{ nodeType: 'AnimationPlayer' }}>

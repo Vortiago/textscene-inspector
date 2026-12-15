@@ -5,6 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import {
@@ -262,3 +263,56 @@ describe('an AnimationPlayer track with one subname on a node that is not a Skel
     expectMatrices(boneMatrices(renderer), boneMatrices(await mounted(ribbonScene())));
   });
 });
+
+it.each([false, true])(
+  'limits the skin and seat together with an override driver present=%s',
+  async (driven) => {
+    const animation = clip(
+      rotationTrack('Skeleton3D:b0', '0', '1', '0, 0, 0, 1', '1', '1', '0, 0, 0.841471, 0.540302')
+    );
+    const driver = driven
+      ? `[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 5
+override_pose = true
+`
+      : '';
+    const renderer = await mounted(
+      playedScene(animation) +
+        `speed_scale = 2.0
+[node name="Limit" type="LimitAngularVelocityModifier3D" parent="Skeleton3D"]
+max_angular_velocity = 1.0
+chain_count = 1
+chains/0/root_bone = 0
+chains/0/end_bone = 0
+[node name="Seat" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 0
+${driver}`
+    );
+    const seat = objectAt(sceneRoot(renderer), 'Seat');
+    const advance = (delta: number) =>
+      ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, delta));
+    const check = (angle: number) => {
+      const matrices = boneMatrices(renderer);
+      expect(Math.atan2(matrices[1]!, matrices[0]!)).toBeCloseTo(angle, 4);
+      expect(seat.rotation.z).toBeCloseTo(angle, 4);
+    };
+    await play();
+    await advance(0.05);
+    check(0.2);
+    await advance(0.1);
+    check(0.3);
+    // A non-looping mixer holds the final key while the modifier keeps turning.
+    await advance(0.35);
+    check(0.65);
+    await advance(0.1);
+    check(0.75);
+    await pauseAt(1);
+    await advance(0.1);
+    check(0.75);
+    await pauseAt(0.4);
+    await advance(0.1);
+    check(0.8);
+    await stop();
+    check(0);
+  }
+);

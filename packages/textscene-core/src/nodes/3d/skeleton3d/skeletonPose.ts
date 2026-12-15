@@ -28,6 +28,7 @@ import {
 import { vector3Add, vector3Scaled, vector3Sub, type Vector3 } from '../../../godot/math/vector.js';
 import { sameData } from '../../../utils/sameData.js';
 import { sameEntries } from '../../../utils/sameEntries.js';
+import type { PlaybackStep } from '../../../r3f/animation/usePushedWrites.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 
 /** One entry of `bones/<i>/…` (`skeleton_3d.h:105-113`). */
@@ -72,7 +73,10 @@ export interface SkinBinding {
 }
 
 /** The poses a clip writes to a skeleton, by bone name. */
-export type AnimatedPose = ReadonlyMap<string, BonePose>;
+export interface AnimatedPose {
+  bones: ReadonlyMap<string, BonePose>;
+  step: PlaybackStep;
+}
 
 /**
  * The bone tracks of a clip as the mixer applies them (`animation_mixer.cpp:1375, 1463, 1551`): a
@@ -83,7 +87,7 @@ export type AnimatedPose = ReadonlyMap<string, BonePose>;
  * mixer writes the pose before `_process_modifiers`.
  */
 export function animationPass(
-  animated: AnimatedPose,
+  animated: AnimatedPose['bones'],
   motionScale: number,
   onUnknownBone: (name: string) => void
 ): PoseModifier {
@@ -169,6 +173,19 @@ export function applyModifiers(poses: BonePoses, modifiers: readonly PoseModifie
   return poses;
 }
 
+type PlayedEdit = ReturnType<NonNullable<PoseModifier['play']>>;
+
+/** @canonical Run a skeleton's modifiers with state local to one play */
+export class ModifierPlayback {
+  private edits?: (PlayedEdit | undefined)[];
+
+  apply(poses: BonePoses, modifiers: readonly PoseModifier[], step?: PlaybackStep): void {
+    if (step && (!this.edits || step.restarts)) this.edits = modifiers.map((modifier) => modifier.play?.());
+    // Spatial reads can refresh the stateless edits while the same clip plays.
+    for (let i = 0; i < modifiers.length; i++) runModifier(poses, modifiers[i]!, this.edits?.[i], step);
+  }
+}
+
 /** The rest of a bone taken apart, which an animated part is measured from. */
 interface DecomposedRest {
   origin: Vector3;
@@ -237,17 +254,22 @@ export interface PoseModifier {
   /** `SkeletonModifier3D::influence`. Below one, the edit is blended back toward the old pose. */
   influence: number;
   edit: (poses: BonePoses) => void;
+  /** A played edit returns true while it still needs time to reach a held pose. */
+  play?: () => (poses: BonePoses, delta: number) => boolean | void;
 }
 
 /** `_process_modifiers` for one modifier: a full edit, or one blended by `influence` below one. */
-function runModifier(poses: BonePoses, { influence, edit }: PoseModifier): void {
-  if (!(influence < 1)) {
-    edit(poses);
-    return;
-  }
-  const before = poses.poseTransforms();
-  edit(poses);
-  poses.blendFrom(before, influence);
+function runModifier(
+  poses: BonePoses,
+  { influence, edit }: PoseModifier,
+  played?: PlayedEdit,
+  step?: PlaybackStep
+): void {
+  const before = influence < 1 ? poses.poseTransforms() : undefined;
+  if (played) {
+    if (played(poses, step?.delta ?? 0) && step) step.needsFrame = true;
+  } else edit(poses);
+  if (before) poses.blendFrom(before, influence);
 }
 
 /**

@@ -73,14 +73,15 @@ describe('boneTracksOf', () => {
 });
 
 describe('sampleBonePoses', () => {
+  const step = { delta: 0.25, restarts: false };
   const posesOf = (time: number, ...tracks: GodotTrack[]) => {
     const poses = new Map<string, AnimatedPose>();
-    sampleBonePoses(boneTracksOf(sources(...tracks), ANIMATION), time, poses);
+    sampleBonePoses(boneTracksOf(sources(...tracks), ANIMATION), time, poses, step);
     return poses;
   };
 
   it('writes each sampled part to its bone, and leaves a part no track keys out of the pose', () => {
-    const pose = posesOf(0.5, track({})).get(SKELETON)!.get('b1')!;
+    const pose = posesOf(0.5, track({})).get(SKELETON)!.bones.get('b1')!;
 
     expect(pose).toEqual({ position: [{ x: 1, y: 2, z: 3 }] });
   });
@@ -88,15 +89,15 @@ describe('sampleBonePoses', () => {
   it('gathers the parts of one bone, and the bones of one skeleton', () => {
     const poses = posesOf(0, track({}), rotation('b1'), rotation('b2'));
 
-    expect([...poses.get(SKELETON)!.keys()]).toEqual(['b1', 'b2']);
-    const keyedParts = Object.entries(poses.get(SKELETON)!.get('b1')!).filter(([, tracks]) => tracks);
+    expect([...poses.get(SKELETON)!.bones.keys()]).toEqual(['b1', 'b2']);
+    const keyedParts = Object.entries(poses.get(SKELETON)!.bones.get('b1')!).filter(([, tracks]) => tracks);
     expect(keyedParts.map(([part]) => part)).toEqual(['position', 'rotation']);
   });
 
   it('keeps one value for each track of a part, for the accumulation of two tracks on one bone', () => {
     const second = track({ keys: [{ time: 0, transition: 1, value: [1, 1, 1] }] });
 
-    expect(posesOf(0, track({}), second).get(SKELETON)!.get('b1')!.position).toEqual([
+    expect(posesOf(0, track({}), second).get(SKELETON)!.bones.get('b1')!.position).toEqual([
       { x: 0, y: 0, z: 0 },
       { x: 1, y: 1, z: 1 },
     ]);
@@ -105,6 +106,7 @@ describe('sampleBonePoses', () => {
   it('keeps the skeletons apart', () => {
     const poses = posesOf(0, track({}), track({ targetPath: 'Other' }));
 
+    expect(poses.get(SKELETON)!.step).toBe(step);
     expect([...poses.keys()]).toEqual([SKELETON, 'Root/Other']);
   });
 
@@ -117,7 +119,7 @@ describe('sampleBonePoses', () => {
   it('rounds key values to float32, which is what Animation stores', () => {
     const exact = track({ keys: [{ time: 0, transition: 1, value: [0.1, 0, 0] }] });
 
-    expect(posesOf(0, exact).get(SKELETON)!.get('b1')!.position![0]!.x).toBe(Math.fround(0.1));
+    expect(posesOf(0, exact).get(SKELETON)!.bones.get('b1')!.position![0]!.x).toBe(Math.fround(0.1));
   });
 
   it('reuses the pose of a bone between samples, and hands each sample a new map for the skeleton', () => {
@@ -125,12 +127,12 @@ describe('sampleBonePoses', () => {
     const first = new Map<string, AnimatedPose>();
     const second = new Map<string, AnimatedPose>();
 
-    sampleBonePoses(tracks, 0, first);
-    const firstPose = first.get(SKELETON)!.get('b1');
-    sampleBonePoses(tracks, 1, second);
+    sampleBonePoses(tracks, 0, first, step);
+    const firstPose = first.get(SKELETON)!.bones.get('b1');
+    sampleBonePoses(tracks, 1, second, step);
 
     expect(second.get(SKELETON)).not.toBe(first.get(SKELETON));
-    expect(second.get(SKELETON)!.get('b1')).toBe(firstPose);
+    expect(second.get(SKELETON)!.bones.get('b1')).toBe(firstPose);
     expect(firstPose!.position).toEqual([{ x: 2, y: 4, z: 6 }]);
   });
 });

@@ -7,6 +7,9 @@
  * composes, within 1e-5.
  */
 
+import { animatedPose } from '../../testing/animatedPose.testkit';
+import '../limitangularvelocitymodifier3d/index.r3f';
+import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../../../../parser/TscnParser';
 import type { TscnScene } from '../../../../parser/types';
@@ -15,10 +18,7 @@ import { contextOver, runPass, treeSnapshot } from '../../../../r3f/liveSceneTre
 import { liveScenePassResults } from '../../../../r3f/liveScenePass';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches';
 import type { NodePatches } from '../../../../r3f/nodePatch';
-import { transform3DFromQuaternionScale } from '../../../../godot/math/transform3d';
-import type { Quaternion } from '../../../../godot/math/quaternion';
-import type { Vector3 } from '../../../../godot/math/vector';
-import type { AnimatedPose, BonePose } from '../../skeleton3d/skeletonPose';
+import { identityTransform3D, transform3DFromQuaternionScale } from '../../../../godot/math/transform3d';
 import { bindMeshesToSkeletons, posedSkeletonOf } from '../../skeleton3d/skeletonBindings';
 import { seatBoneAttachments, type BoneAttachmentSeat } from './boneAttachmentSeats';
 import './index';
@@ -136,19 +136,6 @@ function expectLocalOrigin(seat: BoneAttachmentSeat, x: number, y: number, z: nu
   expect(local.origin.x).toBeCloseTo(x, 5);
   expect(local.origin.y).toBeCloseTo(y, 5);
   expect(local.origin.z).toBeCloseTo(z, 5);
-}
-
-/** The pose a clip writes on the bone `name`, with one track for each part given. */
-function posing(
-  name: string,
-  parts: { position?: Vector3; rotation?: Quaternion; scale?: Vector3 }
-): AnimatedPose {
-  const pose: BonePose = {
-    ...(parts.position && { position: [parts.position] }),
-    ...(parts.rotation && { rotation: [parts.rotation] }),
-    ...(parts.scale && { scale: [parts.scale] }),
-  };
-  return new Map([[name, pose]]);
 }
 
 describe('the seat of a parented BoneAttachment3D', () => {
@@ -343,7 +330,7 @@ ${SKELETON}${BONES}[node name="Holder" parent="." instance=ExtResource("1")]
 describe('the seat under the bone poses of an animation', () => {
   it('rides the pose a clip writes, as a skeleton written with that pose seats', () => {
     const seat = seatAt(parentedScene('bone_idx = 1\n'), 'Root/Skeleton3D/Seat')!;
-    const moved = seat.localUnder(posing('b0', { position: { x: 0, y: 2.5, z: 0 } }));
+    const moved = seat.localUnder(animatedPose('b0', { position: { x: 0, y: 2.5, z: 0 } }));
 
     // b0's animated pose is (0, 2.5, 0), so b1 composes (0.5, 3.5, 0) under it, and the
     // file-pose global stands as it was.
@@ -404,7 +391,7 @@ use_external_skeleton = true
 external_skeleton = NodePath("../../Rig")
 bone_idx = 0
 `);
-  const pose = posing('b', { position: { x: 2, y: 0, z: 0 } });
+  const pose = animatedPose('b', { position: { x: 2, y: 0, z: 0 } });
   const samples = [9, 19].map((x) => {
     const host = parse(`[gd_scene format=3]
 [ext_resource type="PackedScene" path="res://cache-child.tscn" id="C"]
@@ -447,5 +434,38 @@ remote_path = NodePath("../Mark")
 `;
   const seat = seatAt(source, 'Root/Rig/Seat')!;
   expect(seat.localUnder(null).origin.x).toBe(4);
-  expect(seat.localUnder(posing('b', { position: { x: 2, y: 0, z: 0 } })).origin.x).toBe(19);
+  expect(seat.localUnder(animatedPose('b', { position: { x: 2, y: 0, z: 0 } })).origin.x).toBe(19);
+});
+
+it('shares a limited rotation across readers, even around file reads, until release', () => {
+  const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "root"
+[node name="Limit" type="LimitAngularVelocityModifier3D" parent="Rig"]
+max_angular_velocity = 1
+chain_count = 1
+chains/0/root_bone = 0
+chains/0/end_bone = 0
+`);
+  const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+  const posed = posedSkeletonOf(tree.at('Root/Rig')!, tree, placedIn(tree));
+  const sample = (angle: number, restarts = false) =>
+    animatedPose(
+      'root',
+      { rotation: quaternionFromAxisAngle({ x: 0, y: 0, z: 1 }, angle) },
+      { delta: restarts ? 0 : 0.2, restarts }
+    );
+  const { skin } = posed;
+  skin.matricesUnder(sample(0, true));
+  const next = sample(1);
+  expect(skin.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+  expect(posed.globalPose(0).basis_y.x).toBe(0);
+  const bound = skin.withSkin([{ bone: 0, name: '', pose: identityTransform3D() }]);
+  expect(bound.matrices[0]!.basis_y.x).toBe(0);
+  expect(posed.globalPoseUnder(0, next).basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+  expect(bound.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+  expect(skin.matricesUnder(sample(1))[0]!.basis_y.x).toBeCloseTo(Math.sin(0.4), 5);
+  expect(skin.matricesUnder(null)).toBe(skin.matrices);
+  expect(posed.globalPoseUnder(0, sample(1)).basis_y.x).toBeCloseTo(Math.sin(1), 5);
 });

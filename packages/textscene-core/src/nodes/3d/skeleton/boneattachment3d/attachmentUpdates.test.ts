@@ -1,3 +1,4 @@
+import { animatedPose } from '../../testing/animatedPose.testkit';
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { liveTreeOfText, runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
@@ -87,12 +88,12 @@ describe('skeleton updates after the entry flush', () => {
         const clip = attachmentClips({
           name: 'move',
           sample(_t, out) {
-            out.set('Root/Rig', new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]));
+            out.set('Root/Rig', animatedPose('b0', { position: { x: 3, y: 0, z: 0 } }));
           },
         })(plan);
         return (time: number) => {
           const out = new Map<string, BoneSample>();
-          clip.sample(time, out, false);
+          clip.sample(time, out, false, { delta: 0.1, restarts: false });
           return out.get('Root/Rig')!;
         };
       };
@@ -181,7 +182,7 @@ bone_idx = 0
     const tree = liveTreeOfText(ribbon);
     const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
     const seats = runPass(seatBoneAttachments, tree);
-    const clip = new Map([[bone, { position: [{ x: 1, y: 1, z: 0 }] }]]);
+    const clip = animatedPose(bone, { position: { x: 1, y: 1, z: 0 } });
     const before = seats.get('Root/Rig/Before')!;
     const after = seats.get('Root/Rig/After')!;
     expect(before.localUnder(clip).origin).toEqual(xy(x, y));
@@ -205,7 +206,7 @@ bone_idx = 0
         .replace('override_pose = true', `override_pose = true\nprocess_mode = ${driverMode}`);
       const tree = liveTreeOfText(scene);
       const seats = runPass(seatBoneAttachments, tree);
-      const clip = new Map([['b2', { position: [{ x: 1, y: 1, z: 0 }] }]]);
+      const clip = animatedPose('b2', { position: { x: 1, y: 1, z: 0 } });
       expect(seats.get('Root/Rig/Before')?.localUnder(clip).origin).toEqual(xy(1, 1.3));
       expect(seats.get('Root/Rig/After')?.localUnder(clip).origin).toEqual(xy(x, y));
       expect(posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES).globalPoseUnder(2, clip).origin).toEqual(
@@ -227,7 +228,7 @@ use_external_skeleton = true
     );
     const tree = liveTreeOfText(host, { 'res://rig.tscn': scene });
     const seats = runPass(seatBoneAttachments, tree);
-    const clip = new Map([['b2', { position: [{ x: 1, y: 1, z: 0 }] }]]);
+    const clip = animatedPose('b2', { position: { x: 1, y: 1, z: 0 } });
     for (const name of ['Before', 'After']) {
       expect(seats.get('Root/Rig/' + name)?.localUnder(clip).origin).toEqual(xy(0.3, -0.1));
     }
@@ -254,7 +255,9 @@ ${setting}
       const tree = liveTreeOfText(ribbon + second + copy);
       const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
       expect(poses.globalPose(2).origin.x).toBeCloseTo(0.3, 5);
-      expect(poses.globalPoseUnder(2, new Map()).origin.x).toBeCloseTo(playingX, 5);
+      expect(
+        poses.globalPoseUnder(2, { bones: new Map(), step: { delta: 0, restarts: true } }).origin.x
+      ).toBeCloseTo(playingX, 5);
     }
   );
 
@@ -288,7 +291,7 @@ settings/0/relative = false
     const seats = runPass(seatBoneAttachments, tree);
     expect(seats.get('Root/Rig/Before')?.localUnder(null).origin).toEqual(xy(0, 0.8));
     expect(seats.get('Root/Rig/After')?.localUnder(null).origin).toEqual(xy(0, 0.8));
-    const clip = new Map([['b5', { position: [{ x: 1, y: 1, z: 0 }] }]]);
+    const clip = animatedPose('b5', { position: { x: 1, y: 1, z: 0 } });
     expect(seats.get('Root/Rig/Before')?.localUnder(clip).origin).toEqual(xy(0, 0.8));
     expect(seats.get('Root/Rig/After')?.localUnder(clip).origin).toEqual(xy(0.3, -0.1));
     const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);

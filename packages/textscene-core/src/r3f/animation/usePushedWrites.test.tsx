@@ -36,11 +36,19 @@ function Harness(props: {
   store: PushStore<number>;
   clip: PushedClip<number> | null;
   isPlaying: boolean;
+  paused?: boolean;
+  timeScale?: number;
   actions: Map<string, THREE.AnimationAction>;
 }) {
   const actionsRef = useRef(props.actions);
   actionsRef.current = props.actions;
-  usePushedWrites(props.store, props.clip, props.isPlaying, actionsRef);
+  usePushedWrites(
+    props.store,
+    props.clip,
+    !props.isPlaying ? 'stopped' : props.paused ? 'paused' : 'playing',
+    actionsRef,
+    props.timeScale ?? 1
+  );
   return null;
 }
 
@@ -174,6 +182,29 @@ describe('usePushedWrites', () => {
     expect(sample).toHaveBeenCalledTimes(1);
   });
 
+  it('holds a pending step through a pause and stops sampling when the reader settles', async () => {
+    const actions = actionsFor('clip');
+    const store = newPushStore<number>();
+    const deltas: number[] = [];
+    const clip: PushedClip<number> = {
+      name: 'clip',
+      sample(_time, _out, _back, step) {
+        deltas.push(step.delta);
+        if (deltas.length < 3) step.needsFrame = true;
+      },
+    };
+    const view = (paused: boolean) => (
+      <Harness store={store} clip={clip} isPlaying paused={paused} actions={actions} />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(false));
+    await renderer.advanceFrames(1, 0.1);
+    await renderer.update(view(true));
+    await renderer.advanceFrames(2, 0.2);
+    await renderer.update(view(false));
+    await renderer.advanceFrames(4, 0.3);
+    expect(deltas).toEqual([0, 0.3, 0.3]);
+  });
+
   it('releases every key on unmount', async () => {
     const store = newPushStore<number>();
     const actions = actionsFor('clip');
@@ -214,4 +245,45 @@ describe('usePushedWrites', () => {
 
     expect(drawn).toEqual(['a 0.1', 'a 0.2']);
   });
+});
+
+it('scales only elapsed frames and restarts on a scrub, release or switch', async () => {
+  const store = newPushStore<number>();
+  const actions = actionsFor('clip');
+  const sample = vi.fn();
+  const clip = { name: 'clip', sample };
+  const view = (isPlaying: boolean, paused = false, selected = clip) => (
+    <Harness
+      store={store}
+      clip={selected}
+      isPlaying={isPlaying}
+      paused={paused}
+      actions={actions}
+      timeScale={2}
+    />
+  );
+  const renderer = await ReactThreeTestRenderer.create(view(true));
+  const advance = async (time: number) => {
+    actions.get('clip')!.time = time;
+    await renderer.advanceFrames(1, 0.125);
+  };
+  await advance(0);
+  await advance(0.1);
+  await renderer.update(view(true, true));
+  await advance(0.1);
+  expect(sample).toHaveBeenCalledTimes(2);
+  await advance(0.5);
+  await renderer.update(view(false));
+  await renderer.update(view(true));
+  await advance(0.5);
+  await renderer.update(view(true, false, { ...clip }));
+  await advance(0.5);
+  const start = { delta: 0, restarts: true };
+  expect(sample.mock.calls.map((call) => call[3])).toEqual([
+    start,
+    { delta: 0.25, restarts: false },
+    start,
+    start,
+    start,
+  ]);
 });

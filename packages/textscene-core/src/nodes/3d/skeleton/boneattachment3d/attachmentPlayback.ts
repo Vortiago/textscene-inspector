@@ -10,7 +10,7 @@ import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes
 import { sameData } from '../../../../utils/sameData.js';
 import { sameElements } from '../../../../utils/sameElements.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
-import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
+import { ModifierPlayback, type BonePoses, type AnimatedPose } from '../../skeleton3d/skeletonPose.js';
 import type { MixerLocal, RelayLocal } from '../../../shared/remotetransform/remoteTransforms.js';
 import { relayLocalKey, type BoneTransport, type SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import type { AttachmentFrame } from './attachmentPoseWrites.js';
@@ -104,7 +104,8 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
     };
     return {
       name: clip.name,
-      sample: (time, out, returning) => forTree().sample(time, out, returning),
+      resolve: forTree,
+      sample: (time, out, returning, step) => forTree().sample(time, out, returning, step),
       advanceHeld: (publish, release) => forTree().advanceHeld?.(publish, release),
     };
   };
@@ -119,8 +120,10 @@ function playAttachments(
   let { frames } = playback;
   let sampledAt: number | undefined;
   let movedBack = false;
+  let previousStep: AnimatedPose['step'] | undefined;
   const tracked: string[] = [];
   const active = new Map<string, NodePatch>();
+  const played = new Map<string, ModifierPlayback>();
   const persistent = new Map<string, BonePoses>();
   const held = new Map<string, SampledSkeleton>();
   const pending = new Set<string>();
@@ -169,11 +172,18 @@ function playAttachments(
     tracked.push(path);
   };
   type Publish = (path: string, value: BoneTransport) => void;
-  const update = (path: string, publish?: Publish) => {
+  const update = (path: string, publish?: Publish, step?: AnimatedPose['step']) => {
+    let playback = played.get(path);
+    if (!playback) {
+      playback = new ModifierPlayback();
+      played.set(path, playback);
+    }
     const frame = frames.get(path)!;
     const sample = frame.sample(
       poseOf(path),
       active,
+      playback,
+      step,
       poseOf,
       (target, bone, transform) => {
         poseOf(target).setGlobalPose(bone, transform);
@@ -258,8 +268,8 @@ function playAttachments(
   const projected: PushedClip<BoneTransport> = {
     name: clip.name,
     advanceHeld: advance,
-    sample(time, out, movesBack) {
-      clip.sample(time, out, movesBack);
+    sample(time, out, movesBack, step) {
+      clip.sample(time, out, movesBack, step);
       if (!out.size) {
         if (sampledAt === undefined) return;
         sampledAt = undefined;
@@ -268,13 +278,16 @@ function playAttachments(
         writtenTargets.clear();
         seen.clear();
         persistent.clear();
+        played.clear();
         signalled.clear();
         held.clear();
         pending.clear();
         plan = planFor(playback);
         return;
       }
-      if (time !== sampledAt || movesBack !== movedBack) {
+      const continuing = step.delta > 0 && previousStep?.needsFrame;
+      if (continuing || step.restarts || time !== sampledAt || movesBack !== movedBack) {
+        previousStep = step;
         sampledAt = time;
         movedBack = movesBack;
         if (mixer) {
@@ -299,7 +312,7 @@ function playAttachments(
             if (frames.get(path)?.followsMixerOrder) track(path, raw);
           }
         }
-        for (const path of tracked) held.set(path, update(path));
+        for (const path of tracked) held.set(path, update(path, undefined, step));
       }
       for (const [path, sample] of held) out.set(plan.visible(path), sample);
       if (plan.relays) {

@@ -137,6 +137,6 @@ export function valuesPushedBy(clip: DrivenClip): PushedClip<readonly number[]> 
 export function bonesPushedBy(clip: DrivenClip): PushedClip<BoneTransport> {
   return {
     name: clip.name,
-    sample: (time, out) => sampleBonePoses(clip.bones, time, out),
+    sample: (time, out, _back, step) => sampleBonePoses(clip.bones, time, out, step),
   };
 }

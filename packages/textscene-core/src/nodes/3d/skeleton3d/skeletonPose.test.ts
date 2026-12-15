@@ -13,6 +13,7 @@ import {
   animationPass,
   automaticSkinMatrices,
   BonePoses,
+  ModifierPlayback,
   newBone,
   poseUnder,
   type Bone,
@@ -656,4 +657,32 @@ describe('BonePoses.localPose', () => {
     expect(poses.usesPose(0)).toBe(false);
     expectOrigin(poses.localPose(0), 0, 2, 0);
   });
+});
+
+it('keeps played edits through a still read and resets them on a restart', () => {
+  const poses = new BonePoses([newBone('b0')], false);
+  const playback = new ModifierPlayback();
+  const modifier: PoseModifier = {
+    influence: 1,
+    edit(pose) {
+      pose.setPosePosition(0, { x: 42, y: 0, z: 0 });
+    },
+    play() {
+      let elapsed = 0;
+      return (pose, delta) => {
+        elapsed += delta;
+        pose.setPosePosition(0, { x: elapsed, y: 0, z: 0 });
+      };
+    },
+  };
+  const sample = (restarts = false) => {
+    poses.reset();
+    playback.apply(poses, [modifier], { delta: restarts ? 0 : 0.25, restarts });
+    return poses.posePosition(0).x;
+  };
+  expect(sample(true)).toBe(0);
+  expect(sample()).toBe(0.25);
+  expect(poseUnder(poses, [modifier]).posePosition(0).x).toBe(42);
+  expect(sample()).toBe(0.5);
+  expect(sample(true)).toBe(0);
 });

@@ -15,6 +15,8 @@ export type SettingLeafSetter<Setting> = (setting: Setting, value: string, conte
 
 const SETTING_KEY = indexedKeyRegex('^settings/(#)/(.+)$', 'to_int');
 
+const CHAIN_KEY = indexedKeyRegex('^chains/(#)/(.+)$', 'to_int');
+
 export function floatArgument(raw: string | undefined, fallback: number, context: string): number {
   return storedReal(floatOr(raw, fallback, context, fileFloatArgument));
 }
@@ -56,20 +58,42 @@ export function readModifierSettings<Setting>(
   leafSetters: Readonly<Record<string, SettingLeafSetter<Setting>>>
 ): Setting[] {
   const settings: Setting[] = [];
+  applyModifierWrites(
+    owner,
+    properties,
+    leafSetters,
+    'settings',
+    (raw, context) => resize(settings, intOr(raw, settings.length, context), create),
+    (index) => settings[index]
+  );
+  return settings;
+}
+
+/** @canonical Apply indexed chain and setting writes in file order with family-specific storage */
+export function applyModifierWrites<Setting>(
+  owner: string,
+  properties: Record<string, string>,
+  leafSetters: Readonly<Record<string, SettingLeafSetter<Setting>>>,
+  family: 'settings' | 'chains',
+  setCount: (raw: string, context: string) => void,
+  at: (index: number) => Setting | undefined
+): void {
+  const count = family === 'chains' ? 'chain_count' : 'setting_count';
+  const pattern = family === 'chains' ? CHAIN_KEY : SETTING_KEY;
   const resolve = declaredLeafResolver(Object.keys(leafSetters));
   for (const [key, value] of propertyWrites(properties)) {
-    if (key === 'setting_count') {
-      resize(settings, intOr(value, settings.length, `${owner} setting_count`), create);
+    if (key === count) {
+      setCount(value, `${owner} ${count}`);
       continue;
     }
-    const match = SETTING_KEY.exec(key);
+    const match = pattern.exec(key);
     if (!match) continue;
-    const setting = settings[stringToInt(match[1]!)];
     const leaf = resolve(match[2]!);
     const setter = leaf !== null ? leafSetters[leaf] : undefined;
-    if (setting && setter) setter(setting, value, `${owner} ${key}`);
+    if (!setter) continue;
+    const setting = at(stringToInt(match[1]!));
+    if (setting) setter(setting, value, `${owner} ${key}`);
   }
-  return settings;
 }
 
 // Bound allocation for untrusted setting counts.

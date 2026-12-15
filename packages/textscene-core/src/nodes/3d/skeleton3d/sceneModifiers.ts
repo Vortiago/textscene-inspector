@@ -31,7 +31,7 @@ export interface Modifiers {
 /** The bone tracks applied to this live skeleton, with its authored scale and warning scope. */
 export function boneTrackModifier(skeleton: LiveLink, pose: AnimatedPose, warnings: object): PoseModifier {
   const { motionScale } = skeleton.step.node.properties as Skeleton3DProperties;
-  return animationPass(pose, motionScale, (name) =>
+  return animationPass(pose.bones, motionScale, (name) =>
     warnOnce(
       warnings,
       name,
