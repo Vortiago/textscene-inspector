@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { DEV_SITE_EDITION, PUBLIC_SITE_EDITION, isPublicSiteBuild } from './scripts/siteEdition.mjs';
 import { chunkGraph } from './scripts/chunkGraph.mjs';
+import { fixtureMirror } from './scripts/fixtureMirror.mjs';
 import { textureWorkerSource } from '../../packages/textscene-core/src/workers/bundler/vitePlugin.mjs';
 import { WORKSPACE_RENDERER_ALIAS } from '../../scripts/workspaceRenderer.mjs';
 
@@ -11,6 +12,7 @@ export default defineConfig({
   // The job worker as a blob URL script (ADR-0042), and the chunk graph `check:bundle-size:web` reads.
   plugins: [
     react(),
+    fixtureMirror(),
     textureWorkerSource(),
     chunkGraph(isPublicSite ? PUBLIC_SITE_EDITION : DEV_SITE_EDITION),
   ],
