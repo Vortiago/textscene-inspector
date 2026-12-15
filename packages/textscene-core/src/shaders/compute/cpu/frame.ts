@@ -82,7 +82,7 @@ export function step(frame: Frame, position: SourcePosition): void {
   if (++frame.run.steps > frame.run.stepLimit) throw new StepLimitError(frame.run.stepLimit, position);
 }
 
-/** Counts the lanes a copy or comparison walks, which no loop pass or call accounts for. */
+/** Counts several steps at once: the lanes a copy or comparison walks, or the statements a block runs. */
 export function spendSteps(run: RunState, steps: number, position: SourcePosition): void {
   run.lastStep = position;
   if ((run.steps += steps) > run.stepLimit) throw new StepLimitError(run.stepLimit, position);

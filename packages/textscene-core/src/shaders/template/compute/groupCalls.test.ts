@@ -48,6 +48,14 @@ describe('withGroupCallsInlined', () => {
     expect(text).toContain('imageStore(dest, ivec2(0), vec4((lowered_twice_1 + 1.0)));');
   });
 
+  it('splices a void call whose operand calls a spliced value function', () => {
+    const text = mainText(
+      'float load(int i) {\nreturn cache[i];\n}\nvoid put(float v) {\nimageStore(dest, ivec2(0), vec4(v));\n}\nvoid main() {\nput(load(1));\n}'
+    );
+    expect(text).toContain('float lowered_v_1 = lowered_load_1;');
+    expect(text).not.toMatch(/(put|load)\(/);
+  });
+
   it('leaves a call of a function that touches no group state', () => {
     const text = mainText(
       'float half_of(float v) {\nreturn v * 0.5;\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(half_of(1.0)));\n}'

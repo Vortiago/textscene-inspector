@@ -114,13 +114,19 @@ class Splicer {
         `expected the call of ${first.rname} at line ${first.position.line} outside a condition, to splice it into main`
       );
     const before: Statement[] = [];
-    if (statement === first && this.functions.get(first.function)!.returnType === 'void') {
-      const operands = first.operands.map((operand) => this.lifted(operand, before));
-      return [...before, ...this.voidSplice(first, operands)];
+    if (this.isVoidCall(statement)) {
+      const operands = statement.operands.map((operand) => this.lifted(operand, before));
+      return [...before, ...this.voidSplice(statement, operands)];
     }
     const rebuilt = withStatementExpressions(statement, (expression) => this.lifted(expression, before));
     return [...before, rebuilt];
   };
+
+  /** Whether `statement` is a call of a spliced void function, whose operands may call others. */
+  private isVoidCall(statement: Statement): statement is CallNode {
+    if (statement.kind !== 'operator' || !isCall(statement)) return false;
+    return this.functions.get(statement.function)?.returnType === 'void';
+  }
 
   /** The first call of a spliced function after its operands, which therefore call none. */
   private firstCall(statement: Statement): CallNode | undefined {
