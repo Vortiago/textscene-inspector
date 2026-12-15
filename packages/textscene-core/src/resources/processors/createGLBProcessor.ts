@@ -238,7 +238,7 @@ async function applyImportedClips(
     setImportedLoopMode(clip, imported.loopMode);
   }
   if (options.slices.size) {
-    const { applyClipSlices } = await import('../formats/glb/clipSlices');
+    const { applyClipSlices } = await import('../formats/glb/applyClipSlices');
     object.animations = applyClipSlices(object.animations, options, path);
   }
 }

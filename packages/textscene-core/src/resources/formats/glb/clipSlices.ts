@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import * as logger from '@textscene/utils/logger';
-import type { ClipImportOptions, ClipSlice } from '../../../godot/import/animationImport.js';
-import { codePointDifference } from '../../../godot/string/stringOrder.js';
+import type { ClipSlice } from '../../../godot/import/animationImport.js';
 import { setImportedLoopMode } from './importedLoopMode';
 
 // GLTFLoader installs this factory on the track, including its custom CUBICSPLINE interpolant.
@@ -29,7 +27,7 @@ function bakeTrack(
 // Limit retained time and value buffers to 128 MiB per source, even for overlapping cuts.
 const MAX_BAKED_FLOATS_PER_SOURCE = 32 * 1024 * 1024;
 
-class SliceRangeError extends RangeError {}
+export class SliceRangeError extends RangeError {}
 
 // gltf_document.cpp:5607-5655, resource_importer_scene.cpp:1960-2084
 export function sliceClip(
@@ -74,38 +72,4 @@ export function sliceClip(
     setImportedLoopMode(result, loopMode);
     return result;
   });
-}
-
-/** Cuts can replace later inputs, but transport keeps glTF order (resource_importer_scene.cpp:1304-1347). */
-export function applyClipSlices(
-  clips: THREE.AnimationClip[],
-  options: ClipImportOptions,
-  path: string
-): THREE.AnimationClip[] {
-  const library = new Map(clips.map((clip) => [clip.name, clip]));
-  const replacements = new Map<string, string[]>();
-  for (const name of [...library.keys()].sort(codePointDifference)) {
-    const clip = library.get(name)!;
-    const mode = options.sidecarLoopModes.get(name);
-    if (mode !== undefined) setImportedLoopMode(clip, mode);
-    const slices = options.slices.get(name);
-    if (!slices) continue;
-    let baked;
-    try {
-      baked = sliceClip(clip, slices, options.fps);
-    } catch (error) {
-      if (!(error instanceof SliceRangeError)) throw error;
-      logger.warn(`[GLBProcessor] ${path}: keeping '${name}' uncut. ${error.message}`);
-      continue;
-    }
-    replacements.set(
-      name,
-      baked.map((slice) => slice.name)
-    );
-    library.delete(name);
-    for (const slice of baked) library.set(slice.name, slice);
-  }
-  // Keep the first slot for each name, with the last clip assigned to it.
-  const order = new Set(clips.flatMap(({ name }) => replacements.get(name) ?? [name]));
-  return [...order].flatMap((name) => library.get(name) ?? []);
 }
