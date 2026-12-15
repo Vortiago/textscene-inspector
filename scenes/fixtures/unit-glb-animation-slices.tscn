@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://unit-glb-animation-slices.gltf" id="1_box"]
+
+[node name="Slices" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_box")]
+
+[editable path="Model"]
