@@ -310,6 +310,8 @@ function pointsFor(geometry: THREE.BufferGeometry, count: number): void {
 /** Points the dispatch sizes, each at `place` with the colour `value`. */
 function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   const geometry = new THREE.BufferGeometry();
+  // The stage places each point from its id, so `position` bounds nothing, and three would walk every point.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   const material = new BoundNodeMaterial();
   material.vertexNode = place;
   material.fragmentNode = value;
