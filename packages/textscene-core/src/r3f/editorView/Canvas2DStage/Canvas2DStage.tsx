@@ -243,12 +243,13 @@ export function Canvas2DStage({
       touchOrigin.current = null;
       touchRect.current = null;
     }
-    window.addEventListener('blur', resetTouch);
+    const page = stageElement?.ownerDocument.defaultView;
+    page?.addEventListener('blur', resetTouch);
     return () => {
-      window.removeEventListener('blur', resetTouch);
+      page?.removeEventListener('blur', resetTouch);
       resetTouch();
     };
-  }, []);
+  }, [stageElement]);
 
   const onStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (isGesturePointer(e.pointerType)) {

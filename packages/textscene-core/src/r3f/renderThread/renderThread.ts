@@ -20,6 +20,7 @@ import type { FreelookState } from '../editorView/freelook.js';
 import { followWorkerCameras } from './editorCameraRelay.js';
 import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
+import { pageEnvironment } from '../../utils/pageEnvironment.js';
 
 /** The part of a `Worker` the page uses. */
 export interface RenderWorkerHandle {
@@ -63,6 +64,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   let stopServing = () => {};
   let stopCommands = () => {};
   let failed = (reason: string): void => void reason;
+  channel.send('environment', pageEnvironment());
   channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
     (pixels as ImagePixels).data.buffer as ArrayBuffer,

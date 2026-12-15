@@ -67,7 +67,7 @@ export function dpiTextureSize(input: DpiTextureInput): Texture2DSize | null {
   }
   if (!view && (width.relative || height.relative)) {
     // tvgSvgSceneBuilder.cpp:885-903
-    if (!tag.isEmpty && typeof DOMParser === 'undefined') return null;
+    if (!tag.isEmpty && !globalThis.DOMParser) return null;
     const root = !tag.isEmpty && parsedSvg(input.source.slice(offset));
     const box = root && thorvgContentBox(root);
     view = box ? { x: box.width, y: box.height } : NO_AREA;

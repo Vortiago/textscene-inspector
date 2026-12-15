@@ -1,3 +1,4 @@
+import { pageSearch } from '../../utils/pageEnvironment.js';
 import { isDrawnPart, type DrawnPart } from './frameRecording.js';
 
 /** `?without=shadows` draws each frame without that part, for a device with no console to compare. */
@@ -6,8 +7,10 @@ function drawnWithoutOf(search: string): DrawnPart | null {
   return part !== null && isDrawnPart(part) ? part : null;
 }
 
-/** Read once, when the module loads, so every frame of the page draws the same parts. */
-const LOADED_WITHOUT: DrawnPart | null =
-  typeof window === 'undefined' ? null : drawnWithoutOf(window.location.search);
+/** Read once, at the first frame, so every frame of the page draws the same parts. */
+let pageWithout: DrawnPart | null | undefined;
 
-export const pageDrawsWithout = (part: DrawnPart): boolean => LOADED_WITHOUT === part;
+export function pageDrawsWithout(part: DrawnPart): boolean {
+  pageWithout ??= drawnWithoutOf(pageSearch());
+  return pageWithout === part;
+}

@@ -224,7 +224,7 @@ async function decodeImage(
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
   const blob = new Blob([data], { type: mimeType });
-  if (typeof HTMLImageElement === 'undefined') return decodeBitmap(blob);
+  if (!globalThis.HTMLImageElement) return decodeBitmap(blob);
   const blobUrl = URL.createObjectURL(blob);
   try {
     const loader = new THREE.TextureLoader(manager);

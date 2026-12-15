@@ -2,6 +2,7 @@ import type { ViewQuality } from '@textscene/utils/viewShow';
 import type * as THREE from 'three';
 import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { storedDepthRead } from '../../shaders/shadows/directional/pageStoredDepthRead.js';
+import { pageEnvironment } from '../../utils/pageEnvironment.js';
 import { measuredProbeByte } from '../directionalShadow/twoByteFilterProbe.js';
 
 /** The GPU features a read of the sun's stored depth depends on (ADR-0094). */
@@ -34,7 +35,7 @@ export function recordedDevice(renderer: THREE.WebGLRenderer, gpu: string | null
   const extensions = new Set(gl.getSupportedExtensions() ?? []);
   return {
     gpu,
-    url: typeof window === 'undefined' ? '' : window.location.href,
+    url: pageEnvironment().url,
     canvas: {
       width: renderer.domElement.width,
       height: renderer.domElement.height,

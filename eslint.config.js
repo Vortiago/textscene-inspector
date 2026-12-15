@@ -213,6 +213,34 @@ const IN_UPPER_CASE_TABLE = {
     'Use Object.hasOwn(TABLE, key): `in` also matches the prototype keys of an object. Or add `// eslint-disable-next-line no-restricted-syntax -- <why the key is never user text>`.',
 };
 
+/** three's image loaders make an `img` element, which a render worker has no document to make (ADR-0122). */
+const THREE_DOM_LOADER = {
+  selector:
+    "NewExpression[callee.object.name='THREE'][callee.property.name=/^(TextureLoader|ImageLoader|CubeTextureLoader)$/]",
+  message:
+    'Load an image with urlTexture or decodeImage (resources/formats/image), which decode in a render worker too. Or add `// eslint-disable-next-line no-restricted-syntax -- <why this runs only on the page>`.',
+};
+
+/** A render worker has no DOM: a bare reference to one of these throws there (ADR-0122). */
+const DOM_GLOBALS = [
+  'window',
+  'document',
+  'navigator',
+  'location',
+  'Image',
+  'DOMParser',
+  'XMLSerializer',
+  'localStorage',
+  'sessionStorage',
+  'HTMLElement',
+  'HTMLCanvasElement',
+  'HTMLImageElement',
+  'HTMLVideoElement',
+].map((name) => ({
+  name,
+  message: `A render worker has no ${name} (ADR-0122). Read globalThis.${name} where it may be missing, read the page through utils/pageEnvironment, or reach the stage through useStageElement.`,
+}));
+
 const SHADER_WALK = 'CallExpression[callee.name=/^(everyExpression(In)?|everyStatement)$/]';
 const ARRAY_SEARCH =
   'CallExpression[callee.property.name=/^(some|every|find|findIndex|indexOf|includes)$/] > MemberExpression.callee > ';
@@ -489,8 +517,15 @@ export default [
     files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, ...SOURCE_GUARDS],
+      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, THREE_DOM_LOADER, ...SOURCE_GUARDS],
     },
+  },
+
+  // The view's code runs in a render worker as well as on the page (ADR-0122). A test runs on the page.
+  {
+    files: ['packages/textscene-core/src/**/*.{ts,tsx}', 'packages/textscene-utils/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    rules: { 'no-restricted-globals': ['error', ...DOM_GLOBALS] },
   },
   {
     files: BROWSER_AND_NODE_SOURCES,

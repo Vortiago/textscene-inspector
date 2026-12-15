@@ -10,6 +10,7 @@ import { useTexture2D } from '../../../resources/useTexture2D';
 import { useIsEditorHint } from '../../../r3f/contexts/EditorHintContext';
 import { TouchScreenButtonVisibilityMode } from '../../../godot/scene/canvasNodes';
 import type { TouchScreenButtonProperties } from './types';
+import { pageEnvironment } from '../../../utils/pageEnvironment';
 
 function asUncentredSprite(
   node: TscnNode,
@@ -34,7 +35,7 @@ function asUncentredSprite(
 
 /** `DisplayServer::is_touchscreen_available()` in a browser: whether the page takes touch events. */
 function hasTouchScreen(): boolean {
-  return typeof window !== 'undefined' && 'ontouchstart' in window;
+  return pageEnvironment().hasTouchscreen;
 }
 
 export function TouchScreenButton({ node, children }: NodeComponentProps) {

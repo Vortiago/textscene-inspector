@@ -19,4 +19,12 @@ describe('pageDrawsWithout', () => {
     const { pageDrawsWithout } = await loadedAt(search);
     expect(pageDrawsWithout('shadows')).toBe(false);
   });
+
+  it('draws without the part named in the URL the page sent to its render worker', async () => {
+    const { pageDrawsWithout } = await loadedAt('');
+    const { servePageEnvironment } = await import('../../utils/pageEnvironment');
+    servePageEnvironment({ url: 'https://page.test/?without=shadows', hasTouchscreen: false });
+
+    expect(pageDrawsWithout('shadows')).toBe(true);
+  });
 });

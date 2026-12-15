@@ -7,9 +7,9 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
 /** The document's root `svg` element, or null for text that holds none. */
 export function parsedSvg(xml: string): SVGSVGElement | null {
-  const parsed = new DOMParser().parseFromString(xml, 'image/svg+xml');
+  const parsed = new globalThis.DOMParser().parseFromString(xml, 'image/svg+xml');
   if (parsed.getElementsByTagName('parsererror').length === 0) return svgRoot(parsed.documentElement);
-  return svgRoot(new DOMParser().parseFromString(xml, 'text/html').querySelector('svg'));
+  return svgRoot(new globalThis.DOMParser().parseFromString(xml, 'text/html').querySelector('svg'));
 }
 
 function svgRoot(element: Element | null): SVGSVGElement | null {

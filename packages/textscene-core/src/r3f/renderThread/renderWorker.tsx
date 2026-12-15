@@ -27,6 +27,7 @@ import { EditorCamerasProvider } from '../editorView/editorCamera/EditorCamerasC
 import { StageElementProvider } from '../hooks/useStageElement.js';
 import { relayEditorCameras } from './editorCameraRelay.js';
 import { decodeImagesOnPage } from '../../resources/formats/image/pageImageDecoder.js';
+import { servePageEnvironment, type PageEnvironment } from '../../utils/pageEnvironment.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { createStageElement, type StageElement } from './stageElement.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
@@ -77,6 +78,7 @@ export function serveRenderWorker(
     channel.send('status', { view: stage.view, commands: applied, status: stage.store.status() });
   }
 
+  channel.on('environment', (environment: PageEnvironment) => servePageEnvironment(environment));
   channel.on('scene', ({ rootScenePath, reach }: WorkerSceneOpen) => {
     scene?.dispose();
     scene = openScene({

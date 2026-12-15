@@ -27,14 +27,9 @@ export interface SvgPictureDrawer {
   picture(xml: string): SvgPicture | null;
 }
 
-/** The browser's drawer, or null outside a document, where nothing draws an SVG. */
+/** The browser's drawer, or null outside a document, such as in a render worker, where nothing draws an SVG. */
 export function browserSvgPictureDrawer(): SvgPictureDrawer | null {
-  if (
-    typeof DOMParser === 'undefined' ||
-    typeof Image === 'undefined' ||
-    typeof OffscreenCanvas === 'undefined'
-  )
-    return null;
+  if (!globalThis.DOMParser || !globalThis.Image || typeof OffscreenCanvas === 'undefined') return null;
   // One canvas for every draw: each draw resizes it and reads it back before the next can start.
   const canvas = new OffscreenCanvas(1, 1);
   return { picture: (xml) => browserPicture(canvas, xml) };
@@ -59,9 +54,9 @@ async function drawnPicture(
   root.setAttribute('height', String(placement.pictureHeight));
   root.setAttribute('preserveAspectRatio', 'none');
   const url = URL.createObjectURL(
-    new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' })
+    new Blob([new globalThis.XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' })
   );
-  const image = new Image();
+  const image = new globalThis.Image();
   image.src = url;
   try {
     await image.decode();

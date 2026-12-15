@@ -3,22 +3,24 @@ import * as logger from '@textscene/utils/logger';
 import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { setStoredDepthRead } from '../../shaders/shadows/directional/pageStoredDepthRead.js';
 import { filtersTwoBytesExactly } from './twoByteFilterProbe.js';
+import { pageSearch } from '../../utils/pageEnvironment.js';
 
 /** `?storedDepthRead=sampled`, `float` or `fetched` forces the page's read of the stored depth on any GPU. */
 const FORCED_READS: readonly StoredDepthRead[] = ['sampled', 'float', 'fetched'];
 
+const isForcedRead = (name: string): name is StoredDepthRead =>
+  (FORCED_READS as readonly string[]).includes(name);
+
 function forcedReadOf(search: string): StoredDepthRead | null {
   const named = new URLSearchParams(search).get('storedDepthRead');
   if (named === null) return null;
-  const forced = FORCED_READS.find((read) => read === named);
-  if (!forced)
-    logger.warn(`[Shadow] expected storedDepthRead=${FORCED_READS.join('|')}, got ${named}: the probe picks`);
-  return forced ?? null;
+  if (isForcedRead(named)) return named;
+  logger.warn(`[Shadow] expected storedDepthRead=${FORCED_READS.join('|')}, got ${named}: the probe picks`);
+  return null;
 }
 
-/** Read once, when the module loads. */
-const FORCED_READ: StoredDepthRead | null =
-  typeof window === 'undefined' ? null : forcedReadOf(window.location.search);
+/** Read once, at the first probe. */
+let forcedRead: StoredDepthRead | null | undefined;
 
 /** A float colour needs both: a linear filter of R32F and a draw into it. */
 function filtersFloatColour(renderer: THREE.WebGLRenderer): boolean {
@@ -39,8 +41,9 @@ let pageRead: StoredDepthRead | null = null;
 
 /** The forced read, or the probe's where the GPU cannot draw a forced float colour. */
 function readOf(renderer: THREE.WebGLRenderer): StoredDepthRead {
-  if (FORCED_READ === null) return probedRead(renderer);
-  if (FORCED_READ !== 'float' || filtersFloatColour(renderer)) return FORCED_READ;
+  forcedRead ??= forcedReadOf(pageSearch());
+  if (forcedRead === null) return probedRead(renderer);
+  if (forcedRead !== 'float' || filtersFloatColour(renderer)) return forcedRead;
   const probed = probedRead(renderer);
   logger.warn(
     `[Shadow] storedDepthRead=float needs a filtered float colour this GPU lacks, so the page reads ${probed}`

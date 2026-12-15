@@ -19,8 +19,7 @@ export function isBoolean(value: unknown): value is boolean {
 /** Falls back to `defaultValue` on any failure. */
 export function readPersisted<T>(key: string, defaultValue: T, isValid?: (value: unknown) => value is T): T {
   try {
-    if (typeof window === 'undefined') return defaultValue;
-    const raw = window.localStorage.getItem(key);
+    const raw = globalThis.localStorage?.getItem(key) ?? null;
     if (raw === null) return defaultValue;
     const parsed: unknown = JSON.parse(raw);
     if (isValid && !isValid(parsed)) return defaultValue;
@@ -33,9 +32,7 @@ export function readPersisted<T>(key: string, defaultValue: T, isValid?: (value:
 /** Swallows a failed write, as in private mode or a full quota. */
 export function writePersisted<T>(key: string, value: T): void {
   try {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(key, JSON.stringify(value));
-    }
+    globalThis.localStorage?.setItem(key, JSON.stringify(value));
   } catch {
     /* Private mode or a full quota: the in-memory state still updates. */
   }
@@ -73,9 +70,10 @@ export function usePersistedState<T>(
         pendingRef.current = null;
       }
     };
-    window.addEventListener('pagehide', flushPending);
+    const page = globalThis.window;
+    page?.addEventListener('pagehide', flushPending);
     return () => {
-      window.removeEventListener('pagehide', flushPending);
+      page?.removeEventListener('pagehide', flushPending);
       flushPending(); // unmount flush
     };
   }, []);

@@ -14,7 +14,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
 /** Without it, a shortcut such as Escape-deselect takes "Escape" from text being typed (ADR-0020). */
 export function isTypingTarget(target: EventTarget | null): boolean {
   // A render worker has no DOM: the page forwards it no key typed into a field.
-  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+  if (!globalThis.HTMLElement || !(target instanceof globalThis.HTMLElement)) return false;
   if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type);
   return target.tagName === 'TEXTAREA' || target.isContentEditable;
 }
