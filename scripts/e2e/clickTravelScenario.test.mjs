@@ -5,6 +5,7 @@ import { LOCKED_PICK, OPEN_PICK } from './instanceClickScenario.mjs';
 
 const CENTRES = { left: { x: 1, y: 1 }, right: { x: 8, y: 2 } };
 const PASSING = {
+  emptySpot: { x: 12, y: 12 },
   onBox: [OPEN_PICK],
   onNothing: [],
   onOtherBox: [LOCKED_PICK],
@@ -28,6 +29,12 @@ describe('checkClickTravel', () => {
   it('fails a click on nothing within the click travel that keeps the selection', () => {
     expect(failuresOf({ onNothing: [OPEN_PICK] })).toEqual([
       `[click travel] a click on nothing that moves 8 px selects [${OPEN_PICK}], expected []`,
+    ]);
+  });
+
+  it('fails a run that found no corner free of overlays', () => {
+    expect(failuresOf({ emptySpot: null })).toEqual([
+      '[click travel] an overlay covers every corner of the canvas, so no click on nothing was made',
     ]);
   });
 
