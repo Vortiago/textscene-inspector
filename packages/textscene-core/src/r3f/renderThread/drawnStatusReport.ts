@@ -17,14 +17,17 @@ export function drawnStatusReport({ send, fence, afterNextFrame, later }: DrawnS
   let awaited: GpuFence | null = null;
   let isAwaitingFrame = false;
 
-  /** Sends `fenced` once `gpu` passes, unless a later report came: its frame needs a fence of its own. */
+  /** Sends the held report once `gpu` passes, or fences again for one that came after a command. */
   function sendWhenDrawn(gpu: GpuFence, fenced: WorkerStatusReport): void {
     if (awaited !== gpu) return;
     if (!gpu.isDone()) return later(() => sendWhenDrawn(gpu, fenced));
     awaited = null;
-    if (held !== fenced) return awaitFrame();
+    if (held === null) return;
+    // The same commands draw what `gpu` covers, so new frame numbers on each frame cannot starve the send.
+    if (held.commands !== fenced.commands) return awaitFrame();
+    const drawn = held;
     held = null;
-    send(fenced);
+    send(drawn);
   }
 
   function awaitFrame(): void {

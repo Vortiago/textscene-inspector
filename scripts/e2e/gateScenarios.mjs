@@ -97,6 +97,7 @@ import {
   measureClickTravel,
   runClickTravelScenario,
 } from './clickTravelScenario.mjs';
+import { checkPixelRatio, runPixelRatioScenario } from './pixelRatioScenario.mjs';
 
 // The 4096x4096 noise field, drawn at 1/8 scale, fills a 512x512 square: most of it is ink.
 const INK_FLOOR_LARGE_TEXTURE = 20000;
@@ -299,6 +300,15 @@ export const SCENARIOS = [
     run: (_browser, baseUrl) => runLongTaskArms(baseUrl),
     check: checkLongTasks,
     measure: measureLongTasks,
+  },
+  {
+    name: 'pixel ratio',
+    title: `pixel ratio: ${FIXTURE_3D} drawn by the page and by the render worker`,
+    seconds: 12,
+    run: (browser, baseUrl) => runPixelRatioScenario(browser, baseUrl, FIXTURE_3D),
+    check: checkPixelRatio,
+    measure: ({ page, worker }) =>
+      `pixel ratio  page=${page.width}x${page.height} worker=${worker.width}x${worker.height}`,
   },
   {
     name: 'phone',

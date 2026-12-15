@@ -59,9 +59,38 @@ describe('drawnStatusReport', () => {
     expect(fences()).toBe(1);
   });
 
-  it('fences the frame of a report that came while the GPU ran an earlier frame', () => {
+  it('sends a report that came while the GPU ran its frame, when no command came between', () => {
     const { sent, report, runTasks, finishGpu, fences } = harness();
-    const later = reportOf({ ...SETTLED.status, loadMs: 5 });
+    const measured = reportOf({ ...SETTLED.status, loadMs: 5 });
+
+    report(SETTLED);
+    runTasks();
+    report(measured);
+    finishGpu();
+    runTasks();
+
+    expect(sent).toEqual([measured]);
+    expect(fences()).toBe(1);
+  });
+
+  it('sends while frame numbers change on every frame the fence waits for', () => {
+    const { sent, report, runTasks, finishGpu } = harness();
+
+    report(SETTLED);
+    runTasks();
+    for (let frame = 1; frame <= 3; frame++) {
+      report(reportOf({ ...SETTLED.status, loadMs: frame }));
+      runTasks();
+    }
+    finishGpu();
+    runTasks();
+
+    expect(sent).toHaveLength(1);
+  });
+
+  it('fences the frame of a report a command came before while the GPU ran an earlier frame', () => {
+    const { sent, report, runTasks, finishGpu, fences } = harness();
+    const later = { ...SETTLED, commands: 1 };
 
     report(SETTLED);
     runTasks();

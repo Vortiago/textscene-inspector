@@ -5,6 +5,7 @@ import {
   longTasksDuringTextureWork,
   runAgainIfStalled,
   waitForTextureWorkToClear,
+  withSharedWorkerJobs,
   withWorkerJobs,
 } from './textureWorkProbe.mjs';
 
@@ -130,6 +131,12 @@ describe('withWorkerJobs', () => {
 
   it("moves each reply time onto the page's clock", () => {
     expect(withWorkerJobs(pageProbe, [renderWorkerProbe]).replyTimes).toEqual([60]);
+  });
+
+  it('reads the counts the render worker shared, and the page alone where none did', () => {
+    const heard = { ...pageProbe, inWorkers: { a: renderWorkerProbe } };
+    expect(withSharedWorkerJobs(heard)).toMatchObject({ workers: 2, replies: 3 });
+    expect(withSharedWorkerJobs({ ...pageProbe, inWorkers: {} })).toMatchObject({ workers: 1, replies: 0 });
   });
 
   it("keeps the page's long tasks and status times", () => {

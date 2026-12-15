@@ -466,7 +466,12 @@ export class TscnPreviewPanel {
     if (this._hasPostedWorkerScript) return;
     this._hasPostedWorkerScript = true;
     void vscode.workspace.fs.readFile(webviewScriptUri(this._extensionUri)).then(
-      (script) => this._postMessageToWebview({ type: 'renderWorkerScript', script }),
+      // A plain view, not the Node Buffer readFile gives: VS Code's JSON serialiser calls a Buffer's toJSON.
+      (script) =>
+        this._postMessageToWebview({
+          type: 'renderWorkerScript',
+          script: new Uint8Array(script.buffer, script.byteOffset, script.byteLength),
+        }),
       (error: unknown) => {
         warn(`The render worker cannot start, the preview draws on the page: ${String(error)}`);
         this._postMessageToWebview({ type: 'renderWorkerScript', script: null });

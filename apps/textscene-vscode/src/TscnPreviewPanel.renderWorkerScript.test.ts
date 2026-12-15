@@ -29,6 +29,23 @@ describe('TscnPreviewPanel render worker script', () => {
     expect(readPaths().at(-1)).toMatch(/\/dist\/webview\/webview\.js$/);
   });
 
+  it('posts a Node buffer as bytes, which VS Code would otherwise serialise through its toJSON', async () => {
+    const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
+    (vscode.workspace.fs.readFile as Mock).mockResolvedValueOnce(Buffer.from('serveRenderWorker();'));
+
+    triggerMessage({ type: 'webviewReady' });
+    await settle();
+
+    // As VS Code's serialiser reads a message: a view of bytes crosses as bytes.
+    const [script] = postedScripts(webview);
+    const crossed = JSON.parse(
+      JSON.stringify({ script }, (_key, value: unknown) =>
+        ArrayBuffer.isView(value) ? new TextDecoder().decode(value) : value
+      )
+    ) as { script: unknown };
+    expect(crossed.script).toBe('serveRenderWorker();');
+  });
+
   it('posts it once a document: a remounted tree keeps the page’s copy', async () => {
     const { webview, triggerMessage } = await openPreviewPanel(MINIMAL_TSCN);
 

@@ -17,7 +17,8 @@ import type { NodeHandle } from '../../scene/nodeHandle.js';
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { usePreviewFrameloop } from '../contexts/PreviewVisibilityContext.js';
-import { usePreviewDpr } from '../viewShow/ViewShowContext.js';
+import { deviceDpr, previewDprOf, usePreviewDpr } from '../viewShow/ViewShowContext.js';
+import { DEFAULT_QUALITY, withQuality } from '@textscene/utils/viewShow';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
 import { HostSelection } from '../hostSelection/HostSelection.js';
 import { ViewScope } from '../ViewScope.js';
@@ -233,6 +234,8 @@ export function serveRenderWorker(
         ...CANVAS_RENDERER_PROPS,
         ...canvasOptionsOf(stage),
         size: { width, height, top: 0, left: 0 },
+        // R3F's default reads `window`, which a worker lacks, and would draw at 1 on every resize.
+        dpr: stageDprOf(stage),
       })
       // A worker with no WebGL2 context, for one: the page then draws the view itself.
       .catch((error: unknown) => channel.send('failure', String(error)));
@@ -297,6 +300,11 @@ function PageTransport({
 }
 
 /** As each mode's `<Canvas>` props: the 2D world draws over the chrome, and only 3D takes a pointer. */
+/** The pixel ratio the stage's `<Canvas>` draws at on the page. */
+function stageDprOf({ mode, options }: MountedStage): number {
+  return mode === 'in-game' ? deviceDpr() : previewDprOf(withQuality(DEFAULT_QUALITY, options.quality));
+}
+
 function canvasOptionsOf({ mode, camera, world2D, input }: MountedStage) {
   if (mode === '3D') return { gl: CANVAS_RENDERER_GL, camera, events: eventsOn(input.element) };
   if (mode === '2D') return { gl: { ...CANVAS_RENDERER_GL, alpha: true }, camera: world2D.camera };
@@ -348,7 +356,7 @@ function LoopFollower({ mode }: { mode: StageMount['mode'] }) {
   const frameloop = usePreviewFrameloop();
   const previewDpr = usePreviewDpr();
   // The game view's `<Canvas>` takes R3F's default `dpr`, the device's clamped to [1, 2].
-  const dpr = mode === 'in-game' ? Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1)) : previewDpr;
+  const dpr = mode === 'in-game' ? deviceDpr() : previewDpr;
   const { setFrameloop, setDpr } = useThree();
   useLayoutEffect(() => setFrameloop(frameloop), [frameloop, setFrameloop]);
   useLayoutEffect(() => setDpr(dpr), [dpr, setDpr]);

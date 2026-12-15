@@ -1,10 +1,8 @@
-/**
- * In-frame read-out for the webview gate's noise run: the job workers the preview
- * started and the pixel replies they sent, as `installTextureWorkProbe` counted them.
- */
-/* global window */
-// `window` exists only in the webview frame, where `frame.evaluate` runs this.
+/** The webview gate's noise run reads the texture work probe and whether a render worker draws. */
+/* global document */
+// `document` exists only in the webview frame, where `frame.evaluate` runs this.
 export default function textureWorkReadout() {
-  const probe = window.__textureWorkProbe;
-  return probe ? { workers: probe.workers, replies: probe.replies, jobs: probe.jobs } : null;
+  const probe = globalThis.__textureWorkProbe;
+  const drawsInWorker = document.querySelector('canvas[data-render-thread]') !== null;
+  return probe ? { probe, drawsInWorker } : null;
 }

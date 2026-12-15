@@ -34,6 +34,7 @@ export function installTextureWorkProbe(statusTestId) {
     },
   };
   globalThis.__textureWorkProbe = probe;
+  const share = shareWithThePage(probe);
 
   // A worker runs no long task the page waits on, and its job workers are the render worker's.
   if (globalThis.document)
@@ -63,6 +64,7 @@ export function installTextureWorkProbe(statusTestId) {
     constructor(...args) {
       super(...args);
       probe.workers += 1;
+      share();
       this.addEventListener('error', () => this.#pending.clear());
       this.addEventListener('message', ({ data }) => {
         const job = this.#pending.get(data?.id);
@@ -70,6 +72,7 @@ export function installTextureWorkProbe(statusTestId) {
         if (data.ok === false && Object.hasOwn(data, 'error')) {
           this.#pending.delete(data.id);
           job.errorReplies += 1;
+          share();
           return;
         }
         if (data.ok !== true || !Object.hasOwn(data, 'output')) return;
@@ -77,6 +80,7 @@ export function installTextureWorkProbe(statusTestId) {
         job.replies += 1;
         probe.replies += 1;
         probe.replyTimes.push(performance.now());
+        share();
       });
     }
 
@@ -88,9 +92,11 @@ export function installTextureWorkProbe(statusTestId) {
         result = super.postMessage(...args);
       } catch (error) {
         request.counts.sendFailures += 1;
+        share();
         throw error;
       }
       request.counts.sent += 1;
+      share();
       this.#pending.set(request.id, request.counts);
       return result;
     }
@@ -132,6 +138,18 @@ export function installTextureWorkProbe(statusTestId) {
   if (!globalThis.document) return;
   if (document.documentElement) observe();
   else document.addEventListener('DOMContentLoaded', observe);
+
+  /** A render worker's probe sends each count to the page's, under `inWorkers`, where the gate reads it. */
+  function shareWithThePage(sharedProbe) {
+    const channel = new BroadcastChannel('textureWorkProbe');
+    if (globalThis.document) {
+      sharedProbe.inWorkers = {};
+      channel.onmessage = ({ data }) => (sharedProbe.inWorkers[data.id] = data.probe);
+      return () => {};
+    }
+    const id = crypto.randomUUID();
+    return () => channel.postMessage({ id, probe: sharedProbe });
+  }
 }
 
 /** Holds the first job message a worker is sent for `delayMs`, as a slow build would. */
@@ -206,16 +224,13 @@ export function withWorkerJobs(pageProbe, workerProbes) {
 }
 
 /** The page's probe, with the render worker's job counts when a render worker draws the view. */
-export async function readTextureWorkProbe(page) {
-  const pageProbe = await page.evaluate(() => globalThis.__textureWorkProbe);
-  // A job worker that has ended can no longer be read, and its probe counted nothing of its own.
-  const inWorkers = await Promise.all(
-    page
-      .workers()
-      .map((worker) => worker.evaluate(() => globalThis.__textureWorkProbe).catch(() => undefined))
-  );
-  const workerProbes = inWorkers.filter((probe) => probe !== undefined);
+export function withSharedWorkerJobs(pageProbe) {
+  const workerProbes = Object.values(pageProbe.inWorkers ?? {});
   return workerProbes.length > 0 ? withWorkerJobs(pageProbe, workerProbes) : pageProbe;
+}
+
+export async function readTextureWorkProbe(page) {
+  return withSharedWorkerJobs(await page.evaluate(() => globalThis.__textureWorkProbe));
 }
 
 /** The page's probe and whether the status shows, or the reason it cannot be read (a closed page). */
