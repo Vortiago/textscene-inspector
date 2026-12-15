@@ -12,6 +12,7 @@ function arm(probe) {
       statusDetached: [9000],
       replyTimes: [7000],
       replies: 1,
+      jobs: { 'noise-texture-2d': { replies: 1 } },
       longTasks: [],
       ...probe,
     },
@@ -41,12 +42,20 @@ describe('checkWorkerArm', () => {
 
   it('reports an arm with nothing measured once, not as a count of undefined tasks (edge case)', () => {
     const gate = fakeGate();
-    checkWorkerArm(gate, 'long tasks', arm({ replyTimes: [], replies: 0 }), LARGE_TEXTURE);
+    const jobs = { 'noise-texture-2d': { replies: 0 } };
+    checkWorkerArm(gate, 'long tasks', arm({ replyTimes: [], replies: 0, jobs }), LARGE_TEXTURE);
     expect(gate.failures.join('\n')).not.toMatch(/undefined/);
     expect(gate.failures).toEqual([
       '[long tasks] the texture work status never came and went, or no worker replied: nothing was measured',
-      '[long tasks] no job worker answered: the build did not run off the main thread',
+      '[long tasks] no worker returned a NoiseTexture2D image',
     ]);
+  });
+
+  it('fails a noise build when only the atlas worker replied', () => {
+    const gate = fakeGate();
+    const jobs = { 'noise-texture-2d': { replies: 0 }, 'padded-atlas': { replies: 1 } };
+    checkWorkerArm(gate, 'long tasks', arm({ jobs }), LARGE_TEXTURE);
+    expect(gate.failures).toEqual(['[long tasks] no worker returned a NoiseTexture2D image']);
   });
 });
 

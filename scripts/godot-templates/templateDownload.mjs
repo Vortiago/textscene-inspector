@@ -20,7 +20,7 @@ export function templateUrl(tag, path) {
   return `${GODOT_RAW_URL}/${tag}/${path}`;
 }
 
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /** The paths of Godot's tree that the template file reads: `version.py` and each template. */
 function treePaths(godotDir) {

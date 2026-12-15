@@ -14,7 +14,7 @@ const PCF_TAPS_AS_LOOP: TemplateEdit = {
 		shadow += texture_shadow(shadow_uv + shadow_pixel_size);
 		shadow += texture_shadow(shadow_uv + shadow_pixel_size * 2.0);
 		shadow /= 5.0;
-	} else { //PCF13
+	} else {
 		vec4 shadow_pixel_size = vec4(light_array.data[light_base].shadow_pixel_size, 0.0, 0.0, 0.0);
 		shadow = 0.0;
 		shadow += texture_shadow(shadow_uv - shadow_pixel_size * 6.0);
@@ -66,8 +66,8 @@ const NO_GI_BUFFERS: TemplateEdit = {
 
 /** Folds the decal loop as Godot's mobile `sc_decals` does (`scene_forward_mobile.glsl:1479`). */
 const DECALS_WHEN_DRAWN: TemplateEdit = {
-  godot: '\t{ // process decals\n',
-  edited: '\tif (sc_draws_decals) { // process decals\n',
+  godot: '\t{\n\n\t\tuint cluster_decal_offset =',
+  edited: '\tif (sc_draws_decals) {\n\n\t\tuint cluster_decal_offset =',
 };
 
 /** The constant `DECALS_WHEN_DRAWN` reads, on a line Godot has so every later line keeps its number. */

@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
+import { GODOT_LICENCE, TEMPLATE_FILES_PATH } from './godot-templates/templateFiles.mjs';
 import {
   NOTICE_SOURCES,
   bundledNotices,
@@ -59,6 +60,13 @@ function derivedFiles(copyright) {
 describe('THIRD-PARTY-NOTICES.md', () => {
   it('exists at the repo root', () => {
     expect(() => readFileSync(NOTICES, 'utf8')).not.toThrow();
+  });
+
+  it('links the notices as a separate asset in the web previewer', () => {
+    const web = join(REPO_ROOT, 'apps/textscene-web');
+    const html = readFileSync(join(web, 'index.html'), 'utf8');
+    const href = /<link rel="license" href="([^"]+)"/.exec(html)?.[1];
+    expect(resolve(web, href)).toBe(NOTICES);
   });
 
   it('carries the full Godot MIT licence text, not just an attribution line', () => {
@@ -114,6 +122,33 @@ describe('bundledNotices', () => {
     expect(text).toContain(`- \`${godotFile.path}\``);
     expect(text).not.toContain('skyShaders.ts');
     expect(text).not.toContain('## Open Sans font');
+    expect(text).not.toContain('## Godot shader templates');
+  });
+
+  it('keeps every template copyright and the licence terms in a VS Code webview bundle', () => {
+    const packageDir = join(REPO_ROOT, 'apps/textscene-vscode');
+    const compiled = join(
+      REPO_ROOT,
+      'packages/textscene-core/dist/shaders/template/templateFiles.generated.js'
+    );
+    const webview = { inputs: { [relative(packageDir, compiled)]: {} } };
+    const files = bundledSourceFiles(mergedFileInputs([webview]), {
+      packageDir,
+      ownSourceDir: join(packageDir, 'src'),
+    });
+    const text = bundledNotices(notices, files);
+    const [source] = readFileSync(TEMPLATE_FILES_PATH, 'utf8').split(GODOT_LICENCE);
+    for (const [, line] of source.matchAll(/^ \* (Copyright\b.*)$/gm)) expect(text).toContain(line);
+    expect(text).toContain('## Activision fast filter coefficients');
+    expect(text).toContain('## Godot shader templates');
+    expect(text).toContain('NVIDIA FXAA 3.11 by TIMOTHY LOTTES');
+    expect(text).toContain('OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.');
+    expect(text).toContain('Copyright (c) 2017 Simon Rodriguez');
+    expect(text).toContain('BakingLab/ACES.hlsl');
+    expect(text).toContain('Copyright(c) 2016-2022 Panos Karabelas');
+    expect(text).toContain('Copyright (c) 2016, Intel Corporation');
+    expect(text).toContain('Copyright (c) 2016 Advanced Micro Devices');
+    expect(text).toContain('Copyright (C) 2013 Jorge Jimenez');
   });
 
   it('carries a section whole when the bundle holds code from it', () => {

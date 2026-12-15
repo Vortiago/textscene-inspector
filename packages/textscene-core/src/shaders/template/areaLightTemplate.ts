@@ -920,7 +920,10 @@ const SPOT_LOOP_END = `\t\t\t\t\t\tdiffuse_light, direct_specular_light);
 \t\t\t}
 \t\t}
 \t}
-#endif // !USE_VERTEX_LIGHTING
+#endif
+#endif
+
+#ifdef USE_SHADOW_TO_OPACITY
 `;
 
 const AREA_LIGHT_CLUSTER_LOOP: TemplateEdit = {

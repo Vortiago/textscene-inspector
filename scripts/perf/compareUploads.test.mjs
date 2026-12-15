@@ -73,6 +73,29 @@ describe('texture upload comparison', () => {
     expect(compareReports([before, after]).results.some((r) => r.metric === 'afterStatusBytes')).toBe(false);
   });
 
+  it('compares reply windows only across probes that observe the same job kinds', () => {
+    const legacy = run([[8, 2]]);
+    const current = run([[8, 2]]);
+    const status = { statusAttached: [1], statusDetached: [180] };
+    Object.assign(legacy.textureWork, status, { replyTimes: [120] });
+    const one = { sent: 1, sendFailures: 0, replies: 1, errorReplies: 0 };
+    const none = { sent: 0, sendFailures: 0, replies: 0, errorReplies: 0 };
+    Object.assign(current.textureWork, status, {
+      replyTimes: [20, 120],
+      jobs: { 'noise-texture-2d': one, 'noise-texture-3d': none, 'padded-atlas': one },
+    });
+    const same = compareReports([current, current]);
+    expect(same.results.find((r) => r.metric === 'afterReplyMs')).toMatchObject({ before: 160, after: 160 });
+    for (const pair of [
+      [legacy, current],
+      [current, legacy],
+    ]) {
+      const mixed = compareReports(pair);
+      expect(mixed.results.some((r) => r.metric === 'afterReplyMs')).toBe(false);
+      expect(mixed.results.find((r) => r.metric === 'knownBytes')).toMatchObject({ before: 8, after: 8 });
+    }
+  });
+
   it('keeps CPU sampling out of unprofiled comparisons', () => {
     const runA = run([[8, 2]]);
     const sampled = { ...runA, cpuIntervalUs: 1000 };

@@ -426,10 +426,10 @@ async function main() {
   // The in-thread fallback draws the same pixels, so only the reply shows the worker ran.
   const noiseReport = reports.noise;
   const textureWork = noiseReport.evalResult;
+  const noiseReplies = textureWork?.jobs?.['noise-texture-2d']?.replies;
   gate.check(
-    textureWork?.workers > 0 && textureWork?.replies > 0,
-    `[noise] no job worker answered inside the preview, so the texture built on the main ` +
-      `thread: ${brief(textureWork)}`
+    textureWork?.workers > 0 && noiseReplies > 0,
+    `[noise] no worker returned a NoiseTexture2D image inside the preview: ${brief(textureWork)}`
   );
   const noiseInk = noiseReport.canvasReadback;
   gate.check(
@@ -470,7 +470,7 @@ async function main() {
   );
   console.log(
     `  noise         ${noiseInk.width}x${noiseInk.height}  ink=${noiseInk.inkPixels}` +
-      `  workers=${textureWork?.workers}  replies=${textureWork?.replies}`
+      `  workers=${textureWork?.workers}  replies=${textureWork?.replies}  noiseReplies=${noiseReplies}`
   );
   const editedInk = recoloured?.canvasReadback;
   console.log(

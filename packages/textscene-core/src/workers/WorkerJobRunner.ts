@@ -32,6 +32,7 @@ interface QueuedJob {
   reject: (error: unknown) => void;
   onAbort: () => void;
   settled: boolean;
+  inThread?: boolean;
   /** Set while the job waits for its in-thread turn. */
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -112,6 +113,9 @@ export class WorkerJobRunner {
   }
 
   private runInThread(job: QueuedJob): void {
+    // A worker error can arrive while a failed send is already falling back.
+    if (job.settled || job.inThread) return;
+    job.inThread = true;
     // A later task, not now: the caller's render finishes first, and an abort
     // before the task runs skips the work.
     job.timer = setTimeout(() => {
@@ -145,8 +149,14 @@ export class WorkerJobRunner {
       this.runInThread(job);
       return;
     }
-    if (job.settled) return;
-    worker.postMessage({ id: job.id, job: job.name, input: job.input });
+    if (job.settled || job.inThread) return;
+    try {
+      worker.postMessage({ id: job.id, job: job.name, input: job.input });
+    } catch (error) {
+      // One input can fail to clone even when the worker is healthy.
+      this.runInThread(job);
+      warn(`[WorkerJobRunner] Could not send ${job.name}, running it on the main thread`, error);
+    }
   }
 
   private acquireWorker(): Promise<JobWorker> {
@@ -174,7 +184,7 @@ export class WorkerJobRunner {
   private onReply(worker: JobWorker, data: unknown): void {
     const job = this.running;
     const reply = data as WorkerJobReply;
-    if (worker !== this.liveWorker || !job || job.id !== reply.id) return;
+    if (worker !== this.liveWorker || !job || job.inThread || job.id !== reply.id) return;
     if (reply.ok) this.finish(job, () => job.resolve(reply.output));
     else this.finish(job, () => job.reject(fromJobError(reply.error)));
   }
@@ -200,7 +210,7 @@ export class WorkerJobRunner {
     if (job === this.running) {
       if (job.timer !== undefined) clearTimeout(job.timer);
       // Terminating is the only way to stop a job mid-run, and it frees its buffers.
-      else this.stopWorker();
+      else if (!job.inThread) this.stopWorker();
     }
     this.finish(job, () => job.reject(abortError()));
   }

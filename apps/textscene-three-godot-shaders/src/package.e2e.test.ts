@@ -343,7 +343,9 @@ describe('@textscene/three-godot-shaders tarball beside three.js alone', () => {
   it('ships the licence and the notices, and no metafile', () => {
     const installed = join(consumerDir, 'node_modules', '@textscene', 'three-godot-shaders');
     expect(existsSync(join(installed, 'LICENSE'))).toBe(true);
-    expect(existsSync(join(installed, 'THIRD-PARTY-NOTICES.md'))).toBe(true);
+    const notices = readFileSync(join(installed, 'THIRD-PARTY-NOTICES.md'), 'utf8');
+    expect(notices).toContain('## Godot shader templates');
+    expect(notices).toContain('NVIDIA FXAA 3.11 by TIMOTHY LOTTES');
     expect(existsSync(join(installed, 'dist', 'index.meta.json'))).toBe(false);
   });
 

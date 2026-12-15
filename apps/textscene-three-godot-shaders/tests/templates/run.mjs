@@ -18,6 +18,8 @@ async function loadFrontEnd() {
   try {
     const load = (file) => server.ssrLoadModule(`${TEMPLATE}${file}`);
     const files = [
+      'templateFiles.generated.ts',
+      'ppScanner.ts',
       'stages.ts',
       'variant.ts',
       'generalDefines.ts',
