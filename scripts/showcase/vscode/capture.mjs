@@ -13,8 +13,7 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { basename } from 'node:path';
 import { chromium } from 'playwright';
 import { assertPortFree } from '../../visual/previewServer.mjs';
-import { IS_LINUX, sleep } from './capture/platform.mjs';
-import { captureFontConfig } from './capture/fonts.mjs';
+import { sleep } from './capture/platform.mjs';
 import { FIXTURES, OUT, PORT, TMP, UD, WS } from './capture/paths.mjs';
 import {
   killPortOrphan,
@@ -84,8 +83,6 @@ killPortOrphan(PORT);
 // `connectOverCDP` attaches to whatever answers, so the shots would show the wrong build.
 await assertPortFree(PORT, 'VSCODE_CDP_PORT');
 
-// Xvfb's dev host draws with fontconfig, and a bare host lacks the chrome's symbol glyphs.
-if (IS_LINUX) process.env.FONTCONFIG_FILE = await captureFontConfig();
 const { proc, launchFailed } = await launchDevHost();
 
 const failed = [];
@@ -111,14 +108,14 @@ try {
       const painted = await SHOTS[key].run(page);
       // A GIF shot writes its own file, frame by frame.
       if (!SHOTS[key].gif) await shoot(page, key, painted);
-      // Undo any workbench state this shot turned on for itself, so the next
-      // one starts from the same window the first one did.
-      await SHOTS[key].after?.(page);
       if (!painted) failed.push(key);
     } catch (e) {
       // One broken recipe must not cost the rest of the run.
       console.error(`[vscode]   FAILED: ${e.message}`);
       failed.push(key);
+    } finally {
+      // A failed shot undoes its workbench state too, so the next one starts from the same window.
+      await SHOTS[key].after?.(page).catch((e) => console.error(`[vscode]   cleanup FAILED: ${e.message}`));
     }
   }
 } catch (e) {

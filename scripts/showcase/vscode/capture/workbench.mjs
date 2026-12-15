@@ -13,6 +13,7 @@ export const EDITOR_PART = '[id="workbench.parts.editor"]';
 
 import { sleep } from './platform.mjs';
 import { OUT } from './paths.mjs';
+import { isSizedCanvas } from '../../../vscode/canvasSize.mjs';
 
 /** The workbench page of a CDP-connected dev-host, focused and (optionally) logging. */
 export async function workbenchPage(browser) {
@@ -82,9 +83,7 @@ const closeAllEditors = (page) => palette(page, 'View: Close All Editors');
 const openPreview = (page) => palette(page, 'TextScene: Open Preview to the Side');
 /** The preview's tab first: "Close Editors in Other Groups" acts on the active group. */
 async function soloPreview(page, file) {
-  await previewTab(page, file)
-    .click({ timeout: 5000 })
-    .catch(() => {}); // No tab means no preview, and the caller's canvas wait reports that.
+  await previewTab(page, file).click({ timeout: 5000 });
   await palette(page, 'View: Close Editors in Other Groups');
 }
 
@@ -199,20 +198,21 @@ export async function selectNode(frame, nodePath) {
 async function waitForCanvas(page, count = 1, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    let painted = 0;
-    for (const frame of await previewFrames(page)) {
-      const hasCanvas = await frame
-        .evaluate(() => {
-          const c = document.querySelector('canvas');
-          return Boolean(c) && c.width > 50 && c.height > 50;
-        })
-        .catch(() => false);
-      if (hasCanvas) painted++;
-    }
-    if (painted >= count) return true;
+    const canvases = await Promise.all(page.frames().map(previewCanvasSize));
+    if (canvases.filter((size) => size && isSizedCanvas(size)).length >= count) return true;
     await sleep(500);
   }
   return false;
+}
+
+/** The size of a preview frame's canvas, or null for a frame with none, another frame or a detached one. */
+function previewCanvasSize(frame) {
+  return frame
+    .evaluate(() => {
+      const canvas = document.getElementById('r3f-root') && document.querySelector('canvas');
+      return canvas ? { width: canvas.width, height: canvas.height } : null;
+    })
+    .catch(() => null);
 }
 
 const previewTab = (page, file) =>
@@ -240,7 +240,10 @@ export async function openScenePreview(page, file, { split = false, sideBar = tr
     await openPreview(page);
     painted = await waitForCanvas(page);
   }
-  if (!split) await soloPreview(page, file);
+  if (painted && !split) {
+    await soloPreview(page, file);
+    painted = await waitForCanvas(page);
+  }
   if (previewShare) await widenPreview(page, previewShare);
   return painted;
 }
@@ -273,6 +276,7 @@ export async function twoPreviews(page, leftFile, rightFile) {
     // leave the .tscn text in the shot instead of the panel.
     await closeTab(page, file);
   }
+  // Again after the last close, which can still take a preview with it.
   const painted = await waitForCanvas(page, 2);
   await expandAllTrees(page);
   return painted;

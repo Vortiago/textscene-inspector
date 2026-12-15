@@ -114,7 +114,7 @@ const moveBoxX = (x) =>
  * A scene's preview, settled, with its tree expanded: the reader looks for the tree, and a
  * collapsed root shows one row whatever the scene holds.
  */
-export const scene = (file, opts) => async (page) => {
+const scene = (file, opts) => async (page) => {
   restore(file); // An earlier shot may have edited it.
   const painted = await openScenePreview(page, file, opts);
   await settle();
@@ -279,11 +279,7 @@ export const GUIDE_SHOTS = {
     desc: 'Box selected, Copy node path clicked, "Box" pasted into a new file beside the Inspector',
     run: async (page) => {
       restore(BOX_SCENE);
-      const painted = await openScenePreview(page, BOX_SCENE, {
-        split: true,
-        sideBar: false,
-        previewShare: 0.62,
-      });
+      const painted = await openScenePreview(page, BOX_SCENE, BESIDE_SOURCE);
       await settle();
       const frame = await frameShowing(page, 'Box');
       await selectNode(frame, 'Root/Box');

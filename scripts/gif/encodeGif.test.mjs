@@ -1,9 +1,6 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { encodeGif, scaleToWidth, writeGifFromFrames } from './gif.mjs';
+import { encodeGif, scaleToWidth } from './encodeGif.mjs';
 
 /** A frame of one RGBA colour. */
 function solidFrame(width, height, [r, g, b]) {
@@ -12,16 +9,21 @@ function solidFrame(width, height, [r, g, b]) {
   return { data, width, height };
 }
 
-/** Each graphic control extension (0x21 0xF9 0x04): its transparency flag and transparent index. */
-function graphicControls(bytes) {
+const GRAPHIC_CONTROL = Buffer.from([0x21, 0xf9, 0x04]);
+
+/** Each graphic control extension: its transparency flag, its delay in hundredths of a second, its index. */
+function graphicControls(gif) {
+  const bytes = Buffer.from(gif);
   const controls = [];
-  for (let at = bytes.indexOf(GCE); at !== -1; at = bytes.indexOf(GCE, at + 1)) {
-    controls.push({ transparent: (bytes[at + 3] & 1) === 1, index: bytes[at + 6] });
+  for (let at = bytes.indexOf(GRAPHIC_CONTROL); at !== -1; at = bytes.indexOf(GRAPHIC_CONTROL, at + 1)) {
+    controls.push({
+      transparent: (bytes[at + 3] & 1) === 1,
+      delay: bytes.readUInt16LE(at + 4),
+      index: bytes[at + 6],
+    });
   }
   return controls;
 }
-
-const GCE = Buffer.from([0x21, 0xf9, 0x04]);
 
 describe('scaleToWidth', () => {
   it('averages each block of source pixels into one pixel', () => {
@@ -47,36 +49,46 @@ describe('encodeGif', () => {
   });
 
   it('gives each frame the delay of its frame rate', () => {
-    const bytes = Buffer.from(encodeGif([solidFrame(2, 2, [0, 0, 0]), solidFrame(2, 2, [9, 9, 9])], 20));
-    // A graphic control extension: 0x21 0xF9 0x04, the flags, then the delay in hundredths of a second.
-    const control = bytes.indexOf(Buffer.from([0x21, 0xf9, 0x04]));
-    expect(bytes.readUInt16LE(control + 4)).toBe(5);
+    const gif = encodeGif([solidFrame(2, 2, [0, 0, 0]), solidFrame(2, 2, [9, 9, 9])], 20);
+    expect(graphicControls(gif).map(({ delay }) => delay)).toEqual([5, 5]);
   });
 
   it('makes every frame after the first transparent at the UNCHANGED index', () => {
     const still = solidFrame(8, 8, [40, 80, 120]);
-    const bytes = Buffer.from(encodeGif([still, still, still], 2));
-    const [first, ...later] = graphicControls(bytes);
+    const [first, ...later] = graphicControls(encodeGif([still, still, still], 2));
     expect(first.transparent).toBe(false);
-    expect(later).toEqual([
+    expect(later.map(({ transparent, index }) => ({ transparent, index }))).toEqual([
       { transparent: true, index: 255 },
       { transparent: true, index: 255 },
     ]);
   });
-});
 
-describe('encodeGif palette', () => {
   it('keeps a 256-entry colour table for frames of one colour, so the transparent index is in it', () => {
     const bytes = encodeGif([solidFrame(4, 4, [10, 20, 30]), solidFrame(4, 4, [10, 20, 30])], 2);
     // The packed byte of the logical screen descriptor: its low three bits give 2^(n + 1) entries.
     expect(2 ** ((bytes[10] & 7) + 1)).toBe(256);
   });
-});
 
-describe('writeGifFromFrames', () => {
-  it('refuses a folder with no PNG frames', () => {
-    const empty = mkdtempSync(join(tmpdir(), 'gif-frames-'));
-    writeFileSync(join(empty, 'notes.txt'), '');
-    expect(() => writeGifFromFrames(empty, join(empty, 'out.gif'), 2)).toThrow(/expected PNG frames/);
+  it('encodes a frame held in a view into a larger buffer as it encodes a copy of it', () => {
+    const frame = solidFrame(4, 4, [200, 30, 60]);
+    const pooled = new Uint8Array(frame.data.length + 64);
+    pooled.set(frame.data, 64);
+    const view = { ...frame, data: pooled.subarray(64) };
+    expect(encodeGif([view], 2)).toEqual(encodeGif([frame], 2));
+  });
+
+  it('refuses an empty list of frames', () => {
+    expect(() => encodeGif([], 2)).toThrow(/expected at least one frame/);
+  });
+
+  it('keeps a colour that only a 1 px vertical line holds', () => {
+    const frame = solidFrame(16, 16, [0, 0, 0]);
+    for (let y = 0; y < 16; y++) frame.data.set([255, 255, 0, 255], (y * 16 + 3) * 4);
+    const bytes = Buffer.from(encodeGif([frame], 2));
+    const table = bytes.subarray(13, 13 + 256 * 3);
+    const hasYellow = Array.from({ length: 256 }, (_, i) => table.subarray(i * 3, i * 3 + 3)).some(
+      ([r, g, b]) => r > 200 && g > 200 && b < 50
+    );
+    expect(hasYellow).toBe(true);
   });
 });

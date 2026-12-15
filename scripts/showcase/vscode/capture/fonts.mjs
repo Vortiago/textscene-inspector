@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
+import { fetchBytes, sha256 } from '../../../godot-templates/templateDownload.mjs';
 import { TMP } from './paths.mjs';
 
 const FONT_DIR = `${TMP}/capture-fonts`;
@@ -22,32 +22,36 @@ const FONTS = [
 /** A fontconfig file that adds the pinned fonts, fetched once into `.tmp/`, to the system fonts. */
 export async function captureFontConfig() {
   mkdirSync(FONT_DIR, { recursive: true });
-  for (const font of FONTS) await ensureFont(font);
+  await Promise.all(FONTS.map(ensureFont));
   const config = `${FONT_DIR}/fonts.conf`;
   writeFileSync(config, fontConfigText(FONT_DIR));
   return config;
 }
 
-async function ensureFont({ file, url, sha256 }) {
-  const path = `${FONT_DIR}/${file}`;
-  if (existsSync(path) && sha256Of(readFileSync(path)) === sha256) return;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`fetch ${url}: expected 200, got ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const found = sha256Of(bytes);
-  if (found !== sha256) throw new Error(`${url}: expected sha256 ${sha256}, got ${found}`);
-  writeFileSync(path, bytes);
+async function ensureFont(font) {
+  const path = `${FONT_DIR}/${font.file}`;
+  if (existsSync(path) && sha256(readFileSync(path)) === font.sha256) return;
+  writeFileSync(path, checkedFont(await fetchBytes(font.url), font));
 }
 
-const sha256Of = (bytes) => createHash('sha256').update(bytes).digest('hex');
+/** The fetched bytes of `font`. Throws, naming both sums, when they are not the pinned file. */
+export function checkedFont(bytes, { url, sha256: expected }) {
+  const found = sha256(bytes);
+  if (found !== expected) throw new Error(`${url}: expected sha256 ${expected}, got ${found}`);
+  return bytes;
+}
 
 export function fontConfigText(fontDir) {
+  const dir = escapeXml(fontDir);
   return `<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig>
   <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
-  <dir>${fontDir}</dir>
-  <cachedir>${fontDir}/cache</cachedir>
+  <dir>${dir}</dir>
+  <cachedir>${dir}/cache</cachedir>
 </fontconfig>
 `;
 }
+
+const XML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const escapeXml = (text) => text.replace(/[&<>"]/g, (c) => XML_ENTITIES[c]);

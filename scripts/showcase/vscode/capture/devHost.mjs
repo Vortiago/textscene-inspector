@@ -10,6 +10,7 @@ import { downloadAndUnzipVSCode } from '@vscode/test-electron';
 import { SWIFTSHADER_GL_ARGS } from '../../browser.mjs';
 import { THROWAWAY_USER_SETTINGS } from '../../../vscode/userSettings.mjs';
 import { HEADLESS, IS_LINUX, IS_WIN, sleep } from './platform.mjs';
+import { captureFontConfig } from './fonts.mjs';
 import { EXT, PORT, UD, VSCODE_CACHE, WS } from './paths.mjs';
 
 /** Kills only our dev-host instances, matched by the user-data-dir marker, never the user's VS Code. */
@@ -224,6 +225,16 @@ function buildLaunchCommand(bin, viaPath) {
   return { cmd, spawnArgs, useShell: IS_WIN && viaPath };
 }
 
+/** Xvfb's dev-host draws with fontconfig, and a bare host lacks the chrome's symbol glyphs. */
+async function headlessFontEnv() {
+  try {
+    return { ...process.env, FONTCONFIG_FILE: await captureFontConfig() };
+  } catch (e) {
+    console.warn(`[vscode] the pinned fonts are unavailable, so the system fonts draw: ${e.message}`);
+    return process.env;
+  }
+}
+
 /**
  * Spawns the dev-host. Returns the child and a promise that rejects on a failed launch: a missing
  * launcher emits an async 'error' with no pid, which as an uncaughtException would skip cleanup.
@@ -235,7 +246,8 @@ export async function launchDevHost() {
   console.log(`[vscode] launching dev-host (${cmd === 'xvfb-run' ? `xvfb-run → ${bin}` : bin})…`);
   // On POSIX `detached` makes the launch a process-group leader, so cleanup can kill the whole
   // tree: xvfb-run, its Xvfb and the dev-host.
-  const proc = spawn(cmd, spawnArgs, { shell: useShell, stdio: 'ignore', detached: !IS_WIN });
+  const env = HEADLESS ? await headlessFontEnv() : process.env;
+  const proc = spawn(cmd, spawnArgs, { shell: useShell, stdio: 'ignore', detached: !IS_WIN, env });
   const launchFailed = new Promise((_resolve, reject) => {
     proc.on('error', (err) => reject(new Error(`failed to launch "${cmd}": ${err.message}`)));
   });
