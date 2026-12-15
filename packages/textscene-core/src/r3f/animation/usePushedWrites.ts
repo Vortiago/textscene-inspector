@@ -23,9 +23,9 @@ export interface PushedClip<T> {
   name: string;
   /** Resolve a scene projection at frame time. Equivalent inputs keep the same playing clip. */
   resolve?: () => PushedClip<T>;
-  /** Drain pending writes without sampling while the previous pose holds. */
+  /** Drain pending writes without resampling the held values or poses. */
   advanceHeld?: (publish: (key: string, value: T) => void, release?: (key: string) => void) => void;
-  /** Always compute a fresh pose, even at the same time when a modifier needs another frame. */
+  /** Compute fresh values or poses on every call, even at unchanged clip time. */
   sample: (time: number, out: Map<string, T>, isMovingBack: boolean, step: PlaybackStep) => void;
 }
 

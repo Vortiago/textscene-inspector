@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AnimationMixer, AnimationClip, Object3D } from 'three';
+import type { Transform3D } from '../../../../godot/math/transform3d';
 import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
 import { usePushedWrites, type PushedClip } from '../../../../r3f/animation/usePushedWrites';
 import { newPushStore } from '../../../../r3f/contexts/pushStore.testkit';
@@ -386,7 +387,7 @@ chains/0/end_bone = 0
   await renderer.unmount();
 });
 
-it('turns the skin and attachment together through the extra EXPO frame at fixed editor clip time', async () => {
+async function heldExpoTurn(frames: number) {
   const tree = liveTreeOfText(
     start +
       rig('A') +
@@ -415,17 +416,35 @@ skeleton = NodePath("../A")
     },
   })(playbackFrames(tree, treeSnapshot(tree)));
   const { store, renderer } = await play(clip);
-  const angles: number[] = [];
+  const matrices: Transform3D[] = [];
+  const locals: Transform3D[] = [];
   store.subscribe('Root/A', (pose) => {
     if (!pose || !('drawn' in pose)) return;
-    const matrix = skin.matricesUnder(pose)[0]!;
-    expect(seat.localUnder(pose)).toEqual(matrix);
-    angles.push(Math.atan2(matrix.basis_y.x, matrix.basis_x.x));
+    matrices.push(skin.matricesUnder(pose)[0]!);
+    locals.push(seat.localUnder(pose));
   });
-  await renderer.advanceFrames(35, 1 / 60);
-  expect(angles[0]).toBe(0);
-  expect(angles[30]).toBeCloseTo(1.56922555, 5);
-  expect(angles[31]).toBeCloseTo(Math.PI / 2, 5);
-  expect(angles).toHaveLength(32);
+  await renderer.advanceFrames(frames, 1 / 60);
   await renderer.unmount();
+  return { matrices, locals };
+}
+
+describe('an EXPO turn at fixed editor clip time', () => {
+  it('keeps the skin and attachment together on every frame of the turn', async () => {
+    const { matrices, locals } = await heldExpoTurn(32);
+    expect(matrices).toHaveLength(32);
+    expect(locals).toEqual(matrices);
+  });
+
+  it('reaches the target one frame after the last eased angle', async () => {
+    const { matrices } = await heldExpoTurn(32);
+    const angles = matrices.map((matrix) => Math.atan2(matrix.basis_y.x, matrix.basis_x.x));
+    expect(angles[0]).toBe(0);
+    expect(angles[30]).toBeCloseTo(1.56922555, 5);
+    expect(angles[31]).toBeCloseTo(Math.PI / 2, 5);
+  });
+
+  it('stops publishing once the turn settles', async () => {
+    const { matrices } = await heldExpoTurn(35);
+    expect(matrices).toHaveLength(32);
+  });
 });

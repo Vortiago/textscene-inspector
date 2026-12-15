@@ -236,7 +236,7 @@ describe('usePushedWrites', () => {
     }
   );
 
-  it('publishes and releases a relay while holding the clip sample', async () => {
+  async function heldRelay(frames: number) {
     const store = newPushStore<number>();
     const relay = vi.fn();
     store.subscribe('relay', relay);
@@ -248,10 +248,21 @@ describe('usePushedWrites', () => {
     const renderer = await ReactThreeTestRenderer.create(
       <Harness store={store} clip={clip} isPlaying actions={actionsFor('clip')} />
     );
-    await renderer.advanceFrames(3, 0.1);
-    expect(relay.mock.calls).toEqual([[7], [null]]);
+    await renderer.advanceFrames(frames, 0.1);
+    const writes = relay.mock.calls.map(([value]) => value);
     await renderer.unmount();
-    expect(relay).toHaveBeenCalledTimes(2);
+    return { writes, total: relay.mock.calls.length };
+  }
+
+  it('publishes a relay on the first held frame', async () => {
+    const { writes } = await heldRelay(2);
+    expect(writes).toEqual([7]);
+  });
+
+  it('releases a held relay once before unmount', async () => {
+    const { writes, total } = await heldRelay(3);
+    expect(writes).toEqual([7, null]);
+    expect(total).toBe(2);
   });
 
   it('holds a pending step through a pause and stops sampling when the reader settles', async () => {
