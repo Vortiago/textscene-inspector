@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CROP_2D } from './animation/clip.mjs';
-import { cropFrames, encodeGif } from './animation/gif.mjs';
+import { cropFrames, writeFramesGif } from './animation/gif.mjs';
 import { captureGodotFrames } from './animation/godotFrames.mjs';
 import { IMAGES, REPO_ROOT } from './animation/paths.mjs';
 import { captureOurFrames } from './animation/previewFrames.mjs';
@@ -43,8 +43,8 @@ async function main() {
       await cropFrames(join(scratch, 'godot'), CROP_2D);
       await cropFrames(join(scratch, 'ours'), CROP_2D);
     }
-    await encodeGif(join(scratch, 'godot'), join(IMAGES, `${image}-godot.gif`));
-    await encodeGif(join(scratch, 'ours'), join(IMAGES, `${image}-ours.gif`));
+    await writeFramesGif(join(scratch, 'godot'), join(IMAGES, `${image}-godot.gif`));
+    await writeFramesGif(join(scratch, 'ours'), join(IMAGES, `${image}-ours.gif`));
     console.log(`[anim] wrote ${image}-godot.gif and ${image}-ours.gif to ${IMAGES}`);
   } finally {
     await rm(scratch, { recursive: true, force: true });

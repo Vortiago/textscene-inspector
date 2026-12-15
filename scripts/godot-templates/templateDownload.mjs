@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { godotVersion } from '../godot-shader-language/readSource.mjs';
+import { fetchBytes, sha256 } from '../download.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { fsrPaths, templatePaths } from './templateFiles.mjs';
 
@@ -20,8 +20,6 @@ export function templateUrl(tag, path) {
   return `${GODOT_RAW_URL}/${tag}/${path}`;
 }
 
-export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-
 /** The paths of Godot's tree that the template files read: `version.py`, each template and FSR's includes. */
 function treePaths(godotDir) {
   return ['version.py', ...[...templatePaths(godotDir), ...fsrPaths(godotDir)].map(({ path }) => path)];
@@ -34,13 +32,6 @@ export function renderChecksums(godotDir) {
   );
   const tag = godotTag(readFileSync(join(godotDir, 'version.py'), 'utf8'));
   return `${JSON.stringify({ tag, files }, null, 2)}\n`;
-}
-
-/** The bytes at `url`. Throws, naming the status, on a response that is not OK. */
-export async function fetchBytes(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`expected ${url} to answer 200, got ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
 }
 
 /** Throws with the file and both sums on a sha256 mismatch, so a moved tag fails the build. */

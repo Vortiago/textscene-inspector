@@ -38,13 +38,17 @@ The current toolbar, with the scene palette open:
 
 ![The preview rendering the isometric dungeon demo beside its source](../screenshots/vscode/vscode-dungeon.png)
 
+![Each save of the box's albedo colour redraws the preview](../screenshots/vscode/vscode-live-edit.gif)
+
 ![The preview playing the 3D platformer enemy's walk clip](../screenshots/vscode/vscode-animation.gif)
 
-![The preview rendering the hallway beside the Explorer](../screenshots/vscode/vscode-hallway.png)
+![The Problems panel lists the linter's findings for the open scene](../screenshots/vscode/vscode-problems.png)
+
+![A hover on MeshInstance3D shows its base classes and its reference link](../screenshots/vscode/vscode-hover.png)
+
+![The preview rendering the hallway](../screenshots/vscode/vscode-hallway.png)
 
 ![The preview in 2D mode rendering a Control dialog](../screenshots/vscode/vscode-main.png)
-
-![The Outline view, the source and the preview together](../screenshots/vscode/vscode-05-a.png)
 
 ## Regenerate
 
@@ -59,4 +63,4 @@ It builds the web previewer and records every scenario in `scripts/showcase/scen
 | Command | Does |
 | --- | --- |
 | `node scripts/showcase/run.mjs <name>` | Record one clip. A preview server must run. |
-| `node scripts/showcase/vscode/capture.mjs` | Capture every VS Code screenshot. It uses `xvfb-run` on Linux, and an installed or `$VSCODE_BIN` VS Code elsewhere. The animation GIF needs `ffmpeg`. |
+| `node scripts/showcase/vscode/capture.mjs` | Capture every VS Code screenshot. It uses `xvfb-run` on Linux, and an installed or `$VSCODE_BIN` VS Code elsewhere. On Linux it fetches two pinned fonts into `.tmp/capture-fonts/` the first time, so the scene tree's `⊞`, `⊟` and 👁️ draw with no font installed on the host. |

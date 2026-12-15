@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256 } from '../download.mjs';
 import { eachAtOnce, oneGodot, printedField, runGodotScript } from './godotRun.mjs';
 import { SHADER_BETWEEN } from './shaderBetween.mjs';
 import { godotVerdicts, verdictText } from './shaderVerdicts.mjs';
@@ -136,7 +136,7 @@ func _ready() -> void:
 `;
 
 /** The hex SHA-256 of a text or of bytes. */
-export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+export { sha256 };
 
 /** Each case's text from `output`, by its id. Throws when the run did not end or a text is missing. */
 export function parseMaterialOutput(output) {
