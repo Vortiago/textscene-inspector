@@ -312,11 +312,7 @@ export function importNodeLayers(parsed: ParsedImportFile | null): ReadonlyMap<s
   return masks;
 }
 
-/**
- * What the sidecar says about how Godot imports a glTF's clips: whether it strips loop suffixes
- * from their names (`nodes/use_name_suffixes`, `resource_importer_scene.cpp:640-645`), the bake rate
- * (`animation/fps`) and each `_subresources.animations` entry's loop mode and slice cuts (`:1308-1347`).
- */
+/** Suffixes, bake rate, loops and cuts follow resource_importer_scene.cpp:640-645,1308-1347. */
 export function importClipOptions(parsed: ParsedImportFile | null): ClipImportOptions {
   const rate = Math.fround(parseOptionalFloat(parsed?.params['animation/fps']) ?? DEFAULT_ANIMATION_FPS);
   const fps = rate > 0 && Number.isFinite(rate) ? rate : DEFAULT_ANIMATION_FPS;

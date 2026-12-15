@@ -76,10 +76,7 @@ export function sliceClip(
   });
 }
 
-/**
- * Godot snapshots the sorted names, then reads each clip from the changing animation library
- * (resource_importer_scene.cpp:1304-1347). Keep output positions in glTF order for the transport.
- */
+/** Cuts can replace later inputs, but transport keeps glTF order (resource_importer_scene.cpp:1304-1347). */
 export function applyClipSlices(
   clips: THREE.AnimationClip[],
   options: ClipImportOptions,

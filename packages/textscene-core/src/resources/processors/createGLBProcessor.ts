@@ -219,10 +219,7 @@ function tagSidecarMaterials(object: THREE.Object3D, path: string, parsed: Parse
   );
 }
 
-/**
- * Apply final names and loop modes to the cached template, even without a sidecar for suffixes.
- * Replace sliced clips in place with the sidecar's cuts baked at `animation/fps`.
- */
+/** Cache names, loops and baked cuts together since suffixes also apply without a sidecar. */
 async function applyImportedClips(
   object: THREE.Object3D,
   path: string,
