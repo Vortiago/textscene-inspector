@@ -191,8 +191,6 @@ function boundState(
   return { memories: [...memories, new BoundMemory(pushBytes)], images, samplers };
 }
 
-export const boundImage = (image: ComputeImage) => boundImageOver(image, image.bytes.slice(0));
-
 const boundImageOver = (image: ComputeImage, bytes: ArrayBuffer) =>
   new BoundImage(
     bytes,

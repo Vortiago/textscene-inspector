@@ -19,10 +19,7 @@ function resizedMatrix(from: GlslShape, to: GlslShape, value: Value): Value {
 }
 
 /** The constructor of `type` from operands of `operandTypes` (GLSL 4.60, 5.4.1 and 5.4.2). */
-export function constructor(
-  type: string,
-  operandTypes: readonly string[]
-): (operands: readonly Value[]) => Value {
+function constructor(type: string, operandTypes: readonly string[]): (operands: readonly Value[]) => Value {
   const target = shapeOf(type);
   const sources = operandTypes.map(shapeOf);
   const convert = (lane: Lane, from: GlslShape) => convertedLane(from.scalar, target.scalar, lane);
