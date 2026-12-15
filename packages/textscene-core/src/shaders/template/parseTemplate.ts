@@ -183,6 +183,20 @@ class TemplateParser implements TemplateScope {
     return declarations;
   }
 
+  /** `gl_WorkGroupSize` is a constant once `in` gives every size literally (GLSL 4.60, 7.1.6). */
+  private bindWorkgroupSize({ layout, words }: GlobalQualifiers): void {
+    if (this.stage !== 'compute' || !words.includes('in')) return;
+    if (layout.some((entry) => entry.name.startsWith('local_size_') && entry.name.endsWith('_id'))) return;
+    const sizeOf = (name: string) => {
+      const value = layout.find((entry) => entry.name === name)?.value;
+      return value ? constantScalar(value, this.constantLanes) : 1;
+    };
+    const values = [sizeOf('local_size_x'), sizeOf('local_size_y'), sizeOf('local_size_z')];
+    if (values.some((value) => typeof value !== 'number')) return;
+    const variable = this.globals.variables.get('gl_WorkGroupSize')!;
+    this.globals.variables.set('gl_WorkGroupSize', { ...variable, values: values as Scalar[] });
+  }
+
   /** One declaration, or a struct and the globals of its type: `struct S { ... } s;`. */
   private declaration(): TemplateDeclaration[] {
     const position = this.tokens.position();
@@ -193,7 +207,10 @@ class TemplateParser implements TemplateScope {
       return [struct, this.global({ layout: [], words: [] }, struct.name, position)];
     }
     const qualifiers = this.qualifiers();
-    if (this.tokens.accept(';')) return [{ kind: 'default layout', qualifiers, position }];
+    if (this.tokens.accept(';')) {
+      this.bindWorkgroupSize(qualifiers);
+      return [{ kind: 'default layout', qualifiers, position }];
+    }
     const next = this.tokens.current();
     if (next.kind === 'identifier' && this.tokens.peekText(1) === '{' && !this.structs.has(next.text))
       return [this.interfaceBlock(qualifiers, position)];
