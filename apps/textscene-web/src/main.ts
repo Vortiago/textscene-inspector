@@ -1,8 +1,3 @@
-/**
- * The standalone web previewer: it starts the render worker, then mounts `<TscnPreviewShell>` with
- * the fixture toolbar into the body's `#app` container.
- */
-
 import { startRenderWorker } from './renderThread';
 
 const renderWorker = startRenderWorker(location.search);

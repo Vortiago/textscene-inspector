@@ -6,10 +6,7 @@ export const RENDER_THREAD_PARAM = 'renderThread';
 
 export type RenderWorkerStart = () => RenderWorkerHandle;
 
-/**
- * Starts the first render worker now, so it loads its chunks while the page loads its own, and
- * returns the factory that hands it to the first view. Null where the page draws the view itself.
- */
+/** Starts the first worker now, to load beside the page; null where the page draws the view. */
 export function startRenderWorker(search: string): RenderWorkerStart | null {
   if (new URLSearchParams(search).get(RENDER_THREAD_PARAM) === 'page') return null;
   if (typeof Worker === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype))

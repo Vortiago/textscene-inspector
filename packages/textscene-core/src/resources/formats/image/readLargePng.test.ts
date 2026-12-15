@@ -3,8 +3,12 @@ import { readLargePng } from './readLargePng';
 
 const size = { width: 1024, height: 513 };
 
-function header(depth = 8): ArrayBuffer {
+/** A PNG's signature and IHDR, as far as its bit depth. */
+function header(depth = 8, height = size.height): ArrayBuffer {
   const bytes = new Uint8Array(26);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, size.width);
+  view.setUint32(20, height);
   bytes[24] = depth;
   return bytes.buffer;
 }
@@ -48,7 +52,7 @@ describe('native PNG upload bands', () => {
   it('copies native channels with straight alpha, including RGB under zero alpha and the last partial band', async () => {
     const { copyTo, closeFrame, closeDecoder, open } = decoder('BGRA');
     const data = header();
-    const base = await readLargePng(data, size);
+    const base = await readLargePng(data);
     expect(base).toMatchObject(size);
     expect(open).toHaveBeenCalledWith(
       expect.objectContaining({ data, type: 'image/png', colorSpaceConversion: 'none' })
@@ -67,7 +71,7 @@ describe('native PNG upload bands', () => {
     'preserves the %s channel order and fills opaque padding',
     async (format) => {
       decoder(format);
-      const base = await readLargePng(header(), size);
+      const base = await readLargePng(header());
       const rgb = format === 'BGRX' ? [73, 31, 7] : [7, 31, 73];
       expect(Array.from(base!.data.slice(0, 4))).toEqual([...rgb, format === 'RGBA' ? 0 : 255]);
     }
@@ -75,22 +79,22 @@ describe('native PNG upload bands', () => {
 
   it('leaves small, truncated and high depth PNGs on the existing path', async () => {
     const { open } = decoder('BGRA');
-    expect(await readLargePng(header(), { ...size, height: 512 })).toBeUndefined();
-    expect(await readLargePng(new ArrayBuffer(0), size)).toBeUndefined();
-    expect(await readLargePng(header(16), size)).toBeUndefined();
+    expect(await readLargePng(header(8, 512))).toBeUndefined();
+    expect(await readLargePng(new ArrayBuffer(0))).toBeUndefined();
+    expect(await readLargePng(header(16))).toBeUndefined();
     expect(open).not.toHaveBeenCalled();
   });
 
   it('falls back when the browser lacks ImageDecoder', async () => {
     vi.stubGlobal('ImageDecoder', undefined);
-    expect(await readLargePng(header(), size)).toBeUndefined();
+    expect(await readLargePng(header())).toBeUndefined();
   });
 
   it.each([{ displayHeight: 7 }, { rotation: 180 }, { flip: true }, { format: 'I420' as const }])(
     'leaves the layout %j to the browser image path',
     async (layout) => {
       const { closeFrame, closeDecoder, copyTo } = decoder('BGRA', { ...layout, displayWidth: size.width });
-      expect(await readLargePng(header(), size)).toBeUndefined();
+      expect(await readLargePng(header())).toBeUndefined();
       expect(copyTo).not.toHaveBeenCalled();
       expect(closeFrame).toHaveBeenCalledOnce();
       expect(closeDecoder).toHaveBeenCalledOnce();
@@ -100,7 +104,7 @@ describe('native PNG upload bands', () => {
   it('never returns a partially copied image when a band fails', async () => {
     const { copyTo, closeFrame, closeDecoder } = decoder('BGRA');
     copyTo.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('unsupported crop'));
-    expect(await readLargePng(header(), size)).toBeUndefined();
+    expect(await readLargePng(header())).toBeUndefined();
     expect(closeFrame).toHaveBeenCalledOnce();
     expect(closeDecoder).toHaveBeenCalledOnce();
   });

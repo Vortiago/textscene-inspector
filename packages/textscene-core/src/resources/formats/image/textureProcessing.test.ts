@@ -736,6 +736,18 @@ describe('createTextureFromBuffer in a render worker', () => {
     expect(options).toMatchObject({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   });
 
+  it('reads a large PNG once, through the PNG reader, with no bitmap decode', async () => {
+    const base = { width: 1024, height: 513, data: new Uint8Array(1024 * 513 * 4) };
+    vi.spyOn(png, 'readLargePng').mockResolvedValueOnce(base);
+
+    const texture = await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    expect(createImageBitmap).not.toHaveBeenCalled();
+    expect((texture as THREE.DataTexture).image.data).toBe(base.data);
+    expect(texture.flipY).toBe(true);
+    expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
+  });
+
   it('stores the texels of a bitmap no pass changes, as a bitmap upload ignores flipY', async () => {
     const texture = await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
 

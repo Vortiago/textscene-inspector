@@ -2,7 +2,6 @@
 
 import * as THREE from 'three';
 import { readImagePixels, type ImagePixels } from './imagePixels';
-import { imageSize } from './imageSize';
 import { readLargePng } from './readLargePng';
 import { bandRows } from '../../processing/textureBands';
 import { fixAlphaEdges } from '../../processing/fixAlphaEdges';
@@ -16,7 +15,7 @@ import {
 } from '../../processing/importTexelPasses';
 import { copySampling } from '../../textures/copySampling';
 import { drawnAtScale } from './scaledRaster';
-import { pageDecodedTexture, workerPageImageDecoder } from './pageImageDecoder';
+import { asDecodedImage, pageDecodedTexture, workerPageImageDecoder } from './pageImageDecoder';
 import { texelTexture, textureMipChain } from '../../textures/texelTexture';
 import { dropMipChain } from '../../textures/godotTextureFilter';
 import { recordGodotFormat } from '../../textures/sourceColorSpace';
@@ -71,8 +70,10 @@ export async function createTextureFromBuffer(
   imported: ImageImport,
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
-  const texture =
-    mimeType === SVG_MIME_TYPE
+  const base = mimeType === 'image/png' ? await readLargePng(data) : undefined;
+  const texture = base
+    ? asDecodedImage(new THREE.Texture())
+    : mimeType === SVG_MIME_TYPE
       ? await decodeSvg(data, imported.options.svgScale, manager)
       : await decodeImage(data, mimeType, manager);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -80,8 +81,6 @@ export async function createTextureFromBuffer(
   // per path and shared, and Godot gives it two opposite defaults:
   // `BaseMaterial3D` tiles (`FLAG_USE_TEXTURE_REPEAT`) and a `CanvasItem`
   // clamps. Each consumer states its own at bind time (ADR-0044).
-  const size = mimeType === 'image/png' ? imageSize(texture.image) : undefined;
-  const base = size && size.height > bandRows(size.width) ? await readLargePng(data, size) : undefined;
   return importDecodedImage(texture, imported, base);
 }
 
