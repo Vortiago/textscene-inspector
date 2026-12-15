@@ -2,13 +2,14 @@ import {
   GLSLANG_WORKGROUP_SIZE_AT_MOST,
   PUSH_CONSTANT_ALIGNMENT,
 } from '../../godot/rendering/vulkanDriver.js';
+import { bindReads, type ConstantScope } from '../language/constantReads.js';
+import { asWritten, GlslangFolding, type Lanes } from '../language/glslangFolding.js';
 import { FRAGMENT_ONLY_FUNCTIONS } from '../language/instructionTable.generated.js';
-import type { Scalar, StructNode } from '../language/shaderTree.js';
+import type { Expression, Scalar, StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { everyExpressionIn, isCall } from '../language/treeWalk.js';
 import { isImageType, isSamplerType, isTextureType, opaqueTypeInfo } from '../language/types.js';
 import { roundUp, type StructOf } from '../template/blockLayout.js';
-import { constantScalar, type ConstantLookup } from '../template/constantValue.js';
 import type {
   DefaultLayoutNode,
   GlobalNode,
@@ -208,17 +209,26 @@ function readGlobal(
   constants.read(declaration);
 }
 
-/** The folded scalar of each `const` global read so far, which a later default may use. */
+/** The lanes glslang folds each `const` global read so far to, which a later default may read. */
 class ConstantGlobals {
-  private readonly values = new Map<string, readonly Scalar[]>();
-  readonly lookup: ConstantLookup = (name) => this.values.get(name);
+  private readonly scope: ConstantScope = new Map();
+  private readonly folding = new GlslangFolding(asWritten);
 
   read(global: GlobalNode): void {
     if (!global.qualifiers.words.includes('const')) return;
-    for (const { name, value } of global.declarators) {
-      const scalar = value && constantScalar(value, this.lookup);
-      if (scalar !== undefined) this.values.set(name, [scalar]);
-    }
+    for (const { name, arraySize, value } of global.declarators)
+      this.scope.set(name, value && arraySize === undefined ? this.lanesOf(value) : undefined);
+  }
+
+  /** The one lane of `value`, or nothing when it does not fold to a scalar. */
+  scalarOf(value: Expression): Scalar | undefined {
+    const lanes = this.lanesOf(value);
+    return lanes?.length === 1 ? lanes[0] : undefined;
+  }
+
+  private lanesOf(value: Expression): Lanes | undefined {
+    bindReads(value, this.scope, this.folding);
+    return this.folding.lanesOf(value);
   }
 }
 
@@ -347,7 +357,7 @@ function specializationConstant(
   id: number,
   constants: ConstantGlobals
 ): SpecializationConstant {
-  const defaultValue = declarator.value && constantScalar(declarator.value, constants.lookup);
+  const defaultValue = declarator.value && constants.scalarOf(declarator.value);
   if (defaultValue === undefined)
     throw new ComputeRefusal(
       'compile error',
