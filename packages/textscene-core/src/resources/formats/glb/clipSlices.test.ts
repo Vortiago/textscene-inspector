@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { sliceClip } from './clipSlices';
+import * as logger from '@textscene/utils/logger';
+import { applyClipSlices } from './applyClipSlices';
+import { sliceClip } from './testing/sliceClip';
 import { importedLoopMode } from './importedLoopMode';
 
 const move = new THREE.AnimationClip('move', 2, [
@@ -143,5 +145,37 @@ describe('sliceClip sampling', () => {
 
   it('rejects excessive frame ranges before allocating the bake', () => {
     expect(() => sliceClip(move, [cut('huge', 0, 1e12, 1e12)], 1e12)).toThrow(RangeError);
+  });
+});
+
+describe('asset bake budget', () => {
+  it.each(['first', 'b'])('checks both sources before sampling a → %s and b → last', (target) => {
+    const tracks = Array.from({ length: 300 }, () => move.tracks[0]!);
+    const sources = [
+      new THREE.AnimationClip('a', 240, tracks),
+      new THREE.AnimationClip('b', target === 'b' ? 1 : 240, tracks),
+    ];
+    const options = {
+      useNameSuffixes: true,
+      fps: 90,
+      sidecarLoopModes: new Map([['a', 1]]),
+      slices: new Map([
+        ['a', [cut(target, 0, 21600, 90)]],
+        ['b', [cut('last', 0, 21600, 90)]],
+      ]),
+    };
+    const warn = vi.spyOn(logger, 'warn');
+    const evaluate = vi.spyOn(THREE.Interpolant.prototype, 'evaluate').mockImplementationOnce(() => {
+      throw new Error('sampled before checking the asset budget');
+    });
+    try {
+      expect(applyClipSlices(sources, options, 'asset.gltf')).toBe(sources);
+      expect(sources.map(importedLoopMode)).toEqual([0, 0]);
+      expect(evaluate).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/asset.gltf.*last.*38925002.*33554432/));
+    } finally {
+      warn.mockRestore();
+      evaluate.mockRestore();
+    }
   });
 });

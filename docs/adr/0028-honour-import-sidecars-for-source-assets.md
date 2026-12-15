@@ -86,8 +86,9 @@ newly vendored demo needs a decision.
   reading the clip currently under each name. A cut can replace a clip before its own turn.
   When names collide, the last slice wins
   (`resource_importer_scene.cpp:1304-1334,1944-2097`, `animation_library.cpp:48-55`).
-  To bound preview memory, the processor keeps a source uncut and logs a warning if its combined
-  cuts would retain more than 128 MiB of sample times and values.
+  To bound preview memory, the processor checks all cuts in the asset before sampling. If their
+  sample times and values would exceed 128 MiB in total, including intermediate cuts, it keeps
+  all named source clips uncut and logs a warning.
 
 ## Amendment: lightmap UV2 from the unwrap cache
 

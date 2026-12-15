@@ -13,7 +13,7 @@ import {
   glbSubtreeEnd,
   GLB_ANIMATION_PLAYER_NAME,
 } from './glbHierarchy';
-import { sliceClip } from '../../../resources/formats/glb/clipSlices';
+import { sliceClip } from '../../../resources/formats/glb/testing/sliceClip';
 import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 
 function named<T extends THREE.Object3D>(obj: T, name: string): T {

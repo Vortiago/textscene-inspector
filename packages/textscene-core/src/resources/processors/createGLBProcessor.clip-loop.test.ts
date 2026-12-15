@@ -14,7 +14,7 @@ import { ResourceEventBus } from '../ResourceEventBus';
 import { createGLBProcessor } from './createGLBProcessor';
 import { DependencyGraph } from '../dependencyGraph';
 import { AnimationLoopMode } from '../../godot/scene/animation';
-import { sliceClip } from '../formats/glb/clipSlices';
+import { sliceClip } from '../formats/glb/testing/sliceClip';
 import { importedLoopMode } from '../formats/glb/importedLoopMode';
 
 const GLTF_PATH = 'res://player/player.gltf';
