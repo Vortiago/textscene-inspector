@@ -2,10 +2,10 @@
 
 import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
-// A 2D step under a pixel moves no item across the view edge, so a window of an odd frame count stays steady.
-const STAGE_STEP = 1 / 1024;
-/** A drift of 180 s at 120 frames a second stays under a third of a pixel. */
-const DRIFT_STEP = 1 / 65536;
+/** Pixels: a drift of 180 s at 120 frames a second stays under a third of a pixel. */
+const PAN_DRIFT_STEP = 1 / 65536;
+/** Wheel notches: a drift of 180 s at 120 frames a second moves a view's edge under a third of a pixel. */
+const ZOOM_DRIFT_STEP = 1 / 4_194_304;
 
 /** The pan of the light-edge guard (panLightEdge2DScenario.mjs): 12 steps of 6 px out, then 12 back. */
 const CROSSING_STEP = 6;
@@ -14,7 +14,7 @@ const CROSSING_STEPS_EACH_WAY = 12;
 /** The buttons and modifiers are those `resolveNavMode` reads, in godotEditorCursor.ts. */
 export const CAMERA_GESTURES = {
   // One way: a worker draws once in several page frames, and there and back would leave its view unchanged.
-  'pan-2d': { target: 'stage', step: DRIFT_STEP, button: 0, moves: true, drifts: true },
+  'pan-2d': { target: 'stage', step: PAN_DRIFT_STEP, button: 0, moves: true, drifts: true },
   // A negative step: the first sweep moves right across the view edge, as the e2e guard's does.
   'pan-2d-cross': {
     target: 'stage',
@@ -23,7 +23,7 @@ export const CAMERA_GESTURES = {
     button: 0,
     moves: true,
   },
-  'zoom-2d': { target: 'stage', step: STAGE_STEP, wheels: true },
+  'zoom-2d': { target: 'stage', step: ZOOM_DRIFT_STEP, wheels: true, drifts: true },
   'orbit-3d': { target: 'canvas', step: 1, button: 1, moves: true },
   'pan-3d': { target: 'canvas', step: 1, button: 1, shiftKey: true, moves: true },
   'zoom-3d': { target: 'canvas', step: 1, wheels: true },
