@@ -1,11 +1,15 @@
+import { fileURLToPath } from 'node:url';
 import { availableParallelism, totalmem, freemem } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import { maxWorkersFor, sourceResolve } from '../../vitest.shared';
+import { renderWorkerEntry } from './scripts/renderWorkerEntry.mjs';
 
 export default defineConfig({
   // Resolve @textscene/core to its TS source so a fresh checkout tests without
   // building core's dist first. See vitest.shared.ts (sourceResolve).
   ...sourceResolve,
+  // The page imports the worker's URL from it.
+  plugins: [renderWorkerEntry(fileURLToPath(new URL('./src/renderWorkerEntry.ts', import.meta.url))).plugin],
   test: {
     name: '@textscene/web-previewer',
     environment: 'happy-dom',
