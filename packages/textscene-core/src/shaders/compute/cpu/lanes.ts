@@ -65,16 +65,20 @@ export function storedLane(scalar: GlslScalar, value: number): number {
 
 const isFloat = (scalar: GlslScalar) => scalar === 'float' || scalar === 'float16';
 
-/** A constructor's conversion (GLSL 4.60, 5.4.1); an out-of-range float keeps its truncation's low bits. */
+/** A constructor's conversion (GLSL 4.60, 5.4.1). */
 export function convertedLane(from: GlslScalar, to: GlslScalar, value: Lane): Lane {
   if (to === 'bool') return typeof value === 'boolean' ? value : value !== 0;
   const number = typeof value === 'boolean' ? (value ? 1 : 0) : value;
   if (isFloat(to)) return storedLane(to, number);
-  if (isFloat(from)) {
-    if (!Number.isFinite(number)) return 0;
-    return storedLane(to, Number(BigInt.asIntN(64, BigInt(Math.trunc(number)))));
-  }
+  if (isFloat(from)) return storedLane(to, saturatedInteger(to, number));
   return storedLane(to, number);
+}
+
+/** Vulkan leaves an out-of-range float's integer open: Godot on llvmpipe saturates, and NaN gives 0. */
+function saturatedInteger(to: GlslScalar, value: number): number {
+  if (Number.isNaN(value)) return 0;
+  const [low, high] = to === 'uint' ? [0, 0xffffffff] : [-0x80000000, 0x7fffffff];
+  return Math.min(Math.max(Math.trunc(value), low), high);
 }
 
 type Arithmetic = (a: number, b: number) => number;

@@ -543,4 +543,29 @@ void main() {
       ],
     }
   ),
+  programCase(
+    'floats out of the int and uint range, infinities and NaN converted to int and uint',
+    `layout(local_size_x = 9) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { float values[]; } inputs;\nvoid main() {\n  uint i = gl_LocalInvocationID.x;\n  result.values[i] = uint(int(inputs.values[i]));\n  result.values[i + 9u] = uint(inputs.values[i]);\n}\n`,
+    {
+      resources: [
+        ...outWords(18),
+        {
+          set: 0,
+          binding: 1,
+          type: 'storage buffer',
+          bytes: floatsHex([
+            3e38,
+            -3e38,
+            Infinity,
+            -Infinity,
+            NaN,
+            2147483648,
+            -2147483904,
+            4294967296,
+            -1.5,
+          ]),
+        },
+      ],
+    }
+  ),
 ];
