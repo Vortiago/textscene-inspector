@@ -18,6 +18,8 @@ import type { StageInput, StageRequest, StageSize, WorkerViewOptions } from './r
 import type { EditorCameras } from '../editorView/editorCamera/editorCameras.js';
 import type { FreelookState } from '../editorView/freelook.js';
 import { followWorkerCameras } from './editorCameraRelay.js';
+import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
+import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 
 /** The part of a `Worker` the page uses. */
 export interface RenderWorkerHandle {
@@ -62,6 +64,9 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   let stopCommands = () => {};
   let failed = (reason: string): void => void reason;
   channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
+  channel.serve('decodeImage', decodeOnPage, (pixels) => [
+    (pixels as ImagePixels).data.buffer as ArrayBuffer,
+  ]);
   worker.addEventListener('error', (event) => failed(`the render worker failed: ${event.message}`));
 
   return {

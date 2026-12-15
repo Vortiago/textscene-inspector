@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { readImagePixels, type ImagePixels } from './imagePixels';
-import { imageSize, svgRasterDimension } from './imageSize';
+import { imageSize } from './imageSize';
 import { readLargePng } from './readLargePng';
 import { bandRows } from '../../processing/textureBands';
 import { fixAlphaEdges } from '../../processing/fixAlphaEdges';
@@ -15,6 +15,8 @@ import {
   premultiplyAlpha,
 } from '../../processing/importTexelPasses';
 import { copySampling } from '../../textures/copySampling';
+import { drawnAtScale } from './scaledRaster';
+import { pageDecodedTexture, workerPageImageDecoder } from './pageImageDecoder';
 import { texelTexture, textureMipChain } from '../../textures/texelTexture';
 import { dropMipChain } from '../../textures/godotTextureFilter';
 import { recordGodotFormat } from '../../textures/sourceColorSpace';
@@ -69,8 +71,10 @@ export async function createTextureFromBuffer(
   imported: ImageImport,
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
-  const decoded = await decodeImage(data, mimeType, manager);
-  const texture = mimeType === SVG_MIME_TYPE ? rasterisedAt(decoded, imported.options.svgScale) : decoded;
+  const texture =
+    mimeType === SVG_MIME_TYPE
+      ? await decodeSvg(data, imported.options.svgScale, manager)
+      : await decodeImage(data, mimeType, manager);
   texture.colorSpace = THREE.SRGBColorSpace;
   // Wrapping stays at three's clamp-to-edge default. One entry is cached
   // per path and shared, and Godot gives it two opposite defaults:
@@ -139,7 +143,10 @@ function processTexels(texture: THREE.Texture, imported: ImageImport, decoded?: 
   const passes = texelPassesFor(imported);
   const compression = compressionPassesFor(imported.options);
   const { mipmaps } = imported.options;
-  if (!decoded && !mipmaps && !passes.length && !compression.length) return { texture, texels: undefined };
+  const mustStore = isUnflippable(texture.image);
+  if (!decoded && !mipmaps && !mustStore && !passes.length && !compression.length) {
+    return { texture, texels: undefined };
+  }
   const pixels = decoded ?? readImagePixels(texture.image);
   if (!pixels) return { texture, texels: undefined };
 
@@ -155,7 +162,7 @@ function processTexels(texture: THREE.Texture, imported: ImageImport, decoded?: 
   }
   // Keep a large readback for tiled upload even when the passes left every byte unchanged.
   const keepRows = height > bandRows(width) && !(texture as THREE.DataTexture).isDataTexture;
-  const stored = changed || mipmaps || keepRows ? replacedByTexels(texture, levels) : texture;
+  const stored = changed || mipmaps || keepRows || mustStore ? replacedByTexels(texture, levels) : texture;
   return { texture: stored, texels: data };
 }
 
@@ -168,20 +175,26 @@ function limitChainRoughness(levels: MipLevel[], { source, options, roughnessNor
   limitRoughness(levels, roughnessNormal, { channel: options.roughnessLimit.channel, source });
 }
 
-/**
- * An SVG drawn at `scale` times its own size, rounded, as Godot's SVG loader rasterises it
- * (`modules/svg/image_loader_svg.cpp:91-103`). The browser draws the vector at the canvas size.
- * The decoded image at scale 1, or when no 2D canvas is available.
- */
+/** A render worker's page draws the SVG, as a worker decodes none. */
+async function decodeSvg(
+  data: ArrayBuffer,
+  scale: number,
+  manager?: THREE.LoadingManager
+): Promise<THREE.Texture> {
+  const onPage = workerPageImageDecoder();
+  if (!onPage) return rasterisedAt(await decodeImage(data, SVG_MIME_TYPE, manager), scale);
+  const blobUrl = URL.createObjectURL(new Blob([data], { type: SVG_MIME_TYPE }));
+  try {
+    return pageDecodedTexture(await onPage(blobUrl, scale));
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+/** The decoded image at scale 1, or when no 2D canvas is available. */
 function rasterisedAt(texture: THREE.Texture, scale: number): THREE.Texture {
-  const size = imageSize(texture.image);
-  if (scale === 1 || !size) return texture;
-  const canvas = globalThis.document?.createElement('canvas');
-  const context = canvas?.getContext('2d');
-  if (!canvas || !context) return texture;
-  canvas.width = svgRasterDimension(size.width, scale);
-  canvas.height = svgRasterDimension(size.height, scale);
-  context.drawImage(texture.image as CanvasImageSource, 0, 0, canvas.width, canvas.height);
+  const canvas = scale === 1 ? null : drawnAtScale(texture.image as CanvasImageSource, scale);
+  if (!canvas) return texture;
   const rasterised = copySampling(new THREE.CanvasTexture(canvas), texture);
   rasterised.flipY = texture.flipY;
   texture.dispose();
@@ -204,13 +217,14 @@ export async function decodeImagePixels(
   return pixels;
 }
 
-/** Decodes image bytes through a blob URL, which it revokes. */
+/** Decodes image bytes through an image element, or as a bitmap where there is none. */
 async function decodeImage(
   data: ArrayBuffer,
   mimeType: string,
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
   const blob = new Blob([data], { type: mimeType });
+  if (typeof HTMLImageElement === 'undefined') return decodeBitmap(blob);
   const blobUrl = URL.createObjectURL(blob);
   try {
     const loader = new THREE.TextureLoader(manager);
@@ -222,6 +236,24 @@ async function decodeImage(
   } finally {
     URL.revokeObjectURL(blobUrl);
   }
+}
+
+/**
+ * A render worker's decode: a worker has no image element. The readback reads unpremultiplied and
+ * unconverted bytes, so the bitmap holds them.
+ */
+async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
+  try {
+    const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    return new THREE.Texture(bitmap);
+  } catch (error) {
+    throw new Error(`Failed to decode texture: ${String(error)}`, { cause: error });
+  }
+}
+
+/** WebGL ignores `UNPACK_FLIP_Y_WEBGL` for a bitmap source, so its texels are stored to upload flipped. */
+function isUnflippable(image: unknown): boolean {
+  return typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;
 }
 
 /**
@@ -237,5 +269,6 @@ function writableTexels(pixels: ImagePixels, texture: THREE.Texture): Uint8Array
 function replacedByTexels(texture: THREE.Texture, levels: MipLevel[]): THREE.DataTexture {
   const replaced = texelTexture(texture, levels);
   texture.dispose();
+  if (isUnflippable(texture.image)) (texture.image as ImageBitmap).close();
   return replaced;
 }

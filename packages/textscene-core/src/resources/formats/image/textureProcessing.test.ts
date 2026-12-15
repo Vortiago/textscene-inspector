@@ -16,6 +16,7 @@ import {
   type ImageImport,
 } from './textureProcessing';
 import { readImagePixels } from './imagePixels';
+import { decodeImagesOnPage, type PageImageDecoder } from './pageImageDecoder';
 import * as png from './readLargePng';
 import { sourceColorSpace } from '../../textures/sourceColorSpace.testkit';
 import type { ImageSourceFormat } from '../../../godot/import/imageSourceFormat';
@@ -698,5 +699,63 @@ describe('decodeImagePixels', () => {
 
   it('rejects an image whose pixels cannot be read (edge case)', async () => {
     await expect(decodeImagePixels(data, 'image/png')).rejects.toThrow('Failed to read the pixels');
+  });
+});
+
+describe('createTextureFromBuffer in a render worker', () => {
+  /** A decoded bitmap of raw RGBA8 pixels, which `readImagePixels` reads as it reads a DataTexture's. */
+  class FakeImageBitmap {
+    constructor(
+      readonly data: Uint8Array,
+      readonly width: number,
+      readonly height: number
+    ) {}
+
+    close(): void {}
+  }
+  const bytes = new Uint8Array([1, 2, 3, 255]).buffer;
+
+  beforeEach(() => {
+    vi.stubGlobal('HTMLImageElement', undefined);
+    vi.stubGlobal('ImageBitmap', FakeImageBitmap);
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => new FakeImageBitmap(new Uint8Array([9, 8, 7, 255]), 1, 1))
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('decodes the bytes as a bitmap, unpremultiplied and unconverted, as no image element exists', async () => {
+    await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    const [blob, options] = vi.mocked(createImageBitmap).mock.calls[0]! as unknown as [
+      Blob,
+      ImageBitmapOptions,
+    ];
+    expect(blob.type).toBe('image/png');
+    expect(options).toMatchObject({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  });
+
+  it('stores the texels of a bitmap no pass changes, as a bitmap upload ignores flipY', async () => {
+    const texture = await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    expect((texture as THREE.DataTexture).isDataTexture).toBe(true);
+    expect(texture.flipY).toBe(true);
+    expect([...(texture.image as { data: Uint8Array }).data]).toEqual([9, 8, 7, 255]);
+  });
+
+  it('has the page draw an SVG at its import scale, as a worker decodes none', async () => {
+    const onPage = vi.fn<PageImageDecoder>(async () => ({
+      data: new Uint8Array([4, 5, 6, 255]),
+      width: 1,
+      height: 1,
+    }));
+    decodeImagesOnPage(onPage);
+
+    const texture = await createTextureFromBuffer(bytes, 'image/svg+xml', imported(null, { svgScale: 2 }));
+    decodeImagesOnPage(null);
+
+    expect(onPage).toHaveBeenCalledWith(expect.stringMatching(/^blob:/), 2);
+    expect([...(texture.image as { data: Uint8Array }).data]).toEqual([4, 5, 6, 255]);
   });
 });

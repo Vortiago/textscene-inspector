@@ -26,6 +26,8 @@ import { createEditorCameras } from '../editorView/editorCamera/editorCameras.js
 import { EditorCamerasProvider } from '../editorView/editorCamera/EditorCamerasContext.js';
 import { StageElementProvider } from '../hooks/useStageElement.js';
 import { relayEditorCameras } from './editorCameraRelay.js';
+import { decodeImagesOnPage } from '../../resources/formats/image/pageImageDecoder.js';
+import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { createStageElement, type StageElement } from './stageElement.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
 import { remoteProvider } from './remoteProvider.js';
@@ -63,6 +65,7 @@ export function serveRenderWorker(
   extend(THREE as never);
   const channel = createPortChannel(endpoint);
   const cameras = relayEditorCameras(channel, createEditorCameras());
+  decodeImagesOnPage((url, scale) => channel.request<ImagePixels>('decodeImage', [url, scale]));
   let scene: Scene | null = null;
   let stage: MountedStage | null = null;
   let applied = 0;
@@ -126,6 +129,7 @@ export function serveRenderWorker(
   channel.on('dispose', () => {
     unmountStage();
     cameras.end(new Error('expected a view, got one the page disposed'));
+    decodeImagesOnPage(null);
     scene?.dispose();
     scene = null;
     channel.close();

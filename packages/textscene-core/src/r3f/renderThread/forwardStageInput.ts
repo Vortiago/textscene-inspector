@@ -136,9 +136,13 @@ function stageInputOf(event: Event, scope: StageInputScope, canvas: HTMLCanvasEl
   copyFields(event, KEY_FIELDS, fields);
   if ('clientX' in event) {
     const { left, top } = canvas.getBoundingClientRect();
-    const { clientX, clientY } = event as MouseEvent;
-    fields.clientX = fields.offsetX = clientX - left;
-    fields.clientY = fields.offsetY = clientY - top;
+    const { clientX, clientY, offsetX, offsetY } = event as MouseEvent;
+    fields.clientX = clientX - left;
+    fields.clientY = clientY - top;
+    // The browser's own offset on the canvas: it keeps the fraction of the pointer that `clientX` drops.
+    const isOnCanvas = event.target === canvas;
+    fields.offsetX = isOnCanvas ? offsetX : clientX - left;
+    fields.offsetY = isOnCanvas ? offsetY : clientY - top;
   }
   return { type: event.type, scope, fields };
 }

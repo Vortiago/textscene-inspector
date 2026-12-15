@@ -28,6 +28,7 @@ import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from './importedLoopMode';
 import { importLightEnergies } from './importedLights';
 import { addTargetTangents } from './targetTangents';
+import { pageDecodedTexture, workerPageImageDecoder, type PageImageDecoder } from '../image/pageImageDecoder';
 
 type GLTFLoaderClass = (typeof import('three/addons/loaders/GLTFLoader.js'))['GLTFLoader'];
 
@@ -88,11 +89,28 @@ export function disposeClonedMaterials(object: THREE.Object3D): void {
 /**
  * Images decode through an `<img>` element, as every other texture here does. GLTFLoader's
  * default `ImageBitmapLoader` fetches its `blob:` URL, which the VS Code webview's CSP
- * refuses, so every glTF image failed there. Plugins run after the parser exists.
+ * refuses, so every glTF image failed there. A render worker has no image element, so its
+ * page decodes them. Plugins run after the parser exists.
  */
 function decodeImagesInImageElements(parser: GLTFParser): GLTFLoaderPlugin {
-  parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+  const onPage = workerPageImageDecoder();
+  parser.textureLoader = onPage ? pageDecodedImages(onPage) : new THREE.TextureLoader(parser.options.manager);
   return { name: 'textscene_image_element_textures' };
+}
+
+/** Gives the parser textures as a texture loader does. It sets `flipY = false` on each, as glTF asks. */
+function pageDecodedImages(onPage: PageImageDecoder): GLTFParser['textureLoader'] {
+  const loader = {
+    load(
+      url: string,
+      onLoad: (texture: THREE.Texture) => void,
+      _onProgress: unknown,
+      onError: (error: unknown) => void
+    ) {
+      onPage(url, 1).then((pixels) => onLoad(pageDecodedTexture(pixels)), onError);
+    },
+  };
+  return loader as unknown as GLTFParser['textureLoader'];
 }
 
 /** The URLs the glTF loader makes from bytes it already holds: an image's `blob:` and a `data:` URI. */

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { channelToByte } from '../../../utils/colorSpace';
 import { imageSize, type ImageSize } from './imageSize';
+import { scratchCanvas } from '../../../utils/scratchCanvas';
 
 export { imageSize, type ImageSize } from './imageSize';
 
@@ -50,8 +51,8 @@ let sharedReadbackContext: WebGL2RenderingContext | null = null;
 
 function readbackContext(): WebGL2RenderingContext | null {
   if (sharedReadbackContext && !sharedReadbackContext.isContextLost()) return sharedReadbackContext;
-  const canvas = globalThis.document?.createElement('canvas');
-  sharedReadbackContext = canvas?.getContext('webgl2') ?? null;
+  sharedReadbackContext =
+    (scratchCanvas(1, 1)?.getContext('webgl2') as WebGL2RenderingContext | null) ?? null;
   return sharedReadbackContext;
 }
 

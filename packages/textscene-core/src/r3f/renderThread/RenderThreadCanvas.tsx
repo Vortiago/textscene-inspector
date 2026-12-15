@@ -182,16 +182,26 @@ function TransferredCanvas({
   }, [thread, options]);
   useStageInput(thread, mode === '3D' ? canvas : null);
   return (
-    <canvas
-      ref={(element) => {
-        canvasRef.current = element;
-        setCanvas(element);
-      }}
-      data-render-thread=""
-      style={{ display: 'block', width: '100%', height: '100%' }}
-    />
+    // R3F's own frame around its canvas, whose clip hides the canvas's focus ring.
+    <div style={CANVAS_FRAME_STYLE}>
+      <canvas
+        ref={(element) => {
+          canvasRef.current = element;
+          setCanvas(element);
+        }}
+        data-render-thread=""
+        style={{ display: 'block', width: '100%', height: '100%' }}
+      />
+    </div>
   );
 }
+
+const CANVAS_FRAME_STYLE = {
+  position: 'relative',
+  width: '100%',
+  height: '100%',
+  overflow: 'hidden',
+} as const;
 
 /** The page hears the stage's input and takes its browser defaults, and the worker's stand-in gets the rest. */
 function useStageInput(thread: RenderThread, canvas: HTMLCanvasElement | null): void {

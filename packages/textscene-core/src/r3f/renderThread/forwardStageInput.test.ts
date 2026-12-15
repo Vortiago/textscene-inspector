@@ -40,9 +40,27 @@ describe('forwardStageInput', () => {
       expect.objectContaining({
         type: 'pointerdown',
         scope: 'stage',
-        fields: expect.objectContaining({ clientX: 30, clientY: 50, offsetX: 30, offsetY: 50, button: 0 }),
+        fields: expect.objectContaining({ clientX: 30, clientY: 50, button: 0 }),
       }),
     ]);
+  });
+
+  it('forwards the browser’s own offset of an event on the canvas, which keeps the pointer’s fraction', () => {
+    const { canvas, sent } = forwarding();
+    const press = new MouseEvent('pointerdown', { clientX: 130, clientY: 90, bubbles: true });
+    Object.defineProperties(press, { offsetX: { value: 30.5 }, offsetY: { value: 50.5 } });
+
+    canvas.dispatchEvent(press);
+
+    expect(sent[0]!.fields).toMatchObject({ offsetX: 30.5, offsetY: 50.5 });
+  });
+
+  it('measures the offset of an event elsewhere on the window from the canvas', () => {
+    const { sent } = forwarding();
+
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 130, clientY: 90 }));
+
+    expect(sent[0]).toMatchObject({ scope: 'window', fields: { offsetX: 30, offsetY: 50 } });
   });
 
   it('keeps the middle button from opening the auto-scroll, and leaves a plain left press its default', () => {

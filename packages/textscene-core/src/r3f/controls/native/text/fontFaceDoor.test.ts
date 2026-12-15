@@ -27,18 +27,31 @@ describe('registerFontFace', () => {
     const { faces, added } = installFontFace();
     const bytes = new ArrayBuffer(4);
 
-    const doc = await registerFontFace('door-test', () => bytes, { weight: '600' });
+    const isRegistered = await registerFontFace('door-test', () => bytes, { weight: '600' });
 
     const [face] = faces;
     expect(face).toMatchObject({ family: 'door-test', source: bytes, descriptors: { weight: '600' } });
     expect(added).toEqual([face]);
-    expect(doc).toBe(document);
+    expect(isRegistered).toBe(true);
   });
 
-  it('answers undefined with no FontFace, and leaves the bytes undecoded (edge case)', async () => {
+  it('adds the face to a render worker’s own fonts, as a worker has no document', async () => {
+    const { FontFace, faces } = fontFaceRecorder();
+    const added: unknown[] = [];
+    vi.stubGlobal('FontFace', FontFace);
+    vi.stubGlobal('document', undefined);
+    vi.stubGlobal('fonts', { add: (face: unknown) => added.push(face) });
+
+    const isRegistered = await registerFontFace('door-test', () => new ArrayBuffer(4));
+
+    expect(isRegistered).toBe(true);
+    expect(added).toEqual(faces);
+  });
+
+  it('answers false with no FontFace, and leaves the bytes undecoded (edge case)', async () => {
     const bytes = vi.fn(() => new ArrayBuffer(4));
 
-    expect(await registerFontFace('door-test', bytes)).toBeUndefined();
+    expect(await registerFontFace('door-test', bytes)).toBe(false);
     expect(bytes).not.toHaveBeenCalled();
   });
 
