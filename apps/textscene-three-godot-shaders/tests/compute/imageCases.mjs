@@ -227,4 +227,46 @@ void main() {
       expectedPath: 'cpu workers',
     }
   ),
+  ...[
+    ['its own texel', 'ivec2(gl_GlobalInvocationID.xy)'],
+    ['a texel one column on', 'ivec2(gl_GlobalInvocationID.xy) + ivec2(1, 0)'],
+  ].map(([name, texel]) =>
+    imageCase(
+      `image bounds: a store at ${name} into an image larger than its dispatch`,
+      `layout(local_size_x = 2, local_size_y = 2) in;
+layout(set = 0, binding = 0, r32f) uniform restrict writeonly image2D dest;
+void main() {
+  imageStore(dest, ${texel}, vec4(7.0));
+}
+`,
+      {
+        groups: [1, 1, 1],
+        resources: [image(0, 'DATA_FORMAT_R32_SFLOAT', 4, 4, floatsHex(new Array(16).fill(0)))],
+        compare: { '0:0': FEW_ULPS },
+      }
+    )
+  ),
+  imageCase(
+    'image state: a store operand that writes state another image reads',
+    `layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, r32f) uniform restrict writeonly image2D a;
+layout(set = 0, binding = 1, r32f) uniform restrict writeonly image2D b;
+int n = 0;
+float next() { n++; return float(n); }
+void main() {
+  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+  imageStore(a, texel, vec4(next()));
+  imageStore(b, texel, vec4(float(n)));
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        image(0, 'DATA_FORMAT_R32_SFLOAT', 1, 1, floatsHex([0])),
+        image(1, 'DATA_FORMAT_R32_SFLOAT', 1, 1, floatsHex([0])),
+      ],
+      compare: { '0:0': FEW_ULPS, '0:1': FEW_ULPS },
+      expectedPath: 'cpu workers',
+    }
+  ),
 ];

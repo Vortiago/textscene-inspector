@@ -1,16 +1,15 @@
-import { perObject } from '@textscene/utils/perObject';
 import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { roundUp } from '../template/blockLayout.js';
 import { bindingsBySlot } from './bindingSlots.js';
 import { checkDispatch } from './checkDispatch.js';
-import { specializationValuesOf, type ComputeProgram } from './computeProgram.js';
-import { CompiledProgram } from './cpu/compiledProgram.js';
+import type { ComputeProgram } from './computeProgram.js';
 import type { ComputeTraceEntry, RunState } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from './cpu/images.js';
 import { BoundMemory } from './cpu/memory.js';
 import { runGroups, type GroupRange } from './cpu/runDispatch.js';
-import type { ComputeBinding, ComputeDispatch, ComputeImage, SpecializationValue } from './dispatchTypes.js';
+import { compiledFor } from './cpu/specialisedCompilations.js';
+import type { ComputeBinding, ComputeDispatch, ComputeImage } from './dispatchTypes.js';
 
 /** Where a dispatch ran: on the CPU in the calling thread or over workers, or as WebGL2 draws. */
 export type ComputePath = 'cpu' | 'cpu workers' | 'webgl2';
@@ -32,24 +31,6 @@ export interface ComputeResult {
 
 /** A dispatch with no limit of its own stops after this many loop passes and calls. */
 export const DEFAULT_STEP_LIMIT = 100_000_000;
-
-/** One compilation for each set of specialisation values a caller dispatches with. */
-const compilationsOf = perObject((_program: ComputeProgram) => new Map<string, CompiledProgram>());
-
-/** The compiled program for `specialization`, compiled once. */
-function compiledFor(
-  program: ComputeProgram,
-  specialization: readonly SpecializationValue[] = [],
-  isTraced: boolean
-): CompiledProgram {
-  const byValues = compilationsOf(program);
-  const key = `${isTraced}${JSON.stringify(specialization)}`;
-  const cached = byValues.get(key);
-  if (cached) return cached;
-  const compiled = new CompiledProgram(program, specializationValuesOf(specialization), isTraced);
-  byValues.set(key, compiled);
-  return compiled;
-}
 
 /** Godot rounds a buffer's size up, so a runtime-sized array's `length()` counts the padding too. */
 const aligned = (buffer: ArrayBuffer) =>

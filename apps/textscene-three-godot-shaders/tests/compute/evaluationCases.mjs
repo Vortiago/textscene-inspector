@@ -159,4 +159,20 @@ void main() {
 }
 `
   ),
+  ...[
+    ['an operator', 'const int N = 1 + 1;'],
+    ['a constructor', 'const float N = float(2);'],
+    ['a const global', 'const int N = M * 2;'],
+  ].map(([name, declaration]) =>
+    evaluationCase(
+      `a specialisation constant whose default is ${name}`,
+      `const int M = 3;
+layout(constant_id = 0) ${declaration}
+void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  result.values[0] = float(N);
+}
+`
+    )
+  ),
 ];

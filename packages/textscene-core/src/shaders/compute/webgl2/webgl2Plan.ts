@@ -10,6 +10,7 @@ import type { ComputeProgram } from '../computeProgram.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
 import { DRAW_TRIPS_AT_MOST, unboundedLoopOf } from './boundedLoops.js';
+import { storeWritingState } from './storeSideEffects.js';
 import { imageLoadedAfterStore } from './loadedAfterStore.js';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -62,6 +63,9 @@ function declaredReason(program: ComputeProgram): string | undefined {
   const loop = unboundedLoopOf(program);
   if (loop)
     return `a loop at line ${loop.position.line} that no constant bounds within ${DRAW_TRIPS_AT_MOST} trips, which a draw cannot stop`;
+  const writing = storeWritingState(program);
+  if (writing)
+    return `the store at line ${writing.position.line} has an operand that writes state, which a pass per image drops`;
   const reloaded = imageLoadedAfterStore(program);
   if (reloaded !== undefined)
     return `${reloaded} is loaded after a store to it in one invocation, which a WebGL2 pass reads from before the dispatch`;

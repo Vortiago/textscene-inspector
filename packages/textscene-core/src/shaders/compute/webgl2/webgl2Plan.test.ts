@@ -22,6 +22,21 @@ describe('webgl2Plan', () => {
     expect(plan).toMatchObject({ draws: [{ target: { kind: 'image', name: 'dest' } }] });
   });
 
+  it('leaves a program whose store operand writes state another image reads to the CPU path', () => {
+    const declarations = `layout(set = 0, binding = 0, r32f) uniform restrict writeonly image2D a;
+layout(set = 0, binding = 1, r32f) uniform restrict writeonly image2D b;
+int n = 0;
+float next() { n++; return float(n); }
+`;
+    const body = `  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+  imageStore(a, texel, vec4(next()));
+  imageStore(b, texel, vec4(float(n)));
+`;
+    expect(webgl2Plan(programOf(declarations, body))).toEqual({
+      reason: 'the store at line 9 has an operand that writes state, which a pass per image drops',
+    });
+  });
+
   it('leaves a program with a storage buffer to the CPU path', () => {
     const buffer = 'layout(set = 0, binding = 2, std430) buffer Out { uint values[]; } result;\n';
     const plan = webgl2Plan(programOf(IMAGES + buffer, STORE + '  result.values[0] = 1u;\n'));

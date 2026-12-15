@@ -263,8 +263,25 @@ function storingMovedBy(
   offset: Expression | undefined,
   groupSize: readonly [number, number, number]
 ): FunctionNode {
-  const storing = storingInto(main, image);
+  const storing = withinDispatch(storingInto(main, image));
   return offset ? movedByOffset(storing, offset, groupSize) : storing;
+}
+
+/** `main` discarding a fragment past the dispatched invocations: a direct pass draws the whole image. */
+function withinDispatch(main: FunctionNode): FunctionNode {
+  const at = main.position;
+  const dispatched = operator(
+    'OP_MUL',
+    [variable('gl_NumWorkGroups', 'uvec3', at), variable('gl_WorkGroupSize', 'uvec3', at)],
+    at
+  );
+  const outside = glslCall(
+    'any',
+    [glslCall('greaterThanEqual', [variable('gl_GlobalInvocationID', 'uvec3', at), dispatched], at)],
+    at
+  );
+  const discard = ifStatement(outside, [flow('FLOW_OP_DISCARD', [], [], at)], at);
+  return { ...main, body: { ...main.body, statements: [discard, ...main.body.statements] } };
 }
 
 /** A pass for each store an invocation makes, counted on the template's own main, before lowering. */

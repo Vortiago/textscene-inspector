@@ -3128,6 +3128,75 @@
           "hex": "0000a8410000b0410000b8410000c041"
         }
       }
+    },
+    "a specialisation constant whose default is an operator": {
+      "hash": "c9f51357bdb0af059f7eac72eadf5e502f750588bc45c5f0fe99164f278b7168",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000040000000000000000000000000"
+        }
+      }
+    },
+    "a specialisation constant whose default is a constructor": {
+      "hash": "d4570c32a5a28814c3a2e56b411ee79795865cff9912b8a02f3aad2e6718d321",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000040000000000000000000000000"
+        }
+      }
+    },
+    "a specialisation constant whose default is a const global": {
+      "hash": "4e3a4c95a7e5235cf56e38411f1e23788a82d2b34f367f87bda67143c52c12d3",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000c040000000000000000000000000"
+        }
+      }
+    },
+    "image bounds: a store at its own texel into an image larger than its dispatch": {
+      "hash": "58268b91e380ab7afa3cb6e1db37de093e722d2769e626e680cb747819432c01",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000e0400000e04000000000000000000000e0400000e04000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "image bounds: a store at a texel one column on into an image larger than its dispatch": {
+      "hash": "f04c0f884c339d5aeb22eaf640d0726c855437f8f6e23710de843ddcaaab825a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000000000000e0400000e04000000000000000000000e0400000e040000000000000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "image state: a store operand that writes state another image reads": {
+      "hash": "457c084e8df1a47a6ca16e3e178fa93d22c846701d72bc8d26a6ab7520cd66d8",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f"
+        },
+        "0:1": {
+          "hex": "0000803f"
+        }
+      }
     }
   }
 }

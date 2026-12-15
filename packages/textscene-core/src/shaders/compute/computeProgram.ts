@@ -3,11 +3,12 @@ import {
   PUSH_CONSTANT_ALIGNMENT,
 } from '../../godot/rendering/vulkanDriver.js';
 import { FRAGMENT_ONLY_FUNCTIONS } from '../language/instructionTable.generated.js';
-import type { StructNode } from '../language/shaderTree.js';
+import type { Scalar, StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { everyExpressionIn, isCall } from '../language/treeWalk.js';
 import { isImageType, isSamplerType, isTextureType, opaqueTypeInfo } from '../language/types.js';
 import { roundUp, type StructOf } from '../template/blockLayout.js';
+import { constantScalar, type ConstantLookup } from '../template/constantValue.js';
 import type {
   DefaultLayoutNode,
   GlobalNode,
@@ -134,6 +135,7 @@ export function computeProgram(path: string, stage: TemplateStageNode): ComputeP
   let workgroup: Workgroup = [NO_SIZE, NO_SIZE, NO_SIZE];
   let pushConstant: ComputeProgram['pushConstant'];
   const specializationConstants: SpecializationConstant[] = [];
+  const constants = new ConstantGlobals();
   let defaults: StorageDefaults = NO_DEFAULTS;
   for (const declaration of stage.declarations) {
     switch (declaration.kind) {
@@ -148,7 +150,7 @@ export function computeProgram(path: string, stage: TemplateStageNode): ComputeP
         else drafts.push(readBlock(declaration, defaults, structOf));
         break;
       case 'global':
-        readGlobal(declaration, drafts, specializationConstants);
+        readGlobal(declaration, drafts, specializationConstants, constants);
         break;
       default:
         break;
@@ -194,14 +196,30 @@ function readPushConstant(
 function readGlobal(
   declaration: GlobalNode,
   resources: ResourceDraft[],
-  constants: SpecializationConstant[]
+  specializationConstants: SpecializationConstant[],
+  constants: ConstantGlobals
 ): void {
   const opaque = opaqueResource(declaration);
   if (opaque) resources.push(opaque);
   const id = layoutNumber(declaration.qualifiers, 'constant_id', declaration.position);
   if (id !== undefined)
     for (const declarator of declaration.declarators)
-      constants.push(specializationConstant(declaration, declarator, id));
+      specializationConstants.push(specializationConstant(declaration, declarator, id, constants));
+  constants.read(declaration);
+}
+
+/** The folded scalar of each `const` global read so far, which a later default may use. */
+class ConstantGlobals {
+  private readonly values = new Map<string, readonly Scalar[]>();
+  readonly lookup: ConstantLookup = (name) => this.values.get(name);
+
+  read(global: GlobalNode): void {
+    if (!global.qualifiers.words.includes('const')) return;
+    for (const { name, value } of global.declarators) {
+      const scalar = value && constantScalar(value, this.lookup);
+      if (scalar !== undefined) this.values.set(name, [scalar]);
+    }
+  }
 }
 
 /** Every struct by name, each interface block's type among them. */
@@ -322,19 +340,21 @@ function imageResource(
   return { ...common, kind: 'image', access, format: format.name };
 }
 
+/** A specialisation constant, its default folded as glslang folds a constant initialiser. */
 function specializationConstant(
   global: GlobalNode,
   declarator: GlobalNode['declarators'][number],
-  id: number
+  id: number,
+  constants: ConstantGlobals
 ): SpecializationConstant {
-  const value = declarator.value;
-  if (value?.kind !== 'constant')
+  const defaultValue = declarator.value && constantScalar(declarator.value, constants.lookup);
+  if (defaultValue === undefined)
     throw new ComputeRefusal(
       'compile error',
       `expected a constant value for specialization constant ${declarator.name}`,
       global.position
     );
-  return { id, name: declarator.name, type: global.type, defaultValue: value.values[0]! };
+  return { id, name: declarator.name, type: global.type, defaultValue };
 }
 
 /** The workgroup size once each `local_size_*_id` takes its specialisation constant's value, if given. */
