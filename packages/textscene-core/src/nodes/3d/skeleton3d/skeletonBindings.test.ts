@@ -4,6 +4,7 @@
  * `get_node_or_null` on the live tree, so a path binds across an instance border as it does in one file.
  */
 
+import { animatedPose } from '../testing/animatedPose.testkit';
 import { describe, expect, it, vi } from 'vitest';
 import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnScene } from '../../../parser/types';
@@ -11,11 +12,8 @@ import { liveTreeOf } from '../../../r3f/liveSceneTree';
 import { contextOver, runPass } from '../../../r3f/liveSceneTree.testkit';
 import { identityTransform3D, multiplyTransform3D, type Transform3D } from '../../../godot/math/transform3d';
 import type { SkinBind } from '../../../resources/skin/types';
-import type { Quaternion } from '../../../godot/math/quaternion';
-import type { Vector3 } from '../../../godot/math/vector';
 import * as logger from '@textscene/utils/logger';
 import { bindMeshesToSkeletons, type AutomaticSkin } from './skeletonBindings';
-import type { AnimatedPose, BonePose } from './skeletonPose';
 import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
@@ -490,26 +488,13 @@ settings/0/relative = false
   });
 });
 
-/** The pose a clip writes on the bone `name`, with one track for each part given. */
-function posing(
-  name: string,
-  parts: { position?: Vector3; rotation?: Quaternion; scale?: Vector3 }
-): AnimatedPose {
-  const pose: BonePose = {
-    ...(parts.position && { position: [parts.position] }),
-    ...(parts.rotation && { rotation: [parts.rotation] }),
-    ...(parts.scale && { scale: [parts.scale] }),
-  };
-  return new Map([[name, pose]]);
-}
-
 describe('the skin of a Skeleton3D under the bone poses of an animation', () => {
   const MESH = 'skeleton = NodePath("../Skeleton3D")';
   const TURN_B2 = { x: 0, y: 0, z: -0.5, w: 0.866025 };
   const twinWith = (line: string, from: string) => scene(MESH, BONES.replace(from, line));
 
   it('gives the skin of the skeleton written with that rotation, as a Skeleton3D:bone track plays it', () => {
-    const turned = boundSkinAt(scene(MESH))!.matricesUnder(posing('b2', { rotation: TURN_B2 }));
+    const turned = boundSkinAt(scene(MESH))!.matricesUnder(animatedPose('b2', { rotation: TURN_B2 }));
 
     expectSkinClose(
       turned,
@@ -525,7 +510,7 @@ describe('the skin of a Skeleton3D under the bone poses of an animation', () => 
 
   it('gives the skin of the skeleton written with that position and scale', () => {
     const moved = boundSkinAt(scene(MESH))!.matricesUnder(
-      posing('b1', { position: { x: 0.1, y: -0.3, z: 0 }, scale: { x: 1, y: 2, z: 1 } })
+      animatedPose('b1', { position: { x: 0.1, y: -0.3, z: 0 }, scale: { x: 1, y: 2, z: 1 } })
     );
 
     expectSkinClose(
@@ -541,7 +526,7 @@ describe('the skin of a Skeleton3D under the bone poses of an animation', () => 
 
   it('keeps the file pose of a part the clip does not key', () => {
     const keyedOnlyAtPosition = boundSkinAt(scene(MESH))!.matricesUnder(
-      posing('b2', { position: { x: 0, y: -0.2, z: 0 } })
+      animatedPose('b2', { position: { x: 0, y: -0.2, z: 0 } })
     );
 
     // b2 keeps the 60 degree turn of the file, which a position key must not undo.
@@ -550,7 +535,7 @@ describe('the skin of a Skeleton3D under the bone poses of an animation', () => 
 
   it('doubles a position key under motion_scale = 2, as the mixer does', () => {
     const doubled = boundSkinAt(scene(MESH, `${BONES}motion_scale = 2\n`))!.matricesUnder(
-      posing('b1', { position: { x: 0.1, y: -0.15, z: 0 } })
+      animatedPose('b1', { position: { x: 0.1, y: -0.15, z: 0 } })
     );
 
     expectSkinClose(
@@ -561,7 +546,7 @@ describe('the skin of a Skeleton3D under the bone poses of an animation', () => 
 
   it('runs a modifier on the animated pose', () => {
     const turned = boundSkinAt(modified(COPY_B2_ROTATION_TO_B1))!.matricesUnder(
-      posing('b2', { rotation: TURN_B2 })
+      animatedPose('b2', { rotation: TURN_B2 })
     );
 
     // The modifier copies the rotation b2 now has to b1.
@@ -578,10 +563,10 @@ describe('the skin of a Skeleton3D under the bone poses of an animation', () => 
   it('answers the file skin for a pose that names no bone, and warns once for each name the skeleton lacks', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const bound = boundSkinAt(scene(MESH))!;
-    const ghost = posing('ghost', { rotation: TURN_B2 });
+    const ghost = animatedPose('ghost', { rotation: TURN_B2 });
 
     expectSkinClose(bound.matricesUnder(ghost), bound.matrices);
-    bound.matricesUnder(posing('ghost', { rotation: { x: 0, y: 0, z: 1, w: 0 } }));
+    bound.matricesUnder(animatedPose('ghost', { rotation: { x: 0, y: 0, z: 1, w: 0 } }));
 
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
@@ -589,7 +574,7 @@ describe('the skin of a Skeleton3D under the bone poses of an animation', () => 
 
   it('hands back the same skin for the same pose, so meshes bound to one skeleton share it', () => {
     const bound = boundSkinAt(scene(MESH))!;
-    const pose = posing('b2', { rotation: TURN_B2 });
+    const pose = animatedPose('b2', { rotation: TURN_B2 });
 
     expect(bound.matricesUnder(pose)).toBe(bound.matricesUnder(pose));
   });

@@ -1,3 +1,4 @@
+import { animatedPose } from '../../testing/animatedPose.testkit';
 import type { Transform3D } from '../../../../godot/math/transform3d.js';
 import { expect, it, vi } from 'vitest';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
@@ -157,13 +158,13 @@ function riderPositions(
     sample(time, out) {
       for (const name of tracks) {
         const x = (name === 'A' ? 9 : 23) + 10 * time;
-        out.set('Root/' + name, new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
+        out.set('Root/' + name, animatedPose('b0', { position: { x, y: 0, z: 0 } }));
       }
     },
   })(playback);
   return [0.1, 0.3].map((time) => {
     const out = new Map<string, BoneTransport>();
-    clip.sample(time, out, false);
+    clip.sample(time, out, false, { delta: 0.1, restarts: false });
     const sample = out.get(seat.posePath);
     if (sample && 'correction' in sample) throw new Error('Expected a bone sample');
     const x = seat.localUnder(sample ?? null).origin.x;
@@ -346,18 +347,18 @@ it('samples only the tracked external space after a follower and a rig have boun
     {
       name: 'move',
       sample(time, out) {
-        out.set(rig, new Map([['tip', { position: [{ x: time, y: 0, z: 0 }] }]]));
+        out.set(rig, animatedPose('tip', { position: { x: time, y: 0, z: 0 } }));
       },
     },
     { read, present: () => undefined }
   )(playback, mixerPlacementInputs(playback, tracks));
   const out = new Map<string, BoneTransport>();
-  clip.sample(0, out, false);
+  clip.sample(0, out, false, { delta: 0.1, restarts: false });
   const lookup = vi.spyOn(tree, 'at');
   const fold = vi.spyOn(tree, 'fold');
   for (let t = 1; t <= 240; t++) {
     x++;
-    clip.sample(t, out, false);
+    clip.sample(t, out, false, { delta: 0.1, restarts: false });
     const sample = out.get(rig)!;
     expect('locals' in sample && sample.locals.get('Track/FromFollow')?.origin.x).toBe(x + t);
   }

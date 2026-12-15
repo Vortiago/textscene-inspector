@@ -1,3 +1,4 @@
+import { animatedPose } from '../../testing/animatedPose.testkit';
 import { describe, expect, it } from 'vitest';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { TscnParser } from '../../../../parser/TscnParser';
@@ -139,7 +140,7 @@ it('keeps the reset on an unkeyed part of an animated skin', () => {
   const tree = liveTreeOfText(host('override_pose = false'), { 'res://riders.tscn': drivingRider });
   const control = liveTreeOfText(host(''), { 'res://riders.tscn': riders });
   const skin = (rig: typeof tree) => runPass(bindMeshesToSkeletons, rig).get('Root/Rig/Ribbon')!;
-  const animation = new Map([['b5', { position: [{ x: 1, y: 2, z: 3 }] }]]);
+  const animation = animatedPose('b5', { position: { x: 1, y: 2, z: 3 } });
   expect(skin(tree).matricesUnder(animation)).toEqual(skin(control).matricesUnder(animation));
 });
 

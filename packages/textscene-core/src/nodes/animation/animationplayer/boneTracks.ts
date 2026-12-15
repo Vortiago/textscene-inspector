@@ -9,7 +9,7 @@ import { storedReal } from '../../../godot/math/real.js';
 import type { Vector3 } from '../../../godot/math/vector.js';
 import { sampleQuaternionTrack, sampleVector3Track } from '../../../godot/scene/animationTrackSampler.js';
 import type { BoneTransport } from '../../3d/skeleton3d/poseSample';
-import type { BonePose } from '../../3d/skeleton3d/skeletonPose';
+import { ModifierPlayback, type AnimatedPose, type BonePose } from '../../3d/skeleton3d/skeletonPose';
 import type { GodotAnimation } from './animationResolver';
 import type { GodotTrack } from './trackParser';
 import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
@@ -96,18 +96,27 @@ function quaternionOf(value: unknown): Quaternion {
 export function sampleBonePoses(
   tracks: readonly BoneTrack[],
   time: number,
-  out: Map<string, BoneTransport>
+  out: Map<string, BoneTransport>,
+  step: AnimatedPose['step'],
+  playback: Map<string, ModifierPlayback>
 ): void {
+  if (step.restarts) playback.clear();
   for (const track of tracks) {
     const { scratch, gathered } = track;
     scratch.position = gatherAt(track.positions, time, gathered.position);
     scratch.rotation = gatherAt(track.rotations, time, gathered.rotation);
     scratch.scale = gatherAt(track.scales, time, gathered.scale);
     if (!scratch.position && !scratch.rotation && !scratch.scale) continue;
-    let bones = out.get(track.skeletonPath) as Map<string, BonePose> | undefined;
+    const pose = out.get(track.skeletonPath) as AnimatedPose | undefined;
+    let bones = pose?.bones as Map<string, BonePose> | undefined;
     if (!bones) {
       bones = new Map<string, BonePose>();
-      out.set(track.skeletonPath, bones);
+      let played = playback.get(track.skeletonPath);
+      if (!played) {
+        played = new ModifierPlayback();
+        playback.set(track.skeletonPath, played);
+      }
+      out.set(track.skeletonPath, { bones, step, playback: played });
     }
     bones.set(track.bone, scratch);
   }

@@ -1,16 +1,16 @@
 ---
 type: LimitAngularVelocityModifier3D
 category: 3D
-status: unimplemented
+status: limitation
 fixture: unit-limit-angular-velocity-modifier-3d.tscn
 # image: unit-limit-angular-velocity-modifier-3d
 visual: false
-renders_as: nothing yet, Godot caps how fast its bones may turn, the previewer does not
+renders_as: a rotation speed limit on the bones of the parent Skeleton3D
 ---
 
 # LimitAngularVelocityModifier3D
 
-Caps how fast a bone may rotate, slerping only as far as `max_angular_velocity * delta` allows each frame. It post-processes another modifier's pose. Godot runs that pass, and the previewer does not yet (ADR-0045): nothing moves here to be limited.
+While a clip plays, the bones in each chain turn toward their animated pose at up to `max_angular_velocity` radians per second. With `exclude` on, the limit applies to every bone outside the chains instead. The mesh and its bone attachments follow the same pose. Pausing holds that pose. A still frame or a scrub starts at the current rotation, so the limiter changes nothing in the fixture.
 
 ## Linting
 
@@ -33,4 +33,11 @@ Strict parsing format-checks these `LimitAngularVelocityModifier3D` properties, 
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
 <!-- lint:end -->
 
-The lenient parser reuses `parseNode3D`, so every key above is dropped before it reaches the scene tree and has no fallback. Strict errors on `chain_count = -1`, warns on a negative `max_angular_velocity` and refuses the derived `joints/<i>/` keys outright.
+The lenient parser ignores a negative `chain_count`, keeps a negative `max_angular_velocity` and ignores writes to the derived `joints/<i>/` keys.
+
+## Known limitations
+
+- **Needs runtime** Godot advances the limiter from the first process frame, while the previewer waits for the user to start a clip.
+- **Needs runtime** A skeleton with no bone track in the playing clip stays at its still pose.
+- **Approximated** A modifier that reads a target moved by a transform track can still see its file position.
+- **Not drawn** A limiter under a Skeleton3D inside an instanced GLB has no effect.

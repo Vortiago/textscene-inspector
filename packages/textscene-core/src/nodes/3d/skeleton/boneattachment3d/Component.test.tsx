@@ -4,6 +4,7 @@
  * transform the file wrote, so do the children while it is bound.
  */
 
+import { animatedPose } from '../../testing/animatedPose.testkit';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -21,9 +22,6 @@ import {
 } from '../../../../r3f/contexts/AnimatedBonePosesContext';
 import type { PushStore } from '../../../../r3f/contexts/pushStore';
 import type { BoneSample } from '../../skeleton3d/poseSample';
-import type { AnimatedPose, BonePose } from '../../skeleton3d/skeletonPose';
-import type { Vector3 } from '../../../../godot/math/vector';
-import type { Quaternion } from '../../../../godot/math/quaternion';
 import '../../../../r3f/nodes/index';
 import './index';
 
@@ -83,19 +81,6 @@ async function renderScene(content: string) {
 function seatObjects(renderer: Awaited<ReturnType<typeof renderScene>>, childName: string) {
   const root = sceneRoot(renderer);
   return { root, seat: objectAt(root, 'Seat') as THREE.Group, child: objectAt(root, childName) };
-}
-
-/** The pose a clip writes on the bone `name`, with one track for each part given. */
-function posing(
-  name: string,
-  parts: { position?: Vector3; rotation?: Quaternion; scale?: Vector3 }
-): AnimatedPose {
-  const pose: BonePose = {
-    ...(parts.position && { position: [parts.position] }),
-    ...(parts.rotation && { rotation: [parts.rotation] }),
-    ...(parts.scale && { scale: [parts.scale] }),
-  };
-  return new Map([[name, pose]]);
 }
 
 describe('<BoneAttachment3D>', () => {
@@ -166,7 +151,7 @@ describe('<BoneAttachment3D>', () => {
   it('moves with the clip a player pushes on the skeleton, and rests when it releases', async () => {
     const renderer = await renderScene(seatScene('bone_idx = 1\n'));
     const { seat } = seatObjects(renderer, 'Lodged');
-    const pose = posing('b0', { position: { x: 0, y: 2.5, z: 0 } });
+    const pose = animatedPose('b0', { position: { x: 0, y: 2.5, z: 0 } });
 
     await ReactThreeTestRenderer.act(async () => bonePoses!.set('Root/Skeleton3D', pose));
 

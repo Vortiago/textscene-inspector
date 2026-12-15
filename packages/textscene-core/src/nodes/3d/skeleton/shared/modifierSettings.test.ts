@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nodePathLeaf, readModifierSettings, stringLeaf } from './modifierSettings';
+import { applyModifierWrites, nodePathLeaf, readModifierSettings, stringLeaf } from './modifierSettings';
 
 describe('stringLeaf', () => {
   it('decodes a quoted name', () => {
@@ -49,5 +49,43 @@ describe('readModifierSettings', () => {
 
   it('ignores a write before slot creation', () => {
     expect(read({ 'settings/0/name': '"early"', setting_count: '1' })).toEqual([{ name: '' }]);
+  });
+});
+
+describe('applyModifierWrites', () => {
+  function read(properties: Record<string, string>) {
+    let count = 0;
+    const chain = { root: '' };
+    applyModifierWrites(
+      'Limit',
+      properties,
+      {
+        root_bone: (target: typeof chain, value) => {
+          target.root = value;
+        },
+      },
+      'chains',
+      (raw) => {
+        count = Number(raw);
+      },
+      (index) => (index >= 0 && index < count ? chain : undefined)
+    );
+    return chain.root;
+  }
+
+  it('writes a declared chain leaf', () => {
+    expect(read({ chain_count: '1', 'chains/0/root_bone': '3' })).toBe('3');
+  });
+
+  it('skips a leaf without a setter', () => {
+    expect(read({ chain_count: '1', 'chains/0/unknown': '3' })).toBe('');
+  });
+
+  it('rejects a write before chain creation', () => {
+    expect(read({ 'chains/0/root_bone': '3', chain_count: '1' })).toBe('');
+  });
+
+  it('rejects a write outside the declared count', () => {
+    expect(read({ chain_count: '1', 'chains/1/root_bone': '3' })).toBe('');
   });
 });
