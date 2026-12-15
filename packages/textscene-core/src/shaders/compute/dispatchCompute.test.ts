@@ -35,3 +35,51 @@ describe('checkDispatch', () => {
     expect(() => checkDispatch(program(), dispatchWith())).toThrow(ComputeDispatchError);
   });
 });
+
+function compiled(text: string) {
+  const { program, refusal } = compileComputeStage({ path: 'shader.glsl', text });
+  if (!program) throw new Error(refusal.message);
+  return program;
+}
+
+describe('checkDispatch on resources', () => {
+  it('takes a buffer that holds no element of its runtime-sized last array, as reflection sizes it', () => {
+    const program = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) buffer B { uint count; uint data[]; } b;
+void main() {}
+`);
+    const dispatch = {
+      groups: [1, 1, 1] as const,
+      bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(4) }],
+    };
+    expect(() => checkDispatch(program, dispatch)).not.toThrow();
+  });
+
+  it('refuses an image whose bytes are fewer than its texels take', () => {
+    const program = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, rgba32f) uniform image2D picture;
+void main() {}
+`);
+    const image = {
+      width: 4,
+      height: 4,
+      format: 'DATA_FORMAT_R32G32B32A32_SFLOAT',
+      bytes: new ArrayBuffer(16),
+    };
+    const dispatch = { groups: [1, 1, 1] as const, bindings: [{ set: 0, binding: 0, image }] };
+    expect(() => checkDispatch(program, dispatch)).toThrow('expected at least 256 bytes of texels, found 16');
+  });
+});
+
+describe('the workgroup size', () => {
+  it('keeps a specialisation id that an earlier layout declaration names', () => {
+    const program = compiled(`#version 450
+layout(local_size_x_id = 0) in;
+layout(local_size_y = 4) in;
+void main() {}
+`);
+    expect(program.workgroupSizeIds[0]).toBe(0);
+  });
+});

@@ -130,10 +130,14 @@ function imagesProblem(
 }
 
 function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
-  if (!formatOfName(image.format))
-    return `${where}: expected an image format this port reads, found ${image.format}`;
+  const format = formatOfName(image.format);
+  if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
     return `${where}: expected ${resource.format}, found ${image.format}`;
+  const texelBytes = format.channels * format.channelBytes;
+  const bytes = image.width * image.height * (image.depth ?? 1) * texelBytes;
+  if (image.bytes.byteLength < bytes)
+    return `${where}: expected at least ${bytes} bytes of texels, found ${image.bytes.byteLength}`;
   return undefined;
 }
 

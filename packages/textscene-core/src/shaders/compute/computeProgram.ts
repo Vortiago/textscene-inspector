@@ -154,7 +154,8 @@ export function computeProgram(path: string, stage: TemplateStageNode): ComputeP
       LOCAL_SIZES.forEach((name, axis) => {
         workgroupSize[axis] =
           layoutNumber(declaration.qualifiers, name, declaration.position) ?? workgroupSize[axis]!;
-        workgroupSizeIds[axis] = layoutNumber(declaration.qualifiers, `${name}_id`, declaration.position);
+        workgroupSizeIds[axis] =
+          layoutNumber(declaration.qualifiers, `${name}_id`, declaration.position) ?? workgroupSizeIds[axis];
       });
     } else if (declaration.kind === 'interface block') {
       if (hasLayout(declaration.qualifiers, 'push_constant')) {
@@ -251,9 +252,16 @@ function blockResource(
     name: block.instanceName ?? block.blockName,
     access: isStorage ? accessOf(block.qualifiers.words) : 'read',
     layout,
-    minimumBytes: byteSize(layout),
+    minimumBytes: fixedBytes(layout),
     position: block.position,
   };
+}
+
+/** A block's reflected size: SPIRV-Reflect sizes a runtime-sized last array at 0 (spirv_reflect.c:2701). */
+function fixedBytes(layout: MemoryType & { kind: 'struct' }): number {
+  const last = layout.members.at(-1);
+  const isRuntimeSized = last?.type.kind === 'array' && last.type.length === undefined;
+  return isRuntimeSized ? last.offset : byteSize(layout);
 }
 
 function opaqueResource(global: GlobalNode): ComputeResource | undefined {

@@ -202,7 +202,8 @@ export class ComputeRunner {
       };
     } catch (error) {
       if (signal?.aborted || !this.isInThread) throw error;
-      // A worker that failed to load: this dispatch and every later one run here.
+      // A worker that failed to load: this dispatch and every later one run here, so no batch runs on.
+      ranges.forEach((_, index) => this.stop(index, error as Error));
       return this.inThread(program, dispatch);
     } finally {
       signal?.removeEventListener('abort', onAbort);

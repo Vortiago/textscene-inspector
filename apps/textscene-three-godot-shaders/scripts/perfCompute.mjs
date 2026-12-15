@@ -10,6 +10,7 @@ import { withConsumerPage } from '../tests/consumer.mjs';
 import {
   IMAGE_GRID,
   IMAGE_SIDES,
+  LANES_PER_GROUP,
   ORDERED_LANES,
   ORDERED_SIZES,
 } from '../tests/compute/consumer/workload.mjs';
@@ -41,7 +42,7 @@ function checkedHash(timing, size, label) {
 }
 
 async function steadyRow(page, size, workers) {
-  const label = `${size.groups * 8} invocations, ${workers} workers`;
+  const label = `${size.groups * LANES_PER_GROUP} invocations, ${workers} workers`;
   const timing = await page.evaluate((request) => globalThis.timeComputeDispatch(request), {
     text: ORDERED_LANES,
     groups: size.groups,
@@ -69,7 +70,7 @@ async function startupRow(page, size, workers) {
     ms.push(timing.startupMs);
   }
   return {
-    name: `startup, ${size.groups * 8} invocations, ${workers} workers`,
+    name: `startup, ${size.groups * LANES_PER_GROUP} invocations, ${workers} workers`,
     checksum: checksumOf(size.sha256),
     ms,
   };
