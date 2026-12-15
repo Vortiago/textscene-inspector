@@ -2970,6 +2970,131 @@
           "hex": "0000803f000000000000804f00000000"
         }
       }
+    },
+    "a for condition with a comma operand": {
+      "hash": "344d93fb93339083cce10a46cc3322a21e025523b28b3a5e915be9a51542e7b8",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00008040000000000000000000000000"
+        }
+      }
+    },
+    "a constant index past the end of an array": {
+      "hash": "0ecadd910437526e7475c967fe8a95a3a62cea7a9a80bb7c36d61b243c0367a4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:6: '[' :  array index out of range '2'\nERROR: 0:6: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a constant index past the end of an array sized by a specialisation constant": {
+      "hash": "a01cf80e7006b9d6ce618905e45b1c5b820b85b2fa2686a89ab82b4bdebca9e5",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:6: '[' :  array index out of range '2'\nERROR: 0:6: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a constant index past the end of a vector": {
+      "hash": "c36ad2f78e283fb4c7894ee0a9073c1a68deccba5bfedc68a3e19b505ab3ec13",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:6: '[' :  vector index out of range '4'\nERROR: 0:6: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a constant index past the end of a matrix": {
+      "hash": "8c03951343095ae56c74de2c828a14c293de0b55994239be2dfb2d5c46d08997",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:6: '[' :  matrix index out of range '2'\nERROR: 0:6: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a constant index that is negative": {
+      "hash": "f7186d43796ba95252487ccb269af20ae7bed8ce9939d1fc5af812dcab83c1d3",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:6: '[' :  index out of range '-1'\nERROR: 0:6: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a constant index that is a uint past the int range": {
+      "hash": "2e384f7d02315333e4440ad7168bfbe889d5120a90d27abf5f975f10faef10ee",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:6: '[' :  index out of range '-1'\nERROR: 0:6: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a constant index of a const variable past the end": {
+      "hash": "5ea86c9e6cec5736abb081e5200213a22e74efba6a62c05b7d02bde06b40ef04",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:6: '[' :  array index out of range '2'\nERROR: 0:6: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a constant index of a specialisation constant": {
+      "hash": "a9a36f9cd62bf59b171f4f2de21db18639ce85a75ad4f860b155589aa94ef1d6",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000000000000000000000000000000"
+        }
+      }
+    },
+    "a constant index of an expression of a specialisation constant": {
+      "hash": "71fc7957cc0de9ef708cab66969fce265261534db5cd0f1bb0c1e0330dc2fb6a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000000000000000000000000000000"
+        }
+      }
+    },
+    "a constant index past the default end of an array sized by a specialisation constant expression": {
+      "hash": "1b197f04f5b758260605b452cbaf168e3a0e1c42463f69090bbafaede929a787",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000000000000000000000000000000"
+        }
+      }
+    },
+    "a buffer array sized by a specialisation constant": {
+      "hash": "b7247546e1b12f45650c2ee22c77471430420df11c509262223e42b77d81a2ee",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000e040000080400000000000000000"
+        },
+        "0:1": {
+          "hex": "00000000000000000000000007000000"
+        }
+      }
+    },
+    "a constant index within the default size of an array specialised smaller": {
+      "hash": "120791128d9b8a9f00bf17f482a99e6e7d28cae4829054a1ea72525e818db6c8",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000000000000000000000000000000"
+        }
+      }
     }
   }
 }

@@ -3,12 +3,13 @@ import { SHADER, WORD_BYTES, zeroBuffer } from './caseResources.mjs';
 const OUT = 'layout(set = 0, binding = 0, std430) buffer Out { float values[]; } result;\n';
 
 /** A case of one compute file, one dispatch of one group, writing four floats to `result.values`. */
-const evaluationCase = (name, body) => ({
+const evaluationCase = (name, body, { resources = [], specialization } = {}) => ({
   name,
   files: { [SHADER]: `#[compute]\n#version 450\nlayout(local_size_x = 4) in;\n${OUT}${body}` },
   shader: SHADER,
-  resources: [zeroBuffer(0, 0, 4 * WORD_BYTES)],
+  resources: [zeroBuffer(0, 0, 4 * WORD_BYTES), ...resources],
   dispatches: [{ groups: [1, 1, 1] }],
+  ...(specialization ? { specialization } : {}),
 });
 
 export const EVALUATION_CASES = [
@@ -69,5 +70,63 @@ void main() {
   result.values[2] = float(i);
 }
 `
+  ),
+  evaluationCase(
+    'a for condition with a comma operand',
+    `void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  int j = 0;
+  for (int i = 0; j++, i < 3; i++) {}
+  result.values[0] = float(j);
+}
+`
+  ),
+  ...[
+    ['past the end of an array', 'uint a[2]; a[2] = 1u;'],
+    ['past the end of an array sized by a specialisation constant', 'uint a[N]; a[2] = 1u;'],
+    ['past the end of a vector', 'vec4 v; v[4] = 1.0;'],
+    ['past the end of a matrix', 'mat2 m; m[2] = vec2(1.0);'],
+    ['that is negative', 'uint a[2]; a[-1] = 1u;'],
+    ['that is a uint past the int range', 'uint a[2]; a[0xffffffffu] = 1u;'],
+    ['of a const variable past the end', 'const int k = 2; uint a[2]; a[k] = 1u;'],
+    ['of a specialisation constant', 'uint a[2]; a[N] = 1u;'],
+    ['of an expression of a specialisation constant', 'uint a[2]; a[N + 1] = 1u;'],
+    [
+      'past the default end of an array sized by a specialisation constant expression',
+      'uint a[N * 2]; a[4] = 1u;',
+    ],
+  ].map(([name, statement]) =>
+    evaluationCase(
+      `a constant index ${name}`,
+      `layout(constant_id = 0) const int N = 2;
+void main() {
+  ${statement}
+}
+`
+    )
+  ),
+  evaluationCase(
+    'a buffer array sized by a specialisation constant',
+    `layout(constant_id = 0) const int N = 2;
+layout(set = 0, binding = 1, std430) buffer Items { uint a[N]; } items;
+void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  uint i = gl_LocalInvocationIndex + 3u;
+  items.a[i] = 7u;
+  result.values[0] = float(items.a[i]);
+  result.values[1] = float(items.a.length());
+}
+`,
+    { resources: [zeroBuffer(0, 1, 4 * WORD_BYTES)], specialization: [{ id: 0, type: 'int', value: 4 }] }
+  ),
+  evaluationCase(
+    'a constant index within the default size of an array specialised smaller',
+    `layout(constant_id = 0) const int N = 4;
+void main() {
+  uint a[N];
+  a[3] = 1u;
+}
+`,
+    { specialization: [{ id: 0, type: 'int', value: 2 }] }
   ),
 ];

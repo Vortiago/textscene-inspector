@@ -203,7 +203,7 @@ export class StatementCompiler {
     };
   }
 
-  /** A `for`, `while` or `do`: a missing condition is true, and a `for` initialiser shares its scope. */
+  /** A `for`, `while` or `do`: a `for` initialiser shares its scope. */
   private loop(node: ControlFlowNode): Part {
     const { expressions, blocks, position } = node;
     const isFor = node.flow === 'FLOW_OP_FOR';
@@ -213,8 +213,8 @@ export class StatementCompiler {
     if (init?.steps)
       throw new ComputeRefusal('unsupported', 'expected no barrier in a for initialiser', position);
     const runInit = init?.run;
-    const conditionNode = isFor ? blocks[1]!.statements.at(-1) : expressions[0];
-    const condition = conditionNode ? this.compiler.expression(conditionNode as never) : () => true;
+    const conditionNodes = isFor ? blocks[1]!.statements : expressions.slice(0, 1);
+    const condition = conditionOf(conditionNodes.map((node) => this.compiler.expression(node as never)));
     const updates = isFor
       ? blocks[2]!.statements.map((statement) => this.compiler.expression(statement as never))
       : [];
@@ -323,6 +323,18 @@ function sequence(parts: readonly Part[]): Part {
 function loopExit(flow: Flow): Flow {
   if (flow === FLOW.Break) return FLOW.Next;
   return flow === FLOW.Return ? flow : FLOW.Continue;
+}
+
+/** A loop test: none is true, and a `for` comma list runs in order and tests its last operand. */
+function conditionOf(operands: readonly Evaluate[]): Evaluate {
+  if (operands.length === 0) return () => true;
+  if (operands.length === 1) return operands[0]!;
+  const last = operands.at(-1)!;
+  const before = operands.slice(0, -1);
+  return (frame) => {
+    for (const operand of before) operand(frame);
+    return last(frame);
+  };
 }
 
 /** The updates of a `for` run in order; one update, the common case, runs without a loop. */

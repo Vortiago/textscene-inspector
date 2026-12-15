@@ -1,5 +1,5 @@
 import type { InstructionRow } from '../language/instructionTable.generated.js';
-import type { SourcePosition } from '../language/shadingLanguageError.js';
+import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import type {
   CallNode,
   MemberNode,
@@ -51,6 +51,8 @@ export interface TemplateVariable {
   readonly isReadOnly?: true;
   /** The constant lanes of a `const` with a value. */
   readonly values?: readonly Scalar[];
+  /** A `constant_id` constant, which glslang folds into no front-end constant. */
+  readonly isSpecialization?: true;
 }
 
 /** A function of the template, as a call resolves it. */
@@ -64,6 +66,14 @@ export interface TemplateFunction {
     readonly qualifier: Qualifier;
     readonly arraySize?: number;
   }[];
+}
+
+/** What glslang's constant index check reads, shared by every expression parser of one stage. */
+export interface IndexCheck {
+  /** Off in a specialised parse: the default parse checks the same text against the default sizes. */
+  readonly isOn: boolean;
+  /** Off once a size reads a specialisation constant expression: glslang checks no index against it. */
+  checksArraySizes: boolean;
 }
 
 /** What an expression sees: the names in scope, the struct and block types, and the functions. */
@@ -138,7 +148,8 @@ const UNARY_OPS: Readonly<Record<string, string>> = {
 export class GlslExpressionParser {
   constructor(
     private readonly tokens: TemplateCursor,
-    private readonly scope: TemplateScope
+    private readonly scope: TemplateScope,
+    private readonly indexCheck: IndexCheck
   ) {}
 
   /** An expression with its assignments: section 5.17's `assignment_expression`. */
@@ -185,6 +196,10 @@ export class GlslExpressionParser {
         'array size must be a constant integer expression greater than zero',
         expression.position
       );
+    const isSpecialisedExpression =
+      expression.kind !== 'variable' &&
+      constantScalar(expression, (name) => this.frontEndConstant(name)) === undefined;
+    if (isSpecialisedExpression) this.indexCheck.checksArraySizes = false;
     return value;
   }
 
@@ -342,6 +357,9 @@ export class GlslExpressionParser {
     this.tokens.expect(']');
     if (index.type !== 'int' && index.type !== 'uint')
       this.tokens.fail('integer expression required', open.position);
+    const constantIndex = constantScalar(index, (name) => this.frontEndConstant(name));
+    if (this.indexCheck.isOn && typeof constantIndex === 'number')
+      this.checkIndex(owner, constantIndex | 0, open.position);
     if (arraySizeOf(owner) > 0) {
       const { type, arraySize } = elementOf(owner.type);
       return {
@@ -366,6 +384,30 @@ export class GlslExpressionParser {
       operands: [owner, index],
       position: owner.position,
     };
+  }
+
+  private frontEndConstant(name: string): readonly Scalar[] | undefined {
+    const variable = this.scope.variable(name);
+    return variable?.isSpecialization ? undefined : variable?.values;
+  }
+
+  /** glslang's `checkIndex` (ParseContextBase.cpp:282). */
+  private checkIndex(owner: Expression, index: number, position: SourcePosition): void {
+    const fail = (message: string) => {
+      throw new ShadingLanguageError(`'[' :  ${message} '${index}'`, position);
+    };
+    if (index < 0) fail('index out of range');
+    const arraySize = arraySizeOf(owner);
+    if (arraySize > 0) {
+      const isChecked = arraySize !== RUNTIME_SIZED && this.indexCheck.checksArraySizes;
+      if (isChecked && index >= arraySize) fail('array index out of range');
+      return;
+    }
+    const shape = glslShapeOf(owner.type);
+    if (!shape) return;
+    if (isMatrixShape(shape)) {
+      if (index >= shape.columns) fail('matrix index out of range');
+    } else if (!isScalarShape(shape) && index >= shape.rows) fail('vector index out of range');
   }
 
   private member(owner: Expression): Expression {

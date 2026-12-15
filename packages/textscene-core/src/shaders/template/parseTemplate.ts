@@ -35,6 +35,7 @@ import {
   GlslExpressionParser,
   RUNTIME_SIZED,
   type TemplateFunction,
+  type IndexCheck,
   type TemplateScope,
   type TemplateVariable,
 } from './parseGlslExpression.js';
@@ -130,6 +131,7 @@ class TemplateParser implements TemplateScope {
   private readonly structs = new Map<string, readonly StructMember[]>();
   private readonly functions = new Map<string, TemplateFunction[]>();
   private readonly expressions: GlslExpressionParser;
+  private readonly indexCheck: IndexCheck;
 
   constructor(
     private readonly stage: StageName,
@@ -141,7 +143,8 @@ class TemplateParser implements TemplateScope {
     for (const [name, variable] of Object.entries(STAGE_VARIABLES[stage]))
       this.globals.variables.set(name, variable);
     this.scope = new Scope(this.globals);
-    this.expressions = new GlslExpressionParser(tokens, this);
+    this.indexCheck = { isOn: !specialisation, checksArraySizes: true };
+    this.expressions = new GlslExpressionParser(tokens, this, this.indexCheck);
   }
 
   variable(name: string): TemplateVariable | undefined {
@@ -365,6 +368,7 @@ class TemplateParser implements TemplateScope {
       isConst: qualifiers.words.includes('const'),
       isReadOnly: isReadOnlyStorage(qualifiers),
       specialised: this.specialisedValue(qualifiers),
+      isSpecialization: qualifiers.layout.some((entry) => entry.name === 'constant_id'),
     };
     const { type, declarators } = this.declarators(base, typeSizes, flags, this.globals);
     return { kind: 'global', qualifiers, type, declarators, position };
@@ -383,7 +387,13 @@ class TemplateParser implements TemplateScope {
       isConst,
       isReadOnly,
       specialised,
-    }: { readonly isConst: boolean; readonly isReadOnly: boolean; readonly specialised?: Scalar },
+      isSpecialization,
+    }: {
+      readonly isConst: boolean;
+      readonly isReadOnly: boolean;
+      readonly specialised?: Scalar;
+      readonly isSpecialization?: boolean;
+    },
     scope: Scope
   ): { type: string; declarators: GlobalDeclarator[] } {
     const declarators: GlobalDeclarator[] = [];
@@ -406,6 +416,7 @@ class TemplateParser implements TemplateScope {
         ...(arraySize !== undefined ? { arraySize } : {}),
         ...(isConst ? { isConst } : {}),
         ...(isReadOnly ? { isReadOnly } : {}),
+        ...(isSpecialization ? { isSpecialization } : {}),
         ...(values ? { values } : {}),
       });
       declarators.push({
@@ -613,7 +624,7 @@ class TemplateParser implements TemplateScope {
         functionsNamed: (name) => this.functionsNamed(name),
       };
       const tokens = this.textTokens(text, call.position, macros);
-      const expression = new GlslExpressionParser(tokens, scope).expression();
+      const expression = new GlslExpressionParser(tokens, scope, this.indexCheck).expression();
       if (!tokens.isAtEnd()) tokens.fail('expected the end of the text of the RADIANCE read');
       if (expression.type !== call.type)
         tokens.fail(
@@ -633,7 +644,7 @@ class TemplateParser implements TemplateScope {
   /** A uniform the global buffer holds, read as Godot's text for it (`shader_compiler.cpp:947-954`). */
   private bufferUniformRead(variable: VariableNode, text: string, macros: SlotMacros): Expression {
     const tokens = this.textTokens(text, variable.position, macros);
-    const expression = new GlslExpressionParser(tokens, this).expression();
+    const expression = new GlslExpressionParser(tokens, this, this.indexCheck).expression();
     if (!tokens.isAtEnd()) tokens.fail(`expected the end of the text of '${variable.name}'`);
     return expression;
   }
@@ -646,7 +657,7 @@ class TemplateParser implements TemplateScope {
     const sampler = this.material!.customSamplers[variable.name];
     const text = sampler ? `${variable.type}(${rename}, ${sampler})` : rename;
     const tokens = this.textTokens(text, variable.position, macros);
-    const parser = new GlslExpressionParser(tokens, this);
+    const parser = new GlslExpressionParser(tokens, this, this.indexCheck);
     const expression = parser.expression();
     if (!tokens.isAtEnd()) tokens.fail(`expected the end of the text of '${variable.name}'`);
     // Godot pastes the text, so GLSL converts it as it converts any value: `int` to `uint` (4.1.10).

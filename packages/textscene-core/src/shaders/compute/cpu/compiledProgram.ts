@@ -6,7 +6,12 @@ import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from '../../te
 import { ComputeDispatchError } from '../checkDispatch.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { hasLayout } from '../../template/layoutEntries.js';
-import { specialisedWorkgroupSize, structsOf, type ComputeProgram } from '../computeProgram.js';
+import {
+  computeProgram,
+  specialisedWorkgroupSize,
+  structsOf,
+  type ComputeProgram,
+} from '../computeProgram.js';
 import { isBarrier } from './calls.js';
 import { ExpressionCompiler } from './expressions.js';
 import { step, type Frame } from './frame.js';
@@ -85,6 +90,7 @@ export type SpecializationValues = ReadonlyMap<number, number | boolean>;
 export class CompiledProgram implements ProgramContext {
   readonly structOf: StructOf;
   private readonly stage: TemplateStageNode;
+  private readonly memory: Pick<ComputeProgram, 'resources' | 'pushConstant'>;
   readonly folding = new GlslangFolding(asWritten);
   readonly workgroupSize: readonly [number, number, number];
   /** The shared variables a workgroup starts with. */
@@ -109,6 +115,8 @@ export class CompiledProgram implements ProgramContext {
     private readonly isTraced = false
   ) {
     this.stage = specialisedStage(program, specialization);
+    // A block array sized by a specialisation constant has the dispatch's count, so its layout does too.
+    this.memory = this.stage === program.stage ? program : computeProgram(program.path, this.stage);
     this.structOf = structsOf(this.stage);
     for (const name of COMPUTE_BUILT_INS) this.scope.declare(name, { kind: 'built-in', name });
     this.workgroupSize = specialisedWorkgroupSize(program, (id) => specialization.get(id));
@@ -195,8 +203,8 @@ export class CompiledProgram implements ProgramContext {
     // The push constant block is the memory after the program's resources.
     const resource = isPushConstant ? this.program.resources.length : this.resourceOf(name);
     const layout = isPushConstant
-      ? this.program.pushConstant!.layout
-      : this.program.resources[resource]!.layout!;
+      ? this.memory.pushConstant!.layout
+      : this.memory.resources[resource]!.layout!;
     if (block.instanceName) {
       this.scope.declare(block.instanceName, { kind: 'memory', resource, offset: 0, type: layout });
       return;
