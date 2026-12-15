@@ -3208,6 +3208,20 @@
           "hex": "0000a0400000a0400000a0400000a040"
         }
       }
+    },
+    "sampler argument: elements of a texture array passed to a function, by a constant and a variable index": {
+      "hash": "bf98a71172ad225dbe7150d1e405f712a5061d64919c29e648aff4dba2bc4a89",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000c42"
+        },
+        "0:1": {
+          "hex": "000040400000a040"
+        }
+      }
     }
   }
 }

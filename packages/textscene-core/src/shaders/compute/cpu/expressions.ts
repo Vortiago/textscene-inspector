@@ -18,7 +18,7 @@ import {
   type Place,
   type PlaceContext,
 } from './places.js';
-import type { CompiledFunction, OpaqueArguments, ProgramContext } from './compiledProgram.js';
+import type { CompiledFunction, OpaqueArgument, OpaqueArguments, ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
 import { cloned } from './values.js';
 import type { LaneBudget } from './valueBudget.js';
@@ -291,11 +291,22 @@ export class ExpressionCompiler implements PlaceContext {
   }
 
   private opaqueArguments(node: CallNode): OpaqueArguments {
-    return node.operands.map((operand) => {
-      if (operand.kind !== 'variable') return undefined;
-      const binding = this.scope.lookup(operand.name);
-      return binding?.kind === 'image' || binding?.kind === 'sampler' ? binding : undefined;
-    });
+    return node.operands.map((operand) => this.opaqueArgument(operand));
+  }
+
+  /** The resource `operand` names, and the element it selects of an image array, or nothing for a value. */
+  private opaqueArgument(operand: Expression): OpaqueArgument | undefined {
+    if (operand.kind === 'array element') {
+      const binding = operand.array.kind === 'variable' ? this.scope.lookup(operand.array.name) : undefined;
+      return binding?.kind === 'image' ? { binding, element: this.expression(operand.index) } : undefined;
+    }
+    const binding = operand.kind === 'variable' ? this.scope.lookup(operand.name) : undefined;
+    if (binding?.kind === 'sampler') return { binding };
+    if (binding?.kind !== 'image') return undefined;
+    const { elementSlot } = binding;
+    return elementSlot === undefined
+      ? { binding }
+      : { binding, element: (frame) => frame.locals[elementSlot]! };
   }
 
   /** The values a call passes, and how it writes `out` parameters back to the caller's places. */
@@ -305,8 +316,13 @@ export class ExpressionCompiler implements PlaceContext {
     const fills: ArgumentFill[] = [];
     const outputs: { slot: number }[] = [];
     node.operands.forEach((operand, index) => {
-      if (opaque[index] !== undefined) return;
       const slot = target.parameterSlots[index]!;
+      const passed = opaque[index];
+      if (passed) {
+        const { element } = passed;
+        if (element) fills.push((frame, locals) => void (locals[slot] = element(frame)));
+        return;
+      }
       const qualifier = node.qualifiers[index];
       if (qualifier === 'in') {
         const value = this.owned(operand);

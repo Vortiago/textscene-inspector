@@ -1,4 +1,4 @@
-import { image, patternFloats, SHADER, zeroBuffer } from './caseResources.mjs';
+import { floatsHex, image, patternFloats, SHADER, zeroBuffer } from './caseResources.mjs';
 
 const FLOAT4 = 'DATA_FORMAT_R32G32B32A32_SFLOAT';
 
@@ -183,6 +183,34 @@ void main() {
         image(1, 'DATA_FORMAT_R8G8B8A8_UNORM', 1, 1, '00'.repeat(4)),
         image(2, 'DATA_FORMAT_R16G16B16A16_UNORM', 1, 1, '00'.repeat(8)),
         image(3, 'DATA_FORMAT_R8G8B8A8_SNORM', 1, 1, '00'.repeat(4)),
+      ],
+      words: 1,
+    }
+  ),
+  resourceCase(
+    'sampler argument: elements of a texture array passed to a function, by a constant and a variable index',
+    `layout(local_size_x = 1) in;
+${RESULTS}layout(set = 0, binding = 1) uniform sampler2D textures[2];
+float red(sampler2D source) { return texelFetch(source, ivec2(0), 0).r; }
+void main() {
+  int i = 1;
+  result.values[0] = red(textures[0]) * 10.0 + red(textures[i]);
+}
+`,
+    {
+      resources: [
+        {
+          set: 0,
+          binding: 1,
+          type: 'sampled texture',
+          sampler: { filter: 'nearest', repeat: 'clamp' },
+          elements: [3, 5].map((value) => ({
+            width: 1,
+            height: 1,
+            format: 'DATA_FORMAT_R32_SFLOAT',
+            bytes: floatsHex([value]),
+          })),
+        },
       ],
       words: 1,
     }

@@ -9,7 +9,8 @@ export type Binding =
   | { readonly kind: 'constant'; readonly value: Value }
   /** A buffer member or block; the push constant block is the memory after the program's resources. */
   | { readonly kind: 'memory'; readonly resource: number; readonly offset: number; readonly type: MemoryType }
-  | { readonly kind: 'image'; readonly resource: number }
+  /** An image or texture; a parameter given an element of an image array holds its index at `elementSlot`. */
+  | { readonly kind: 'image'; readonly resource: number; readonly elementSlot?: number }
   | { readonly kind: 'sampler'; readonly resource: number }
   | { readonly kind: 'built-in'; readonly name: string };
 

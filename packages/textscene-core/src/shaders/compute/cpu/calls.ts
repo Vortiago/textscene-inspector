@@ -1,4 +1,5 @@
 import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { writtenArguments } from '../../language/outArguments.js';
 import { opaqueTypeInfo } from '../../language/types.js';
@@ -11,6 +12,7 @@ import type { BoundImage, SamplerSettings } from './images.js';
 import { laneStorer, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
+import type { Binding } from './scope.js';
 import { gathered, sampled } from './sampling.js';
 
 /** The calls that make a workgroup wait: the statement compiler steps every invocation to them. */
@@ -152,7 +154,7 @@ function memoryAtomic(node: CallNode, update: Atomic, compiler: ExpressionCompil
 function imageOperand(operand: Expression, compiler: ExpressionCompiler): (frame: Frame) => BoundImage {
   if (!isCombinedSampler(operand)) return boundImageOf(operand, compiler);
   const texture = boundImageOf(operand.operands[0]!, compiler);
-  const sampler = resourceOf(operand.operands[1]!, 'sampler', compiler);
+  const sampler = bindingOf(operand.operands[1]!, 'sampler', compiler).resource;
   // The last pairing is kept: a dispatch binds one texture and one sampler to a call.
   let lastTexture: BoundImage | undefined;
   let lastSampler: SamplerSettings | undefined;
@@ -171,17 +173,25 @@ function imageOperand(operand: Expression, compiler: ExpressionCompiler): (frame
 
 /** An image or texture variable, or an element of an array of them; an element past the end is empty. */
 function boundImageOf(operand: Expression, compiler: ExpressionCompiler): (frame: Frame) => BoundImage {
-  if (operand.kind !== 'array element') {
-    const resource = resourceOf(operand, 'image', compiler);
-    return (frame) => frame.run.images[resource]![0]!;
+  if (operand.kind === 'array element') {
+    const { resource } = bindingOf(operand.array, 'image', compiler);
+    return boundElement(resource, compiler.expression(operand.index), operand.position);
   }
-  const resource = resourceOf(operand.array, 'image', compiler);
-  const index = compiler.expression(operand.index);
+  const { resource, elementSlot } = bindingOf(operand, 'image', compiler);
+  if (elementSlot === undefined) return (frame) => frame.run.images[resource]![0]!;
+  return boundElement(resource, (frame) => frame.locals[elementSlot]!, operand.position);
+}
+
+function boundElement(
+  resource: number,
+  index: Evaluate,
+  position: SourcePosition
+): (frame: Frame) => BoundImage {
   return (frame) => {
     const elements = frame.run.images[resource]!;
     const element = elements[index(frame) as number];
     if (element) return element;
-    invalidAccess(frame, operand.position);
+    invalidAccess(frame, position);
     return elements[0]!.empty;
   };
 }
@@ -190,7 +200,11 @@ function boundImageOf(operand: Expression, compiler: ExpressionCompiler): (frame
 const isCombinedSampler = (operand: Expression): operand is OperatorNode =>
   operand.kind === 'operator' && operand.op === 'OP_CONSTRUCT' && operand.operands.length === 2;
 
-function resourceOf(operand: Expression, kind: 'image' | 'sampler', compiler: ExpressionCompiler): number {
+function bindingOf<Kind extends 'image' | 'sampler'>(
+  operand: Expression,
+  kind: Kind,
+  compiler: ExpressionCompiler
+): Extract<Binding, { kind: Kind }> {
   const binding = operand.kind === 'variable' ? compiler.binding(operand.name, operand.position) : undefined;
   if (binding?.kind !== kind)
     throw new ComputeRefusal(
@@ -198,7 +212,7 @@ function resourceOf(operand: Expression, kind: 'image' | 'sampler', compiler: Ex
       `expected a bound ${kind === 'image' ? 'image or texture' : 'sampler'} variable`,
       operand.position
     );
-  return binding.resource;
+  return binding as Extract<Binding, { kind: Kind }>;
 }
 
 /** `int`, `ivec2` or `ivec3` coordinates as x, y and z; a layer or a cube face is z. */

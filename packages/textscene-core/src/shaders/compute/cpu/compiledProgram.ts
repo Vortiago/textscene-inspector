@@ -48,14 +48,24 @@ export interface CompiledFunction {
 /** A resource a name stands for that a function takes as an argument: an image, a texture or a sampler. */
 export type OpaqueBinding = Extract<Binding, { kind: 'image' | 'sampler' }>;
 
+/** A resource an argument names, with the element it selects where it is an element of an image array. */
+export interface OpaqueArgument {
+  readonly binding: OpaqueBinding;
+  readonly element?: Evaluate;
+}
+
 /** The resource each argument names, or nothing for a value. */
-export type OpaqueArguments = readonly (OpaqueBinding | undefined)[];
+export type OpaqueArguments = readonly (OpaqueArgument | undefined)[];
 
 /** One compilation of a function per set of opaque arguments, as GLSL passes no opaque value. */
 const calleeKey = (name: string, opaque: OpaqueArguments) =>
-  opaque.some((binding) => binding !== undefined)
-    ? `${name}(${opaque.map((binding) => binding?.resource ?? '').join(',')})`
+  opaque.some((argument) => argument !== undefined)
+    ? `${name}(${opaque.map((argument) => (argument ? `${argument.binding.resource}${argument.element ? '[]' : ''}` : '')).join(',')})`
     : name;
+
+/** What a parameter given `argument` stands for: the element it selects is read from the parameter's slot. */
+const parameterBinding = ({ binding, element }: OpaqueArgument, slot: number): Binding =>
+  element ? { kind: 'image', resource: binding.resource, elementSlot: slot } : binding;
 
 /** What expressions and statements need from the program around them. */
 export interface ProgramContext {
@@ -313,7 +323,11 @@ export class CompiledProgram implements ProgramContext {
     const compiler = new ExpressionCompiler(this, this.scope.child(), slots);
     const parameterSlots = node.arguments.map((argument, index) => {
       const slot = slots.count++;
-      compiler.scope.declare(argument.name, opaque[index] ?? { kind: 'local', slot });
+      const passed = opaque[index];
+      compiler.scope.declare(
+        argument.name,
+        passed ? parameterBinding(passed, slot) : { kind: 'local', slot }
+      );
       return slot;
     });
     const parameterZeros = node.arguments.map((argument, index) => {
