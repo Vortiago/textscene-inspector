@@ -13,6 +13,7 @@ import { forEachMaterialTexture, forEachSurfaceMaterial } from '../formats/glb/s
 import { isGltfPath } from '../../godot/import/gltf';
 import { gltfResourcePath, selfContainedGlb, type SelfContainedGlb } from '../formats/glb/gltfResources';
 import { importedClip } from '../../godot/import/animationImport.js';
+import { sliceClip } from '../formats/glb/clipSlices';
 import { importedLoopMode, setImportedLoopMode } from '../formats/glb/importedLoopMode';
 import { AnimationLoopMode } from '../../godot/scene/animation.js';
 import { applyRootScale } from '../formats/glb/rootScale';
@@ -225,12 +226,20 @@ function tagSidecarMaterials(object: THREE.Object3D, path: string, parsed: Parse
  */
 function applyImportedClips(object: THREE.Object3D, parsed: ParsedImportFile | null): void {
   const options = importClipOptions(parsed);
+  const clips = options.slices.size ? new Map<string, THREE.AnimationClip>() : null;
   for (const clip of object.animations) {
     const loops = importedLoopMode(clip) === AnimationLoopMode.LINEAR;
     const imported = importedClip({ name: clip.name, loops }, options);
     clip.name = imported.name;
-    setImportedLoopMode(clip, imported.loopMode);
+    const slices = options.slices.get(clip.name);
+    if (clips && slices) {
+      for (const slice of sliceClip(clip, slices, options.fps)) clips.set(slice.name, slice);
+    } else {
+      setImportedLoopMode(clip, imported.loopMode);
+      if (clips && !clips.has(clip.name)) clips.set(clip.name, clip);
+    }
   }
+  if (clips) object.animations = [...clips.values()];
 }
 
 /**

@@ -38,6 +38,7 @@ const HONOURED = new Set([
   'nodes/root_scale',
   'nodes/apply_root_scale',
   'nodes/use_name_suffixes',
+  'animation/fps',
   'meshes/light_baking',
   'meshes/lightmap_texel_size',
   'scaling_mode',
@@ -132,7 +133,6 @@ const INERT = new Set([
   'meshes/force_disable_compression',
   'skins/use_named_skins',
   'animation/import',
-  'animation/fps',
   'animation/trimming',
   'animation/remove_immutable_tracks',
   'animation/import_rest_as_RESET',
@@ -234,8 +234,11 @@ const KNOWN_SUBRESOURCE_OVERRIDES = {
     blocks: ['animations', 'materials'],
     note:
       'materials use_external → res://player/player_{gray,glow}.tres, honoured. animations: ' +
-      'settings/loop_mode LOOP_LINEAR on every clip, honoured. No slice is configured, and ' +
-      'slices are unread (ADR-0028).',
+      'settings/loop_mode LOOP_LINEAR on every clip, honoured (ADR-0028).',
+  },
+  'scenes/fixtures/unit-glb-animation-slices.gltf.import': {
+    blocks: ['animations', 'nodes'],
+    note: 'Animation slices use animation/fps. The reference disables the optimizer for the raw keys.',
   },
   'scenes/demos/3d/ragdoll_physics/characters/mannequiny.glb.import': {
     blocks: ['materials'],

@@ -3,6 +3,9 @@
  * the glTF name rule, the name suffix rule and the sidecar's `_subresources.animations`
  * (`resource_importer_scene.cpp:745-755`, `:1335-1347`; `gltf_document.cpp:3752-3753`).
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fixturesDir } from '../../parser/testing/parserKit';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { FileEventBus } from '../FileEventBus';
@@ -10,13 +13,16 @@ import { ResourceEventBus } from '../ResourceEventBus';
 import { createGLBProcessor } from './createGLBProcessor';
 import { DependencyGraph } from '../dependencyGraph';
 import { AnimationLoopMode } from '../../godot/scene/animation';
+import { sliceClip } from '../formats/glb/clipSlices';
 import { importedLoopMode } from '../formats/glb/importedLoopMode';
 
 const GLTF_PATH = 'res://player/player.gltf';
 
 /** One node moved by every clip: its time input (2 keys) and translation output are shared. */
-function animatedGltf(clipNames: string[]): ArrayBuffer {
-  const data = new Float32Array([0, 1, 0, 0, 0, 1, 0, 0]);
+function animatedGltf(clipNames: string[], cubic = false): ArrayBuffer {
+  const data = new Float32Array(
+    cubic ? [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] : [0, 1, 0, 0, 0, 1, 0, 0]
+  );
   const base64 = Buffer.from(data.buffer).toString('base64');
   const gltf = {
     asset: { version: '2.0' },
@@ -25,16 +31,16 @@ function animatedGltf(clipNames: string[]): ArrayBuffer {
     nodes: [{ name: 'Mover' }],
     accessors: [
       { bufferView: 0, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
-      { bufferView: 1, componentType: 5126, count: 2, type: 'VEC3' },
+      { bufferView: 1, componentType: 5126, count: cubic ? 6 : 2, type: 'VEC3' },
     ],
     bufferViews: [
       { buffer: 0, byteOffset: 0, byteLength: 8 },
-      { buffer: 0, byteOffset: 8, byteLength: 24 },
+      { buffer: 0, byteOffset: 8, byteLength: data.byteLength - 8 },
     ],
-    buffers: [{ byteLength: 32, uri: `data:application/octet-stream;base64,${base64}` }],
+    buffers: [{ byteLength: data.byteLength, uri: `data:application/octet-stream;base64,${base64}` }],
     animations: clipNames.map((name) => ({
       name,
-      samplers: [{ input: 0, output: 1 }],
+      samplers: [{ input: 0, output: 1, interpolation: cubic ? 'CUBICSPLINE' : 'LINEAR' }],
       channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }],
     })),
   };
@@ -49,8 +55,7 @@ function clipEntry(name: string, loopMode: number): string {
   return `"${name}": {\n"settings/loop_mode": ${loopMode}\n}`;
 }
 
-async function importClips(clipNames: string[], sidecarText?: string): Promise<Map<string, number>> {
-  const asset = animatedGltf(clipNames);
+async function loadClips(asset: ArrayBuffer, sidecarText?: string): Promise<THREE.AnimationClip[]> {
   const fileEventBus = new FileEventBus({
     loadResource: vi.fn(async (path: string) =>
       path === GLTF_PATH ? asset : path === `${GLTF_PATH}.import` ? (sidecarText ?? null) : null
@@ -61,7 +66,12 @@ async function importClips(clipNames: string[], sidecarText?: string): Promise<M
   const loaded = eventBus.once<THREE.Object3D>('glb', 'loaded', GLTF_PATH, 5000);
   processor.request(GLTF_PATH);
   const root = await loaded;
-  return new Map(root.animations.map((clip) => [clip.name, importedLoopMode(clip)]));
+  return root.animations;
+}
+
+async function importClips(clipNames: string[], sidecarText?: string): Promise<Map<string, number>> {
+  const clips = await loadClips(animatedGltf(clipNames), sidecarText);
+  return new Map(clips.map((clip) => [clip.name, importedLoopMode(clip)]));
 }
 
 describe('createGLBProcessor — clip loop modes', () => {
@@ -97,5 +107,88 @@ describe('createGLBProcessor — clip loop modes', () => {
       'nodes/use_name_suffixes=false\n_subresources={\n"animations": {\n"loopRun": {}\n}\n}'
     );
     expect([...(await importClips(['loopRun'], text))]).toEqual([['loopRun', AnimationLoopMode.NONE]]);
+  });
+});
+
+describe('createGLBProcessor — animation slices', () => {
+  function cuts(names: string[], clips = ['move'], cubic = false) {
+    const move: Record<string, unknown> = { 'settings/loop_mode': 1, 'slices/amount': names.length };
+    names.forEach((name, i) => {
+      move[`slice_${i + 1}/name`] = name;
+      move[`slice_${i + 1}/end_frame`] = 15 + i;
+    });
+    return loadClips(
+      animatedGltf(clips, cubic),
+      sidecar('_subresources=' + JSON.stringify({ animations: { move } }))
+    );
+  }
+
+  it('replaces the suffixed source in place without inheriting its loop mode', async () => {
+    const clips = await cuts(['first', 'mid'], ['idle', 'move_loop', 'jump']);
+    expect(clips.map((clip) => clip.name)).toEqual(['idle', 'first', 'mid', 'jump']);
+    expect(clips.map(importedLoopMode)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('leaves the original keys and mode of a neighbouring uncut clip intact', async () => {
+    const [, idle] = await cuts(['first'], ['move', 'idle_loop']);
+    expect(idle!.name).toBe('idle');
+    expect(importedLoopMode(idle!)).toBe(AnimationLoopMode.LINEAR);
+    expect([...idle!.tracks[0]!.times]).toEqual([0, 1]);
+  });
+
+  it('removes a source even when all its slices are skipped', async () => {
+    expect(await cuts(['', 'a/b'])).toEqual([]);
+  });
+
+  it('keeps a slice named after the source', async () => {
+    const clips = await cuts(['move', '']);
+    expect(clips.map((clip) => [clip.name, clip.duration])).toEqual([['move', 0.5]]);
+  });
+
+  it('replaces earlier slices and other source clips with the last slice of that name', async () => {
+    const clips = await cuts(['idle', 'jump', 'idle'], ['idle', 'move', 'jump']);
+    expect(clips.map((clip) => clip.name)).toEqual(['idle', 'jump']);
+    expect(clips[0]!.duration).toBeCloseTo(17 / 30);
+    expect(clips[1]!.duration).toBeCloseTo(16 / 30);
+  });
+
+  it('samples a glTF cubic spline without storing the tangents in the slice', async () => {
+    const clips = await cuts(['first'], ['move'], true);
+    const track = clips[0]!.tracks[0]!;
+    expect(track.getValueSize()).toBe(3);
+    expect(track.getInterpolation()).toBe(THREE.InterpolateLinear);
+    expect(track.values[9]).toBeCloseTo(0.028, 6);
+    expect(track.values.at(-3)).toBeCloseTo(0.5, 6);
+  });
+
+  it('budgets the sampled values of cubic tracks without their in and out tangents', async () => {
+    const clips = await loadClips(animatedGltf(['move'], true));
+    const track = clips[0]!.tracks[0]!;
+    const source = new THREE.AnimationClip(
+      'long',
+      240,
+      Array.from({ length: 300 }, () => track)
+    );
+    const slice = { name: 'take', from: 0, to: 240, loopMode: 0 };
+    // Stop at the first sample to exercise the size guard without allocating the whole bake.
+    const started = new Error('sampling started');
+    const evaluate = vi.spyOn(THREE.Interpolant.prototype, 'evaluate').mockImplementationOnce(() => {
+      throw started;
+    });
+    try {
+      expect(() => sliceClip(source, [slice], 60)).toThrow(started);
+    } finally {
+      evaluate.mockRestore();
+    }
+  });
+
+  it('loads the fixture and applies its import sidecar', async () => {
+    const path = join(fixturesDir(), 'unit-glb-animation-slices.gltf');
+    const clips = await loadClips(
+      new Uint8Array(readFileSync(path)).buffer,
+      readFileSync(path + '.import', 'utf8')
+    );
+    expect(clips.map((clip) => clip.name)).toEqual(['first', 'mid', 'past', 'beyond']);
+    expect(clips.map(importedLoopMode)).toEqual([1, 2, 0, 0]);
   });
 });

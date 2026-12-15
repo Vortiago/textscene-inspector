@@ -6,9 +6,9 @@ game loads that artefact. The artefact is gitignored, binary and hash-named, so 
 previewer cannot have it as an input. The previewer therefore performs an **asset
 re-import**: it loads the source asset and re-derives the scene. It honours
 `nodes/root_scale`, `nodes/apply_root_scale`, `meshes/light_baking`,
-`meshes/lightmap_texel_size`, `nodes/use_name_suffixes` and, from `_subresources`, the
+`meshes/lightmap_texel_size`, `nodes/use_name_suffixes`, `animation/fps` and, from `_subresources`, the
 per-material `use_external` remaps, the per-node `mesh_instance/layers`, the per-mesh
-`generate/lightmap_uv` and the per-clip `settings/loop_mode`, and nothing else.
+`generate/lightmap_uv` and the per-clip `settings/loop_mode`, `slices/amount` and slice settings.
 
 ## Why the sidecars matter
 
@@ -78,7 +78,12 @@ newly vendored demo needs a decision.
   `-loop_mode`, `_loop_mode` or `$loop` suffix and removes the suffix from its name
   (`resource_importer_scene.cpp:745-755`). An `_subresources.animations` entry under the final
   name then replaces the mode with its `settings/loop_mode`, which is 0 (`LOOP_NONE`) when the
-  entry omits it (`:1335-1347`). Slice cuts and `save_to_file` stay unread.
+  entry omits it (`:1335-1347`).
+- **Slice cuts replace the source clip on the cached template.** A positive `slices/amount`
+  removes the source even when every cut is invalid. Each `slice_N` supplies its own `name`,
+  `start_frame`, `end_frame` and `loop_mode`. The processor samples the original tracks at
+  `animation/fps` (default 30) and at the cut or clip end. A later slice replaces any clip of
+  the same name (`resource_importer_scene.cpp:1304-1334,1944-2097`, `animation_library.cpp:48-55`).
 
 ## Amendment: lightmap UV2 from the unwrap cache
 

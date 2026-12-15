@@ -14,6 +14,50 @@ export interface ClipImportOptions {
    * entry without the key reads as its default, LOOP_NONE (`resource_importer_scene.cpp:1337-1344`).
    */
   sidecarLoopModes: ReadonlyMap<string, number>;
+  fps: number;
+  // An empty entry removes the source too (resource_importer_scene.cpp:1332-1334,2096).
+  slices: ReadonlyMap<string, readonly ClipSlice[]>;
+}
+
+export interface ClipSlice {
+  name: string;
+  from: number;
+  to: number;
+  loopMode: number;
+}
+
+// resource_importer_scene.cpp:2532,3207-3210
+export const DEFAULT_ANIMATION_FPS = 30;
+
+function integer(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : 0;
+}
+
+export function sliceAmount(entry: Record<string, unknown>): number {
+  return integer(entry['slices/amount']);
+}
+
+// resource_importer_scene.cpp:1325-1326,1949-1957,2192-2198
+export function slicesOf(entry: Record<string, unknown>, fps: number): ClipSlice[] {
+  const amount = sliceAmount(entry);
+  const slices: ClipSlice[] = [];
+  // Walk only named entries so a sparse sidecar cannot force a loop up to the declared amount.
+  const indices = Object.keys(entry)
+    .map((key) => Number(/^slice_([1-9]\d*)\/name$/.exec(key)?.[1]))
+    .filter((index) => index <= amount)
+    .sort((a, b) => a - b);
+  for (const index of indices) {
+    const prefix = `slice_${index}/`;
+    const name = entry[prefix + 'name'];
+    // animation_library.cpp:35-37,48
+    if (typeof name !== 'string' || !name || /[/:,[]/.test(name)) continue;
+    const from = Math.fround(integer(entry[prefix + 'start_frame']) / fps);
+    const to = Math.fround(integer(entry[prefix + 'end_frame']) / fps);
+    if (from < to && Number.isFinite(to - from)) {
+      slices.push({ name, from, to, loopMode: integer(entry[prefix + 'loop_mode']) });
+    }
+  }
+  return slices;
 }
 
 interface ImportedClip {
