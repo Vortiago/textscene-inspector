@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { createRoot, events, extend, useThree, type ReconcilerRoot } from '@react-three/fiber';
 import * as logger from '@textscene/utils/logger';
@@ -14,7 +14,6 @@ import { HostSelection } from '../hostSelection/HostSelection.js';
 import { ViewScope } from '../ViewScope.js';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext.js';
 import { createViewStatusStore, type ViewStatusStore } from '../viewStatus/viewStatus.js';
-import { GameCanvasContents } from '../gameView/GameView.js';
 import { EditorCanvasContents, editorCanvasCamera } from '../editorView/EditorStages.js';
 import { FreelookProvider, useFreelookState } from '../editorView/FreelookContext.js';
 import { createEditorCameras } from '../editorView/editorCamera/editorCameras.js';
@@ -38,6 +37,11 @@ import type {
   WorkerViewOptions,
   WorkerSceneOpen,
 } from './renderThreadMessages.js';
+
+// Lazy as on the page, so the page and the worker share the chunk the page loads on demand.
+const GameCanvasContents = lazy(() =>
+  import('../gameView/GameView.js').then((module) => ({ default: module.GameCanvasContents }))
+);
 
 export interface RenderWorkerOptions {
   /** As the page's provider resolves a declared path: a synchronous call cannot cross threads. */
@@ -237,7 +241,12 @@ function selectedHandle(scene: Scene, selected: string | null | undefined): Node
 }
 
 function contentsOf({ mode, options, world2D }: MountedStage, channel: PortChannel): ReactNode {
-  if (mode === 'in-game') return <GameCanvasContents />;
+  if (mode === 'in-game')
+    return (
+      <Suspense fallback={null}>
+        <GameCanvasContents />
+      </Suspense>
+    );
   if (mode === '2D') return <WorkerWorld2D world={world2D} channel={channel} />;
   return (
     <FreelookProvider>

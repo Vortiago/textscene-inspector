@@ -54,8 +54,11 @@ page's own canvas.**
 - **The webview runs one script.** VS Code's service worker answers no request a worker makes,
   so the host posts the webview script's bytes once a document. Each worker runs them from a
   `blob:` URL, and a worker the page started earlier waits for them. The script branches on
-  `document`. So the CSP stays `worker-src blob:`, and the bundle holds one renderer. The web
-  previewer builds its worker as a chunk of its own.
+  `document`. So the CSP stays `worker-src blob:`, and the bundle holds one renderer.
+- **The web previewer shares its chunks.** The worker is a second entry of the page's own build, so
+  the browser downloads each chunk once. Vite's preload helper reads `document`, so a chunk the
+  worker reaches preloads nothing, the page links one stylesheet, and the build fails when a worker
+  chunk keeps a preload. The worker loads the In-game view on demand, as the page does.
 - **Recording reaches the worker.** `textscene.profile()`, `effectStages()` and Record run record
   the worker's views through the channel.
 - **The fallback is the page's thread.** A worker that does not start, a canvas that does not
@@ -67,4 +70,4 @@ page's own canvas.**
 
 - The page answers input while the worker compiles and draws.
 - The 2D chrome shows a view one message after the person moves it, together with the world.
-- The web previewer downloads the renderer twice, once for the page and once for the worker.
+- A lazy chunk the worker also reaches loads its imports after it, not in parallel, on the page too.
