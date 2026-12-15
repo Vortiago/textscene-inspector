@@ -4,7 +4,7 @@ import { LANGUAGE_CASES } from './languageCases.mjs';
 const WORD_BYTES = 4;
 
 /** The issue's ordered workload: lanes swap through shared memory after a barrier. */
-const orderedLanes = ({ lanes = 'lanes', step = '3u + 1u' } = {}) => `#[compute]
+export const orderedLanes = ({ lanes = 'lanes', step = '3u + 1u' } = {}) => `#[compute]
 #version 450
 layout(local_size_x = 8, local_size_y = 1, local_size_z = 1) in;
 layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;

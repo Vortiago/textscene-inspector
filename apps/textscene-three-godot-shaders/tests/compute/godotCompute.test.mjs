@@ -7,8 +7,9 @@ import { runCase } from './runCase.mjs';
 
 const ANSWERS = JSON.parse(readFileSync(new URL('./godot-compute-answers.json', import.meta.url), 'utf8'));
 
+const comparisons = await compareCases(COMPUTE_CASES, ANSWERS, runCase, caseHash);
+
 describe("the CPU dispatch against Godot's recorded compute answers", () => {
-  const comparisons = compareCases(COMPUTE_CASES, ANSWERS, runCase, caseHash);
   it.each(comparisons.map((comparison) => [comparison.name, comparison]))('%s', (_name, comparison) => {
     expect(comparison.mismatch).toBeUndefined();
   });

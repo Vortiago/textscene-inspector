@@ -108,16 +108,18 @@ export function compareCase(spec, answer, run) {
  * Every case compared, none left out: a case with no answer or a stale one is a mismatch.
  * @param {readonly { name: string }[]} cases
  * @param {{ cases: Record<string, Answer> }} answers
- * @param {(spec: any) => Run} run
+ * @param {(spec: any) => Run | Promise<Run>} run
  * @param {(spec: any) => string} hashOf the hash of a case's inputs, as the record keeps it
- * @returns {Comparison[]}
+ * @returns {Promise<Comparison[]>}
  */
-export function compareCases(cases, answers, run, hashOf) {
-  return cases.map((spec) => {
+export async function compareCases(cases, answers, run, hashOf) {
+  const comparisons = [];
+  for (const spec of cases) {
     const answer = answers.cases[spec.name];
-    if (!answer) return { name: spec.name, matches: false, mismatch: { kind: 'missing answer' } };
-    if (answer.hash !== hashOf(spec))
-      return { name: spec.name, matches: false, mismatch: { kind: 'stale answer' } };
-    return compareCase(spec, answer, run(spec));
-  });
+    if (!answer) comparisons.push({ name: spec.name, matches: false, mismatch: { kind: 'missing answer' } });
+    else if (answer.hash !== hashOf(spec))
+      comparisons.push({ name: spec.name, matches: false, mismatch: { kind: 'stale answer' } });
+    else comparisons.push(compareCase(spec, answer, await run(spec)));
+  }
+  return comparisons;
 }

@@ -143,13 +143,13 @@ describe('compareCase', () => {
 describe('compareCases', () => {
   const run = () => accepted({});
 
-  it('reports a case Godot never recorded', () => {
-    const [result] = compareCases([ORDERED], { cases: {} }, run, () => 'h');
+  it('reports a case Godot never recorded', async () => {
+    const [result] = await compareCases([ORDERED], { cases: {} }, run, () => 'h');
     expect(result.mismatch).toEqual({ kind: 'missing answer' });
   });
 
-  it('reports an answer recorded for another input', () => {
-    const [result] = compareCases([ORDERED], { cases: { ordered: answer({}) } }, run, () => 'changed');
+  it('reports an answer recorded for another input', async () => {
+    const [result] = await compareCases([ORDERED], { cases: { ordered: answer({}) } }, run, () => 'changed');
     expect(result.mismatch).toEqual({ kind: 'stale answer' });
   });
 });
