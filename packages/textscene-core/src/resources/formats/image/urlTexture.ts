@@ -10,7 +10,8 @@ export function urlTexture(url: string): THREE.Texture {
 
 /** Empty until the page answers, as an image texture is until it loads. */
 function textureFromPage(onPage: PageImageDecoder, url: string): THREE.Texture {
-  const texture = asDecodedImage(new THREE.DataTexture());
+  // Sized 0, not three's 1x1: a caller that tiles by the image's size reads 1x1 as a loaded icon.
+  const texture = asDecodedImage(new THREE.DataTexture(null, 0, 0));
   onPage(url, 1).then(
     ({ data, width, height }) => {
       texture.image = { data, width, height };
