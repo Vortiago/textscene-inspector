@@ -244,6 +244,8 @@ export {
   type ComputeRunOptions,
   type ComputeSource,
   type ComputeStageSource,
+  type ComputeTraceEntry,
+  type ComputeTraceTarget,
   type ComputeWorker,
   type CreateComputeWorker,
   type SamplerSettings,

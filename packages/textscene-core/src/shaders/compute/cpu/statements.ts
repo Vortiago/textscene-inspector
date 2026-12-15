@@ -2,7 +2,7 @@ import type { ConstantNode, ControlFlowNode, DeclarationNode, Statement } from '
 import { ComputeRefusal } from '../computeRefusal.js';
 import { isBarrier } from './calls.js';
 import type { ExpressionCompiler } from './expressions.js';
-import { step, type Frame } from './frame.js';
+import { step, type ComputeTraceEntry, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
 import { cloned, zeroValue } from './values.js';
 
@@ -27,7 +27,8 @@ export type Waits = (statement: Statement) => boolean;
 export class StatementCompiler {
   constructor(
     private compiler: ExpressionCompiler,
-    private readonly waits: Waits
+    private readonly waits: Waits,
+    private readonly isTraced: boolean
   ) {}
 
   block(statements: readonly Statement[]): Execute {
@@ -52,7 +53,7 @@ export class StatementCompiler {
     this.compiler = outer.child();
     try {
       const compiled = statements.map((statement) =>
-        this.waits(statement) ? this.steppedStatement(statement) : plainSteps(this.statement(statement))
+        this.waits(statement) ? this.tracedSteps(statement) : plainSteps(this.statement(statement))
       );
       return function* (frame) {
         for (const run of compiled) {
@@ -67,6 +68,27 @@ export class StatementCompiler {
   }
 
   statement(statement: Statement): Execute {
+    const run = this.untracedStatement(statement);
+    if (!this.isTraced || statement.kind === 'block') return run;
+    const { position } = statement;
+    if (isValueStatement(statement)) return run;
+    return (frame) => {
+      frame.invocation.trace?.push({ position });
+      return run(frame);
+    };
+  }
+
+  private tracedSteps(statement: Statement): Steps {
+    const steps = this.steppedStatement(statement);
+    if (!this.isTraced || statement.kind === 'block') return steps;
+    const { position } = statement;
+    return (frame) => {
+      frame.invocation.trace?.push({ position });
+      return steps(frame);
+    };
+  }
+
+  private untracedStatement(statement: Statement): Execute {
     switch (statement.kind) {
       case 'declaration':
         return this.declaration(statement);
@@ -82,6 +104,11 @@ export class StatementCompiler {
         );
       default: {
         const evaluate = this.compiler.expression(statement);
+        if (this.isTraced)
+          return (frame) => {
+            traced(frame.invocation.trace, statement.position, evaluate(frame));
+            return Flow.Next;
+          };
         return (frame) => {
           evaluate(frame);
           return Flow.Next;
@@ -98,8 +125,13 @@ export class StatementCompiler {
       this.compiler.scope.declare(declarator.name, { kind: 'local', slot });
       const { structOf } = this.compiler;
       const zero = zeroValue(node.type, declarator.arraySize, structOf);
-      return (frame: Frame) => {
+      const store = (frame: Frame) => {
         frame.locals[slot] = value ? cloned(value(frame)) : cloned(zero);
+      };
+      if (!this.isTraced) return store;
+      return (frame: Frame) => {
+        store(frame);
+        traced(frame.invocation.trace, node.position, frame.locals[slot]!);
       };
     });
     return (frame) => {
@@ -268,6 +300,14 @@ export class StatementCompiler {
       this.compiler = outer;
     }
   }
+}
+
+/** A declaration or an expression statement, which the trace records with the value it computes. */
+const isValueStatement = (statement: Statement) =>
+  statement.kind !== 'control flow' && statement.kind !== 'slot';
+
+function traced(trace: ComputeTraceEntry[] | undefined, position: Statement['position'], value: Value) {
+  trace?.push({ position, value: cloned(value) });
 }
 
 /** A statement that never waits, run as one step of a generator. */

@@ -32,7 +32,7 @@ export {
   type ComputeWorker,
   type CreateComputeWorker,
 } from './computeRunner.js';
-export { StepLimitError } from './cpu/frame.js';
+export { StepLimitError, type ComputeTraceEntry, type ComputeTraceTarget } from './cpu/frame.js';
 export type { SamplerSettings } from './cpu/images.js';
 export { startComputeWorker } from './worker/bundledComputeWorker.js';
 export { Webgl2Compute, type ComputeGpu } from './webgl2/webgl2Compute.js';

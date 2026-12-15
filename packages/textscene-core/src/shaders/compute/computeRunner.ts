@@ -114,6 +114,8 @@ class WorkerSlot {
   }
 }
 
+const TRACE_REASON = 'a trace runs on the CPU';
+
 const NO_WORKER_REASON = 'no compute worker started, so the CPU dispatch ran in this thread';
 
 const abortError = () => new DOMException('The compute dispatch was aborted', 'AbortError');
@@ -161,7 +163,7 @@ export class ComputeRunner {
   ): Promise<ComputeResult> {
     if (signal?.aborted) throw abortError();
     checkDispatch(program, dispatch);
-    let gpuReason = this.gpu?.reasonAgainst(program);
+    let gpuReason = this.gpu && dispatch.trace ? TRACE_REASON : this.gpu?.reasonAgainst(program);
     if (this.gpu && gpuReason === undefined) {
       try {
         return await this.gpu.run(program, dispatch);
@@ -301,6 +303,7 @@ function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[])
     };
   });
   const firstInvalidAccess = parts.find((part) => part.firstInvalidAccess)?.firstInvalidAccess;
+  const trace = parts.find((part) => part.trace)?.trace;
   return {
     bindings,
     statistics: {
@@ -310,6 +313,7 @@ function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[])
     },
     invalidAccesses: sum(parts, (part) => part.invalidAccesses),
     ...(firstInvalidAccess ? { firstInvalidAccess } : {}),
+    ...(trace ? { trace } : {}),
   };
 }
 

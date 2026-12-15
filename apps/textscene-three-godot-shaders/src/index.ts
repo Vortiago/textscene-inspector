@@ -130,6 +130,8 @@ export type {
   ComputeRunOptions,
   ComputeSource,
   ComputeStageSource,
+  ComputeTraceEntry,
+  ComputeTraceTarget,
   ComputeWorker,
   CreateComputeWorker,
   SamplerSettings,

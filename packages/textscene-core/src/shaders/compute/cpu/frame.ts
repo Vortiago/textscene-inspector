@@ -3,6 +3,18 @@ import type { BoundImage, SamplerSettings } from './images.js';
 import type { Value } from './lanes.js';
 import type { BoundMemory } from './memory.js';
 
+/** One statement an invocation ran, and the value it computed where it computes one. */
+export interface ComputeTraceEntry {
+  readonly position: SourcePosition;
+  readonly value?: Value;
+}
+
+/** The invocation a dispatch traces: its workgroup, and its lane, `gl_LocalInvocationIndex`. */
+export interface ComputeTraceTarget {
+  readonly group: readonly [number, number, number];
+  readonly lane: number;
+}
+
 /** The IDs of one invocation (GLSL 4.60, 7.1.6). */
 export interface Invocation {
   readonly globalId: readonly number[];
@@ -11,6 +23,8 @@ export interface Invocation {
   readonly localIndex: number;
   /** The private globals: GLSL gives each invocation its own copy. */
   readonly globals: Value[];
+  /** Set on the traced invocation alone. */
+  readonly trace?: ComputeTraceEntry[];
 }
 
 /** What one dispatch holds: its resources, its counts and its budget. */
@@ -27,6 +41,9 @@ export interface RunState {
   /** The first out-of-range read or write of a value array, by its position in the source. */
   firstInvalidAccess?: SourcePosition;
   invalidAccesses: number;
+  readonly traceTarget?: ComputeTraceTarget;
+  /** Filled by the traced invocation, when this run holds its workgroup. */
+  trace?: ComputeTraceEntry[];
 }
 
 /** One call of one function by one invocation. */

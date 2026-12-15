@@ -22,8 +22,18 @@ export function runGroups(program: CompiledProgram, run: RunState, range: GroupR
   }
 }
 
-function invocationsOf(program: CompiledProgram, groupId: readonly number[]): Invocation[] {
+const isSameGroup = (a: readonly number[], b: readonly number[]) => a.every((id, axis) => id === b[axis]);
+
+/** The entries the traced lane fills, where `groupId` is the traced workgroup. */
+function traceOf(run: RunState, groupId: readonly number[]) {
+  if (!run.traceTarget || !isSameGroup(run.traceTarget.group, groupId)) return undefined;
+  run.trace = [];
+  return run.trace;
+}
+
+function invocationsOf(program: CompiledProgram, run: RunState, groupId: readonly number[]): Invocation[] {
   const [sizeX, sizeY, sizeZ] = program.workgroupSize;
+  const trace = traceOf(run, groupId);
   const invocations: Invocation[] = [];
   for (let z = 0; z < sizeZ; z++)
     for (let y = 0; y < sizeY; y++)
@@ -35,6 +45,7 @@ function invocationsOf(program: CompiledProgram, groupId: readonly number[]): In
           globalId: localId.map((id, axis) => groupId[axis]! * program.workgroupSize[axis]! + id),
           localIndex: invocations.length,
           globals: [],
+          ...(trace && run.traceTarget!.lane === invocations.length ? { trace } : {}),
         });
       }
   return invocations;
@@ -43,7 +54,7 @@ function invocationsOf(program: CompiledProgram, groupId: readonly number[]): In
 /** Every invocation reaches a barrier before any passes it, all a barrier promises (GLSL 4.60, 8.16). */
 function runGroup(program: CompiledProgram, run: RunState, groupId: readonly number[]): void {
   const shared = program.sharedZeros.map(cloned) as Value[];
-  const frames = invocationsOf(program, groupId).map((invocation): Frame => {
+  const frames = invocationsOf(program, run, groupId).map((invocation): Frame => {
     program.initialGlobals(invocation, shared, run);
     return program.main.enter({ locals: [], invocation, shared, run }, []);
   });

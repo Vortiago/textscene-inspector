@@ -81,7 +81,9 @@ export class CompiledProgram implements ProgramContext {
 
   constructor(
     readonly program: ComputeProgram,
-    private readonly specialization: SpecializationValues
+    private readonly specialization: SpecializationValues,
+    /** Compiles statements that record into the traced invocation's trace. */
+    private readonly isTraced = false
   ) {
     this.structOf = structsOf(program.stage);
     for (const name of COMPUTE_BUILT_INS) this.scope.declare(name, { kind: 'built-in', name });
@@ -273,7 +275,7 @@ export class CompiledProgram implements ProgramContext {
     const parameterZeros = node.arguments.map((argument, index) =>
       opaque[index] === undefined ? zeroValue(argument.type, argument.arraySize, this.structOf) : 0
     );
-    const statements = new StatementCompiler(compiler, this.waits);
+    const statements = new StatementCompiler(compiler, this.waits, this.isTraced);
     const isWaiting = this.waiting.has(node.name);
     const compiled: { run?: Execute; steps?: Steps } = {};
     const fn: CompiledFunction = {

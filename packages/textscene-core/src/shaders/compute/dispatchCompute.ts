@@ -5,6 +5,7 @@ import { roundUp } from '../template/blockLayout.js';
 import type { ComputeProgram, ComputeResource } from './computeProgram.js';
 import { CompiledProgram, type SpecializationValues } from './cpu/compiledProgram.js';
 import type { RunState } from './cpu/frame.js';
+import type { ComputeTraceEntry, ComputeTraceTarget } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName, type SamplerSettings } from './cpu/images.js';
 import { BoundMemory } from './cpu/memory.js';
 import { runGroups, type GroupRange } from './cpu/runDispatch.js';
@@ -46,6 +47,8 @@ export interface ComputeDispatch {
   readonly specialization?: readonly SpecializationValue[];
   /** Loop passes and calls the dispatch may run before it stops; a runaway loop ends there. */
   readonly stepLimit?: number;
+  /** One invocation whose statements the result lists; a traced dispatch runs on the CPU. */
+  readonly trace?: ComputeTraceTarget;
 }
 
 /** Where a dispatch ran: on the CPU in the calling thread or over workers, or as WebGL2 draws. */
@@ -62,6 +65,8 @@ export interface ComputeResult {
   /** Accesses out of range, which read zero and write nothing; the WebGL2 path counts none. */
   readonly invalidAccesses?: number;
   readonly firstInvalidAccess?: SourcePosition;
+  /** The traced invocation's statements in the order it ran them. */
+  readonly trace?: readonly ComputeTraceEntry[];
 }
 
 /** A dispatch that cannot start: a bad group count, or a binding missing, too small or of another kind. */
@@ -81,14 +86,15 @@ const compilationsOf = perObject((_program: ComputeProgram) => new Map<string, C
 /** The compiled program for `values`, compiled once. */
 function compiledFor(
   program: ComputeProgram,
-  specialization: readonly SpecializationValue[] = []
+  specialization: readonly SpecializationValue[] = [],
+  isTraced: boolean
 ): CompiledProgram {
   const byValues = compilationsOf(program);
-  const key = JSON.stringify(specialization);
+  const key = `${isTraced}${JSON.stringify(specialization)}`;
   const cached = byValues.get(key);
   if (cached) return cached;
   const values: SpecializationValues = new Map(specialization.map(({ id, value }) => [id, value]));
-  const compiled = new CompiledProgram(program, values);
+  const compiled = new CompiledProgram(program, values, isTraced);
   byValues.set(key, compiled);
   return compiled;
 }
@@ -233,7 +239,7 @@ export function dispatchGroups(
   range: GroupRange
 ): GroupsResult {
   const byKey = bindingsByKey(dispatch);
-  const compiled = compiledFor(program, dispatch.specialization);
+  const compiled = compiledFor(program, dispatch.specialization, dispatch.trace !== undefined);
   const { memories, images, samplers } = boundState(program, dispatch, byKey);
   const run: RunState = {
     memories,
@@ -244,6 +250,7 @@ export function dispatchGroups(
     steps: 0,
     stepLimit: dispatch.stepLimit ?? DEFAULT_STEP_LIMIT,
     invalidAccesses: 0,
+    ...(dispatch.trace ? { traceTarget: dispatch.trace } : {}),
   };
   runGroups(compiled, run, range);
   const keys = program.resources.map(keyOf);
@@ -272,6 +279,7 @@ export function dispatchGroups(
     statistics: { groups, invocations, steps: run.steps },
     invalidAccesses: run.invalidAccesses,
     ...(run.firstInvalidAccess ? { firstInvalidAccess: run.firstInvalidAccess } : {}),
+    ...(run.trace ? { trace: run.trace } : {}),
   };
 }
 
