@@ -3,6 +3,8 @@
  * (`gltfImportNames.ts`): the name suffix rule, then the sidecar's `_subresources` entry.
  */
 
+import { indexedKeyRegex } from '../classdb/indexedKey.js';
+import { stringToInt } from '../string/string.js';
 import { AnimationLoopMode } from '../scene/animation.js';
 import type { GltfClip } from './gltfImportNames.js';
 
@@ -37,15 +39,21 @@ export function sliceAmount(entry: Record<string, unknown>): number {
   return integer(entry['slices/amount']);
 }
 
+const SLICE_NAME = indexedKeyRegex('^slice_(#)/name$', 'is_valid_int');
+
 // resource_importer_scene.cpp:1325-1326,1949-1957,2192-2198
 export function slicesOf(entry: Record<string, unknown>, fps: number): ClipSlice[] {
   const amount = sliceAmount(entry);
   const slices: ClipSlice[] = [];
   // Walk only named entries so a sparse sidecar cannot force a loop up to the declared amount.
-  const indices = Object.keys(entry)
-    .map((key) => Number(/^slice_([1-9]\d*)\/name$/.exec(key)?.[1]))
-    .filter((index) => index <= amount)
-    .sort((a, b) => a - b);
+  const indices: number[] = [];
+  for (const key of Object.keys(entry)) {
+    const text = SLICE_NAME.exec(key)?.[1];
+    if (!text) continue;
+    const index = stringToInt(text);
+    if (index > 0 && index <= amount && text === String(index)) indices.push(index);
+  }
+  indices.sort((a, b) => a - b);
   for (const index of indices) {
     const prefix = `slice_${index}/`;
     const name = entry[prefix + 'name'];
@@ -70,7 +78,11 @@ interface ImportedClip {
 const LOOP_SUFFIXES = ['loop_mode', 'loop', 'cycle'] as const;
 
 /** How the scene importer imports `clip`: the suffix rule, then the sidecar entry under the name that remains. */
-export function importedClip(clip: GltfClip, options: ClipImportOptions): ImportedClip {
+export function importedClip(
+  clip: GltfClip,
+  options: ClipImportOptions,
+  names?: ReadonlySet<string>
+): ImportedClip {
   let loopMode: number = clip.loops ? AnimationLoopMode.LINEAR : AnimationLoopMode.NONE;
   let name = clip.name;
   if (options.useNameSuffixes) {
@@ -78,7 +90,7 @@ export function importedClip(clip: GltfClip, options: ClipImportOptions): Import
       const stripped = withoutMarker(name, suffix);
       if (stripped === null) continue;
       loopMode = AnimationLoopMode.LINEAR;
-      name = stripped;
+      if (!names?.has(stripped)) name = stripped;
     }
   }
   return { name, loopMode: options.sidecarLoopModes.get(name) ?? loopMode };

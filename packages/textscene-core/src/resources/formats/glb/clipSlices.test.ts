@@ -133,6 +133,14 @@ describe('sliceClip sampling', () => {
     expect([...clip.tracks[0]!.times]).toEqual([0, 0.25, 0.3125]);
   });
 
+  it('identifies an invalid sample rate', () => {
+    expect(() => sliceClip(move, [cut('short', 0, 1)], 0)).toThrow(/positive animation\/fps, got 0/);
+  });
+
+  it('identifies an unsafe start frame separately from the budget', () => {
+    expect(() => sliceClip(move, [cut('far', 1e18, 2e18)], 30)).toThrow(/far.*safe integer frames.*30 fps/);
+  });
+
   it('rejects excessive frame ranges before allocating the bake', () => {
     expect(() => sliceClip(move, [cut('huge', 0, 1e12, 1e12)], 1e12)).toThrow(RangeError);
   });

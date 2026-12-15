@@ -122,6 +122,12 @@ describe('slicesOf', () => {
     expect(slicesOf({ ...entry, 'slices/amount': amount }, 30)).toEqual([]);
   });
 
+  it('reads each numbered name only under its canonical key', () => {
+    expect(slicesOf({ ...entry, 'slice_02/name': 'zero', 'slice_+2/name': 'plus' }, 30)).toEqual([
+      { name: 'mid', from: 0, to: 1.5, loopMode: 0 },
+    ]);
+  });
+
   it('reads a sparse list without visiting every missing index', () => {
     expect(slicesOf({ ...entry, 'slices/amount': 1e20 }, 30)).toEqual([
       { name: 'mid', from: 0, to: 1.5, loopMode: 0 },

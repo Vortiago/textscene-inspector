@@ -13,7 +13,6 @@ import { forEachMaterialTexture, forEachSurfaceMaterial } from '../formats/glb/s
 import { isGltfPath } from '../../godot/import/gltf';
 import { gltfResourcePath, selfContainedGlb, type SelfContainedGlb } from '../formats/glb/gltfResources';
 import { importedClip } from '../../godot/import/animationImport.js';
-import { sliceClip } from '../formats/glb/clipSlices';
 import { importedLoopMode, setImportedLoopMode } from '../formats/glb/importedLoopMode';
 import { AnimationLoopMode } from '../../godot/scene/animation.js';
 import { applyRootScale } from '../formats/glb/rootScale';
@@ -43,6 +42,7 @@ import { readRoughnessNormal } from './readRoughnessNormal';
 import type { ImageImport } from '../formats/image/textureProcessing';
 import { readImportSidecar } from './readImportSidecar';
 import type { LightmapUvImport } from '../formats/glb/lightmapUv/lightmapUv';
+import { codePointDifference } from '../../godot/string/stringOrder.js';
 import { fileBaseName } from '../../godot/string/string.js';
 import type { Dependent, DependencyGraph } from '../dependencyGraph';
 import * as logger from '@textscene/utils/logger';
@@ -220,26 +220,30 @@ function tagSidecarMaterials(object: THREE.Object3D, path: string, parsed: Parse
 }
 
 /**
- * Each embedded clip as Godot's scene importer imports it after the glTF importer named it: its
- * final name and loop mode, written on the cached template's clip. It runs with no sidecar too,
- * because the name suffix rule needs none.
+ * Apply final names and loop modes to the cached template, even without a sidecar for suffixes.
+ * Replace sliced clips in place with the sidecar's cuts baked at `animation/fps`.
  */
-function applyImportedClips(object: THREE.Object3D, parsed: ParsedImportFile | null): void {
+async function applyImportedClips(
+  object: THREE.Object3D,
+  path: string,
+  parsed: ParsedImportFile | null
+): Promise<void> {
   const options = importClipOptions(parsed);
-  const clips = options.slices.size ? new Map<string, THREE.AnimationClip>() : null;
-  for (const clip of object.animations) {
+  const names = new Set(object.animations.map((clip) => clip.name));
+  // Resolve competing suffixes in Godot's animation list order without reordering the transport.
+  const sorted = [...object.animations].sort((a, b) => codePointDifference(a.name, b.name));
+  for (const clip of sorted) {
     const loops = importedLoopMode(clip) === AnimationLoopMode.LINEAR;
-    const imported = importedClip({ name: clip.name, loops }, options);
+    const imported = importedClip({ name: clip.name, loops }, options, names);
+    names.delete(clip.name);
+    names.add(imported.name);
     clip.name = imported.name;
-    const slices = options.slices.get(clip.name);
-    if (clips && slices) {
-      for (const slice of sliceClip(clip, slices, options.fps)) clips.set(slice.name, slice);
-    } else {
-      setImportedLoopMode(clip, imported.loopMode);
-      if (clips && !clips.has(clip.name)) clips.set(clip.name, clip);
-    }
+    setImportedLoopMode(clip, imported.loopMode);
   }
-  if (clips) object.animations = [...clips.values()];
+  if (options.slices.size) {
+    const { applyClipSlices } = await import('../formats/glb/clipSlices');
+    object.animations = applyClipSlices(object.animations, options, path);
+  }
 }
 
 /**
@@ -276,7 +280,7 @@ export function createGLBProcessor(
         ensuresTangents: importEnsuresTangents(sidecar),
       });
       applyImportSidecar(object, path, sidecar);
-      applyImportedClips(object, sidecar);
+      await applyImportedClips(object, path, sidecar);
       return object;
     },
     dispose: disposeGLBMesh,
