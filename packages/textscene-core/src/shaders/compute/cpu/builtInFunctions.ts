@@ -63,22 +63,27 @@ function signed(name: string, scalar: GlslScalar): Unary | undefined {
   return undefined;
 }
 
+// IEEE minNum, as Godot on llvmpipe gives: a NaN operand yields the other operand.
+const minNum = (a: number, b: number) => (b < a || Number.isNaN(a) ? b : a);
+const maxNum = (a: number, b: number) => (a < b || Number.isNaN(a) ? b : a);
+const clamp = (x: number, low: number, high: number) => minNum(maxNum(x, low), high);
+
 const BINARY: Readonly<Record<string, (a: number, b: number) => number>> = {
   pow: (a, b) => a ** b,
   atan: Math.atan2,
   mod: (a, b) => a - b * Math.floor(a / b),
-  min: (a, b) => (b < a ? b : a),
-  max: (a, b) => (a < b ? b : a),
+  min: minNum,
+  max: maxNum,
   step: (edge, x) => (x < edge ? 0 : 1),
   ldexp: (a, b) => a * 2 ** b,
 };
 
 const TERNARY: Readonly<Record<string, Ternary>> = {
-  clamp: (x, low, high) => Math.min(Math.max(x, low), high),
+  clamp,
   mix: (x, y, a) => x * (1 - a) + y * a,
   fma: (a, b, c) => a * b + c,
   smoothstep: (edge0, edge1, x) => {
-    const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1);
+    const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
     return t * t * (3 - 2 * t);
   },
 };

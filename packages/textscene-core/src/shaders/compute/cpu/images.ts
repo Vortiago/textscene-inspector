@@ -197,8 +197,9 @@ export class BoundImage {
 const scaled = (value: number, max: number) => roundEven(Math.fround(value * max));
 const unormMax = (bytes: number) => 2 ** (8 * bytes) - 1;
 const snormMax = (bytes: number) => 2 ** (8 * bytes - 1) - 1;
+// Vulkan leaves a NaN's normalised value open: Godot on llvmpipe stores the top of the range.
 const clamp = (value: number, low: number, high: number) =>
-  Number.isNaN(value) ? 0 : Math.min(Math.max(value, low), high);
+  Number.isNaN(value) ? high : Math.min(Math.max(value, low), high);
 
 /** An integer channel keeps the low bits of the value, as a narrowing store does. */
 function writeInteger(view: DataView, offset: number, bytes: number, value: number): void {

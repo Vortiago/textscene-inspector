@@ -165,4 +165,28 @@ void main() {
       pushConstant: '01000000000000000000000000000000',
     }
   ),
+  resourceCase(
+    'NaN and infinities stored into normalised images',
+    `layout(local_size_x = 1) in;
+${RESULTS}layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D unorm8;
+layout(rgba16, set = 0, binding = 2) uniform restrict writeonly image2D unorm16;
+layout(rgba8_snorm, set = 0, binding = 3) uniform restrict writeonly image2D snorm8;
+void main() {
+  float zero = result.values[0];
+  vec4 special = vec4(zero / zero, 1.0 / zero, -1.0 / zero, -(zero / zero));
+  imageStore(unorm8, ivec2(0), special);
+  imageStore(unorm16, ivec2(0), special);
+  imageStore(snorm8, ivec2(0), special);
+  result.values[0] = 1.0;
+}
+`,
+    {
+      resources: [
+        image(1, 'DATA_FORMAT_R8G8B8A8_UNORM', 1, 1, '00'.repeat(4)),
+        image(2, 'DATA_FORMAT_R16G16B16A16_UNORM', 1, 1, '00'.repeat(8)),
+        image(3, 'DATA_FORMAT_R8G8B8A8_SNORM', 1, 1, '00'.repeat(4)),
+      ],
+      words: 1,
+    }
+  ),
 ];

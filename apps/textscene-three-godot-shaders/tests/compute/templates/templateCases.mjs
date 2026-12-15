@@ -29,18 +29,18 @@ export function templateVariants(templateFiles) {
 const dimensionOf = (type = '') =>
   type.endsWith('3D') ? '3d' : type.endsWith('2DArray') ? '2d array' : '2d';
 
-/** A texture's format, from its sampler type: unsigned, signed or float channels. */
-const sampledFormat = (type = '') =>
-  type.startsWith('u')
+/** A format for a resource that names none, from its type: unsigned, signed or float channels. */
+const unnamedFormat = (type = '') =>
+  /^u(sampler|texture|image)/.test(type)
     ? 'DATA_FORMAT_R32G32B32A32_UINT'
-    : type.startsWith('i')
+    : /^i(sampler|texture|image)/.test(type)
       ? 'DATA_FORMAT_R32G32B32A32_SINT'
       : 'DATA_FORMAT_R32G32B32A32_SFLOAT';
 
 function imageResource(resource) {
   const dimension = dimensionOf(resource.type);
   const depth = dimension === '2d' ? 1 : IMAGE_DEPTH;
-  const format = resource.format ?? sampledFormat(resource.type);
+  const format = resource.format ?? unnamedFormat(resource.type);
   const bytes = filledImage(format, IMAGE_SIDE * IMAGE_SIDE * depth);
   return { width: IMAGE_SIDE, height: IMAGE_SIDE, depth, dimension, format, bytes };
 }

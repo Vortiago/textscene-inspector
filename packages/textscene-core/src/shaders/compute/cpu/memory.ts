@@ -1,5 +1,5 @@
 import { blockLayout, type BlockPacking } from '../../template/blockLayout.js';
-import { glslShapeOf, type GlslScalar } from '../../template/glslTypes.js';
+import { elementOf, glslShapeOf, type GlslScalar } from '../../template/glslTypes.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { StructOf } from './values.js';
 
@@ -58,6 +58,8 @@ function memoryType(
       length: arraySize,
     };
   }
+  const element = elementOf(type);
+  if (element.arraySize !== undefined) return memoryType(element.type, element.arraySize, packing, structOf);
   const struct = structOf(type);
   if (struct) return structType(struct.members, packing, structOf);
   const shape = glslShapeOf(type);

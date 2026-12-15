@@ -502,4 +502,30 @@ void main() {
     `#define HALF (16 / 2)\nconst uint ROWS = 2u;\nlayout(local_size_x = HALF * 2 / 4, local_size_y = ROWS) in;\n${RESULTS}void main() { result.values[gl_LocalInvocationIndex] = gl_LocalInvocationID.x * 10u + gl_LocalInvocationID.y; }\n`,
     { resources: outWords(8) }
   ),
+  programCase(
+    'arrays of arrays in blocks: a push constant, a std140 block and a std430 buffer',
+    `layout(local_size_x = 1) in;\n${RESULTS}layout(set = 0, binding = 1, std140) uniform Table { float rows[2][3]; } table;\nlayout(push_constant, std430) uniform Params { float basis[3][3]; float origin[3]; } params;\nvoid main() {\n  for (uint i = 0u; i < 3u; i++) {\n    result.values[i] = uint(params.basis[i][2] * 4.0 + params.origin[i] * 100.0);\n    result.values[i + 3u] = uint(table.rows[1][i] * 16.0);\n  }\n}\n`,
+    {
+      dispatches: [{ groups: [1, 1, 1], pushConstant: floatsHex([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) }],
+      resources: [
+        ...outWords(6),
+        {
+          set: 0,
+          binding: 1,
+          type: 'uniform buffer',
+          bytes: floatsHex(Array.from({ length: 24 }, (_, index) => index / 4)),
+        },
+      ],
+    }
+  ),
+  programCase(
+    'min, max and clamp with a NaN operand return the other operand',
+    `layout(local_size_x = 1) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { float zero; } inputs;\nvoid main() {\n  float nan = inputs.zero / inputs.zero;\n  result.values[0] = floatBitsToUint(min(nan, 2.0));\n  result.values[1] = floatBitsToUint(min(2.0, nan));\n  result.values[2] = floatBitsToUint(max(nan, 3.0));\n  result.values[3] = floatBitsToUint(max(3.0, nan));\n  result.values[4] = floatBitsToUint(clamp(nan, 0.25, 1.0));\n  result.values[5] = floatBitsToUint(smoothstep(0.0, 1.0, nan));\n}\n`,
+    {
+      resources: [
+        ...outWords(6),
+        { set: 0, binding: 1, type: 'storage buffer', bytes: floatsHex([0, 0, 0, 0]) },
+      ],
+    }
+  ),
 ];
