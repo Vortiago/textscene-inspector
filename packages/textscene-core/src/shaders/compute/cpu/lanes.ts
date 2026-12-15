@@ -79,17 +79,24 @@ export function convertedLane(from: GlslScalar, to: GlslScalar, value: Lane): La
 
 type Arithmetic = (a: number, b: number) => number;
 
-/** Integer division by zero has no defined result; these are glslang's folded values. */
+/** Vulkan leaves division by zero open: these are Godot's results on llvmpipe. */
 const INT_DIVIDE: Arithmetic = (a, b) => {
-  if (b === 0) return a < 0 ? -0x80000000 : 0x7fffffff;
+  if (b === 0) return 0;
   if (a === -0x80000000 && b === -1) return a;
   return Math.trunc(a / b) | 0;
 };
 
 const UINT_DIVIDE: Arithmetic = (a, b) => (b === 0 ? 0xffffffff : Math.trunc(a / b) >>> 0);
 
-/** `%` on a negative operand has no defined result in GLSL: this keeps C's sign of the dividend. */
-const INT_MODULO: Arithmetic = (a, b) => (b === 0 || (a === -0x80000000 && b === -1) ? 0 : (a % b) | 0);
+/** glslang emits `%` as `OpSMod`, whose result takes the divisor's sign; by zero it gives -1 on llvmpipe. */
+const INT_MODULO: Arithmetic = (a, b) => {
+  if (b === 0) return -1;
+  if (a === -0x80000000 && b === -1) return 0;
+  const remainder = a % b;
+  return remainder !== 0 && remainder < 0 !== b < 0 ? remainder + b : remainder;
+};
+
+const UINT_MODULO: Arithmetic = (a, b) => (b === 0 ? 0xffffffff : a % b);
 
 const FLOAT_ARITHMETIC: Readonly<Record<string, Arithmetic>> = {
   OP_ADD: (a, b) => a + b,
@@ -116,7 +123,7 @@ const UINT_ARITHMETIC: Readonly<Record<string, Arithmetic>> = {
   OP_SUB: (a, b) => (a - b) >>> 0,
   OP_MUL: (a, b) => Math.imul(a, b) >>> 0,
   OP_DIV: UINT_DIVIDE,
-  OP_MOD: (a, b) => (b === 0 ? 0 : a % b),
+  OP_MOD: UINT_MODULO,
   OP_SHIFT_LEFT: (a, b) => (a << b) >>> 0,
   OP_SHIFT_RIGHT: (a, b) => a >>> b,
   OP_BIT_AND: (a, b) => (a & b) >>> 0,

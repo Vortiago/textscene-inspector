@@ -191,9 +191,10 @@ class TemplateParser implements TemplateScope {
     if (qualifiers.words.includes('invariant') && !this.isTypeStart())
       return [this.invariant(qualifiers, position)];
     const type = this.typeName();
+    const typeSizes = this.arraySizes();
     if (this.tokens.peek()?.kind === 'identifier' && this.tokens.peekText(1) === '(')
-      return [this.functionDeclaration(type, position)];
-    return [this.global(qualifiers, type, position)];
+      return [this.functionDeclaration(arrayOf(type, typeSizes), position)];
+    return [this.global(qualifiers, type, position, typeSizes)];
   }
 
   /** `invariant gl_Position;`: names declared before, made invariant (section 4.8.1). */
@@ -359,12 +360,17 @@ class TemplateParser implements TemplateScope {
     };
   }
 
-  private global(qualifiers: GlobalQualifiers, base: string, position: SourcePosition): TemplateDeclaration {
+  private global(
+    qualifiers: GlobalQualifiers,
+    base: string,
+    position: SourcePosition,
+    typeSizes = this.arraySizes()
+  ): TemplateDeclaration {
     const flags = {
       isConst: qualifiers.words.includes('const'),
       isReadOnly: isReadOnlyStorage(qualifiers),
     };
-    const { type, declarators } = this.declarators(base, this.arraySizes(), flags, this.globals);
+    const { type, declarators } = this.declarators(base, typeSizes, flags, this.globals);
     return { kind: 'global', qualifiers, type, declarators, position };
   }
 
@@ -436,7 +442,8 @@ class TemplateParser implements TemplateScope {
     return this.expressions.constructed(declared, elements, position);
   }
 
-  private functionDeclaration(returnType: string, position: SourcePosition): TemplateDeclaration {
+  private functionDeclaration(returns: SizedType, position: SourcePosition): TemplateDeclaration {
+    const { type: returnType, arraySize: returnArraySize } = returns;
     const rname = this.tokens.identifier().text;
     const args = this.parameterList();
     const overloads = this.functions.get(rname) ?? [];
@@ -457,6 +464,7 @@ class TemplateParser implements TemplateScope {
           name,
           rname,
           returnType,
+          ...(returnArraySize !== undefined ? { returnArraySize } : {}),
           parameters: args.map(({ type, qualifier, arraySize }) => ({
             type,
             qualifier,
@@ -464,7 +472,14 @@ class TemplateParser implements TemplateScope {
           })),
         },
       ]);
-    const header = { name, rname, returnType, arguments: args, position };
+    const header = {
+      name,
+      rname,
+      returnType,
+      ...(returnArraySize !== undefined ? { returnArraySize } : {}),
+      arguments: args,
+      position,
+    };
     if (this.tokens.accept(';')) return { kind: 'prototype', function: header, position };
     const body = this.functionBody(args);
     const definition: FunctionNode = { kind: 'function', ...header, body };

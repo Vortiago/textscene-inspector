@@ -528,4 +528,19 @@ void main() {
       ],
     }
   ),
+  programCase(
+    'a derivative, which a compute stage lacks without an extension',
+    `layout(local_size_x = 1) in;\n${RESULTS}void main() { result.values[0] = uint(dFdx(float(gl_LocalInvocationID.x))); }\n`,
+    { resources: outWords(1) }
+  ),
+  programCase(
+    'integer division and remainder by zero, and the lowest int by -1',
+    `layout(local_size_x = 1) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { int zero; int minimum; int minusOne; int seven; } inputs;\nvoid main() {\n  int zero = inputs.zero;\n  uint uzero = uint(zero);\n  result.values[0] = uint(inputs.seven / zero);\n  result.values[1] = uint(-inputs.seven / zero);\n  result.values[2] = uint(inputs.seven % zero);\n  result.values[3] = uint(-inputs.seven % zero);\n  result.values[4] = 7u / uzero;\n  result.values[5] = 7u % uzero;\n  result.values[6] = uint(zero / zero);\n  result.values[7] = uint(inputs.minimum / inputs.minusOne);\n  result.values[8] = uint(inputs.minimum % inputs.minusOne);\n  result.values[9] = uint(-inputs.seven % 3);\n}\n`,
+    {
+      resources: [
+        ...outWords(10),
+        { set: 0, binding: 1, type: 'storage buffer', bytes: wordsHex([0, 0x80000000, 0xffffffff, 7]) },
+      ],
+    }
+  ),
 ];

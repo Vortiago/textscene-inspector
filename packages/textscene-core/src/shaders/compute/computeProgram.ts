@@ -1,4 +1,5 @@
 import { PUSH_CONSTANT_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
+import { everyExpressionIn, isCall } from '../language/treeWalk.js';
 import type { ConstantNode, Expression, StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { isImageType, isSamplerType, isTextureType } from '../language/types.js';
@@ -123,9 +124,25 @@ function checkLayoutIdentifiers(declaration: TemplateDeclaration): void {
     );
 }
 
+/** glslang gives a compute stage the derivatives only with `GL_NV_compute_shader_derivatives`. */
+const DERIVATIVE = /^(dFdx|dFdy|fwidth)(Fine|Coarse)?$/;
+
+/** glslang refuses a derivative in any function, called or not. */
+function checkDerivatives(declaration: TemplateDeclaration): void {
+  if (declaration.kind !== 'function') return;
+  for (const node of everyExpressionIn(declaration.body))
+    if (isCall(node) && DERIVATIVE.test(node.function))
+      throw new ComputeRefusal(
+        'compile error',
+        `'${node.function}' : required extension not requested: GL_NV_compute_shader_derivatives`,
+        node.position
+      );
+}
+
 /** The program `stage` describes: its resources, workgroup size and specialisation constants. */
 export function computeProgram(path: string, stage: TemplateStageNode): ComputeProgram {
   stage.declarations.forEach(checkLayoutIdentifiers);
+  stage.declarations.forEach(checkDerivatives);
   const structOf = structsOf(stage);
   const resources: ComputeResource[] = [];
   const workgroupSize: [number, number, number] = [1, 1, 1];
