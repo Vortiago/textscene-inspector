@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
 import { World2DContents } from '../world2D/World2DContents.js';
 import { World2DCamera } from '../world2D/world2DCamera.js';
@@ -49,9 +50,22 @@ export function WorkerWorld2D({ world, channel }: { world: World2D; channel: Por
         >
           <FocusSelection2D />
         </World2DContents>
+        <ReportDrawnView view={world.view} channel={channel} />
         <FirstLoadHold />
         <CanvasViewReport />
       </EditRectsProvider>
     </Stage2DProvider>
   );
+}
+
+/** Tells the page each view a frame draws, in that frame, so its chrome moves with the world. */
+function ReportDrawnView({ view, channel }: { view: ExternalStore<StageView>; channel: PortChannel }) {
+  const reported = useRef<StageView | null>(null);
+  useFrame(() => {
+    const drawn = view.get();
+    if (drawn === reported.current) return;
+    reported.current = drawn;
+    channel.send('drawnView2D', drawn);
+  });
+  return null;
 }

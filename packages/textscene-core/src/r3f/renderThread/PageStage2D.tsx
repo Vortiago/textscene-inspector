@@ -3,7 +3,7 @@ import { createExternalStore, type ExternalStore } from '@textscene/utils/extern
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import { Canvas2DStage } from '../editorView/Canvas2DStage/Canvas2DStage.js';
 import { projectViewportSize } from '../../parser/projectSettingsParser.js';
-import type { StageView } from '../world2D/stageView.js';
+import { UNFITTED_VIEW, type StageView } from '../world2D/stageView.js';
 import type { RenderThread } from './renderThread.js';
 import type { WorkerViewOptions } from './renderThreadMessages.js';
 import { TransferredCanvas } from './TransferredCanvas.js';
@@ -18,13 +18,21 @@ export function PageStage2D({ thread, scenePath, options }: PageStage2DProps) {
   // Godot's own size until the worker resolves the project's, as the page's 2D view starts.
   const [viewportSizes] = useState(() => createExternalStore(projectViewportSize(null)));
   useEffect(() => thread.onViewportSize2D(viewportSizes.set), [thread, viewportSizes]);
+  const [shownViews] = useState(() => createExternalStore(UNFITTED_VIEW));
+  useEffect(() => thread.onDrawnView2D(shownViews.set), [thread, shownViews]);
   const viewportSize = useExternalStoreValue(viewportSizes);
   const world = useCallback(
     (view: ExternalStore<StageView>) => <World2DLayer thread={thread} view={view} options={options} />,
     [thread, options]
   );
   return (
-    <Canvas2DStage viewportSize={viewportSize} scenePath={scenePath} reads={thread.reads2D} world={world} />
+    <Canvas2DStage
+      viewportSize={viewportSize}
+      scenePath={scenePath}
+      reads={thread.reads2D}
+      world={world}
+      shownView={shownViews}
+    />
   );
 }
 

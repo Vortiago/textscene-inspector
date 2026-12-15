@@ -68,9 +68,11 @@ interface Canvas2DStageProps {
   reads: World2DReads;
   /** The world under the chrome, drawn through `view`. */
   world: (view: ExternalStore<StageView>) => ReactNode;
+  /** The view a world on another thread last drew, which the chrome shows so the two move together. */
+  shownView?: ExternalStore<StageView>;
 }
 
-export function Canvas2DStage({ viewportSize, scenePath, reads, world }: Canvas2DStageProps) {
+export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView }: Canvas2DStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   // State beside the ref, so the keys bind once the element exists.
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
@@ -85,7 +87,7 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world }: Canvas2
 
   // Outside React state, which goes stale after a wheel burst's first event. The memoised world follows it.
   const [viewStore] = useState(() => createExternalStore(UNFITTED_VIEW));
-  const { pan, zoom } = useExternalStoreValue(viewStore);
+  const { pan, zoom } = useExternalStoreValue(shownView ?? viewStore);
 
   const applyView = useCallback(
     (next: StageView) => {

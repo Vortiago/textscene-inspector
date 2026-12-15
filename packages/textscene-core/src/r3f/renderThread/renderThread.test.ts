@@ -38,6 +38,17 @@ describe('createRenderThread', () => {
     });
   });
 
+  it('tells the page’s 2D chrome each view the worker has drawn', () => {
+    const worker = fakeRenderWorker();
+    const thread = createRenderThread(worker);
+    const drawn: unknown[] = [];
+    thread.onDrawnView2D((view) => drawn.push(view));
+
+    worker.emit({ kind: 'event', name: 'drawnView2D', payload: { pan: { x: 3, y: 4 }, zoom: 2 } });
+
+    expect(drawn).toEqual([{ pan: { x: 3, y: 4 }, zoom: 2 }]);
+  });
+
   it('hands the page the view when the worker reports a failure, such as no WebGL2 context', () => {
     const worker = fakeRenderWorker();
     const thread = createRenderThread(worker);
