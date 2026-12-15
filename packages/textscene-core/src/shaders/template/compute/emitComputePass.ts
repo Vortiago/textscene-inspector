@@ -112,6 +112,9 @@ function reachedFunctions(pass: ComputePass): FunctionNode[] {
   return functions.filter((declaration) => reached.has(declaration.name));
 }
 
+/** Vulkan's least maxComputeWorkGroupCount: a pass covers its target until a caller dispatches. */
+const GROUPS_AT_MOST = 65535;
+
 /** A pass's own nodes read every texture: the caller gives none. */
 const NO_TEXTURES: ReadonlyMap<string, TextureNode> = new Map();
 
@@ -130,6 +133,8 @@ export function emitComputePass(
   const resources = programResources({ buffersApart });
   for (const [name, node] of textures) resources.textures.set(name, node);
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
+  const dispatched = resources.uniforms.byName.get('gl_NumWorkGroups') as { value: unknown };
+  dispatched.value = new THREE.Vector3().setScalar(GROUPS_AT_MOST);
   const colors = writerColors(target);
   const layer = target.kind === 'image' && target.isEachLayer ? uniform(0, 'int') : undefined;
   const invocationLayer = target.kind === 'image' && target.isLayerOfStore ? undefined : layer;

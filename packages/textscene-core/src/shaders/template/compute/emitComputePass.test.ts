@@ -33,6 +33,11 @@ describe('emitComputePass', () => {
     expect((given as unknown as { _flipYUniform: unknown })._flipYUniform).toBe(flip);
   });
 
+  it('draws every texel of its target until a caller sets the dispatch', () => {
+    const groups = downsampler().draw.uniforms.get('gl_NumWorkGroups') as { value: THREE.Vector3 };
+    expect(groups.value.toArray()).toEqual([65535, 65535, 65535]);
+  });
+
   it('discards a fragment whose invocation stores nothing', () => {
     expect(downsampler().shader).toContain('discard');
   });
