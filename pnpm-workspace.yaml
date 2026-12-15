@@ -77,6 +77,9 @@ catalog:
   pngjs: ^7.0.0
   '@types/pngjs': ^6.0.5
 
+  # GIF encoding for the VS Code showcase capture, so a capture host needs no ffmpeg. Pure JS. MIT.
+  gifenc: 1.0.3
+
   # The PR labeler test reads .github/labeler.yml and matches its globs as actions/labeler does.
   minimatch: ^11.0.13
   yaml: ^2.9.1

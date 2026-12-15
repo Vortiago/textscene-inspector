@@ -13,7 +13,8 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { basename } from 'node:path';
 import { chromium } from 'playwright';
 import { assertPortFree } from '../../visual/previewServer.mjs';
-import { sleep } from './capture/platform.mjs';
+import { IS_LINUX, sleep } from './capture/platform.mjs';
+import { captureFontConfig } from './capture/fonts.mjs';
 import { FIXTURES, OUT, PORT, TMP, UD, WS } from './capture/paths.mjs';
 import {
   killPortOrphan,
@@ -83,6 +84,8 @@ killPortOrphan(PORT);
 // `connectOverCDP` attaches to whatever answers, so the shots would show the wrong build.
 await assertPortFree(PORT, 'VSCODE_CDP_PORT');
 
+// Xvfb's dev host draws with fontconfig, and a bare host lacks the chrome's symbol glyphs.
+if (IS_LINUX) process.env.FONTCONFIG_FILE = await captureFontConfig();
 const { proc, launchFailed } = await launchDevHost();
 
 const failed = [];

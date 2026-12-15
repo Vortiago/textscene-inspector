@@ -63,4 +63,4 @@ It builds the web previewer and records every scenario in `scripts/showcase/scen
 | Command | Does |
 | --- | --- |
 | `node scripts/showcase/run.mjs <name>` | Record one clip. A preview server must run. |
-| `node scripts/showcase/vscode/capture.mjs` | Capture every VS Code screenshot. It uses `xvfb-run` on Linux, and an installed or `$VSCODE_BIN` VS Code elsewhere. The GIFs need `ffmpeg`. The scene tree icons need a font with `⊞`, `⊟` and the 👁️ emoji, such as DejaVu Sans and Noto Color Emoji, or they draw as empty boxes. |
+| `node scripts/showcase/vscode/capture.mjs` | Capture every VS Code screenshot. It uses `xvfb-run` on Linux, and an installed or `$VSCODE_BIN` VS Code elsewhere. On Linux it fetches two pinned fonts into `.tmp/capture-fonts/` the first time, so the scene tree's `⊞`, `⊟` and 👁️ draw with no font installed on the host. |

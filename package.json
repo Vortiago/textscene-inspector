@@ -151,6 +151,7 @@
     "lint-staged": "^17.7.0",
     "minimatch": "catalog:",
     "playwright": "^1.65.2",
+    "gifenc": "catalog:",
     "pngjs": "catalog:",
     "prettier": "catalog:",
     "publint": "^0.3.25",

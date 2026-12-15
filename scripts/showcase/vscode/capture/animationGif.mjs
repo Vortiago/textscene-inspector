@@ -1,16 +1,8 @@
-/**
- * Records one loop of an AnimationPlayer clip in the preview as a GIF. It pauses the clip and
- * steps the Timeline scrubber one frame at a time, so software GL, which renders far slower than
- * real time, still gives an even frame rate. ffmpeg assembles the frames.
- */
 /* global document, requestAnimationFrame, HTMLInputElement */ // Used only inside frame.evaluate() callbacks.
 
-import { mkdirSync, rmSync } from 'node:fs';
-
 import { sleep } from './platform.mjs';
-import { OUT, TMP } from './paths.mjs';
-import { writeGif } from './gif.mjs';
-import { EDITOR_PART, frameShowing, selectNode } from './workbench.mjs';
+import { recordEditorGif } from './gif.mjs';
+import { frameShowing, openTab, selectNode } from './workbench.mjs';
 
 const FRAMES_PER_SECOND = 20;
 // A frame waits for the scrubber's React update, then for the render that draws the new pose.
@@ -23,28 +15,23 @@ const FRAME_SETTLE_MS = 250;
 export async function recordClipGif(page, { playerName, clip, key }) {
   const frame = await frameShowing(page, playerName);
   await selectNode(frame, await nodePathEndingIn(frame, playerName));
-  // Exact text: a loose 'Play' also matches the toolbar's 'Display' button.
-  await frame.locator('[role="tab"]:text-is("Animation")').click();
+  await openTab(frame, 'Animation');
   await frame.locator('label:has(> span:text-is("Animation")) select').selectOption(clip);
+  // Exact text: a loose 'Play' also matches the toolbar's 'Display' button.
   await frame.locator('button:text-is("Play")').click();
   await sleep(500);
   await frame.locator('button:text-is("Pause")').click();
 
   const duration = Number(await frame.getByLabel('Timeline').getAttribute('max'));
   if (!(duration > 0)) throw new Error(`expected a clip with a duration, got ${duration}`);
-  const frameDir = `${TMP}/vsc-gif-frames/${key}`;
-  rmSync(frameDir, { recursive: true, force: true });
-  mkdirSync(frameDir, { recursive: true });
-  const editorArea = await page.locator(EDITOR_PART).first().boundingBox();
   // The last frame stops one step short of the end, which is the first frame of a looping clip.
-  const frameCount = Math.round(duration * FRAMES_PER_SECOND);
-  for (let i = 0; i < frameCount; i++) {
-    await seek(frame, i / FRAMES_PER_SECOND);
-    await page.screenshot({ path: `${frameDir}/${String(i).padStart(3, '0')}.png`, clip: editorArea });
-  }
-  const gif = `${OUT}/${key}.gif`;
-  writeGif(frameDir, gif, FRAMES_PER_SECOND);
-  console.log(`[vscode]   ${frameCount} frames → ${gif}`);
+  await recordEditorGif(page, {
+    key,
+    framesPerSecond: FRAMES_PER_SECOND,
+    frameCount: Math.round(duration * FRAMES_PER_SECOND),
+    // A seek, not playback: software GL draws far slower than real time, so only a seek gives even frames.
+    drawFrame: (i) => seek(frame, i / FRAMES_PER_SECOND),
+  });
 }
 
 async function nodePathEndingIn(frame, nodeName) {
