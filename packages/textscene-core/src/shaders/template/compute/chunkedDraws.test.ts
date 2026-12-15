@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { ComputeDraw } from './emitComputePass.js';
-import type { DrawSpend } from './chunkedDraws.js';
+import type { DrawnRegion, DrawSpend } from './chunkedDraws.js';
 
 const drawn = vi.hoisted(() => [] as string[]);
 
@@ -33,9 +33,14 @@ function pointDraw(count: number): ComputeDraw {
 
 const fragmentDraw = () => ({ mesh: new THREE.Mesh(new THREE.BufferGeometry()) }) as unknown as ComputeDraw;
 
-function drawsOf(draw: ComputeDraw, target: THREE.WebGLRenderTarget, spend?: DrawSpend): string[] {
+function drawsOf(
+  draw: ComputeDraw,
+  target: THREE.WebGLRenderTarget,
+  spend?: DrawSpend,
+  rows: Pick<DrawnRegion, 'firstRow' | 'rowCount'> = { firstRow: 0, rowCount: Infinity }
+): string[] {
   drawn.length = 0;
-  drawInChunks(GL, draw, [], target, 0, 0, spend);
+  drawInChunks(GL, draw, [], { target, layer: 0, mip: 0, ...rows }, spend);
   return [...drawn];
 }
 
@@ -45,6 +50,15 @@ describe('drawInChunks', () => {
     expect(drawsOf(draw, new THREE.WebGLRenderTarget(1, 1))).toEqual([
       `points 0+${DRAWN_PER_CHUNK}`,
       `points ${DRAWN_PER_CHUNK}+5`,
+    ]);
+  });
+
+  it('splits a point draw from the first point of its range', () => {
+    const draw = pointDraw(DRAWN_PER_CHUNK + 5);
+    draw.mesh.geometry.setDrawRange(100, DRAWN_PER_CHUNK + 5);
+    expect(drawsOf(draw, new THREE.WebGLRenderTarget(1, 1))).toEqual([
+      `points 100+${DRAWN_PER_CHUNK}`,
+      `points ${100 + DRAWN_PER_CHUNK}+5`,
     ]);
   });
 
@@ -58,6 +72,11 @@ describe('drawInChunks', () => {
     const target = new THREE.WebGLRenderTarget(8192, 4096);
     expect(drawsOf(fragmentDraw(), target)).toEqual(['rows 0+2048', 'rows 2048+2048']);
     expect(target.scissorTest).toBe(false);
+  });
+
+  it('draws only the band of rows its region names', () => {
+    const target = new THREE.WebGLRenderTarget(64, 64);
+    expect(drawsOf(fragmentDraw(), target, undefined, { firstRow: 8, rowCount: 16 })).toEqual(['rows 8+16']);
   });
 
   it('draws a target within the chunk whole', () => {

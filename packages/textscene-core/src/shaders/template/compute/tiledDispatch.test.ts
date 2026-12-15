@@ -11,6 +11,7 @@ vi.mock('../../pipeline/copyTexels.js', () => ({ copyTexels: vi.fn() }));
 function renderer() {
   return {
     autoClear: true,
+    capabilities: { maxTextureSize: 4096 },
     getRenderTarget: () => null,
     getActiveCubeFace: () => 0,
     getActiveMipmapLevel: () => 0,
@@ -120,10 +121,27 @@ describe('the tile footprint of a dispatch', () => {
   const dispatch = new TiledDispatch([write('a', 0), write('a', 1), write('b', 0)]);
 
   it('counts each array once, as a pair of float RGBA targets of a tile per group', () => {
-    expect(dispatch.tileFootprint([3, 5, 1]).bytes).toBe(2 * (2 * 6 * 10 * 16));
+    expect(dispatch.footprintOf([3, 5, 1]).bytes).toBe(2 * (2 * 6 * 10 * 16));
   });
 
-  it('names the longest side of any tile target', () => {
-    expect(dispatch.tileFootprint([3, 5, 2]).side).toBe(20);
+  it('names the tallest tile target, which stacks the layers of the groups', () => {
+    expect(dispatch.footprintOf([3, 5, 2]).height).toBe(20);
+  });
+});
+
+describe('the batches of a dispatch', () => {
+  const tiles = new TiledDispatch([write('a', 0)]);
+
+  it('runs a dispatch whose tiles fit the device all at once', () => {
+    expect(tiles.batchRows([3, 5, 1], 64)).toBeUndefined();
+  });
+
+  it('runs a dispatch whose tiles pass the device in batches of the rows that fit', () => {
+    expect(tiles.batchRows([3, 50, 1], 64)).toBe(32);
+  });
+
+  it('refuses a batch where a draw writes each layer of an image', () => {
+    const layered = new TiledDispatch([write('a', 0), pass({ kind: 'image', name: 'i', isEachLayer: true })]);
+    expect(layered.batchRows([3, 50, 1], 64)).toBe(0);
   });
 });

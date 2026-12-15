@@ -32,9 +32,9 @@ import type { RowBlock } from '../rowBlock.js';
 import type { BuffersApart } from '../templateBuffers.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { type ComputePass, type ComputeTarget } from './computePasses.js';
-import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY, COMPUTE_GROUP_ROW, computeColorName } from './passNames.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
-import { tileImageName, type TileTarget } from './groupTiles.js';
+import { tileImageName, tileSize, type TileTarget } from './groupTiles.js';
 import {
   COMPUTE_DISPATCH,
   COMPUTE_IMAGE_SIZE,
@@ -139,12 +139,14 @@ export function emitComputePass(
   const layer = target.kind === 'image' && target.isEachLayer ? uniform(0, 'int') : undefined;
   const invocationLayer = target.kind === 'image' && target.isLayerOfStore ? undefined : layer;
   const layerInput: [string, Node][] = layer ? [[COMPUTE_LAYER, layer as unknown as Node]] : [];
+  const groupRow = resources.uniforms.plain(COMPUTE_GROUP_ROW, 'int') as Node;
   const stage = emitTemplateStage(
     pass.stage,
     new Map([
       ...inputs,
-      ...invocationIds(pass.groupSize, invocationLayer),
+      ...invocationIds(pass.groupSize, invocationLayer, batchRowsOf(target, pass.groupSize, groupRow)),
       ['gl_NumWorkGroups', groups],
+      [COMPUTE_GROUP_ROW, groupRow],
       ...layerInput,
     ]),
     { name: COMPUTE_COLOR, type: 'vec4', beside: colors.map(({ written }) => written) },
@@ -200,6 +202,7 @@ function emitTexelPass(
     [COMPUTE_DISPATCH, placing(COMPUTE_DISPATCH, 'uvec3')],
     [COMPUTE_IMAGE_SIZE, placing(COMPUTE_IMAGE_SIZE, 'ivec3')],
     [COMPUTE_LAYERS_ACROSS, placing(COMPUTE_LAYERS_ACROSS, 'int')],
+    [COMPUTE_GROUP_ROW, placing(COMPUTE_GROUP_ROW, 'int')],
   ]);
   inputs.set(COMPUTE_OWN_TEXEL, ownTexel(node));
   const stage = emitTemplateStage(
@@ -268,6 +271,7 @@ function emitScatterPass(
   const scatter = new Map<string, TemplateUniform>([
     ...placing,
     ['compute_dispatch', dispatch as UniformNode<unknown>],
+    [COMPUTE_GROUP_ROW, uniform(0, 'int') as unknown as UniformNode<unknown>],
     [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
     [COMPUTE_LAYER, uniform(0, 'int') as unknown as UniformNode<unknown>],
   ]);
@@ -355,10 +359,28 @@ function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, TH
   return points as unknown as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 }
 
+/** The rows of a tile fill's target before its batch: the fill draws the batch's tiles only. */
+function batchRowsOf(
+  target: ComputeTarget,
+  [, groupRows]: readonly [number, number, number],
+  groupRow: Node
+): Node | undefined {
+  if (target.kind !== 'tile' || !target.fill) return undefined;
+  const rowsPerGroup = target.fill === 'writer' ? groupRows : tileSize(target.array).height;
+  return int(groupRow as unknown as ReturnType<typeof int>).mul(rowsPerGroup) as unknown as Node;
+}
+
 /** The texel's invocation ids, rows from a target's first as Godot counts them, `z` the layer drawn. */
-function invocationIds(groupSize: readonly [number, number, number], layer?: Node): Map<string, Node> {
+function invocationIds(
+  groupSize: readonly [number, number, number],
+  layer?: Node,
+  batchRows?: Node
+): Map<string, Node> {
   const column = uint(glFragCoord.x);
-  const row = uint(glFragCoord.y);
+  const fragmentRow = uint(glFragCoord.y);
+  const row = batchRows
+    ? fragmentRow.add(uint(batchRows as unknown as ReturnType<typeof uint>))
+    : fragmentRow;
   const z = layer ? uint(layer as unknown as ReturnType<typeof uint>) : uint(0);
   const ids = invocationIdsOf(uvec3(column, row, z) as unknown as Node, groupSize);
   ids.set(COMPUTE_ENTRY, int(column) as unknown as Node);

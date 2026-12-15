@@ -10,3 +10,6 @@ export const COMPUTE_ENTRY = 'compute_entry';
 
 /** The texel a direct pass's fragment draws, which its invocation's ids are moved from. */
 export const COMPUTE_FRAGMENT = 'compute_fragment';
+
+/** The first row of groups a batch of a dispatch runs, where its tiles start: 0 for the whole dispatch. */
+export const COMPUTE_GROUP_ROW = 'compute_group_row';

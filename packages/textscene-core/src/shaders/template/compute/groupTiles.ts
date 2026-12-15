@@ -24,6 +24,7 @@ import {
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import { asInt, asTexel, constructed, expressionKey, glslCall, isStore, scalar } from './computeCalls.js';
 import { ENTRY_INDEX, entryFillMain, entryWritersOf } from './entryFills.js';
+import { COMPUTE_GROUP_ROW } from './passNames.js';
 import { writerStores, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
 import {
   beforeBarrier,
@@ -314,7 +315,7 @@ function withTileReads<Part extends Expression | Statement>(
   return mapped as Part;
 }
 
-/** The texel of entry `index` in the tile of the invocation's group, groups laid out x first. */
+/** The texel of entry `index` in the tile of the invocation's group, laid out x first from the batch's. */
 function tileTexel(array: SharedArray, index: Expression): Expression {
   const position = index.position;
   const { width, height } = tileSize(array);
@@ -322,7 +323,7 @@ function tileTexel(array: SharedArray, index: Expression): Expression {
   const lane = (name: string, letter: string) =>
     constructed('int', [member(variable(name, 'uvec3', position), letter)], position);
   const entry = asInt(index);
-  const row = operator(
+  const dispatchRow = operator(
     'OP_ADD',
     [
       lane('gl_WorkGroupID', 'y'),
@@ -330,6 +331,7 @@ function tileTexel(array: SharedArray, index: Expression): Expression {
     ],
     position
   );
+  const row = operator('OP_SUB', [dispatchRow, variable(COMPUTE_GROUP_ROW, 'int', position)], position);
   const x = operator(
     'OP_ADD',
     [
