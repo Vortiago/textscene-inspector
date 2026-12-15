@@ -1,9 +1,13 @@
+import { withCompileWork } from '../../language/compileWork.js';
 import { describe, expect, it } from 'vitest';
 import { parseTemplateStage } from '../parseTemplate.js';
 import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
 import { variantLines } from '../variant.js';
 import { withGroupCallsInlined } from './groupCalls.js';
+
+/** The steps a compile may take, as `compileWork.ts` sets them. */
+const STEPS_AT_MOST = 4_194_304;
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 
@@ -59,14 +63,14 @@ describe('withGroupCallsInlined', () => {
     expect(text).not.toMatch(/read\(/);
   });
 
-  it('refuses calls whose splices pass the statements main can hold, before it builds them', () => {
+  it('refuses calls whose splices pass the compile work, before it builds them', () => {
     const chain = Array.from(
       { length: 20 },
       (_, index) => `void f${19 - index}() {\nf${20 - index}();\nf${20 - index}();\n}\n`
     ).join('');
     const last = 'void f20() {\nimageStore(dest, ivec2(0), vec4(1.0));\n}\n';
-    expect(() => mainText(`${last}${chain}void main() {\nf0();\n}`)).toThrow(
-      'expected at most 65536 spliced statements in main'
+    expect(() => withCompileWork(() => mainText(`${last}${chain}void main() {\nf0();\n}`))).toThrow(
+      `compile work: expected at most ${STEPS_AT_MOST} steps`
     );
   });
 

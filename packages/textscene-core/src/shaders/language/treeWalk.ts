@@ -1,3 +1,4 @@
+import { spendCompileWork } from './compileWork.js';
 import type {
   BlockNode,
   CallNode,
@@ -175,6 +176,7 @@ export function* everyStatement(block: BlockNode): Generator<Statement> {
     const { statements } = current;
     for (let i = start; i < statements.length; i++) {
       const statement = statements[i]!;
+      spendCompileWork(1, statement.position);
       yield statement;
       const inner = statementBlocks(statement);
       if (!inner.length) continue;
@@ -218,6 +220,7 @@ function* expressionsOf(root: Expression, pending: Expression[]): Generator<Expr
   pending.push(root);
   while (pending.length) {
     const expression = pending.pop()!;
+    spendCompileWork(1, expression.position);
     yield expression;
     const parts = subExpressions(expression);
     for (let i = parts.length - 1; i >= 0; i--) pending.push(parts[i]!);

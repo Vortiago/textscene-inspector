@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../../language/compileWork.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import { assign, declaration, variable } from '../../language/lowering/nodes.js';
 import { rewriteBlock, rewriteFunction, type StatementRewrite } from '../../language/lowering/rewrite.js';
@@ -89,14 +90,10 @@ function spliceCalls(main: FunctionNode, spliced: ReadonlyMap<string, FunctionNo
   return new Splicer(main, spliced).spliced();
 }
 
-/** The statements main may hold once calls are spliced: a call tree that doubles per level passes it. */
-const SPLICED_STATEMENTS_AT_MOST = 2 ** 16;
-
 /** Splices the calls of one `main`: each statement is rebuilt once, however many calls it makes. */
 class Splicer {
   private readonly names: FreshNames;
   private readonly statementCounts = new Map<FunctionNode, number>();
-  private splicedStatements = 0;
 
   constructor(
     private readonly main: FunctionNode,
@@ -171,18 +168,14 @@ class Splicer {
     ];
   }
 
-  /** Counts the statements a splice of `definition` adds, and refuses the splice that passes the limit. */
+  /** Spends the statements a splice of `definition` adds, before it builds them. */
   private count(definition: FunctionNode): void {
     let added = this.statementCounts.get(definition);
     if (added === undefined) {
       added = [...everyStatement(definition.body)].length;
       this.statementCounts.set(definition, added);
     }
-    this.splicedStatements += added;
-    if (this.splicedStatements > SPLICED_STATEMENTS_AT_MOST)
-      throw new Error(
-        `expected at most ${SPLICED_STATEMENTS_AT_MOST} spliced statements in main, found ${this.splicedStatements}`
-      );
+    spendCompileWork(added, definition.position);
   }
 
   /** A spliced body's statements, with the calls they make spliced too. */

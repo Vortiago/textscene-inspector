@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
 
+/** The steps a compile may take, as `compileWork.ts` sets them. */
+const STEPS_AT_MOST = 4_194_304;
+
 const compiled = (declarations: readonly string[], body = '') =>
   compileComputeStage({
     path: 'declarations.glsl',
@@ -43,5 +46,18 @@ describe('a large stage compiles in a time that grows with its size', () => {
     const values = parameters.map(() => '1.0').join(', ');
     const body = `float values[] = float[](LIST(${values}));`;
     expect(compiled([macro], body).program).toBeDefined();
+  });
+});
+
+describe('a stage whose compile passes the compile work', () => {
+  it('is refused, with the budget it passed', () => {
+    const count = 2100;
+    const types = numbered(count, (index) => `struct S${index} { float v; };\nvoid f(S${index} s) {}`);
+    const calls = numbered(count, (index) => `f(S${index}(1.0));`).join('\n');
+    const { refusal } = compiled(types, calls);
+    expect(refusal).toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining(`compile work: expected at most ${STEPS_AT_MOST} steps`),
+    });
   });
 });

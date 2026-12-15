@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../language/compileWork.js';
 import type { InstructionRow } from '../language/instructionTable.generated.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import type {
@@ -641,7 +642,7 @@ export class GlslExpressionParser {
   ): Expression {
     // The count in the key: a later declaration can give a call an exact match it lacked.
     const key = `${name.text}#${candidates.length}(${args.map((arg) => `${canonicalType(arg.type)}[${arraySizeOf(arg)}]`).join(',')})`;
-    const chosen = this.resolvedCalls.get(key) ?? resolvedUserCall(candidates, args);
+    const chosen = this.resolvedCalls.get(key) ?? this.resolvedCall(candidates, args, name);
     if (!chosen) this.tokens.fail(`no matching overloaded function found: ${name.text}`, name.position);
     this.resolvedCalls.set(key, chosen);
     const call: CallNode = {
@@ -657,6 +658,15 @@ export class GlslExpressionParser {
       position: name.position,
     };
     return call;
+  }
+
+  private resolvedCall(
+    candidates: readonly TemplateFunction[],
+    args: readonly Expression[],
+    name: PpToken
+  ): TemplateFunction | undefined {
+    spendCompileWork(candidates.length, name.position);
+    return resolvedUserCall(candidates, args);
   }
 
   /** The value of an initialiser list of `declared`, from its parts, each of its own type already. */

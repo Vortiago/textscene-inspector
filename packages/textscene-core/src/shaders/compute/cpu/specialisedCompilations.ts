@@ -1,3 +1,4 @@
+import { withCompileWork } from '../../language/compileWork.js';
 import { perObject } from '@textscene/utils/perObject';
 import { specializationValuesOf, type ComputeProgram } from '../computeProgram.js';
 import type { SpecializationValue } from '../dispatchTypes.js';
@@ -19,7 +20,9 @@ export function compiledFor(
   const key = `${isTraced}${JSON.stringify(specialization)}`;
   const cached = byValues.get(key);
   byValues.delete(key);
-  const compiled = cached ?? new CompiledProgram(program, specializationValuesOf(specialization), isTraced);
+  const compiled =
+    cached ??
+    withCompileWork(() => new CompiledProgram(program, specializationValuesOf(specialization), isTraced));
   byValues.set(key, compiled);
   if (byValues.size > SPECIALISATIONS_KEPT) byValues.delete(byValues.keys().next().value!);
   return compiled;

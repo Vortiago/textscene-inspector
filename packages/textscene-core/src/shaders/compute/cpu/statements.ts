@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../../language/compileWork.js';
 import type { ConstantNode, ControlFlowNode, DeclarationNode, Statement } from '../../language/shaderTree.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { isBarrier } from './calls.js';
@@ -50,6 +51,7 @@ export class StatementCompiler {
   }
 
   private statement(statement: Statement): Part {
+    spendCompileWork(1, statement.position);
     const part = this.untracedStatement(statement);
     if (!this.isTraced || statement.kind === 'block' || isValueStatement(statement)) return part;
     const { position } = statement;

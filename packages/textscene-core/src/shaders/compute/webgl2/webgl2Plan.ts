@@ -1,3 +1,4 @@
+import { CompileWorkError, withCompileWork } from '../../language/compileWork.js';
 import { computePasses, type ComputePass, type ComputeTarget } from '../../template/compute/computePasses.js';
 import {
   emitComputePass,
@@ -81,6 +82,15 @@ const unreadReason = (target: ComputeTarget) =>
 
 /** Plans `program` on the existing WebGL2 passes only when they run every part of it. */
 export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
+  try {
+    return withCompileWork(() => plannedWithin(program));
+  } catch (error) {
+    if (error instanceof CompileWorkError) return { reason: `planning it: ${error.reason}` };
+    throw error;
+  }
+}
+
+function plannedWithin(program: ComputeProgram): Webgl2Plan {
   const declared = declaredReason(program);
   if (declared) return { reason: declared };
   let passes: ComputePass[];

@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../../language/compileWork.js';
 import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { producesFreshValue } from '../../language/operators.js';
@@ -90,6 +91,7 @@ export class ExpressionCompiler implements PlaceContext {
   }
 
   expression(node: Expression): Evaluate {
+    spendCompileWork(1, node.position);
     const folded = this.foldedLanes(node);
     if (folded) {
       const value = foldedValue(node.type, folded);

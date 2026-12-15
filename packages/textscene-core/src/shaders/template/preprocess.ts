@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../language/compileWork.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import { evaluateCondition } from './ppCondition.js';
 import { type PpToken, scanLines } from './ppScanner.js';
@@ -275,6 +276,7 @@ class Preprocessor {
     const argumentOf = (token: PpToken) =>
       token.kind === 'identifier' ? expandedArgs[parameterIndexes.get(token.text) ?? -1] : undefined;
     const length = macro.body.reduce((sum, token) => sum + (argumentOf(token)?.length ?? 1), 0);
+    spendCompileWork(macro.body.length + length, name.position);
     this.checkExpandedTokens(this.expandedTokens + length, name);
     this.pushExpansion(
       macro,

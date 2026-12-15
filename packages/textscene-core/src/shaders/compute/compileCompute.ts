@@ -1,3 +1,4 @@
+import { CompileWorkError, withCompileWork } from '../language/compileWork.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import { parseTemplateStage } from '../template/parseTemplate.js';
 import { preprocess } from '../template/preprocess.js';
@@ -46,6 +47,10 @@ export function compileComputeStage(source: ComputeStageSource): ComputeCompilat
 }
 
 function compiledStage(path: string, lines: readonly StageLine[]): ComputeCompilation {
+  return withCompileWork(() => compiledWithin(path, lines));
+}
+
+function compiledWithin(path: string, lines: readonly StageLine[]): ComputeCompilation {
   try {
     const preprocessed = preprocess(lines);
     const program: SpecialisableProgram = {
@@ -68,7 +73,12 @@ function stageLineOf(position: SourcePosition, lines: readonly StageLine[]): num
 
 function diagnosticOf(error: unknown, lines: readonly StageLine[]): ComputeDiagnostic {
   if (error instanceof ComputeRefusal || error instanceof ShadingLanguageError) {
-    const kind = error instanceof ComputeRefusal ? error.kind : 'compile error';
+    const kind =
+      error instanceof ComputeRefusal
+        ? error.kind
+        : error instanceof CompileWorkError
+          ? 'unsupported'
+          : 'compile error';
     const stageLine = stageLineOf(error.position, lines);
     return { kind, message: error.reason, position: error.position, ...(stageLine ? { stageLine } : {}) };
   }
