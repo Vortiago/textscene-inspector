@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from '../compileCompute.js';
 import { dispatchCompute } from '../dispatchCompute.js';
 
-/** The floats `main` leaves in `r.v`, after `replace()` assigns a whole new value to the array `a`. */
-function resultOf(main: string): number[] {
+const ARRAY = `float a[2];
+int replace() { a = float[2](4.0, 5.0); return 0; }`;
+const MATRIX = `mat2 m;
+int replace() { m = mat2(4.0, 5.0, 6.0, 7.0); return 0; }`;
+
+/** The floats `main` leaves in `r.v`, where `replace()`, declared in `globals`, assigns a new owner. */
+function resultOf(globals: string, main: string): number[] {
   const text = `#version 450
 layout(local_size_x = 1) in;
 layout(set = 0, binding = 0, std430) buffer Data { float v[2]; } r;
-float a[2];
-int replace() { a = float[2](4.0, 5.0); return 0; }
+${globals}
 void main() {
-  a = float[2](1.0, 2.0);
 ${main}
 }
 `;
@@ -25,10 +28,26 @@ ${main}
 
 describe('an index that replaces the array it indexes', () => {
   it('writes into the array the index left behind', () => {
-    expect(resultOf('  a[replace()] = 9.0;\n  r.v[0] = a[0];\n  r.v[1] = a[1];')).toEqual([9, 5]);
+    expect(
+      resultOf(ARRAY, '  a = float[2](1.0, 2.0);\n  a[replace()] = 9.0;\n  r.v[0] = a[0];\n  r.v[1] = a[1];')
+    ).toEqual([9, 5]);
   });
 
   it('reads from the array the index left behind', () => {
-    expect(resultOf('  r.v[0] = a[replace()];')).toEqual([4, 0]);
+    expect(resultOf(ARRAY, '  a = float[2](1.0, 2.0);\n  r.v[0] = a[replace()];')).toEqual([4, 0]);
+  });
+});
+
+describe('a row index that replaces the matrix it indexes', () => {
+  const setUp = '  m = mat2(1.0, 2.0, 3.0, 4.0);\n';
+
+  it('writes into the matrix the index left behind', () => {
+    expect(
+      resultOf(MATRIX, `${setUp}  m[0][replace()] = 9.0;\n  r.v[0] = m[0][0];\n  r.v[1] = m[0][1];`)
+    ).toEqual([9, 5]);
+  });
+
+  it('reads from the matrix the index left behind', () => {
+    expect(resultOf(MATRIX, `${setUp}  r.v[0] = m[0][replace()];`)).toEqual([4, 0]);
   });
 });

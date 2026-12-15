@@ -276,10 +276,11 @@ class LocatedCompiler {
     if (!located) return undefined;
     const index = this.context.expression(indexNode) as (frame: Frame) => number;
     if (located.kind === 'memory') return memoryElement(located, index, position);
-    if (located.kind === 'lanes') return elementOfLanes(located, index, position);
+    const container = located.kind === 'lanes' ? containerOf(located) : ownedBy(located);
     const { owned, indexAt } = canWriteState(indexNode)
-      ? indexedFirst(ownedBy(located), index)
-      : { owned: ownedBy(located), indexAt: index };
+      ? indexedFirst(container, index)
+      : { owned: container, indexAt: index };
+    if (located.kind === 'lanes') return elementOfLanes({ ...located, ...owned }, indexAt, position);
     const matrix = matrixShapeOf(owner);
     if (matrix) return columnOf(owned, matrix, indexAt, position);
     return {
