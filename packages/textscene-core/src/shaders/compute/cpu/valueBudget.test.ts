@@ -87,7 +87,7 @@ describe('a workgroup whose main waits', () => {
     const { program } = compiled(waiting(1024, 20000));
     const run = () => dispatchCompute(program!, { groups: [1, 1, 1], bindings: [bind] });
     expect(run).toThrow(ComputeDispatchError);
-    expect(run).toThrow('expected at most 16777216 lanes, found 20480000');
+    expect(run).toThrow('expected at most 16777216 lanes, found 20484096');
   });
 
   it('runs a workgroup that holds fewer', () => {
@@ -107,5 +107,23 @@ describe('the zero values a compile builds', () => {
     const refusal = refusalOf(stageOf(structs, locals));
     expect(refusal.kind).toBe('unsupported');
     expect(refusal.message).toContain('compile work');
+  });
+});
+
+describe('a workgroup whose main waits on nested structs', () => {
+  it('counts the arrays each invocation holds, not only its lanes', () => {
+    const structs = Array.from({ length: 10 }, (_, index) =>
+      index === 0 ? 'struct S0 { float v; };' : `struct S${index} { S${index - 1} m; };`
+    ).join('\n');
+    const { program } = compiled(
+      stageOf(
+        structs,
+        'S9 held[1000]; barrier(); result.values[0] = uint(held[0].m.m.m.m.m.m.m.m.m.v);',
+        1024
+      )
+    );
+    const bind = { set: 0, binding: 0, buffer: new ArrayBuffer(4) };
+    const run = () => dispatchCompute(program!, { groups: [1, 1, 1], bindings: [bind] });
+    expect(run).toThrow(ComputeDispatchError);
   });
 });

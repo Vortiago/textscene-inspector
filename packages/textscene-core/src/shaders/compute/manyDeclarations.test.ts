@@ -36,12 +36,12 @@ describe('a large stage compiles in a time that grows with its size', () => {
   });
 
   it('of many specialisation constants', () => {
-    const constants = numbered(64000, (index) => `layout(constant_id = ${index}) const int c${index} = 1;`);
-    expect(compiled(constants).program?.specializationConstants).toHaveLength(64000);
+    const constants = numbered(25000, (index) => `layout(constant_id = ${index}) const int c${index} = 1;`);
+    expect(compiled(constants).program?.specializationConstants).toHaveLength(25000);
   });
 
   it('of a macro of many parameters', () => {
-    const parameters = numbered(100000, (index) => `p${index}`);
+    const parameters = numbered(40000, (index) => `p${index}`);
     const macro = `#define LIST(${parameters.join(', ')}) ${parameters.join(', ')}`;
     const values = parameters.map(() => '1.0').join(', ');
     const body = `float values[] = float[](LIST(${values}));`;

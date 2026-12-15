@@ -27,6 +27,7 @@ import {
   KEPT_LOCAL_LANES_AT_MOST,
   PRIVATE_LANES_AT_MOST,
   SHARED_LANES_AT_MOST,
+  ARRAY_LANES,
   WAITING_WORKGROUP_LANES_AT_MOST,
 } from './valueBudget.js';
 
@@ -124,6 +125,7 @@ export class CompiledProgram implements ProgramContext {
   private readonly keptLocalLanes = new LaneBudget(KEPT_LOCAL_LANES_AT_MOST, 'the locals of every function');
   /** The lanes of the locals of main and of every function that waits: they stay live across a barrier. */
   private waitingLocalLanes = 0;
+  private waitingLocalArrays = 0;
 
   constructor(
     readonly program: ComputeProgram,
@@ -179,10 +181,11 @@ export class CompiledProgram implements ProgramContext {
   /** Throws when the invocations of one workgroup that waits, or is traced, would hold too many lanes. */
   checkWorkgroupLanes(): void {
     const invocations = this.workgroupSize.reduce((product, size) => product * size, 1);
-    const lanes = this.globalLanes.total + this.waitingLocalLanes;
+    const arrays = this.globalLanes.arrays + this.waitingLocalArrays;
+    const lanes = this.globalLanes.total + this.waitingLocalLanes + arrays * ARRAY_LANES;
     if (invocations * lanes > WAITING_WORKGROUP_LANES_AT_MOST)
       throw new ComputeDispatchError([
-        `a workgroup of ${invocations} invocations of ${lanes} lanes: expected at most ${WAITING_WORKGROUP_LANES_AT_MOST} lanes, found ${invocations * lanes}`,
+        `a workgroup of ${invocations} invocations of ${lanes} lanes, ${arrays} arrays among them: expected at most ${WAITING_WORKGROUP_LANES_AT_MOST} lanes, found ${invocations * lanes}`,
       ]);
   }
 
@@ -357,7 +360,10 @@ export class CompiledProgram implements ProgramContext {
     };
     this.functions.set(key, fn);
     const body = statements.block(node.body.statements);
-    if (isWaiting || node.name === 'main') this.waitingLocalLanes += budget.total - globalLanes;
+    if (isWaiting || node.name === 'main') {
+      this.waitingLocalLanes += budget.total - globalLanes;
+      this.waitingLocalArrays += budget.arrays;
+    }
     if (isWaiting) compiled.steps = stepsOf(body);
     else compiled.run = body.run;
     return fn;

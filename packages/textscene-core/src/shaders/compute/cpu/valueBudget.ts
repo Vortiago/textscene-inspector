@@ -16,6 +16,9 @@ export const KEPT_LOCAL_LANES_AT_MOST = 2 ** 22;
 /** The lanes a workgroup that waits holds at once, as each of its invocations keeps its own locals. */
 export const WAITING_WORKGROUP_LANES_AT_MOST = 2 ** 24;
 
+/** The lanes an array costs in that budget: a V8 array header is 32 bytes, a lane 8. */
+export const ARRAY_LANES = 4;
+
 /** The lanes a declaration holds, with every array multiplied out and no value built. */
 function lanesOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
   if (arraySize !== undefined) return arraySize * lanesOf(type, undefined, structOf);
@@ -44,6 +47,8 @@ function partsOf(type: string, arraySize: number | undefined, structOf: StructOf
 /** Counts the lanes of declarations and refuses the one that passes `limit`, before it is built. */
 export class LaneBudget {
   total: number;
+  /** The arrays the counted declarations build, which `total` leaves out. */
+  arrays = 0;
 
   constructor(
     private readonly limit: number,
@@ -64,7 +69,9 @@ export class LaneBudget {
     position: SourcePosition
   ): void {
     this.count(name, type, arraySize, structOf, position);
-    spendCompileWork(partsOf(type, arraySize, structOf), position);
+    const arrays = partsOf(type, arraySize, structOf);
+    spendCompileWork(arrays, position);
+    this.arrays += arrays;
   }
 
   private count(
