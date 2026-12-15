@@ -86,9 +86,11 @@ newly vendored demo needs a decision.
   reading the clip currently under each name. A cut can replace a clip before its own turn.
   When names collide, the last slice wins
   (`resource_importer_scene.cpp:1304-1334,1944-2097`, `animation_library.cpp:48-55`).
-  To bound preview memory, the processor checks all cuts in the asset before sampling. If their
-  sample times and values would exceed 128 MiB in total, including intermediate cuts, it keeps
-  all named source clips uncut and logs a warning.
+  Each preview's GLB processor shares a 128 MiB allowance across its models. Before sampling,
+  it reserves space for all sample times and values in the asset, including intermediate cuts.
+  If the cuts do not fit, it keeps all named source clips uncut and logs a warning. The processor
+  returns the reservation if baking fails or when it disposes of the template. A pinned template
+  keeps its reservation until disposal, even when a reload replaces it at the same path.
 
 ## Amendment: lightmap UV2 from the unwrap cache
 

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { FileEventBus } from '../FileEventBus';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
+import type { ClipBakeBudget } from '../formats/glb/applyClipSlices';
 import { createGLBMesh, tagImportMaterial } from '../formats/glb/glbProcessing';
 import { forEachMaterialTexture, forEachSurfaceMaterial } from '../formats/glb/surfaceMaterials';
 import { isGltfPath } from '../../godot/import/gltf';
@@ -219,12 +220,8 @@ function tagSidecarMaterials(object: THREE.Object3D, path: string, parsed: Parse
   );
 }
 
-/** Cache names, loops and baked cuts together since suffixes also apply without a sidecar. */
-async function applyImportedClips(
-  object: THREE.Object3D,
-  path: string,
-  parsed: ParsedImportFile | null
-): Promise<void> {
+/** Suffixes apply even without a sidecar. */
+function nameImportedClips(object: THREE.Object3D, parsed: ParsedImportFile | null) {
   const options = importClipOptions(parsed);
   const names = new Set(object.animations.map((clip) => clip.name));
   // Resolve competing suffixes in Godot's animation list order without reordering the transport.
@@ -237,10 +234,7 @@ async function applyImportedClips(
     clip.name = imported.name;
     setImportedLoopMode(clip, imported.loopMode);
   }
-  if (options.slices.size) {
-    const { applyClipSlices } = await import('../formats/glb/applyClipSlices');
-    object.animations = applyClipSlices(object.animations, options, path);
-  }
+  return options;
 }
 
 /**
@@ -253,6 +247,7 @@ export function createGLBProcessor(
   dependencies: DependencyGraph,
   extensionRules?: GltfExtensionRules
 ): ResourceProcessor<THREE.Object3D> {
+  let budget: ClipBakeBudget | undefined;
   return createResourceProcessor({
     fileEventBus,
     eventBus,
@@ -277,9 +272,17 @@ export function createGLBProcessor(
         ensuresTangents: importEnsuresTangents(sidecar),
       });
       applyImportSidecar(object, path, sidecar);
-      await applyImportedClips(object, path, sidecar);
+      const options = nameImportedClips(object, sidecar);
+      if (options.slices.size) {
+        const { ClipBakeBudget } = await import('../formats/glb/applyClipSlices');
+        budget ??= new ClipBakeBudget();
+        budget.apply(object, options, path);
+      }
       return object;
     },
-    dispose: disposeGLBMesh,
+    dispose(mesh) {
+      budget?.release(mesh);
+      disposeGLBMesh(mesh);
+    },
   });
 }

@@ -24,8 +24,8 @@ function bakeTrack(
   return new Track(track.name, times, values);
 }
 
-// Limit time and value buffers to 128 MiB per asset, including intermediate cuts.
-const MAX_BAKED_FLOATS = 32 * 1024 * 1024;
+// Limit time and value buffers to 128 MiB per preview, including intermediate cuts.
+export const MAX_BAKED_FLOATS = 32 * 1024 * 1024;
 
 export class SliceRangeError extends RangeError {}
 
@@ -52,6 +52,10 @@ export class ClipBakePlan {
   private readonly jobs: (() => void)[] = [];
 
   constructor(private readonly fps: number) {}
+
+  get requiredFloats(): number {
+    return this.floats;
+  }
 
   add(source: ClipSource, slices: readonly ClipSlice[]): PlannedClip[] {
     const { fps } = this;

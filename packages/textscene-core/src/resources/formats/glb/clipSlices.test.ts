@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
-import { applyClipSlices } from './applyClipSlices';
+import { ClipBakeBudget } from './applyClipSlices';
 import { sliceClip } from './testing/sliceClip';
 import { importedLoopMode } from './importedLoopMode';
 
@@ -169,7 +169,10 @@ describe('asset bake budget', () => {
       throw new Error('sampled before checking the asset budget');
     });
     try {
-      expect(applyClipSlices(sources, options, 'asset.gltf')).toBe(sources);
+      const mesh = new THREE.Group();
+      mesh.animations = sources;
+      new ClipBakeBudget().apply(mesh, options, 'asset.gltf');
+      expect(mesh.animations).toBe(sources);
       expect(sources.map(importedLoopMode)).toEqual([0, 0]);
       expect(evaluate).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(/asset.gltf.*last.*38925002.*33554432/));
