@@ -1,7 +1,15 @@
 import type { Expression, MemberNode } from '../../language/shaderTree.js';
 import { swizzleLanes } from '../../language/swizzle.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
-import { arraySizeOf, fixedArraySizeOf, hasArraySize } from '../../language/treeWalk.js';
+import { writtenTargets } from '../../language/assignment.js';
+import {
+  arraySizeOf,
+  everyExpression,
+  fixedArraySizeOf,
+  hasArraySize,
+  isCall,
+  someIn,
+} from '../../language/treeWalk.js';
 import { glslShapeOf, isMatrixShape, type GlslShape } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { invalidAccess, spendSteps, type Frame } from './frame.js';
@@ -269,14 +277,16 @@ class LocatedCompiler {
     const index = this.context.expression(indexNode) as (frame: Frame) => number;
     if (located.kind === 'memory') return memoryElement(located, index, position);
     if (located.kind === 'lanes') return elementOfLanes(located, index, position);
-    const owned = ownedBy(located);
+    const { owned, indexAt } = canWriteState(indexNode)
+      ? indexedFirst(ownedBy(located), index)
+      : { owned: ownedBy(located), indexAt: index };
     const matrix = matrixShapeOf(owner);
-    if (matrix) return columnOf(owned, matrix, index, position);
+    if (matrix) return columnOf(owned, matrix, indexAt, position);
     return {
       kind: 'storage',
       ...owned,
       key: (frame, values) => {
-        const at = index(frame);
+        const at = indexAt(frame);
         if (values === NO_VALUE) return undefined;
         return at >= 0 && at < values.length ? at : outOfRange(frame, position);
       },
@@ -330,6 +340,30 @@ function elementOfLanes(
       if (!outer) return undefined;
       return at >= 0 && at < outer.length ? outer[at] : outOfRange(frame, position);
     },
+  };
+}
+
+/** Whether an index may write state, so its owner's value is read only after it runs. */
+const canWriteState = (indexNode: Expression) =>
+  someIn(
+    everyExpression(indexNode),
+    (part) => writtenTargets(part).length > 0 || (isCall(part) && part.row.id === 'OP_CALL')
+  );
+
+/** `owned` read after its index runs, held until the key reads it, so an index that replaces it is seen. */
+function indexedFirst(
+  owned: Pick<StoragePlace, 'container' | 'bindContainer'>,
+  index: (frame: Frame) => number
+) {
+  let heldIndex = 0;
+  const bindContainer: BindContainer = (frame) => {
+    const bound = owned.bindContainer(frame);
+    heldIndex = index(frame);
+    return bound;
+  };
+  return {
+    owned: { container: (frame: Frame) => bindContainer(frame)(), bindContainer },
+    indexAt: () => heldIndex,
   };
 }
 
