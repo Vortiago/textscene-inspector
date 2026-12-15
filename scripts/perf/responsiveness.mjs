@@ -1,12 +1,5 @@
 #!/usr/bin/env node
-/**
- * Clicks a toolbar button through a scene's first load and reports how fast the page answered
- * (Event Timing) and how long its main thread blocked (Long Tasks), before and after the first frame.
- */
-
 /* global window, document, addEventListener, MutationObserver */
-// These globals exist only in the page the probe and the reads are serialised into.
-
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { launchHostVulkanBrowser, readRasteriser } from '../showcase/browser.mjs';

@@ -1,8 +1,3 @@
-/**
- * A render worker reads the scene's files through the page's provider: the page serves its
- * provider on the channel, and the worker's scene reads through `remoteProvider`.
- */
-
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import type { PortChannel } from './portChannel.js';
 
@@ -34,7 +29,7 @@ export function serveProvider(channel: PortChannel, provider: ResourceProvider):
   return provider.watch?.((path) => channel.send('fileChanged', path)) ?? (() => {});
 }
 
-/** The page's provider as the worker reads it. `resolveDeclaredPath` is synchronous, so the worker brings its own. */
+/** `resolveDeclaredPath` is synchronous, so the worker brings its own. */
 export function remoteProvider(
   channel: PortChannel,
   reach: ProviderReach,

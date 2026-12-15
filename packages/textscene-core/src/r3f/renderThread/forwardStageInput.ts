@@ -1,8 +1,3 @@
-/**
- * The page half of a worker stage's input: it hears the canvas, its window and its document, takes
- * the browser's default actions there and then, and forwards each event as data.
- */
-
 import { isTypingTarget } from '@textscene/utils/isTypingTarget';
 import { resolveNavMode } from '../editorView/godotEditorCursor.js';
 import { exitPointerLock, requestPointerLock } from '../editorView/pointerLock.js';

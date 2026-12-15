@@ -1,15 +1,10 @@
-/** Summarises how fast the page answered input before and after the view's first drawn frame. */
-
 /** Event Timing reports no event faster than this, so it bounds an input with no entry. */
 const EVENT_TIMING_THRESHOLD_MS = 16;
 
 /** The Long Tasks API's threshold: the part of a task past it blocks input (Total Blocking Time). */
 const BLOCKING_THRESHOLD_MS = 50;
 
-/**
- * `inputs` are the `timeStamp`s of the pointerdowns sent, `events` Event Timing entries and `longTasks`
- * Long Tasks API entries, all in page milliseconds. `firstFrameMs`, when the loading screen left, splits the run.
- */
+/** All in page milliseconds. `firstFrameMs`, when the loading screen left, splits the run. */
 export function summariseResponsiveness({ firstFrameMs, inputs, events, longTasks }) {
   if (!Number.isFinite(firstFrameMs))
     throw new Error(`expected the time of the first drawn frame, got ${firstFrameMs}`);

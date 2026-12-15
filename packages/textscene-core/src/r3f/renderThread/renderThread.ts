@@ -1,8 +1,3 @@
-/**
- * The page half of a view drawn by a render worker: it serves the worker the scene's files and
- * commands, transfers each stage's canvas, and keeps the page's copy of the view's status.
- */
-
 import type { Scene } from '../../scene/openScene.js';
 import { watchSceneCommands } from '../../scene/sceneCommands.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
@@ -21,6 +16,9 @@ import { followWorkerCameras } from './editorCameraRelay.js';
 import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { pageEnvironment } from '../../utils/pageEnvironment.js';
+import type { StageView } from '../world2D/stageView.js';
+import type { World2DReads } from '../editorView/Canvas2DStage/FocusSelection2D.js';
+import type { ProjectViewportSize } from '../../parser/projectSettingsParser.js';
 
 /** The part of a `Worker` the page uses. */
 export interface RenderWorkerHandle {
@@ -53,6 +51,12 @@ export interface RenderThread {
   followCameras(cameras: EditorCameras): void;
   /** The freelook of the worker's 3D stage, or null once it has none. */
   onFreelook(listener: (state: FreelookState | null) => void): void;
+  /** The 2D world's view, which the page's chrome pans and zooms. */
+  showView2D(view: StageView): void;
+  /** The project's viewport size, as the worker's 2D world resolves it. */
+  onViewportSize2D(listener: (size: ProjectViewportSize) => void): void;
+  /** Where the worker's 2D world places each node, for the page's focus keys. */
+  reads2D: World2DReads;
   /** The worker failed: the page draws the view itself from then on. */
   onFailure(listener: (reason: string) => void): void;
   dispose(): void;
@@ -95,6 +99,12 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     onStageRequest: (listener) => channel.on('stageRequest', listener),
     followCameras: (cameras) => followWorkerCameras(channel, cameras),
     onFreelook: (listener) => channel.on('freelook', listener),
+    showView2D: (view) => channel.send('view2D', view),
+    onViewportSize2D: (listener) => channel.on('viewportSize2D', listener),
+    reads2D: {
+      rectOf: (livePath) => channel.request('rectOf2D', [livePath]),
+      cameraViewOf: (livePath) => channel.request('cameraView2D', [livePath]),
+    },
     onFailure(listener) {
       failed = listener;
     },

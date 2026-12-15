@@ -1,8 +1,3 @@
-/**
- * What a host did to an open scene since its text, as data a structured clone carries: a view on
- * another thread opens its own scene and applies these to draw what the host's scene holds.
- */
-
 import * as logger from '@textscene/utils/logger';
 import { isNodeHandle } from '@textscene/utils/treeNode';
 import type { Scene } from './openScene.js';
@@ -71,10 +66,7 @@ export function watchSceneCommands(scene: Scene, listener: SceneCommandListener)
   return log.watch(listener);
 }
 
-/**
- * Does to `scene` what the host did to its own. Never rejects: the host's caller already heard the
- * outcome, and a refusal here only logs, since the two scenes then differ.
- */
+/** Never rejects: the host's caller already heard the outcome, so a refusal here only logs. */
 export async function applySceneCommand(scene: Scene, command: SceneCommand): Promise<void> {
   try {
     if (command.kind === 'source') return scene.setSource(command.source);

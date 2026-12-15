@@ -27,7 +27,7 @@ export interface SvgPictureDrawer {
   picture(xml: string): SvgPicture | null;
 }
 
-/** The browser's drawer, or null outside a document, such as in a render worker, where nothing draws an SVG. */
+/** Null outside a document, such as in a render worker, where nothing draws an SVG. */
 export function browserSvgPictureDrawer(): SvgPictureDrawer | null {
   if (!globalThis.DOMParser || !globalThis.Image || typeof OffscreenCanvas === 'undefined') return null;
   // One canvas for every draw: each draw resizes it and reads it back before the next can start.

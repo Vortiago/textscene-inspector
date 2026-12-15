@@ -1,8 +1,3 @@
-/**
- * Stable `THREE.Texture` handles for the vendored `data:` SVG icons of `themeIcons.ts`. A vendored
- * icon cannot fail to resolve, and `urlTexture` returns a blank texture at once, so no
- * caller gates rendering on the load.
- */
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useOwnerCanvas2DTexture } from '../../canvas2DTextureDecode';

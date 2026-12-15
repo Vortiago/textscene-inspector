@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import type { Rect2 } from '../../../godot/math/rect2.js';
 import { useSelectedNodePathStore } from '../../contexts/SelectionContext.js';
 import { useSharedLiveTree } from '../../useLiveSceneTree.js';
@@ -10,7 +10,7 @@ import { camera2DView } from '../../viewportRender/camera2DView.js';
 import type { Camera2DProperties } from '../../../nodes/2d/camera2d/types.js';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext.js';
 import type { CameraView2D } from '../editorCamera/editorCamera2D.js';
-import type { LateReader } from './lateReader.js';
+import { createLateReader, type LateReader } from './lateReader.js';
 import { isViewKeyEvent } from '../viewFocus.js';
 import { isFocusSelectionKey, isFrameSelectionKey } from '../editorKeyBindings.js';
 import { useEditRects } from '../../editRect/editRects.js';
@@ -19,13 +19,26 @@ import { useEditorCameras } from '../editorCamera/EditorCamerasContext.js';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { absolutePathOf } from '../../../scene/nodePathWalk.js';
 
-/** What the stage hands the keys inside its canvas, where the Live scene tree holds the solved Controls. */
+/** What the 2D stage reads of the world it shows, whose Live scene tree places each node. */
+export interface World2DReads {
+  /** The selection rect of a node by its live path, or null while the world cannot place it. */
+  rectOf(livePath: string): Promise<Rect2 | null>;
+  /** What the Camera2D at a live path shows on the project's screen, or null for another node. */
+  cameraViewOf(livePath: string): Promise<CameraView2D | null>;
+}
+
+/** The reads the world's canvas fills once R3F mounts its children. */
 export interface Stage2D {
-  stage: HTMLElement | null;
-  /** The 2D editor camera reads it to place a node. */
-  rectOf: RefObject<(livePath: string) => Rect2 | null>;
-  /** The 2D editor camera reads it to frame what a Camera2D shows. */
+  rectOf: LateReader<string, Rect2 | null>;
   cameraViewOf: LateReader<string, CameraView2D | null>;
+}
+
+export function createStage2D(): Stage2D {
+  return { rectOf: createLateReader(), cameraViewOf: createLateReader() };
+}
+
+export function world2DReadsOf({ rectOf, cameraViewOf }: Stage2D): World2DReads {
+  return { rectOf: rectOf.read, cameraViewOf: cameraViewOf.read };
 }
 
 /** A camera whose chain this cannot place frames at the origin, as the Cameras panel always has. */
@@ -38,24 +51,22 @@ export function Stage2DProvider({ stage, children }: { stage: Stage2D; children:
   return <Stage2DContext.Provider value={stage}>{children}</Stage2DContext.Provider>;
 }
 
-/** Godot's Center Selection (F) and Frame Selection (Shift+F) (canvas_item_editor_plugin.cpp:5941-5942). */
+/** Fills the stage's reads from the world's Live scene tree, inside the world's canvas. */
 export function FocusSelection2D() {
   const stage2D = useContext(Stage2DContext);
   const rects = useEditRects();
-  const selectedPath = useSelectedNodePathStore();
   const loader = useResourceLoader();
   const liveTree = useSharedLiveTree();
-  const camera = useEditorCameras()?.slot('Camera2D').node ?? null;
   const { viewportSize } = useProjectSettings();
 
   useLayoutEffect(() => {
     if (!stage2D) return;
-    stage2D.rectOf.current = (path) => {
+    stage2D.rectOf.fill((path) => {
       if (!liveTree) return null;
       const { roots, ctx } = liveTree;
       const global = node2dWorldTransform(roots, ctx, path, livePlacements(liveTree, loader));
       return global && selectionRect(global, rects?.get(path) ?? null);
-    };
+    });
     stage2D.cameraViewOf.fill((path) => {
       if (!liveTree) return null;
       const { roots, ctx } = liveTree;
@@ -68,12 +79,18 @@ export function FocusSelection2D() {
     });
   }, [stage2D, liveTree, loader, rects, viewportSize]);
 
+  return null;
+}
+
+/** Godot's Center Selection (F) and Frame Selection (Shift+F) (canvas_item_editor_plugin.cpp:5941-5942). */
+export function useFocusSelectionKeys(stage: HTMLElement | null): void {
+  const selectedPath = useSelectedNodePathStore();
+  const camera = useEditorCameras()?.slot('Camera2D').node ?? null;
   useEffect(() => {
-    if (!stage2D?.stage || !camera) return undefined;
-    const { stage } = stage2D;
+    if (!stage || !camera) return undefined;
     const node = camera;
     function onKeyDown(event: KeyboardEvent): void {
-      if (!isViewKeyEvent(event, stage)) return;
+      if (!isViewKeyEvent(event, stage!)) return;
       const isFrame = isFrameSelectionKey(event);
       if (!isFrame && !isFocusSelectionKey(event)) return;
       event.preventDefault();
@@ -85,7 +102,5 @@ export function FocusSelection2D() {
 
     stage.addEventListener('keydown', onKeyDown);
     return () => stage.removeEventListener('keydown', onKeyDown);
-  }, [stage2D, selectedPath, camera]);
-
-  return null;
+  }, [stage, selectedPath, camera]);
 }

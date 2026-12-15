@@ -1,9 +1,3 @@
-/**
- * The 2D viewport (ADR-0007, ADR-0006): a pannable, zoomable stage that shows the
- * whole CanvasItem world in one view, as Godot's 2D editor does. The stage owns
- * the chrome: the project-viewport frame, the zoom HUD, wheel zoom and drag pan.
- * `<World2DCanvas>` draws the world with its camera glued to the stage view.
- */
 import {
   useCallback,
   useEffect,
@@ -13,11 +7,9 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react';
-import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../../../parser/types.js';
 import { useEditorCamera2D } from '../editorCamera/useEditorCamera2D.js';
-import type { CameraView2D } from '../editorCamera/editorCamera2D.js';
-import { createLateReader } from './lateReader.js';
 import {
   activeTouchPoints,
   clampWheelNotches,
@@ -29,15 +21,12 @@ import {
   wheelNotches,
   type TouchPoint,
 } from '../pointerGesture.js';
-import { World2DCanvas } from '../../world2D/World2DCanvas.js';
-import { useProjectSettings } from '../../contexts/ProjectSettingsContext.js';
-import { createEditRects, EditRectsProvider } from '../../editRect/editRects.js';
 import { useViewFocus } from '../viewFocus.js';
-import { FocusSelection2D, Stage2DProvider, type Stage2D } from './FocusSelection2D.js';
-import type { StageView } from '../../world2D/stageView.js';
+import { useFocusSelectionKeys, type World2DReads } from './FocusSelection2D.js';
+import { UNFITTED_VIEW, type StageView } from '../../world2D/stageView.js';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
-import type { Rect2 } from '../../../godot/math/rect2.js';
+import type { ExternalStore } from '@textscene/utils/externalStore';
 import styles from './Canvas2DStage.module.css';
 import { EDITOR_ZOOM_WIDGET_MIN_ZOOM } from '../../../godot/editors/editorZoomWidget.js';
 
@@ -68,35 +57,20 @@ function zoomViewAround(view: StageView, px: number, py: number, factor: number)
   return { pan: { x: px - cx * zoom, y: py - cy * zoom }, zoom };
 }
 
-/** The view before the stage lays out, which a fit then replaces. */
-const UNFITTED_VIEW: StageView = { pan: { x: 0, y: 0 }, zoom: 1 };
-
-/** One element for every stage, so a pan leaves the memoised world canvas alone. */
-const EDITOR_PARTS = <FocusSelection2D />;
-
 interface Canvas2DStageProps {
-  /** The root scene's nodes. The native canvas lays out their Control subtrees. */
-  nodes: readonly TscnNode[];
-  /** SubResources for StyleBox/Texture refs inside the Control canvas (ADR-0009: explicit props). */
-  internalResources: readonly TscnInternalResource[];
-  /** ExtResources for texture refs inside the Control canvas (ADR-0009: explicit props). */
-  externalResources: readonly TscnExternalResource[];
-  /** The scene's `[editable]` paths, which decide the look of a gizmo inside an instance. */
-  editableInstances?: readonly string[];
+  /** `display/window/size/viewport_*`, or Godot's 1152x648 for a scene with no project around it. */
+  viewportSize: { width: number; height: number };
   /**
    * The path the host opened the scene under. A new one is a scene opening, which starts
    * load time again. An edit or a failed parse of the open scene keeps it.
    */
   scenePath: string;
+  reads: World2DReads;
+  /** The world under the chrome, drawn through `view`. */
+  world: (view: ExternalStore<StageView>) => ReactNode;
 }
 
-export function Canvas2DStage({
-  nodes,
-  internalResources,
-  externalResources,
-  editableInstances,
-  scenePath,
-}: Canvas2DStageProps) {
+export function Canvas2DStage({ viewportSize, scenePath, reads, world }: Canvas2DStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   // State beside the ref, so the keys bind once the element exists.
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
@@ -105,10 +79,9 @@ export function Canvas2DStage({
     setStageElement(element);
   }, []);
   useViewFocus(stageElement);
-  const [editRects] = useState(createEditRects);
-  // `display/window/size/viewport_*`, or Godot's 1152x648 for a scene with no
-  // project around it. A root Control resolves its anchors to this rect.
-  const { width: canvasWidth, height: canvasHeight } = useProjectSettings().viewportSize;
+  useFocusSelectionKeys(stageElement);
+  // A root Control resolves its anchors to this rect.
+  const { width: canvasWidth, height: canvasHeight } = viewportSize;
 
   // Outside React state, which goes stale after a wheel burst's first event. The memoised world follows it.
   const [viewStore] = useState(() => createExternalStore(UNFITTED_VIEW));
@@ -165,9 +138,6 @@ export function Canvas2DStage({
     if (!userMovedViewRef.current) fit();
   }, [fit, scenePath]);
 
-  // Filled by the keys inside the canvas, where the Live scene tree places each node.
-  const rectOf = useRef<(livePath: string) => Rect2 | null>(() => null);
-  const [cameraViewOf] = useState(createLateReader<string, CameraView2D | null>);
   // Refs, so a later project size or scene keeps the camera node's backing.
   const latestFit = useRef(fit);
   const openScenePath = useRef(scenePath);
@@ -184,13 +154,13 @@ export function Canvas2DStage({
         moveView,
         restoreView: applyView,
         clampZoom,
-        rectOf: (livePath) => rectOf.current(livePath),
-        cameraViewOf: (livePath) => cameraViewOf.read(livePath),
+        rectOf: reads.rectOf,
+        cameraViewOf: reads.cameraViewOf,
         reset: () => latestFit.current(),
         scenePath: () => openScenePath.current,
         subscribe: viewStore.subscribe,
       }),
-      [moveView, applyView, cameraViewOf, viewStore]
+      [moveView, applyView, reads, viewStore]
     )
   );
 
@@ -350,11 +320,6 @@ export function Canvas2DStage({
     }
   };
 
-  const stage2D = useMemo<Stage2D>(
-    () => ({ stage: stageElement, rectOf, cameraViewOf }),
-    [stageElement, cameraViewOf]
-  );
-
   function zoomAroundCentre(factor: number) {
     const el = stageRef.current;
     if (!el) return;
@@ -410,19 +375,7 @@ export function Canvas2DStage({
 
       {/* The CanvasItem world and, as a sibling inside this canvas, the native
           Control layer, in Godot's 2D editor order. */}
-      <Stage2DProvider stage={stage2D}>
-        <EditRectsProvider rects={editRects}>
-          <World2DCanvas
-            nodes={nodes}
-            internalResources={internalResources}
-            externalResources={externalResources}
-            editableInstances={editableInstances}
-            view={viewStore}
-          >
-            {EDITOR_PARTS}
-          </World2DCanvas>
-        </EditRectsProvider>
-      </Stage2DProvider>
+      {world(viewStore)}
 
       {/* The project-viewport rectangle a parity capture clips to, by the testid
           `scripts/visual/previewServer.mjs` uses. Nothing mounts into it. */}

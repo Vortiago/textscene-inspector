@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -133,6 +134,15 @@ export function useIsSelectedPath(path: string | null): boolean {
  */
 export function useOptionalSelection(): SelectionContextValue | null {
   return useContext(SelectionContext);
+}
+
+/** The host's outlined path where no `<SelectionProvider>` runs, as on the page of a render worker's view. */
+export function SelectedPathScope({ path, children }: { path: string | null; children: ReactNode }) {
+  const [store] = useState(() => createExternalStore<string | null>(path));
+  useLayoutEffect(() => store.set(path), [store, path]);
+  return (
+    <SelectedNodePathStoreContext.Provider value={store}>{children}</SelectedNodePathStoreContext.Provider>
+  );
 }
 
 /** A path store that nothing writes: the store with no `<SelectionProvider>`. */

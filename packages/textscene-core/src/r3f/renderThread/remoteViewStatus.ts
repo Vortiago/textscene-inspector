@@ -1,8 +1,3 @@
-/**
- * The page's copy of a render worker's view status. The worker reports how many of the page's
- * scene commands it had applied, so a report from before the latest edit never settles the view.
- */
-
 import { createExternalStore } from '@textscene/utils/externalStore';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import {

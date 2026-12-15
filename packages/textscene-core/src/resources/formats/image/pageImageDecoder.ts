@@ -1,16 +1,8 @@
-/**
- * Image decodes a render worker hands to its page. A worker decodes no SVG, and the VS Code webview
- * lets it fetch no `data:` or `blob:` URL, so the page's image element decodes these.
- */
-
 import * as THREE from 'three';
 import { drawnAtScale } from './scaledRaster';
 import { readImagePixels, type ImagePixels } from './imagePixels';
 
-/**
- * The texels of the image at `url` drawn at `scale` times its own size, top row first: the bytes
- * WebGL uploads from the page's own image, so the worker's texture holds what the page's would.
- */
+/** Texels at `scale` times the image's size, top row first, as WebGL uploads the page's own image. */
 export type PageImageDecoder = (url: string, scale: number) => Promise<ImagePixels>;
 
 /** Written by the render worker as it starts, and cleared as it stops: a worker serves one page. */

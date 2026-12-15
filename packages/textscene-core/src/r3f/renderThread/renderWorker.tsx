@@ -1,8 +1,3 @@
-/**
- * The worker half of a view drawn off the page's thread: it opens its own copy of the page's scene,
- * applies the page's scene commands in order, and draws the stage on the canvas the page transferred.
- */
-
 import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { createRoot, events, extend, useThree, type ReconcilerRoot } from '@react-three/fiber';
@@ -30,6 +25,8 @@ import { decodeImagesOnPage } from '../../resources/formats/image/pageImageDecod
 import { servePageEnvironment, type PageEnvironment } from '../../utils/pageEnvironment.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { createStageElement, type StageElement } from './stageElement.js';
+import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
+import type { StageView } from '../world2D/stageView.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
 import { remoteProvider } from './remoteProvider.js';
 import type {
@@ -57,6 +54,7 @@ interface MountedStage {
   input: StageElement;
   /** One object for the stage's life: R3F builds a new camera when its options change. */
   camera: ReturnType<typeof editorCanvasCamera>;
+  world2D: World2D;
 }
 
 export function serveRenderWorker(
@@ -112,6 +110,7 @@ export function serveRenderWorker(
       options: mount.options,
       input: createStageElement((request) => channel.send('stageRequest', request)),
       camera: editorCanvasCamera(),
+      world2D: createWorld2D(),
     };
     resize(mount.size);
     render();
@@ -128,6 +127,10 @@ export function serveRenderWorker(
 
   channel.on('input', (input: StageInput) => stage?.input.dispatch(input));
 
+  channel.on('view2D', (view: StageView) => stage?.world2D.view.set(view));
+  channel.serve('rectOf2D', (path: string) => mounted().world2D.stage2D.rectOf.read(path));
+  channel.serve('cameraView2D', (path: string) => mounted().world2D.stage2D.cameraViewOf.read(path));
+
   channel.on('dispose', () => {
     unmountStage();
     cameras.end(new Error('expected a view, got one the page disposed'));
@@ -139,26 +142,24 @@ export function serveRenderWorker(
 
   channel.serve(
     'capture',
-    () => {
-      if (!stage) throw new Error('expected a mounted stage to capture, got none');
-      return stage.store.captureImage();
-    },
+    () => mounted().store.captureImage(),
     (image) => [(image as { data: Uint8Array }).data.buffer as ArrayBuffer]
   );
+
+  function mounted(): MountedStage {
+    if (!stage) throw new Error('expected a mounted stage, got none');
+    return stage;
+  }
 
   function resize({ width, height, devicePixelRatio }: StageSize): void {
     if (!stage) return;
     // A worker has no `devicePixelRatio`: the page's stands in for it, as `usePreviewDpr` reads it.
     (globalThis as { devicePixelRatio?: number }).devicePixelRatio = devicePixelRatio;
     stage.input.resize(width, height);
-    const isEditor3D = stage.mode === '3D';
     void stage.root.configure({
       ...CANVAS_RENDERER_PROPS,
-      gl: CANVAS_RENDERER_GL,
+      ...canvasOptionsOf(stage),
       size: { width, height, top: 0, left: 0 },
-      camera: isEditor3D ? stage.camera : undefined,
-      // The In-game mode takes no pointer.
-      events: isEditor3D ? eventsOn(stage.input.element) : undefined,
     });
   }
 
@@ -184,7 +185,7 @@ export function serveRenderWorker(
                   mode={mode}
                 >
                   <LoopFollower mode={mode} />
-                  {contentsOf(mode, options, channel)}
+                  {contentsOf(stage, channel)}
                 </ViewScope>
               </ViewStatusProvider>
             </HostSelection>
@@ -202,6 +203,13 @@ export function serveRenderWorker(
   }
 }
 
+/** As each mode's `<Canvas>` props: the 2D world draws over the chrome, and only 3D takes a pointer. */
+function canvasOptionsOf({ mode, camera, world2D, input }: MountedStage) {
+  if (mode === '3D') return { gl: CANVAS_RENDERER_GL, camera, events: eventsOn(input.element) };
+  if (mode === '2D') return { gl: { ...CANVAS_RENDERER_GL, alpha: true }, camera: world2D.camera };
+  return { gl: CANVAS_RENDERER_GL };
+}
+
 /** The page names the outlined node by its path, as a handle of this worker's scene cannot cross. */
 function selectedHandle(scene: Scene, selected: string | null | undefined): NodeHandle | null | undefined {
   if (selected === undefined || selected === null) return selected;
@@ -211,17 +219,15 @@ function selectedHandle(scene: Scene, selected: string | null | undefined): Node
   return handle;
 }
 
-function contentsOf(mode: StageMount['mode'], options: WorkerViewOptions, channel: PortChannel): ReactNode {
+function contentsOf({ mode, options, world2D }: MountedStage, channel: PortChannel): ReactNode {
   if (mode === 'in-game') return <GameCanvasContents />;
-  if (mode === '3D') {
-    return (
-      <FreelookProvider>
-        <FreelookRelay channel={channel} />
-        <EditorCanvasContents camera={options.camera} />
-      </FreelookProvider>
-    );
-  }
-  throw new Error(`expected a stage the render worker draws, got ${mode}`);
+  if (mode === '2D') return <WorkerWorld2D world={world2D} channel={channel} />;
+  return (
+    <FreelookProvider>
+      <FreelookRelay channel={channel} />
+      <EditorCanvasContents camera={options.camera} />
+    </FreelookProvider>
+  );
 }
 
 /** The speed readout on the page shows the freelook of the worker's 3D stage. */

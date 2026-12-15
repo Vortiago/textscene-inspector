@@ -1,8 +1,3 @@
-/**
- * The editor cameras of a view a render worker draws: the worker's stages bind its own cameras, and
- * the page's camera nodes read, write and follow them over the channel.
- */
-
 import { commandValue, sceneValueOf, type CommandValue } from '../../scene/sceneCommands.js';
 import type { SceneValue } from '../../scene/variant.js';
 import type { CallResult } from '../../scene/portedMethod.js';

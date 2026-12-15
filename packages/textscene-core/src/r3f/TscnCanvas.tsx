@@ -36,10 +36,7 @@ export interface TscnCanvasProps extends Omit<HostSelectionProps, 'children'> {
   onStatusChange?: ((status: ViewStatus) => void) | null;
   /** The view's answers, as `mountScene` gives them. Props change the view. */
   ref?: Ref<CanvasView>;
-  /**
-   * Starts a worker that draws the view off the page's thread, read once at mount. Without it, or
-   * once the worker fails, the page draws the view itself.
-   */
+  /** Read once at mount. Without it, or once the worker fails, the page draws the view itself. */
   renderWorker?: (() => RenderWorkerHandle) | null;
 }
 

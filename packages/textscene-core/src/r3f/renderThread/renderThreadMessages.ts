@@ -1,5 +1,3 @@
-/** The data the page and its render worker send each other about a view. */
-
 import type { ViewQuality, ViewShow } from '@textscene/utils/viewShow';
 import type { ViewportMode } from '../viewportMode.js';
 import type { ProviderReach } from './remoteProvider.js';

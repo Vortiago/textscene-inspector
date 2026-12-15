@@ -89,8 +89,7 @@ export function disposeClonedMaterials(object: THREE.Object3D): void {
 /**
  * Images decode through an `<img>` element, as every other texture here does. GLTFLoader's
  * default `ImageBitmapLoader` fetches its `blob:` URL, which the VS Code webview's CSP
- * refuses, so every glTF image failed there. A render worker has no image element, so its
- * page decodes them. Plugins run after the parser exists.
+ * refuses, so every glTF image failed there. Plugins run after the parser exists.
  */
 function decodeImagesInImageElements(parser: GLTFParser): GLTFLoaderPlugin {
   const onPage = workerPageImageDecoder();

@@ -9,15 +9,16 @@ import { EditorCamerasScope, useEditorCameras } from '../editorView/editorCamera
 import { FreelookProvider, useRegisterFreelook } from '../editorView/FreelookContext.js';
 import { FreelookSpeedReadout } from '../editorView/FreelookSpeedReadout/FreelookSpeedReadout.js';
 import type { FreelookControl, FreelookState } from '../editorView/freelook.js';
-import { useViewFocus } from '../editorView/viewFocus.js';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
-import { answerStageRequest, forwardStageInput } from './forwardStageInput.js';
 import { StatusChangeReporter } from '../viewStatus/StatusChangeReporter.js';
 import { ViewStatusSourceProvider } from '../viewStatus/ViewStatusContext.js';
-import type { ViewportMode } from '../viewportMode.js';
 import { createRenderThread, type RenderThread, type RenderWorkerHandle } from './renderThread.js';
-import type { StageSize, WorkerViewOptions } from './renderThreadMessages.js';
+import type { WorkerViewOptions } from './renderThreadMessages.js';
+import { TransferredCanvas } from './TransferredCanvas.js';
+import { PageStage2D } from './PageStage2D.js';
+import { SelectedPathScope } from '../contexts/SelectionContext.js';
+import { liveNodePathOf } from '../../scene/nodePathWalk.js';
 
 export interface RenderThreadCanvasProps extends TscnCanvasProps {
   renderWorker: () => RenderWorkerHandle;
@@ -65,12 +66,23 @@ export function RenderThreadCanvas({
           <WorkerCameras thread={thread} />
           <StageRoot className={className}>
             <FreelookProvider>
-              <TransferredCanvas
-                key={`${started!.id}:${mode}`}
-                thread={thread}
-                mode={mode}
-                options={options}
-              />
+              {mode === '2D' ? (
+                <SelectedPathScope path={liveNodePathOf(selected?.path)}>
+                  <PageStage2D
+                    key={started!.id}
+                    thread={thread}
+                    scenePath={scene.rootScenePath}
+                    options={options}
+                  />
+                </SelectedPathScope>
+              ) : (
+                <TransferredCanvas
+                  key={`${started!.id}:${mode}`}
+                  thread={thread}
+                  mode={mode}
+                  options={options}
+                />
+              )}
               {mode === '3D' && <WorkerFreelook thread={thread} />}
               {mode === '3D' && <FreelookSpeedReadout />}
             </FreelookProvider>
@@ -150,72 +162,4 @@ function WorkerFreelook({ thread }: { thread: RenderThread }) {
     return register(control);
   }, [register, camera, state, hasFreelook]);
   return null;
-}
-
-/** A canvas transfers once, so each stage and each worker gets an element of its own. */
-function TransferredCanvas({
-  thread,
-  mode,
-  options,
-}: {
-  thread: RenderThread;
-  mode: ViewportMode;
-  options: WorkerViewOptions;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
-  const isMounted = useRef(false);
-  const latestOptions = useRef(options);
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current!;
-    // A StrictMode remount runs this again on the element it already transferred.
-    if (!isMounted.current) thread.mountStage(canvas, mode, latestOptions.current, sizeOf(canvas));
-    isMounted.current = true;
-    const observer = new ResizeObserver(() => thread.resize(sizeOf(canvas)));
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [thread, mode]);
-  useEffect(() => {
-    if (latestOptions.current === options) return;
-    latestOptions.current = options;
-    thread.update(options);
-  }, [thread, options]);
-  useStageInput(thread, mode === '3D' ? canvas : null);
-  return (
-    // R3F's own frame around its canvas, whose clip hides the canvas's focus ring.
-    <div style={CANVAS_FRAME_STYLE}>
-      <canvas
-        ref={(element) => {
-          canvasRef.current = element;
-          setCanvas(element);
-        }}
-        data-render-thread=""
-        style={{ display: 'block', width: '100%', height: '100%' }}
-      />
-    </div>
-  );
-}
-
-const CANVAS_FRAME_STYLE = {
-  position: 'relative',
-  width: '100%',
-  height: '100%',
-  overflow: 'hidden',
-} as const;
-
-/** The page hears the stage's input and takes its browser defaults, and the worker's stand-in gets the rest. */
-function useStageInput(thread: RenderThread, canvas: HTMLCanvasElement | null): void {
-  useViewFocus(canvas);
-  useEffect(() => {
-    if (!canvas) return undefined;
-    thread.onStageRequest((request) => answerStageRequest(canvas, request));
-    return forwardStageInput(canvas, thread.input, {
-      isFreelookAvailable: () => thread.status.status().freelook?.isAvailable ?? false,
-    });
-  }, [thread, canvas]);
-}
-
-function sizeOf(canvas: HTMLCanvasElement): StageSize {
-  const { width, height } = canvas.getBoundingClientRect();
-  return { width, height, devicePixelRatio: globalThis.devicePixelRatio || 1 };
 }

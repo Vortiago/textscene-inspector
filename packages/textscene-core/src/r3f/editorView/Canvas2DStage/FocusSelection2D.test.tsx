@@ -34,7 +34,7 @@ vi.mock('../../world2D/World2DCanvas', async () => {
   };
 });
 
-import { Canvas2DStage } from './Canvas2DStage';
+import { PageCanvas2DStage } from './PageCanvas2DStage';
 import { TscnSceneProvider } from '../../TscnSceneProvider';
 import { SelectSeeder } from '../../testing/SelectSeeder';
 import { openScene } from '../../../scene/openScene';
@@ -58,7 +58,12 @@ async function mountStage(selected: string | null) {
     <EditorCamerasScope>
       <TscnSceneProvider scene={scene}>
         <SelectSeeder path={selected} />
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath="res://main.tscn" />
+        <PageCanvas2DStage
+          nodes={[]}
+          internalResources={[]}
+          externalResources={[]}
+          scenePath="res://main.tscn"
+        />
       </TscnSceneProvider>
     </EditorCamerasScope>
   );

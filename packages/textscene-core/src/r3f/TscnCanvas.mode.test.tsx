@@ -14,8 +14,8 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
 }));
 
 // Canvas2DStage.test.tsx covers the stage. This records what the view hands it.
-vi.mock('./editorView/Canvas2DStage/Canvas2DStage', () => ({
-  Canvas2DStage: ({ nodes, scenePath }: { nodes: readonly { name: string }[]; scenePath: string }) => (
+vi.mock('./editorView/Canvas2DStage/PageCanvas2DStage', () => ({
+  PageCanvas2DStage: ({ nodes, scenePath }: { nodes: readonly { name: string }[]; scenePath: string }) => (
     <div data-testid="stage-2d" data-roots={nodes.map((node) => node.name).join(',')} data-path={scenePath} />
   ),
 }));

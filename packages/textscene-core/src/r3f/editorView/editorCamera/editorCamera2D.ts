@@ -22,7 +22,7 @@ export interface Camera2DStage {
   restoreView(view: StageView): void;
   clampZoom(zoom: number): number;
   /** The selection rect of a node by its live path, or null while the stage cannot place it. */
-  rectOf(livePath: string): Rect2 | null;
+  rectOf(livePath: string): Promise<Rect2 | null>;
   /** What the Camera2D at a live path shows on the project's screen, or null for another node. */
   cameraViewOf(livePath: string): Promise<CameraView2D | null>;
   /** Fits the frame to the stage, the view a scene opens at before a host writes another. */
@@ -51,12 +51,12 @@ export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
     return { zoom, pan: { x: width / 2 - point.x * zoom, y: height / 2 - point.y * zoom } };
   };
   // Nothing selected centres on the origin (canvas_item_editor_plugin.cpp:5165-5167).
-  const rectOf = (node: SceneValue | undefined): Rect2 => {
+  const rectOf = async (node: SceneValue | undefined): Promise<Rect2> => {
     if (node === undefined) return ZERO_RECT;
     const livePath = typeof node === 'string' ? liveNodePathOf(node) : null;
     if (livePath === null)
       throw new Error(`expected the absolute path of a node to focus, got ${String(node)}`);
-    return stage.rectOf(livePath) ?? ZERO_RECT;
+    return (await stage.rectOf(livePath)) ?? ZERO_RECT;
   };
   // Godot's F frames a Camera2D's origin, as it has no edit rect (canvas_item.h:258-259): another act.
   const cameraViewOf = async (camera: SceneValue | undefined): Promise<CameraView2D> => {
@@ -87,9 +87,15 @@ export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
     call(method, args) {
       if (method === 'reset') stage.reset();
       else if (method === 'focus') {
-        stage.moveView(frameSelection(stage.view(), rectOf(args[0]), stage.size(), stage.clampZoom));
+        return rectOf(args[0]).then((rect) => {
+          stage.moveView(frameSelection(stage.view(), rect, stage.size(), stage.clampZoom));
+          return null;
+        });
       } else if (method === 'center') {
-        stage.moveView(centerSelection(stage.view(), rectOf(args[0]), stage.size()));
+        return rectOf(args[0]).then((rect) => {
+          stage.moveView(centerSelection(stage.view(), rect, stage.size()));
+          return null;
+        });
       } else if (method === 'frame_camera_view') {
         return cameraViewOf(args[0]).then(({ centre, zoom }) => {
           // The stage draws one zoom above 0, as a `set` of `zoom` keeps it.

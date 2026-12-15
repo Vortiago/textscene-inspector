@@ -23,8 +23,8 @@ import { GodotEditorControls } from './GodotEditorControls.js';
 import { editorCameraPosition, editorCameraProjection } from './godotEditorCamera.js';
 
 // The 2D stage loads on demand, so a host that never shows it keeps it out of its first chunk.
-const Canvas2DStage = lazy(() =>
-  import('./Canvas2DStage/Canvas2DStage.js').then((m) => ({ default: m.Canvas2DStage }))
+const PageCanvas2DStage = lazy(() =>
+  import('./Canvas2DStage/PageCanvas2DStage.js').then((m) => ({ default: m.PageCanvas2DStage }))
 );
 
 // One array for every render: a new one each render would re-render the memoised world canvas.
@@ -37,7 +37,7 @@ export function Editor2DStage({ className }: { className?: string }) {
   return (
     <StageRoot className={className}>
       <Suspense fallback={null}>
-        <Canvas2DStage
+        <PageCanvas2DStage
           nodes={nodes ?? rootScene?.nodes ?? NO_ENTRIES}
           internalResources={rootScene?.internalResources ?? NO_ENTRIES}
           externalResources={rootScene?.externalResources ?? NO_ENTRIES}

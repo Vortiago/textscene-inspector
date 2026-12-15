@@ -1,8 +1,3 @@
-/**
- * Requests and events over one message port, as the page and its render worker talk. A request
- * carries an id the asking side chooses, and its reply echoes it, so answers may arrive in any order.
- */
-
 import { fromJobError, toJobError } from '../../workers/protocol.js';
 
 /** The part of a `MessagePort`, a `Worker` and a worker's global scope the channel uses. */

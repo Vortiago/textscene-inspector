@@ -238,10 +238,7 @@ async function decodeImage(
   }
 }
 
-/**
- * A render worker's decode: a worker has no image element. The readback reads unpremultiplied and
- * unconverted bytes, so the bitmap holds them.
- */
+/** A render worker has no image element. The readback reads unpremultiplied, unconverted bytes. */
 async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
   try {
     const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });

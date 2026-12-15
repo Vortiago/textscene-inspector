@@ -1,9 +1,3 @@
-/**
- * The render worker's stand-in for the stage's canvas element: the 3D editor's input code listens on
- * it, its window and its document as it does on the page, and the page's forwarded inputs reach them
- * in the order the browser would deliver them.
- */
-
 import type { StageInput, StageRequest } from './renderThreadMessages.js';
 
 type Listener = EventListenerOrEventListenerObject;
@@ -45,7 +39,7 @@ class ListenerTarget {
 
   /** Calls this target's capture or bubble listeners, until one stops the event at once. */
   deliver(event: ForwardedEvent, isCapture: boolean): void {
-    // Each change replaces the array, so a listener added or removed here acts from the next event, as in the DOM.
+    // Each change replaces the array, so a listener added or removed here acts from the next event.
     for (const { listener, isCapture: isListenerCapture } of this.#listeners.get(event.type) ?? []) {
       if (isListenerCapture !== isCapture) continue;
       event.currentTarget = this;
@@ -101,7 +95,7 @@ export interface StageElement {
   resize(width: number, height: number): void;
 }
 
-/** The page's canvas as its input code reads it. Its asks go to the page, which holds the capture and the lock. */
+/** Its asks go to the page, which holds the pointer capture and the pointer lock. */
 class StageCanvas extends ListenerTarget {
   readonly tabIndex = 0;
   readonly style = {};

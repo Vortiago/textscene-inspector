@@ -16,8 +16,8 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
   )),
 }));
 
-vi.mock('./editorView/Canvas2DStage/Canvas2DStage', () => ({
-  Canvas2DStage: () => <div data-testid="canvas" data-stage="2D" />,
+vi.mock('./editorView/Canvas2DStage/PageCanvas2DStage', () => ({
+  PageCanvas2DStage: () => <div data-testid="canvas" data-stage="2D" />,
 }));
 
 const NO_FILES: ResourceProvider = { loadResource: async () => null };
