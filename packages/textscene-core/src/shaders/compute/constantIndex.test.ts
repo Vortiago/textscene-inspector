@@ -7,6 +7,7 @@ function refusalOf(body: string): string | undefined {
   const text = `#version 450
 layout(local_size_x = 1) in;
 layout(constant_id = 0) const int N = 2;
+struct S { uint a[N * 2]; uint b[2]; };
 void main() {
 ${body}
 }
@@ -20,6 +21,16 @@ describe('a constant index', () => {
     [
       'an array sized by a specialisation constant',
       'uint a[N]; a[2] = 1u;',
+      "'[' :  array index out of range '2'",
+    ],
+    [
+      'an array beside one sized by an expression of a specialisation constant',
+      'uint a[N * 2]; uint b[2]; b[2] = 1u;',
+      "'[' :  array index out of range '2'",
+    ],
+    [
+      'a struct member beside one sized by an expression of a specialisation constant',
+      'S s; s.b[2] = 1u;',
       "'[' :  array index out of range '2'",
     ],
     ['a vector', 'vec4 v; v[4] = 1.0;', "'[' :  vector index out of range '4'"],
@@ -46,6 +57,10 @@ describe('a constant index', () => {
     [
       'any index into an array sized by an expression of a specialisation constant',
       'uint a[N * 2]; a[4] = 1u;',
+    ],
+    [
+      'any index into a struct member sized by an expression of a specialisation constant',
+      'S s; s.a[4] = 1u;',
     ],
   ])('accepts %s', (_, body) => {
     expect(refusalOf(body)).toBeUndefined();

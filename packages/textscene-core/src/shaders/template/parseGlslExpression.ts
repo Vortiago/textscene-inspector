@@ -53,6 +53,8 @@ export interface TemplateVariable {
   readonly isReadOnly?: true;
   /** The constant lanes of a `const` with a value. */
   readonly values?: readonly Scalar[];
+  /** An array sized by a specialisation constant expression, so no constant index is checked against it. */
+  readonly isSpecialisedSize?: true;
   /** A `constant_id` constant, which glslang folds into no front-end constant. */
   readonly isSpecialization?: true;
 }
@@ -74,8 +76,8 @@ export interface TemplateFunction {
 export interface IndexCheck {
   /** Off in a specialised parse: the default parse checks the same text against the default sizes. */
   readonly isOn: boolean;
-  /** Off once a size reads a specialisation constant expression: glslang checks no index against it. */
-  checksArraySizes: boolean;
+  /** The sizes `arraySizes` gave with a specialisation constant expression (ParseContextBase.cpp:284). */
+  readonly specialisedSizes: WeakSet<readonly number[]>;
 }
 
 /** What an expression sees: the names in scope, the struct and block types, and the functions. */
@@ -217,7 +219,7 @@ export class GlslExpressionParser {
   }
 
   /** An array size: a constant integer expression greater than zero (section 4.1.9). */
-  arraySize(): number {
+  private arraySize(): Expression {
     const expression = this.constantInteger();
     const value = constantScalar(expression, (name) => this.scope.variable(name)?.values);
     if (typeof value !== 'number' || value <= 0)
@@ -225,11 +227,14 @@ export class GlslExpressionParser {
         'array size must be a constant integer expression greater than zero',
         expression.position
       );
-    const isSpecialisedExpression =
-      expression.kind !== 'variable' &&
-      constantScalar(expression, (name) => this.frontEndConstant(name)) === undefined;
-    if (isSpecialisedExpression) this.indexCheck.checksArraySizes = false;
-    return value;
+    return expression;
+  }
+
+  /** A size glslang checks no index against: an expression, not a name, of a specialisation constant. */
+  private isSpecialisedSize(size: Expression): boolean {
+    return (
+      size.kind !== 'variable' && constantScalar(size, (name) => this.frontEndConstant(name)) === undefined
+    );
   }
 
   private assignment(op: string, target: Expression, value: Expression, operator: PpToken): Expression {
@@ -428,7 +433,7 @@ export class GlslExpressionParser {
     if (index < 0) fail('index out of range');
     const arraySize = arraySizeOf(owner);
     if (arraySize > 0) {
-      const isChecked = arraySize !== RUNTIME_SIZED && this.indexCheck.checksArraySizes;
+      const isChecked = arraySize !== RUNTIME_SIZED && !this.hasSpecialisedSize(owner);
       if (isChecked && index >= arraySize) fail('array index out of range');
       return;
     }
@@ -437,6 +442,18 @@ export class GlslExpressionParser {
     if (isMatrixShape(shape)) {
       if (index >= shape.columns) fail('matrix index out of range');
     } else if (!isScalarShape(shape) && index >= shape.rows) fail('vector index out of range');
+  }
+
+  /** Whether the array `owner` indexes, or one it is an element of, was declared with a specialised size. */
+  private hasSpecialisedSize(owner: Expression): boolean {
+    if (owner.kind === 'variable') return this.scope.variable(owner.name)?.isSpecialisedSize === true;
+    if (owner.kind === 'field') {
+      const members = this.scope.members(owner.owner.type);
+      return members?.[memberIndexOf(members, owner.name)]?.isSpecialisedSize === true;
+    }
+    if (owner.kind === 'operator' && owner.op === 'OP_INDEX')
+      return this.hasSpecialisedSize(owner.operands[0]!);
+    return false;
   }
 
   private member(owner: Expression): Expression {
@@ -581,7 +598,12 @@ export class GlslExpressionParser {
   arraySizes(): number[] {
     const sizes: number[] = [];
     while (this.tokens.accept('[')) {
-      sizes.push(this.tokens.peekText() === ']' ? RUNTIME_SIZED : this.arraySize());
+      if (this.tokens.peekText() === ']') sizes.push(RUNTIME_SIZED);
+      else {
+        const size = this.arraySize();
+        if (this.isSpecialisedSize(size)) this.indexCheck.specialisedSizes.add(sizes);
+        sizes.push(constantScalar(size, (name) => this.scope.variable(name)?.values) as number);
+      }
       this.tokens.expect(']');
     }
     return sizes;

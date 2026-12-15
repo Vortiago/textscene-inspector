@@ -149,7 +149,7 @@ class TemplateParser implements TemplateScope {
     for (const [name, variable] of Object.entries(STAGE_VARIABLES[stage]))
       this.globals.variables.set(name, variable);
     this.scope = new Scope(this.globals);
-    this.indexCheck = { isOn: !specialisation, checksArraySizes: true };
+    this.indexCheck = { isOn: !specialisation, specialisedSizes: new WeakSet() };
     this.expressions = new GlslExpressionParser(tokens, this, this.indexCheck);
   }
 
@@ -315,10 +315,11 @@ class TemplateParser implements TemplateScope {
     this.tokens.expect('{');
     const members = this.memberList()
       .filter((member): member is BlockMember => member.kind === 'block member')
-      .map(({ name: member, type, arraySize }) => ({
+      .map(({ name: member, type, arraySize, isSpecialisedSize }) => ({
         name: member,
         type,
         ...(arraySize !== undefined ? { arraySize } : {}),
+        ...(isSpecialisedSize ? { isSpecialisedSize } : {}),
       }));
     this.structs.set(name, members);
     return { kind: 'struct', name, members, position };
@@ -340,7 +341,7 @@ class TemplateParser implements TemplateScope {
       const typeSizes = this.expressions.arraySizes();
       for (;;) {
         const name = this.tokens.identifier();
-        const { type, arraySize } = this.declared(base, typeSizes);
+        const { type, arraySize, isSpecialisedSize } = this.declared(base, typeSizes);
         members.push({
           kind: 'block member',
           name: name.text,
@@ -348,6 +349,7 @@ class TemplateParser implements TemplateScope {
           qualifiers,
           position: name.position,
           ...(arraySize !== undefined ? { arraySize } : {}),
+          ...(isSpecialisedSize ? { isSpecialisedSize } : {}),
           ...(arraySize === RUNTIME_SIZED ? { isRuntimeSized: true } : {}),
         });
         if (this.tokens.accept(';')) break;
@@ -357,8 +359,15 @@ class TemplateParser implements TemplateScope {
   }
 
   /** The type of a name of `base` with the sizes after the name, then `typeSizes` after the type. */
-  private declared(base: string, typeSizes: readonly number[] = []): SizedType {
-    return arrayOf(base, [...this.expressions.arraySizes(), ...typeSizes]);
+  private declared(
+    base: string,
+    typeSizes: readonly number[] = []
+  ): SizedType & { isSpecialisedSize?: true } {
+    const nameSizes = this.expressions.arraySizes();
+    const { specialisedSizes } = this.indexCheck;
+    const declared = arrayOf(base, [...nameSizes, ...typeSizes]);
+    const isSpecialisedSize = specialisedSizes.has(nameSizes) || specialisedSizes.has(typeSizes);
+    return isSpecialisedSize ? { ...declared, isSpecialisedSize } : declared;
   }
 
   private interfaceBlock(qualifiers: GlobalQualifiers, position: SourcePosition): InterfaceBlockNode {
@@ -382,6 +391,7 @@ class TemplateParser implements TemplateScope {
         this.globals.variables.set(field.name, {
           type: field.type,
           ...(field.arraySize !== undefined ? { arraySize: field.arraySize } : {}),
+          ...(field.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
           ...(isReadOnlyStorage(qualifiers) || isReadOnlyStorage(field.qualifiers)
             ? { isReadOnly: true }
             : {}),
@@ -453,6 +463,7 @@ class TemplateParser implements TemplateScope {
       scope.variables.set(name.text, {
         type,
         ...(arraySize !== undefined ? { arraySize } : {}),
+        ...(declared.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
         ...(isConst ? { isConst } : {}),
         ...(isReadOnly ? { isReadOnly } : {}),
         ...(isSpecialization ? { isSpecialization } : {}),
@@ -555,7 +566,7 @@ class TemplateParser implements TemplateScope {
       const base = this.typeName();
       const typeSizes = this.expressions.arraySizes();
       const nameToken = this.tokens.peek()?.kind === 'identifier' ? this.tokens.next() : undefined;
-      const { type, arraySize } = this.declared(base, typeSizes);
+      const { type, arraySize, isSpecialisedSize } = this.declared(base, typeSizes);
       const qualifier: Qualifier =
         (['inout', 'out', 'in'] as const).find((word) => qualifiers.words.includes(word)) ?? 'in';
       const otherWords = qualifiers.words.filter((word) => !['in', 'out', 'inout', 'const'].includes(word));
@@ -566,6 +577,7 @@ class TemplateParser implements TemplateScope {
         position: nameToken?.position ?? this.tokens.position(),
         ...(qualifiers.words.includes('const') ? { isConst: true } : {}),
         ...(arraySize !== undefined ? { arraySize } : {}),
+        ...(isSpecialisedSize ? { isSpecialisedSize } : {}),
         ...(otherWords.length > 0 ? { words: otherWords } : {}),
       });
       if (this.tokens.accept(')')) return args;
@@ -581,6 +593,7 @@ class TemplateParser implements TemplateScope {
         this.scope.variables.set(argument.name, {
           type: argument.type,
           ...(argument.arraySize !== undefined ? { arraySize: argument.arraySize } : {}),
+          ...(argument.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
           ...(argument.isConst ? { isConst: true } : {}),
         });
     try {
