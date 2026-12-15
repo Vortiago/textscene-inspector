@@ -104,27 +104,32 @@ function outputCall(node: CallNode, run: BuiltInWithOutputs, compiler: Expressio
   const outputIndexes = writtenArguments(node.function);
   const inputs = node.operands.filter((_, index) => !outputIndexes.includes(index));
   const [first, second] = inputs.map((operand) => compiler.expression(operand));
-  const outs = outputIndexes.map((index) => outputWriter(node.operands[index]!, compiler));
+  const outs = outputIndexes.map((index) => outputBinder(node.operands[index]!, compiler));
   const results = second
     ? (frame: Frame) => run(first!(frame), second(frame))
     : (frame: Frame) => (run as (a: Value) => readonly Value[])(first!(frame));
   return (frame) => {
     const values = results(frame);
-    for (let index = 0; index < outs.length; index++) outs[index]!(frame, values[index + 1]!);
+    // Every out place is found before any is written: a write cannot move another out place.
+    const bound = outs.map((bind) => bind(frame));
+    for (let index = 0; index < bound.length; index++) bound[index]!(values[index + 1]!);
     return values[0]!;
   };
 }
 
 /** An out argument takes the value in its own type: `frexp` into a `uint` stores the exponent's bits. */
-function outputWriter(
+function outputBinder(
   operand: Expression,
   compiler: ExpressionCompiler
-): (frame: Frame, value: Value) => void {
+): (frame: Frame) => (value: Value) => void {
   const place = compiler.place(operand);
   const store = laneStorer(shapeOf(operand.type).scalar);
   const converted = (value: Value): Value =>
     Array.isArray(value) ? value.map(converted) : store(value as number);
-  return (frame, value) => place.write(frame, converted(value));
+  return (frame) => {
+    const bound = place.bind(frame);
+    return (value) => bound.write(converted(value));
+  };
 }
 
 /** Each invocation runs alone between waits, so a read and a write of one place are one atomic step. */

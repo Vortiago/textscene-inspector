@@ -1,4 +1,3 @@
-import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { groupBatches, mergedBytes } from './batches.js';
 import { bindingsBySlot } from './bindingSlots.js';
@@ -31,7 +30,7 @@ export interface ComputeWorker {
   terminate(): void;
 }
 
-/** How a host starts a compute worker. It may throw, and the runner then runs dispatches in this thread. */
+/** How a host starts a compute worker. It may throw, and the dispatch then rejects. */
 export type CreateComputeWorker = () => ComputeWorker;
 
 export interface ComputeRunnerOptions {
@@ -126,7 +125,8 @@ class WorkerSlot {
 
 const TRACE_REASON = 'a trace runs on the CPU';
 
-const NO_WORKER_REASON = 'no compute worker started, so the CPU dispatch ran in this thread';
+/** A dispatch never falls back to this thread: a runaway loop there would block the page past any abort. */
+const unavailableWorker = (cause: string) => new Error(`expected the compute worker, got ${cause}`);
 
 const abortError = () => new DOMException('The compute dispatch was aborted', 'AbortError');
 
@@ -137,8 +137,8 @@ export class ComputeRunner {
   private readonly workerCount: number;
   /** Started on demand; a slot is cleared by an abort, a worker error and `release`. */
   private readonly slots: (WorkerSlot | undefined)[] = [];
-  /** Set for good by the first worker that fails to start or load. */
-  private isInThread: boolean;
+  /** A runner made without a worker factory runs in the calling thread, as Node and tests do. */
+  private readonly isInThread: boolean;
   /** The dispatch before the next one, which waits for it. */
   private queue: Promise<unknown> = Promise.resolve();
   private nextJob = 1;
@@ -193,7 +193,7 @@ export class ComputeRunner {
     dispatch: ComputeDispatch,
     signal: AbortSignal | undefined
   ): Promise<ComputeResult> {
-    if (this.isInThread) return this.inThread(program, dispatch);
+    if (this.isInThread) return dispatchChecked(program, dispatch);
     const ranges = this.rangesOf(program, dispatch);
     const onAbort = () => ranges.forEach((_, index) => this.stop(index, abortError()));
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -209,18 +209,11 @@ export class ComputeRunner {
         reason: reasonOf(program, ranges.length),
       };
     } catch (error) {
-      if (signal?.aborted || !this.isInThread) throw error;
-      // A worker that failed to load: this dispatch and every later one run here, so no batch runs on.
       ranges.forEach((_, index) => this.stop(index, error as Error));
-      return this.inThread(program, dispatch);
+      throw error;
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
-  }
-
-  private inThread(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
-    const result = dispatchChecked(program, dispatch);
-    return this.createWorker ? { ...result, reason: NO_WORKER_REASON } : result;
   }
 
   private rangesOf(program: ComputeProgram, dispatch: ComputeDispatch): GroupRange[] {
@@ -238,8 +231,7 @@ export class ComputeRunner {
     try {
       worker = this.createWorker!();
     } catch (error) {
-      this.fallBack(String(error));
-      throw error;
+      throw unavailableWorker(String(error));
     }
     const slot = new WorkerSlot(worker, (failed, message) => this.onWorkerError(failed, message));
     this.slots[index] = slot;
@@ -250,14 +242,7 @@ export class ComputeRunner {
   private onWorkerError(slot: WorkerSlot, message: string): void {
     const index = this.slots.indexOf(slot);
     if (index === -1) return;
-    if (!slot.hasReplied) this.fallBack(message);
-    this.stop(index, new Error(message));
-  }
-
-  private fallBack(reason: string): void {
-    if (!this.isInThread)
-      warn(`[ComputeRunner] No compute worker (${reason}); running dispatches in this thread`);
-    this.isInThread = true;
+    this.stop(index, slot.hasReplied ? new Error(message) : unavailableWorker(message));
   }
 
   private stop(index: number, reason: Error): void {

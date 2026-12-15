@@ -60,6 +60,7 @@ function fileParts(source: ComputeSource): FileParts {
   const stageLines = new Map<string, StageLine[]>();
   let stage: StageLine[] | undefined;
   let isReadingVersions = false;
+  let stageCharacters = 0;
   const lines = source.text.split('\n');
   for (const [index, line] of lines.entries()) {
     const position = at(source.path, index + 1);
@@ -82,6 +83,7 @@ function fileParts(source: ComputeSource): FileParts {
             position
           );
         stage = [];
+        stageCharacters = 0;
         stageLines.set(section, stage);
         isReadingVersions = false;
       }
@@ -101,8 +103,19 @@ function fileParts(source: ComputeSource): FileParts {
         );
       continue;
     }
-    if (stripped.startsWith('#include')) stage.push(...includedLines(stripped, source, index + 1));
-    else stage.push({ text: line, file: source.path, line: index + 1 });
+    if (!stripped.startsWith('#include')) {
+      stage.push({ text: line, file: source.path, line: index + 1 });
+      continue;
+    }
+    const included = includedText(stripped, source, index + 1);
+    stageCharacters += included.text.length;
+    if (stageCharacters > STAGE_CHARACTERS_AT_MOST)
+      throw new ComputeRefusal(
+        'unsupported',
+        `the includes of this stage: expected at most ${STAGE_CHARACTERS_AT_MOST} characters, found ${stageCharacters}`,
+        position
+      );
+    stage.push(...linesOf(included));
   }
   return { versions, stageLines };
 }
@@ -134,7 +147,15 @@ function readVersion(text: string, versions: Map<string, string>, position: Retu
 }
 
 /** The lines an `#include` adds, framed by the empty lines Godot adds around the text (`:132`). */
-function includedLines(stripped: string, source: ComputeSource, line: number): StageLine[] {
+/** Godot sets no limit; repeated includes grow a stage without bound, and its largest shader is 106 KB. */
+const STAGE_CHARACTERS_AT_MOST = 4 * 1024 * 1024;
+
+interface IncludedText {
+  readonly text: string;
+  readonly file: string;
+}
+
+function includedText(stripped: string, source: ComputeSource, line: number): IncludedText {
   const position = at(source.path, line);
   const quoted = stripped.replace('#include', '').trim();
   if (!quoted.startsWith('"') || !quoted.endsWith('"') || quoted.length < 2)
@@ -147,8 +168,11 @@ function includedLines(stripped: string, source: ComputeSource, line: number): S
   const builtIn = BUILT_IN_SHADER_INCLUDES[path];
   const text = builtIn ? TEMPLATE_FILES[builtIn] : source.readInclude?.(includePath(source.path, path));
   if (!text) throw new ComputeRefusal('file error', `#include failed for file '${path}'.`, position);
+  return { text, file: builtIn ? path : includePath(source.path, path) };
+}
+
+function linesOf({ text, file }: IncludedText): StageLine[] {
   const included = `\n${text}\n`.split('\n').slice(0, -1);
-  const file = builtIn ? path : includePath(source.path, path);
   return included.map((lineText, index) => ({ text: lineText, file, line: index }));
 }
 

@@ -57,4 +57,17 @@ void main() {
 }
 `
   ),
+  evaluationCase(
+    'a built-in whose first out argument picks the element of its second',
+    `void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  uint i = 0u;
+  uint a[2] = uint[2](0u, 0u);
+  umulExtended(0xffffffffu, 0xffffffffu, i, a[i]);
+  result.values[0] = float(a[0]);
+  result.values[1] = float(a[1]);
+  result.values[2] = float(i);
+}
+`
+  ),
 ];

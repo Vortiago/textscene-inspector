@@ -35,18 +35,9 @@ const refuse = (message: string, position: SourcePosition): never => {
 
 /** The defaults once `declaration` is read: a `uniform` or `buffer` default replaces what it names. */
 export function defaultsAfter(declaration: DefaultLayoutNode, defaults: StorageDefaults): StorageDefaults {
-  const { qualifiers, position } = declaration;
+  const { qualifiers } = declaration;
   const storage = (['uniform', 'buffer'] as const).find((word) => qualifiers.words.includes(word));
   if (!storage) return defaults;
-  if (hasLayout(qualifiers, 'offset') || hasLayout(qualifiers, 'align'))
-    refuse(
-      "'layout qualifier' : cannot use offset or align qualifiers in a default qualifier declaration (declaration with no type)",
-      position
-    );
-  if (hasLayout(qualifiers, 'binding'))
-    refuse("'binding' : cannot declare a default, include a type or full declaration", position);
-  if (hasLayout(qualifiers, 'push_constant'))
-    refuse("'push_constant' : cannot declare a default, can only be used on a block", position);
   const packing = lastLayoutOf(qualifiers, PACKINGS);
   const order = lastLayoutOf(qualifiers, MATRIX_ORDERS);
   return {

@@ -6,8 +6,6 @@ import type { ComputeDispatch } from './dispatchTypes.js';
 import type { ComputeReply, ComputeRequest } from './worker/computeProtocol.js';
 import { installComputeWorker } from './worker/computeWorkerEntry.js';
 
-vi.mock('@textscene/utils/logger', () => ({ warn: vi.fn() }));
-
 const LANES = `#version 450
 layout(local_size_x = 8) in;
 layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
@@ -270,30 +268,36 @@ describe('ComputeRunner', () => {
     expect(result.reason).toContain('not WebGL2: its run failed: a shader error');
   });
 
-  it('runs in this thread when no worker starts', async () => {
+  it('rejects a dispatch, and runs nothing in this thread, when no worker starts', async () => {
     const runner = new ComputeRunner({
       createWorker: () => {
         throw new Error('no workers here');
       },
     });
 
-    const result = await runner.dispatch(programOf(LANES), dispatchOf(1, 32));
-
-    expect(result.path).toBe('cpu');
-    expect(words(result.bindings[0]!.buffer)[0]).toBe(0 * 257 + 7 * 3 + 1);
+    await expect(runner.dispatch(programOf(LANES), dispatchOf(1, 32))).rejects.toThrow(
+      'expected the compute worker, got Error: no workers here'
+    );
   });
 
-  it('runs in this thread when a worker raises an error before it answers', async () => {
+  it('rejects a dispatch, and runs nothing in this thread, when a worker fails to load', async () => {
     const worker = fakeWorker();
     worker.isSilent = true;
     const runner = new ComputeRunner({ createWorker: () => worker });
 
     const run = runner.dispatch(programOf(LANES), dispatchOf(1, 32));
+    run.catch(() => undefined);
     await vi.waitFor(() => expect(worker.requests).toHaveLength(2));
     worker.raiseError('the script failed to load');
 
-    const result = await run;
-    expect(result.reason).toContain('ran in this thread');
+    await expect(run).rejects.toThrow('expected the compute worker, got the script failed to load');
+    expect(worker.isTerminated).toBe(true);
+  });
+
+  it('runs in this thread when the runner has no worker factory', async () => {
+    const result = await new ComputeRunner().dispatch(programOf(LANES), dispatchOf(1, 32));
+
+    expect(result.path).toBe('cpu');
     expect(words(result.bindings[0]!.buffer)[0]).toBe(7 * 3 + 1);
   });
 

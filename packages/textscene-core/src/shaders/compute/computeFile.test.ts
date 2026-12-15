@@ -35,3 +35,26 @@ describe('an include path', () => {
     expect(textOf(source)).toContain('../common.glsl');
   });
 });
+
+describe('a stage that its includes expand', () => {
+  it('refuses more text than the budget, before it builds the lines', () => {
+    const line = '// '.padEnd(1024, 'x');
+    const big = Array.from({ length: 512 }, () => line).join('\n');
+    const includes = Array.from({ length: 16 }, () => '#include "big.glsl"').join('\n');
+    const source = {
+      path: 'main.glsl',
+      text: `#[compute]\n#version 450\n${includes}\n`,
+      readInclude: () => big,
+    };
+    expect(() => computeStageLines(source)).toThrow(/expected at most 4194304 characters/);
+  });
+
+  it('takes a stage under the budget', () => {
+    const source = {
+      path: 'main.glsl',
+      text: '#[compute]\n#version 450\n#include "a.glsl"\n',
+      readInclude: () => '// a',
+    };
+    expect(textOf(source)).toContain('// a');
+  });
+});

@@ -41,6 +41,17 @@ const hexOfBinding = (binding) =>
     ? binding.images.map((image) => hexOfBytes(image.bytes)).join('')
     : hexOfBytes(binding.buffer ?? binding.image.bytes);
 
+/** Godot runs nothing when a uniform set leaves a resource of the shader unbound; the port refuses it. */
+async function dispatched(dispatch, program, request) {
+  try {
+    return await dispatch(program, request);
+  } catch (error) {
+    const isUnbound = (problem) => / no [a-z ]+ bound$/.test(problem);
+    if (error?.name !== 'ComputeDispatchError' || !error.problems?.every(isUnbound)) throw error;
+    return { bindings: request.bindings, path: 'cpu workers', reason: String(error.message) };
+  }
+}
+
 /** The case's verdict, each resource's bytes after its dispatches, and each dispatch's path and reason. */
 export async function runCaseWith(api, spec, dispatch) {
   const compilation = compiled(api, spec);
@@ -55,7 +66,7 @@ export async function runCaseWith(api, spec, dispatch) {
   const paths = [];
   const reasons = [];
   for (const step of spec.dispatches) {
-    const result = await dispatch(compilation.program, {
+    const result = await dispatched(dispatch, compilation.program, {
       groups: step.groups,
       bindings,
       pushConstant: step.pushConstant && bytesOfHex(step.pushConstant),

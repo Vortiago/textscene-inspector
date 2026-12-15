@@ -3,8 +3,9 @@ import type { SourcePosition } from '../language/shadingLanguageError.js';
 import type { GlobalQualifiers } from '../template/templateTree.js';
 import { ComputeRefusal } from './computeRefusal.js';
 
+/** The last of a repeated name wins (ParseHelper.cpp:6338). */
 const layoutValue = (qualifiers: GlobalQualifiers, name: string): Expression | undefined =>
-  qualifiers.layout.find((entry) => entry.name === name)?.value;
+  qualifiers.layout.filter((entry) => entry.name === name).at(-1)?.value;
 
 /** A layout value is a constant expression the parser folds; a specialisation constant there is not. */
 export function layoutNumber(

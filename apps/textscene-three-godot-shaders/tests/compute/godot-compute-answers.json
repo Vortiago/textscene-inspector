@@ -979,6 +979,1997 @@
           "hex": "0000c0400000e0400000000000000000"
         }
       }
+    },
+    "bare align": {
+      "hash": "75860e57832e5c07a2397d1da062dc7f9d22e3befae6552686cde6d7684a101d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'align' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned align": {
+      "hash": "582d9127422248b0846b7a41da19eb5c9f324a040df0c555688d682263933344",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "in align": {
+      "hash": "80381da0460d573dae1ce341fe1bc9574a48401f86bcab4d988d27b5fe05bae5",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'align' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned align": {
+      "hash": "740c524464a09534fcc1d43e7dd811c727207c9b571c4442460f34d3c8985fe1",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout qualifier' : cannot use offset or align qualifiers in a default qualifier declaration (declaration with no type) \nERROR: 0:3: 'layout' : offset/align can only be used on a uniform or buffer \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare binding": {
+      "hash": "10f281fba6607b7d8173467161dff8da856920ca5aa062d4536c6fd3a1ec7e16",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'binding' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned binding": {
+      "hash": "dbd1b801dd5aaed15cef0b13944854b3b33e14f2f11aaabe6c3142046c253c68",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000000000000000000000000000000"
+        }
+      }
+    },
+    "in binding": {
+      "hash": "247f20a359667c4a60b491057a6954ad928671d01ba15f5d922c3e8eb8630a72",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'binding' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned binding": {
+      "hash": "0016d07af0b93c37f3de0d9743dd5ee0aa6bfc6f96bbc2750c6594c822abf4d9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'binding' : requires uniform or buffer storage qualifier \nERROR: 0:3: 'binding' : cannot declare a default, include a type or full declaration \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare bindless_image": {
+      "hash": "4a627d48c133ef80ccd5255277fa21478f792324b119fc4ab828ec7e1e84e76b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_image' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned bindless_image": {
+      "hash": "ce4d6aab9aaaf3d0076b5753dc1937afcb935f16e6a91dd0abc2e2cbb9177b11",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_image' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in bindless_image": {
+      "hash": "ffb11b21051f6866a3cb4310484f3a78ffc71e952c3769013dbaab6b9df3515b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_image' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned bindless_image": {
+      "hash": "4e420fd78c2267a75cbbf58e8ac0a490ada7d884d8bebd30ae0673bbbf9c3b86",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_image' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare bindless_sampler": {
+      "hash": "889fe0d60de563ee75d3d0ba59ae3c5bcf0fcbce1060c9e036c9a1adefd33622",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_sampler' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned bindless_sampler": {
+      "hash": "dcee4eee910f492d9bc6c82a05968449e41413925a1091690b44b93d80678829",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_sampler' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in bindless_sampler": {
+      "hash": "73dd44b59876f50e366aa872d563fc9b308621b74e7e1f7f065c06c388f9fc34",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_sampler' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned bindless_sampler": {
+      "hash": "350f78a0718e407ebfc44bdd4e00f656fc8a181a07341c7c730749d6b585a38d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bindless_sampler' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare bound_image": {
+      "hash": "d91c3acf18dd28c6837407016d035e16307d906f5c0336d1773a4523e7b4dde2",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_image' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned bound_image": {
+      "hash": "e928566a637bd29114f762b546e5047bfa6ced633ad901d24674b6b7b8223553",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_image' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in bound_image": {
+      "hash": "585057cc430459660cac5838b7912b4e283e55bc697bc8a084937af4b7543f98",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_image' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned bound_image": {
+      "hash": "0259bbf3491d9565425bbd10ce9762380c5087a7cd7127401f821fecd1469e79",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_image' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare bound_sampler": {
+      "hash": "7e8685600f71fd186511ff4e68553524052a3ec87258417e4053cfde6092a3d9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_sampler' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned bound_sampler": {
+      "hash": "3b7926fae8aacb83fc70b2292ad21fccb09bfda24e75f90658a9928581e1bf68",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_sampler' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in bound_sampler": {
+      "hash": "961b23724c630bd9bf63e9d7fda10495ac607298b24885a40b50f281fe54a46b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_sampler' : required extension not requested: GL_ARB_bindless_texture\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned bound_sampler": {
+      "hash": "51878ddca1c8182cf3ea5253fa44deb86e55c213260180a34278c02b9c397564",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'bound_sampler' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare buffer_reference": {
+      "hash": "3b6a70dd6ad5dc410268621a9c52068f83f44347e54e693b66e5109286c6fd86",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference' : required extension not requested: GL_EXT_buffer_reference\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned buffer_reference": {
+      "hash": "2b962dc9d5b22b2ca90835fab0bb1baf16a89d73c4ae4f66818d1b8debad78bd",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in buffer_reference": {
+      "hash": "30feec106ad6e9a54bd6b26415c1311cec22725b501615ec76c6f6241a4110ab",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference' : required extension not requested: GL_EXT_buffer_reference\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned buffer_reference": {
+      "hash": "2f198363341adb97bd98381609d383efd9889a68c77d6959eb284925ff2ee6f0",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare buffer_reference_align": {
+      "hash": "6a1afc08de7852ba833fcf55d8aa8d72611da318d8f237afbb4549f4721d048e",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference_align' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned buffer_reference_align": {
+      "hash": "85be3a7ddb92f8413c82479f8f3a9af159ad2f1b7ac586ccdf9f9e7ca6b8ffb1",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference_align' : required extension not requested: GL_EXT_buffer_reference\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in buffer_reference_align": {
+      "hash": "c6609a2c4462f4662f1ca686543d1c13f4716a25eff1c665b7bf3eea91e1b4eb",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference_align' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned buffer_reference_align": {
+      "hash": "22135c25125a0f3a51ecef0ef506309104ab7d1b906b2dc0b939d139c8aeedbd",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'buffer_reference_align' : required extension not requested: GL_EXT_buffer_reference\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare component": {
+      "hash": "1f9d73025483aa2d1de13cb7408b3b2f200ac16cdff4b9e280b83c7d95511884",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'component' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned component": {
+      "hash": "c1b031f534446e127f1d48e8c48a8d45a6498683e74644ae91eb8c35c8564b6d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'component' : must specify 'location' to use 'component' \nERROR: 0:3: 'component' : cannot apply to a matrix, structure, or block \nERROR: 0:3: 'location' : cannot apply to uniform or buffer block \nERROR: 3 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in component": {
+      "hash": "0e3e1bf85162acd7efdcb200a279af9bd983a888221c0d502a3ac83c469e2649",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'component' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned component": {
+      "hash": "4629b1d3015445725de624be03b117f4c8247896e709de5e42cb218f10623678",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'component' : must specify 'location' to use 'component' \nERROR: 0:3: 'location qualifier on input' : not supported in this stage: compute\nERROR: 0:3: 'location/component/index' : cannot declare a default, use a full declaration \nERROR: 3 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare constant_id": {
+      "hash": "1457f3e8c5024365f0e0c13c65f7fcf92c9eec6eec1be88d9cbe4ff462bad7a9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'constant_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned constant_id": {
+      "hash": "5e9941944a119c7d9d9423ca8c65886e355c0ac65ed47a49c34ba087a2577334",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'constant_id' : can only be applied to 'const'-qualified scalar \nERROR: 0:3: 'constant_id' : can only be applied to a scalar \nERROR: 0:3: 'constant_id' : cannot be applied to this type \nERROR: 3 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in constant_id": {
+      "hash": "f82b04c0a87d8aa59230298b796d256c1b43bcd38d08b57f493c473c980645f3",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'constant_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned constant_id": {
+      "hash": "0d86e4958ebb976a6b08eae1edf53618592ea33dfad8214d7b39eb82dc4ff122",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'constant_id' : cannot declare a default, can only be used on a scalar \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare derivative_group_linearnv": {
+      "hash": "0a4e8c5929fd07fe320020b7a143a1d0b3c9e1aa4b4173a28324806f9e15b6e8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'compute shader derivatives' : required extension not requested: GL_NV_compute_shader_derivatives\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned derivative_group_linearnv": {
+      "hash": "e8a8c3f700deb6410923d9a37009c9f9ea51f64f3fc2b9f29af164a52e50ca59",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'derivative_group_linearnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in derivative_group_linearnv": {
+      "hash": "cc7c0d97f396c7e8427eeb6da890db587f6ad5140a7e99f4c9d54418f83c747d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'compute shader derivatives' : required extension not requested: GL_NV_compute_shader_derivatives\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned derivative_group_linearnv": {
+      "hash": "62ad029ef2a6726b6f1eaca91f3dd3b3a53c887e386a3d8cc330c7b2753d0012",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'derivative_group_linearnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare derivative_group_quadsnv": {
+      "hash": "c6ca7f57432c83f0d3a0d751b374cb23b1f351084b9c6e6bd3cdecb8f40b7b9a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'compute shader derivatives' : required extension not requested: GL_NV_compute_shader_derivatives\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned derivative_group_quadsnv": {
+      "hash": "b258834ae1adae897c68c671114252ad4c9f8977d84cb44cc0865fe6f0fc599d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'derivative_group_quadsnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in derivative_group_quadsnv": {
+      "hash": "40bee36f5f9d66dd3343edb30270d84f570709481149a2e5533c00ed2c12f93d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'compute shader derivatives' : required extension not requested: GL_NV_compute_shader_derivatives\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned derivative_group_quadsnv": {
+      "hash": "d02b47619ea81d5b5294c2bdc3814c5a875604d0d648e400d3132500aa9e9ca5",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'derivative_group_quadsnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare early_and_late_fragment_tests_amd": {
+      "hash": "260385c14bc4c1cc8b5bf30f232dd65762a33c779300643b62733c51ccf2f7de",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_and_late_fragment_tests_amd' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned early_and_late_fragment_tests_amd": {
+      "hash": "f18c1a4efa4d28dab92eda965fd03d1feb74752c16ec1e9c316b57c78acd16a9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_and_late_fragment_tests_amd' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in early_and_late_fragment_tests_amd": {
+      "hash": "d3be1fa7d416acd7536d9c237e7b9f9875111c4494a706bc84671cdfe59bca8b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_and_late_fragment_tests_amd' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned early_and_late_fragment_tests_amd": {
+      "hash": "754a42b1e47d0f61d66b258b674eb96f9383fa81320de4a4e1af82370f1caf5b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_and_late_fragment_tests_amd' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare early_fragment_tests": {
+      "hash": "0f3ce9e608f9ca6b074068e396cb983250f4a88f3ec14b725afbe1cafb0d7855",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_fragment_tests' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned early_fragment_tests": {
+      "hash": "f87440794ec9a6561efc0c2e171dbb92e7c756db13b6be9bcba2dacc62e13564",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_fragment_tests' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in early_fragment_tests": {
+      "hash": "4c1705828e1015d5841e6ac0a9847c2d22f6b9b3d9f96009a6c9f050bcfd5947",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_fragment_tests' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned early_fragment_tests": {
+      "hash": "9fb1f1bab7019a4be623d22268e6f7abc5b8b4f73f39f61e46b7dfa703fdfdf2",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'early_fragment_tests' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare full_quads": {
+      "hash": "40b6681267b5aecee10afde6d9b91e985119a45c959f6196f9398510ab623e17",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'full_quads' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned full_quads": {
+      "hash": "64b0d08f32be1001c998adb8b3cfec8f67382f9926fba0f0446a02d5b9406f58",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'full_quads' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in full_quads": {
+      "hash": "1a0b222558eaa8c302da64b2c2642cb474424a72563b772a492fd5f713ace91a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'full_quads' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned full_quads": {
+      "hash": "2212a409722a4a3157fadfa5b63ef366cd8fe53b93b66e38d2678bceeda964b7",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'full_quads' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare hitobjectshaderrecordnv": {
+      "hash": "b2bd73f4c1ed77ccf1b64c0e151fbbb18460cfb5632cbac3a83ade31f42f34db",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'hitobjectshaderrecordnv' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned hitobjectshaderrecordnv": {
+      "hash": "048425394455aaf2ec4e675403305b63925725d83275a9f1b3ddc403820d54e8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'hitobjectshaderrecordnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in hitobjectshaderrecordnv": {
+      "hash": "7dfce685d73426d86f729bafa04a9d04c4a8b8f83e29baeee6c3ea9ab374c9bb",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'hitobjectshaderrecordnv' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned hitobjectshaderrecordnv": {
+      "hash": "893d54052ded7649cad140ae28c1e9a4d3b1f2169dc6bc1865994eca902c0adc",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'hitobjectshaderrecordnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare index": {
+      "hash": "e50919ddd578290174597fa00e294fe0dd088b8e18c50a6db36f3c98b56b472c",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'index' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned index": {
+      "hash": "b411ce6aab7d2869952b0280acedf3dbbebf6b27b15bc83e64bba39b70d60d8f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'index' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in index": {
+      "hash": "61066a539ce999c7ca2eea5184ac1aca60ab765b4a0c7f91ca522ce2037cb534",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'index' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned index": {
+      "hash": "6068ec820f7890e8857c68198fd33d926577e00c9a158da8ec8b778feffe3d1e",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'index' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare input_attachment_index": {
+      "hash": "f4ee0d33d60e18659cfe452abad927bb29ae8bfaa4890854f60b1ef81e6740b6",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'input_attachment_index' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned input_attachment_index": {
+      "hash": "a1e6ed2e905deded740f527e8c3a0b99c2245312c1688edd176e1e2be9bf2474",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'input_attachment_index' : can only be used with a subpass \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in input_attachment_index": {
+      "hash": "9abe4aff8753adac2d5f405044eea252a5dfab25ac0e6471ed90a251b9c8e8bd",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'input_attachment_index' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned input_attachment_index": {
+      "hash": "caabc7c925c4f73881ceee38aa8b3eb89fbee3f000e32872cf7516dd9397d1e6",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare invocations": {
+      "hash": "9da74d7e848e840b160a2ef6c92016b71f6e0a259fbc9f7e437155e1ceb83307",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'invocations' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned invocations": {
+      "hash": "7cd85deacdadab64c2188b204de2eb14a897923b24b0bb36804590eca2faf977",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'invocations' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in invocations": {
+      "hash": "5e448c931d687947f69d725695a192d4bbbc77d3578ca1e0d39a180989985ae9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'invocations' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned invocations": {
+      "hash": "56ce9659e2827c9b00da8c7c89c9a20ba89246f4a4ce1fe4e72f7c210991b796",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'invocations' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare local_size_x": {
+      "hash": "7eb1fe58bafe753a19023e7b08b0f2ffed90e5df10d5a062ce38c849f8c530eb",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_x' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned local_size_x": {
+      "hash": "1691e91db22a948870017a5b175a1cadc66f2616860d10430ddcac48359f7961",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "in local_size_x": {
+      "hash": "fb58e2b274ca6481333c91d5b28fd3cce871c63165d89eb55193185506e9ffe8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_x' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned local_size_x": {
+      "hash": "b0af7917b763f7edfaf40ddb340dcfd941c263e7414db3925d087db0d2aab1fa",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare local_size_x_id": {
+      "hash": "7de5064ad889302be1bb046eeeada35d97ee1db2e9b6947d7bccea60b60554cd",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_x_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned local_size_x_id": {
+      "hash": "fb1de680ab4b8a67d67d8e1028d511cca5c441ab87e3a4eb389d6ff794085944",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size id' : can only apply to a standalone qualifier \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in local_size_x_id": {
+      "hash": "87c034634c200fa189dec18e256a53fcc77c2620b72d17339909aed9e23bfeee",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_x_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned local_size_x_id": {
+      "hash": "82b6044aaa99dc2bbfa1f6360b650f43c823b3817776172c92099cbf4df1d184",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare local_size_y": {
+      "hash": "73ef24684ee5a1c42407adc1793228a754faa4c58b0fbfce7e3f09486d2688bc",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_y' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned local_size_y": {
+      "hash": "8d8db97b133514ab9761ce8c3ca7372c1f5342e264885fee31c58585b676a910",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "in local_size_y": {
+      "hash": "2e6124b010ef00f4005d4484157e39076f3bb8bef68f292da6dccee1102c379b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_y' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned local_size_y": {
+      "hash": "b18a4c88b7f84e4ff2011a83e58ce055168a6f02a27707b72c59c8c5585195cf",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare local_size_y_id": {
+      "hash": "abe1cf5dbdc4f8fc1a4fea6670723a775d5a19b36f2b57bba528a00ff065b3f0",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_y_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned local_size_y_id": {
+      "hash": "6df90edc511c0cf1889b28ab1df7e93a3083260d1d86861702316d9799b6f501",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size id' : can only apply to a standalone qualifier \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in local_size_y_id": {
+      "hash": "598154d3237db82d9e36ae6c26777ba6265c889c46c7b5d7ec5819e71605fe1a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_y_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned local_size_y_id": {
+      "hash": "a26a076d415820f31d5b882fb55368afdc27804e61da5c2fa7e46005e1fdcde5",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare local_size_z": {
+      "hash": "14e2c9009b253e93154e27d8c144c73dc3a1685fbf2cd2a869be871a29bb29d7",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_z' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned local_size_z": {
+      "hash": "d5333d61b7eb4bfb1ac3d59660a185d2a7ea8fef18829a132694a3e6f4ba4cac",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "in local_size_z": {
+      "hash": "3b004a94dcd7dba31dd8d5da0102ebf3a1845f1e1505538734bd7dabe86406b1",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_z' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned local_size_z": {
+      "hash": "e481651a211b3bedd3b17bea4d384eb788e36b286abd8feebefadd7003be246e",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare local_size_z_id": {
+      "hash": "7cee11a6ec6c8ae875f5eca82fd00b280d16972eff9a0e822f1de5905ce4495c",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_z_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned local_size_z_id": {
+      "hash": "ee0550f8809aaeb76dde1d096af5ee44dbd36e648dbf637ea20fcf5ab375ce9d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size id' : can only apply to a standalone qualifier \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in local_size_z_id": {
+      "hash": "94a9ea814c0f45e64761f75bc236792ca3262540898d1877cf2ebaa7c167e626",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'local_size_z_id' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned local_size_z_id": {
+      "hash": "5340aa2bf69d1bb9e59f3f7db6873c298cc4945c3c2858b64bf3a155ce9e9822",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare location": {
+      "hash": "fd78b205bc5beee7039fb0679fe8ff57e4706b05736b3b6323ba14239148fe50",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'location' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned location": {
+      "hash": "ec445457a5ca5373bd3d02fd0f3e27e68390a331f7f51de3952d45971e80f045",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'location' : cannot apply to uniform or buffer block \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in location": {
+      "hash": "9f17042409e2db7e157fbeaa5d40b3a6abf815fd9748dc281491324b6442bf53",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'location' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned location": {
+      "hash": "d9ae8a073f7adc8c948ca0a9e6415d75b8d8093a215b99beff7f4122760d9974",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'location qualifier on input' : not supported in this stage: compute\nERROR: 0:3: 'location/component/index' : cannot declare a default, use a full declaration \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare max_primitives": {
+      "hash": "67f2ac82803b123d57efecee4635b0030b4716192e557c763fe73026783cbace",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_primitives' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned max_primitives": {
+      "hash": "d9c6c47911ea057650007915de27642cad431e618d508caccb86c734badcc718",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_primitives' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in max_primitives": {
+      "hash": "24dc314acb4f44a6543d9fd81e90242e60eff5c02c230590641e67f4cfa5b60a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_primitives' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned max_primitives": {
+      "hash": "a13dd4aa556594d477a454d5317f34942738b1547a43d31ba6976b9bbd4fac1d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_primitives' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare max_vertices": {
+      "hash": "5a702194320455843e229bfc31f4a39a18a90e1740c4ffff407cd8064b87063e",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_vertices' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned max_vertices": {
+      "hash": "72e2b23c31e3551968b1b103862f882b906804b76c1052605cd3223714585e31",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_vertices' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in max_vertices": {
+      "hash": "00d43be18c9363ef2ea872ba2537ac8d0c8067068b10a51630ff4ce2075cd361",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_vertices' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned max_vertices": {
+      "hash": "423f88bb4a002851466c1910fe3d93a41a77e9923663a6eab46f5a064256e1fb",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'max_vertices' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare non_coherent_color_attachment_readext": {
+      "hash": "3d3bb55118c0232ee6140e423858c971e52c1b3e29104eafca1f686abb51bf71",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'non_coherent_color_attachment_readext' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned non_coherent_color_attachment_readext": {
+      "hash": "62a9b94951940265839ea1f9b756fafa88ab778d3b6956828e7aac66ced8e462",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'non_coherent_color_attachment_readext' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in non_coherent_color_attachment_readext": {
+      "hash": "f4a75b81cbe136648d7afe3cc24703a3de8ec1f1c1f1a5322d7ac797c8728865",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'non_coherent_color_attachment_readext' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned non_coherent_color_attachment_readext": {
+      "hash": "b2f47267b9480f4d65187f8ccdac7c5860df73a920321611ad2f81a13f840ca3",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'non_coherent_color_attachment_readext' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare num_views": {
+      "hash": "f40b2d8f0df47b549621cb662584678367e3c887fe7e421d71d224526afdbfbd",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'num_views' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned num_views": {
+      "hash": "8b91b9dd48cdbb26395c0e75fe51d0c51b6e2c4bcadd8d50118f4f212d2d093e",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'num_views' : required extension not requested: Possible extensions include:\nGL_OVR_multiview\nGL_OVR_multiview2\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in num_views": {
+      "hash": "8a7a691eb277d75b402c9137d3d05e54b24c58e0cd80371a33dfda4f61a64805",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'num_views' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned num_views": {
+      "hash": "d79f77e6c5375d2b049034511b8a54e477d28b6b5a09aa954b681cdab937e8b4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'num_views' : required extension not requested: Possible extensions include:\nGL_OVR_multiview\nGL_OVR_multiview2\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare offset": {
+      "hash": "a8efe14f44add4047cf11e82af781856a4555a10618b59464f56d5bbedcd4d5f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'offset' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned offset": {
+      "hash": "c0823c114d3bd5705c638952023652a9d8b6f18cf2fcec582a23ce62f0193e7a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'offset' : only applies to block members, not blocks \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in offset": {
+      "hash": "ac61b14b3caf21628257697a3ff1de2e943d7b0328c378028d670f8558aab7c7",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'offset' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned offset": {
+      "hash": "d82cb68527692d4627a361dc2d7f5ec235706e4674519865cf44a1e58cbf8678",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout qualifier' : cannot use offset or align qualifiers in a default qualifier declaration (declaration with no type) \nERROR: 0:3: 'layout' : offset/align can only be used on a uniform or buffer \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare origin_upper_left": {
+      "hash": "1834d47827a0febd32b879149f3b11fa10e7eaf67ca3572fbf1b856edd618ff3",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'origin_upper_left' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned origin_upper_left": {
+      "hash": "39ec4b1c1d0a62603a396ddff4f12a1e62e961ba30092f3b4384e0bc18832874",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'origin_upper_left' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in origin_upper_left": {
+      "hash": "0bb8610310a112b2a8d8b5397d747e817533ef8343dd5a8be3899fdf99edb5d5",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'origin_upper_left' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned origin_upper_left": {
+      "hash": "41270bf4c5446374bc027ebcfd4259cd9937ee3f42d0c5d979253268c2c153b5",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'origin_upper_left' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare override_coverage": {
+      "hash": "dd6764a2c73986670250e2cef009fb11569448ebbfcbe8ba4e2dce7ed84d2b83",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'override_coverage' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned override_coverage": {
+      "hash": "086bbe5ab07a0caf02d9d30efb062a16011e8f99237c6accde6093dfbee1f6f4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'override_coverage' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in override_coverage": {
+      "hash": "238446b6b980c395b3c2fe1a6595515f60093e4d5a3f70d0558477aac7ec160b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'override_coverage' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned override_coverage": {
+      "hash": "ab8e320383a0918df2f3f884b448be823238463f913ecc841d0297e1519ef83c",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'override_coverage' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare passthrough": {
+      "hash": "2be0181725f6db449d7998de47f9a812078b72dc7389c4a065ca7b1cfa0409f0",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'passthrough' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned passthrough": {
+      "hash": "7e0f679c7fad81c224ef44800e25a589e0e4dffbb0a17a194aed7257deb896d1",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'passthrough' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in passthrough": {
+      "hash": "2c343e529930249a4f677ea14675dae7433dd8f5a49a6af5094b9f6e2ca5566a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'passthrough' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned passthrough": {
+      "hash": "7d6c9479581a90b57fbdc59f2d8b51a5bbd05e56dc53dfe36b2da78c8206f6e4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'passthrough' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare pixel_center_integer": {
+      "hash": "cd7060f40b8e936c7491bf668134621af5d76a7c972fb0ea46f123192a3cc667",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'pixel_center_integer' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned pixel_center_integer": {
+      "hash": "017d878fffb24e6b6f26f8d03dfe20807d8db4dbbf977fd05af0d19abff75c95",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'pixel_center_integer' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in pixel_center_integer": {
+      "hash": "757c1dd75c2052e2797970bcda22ed3402d440d49d21f6ab4cb190272b54fb87",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'pixel_center_integer' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned pixel_center_integer": {
+      "hash": "045c3c43493dc775c886a3efbb9fe9c422281a3b1db9b2b0725a6123cad514a0",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'pixel_center_integer' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare point_mode": {
+      "hash": "8dea41fdff83be680ba0d5c672f14e8aa7381430be9f8e4b8d308528eadee3ba",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'point_mode' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned point_mode": {
+      "hash": "3e953838a1faa229f29ed3e591854958ebc0ae1a573ad806d1ed3f945482f10b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'point_mode' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in point_mode": {
+      "hash": "568ba22d9fa6be8a5a3c32e2d1a0ac968fb34c2df144620c205a77791fdfaa31",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'point_mode' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned point_mode": {
+      "hash": "cdf0c41efe6f7d7ede04158b4658d96787631b61948991e45eb6670d70a1ba53",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'point_mode' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare post_depth_coverage": {
+      "hash": "e775199e559da693c2c4f7985e06ee53ee5ffef0befaea46c03713110f4481d4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'post_depth_coverage' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned post_depth_coverage": {
+      "hash": "87f20a1bfc8db154e6cde474e4a33ad1686b04a7aefc920a9577b2fc587ccf8f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'post_depth_coverage' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in post_depth_coverage": {
+      "hash": "bf4487a62d3b3a7d9c757cb18b6caa462ee46c32c18f80ef7fbce2831bb7cbec",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'post_depth_coverage' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned post_depth_coverage": {
+      "hash": "f39bc58a3e6b022669e5f1419458b00a7570e0f07bbebf00ddd91c2aa742c856",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'post_depth_coverage' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare primitive_culling": {
+      "hash": "cb14720c3b6ce9fe17829c32d803c9300fdaa2c8e8828013ffc5ab062ea078b4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'primitive culling' : required extension not requested: GL_EXT_ray_flags_primitive_culling\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned primitive_culling": {
+      "hash": "f0d3c9925d0db650148fcbbea05632887ae789ee39f3578439de4e195d57e280",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'primitive_culling' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in primitive_culling": {
+      "hash": "c622495eebab1dcf11c4dbbe3058d629efe70e599da6629600945e11a57be3e8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'primitive culling' : required extension not requested: GL_EXT_ray_flags_primitive_culling\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned primitive_culling": {
+      "hash": "ca40e9bc6fc751e12de0024dc33b1aa105f8acd6de4f99f0637a0174971c7d9d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'primitive_culling' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare push_constant": {
+      "hash": "c653c46273f6f3b822db6dde7bcd44b8092484546b9f82161a5da1d92c75483c",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'push_constant' : can only be used with a uniform \nERROR: 0:3: 'set' : cannot be used with push_constant \nERROR: 0:3: 'binding' : cannot be used with push_constant \nERROR: 3 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned push_constant": {
+      "hash": "b7e8206c72c3eb9b74da858ad001c938a7c3bddd8b51ef23962b6986fda3488e",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'push_constant' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in push_constant": {
+      "hash": "a3d2a9e7f5f0e7403436ed0a77dc34373bc077705c4bed356f81b64ead8e9ad8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'push_constant' : can only be used with a uniform \nERROR: 0:3: 'push_constant' : cannot declare a default, can only be used on a block \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned push_constant": {
+      "hash": "17911e1deacc5589865dc3430f1ded79ba4c39c1b81bd0988d4968b62ab27a8d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'push_constant' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare quad_derivatives": {
+      "hash": "b19c20993b85f190f37ca371a4db31b9cefae3a5ae72786d260457dc002bdf91",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'quad_derivatives' : can only apply to input layout \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned quad_derivatives": {
+      "hash": "f850d7eb021b03814790708825592d6943ed4cbdb852b09ba84e698b310f4cd6",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'quad_derivatives' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in quad_derivatives": {
+      "hash": "d272f25b0d388369d61ccc510939a75b84b3ffb5691cc921c09f873ee70500d2",
+      "verdict": {
+        "kind": "pipeline error",
+        "message": "compute_pipeline_create failed"
+      },
+      "outputs": {}
+    },
+    "in assigned quad_derivatives": {
+      "hash": "fa8523ca4bb270e9912018c43721945fd0ab5c898a87e0b11e8f9219bdffc2af",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'quad_derivatives' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare secondary_view_offset": {
+      "hash": "dd915174c322623f03697b058324b1af21b473dd3c37fa4c63c6fd7c6c504c0a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'secondary_view_offset' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned secondary_view_offset": {
+      "hash": "991fae1f58e5f5f93e0744469d67e94e673ded147c8e82f53299691ca268b70c",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'secondary_view_offset' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in secondary_view_offset": {
+      "hash": "3151b581e0276077567cd86df7aef3caada29ae87f30b4543c09a18a88f6ddad",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'secondary_view_offset' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned secondary_view_offset": {
+      "hash": "f415d332d4fd29bdaa266dfadb91ac343d768a79230ecf8a7f13c764b36ba0c1",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'secondary_view_offset' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare set": {
+      "hash": "aa9e0c182dd169e8a6c1c68220489d03ae3359f8fd50e08a492cb8253c4830d9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'set' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned set": {
+      "hash": "c9abbb149043d9e82e5b60087f0df7c9a03a4c2f56fad6ffa2536c88c9ee91c1",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000000000000000000000000000000"
+        }
+      }
+    },
+    "in set": {
+      "hash": "7aee8a83c00b1fc8831634e0e18c85f40decea492fe61973f6a7d5b94b022e3a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'set' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned set": {
+      "hash": "c9742df50ed0775776dff50bec76427581f8fea9025773bfa2c8f9f31fe000e7",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "bare shaderrecordext": {
+      "hash": "eb15f1807286656e9dc0fdbbb40f98e68b669d6120558a23a547148a7b1ac865",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordext' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned shaderrecordext": {
+      "hash": "211da9831856a183011210e50fd4c63f05a1d5e18f47d54dabe4aa5ad6a98ac6",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordext' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in shaderrecordext": {
+      "hash": "8347da2ad9d4720f7bd606fb16adaa2fcca99806e79d53d36fed71e887b56cbd",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordext' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned shaderrecordext": {
+      "hash": "69d6d66aa73a190493fc2e798dbd707b25b474e22cbbfece771c784cf4007897",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordext' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare shaderrecordnv": {
+      "hash": "b99640e33743302a27dac9d3084f692f569df1a539012580ccf77b65429e2190",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordnv' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned shaderrecordnv": {
+      "hash": "f0a0b03d98aa9190239712ac64d1d703dfdf6eedb808df7f72c8e6e07eaa12a8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in shaderrecordnv": {
+      "hash": "4b1111fbfba86473ca7fc4924f1a8d0820ebc5e212a9ebe27550aa07599e78b5",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordnv' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned shaderrecordnv": {
+      "hash": "fccd3bafdb718899807c632b123202f1fcda9b93335cfbfd331f4be77c37b4b6",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shaderrecordnv' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare stream": {
+      "hash": "1656f2a1ed316d8462fe69239b22778f9ac4586c258602361594b012224494cf",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'stream' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned stream": {
+      "hash": "bef59b14036c596fce46b782155cb0c4f82d04f2c06e87b5d68c0cc9dd98ec1c",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'stream' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in stream": {
+      "hash": "2680394928f4f0335210924f2b0f7a34dfe264c83fb75921b5cdac31d9c8e220",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'stream' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned stream": {
+      "hash": "67c4522e52cead8736ffd8222218449936eb011fb2340cf4610c694f320c2c06",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'stream' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare vertices": {
+      "hash": "2321d52255554aa0a216785d2dcd347192faa7bd9871b0d5dfdd927459971564",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'vertices' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned vertices": {
+      "hash": "46a5bd476c02eadcbf6702400245759a13ddbe4242cba232f5419c3778fa5230",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'vertices' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in vertices": {
+      "hash": "58551a3b29e78c03de2b22f8b30c4590722bffabd39bcfcef19cbf2b51876172",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'vertices' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned vertices": {
+      "hash": "e0205de506b50d8ecfa389ea79118f7c2a18a34629802397e9ddee9b534e33eb",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'vertices' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare viewport_relative": {
+      "hash": "be501c00bb779a0b18296be4247769db89b44eb165b0edd998a724701f82c460",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'viewport_relative' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned viewport_relative": {
+      "hash": "467108c5a230240c2842e204706beff811a9430e3e51cf8ca1d73bed6a84793e",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'viewport_relative' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in viewport_relative": {
+      "hash": "0aed78f6c1ea05550c6e4c13e00c05ada8d1bba1cf3a2f09644f68affa6e4ac8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'viewport_relative' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned viewport_relative": {
+      "hash": "7ef2218ebe6119e5c597d5585a48cafcb3d66dd2a5fa5c5c06737e948f1822f3",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'viewport_relative' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare xfb_buffer": {
+      "hash": "c8a4f4e1af3352813ef5bdd1d87c3a00408e2b655181311c4f77fb80c5b8f9ea",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'xfb_buffer' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned xfb_buffer": {
+      "hash": "e74ac24bef69bc147a8f5ec7610072108a71f2e3ac54fdb4596f82f018675e19",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'transform feedback qualifier' : not supported in this stage: compute\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in xfb_buffer": {
+      "hash": "61380668488911ea8a4f7be0a07937cbfd04316a961836d2af2b9319aa90b525",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'xfb_buffer' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned xfb_buffer": {
+      "hash": "5ac45d7c4ee65758e5d9f318b50fff38f4b46a37733dace39bd034cdcc23e19a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'transform feedback qualifier' : not supported in this stage: compute\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare xfb_offset": {
+      "hash": "29c52b5eb0d0b11a14d4b3d0f87dafb5b64958d4f22bd22447207e71ef428db4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'xfb_offset' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned xfb_offset": {
+      "hash": "97234f607737d4815e51a8b407977bdbe06238c1d6690715e1690a74f6513e45",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'transform feedback qualifier' : not supported in this stage: compute\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in xfb_offset": {
+      "hash": "39a757bebaf21f0b8af93e099a311a3d58433654e0698f78bb5ba5d6cc2bb732",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'xfb_offset' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned xfb_offset": {
+      "hash": "46489bd73bbec95c14b313cae012dfd061049eb5d05a67e8903921da0ed5d4a3",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'transform feedback qualifier' : not supported in this stage: compute\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare xfb_stride": {
+      "hash": "e9070d1eb08f249c01ccb12011e8f4f01f287b179e65ece5b440627e957de5eb",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'xfb_stride' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned xfb_stride": {
+      "hash": "c1e25c49266446fb61e21640aead0256377ec1223cf6ed1bd1a5dd7f406b9c12",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'transform feedback qualifier' : not supported in this stage: compute\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in xfb_stride": {
+      "hash": "870e6168bec27017eb9b48a6501119a3713f761d9dd47742fe998af6b528a785",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'xfb_stride' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned xfb_stride": {
+      "hash": "70c02371e270688959e9fa818705bffd015023267ded030b1ac979c9ef88c2f9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'transform feedback qualifier' : not supported in this stage: compute\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare row_major": {
+      "hash": "eaa446b61de6707099ca519b7b90d53b0170bc2786692453317e773e0c743dbd",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "assigned row_major": {
+      "hash": "d7419ad83a7a965b5444f3e6a1d3da2ac4d14d66fe8d96d23c9887297a995a49",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'row_major' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in row_major": {
+      "hash": "62f6b7cb32210dad9620e2c374e1b994c1042cd37d7dce0cb4c72d019d5b25b3",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout' : matrix or packing qualifiers can only be used on a uniform or buffer \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned row_major": {
+      "hash": "2613bfe33be68cb7557feef913c63661d378755f80d4452cc51c009c28566b66",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'row_major' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare column_major": {
+      "hash": "4d55d0ac8515215ada8acfbdaab7d6825fe8ce6271aa81f8d2b0c55d7bb4f4dc",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "assigned column_major": {
+      "hash": "9cb771eaa00713ae2f8f2dd7fb9a48ce896e20b638481653ef7c3f4ef87131be",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'column_major' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in column_major": {
+      "hash": "856dac4f9ae309766a1c77abe4f366053fd8f429a0b1b75026a1eb644a465d07",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout' : matrix or packing qualifiers can only be used on a uniform or buffer \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned column_major": {
+      "hash": "b1c9cc3ed104050c2a87f16a315138894c62926f8c11154de005a8b3d2231324",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'column_major' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare packed": {
+      "hash": "77a84dc92710beaa081b64a2e3a3ee2432b67fe6c41b47a763e4e129a5d09e61",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'packed' : not allowed when generating SPIR-V \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned packed": {
+      "hash": "11b2b622256bf6952a0832e667d35de65ced5b8e448c72d53798d141fc8e2674",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'packed' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in packed": {
+      "hash": "30ebc9a94f7d53b793623b90d08d0d01faf6d6e293018b3e5bfc9b0fca13fb8a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'packed' : not allowed when generating SPIR-V \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned packed": {
+      "hash": "0730b94b05c479ffbf2cd0d8aa277f15ab756d2b2d2664a3a26b0369210af386",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'packed' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare shared": {
+      "hash": "2073da424ddaa6cbbf69b7703d8128dc66b14ef2986b807ebd24a36c7c5e9ac2",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shared' : not allowed when generating SPIR-V \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned shared": {
+      "hash": "ba2223456d9338743b6eb1b87cad59cd776dc167d0513e1f1cf843d589e6c51f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shared' : not allowed when generating SPIR-V \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in shared": {
+      "hash": "6d247a8fb01136301f5df9fcbf8c94c13c72e9f7f67a2bfb9ca1008ad140009f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shared' : not allowed when generating SPIR-V \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned shared": {
+      "hash": "9fdcb4f7b99e43c9e6c4d684dc5e777c4717981b01125919b0962623d38c28e9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'shared' : not allowed when generating SPIR-V \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare std140": {
+      "hash": "bc8a8e751e8b3b3ed686f65ed95916e51da8be8384ff2e9255c78a17c224f550",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "assigned std140": {
+      "hash": "20e0c73e92333ab99e77df26102bec98feffb62d4b73e4e60d885861afad9a79",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'std140' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in std140": {
+      "hash": "e5844c4128f7a9ba373b167033a5359e2e7633b22be10be244eb7681d3367b0b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout' : matrix or packing qualifiers can only be used on a uniform or buffer \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned std140": {
+      "hash": "250f6c5d07db8f4c8253420c01299dc532bdd9495b07d90846979c20f5924205",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'std140' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare std430": {
+      "hash": "e959e961d67a386a8274ddf77d1da009f1c71d65a3b0d5075382be19a5b67413",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "assigned std430": {
+      "hash": "c7eb132d94d21bd0fa101541aba001892300d585b1af69767b054a0b285305c9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'std430' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in std430": {
+      "hash": "6077515b2bd5022654b36d7f2ab1534fbcd93c4c312fdc6217cf630820aa317b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout' : matrix or packing qualifiers can only be used on a uniform or buffer \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned std430": {
+      "hash": "32f333d913435291b9cf386b6f4535962ff02263249a5c21e2d740ee65bcd180",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'std430' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare scalar": {
+      "hash": "8dbfa9275595e50cab08123393d9d15e33e0658394bbbc7507a0d32798f4b667",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'scalar block layout' : required extension not requested: GL_EXT_scalar_block_layout\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned scalar": {
+      "hash": "3d2b72db04049ec10616f7b46bd8c295c5b99a6e4a0c4130679261fd9f33585e",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'scalar' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in scalar": {
+      "hash": "f6c62161f53094c3a5aeb616885b0d7d8f553227ae86cec3dc44255b73ffe5c8",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'scalar block layout' : required extension not requested: GL_EXT_scalar_block_layout\nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned scalar": {
+      "hash": "7ba14cc9b0579d249df7e4e8a548a05503feda4322aae76e0d86911f369774aa",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'scalar' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare STD430": {
+      "hash": "580abaec63779a58139f84546dac926770fd7a979f4829d0ac804ff416f0fcf0",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "assigned STD430": {
+      "hash": "bbd5e0ee4f88d516ffc7147e5472d5fb4c41ebf470f5bf3160bc3adfbbc7ce02",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'std430' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in STD430": {
+      "hash": "a17c178cb125d0efd5310b7b3c22d828961c2e7eb1e2bb6f6d03a8e65c96ab4f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout' : matrix or packing qualifiers can only be used on a uniform or buffer \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned STD430": {
+      "hash": "754d2038b5d707e385aa88dc04b03497a881f2a03ac0de7f5cb21af1833f5c1f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'std430' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare Row_Major": {
+      "hash": "8a7dde29c3803f1703855df9e9cad9285a29e94f1cc69057fb3cd9880ed8aaa3",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "assigned Row_Major": {
+      "hash": "4d7de9ac8e84bcf6f8f5c6a3ba9bc6175cf4740091b88f0607fcd9b8b0a1a6d9",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'row_major' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in Row_Major": {
+      "hash": "10c319a2b89d256e98b418324b7b536418c521d9250d7d5a54dc08e9efdc6d8f",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'layout' : matrix or packing qualifiers can only be used on a uniform or buffer \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned Row_Major": {
+      "hash": "f659fe6987e48798d84ee28df47d951c761ef25cfb4c102e8b2a88ed791e4784",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'row_major' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "bare made_up": {
+      "hash": "c36b022c615b32419979bd9e89ae62eb9c1cbcc405f8aed0437d6162d60ce37d",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'made_up' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "assigned made_up": {
+      "hash": "5365689449fee583a51366c2adde3ae4645cb1bae71cbf623126b3a1b17b4a75",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'made_up' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in made_up": {
+      "hash": "32081fb67a5709d5a949c2ef4251240ea57eae3eb99561bcb62443be5a677798",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'made_up' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4) \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "in assigned made_up": {
+      "hash": "2d125bbcaf268b8577ad535ea8efb96dc7b728b7ed1ab086e12c2caa6fcbca27",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'made_up' : there is no such layout identifier for this stage taking an assigned value \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a built-in whose first out argument picks the element of its second": {
+      "hash": "b95164361750509a2eff22131de457b0b611a19c8b4c6db8b5650b08b307c0d5",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000804f00000000"
+        }
+      }
     }
   }
 }

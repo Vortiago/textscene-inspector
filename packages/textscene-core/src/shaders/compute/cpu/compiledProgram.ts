@@ -3,6 +3,7 @@ import { asWritten, GlslangFolding } from '../../language/glslangFolding.js';
 import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from '../../template/templateTree.js';
+import { ComputeDispatchError } from '../checkDispatch.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { hasLayout } from '../../template/layoutEntries.js';
 import { specialisedWorkgroupSize, structsOf, type ComputeProgram } from '../computeProgram.js';
@@ -15,6 +16,12 @@ import { Scope, type Binding } from './scope.js';
 import { specialisedStage } from './specialisedStage.js';
 import { FLOW, StatementCompiler, stepsOf, type Flow, type Execute, type Steps } from './statements.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
+import {
+  LaneBudget,
+  PRIVATE_LANES_AT_MOST,
+  SHARED_LANES_AT_MOST,
+  WAITING_WORKGROUP_LANES_AT_MOST,
+} from './valueBudget.js';
 
 /** A user function, compiled: how a call enters it and runs its body. */
 export interface CompiledFunction {
@@ -90,6 +97,10 @@ export class CompiledProgram implements ProgramContext {
   private readonly waiting = new Set<string>();
   private readonly globalInits: { index: number; value: Evaluate | undefined; zero: Value }[] = [];
   private globalCount = 0;
+  private readonly globalLanes = new LaneBudget(PRIVATE_LANES_AT_MOST, 'the globals');
+  private readonly sharedLanes = new LaneBudget(SHARED_LANES_AT_MOST, 'the shared memory');
+  /** The lanes of the locals of main and of every function that waits: they stay live across a barrier. */
+  private waitingLocalLanes = 0;
 
   constructor(
     readonly program: ComputeProgram,
@@ -138,6 +149,16 @@ export class CompiledProgram implements ProgramContext {
     };
   }
 
+  /** Throws when the invocations of one workgroup that waits, or is traced, would hold too many lanes. */
+  checkWorkgroupLanes(): void {
+    const invocations = this.workgroupSize.reduce((product, size) => product * size, 1);
+    const lanes = this.globalLanes.total + this.waitingLocalLanes;
+    if (invocations * lanes > WAITING_WORKGROUP_LANES_AT_MOST)
+      throw new ComputeDispatchError([
+        `a workgroup of ${invocations} invocations of ${lanes} lanes: expected at most ${WAITING_WORKGROUP_LANES_AT_MOST} lanes, found ${invocations * lanes}`,
+      ]);
+  }
+
   /** Each invocation's private globals, their initialisers run in the invocation (GLSL 4.60, 4.3). */
   initialGlobals(frame: Frame): void {
     for (const { index, value, zero } of this.globalInits)
@@ -145,7 +166,7 @@ export class CompiledProgram implements ProgramContext {
   }
 
   private declareStage(): void {
-    const compiler = new ExpressionCompiler(this, this.scope, { count: 0 });
+    const compiler = new ExpressionCompiler(this, this.scope, { count: 0, budget: this.globalLanes });
     for (const declaration of this.stage.declarations) {
       switch (declaration.kind) {
         case 'function':
@@ -194,6 +215,7 @@ export class CompiledProgram implements ProgramContext {
           resource: this.resourceOf(name),
         });
       } else if (words.includes('shared')) {
+        this.sharedLanes.add(name, global.type, arraySize, this.structOf, declarator.position);
         this.scope.declare(name, { kind: 'shared', slot: this.sharedZeros.length });
         this.sharedZeros.push(zeroValue(global.type, arraySize, this.structOf));
       } else if (words.includes('const')) {
@@ -202,6 +224,7 @@ export class CompiledProgram implements ProgramContext {
           value: this.constantOf(global, name, value && compiler.expression(value)),
         });
       } else {
+        this.globalLanes.add(name, global.type, arraySize, this.structOf, declarator.position);
         const index = this.globalCount++;
         this.globalInits.push({
           index,
@@ -255,16 +278,20 @@ export class CompiledProgram implements ProgramContext {
     );
 
   private compileFunction(node: FunctionNode, key: string, opaque: OpaqueArguments): CompiledFunction {
-    const slots = { count: 0 };
+    const globalLanes = this.globalLanes.total;
+    const budget = new LaneBudget(PRIVATE_LANES_AT_MOST, `the locals of ${node.name}`, globalLanes);
+    const slots = { count: 0, budget };
     const compiler = new ExpressionCompiler(this, this.scope.child(), slots);
     const parameterSlots = node.arguments.map((argument, index) => {
       const slot = slots.count++;
       compiler.scope.declare(argument.name, opaque[index] ?? { kind: 'local', slot });
       return slot;
     });
-    const parameterZeros = node.arguments.map((argument, index) =>
-      opaque[index] === undefined ? zeroValue(argument.type, argument.arraySize, this.structOf) : 0
-    );
+    const parameterZeros = node.arguments.map((argument, index) => {
+      if (opaque[index] !== undefined) return 0;
+      budget.add(argument.name, argument.type, argument.arraySize, this.structOf, node.position);
+      return zeroValue(argument.type, argument.arraySize, this.structOf);
+    });
     const statements = new StatementCompiler(compiler, this.waits, this.isTraced);
     const isWaiting = this.waiting.has(node.name);
     const compiled: { run?: Execute; steps?: Steps } = {};
@@ -282,6 +309,7 @@ export class CompiledProgram implements ProgramContext {
     };
     this.functions.set(key, fn);
     const body = statements.block(node.body.statements);
+    if (isWaiting || node.name === 'main') this.waitingLocalLanes += budget.total - globalLanes;
     if (isWaiting) compiled.steps = stepsOf(body);
     else compiled.run = body.run;
     return fn;

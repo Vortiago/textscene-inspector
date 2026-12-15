@@ -170,6 +170,7 @@ export function dispatchGroups(
 ): GroupsResult {
   const given = bindingsBySlot(program.slots, dispatch);
   const compiled = compiledFor(program, dispatch.specialization, dispatch.trace !== undefined);
+  if (compiled.mainWaits || dispatch.trace) compiled.checkWorkgroupLanes();
   const slots = boundSlots(program, given, options);
   const pushBytes = dispatch.pushConstant?.slice(0) ?? new ArrayBuffer(0);
   const run: RunState = {

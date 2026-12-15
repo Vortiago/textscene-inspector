@@ -53,7 +53,7 @@ The runner picks a path for each dispatch, on evidence from the program:
 
 - **WebGL2**: a program of float 2D images and textures alone, with no buffer, push constant, specialisation constant, array of resources, or atomic whose returned value it reads. The runner draws it as fragment passes. If the program does not link or its run fails, the runner runs it on the CPU, and the reason says why.
 - **CPU workers**: every other program. The runner splits the workgroups over workers in batches, unless an atomic on a buffer or an image can order the workgroups. Then one worker runs them all.
-- **CPU in this thread**: when the host gives no worker, or a worker fails to start.
+- **CPU in this thread**: only when the host gives the runner no worker factory, as in Node and tests. A runner given a worker factory never runs in the thread: a worker that fails to start or load rejects the dispatch, because a runaway loop in the thread blocks the page and the abort signal cannot fire.
 
 Ownership is explicit. The WebGL2 path uploads the bound images, draws, reads the targets back into new bytes, and frees its textures and targets before the dispatch resolves. No GPU handle outlives a dispatch. A consumer that draws a result uploads the bytes itself.
 

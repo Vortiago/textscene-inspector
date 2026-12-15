@@ -23,6 +23,7 @@ import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
 import { hasLayout } from '../template/layoutEntries.js';
 import { layoutNumber } from './layoutQualifiers.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
+import { checkLayoutIdentifiers } from './layoutIdentifiers.js';
 import { convertedLane } from './cpu/lanes.js';
 import { byteSize, type MemoryType } from './cpu/memory.js';
 
@@ -98,6 +99,7 @@ function checkedLocalSize(
   position: SourcePosition
 ): number | undefined {
   if (size === undefined) return undefined;
+  // The layout check sees only a literal 0, and a folded expression such as `1 - 1` gives 0 too.
   if (size === 0) throw new ComputeRefusal('compile error', `'${name}' : must be at least 1`, position);
   if (size > GLSLANG_WORKGROUP_SIZE_AT_MOST[axis]!)
     throw new ComputeRefusal(
@@ -106,40 +108,6 @@ function checkedLocalSize(
       position
     );
   return size;
-}
-
-/** The layout identifiers glslang reads in a compute stage, besides the image formats (GLSL 4.60, 4.4). */
-const LAYOUT_IDENTIFIERS: ReadonlySet<string> = new Set([
-  ...LOCAL_SIZES.flatMap((name) => [name, `${name}_id`]),
-  'shared',
-  'packed',
-  'std140',
-  'std430',
-  'row_major',
-  'column_major',
-  'binding',
-  'offset',
-  'align',
-  'set',
-  'push_constant',
-  'constant_id',
-  'location',
-  'component',
-  'index',
-]);
-
-/** glslang refuses a layout identifier it does not know, such as a template's unreplaced placeholder. */
-function checkLayoutIdentifiers(declaration: TemplateDeclaration): void {
-  if (!('qualifiers' in declaration) || !declaration.qualifiers.layout) return;
-  const unknown = declaration.qualifiers.layout.find(
-    ({ name }) => !LAYOUT_IDENTIFIERS.has(name) && !isFormatQualifier(name)
-  );
-  if (unknown)
-    throw new ComputeRefusal(
-      'compile error',
-      `'${unknown.name}' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4)`,
-      declaration.position
-    );
 }
 
 /** glslang gives a compute stage the derivatives only with `GL_NV_compute_shader_derivatives`. */

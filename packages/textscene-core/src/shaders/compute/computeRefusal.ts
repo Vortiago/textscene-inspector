@@ -1,7 +1,8 @@
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 
-/** Godot refuses the file or stage; this port runs no such construct yet; or this port failed. */
-export type ComputeRefusalKind = 'file error' | 'compile error' | 'unsupported' | 'internal fault';
+/** Godot refuses the file, stage or pipeline; this port runs no such construct yet; or this port failed. */
+export type ComputeRefusalKind =
+  'file error' | 'compile error' | 'pipeline error' | 'unsupported' | 'internal fault';
 
 export class ComputeRefusal extends Error {
   constructor(

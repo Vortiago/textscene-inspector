@@ -242,7 +242,8 @@ class TemplateParser implements TemplateScope {
     this.tokens.expect('(');
     const entries: LayoutEntry[] = [];
     for (;;) {
-      const name = this.tokens.identifier().text;
+      // glslang lower-cases a layout identifier before it reads it (ParseHelper.cpp:5614).
+      const name = this.tokens.identifier().text.toLowerCase();
       if (this.tokens.accept('=')) entries.push({ name, value: this.expressions.layoutValue() });
       else entries.push({ name });
       if (this.tokens.accept(')')) return entries;

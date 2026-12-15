@@ -1,0 +1,57 @@
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
+import { elementOf, glslShapeOf, laneCountOf } from '../../template/glslTypes.js';
+import { ComputeRefusal } from '../computeRefusal.js';
+import type { StructOf } from './values.js';
+
+/** The lanes of one invocation's globals plus a function's locals: far past an ordinary shader. */
+export const PRIVATE_LANES_AT_MOST = 2 ** 20;
+
+/** The lanes of one workgroup's shared values: Vulkan allows 32 KiB, so this is generous. */
+export const SHARED_LANES_AT_MOST = 2 ** 20;
+
+/** The lanes a workgroup that waits holds at once, as each of its invocations keeps its own locals. */
+export const WAITING_WORKGROUP_LANES_AT_MOST = 2 ** 24;
+
+/** The lanes a declaration holds, with every array multiplied out and no value built. */
+function lanesOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
+  if (arraySize !== undefined) return arraySize * lanesOf(type, undefined, structOf);
+  const element = elementOf(type);
+  if (element.arraySize !== undefined) return lanesOf(element.type, element.arraySize, structOf);
+  const struct = structOf(type);
+  if (struct)
+    return struct.members.reduce((sum, member) => sum + lanesOf(member.type, member.arraySize, structOf), 0);
+  const shape = glslShapeOf(type);
+  if (!shape) throw new Error(`expected a value type or a struct, got ${type}`);
+  return laneCountOf(shape);
+}
+
+/** Counts the lanes of declarations and refuses the one that passes `limit`, before it is built. */
+export class LaneBudget {
+  total: number;
+
+  constructor(
+    private readonly limit: number,
+    private readonly owner: string,
+    /** Lanes already held by another budget that counts against this one. */
+    held = 0
+  ) {
+    this.total = held;
+  }
+
+  add(
+    name: string,
+    type: string,
+    arraySize: number | undefined,
+    structOf: StructOf,
+    position: SourcePosition
+  ): void {
+    const total = this.total + lanesOf(type, arraySize, structOf);
+    if (total > this.limit)
+      throw new ComputeRefusal(
+        'unsupported',
+        `${name} in ${this.owner}: expected at most ${this.limit} lanes, found ${total}`,
+        position
+      );
+    this.total = total;
+  }
+}

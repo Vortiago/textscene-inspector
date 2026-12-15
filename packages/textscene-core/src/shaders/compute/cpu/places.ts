@@ -71,6 +71,9 @@ type BindContainer = (frame: Frame) => () => Value[];
 
 const NO_ADDRESS = -1;
 
+/** The container under an owner that an index put out of range: members read zero and take no write. */
+const NO_VALUE: Value[] = Object.freeze([]) as unknown as Value[];
+
 const isAddress = (address: number) => address >= 0;
 
 /** `address` moved on by `bytes`, or still no address: a place past an invalid index stays invalid. */
@@ -157,7 +160,7 @@ function ownedBy(owner: StoragePlace | LanesPlace): Pick<StoragePlace, 'containe
     bindContainer: (frame) => {
       const outer = owner.bindContainer(frame);
       const key = owner.key(frame, outer());
-      return () => (key === undefined ? [] : (outer()[key] as Value[]));
+      return () => (key === undefined ? NO_VALUE : ((outer()[key] as Value[] | undefined) ?? NO_VALUE));
     },
   };
 }
@@ -271,6 +274,7 @@ class LocatedCompiler {
       kind: 'storage',
       ...owned,
       key: (frame, values) => {
+        if (values === NO_VALUE) return undefined;
         const at = index(frame);
         return at >= 0 && at < values.length ? at : outOfRange(frame, position);
       },
@@ -426,12 +430,12 @@ function valueOf(located: StoragePlace | LanesPlace): Evaluate {
     return (frame) => {
       const container = located.container(frame);
       const lanes = located.lanes(frame);
-      return lanes ? lanes.map((lane) => container[lane]!) : [];
+      return lanes && container !== NO_VALUE ? lanes.map((lane) => container[lane]!) : NO_VALUE;
     };
   return (frame) => {
     const container = located.container(frame);
     const key = located.key(frame, container);
-    return key === undefined ? [] : container[key]!;
+    return key === undefined ? NO_VALUE : ((container[key] as Value | undefined) ?? NO_VALUE);
   };
 }
 
@@ -470,14 +474,14 @@ class StorageSlot implements BoundPlace {
   constructor(private readonly zero: () => Value) {}
 
   read(): Value {
-    if (this.key === undefined) return this.zero();
-    // A bound owner out of range finds an empty container, so its member reads zero.
-    return (this.bound ? this.bound() : this.container)[this.key] ?? this.zero();
+    const container = this.bound ? this.bound() : this.container;
+    if (this.key === undefined || container === NO_VALUE) return this.zero();
+    return container[this.key]!;
   }
 
   write(value: Value): void {
-    if (this.key === undefined) return;
-    (this.bound ? this.bound() : this.container)[this.key] = cloned(value);
+    const container = this.bound ? this.bound() : this.container;
+    if (this.key !== undefined && container !== NO_VALUE) container[this.key] = cloned(value);
   }
 }
 
@@ -486,10 +490,12 @@ class LanesSlot implements BoundPlace {
   bound: BoundContainer;
   lanes: readonly number[] | undefined;
 
+  constructor(private readonly zero: () => Value) {}
+
   read(): Value {
     const { lanes } = this;
-    if (!lanes) return [];
     const container = this.bound ? this.bound() : this.container;
+    if (!lanes || container === NO_VALUE) return this.zero();
     const out = new Array<Value>(lanes.length);
     for (let index = 0; index < lanes.length; index++) out[index] = container[lanes[index]!]!;
     return out;
@@ -497,8 +503,8 @@ class LanesSlot implements BoundPlace {
 
   write(value: Value): void {
     const { lanes } = this;
-    if (!lanes) return;
     const container = this.bound ? this.bound() : this.container;
+    if (!lanes || container === NO_VALUE) return;
     for (let index = 0; index < lanes.length; index++) container[lanes[index]!] = (value as Value[])[index]!;
   }
 }
@@ -613,12 +619,12 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
         slot.lanes = located.lanes(frame);
         slot.container = container;
       },
-      () => new LanesSlot()
+      () => new LanesSlot(zero)
     );
     return {
       ...place,
       bind: (frame) => {
-        const slot = new LanesSlot();
+        const slot = new LanesSlot(zero);
         slot.bound = located.bindContainer(frame);
         slot.lanes = located.lanes(frame);
         return slot;

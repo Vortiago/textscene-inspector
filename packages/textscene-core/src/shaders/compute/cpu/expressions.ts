@@ -21,6 +21,7 @@ import {
 import type { CompiledFunction, OpaqueArguments, ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
 import { cloned } from './values.js';
+import type { LaneBudget } from './valueBudget.js';
 
 const unsupported = (reason: string, position: SourcePosition): never => {
   throw new ComputeRefusal('unsupported', reason, position);
@@ -39,13 +40,19 @@ type ArgumentFill = (frame: Frame, locals: Value[], bound: BoundPlace[]) => void
 /** Passed where a call has no `out` argument and so collects no place. */
 const NO_BOUND_PLACES: BoundPlace[] = [];
 
+/** The slots a function's locals take, and the lanes they hold against its budget. */
+export interface FunctionSlots {
+  count: number;
+  readonly budget: LaneBudget;
+}
+
 /** Compiles the expressions of one function body against its scope and its local slots. */
 export class ExpressionCompiler implements PlaceContext {
   constructor(
     readonly program: ProgramContext,
     public scope: Scope,
     /** The slots the function's locals take so far; each declaration takes a new one. */
-    readonly slots: { count: number }
+    readonly slots: FunctionSlots
   ) {}
 
   get structOf() {

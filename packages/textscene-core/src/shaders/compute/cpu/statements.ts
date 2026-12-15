@@ -127,7 +127,8 @@ export class StatementCompiler {
       const value = declarator.value && this.compiler.owned(declarator.value);
       const slot = this.compiler.slots.count++;
       this.compiler.scope.declare(declarator.name, { kind: 'local', slot });
-      const { structOf } = this.compiler;
+      const { structOf, slots } = this.compiler;
+      slots.budget.add(declarator.name, node.type, declarator.arraySize, structOf, declarator.position);
       const zero = zeroValue(node.type, declarator.arraySize, structOf);
       const store = (frame: Frame) => {
         frame.locals[slot] = value ? value(frame) : cloned(zero);
