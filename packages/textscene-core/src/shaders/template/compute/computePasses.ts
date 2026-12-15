@@ -1,3 +1,4 @@
+import { groupedBy } from './groupedBy.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import { lowerFunction } from '../../language/lowering/lower.js';
 import {
@@ -196,16 +197,13 @@ function withLayersTogether(
   stores: readonly CallNode[],
   main: FunctionNode
 ): DirectImage[] {
-  return [...new Set(images.map(({ target }) => target.name))].flatMap((name) => {
-    const layers = images.filter(({ target }) => target.name === name);
+  const storesOf = groupedBy(stores, imageOf);
+  return [...groupedBy(images, ({ target }) => target.name)].flatMap(([name, layers]) => {
     const [first] = layers;
     const canDrawTogether =
       layers.length > 1 &&
       layers.every(({ offset }) => isSameOffset(offset, first!.offset)) &&
-      storesRunTogether(
-        stores.filter((store) => imageOf(store) === name),
-        main.body
-      );
+      storesRunTogether(storesOf.get(name) ?? [], main.body);
     if (!canDrawTogether) return layers;
     const together = layers.map(({ target }) => target.layer!);
     return [{ target: { kind: 'image', name, layers: together }, offset: first!.offset }];

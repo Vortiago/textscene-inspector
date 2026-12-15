@@ -46,5 +46,6 @@ export function swizzled(owner: Expression, letters: string): MemberNode | strin
 /** The lane each letter of a swizzle reads: `zx` reads lanes 2 and 0. */
 export function swizzleLanes(member: MemberNode): number[] {
   const set = member.row.id.slice(member.row.id.indexOf('.') + 1);
+  // eslint-disable-next-line work/no-nested-scan -- a swizzle's letter set holds four letters
   return [...member.name].map((letter) => set.indexOf(letter));
 }

@@ -1,3 +1,4 @@
+import { groupedBy } from './groupedBy.js';
 import { writtenNames } from '../../language/assignment.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import {
@@ -137,7 +138,7 @@ export function groupTileMains(
     const filled = withoutStores({ ...main, body: block(shared, main.position) }).body.statements;
     // Only the writer reads a write after the last barrier, from its own locals.
     if (phase === phases.length - 1) continue;
-    const entriesOf = entriesByArray(written.entries);
+    const entriesOf = groupedBy(written.entries, (entry) => entry.array);
     for (const array of arrays) {
       const entries = entriesOf.get(array);
       if (!entries) continue;
@@ -199,16 +200,6 @@ function writerTilesByArray(
 }
 
 /** An entry an invocation writes in a phase: locals keeping its last value, place and whether it ran. */
-function entriesByArray(entries: readonly WrittenEntry[]): Map<SharedArray, WrittenEntry[]> {
-  const byArray = new Map<SharedArray, WrittenEntry[]>();
-  for (const entry of entries) {
-    const list = byArray.get(entry.array);
-    if (list) list.push(entry);
-    else byArray.set(entry.array, [entry]);
-  }
-  return byArray;
-}
-
 interface WrittenEntry {
   readonly array: SharedArray;
   /** The text of the index the entry's writes name. */

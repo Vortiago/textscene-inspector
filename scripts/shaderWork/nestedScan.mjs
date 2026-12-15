@@ -73,7 +73,9 @@ function variableOf(identifier, scope) {
 /** A literal, an entry of a constant table, or a constant made from either has a length the source fixes. */
 function hasFixedLength(target, scope) {
   const bare = unwrapped(target);
-  if (['ArrayExpression', 'Literal', 'TemplateLiteral'].includes(bare.type)) return true;
+  if (bare.type === 'ArrayExpression')
+    return bare.elements.every((element) => element?.type !== 'SpreadElement');
+  if (bare.type === 'Literal' || bare.type === 'TemplateLiteral') return true;
   if (bare.type === 'LogicalExpression')
     return hasFixedLength(bare.left, scope) && hasFixedLength(bare.right, scope);
   if (bare.type === 'MemberExpression') return hasFixedLength(bare.object, scope);

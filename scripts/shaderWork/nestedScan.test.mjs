@@ -27,6 +27,13 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
+  it('rejects a scan of an outer list in a callback over a spread list', async () => {
+    const code = `
+      export const layers = (images: { name: string }[]) =>
+        [...new Set(images.map(({ name }) => name))].flatMap((name) => images.filter((image) => image.name === name));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
   it("allows a scan of each element's own list", async () => {
     const code = `
       export const shared = (globals: { words: string[] }[]) =>
