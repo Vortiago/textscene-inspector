@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { glslShapeOf } from './glslTypes.js';
+import { glslShapeOf, isSixteenBit } from './glslTypes.js';
 
 /** The value a uniform of `type` holds before the caller writes one: zero, as an unwritten GPU buffer. */
 export function initialValue(type: string): unknown {
   const shape = glslShapeOf(type);
-  if (!shape || shape.scalar === 'float16')
+  if (!shape || isSixteenBit(shape.scalar))
     throw new Error(`expected a uniform of a value type the emitter writes, got ${type}`);
   const zero = shape.scalar === 'bool' ? false : 0;
   if (shape.columns === 1 && shape.rows === 1) return zero;

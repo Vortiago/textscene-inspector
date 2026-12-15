@@ -15,7 +15,7 @@ import {
   type BlockPacking,
   type PlacedMember,
 } from './blockLayout.js';
-import { elementOf, glslShapeOf } from './glslTypes.js';
+import { elementOf, glslShapeOf, isSixteenBit } from './glslTypes.js';
 
 /** A word as `4 * (row + slots) + words`, the first dynamic step of whole slots kept as `row`. */
 type SlotIndex = { readonly row?: BlockRow; readonly slots?: Node; readonly words: number };
@@ -83,7 +83,7 @@ class BlockReader {
       } satisfies ArrayValue;
     }
     const shape = glslShapeOf(type);
-    if (!shape || shape.scalar === 'float16')
+    if (!shape || isSixteenBit(shape.scalar))
       throw new Error(`expected a 32-bit value type in a block, got ${type}`);
     const scalar = shape.scalar;
     if (shape.columns === 1) return this.vector(scalar, shape.rows, word);

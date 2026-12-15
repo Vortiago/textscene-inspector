@@ -44,8 +44,10 @@ function roundedShift(value: number, shift: number): number {
 const toFloat = (value: number) => Math.fround(value);
 const toInt = (value: number) => value | 0;
 const toUint = (value: number) => value >>> 0;
+const toInt16 = (value: number) => (value << 16) >> 16;
+const toUint16 = (value: number) => value & 0xffff;
 
-/** The rounding of a number to a lane of `scalar`: to 32 or 16 bits, or wrapped to 32 bits. */
+/** The rounding of a number to a lane of `scalar`: to 32 or 16 bits, or wrapped to 16 or 32 bits. */
 export function laneStorer(scalar: GlslScalar): (value: number) => number {
   switch (scalar) {
     case 'float':
@@ -54,10 +56,21 @@ export function laneStorer(scalar: GlslScalar): (value: number) => number {
       return halfRound;
     case 'int':
       return toInt;
+    case 'int16':
+      return toInt16;
+    case 'uint16':
+      return toUint16;
     default:
       return toUint;
   }
 }
+
+/** Whether `scalar` is a signed integer, 16 or 32 bits wide. */
+export const isSignedInteger = (scalar: GlslScalar): boolean => scalar === 'int' || scalar === 'int16';
+
+/** The bits of an integer lane: a negative 16-bit lane is held sign-extended, so its upper bits are cut. */
+export const laneBits = (scalar: GlslScalar, lane: number): number =>
+  scalar === 'int16' || scalar === 'uint16' ? lane & 0xffff : lane;
 
 /** A number as a lane of `scalar` holds it. */
 export const storedLane = (scalar: GlslScalar, value: number): number => laneStorer(scalar)(value);
@@ -73,10 +86,17 @@ export function convertedLane(from: GlslScalar, to: GlslScalar, value: Lane): La
   return storedLane(to, number);
 }
 
+const INTEGER_RANGE: Readonly<Partial<Record<GlslScalar, readonly [number, number]>>> = {
+  int: [-0x80000000, 0x7fffffff],
+  uint: [0, 0xffffffff],
+  int16: [-0x8000, 0x7fff],
+  uint16: [0, 0xffff],
+};
+
 /** Vulkan leaves an out-of-range float's integer open: Godot on llvmpipe saturates, and NaN gives 0. */
 function saturatedInteger(to: GlslScalar, value: number): number {
   if (Number.isNaN(value)) return 0;
-  const [low, high] = to === 'uint' ? [0, 0xffffffff] : [-0x80000000, 0x7fffffff];
+  const [low, high] = INTEGER_RANGE[to] ?? INTEGER_RANGE.int!;
   return Math.min(Math.max(Math.trunc(value), low), high);
 }
 
@@ -141,9 +161,23 @@ const UINT_ARITHMETIC: Readonly<Record<string, Arithmetic>> = {
   OP_BIT_XOR: (a, b) => (a ^ b) >>> 0,
 };
 
+/** A 16-bit integer lane's operation: the 32-bit one, its result wrapped to 16 bits. */
+const wrapped = (operations: Readonly<Record<string, Arithmetic>>, store: (value: number) => number) =>
+  Object.fromEntries(
+    Object.entries(operations).map(([op, operation]) => [
+      op,
+      (a: number, b: number) => store(operation(a, b)),
+    ])
+  ) as Readonly<Record<string, Arithmetic>>;
+
+const INT16_ARITHMETIC = wrapped(INT_ARITHMETIC, toInt16);
+const UINT16_ARITHMETIC = wrapped(UINT_ARITHMETIC, toUint16);
+
 /** The lane operation of `op` on lanes of `scalar`, its result stored as that scalar holds it. */
 export function arithmeticLane(op: string, scalar: GlslScalar): Arithmetic | undefined {
   if (scalar === 'float') return FLOAT_ARITHMETIC[op];
   if (scalar === 'float16') return HALF_ARITHMETIC[op];
+  if (scalar === 'int16') return INT16_ARITHMETIC[op];
+  if (scalar === 'uint16') return UINT16_ARITHMETIC[op];
   return (scalar === 'int' ? INT_ARITHMETIC : UINT_ARITHMETIC)[op];
 }

@@ -2,7 +2,7 @@ import type { GlslScalar, GlslShape } from '../../template/glslTypes.js';
 import { halfToFloat } from '../../../godot/math/halfFloat.js';
 import { degToRad, radToDeg } from '../../../godot/math/math.js';
 import { roundEven } from '../../language/glslangCalls.js';
-import { floatToHalf, laneStorer, type Lane, type Value } from './lanes.js';
+import { floatToHalf, isSignedInteger, laneBits, laneStorer, type Lane, type Value } from './lanes.js';
 import { isScalarShape, mapLanePairs, mapLanes, shapeOf } from './operators.js';
 
 /** A built-in on its evaluated arguments, one parameter each. It returns a new value, never an argument. */
@@ -127,7 +127,7 @@ function bitfieldExtract(scalar: GlslScalar): Ternary {
   return (value, offset, bits) => {
     if (bits === 0) return 0;
     const field = bits === 32 ? value >>> 0 : (value >>> offset) & ((2 ** bits - 1) >>> 0);
-    return scalar === 'int' ? (field << (32 - bits)) >> (32 - bits) : field >>> 0;
+    return isSignedInteger(scalar) ? (field << (32 - bits)) >> (32 - bits) : field >>> 0;
   };
 }
 
@@ -152,7 +152,7 @@ const bitCount = (value: number) => {
 const findLSB = (value: number) => (value === 0 ? -1 : 31 - Math.clz32(value & -value));
 /** For a negative `int`, the highest clear bit (GLSL 4.60, 8.8). */
 const findMSB = (scalar: GlslScalar): Unary => {
-  const isSigned = scalar === 'int';
+  const isSigned = isSignedInteger(scalar);
   return (value) => {
     const bits = isSigned && value < 0 ? ~value : value;
     return bits === 0 ? -1 : 31 - Math.clz32(bits);
@@ -172,7 +172,13 @@ const PACKS: Readonly<Record<string, BuiltIn>> = {
   unpackHalf2x16: (v) => unpacked(v as number, 16, halfToFloat),
   packFloat2x16: (v) => packed(v as number[], 16, floatToHalf),
   unpackFloat2x16: (v) => unpacked(v as number, 16, halfToFloat),
+  packUint2x16: (v) => packedHalves(v),
+  packInt2x16: (v) => packedHalves(v) | 0,
+  unpackUint2x16: (v) => unpacked(v as number, 16, (bits) => bits),
+  unpackInt2x16: (v) => unpacked(v as number, 16, (bits) => (bits << 16) >> 16),
 };
+
+const packedHalves = (v: Value) => packed(v as number[], 16, (x) => x);
 
 function packed(values: readonly number[], width: number, encode: Unary): number {
   const mask = 2 ** width - 1;
@@ -378,11 +384,27 @@ function bitwise(name: string, shapes: readonly GlslShape[], type: string): Buil
     case 'intBitsToFloat':
       return mapLanes(isScalars[0]!, bitsFloat);
     case 'bitCount':
-      return mapLanes(isScalars[0]!, bitCount);
+      return mapLanes(isScalars[0]!, (lane: number) => bitCount(laneBits(scalar, lane)));
+    case 'halfBitsToInt16':
+    case 'float16BitsToInt16':
+      return mapLanes(isScalars[0]!, (lane: number) => (floatToHalf(lane) << 16) >> 16);
+    case 'halfBitsToUint16':
+    case 'float16BitsToUint16':
+      return mapLanes(isScalars[0]!, floatToHalf);
+    case 'int16BitsToHalf':
+    case 'int16BitsToFloat16':
+    case 'uint16BitsToHalf':
+    case 'uint16BitsToFloat16':
+      return mapLanes(isScalars[0]!, (lane: number) => halfToFloat(lane & 0xffff));
     case 'findLSB':
       return mapLanes(isScalars[0]!, findLSB);
     case 'findMSB':
       return mapLanes(isScalars[0]!, findMSB(scalar));
+    case 'pack32':
+      return (v) => (isSignedInteger(scalar) ? packedHalves(v) | 0 : packedHalves(v));
+    case 'unpack16':
+      return (v) =>
+        unpacked(v as number, 16, isSignedInteger(scalar) ? (bits) => (bits << 16) >> 16 : (bits) => bits);
     case 'bitfieldReverse':
       return mapLanes(isScalars[0]!, (lane: number) => round(bitfieldReverse(lane)));
     case 'bitfieldExtract': {

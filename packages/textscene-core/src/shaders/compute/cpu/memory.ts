@@ -1,5 +1,5 @@
 import { blockLayout, columnStride, elementStride, type BlockPacking } from '../../template/blockLayout.js';
-import { elementOf, glslShapeOf, type GlslScalar } from '../../template/glslTypes.js';
+import { elementOf, glslShapeOf, isSixteenBit, type GlslScalar } from '../../template/glslTypes.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { StructOf } from './values.js';
 
@@ -49,7 +49,7 @@ function memoryType(
   const struct = structOf(type);
   if (struct) return structType(struct.members, packing, structOf);
   const shape = glslShapeOf(type);
-  if (!shape || shape.scalar === 'float16')
+  if (!shape || isSixteenBit(shape.scalar))
     throw new Error(`expected a 32-bit value type or a struct in memory, got ${type}`);
   if (shape.columns === 1) return { kind: 'lanes', scalar: shape.scalar, lanes: shape.rows };
   return {

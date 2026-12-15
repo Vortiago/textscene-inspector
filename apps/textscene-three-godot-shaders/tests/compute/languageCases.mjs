@@ -541,6 +541,31 @@ void main() {
     }
   ),
   programCase(
+    '16-bit integer division and remainder by zero, and the lowest int16 by -1',
+    `#extension GL_EXT_shader_explicit_arithmetic_types : require\nlayout(local_size_x = 1) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { int zero; int minimum; int minusOne; int seven; } inputs;\nvoid main() {\n  int16_t zero = int16_t(inputs.zero);\n  int16_t seven = int16_t(inputs.seven);\n  uint16_t uzero = uint16_t(inputs.zero);\n  int16_t minimum = int16_t(inputs.minimum >> 16);\n  int16_t minusOne = int16_t(inputs.minusOne);\n  result.values[0] = uint(int(seven / zero));\n  result.values[1] = uint(int(-seven / zero));\n  result.values[2] = uint(int(seven % zero));\n  result.values[3] = uint(int(-seven % zero));\n  result.values[4] = uint(uint16_t(7) / uzero);\n  result.values[5] = uint(uint16_t(7) % uzero);\n  result.values[6] = uint(int(minimum / minusOne));\n  result.values[7] = uint(int(minimum % minusOne));\n}\n`,
+    {
+      resources: [
+        ...outWords(8),
+        { set: 0, binding: 1, type: 'storage buffer', bytes: wordsHex([0, 0x80000000, 0xffffffff, 7]) },
+      ],
+    }
+  ),
+  programCase(
+    'floats out of the 16-bit integer range, infinities and NaN converted to int16_t and uint16_t',
+    `#extension GL_EXT_shader_explicit_arithmetic_types : require\nlayout(local_size_x = 9) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { float values[]; } inputs;\nvoid main() {\n  uint i = gl_LocalInvocationID.x;\n  result.values[i] = uint(int(int16_t(inputs.values[i])));\n  result.values[i + 9u] = uint(uint16_t(inputs.values[i]));\n}\n`,
+    {
+      resources: [
+        ...outWords(18),
+        {
+          set: 0,
+          binding: 1,
+          type: 'storage buffer',
+          bytes: floatsHex([70000, -70000, 32768, -32769, 65536, Infinity, -Infinity, NaN, 3e38]),
+        },
+      ],
+    }
+  ),
+  programCase(
     'floats out of the int and uint range, infinities and NaN converted to int and uint',
     `layout(local_size_x = 9) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { float values[]; } inputs;\nvoid main() {\n  uint i = gl_LocalInvocationID.x;\n  result.values[i] = uint(int(inputs.values[i]));\n  result.values[i + 9u] = uint(inputs.values[i]);\n}\n`,
     {

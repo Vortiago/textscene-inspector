@@ -706,6 +706,34 @@
           "hex": "7f7f817f"
         }
       }
+    },
+    "16-bit integer division and remainder by zero, and the lowest int16 by -1": {
+      "hash": "bfda87285fa329cb990d74c5cb42d032d2e2e920726d92f26ac2b3ad9ee124ab",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000000000000000ffffffffffffffffffff0000ffff00000080ffff00000000"
+        },
+        "0:1": {
+          "hex": "0000000000000080ffffffff07000000"
+        }
+      }
+    },
+    "floats out of the 16-bit integer range, infinities and NaN converted to int16_t and uint16_t": {
+      "hash": "ddf0df0d07ea0371976febc2251b3cbf565529b0e892c7008413b865751909e8",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "ff7f00000080ffffff7f00000080ffffff7f0000ff7f00000080ffff00000000ff7f0000ffff0000000000000080000000000000ffff0000ffff00000000000000000000ffff0000"
+        },
+        "0:1": {
+          "hex": "00b8884700b888c700000047000100c7000080470000807f000080ff0000c07fe6b1617f"
+        }
+      }
     }
   }
 }

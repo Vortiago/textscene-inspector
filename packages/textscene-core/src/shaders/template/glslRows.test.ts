@@ -16,6 +16,18 @@ describe('builtInOverloads', () => {
     expect(rows.some((row) => row.id === 'texture(sampler2D,f16vec2)')).toBe(false);
   });
 
+  it('gives the 16-bit integer forms of the functions glslang adds', () => {
+    expect(resolvedOverload(builtInOverloads('abs'), ['i16vec2'])?.returns).toBe('i16vec2');
+    expect(resolvedOverload(builtInOverloads('max'), ['u16vec3', 'uint16_t'])?.returns).toBe('u16vec3');
+    expect(resolvedOverload(builtInOverloads('halfBitsToUint16'), ['f16vec4'])?.returns).toBe('u16vec4');
+    expect(resolvedOverload(builtInOverloads('lessThan'), ['i16vec2', 'i16vec2'])?.returns).toBe('bvec2');
+  });
+
+  it('leaves out halfBitsToInt16 on three lanes, which glslang misspells', () => {
+    const rows = builtInOverloads('halfBitsToInt16');
+    expect(rows.map((row) => row.args?.[0])).toEqual(['float16_t', 'f16vec2', 'f16vec4']);
+  });
+
   it('retains matrix conversions that Godot classifies as functions', () => {
     expect(resolvedOverload(builtInOverloads('mat3'), ['mat2'])).toBe(namedRow('mat3(mat2)'));
   });

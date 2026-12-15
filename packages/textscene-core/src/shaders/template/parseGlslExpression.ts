@@ -20,6 +20,8 @@ import {
   withScalar,
   canonicalType,
   convertsImplicitly,
+  isIntegerScalar,
+  isSixteenBit,
   isOpaqueType,
   arrayOf,
   elementOf,
@@ -243,17 +245,18 @@ export class GlslExpressionParser {
     const b = glslShapeOf(right.type);
     if (!a || !b) return fail();
     if (op === 'OP_SHIFT_LEFT' || op === 'OP_SHIFT_RIGHT') {
-      if (!isInteger(a) || !isInteger(b) || a.columns > 1 || (b.rows > 1 && b.rows !== a.rows)) fail();
+      if (
+        !isIntegerScalar(a.scalar) ||
+        !isIntegerScalar(b.scalar) ||
+        a.columns > 1 ||
+        (b.rows > 1 && b.rows !== a.rows)
+      )
+        fail();
       return { operands: [left, right], type: left.type };
     }
     const scalar = commonScalar(a.scalar, b.scalar);
     if (!scalar || scalar === 'bool') return fail();
-    if (
-      ['OP_BIT_AND', 'OP_BIT_OR', 'OP_BIT_XOR', 'OP_MOD'].includes(op) &&
-      scalar !== 'int' &&
-      scalar !== 'uint'
-    )
-      fail();
+    if (['OP_BIT_AND', 'OP_BIT_OR', 'OP_BIT_XOR', 'OP_MOD'].includes(op) && !isIntegerScalar(scalar)) fail();
     const operands = [
       this.converted(left, withScalar(a, scalar)),
       this.converted(right, withScalar(b, scalar)),
@@ -298,7 +301,7 @@ export class GlslExpressionParser {
       (op === 'OP_NOT'
         ? shape.scalar === 'bool' && shape.rows === 1
         : op === 'OP_BIT_INVERT'
-          ? shape.scalar === 'int' || shape.scalar === 'uint'
+          ? isIntegerScalar(shape.scalar)
           : shape.scalar !== 'bool');
     if (!takes) this.tokens.fail(`wrong operand type for '${token.text}': '${operand.type}'`, token.position);
   }
@@ -388,7 +391,9 @@ export class GlslExpressionParser {
     const shape = glslShapeOf(owner.type);
     if (shape?.columns === 1 && shape.rows === 1) return this.scalarSwizzle(owner, name, shape);
     const swizzle =
-      shape?.scalar === 'float16' ? float16Swizzle(owner, name.text, shape) : swizzled(owner, name.text);
+      shape && isSixteenBit(shape.scalar)
+        ? sixteenBitSwizzle(owner, name.text, shape)
+        : swizzled(owner, name.text);
     if (typeof swizzle === 'string')
       this.tokens.fail(`illegal vector field selection: ${name.text}`, name.position);
     return swizzle;
@@ -659,8 +664,6 @@ function negated(constant: ConstantNode, token: PpToken): ConstantNode {
   return { ...constant, values, position: token.position };
 }
 
-const isInteger = (shape: GlslShape) => shape.scalar === 'int' || shape.scalar === 'uint';
-
 /** The shape of an arithmetic result over operands of one scalar kind, or nothing for none. */
 function resultShape(op: string, a: GlslShape, b: GlslShape): Omit<GlslShape, 'scalar'> | undefined {
   const isScalar = (shape: GlslShape) => shape.columns === 1 && shape.rows === 1;
@@ -751,8 +754,8 @@ const constant = (type: string, value: Scalar, token: PpToken): ConstantNode => 
 });
 
 /** Names the same row as the float vector's swizzle: Godot's language has no 16-bit types. */
-function float16Swizzle(owner: Expression, letters: string, shape: GlslShape): MemberNode | string {
+function sixteenBitSwizzle(owner: Expression, letters: string, shape: GlslShape): MemberNode | string {
   const swizzle = swizzled({ ...owner, type: withScalar(shape, 'float') } as Expression, letters);
   if (typeof swizzle === 'string') return swizzle;
-  return { ...swizzle, owner, type: withScalar({ ...shape, rows: letters.length }, 'float16') };
+  return { ...swizzle, owner, type: withScalar({ ...shape, rows: letters.length }, shape.scalar) };
 }

@@ -151,6 +151,70 @@ function nonSquareMatrixDeclarations(): string[] {
   );
 }
 
+/** A scalar, then its vectors of two to four lanes: `int16_t`, `i16vec2`, `i16vec3`, `i16vec4`. */
+const typesOfLanes = (scalar: string, prefix: string) => [
+  scalar,
+  ...[2, 3, 4].map((lanes) => `${prefix}${lanes}`),
+];
+
+const BOOLS = typesOfLanes('bool', 'bvec');
+const HALVES = typesOfLanes('float16_t', 'f16vec');
+const INT16S = typesOfLanes('int16_t', 'i16vec');
+const UINT16S = typesOfLanes('uint16_t', 'u16vec');
+const COMPARISONS = ['lessThan', 'lessThanEqual', 'greaterThan', 'greaterThanEqual', 'equal', 'notEqual'];
+
+/** The functions over one 16-bit integer kind: its scalar, then its vectors (Initialize.cpp:3896). */
+function integerDeclarations(types: string[], isSigned: boolean): string[] {
+  const [scalar, ...vectors] = types as [string, ...string[]];
+  const names = (list: string[], declare: (name: string) => string[]) => list.flatMap(declare);
+  const each = (declare: (type: string, index: number) => string) => types.map(declare);
+  return [
+    ...(isSigned ? names(['abs', 'sign'], (name) => each((t) => `${t} ${name}(${t})`)) : []),
+    ...names(['min', 'max'], (name) => [
+      ...each((t) => `${t} ${name}(${t}, ${t})`),
+      ...vectors.map((t) => `${t} ${name}(${t}, ${scalar})`),
+    ]),
+    ...each((t) => `${t} clamp(${t}, ${t}, ${t})`),
+    ...vectors.map((t) => `${t} clamp(${t}, ${scalar}, ${scalar})`),
+    ...each((t, index) => `${t} mix(${t}, ${t}, ${BOOLS[index]})`),
+    ...each((t) => `${t} bitfieldExtract(${t}, int16_t, int16_t)`),
+    ...each((t) => `${t} bitfieldInsert(${t}, ${t}, int16_t, int16_t)`),
+    ...names(['bitCount', 'findLSB', 'findMSB'], (name) =>
+      each((t, index) => `${INT16S[index]} ${name}(${t})`)
+    ),
+    ...names(COMPARISONS, (name) => vectors.map((t, index) => `${BOOLS[index + 1]} ${name}(${t}, ${t})`)),
+  ];
+}
+
+/** `name` over each lane count of `from` that has a `to`, skipping the lane counts in `missing`. */
+const casts = (name: string, from: string[], to: string[], missing: number[] = []) =>
+  from.flatMap((type, index) => (missing.includes(index) ? [] : [`${to[index]} ${name}(${type})`]));
+
+/** The 16-bit integer functions that `GL_EXT_shader_explicit_arithmetic_types` adds (Initialize.cpp:3896). */
+function sixteenBitDeclarations(): string[] {
+  return [
+    ...integerDeclarations(INT16S, true),
+    ...integerDeclarations(UINT16S, false),
+    // Initialize.cpp:3975 spells `halhBitsToInt16` for the three-lane form, so `halfBitsToInt16` lacks it.
+    ...casts('halfBitsToInt16', HALVES, INT16S, [2]),
+    ...casts('float16BitsToInt16', HALVES, INT16S),
+    ...casts('halfBitsToUint16', HALVES, UINT16S),
+    ...casts('float16BitsToUint16', HALVES, UINT16S),
+    ...casts('int16BitsToFloat16', INT16S, HALVES),
+    ...casts('int16BitsToHalf', INT16S, HALVES),
+    ...casts('uint16BitsToFloat16', UINT16S, HALVES),
+    ...casts('uint16BitsToHalf', UINT16S, HALVES),
+    'int packInt2x16(i16vec2)',
+    'uint packUint2x16(u16vec2)',
+    'i16vec2 unpackInt2x16(int)',
+    'u16vec2 unpackUint2x16(uint)',
+    'int pack32(i16vec2)',
+    'uint pack32(u16vec2)',
+    'i16vec2 unpack16(int)',
+    'u16vec2 unpack16(uint)',
+  ];
+}
+
 /** `g` before a type is no prefix, `i` or `u`, and `gen` one to four lanes. Each expands to its rows. */
 const DECLARATIONS = [
   // Section 8.8 gives a signed count, which Godot types as the value's type through implicit conversion.
@@ -185,6 +249,7 @@ const DECLARATIONS = [
   // GL_EXT_shader_explicit_arithmetic_types_float16: two halves in the bits of a uint.
   'f16vec2 unpackFloat2x16(uint)',
   'uint packFloat2x16(f16vec2)',
+  ...sixteenBitDeclarations(),
   // GL_KHR_vulkan_glsl: subpass inputs.
   'vec4 subpassLoad(subpassInput)',
   // Section 8.9.2: the forms over shadow samplers and the offset forms the shading language has not.
