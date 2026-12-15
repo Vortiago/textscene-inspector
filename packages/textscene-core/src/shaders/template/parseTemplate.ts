@@ -115,6 +115,8 @@ interface ScopeEntry extends TemplateVariable {
   readonly values?: readonly Scalar[];
 }
 
+const WORKGROUP_AXES: readonly string[] = ['local_size_x', 'local_size_y', 'local_size_z'];
+
 class Scope {
   readonly variables = new Map<string, ScopeEntry>();
   constructor(readonly parent?: Scope) {}
@@ -133,6 +135,8 @@ class TemplateParser implements TemplateScope {
   private readonly overloadNames = new Map<string, string>();
   private readonly expressions: GlslExpressionParser;
   private readonly indexCheck: IndexCheck;
+  /** The sizes the `in` layouts give so far; nothing once one names a size by a specialisation id. */
+  private workgroupSize: Scalar[] | undefined = [1, 1, 1];
 
   constructor(
     private readonly stage: StageName,
@@ -183,18 +187,22 @@ class TemplateParser implements TemplateScope {
     return declarations;
   }
 
-  /** `gl_WorkGroupSize` is a constant once `in` gives every size literally (GLSL 4.60, 7.1.6). */
+  /** `gl_WorkGroupSize` is a constant while each `in` layout gives its sizes literally (GLSL 4.60, 7.1.6). */
   private bindWorkgroupSize({ layout, words }: GlobalQualifiers): void {
-    if (this.stage !== 'compute' || !words.includes('in')) return;
-    if (layout.some((entry) => entry.name.startsWith('local_size_') && entry.name.endsWith('_id'))) return;
-    const sizeOf = (name: string) => {
-      const value = layout.find((entry) => entry.name === name)?.value;
-      return value ? constantScalar(value, this.constantLanes) : 1;
-    };
-    const values = [sizeOf('local_size_x'), sizeOf('local_size_y'), sizeOf('local_size_z')];
-    if (values.some((value) => typeof value !== 'number')) return;
-    const variable = this.globals.variables.get('gl_WorkGroupSize')!;
-    this.globals.variables.set('gl_WorkGroupSize', { ...variable, values: values as Scalar[] });
+    if (this.stage !== 'compute' || !words.includes('in') || !this.workgroupSize) return;
+    for (const { name, value } of layout) {
+      if (!name.startsWith('local_size_')) continue;
+      const axis = WORKGROUP_AXES.indexOf(name);
+      const size = axis === -1 || !value ? undefined : constantScalar(value, this.constantLanes);
+      if (typeof size !== 'number') {
+        this.workgroupSize = undefined;
+        this.globals.variables.set('gl_WorkGroupSize', STAGE_VARIABLES.compute.gl_WorkGroupSize!);
+        return;
+      }
+      this.workgroupSize[axis] = size;
+    }
+    const variable = STAGE_VARIABLES.compute.gl_WorkGroupSize!;
+    this.globals.variables.set('gl_WorkGroupSize', { ...variable, values: [...this.workgroupSize] });
   }
 
   /** One declaration, or a struct and the globals of its type: `struct S { ... } s;`. */
