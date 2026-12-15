@@ -57,6 +57,9 @@ interface Conditional {
   sawElse: boolean;
 }
 
+/** Macros that double at each level reach any size from a short text: past this, a read is refused. */
+const EXPANDED_TOKENS_AT_MOST = 2 ** 20;
+
 class Preprocessor {
   // Expansion state belongs to this read. A failed expansion must leave the slot's macros untouched.
   private readonly expanding = new Set<Macro>();
@@ -68,6 +71,8 @@ class Preprocessor {
   private readonly directives: KeptDirective[] = [];
   private readonly branches: BranchRecord[] = [];
   private atLineStart = true;
+  /** The tokens every expansion of this read has placed, which `EXPANDED_TOKENS_AT_MOST` bounds. */
+  private expandedTokens = 0;
 
   constructor(tokens: readonly PpToken[], macros: ReadonlyMap<string, Macro>) {
     this.base = { tokens, index: 0 };
@@ -276,6 +281,12 @@ class Preprocessor {
 
   /** Pushes a macro's tokens, each at the place of the name it replaces, as glslang reports them. */
   private pushExpansion(macro: Macro, tokens: readonly PpToken[], name: PpToken): void {
+    this.expandedTokens += tokens.length;
+    if (this.expandedTokens > EXPANDED_TOKENS_AT_MOST)
+      this.fail(
+        `macro expansions: expected at most ${EXPANDED_TOKENS_AT_MOST} tokens, found ${this.expandedTokens}`,
+        name.position
+      );
     this.expanding.add(macro);
     const placed = tokens.map((token) => ({ ...token, position: name.position }));
     this.inputs.push({ tokens: placed, index: 0, macro });

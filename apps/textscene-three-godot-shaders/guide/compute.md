@@ -12,7 +12,7 @@ The package runs no project script. A Godot project binds its buffers and dispat
 - `#include` paths relative to the including file, and Godot's built-in includes;
 - the `#[compute]` stage, with its preprocessor, its layout and its resources.
 
-The answer holds a `program` or a `refusal`. A refusal is a `ComputeDiagnostic`: its kind, Godot's or glslang's message, its place in the file, and its line in the stage text, as glslang counts it. `compileComputeStage({ path, text })` compiles a raw stage, as `RDShaderSource.source_compute` takes it.
+The answer holds a `program` or a `refusal`. A refusal is a `ComputeDiagnostic`: its kind, Godot's or glslang's message, its place in the file, and its line in the stage text, as glslang counts it. A stage of more than 4 MiB of text, or whose macros place more than 1,048,576 tokens, is refused before it compiles. `compileComputeStage({ path, text })` compiles a raw stage, as `RDShaderSource.source_compute` takes it.
 
 A program lists what it needs:
 
