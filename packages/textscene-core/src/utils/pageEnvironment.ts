@@ -11,7 +11,10 @@ export function servePageEnvironment(environment: PageEnvironment | null): void 
   served = environment;
 }
 
-/** The page URL's query, with its `?`, or empty where there is no page. */
+/**
+ * The page URL's query, with its `?`, or empty where there is no page.
+ * @notPerFrame a caller keeps the first answer
+ */
 export function pageSearch(): string {
   const { url } = pageEnvironment();
   return url ? new URL(url).search : '';

@@ -1,5 +1,12 @@
 // Portions ported from ThorVG (MIT License). Copyright (c) 2020 - 2024 the ThorVG project.
 
+import {
+  SVG_GRAPHICS_TAGS,
+  SVG_GROUP_TAGS,
+  SVG_TAG_NAME_CAPACITY,
+  SVG_XML_ENTITIES,
+} from '../../../../../../godot/text/svgInOpenType';
+
 /** A node ThorVG's loader builds from a tag: the attributes it read, and the nodes it built inside. */
 export interface SvgNode {
   readonly localName: string;
@@ -19,25 +26,6 @@ export function isWithin(node: SvgNode, ancestor: SvgNode): boolean {
   for (let at: SvgNode | null = node; at; at = at.parent) if (at === ancestor) return true;
   return false;
 }
-
-// tvgSvgLoader.cpp:2250-2277
-const GROUP_TAGS = ['defs', 'g', 'svg', 'mask', 'clipPath', 'style', 'symbol'];
-const GRAPHICS_TAGS = [
-  'use',
-  'circle',
-  'ellipse',
-  'path',
-  'polygon',
-  'rect',
-  'polyline',
-  'line',
-  'image',
-  'text',
-];
-// tvgXmlParser.h:28-30
-const XML_ENTITIES = ['&#10;', '&quot;', '&nbsp;', '&apos;', '&amp;', '&lt;', '&gt;', '&#035;', '&#039;'];
-/** `char tagName[20]` in `_svgLoaderParserXmlOpen`: a longer name builds nothing. */
-const TAG_NAME_CAPACITY = 20;
 
 interface BuiltNode extends SvgNode {
   readonly children: BuiltNode[];
@@ -69,7 +57,7 @@ export function svgTree(xml: string): SvgNode | null {
     if (!parsed) return;
     const { name, attributes } = parsed;
     const parent = stack.at(-1) ?? root;
-    if (GROUP_TAGS.includes(name)) {
+    if (SVG_GROUP_TAGS.includes(name)) {
       if (isEmpty) return;
       let node: BuiltNode | null = null;
       if (!root) {
@@ -86,7 +74,7 @@ export function svgTree(xml: string): SvgNode | null {
       if (!node) return;
       readAttributes(attributes, node.attributes);
       stack.push(node);
-    } else if (GRAPHICS_TAGS.includes(name)) {
+    } else if (SVG_GRAPHICS_TAGS.includes(name)) {
       const node = build(name, parent);
       readAttributes(attributes, node.attributes);
       // What a shape holds builds under a defs node outside the document.
@@ -98,8 +86,8 @@ export function svgTree(xml: string): SvgNode | null {
     const name = closedTagName(content);
     if (name === null) return;
     // `strncmp(tagName, tag, sz)`: a closing name pops for every tag it begins.
-    if (GROUP_TAGS.some((tag) => tag.startsWith(name))) stack.pop();
-    if (GRAPHICS_TAGS.some((tag) => tag.startsWith(name))) stack.pop();
+    if (SVG_GROUP_TAGS.some((tag) => tag.startsWith(name))) stack.pop();
+    if (SVG_GRAPHICS_TAGS.some((tag) => tag.startsWith(name))) stack.pop();
   };
 
   const isRead = simpleXmlParse(xml, (type, content) => {
@@ -130,7 +118,7 @@ function tagOf(content: string): { name: string; attributes: string } | null {
   const attributesAt = findAttributesTag(content) ?? content.length;
   let size = attributesAt;
   while (size > 0 && isSpace(content[size - 1])) size--;
-  if (size >= TAG_NAME_CAPACITY) return null;
+  if (size >= SVG_TAG_NAME_CAPACITY) return null;
   return { name: content.slice(0, size), attributes: content.slice(size) };
 }
 
@@ -152,7 +140,7 @@ function closedTagName(content: string): string | null {
   const end = content.indexOf('>', start);
   let size = (end < 0 ? content.length : end) - start;
   while (size > 0 && isSpace(content[start + size - 1])) size--;
-  return content.slice(start, start + Math.min(size, TAG_NAME_CAPACITY - 1));
+  return content.slice(start, start + Math.min(size, SVG_TAG_NAME_CAPACITY - 1));
 }
 
 type XmlType = 'open' | 'openEmpty' | 'close' | 'other';
@@ -244,7 +232,7 @@ function unskipWhiteSpace(text: string, at: number, start: number): number {
 
 function skipXmlEntities(text: string, at: number, end: number): number {
   while (at < end && text[at] === '&') {
-    const entity = XML_ENTITIES.find((candidate) => text.startsWith(candidate, at));
+    const entity = SVG_XML_ENTITIES.find((candidate) => text.startsWith(candidate, at));
     if (!entity) break;
     at += entity.length;
   }
@@ -253,7 +241,7 @@ function skipXmlEntities(text: string, at: number, end: number): number {
 
 function unskipXmlEntities(text: string, at: number, start: number): number {
   while (at > start && text[at - 1] === ';') {
-    const entity = XML_ENTITIES.find(
+    const entity = SVG_XML_ENTITIES.find(
       (candidate) => at - candidate.length > start && text.startsWith(candidate, at - candidate.length)
     );
     if (!entity) break;
