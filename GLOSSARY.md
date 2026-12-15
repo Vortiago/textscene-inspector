@@ -1082,6 +1082,14 @@ _Avoid_: "density atlas", "fog rows".
 A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0103).
 _Avoid_: "compute pass" alone, which also names a point pass.
 
+**Compute runner** (`shaders/compute/computeRunner.ts`):
+What runs one dispatch of a user's compute file: as WebGL2 draws where they run the whole program, or else on the CPU in workers, split by workgroup (ADR-0122).
+_Avoid_: "compute engine", "executor".
+
+**Compute session** (`shaders/compute/computeSession.ts`):
+A compute file under edit. Each revision is its source and its dispatches. A newer revision stops the one before, and resources persist between revisions (ADR-0122).
+_Avoid_: "live compute", "compute job".
+
 **Group tile** (`shaders/template/compute/groupTiles.ts`):
 One workgroup of a compute shader that shares memory between its invocations, lowered to a fragment pass over a target of one texel per invocation. Each `barrier()` ends a phase, and each phase is a draw that reads the shared arrays the last one wrote (ADR-0111).
 _Avoid_: "workgroup pass", "tile pass".

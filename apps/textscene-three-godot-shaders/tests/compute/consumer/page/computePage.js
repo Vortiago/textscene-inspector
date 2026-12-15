@@ -61,6 +61,48 @@ globalThis.timeComputeDispatch = async ({ text, groups, bytes, workers, warmups,
   }
 };
 
+/** Times a dispatch of `text` over a zeroed rgba32f image of `side` texels a side, on workers or WebGL2. */
+globalThis.timeImageDispatch = async ({ text, side, isGpu, warmups, samples }) => {
+  const { program, refusal } = compileComputeStage({ path: 'image.glsl', text });
+  if (!program) throw new Error(refusal.message);
+  const gpu = isGpu
+    ? new Webgl2Compute(new WebGLRenderer({ canvas: document.createElement('canvas') }))
+    : undefined;
+  const timed = new ComputeRunner({ createWorker: startComputeWorker, gpu });
+  const image = {
+    width: side,
+    height: side,
+    format: 'DATA_FORMAT_R32G32B32A32_SFLOAT',
+    bytes: new ArrayBuffer(side * side * 16),
+  };
+  const dispatch = { groups: [side / 8, side / 8, 1], bindings: [{ set: 0, binding: 0, image }] };
+  const run = async () => {
+    const started = performance.now();
+    const result = await timed.dispatch(program, dispatch);
+    return { ms: performance.now() - started, result };
+  };
+  try {
+    const first = await run();
+    for (let index = 0; index < warmups; index++) await run();
+    const ms = [];
+    const hashes = new Set();
+    for (let index = 0; index < samples; index++) {
+      const { ms: sample, result } = await run();
+      ms.push(sample);
+      hashes.add(await sha256(result.bindings[0].image.bytes));
+    }
+    return {
+      startupMs: first.ms,
+      ms,
+      hashes: [...hashes],
+      path: first.result.path,
+      reason: first.result.reason,
+    };
+  } finally {
+    timed.release();
+  }
+};
+
 /** The live scenarios on workers, then with WebGL2 offered. */
 globalThis.runLiveScenarios = async () => {
   const onCpu = await liveFailures(

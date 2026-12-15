@@ -7,6 +7,8 @@ import { chromium } from 'playwright';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { withConsumerPage } from '../../apps/textscene-three-godot-shaders/tests/consumer.mjs';
 import {
+  IMAGE_GRID,
+  IMAGE_SIDES,
   ORDERED_LANES,
   ORDERED_SIZES,
 } from '../../apps/textscene-three-godot-shaders/tests/compute/consumer/workload.mjs';
@@ -73,6 +75,35 @@ async function startupRow(page, size, workers) {
   };
 }
 
+/** One image size on the workers and as WebGL2 draws; both outputs must be one image. */
+async function imageRows(page, side) {
+  const rows = [];
+  const hashes = new Set();
+  for (const isGpu of [false, true]) {
+    const timing = await page.evaluate((request) => globalThis.timeImageDispatch(request), {
+      text: IMAGE_GRID,
+      side,
+      isGpu,
+      warmups: warmup,
+      samples,
+    });
+    timing.hashes.forEach((hash) => hashes.add(hash));
+    const name = `image ${side}x${side}, ${timing.path}`;
+    rows.push({
+      name,
+      checksum: checksumOf(timing.hashes[0]),
+      ms: timing.ms,
+      path: timing.path,
+      reason: timing.reason,
+    });
+  }
+  if (hashes.size !== 1)
+    throw new Error(
+      `image ${side}x${side}: expected one output on both paths, found ${[...hashes].join(', ')}`
+    );
+  return rows;
+}
+
 const report = await withConsumerPage(
   { pageDir: PAGE_DIR, module: 'computePage.js', harness: 'perfCompute', launch: () => chromium.launch() },
   async (page) => {
@@ -81,6 +112,7 @@ const report = await withConsumerPage(
       results.push(await startupRow(page, ORDERED_SIZES[0], workers));
       for (const size of ORDERED_SIZES) results.push(await steadyRow(page, size, workers));
     }
+    for (const side of IMAGE_SIDES) results.push(...(await imageRows(page, side)));
     return {
       node: process.version,
       cpu: cpus()[0]?.model,

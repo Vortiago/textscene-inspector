@@ -1,0 +1,27 @@
+# A Godot compute file runs on CPU workers unless WebGL2 draws it whole
+
+- Status: Accepted.
+- Related: ADR-0072 (the shader module stays free of the renderer), ADR-0075 (any Godot project), ADR-0076 (TSL output), ADR-0103 (texel passes), ADR-0111 (group tiles).
+
+## Context
+
+A Godot project can hold its own compute files, which its scripts bind and dispatch through `RenderingDevice`. WebGL2 has no compute stage. The renderer already lowers some of Godot's own compute templates to fragment passes (ADR-0103, ADR-0111), but a fragment pass cannot run every compute program: buffers, push constants, integer images and atomics whose returned values a program reads have no draw form. A person who edits a compute file wants to see what Godot gives for it, at any speed.
+
+## Decision
+
+**The shader module compiles a compute file under Godot's file rules, and runs each dispatch on an evaluator of the typed tree on the CPU, in workers. WebGL2 draws a dispatch only where the plan shows that the draws run the whole program.**
+
+- `compileCompute` reads the file as `RDShaderFile::parse_versions_from_text` does, then compiles the compute stage with the template front end that reads Godot's own templates. Refusals carry Godot's or glslang's message and the place in the file.
+- The CPU evaluator runs each workgroup's invocations in turn, and stops at each barrier until every invocation reaches it. It follows Godot's device where Vulkan leaves a result open: Godot's answers come from llvmpipe.
+- `ComputeRunner` splits a dispatch over workers by workgroup, unless an atomic can order the workgroups. A worker that fails to start makes the runner run in the calling thread.
+- `Webgl2Compute` takes a program only on positive evidence from its resources and calls. A failed link or run falls back to the CPU, and the result's reason says why.
+- A result holds new bytes. No GPU handle outlives a dispatch, so the caller owns every result and uploads it where it draws it.
+- `ComputeSession` holds a file under edit: a newer revision stops the one before, and a late result never becomes the latest. Resources persist from one revision to the next, as a `RenderingDevice` keeps its buffers.
+- The package runs no project script. The caller gives each binding and dispatch.
+
+## Consequences
+
+- Any compute file Godot accepts compiles, and each dispatch gives Godot's bytes within the device tolerance. The template inventory (`guide/compute-templates.md`) shows where it does not, with the cause.
+- The CPU path is slow: 131,072 invocations of the issue's workload take about 70 ms on four workers. A preview can still show the result.
+- A program that reads, in one dispatch and without a barrier, what other invocations write has no defined order. Its answer can differ from Godot's.
+- A multisample texture has no CPU form yet, and Godot cannot upload data to one, so the inventory cannot check it.

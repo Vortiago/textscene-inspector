@@ -154,7 +154,8 @@ pnpm perf:compare before1.json after1.json before2.json after2.json before3.json
 ```
 
 The command accepts CPU reports from `perf:lights`, `perf:canvas`, [`perf:shaders`](shaders.md) or
-[`perf:templates`](templates.md). It checks the Node version, CPU, workload, sample counts,
+[`perf:templates`](templates.md), and the compute reports of `perf:compute`
+([compute.md](../../apps/textscene-three-godot-shaders/guide/compute.md#cost)). It checks the Node version, CPU, workload, sample counts,
 case names, checksums and output hashes across the runs. Compare profiled runs separately.
 If the set of cases changed, repeat the runs with the same cases on both sides.
 

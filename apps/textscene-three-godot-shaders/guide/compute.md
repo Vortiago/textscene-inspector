@@ -1,0 +1,112 @@
+# Compute shaders
+
+`@textscene/three-godot-shaders` compiles and runs a Godot 4.6.3 compute file in a browser: a `.glsl` file with a `#[compute]` section, as `RDShaderFile` reads it. The package runs each dispatch on the CPU in workers, or as WebGL2 draws where the draws run the whole program. Each run gives the bytes Godot's `RenderingDevice` gives for the same file, bindings and workgroup counts. [compute-templates.md](compute-templates.md) holds the same check for each compute template of Godot's renderers.
+
+The package runs no project script. A Godot project binds its buffers and dispatches from GDScript or C#, so the caller gives each binding and each dispatch.
+
+## Compile
+
+`compileCompute({ path, text, readInclude, version })` reads the file under Godot's file rules (`rendering_device_binds.cpp:40`):
+
+- `#[versions]` entries, with `#VERSION_DEFINES` replaced by the entry that `version` names;
+- `#include` paths relative to the including file, and Godot's built-in includes;
+- the `#[compute]` stage, with its preprocessor, its layout and its resources.
+
+The answer holds a `program` or a `refusal`. A refusal is a `ComputeDiagnostic`: its kind, Godot's or glslang's message, its place in the file, and its line in the stage text, as glslang counts it. `compileComputeStage({ path, text })` compiles a raw stage, as `RDShaderSource.source_compute` takes it.
+
+A program lists what it needs:
+
+- `resources`: each set and binding, its kind (storage buffer, uniform buffer, image, sampled texture, texture or sampler), its format, its access and its array size;
+- `pushConstant`: the size of the push constant block, padded to 16 bytes as Godot reflects it (`rendering_shader_container.cpp:587`);
+- `specializationConstants` and `workgroupSize`.
+
+A program is reusable. Inputs that change from one dispatch to the next go in the dispatch.
+
+## Dispatch
+
+```ts
+const runner = new ComputeRunner({
+  createWorker: startComputeWorker,
+  gpu: new Webgl2Compute(renderer),
+});
+const result = await runner.dispatch(program, {
+  groups: [16, 1, 1],
+  bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(512) }],
+  pushConstant: new Float32Array([time, 0, 0, 0]).buffer,
+});
+```
+
+A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. A dispatch that misses a binding, binds one too small, or gives a push constant of the wrong size throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`).
+
+The result holds:
+
+- `bindings`: what the dispatch wrote, as new `ArrayBuffer`s. The caller's bytes stay as they were.
+- `path` and `reason`: where the dispatch ran, and why.
+- `statistics`: workgroups, invocations, and loop passes and calls on the CPU.
+- `invalidAccesses` and `firstInvalidAccess`: indexes out of range, which read zero and write nothing.
+
+`runner.dispatch(program, dispatch, { signal })` stops at an aborted signal: its workers end, and the promise rejects with an `AbortError`. `runner.release()` ends every worker.
+
+## Paths
+
+The runner picks a path for each dispatch, on evidence from the program:
+
+- **WebGL2**: a program of float 2D images and textures alone, with no buffer, push constant, specialisation constant, array of resources, or atomic whose returned value it reads. The runner draws it as fragment passes. If the program does not link or its run fails, the runner runs it on the CPU, and the reason says why.
+- **CPU workers**: every other program. The runner splits the workgroups over workers in batches, unless an atomic on a buffer or an image can order the workgroups. Then one worker runs them all.
+- **CPU in this thread**: when the host gives no worker, or a worker fails to start.
+
+Ownership is explicit. The WebGL2 path uploads the bound images, draws, reads the targets back into new bytes, and frees its textures and targets before the dispatch resolves. No GPU handle outlives a dispatch. A consumer that draws a result uploads the bytes itself.
+
+## Godot's device
+
+Godot's answers come from Vulkan over llvmpipe. The CPU path follows that device where Vulkan leaves the result open:
+
+- `min`, `max` and `clamp` with a NaN operand give the other operand (IEEE minNum).
+- A NaN stored into a normalised image stores the top of the range.
+- A workgroup runs its invocations in turn between barriers. A program whose invocations read what other invocations of the same dispatch write, with no barrier, has no defined order. Godot can give another answer.
+
+## A live file
+
+`ComputeSession` keeps a compute file live while a person edits it:
+
+```ts
+const session = new ComputeSession(runner);
+const outcome = await session.run({ source, dispatches: [first, second] });
+```
+
+- A revision runs its dispatches in order. Each dispatch binds only what it replaces, and reads what the dispatch before it wrote.
+- Resources persist from one revision to the next, as a `RenderingDevice` keeps its buffers.
+- A new revision stops the running one. The older revision answers `undefined`, and its late result never becomes `session.latest`.
+- A source or include edit compiles again. The same text and includes reuse the compiled program.
+- A refused revision answers its `refusal` and leaves `session.latest` as it was.
+- `release()` stops the running revision and the runner's workers, and forgets every resource.
+
+The package's browser test edits a source, an include, a buffer and a dispatch size, supersedes a slow revision, and draws each frame's compute image through three.js (`tests/compute/consumer/page/liveScenario.js`).
+
+## Trace
+
+`trace: { group: [x, y, z], lane }` in a dispatch lists the statements one invocation runs, in order, with the value each declaration or expression computes. `lane` is `gl_LocalInvocationIndex`. A traced dispatch runs on the CPU. Only a traced dispatch compiles the recording statements, so a dispatch with no trace does no trace work.
+
+## Tests
+
+- `pnpm godot:compute` records Godot's answer for each case in `tests/compute/` on llvmpipe.
+- `tests/compute/godotCompute.test.mjs` runs each case on the CPU in Node against that answer.
+- `pnpm test:shaders:compute` packs the package and runs each case in Chromium, on the workers and with WebGL2 offered, then the live scenarios.
+- `tests/compute/templates/` runs each compute template of Godot's renderers and writes [compute-templates.md](compute-templates.md).
+
+## Cost
+
+`pnpm perf:compute` times the issue's ordered workload at 128, 8,192 and 131,072 invocations on 1, 2 and 4 workers, the first dispatch of a new runner, and an rgba32f image on both paths. It checks each output against Godot's hash, or the two paths' outputs against each other, before it reports a time. `pnpm perf:compare` compares two runs.
+
+On the cloud container (Chromium, SwiftShader for WebGL2), with medians of 5 samples:
+
+| Workload | Path | Median |
+| --- | --- | ---: |
+| First dispatch, 128 invocations | 1 worker | 11.4 ms |
+| 128 invocations | 1 worker | 0.7 ms |
+| 8,192 invocations | 1 worker | 6.5 ms |
+| 131,072 invocations | 1, 2, 4 workers | 79.5, 67.3, 70.6 ms |
+| Image 128x128 | CPU workers, WebGL2 | 24.8, 9.0 ms |
+| Image 512x512 | CPU workers, WebGL2 | 134.9, 46.4 ms |
+
+The WebGL2 time includes the upload of each bound image, the draws and the readback. Godot's own times are not comparable: its dispatch runs on the GPU, with no readback.

@@ -368,6 +368,7 @@ three reports a refused program when it first uses it, in a draw or in \`compile
 
 ${chapterLines.join('\n')}
 - [How the tests check the transpiler against Godot](${TESTING_FILE}): every operator rule, random programs and a corpus of real shaders.
+- [Compute shaders](compute.md): Compile, Dispatch, Paths, Godot's device, A live file, Trace, Tests, Cost. [Compute templates](compute-templates.md) lists each compute template of Godot's renderers against Godot.
 
 ## Coverage by family
 
