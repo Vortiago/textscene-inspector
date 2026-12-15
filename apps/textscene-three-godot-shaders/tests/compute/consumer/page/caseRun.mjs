@@ -18,13 +18,14 @@ function compiled(api, spec) {
 
 const IMAGE_TYPES = new Set(['image', 'sampled texture', 'texture']);
 
-const imageOf = ({ width, height, depth, format, bytes, sampler }) => ({
+const imageOf = ({ width, height, depth, format, bytes, sampler, samples }) => ({
   width,
   height,
   depth,
   format,
   bytes: bytesOfHex(bytes),
   sampler,
+  samples,
 });
 
 function bindingOf(resource) {

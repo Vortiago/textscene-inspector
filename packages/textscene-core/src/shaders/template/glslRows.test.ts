@@ -23,6 +23,18 @@ describe('builtInOverloads', () => {
     expect(resolvedOverload(builtInOverloads('lessThan'), ['i16vec2', 'i16vec2'])?.returns).toBe('bvec2');
   });
 
+  it('gives the multisample texture reads of GLSL 4.50, section 8.9.1, over each texel type', () => {
+    expect(resolvedOverload(builtInOverloads('textureSamples'), ['usampler2DMS'])?.returns).toBe('int');
+    expect(resolvedOverload(builtInOverloads('textureSamples'), ['texture2DMS'])?.returns).toBe('int');
+    expect(resolvedOverload(builtInOverloads('texelFetch'), ['isampler2DMS', 'ivec2', 'int'])?.returns).toBe(
+      'ivec4'
+    );
+    expect(resolvedOverload(builtInOverloads('texelFetch'), ['texture2DMS', 'ivec2', 'int'])?.returns).toBe(
+      'vec4'
+    );
+    expect(resolvedOverload(builtInOverloads('textureSize'), ['utexture2DMS'])?.returns).toBe('ivec2');
+  });
+
   it('leaves out halfBitsToInt16 on three lanes, which glslang misspells', () => {
     const rows = builtInOverloads('halfBitsToInt16');
     expect(rows.map((row) => row.args?.[0])).toEqual(['float16_t', 'f16vec2', 'f16vec4']);

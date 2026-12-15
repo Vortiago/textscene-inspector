@@ -1,4 +1,4 @@
-import { floatsHex, image, patternBytes, patternFloats, SHADER } from './caseResources.mjs';
+import { floatsHex, image, patternBytes, patternFloats, SHADER, zeroBuffer } from './caseResources.mjs';
 
 /** One image program, its images and one dispatch; `pathWithGpu` is the path picked with WebGL2 offered. */
 function imageCase(name, body, { groups, resources, compare, pathWithGpu = 'webgl2' }) {
@@ -12,6 +12,8 @@ function imageCase(name, body, { groups, resources, compare, pathWithGpu = 'webg
     compare,
   };
 }
+
+const FLOAT4 = 'DATA_FORMAT_R32G32B32A32_SFLOAT';
 
 /** 8-bit and half-float channels may round either way on a device; floats by a few ULPs. */
 const ROUNDED = { steps: 1 };
@@ -138,6 +140,63 @@ void main() {
         image(1, 'DATA_FORMAT_R32G32B32A32_SFLOAT', 8, 8, patternFloats(8 * 8 * 4), 'sampled texture'),
       ],
       compare: { '0:0': FEW_ULPS },
+    }
+  ),
+  imageCase(
+    'multisample texture: each sample of a 4-sample colour texture, its size and its sample count',
+    `layout(local_size_x = 4, local_size_y = 4) in;
+layout(set = 0, binding = 0, std430) buffer Results { float values[]; } result;
+layout(set = 0, binding = 1) uniform sampler2DMS source;
+void main() {
+  ivec2 texel = ivec2(gl_LocalInvocationID.xy);
+  uint at = gl_LocalInvocationIndex * 6u;
+  for (int sampleIndex = 0; sampleIndex < 4; sampleIndex++)
+    result.values[at + uint(sampleIndex)] = texelFetch(source, texel, sampleIndex).r;
+  result.values[at + 4u] = texelFetch(source, texel, 3).b;
+  ivec2 size = textureSize(source);
+  result.values[at + 5u] = float(textureSamples(source) * 100 + size.x * 10 + size.y);
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        zeroBuffer(0, 0, 16 * 6 * 4),
+        { ...image(1, FLOAT4, 4, 4, patternFloats(4 * 4 * 4 * 4), 'sampled texture'), samples: 4 },
+      ],
+      pathWithGpu: 'cpu workers',
+    }
+  ),
+  imageCase(
+    'multisample depth texture: a 4-sample depth attachment, and a sample past its count reading zero',
+    `layout(local_size_x = 4, local_size_y = 4) in;
+layout(set = 0, binding = 0, std430) buffer Results { float values[]; } result;
+layout(set = 0, binding = 1) uniform sampler2DMS depth;
+void main() {
+  ivec2 texel = ivec2(gl_LocalInvocationID.xy);
+  uint at = gl_LocalInvocationIndex * 4u;
+  result.values[at] = texelFetch(depth, texel, 0).r;
+  result.values[at + 1u] = texelFetch(depth, texel, 3).r;
+  result.values[at + 2u] = texelFetch(depth, texel, 6).r;
+  result.values[at + 3u] = float(textureSamples(depth));
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        zeroBuffer(0, 0, 16 * 4 * 4),
+        {
+          ...image(
+            1,
+            'DATA_FORMAT_D32_SFLOAT',
+            4,
+            4,
+            floatsHex(Array.from({ length: 4 * 4 * 4 }, (_, index) => ((index * 5) % 17) / 16)),
+            'sampled texture'
+          ),
+          samples: 4,
+        },
+      ],
+      pathWithGpu: 'cpu workers',
     }
   ),
 ];

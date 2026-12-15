@@ -24,4 +24,4 @@ A Godot project can hold its own compute files, which its scripts bind and dispa
 - Any compute file Godot accepts compiles, and each dispatch gives Godot's bytes within the device tolerance. The template inventory (`guide/compute-templates.md`) shows where it does not, with the cause.
 - The CPU path is slow: 131,072 invocations of the issue's workload take about 70 ms on four workers. A preview can still show the result.
 - A program that reads, in one dispatch and without a barrier, what other invocations write has no defined order. Its answer can differ from Godot's.
-- A multisample texture has no CPU form yet, and Godot cannot upload data to one, so the inventory cannot check it.
+- A multisample texture binds with a `samples` count, and its bytes hold each texel's samples one after the other. WebGL2 cannot read one, so the CPU runs its program. Godot cannot upload data to one, so the recorder fills it with a draw that shades each sample from the bytes.

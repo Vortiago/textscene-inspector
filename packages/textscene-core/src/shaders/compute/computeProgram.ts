@@ -281,10 +281,10 @@ function opaqueResource(global: GlobalNode): ComputeResource | undefined {
   if (arraySize !== undefined && type === 'sampler')
     throw new ComputeRefusal('unsupported', `expected one sampler, found an array of them`, position);
   if (type === 'sampler') return { ...common, kind: 'sampler', access: 'read' };
-  if (!isImage && !/^[iu]?(sampler|texture)(1D|2D|3D|2DArray)$/.test(type))
+  if (!isImage && !/^[iu]?(sampler|texture)(1D|2D|3D|2DArray|2DMS)$/.test(type))
     throw new ComputeRefusal(
       'unsupported',
-      `expected a texture or a combined sampler of 1, 2 or 3 dimensions, found ${type}`,
+      `expected a texture or a combined sampler of 1D, 2D, 3D, 2DArray or 2DMS, found ${type}`,
       position
     );
   if (isTextureType(type)) return { ...common, kind: 'texture', access: 'read' };

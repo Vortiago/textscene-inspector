@@ -51,6 +51,9 @@ export const isTextureType = (type: string): boolean => /^[iu]?texture[A-Z0-9]/.
 /** Whether `type` is a storage image: `image2D`, `uimage3D`. */
 export const isImageType = (type: string): boolean => /^[iu]?image[A-Z0-9]/.test(type);
 
+/** Whether `type` reads a multisample texture: `sampler2DMS`, `texture2DMS`. */
+export const isMultisampleType = (type: string): boolean => type.endsWith('2DMS');
+
 /** The texture kind a sampler type reads: 2D, a cube, 3D, 2D layers, or cubes as layers. */
 export type TextureKind = 'flat' | 'cube' | 'volume' | 'layers' | 'cubes';
 

@@ -10,6 +10,53 @@ const SAMPLED_TEXTURE := "sampled texture"
 const TEXTURE := "texture"
 const SAMPLER := "sampler"
 
+# One triangle that covers the framebuffer, so every sample of every texel is shaded.
+const FILL_VERTEX := """#version 450
+void main() {
+	vec2 corner = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+	gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+# gl_SampleID makes the draw run once per sample; the case's words lie texel by texel, samples in turn.
+const FILL_FRAGMENT := """#version 450
+layout(set = 0, binding = 0, std430) readonly buffer Words { uint words[]; } source;
+layout(push_constant, std430) uniform Params { int width; int samples; int pad0; int pad1; } params;
+#ifndef DEPTH
+layout(location = 0) out COLOUR colour;
+#endif
+uint word(uint first, uint channel) {
+	return channel < CHANNELS ? source.words[first + channel] : 0u;
+}
+void main() {
+	uint texel = uint(gl_FragCoord.y) * uint(params.width) + uint(gl_FragCoord.x);
+	uint first = (texel * uint(params.samples) + uint(gl_SampleID)) * CHANNELS;
+#ifdef DEPTH
+	gl_FragDepth = uintBitsToFloat(word(first, 0u));
+#else
+	colour = COLOUR(
+		CONVERT(word(first, 0u)), CONVERT(word(first, 1u)), CONVERT(word(first, 2u)), CONVERT(word(first, 3u))
+	);
+#endif
+}
+"""
+
+# The colour type a draw writes and the conversion of a word, by the encoding of a 32-bit format.
+const FILL_COLOURS := {
+	"SFLOAT": ["vec4", "uintBitsToFloat"],
+	"UINT": ["uvec4", ""],
+	"SINT": ["ivec4", "int"],
+}
+
+const SAMPLE_COUNTS := {
+	2: RenderingDevice.TEXTURE_SAMPLES_2,
+	4: RenderingDevice.TEXTURE_SAMPLES_4,
+	8: RenderingDevice.TEXTURE_SAMPLES_8,
+	16: RenderingDevice.TEXTURE_SAMPLES_16,
+	32: RenderingDevice.TEXTURE_SAMPLES_32,
+	64: RenderingDevice.TEXTURE_SAMPLES_64,
+}
+
 var rd: RenderingDevice
 
 
@@ -58,7 +105,7 @@ func run_case(spec: Dictionary) -> Dictionary:
 	var outputs := {}
 	for index in spec.resources.size():
 		var resource: Dictionary = spec.resources[index]
-		if resource.type == SAMPLER:
+		if resource.type == SAMPLER or is_multisample(resource):
 			continue
 		outputs[key_of(resource)] = read_back_elements(resource, resources[index]).hex_encode()
 	for set_rid in sets.values():
@@ -137,6 +184,8 @@ func create_resource(resource: Dictionary) -> RID:
 			return rd.uniform_buffer_create(bytes.size(), bytes)
 		SAMPLER:
 			return rd.sampler_create(sampler_state(resource.get("sampler", {})))
+	if is_multisample(resource):
+		return create_multisample_texture(resource, bytes)
 	return rd.texture_create(texture_format(resource), RDTextureView.new(), layers_of(resource, bytes))
 
 
@@ -153,6 +202,17 @@ func texture_format(resource: Dictionary) -> RDTextureFormat:
 		"2d array":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
 			format.array_layers = depth
+	if is_multisample(resource):
+		format.samples = SAMPLE_COUNTS[int(resource.samples)]
+		format.usage_bits = (
+			RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+			| (
+				RenderingDevice.TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+				if is_depth(resource)
+				else RenderingDevice.TEXTURE_USAGE_COLOR_ATTACHMENT_BIT
+			)
+		)
+		return format
 	format.usage_bits = (
 		RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
 		| RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
@@ -160,6 +220,85 @@ func texture_format(resource: Dictionary) -> RDTextureFormat:
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
 	)
 	return format
+
+
+func is_multisample(resource: Dictionary) -> bool:
+	return int(resource.get("samples", 1)) > 1
+
+
+func is_depth(resource: Dictionary) -> bool:
+	return resource.format.begins_with("DATA_FORMAT_D")
+
+
+func create_multisample_texture(resource: Dictionary, bytes: PackedByteArray) -> RID:
+	var texture := rd.texture_create(texture_format(resource), RDTextureView.new())
+	fill_by_draw(resource, texture, bytes)
+	return texture
+
+
+# Vulkan uploads into single-sample images only, so a draw writes each word of `bytes` into its sample.
+func fill_by_draw(resource: Dictionary, texture: RID, bytes: PackedByteArray) -> void:
+	var pattern := RegEx.create_from_string("^DATA_FORMAT_(?:D32|((?:[RGBA]32)+))_(SFLOAT|UINT|SINT)$")
+	var matched := pattern.search(resource.format)
+	if matched == null:
+		printerr("expected a 32-bit float, unsigned, signed or depth multisample format, found ", resource.format)
+		quit(1)
+		return
+	var channels := 1 if is_depth(resource) else matched.get_string(1).length() / 3
+	var colours: Array = FILL_COLOURS[matched.get_string(2)]
+	var defines := "#define CHANNELS %d\n#define COLOUR %s\n" % [channels, colours[0]]
+	defines += "#define CONVERT(word) %s(word)\n" % colours[1]
+	if is_depth(resource):
+		defines += "#define DEPTH\n"
+	var source := RDShaderSource.new()
+	source.source_vertex = FILL_VERTEX
+	source.source_fragment = FILL_FRAGMENT.replace("#version 450\n", "#version 450\n" + defines)
+	var spirv := rd.shader_compile_spirv_from_source(source)
+	if spirv.compile_error_vertex != "" or spirv.compile_error_fragment != "":
+		printerr(spirv.compile_error_vertex, spirv.compile_error_fragment)
+		quit(1)
+		return
+	var shader := rd.shader_create_from_spirv(spirv)
+	var framebuffer := rd.framebuffer_create([texture])
+	var multisample := RDPipelineMultisampleState.new()
+	multisample.sample_count = SAMPLE_COUNTS[int(resource.samples)]
+	multisample.enable_sample_shading = true
+	multisample.min_sample_shading = 1.0
+	var depth_stencil := RDPipelineDepthStencilState.new()
+	var blend := RDPipelineColorBlendState.new()
+	if is_depth(resource):
+		depth_stencil.enable_depth_test = true
+		depth_stencil.enable_depth_write = true
+		depth_stencil.depth_compare_operator = RenderingDevice.COMPARE_OP_ALWAYS
+	else:
+		blend.attachments = [RDPipelineColorBlendStateAttachment.new()]
+	var pipeline := rd.render_pipeline_create(
+		shader,
+		rd.framebuffer_get_format(framebuffer),
+		RenderingDevice.INVALID_ID,
+		RenderingDevice.RENDER_PRIMITIVE_TRIANGLES,
+		RDPipelineRasterizationState.new(),
+		multisample,
+		depth_stencil,
+		blend
+	)
+	var words := rd.storage_buffer_create(bytes.size(), bytes)
+	var words_uniform := RDUniform.new()
+	words_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
+	words_uniform.binding = 0
+	words_uniform.add_id(words)
+	var words_set := rd.uniform_set_create([words_uniform], shader, 0)
+	var parameters := PackedInt32Array([int(resource.width), int(resource.samples), 0, 0]).to_byte_array()
+	var list := rd.draw_list_begin(framebuffer, RenderingDevice.DRAW_CLEAR_ALL, [Color()])
+	rd.draw_list_bind_render_pipeline(list, pipeline)
+	rd.draw_list_bind_uniform_set(list, words_set, 0)
+	rd.draw_list_set_push_constant(list, parameters, parameters.size())
+	rd.draw_list_draw(list, false, 1, 3)
+	rd.draw_list_end()
+	rd.submit()
+	rd.sync()
+	for rid in [words_set, words, pipeline, framebuffer, shader]:
+		rd.free_rid(rid)
 
 
 # One uniform set for each descriptor set the resources name, by its index.

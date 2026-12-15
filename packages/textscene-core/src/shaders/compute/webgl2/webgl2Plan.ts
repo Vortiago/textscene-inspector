@@ -4,6 +4,7 @@ import {
   UnemittedCallError,
   type ComputeDraw,
 } from '../../template/compute/emitComputePass.js';
+import { isMultisampleType } from '../../language/types.js';
 import type { ComputeProgram } from '../computeProgram.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
@@ -34,6 +35,8 @@ function declaredReason(program: ComputeProgram): string | undefined {
       return `${where} takes the bound image's format, which the plan made before a dispatch does not know`;
     if (resource.kind === 'image' && !isFloatImage(resource.format))
       return `${where} holds ${resource.format}, an integer format the WebGL2 path does not draw`;
+    if (resource.type && isMultisampleType(resource.type))
+      return `${where} is a ${resource.type}, which WebGL2 cannot read in a pass`;
     if (resource.type && !/^(image|sampler)2D$/.test(resource.type))
       return `${where} is a ${resource.type}; the WebGL2 path binds float 2D images only`;
   }

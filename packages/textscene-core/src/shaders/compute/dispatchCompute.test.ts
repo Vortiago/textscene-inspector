@@ -73,6 +73,62 @@ void main() {}
   });
 });
 
+describe('checkDispatch on a multisample texture', () => {
+  const program = () =>
+    compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2DMS source;
+void main() {}
+`);
+  const dispatchOf = (byteLength: number, samples?: number) => ({
+    groups: [1, 1, 1] as const,
+    bindings: [
+      {
+        set: 0,
+        binding: 0,
+        image: {
+          width: 2,
+          height: 2,
+          format: 'DATA_FORMAT_R32_SFLOAT',
+          samples,
+          bytes: new ArrayBuffer(byteLength),
+        },
+      },
+    ],
+  });
+
+  it('takes the bytes of every sample of every texel', () => {
+    expect(() => checkDispatch(program(), dispatchOf(2 * 2 * 4 * 4, 4))).not.toThrow();
+  });
+
+  it('refuses the bytes of one sample when the texture holds four', () => {
+    expect(() => checkDispatch(program(), dispatchOf(2 * 2 * 4, 4))).toThrow(
+      'expected at least 64 bytes of texels, found 16'
+    );
+  });
+
+  it('counts one sample when the image gives no sample count', () => {
+    expect(() => checkDispatch(program(), dispatchOf(2 * 2 * 4))).not.toThrow();
+  });
+
+  it('refuses several samples for a texture that is not multisample', () => {
+    const flat = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2D source;
+void main() {}
+`);
+    expect(() => checkDispatch(flat, dispatchOf(1024, 4))).toThrow(
+      'expected 1 sample for a sampler2D, found 4'
+    );
+  });
+
+  it.each([0, 1.5, 3, 128])('refuses %s samples, which Godot has no sample count for', (samples) => {
+    expect(() => checkDispatch(program(), dispatchOf(1024, samples))).toThrow(
+      `expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${samples}`
+    );
+  });
+});
+
 describe('the workgroup size', () => {
   it('keeps a specialisation id that an earlier layout declaration names', () => {
     const program = compiled(`#version 450

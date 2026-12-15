@@ -1,5 +1,6 @@
 import { perObject } from '@textscene/utils/perObject';
 import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
+import { isMultisampleType } from '../language/types.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { roundUp } from '../template/blockLayout.js';
 import type { ComputeProgram, ComputeResource } from './computeProgram.js';
@@ -9,7 +10,7 @@ import { BoundImage, DEFAULT_SAMPLER, formatOfName, type SamplerSettings } from 
 import { BoundMemory } from './cpu/memory.js';
 import { runGroups, type GroupRange } from './cpu/runDispatch.js';
 
-/** An image's texels, row by row, each layer or slice after the last. */
+/** An image's texels, row by row, each layer or slice after the last; a texel's samples run one by one. */
 export interface ComputeImage {
   readonly width: number;
   readonly height: number;
@@ -19,6 +20,8 @@ export interface ComputeImage {
   readonly format: string;
   readonly bytes: ArrayBuffer;
   readonly sampler?: SamplerSettings;
+  /** The values each texel holds, 1 where the caller gives none; more only for a multisample texture. */
+  readonly samples?: number;
 }
 
 /** What a caller binds at one set and binding: a buffer's bytes or an image. */
@@ -129,13 +132,27 @@ function imagesProblem(
   return undefined;
 }
 
+/** The sample counts of Godot's `TextureSamples`, 1 to 64 (rendering_device.cpp:946). */
+const SAMPLE_COUNTS = [1, 2, 4, 8, 16, 32, 64];
+
+function sampleCountProblem(resource: ComputeResource, where: string, samples: number): string | undefined {
+  if (!SAMPLE_COUNTS.includes(samples))
+    return `${where}: expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${samples}`;
+  if (samples > 1 && !isMultisampleType(resource.type ?? ''))
+    return `${where}: expected 1 sample for a ${resource.type}, found ${samples}`;
+  return undefined;
+}
+
 function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
   const format = formatOfName(image.format);
   if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
     return `${where}: expected ${resource.format}, found ${image.format}`;
+  const samples = image.samples ?? 1;
+  const samplesProblem = sampleCountProblem(resource, where, samples);
+  if (samplesProblem) return samplesProblem;
   const texelBytes = format.channels * format.channelBytes;
-  const bytes = image.width * image.height * (image.depth ?? 1) * texelBytes;
+  const bytes = image.width * image.height * (image.depth ?? 1) * samples * texelBytes;
   if (image.bytes.byteLength < bytes)
     return `${where}: expected at least ${bytes} bytes of texels, found ${image.bytes.byteLength}`;
   return undefined;
@@ -206,7 +223,8 @@ const boundImageOver = (image: ComputeImage, bytes: ArrayBuffer) =>
     image.width,
     image.height,
     image.depth ?? 1,
-    image.sampler ?? DEFAULT_SAMPLER
+    image.sampler ?? DEFAULT_SAMPLER,
+    image.samples ?? 1
   );
 
 /** The workgroup count each axis may reach on every Vulkan device: `maxComputeWorkGroupCount`'s least. */

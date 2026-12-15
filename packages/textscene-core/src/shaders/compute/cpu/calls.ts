@@ -1,6 +1,7 @@
 import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { isOpaqueType } from '../../template/glslTypes.js';
+import { isMultisampleType } from '../../language/types.js';
 import {
   BUILT_IN_OUTPUTS,
   builtIn,
@@ -53,6 +54,7 @@ const TEXTURE_FUNCTIONS = new Set([
   'textureGather',
   'texelFetch',
   'textureSize',
+  'textureSamples',
 ]);
 
 /** A call of a built-in function, an atomic, an image or a texture function. */
@@ -226,7 +228,7 @@ function outside(frame: Frame, node: CallNode, value: Value): Value {
 function imageSize(type: string, image: (frame: Frame) => BoundImage): Evaluate {
   const axes = type.endsWith('1D')
     ? 1
-    : ['2D', 'Cube', '1DArray'].some((suffix) => type.endsWith(suffix))
+    : ['2D', '2DMS', 'Cube', '1DArray'].some((suffix) => type.endsWith(suffix))
       ? 2
       : 3;
   return (frame) => {
@@ -256,7 +258,11 @@ function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
   const image = imageOperand(node.operands[0]!, compiler);
   if (node.function === 'textureSize')
     return imageSize(node.operands[0]!.type.replace('sampler', 'image'), image);
-  if (node.function === 'texelFetch') return texelFetch(node, image, compiler);
+  if (node.function === 'textureSamples') return (frame) => image(frame).samples;
+  if (node.function === 'texelFetch')
+    return isMultisampleType(node.operands[0]!.type)
+      ? multisampleFetch(node, image, compiler)
+      : texelFetch(node, image, compiler);
   const coordinate = compiler.expression(node.operands[1]!);
   const { scalar } = shapeOf(node.type);
   const isLayered = node.operands[0]!.type.endsWith('Array');
@@ -272,6 +278,24 @@ function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
     sampled(image(frame), coordinate(frame), isLayered, offset(frame) as number[]).map((lane) =>
       storedLane(scalar, lane)
     );
+}
+
+/** A sample past the texture's count reads zero, as a texel past its edge does. */
+function multisampleFetch(
+  node: CallNode,
+  image: (frame: Frame) => BoundImage,
+  compiler: ExpressionCompiler
+): Evaluate {
+  const coordinate = compiler.expression(node.operands[1]!);
+  const sample = compiler.expression(node.operands[2]!);
+  const { scalar } = shapeOf(node.type);
+  return (frame) => {
+    const bound = image(frame);
+    const [x, y, z] = texelOf(coordinate(frame));
+    const index = sample(frame) as number;
+    if (!bound.contains(x, y, z, index)) return outside(frame, node, [0, 0, 0, 0]);
+    return bound.load(x, y, z, index).map((lane) => storedLane(scalar, lane));
+  };
 }
 
 function texelFetch(

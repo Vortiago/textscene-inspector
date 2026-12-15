@@ -36,6 +36,14 @@ describe('webgl2Plan', () => {
     expect(plan).toMatchObject({ reason: expect.stringContaining('DATA_FORMAT_R32_UINT') });
   });
 
+  it('leaves a program that reads a multisample texture to the CPU path', () => {
+    const declarations = IMAGES.replace('sampler2D source', 'sampler2DMS source');
+    const plan = webgl2Plan(programOf(declarations, STORE.replace('texel, 0)', 'texel, 1)')));
+    expect(plan).toEqual({
+      reason: 'source (set 0, binding 1) is a sampler2DMS, which WebGL2 cannot read in a pass',
+    });
+  });
+
   it('leaves a program with a push constant block to the CPU path', () => {
     const params = 'layout(push_constant, std430) uniform Params { float scale; } params;\n';
     const plan = webgl2Plan(programOf(IMAGES + params, STORE));

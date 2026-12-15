@@ -61,7 +61,12 @@ const FORMATS_BY_QUALIFIER: Readonly<Record<string, ImageFormat>> = {
   rgba16_snorm: format('DATA_FORMAT_R16G16B16A16_SNORM', 4, 'snorm', 2),
 };
 
-const FORMATS_BY_NAME = new Map(Object.values(FORMATS_BY_QUALIFIER).map((entry) => [entry.name, entry]));
+/** No layout qualifier names a depth format: a texture reads its depth as the red channel. */
+const DEPTH_FORMATS = [format('DATA_FORMAT_D32_SFLOAT', 1, 'float', 4)];
+
+const FORMATS_BY_NAME = new Map(
+  [...Object.values(FORMATS_BY_QUALIFIER), ...DEPTH_FORMATS].map((entry) => [entry.name, entry])
+);
 
 /** The format of a layout qualifier, `rgba8`, or nothing for one this port does not hold. */
 export const formatOfQualifier = (qualifier: string): ImageFormat | undefined =>
@@ -84,7 +89,7 @@ export interface SamplerSettings {
 
 export const DEFAULT_SAMPLER: SamplerSettings = { filter: 'nearest', repeat: 'clamp' };
 
-/** An image a dispatch binds: its size in texels, its layers or depth, and its bytes, row by row. */
+/** An image a dispatch binds, texel by texel; a multisample texel holds its samples one after the other. */
 export class BoundImage {
   readonly view: DataView;
 
@@ -94,7 +99,8 @@ export class BoundImage {
     readonly width: number,
     readonly height: number,
     readonly depth: number,
-    readonly sampler: SamplerSettings = DEFAULT_SAMPLER
+    readonly sampler: SamplerSettings = DEFAULT_SAMPLER,
+    readonly samples = 1
   ) {
     this.view = new DataView(bytes);
   }
@@ -108,7 +114,7 @@ export class BoundImage {
 
   /** An image of no texels in this one's format, which an element index past an array's end reads. */
   get empty(): BoundImage {
-    return new BoundImage(new ArrayBuffer(0), this.format, 0, 0, 0, this.sampler);
+    return new BoundImage(new ArrayBuffer(0), this.format, 0, 0, 0, this.sampler, this.samples);
   }
 
   /** Written only by `sampledWith`: this image's bytes read through each sampler a program pairs it with. */
@@ -118,27 +124,28 @@ export class BoundImage {
   sampledWith(sampler: SamplerSettings): BoundImage {
     const found = this.samplings.get(sampler);
     if (found) return found;
-    const { bytes, format, width, height, depth } = this;
-    const sampled = new BoundImage(bytes, format, width, height, depth, sampler);
+    const { bytes, format, width, height, depth, samples } = this;
+    const sampled = new BoundImage(bytes, format, width, height, depth, sampler, samples);
     this.samplings.set(sampler, sampled);
     return sampled;
   }
 
   /** Whether the texel lies inside the image; one outside reads zero and writes nothing. */
-  contains(x: number, y: number, z: number): boolean {
-    return x >= 0 && y >= 0 && z >= 0 && x < this.width && y < this.height && z < this.depth;
+  contains(x: number, y: number, z: number, sample = 0): boolean {
+    const isInside = x >= 0 && y >= 0 && z >= 0 && x < this.width && y < this.height && z < this.depth;
+    return isInside && sample >= 0 && sample < this.samples;
   }
 
   /** The channels of a texel as numbers, the format's missing channels as GLSL fills them: 0, 0, 1. */
-  load(x: number, y: number, z: number): number[] {
+  load(x: number, y: number, z: number, sample = 0): number[] {
     const out = [0, 0, 0, 1];
-    this.loadInto(x, y, z, out, 0);
+    this.loadInto(x, y, z, out, 0, sample);
     return out;
   }
 
   /** `load` into `out` from `at`, for a caller that reads many texels into one array. */
-  loadInto(x: number, y: number, z: number, out: number[] | Float32Array, at: number): void {
-    const offset = this.offsetOf(x, y, z);
+  loadInto(x: number, y: number, z: number, out: number[] | Float32Array, at: number, sample = 0): void {
+    const offset = this.offsetOf(x, y, z, sample);
     const { channels, channelBytes } = this.format;
     for (let channel = 0; channel < 4; channel++)
       out[at + channel] =
@@ -152,8 +159,9 @@ export class BoundImage {
       this.writeChannel(offset + channel * this.format.channelBytes, channels[channel]!);
   }
 
-  private offsetOf(x: number, y: number, z: number): number {
-    return ((z * this.height + y) * this.width + x) * this.format.channels * this.format.channelBytes;
+  private offsetOf(x: number, y: number, z: number, sample = 0): number {
+    const texel = (z * this.height + y) * this.width + x;
+    return (texel * this.samples + sample) * this.format.channels * this.format.channelBytes;
   }
 
   private readChannel(offset: number): number {

@@ -6,6 +6,9 @@ const IMAGE_SIDE = 8;
 /** Layers of an array image, or slices of a 3D one. */
 const IMAGE_DEPTH = 2;
 
+/** Samples of a multisample texture: llvmpipe offers 4 besides 1, and Godot lowers any other count to it. */
+const MULTISAMPLES = 4;
+
 /** Elements of a runtime-sized array: enough for every index the filled values make. */
 const RUNTIME_ELEMENTS = 32;
 
@@ -37,12 +40,16 @@ const unnamedFormat = (type = '') =>
       ? 'DATA_FORMAT_R32G32B32A32_SINT'
       : 'DATA_FORMAT_R32G32B32A32_SFLOAT';
 
+const isMultisample = (type = '') => type.endsWith('2DMS');
+
 function imageResource(resource) {
   const dimension = dimensionOf(resource.type);
   const depth = dimension === '2d' ? 1 : IMAGE_DEPTH;
   const format = resource.format ?? unnamedFormat(resource.type);
-  const bytes = filledImage(format, IMAGE_SIDE * IMAGE_SIDE * depth);
-  return { width: IMAGE_SIDE, height: IMAGE_SIDE, depth, dimension, format, bytes };
+  const samples = isMultisample(resource.type) ? MULTISAMPLES : 1;
+  const bytes = filledImage(format, IMAGE_SIDE * IMAGE_SIDE * depth * samples);
+  const image = { width: IMAGE_SIDE, height: IMAGE_SIDE, depth, dimension, format, bytes };
+  return samples > 1 ? { ...image, samples } : image;
 }
 
 function bufferResource(resource) {
