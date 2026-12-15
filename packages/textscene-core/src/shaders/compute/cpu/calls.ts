@@ -1,6 +1,6 @@
 import type { CallNode, Expression } from '../../language/shaderTree.js';
 import { ComputeRefusal } from '../computeRefusal.js';
-import { builtIn, builtInWithOutputs } from './builtInFunctions.js';
+import { BUILT_IN_OUTPUTS, builtIn, builtInWithOutputs } from './builtInFunctions.js';
 import type { ExpressionCompiler } from './expressions.js';
 import { invalidAccess, type Frame } from './frame.js';
 import type { BoundImage } from './images.js';
@@ -36,7 +36,8 @@ const ATOMICS: Readonly<Record<string, Atomic>> = {
   CompSwap: (old, compare, value) => (old === compare ? value : old),
 };
 
-const atomicName = (name: string) => /^(image)?atomic(Add|Min|Max|And|Or|Xor|Exchange|CompSwap)$/.exec(name);
+const atomicName = (name: string) =>
+  /^(?:(image)Atomic|atomic)(Add|Min|Max|And|Or|Xor|Exchange|CompSwap)$/.exec(name);
 
 /** A call of a built-in function, an atomic, an image or a texture function. */
 export function compileBuiltInCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
@@ -68,10 +69,9 @@ function outputCall(
   run: (args: readonly Value[]) => readonly Value[],
   compiler: ExpressionCompiler
 ): Evaluate {
-  const ins = node.operands
-    .filter((_, index) => node.qualifiers[index] !== 'out')
-    .map((operand) => compiler.expression(operand));
-  const outs = node.operands.slice(ins.length).map((operand) => compiler.place(operand));
+  const inCount = node.operands.length - BUILT_IN_OUTPUTS[node.function]!;
+  const ins = node.operands.slice(0, inCount).map((operand) => compiler.expression(operand));
+  const outs = node.operands.slice(inCount).map((operand) => compiler.place(operand));
   return (frame) => {
     const [result, ...written] = run(ins.map((arg) => arg(frame)));
     outs.forEach((place, index) => place.write(frame, written[index]!));

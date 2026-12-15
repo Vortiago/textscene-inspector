@@ -1,5 +1,5 @@
 import type { GlslScalar } from '../../template/glslTypes.js';
-import { floatToHalf, halfToFloat, storedLane, type Lane, type Value } from './lanes.js';
+import { floatToHalf, halfToFloat, roundEven, storedLane, type Lane, type Value } from './lanes.js';
 import { eachLane, eachLanePair, shapeOf } from './operators.js';
 
 /** A built-in function on its evaluated arguments. */
@@ -41,6 +41,7 @@ const UNARY_FLOAT: Readonly<Record<string, Unary>> = {
   asinh: Math.asinh,
   acosh: Math.acosh,
   atanh: Math.atanh,
+  atan: Math.atan,
   exp: Math.exp,
   log: Math.log,
   exp2: (a) => 2 ** a,
@@ -54,14 +55,6 @@ const UNARY_FLOAT: Readonly<Record<string, Unary>> = {
   round: roundEven,
   roundEven,
 };
-
-/** `round` may pick either way at .5; Vulkan devices round to even, as `roundEven` must. */
-function roundEven(a: number): number {
-  const floor = Math.floor(a);
-  const rest = a - floor;
-  if (rest !== 0.5) return Math.round(a);
-  return floor % 2 === 0 ? floor : floor + 1;
-}
 
 /** Per scalar kind: `abs`, `sign` and `min`/`max` work on each numeric kind. */
 function signed(name: string, scalar: GlslScalar): Unary | undefined {
@@ -324,6 +317,16 @@ function transposed(matrix: readonly number[], rows: number): number[] {
     return matrix[row * columns + column]!;
   });
 }
+
+/** How many trailing `out` arguments each of these built-ins writes. */
+export const BUILT_IN_OUTPUTS: Readonly<Record<string, number>> = {
+  modf: 1,
+  frexp: 1,
+  uaddCarry: 1,
+  usubBorrow: 1,
+  umulExtended: 2,
+  imulExtended: 2,
+};
 
 /** The built-ins that write `out` arguments (GLSL 4.60, 8.3 and 8.8). */
 export function builtInWithOutputs(

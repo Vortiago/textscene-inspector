@@ -168,7 +168,7 @@ export class StatementCompiler {
   private loopParts(node: ControlFlowNode, isStepped = false) {
     const { expressions, blocks } = node;
     const isFor = node.flow === 'FLOW_OP_FOR';
-    const init = isFor ? this.block(blocks[0]!.statements) : () => Flow.Next;
+    const init = isFor ? this.sameScope(blocks[0]!.statements) : () => Flow.Next;
     const conditionNode = isFor ? blocks[1]!.statements.at(-1) : expressions[0];
     const condition = conditionNode ? this.compiler.expression(conditionNode as never) : () => true;
     const bodyBlock = isFor ? blocks[3]! : blocks[0]!;
@@ -185,6 +185,15 @@ export class StatementCompiler {
       steppedBody: isStepped ? this.steppedBlock(bodyBlock.statements) : undefined,
       next,
       isDo: node.flow === 'FLOW_OP_DO',
+    };
+  }
+
+  /** A `for` initialiser declares into the loop's own scope, so its condition and body see it. */
+  private sameScope(statements: readonly Statement[]): Execute {
+    const compiled = statements.map((statement) => this.statement(statement));
+    return (frame) => {
+      for (const run of compiled) run(frame);
+      return Flow.Next;
     };
   }
 

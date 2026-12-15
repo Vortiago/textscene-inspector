@@ -1,4 +1,5 @@
 import { perObject } from '@textscene/utils/perObject';
+import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import type { ComputeProgram, ComputeResource } from './computeProgram.js';
 import { CompiledProgram, type SpecializationValues } from './cpu/compiledProgram.js';
@@ -100,11 +101,26 @@ function bindingProblem(resource: ComputeResource, binding: ComputeBinding | und
   return undefined;
 }
 
+/** Godot rounds a buffer's size up, so a runtime-sized array's `length()` counts the padding too. */
+function alignedCopy(buffer: ArrayBuffer): ArrayBuffer {
+  const aligned = new ArrayBuffer(
+    Math.ceil(buffer.byteLength / VULKAN_BUFFER_ALIGNMENT) * VULKAN_BUFFER_ALIGNMENT
+  );
+  new Uint8Array(aligned).set(new Uint8Array(buffer));
+  return aligned;
+}
+
 /** Copies of the bound bytes, so the dispatch writes its own and leaves the caller's. */
 function boundState(program: ComputeProgram, dispatch: ComputeDispatch, byKey: Map<string, ComputeBinding>) {
+  const byBinding = new Map<string, BoundMemory>();
   const memories = program.resources.map((resource) => {
-    const buffer = byKey.get(keyOf(resource))?.buffer;
-    return buffer && new BoundMemory(buffer.slice(0));
+    const key = keyOf(resource);
+    const buffer = byKey.get(key)?.buffer;
+    if (!buffer) return undefined;
+    // Two blocks at one binding alias one buffer, as Godot's shader compiler accepts.
+    const memory = byBinding.get(key) ?? new BoundMemory(alignedCopy(buffer));
+    byBinding.set(key, memory);
+    return memory;
   });
   const images = program.resources.map((resource) => {
     const image = byKey.get(keyOf(resource))?.image;
@@ -144,12 +160,16 @@ export function dispatchCompute(program: ComputeProgram, dispatch: ComputeDispat
     invalidAccesses: 0,
   };
   runGroups(compiled, run, { first: 0, end: groups });
-  const bindings = program.resources.map((resource, index): ComputeBinding => {
+  const keys = program.resources.map(keyOf);
+  const bindings = program.resources.flatMap((resource, index): ComputeBinding[] => {
+    if (keys.indexOf(keys[index]!) !== index) return [];
     const given = byKey.get(keyOf(resource))!;
     const image = images[index];
-    return image
-      ? { ...given, image: { ...given.image!, bytes: image.bytes } }
-      : { ...given, buffer: memories[index]!.bytes };
+    return [
+      image
+        ? { ...given, image: { ...given.image!, bytes: image.bytes } }
+        : { ...given, buffer: memories[index]!.bytes.slice(0, given.buffer!.byteLength) },
+    ];
   });
   const invocations = groups * compiled.workgroupSize.reduce((product, size) => product * size, 1);
   return {

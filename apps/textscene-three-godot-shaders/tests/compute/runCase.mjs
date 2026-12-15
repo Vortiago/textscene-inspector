@@ -19,7 +19,8 @@ function compiled(spec) {
 
 function bindingOf(resource) {
   const bytes = Uint8Array.from(Buffer.from(resource.bytes, 'hex')).buffer;
-  if (resource.type !== 'image') return { set: resource.set, binding: resource.binding, buffer: bytes };
+  if (resource.type !== 'image' && resource.type !== 'sampled texture')
+    return { set: resource.set, binding: resource.binding, buffer: bytes };
   const { width, height, format } = resource;
   return { set: resource.set, binding: resource.binding, image: { width, height, format, bytes } };
 }

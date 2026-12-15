@@ -39,6 +39,39 @@ function multisetMismatch(resource, expected, found) {
   return { kind: 'multiset', resource, expected: want[index], found: got[index] };
 }
 
+/** A float's bits as an integer that orders the way the floats do, so a difference counts ULPs. */
+function orderedBits(word) {
+  return word & 0x80000000 ? -(word & 0x7fffffff) : word;
+}
+
+const floatOf = (word) => new Float32Array(new Uint32Array([word]).buffer)[0];
+
+/** A device's maths may differ by `ulps` units in the last place or by `absolute`; NaN matches only NaN. */
+function floatsMismatch(resource, expected, found, { ulps = 0, absolute = 0 }) {
+  const index = expected.findIndex((word, at) => {
+    const [want, got] = [floatOf(word), floatOf(found[at])];
+    if (Number.isNaN(want) || Number.isNaN(got)) return Number.isNaN(want) !== Number.isNaN(got);
+    if (Math.abs(want - got) <= absolute) return false;
+    return Math.abs(orderedBits(word) - orderedBits(found[at])) > ulps;
+  });
+  if (index === -1) return undefined;
+  const [want, got] = [floatOf(expected[index]), floatOf(found[index])];
+  return { kind: 'floats', resource, offset: index * WORD_BYTES, expected: want, found: got };
+}
+
+/**
+ * A device may round a channel's tie, its decode or a half float either way: each channel within `steps`.
+ * Channels are `bytes` wide, and a half float of one sign orders as its bits do.
+ */
+function channelsMismatch(resource, expected, found, { steps, bytes = 1 }) {
+  const channelsOf = (buffer) =>
+    bytes === 2 ? new Uint16Array(new Uint8Array(buffer).buffer) : new Uint8Array(buffer);
+  const [want, got] = [channelsOf(expected), channelsOf(found)];
+  const index = want.findIndex((channel, at) => Math.abs(channel - got[at]) > steps);
+  if (index === -1) return undefined;
+  return { kind: 'channels', resource, offset: index * bytes, expected: want[index], found: got[index] };
+}
+
 /** @returns {Mismatch | undefined} */
 function outputMismatch(resource, recorded, hex, order) {
   if (hex === undefined) return { kind: 'missing output', resource };
@@ -51,13 +84,16 @@ function outputMismatch(resource, recorded, hex, order) {
       ? undefined
       : { kind: 'hash', resource, expected: recorded.sha256, found };
   }
+  if (typeof order === 'object' && 'steps' in order)
+    return channelsMismatch(resource, Buffer.from(recorded.hex, 'hex'), Buffer.from(hex, 'hex'), order);
+  if (typeof order === 'object') return floatsMismatch(resource, wordsOf(recorded.hex), wordsOf(hex), order);
   const compare = order === 'multiset' ? multisetMismatch : orderedMismatch;
   return compare(resource, wordsOf(recorded.hex), wordsOf(hex));
 }
 
 /**
  * Godot's answer against one run of `spec`.
- * @param {{ name: string, compare?: Record<string, 'exact' | 'multiset'> }} spec
+ * @param {{ name: string, compare?: Record<string, 'exact' | 'multiset' | { ulps?: number, absolute?: number } | { steps: number, bytes?: 1 | 2 }> }} spec
  * @param {Answer} answer
  * @param {Run} run
  * @returns {Comparison}

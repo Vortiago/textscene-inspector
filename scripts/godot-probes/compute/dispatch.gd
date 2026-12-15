@@ -33,6 +33,9 @@ func run_case(spec: Dictionary) -> Dictionary:
 	if not shader.is_valid():
 		return {"name": spec.name, "verdict": {"kind": "pipeline error", "message": "shader_create_from_spirv failed"}}
 	var pipeline := rd.compute_pipeline_create(shader, specialization(spec.get("specialization", [])))
+	if not pipeline.is_valid():
+		rd.free_rid(shader)
+		return {"name": spec.name, "verdict": {"kind": "pipeline error", "message": "compute_pipeline_create failed"}}
 	var resources := create_resources(spec.resources)
 	var sets := uniform_sets(spec.resources, resources, shader)
 	for step in spec.dispatches:
@@ -88,7 +91,8 @@ func specialization(constants: Array) -> Array[RDPipelineSpecializationConstant]
 	for constant in constants:
 		var entry := RDPipelineSpecializationConstant.new()
 		entry.constant_id = int(constant.id)
-		entry.value = constant.value
+		# JSON reads every number as a float, and Godot takes the constant's type from the Variant's.
+		entry.value = int(constant.value) if constant.type in ["int", "uint"] else constant.value
 		out.append(entry)
 	return out
 

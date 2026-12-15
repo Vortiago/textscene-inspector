@@ -111,7 +111,6 @@ export function computeProgram(path: string, stage: TemplateStageNode): ComputeP
       if (id !== undefined) specializationConstants.push(specializationConstant(declaration, id));
     }
   }
-  refuseRepeatedBindings(resources);
   return {
     path,
     workgroupSize,
@@ -236,19 +235,4 @@ function specializationConstant(global: GlobalNode, id: number): SpecializationC
       global.position
     );
   return { id, name: declarator.name, type: global.type, defaultValue: value.values[0]! };
-}
-
-/** Vulkan refuses two descriptors at one set and binding (VUID-VkDescriptorSetLayoutCreateInfo-binding-00279). */
-function refuseRepeatedBindings(resources: readonly ComputeResource[]): void {
-  const seen = new Set<string>();
-  for (const resource of resources) {
-    const key = `${resource.set}:${resource.binding}`;
-    if (seen.has(key))
-      throw new ComputeRefusal(
-        'compile error',
-        `expected one resource at set ${resource.set}, binding ${resource.binding}, found two`,
-        resource.position
-      );
-    seen.add(key);
-  }
 }

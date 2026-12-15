@@ -113,6 +113,44 @@ function subgroupDeclarations(): string[] {
   ];
 }
 
+const ATOMIC_OPERATIONS = ['Add', 'Min', 'Max', 'And', 'Or', 'Xor', 'Exchange'];
+const IMAGE_COORDINATES = { image2D: 'ivec2', image3D: 'ivec3', image2DArray: 'ivec3' };
+
+/** Sections 8.11 and 8.12: the atomic memory and image functions over `int` and `uint`. */
+function atomicDeclarations(): string[] {
+  return ['int', 'uint'].flatMap((scalar) => {
+    const prefix = scalar[0] === 'u' ? 'u' : 'i';
+    const images = Object.entries(IMAGE_COORDINATES);
+    return [
+      ...ATOMIC_OPERATIONS.map((operation) => `${scalar} atomic${operation}(${scalar}, ${scalar})`),
+      `${scalar} atomicCompSwap(${scalar}, ${scalar}, ${scalar})`,
+      ...images.flatMap(([image, coordinate]) => [
+        ...ATOMIC_OPERATIONS.map(
+          (operation) => `${scalar} imageAtomic${operation}(${prefix}${image}, ${coordinate}, ${scalar})`
+        ),
+        `${scalar} imageAtomicCompSwap(${prefix}${image}, ${coordinate}, ${scalar}, ${scalar})`,
+      ]),
+    ];
+  });
+}
+
+/** Section 8.6: the matrix functions over non-square matrices, which the shading language has not. */
+function nonSquareMatrixDeclarations(): string[] {
+  const sizes = [2, 3, 4];
+  return sizes.flatMap((columns) =>
+    sizes
+      .filter((rows) => rows !== columns)
+      .flatMap((rows) => {
+        const matrix = `mat${columns}x${rows}`;
+        return [
+          `${matrix} outerProduct(vec${rows}, vec${columns})`,
+          `mat${rows}x${columns} transpose(${matrix})`,
+          `${matrix} matrixCompMult(${matrix}, ${matrix})`,
+        ];
+      })
+  );
+}
+
 /** `g` before a type is no prefix, `i` or `u`, and `gen` one to four lanes. Each expands to its rows. */
 const DECLARATIONS = [
   // Section 8.8 gives a signed count, which Godot types as the value's type through implicit conversion.
@@ -134,20 +172,7 @@ const DECLARATIONS = [
   'ivec2 imageSize(gimage2D)',
   'ivec3 imageSize(gimage2DArray)',
   'ivec3 imageSize(gimage3D)',
-  'uint imageAtomicAdd(uimage2D, ivec2, uint)',
-  'uint imageAtomicAdd(uimage3D, ivec3, uint)',
-  'uint imageAtomicOr(uimage2D, ivec2, uint)',
-  'uint imageAtomicOr(uimage3D, ivec3, uint)',
-  'uint imageAtomicOr(uimage2DArray, ivec3, uint)',
-  // Section 8.11: atomic memory functions.
-  'uint atomicAdd(uint, uint)',
-  'int atomicAdd(int, int)',
-  'uint atomicOr(uint, uint)',
-  'int atomicOr(int, int)',
-  'uint atomicMax(uint, uint)',
-  'int atomicMax(int, int)',
-  'uint atomicMin(uint, uint)',
-  'int atomicMin(int, int)',
+  ...atomicDeclarations(),
   // Section 8.16: barriers.
   'void barrier()',
   'void memoryBarrier()',
@@ -156,6 +181,7 @@ const DECLARATIONS = [
   'void memoryBarrierBuffer()',
   'void groupMemoryBarrier()',
   ...subgroupDeclarations(),
+  ...nonSquareMatrixDeclarations(),
   // GL_KHR_vulkan_glsl: subpass inputs.
   'vec4 subpassLoad(subpassInput)',
   // Section 8.9.2: the forms over shadow samplers and the offset forms the shading language has not.

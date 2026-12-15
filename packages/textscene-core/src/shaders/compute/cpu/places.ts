@@ -67,6 +67,19 @@ export function placeOf(node: Expression, context: PlaceContext): Place | undefi
   return located && placeFrom(located, node, context.structOf);
 }
 
+/** The element count of a runtime-sized array in a buffer, which the buffer's byte length decides. */
+export function runtimeArrayLength(node: Expression, context: PlaceContext): Evaluate | undefined {
+  const located = locatedOf(node, context);
+  if (located?.kind !== 'memory' || located.type.kind !== 'array') return undefined;
+  const { resource, address, type } = located;
+  return (frame) => {
+    const base = address(frame);
+    return (
+      type.length ?? Math.max(0, Math.floor((frame.run.memories[resource]!.byteLength - base) / type.stride))
+    );
+  };
+}
+
 function storageOf(binding: Binding): ((frame: Frame) => Value[]) | undefined {
   switch (binding.kind) {
     case 'local':

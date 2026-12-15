@@ -1,4 +1,4 @@
-import { floatToHalf, halfToFloat } from './lanes.js';
+import { floatToHalf, halfToFloat, roundEven } from './lanes.js';
 
 /** How a texel's channels lie in bytes. */
 type Encoding = 'float' | 'half' | 'uint' | 'sint' | 'unorm' | 'snorm';
@@ -167,14 +167,16 @@ export class BoundImage {
         writeInteger(view, offset, channelBytes, value);
         return;
       case 'unorm':
-        writeInteger(view, offset, channelBytes, Math.round(clamp(value, 0, 1) * unormMax(channelBytes)));
+        writeInteger(view, offset, channelBytes, scaled(clamp(value, 0, 1), unormMax(channelBytes)));
         return;
       default:
-        writeInteger(view, offset, channelBytes, Math.round(clamp(value, -1, 1) * snormMax(channelBytes)));
+        writeInteger(view, offset, channelBytes, scaled(clamp(value, -1, 1), snormMax(channelBytes)));
     }
   }
 }
 
+/** A float multiply, then ties to even: Vulkan allows either tie, and the recorded Godot answers round to even. */
+const scaled = (value: number, max: number) => roundEven(Math.fround(value * max));
 const unormMax = (bytes: number) => 2 ** (8 * bytes) - 1;
 const snormMax = (bytes: number) => 2 ** (8 * bytes - 1) - 1;
 const clamp = (value: number, low: number, high: number) =>

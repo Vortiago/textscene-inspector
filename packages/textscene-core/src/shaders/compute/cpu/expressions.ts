@@ -7,7 +7,7 @@ import { constructor } from './constructors.js';
 import type { Frame } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import { binaryOperation, stepped, unaryOperation } from './operators.js';
-import { placeOf, type Evaluate, type Place, type PlaceContext } from './places.js';
+import { placeOf, runtimeArrayLength, type Evaluate, type Place, type PlaceContext } from './places.js';
 import type { ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
 import { cloned } from './values.js';
@@ -144,6 +144,8 @@ export class ExpressionCompiler implements PlaceContext {
   }
 
   private arrayLength(array: Expression): Evaluate {
+    const inBuffer = runtimeArrayLength(array, this);
+    if (inBuffer) return inBuffer;
     if ('arraySize' in array && typeof array.arraySize === 'number') {
       const length = array.arraySize;
       return () => length;

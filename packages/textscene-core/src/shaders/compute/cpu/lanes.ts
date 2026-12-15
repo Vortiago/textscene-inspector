@@ -135,3 +135,11 @@ export function arithmeticLane(op: string, scalar: GlslScalar): Arithmetic | und
   }
   return (scalar === 'int' ? INT_ARITHMETIC : UINT_ARITHMETIC)[op];
 }
+
+/** `round` may pick either way at .5; Vulkan devices round to even, as `roundEven` must. */
+export function roundEven(a: number): number {
+  const floor = Math.floor(a);
+  const rest = a - floor;
+  if (rest !== 0.5) return Math.round(a);
+  return floor % 2 === 0 ? floor : floor + 1;
+}

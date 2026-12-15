@@ -3,26 +3,8 @@
  * resources it binds, the dispatches it runs and how each output compares. A case is plain JSON.
  */
 
-const STORAGE_BUFFER = 'storage buffer';
-
-/** A writable buffer of `byteCount` zero bytes at `set` and `binding`. */
-export const zeroBuffer = (set, binding, byteCount) => ({
-  set,
-  binding,
-  type: STORAGE_BUFFER,
-  bytes: '00'.repeat(byteCount),
-});
-
-/** The little-endian bytes of 32-bit `words`, as hex. */
-export function wordsHex(words) {
-  const bytes = new Uint8Array(new Uint32Array(words).buffer);
-  return Buffer.from(bytes).toString('hex');
-}
-
-/** The little-endian bytes of 32-bit floats, as hex. */
-export function floatsHex(floats) {
-  return Buffer.from(new Uint8Array(new Float32Array(floats).buffer)).toString('hex');
-}
+import { zeroBuffer } from './caseResources.mjs';
+import { LANGUAGE_CASES } from './languageCases.mjs';
 
 const WORD_BYTES = 4;
 
@@ -166,4 +148,5 @@ export const COMPUTE_CASES = [
     resources: [],
     dispatches: [],
   },
+  ...LANGUAGE_CASES,
 ];
