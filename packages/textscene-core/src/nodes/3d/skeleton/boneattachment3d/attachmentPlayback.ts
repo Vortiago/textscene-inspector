@@ -118,9 +118,7 @@ function playAttachments(
   placement: MixerPlacements = null
 ) {
   let { frames } = playback;
-  let sampledAt: number | undefined;
-  let movedBack = false;
-  let previousStep: AnimatedPose['step'] | undefined;
+  let hasSample = false;
   const tracked: string[] = [];
   const active = new Map<string, NodePatch>();
   const played = new Map<string, ModifierPlayback>();
@@ -271,8 +269,8 @@ function playAttachments(
     sample(time, out, movesBack, step) {
       clip.sample(time, out, movesBack, step);
       if (!out.size) {
-        if (sampledAt === undefined) return;
-        sampledAt = undefined;
+        if (!hasSample) return;
+        hasSample = false;
         active.clear();
         outputs.clear();
         writtenTargets.clear();
@@ -285,35 +283,30 @@ function playAttachments(
         plan = planFor(playback);
         return;
       }
-      const continuing = step.delta > 0 && previousStep?.needsFrame;
-      if (continuing || step.restarts || time !== sampledAt || movesBack !== movedBack) {
-        previousStep = step;
-        sampledAt = time;
-        movedBack = movesBack;
-        if (mixer) {
-          if (placement)
-            for (const [path, base] of placement.spatial) {
-              const transform = mixer.read(
-                plan.visible(path),
-                (active.get(path)?.transform as Transform3D | undefined) ?? base,
-                true
-              );
-              if (transform) active.set(path, { transform });
-            }
-          plan.relays?.sampleTargets((path, base) => mixer.read(plan.visible(path), base), pending);
-        }
-        advance();
-        // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
-        tracked.length = 0;
-        for (const path of plan.treeOrder) track(path, out.get(plan.visible(path)));
-        if (plan.treeOrder.length !== frames.size) {
-          for (const [key, raw] of out) {
-            const path = plan.paths.toFrame(key);
-            if (frames.get(path)?.followsMixerOrder) track(path, raw);
+      hasSample = true;
+      if (mixer) {
+        if (placement)
+          for (const [path, base] of placement.spatial) {
+            const transform = mixer.read(
+              plan.visible(path),
+              (active.get(path)?.transform as Transform3D | undefined) ?? base,
+              true
+            );
+            if (transform) active.set(path, { transform });
           }
-        }
-        for (const path of tracked) held.set(path, update(path, undefined, step));
+        plan.relays?.sampleTargets((path, base) => mixer.read(plan.visible(path), base), pending);
       }
+      advance();
+      // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
+      tracked.length = 0;
+      for (const path of plan.treeOrder) track(path, out.get(plan.visible(path)));
+      if (plan.treeOrder.length !== frames.size) {
+        for (const [key, raw] of out) {
+          const path = plan.paths.toFrame(key);
+          if (frames.get(path)?.followsMixerOrder) track(path, raw);
+        }
+      }
+      for (const path of tracked) held.set(path, update(path, undefined, step));
       for (const [path, sample] of held) out.set(plan.visible(path), sample);
       if (plan.relays) {
         display();
