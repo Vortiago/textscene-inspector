@@ -5,6 +5,7 @@
  * browser's own antialiasing.
  */
 import { thorvgContentBox, type ContentBox } from './contentBox/contentBox';
+import { svgTree } from './contentBox/svgTree';
 import { parsedSvg } from './parsedSvg';
 import type { SvgGlyphPlacement } from './svgGlyphPlacement';
 
@@ -27,19 +28,42 @@ export interface SvgPictureDrawer {
   picture(xml: string): SvgPicture | null;
 }
 
-/** Null outside a document, such as in a render worker, where nothing draws an SVG. */
+/** Draws the content of `box` in a glyph's document as `SvgPicture.draw` does. */
+export type SvgDraw = (
+  xml: string,
+  box: ContentBox,
+  placement: SvgGlyphPlacement
+) => Promise<Uint8ClampedArray | null>;
+
+/** Written by the render worker as it starts, and cleared as it stops: the page draws for it. */
+let pageSvgDraw: SvgDraw | null = null;
+
+export function drawSvgGlyphsOnPage(draw: SvgDraw | null): void {
+  pageSvgDraw = draw;
+}
+
+/** Null where nothing draws an SVG: outside a document, unless the page draws for a render worker. */
 export function browserSvgPictureDrawer(): SvgPictureDrawer | null {
+  const draw = pageSvgDraw ?? browserSvgDraw();
+  if (!draw) return null;
+  return {
+    picture(xml) {
+      const root = svgTree(xml);
+      const box = root && thorvgContentBox(root);
+      return box && { box, draw: (placement) => draw(xml, box, placement) };
+    },
+  };
+}
+
+/** The browser's own draw, where the page has a document. */
+export function browserSvgDraw(): SvgDraw | null {
   if (!globalThis.DOMParser || !globalThis.Image || typeof OffscreenCanvas === 'undefined') return null;
   // One canvas for every draw: each draw resizes it and reads it back before the next can start.
   const canvas = new OffscreenCanvas(1, 1);
-  return { picture: (xml) => browserPicture(canvas, xml) };
-}
-
-function browserPicture(canvas: OffscreenCanvas, xml: string): SvgPicture | null {
-  const root = parsedSvg(xml);
-  const box = root && thorvgContentBox(root);
-  if (!root || !box) return null;
-  return { box, draw: (placement) => drawnPicture(canvas, root, box, placement) };
+  return async (xml, box, placement) => {
+    const root = parsedSvg(xml);
+    return root && drawnPicture(canvas, root, box, placement);
+  };
 }
 
 /** The content of `box` stretched over the picture's size, as ThorVG's `Picture::size` scales each axis apart. */

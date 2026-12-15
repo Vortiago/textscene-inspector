@@ -6,7 +6,7 @@ import { propertyWrites } from '../../../parser/overridePropertyWrites';
 import { thorvgContentBox } from '../../../r3f/controls/native/text/svg/contentBox/contentBox';
 import { strToFloat } from '../../../r3f/controls/native/text/svg/contentBox/strToFloat';
 import { parseNumbersArray } from '../../../r3f/controls/native/text/svg/contentBox/svgNumbers';
-import { parsedSvg } from '../../../r3f/controls/native/text/svg/parsedSvg';
+import { svgTree } from '../../../r3f/controls/native/text/svg/contentBox/svgTree';
 import { svgRasterDimension } from '../../formats/image/imageSize';
 import { NO_AREA, type Texture2DSize } from '../../texture2DSize';
 
@@ -67,8 +67,7 @@ export function dpiTextureSize(input: DpiTextureInput): Texture2DSize | null {
   }
   if (!view && (width.relative || height.relative)) {
     // tvgSvgSceneBuilder.cpp:885-903
-    if (!tag.isEmpty && !globalThis.DOMParser) return null;
-    const root = !tag.isEmpty && parsedSvg(input.source.slice(offset));
+    const root = !tag.isEmpty && svgTree(input.source.slice(offset));
     const box = root && thorvgContentBox(root);
     view = box ? { x: box.width, y: box.height } : NO_AREA;
   }

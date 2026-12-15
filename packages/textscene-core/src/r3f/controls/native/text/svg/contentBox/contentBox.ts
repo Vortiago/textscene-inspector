@@ -14,6 +14,7 @@ import { strToFloat } from './strToFloat';
 import { skipComma } from './svgNumbers';
 import { svgPathToShape } from './svgPath';
 import { parseTransform } from './svgTransform';
+import { isWithin, type SvgNode } from './svgTree';
 
 export interface ContentBox {
   readonly x: number;
@@ -31,10 +32,9 @@ interface Bounds {
 
 /** ThorVG's `MAX_DEPTH` of nested groups it builds (`tvgSvgSceneBuilder.cpp`). */
 const MAX_DEPTH = 2048;
-const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
 
 /** The box of the shapes `root` draws, or null for a document that draws no shape. */
-export function thorvgContentBox(root: Element): ContentBox | null {
+export function thorvgContentBox(root: SvgNode): ContentBox | null {
   const bounds = childrenBounds(root, 0);
   return (
     bounds && {
@@ -47,20 +47,20 @@ export function thorvgContentBox(root: Element): ContentBox | null {
 }
 
 /** The union of the boxes of `parent`'s drawn children, each through its own transform. */
-function childrenBounds(parent: Element, depth: number): Bounds | null {
+function childrenBounds(parent: SvgNode, depth: number): Bounds | null {
   let union: Bounds | null = null;
-  for (const child of Array.from(parent.children)) union = unionOf(union, elementBounds(child, depth));
+  for (const child of parent.children) union = unionOf(union, elementBounds(child, depth));
   return union;
 }
 
 /** The box of one element in its parent's space, or null where it draws nothing ThorVG bounds. */
-function elementBounds(element: Element, depth: number): Bounds | null {
+function elementBounds(element: SvgNode, depth: number): Bounds | null {
   if (depth > MAX_DEPTH) return null;
   const own = ownBounds(element, depth);
   return own && transformedBounds(own, elementTransform(element));
 }
 
-function ownBounds(element: Element, depth: number): Bounds | null {
+function ownBounds(element: SvgNode, depth: number): Bounds | null {
   switch (element.localName) {
     case 'g':
     case 'svg':
@@ -73,15 +73,15 @@ function ownBounds(element: Element, depth: number): Bounds | null {
 }
 
 /** A `use` draws its target, at the use's `x` and `y` inside its transform (`_useBuildHelper`). */
-function boundsOfUse(use: Element, depth: number): Bounds | null {
-  const href = use.getAttribute('href') ?? use.getAttributeNS(XLINK_NAMESPACE, 'href') ?? '';
-  const target = href.startsWith('#') ? use.ownerDocument.getElementById(href.slice(1)) : null;
-  if (!target || target.contains(use)) return null;
+function boundsOfUse(use: SvgNode, depth: number): Bounds | null {
+  const href = use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '';
+  const target = href.startsWith('#') ? use.document.byId(href.slice(1)) : null;
+  if (!target || isWithin(use, target)) return null;
   return target.localName === 'symbol' ? childrenBounds(target, depth + 1) : elementBounds(target, depth + 1);
 }
 
 /** The transform ThorVG gives an element's paint: its `transform`, and a `use`'s move to `x` and `y` after it. */
-function elementTransform(element: Element): Matrix | null {
+function elementTransform(element: SvgNode): Matrix | null {
   const listed = parseTransform(element.getAttribute('transform') ?? '');
   if (element.localName !== 'use') return listed;
   const x = numberAttribute(element, 'x');
@@ -91,11 +91,11 @@ function elementTransform(element: Element): Matrix | null {
 }
 
 /** A group ThorVG builds as an empty scene: one that does not display, or has no opacity. */
-function isHidden(element: Element): boolean {
+function isHidden(element: SvgNode): boolean {
   return styleValue(element, 'display') === 'none' || styleValue(element, 'opacity') === '0';
 }
 
-function styleValue(element: Element, name: string): string | null {
+function styleValue(element: SvgNode, name: string): string | null {
   const declared = (element.getAttribute('style') ?? '')
     .split(';')
     .map((declaration) => declaration.split(':').map((part) => part.trim()))
@@ -104,7 +104,7 @@ function styleValue(element: Element, name: string): string | null {
 }
 
 /** The path points ThorVG appends for a basic shape (`_recognizeShape`), none for any other element. */
-function shapePoints(element: Element): Point[] {
+function shapePoints(element: SvgNode): Point[] {
   const at = (name: string) => numberAttribute(element, name);
   switch (element.localName) {
     case 'path': {
@@ -159,7 +159,7 @@ function listedPoints(text: string): Point[] {
 }
 
 /** A length attribute as a plain number, 0 where it is missing, as ThorVG reads a glyph's own units. */
-function numberAttribute(element: Element, name: string): number {
+function numberAttribute(element: SvgNode, name: string): number {
   return strToFloat(element.getAttribute(name) ?? '').value;
 }
 
