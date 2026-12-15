@@ -1,14 +1,15 @@
 import type { Expression, MemberNode } from '../../language/shaderTree.js';
 import { swizzleLanes } from '../../language/swizzle.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
-import { arraySizeOf, hasArraySize } from '../../language/treeWalk.js';
+import { arraySizeOf, fixedArraySizeOf, hasArraySize } from '../../language/treeWalk.js';
 import { glslShapeOf, isMatrixShape, type GlslShape } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
-import { invalidAccess, type Frame } from './frame.js';
+import { invalidAccess, spendSteps, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
 import { byteSize, LANE_BYTES, laneStrideOf, readerOf, writerOf, type MemoryType } from './memory.js';
 import type { Binding } from './scope.js';
 import { memberIndexOf } from '../../language/memberIndex.js';
+import { walkStepsOf } from './valueBudget.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
 
 /** An expression compiled to a function of the frame. */
@@ -534,7 +535,12 @@ class MemorySlot implements BoundPlace {
 }
 
 /** A value of `located.type` as a whole: one range check, then the reader or writer of its type. */
-function wholeAccess(located: MemoryPlace, zero: () => Value, position: SourcePosition): MemoryAccess {
+function wholeAccess(
+  located: MemoryPlace,
+  zero: () => Value,
+  steps: number,
+  position: SourcePosition
+): MemoryAccess {
   const { resource, type } = located;
   const size = byteSize(type);
   const read = readerOf(type);
@@ -543,6 +549,7 @@ function wholeAccess(located: MemoryPlace, zero: () => Value, position: SourcePo
     read(frame, address) {
       if (!isAddress(address)) return zero();
       const memory = frame.run.memories[resource]!;
+      if (steps !== 0) spendSteps(frame.run, steps, position);
       if (memory.fits(address, size)) return read(memory, address);
       invalidAccess(frame, position);
       return zero();
@@ -550,6 +557,7 @@ function wholeAccess(located: MemoryPlace, zero: () => Value, position: SourcePo
     write(frame, address, value) {
       if (!isAddress(address)) return;
       const memory = frame.run.memories[resource]!;
+      if (steps !== 0) spendSteps(frame.run, steps, position);
       if (memory.fits(address, size)) write(memory, address, value);
       else invalidAccess(frame, position);
     },
@@ -593,10 +601,15 @@ function swizzledAccess(
   };
 }
 
-function memoryPlace(located: MemoryPlace, zero: () => Value, position: SourcePosition): Place {
+function memoryPlace(
+  located: MemoryPlace,
+  zero: () => Value,
+  steps: number,
+  position: SourcePosition
+): Place {
   const access = located.swizzle
     ? swizzledAccess(located, located.swizzle, position)
-    : wholeAccess(located, zero, position);
+    : wholeAccess(located, zero, steps, position);
   const { fixed, address } = located;
   const locate =
     fixed === undefined
@@ -614,7 +627,13 @@ function memoryPlace(located: MemoryPlace, zero: () => Value, position: SourcePo
 function placeFrom(located: Located, node: Expression, structOf: StructOf): Place {
   const size = arraySizeOf(node);
   const zero = () => zeroValue(node.type, size > 0 ? size : undefined, structOf);
-  if (located.kind === 'memory') return memoryPlace(located, zero, node.position);
+  if (located.kind === 'memory')
+    return memoryPlace(
+      located,
+      zero,
+      walkStepsOf(node.type, fixedArraySizeOf(node), structOf),
+      node.position
+    );
   if (located.kind === 'lanes') {
     const place = placeOver(
       (frame, slot: LanesSlot) => {

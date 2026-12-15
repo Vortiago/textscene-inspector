@@ -5,14 +5,20 @@ import { StepLimitError } from './frame.js';
 
 const STEP_LIMIT = 100_000;
 
-function dispatched(body: string, groups: readonly [number, number, number] = [1, 1, 1]) {
+type Bindings = Parameters<typeof dispatchGroups>[1]['bindings'];
+
+function dispatched(
+  body: string,
+  groups: readonly [number, number, number] = [1, 1, 1],
+  bindings: Bindings = []
+) {
   const { program, refusal } = compileComputeStage({
     path: 'shader.glsl',
     text: `#version 450\nlayout(local_size_x = 1) in;\n${body}`,
   });
   if (!program) throw new Error(`expected a program, got ${refusal?.message}`);
   return () =>
-    dispatchGroups(program, { groups, bindings: [], stepLimit: STEP_LIMIT }, { first: 0, end: groups[0] });
+    dispatchGroups(program, { groups, bindings, stepLimit: STEP_LIMIT }, { first: 0, end: groups[0] });
 }
 
 describe('the steps of a copied array', () => {
@@ -54,6 +60,21 @@ void main() {
   for (int i = 0; i < 1000; i++) target = source;
 }`);
     expect(run).not.toThrow();
+  });
+});
+
+describe('the steps of a buffer read', () => {
+  it('counts the lanes a read of a whole buffer array walks', () => {
+    const lanes = 20000;
+    const run = dispatched(
+      `layout(set = 0, binding = 0) buffer Data { uint values[${lanes}]; } data;
+void main() {
+  for (int i = 0; i < 8; i++) data.values;
+}`,
+      [1, 1, 1],
+      [{ set: 0, binding: 0, buffer: new ArrayBuffer(lanes * 4) }]
+    );
+    expect(run).toThrow(StepLimitError);
   });
 });
 
