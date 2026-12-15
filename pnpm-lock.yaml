@@ -139,7 +139,7 @@ catalogs:
 overrides:
   '@vscode/test-web>playwright': ^1.66.0
   glob@<14.0.2: ^14.0.2
-  minimatch@<11.0.1: ^11.0.1
+  minimatch@<11.0.10: ^11.0.13
   zod@<4.6.6: ^4.6.6
   dts-bundle-generator>typescript: npm:@typescript/typescript6@^6.0.2
 
