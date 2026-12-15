@@ -64,7 +64,7 @@ Godot's answers come from Vulkan over llvmpipe. The CPU path follows that device
 - `min`, `max` and `clamp` with a NaN operand give the other operand (IEEE minNum).
 - A NaN stored into a normalised image stores the top of the range.
 - Integer division by zero gives 0 for an `int` and all ones for a `uint`. A remainder by zero gives all ones. `%` takes the divisor's sign, as `OpSMod` does.
-- A float out of an integer's range saturates, and NaN converts to 0.
+- A float out of an integer's range saturates to that integer's range, 16 or 32 bits, and NaN converts to 0.
 - glslang folds an expression of constants in double precision before the device sees it. The CPU path folds the same expressions with the transpiler's port of glslang's folding.
 - A workgroup runs its invocations in turn between barriers. A program whose invocations read what other invocations of the same dispatch write, with no barrier, has no defined order. Godot can give another answer.
 
@@ -102,15 +102,15 @@ The package's browser test edits a source, an include, a buffer and a dispatch s
 
 `pnpm perf:compute` times the issue's ordered workload at 128, 8,192 and 131,072 invocations on 1, 2 and 4 workers, the first dispatch of a new runner, and an rgba32f image on both paths. It checks each output against Godot's hash, or the two paths' outputs against each other, before it reports a time. `pnpm perf:compare` compares two runs.
 
-On the cloud container (Chromium, SwiftShader for WebGL2), with medians of 5 samples:
+On the cloud container (Chromium, SwiftShader for WebGL2), with medians of 12 samples:
 
 | Workload | Path | Median |
 | --- | --- | ---: |
-| First dispatch, 128 invocations | 1 worker | 11.4 ms |
-| 128 invocations | 1 worker | 0.7 ms |
-| 8,192 invocations | 1 worker | 6.5 ms |
-| 131,072 invocations | 1, 2, 4 workers | 79.5, 67.3, 70.6 ms |
-| Image 128x128 | CPU workers, WebGL2 | 24.8, 9.0 ms |
-| Image 512x512 | CPU workers, WebGL2 | 134.9, 46.4 ms |
+| First dispatch, 128 invocations | 1 worker | 18.0 ms |
+| 128 invocations | 1 worker | 0.5 ms |
+| 8,192 invocations | 1 worker | 5.2 ms |
+| 131,072 invocations | 1, 2, 4 workers | 58.1, 33.6, 34.3 ms |
+| Image 128x128 | CPU workers, WebGL2 | 10.5, 2.3 ms |
+| Image 512x512 | CPU workers, WebGL2 | 91.6, 22.0 ms |
 
 The WebGL2 time includes the upload of each bound image, the draws and the readback. Godot's own times are not comparable: its dispatch runs on the GPU, with no readback.
