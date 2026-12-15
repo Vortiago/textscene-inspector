@@ -43,4 +43,15 @@ describe('Canvas2DStage over a world drawn elsewhere', () => {
 
     expect(frameTransform()).toBe('translate(5px, 6px) scale(3)');
   });
+
+  it('reads out the zoom it asked for at once, as the readout is not drawn with the world', () => {
+    const shownView = createExternalStore<StageView>({ pan: { x: 0, y: 0 }, zoom: 1 });
+    mountStage(shownView);
+    const readout = () => screen.getByTestId('canvas-2d-zoom').querySelector('span')!.textContent;
+    const before = readout();
+
+    act(() => screen.getByRole('button', { name: 'Zoom in' }).click());
+
+    expect(readout()).not.toBe(before);
+  });
 });

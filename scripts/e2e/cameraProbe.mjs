@@ -1,6 +1,9 @@
 /* global window, document, WebGL2RenderingContext */
 // These globals exist only in the browser this function is serialised into.
 
+/** The probe wraps the page's WebGL, which a render worker does not share, so the page draws the view. */
+export const VIEW_PROBE_PARAMS = { renderThread: 'page' };
+
 /**
  * Installed with `context.addInitScript(installViewMatrixProbe)` before the
  * app's scripts run. Self-contained, since no closure over this module survives

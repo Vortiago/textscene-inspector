@@ -17,8 +17,8 @@ import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 export interface SelectionContextValue {
   /** Sets the path the view outlines. `useSelectedNodePath` and `useIsSelectedPath` read it. */
   setSelectedNodePath: (path: string | null) => void;
-  /** Clears the outlined path and `nodeObjectMap`, so nothing of the previous scene leaks into the next. */
-  clearAll: () => void;
+  /** Clears the outlined path, so the next scene outlines nothing of the previous one. */
+  clearSelection: () => void;
   /**
    * Each node path's wrapping THREE.Object3D, as `NodeDispatcher` mounts it.
    * Ref callbacks mutate it, and one Map instance lives across renders, so a
@@ -78,25 +78,26 @@ export function SelectionProvider({ children }: SelectionProviderProps) {
     nodeObjectMapRef.current.delete(path);
   }, []);
 
-  const clearAll = useCallback(() => {
-    selectedStore.set(null);
-    nodeObjectMapRef.current.clear();
-    // Not objectPathMapRef: a WeakMap keyed by the Object3D itself, so the old
-    // scene's entries become unreachable and are collected. A path key could
-    // match the new scene, an object key cannot.
-  }, [selectedStore]);
+  // Not the node objects: a node that stays mounted never registers again, and one that unmounts unregisters.
+  const clearSelection = useCallback(() => selectedStore.set(null), [selectedStore]);
 
   const value = useMemo<SelectionContextValue>(
     () => ({
       setSelectedNodePath,
-      clearAll,
+      clearSelection,
       nodeObjectMap: nodeObjectMapRef.current,
       objectPathMap: objectPathMapRef.current,
       registerNodeObject,
       registerUnpickableNodeObject,
       unregisterNodeObject,
     }),
-    [setSelectedNodePath, clearAll, registerNodeObject, registerUnpickableNodeObject, unregisterNodeObject]
+    [
+      setSelectedNodePath,
+      clearSelection,
+      registerNodeObject,
+      registerUnpickableNodeObject,
+      unregisterNodeObject,
+    ]
   );
 
   return (

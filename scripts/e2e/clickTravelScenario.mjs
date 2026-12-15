@@ -1,6 +1,6 @@
 import { settleCanvas } from '../visual/previewServer.mjs';
 import { readSelectedPaths, SELECT_SETTLE_MS } from './outliner.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { INSTANCE_CLICK_FIXTURE, LOCKED_PICK, OPEN_PICK, redBoxCentres } from './instanceClickScenario.mjs';
 
@@ -35,7 +35,7 @@ export async function runClickTravelScenario(browser, baseUrl) {
     label: 'click travel',
   });
   await settleCanvas(page, canvas);
-  const centres = redBoxCentres(await canvas.screenshot());
+  const centres = redBoxCentres(await shootStill(page, canvas));
   const run = { centres, diagnostics };
   if (centres) {
     run.onBox = await dragBy(page, canvas, centres.right, 0);

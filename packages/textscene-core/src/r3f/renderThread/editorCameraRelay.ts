@@ -18,8 +18,12 @@ interface CameraSnapshot {
 
 const CAMERA_TYPES: readonly EditorCameraType[] = ['Camera3D', 'Camera2D'];
 
-/** The worker's half: `cameras` as its stages bind them, and their answers served to the page. */
-export function relayEditorCameras(channel: PortChannel, cameras: EditorCameras): EditorCameras {
+/** The worker's half: serves `cameras` to the page, and `onPoseSet` counts each pose the page set. */
+export function relayEditorCameras(
+  channel: PortChannel,
+  cameras: EditorCameras,
+  onPoseSet: () => void
+): EditorCameras {
   const bound = new Map<EditorCameraType, EditorCameraBacking>();
   const slots = new Map(CAMERA_TYPES.map((type) => [type, relaySlot(type)]));
 
@@ -55,19 +59,26 @@ export function relayEditorCameras(channel: PortChannel, cameras: EditorCameras)
     const result = await nodeOf(type).call(method, ...args.map(sceneValueOf));
     return isSceneValue(result) ? commandValue(result) : null;
   });
-  channel.on('cameraSetPose', ({ type, pose }: CameraSnapshot) => bound.get(type)?.setPose(pose));
+  channel.on('cameraSetPose', ({ type, pose }: CameraSnapshot) => {
+    bound.get(type)?.setPose(pose);
+    onPoseSet();
+  });
 
   return { ...cameras, slot: (type) => slots.get(type)! };
 }
 
-/** The page's half: binds each page camera to the worker's camera of its type while one is bound. */
-export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras): void {
+/** The page's half: binds page cameras to the worker's, and `onPoseSent` counts each pose sent. */
+export function followWorkerCameras(
+  channel: PortChannel,
+  cameras: EditorCameras,
+  onPoseSent: () => void
+): void {
   const unbinds = new Map<EditorCameraType, () => void>();
   const followers = new Map<EditorCameraType, (snapshot: CameraSnapshot) => void>();
 
   channel.on('cameraBound', (snapshot: CameraSnapshot) => {
     unbinds.get(snapshot.type)?.();
-    const { backing, follow } = workerCamera(channel, snapshot);
+    const { backing, follow } = workerCamera(channel, snapshot, onPoseSent);
     followers.set(snapshot.type, follow);
     unbinds.set(snapshot.type, cameras.slot(snapshot.type).bind(backing));
   });
@@ -80,7 +91,7 @@ export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras
 }
 
 /** A camera the worker holds, as the page binds it. Its pose is the last the worker reported. */
-function workerCamera(channel: PortChannel, bound: CameraSnapshot) {
+function workerCamera(channel: PortChannel, bound: CameraSnapshot, onPoseSent: () => void) {
   const { type } = bound;
   let latest = bound;
   const observers = new Set<() => void>();
@@ -99,7 +110,10 @@ function workerCamera(channel: PortChannel, bound: CameraSnapshot) {
       return result === null ? null : sceneValueOf(result);
     },
     pose: () => latest.pose,
-    setPose: (pose) => channel.send('cameraSetPose', { type, scene: latest.scene, pose }),
+    setPose: (pose) => {
+      onPoseSent();
+      channel.send('cameraSetPose', { type, scene: latest.scene, pose });
+    },
     scene: () => latest.scene,
     observe(listener) {
       observers.add(listener);

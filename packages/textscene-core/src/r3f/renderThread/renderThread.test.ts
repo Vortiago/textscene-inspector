@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRenderThread } from './renderThread';
 import { fakeRenderWorker } from './renderThread.testkit';
 import { pageEnvironment } from '../../utils/pageEnvironment';
+import { EMPTY_VIEW_STATUS, type ViewSettled } from '../viewStatus/viewStatus';
 
 describe('createRenderThread', () => {
   it('sends the worker the page’s environment before anything else', () => {
@@ -73,5 +74,26 @@ describe('createRenderThread', () => {
     thread.mountStage(canvas, '3D', { hasOnSelect: false }, { width: 1, height: 1, devicePixelRatio: 1 });
 
     expect(reasons).toEqual(['the page could not transfer the canvas: Error: the canvas has a context']);
+  });
+
+  describe('a change to what the view draws', () => {
+    const settledAt = (commands: number) => ({
+      kind: 'event',
+      name: 'status',
+      payload: { view: 0, commands, status: { ...EMPTY_VIEW_STATUS, settled: {} as ViewSettled } },
+    });
+
+    it('leaves the view unsettled until the worker reports it drew the change', () => {
+      const worker = fakeRenderWorker();
+      const thread = createRenderThread(worker);
+      worker.emit(settledAt(0));
+
+      thread.update({ hasOnSelect: false, selected: 'Main/Box' });
+      worker.emit(settledAt(0));
+      expect(thread.status.status().settled).toBeNull();
+
+      worker.emit(settledAt(1));
+      expect(thread.status.status().settled).not.toBeNull();
+    });
   });
 });

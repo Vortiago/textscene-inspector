@@ -35,10 +35,12 @@ function stageCamera(scene = 'res://main.tscn') {
 
 function relayed() {
   const { page, worker } = channelPair();
-  const workerCameras = relayEditorCameras(worker, createEditorCameras());
+  const poseSet = vi.fn();
+  const poseSent = vi.fn();
+  const workerCameras = relayEditorCameras(worker, createEditorCameras(), poseSet);
   const pageCameras = createEditorCameras();
-  followWorkerCameras(page, pageCameras);
-  return { workerCameras, pageCameras };
+  followWorkerCameras(page, pageCameras, poseSent);
+  return { workerCameras, pageCameras, poseSet, poseSent };
 }
 
 describe('the editor camera relay', () => {
@@ -95,5 +97,19 @@ describe('the editor camera relay', () => {
     unbind();
 
     await vi.waitFor(() => expect(node.isInsideTree()).toBe(false));
+  });
+
+  it('counts a pose the page sets on both sides, as a change the worker draws', async () => {
+    const { workerCameras, pageCameras, poseSet, poseSent } = relayed();
+    const first = workerCameras.slot('Camera3D').bind(stageCamera().backing);
+    await pageCameras.slot('Camera3D').node.treeEntered();
+    first();
+    await vi.waitFor(() => expect(pageCameras.slot('Camera3D').node.isInsideTree()).toBe(false));
+
+    const { backing } = stageCamera();
+    workerCameras.slot('Camera3D').bind(backing);
+
+    await vi.waitFor(() => expect(poseSet).toHaveBeenCalledTimes(1));
+    expect(poseSent).toHaveBeenCalledTimes(1);
   });
 });

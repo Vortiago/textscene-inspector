@@ -1,6 +1,6 @@
 import { settleCanvas } from '../visual/previewServer.mjs';
 import { expandAllTreeRows, SELECT_SETTLE_MS, selectOutlinerNode, treeRow } from './outliner.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { INSTANCE_CLICK_FIXTURE, redBoxCentres, redPixels } from './instanceClickScenario.mjs';
 import { FIXTURE_2D } from './editorViewScenarios.mjs';
@@ -19,7 +19,7 @@ async function pointAtCentre(page, element) {
 async function boxesAfterKey(page, canvas, key) {
   await page.keyboard.press(key);
   await page.waitForTimeout(SELECT_SETTLE_MS);
-  return redBoxCentres(await canvas.screenshot());
+  return redBoxCentres(await shootStill(page, canvas));
 }
 
 /** The middle of the red span across the frame, or null for no red pixel. A framed box fills the span. */
@@ -38,11 +38,11 @@ async function run3D(browser, baseUrl) {
   await selectOutlinerNode(page, FOCUSED_3D);
   await page.mouse.move(0, 0);
   // The tree row holds focus and the pointer never entered the view, so the page's F frames nothing.
-  const opened = redBoxCentres(await canvas.screenshot());
+  const opened = redBoxCentres(await shootStill(page, canvas));
   const fromPage = await boxesAfterKey(page, canvas, 'f');
   await pointAtCentre(page, canvas);
   const framed = await boxesAfterKey(page, canvas, 'f');
-  const framedMiddle = redSpanMiddle(await canvas.screenshot());
+  const framedMiddle = redSpanMiddle(await shootStill(page, canvas));
   const origin = await boxesAfterKey(page, canvas, 'o');
   // The view holds focus. A hovered row takes it, so F frames nothing while the row is hovered.
   await treeRow(page, 'Root/Locked').hover();

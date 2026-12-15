@@ -16,6 +16,7 @@ import {
   SETTLE_MAX_ATTEMPTS,
   SETTLE_SIM_SECONDS,
   TEXTURE_WORK_STATUS_TESTID,
+  WORKER_FRAME_STATUS_TESTID,
 } from './appContract.mjs';
 import { fixtureUrl } from './fixtureUrl.mjs';
 import { findCanvas2DFrame } from './viewportProbes.mjs';
@@ -163,8 +164,13 @@ export async function settleCanvas(
 
 /** The statuses of a scene not yet whole: its fixture fetch and its load. */
 const SCENE_STATUS_IDS = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID];
-/** Those, the texture work that follows them, and the loading screen, which stays until both end. */
-const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID, LOADING_SCREEN_TESTID];
+/** Those, the texture work that follows them, the loading screen, and a render worker's undrawn change. */
+const LOADING_STATUS_IDS = [
+  ...SCENE_STATUS_IDS,
+  TEXTURE_WORK_STATUS_TESTID,
+  LOADING_SCREEN_TESTID,
+  WORKER_FRAME_STATUS_TESTID,
+];
 
 /**
  * The reason the scene is still loading, or null once it is whole: fetched, drawn, its resources
@@ -172,6 +178,11 @@ const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID, LOA
  */
 export function sceneStillLoading(page) {
   return statusesStillAttached(page, LOADING_STATUS_IDS);
+}
+
+/** The reason a render worker has not drawn the page's last change, or null once it has. */
+export function viewStillDrawing(page) {
+  return statusesStillAttached(page, [WORKER_FRAME_STATUS_TESTID]);
 }
 
 /** Waits until no element carries one of `ids`. Answers null then, or the reason it gave up. */

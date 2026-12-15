@@ -1,3 +1,4 @@
+/* global requestAnimationFrame */
 import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
 const NUMBER = String.raw`(-?\d+(?:\.\d+)?(?:e-?\d+)?)`;
@@ -21,11 +22,27 @@ export function frameViewsClose(a, b, tolerance) {
   );
 }
 
-/** The 2D stage's pan and zoom, as its frame draws them. */
+/** Frames the transform holds still before it counts as the view the world drew last. */
+const STILL_FRAMES = 3;
+
+/** The 2D stage's pan and zoom, once its frame has caught up with the view a render worker draws. */
 export async function frameViewOf(page) {
-  const transform = await page
-    .getByTestId(CANVAS_2D_TESTIDS.frame)
-    .evaluate((frame) => frame.style.transform);
+  const transform = await page.getByTestId(CANVAS_2D_TESTIDS.frame).evaluate(
+    (frame, stillFrames) =>
+      new Promise((resolve) => {
+        let last = frame.style.transform;
+        let still = 0;
+        const tick = () => {
+          const now = frame.style.transform;
+          still = now === last ? still + 1 : 0;
+          last = now;
+          if (still >= stillFrames) resolve(now);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    STILL_FRAMES
+  );
   return parseFrameView(transform);
 }
 

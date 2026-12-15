@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useViewFocus } from '../editorView/viewFocus.js';
 import { answerStageRequest, forwardStageInput } from './forwardStageInput.js';
+import { WorkerFrameStatus } from './WorkerFrameStatus.js';
 import type { ViewportMode } from '../viewportMode.js';
 import type { RenderThread } from './renderThread.js';
 import type { StageSize, WorkerViewOptions } from './renderThreadMessages.js';
@@ -45,6 +46,7 @@ export function TransferredCanvas({
         data-render-thread=""
         style={{ display: 'block', width: '100%', height: '100%' }}
       />
+      <WorkerFrameStatus status={thread.status} />
     </div>
   );
 }

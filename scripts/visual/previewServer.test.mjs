@@ -25,6 +25,7 @@ import {
   SHOW_GIZMOS_STORAGE_KEY,
   SHOW_PERFORMANCE_STORAGE_KEY,
   TEXTURE_WORK_STATUS_TESTID,
+  WORKER_FRAME_STATUS_TESTID,
 } from './preview/appContract.mjs';
 import { isUniformImage, sceneStillLoading, settleCanvas, writeCaptureImage } from './preview/capture.mjs';
 import { killPreviewGroup, startPreview } from './preview/server.mjs';
@@ -156,6 +157,7 @@ describe('settleCanvas', () => {
       SCENE_LOAD_STATUS_TESTID,
       LOADING_SCREEN_TESTID,
       TEXTURE_WORK_STATUS_TESTID,
+      WORKER_FRAME_STATUS_TESTID,
     ];
     expect(events[0]).toBe(`wait ${allStatuses.sort().join(' ')}`);
     expect(events.slice(1).every((event) => event === 'shot')).toBe(true);
@@ -218,7 +220,7 @@ describe('sceneStillLoading', () => {
     expect(await sceneStillLoading(page)).toBeNull();
   });
 
-  it('waits until the fixture fetch, scene load and texture work statuses are all gone', async () => {
+  it('waits until the fixture fetch, scene load, texture work and worker frame statuses are all gone', async () => {
     const waitForFunction = vi.fn(async () => {});
     await sceneStillLoading({ waitForFunction });
     const [, ids] = waitForFunction.mock.calls[0];
@@ -228,6 +230,7 @@ describe('sceneStillLoading', () => {
         SCENE_LOAD_STATUS_TESTID,
         LOADING_SCREEN_TESTID,
         TEXTURE_WORK_STATUS_TESTID,
+        WORKER_FRAME_STATUS_TESTID,
       ])
     );
   });
@@ -254,6 +257,11 @@ describe('the app ids and keys a harness copies match the app', () => {
   it('matches the id the web previewer renders while it fetches the fixture', async () => {
     const web = await import('../../apps/textscene-web/src/fixtureLoadingTestId.ts');
     expect(FIXTURE_LOADING_TESTID).toBe(web.FIXTURE_LOADING_TESTID);
+  });
+
+  it('matches the id a render worker view carries until it draws the last change', async () => {
+    const worker = await import('../../packages/textscene-core/src/r3f/renderThread/workerFrameTestId.ts');
+    expect(WORKER_FRAME_STATUS_TESTID).toBe(worker.WORKER_FRAME_STATUS_TESTID);
   });
 
   it('match the Performance overlay ids the work budget check reads', async () => {

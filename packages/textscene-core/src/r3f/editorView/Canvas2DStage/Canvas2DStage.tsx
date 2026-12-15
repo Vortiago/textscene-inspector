@@ -72,6 +72,11 @@ interface Canvas2DStageProps {
   shownView?: ExternalStore<StageView>;
 }
 
+/** The zoom asked for, at once: the readout is not drawn with the world, so it need not wait for it. */
+function ZoomReadout({ view }: { view: ExternalStore<StageView> }) {
+  return <span className={styles.zoomVal}>{zoomPercentText(useExternalStoreValue(view).zoom)}</span>;
+}
+
 export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView }: Canvas2DStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   // State beside the ref, so the keys bind once the element exists.
@@ -405,7 +410,7 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
         <button type="button" onClick={() => zoomAroundCentre(1 / ZOOM_STEP_BUTTON)} aria-label="Zoom out">
           −
         </button>
-        <span className={styles.zoomVal}>{zoomPercentText(zoom)}</span>
+        <ZoomReadout view={viewStore} />
         <button type="button" onClick={() => zoomAroundCentre(ZOOM_STEP_BUTTON)} aria-label="Zoom in">
           +
         </button>

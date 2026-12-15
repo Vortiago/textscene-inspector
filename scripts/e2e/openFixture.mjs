@@ -4,6 +4,7 @@ import {
   findCanvas,
   gotoFixture,
   settleCanvas,
+  viewStillDrawing,
   VIEWPORT,
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
@@ -39,6 +40,24 @@ export async function shootCanvas(page, label) {
   const { buffer, reason: settleReason } = await settleCanvas(page, canvas);
   if (!buffer) throw new Error(`[${label}] the canvas never settled: ${settleReason}`);
   return buffer;
+}
+
+// A camera eased by a key or a wheel moves for about 10 frames, each under this.
+const STILL_SHOT_INTERVAL_MS = 100;
+const STILL_SHOT_ATTEMPTS = 30;
+
+/** A shot of `canvas` once it holds still: a worker draws a change later, and an eased camera moves on. */
+export async function shootStill(page, canvas) {
+  const reason = await viewStillDrawing(page);
+  if (reason) throw new Error(`the view never drew the last change: ${reason}`);
+  let previous = await canvas.screenshot();
+  for (let attempt = 0; attempt < STILL_SHOT_ATTEMPTS; attempt++) {
+    await page.waitForTimeout(STILL_SHOT_INTERVAL_MS);
+    const shot = await canvas.screenshot();
+    if (shot.equals(previous)) return shot;
+    previous = shot;
+  }
+  throw new Error(`the view still moved after ${STILL_SHOT_ATTEMPTS} shots`);
 }
 
 async function addDocumentHeaders(context, headers) {

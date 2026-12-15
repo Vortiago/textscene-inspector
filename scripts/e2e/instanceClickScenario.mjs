@@ -7,7 +7,7 @@ import {
   readSelectedPaths,
   SELECT_SETTLE_MS,
 } from './outliner.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 
 export const INSTANCE_CLICK_FIXTURE = 'unit-instanced-click.tscn';
@@ -76,7 +76,7 @@ export async function runInstanceClickScenario(browser, baseUrl) {
   await settleCanvas(page, canvas);
   await expandAllTreeRows(page);
   const rows = await readOutlinerPaths(page);
-  const centres = redBoxCentres(await canvas.screenshot());
+  const centres = redBoxCentres(await shootStill(page, canvas));
   const onLocked = centres ? await selectedAfterClickAt(page, canvas, centres.left) : null;
   const onOpen = centres ? await selectedAfterClickAt(page, canvas, centres.right) : null;
   await context.close();

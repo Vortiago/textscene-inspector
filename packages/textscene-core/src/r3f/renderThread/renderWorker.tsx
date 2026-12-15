@@ -1,6 +1,15 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { createRoot, events, extend, useThree, type ReconcilerRoot } from '@react-three/fiber';
+import {
+  addAfterEffect,
+  createRoot,
+  events,
+  extend,
+  flushSync,
+  invalidate,
+  useThree,
+  type ReconcilerRoot,
+} from '@react-three/fiber';
 import * as logger from '@textscene/utils/logger';
 import { openScene, type Scene } from '../../scene/openScene.js';
 import { applySceneCommand, type SceneCommand } from '../../scene/sceneCommands.js';
@@ -30,6 +39,10 @@ import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
 import type { StageView } from '../world2D/stageView.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
 import { remoteProvider } from './remoteProvider.js';
+import { drawnStatusReport } from './drawnStatusReport.js';
+import { webglFence } from '../tiledUpload/webglFence.js';
+import type { GpuFence } from '../tiledUpload/gpuPacer.js';
+import type { WorkerStatusReport } from './remoteViewStatus.js';
 import type {
   StageInput,
   StageMount,
@@ -55,6 +68,7 @@ interface MountedStage {
   root: ReconcilerRoot<OffscreenCanvas>;
   store: ViewStatusStore;
   stopReporting: () => void;
+  send: (report: WorkerStatusReport) => void;
   mode: StageMount['mode'];
   options: WorkerViewOptions;
   input: StageElement;
@@ -63,13 +77,31 @@ interface MountedStage {
   world2D: World2D;
 }
 
+/** How often a held settled report asks whether the GPU has drawn its frame: about twice a frame. */
+const FENCE_POLL_MS = 8;
+
+/** Runs `task` once, after the next frame R3F draws, and asks for that frame. */
+function afterNextFrame(task: () => void): void {
+  const stop = addAfterEffect(() => {
+    stop();
+    task();
+  });
+  invalidate();
+}
+
+/** A fence after the canvas's commands, or a passed one where its context is gone. */
+function fenceOn(canvas: OffscreenCanvas): GpuFence {
+  const gl = canvas.getContext('webgl2');
+  return gl ? webglFence(gl) : { isDone: () => true, dispose: () => {} };
+}
+
 export function serveRenderWorker(
   endpoint: MessageEndpoint,
   { resolveDeclaredPath }: RenderWorkerOptions = {}
 ) {
   extend(THREE as never);
   const channel = createPortChannel(endpoint);
-  const cameras = relayEditorCameras(channel, createEditorCameras());
+  const cameras = relayEditorCameras(channel, createEditorCameras(), () => countChange());
   serveFrameRecording(channel);
   decodeImagesOnPage((url, scale) => channel.request<ImagePixels>('decodeImage', [url, scale]));
   drawSvgGlyphsOnPage((xml, box, placement) => channel.request('drawSvgGlyph', [xml, box, placement]));
@@ -81,7 +113,7 @@ export function serveRenderWorker(
 
   function report(): void {
     if (!stage) return;
-    channel.send('status', { view: stage.view, commands: applied, status: stage.store.status() });
+    stage.send({ view: stage.view, commands: applied, status: stage.store.status() });
   }
 
   channel.on('environment', (environment: PageEnvironment) => servePageEnvironment(environment));
@@ -90,7 +122,7 @@ export function serveRenderWorker(
     scene = openScene({
       source: null,
       rootScenePath,
-      provider: remoteProvider(channel, reach, resolveDeclaredPath, countFileChange),
+      provider: remoteProvider(channel, reach, resolveDeclaredPath, countChange),
     });
     render();
   });
@@ -103,8 +135,8 @@ export function serveRenderWorker(
     });
   });
 
-  /** A file change counts as a command, in the page's order: the page counts both as it sends them. */
-  function countFileChange(): void {
+  /** Counts a file or view change in the page's order, so the page settles once the worker drew it. */
+  function countChange(): void {
     applying = applying.then(markApplied);
   }
 
@@ -123,6 +155,12 @@ export function serveRenderWorker(
       root,
       store,
       stopReporting: store.subscribe(report),
+      send: drawnStatusReport({
+        send: (status) => channel.send('status', status),
+        fence: () => fenceOn(mount.canvas),
+        afterNextFrame,
+        later: (task) => setTimeout(task, FENCE_POLL_MS),
+      }),
       mode: mount.mode,
       options: mount.options,
       input: createStageElement((request) => channel.send('stageRequest', request)),
@@ -135,16 +173,25 @@ export function serveRenderWorker(
   });
 
   channel.on('options', (options: WorkerViewOptions) => {
-    if (!stage) return;
-    stage.options = options;
-    render();
+    if (stage) {
+      stage.options = options;
+      // At once: an input that follows reads them, as the page's does, such as an F after a hover.
+      flushSync(render);
+    }
+    countChange();
   });
 
-  channel.on('resize', (size: StageSize) => resize(size));
+  channel.on('resize', (size: StageSize) => {
+    resize(size);
+    countChange();
+  });
 
   channel.on('input', (input: StageInput) => stage?.input.dispatch(input));
 
-  channel.on('view2D', (view: StageView) => stage?.world2D.view.set(view));
+  channel.on('view2D', (view: StageView) => {
+    stage?.world2D.view.set(view);
+    countChange();
+  });
   channel.serve('rectOf2D', (path: string) => mounted().world2D.stage2D.rectOf.read(path));
   channel.serve('cameraView2D', (path: string) => mounted().world2D.stage2D.cameraViewOf.read(path));
 

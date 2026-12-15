@@ -1,0 +1,51 @@
+import type { GpuFence } from '../tiledUpload/gpuPacer.js';
+import type { WorkerStatusReport } from './remoteViewStatus.js';
+
+export interface DrawnStatusReportOptions {
+  send(report: WorkerStatusReport): void;
+  /** A fence after the commands the context holds now. */
+  fence(): GpuFence;
+  /** Runs `task` once the next frame has drawn, and asks for that frame. */
+  afterNextFrame(task: () => void): void;
+  /** Runs `task` again a little later, to poll the fence. */
+  later(task: () => void): void;
+}
+
+/** Holds a settled report until the GPU ran its frame: only then does a worker's frame reach the page. */
+export function drawnStatusReport({ send, fence, afterNextFrame, later }: DrawnStatusReportOptions) {
+  let held: WorkerStatusReport | null = null;
+  let awaited: GpuFence | null = null;
+  let isAwaitingFrame = false;
+
+  /** Sends `fenced` once `gpu` passes, unless a later report came: its frame needs a fence of its own. */
+  function sendWhenDrawn(gpu: GpuFence, fenced: WorkerStatusReport): void {
+    if (awaited !== gpu) return;
+    if (!gpu.isDone()) return later(() => sendWhenDrawn(gpu, fenced));
+    awaited = null;
+    if (held !== fenced) return awaitFrame();
+    held = null;
+    send(fenced);
+  }
+
+  function awaitFrame(): void {
+    if (awaited || isAwaitingFrame) return;
+    isAwaitingFrame = true;
+    afterNextFrame(() => {
+      isAwaitingFrame = false;
+      if (held === null) return;
+      const gpu = (awaited = fence());
+      sendWhenDrawn(gpu, held);
+    });
+  }
+
+  return (report: WorkerStatusReport): void => {
+    if (!report.status.settled) {
+      awaited?.dispose();
+      awaited = held = null;
+      send(report);
+      return;
+    }
+    held = report;
+    awaitFrame();
+  };
+}

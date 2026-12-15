@@ -1,6 +1,12 @@
 import { inkStats } from '../vscode/pixels.mjs';
 import { readViewportMode, settleCanvas } from '../visual/previewServer.mjs';
-import { installViewMatrixProbe, matricesEqual, formatMatrix, readViewProbe } from './cameraProbe.mjs';
+import {
+  installViewMatrixProbe,
+  VIEW_PROBE_PARAMS,
+  matricesEqual,
+  formatMatrix,
+  readViewProbe,
+} from './cameraProbe.mjs';
 import {
   checkNodePaths,
   expandAllTreeRows,
@@ -33,6 +39,7 @@ export async function run3DScenario(browser, baseUrl) {
     fixture: FIXTURE_3D,
     label: '3D',
     initScripts: [[installViewMatrixProbe, undefined]],
+    params: VIEW_PROBE_PARAMS,
   });
 
   const settled = await settleCanvas(page, canvas);

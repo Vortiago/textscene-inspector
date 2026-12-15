@@ -2,7 +2,7 @@
 import { pixelsWhere } from '../vscode/pixels.mjs';
 import { settleCanvas } from '../visual/previewServer.mjs';
 import { expandAllTreeRows, readSelectedPaths, SELECT_SETTLE_MS, treeRow } from './outliner.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { INSTANCE_CLICK_FIXTURE, redBoxCentres } from './instanceClickScenario.mjs';
 
@@ -19,7 +19,7 @@ export const outlinePixels = (buffer) => pixelsWhere(buffer, isOutline);
 async function outlineAfter(page, canvas, act) {
   await act();
   await page.waitForTimeout(SELECT_SETTLE_MS);
-  return outlinePixels(await canvas.screenshot());
+  return outlinePixels(await shootStill(page, canvas));
 }
 
 async function hoverRows(page, canvas) {
@@ -72,7 +72,7 @@ async function clickEye(page, canvas) {
     labelBefore,
     framesToLabel,
     labelAfter: await eye.getAttribute('aria-label'),
-    boxesAfter: redBoxCentres(await canvas.screenshot()),
+    boxesAfter: redBoxCentres(await shootStill(page, canvas)),
   };
 }
 
@@ -83,7 +83,7 @@ export async function runEyeAndHoverScenario(browser, baseUrl) {
   });
   await settleCanvas(page, canvas);
   await expandAllTreeRows(page);
-  const boxesBefore = redBoxCentres(await canvas.screenshot());
+  const boxesBefore = redBoxCentres(await shootStill(page, canvas));
   const hover = await hoverRows(page, canvas);
   const eye = await clickEye(page, canvas);
   await context.close();

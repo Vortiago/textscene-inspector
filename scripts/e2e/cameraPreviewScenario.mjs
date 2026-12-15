@@ -5,7 +5,13 @@
  * and puts its editor camera back, untouched, when the preview ends.
  */
 import { settleCanvas } from '../visual/previewServer.mjs';
-import { installViewMatrixProbe, matricesEqual, formatMatrix, readViewProbe } from './cameraProbe.mjs';
+import {
+  installViewMatrixProbe,
+  VIEW_PROBE_PARAMS,
+  matricesEqual,
+  formatMatrix,
+  readViewProbe,
+} from './cameraProbe.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
 import { appearsWithin } from './waits.mjs';
@@ -65,6 +71,7 @@ export async function runCameraPreviewScenario(browser, baseUrl) {
     fixture: CAMERA_PREVIEW_FIXTURE,
     label: 'camera preview',
     initScripts: [[installViewMatrixProbe, undefined]],
+    params: VIEW_PROBE_PARAMS,
   });
   await settleCanvas(page, canvas);
   const editor = await readViewMatrix(page);

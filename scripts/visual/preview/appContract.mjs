@@ -108,6 +108,8 @@ export const TEXTURE_WORK_WAIT_MS = 120000;
  * gives way to the texture work status. The work budget check waits until neither is attached.
  */
 export const SCENE_LOAD_STATUS_TESTID = 'scene-load-status';
+/** Set while a render worker has not drawn the page's last change (`renderThread/WorkerFrameStatus.tsx`). */
+export const WORKER_FRAME_STATUS_TESTID = 'worker-frame-status';
 /** The loading screen over the viewport (`LoadingScreen/LoadingScreen.tsx`) until the first whole frame. */
 export const LOADING_SCREEN_TESTID = 'loading-screen';
 /**
