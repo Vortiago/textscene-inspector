@@ -33,7 +33,13 @@ import {
   type TextureImportOptions,
 } from '../godot/import/textureImport.js';
 import { AnimationLoopMode } from '../godot/scene/animation.js';
-import type { ClipImportOptions } from '../godot/import/animationImport.js';
+import {
+  DEFAULT_ANIMATION_FPS,
+  sliceAmount,
+  slicesOf,
+  type ClipImportOptions,
+  type ClipSlice,
+} from '../godot/import/animationImport.js';
 import {
   CUBEMAP_ARRANGEMENTS,
   CUBEMAP_IMPORTER,
@@ -306,22 +312,25 @@ export function importNodeLayers(parsed: ParsedImportFile | null): ReadonlyMap<s
   return masks;
 }
 
-/**
- * What the sidecar says about how Godot imports a glTF's clips: whether it strips loop suffixes
- * from their names (`nodes/use_name_suffixes`, `resource_importer_scene.cpp:640-645`), and each
- * `_subresources.animations` entry's `settings/loop_mode` (`:1308`, `:1335-1347`).
- */
+/** Suffixes, bake rate, loops and cuts follow resource_importer_scene.cpp:640-645,1308-1347. */
 export function importClipOptions(parsed: ParsedImportFile | null): ClipImportOptions {
+  const rate = Math.fround(parseOptionalFloat(parsed?.params['animation/fps']) ?? DEFAULT_ANIMATION_FPS);
+  const fps = rate > 0 && Number.isFinite(rate) ? rate : DEFAULT_ANIMATION_FPS;
+  const slices = new Map<string, ClipSlice[]>();
   const sidecarLoopModes = new Map<string, number>();
   for (const [name, settings] of Object.entries(subResourceCategory(parsed, 'animations') ?? {})) {
     if (typeof settings !== 'object' || settings === null) continue;
-    // A missing or unreadable key reads as the option's default, 0 (`:2187`).
-    const mode = (settings as Record<string, unknown>)['settings/loop_mode'];
+    const entry = settings as Record<string, unknown>;
+    if (sliceAmount(entry) > 0) slices.set(name, slicesOf(entry, fps));
+    // resource_importer_scene.cpp:2187
+    const mode = entry['settings/loop_mode'];
     sidecarLoopModes.set(name, typeof mode === 'number' ? Math.trunc(mode) : AnimationLoopMode.NONE);
   }
   return {
     useNameSuffixes: boolSlotValue(parsed?.params['nodes/use_name_suffixes']) ?? true,
     sidecarLoopModes,
+    fps,
+    slices,
   };
 }
 

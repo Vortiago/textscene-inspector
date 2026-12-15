@@ -148,7 +148,7 @@ export interface GltfImportNames {
    * import id, which keys its `_subresources` settings (`resource_importer_scene.cpp:2625`).
    */
   meshes: string[];
-  /** Null for an animation the importer skips, or that has no name to store. */
+  /** Null for an animation the importer skips because it lacks channels or samplers. */
   animations: (GltfClip | null)[];
   /** The nodes of the scene the importer builds, which a scene's node path into the glTF names. */
   scene: GltfSceneNode[];
@@ -243,16 +243,21 @@ function isImportedAnimation(animation: GltfJsonObject): boolean {
   return Array.isArray(animation['channels']) && Array.isArray(animation['samplers']);
 }
 
-/** `_parse_animations` (`gltf_document.cpp:3735-3756`): each named animation that has channels and samplers. */
+/** `_parse_animations` (`gltf_document.cpp:3735-3756`): each animation that has channels and samplers. */
 function animationNames(animations: readonly GltfJsonObject[]): (GltfClip | null)[] {
   const taken = new Set<string>();
-  return animations.map((animation) => {
-    if (!isImportedAnimation(animation) || typeof animation['name'] !== 'string') return null;
-    const name = animation['name'];
+  const clips = animations.map((animation) => {
+    if (!isImportedAnimation(animation)) return null;
+    const name = text(animation['name']);
     const lower = name.toLowerCase();
     const loops = ['loop', 'cycle'].some((word) => lower.startsWith(word) || lower.endsWith(word));
-    return { name: uniqueAnimationName(name, taken), loops };
+    return { name: name && uniqueAnimationName(name, taken), loops };
   });
+  // Reserve explicit animation names before assigning defaults to unnamed clips.
+  for (const clip of clips) {
+    if (clip?.name === '') clip.name = uniqueAnimationName('Animation', taken);
+  }
+  return clips;
 }
 
 /**

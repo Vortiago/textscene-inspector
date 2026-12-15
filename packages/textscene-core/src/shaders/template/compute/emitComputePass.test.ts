@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { texture } from 'three/tsl';
 import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
@@ -75,5 +75,16 @@ describe('emitComputePass', () => {
       (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode
     );
     expect(shader).toContain('uniform isampler2D');
+  });
+
+  it("bounds a scatter's points without walking each point of its dispatch", () => {
+    const [pass] = computePasses(ownTemplateStage('effects/octmap_filter.glsl', 'compute', ''));
+    const draw = emitComputePass(pass!);
+    draw.dispatch!([256, 256, 6]);
+    const walk = vi.spyOn(THREE.BufferGeometry.prototype, 'computeBoundingSphere');
+    const sphere = draw.mesh.geometry.boundingSphere;
+    walk.mockRestore();
+    expect(walk).not.toHaveBeenCalled();
+    expect(sphere?.radius).toBe(Infinity);
   });
 });
