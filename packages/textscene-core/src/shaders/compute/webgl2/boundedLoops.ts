@@ -74,12 +74,14 @@ function tripsOf(loop: ControlFlowNode): number | undefined {
 /** A draw has no step limit or abort: a program past this many loop trips per invocation runs on the CPU. */
 export const DRAW_TRIPS_AT_MOST = 2 ** 16;
 
-/** Finds the loop whose trips, times those of the loops and calls around it, pass `DRAW_TRIPS_AT_MOST`. */
+/** Counts the loop trips an invocation runs: nested trips multiply, sibling loops and calls add. */
 class LoopTrips {
   private readonly costs = new Map<string, number>();
   private readonly functions: ReadonlyMap<string, FunctionNode>;
-  /** Written by `statementTrips` at the first loop past the limit. */
+  /** Written by `blockTrips` at the first loop whose trips take its block past the limit. */
   found: ControlFlowNode | undefined;
+  /** The loop `statementTrips` counted last, which a block past the limit names. */
+  private lastLoop: ControlFlowNode | undefined;
 
   constructor(program: ComputeProgram) {
     const functions = program.stage.declarations.filter(
@@ -97,27 +99,29 @@ class LoopTrips {
     const known = this.costs.get(name);
     if (known !== undefined) return known;
     const definition = this.functions.get(name);
-    const trips = definition ? this.blockTrips(definition.body) : 1;
+    const trips = definition ? this.blockTrips(definition.body) : 0;
     this.costs.set(name, trips);
     return trips;
   }
 
   private blockTrips(block: BlockNode): number {
-    let most = 1;
-    for (const statement of block.statements) most = Math.max(most, this.statementTrips(statement));
-    return most;
+    let total = 0;
+    for (const statement of block.statements) {
+      total += this.statementTrips(statement);
+      if (total > DRAW_TRIPS_AT_MOST) this.found ??= this.lastLoop;
+    }
+    return total;
   }
 
   private statementTrips(statement: Statement): number {
-    let most = 1;
+    let inner = 0;
     for (const expression of statementExpressions(statement))
       for (const part of everyExpression(expression))
-        if (isCall(part)) most = Math.max(most, this.functionTrips(part.function));
-    for (const block of statementBlocks(statement)) most = Math.max(most, this.blockTrips(block));
-    if (statement.kind !== 'control flow' || !LOOPS.has(statement.flow)) return most;
-    const trips = (tripsOf(statement) ?? Number.POSITIVE_INFINITY) * most;
-    if (trips > DRAW_TRIPS_AT_MOST) this.found ??= statement;
-    return trips;
+        if (isCall(part)) inner += this.functionTrips(part.function);
+    for (const block of statementBlocks(statement)) inner += this.blockTrips(block);
+    if (statement.kind !== 'control flow' || !LOOPS.has(statement.flow)) return inner;
+    this.lastLoop = statement;
+    return (tripsOf(statement) ?? Number.POSITIVE_INFINITY) * (1 + inner);
   }
 }
 

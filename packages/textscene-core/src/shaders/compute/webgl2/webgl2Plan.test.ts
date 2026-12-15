@@ -148,6 +148,13 @@ layout(set = 0, binding = 0, r32f) uniform image2D b;
 
     const loopedBody = (body: string) => webgl2Plan(programOf(IMAGES, body));
 
+    it('leaves sibling loops whose trips add past what a draw takes to the CPU path', () => {
+      const loops = 'for (int i = 0; i < 40000; i++) {}\n'.repeat(2);
+      expect(loopedBody(loops + STORE)).toEqual({
+        reason: expect.stringContaining('a loop at line 7 that no constant bounds'),
+      });
+    });
+
     it('leaves a loop whose calls loop too, past what a draw takes, to the CPU path', () => {
       const helper = `${IMAGES}void fill() {\nfor (int j = 0; j < 300; j++) {\n${STORE}}\n}\n`;
       const plan = webgl2Plan(programOf(helper, 'for (int i = 0; i < 300; i++) {\n  fill();\n}\n'));
