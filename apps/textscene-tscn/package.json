@@ -45,7 +45,7 @@
     "url": "git+https://github.com/Vortiago/textscene-inspector.git",
     "directory": "apps/textscene-tscn"
   },
-  "homepage": "https://github.com/Vortiago/textscene-inspector#readme",
+  "homepage": "https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-tscn#readme",
   "bugs": {
     "url": "https://github.com/Vortiago/textscene-inspector/issues"
   },

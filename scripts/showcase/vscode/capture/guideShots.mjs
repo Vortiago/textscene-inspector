@@ -21,11 +21,13 @@ import {
   twoPreviews,
 } from './workbench.mjs';
 
-const BOX_SCENE = 'unit-box-mesh.tscn';
+export const BOX_SCENE = 'unit-box-mesh.tscn';
+// The watcher, the extension host, then the webview's reparse and redraw.
+export const RELOAD_MS = 3500;
 const BOX_IDENTITY = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)';
 
 /** Restore a scene in the throwaway workspace to the tracked fixture's bytes. */
-function restore(file) {
+export function restore(file) {
   copyFileSync(`${FIXTURES}/${file}`, `${WS}/${file}`);
 }
 
@@ -40,7 +42,7 @@ async function editScene(file, replace, withText) {
   const after = before.replace(replace, withText);
   if (after === before) throw new Error(`edit did not apply to ${file}: ${replace}`);
   writeFileSync(path, after);
-  await sleep(3500); // Watcher, extension host, then webview reparse.
+  await sleep(RELOAD_MS);
 }
 
 /**
@@ -120,8 +122,10 @@ const scene = (file, opts) => async (page) => {
   return painted;
 };
 
-/** The Box beside its own .tscn source, wide enough for the desktop shell. */
-const boxBesideSource = scene(BOX_SCENE, { split: true, sideBar: false, previewShare: 0.62 });
+/** A preview beside its source, wide enough for the desktop shell. */
+export const BESIDE_SOURCE = { split: true, sideBar: false, previewShare: 0.62 };
+
+const boxBesideSource = scene(BOX_SCENE, BESIDE_SOURCE);
 
 /** `both-*`: one fixture per shot, the filename its own caption. */
 const SOLO_SHOTS = {
@@ -275,11 +279,7 @@ export const GUIDE_SHOTS = {
     desc: 'Box selected, Copy node path clicked, "Box" pasted into a new file beside the Inspector',
     run: async (page) => {
       restore(BOX_SCENE);
-      const painted = await openScenePreview(page, BOX_SCENE, {
-        split: true,
-        sideBar: false,
-        previewShare: 0.62,
-      });
+      const painted = await openScenePreview(page, BOX_SCENE, BESIDE_SOURCE);
       await settle();
       const frame = await frameShowing(page, 'Box');
       await selectNode(frame, 'Root/Box');

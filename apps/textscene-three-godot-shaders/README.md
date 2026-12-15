@@ -1,5 +1,13 @@
 # @textscene/three-godot-shaders
 
+**[TextScene Inspector](https://github.com/Vortiago/textscene-inspector#readme)** ·
+[VS Code extension](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-vscode#readme) ·
+[linter](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-linter#readme) ·
+[language server](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-lsp#readme) ·
+[parser](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-tscn#readme) ·
+[renderer](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-renderer#readme) ·
+shaders
+
 Run Godot 4 shaders in three.js. The package takes a shader in Godot's shading language and gives a
 three.js material that draws it as Godot does. It also draws Godot's own materials, skies, fog and
 tone maps.
