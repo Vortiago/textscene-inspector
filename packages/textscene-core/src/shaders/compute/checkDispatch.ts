@@ -1,5 +1,6 @@
 import { TEXTURE_SAMPLE_COUNTS } from '../../godot/rendering/msaa.js';
 import {
+  PUSH_CONSTANT_BYTES_AT_MOST,
   VULKAN_WORKGROUP_INVOCATIONS_AT_MOST,
   VULKAN_WORKGROUP_SIZE_AT_MOST,
 } from '../../godot/rendering/vulkanDriver.js';
@@ -102,13 +103,19 @@ function workgroupSizeProblems(program: ComputeProgram, dispatch: ComputeDispatc
     : [];
 }
 
-/** Godot refuses a push constant of another size than the pipeline's, or none (rendering_device.cpp:5509). */
+/** Godot refuses a push constant over its limit or of another size than the pipeline's, or none it needs. */
 function pushConstantProblems(program: ComputeProgram, pushConstant: ArrayBuffer | undefined): string[] {
-  const required = program.pushConstant?.bytes;
-  if (required === undefined) return [];
+  const required = program.pushConstant?.bytes ?? 0;
   if (!pushConstant)
+    return required === 0
+      ? []
+      : [
+          "The shader in this pipeline requires a push constant to be set before drawing, but it's not present.",
+        ];
+  // rendering_device.cpp:5505, then :5509.
+  if (pushConstant.byteLength > PUSH_CONSTANT_BYTES_AT_MOST)
     return [
-      "The shader in this pipeline requires a push constant to be set before drawing, but it's not present.",
+      `Push constants can't be bigger than ${PUSH_CONSTANT_BYTES_AT_MOST} bytes to maintain compatibility.`,
     ];
   if (pushConstant.byteLength === required) return [];
   return [

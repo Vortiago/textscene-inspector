@@ -146,7 +146,7 @@ function readVersion(text: string, versions: Map<string, string>, position: Retu
 /** Godot sets no limit; includes or defines can grow a stage without bound. Its largest shader is 106 KB. */
 const STAGE_CHARACTERS_AT_MOST = 4 * 1024 * 1024;
 
-function checkStageCharacters(characters: number, what: string, position: ReturnType<typeof at>): void {
+export function checkStageCharacters(characters: number, what: string, position: SourcePosition): void {
   if (characters > STAGE_CHARACTERS_AT_MOST)
     throw new ComputeRefusal(
       'unsupported',

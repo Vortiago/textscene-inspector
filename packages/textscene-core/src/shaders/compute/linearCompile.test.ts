@@ -122,3 +122,12 @@ describe('a WebGL2 plan of many calls of a helper that loads many images', () =>
     expect(mergeStepsOf(200, 400) - mergeStepsOf(200, 200)).toBeGreaterThanOrEqual(200 * 200);
   });
 });
+
+describe('a raw stage', () => {
+  it('refuses more characters than a stage may hold before it scans them', () => {
+    const text = `void main() {}\n//${'x'.repeat(4 * 1024 * 1024)}`;
+    expect(compileComputeStage({ path: 'long.glsl', text }).refusal?.message).toMatch(
+      /expected at most 4194304 characters/
+    );
+  });
+});

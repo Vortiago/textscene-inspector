@@ -36,6 +36,19 @@ describe('checkDispatch', () => {
   it('refuses a dispatch with no push constant for a program that declares one', () => {
     expect(() => checkDispatch(program(), dispatchWith())).toThrow(ComputeDispatchError);
   });
+
+  it('refuses a push constant for a program that declares none, as Godot does', () => {
+    const none = compiled('#version 450\nlayout(local_size_x = 1) in;\nvoid main() {}\n');
+    expect(() => checkDispatch(none, dispatchWith(new ArrayBuffer(16)))).toThrow(
+      'This compute pipeline requires (0) bytes of push constant data, supplied: (16)'
+    );
+  });
+
+  it('refuses a push constant over 128 bytes, as Godot does', () => {
+    expect(() => checkDispatch(program(), dispatchWith(new ArrayBuffer(144)))).toThrow(
+      "Push constants can't be bigger than 128 bytes to maintain compatibility."
+    );
+  });
 });
 
 function compiled(text: string) {
