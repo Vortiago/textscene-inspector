@@ -52,6 +52,9 @@ const DEFAULT_WORKERS = 4;
 /** Below this many invocations a batch costs more in messages than it saves. */
 const INVOCATIONS_PER_BATCH_AT_LEAST = 4_096;
 
+/** The binding bytes the batches of one dispatch copy in all: each batch copies each binding and a mask. */
+const BATCH_BYTES_AT_MOST = 2 ** 26;
+
 /** A worker keeps this many programs; an older one is forgotten. */
 const PROGRAMS_PER_WORKER = 8;
 
@@ -222,7 +225,11 @@ export class ComputeRunner {
     const groups = groupCountOf(dispatch);
     if (hasCrossGroupAtomics(program)) return [{ first: 0, end: groups }];
     const invocations = invocationCount(workgroupSizeOf(program, dispatch), groups);
-    const batches = Math.min(this.workerCount, Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST));
+    const batches = Math.min(
+      this.workerCount,
+      Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST),
+      Math.max(1, Math.floor(BATCH_BYTES_AT_MOST / bindingBytesOf(dispatch)))
+    );
     return groupBatches(groups, batches);
   }
 
@@ -256,11 +263,20 @@ export class ComputeRunner {
   }
 }
 
+function bindingBytesOf({ bindings }: ComputeDispatch): number {
+  let bytes = 0;
+  for (const { buffer, image, images } of bindings) {
+    bytes += buffer?.byteLength ?? image?.bytes.byteLength ?? 0;
+    for (const element of images ?? []) bytes += element.bytes.byteLength;
+  }
+  return bytes;
+}
+
 function reasonOf(program: ComputeProgram, batches: number): string {
   if (hasCrossGroupAtomics(program))
     return 'an atomic on a buffer or an image can order workgroups, so one worker ran them all';
   return batches === 1
-    ? 'too few invocations to split, so one worker ran every workgroup'
+    ? 'too few invocations to split, or bindings too large to copy to more workers, so one worker ran every workgroup'
     : `no atomic on a buffer or an image, so ${batches} workers ran the workgroups in batches`;
 }
 

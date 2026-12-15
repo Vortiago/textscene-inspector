@@ -133,6 +133,20 @@ describe('ComputeRunner', () => {
     expect(result.statistics.invocations).toBe(2048 * 8);
   });
 
+  it('runs a dispatch of large bindings on one worker, so no batch copies them again', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 4,
+    });
+    // Over half the 64 MiB the batches of one dispatch may copy, so a second batch would pass it.
+    const bytes = 2 ** 25 + 2048 * 8 * 4;
+
+    await runner.dispatch(programOf(LANES), dispatchOf(2048, bytes));
+
+    expect(workers).toHaveLength(1);
+  });
+
   it('runs a program whose atomic orders groups on one worker', async () => {
     const workers: ReturnType<typeof fakeWorker>[] = [];
     const runner = new ComputeRunner({

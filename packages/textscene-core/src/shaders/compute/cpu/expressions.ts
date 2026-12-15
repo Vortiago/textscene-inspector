@@ -76,12 +76,17 @@ export class ExpressionCompiler implements PlaceContext {
   owned(node: Expression): Evaluate {
     const evaluate = this.expression(node);
     if (!needsCopy(node) || this.isFreshTemporary(node)) return evaluate;
+    return this.walked(node, (frame) => cloned(evaluate(frame)));
+  }
+
+  /** `evaluate`, which walks every lane of `node`'s value, with those lanes counted as steps. */
+  private walked(node: Expression, evaluate: Evaluate): Evaluate {
     const steps = this.walkStepsOf(node);
-    if (steps === 0) return (frame) => cloned(evaluate(frame));
+    if (steps === 0) return evaluate;
     const { position } = node;
     return (frame) => {
       spendSteps(frame.run, steps, position);
-      return cloned(evaluate(frame));
+      return evaluate(frame);
     };
   }
 
@@ -116,13 +121,13 @@ export class ExpressionCompiler implements PlaceContext {
         return this.variable(node);
       case 'array construct': {
         const elements = node.elements.map((element) => this.owned(element));
-        return (frame) => elements.map((element) => element(frame));
+        return this.walked(node, (frame) => elements.map((element) => element(frame)));
       }
       case 'array length':
         return this.arrayLength(node.array);
       case 'whole assign': {
         const target = this.place(node.target);
-        const value = this.expression(node.value);
+        const value = this.owned(node.value);
         return (frame) => {
           const result = value(frame);
           target.write(frame, result);
@@ -192,7 +197,7 @@ export class ExpressionCompiler implements PlaceContext {
     }
     if (op === 'OP_STRUCT') {
       const parts = operands.map((operand) => this.owned(operand));
-      return (frame) => parts.map((part) => part(frame));
+      return this.walked(node, (frame) => parts.map((part) => part(frame)));
     }
     if (op === 'OP_INDEX') return this.placeRead(node);
     if (op === 'OP_SELECT_IF') {
@@ -224,12 +229,8 @@ export class ExpressionCompiler implements PlaceContext {
         position
       );
     const [left, right] = operands.map((operand) => this.expression(operand));
-    const steps = op === 'OP_EQUAL' || op === 'OP_NOT_EQUAL' ? this.walkStepsOf(operands[0]!) : 0;
-    if (steps === 0) return (frame) => binary(left!(frame), right!(frame));
-    return (frame) => {
-      spendSteps(frame.run, steps, position);
-      return binary(left!(frame), right!(frame));
-    };
+    const evaluate: Evaluate = (frame) => binary(left!(frame), right!(frame));
+    return op === 'OP_EQUAL' || op === 'OP_NOT_EQUAL' ? this.walked(operands[0]!, evaluate) : evaluate;
   }
 
   private logical(op: string, operands: readonly Expression[]): Evaluate {

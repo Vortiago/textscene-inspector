@@ -19,10 +19,9 @@ describe('the steps of a copied array', () => {
   it('counts the lanes an assignment of a whole array copies', () => {
     const run = dispatched(`
 void main() {
-  uint source[65536];
-  uint target[65536];
-  target = source;
-  target = source;
+  uint source[20000];
+  uint target[20000];
+  for (int i = 0; i < 4; i++) target = source;
 }`);
     expect(run).toThrow(StepLimitError);
   });
@@ -55,6 +54,19 @@ void main() {
   for (int i = 0; i < 1000; i++) target = source;
 }`);
     expect(run).not.toThrow();
+  });
+});
+
+describe('the steps of a constructed array', () => {
+  it('counts the lanes of each construction of a wide array', () => {
+    const zeros = Array.from({ length: 4096 }, () => '0u').join(', ');
+    const run = dispatched(`
+void main() {
+  for (int i = 0; i < 40; i++) {
+    uint values[4096] = uint[4096](${zeros});
+  }
+}`);
+    expect(run).toThrow(StepLimitError);
   });
 });
 
