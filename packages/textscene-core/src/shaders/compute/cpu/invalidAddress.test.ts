@@ -69,6 +69,21 @@ describe('an out-of-range index followed by a member', () => {
     expect(block.every((word) => word === 9)).toBe(true);
   });
 
+  it('still runs the side effects of an inner index', () => {
+    const { out } = run(`  uint k = 0u;
+  result.values[0] = block.items[i].t[k++];
+  result.values[1] = k;`);
+    expect(out).toEqual([0, 1]);
+  });
+
+  it('still runs the side effects of an inner index of a local array', () => {
+    const { out } = run(`  uint local[1][2];
+  int k = 0;
+  result.values[0] = local[i][k++];
+  result.values[1] = uint(k);`);
+    expect(out).toEqual([0, 1]);
+  });
+
   it('reads zero through a field', () => {
     const { out, invalidAccesses } = run('  result.values[0] = block.items[i].b;');
     expect(out[0]).toBe(0);

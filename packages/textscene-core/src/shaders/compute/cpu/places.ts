@@ -274,8 +274,8 @@ class LocatedCompiler {
       kind: 'storage',
       ...owned,
       key: (frame, values) => {
-        if (values === NO_VALUE) return undefined;
         const at = index(frame);
+        if (values === NO_VALUE) return undefined;
         return at >= 0 && at < values.length ? at : outOfRange(frame, position);
       },
     };
