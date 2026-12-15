@@ -72,6 +72,7 @@
     "test:d3d": "node scripts/d3d-warp/run.mjs",
     "perf:resources": "node scripts/perf/resources.mjs",
     "perf:record": "node scripts/perf/record.mjs",
+    "perf:responsiveness": "node scripts/perf/responsiveness.mjs",
     "perf:edits": "node scripts/perf/edits.mjs",
     "perf:lights": "node scripts/perf/spatialLights.mjs",
     "perf:canvas": "node scripts/perf/canvas.mjs",
