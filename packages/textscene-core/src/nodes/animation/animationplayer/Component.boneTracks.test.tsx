@@ -5,14 +5,18 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import {
   mountWithPlayer,
+  mountRuntimePlayers,
   objectAt,
+  pause,
   pauseAt,
   play,
   sceneRoot,
+  seek,
   select,
   stop,
 } from '../../../r3f/testing/animationPlayback';
@@ -260,5 +264,112 @@ describe('an AnimationPlayer track with one subname on a node that is not a Skel
 
     expect(mesh.getWorldQuaternion(new THREE.Quaternion()).z).not.toBeCloseTo(turnedBefore, 2);
     expectMatrices(boneMatrices(renderer), boneMatrices(await mounted(ribbonScene())));
+  });
+});
+
+const TURN = clip(
+  rotationTrack('Skeleton3D:b0', '0', '1', '0, 0, 0, 1', '1', '1', '0, 0, 0.841471, 0.540302')
+);
+const LIMIT = `[node name="Limit" type="LimitAngularVelocityModifier3D" parent="Skeleton3D"]
+max_angular_velocity = 1.0
+chain_count = 1
+chains/0/root_bone = 0
+chains/0/end_bone = 0
+`;
+
+it.each([false, true])(
+  'limits the skin and seat together with an override driver present=%s',
+  async (driven) => {
+    const driver = driven
+      ? `[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 5
+override_pose = true
+`
+      : '';
+    const renderer = await mounted(
+      playedScene(TURN) +
+        `speed_scale = 2.0
+${LIMIT}[node name="Seat" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 0
+${driver}`
+    );
+    const seat = objectAt(sceneRoot(renderer), 'Seat');
+    const advance = (delta: number) =>
+      ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, delta));
+    const check = (angle: number) => {
+      const matrices = boneMatrices(renderer);
+      expect(Math.atan2(matrices[1]!, matrices[0]!)).toBeCloseTo(angle, 4);
+      expect(seat.rotation.z).toBeCloseTo(angle, 4);
+    };
+    await play();
+    await advance(0.05);
+    check(0.2);
+    await advance(0.1);
+    check(0.3);
+    // A non-looping mixer holds the final key while the modifier keeps turning.
+    await advance(0.35);
+    check(0.65);
+    await advance(0.1);
+    check(0.75);
+    await pause();
+    await advance(0.1);
+    check(0.75);
+    await seek(1);
+    await advance(0.1);
+    check(2);
+    await pauseAt(0.4);
+    await advance(0.1);
+    check(0.8);
+    await play();
+    await advance(0.05);
+    check(0.85);
+    await seek(0.1);
+    await advance(0.05);
+    check(0.4);
+    await advance(0.1);
+    check(0.5);
+    await seek(0.4);
+    await advance(0);
+    check(0.8);
+    await stop();
+    check(0);
+  }
+);
+
+describe('a limited skeleton in a running game', () => {
+  async function game(manual = false) {
+    const source = playedScene(TURN) + (manual ? 'callback_mode_process = 2\n' : '') + LIMIT;
+    const { renderer, call } = await mountRuntimePlayers(source);
+    const frame = async () => {
+      await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+      const matrices = boneMatrices(renderer);
+      return Math.atan2(matrices[1]!, matrices[0]!);
+    };
+    return { frame, call };
+  }
+
+  it('limits a backwards turn by the positive process delta', async () => {
+    const { frame, call } = await game();
+    await call('AnimationPlayer', 'play_backwards', 'bend');
+    expect(await frame()).toBeCloseTo(1.8, 4);
+    expect(await frame()).toBeCloseTo(1.7, 4);
+  });
+
+  it('keeps custom speed out of the process delta', async () => {
+    const { frame, call } = await game();
+    await call('AnimationPlayer', 'play', 'bend', -1, 2);
+    expect(await frame()).toBeCloseTo(0.4, 4);
+    expect(await frame()).toBeCloseTo(0.5, 4);
+  });
+
+  it('limits manual advances and keeps turning between calls', async () => {
+    const { frame, call } = await game(true);
+    await call('AnimationPlayer', 'play', 'bend');
+    expect(await frame()).toBeCloseTo(0, 4);
+    await call('AnimationPlayer', 'advance', 0.5);
+    expect(await frame()).toBeCloseTo(0.1, 4);
+    expect(await frame()).toBeCloseTo(0.2, 4);
+    await call('AnimationPlayer', 'advance', 0.25);
+    expect(await frame()).toBeCloseTo(0.3, 4);
   });
 });

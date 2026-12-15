@@ -131,7 +131,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [Label3D](../../packages/textscene-core/src/nodes/3d/label3d/comparison.md): canvas-rasterised glyph quads, billboard-able
 - [LightmapGI](../../packages/textscene-core/src/nodes/3d/lightmapgi/comparison.md): the baked lightmap on each mesh its data names
 - [LightmapProbe](../../packages/textscene-core/src/nodes/3d/lightmapprobe/comparison.md): nothing yet, Godot samples it to light dynamic objects, the previewer does not
-- [LimitAngularVelocityModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/limitangularvelocitymodifier3d/comparison.md): nothing yet, Godot caps how fast its bones may turn, the previewer does not
+- [LimitAngularVelocityModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/limitangularvelocitymodifier3d/comparison.md): a rotation speed limit on the bones of the parent Skeleton3D
 - [LookAtModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/lookatmodifier3d/comparison.md): nothing (a transform-only modifier that edits the Skeleton3D pose)
 - [Marker3D](../../packages/textscene-core/src/nodes/3d/marker3d/comparison.md): an axis-cross gizmo for every node
 - [MeshInstance3D](../../packages/textscene-core/src/nodes/3d/meshinstance3d/comparison.md): a THREE.Mesh

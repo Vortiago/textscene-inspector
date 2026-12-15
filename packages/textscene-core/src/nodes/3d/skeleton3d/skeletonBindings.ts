@@ -207,32 +207,34 @@ function makePosed(
   frame?: AttachmentFrame
 ): PosedSkeleton {
   const { bones, showRestOnly } = skeleton.step.node.properties as Skeleton3DProperties;
-  // One pose editor for the skeleton: each frame starts it again from the file pose.
   const poses =
     frame?.drawn ?? new BonePoses(loaded?.bones ?? bones, showRestOnly, undefined, loaded?.globals);
-  // The pose `poses` holds once the edits of one clip pose ran on it, null for the file pose. Every
-  // skin of the skeleton shares it, so the edits run once for each pose however many skins ask.
-  let preparedFor: AnimatedPose | null | undefined;
+  // A file read between two readers of the same sample must leave that sample intact.
+  const file =
+    frame?.drawn ?? (fileModifiers.edits.length ? poseUnder(poses.copy(), fileModifiers.edits) : poses);
+  let preparedFor: AnimatedPose | null = null;
+  let animated: BonePoses | undefined;
   let sample: SampledSkeleton | undefined;
   const prepare = (pose: BoneSample | null): BonePoses => {
-    if (pose && 'drawn' in pose) return pose.drawn;
+    if (!pose) return file;
+    if ('drawn' in pose) return pose.drawn;
     if (pose !== preparedFor) {
       preparedFor = pose;
       if (frame) {
-        sample = pose ? frame.sample(frame.applyTracks(pose), new Map()) : undefined;
+        sample = frame.sample(frame.applyTracks(pose), new Map(), pose.playback, pose.step);
       } else {
-        poseUnder(
-          poses,
-          pose ? [boneTrackModifier(skeleton, pose, poses), ...modifiers.edits] : fileModifiers.edits
-        );
+        animated ??= file === poses ? poses.copy() : poses;
+        animated.reset();
+        boneTrackModifier(skeleton, pose, poses).edit(animated);
+        pose.playback.apply(animated, modifiers.edits, pose.step);
       }
     }
-    return sample?.drawn ?? frame?.drawn ?? poses;
+    return sample?.drawn ?? animated!;
   };
   return {
     findBone: (name) => poses.findBone(name),
-    globalPose: (bone) => (frame?.drawn ?? prepare(null)).globalPose(bone),
-    globalPoseUnder: (bone, pose) => (!pose && frame ? frame.drawn : prepare(pose)).globalPose(bone),
+    globalPose: (bone) => file.globalPose(bone),
+    globalPoseUnder: (bone, pose) => prepare(pose).globalPose(bone),
     attachmentLocal: (path, pose) => {
       if (pose && 'drawn' in pose) return pose.locals.get(path);
       if (!frame) return undefined;
@@ -242,7 +244,7 @@ function makePosed(
       }
       return frame.seats.get(path)?.transform as Transform3D | undefined;
     },
-    skin: makeSkin(skeleton, skeletonPath, loaded, poses, prepare, fileModifiers.edits, frame?.drawn),
+    skin: makeSkin(skeleton, skeletonPath, loaded, file, prepare, fileModifiers.edits),
   };
 }
 
@@ -253,8 +255,7 @@ function makeSkin(
   loaded: LoadedPose | undefined,
   poses: BonePoses,
   prepare: (pose: BoneSample | null) => BonePoses,
-  edits: readonly PoseModifier[],
-  drawn?: BonePoses
+  edits: readonly PoseModifier[]
 ): AutomaticSkin {
   /** The matrices of `bindings` (the automatic ones where undefined) under each pose, kept for the last. */
   const matricesUnderOf = (
@@ -279,7 +280,7 @@ function makeSkin(
     const bindings = poses.resolveBinds(binds, (message) =>
       warnOnce(binds, message, `[MeshInstance3D] the Skeleton3D at ${skeleton.path}: ${message}`)
     );
-    const matrices = (drawn ?? prepare(null)).bindMatrices(bindings);
+    const matrices = poses.bindMatrices(bindings);
     const bound: BoundSkin = {
       skeletonPath,
       matrices,
@@ -288,8 +289,7 @@ function makeSkin(
     skinsOfBinds.set(binds, bound);
     return bound;
   };
-  const matrices =
-    edits.length === 0 && !loaded ? automaticSkinOf(skeleton.step.node) : prepare(null).skinMatrices();
+  const matrices = edits.length === 0 && !loaded ? automaticSkinOf(skeleton.step.node) : poses.skinMatrices();
   return {
     skeletonPath,
     matrices,

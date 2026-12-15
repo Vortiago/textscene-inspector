@@ -28,6 +28,7 @@ import {
 import { vector3Add, vector3Scaled, vector3Sub, type Vector3 } from '../../../godot/math/vector.js';
 import { sameData } from '../../../utils/sameData.js';
 import { sameEntries } from '../../../utils/sameEntries.js';
+import type { PlaybackStep } from '../../../r3f/animation/usePushedWrites.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 
 /** One entry of `bones/<i>/…` (`skeleton_3d.h:105-113`). */
@@ -72,7 +73,12 @@ export interface SkinBinding {
 }
 
 /** The poses a clip writes to a skeleton, by bone name. */
-export type AnimatedPose = ReadonlyMap<string, BonePose>;
+export interface AnimatedPose {
+  bones: ReadonlyMap<string, BonePose>;
+  step: PlaybackStep;
+  /** The clip owns this skeleton's history across rebuilt skin bindings. */
+  playback: ModifierPlayback;
+}
 
 /**
  * The bone tracks of a clip as the mixer applies them (`animation_mixer.cpp:1375, 1463, 1551`): a
@@ -83,7 +89,7 @@ export type AnimatedPose = ReadonlyMap<string, BonePose>;
  * mixer writes the pose before `_process_modifiers`.
  */
 export function animationPass(
-  animated: AnimatedPose,
+  animated: AnimatedPose['bones'],
   motionScale: number,
   onUnknownBone: (name: string) => void
 ): PoseModifier {
@@ -169,6 +175,49 @@ export function applyModifiers(poses: BonePoses, modifiers: readonly PoseModifie
   return poses;
 }
 
+type PlayedEdit = ReturnType<NonNullable<PoseModifier['play']>>;
+
+interface PlayedModifier {
+  edit: PlayedEdit;
+  properties: unknown;
+  seen: number;
+}
+
+/** @canonical Run a skeleton's modifiers with state local to one play */
+export class ModifierPlayback {
+  /** Written by apply for active played edits. A new play or a changed rig clears them. */
+  private edits = new Map<string | PoseModifier, PlayedModifier>();
+  private rig?: SkeletonRig;
+  private lastStep?: PlaybackStep;
+  private pass = 0;
+
+  apply(poses: BonePoses, modifiers: readonly PoseModifier[], step?: PlaybackStep): void {
+    // Multiple bindings may rebuild around the same paused sample. Spend its delta only once.
+    const elapsed = step === this.lastStep ? undefined : step;
+    if (step) this.lastStep = step;
+    if (elapsed?.restarts || (this.rig && !sameData(this.rig.bones, poses.rig.bones))) this.edits.clear();
+    this.pass++;
+    for (const modifier of modifiers) {
+      if (!modifier.play) {
+        runModifier(poses, modifier);
+        continue;
+      }
+      this.rig = poses.rig;
+      const key = modifier.source?.path ?? modifier;
+      const properties = modifier.source?.properties;
+      let played = this.edits.get(key);
+      if (played && !sameData(played.properties, properties)) played = undefined;
+      if (!played && step) {
+        played = { edit: modifier.play(), properties, seen: this.pass };
+        this.edits.set(key, played);
+      }
+      if (played) played.seen = this.pass;
+      runModifier(poses, modifier, played?.edit, elapsed);
+    }
+    for (const [key, played] of this.edits) if (played.seen !== this.pass) this.edits.delete(key);
+  }
+}
+
 /** The rest of a bone taken apart, which an animated part is measured from. */
 interface DecomposedRest {
   origin: Vector3;
@@ -237,17 +286,24 @@ export interface PoseModifier {
   /** `SkeletonModifier3D::influence`. Below one, the edit is blended back toward the old pose. */
   influence: number;
   edit: (poses: BonePoses) => void;
+  /** A live modifier can be read anew as its neighbours move or the scene refreshes. */
+  source?: { path: string; properties: unknown };
+  /** A played edit returns true while it still needs time to reach a held pose. */
+  play?: () => (poses: BonePoses, delta: number) => boolean | void;
 }
 
 /** `_process_modifiers` for one modifier: a full edit, or one blended by `influence` below one. */
-function runModifier(poses: BonePoses, { influence, edit }: PoseModifier): void {
-  if (!(influence < 1)) {
-    edit(poses);
-    return;
-  }
-  const before = poses.poseTransforms();
-  edit(poses);
-  poses.blendFrom(before, influence);
+function runModifier(
+  poses: BonePoses,
+  { influence, edit }: PoseModifier,
+  played?: PlayedEdit,
+  step?: PlaybackStep
+): void {
+  const before = influence < 1 ? poses.poseTransforms() : undefined;
+  if (played) {
+    if (played(poses, step?.delta ?? 0) && step) step.needsFrame = true;
+  } else edit(poses);
+  if (before) poses.blendFrom(before, influence);
 }
 
 /**
