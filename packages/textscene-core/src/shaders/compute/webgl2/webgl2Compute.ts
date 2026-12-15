@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
+import { disposeDraw } from '../../template/compute/emitComputePass.js';
 import { computeLoadedName } from '../../template/compute/loadedImages.js';
 import { TiledDispatch, type StoredImage } from '../../template/compute/tiledDispatch.js';
 import { bindingsBySlot } from '../bindingSlots.js';
@@ -132,7 +133,7 @@ export class Webgl2Compute implements ComputeGpu {
   /** Each program's plan, made once: its dispatch, or why it has none. */
   private readonly plans = perObject((program: ComputeProgram) => {
     const plan = webgl2Plan(program);
-    return 'reason' in plan ? plan : { dispatch: new TiledDispatch(plan.draws) };
+    return 'reason' in plan ? plan : { dispatch: new TiledDispatch(plan.draws), draws: plan.draws };
   });
 
   /** Why each program whose run failed cannot run here, so a later dispatch does not try again. */
@@ -163,7 +164,9 @@ export class Webgl2Compute implements ComputeGpu {
     }
     this.kept.delete(program);
     const plan = this.plans(program);
-    if ('dispatch' in plan) plan.dispatch.dispose();
+    if (!('dispatch' in plan)) return;
+    plan.dispatch.dispose();
+    plan.draws.forEach(disposeDraw);
   }
 
   private resourcesOf(program: ComputeProgram): Map<string, ImageResources> {

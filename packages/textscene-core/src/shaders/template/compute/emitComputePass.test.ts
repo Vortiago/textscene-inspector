@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { texture } from 'three/tsl';
 import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import { generatedFragmentShader, generatedMaterialProgram } from '../../generatedShader.testkit.js';
 import { computePasses } from './computePasses.js';
 import { ownTemplateStage } from '../link.js';
-import { emitComputePass } from './emitComputePass.js';
+import { disposeDraw, emitComputePass } from './emitComputePass.js';
 
 /** The draw of the downsampler's one pass, with its fragment shader built. */
 function downsampler() {
@@ -75,5 +75,18 @@ describe('emitComputePass', () => {
       (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode
     );
     expect(shader).toContain('uniform isampler2D');
+  });
+});
+
+describe('disposeDraw', () => {
+  it("disposes the draw's geometry and material, which hold its GPU buffers and program", () => {
+    const { draw } = downsampler();
+    const geometry = vi.spyOn(draw.mesh.geometry, 'dispose');
+    const material = vi.spyOn(draw.mesh.material, 'dispose');
+
+    disposeDraw(draw);
+
+    expect(geometry).toHaveBeenCalledOnce();
+    expect(material).toHaveBeenCalledOnce();
   });
 });

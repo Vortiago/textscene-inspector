@@ -505,7 +505,9 @@ class LanesSlot implements BoundPlace {
     const { lanes } = this;
     const container = this.bound ? this.bound() : this.container;
     if (!lanes || container === NO_VALUE) return;
-    for (let index = 0; index < lanes.length; index++) container[lanes[index]!] = (value as Value[])[index]!;
+    // `v.yx = v` reads lanes this loop has already written.
+    const source = value === container ? container.slice() : (value as Value[]);
+    for (let index = 0; index < lanes.length; index++) container[lanes[index]!] = source[index]!;
   }
 }
 

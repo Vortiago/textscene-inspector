@@ -129,4 +129,34 @@ void main() {
 `,
     { specialization: [{ id: 0, type: 'int', value: 2 }] }
   ),
+  evaluationCase(
+    'an expression of const locals past float precision',
+    `void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  const float a = 16777216.0;
+  const float b = 1.0;
+  result.values[0] = (a + b) - a;
+  result.values[1] = (a + b) > a ? 1.0 : 0.0;
+}
+`
+  ),
+  evaluationCase(
+    'an expression of const globals past float precision',
+    `const float a = 16777216.0;
+const float b = 1.0;
+void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  result.values[0] = (a + b) - a;
+}
+`
+  ),
+  evaluationCase(
+    'a swizzle assigned its own vector',
+    `void main() {
+  vec2 v = vec2(float(gl_LocalInvocationIndex) + 1.0, 2.0);
+  v.yx = v;
+  result.values[gl_LocalInvocationIndex] = v.x * 10.0 + v.y;
+}
+`
+  ),
 ];

@@ -3095,6 +3095,39 @@
           "hex": "00000000000000000000000000000000"
         }
       }
+    },
+    "an expression of const locals past float precision": {
+      "hash": "2e36bfb827a7ff5f939d08200da4cfd6fe2d86f83bc4da5ecc48f995f997c017",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f0000803f0000000000000000"
+        }
+      }
+    },
+    "an expression of const globals past float precision": {
+      "hash": "7d55a327876c17bea210b52089911bc61b968c913a9965d9661f02f1567f88ff",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000"
+        }
+      }
+    },
+    "a swizzle assigned its own vector": {
+      "hash": "783582849418dcc76b6e03621c0b6af2b029787d67a7c80aa9eb378310a8e502",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000a8410000b0410000b8410000c041"
+        }
+      }
     }
   }
 }

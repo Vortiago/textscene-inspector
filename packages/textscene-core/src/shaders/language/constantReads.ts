@@ -2,12 +2,16 @@ import type { GlslangFolding } from './glslangFolding.js';
 import type { BlockNode, Expression, Statement } from './shaderTree.js';
 import { everyExpression, statementBlocks, statementExpressions } from './treeWalk.js';
 
-/** The lanes of each `const` local a block holds so far, by name, or nothing for another local. */
-type ConstantScope = Map<string, readonly (number | boolean)[] | undefined>;
+/** The lanes of each `const` a block sees so far, by name, or nothing for another variable. */
+export type ConstantScope = Map<string, readonly (number | boolean)[] | undefined>;
 
-/** Binds in `folding` each read of a `const` local of a value type in `body` to its folded value. */
-export function bindConstantReads(body: BlockNode, folding: GlslangFolding): void {
-  bindBlock(body, new Map(), folding);
+/** Binds in `folding` each read of a value-typed `const` in `body`, or in `outer`, to its folded value. */
+export function bindConstantReads(
+  body: BlockNode,
+  folding: GlslangFolding,
+  outer: ConstantScope = new Map()
+): void {
+  bindBlock(body, outer, folding);
 }
 
 function bindBlock(block: BlockNode, outer: ConstantScope, folding: GlslangFolding): void {
@@ -35,7 +39,8 @@ function bindStatement(statement: Statement, scope: ConstantScope, folding: Glsl
   for (const inner of statementBlocks(statement)) bindBlock(inner, scope, folding);
 }
 
-function bindReads(expression: Expression, scope: ConstantScope, folding: GlslangFolding): void {
+/** Binds each read in `expression` of a `const` that `scope` folds. */
+export function bindReads(expression: Expression, scope: ConstantScope, folding: GlslangFolding): void {
   for (const part of everyExpression(expression)) {
     if (part.kind !== 'variable') continue;
     const lanes = scope.get(part.name);

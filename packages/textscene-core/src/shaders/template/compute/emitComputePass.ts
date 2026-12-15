@@ -395,6 +395,12 @@ export function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.M
 
 const FULL_SCREEN_TRIANGLE = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
 
+/** Frees what a draw owns: three keeps its buffers and compiled program until each is disposed. */
+export function disposeDraw({ mesh }: ComputeDraw): void {
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+}
+
 /** Places the corners of `mesh` from its geometry, for a caller that swaps in a geometry of tiles. */
 export function placeByGeometry(mesh: THREE.Mesh): void {
   const material = mesh.material as unknown as BoundNodeMaterial;

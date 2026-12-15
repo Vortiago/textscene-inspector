@@ -1,5 +1,6 @@
 import type { CallNode, FunctionNode, Statement } from '../../language/shaderTree.js';
 import { asWritten, GlslangFolding } from '../../language/glslangFolding.js';
+import { bindConstantReads, bindReads, type ConstantScope } from '../../language/constantReads.js';
 import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from '../../template/templateTree.js';
@@ -92,6 +93,8 @@ export class CompiledProgram implements ProgramContext {
   private readonly stage: TemplateStageNode;
   private readonly memory: Pick<ComputeProgram, 'resources' | 'pushConstant'>;
   readonly folding = new GlslangFolding(asWritten);
+  /** The folded lanes of each `const` global that glslang folds; written only by `declareGlobal`. */
+  private readonly constantGlobals: ConstantScope = new Map();
   readonly workgroupSize: readonly [number, number, number];
   /** The shared variables a workgroup starts with. */
   readonly sharedZeros: Value[] = [];
@@ -227,6 +230,7 @@ export class CompiledProgram implements ProgramContext {
         this.scope.declare(name, { kind: 'shared', slot: this.sharedZeros.length });
         this.sharedZeros.push(zeroValue(global.type, arraySize, this.structOf));
       } else if (words.includes('const')) {
+        this.foldConstantGlobal(global, declarator);
         this.scope.declare(name, {
           kind: 'constant',
           value: this.constantOf(global, name, value && compiler.expression(value)),
@@ -283,6 +287,16 @@ export class CompiledProgram implements ProgramContext {
       (node) => isCall(node) && (isBarrier(node.function) || this.waiting.has(node.function))
     );
 
+  /** A `constant_id` constant takes the dispatch's value, so glslang folds no read of it. */
+  private foldConstantGlobal(
+    global: GlobalNode,
+    { name, arraySize, value }: GlobalNode['declarators'][number]
+  ): void {
+    const isFolded = value && arraySize === undefined && !hasLayout(global.qualifiers, 'constant_id');
+    if (isFolded) bindReads(value, this.constantGlobals, this.folding);
+    this.constantGlobals.set(name, isFolded ? this.folding.lanesOf(value) : undefined);
+  }
+
   private compileFunction(node: FunctionNode, key: string, opaque: OpaqueArguments): CompiledFunction {
     const globalLanes = this.globalLanes.total;
     const budget = new LaneBudget(PRIVATE_LANES_AT_MOST, `the locals of ${node.name}`, globalLanes);
@@ -298,6 +312,9 @@ export class CompiledProgram implements ProgramContext {
       budget.add(argument.name, argument.type, argument.arraySize, this.structOf, node.position);
       return zeroValue(argument.type, argument.arraySize, this.structOf);
     });
+    const outer: ConstantScope = new Map(this.constantGlobals);
+    for (const { name } of node.arguments) outer.set(name, undefined);
+    bindConstantReads(node.body, this.folding, outer);
     const statements = new StatementCompiler(compiler, this.waits, this.isTraced);
     const isWaiting = this.waiting.has(node.name);
     const compiled: { run?: Execute; steps?: Steps } = {};
