@@ -10,9 +10,13 @@ also checks the scene for errors, in VS Code, in other editors and on the comman
 
 ![The VS Code extension shows Godot's isometric dungeon demo beside its .tscn source](./docs/screenshots/vscode/vscode-dungeon.png)
 
-| Save, and the preview follows | Animations play, skinned meshes included |
-| --- | --- |
-| ![Each save of the box's colour redraws the preview](./docs/screenshots/vscode/vscode-live-edit.gif) | ![The 3D platformer's enemy plays its walk clip](./docs/screenshots/vscode/vscode-animation.gif) |
+Save the scene, and the preview follows:
+
+![Each save of the box's colour redraws the preview](./docs/screenshots/vscode/vscode-live-edit.gif)
+
+Animations play, skinned meshes included:
+
+![The 3D platformer's enemy plays its walk clip](./docs/screenshots/vscode/vscode-animation.gif)
 
 ## Get it
 
@@ -28,8 +32,7 @@ also checks the scene for errors, in VS Code, in other editors and on the comman
 
 ## How close it is to Godot
 
-All 240 of Godot 4.6.3's instantiable node types are parsed and linted, and most render. Each linter
-check cites the line of Godot source that grounds it. The
+All 240 of Godot 4.6.3's instantiable node types are parsed and linted, and most render. Every linter check is grounded in Godot's own source. The
 [parity gallery](https://textscene-inspector.pages.dev/parity/index.html) puts each scene beside
 Godot's own picture of it, and lists where the two differ.
 

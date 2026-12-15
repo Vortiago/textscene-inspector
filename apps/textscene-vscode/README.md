@@ -39,8 +39,7 @@ Save the scene, or a file it uses inside the workspace, and the preview draws th
 
 ## Edit the scene
 
-The extension checks each open `.tscn` file and lists the problems in the **Problems** panel. Each
-check cites the line of Godot source that grounds it.
+The extension checks each open `.tscn` file and lists the problems in the **Problems** panel. Every check is grounded in Godot's own source.
 
 ![A refused transparency and an out-of-range cast_shadow in the Problems panel](https://raw.githubusercontent.com/Vortiago/textscene-inspector/main/docs/screenshots/vscode/vscode-problems.png)
 
@@ -66,6 +65,7 @@ To change the settings, search for `textscene` in the Settings editor.
 
 ## More
 
+- Every feature in detail, with its limits: the [user guide](https://github.com/Vortiago/textscene-inspector/blob/main/docs/user-guide-vscode.md).
 - What draws, and how close it is to Godot: the [parity gallery](https://textscene-inspector.pages.dev/parity/index.html).
 - Other editors: the [`tscn-lsp` language server](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-lsp#readme) gives Neovim, Helix and Zed the same editor features.
 - No VS Code: the [web previewer](https://vortiago.github.io/textscene-inspector/).

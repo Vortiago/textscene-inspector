@@ -10,7 +10,8 @@ linter ·
 
 `tscn-lint` checks Godot `.tscn` scenes and `.tres` resources without a Godot install. It finds
 syntax errors, missing resources, broken references, and property values that Godot refuses or
-changes. Each check cites the line of Godot source that grounds it.
+changes. Every check is grounded in Godot's own source
+([ADR-0032](https://github.com/Vortiago/textscene-inspector/blob/main/docs/adr/0032-diagnostics-are-grounded-in-the-engine-source.md)).
 
 ```console
 $ tscn-lint scenes/
