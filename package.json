@@ -162,22 +162,7 @@
     "wawoff2": "catalog:",
     "yaml": "catalog:"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [],
-    "overrides": {
-      "@vscode/test-web>playwright": "$playwright",
-      "glob@<14.0.2": "^14.0.2",
-      "minimatch@<11.0.1": "^11.0.1",
-      "zod@<4.6.6": "^4.6.6",
-      "dts-bundle-generator>typescript": "$typescript"
-    },
-    "patchedDependencies": {
-      "fastnoise-lite@1.1.1": "patches/fastnoise-lite@1.1.1.patch",
-      "@react-three/test-renderer@9.1.1": "patches/@react-three__test-renderer@9.1.1.patch",
-      "three@0.187.0": "patches/three@0.187.0.patch"
-    }
-  },
-  "packageManager": "pnpm@9.15.4",
+  "packageManager": "pnpm@11.5.2",
   "engines": {
     "node": ">=24.0.0",
     "pnpm": ">=9.0.0"

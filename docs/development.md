@@ -5,7 +5,7 @@ every root script.
 
 ## Build from source
 
-Requires Node.js 24+ and pnpm 9+ (on Windows: `winget configure scripts/winget-dev-setup.yaml`).
+Requires Node.js 24+ and pnpm 11+ (on Windows: `winget configure scripts/winget-dev-setup.yaml`).
 
 ```bash
 pnpm install
@@ -15,11 +15,11 @@ pnpm --filter textscene-inspector package   # VS Code .vsix
 pnpm build:linter                           # CLI linter, then: pnpm lint:tscn <files>
 ```
 
-pnpm blocks every dependency's `preinstall`, `install` and `postinstall`: the root `package.json`
-sets `pnpm.onlyBuiltDependencies` to `[]`, so only a name on that list runs a script. The root's
-own `prepare` and `postinstall` (git hooks, demo vendoring) are root-project scripts and still
-run. If a dependency needs a build step, add its name to that list, and `pnpm check:dep-scripts`
-fails on any package outside it.
+pnpm blocks every dependency's `preinstall`, `install` and `postinstall`. `allowBuilds` in
+`pnpm-workspace.yaml` names each dependency that has such a script, and only a name set to `true`
+runs it. The root's own `prepare` and `postinstall` (git hooks, demo vendoring) are root-project
+scripts and still run. If a dependency needs a build step, set its name to `true`.
+`pnpm check:dep-scripts` fails on any script whose package is not set to `true`.
 
 Install a `.vsix` with **Extensions: Install from VSIX…**.
 

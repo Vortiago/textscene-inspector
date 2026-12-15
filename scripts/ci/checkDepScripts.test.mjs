@@ -80,27 +80,32 @@ describe('depEntriesWithInstallScripts', () => {
 });
 
 describe('allowedBuildPackages', () => {
-  it('reads the names `pnpm.onlyBuiltDependencies` permits', () => {
-    expect(allowedBuildPackages('{"pnpm":{"onlyBuiltDependencies":["brotli"]}}')).toEqual(['brotli']);
+  it('reads the names `allowBuilds` sets to true', () => {
+    expect(allowedBuildPackages('allowBuilds:\n  brotli: true\n  esbuild: false\n')).toEqual(['brotli']);
   });
 
-  it('returns the empty list that denies every dependency its script', () => {
-    expect(allowedBuildPackages('{"pnpm":{"onlyBuiltDependencies":[]}}')).toEqual([]);
+  it('returns no name when `allowBuilds` denies each one', () => {
+    expect(allowedBuildPackages('allowBuilds:\n  esbuild: false\n')).toEqual([]);
   });
 
-  it('(error path) fails closed when the deny-all field is gone', () => {
-    expect(() => allowedBuildPackages('{"name": "x"}')).toThrow(/pnpm\.onlyBuiltDependencies/);
-    expect(() => allowedBuildPackages('{"pnpm":{}}')).toThrow(/pnpm\.onlyBuiltDependencies/);
+  it('(error path) fails closed when `allowBuilds` is gone', () => {
+    expect(() => allowedBuildPackages('packages:\n  - apps/*\n')).toThrow(/allowBuilds/);
+    expect(() => allowedBuildPackages('')).toThrow(/allowBuilds/);
   });
 
-  it('(error path) fails closed when the field is not an array', () => {
-    expect(() => allowedBuildPackages('{"pnpm":{"onlyBuiltDependencies":"brotli"}}')).toThrow(
-      /pnpm\.onlyBuiltDependencies/
+  it('(error path) fails closed on a list, or a value that is not a boolean', () => {
+    expect(() => allowedBuildPackages('allowBuilds:\n  - brotli\n')).toThrow(/allowBuilds/);
+    expect(() => allowedBuildPackages('allowBuilds:\n  brotli: yes please\n')).toThrow(/brotli/);
+  });
+
+  it('(error path) fails closed when every build is allowed', () => {
+    expect(() => allowedBuildPackages('dangerouslyAllowAllBuilds: true\nallowBuilds: {}\n')).toThrow(
+      /dangerouslyAllowAllBuilds/
     );
   });
 
-  it('(error path) fails on a malformed package.json', () => {
-    expect(() => allowedBuildPackages('{')).toThrow();
+  it('(error path) fails on malformed yaml', () => {
+    expect(() => allowedBuildPackages('allowBuilds: [')).toThrow();
   });
 });
 
@@ -136,9 +141,9 @@ describe('packageNameOf', () => {
   });
 });
 
-describe('the root package.json', () => {
-  it('keeps `pnpm.onlyBuiltDependencies` present, the deny-all the guard reads', () => {
-    const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
-    expect(Array.isArray(manifest.pnpm.onlyBuiltDependencies)).toBe(true);
+describe('the root pnpm-workspace.yaml', () => {
+  it('keeps `allowBuilds`, the decisions the guard reads', () => {
+    const workspace = readFileSync(join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+    expect(() => allowedBuildPackages(workspace)).not.toThrow();
   });
 });

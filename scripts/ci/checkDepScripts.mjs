@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * The install-script guard: fails when a lockfile entry declares preinstall, install or
- * postinstall outside the names package.json's `pnpm.onlyBuiltDependencies` allows. pnpm records
- * `hasInstallScript: true` whether or not it runs the script, so the check gates every pull
- * request on `pnpm check:dep-scripts` in CI's static job and in the pre-push gate.
- */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +6,7 @@ import { parse } from 'yaml';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
 const LOCKFILE_PATH = join(REPO_ROOT, 'pnpm-lock.yaml');
-const PACKAGE_JSON_PATH = join(REPO_ROOT, 'package.json');
+const WORKSPACE_PATH = join(REPO_ROOT, 'pnpm-workspace.yaml');
 
 /**
  * @param {string} lockfileText - the full text of `pnpm-lock.yaml`.
@@ -27,19 +21,26 @@ export function depEntriesWithInstallScripts(lockfileText) {
 }
 
 /**
- * @param {string} packageJsonText - the full text of the root `package.json`.
- * @returns {string[]} the package names whose scripts `pnpm.onlyBuiltDependencies` permits.
- * @throws {Error} when the field is absent or not an array. It is the security switch: once it
- *   is gone, pnpm 9 runs every dependency's script again.
+ * @param {string} workspaceText - the full text of `pnpm-workspace.yaml`.
+ * @returns {string[]} the package names that `allowBuilds` sets to true.
+ * @throws {Error} when `allowBuilds` is absent, is not a map, or holds a value other than a
+ *   boolean, or when `dangerouslyAllowAllBuilds` is set. Each of these lets a script run unlisted.
  */
-export function allowedBuildPackages(packageJsonText) {
-  const allowlist = JSON.parse(packageJsonText)?.pnpm?.onlyBuiltDependencies;
-  if (!Array.isArray(allowlist)) {
-    throw new Error(
-      `expected an array of names in package.json's pnpm.onlyBuiltDependencies, got ${JSON.stringify(allowlist)}`
-    );
+export function allowedBuildPackages(workspaceText) {
+  const workspace = parse(workspaceText) ?? {};
+  if (workspace.dangerouslyAllowAllBuilds) {
+    throw new Error('expected no dangerouslyAllowAllBuilds in pnpm-workspace.yaml, got it set');
   }
-  return allowlist;
+  const decisions = workspace.allowBuilds;
+  if (decisions === null || typeof decisions !== 'object' || Array.isArray(decisions)) {
+    throw new Error(`expected a map of names to booleans in allowBuilds, got ${JSON.stringify(decisions)}`);
+  }
+  for (const [name, isAllowed] of Object.entries(decisions)) {
+    if (typeof isAllowed !== 'boolean') {
+      throw new Error(`expected true or false for ${name} in allowBuilds, got ${JSON.stringify(isAllowed)}`);
+    }
+  }
+  return Object.keys(decisions).filter((name) => decisions[name]);
 }
 
 /**
@@ -67,7 +68,7 @@ export function packageNameOf(entryId) {
 function main() {
   try {
     const entries = depEntriesWithInstallScripts(readFileSync(LOCKFILE_PATH, 'utf8'));
-    const allowlist = allowedBuildPackages(readFileSync(PACKAGE_JSON_PATH, 'utf8'));
+    const allowlist = allowedBuildPackages(readFileSync(WORKSPACE_PATH, 'utf8'));
     const offenders = entriesOutsideAllowlist(entries, allowlist);
     for (const id of entries) {
       if (!offenders.includes(id)) {
@@ -79,7 +80,7 @@ function main() {
       return;
     }
     for (const id of offenders) {
-      console.error(`[checkDepScripts] ${id} declares an install script, not in pnpm.onlyBuiltDependencies`);
+      console.error(`[checkDepScripts] ${id} declares an install script, not allowed in allowBuilds`);
     }
     process.exitCode = 1;
   } catch (e) {
