@@ -32,7 +32,7 @@ export interface ComputeResource {
   readonly layout?: MemoryType & { kind: 'struct' };
   /** The bytes a buffer needs at the least: its fixed members, with no element of a runtime array. */
   readonly minimumBytes?: number;
-  /** Godot's `DataFormat` name of an image's format; nothing for a writeonly image, which takes the bound one's. */
+  /** An image's `DataFormat` name; nothing for a writeonly image, which takes the bound image's. */
   readonly format?: string;
   /** The elements of an array of images or textures, which bind one image each. */
   readonly count?: number;
