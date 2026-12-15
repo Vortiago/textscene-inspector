@@ -11,7 +11,9 @@ renders_as: nothing (a transform-only modifier that edits the Skeleton3D pose)
 
 LookAtModifier3D turns a bone toward a target, as the ribbon points the negative Y axis of b2 at Target. The preview applies the local offset from the bone, another bone or an external node, both rotation axes, symmetric or signed limits, damping and influence.
 
-A zero `duration` turns the bone immediately. During playback a timed turn follows `transition_type` and `ease_type` over `duration` seconds, starting at the identity or, after a flip, at the preceding frame's rotation. With angle limits or partial influence, the turn blends through the bone's rest rotation.
+A zero `duration` turns the bone immediately. A timed turn follows `transition_type` and `ease_type` over `duration` seconds of playback. The first turn starts at the identity rotation. A flip starts a new turn from the preceding frame's rotation.
+
+With angle limits or partial influence, the turn passes through the bone's rest rotation by default. With `relative` on, it passes through the current pose rotation.
 
 ## Linting
 
@@ -65,6 +67,6 @@ A nonempty `bone_name` takes precedence over the `bone` index. If the selected n
 
 - **Approximated** Godot starts the transition on the scene's first process frame and the preview starts it on the first frame of playback.
 - **Approximated** A skeleton with no bone track in the playing clip keeps its still pose.
-- **Approximated** The modifier reads the target's file position even when a clip animates that node's transform, so flips during playback depend on bone tracks moving the bone's rest space.
+- **Approximated** The modifier uses the target's saved position, so only bone tracks can trigger flips during playback.
 - **Not drawn** A modifier under a Skeleton3D inside an instanced GLB leaves the pose unchanged.
 - **Approximated** A target or origin on or below a BoneAttachment3D can use its initial placement instead of its last update.

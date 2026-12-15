@@ -45,12 +45,18 @@ describe('LookAtModifier3D playback', () => {
   it.each([
     { name: 'linear', transition_type: '0', ease_type: '0', angles: [0.3142, 0.6283, 1.2566, 1.5708] },
     { name: 'sine out', transition_type: '1', ease_type: '1', angles: [0.4854, 0.9233, 1.4939, 1.5708] },
-  ])('matches the $name turn and resets on replay', ({ transition_type, ease_type, angles }) => {
+  ])('matches the $name turn', ({ transition_type, ease_type, angles }) => {
     const { frame, still } = rig({ transition_type, ease_type });
     expect(frame(0)).toEqual({ rotation: still, angle: 0, needsFrame: true });
     const samples = Array.from({ length: 30 }, () => frame(1 / 60));
     [6, 12, 24, 30].forEach((n, i) => expect(samples[n - 1]!.angle).toBeCloseTo(angles[i]!, 3));
     expect(samples[29]!.needsFrame).toBe(false);
+  });
+
+  it('resets to the still pose on replay', () => {
+    const { frame, still } = rig();
+    frame(0);
+    frame(0.5);
     expect(frame(0, right, true).rotation).toEqual(still);
   });
 
@@ -106,12 +112,18 @@ describe('LookAtModifier3D playback', () => {
     expect(frame(0.25).angle).toBeCloseTo(-Math.PI / 2, 5);
   });
 
-  it('finishes in one long step and restarts when entering or leaving the primary axis', () => {
+  it('finishes in one long step', () => {
     const { frame } = rig();
     frame(0);
     const finished = frame(2);
     expect(finished.angle).toBeCloseTo(Math.PI / 2, 5);
     expect(finished.needsFrame).toBe(false);
+  });
+
+  it('restarts when entering or leaving the primary axis', () => {
+    const { frame } = rig();
+    frame(0);
+    frame(0.5);
     expect(frame(0.25, { x: 0, y: 0, z: 1 }).angle).toBeCloseTo(Math.PI / 4, 5);
     expect(frame(0.25).angle).toBeCloseTo((3 * Math.PI) / 8, 5);
   });

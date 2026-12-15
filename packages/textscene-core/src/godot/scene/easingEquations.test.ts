@@ -13,6 +13,31 @@ describe('runEquation', () => {
       }
     );
   }
+  it.each([
+    [TransitionType.QUAD, EaseType.OUT, 0.2333335280418396, 0.4122225046157837],
+    [TransitionType.EXPO, EaseType.IN, 0.03333336114883423, 0.00023039219377096742],
+    [TransitionType.BOUNCE, EaseType.OUT, 0.10000008344650269, 0.07562512159347534],
+  ] as const)(
+    'matches Godot 4.6.3 playback at 60 Hz for transition %d and ease %d',
+    (transition, ease, t, weight) => {
+      expect(runEquation(transition, ease, t, 0, 1, 1)).toBe(weight);
+    }
+  );
+  it('matches Godot 4.6.3 rounding after each cubic multiplication', () => {
+    expect(runEquation(TransitionType.CUBIC, EaseType.IN, 0.10000002384185791, 0, 1, 1)).toBe(
+      0.0010000006295740604
+    );
+  });
+  it('multiplies before dividing in Linear::in', () => {
+    expect(runEquation(TransitionType.LINEAR, EaseType.IN, 0.3, 0, 0.1, 0.7)).toBe(0.04285714402794838);
+  });
+  it('matches Tween.interpolate_value when the variant scales the normalized weight', () => {
+    const weight = runEquation(TransitionType.LINEAR, EaseType.IN, 0.3, 0, 1, 0.7);
+    expect(weight * 0.1).toBeCloseTo(0.04285714626312, 13);
+  });
+  it('matches Godot 4.6.3 elastic amplitude rounding just after the midpoint', () => {
+    expect(runEquation(TransitionType.ELASTIC, EaseType.IN_OUT, 0.503, 0, 1, 1)).toBe(0.5220502018928528);
+  });
   it('scales time and a negative delta around a nonzero initial value', () => {
     expect(runEquation(TransitionType.QUAD, EaseType.IN, 1, 3, -4, 2)).toBe(2);
   });
