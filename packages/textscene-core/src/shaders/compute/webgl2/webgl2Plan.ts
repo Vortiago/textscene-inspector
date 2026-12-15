@@ -9,6 +9,7 @@ import { canDrawResource, canReadBackTarget } from '../../template/compute/tiled
 import { isMultisampleType } from '../../language/types.js';
 import { workgroupSizeOf, type ComputeProgram } from '../computeProgram.js';
 import type { ComputeDispatch } from '../dispatchTypes.js';
+import { groupCountOf, invocationCount } from '../dispatchCompute.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
 import { DRAW_TRIPS_AT_MOST, unboundedLoopOf } from './boundedLoops.js';
@@ -109,13 +110,20 @@ function plannedWithin(program: ComputeProgram): Webgl2Plan {
   }
 }
 
-/** Why `draws` cannot run `dispatch`: a direct image pass runs only the invocations at z 0. */
+/** A draw has no abort, so a larger dispatch runs on the workers; a 4096 by 4096 image fits. */
+const DRAWN_INVOCATIONS_AT_MOST = 2 ** 24;
+
+/** Why `draws` cannot run `dispatch`: past the drawn invocations, or a direct image pass run only at z 0. */
 export function dispatchReason(
   draws: readonly ComputeDraw[],
   program: ComputeProgram,
   dispatch: ComputeDispatch
 ): string | undefined {
-  const depth = dispatch.groups[2] * workgroupSizeOf(program, dispatch)[2];
+  const workgroupSize = workgroupSizeOf(program, dispatch);
+  const invocations = invocationCount(workgroupSize, groupCountOf(dispatch));
+  if (invocations > DRAWN_INVOCATIONS_AT_MOST)
+    return `its ${invocations} invocations pass the ${DRAWN_INVOCATIONS_AT_MOST} a draw runs without an abort`;
+  const depth = dispatch.groups[2] * workgroupSize[2];
   if (depth <= 1) return undefined;
   const direct = draws.find((draw) => draw.target.kind === 'image' && !draw.target.isEachLayer)?.target;
   return direct?.kind === 'image'
