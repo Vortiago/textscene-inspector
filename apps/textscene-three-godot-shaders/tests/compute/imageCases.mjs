@@ -70,6 +70,21 @@ void main() {
     }
   ),
   imageCase(
+    'image moved store: a helper reads the invocation of a store one texel along',
+    `layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, rgba32f) uniform restrict writeonly image2D moved;
+float id() { return float(gl_GlobalInvocationID.x) + 1.0; }
+void main() {
+  imageStore(moved, ivec2(gl_GlobalInvocationID.xy) + ivec2(1, 0), vec4(id()));
+}
+`,
+    {
+      groups: [3, 1, 1],
+      resources: [image(0, FLOAT4, 4, 1, '00'.repeat(4 * 16))],
+      compare: { '0:0': FEW_ULPS },
+    }
+  ),
+  imageCase(
     'image read and write: an rgba32f image scaled in place',
     `layout(local_size_x = 4, local_size_y = 4) in;
 layout(set = 0, binding = 0, rgba32f) uniform restrict image2D values;

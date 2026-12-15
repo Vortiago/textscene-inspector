@@ -3318,6 +3318,17 @@
           "hex": "0000803f0000a0410000803f00000000"
         }
       }
+    },
+    "image moved store: a helper reads the invocation of a store one texel along": {
+      "hash": "0a7e1b39054cd19efd307b9239dc2171eab0f7e2b88b0aa48a61c2cd44edc936",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000000000000000000000000000000000000803f0000803f0000803f0000803f0000004000000040000000400000004000004040000040400000404000004040"
+        }
+      }
     }
   }
 }

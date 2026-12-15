@@ -16,7 +16,15 @@ import {
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { BARRIER_CALLS, isStore } from './computeCalls.js';
 
-/** `stage` with each call that stores, touches a shared array or waits at a barrier spliced into `main`. */
+/** The invocation ids a pass may redeclare in `main`, which a call reads only once spliced there. */
+const INVOCATION_IDS: ReadonlySet<string> = new Set([
+  'gl_GlobalInvocationID',
+  'gl_LocalInvocationID',
+  'gl_WorkGroupID',
+  'gl_LocalInvocationIndex',
+]);
+
+/** `stage` with each call that stores, touches group state or reads an invocation id spliced into `main`. */
 export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNode {
   const functions = stage.declarations.filter((part): part is FunctionNode => part.kind === 'function');
   const spliced = groupFunctions(stage, functions);
@@ -29,7 +37,7 @@ export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNo
   return { ...stage, declarations };
 }
 
-/** The functions other than `main` that reach a store, a barrier or a shared array, by name. */
+/** The functions other than `main` that reach a store, a barrier, a shared array or an id, by name. */
 function groupFunctions(
   stage: TemplateStageNode,
   functions: readonly FunctionNode[]
@@ -58,7 +66,7 @@ function groupFunctions(
   return group;
 }
 
-/** Whether `definition` stores, waits or reads shared memory; records each call it makes in `callers`. */
+/** Whether `definition` stores, waits, or reads shared memory or an id; records its calls in `callers`. */
 function reachesDirectly(
   definition: FunctionNode,
   shared: ReadonlySet<string>,
@@ -69,7 +77,8 @@ function reachesDirectly(
     if (isStore(statement)) isDirect = true;
     for (const expression of statementExpressions(statement))
       for (const part of everyExpression(expression)) {
-        if (part.kind === 'variable' && shared.has(part.name)) isDirect = true;
+        if (part.kind === 'variable' && (shared.has(part.name) || INVOCATION_IDS.has(part.name)))
+          isDirect = true;
         else if (isCall(part) && BARRIER_CALLS.has(part.function)) isDirect = true;
         else if (isCall(part)) callersOf(callers, part.function).push(definition.name);
       }

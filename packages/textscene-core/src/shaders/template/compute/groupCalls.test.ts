@@ -56,6 +56,18 @@ describe('withGroupCallsInlined', () => {
     expect(text).not.toMatch(/(put|load)\(/);
   });
 
+  it.each([
+    'gl_GlobalInvocationID.x',
+    'gl_LocalInvocationID.x',
+    'gl_WorkGroupID.x',
+    'gl_LocalInvocationIndex',
+  ])('splices a call that reads %s, which a pass may redeclare in main', (id) => {
+    const text = mainText(
+      `float id() {\nreturn float(${id});\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(id()));\n}`
+    );
+    expect(text).not.toMatch(/id\(\)/);
+  });
+
   it('leaves a call of a function that touches no group state', () => {
     const text = mainText(
       'float half_of(float v) {\nreturn v * 0.5;\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(half_of(1.0)));\n}'
