@@ -14,7 +14,10 @@ import {
   type RemoteViewStatus,
   type WorkerStatusReport,
 } from './remoteViewStatus.js';
-import type { StageSize, WorkerViewOptions } from './renderThreadMessages.js';
+import type { StageInput, StageRequest, StageSize, WorkerViewOptions } from './renderThreadMessages.js';
+import type { EditorCameras } from '../editorView/editorCamera/editorCameras.js';
+import type { FreelookState } from '../editorView/freelook.js';
+import { followWorkerCameras } from './editorCameraRelay.js';
 
 /** The part of a `Worker` the page uses. */
 export interface RenderWorkerHandle {
@@ -40,6 +43,13 @@ export interface RenderThread {
   resize(size: StageSize): void;
   /** The path a click in the worker's stage picked, or null for a click on nothing. */
   onSelect(listener: (path: string | null) => void): void;
+  input(input: StageInput): void;
+  /** What the worker's stand-in asks of the stage's canvas. */
+  onStageRequest(listener: (request: StageRequest) => void): void;
+  /** Binds the page's editor cameras to the worker's while its stages bind them. */
+  followCameras(cameras: EditorCameras): void;
+  /** The freelook of the worker's 3D stage, or null once it has none. */
+  onFreelook(listener: (state: FreelookState | null) => void): void;
   /** The worker failed: the page draws the view itself from then on. */
   onFailure(listener: (reason: string) => void): void;
   dispose(): void;
@@ -74,6 +84,10 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     update: (options) => channel.send('options', options),
     resize: (size) => channel.send('resize', size),
     onSelect: (listener) => channel.on('select', listener),
+    input: (input) => channel.send('input', input),
+    onStageRequest: (listener) => channel.on('stageRequest', listener),
+    followCameras: (cameras) => followWorkerCameras(channel, cameras),
+    onFreelook: (listener) => channel.on('freelook', listener),
     onFailure(listener) {
       failed = listener;
     },

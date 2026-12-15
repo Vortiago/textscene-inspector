@@ -1,18 +1,11 @@
-import { MessageChannel } from 'node:worker_threads';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
-import { createPortChannel, type PortChannel } from './portChannel';
+import { channelPair } from './portChannel.testkit';
 import { providerReach, remoteProvider, serveProvider } from './remoteProvider';
-
-const opened: PortChannel[] = [];
-afterEach(() => opened.splice(0).forEach((channel) => channel.close()));
 
 /** `hosted` served on one end of a channel, and the provider the other end reads it through. */
 function across(hosted: ResourceProvider) {
-  const { port1, port2 } = new MessageChannel();
-  const host = createPortChannel(port1 as unknown as MessagePort);
-  const worker = createPortChannel(port2 as unknown as MessagePort);
-  opened.push(host, worker);
+  const { page: host, worker } = channelPair();
   const stopServing = serveProvider(host, hosted);
   return { provider: remoteProvider(worker, providerReach(hosted)), stopServing };
 }

@@ -7,8 +7,9 @@ import { EDITOR_CONTROLS_HELP, type EditorControlsHelp } from '../controlsHelp.j
 
 /** What a mounted stage does to its camera. The node waits for one, as the stage loads on demand. */
 export interface EditorCameraBacking {
-  get(property: string): SceneValue | null;
-  set(property: string, value: SceneValue): boolean;
+  /** A stage drawn by a render worker answers later. */
+  get(property: string): SceneValue | null | Promise<SceneValue | null>;
+  set(property: string, value: SceneValue): boolean | Promise<boolean>;
   call(method: string, args: readonly SceneValue[]): CallResult | Promise<CallResult>;
   /** The view keeps it while the stage is unmounted, and gives it to the next stage of the mode. */
   pose(): unknown;

@@ -21,7 +21,7 @@ import {
 import { applyEditorViewKey, consumeEditorViewKey } from './editorKeyBindings.js';
 
 export function useEditorNavigation(
-  gl: RootState['gl'],
+  element: HTMLElement,
   handle: EditorControlsHandle,
   invalidate: RootState['invalidate'],
   get: RootState['get']
@@ -33,7 +33,7 @@ export function useEditorNavigation(
   const touchGestureRef = useRef<TouchGesture | null>(null);
 
   useEffect(() => {
-    const element = gl.domElement;
+    const window = element.ownerDocument.defaultView!;
     // Captured once, so the cleanup clears the Map the handlers filled, not
     // whatever `.current` holds by then.
     const touchPoints = touchPointsRef.current;
@@ -152,5 +152,5 @@ export function useEditorNavigation(
       endDrag();
       resetTouch();
     };
-  }, [gl, handle, invalidate, get]);
+  }, [element, handle, invalidate, get]);
 }

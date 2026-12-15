@@ -38,3 +38,18 @@ export interface StageMount {
   options: WorkerViewOptions;
   size: StageSize;
 }
+
+/** Where the page heard an input: on the stage's canvas, on its window, or on its document. */
+export type StageInputScope = 'stage' | 'window' | 'document';
+
+/** A page input event as data, its pointer in the stage's own CSS pixels. */
+export interface StageInput {
+  type: string;
+  scope: StageInputScope;
+  fields: Readonly<Record<string, string | number | boolean>>;
+}
+
+/** What the worker's stand-in element asks of the page's canvas, which owns the browser's answer. */
+export type StageRequest =
+  | { kind: 'pointerCapture'; pointerId: number; isCaptured: boolean }
+  | { kind: 'pointerLock'; isLocked: boolean };

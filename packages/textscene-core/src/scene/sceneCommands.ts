@@ -86,7 +86,7 @@ export async function applySceneCommand(scene: Scene, command: SceneCommand): Pr
   }
 }
 
-function commandValue(value: SceneValue): CommandValue {
+export function commandValue(value: SceneValue): CommandValue {
   return typeof value === 'object' ? { variant: value.text } : value;
 }
 
@@ -94,7 +94,7 @@ function commandArgument(arg: CallArgument): CommandArgument {
   return isNodeHandle(arg) ? { node: arg.path } : commandValue(arg);
 }
 
-function sceneValueOf(value: CommandValue): SceneValue {
+export function sceneValueOf(value: CommandValue): SceneValue {
   return typeof value === 'object' ? variant(value.variant) : value;
 }
 

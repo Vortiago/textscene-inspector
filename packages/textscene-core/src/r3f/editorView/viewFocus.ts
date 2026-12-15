@@ -37,5 +37,5 @@ export function useViewFocus(element: HTMLElement | null): void {
 
 /** Godot sends a key to the focused viewport only (node_3d_editor_plugin.cpp:3604). */
 export function isViewKeyEvent(event: KeyboardEvent, element: Element): boolean {
-  return event.target instanceof Node && element.contains(event.target) && !isTypingTarget(event.target);
+  return element.contains(event.target as Node | null) && !isTypingTarget(event.target);
 }

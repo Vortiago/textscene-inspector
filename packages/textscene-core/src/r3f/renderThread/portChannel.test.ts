@@ -1,17 +1,10 @@
-import { MessageChannel } from 'node:worker_threads';
-import { afterEach, describe, expect, it } from 'vitest';
-import { createPortChannel, type PortChannel } from './portChannel';
+import { describe, expect, it } from 'vitest';
+import { channelPair } from './portChannel.testkit';
 
-const opened: PortChannel[] = [];
 function pair() {
-  const { port1, port2 } = new MessageChannel();
-  // Node's ports are event targets of the shape a browser port has.
-  const near = createPortChannel(port1 as unknown as MessagePort);
-  const far = createPortChannel(port2 as unknown as MessagePort);
-  opened.push(near, far);
+  const { page: near, worker: far } = channelPair();
   return { near, far };
 }
-afterEach(() => opened.splice(0).forEach((channel) => channel.close()));
 
 describe('createPortChannel', () => {
   it('answers a request with what the far side serves', async () => {

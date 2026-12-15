@@ -3,9 +3,9 @@
  * applies the page's scene commands in order, and draws the stage on the canvas the page transferred.
  */
 
-import { useLayoutEffect, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { createRoot, extend, useThree, type ReconcilerRoot } from '@react-three/fiber';
+import { createRoot, events, extend, useThree, type ReconcilerRoot } from '@react-three/fiber';
 import * as logger from '@textscene/utils/logger';
 import { openScene, type Scene } from '../../scene/openScene.js';
 import { applySceneCommand, type SceneCommand } from '../../scene/sceneCommands.js';
@@ -20,9 +20,22 @@ import { ViewScope } from '../ViewScope.js';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext.js';
 import { createViewStatusStore, type ViewStatusStore } from '../viewStatus/viewStatus.js';
 import { GameCanvasContents } from '../gameView/GameView.js';
-import { createPortChannel, type MessageEndpoint } from './portChannel.js';
+import { EditorCanvasContents, editorCanvasCamera } from '../editorView/EditorStages.js';
+import { FreelookProvider, useFreelookState } from '../editorView/FreelookContext.js';
+import { createEditorCameras } from '../editorView/editorCamera/editorCameras.js';
+import { EditorCamerasProvider } from '../editorView/editorCamera/EditorCamerasContext.js';
+import { StageElementProvider } from '../hooks/useStageElement.js';
+import { relayEditorCameras } from './editorCameraRelay.js';
+import { createStageElement, type StageElement } from './stageElement.js';
+import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
 import { remoteProvider } from './remoteProvider.js';
-import type { StageMount, StageSize, WorkerViewOptions, WorkerSceneOpen } from './renderThreadMessages.js';
+import type {
+  StageInput,
+  StageMount,
+  StageSize,
+  WorkerViewOptions,
+  WorkerSceneOpen,
+} from './renderThreadMessages.js';
 
 export interface RenderWorkerOptions {
   /** As the page's provider resolves a declared path: a synchronous call cannot cross threads. */
@@ -38,6 +51,9 @@ interface MountedStage {
   stopReporting: () => void;
   mode: StageMount['mode'];
   options: WorkerViewOptions;
+  input: StageElement;
+  /** One object for the stage's life: R3F builds a new camera when its options change. */
+  camera: ReturnType<typeof editorCanvasCamera>;
 }
 
 export function serveRenderWorker(
@@ -46,6 +62,7 @@ export function serveRenderWorker(
 ) {
   extend(THREE as never);
   const channel = createPortChannel(endpoint);
+  const cameras = relayEditorCameras(channel, createEditorCameras());
   let scene: Scene | null = null;
   let stage: MountedStage | null = null;
   let applied = 0;
@@ -88,6 +105,8 @@ export function serveRenderWorker(
       stopReporting: store.subscribe(report),
       mode: mount.mode,
       options: mount.options,
+      input: createStageElement((request) => channel.send('stageRequest', request)),
+      camera: editorCanvasCamera(),
     };
     resize(mount.size);
     render();
@@ -102,8 +121,11 @@ export function serveRenderWorker(
 
   channel.on('resize', (size: StageSize) => resize(size));
 
+  channel.on('input', (input: StageInput) => stage?.input.dispatch(input));
+
   channel.on('dispose', () => {
     unmountStage();
+    cameras.end(new Error('expected a view, got one the page disposed'));
     scene?.dispose();
     scene = null;
     channel.close();
@@ -122,32 +144,47 @@ export function serveRenderWorker(
     if (!stage) return;
     // A worker has no `devicePixelRatio`: the page's stands in for it, as `usePreviewDpr` reads it.
     (globalThis as { devicePixelRatio?: number }).devicePixelRatio = devicePixelRatio;
+    stage.input.resize(width, height);
+    const isEditor3D = stage.mode === '3D';
     void stage.root.configure({
       ...CANVAS_RENDERER_PROPS,
       gl: CANVAS_RENDERER_GL,
       size: { width, height, top: 0, left: 0 },
-      events: undefined,
+      camera: isEditor3D ? stage.camera : undefined,
+      // The In-game mode takes no pointer.
+      events: isEditor3D ? eventsOn(stage.input.element) : undefined,
     });
   }
 
   function render(): void {
     // The page's stage mounts in a layout effect, before the effect that sends its scene.
     if (!stage || !scene) return;
-    const { root, store, mode, options } = stage;
+    const { root, store, mode, options, input } = stage;
     root.render(
-      <TscnSceneProvider scene={scene}>
-        <HostSelection
-          selected={selectedHandle(scene, options.selected)}
-          onSelect={options.hasOnSelect ? (node) => channel.send('select', node?.path ?? null) : undefined}
-        >
-          <ViewStatusProvider store={store}>
-            <ViewScope visible={options.visible} show={options.show} quality={options.quality} mode={mode}>
-              <LoopFollower mode={mode} />
-              {contentsOf(mode)}
-            </ViewScope>
-          </ViewStatusProvider>
-        </HostSelection>
-      </TscnSceneProvider>
+      <EditorCamerasProvider cameras={cameras}>
+        <StageElementProvider element={input.element}>
+          <TscnSceneProvider scene={scene}>
+            <HostSelection
+              selected={selectedHandle(scene, options.selected)}
+              onSelect={
+                options.hasOnSelect ? (node) => channel.send('select', node?.path ?? null) : undefined
+              }
+            >
+              <ViewStatusProvider store={store}>
+                <ViewScope
+                  visible={options.visible}
+                  show={options.show}
+                  quality={options.quality}
+                  mode={mode}
+                >
+                  <LoopFollower mode={mode} />
+                  {contentsOf(mode, options, channel)}
+                </ViewScope>
+              </ViewStatusProvider>
+            </HostSelection>
+          </TscnSceneProvider>
+        </StageElementProvider>
+      </EditorCamerasProvider>
     );
   }
 
@@ -168,9 +205,32 @@ function selectedHandle(scene: Scene, selected: string | null | undefined): Node
   return handle;
 }
 
-function contentsOf(mode: StageMount['mode']): ReactNode {
+function contentsOf(mode: StageMount['mode'], options: WorkerViewOptions, channel: PortChannel): ReactNode {
   if (mode === 'in-game') return <GameCanvasContents />;
+  if (mode === '3D') {
+    return (
+      <FreelookProvider>
+        <FreelookRelay channel={channel} />
+        <EditorCanvasContents camera={options.camera} />
+      </FreelookProvider>
+    );
+  }
   throw new Error(`expected a stage the render worker draws, got ${mode}`);
+}
+
+/** The speed readout on the page shows the freelook of the worker's 3D stage. */
+function FreelookRelay({ channel }: { channel: PortChannel }) {
+  const state = useFreelookState();
+  useEffect(() => channel.send('freelook', state), [channel, state]);
+  return null;
+}
+
+/** R3F's pointer events, heard on the stage's stand-in where the page's input arrives. */
+function eventsOn(element: HTMLElement) {
+  return (store: Parameters<typeof events>[0]): ReturnType<typeof events> => {
+    const pointerEvents = events(store);
+    return { ...pointerEvents, connect: () => pointerEvents.connect?.(element) };
+  };
 }
 
 /** The root follows the view's visibility and pixel ratio, as a stage's `<Canvas>` props do. */

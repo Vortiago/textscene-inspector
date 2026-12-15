@@ -393,7 +393,7 @@ describe('toggled freelook', () => {
     const button = addToPage(document.createElement('button'));
     button.focus();
 
-    await act(async () => freelookControlOf(controls, get).toggle());
+    await act(async () => freelookControlOf(controls, get, element).toggle());
 
     expect(document.activeElement).toBe(element);
   });

@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { forwardStageInput } from './forwardStageInput.js';
+import type { StageInput } from './renderThreadMessages.js';
+
+function mountedCanvas() {
+  const canvas = document.createElement('canvas');
+  canvas.tabIndex = 0;
+  document.body.appendChild(canvas);
+  canvas.getBoundingClientRect = () => ({ left: 100, top: 40, width: 640, height: 360 }) as DOMRect;
+  const sent: StageInput[] = [];
+  const stop = forwardStageInput(canvas, (input) => sent.push(input), { isFreelookAvailable: () => true });
+  return { canvas, sent, stop };
+}
+
+let stops: (() => void)[] = [];
+afterEach(() => {
+  stops.forEach((stop) => stop());
+  stops = [];
+  document.body.replaceChildren();
+});
+
+function forwarding() {
+  const mounted = mountedCanvas();
+  stops.push(mounted.stop);
+  return mounted;
+}
+
+const key = (code: string, init: KeyboardEventInit = {}) =>
+  new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init });
+
+describe('forwardStageInput', () => {
+  it('forwards a press in the canvas’s own pixels', () => {
+    const { canvas, sent } = forwarding();
+
+    canvas.dispatchEvent(
+      new MouseEvent('pointerdown', { clientX: 130, clientY: 90, button: 0, bubbles: true })
+    );
+
+    expect(sent).toEqual([
+      expect.objectContaining({
+        type: 'pointerdown',
+        scope: 'stage',
+        fields: expect.objectContaining({ clientX: 30, clientY: 50, offsetX: 30, offsetY: 50, button: 0 }),
+      }),
+    ]);
+  });
+
+  it('keeps the middle button from opening the auto-scroll, and leaves a plain left press its default', () => {
+    const { canvas } = forwarding();
+    const middle = new MouseEvent('pointerdown', { button: 1, bubbles: true, cancelable: true });
+    const left = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
+
+    canvas.dispatchEvent(middle);
+    canvas.dispatchEvent(left);
+
+    expect(middle.defaultPrevented).toBe(true);
+    expect(left.defaultPrevented).toBe(false);
+  });
+
+  it('keeps a wheel over the canvas from scrolling the page', () => {
+    const { canvas, sent } = forwarding();
+    const wheel = new WheelEvent('wheel', { deltaY: 100, cancelable: true });
+
+    canvas.dispatchEvent(wheel);
+
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(sent[0]).toMatchObject({ type: 'wheel', fields: { deltaY: 100 } });
+  });
+
+  it('forwards a key on the canvas at the stage, and one elsewhere on the window', () => {
+    const { canvas, sent } = forwarding();
+    const button = document.body.appendChild(document.createElement('button'));
+
+    canvas.dispatchEvent(key('KeyO'));
+    button.dispatchEvent(key('KeyO'));
+
+    expect(sent.map(({ scope }) => scope)).toEqual(['stage', 'window']);
+  });
+
+  it('forwards no key typed into a text field', () => {
+    const { sent } = forwarding();
+    const field = document.body.appendChild(document.createElement('input'));
+
+    field.dispatchEvent(key('KeyW'));
+
+    expect(sent).toEqual([]);
+  });
+
+  it('takes the default of a numpad view key and of the freelook toggle on the canvas', () => {
+    const { canvas } = forwarding();
+    const numpad = key('Numpad1');
+    const toggle = key('KeyF', { shiftKey: true });
+
+    canvas.dispatchEvent(numpad);
+    canvas.dispatchEvent(toggle);
+
+    expect(numpad.defaultPrevented).toBe(true);
+    expect(toggle.defaultPrevented).toBe(true);
+  });
+
+  it('keeps every key from the page’s other shortcuts while the right button flies', () => {
+    const { canvas } = forwarding();
+    const pageShortcut = vi.fn();
+    window.addEventListener('keydown', pageShortcut);
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 2, bubbles: true }));
+    const flight = key('KeyW');
+
+    canvas.dispatchEvent(flight);
+    window.removeEventListener('keydown', pageShortcut);
+
+    expect(pageShortcut).not.toHaveBeenCalled();
+    expect(flight.defaultPrevented).toBe(true);
+  });
+
+  it('leaves the page’s shortcuts their keys once the right button lifts', () => {
+    const { canvas } = forwarding();
+    const pageShortcut = vi.fn();
+    window.addEventListener('keydown', pageShortcut);
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 2, bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent('pointerup', { button: 2, bubbles: true }));
+
+    canvas.dispatchEvent(key('KeyW'));
+    window.removeEventListener('keydown', pageShortcut);
+
+    expect(pageShortcut).toHaveBeenCalledOnce();
+  });
+
+  it('stops forwarding once removed', () => {
+    const { canvas, sent, stop } = forwarding();
+
+    stop();
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+
+    expect(sent).toEqual([]);
+  });
+});
