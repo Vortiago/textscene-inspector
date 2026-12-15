@@ -159,7 +159,8 @@ export function serveRenderWorker(
       rootScenePath,
       provider: remoteProvider(channel, reach, resolveDeclaredPath, countChange),
     });
-    render();
+    // At once, as the page commits a new scene before its text: a first text that fails then keeps the view.
+    flushSync(render);
   });
 
   channel.on('command', (command: SceneCommand) => {

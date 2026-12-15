@@ -49,6 +49,17 @@ describe('inFrameTurn', () => {
     expect(order).toEqual(['first', 'second']);
   });
 
+  it('runs a turn after a draw in the same frame that took longer than the budget', async () => {
+    const { inFrameTurn } = await import('./frameBudget');
+    const ran = vi.fn();
+    void inFrameTurn(ran, 1);
+    await settleMicrotasks();
+    runFrame();
+    now += 30;
+    await settleMicrotasks();
+    expect(ran).toHaveBeenCalledOnce();
+  });
+
   it('moves a step to the next frame once the frame holds a screen of GPU invocations', async () => {
     const { inFrameTurn } = await import('./frameBudget');
     const order: string[] = [];

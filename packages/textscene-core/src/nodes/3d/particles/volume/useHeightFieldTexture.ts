@@ -6,6 +6,7 @@ import { gpuParticlesCollisionHeightFieldSize } from '../../../../godot/scene/pa
 import { basisOfTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
 import { hideObjects, isEditorHelper, showObjects } from '../../../../r3f/editorHelpers';
 import { isMesh } from '../../../../shaders/pipeline/drawable';
+import { isEngineDraw } from '../../../../shaders/pipeline/engineDraw';
 import { BLACK, renderToOffscreenTarget } from '../../../../r3f/offscreen/draw';
 import { isParticleDraw } from '../../../../r3f/particleCollisions/particleDraw';
 import { TrackedObjects } from '../../../../r3f/trackedObjects';
@@ -36,7 +37,7 @@ void main() {
 
 /** Godot's height field draws no particle and no editor gizmo (`renderer_scene_cull.cpp:4006`). */
 function isHeightFieldMesh(object: THREE.Object3D): object is THREE.Mesh {
-  if (!isMesh(object)) return false;
+  if (!isMesh(object) || isEngineDraw(object)) return false;
   for (let ancestor: THREE.Object3D | null = object; ancestor; ancestor = ancestor.parent) {
     if (isEditorHelper(ancestor) || isParticleDraw(ancestor)) return false;
   }
