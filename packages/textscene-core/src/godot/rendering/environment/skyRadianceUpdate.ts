@@ -57,6 +57,8 @@ export interface SkyRadianceUpdate {
   processingLayer: number;
   /** `reflection.dirty`: whether a change waits for the next bake. */
   isDirty: boolean;
+  /** The last bake was of layer 0 alone, so the other layers lag until the cycle filters them. */
+  isFilteringFirstLayer: boolean;
   /** The render that last baked the first layer, null before any did. */
   baked: SkyRender | null;
   /** `prev_time`: the `TIME` that last dirtied a sky that reads it, a float as Godot keeps it. */
@@ -70,6 +72,7 @@ export function newSkyRadianceUpdate(): SkyRadianceUpdate {
   return {
     processingLayer: 0,
     isDirty: true,
+    isFilteringFirstLayer: false,
     baked: null,
     previousTime: 0,
     previousPosition: { x: 0, y: 0, z: 0 },
@@ -103,11 +106,17 @@ export function stepSkyRadiance(
     update.baked = { ...render };
     if (mode !== 'real-time') update.processingLayer = 1;
     update.isDirty = false;
+    update.isFilteringFirstLayer = !isSingleFrame;
     return isSingleFrame ? EVERY_LAYER : FIRST_LAYER;
   }
   if (mode !== 'incremental' || update.processingLayer >= layers) return NO_STEP;
   update.processingLayer += 1;
   return { kind: 'filter', layer: update.processingLayer - 1 };
+}
+
+/** Whether the radiance lags a change: one waits for the next bake, or layers lag a layer 0 bake. */
+export function isSkyRadianceBehind(update: SkyRadianceUpdate, { layers }: SkyUpdatePlan): boolean {
+  return update.isDirty || (update.isFilteringFirstLayer && update.processingLayer < layers);
 }
 
 /** What a sky shader reads that changes from render to render. */

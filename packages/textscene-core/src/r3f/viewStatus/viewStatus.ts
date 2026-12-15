@@ -75,6 +75,8 @@ export interface DrawnFrame {
   isAwaitingYield: boolean;
   /** A visible reflection probe has no capture yet, so the frame lacks its reflections. */
   isAwaitingProbes: boolean;
+  /** A sky's radiance lags a change, so the frame shows the sky before it. */
+  isAwaitingSky: boolean;
   work: PendingSceneWork;
   facts: ViewSettled;
 }
@@ -164,7 +166,8 @@ export function createViewStatusStore(): ViewStatusStore {
     !hasPendingWork(lastFrame!.work) &&
     lastFrame!.awaitedCamera === null &&
     !lastFrame!.isAwaitingYield &&
-    !lastFrame!.isAwaitingProbes
+    !lastFrame!.isAwaitingProbes &&
+    !lastFrame!.isAwaitingSky
       ? lastFrame!.facts
       : null;
 
@@ -216,6 +219,7 @@ export function createViewStatusStore(): ViewStatusStore {
       return `the view does not draw through "${lastFrame.awaitedCamera}" yet`;
     if (lastFrame.isAwaitingYield) return 'the scene has not answered whether it holds a sun and a sky';
     if (lastFrame.isAwaitingProbes) return 'a reflection probe that has not captured yet';
+    if (lastFrame.isAwaitingSky) return 'a sky whose radiance has not baked its last change';
     return 'a change to the scene that no frame has drawn';
   }
 

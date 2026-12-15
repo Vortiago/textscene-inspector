@@ -18,20 +18,20 @@ function remote() {
 describe('WorkerFrameStatus', () => {
   it('marks the view while the worker has not drawn what the page sent', () => {
     const status = remote();
-    render(<WorkerFrameStatus subscribe={status.source.subscribe} isDrawn={status.isDrawn} />);
+    render(<WorkerFrameStatus subscribe={status.source.subscribe} isViewDrawn={status.isDrawn} />);
     expect(screen.queryByTestId(WORKER_FRAME_STATUS_TESTID)).not.toBeNull();
   });
 
   it('removes the mark once the worker reports the drawn frame settled', () => {
     const status = remote();
-    render(<WorkerFrameStatus subscribe={status.source.subscribe} isDrawn={status.isDrawn} />);
+    render(<WorkerFrameStatus subscribe={status.source.subscribe} isViewDrawn={status.isDrawn} />);
     act(() => status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus }));
     expect(screen.queryByTestId(WORKER_FRAME_STATUS_TESTID)).toBeNull();
   });
 
   it('marks the view while the worker has not drawn a view the page moved', () => {
     const status = remote();
-    render(<WorkerFrameStatus subscribe={status.source.subscribe} isDrawn={status.isDrawn} />);
+    render(<WorkerFrameStatus subscribe={status.source.subscribe} isViewDrawn={status.isDrawn} />);
     act(() => status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus }));
     act(() => status.viewChangeSent());
     expect(screen.queryByTestId(WORKER_FRAME_STATUS_TESTID)).not.toBeNull();

@@ -46,7 +46,7 @@ export function TransferredCanvas({
         data-render-thread=""
         style={{ display: 'block', width: '100%', height: '100%' }}
       />
-      <WorkerFrameStatus subscribe={thread.status.subscribe} isDrawn={thread.isDrawn} />
+      <WorkerFrameStatus subscribe={thread.status.subscribe} isViewDrawn={thread.isDrawn} />
     </div>
   );
 }

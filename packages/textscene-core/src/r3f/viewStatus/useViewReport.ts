@@ -12,7 +12,7 @@ import { projectBootSplash } from '../../parser/projectBootSplash.js';
 import { useViewStatusStore } from './ViewStatusContext.js';
 import { useAwaitedYield } from '../preview/usePreviewYield.js';
 import { useThree } from '@react-three/fiber';
-import { areProbesAwaitingCapture } from '../reflectionProbe/probesAwaitingCapture.js';
+import { probesAwaitingCapture, skiesBehindChange } from './awaitedWork.js';
 import type { DrawnFrame, ViewSettled, ViewStatusStore } from './viewStatus.js';
 
 /** The revision the views last heard of, so a frame names what its components rendered. */
@@ -76,6 +76,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     awaitedCamera: null,
     isAwaitingYield: false,
     isAwaitingProbes: false,
+    isAwaitingSky: false,
     work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     facts,
   }));
@@ -87,7 +88,8 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     frame.isFullSize = isFullSize;
     frame.awaitedCamera = awaitedCamera;
     frame.isAwaitingYield = awaitedYield?.current ?? false;
-    frame.isAwaitingProbes = areProbesAwaitingCapture(gl);
+    frame.isAwaitingProbes = probesAwaitingCapture.isAwaiting(gl);
+    frame.isAwaitingSky = skiesBehindChange.isAwaiting(gl);
     pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);

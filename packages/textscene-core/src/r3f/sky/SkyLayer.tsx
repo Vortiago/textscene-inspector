@@ -42,6 +42,7 @@ import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environm
 import type { CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
 import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import {
+  isSkyRadianceBehind,
   noteSkyFrame,
   restartSkyClock,
   stepSkyRadiance,
@@ -71,6 +72,7 @@ import { useShaderSkyErrorReport } from './shaderSkyError';
 import { useReadSky } from './readSky';
 import { useSkyTranslator } from './skyTranspiler';
 import { useShaderErrorReport } from '../viewStatus/shaderErrorReport';
+import { skiesBehindChange } from '../viewStatus/awaitedWork';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { projectFastFilterQuality, projectSampling } from '../../parser/projectSettingsParser';
 import { isLiveTarget, liveTargetDrawCount } from '../liveTargets';
@@ -261,6 +263,8 @@ export function SkyLayer({
       const draw = { position, isDrawnEachBake, lightData: lightDataKey(lightData) };
       let isDrawn = false;
       withFrameStep(gl, 'Sky radiance', () => (isDrawn = bake.step(render, step, draw)));
+      // A sky drawn each bake follows its frames, as an animation does, so it holds no view back.
+      skiesBehindChange.note(gl, update, !isDrawnEachBake && isSkyRadianceBehind(update, plan));
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
       if (!isDrawn || isFrameRead || lightData.lights === notedLights) return;
@@ -312,6 +316,7 @@ export function SkyLayer({
 
     return () => {
       stopRegistering();
+      skiesBehindChange.note(gl, update, false);
       release();
     };
   }, [
