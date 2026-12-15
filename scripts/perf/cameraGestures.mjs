@@ -4,6 +4,8 @@ import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
 // A 2D step under a pixel moves no item across the view edge, so a window of an odd frame count stays steady.
 const STAGE_STEP = 1 / 1024;
+/** A drift of 180 s at 120 frames a second stays under a third of a pixel. */
+const DRIFT_STEP = 1 / 65536;
 
 /** The pan of the light-edge guard (panLightEdge2DScenario.mjs): 12 steps of 6 px out, then 12 back. */
 const CROSSING_STEP = 6;
@@ -11,7 +13,8 @@ const CROSSING_STEPS_EACH_WAY = 12;
 
 /** The buttons and modifiers are those `resolveNavMode` reads, in godotEditorCursor.ts. */
 export const CAMERA_GESTURES = {
-  'pan-2d': { target: 'stage', step: STAGE_STEP, button: 0, moves: true },
+  // One way: a worker draws once in several page frames, and there and back would leave its view unchanged.
+  'pan-2d': { target: 'stage', step: DRIFT_STEP, button: 0, moves: true, drifts: true },
   // A negative step: the first sweep moves right across the view edge, as the e2e guard's does.
   'pan-2d-cross': {
     target: 'stage',
@@ -35,7 +38,7 @@ export function cameraGesture(name) {
   return CAMERA_GESTURES[name];
 }
 
-/** One step there and back each frame keeps each window's mean steady. Null, or why it cannot start. */
+/** A step a frame, there and back unless it drifts, keeps windows steady. Null, or why it cannot start. */
 export async function startCameraGesture(page, name) {
   const gesture = cameraGesture(name);
   const stage = `[data-testid="${CANVAS_2D_TESTIDS.stage}"]`;
@@ -76,7 +79,8 @@ function driveEachFrame({ gesture, selector, stage }) {
   const step = () => {
     frame += 1;
     const sweep = gesture.stepsEachWay ?? 1;
-    const offset = Math.floor((frame - 1) / sweep) % 2 === 0 ? -gesture.step : gesture.step;
+    const isOut = gesture.drifts || Math.floor((frame - 1) / sweep) % 2 === 0;
+    const offset = isOut ? -gesture.step : gesture.step;
     if (gesture.moves) pointer('pointermove', offset);
     if (gesture.wheels) {
       target.dispatchEvent(

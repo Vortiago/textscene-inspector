@@ -73,6 +73,42 @@ describe('createRemoteViewStatus', () => {
     await expect(status.source.captureImage()).resolves.toBe(IMAGE);
   });
 
+  it('stays settled while only the view moves, as the scene has nothing left to load', () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.reported({ view, commands: 0, status: settledStatus });
+    status.viewChangeSent();
+    expect(status.source.status().settled).toEqual(FACTS);
+  });
+
+  it('counts a moved view undrawn until the worker reports it', () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.reported({ view, commands: 0, status: settledStatus });
+    status.viewChangeSent();
+    expect(status.isDrawn()).toBe(false);
+    status.reported({ view, commands: 1, status: settledStatus });
+    expect(status.isDrawn()).toBe(true);
+  });
+
+  it('refuses a capture of a moved view the worker has not drawn', async () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.reported({ view, commands: 0, status: settledStatus });
+    status.viewChangeSent();
+    await expect(status.source.captureImage()).rejects.toThrow('the render worker has not drawn');
+  });
+
+  it('resolves a settled wait once the worker drew the moved view', async () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.viewChangeSent();
+    const settled = status.source.whenSettled();
+    status.reported({ view, commands: 0, status: settledStatus });
+    status.reported({ view, commands: 1, status: settledStatus });
+    await expect(settled).resolves.toEqual(FACTS);
+  });
+
   it('tells each subscriber of a new report', () => {
     const status = remote();
     const view = status.viewReplaced();

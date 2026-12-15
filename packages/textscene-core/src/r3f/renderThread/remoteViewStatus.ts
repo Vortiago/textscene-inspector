@@ -19,6 +19,10 @@ export interface RemoteViewStatus {
   source: ViewStatusSource;
   /** The page sent the worker one more scene command. */
   commandSent(): void;
+  /** The page moved the view the worker draws: a capture waits for it, and the scene stays settled. */
+  viewChangeSent(): void;
+  /** Whether the worker has drawn everything the page sent, a moved view included. */
+  isDrawn(): boolean;
   /** A new stage or scene replaces the view. Returns its number, which its reports carry. */
   viewReplaced(): number;
   reported(report: WorkerStatusReport): void;
@@ -29,18 +33,21 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
   const notices = createExternalStore(0);
   let view = 0;
   let sent = 0;
+  /** `sent` as the last scene command left it. */
+  let sceneSent = 0;
   let latest: WorkerStatusReport | null = null;
   /** Written only by `status`, and cleared by each report: one object while nothing changes. */
   let shown: ViewStatus | null = null;
 
   const isCurrent = (report: WorkerStatusReport | null): report is WorkerStatusReport =>
     report !== null && report.view === view;
-  const settled = (): ViewSettled | null =>
-    isCurrent(latest) && latest.commands === sent ? latest.status.settled : null;
+  const isSceneDrawn = () => isCurrent(latest) && latest.commands >= sceneSent;
+  const isDrawn = () => isCurrent(latest) && latest.commands === sent && latest.status.settled !== null;
+  const settled = (): ViewSettled | null => (isDrawn() ? latest!.status.settled : null);
 
   function status(): ViewStatus {
     if (!isCurrent(latest)) return EMPTY_VIEW_STATUS;
-    shown ??= settled() === latest.status.settled ? latest.status : { ...latest.status, settled: null };
+    shown ??= isSceneDrawn() ? latest.status : { ...latest.status, settled: null };
     return shown;
   }
 
@@ -85,9 +92,14 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
             ),
     },
     commandSent() {
+      sceneSent = ++sent;
+      changed();
+    },
+    viewChangeSent() {
       sent++;
       changed();
     },
+    isDrawn,
     viewReplaced() {
       view++;
       changed();

@@ -21,6 +21,33 @@ describe('startCameraGesture', () => {
     expect(await startCameraGesture(pageAnswering(true), 'pan-2d')).toBeNull();
   });
 
+  it('drifts a 2D pan one way, so a view drawn once in several page frames still moves', async () => {
+    const moves = [];
+    const frames = [];
+    const target = {
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
+      dispatchEvent: (event) => event.type === 'pointermove' && moves.push(event.movementX),
+    };
+    vi.stubGlobal('document', { querySelector: () => target });
+    vi.stubGlobal('requestAnimationFrame', (step) => frames.push(step));
+    vi.stubGlobal(
+      'PointerEvent',
+      class {
+        constructor(type, init) {
+          Object.assign(this, init, { type });
+        }
+      }
+    );
+    try {
+      await startCameraGesture({ evaluate: (run, args) => run(args) }, 'pan-2d');
+      for (let frame = 0; frame < 4; frame++) frames.shift()();
+      expect(new Set(moves).size).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('names the element it did not find', async () => {
     expect(await startCameraGesture(pageAnswering(false), 'orbit-3d')).toBe(
       'expected canvas to drive orbit-3d, found none'

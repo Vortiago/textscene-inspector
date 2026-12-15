@@ -38,6 +38,7 @@ export interface RenderWorkerHandle {
 
 export interface RenderThread {
   status: RemoteViewStatus['source'];
+  isDrawn: RemoteViewStatus['isDrawn'];
   /** Opens `scene` in the worker, replacing the one before, and sends it each command the page makes. */
   showScene(scene: Scene): void;
   /** Transfers `canvas`, so it can never draw on the page's thread again, and draws `mode` on it. */
@@ -85,6 +86,11 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     remote.commandSent();
     channel.send(name, payload);
   };
+  /** A move of the view: a capture waits for the worker to draw it, as the scene has nothing to load. */
+  const sendViewChange = (name: string, payload: unknown): void => {
+    remote.viewChangeSent();
+    channel.send(name, payload);
+  };
   const stopRecording = recordWorkerFrames(channel);
   const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));
   channel.on('askFrame', pageFrames.ask);
@@ -108,6 +114,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
 
   return {
     status: remote.source,
+    isDrawn: remote.isDrawn,
     showScene(scene) {
       stopCommands();
       stopServing();
@@ -130,13 +137,13 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       channel.send('mount', { view, canvas: offscreen, mode, options, size }, [offscreen]);
     },
     update: (options) => sendChange('options', options),
-    resize: (size) => sendChange('resize', size),
+    resize: (size) => sendViewChange('resize', size),
     onSelect: (listener) => channel.on('select', listener),
     input: (input) => channel.send('input', input),
     onStageRequest: (listener) => channel.on('stageRequest', listener),
-    followCameras: (cameras) => followWorkerCameras(channel, cameras, () => remote.commandSent()),
+    followCameras: (cameras) => followWorkerCameras(channel, cameras, () => remote.viewChangeSent()),
     onFreelook: (listener) => channel.on('freelook', listener),
-    showView2D: (view) => sendChange('view2D', view),
+    showView2D: (view) => sendViewChange('view2D', view),
     showTransport: (shown) => transport.show(shown),
     onDrawnView2D: (listener) => channel.on('drawnView2D', listener),
     onViewportSize2D: (listener) => channel.on('viewportSize2D', listener),

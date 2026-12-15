@@ -7,12 +7,20 @@ export interface DrawnStatusReportOptions {
   fence(): GpuFence;
   /** Runs `task` once the next frame has drawn, and asks for that frame. */
   afterNextFrame(task: () => void): void;
+  /** Runs `task` once the frames already asked for have drawn, at once when none are. */
+  afterOwedFrames(task: () => void): void;
   /** Runs `task` again a little later, to poll the fence. */
   later(task: () => void): void;
 }
 
 /** Holds a settled report until the GPU ran its frame: only then does a worker's frame reach the page. */
-export function drawnStatusReport({ send, fence, afterNextFrame, later }: DrawnStatusReportOptions) {
+export function drawnStatusReport({
+  send,
+  fence,
+  afterNextFrame,
+  afterOwedFrames,
+  later,
+}: DrawnStatusReportOptions) {
   let held: WorkerStatusReport | null = null;
   let awaited: GpuFence | null = null;
   let isAwaitingFrame = false;
@@ -31,13 +39,14 @@ export function drawnStatusReport({ send, fence, afterNextFrame, later }: DrawnS
     }
     // Drawn but behind the page: it carries the frame stats, and its count settles nothing there.
     send(fenced);
-    awaitFrame();
+    // The later commands asked for their own frames: one more of ours would draw an unchanged view.
+    awaitFrame(afterOwedFrames);
   }
 
-  function awaitFrame(): void {
+  function awaitFrame(afterFrame: (task: () => void) => void): void {
     if (awaited || isAwaitingFrame) return;
     isAwaitingFrame = true;
-    afterNextFrame(() => {
+    afterFrame(() => {
       isAwaitingFrame = false;
       if (held === null) return;
       const gpu = (awaited = fence());
@@ -53,6 +62,6 @@ export function drawnStatusReport({ send, fence, afterNextFrame, later }: DrawnS
       return;
     }
     held = report;
-    awaitFrame();
+    awaitFrame(afterNextFrame);
   };
 }

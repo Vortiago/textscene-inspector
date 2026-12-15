@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import * as THREE from 'three';
 import {
+  _roots,
   addAfterEffect,
   createRoot,
   events,
@@ -88,13 +89,24 @@ interface MountedStage {
 /** How often a held settled report asks whether the GPU has drawn its frame: about twice a frame. */
 const FENCE_POLL_MS = 8;
 
-/** Runs `task` once, after the next frame R3F draws, and asks for that frame. */
-function afterNextFrame(task: () => void): void {
+/** Runs `task` once, after the next frame R3F draws. */
+function afterFrame(task: () => void): void {
   const stop = addAfterEffect(() => {
     stop();
     task();
   });
+}
+
+function afterNextFrame(task: () => void): void {
+  afterFrame(task);
   invalidate();
+}
+
+/** Waits only for a frame R3F already owes, as a demand loop draws none unasked. */
+function afterOwedFrames(canvas: OffscreenCanvas, task: () => void): void {
+  const state = _roots.get(canvas)?.store.getState();
+  if (state?.frameloop === 'demand' && state.internal.frames === 0) return task();
+  afterFrame(task);
 }
 
 /** R3F and three call the scope's `requestAnimationFrame`, so pacing the scope's paces every frame. */
@@ -182,6 +194,7 @@ export function serveRenderWorker(
         send: (status) => channel.send('status', status),
         fence: () => fenceOn(mount.canvas),
         afterNextFrame,
+        afterOwedFrames: (task) => afterOwedFrames(mount.canvas, task),
         later: (task) => setTimeout(task, FENCE_POLL_MS),
       }),
       mode: mount.mode,

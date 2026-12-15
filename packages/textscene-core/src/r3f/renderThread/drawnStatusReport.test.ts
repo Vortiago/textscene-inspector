@@ -12,17 +12,29 @@ function harness() {
   const tasks: (() => void)[] = [];
   let isGpuDone = false;
   let fences = 0;
+  let framesAsked = 0;
   const report = drawnStatusReport({
     send: (status) => sent.push(status),
     fence: () => {
       fences++;
       return { isDone: () => isGpuDone, dispose: () => {} };
     },
-    afterNextFrame: (task) => tasks.push(task),
+    afterNextFrame: (task) => {
+      framesAsked++;
+      tasks.push(task);
+    },
+    afterOwedFrames: (task) => tasks.push(task),
     later: (task) => tasks.push(task),
   });
   const runTasks = () => tasks.splice(0).forEach((task) => task());
-  return { sent, report, runTasks, finishGpu: () => (isGpuDone = true), fences: () => fences };
+  return {
+    sent,
+    report,
+    runTasks,
+    finishGpu: () => (isGpuDone = true),
+    fences: () => fences,
+    framesAsked: () => framesAsked,
+  };
 }
 
 describe('drawnStatusReport', () => {
@@ -114,6 +126,19 @@ describe('drawnStatusReport', () => {
     runTasks();
 
     expect(sent).toEqual([SETTLED]);
+  });
+
+  it('asks no frame of its own for a report that came behind a drawn one', () => {
+    const { report, runTasks, finishGpu, framesAsked } = harness();
+
+    report(SETTLED);
+    runTasks();
+    report({ ...SETTLED, commands: 1 });
+    finishGpu();
+    runTasks();
+    runTasks();
+
+    expect(framesAsked()).toBe(1);
   });
 
   it('drops a held settled status when the view leaves it', () => {

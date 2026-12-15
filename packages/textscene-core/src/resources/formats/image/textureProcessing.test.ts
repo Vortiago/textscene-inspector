@@ -766,12 +766,11 @@ describe('createTextureFromBuffer in a render worker', () => {
     expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
   });
 
-  it('stores the texels of a bitmap no pass changes, as a bitmap upload ignores flipY', async () => {
+  it('uploads a bitmap no pass changes as decoded, as three reads a bitmap with flipY flipped', async () => {
     const texture = await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
 
-    expect((texture as THREE.DataTexture).isDataTexture).toBe(true);
+    expect(texture.image).toBeInstanceOf(FakeImageBitmap);
     expect(texture.flipY).toBe(true);
-    expect([...(texture.image as { data: Uint8Array }).data]).toEqual([9, 8, 7, 255]);
   });
 
   it('has the page draw an SVG at its import scale, as a worker decodes none', async () => {

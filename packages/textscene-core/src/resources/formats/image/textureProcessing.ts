@@ -142,8 +142,7 @@ function processTexels(texture: THREE.Texture, imported: ImageImport, decoded?: 
   const passes = texelPassesFor(imported);
   const compression = compressionPassesFor(imported.options);
   const { mipmaps } = imported.options;
-  const mustStore = isUnflippable(texture.image);
-  if (!decoded && !mipmaps && !mustStore && !passes.length && !compression.length) {
+  if (!decoded && !mipmaps && !passes.length && !compression.length) {
     return { texture, texels: undefined };
   }
   const pixels = decoded ?? readImagePixels(texture.image);
@@ -161,7 +160,7 @@ function processTexels(texture: THREE.Texture, imported: ImageImport, decoded?: 
   }
   // Keep a large readback for tiled upload even when the passes left every byte unchanged.
   const keepRows = height > bandRows(width) && !(texture as THREE.DataTexture).isDataTexture;
-  const stored = changed || mipmaps || keepRows || mustStore ? replacedByTexels(texture, levels) : texture;
+  const stored = changed || mipmaps || keepRows ? replacedByTexels(texture, levels) : texture;
   return { texture: stored, texels: data };
 }
 
@@ -212,7 +211,7 @@ export async function decodeImagePixels(
   const texture = await decodeImage(data, mimeType, manager);
   const pixels = readImagePixels(texture.image);
   texture.dispose();
-  if (isUnflippable(texture.image)) (texture.image as ImageBitmap).close();
+  if (isBitmap(texture.image)) texture.image.close();
   if (!pixels) throw new Error(`Failed to read the pixels of a decoded ${mimeType} image`);
   return pixels;
 }
@@ -249,8 +248,7 @@ async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
   }
 }
 
-/** WebGL ignores `UNPACK_FLIP_Y_WEBGL` for a bitmap source, so its texels are stored to upload flipped. */
-function isUnflippable(image: unknown): boolean {
+function isBitmap(image: unknown): image is ImageBitmap {
   return typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;
 }
 
@@ -267,6 +265,6 @@ function writableTexels(pixels: ImagePixels, texture: THREE.Texture): Uint8Array
 function replacedByTexels(texture: THREE.Texture, levels: MipLevel[]): THREE.DataTexture {
   const replaced = texelTexture(texture, levels);
   texture.dispose();
-  if (isUnflippable(texture.image)) (texture.image as ImageBitmap).close();
+  if (isBitmap(texture.image)) texture.image.close();
   return replaced;
 }
