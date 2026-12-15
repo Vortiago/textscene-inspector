@@ -57,3 +57,16 @@ void main() {
     expect(run).not.toThrow();
   });
 });
+
+describe('the steps of a compared array', () => {
+  it('counts the lanes an equality of two whole arrays walks', () => {
+    const run = dispatched(`
+void main() {
+  uint a[30000];
+  uint b[30000];
+  bool same = true;
+  for (int i = 0; i < 4; i++) same = same && a == b;
+}`);
+    expect(run).toThrow(StepLimitError);
+  });
+});

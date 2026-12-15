@@ -38,7 +38,7 @@ export interface RunState {
   readonly samplers: readonly (SamplerSettings | undefined)[];
   readonly groupCount: readonly number[];
   readonly workgroupSize: readonly number[];
-  /** Loop passes, calls and the lanes of large copies so far, against `stepLimit`. */
+  /** Loop passes, calls and the lanes of large copies and comparisons so far, against `stepLimit`. */
   steps: number;
   readonly stepLimit: number;
   /** Where the last step was taken: a split dispatch over its limit in all reports it. */
@@ -70,7 +70,7 @@ export class StepLimitError extends Error {
     readonly position: SourcePosition
   ) {
     super(
-      `${position.file}:${position.line}: the dispatch ran more than ${limit} steps: loop passes, calls and copied lanes`
+      `${position.file}:${position.line}: the dispatch ran more than ${limit} steps: loop passes, calls and copied or compared lanes`
     );
     this.name = 'StepLimitError';
   }
@@ -82,7 +82,7 @@ export function step(frame: Frame, position: SourcePosition): void {
   if (++frame.run.steps > frame.run.stepLimit) throw new StepLimitError(frame.run.stepLimit, position);
 }
 
-/** Counts the lanes a copy walks, which no loop pass or call accounts for. */
+/** Counts the lanes a copy or comparison walks, which no loop pass or call accounts for. */
 export function spendSteps(run: RunState, steps: number, position: SourcePosition): void {
   run.lastStep = position;
   if ((run.steps += steps) > run.stepLimit) throw new StepLimitError(run.stepLimit, position);

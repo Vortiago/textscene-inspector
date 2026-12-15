@@ -22,7 +22,7 @@ import {
 import type { CompiledFunction, OpaqueArgument, OpaqueArguments, ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
 import { cloned } from './values.js';
-import { copyStepsOf, type LaneBudget } from './valueBudget.js';
+import { walkStepsOf, type LaneBudget } from './valueBudget.js';
 
 const unsupported = (reason: string, position: SourcePosition): never => {
   throw new ComputeRefusal('unsupported', reason, position);
@@ -76,7 +76,7 @@ export class ExpressionCompiler implements PlaceContext {
   owned(node: Expression): Evaluate {
     const evaluate = this.expression(node);
     if (!needsCopy(node) || this.isFreshTemporary(node)) return evaluate;
-    const steps = this.copyStepsOf(node);
+    const steps = this.walkStepsOf(node);
     if (steps === 0) return (frame) => cloned(evaluate(frame));
     const { position } = node;
     return (frame) => {
@@ -85,8 +85,8 @@ export class ExpressionCompiler implements PlaceContext {
     };
   }
 
-  private copyStepsOf(node: Expression): number {
-    return copyStepsOf(node.type, fixedArraySizeOf(node), this.structOf);
+  private walkStepsOf(node: Expression): number {
+    return walkStepsOf(node.type, fixedArraySizeOf(node), this.structOf);
   }
 
   /** Whether the value is built anew on each evaluation, so nothing else holds it. */
@@ -224,7 +224,12 @@ export class ExpressionCompiler implements PlaceContext {
         position
       );
     const [left, right] = operands.map((operand) => this.expression(operand));
-    return (frame) => binary(left!(frame), right!(frame));
+    const steps = op === 'OP_EQUAL' || op === 'OP_NOT_EQUAL' ? this.walkStepsOf(operands[0]!) : 0;
+    if (steps === 0) return (frame) => binary(left!(frame), right!(frame));
+    return (frame) => {
+      spendSteps(frame.run, steps, position);
+      return binary(left!(frame), right!(frame));
+    };
   }
 
   private logical(op: string, operands: readonly Expression[]): Evaluate {
@@ -343,7 +348,7 @@ export class ExpressionCompiler implements PlaceContext {
       }
       const place = this.place(operand);
       const initial = qualifier === 'out' ? target.parameterZeros[index]! : undefined;
-      const steps = this.copyStepsOf(operand);
+      const steps = this.walkStepsOf(operand);
       const { position } = operand;
       outputs.push({ slot, steps, position });
       fills.push((frame, locals, bound) => {

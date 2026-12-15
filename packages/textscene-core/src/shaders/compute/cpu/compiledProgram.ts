@@ -30,7 +30,7 @@ import {
   SHARED_LANES_AT_MOST,
   ARRAY_LANES,
   WAITING_WORKGROUP_LANES_AT_MOST,
-  copyStepsOf,
+  walkStepsOf,
 } from './valueBudget.js';
 
 /** A user function, compiled: how a call enters it and runs its body. */
@@ -275,7 +275,7 @@ export class CompiledProgram implements ProgramContext {
   }
 
   private zeroCopierOf(type: string, arraySize: number | undefined, position: SourcePosition): ZeroCopier {
-    const steps = copyStepsOf(type, arraySize, this.structOf);
+    const steps = walkStepsOf(type, arraySize, this.structOf);
     return zeroCopierOf(zeroValue(type, arraySize, this.structOf), steps, position);
   }
 

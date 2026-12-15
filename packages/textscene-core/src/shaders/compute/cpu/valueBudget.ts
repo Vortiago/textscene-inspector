@@ -32,13 +32,13 @@ function lanesOf(type: string, arraySize: number | undefined, structOf: StructOf
   return laneCountOf(shape);
 }
 
-/** A copy of at most this many lanes, a mat4, costs no more than the statement that makes it. */
-const FREE_COPY_LANES = 16;
+/** A copy or comparison of at most this many lanes, a mat4, costs no more than its statement. */
+const FREE_WALK_LANES = 16;
 
-/** The steps a copy of a value of this type costs: its lanes and its arrays, or none for a small value. */
-export function copyStepsOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
+/** The steps a copy or comparison of a value of this type costs: its lanes and arrays, or none if small. */
+export function walkStepsOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
   const lanes = lanesOf(type, arraySize, structOf);
-  if (lanes <= FREE_COPY_LANES) return 0;
+  if (lanes <= FREE_WALK_LANES) return 0;
   return lanes + partsOf(type, arraySize, structOf) * ARRAY_LANES;
 }
 
