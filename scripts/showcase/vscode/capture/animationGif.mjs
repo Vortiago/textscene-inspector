@@ -5,17 +5,14 @@
  */
 /* global document, requestAnimationFrame, HTMLInputElement */ // Used only inside frame.evaluate() callbacks.
 
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 
 import { sleep } from './platform.mjs';
 import { OUT, TMP } from './paths.mjs';
-import { frameShowing, selectNode } from './workbench.mjs';
+import { writeGif } from './gif.mjs';
+import { EDITOR_PART, frameShowing, selectNode } from './workbench.mjs';
 
-const EDITOR_PART = '[id="workbench.parts.editor"]';
 const FRAMES_PER_SECOND = 20;
-// The README shows the GIF at most this wide, and a wider one only adds bytes.
-const GIF_WIDTH = 960;
 // A frame waits for the scrubber's React update, then for the render that draws the new pose.
 const FRAME_SETTLE_MS = 250;
 
@@ -46,7 +43,7 @@ export async function recordClipGif(page, { playerName, clip, key }) {
     await page.screenshot({ path: `${frameDir}/${String(i).padStart(3, '0')}.png`, clip: editorArea });
   }
   const gif = `${OUT}/${key}.gif`;
-  writeGif(frameDir, gif);
+  writeGif(frameDir, gif, FRAMES_PER_SECOND);
   console.log(`[vscode]   ${frameCount} frames → ${gif}`);
 }
 
@@ -69,27 +66,4 @@ async function seek(frame, seconds) {
     return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, seconds);
   await sleep(FRAME_SETTLE_MS);
-}
-
-/** One palette for the whole clip, so the colours hold still from frame to frame. */
-function writeGif(frameDir, gif) {
-  const filter = `scale=${GIF_WIDTH}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a`;
-  try {
-    execFileSync('ffmpeg', [
-      '-y',
-      '-loglevel',
-      'error',
-      '-framerate',
-      String(FRAMES_PER_SECOND),
-      '-i',
-      `${frameDir}/%03d.png`,
-      '-vf',
-      filter,
-      '-loop',
-      '0',
-      gif,
-    ]);
-  } catch (e) {
-    throw new Error(`ffmpeg could not write ${gif} (is ffmpeg on PATH?): ${e.message}`, { cause: e });
-  }
 }

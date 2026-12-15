@@ -14,7 +14,7 @@ import { basename } from 'node:path';
 import { chromium } from 'playwright';
 import { assertPortFree } from '../../visual/previewServer.mjs';
 import { sleep } from './capture/platform.mjs';
-import { FIXTURES, ISOMETRIC, OUT, PLATFORMER_3D, PORT, TMP, UD, WS } from './capture/paths.mjs';
+import { FIXTURES, OUT, PORT, TMP, UD, WS } from './capture/paths.mjs';
 import {
   killPortOrphan,
   killProcessTree,
@@ -24,59 +24,9 @@ import {
   seedUserData,
   waitCDP,
 } from './capture/devHost.mjs';
-import {
-  expandAllTrees,
-  openScenePreview,
-  palette,
-  settle,
-  shoot,
-  workbenchPage,
-} from './capture/workbench.mjs';
+import { palette, shoot, workbenchPage } from './capture/workbench.mjs';
 import { GUIDE_SHOTS } from './capture/guideShots.mjs';
-import { recordClipGif } from './capture/animationGif.mjs';
-
-const SHOWCASE_SHOTS = {
-  'vscode-dungeon': {
-    desc: 'the isometric dungeon demo: TileMapLayers, sprites and 2D lights',
-    corpus: ISOMETRIC,
-    run: async (page) => {
-      const painted = await shotOfScene('isometric/dungeon.tscn', {
-        split: true,
-        sideBar: false,
-        previewShare: 0.66,
-      })(page);
-      await expandAllTrees(page);
-      return painted;
-    },
-  },
-  'vscode-animation': {
-    desc: "the 3D platformer's enemy playing its skinned walk clip, written as a GIF",
-    corpus: PLATFORMER_3D,
-    gif: true,
-    run: async (page) => {
-      const painted = await openScenePreview(page, 'platformer/enemy/enemy.tscn', { sideBar: false });
-      await settle();
-      await recordClipGif(page, { playerName: 'AnimationPlayer', clip: 'walk', key: 'vscode-animation' });
-      return painted;
-    },
-  },
-  'vscode-main': {
-    desc: 'a 2D-UI field-journal dialog rendered by the Control painters',
-    run: shotOfScene('example-ui-dialog.tscn'),
-  },
-  'vscode-hallway': {
-    desc: 'a self-contained CSG hallway mockup with portrait frames',
-    run: shotOfScene('example-hallway-mockup.tscn'),
-  },
-};
-
-function shotOfScene(file, layout) {
-  return async (page) => {
-    const painted = await openScenePreview(page, file, layout);
-    await settle();
-    return painted;
-  };
-}
+import { SHOWCASE_SHOTS } from './capture/showcaseShots.mjs';
 
 /** Copies a vendored demo folder into the workspace, under its own name. */
 function copyCorpus(corpus) {

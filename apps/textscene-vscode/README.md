@@ -1,48 +1,73 @@
 # TextScene Inspector: Godot .tscn preview for VS Code
 
-Shows a live 3D or 2D preview of a Godot `.tscn` file beside its text, without Godot. Works in desktop VS Code and in vscode.dev.
+**[TextScene Inspector](https://github.com/Vortiago/textscene-inspector#readme)** ·
+VS Code extension ·
+[linter](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-linter#readme) ·
+[language server](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-lsp#readme) ·
+[parser](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-tscn#readme) ·
+[renderer](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-renderer#readme) ·
+[shaders](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-three-godot-shaders#readme)
+
+See a Godot `.tscn` scene in 3D or 2D beside its text, without Godot. Works in desktop VS Code and
+in vscode.dev.
+
+![The preview of Godot's isometric dungeon demo beside its .tscn source](https://raw.githubusercontent.com/Vortiago/textscene-inspector/main/docs/screenshots/vscode/vscode-dungeon.png)
 
 ## Open the preview
 
-1. Open your Godot project folder or a subfolder of it.
+1. Open your Godot project folder, or a folder inside it.
 2. Open a `.tscn` file.
-3. Run **TextScene: Open Preview to the Side**, or press <kbd>Ctrl+K V</kbd> (<kbd>Cmd+K V</kbd> on macOS).
+3. Press <kbd>Ctrl+K V</kbd> (<kbd>Cmd+K V</kbd> on macOS), or run **TextScene: Open Preview to the Side**.
 
-Each `.tscn` file can have its own preview. The preview resolves `res://` paths and bounds resource reads by the nearest `project.godot` directory, even when it is above the opened folder. For a loose scene, `res://` starts in the scene's own folder.
+Save the scene, or a file it uses inside the workspace, and the preview draws the change in place:
+
+![Each save of the box's albedo colour redraws the preview](https://raw.githubusercontent.com/Vortiago/textscene-inspector/main/docs/screenshots/vscode/vscode-live-edit.gif)
 
 ## Use the preview
 
-- The viewport uses Godot's editor controls. Press <kbd>?</kbd> in the viewport for the full list.
-- Click a node in the tree or the viewport to see its properties in the **Inspector** tab.
-- Double-click a node in the tree to jump to its line in the source.
-- Click **Copy node path** beside the Inspector's **Path** to copy the node's path from the scene root, as Godot's **Copy Node Path** writes it. The root copies as `.`.
-- Use the **3D/2D** switch for Control and Node2D scenes.
-- Choose **Preview quality** (**Quality** in a narrow tab) to lower resolution or disable effects locally. Click **↺** to restore the scene settings. **Display → Performance** shows frame times.
-- A mesh whose texture is missing renders magenta. The **Resources** tab lists the missing path.
-- Save the scene or a dependency inside the workspace to hot-reload the preview in place. For a dependency outside the workspace, refocus VS Code and reopen the preview to load the current bytes.
+- **Move the camera** as in Godot's editor. Press <kbd>?</kbd> in the viewport for the controls.
+- **Select a node** in the tree or the viewport to see its properties in the **Inspector** tab.
+  Double-click a node in the tree to jump to its line.
+- **Play an animation** from the **Animation** tab, skinned glTF meshes included.
+- **Switch 3D and 2D** for a Control or Node2D scene.
+- **Find missing files:** a mesh whose texture is missing draws magenta, and the **Resources** tab
+  lists the path.
+- **Lower the quality** with **Preview quality** for a slow machine. **Display → Performance** shows
+  the frame times.
 
-## Editor features
+![The 3D platformer's enemy plays its walk clip](https://raw.githubusercontent.com/Vortiago/textscene-inspector/main/docs/screenshots/vscode/vscode-animation.gif)
 
-- **Problems panel:** the linter checks each open `.tscn` file. For a scene in a workspace folder, it also reports a `.glb` or `.gltf` file the scene uses that Godot's importer refuses. Godot fails to load the scene or resource when a sub-resource, a `.tres` `[resource]` body, a connection or the root node uses the glTF file. The report is then an error when the scene has a `project.godot` that enables no editor plugin, declares no autoload, and the project holds no `.gdextension` file. Otherwise it is a warning, because one of them can add support. Where only other nodes use the glTF file, the scene loads without it, and the report is always a warning.
-- **Problems panel (after a file change):** when a glTF file or `.godot/extension_list.cfg` changes on disk, the linter checks each open scene that reads it again. When someone creates or deletes a `.gdextension` file, a `.gdignore` or a `project.godot`, or changes `project.godot`, the linter checks the open scenes of that project again. When someone deletes or moves a folder, the linter checks again each open scene that read a file inside it, or whose project listed a `.gdextension` file inside it.
-- **Copy Node Path:** run **TextScene: Copy Node Path** from the editor menu or the Command Palette. It copies the path of the `[node]` section that holds the cursor, as Godot's **Copy Node Path** writes it.
-- **Outline:** the scene tree of the file. Click an entry to jump to its line.
-- **`res://` links:** Ctrl-click (Cmd-click on macOS) a path to open the file.
-- **Go to Definition** on `SubResource("id")` and `ExtResource("id")` goes to the heading that declares the id. On a node path in `parent=`, `from=` or `to=`, it goes to the `[node]` heading that the path names.
-- **Find All References** on a `res://` path lists every place that names the same path in a `.tscn` or `.tres` file under the same `res://` root. It matches the whole path in a heading, a value, a comment or prose, and it counts the unsaved text of an open file. It reads the path text only: an `ext_resource` whose `uid=` names the file but whose `path=` is stale is not found.
-- **Hover:** shows a class's base chain and a link to its reference page. On a property, it shows the type, the declaring class and the accepted values. On a resource id, it shows the declaration.
-- **Completion:** node and resource classes, property names, enum values, resource ids and `res://` paths. Completion marks a deprecated property name.
-- **Quick fixes:** rename a deprecated property name, or repair a typo in a property name or a class name.
-- **Folding and document highlights:** fold each node and resource body, and highlight every use of a resource id or of a node, including its `parent=`, `from=` and `to=` paths.
-- **Agent tools:** a coding agent in chat can lint a scene, read its node tree, open its preview, list its missing resources and, from VS Code 1.106, capture its preview as a PNG. The tools read an open scene's editor text, unsaved edits included. Turn them off with `textscene.agentTools.enabled`.
+## Edit the scene
+
+The extension checks each open `.tscn` file and lists the problems in the **Problems** panel. Each
+check cites the line of Godot source that grounds it.
+
+![A refused transparency and an out-of-range cast_shadow in the Problems panel](https://raw.githubusercontent.com/Vortiago/textscene-inspector/main/docs/screenshots/vscode/vscode-problems.png)
+
+- **Hover** on a class, a property or a resource id for its type, its values and a link to Godot's
+  reference.
+- **Completion** of classes, properties, enum values, resource ids and `res://` paths.
+- **Quick fixes** for a deprecated or misspelt property or class name.
+- **Go to Definition** on a `SubResource`, an `ExtResource` or a node path, and Ctrl-click on a
+  `res://` path to open the file.
+- **Find All References** on a `res://` path, across the project.
+- **Outline**, folding and highlights for every node and resource.
+- **Copy Node Path** for the node at the cursor, as Godot writes it.
+- **Agent tools:** a coding agent in chat can lint a scene, read its tree, open its preview and
+  capture it as a PNG. Turn them off with `textscene.agentTools.enabled`.
+
+![A hover on MeshInstance3D shows its base classes and a link to its reference page](https://raw.githubusercontent.com/Vortiago/textscene-inspector/main/docs/screenshots/vscode/vscode-hover.png)
+
+The preview and the checks resolve `res://` from the nearest `project.godot`.
+[Project checks](https://github.com/Vortiago/textscene-inspector/blob/main/docs/project-checks.md)
+gives the rules, the glTF checks included.
 
 To change the settings, search for `textscene` in the Settings editor.
 
-The [`tscn-lsp` language server](../textscene-lsp/README.md) gives Neovim, Helix, Zed and other editors the same language features.
-
 ## More
 
-- What renders, and how close it is to Godot: the [parity gallery](https://textscene-inspector.pages.dev/parity/index.html)
-- Source and issues: [github.com/Vortiago/textscene-inspector](https://github.com/Vortiago/textscene-inspector)
-- Also available: a [web previewer](https://vortiago.github.io/textscene-inspector/) and a [CLI linter](https://www.npmjs.com/package/@textscene/linter)
-- License: [MIT](https://github.com/Vortiago/textscene-inspector/blob/main/LICENSE)
+- What draws, and how close it is to Godot: the [parity gallery](https://textscene-inspector.pages.dev/parity/index.html).
+- Other editors: the [`tscn-lsp` language server](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-lsp#readme) gives Neovim, Helix and Zed the same editor features.
+- No VS Code: the [web previewer](https://vortiago.github.io/textscene-inspector/).
+- Source and issues: [github.com/Vortiago/textscene-inspector](https://github.com/Vortiago/textscene-inspector).
+- Licence: [MIT](https://github.com/Vortiago/textscene-inspector/blob/main/LICENSE).

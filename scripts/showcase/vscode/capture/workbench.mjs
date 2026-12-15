@@ -9,7 +9,7 @@
 // so a visibility test against it answers for the wrong element.
 const SIDE_BAR = '[id="workbench.parts.sidebar"]';
 const STATUS_BAR = '[id="workbench.parts.statusbar"]';
-const EDITOR_PART = '[id="workbench.parts.editor"]';
+export const EDITOR_PART = '[id="workbench.parts.editor"]';
 
 import { sleep } from './platform.mjs';
 import { OUT } from './paths.mjs';
@@ -203,6 +203,17 @@ async function waitForCanvas(page, timeoutMs = 30000) {
   return false;
 }
 
+/** A heavy scene's tab opens late, and an earlier "Close Editors in Other Groups" keeps the source. */
+async function previewTabOpened(page, file) {
+  const label = `Preview: ${file.split('/').pop()}`;
+  await page
+    .locator(`.tab:has(.label-name:text-is("${label}"))`)
+    .first()
+    .waitFor({ state: 'visible', timeout: 15000 })
+    .catch(() => {}); // The retry below covers a preview that never opened.
+  await sleep(800);
+}
+
 /**
  * Open a scene's preview and leave the editor area in the requested shape.
  *
@@ -215,7 +226,7 @@ export async function openScenePreview(page, file, { split = false, sideBar = tr
   await closeAllEditors(page);
   await openFile(page, file);
   await openPreview(page);
-  await sleep(1500);
+  await previewTabOpened(page, file);
   if (!split) await soloPreview(page);
   let painted = await waitForCanvas(page);
   if (!painted) {
@@ -231,6 +242,13 @@ export async function openScenePreview(page, file, { split = false, sideBar = tr
   }
   if (previewShare) await widenPreview(page, previewShare);
   return painted;
+}
+
+/** Opens a scene's source alone, with no preview and no side bar, for a shot of an editor feature. */
+export async function openSource(page, file) {
+  await setSideBar(page, false);
+  await closeAllEditors(page);
+  await openFile(page, file);
 }
 
 /**

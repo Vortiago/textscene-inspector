@@ -1,5 +1,13 @@
 # @textscene/tscn
 
+**[TextScene Inspector](https://github.com/Vortiago/textscene-inspector#readme)** ·
+[VS Code extension](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-vscode#readme) ·
+[linter](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-linter#readme) ·
+[language server](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-lsp#readme) ·
+parser ·
+[renderer](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-renderer#readme) ·
+[shaders](https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-three-godot-shaders#readme)
+
 `@textscene/tscn` parses Godot `.tscn` scenes. It is the parser of the
 [TextScene Inspector](https://github.com/Vortiago/textscene-inspector), bundled into one ES module
 with no dependency, no peer dependency, no React and no three.js. It runs in Node and in a browser.
@@ -17,11 +25,26 @@ npm install @textscene/tscn
 
 ## Use
 
-```ts
+```js
+import { readFileSync } from 'node:fs';
 import { TscnParser } from '@textscene/tscn';
 
-const scene = new TscnParser().parse(source);
-console.log(scene.nodes[0]?.name);
+const scene = new TscnParser().parse(readFileSync('box.tscn', 'utf8'));
+
+function printTree(node, depth = 0) {
+  console.log(`${'  '.repeat(depth)}${node.name} (${node.type})`);
+  for (const child of node.children) printTree(child, depth + 1);
+}
+printTree(scene.nodes[0]);
+console.log(scene.nodes[0].children[0].rawProperties.mesh);
+```
+
+```console
+Root (Node3D)
+  Box (MeshInstance3D)
+  Title (Label3D)
+  Description (Label3D)
+SubResource("BoxMesh_1")
 ```
 
 The package exports `TscnParser` and the types of the scene it returns: `TscnScene`, `TscnNode`,

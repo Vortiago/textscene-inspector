@@ -83,6 +83,8 @@ export function killPortOrphan(port) {
 const SCREENSHOT_USER_SETTINGS = {
   ...THROWAWAY_USER_SETTINGS,
   'workbench.colorTheme': 'Default Dark Modern',
+  // The workspace copy lies inside this checkout, so Git would put the branch name in the status bar.
+  'git.enabled': false,
 };
 
 /**
