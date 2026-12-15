@@ -25,6 +25,12 @@ function stageOf(main: string, globals = '') {
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;
 
 describe('computePasses', () => {
+  it('takes the last size a workgroup layout gives an axis, as glslang does', () => {
+    const main = 'imageStore(first, ivec2(gl_GlobalInvocationID.xy), vec4(1.0));';
+    const [pass] = computePasses(stageOf(main, 'layout(local_size_x = 1, local_size_x = 2) in;'));
+    expect(pass!.groupSize).toEqual([2, 8, 1]);
+  });
+
   it('uses a direct depth copy only when the pass rules out a vertical flip', () => {
     const stage = ownTemplateStage('effects/copy.glsl', 'compute', '#define MODE_SIMPLE_COPY_DEPTH\n');
     const kind = (flags: number) =>

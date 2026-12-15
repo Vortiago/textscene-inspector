@@ -359,13 +359,13 @@ function withLevelZeroReads(main: FunctionNode): FunctionNode {
   return { ...main, body };
 }
 
-/** The `local_size_x`, `_y` and `_z` of the stage's `in` layout, 1 where it names none. */
+/** Each `local_size_*` of the stage's `in` layouts, the last one winning, 1 where none names it. */
 function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
   const entries = stage.declarations.flatMap((part) =>
     part.kind === 'default layout' ? part.qualifiers.layout : []
   );
   const size = (name: string) => {
-    const entry = entries.find((candidate) => candidate.name === name);
+    const entry = entries.filter((candidate) => candidate.name === name).at(-1);
     const value = entry?.value && constantScalar(entry.value, () => undefined);
     return typeof value === 'number' ? value : 1;
   };
