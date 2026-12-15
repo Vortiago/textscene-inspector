@@ -13,7 +13,7 @@ import { someIn, everyExpression, statementBlocks } from '../../language/treeWal
 import { asTexel, constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
 import { COMPUTE_COLOR, COMPUTE_FRAGMENT } from './passNames.js';
-import { sharedArrayOf, type SharedArray } from './sharedArrays.js';
+import type { SharedArray } from './sharedArrays.js';
 
 /** The texture an entry fill finds each entry's writer in: its local index, and its write's ordinal. */
 export const ENTRY_WRITERS = 'compute_entry_writers';
@@ -85,7 +85,7 @@ function writtenIndex(statement: Statement, array: SharedArray): Expression | un
   if (statement.kind !== 'operator' || !statement.op.startsWith('OP_ASSIGN')) return undefined;
   const target = statement.operands[0]!;
   if (target.kind !== 'array element' || target.array.kind !== 'variable') return undefined;
-  return sharedArrayOf(target.array, [array]) ? target.index : undefined;
+  return target.array.name === array.name ? target.index : undefined;
 }
 
 const readsAny = (expression: Expression, names: ReadonlySet<string>) =>

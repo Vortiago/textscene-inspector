@@ -17,6 +17,12 @@ const STORE = `  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
 `;
 
 describe('webgl2Plan', () => {
+  it('leaves a workgroup size a specialisation id sets to the CPU path', () => {
+    const text = `#version 450\nlayout(local_size_x_id = 0) in;\n${IMAGES}void main() {\n${STORE}}\n`;
+    const { program } = compileComputeStage({ path: 'shader.glsl', text });
+    expect(webgl2Plan(program!)).toMatchObject({ reason: expect.stringContaining('local_size_x_id') });
+  });
+
   it('plans a program that stores each texel of a float image from a texture', () => {
     const plan = webgl2Plan(programOf(IMAGES, STORE));
     expect(plan).toMatchObject({ draws: [{ target: { kind: 'image', name: 'dest' } }] });

@@ -61,6 +61,8 @@ function declaredReason(program: ComputeProgram): string | undefined {
   if (program.pushConstant) return 'a push constant block, which the WebGL2 path does not bind';
   if (program.specializationConstants.length > 0)
     return 'specialisation constants, which the WebGL2 path does not set';
+  const axis = program.workgroup.findIndex(({ id }) => id !== undefined);
+  if (axis >= 0) return `local_size_${'xyz'[axis]}_id, a workgroup size the WebGL2 passes do not set`;
   if (hasCrossGroupAtomics(program)) return 'an atomic whose returned value a draw cannot give';
   const loop = unboundedLoopOf(program);
   if (loop)

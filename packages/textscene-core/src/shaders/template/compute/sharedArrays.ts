@@ -73,9 +73,13 @@ function samplerGlobal(name: string, type: string, position: SourcePosition): Gl
   };
 }
 
+const arraysByName = perObject(
+  (arrays: readonly SharedArray[]) => new Map(arrays.map((array) => [array.name, array]))
+);
+
 /** The shared array `array`, a variable, names, or nothing. */
 export function sharedArrayOf(array: Expression & { kind: 'variable' }, arrays: readonly SharedArray[]) {
-  return arrays.find(({ name }) => name === array.name);
+  return arraysByName(arrays).get(array.name);
 }
 
 /** The shared array an assignment statement writes an element of, or nothing. */

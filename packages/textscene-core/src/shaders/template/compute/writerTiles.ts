@@ -7,7 +7,7 @@ import { someIn, everyExpression, everyExpressionIn } from '../../language/treeW
 import { asTexel, constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
 import { COMPUTE_GROUP_ROW } from './passNames.js';
-import { samplerGlobals, sharedArrayOf, sharedWriteOf, type SharedArray } from './sharedArrays.js';
+import { samplerGlobals, sharedWriteOf, type SharedArray } from './sharedArrays.js';
 
 /** An array one phase fills a layer per write: entry `j` is write `writers[j] % layers` of its writer. */
 export interface WriterTiles {
@@ -160,7 +160,7 @@ function entriesIn(
 const isEntryOf = (expression: Expression, array: SharedArray) =>
   expression.kind === 'array element' &&
   expression.array.kind === 'variable' &&
-  sharedArrayOf(expression.array, [array]) !== undefined;
+  expression.array.name === array.name;
 
 /** The texture a read of `array` finds each entry's writer in: its column and row in the group's tiles. */
 export const writerTableName = (array: string) => `compute_writers_${array}`;
