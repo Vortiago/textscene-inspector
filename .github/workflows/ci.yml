@@ -124,7 +124,6 @@ jobs:
       # First: it needs no build and fails in seconds.
       - run: pnpm format:check
       - run: pnpm lint
-      - run: pnpm check:dep-scripts
       - run: pnpm canonical --check
       - run: pnpm comments:check --base HEAD^1
       - run: pnpm check:goldens --base HEAD^1

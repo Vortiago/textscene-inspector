@@ -17,9 +17,9 @@ pnpm build:linter                           # CLI linter, then: pnpm lint:tscn <
 
 pnpm blocks every dependency's `preinstall`, `install` and `postinstall`. `allowBuilds` in
 `pnpm-workspace.yaml` names each dependency that has such a script, and only a name set to `true`
-runs it. The root's own `prepare` and `postinstall` (git hooks, demo vendoring) are root-project
-scripts and still run. If a dependency needs a build step, set its name to `true`.
-`pnpm check:dep-scripts` fails on any script whose package is not set to `true`.
+runs it. `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS` on a dependency with a script that
+`allowBuilds` does not name. The root's own `prepare` and `postinstall` (git hooks, demo vendoring)
+are root-project scripts and still run. If a dependency needs a build step, set its name to `true`.
 
 Install a `.vsix` with **Extensions: Install from VSIX…**.
 
