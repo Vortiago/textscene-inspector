@@ -115,3 +115,15 @@ describe('the lifetime of shared tile images', () => {
     }
   );
 });
+
+describe('the tile footprint of a dispatch', () => {
+  const dispatch = new TiledDispatch([write('a', 0), write('a', 1), write('b', 0)]);
+
+  it('counts each array once, as a pair of float RGBA targets of a tile per group', () => {
+    expect(dispatch.tileFootprint([3, 5, 1]).bytes).toBe(2 * (2 * 6 * 10 * 16));
+  });
+
+  it('names the longest side of any tile target', () => {
+    expect(dispatch.tileFootprint([3, 5, 2]).side).toBe(20);
+  });
+});

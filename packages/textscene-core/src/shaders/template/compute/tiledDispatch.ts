@@ -33,6 +33,10 @@ const TILE_OPTIONS = {
   magFilter: THREE.NearestFilter,
 } as const;
 
+/** A tile array keeps two targets, one a phase reads and one it writes, of four floats a texel. */
+const TILE_PAIR = 2;
+const TILE_TEXEL_BYTES = 16;
+
 /** A tile that no phase has written yet holds zeros, as no read of it is defined. */
 const NO_TILE = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
 NO_TILE.needsUpdate = true;
@@ -315,6 +319,22 @@ export class TiledDispatch {
     }
     draw.dispatch(invocationsOf(draw, groups));
     return atlasOf(width, height);
+  }
+
+  /** What the tile pairs of a dispatch of `groups` hold: their bytes, and the longest side of any. */
+  tileFootprint(groups: readonly [number, number, number]): { bytes: number; side: number } {
+    const counted = new Set<string>();
+    let bytes = 0;
+    let side = 0;
+    for (const draw of this.draws) {
+      const { target } = draw;
+      if (target.kind !== 'tile' || counted.has(target.array.name)) continue;
+      counted.add(target.array.name);
+      const [columns, rows] = tileExtent(draw, groups);
+      bytes += TILE_PAIR * columns * rows * (writerLayersOf(draw) ?? 1) * TILE_TEXEL_BYTES;
+      side = Math.max(side, columns, rows);
+    }
+    return { bytes, side };
   }
 
   dispose(): void {

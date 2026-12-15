@@ -126,6 +126,9 @@ function withShaderErrors(renderer: THREE.WebGLRenderer, draw: () => void): void
   if (log !== undefined) throw new Error(`a WebGL2 program fails to link: ${log}`);
 }
 
+/** Tile targets hold every group's shared arrays at once; past this the workers run the groups in turn. */
+const TILE_BYTES_AT_MOST = 2 ** 28;
+
 /** Programs whose images stay on the GPU between dispatches: a program past it loses its oldest's. */
 const PROGRAMS_KEPT = 8;
 
@@ -152,7 +155,27 @@ export class Webgl2Compute implements ComputeGpu {
   reasonAgainst(program: ComputeProgram, dispatch: ComputeDispatch): string | undefined {
     const plan = this.plans(program);
     if ('reason' in plan) return plan.reason;
-    return dispatchReason(plan.draws, program, dispatch) ?? this.failures.get(program);
+    return (
+      dispatchReason(plan.draws, program, dispatch) ??
+      this.tileReason(plan.dispatch, dispatch) ??
+      this.failures.get(program)
+    );
+  }
+
+  /** Why the tiles a dispatch needs do not fit: past the device's texture size or the tile memory. */
+  private tileReason(tiled: TiledDispatch, dispatch: ComputeDispatch): string | undefined {
+    let footprint: { bytes: number; side: number };
+    try {
+      footprint = tiled.tileFootprint(dispatch.groups);
+    } catch (error) {
+      return `its tiles cannot hold the dispatch: ${messageOf(error)}`;
+    }
+    const sideAtMost = this.renderer.capabilities.maxTextureSize;
+    if (footprint.side > sideAtMost)
+      return `a tile of its shared arrays is ${footprint.side} texels long, past the device's ${sideAtMost}`;
+    if (footprint.bytes > TILE_BYTES_AT_MOST)
+      return `the tiles of its shared arrays take ${footprint.bytes} bytes, past the ${TILE_BYTES_AT_MOST} a dispatch may`;
+    return undefined;
   }
 
   /** Disposes every texture, target and draw this keeps; a later dispatch builds them again. */
