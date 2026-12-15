@@ -9,6 +9,9 @@ export const PRIVATE_LANES_AT_MOST = 2 ** 20;
 /** The lanes of one workgroup's shared values: Vulkan allows 32 KiB, so this is generous. */
 export const SHARED_LANES_AT_MOST = 2 ** 20;
 
+/** The lanes of the zero values that every compiled function keeps to copy its locals from. */
+export const KEPT_LOCAL_LANES_AT_MOST = 2 ** 22;
+
 /** The lanes a workgroup that waits holds at once, as each of its invocations keeps its own locals. */
 export const WAITING_WORKGROUP_LANES_AT_MOST = 2 ** 24;
 
@@ -33,7 +36,9 @@ export class LaneBudget {
     private readonly limit: number,
     private readonly owner: string,
     /** Lanes already held by another budget that counts against this one. */
-    held = 0
+    held = 0,
+    /** A budget that every declaration counted here also counts against. */
+    private readonly outer?: LaneBudget
   ) {
     this.total = held;
   }
@@ -52,6 +57,7 @@ export class LaneBudget {
         `${name} in ${this.owner}: expected at most ${this.limit} lanes, found ${total}`,
         position
       );
+    this.outer?.add(name, type, arraySize, structOf, position);
     this.total = total;
   }
 }

@@ -42,6 +42,16 @@ describe('the private values of one invocation', () => {
     expect(refusal.message).toContain('found 1200000');
   });
 
+  it('count the locals of every compiled function together, as each keeps its zero values', () => {
+    const callees = Array.from(
+      { length: 8 },
+      (_, index) => `uint f${index}() { uint a[600000]; return a[0]; }`
+    );
+    const calls = callees.map((_, index) => `result.values[${index}] = f${index}();`).join(' ');
+    const refusal = refusalOf(stageOf(callees.join('\n'), calls));
+    expect(refusal.message).toContain('expected at most 4194304 lanes, found 4200000');
+  });
+
   it('count an array of structs with their members multiplied out', () => {
     const refusal = refusalOf(stageOf('struct Pair { vec4 a; vec4 b; }; Pair pairs[200000];', ''));
     expect(refusal.message).toContain('found 1600000');

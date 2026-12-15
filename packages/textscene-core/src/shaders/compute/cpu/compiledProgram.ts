@@ -24,6 +24,7 @@ import { FLOW, StatementCompiler, stepsOf, type Flow, type Execute, type Steps }
 import { cloned, zeroValue, type StructOf } from './values.js';
 import {
   LaneBudget,
+  KEPT_LOCAL_LANES_AT_MOST,
   PRIVATE_LANES_AT_MOST,
   SHARED_LANES_AT_MOST,
   WAITING_WORKGROUP_LANES_AT_MOST,
@@ -102,12 +103,14 @@ export class CompiledProgram implements ProgramContext {
   readonly mainWaits: boolean;
   private readonly scope = new Scope();
   private readonly functionNodes = new Map<string, FunctionNode>();
+  private readonly resourceIndexes: ReadonlyMap<string, number>;
   private readonly functions = new Map<string, CompiledFunction>();
   private readonly waiting = new Set<string>();
   private readonly globalInits: { index: number; value: Evaluate | undefined; zero: Value }[] = [];
   private globalCount = 0;
   private readonly globalLanes = new LaneBudget(PRIVATE_LANES_AT_MOST, 'the globals');
   private readonly sharedLanes = new LaneBudget(SHARED_LANES_AT_MOST, 'the shared memory');
+  private readonly keptLocalLanes = new LaneBudget(KEPT_LOCAL_LANES_AT_MOST, 'the locals of every function');
   /** The lanes of the locals of main and of every function that waits: they stay live across a barrier. */
   private waitingLocalLanes = 0;
 
@@ -117,6 +120,7 @@ export class CompiledProgram implements ProgramContext {
     /** Compiles statements that record into the traced invocation's trace. */
     private readonly isTraced = false
   ) {
+    this.resourceIndexes = new Map(program.resources.map((resource) => [resource.name, resource.index]));
     this.stage = specialisedStage(program, specialization);
     // A block array sized by a specialisation constant has the dispatch's count, so its layout does too.
     this.memory = this.stage === program.stage ? program : computeProgram(program.path, this.stage);
@@ -197,7 +201,7 @@ export class CompiledProgram implements ProgramContext {
 
   /** The index of the program's resource that the declaration `name` makes. */
   private resourceOf(name: string): number {
-    return this.program.resources.find((resource) => resource.name === name)!.index;
+    return this.resourceIndexes.get(name)!;
   }
 
   private declareBlock(block: InterfaceBlockNode): void {
@@ -299,7 +303,12 @@ export class CompiledProgram implements ProgramContext {
 
   private compileFunction(node: FunctionNode, key: string, opaque: OpaqueArguments): CompiledFunction {
     const globalLanes = this.globalLanes.total;
-    const budget = new LaneBudget(PRIVATE_LANES_AT_MOST, `the locals of ${node.name}`, globalLanes);
+    const budget = new LaneBudget(
+      PRIVATE_LANES_AT_MOST,
+      `the locals of ${node.name}`,
+      globalLanes,
+      this.keptLocalLanes
+    );
     const slots = { count: 0, budget };
     const compiler = new ExpressionCompiler(this, this.scope.child(), slots);
     const parameterSlots = node.arguments.map((argument, index) => {
