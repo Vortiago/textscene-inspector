@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchPointRanges, batchRowsOf, canBatch, TILE_BYTES_AT_MOST } from './groupBatches.js';
+import { batchPointRanges, batchRowsOf, canBatch } from './groupBatches.js';
 
 /** Tiles of 16 bytes a group, one texel high, laid out a row of groups to a target row. */
 const footprintOf = ([x, y, z]: readonly [number, number, number]) => ({
@@ -15,7 +15,7 @@ describe('batchRowsOf', () => {
 
   it('takes as many rows of groups as the tile memory holds', () => {
     const groupsX = 4096;
-    expect(batchRowsOf(footprintOf, [groupsX, 8192, 1], 1 << 20)).toBe(TILE_BYTES_AT_MOST / (groupsX * 16));
+    expect(batchRowsOf(footprintOf, [groupsX, 8192, 1], 1 << 20)).toBe(2 ** 28 / (groupsX * 16));
   });
 
   it('takes as many rows as the device texture holds', () => {
