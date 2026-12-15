@@ -9,26 +9,28 @@ export const CLICK_TRAVEL_FIXTURE = INSTANCE_CLICK_FIXTURE;
 export const CLICK_TRAVEL_PX = 8;
 // Past the click travel a left press and release is a drag, which picks and clears nothing.
 const DRAG_TRAVEL_PX = 20;
-// The fixture's boxes sit in the middle, so a corner of the canvas shows only the background.
-const CORNER_INSET_PX = 12;
+// Twice the 12 px overlay gap, so a corner spot clears the pill and toolbar edges and the middle boxes.
+const CORNER_INSET_PX = 24;
 
-/** The first canvas corner whose press and drag path no overlay, such as a wrapped toolbar, covers. */
-async function findEmptySpot(page, canvas) {
+/** Each pixel a press at `from` passes through on its way to the drag end. */
+const dragPath = (from) =>
+  Array.from({ length: DRAG_TRAVEL_PX + 1 }, (_, travel) => ({ x: from.x + travel, y: from.y }));
+
+/** The first canvas corner whose whole drag path no overlay, such as a wrapped toolbar, covers. */
+async function findEmptySpot(canvas) {
   const box = await canvas.boundingBox();
   const far = { x: box.width - CORNER_INSET_PX - DRAG_TRAVEL_PX, y: box.height - CORNER_INSET_PX };
   const corners = [
-    { x: CORNER_INSET_PX, y: far.y },
     { x: CORNER_INSET_PX, y: CORNER_INSET_PX },
+    { x: CORNER_INSET_PX, y: far.y },
     { x: far.x, y: far.y },
     { x: far.x, y: CORNER_INSET_PX },
   ];
-  const handle = await canvas.elementHandle();
   for (const corner of corners) {
-    const ends = [corner, { x: corner.x + DRAG_TRAVEL_PX, y: corner.y }];
-    const isUncovered = await handle.evaluate((element, points) => {
+    const isUncovered = await canvas.evaluate((element, points) => {
       const { left, top } = element.getBoundingClientRect();
       return points.every(({ x, y }) => globalThis.document.elementFromPoint(left + x, top + y) === element);
-    }, ends);
+    }, dragPath(corner));
     if (isUncovered) return corner;
   }
   return null;
@@ -58,7 +60,7 @@ export async function runClickTravelScenario(browser, baseUrl) {
   });
   await settleCanvas(page, canvas);
   const centres = redBoxCentres(await canvas.screenshot());
-  const emptySpot = await findEmptySpot(page, canvas);
+  const emptySpot = await findEmptySpot(canvas);
   const run = { centres, emptySpot, diagnostics };
   if (centres && emptySpot) {
     run.onBox = await dragBy(page, canvas, centres.right, 0);
@@ -116,15 +118,19 @@ export function checkClickTravel(
   ]);
 }
 
-export const measureClickTravel = ({
-  onBox,
-  onNothing,
-  onOtherBox,
-  dragOnNothing,
-  dragBackOnBox,
-  altClickOnBox,
-  offBoxEdge,
-}) =>
-  `click travel  box: ${listOf(onBox)} | nothing ${CLICK_TRAVEL_PX} px: ${listOf(onNothing)} | ` +
-  `box ${CLICK_TRAVEL_PX} px: ${listOf(onOtherBox)} | drag: ${listOf(dragOnNothing)} | ` +
-  `drag back: ${listOf(dragBackOnBox)} | alt: ${listOf(altClickOnBox)} | off edge: ${listOf(offBoxEdge)}`;
+const spotOf = ({ x, y }) => `(${x}, ${y})`;
+
+export function measureClickTravel(run) {
+  if (!run.emptySpot) return 'click travel  no corner free of overlays, so no click was made';
+  const picks = [
+    `nothing at ${spotOf(run.emptySpot)}`,
+    `box: ${listOf(run.onBox)}`,
+    `nothing ${CLICK_TRAVEL_PX} px: ${listOf(run.onNothing)}`,
+    `box ${CLICK_TRAVEL_PX} px: ${listOf(run.onOtherBox)}`,
+    `drag: ${listOf(run.dragOnNothing)}`,
+    `drag back: ${listOf(run.dragBackOnBox)}`,
+    `alt: ${listOf(run.altClickOnBox)}`,
+    `off edge: ${listOf(run.offBoxEdge)}`,
+  ];
+  return `click travel  ${picks.join(' | ')}`;
+}
