@@ -1167,6 +1167,16 @@ describe('SkyLayer under a change of its lights', () => {
     expect([behind[0], behind.at(-1)]).toEqual([true, false]);
   });
 
+  it('holds no view while each render dirties the sky, as two views at two exposures do', async () => {
+    built.next = recordedEnvironment().build;
+    const { scene, gl } = await mount(exposed(2, <LitSky sky={proceduralSky} sun={[1, 2, 3]} />));
+    for (let render = 0; render < 10; render += 1) {
+      drawAtExposure(scene, render % 2 === 0 ? 2 : 4, () => fireSceneRender(scene, camera));
+    }
+
+    expect(skiesBehindChange.isAwaiting(gl)).toBe(false);
+  });
+
   it('holds no view once the sky leaves (edge case)', async () => {
     const { gl, update } = await behindAfterSunMoves(1);
 
