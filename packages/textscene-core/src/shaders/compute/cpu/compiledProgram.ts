@@ -114,6 +114,7 @@ export class CompiledProgram implements ProgramContext {
   private readonly scope = new Scope();
   private readonly functionNodes = new Map<string, FunctionNode>();
   private readonly resourceIndexes: ReadonlyMap<string, number>;
+  private readonly specializationIds: ReadonlyMap<string, number>;
   private readonly functions = new Map<string, CompiledFunction>();
   private readonly waiting = new Set<string>();
   private readonly globalInits: { index: number; value: Evaluate | undefined; zero: Value }[] = [];
@@ -131,6 +132,7 @@ export class CompiledProgram implements ProgramContext {
     private readonly isTraced = false
   ) {
     this.resourceIndexes = new Map(program.resources.map((resource) => [resource.name, resource.index]));
+    this.specializationIds = new Map(program.specializationConstants.map(({ name, id }) => [name, id]));
     this.stage = specialisedStage(program, specialization);
     // A block array sized by a specialisation constant has the dispatch's count, so its layout does too.
     this.memory = this.stage === program.stage ? program : computeProgram(program.path, this.stage);
@@ -264,7 +266,7 @@ export class CompiledProgram implements ProgramContext {
 
   /** A `const` global's value, a specialisation constant's from the dispatch where it gives one. */
   private constantOf(global: GlobalNode, name: string, value: Evaluate | undefined): Value {
-    const id = this.program.specializationConstants.find((constant) => constant.name === name)?.id;
+    const id = this.specializationIds.get(name);
     const given = id === undefined ? undefined : this.specialization.get(id);
     const shape = glslShapeOf(global.type);
     if (given !== undefined && shape)

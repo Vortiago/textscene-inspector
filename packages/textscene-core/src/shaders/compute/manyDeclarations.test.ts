@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
 
-const compiled = (declarations: readonly string[]) =>
+const compiled = (declarations: readonly string[], body = '') =>
   compileComputeStage({
     path: 'declarations.glsl',
-    text: `#version 450\nlayout(local_size_x = 1) in;\n${declarations.join('\n')}\nvoid main() {}\n`,
+    text: `#version 450\nlayout(local_size_x = 1) in;\n${declarations.join('\n')}\nvoid main() {\n${body}\n}\n`,
   });
 
 const numbered = (count: number, declaration: (index: number) => string) =>
   Array.from({ length: count }, (_, index) => declaration(index + 1));
 
-describe('many declarations compile in a time that grows with their count', () => {
-  it('of resources', () => {
+describe('a large stage compiles in a time that grows with its size', () => {
+  it('of many resources', () => {
     const samplers = numbered(
       30000,
       (index) => `layout(set = 0, binding = ${index}) uniform sampler s${index};`
@@ -19,8 +19,29 @@ describe('many declarations compile in a time that grows with their count', () =
     expect(compiled(samplers).program?.resources).toHaveLength(30000);
   });
 
-  it('of overloads of one function', () => {
+  it('of many overloads of one function', () => {
     const prototypes = numbered(20000, (index) => `void f(float a[${index}]);`);
     expect(compiled(prototypes).program).toBeDefined();
+  });
+
+  it('of many calls of the last of many overloads', () => {
+    const count = 12000;
+    const prototypes = numbered(count, (index) => `void f(float a[${index}]);`);
+    const definition = `void f(float a[${count}]) {}`;
+    const calls = `float x[${count}];\n${'f(x);\n'.repeat(count)}`;
+    expect(compiled([...prototypes, definition], calls).program).toBeDefined();
+  });
+
+  it('of many specialisation constants', () => {
+    const constants = numbered(64000, (index) => `layout(constant_id = ${index}) const int c${index} = 1;`);
+    expect(compiled(constants).program?.specializationConstants).toHaveLength(64000);
+  });
+
+  it('of a macro of many parameters', () => {
+    const parameters = numbered(100000, (index) => `p${index}`);
+    const macro = `#define LIST(${parameters.join(', ')}) ${parameters.join(', ')}`;
+    const values = parameters.map(() => '1.0').join(', ');
+    const body = `float values[] = float[](LIST(${values}));`;
+    expect(compiled([macro], body).program).toBeDefined();
   });
 });

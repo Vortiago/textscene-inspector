@@ -83,6 +83,26 @@ export interface TemplateScope {
   functionsNamed(name: string): readonly TemplateFunction[];
 }
 
+/** The overload a call of `args` takes: one that matches exactly, or else one its arguments convert to. */
+function resolvedUserCall(
+  candidates: readonly TemplateFunction[],
+  args: readonly Expression[]
+): TemplateFunction | undefined {
+  const fits = (candidate: TemplateFunction, exact: boolean) =>
+    candidate.parameters.length === args.length &&
+    candidate.parameters.every((parameter, index) => {
+      const arg = args[index]!;
+      if ((parameter.arraySize ?? 0) !== arraySizeOf(arg)) return false;
+      if (exact || parameter.qualifier !== 'in')
+        return canonicalType(arg.type) === canonicalType(parameter.type);
+      return convertsImplicitly(arg.type, parameter.type);
+    });
+  return (
+    candidates.find((candidate) => fits(candidate, true)) ??
+    candidates.find((candidate) => fits(candidate, false))
+  );
+}
+
 /** The operators of each binary level, lowest precedence first (section 5.1). */
 const BINARY_LEVELS: readonly (readonly string[])[] = [
   ['||'],
@@ -146,6 +166,9 @@ const UNARY_OPS: Readonly<Record<string, string>> = {
 };
 
 export class GlslExpressionParser {
+  /** Each call's overload by its name, the overloads declared so far, and its argument types. */
+  private readonly resolvedCalls = new Map<string, TemplateFunction>();
+
   constructor(
     private readonly tokens: TemplateCursor,
     private readonly scope: TemplateScope,
@@ -616,19 +639,11 @@ export class GlslExpressionParser {
     candidates: readonly TemplateFunction[],
     args: readonly Expression[]
   ): Expression {
-    const fits = (candidate: TemplateFunction, exact: boolean) =>
-      candidate.parameters.length === args.length &&
-      candidate.parameters.every((parameter, index) => {
-        const arg = args[index]!;
-        if ((parameter.arraySize ?? 0) !== arraySizeOf(arg)) return false;
-        if (exact || parameter.qualifier !== 'in')
-          return canonicalType(arg.type) === canonicalType(parameter.type);
-        return convertsImplicitly(arg.type, parameter.type);
-      });
-    const chosen =
-      candidates.find((candidate) => fits(candidate, true)) ??
-      candidates.find((candidate) => fits(candidate, false));
+    // The count in the key: a later declaration can give a call an exact match it lacked.
+    const key = `${name.text}#${candidates.length}(${args.map((arg) => `${canonicalType(arg.type)}[${arraySizeOf(arg)}]`).join(',')})`;
+    const chosen = this.resolvedCalls.get(key) ?? resolvedUserCall(candidates, args);
     if (!chosen) this.tokens.fail(`no matching overloaded function found: ${name.text}`, name.position);
+    this.resolvedCalls.set(key, chosen);
     const call: CallNode = {
       kind: 'operator',
       op: 'OP_CALL',
