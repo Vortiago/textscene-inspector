@@ -41,7 +41,8 @@ export function secondaryRotationAxis(forward: number, primary: number): number 
 }
 
 // look_at_modifier_3d.cpp:654-669
-function projectionVector({ x, y, z }: Vector3, axis: number): Vector2 {
+/** @canonical Project a direction onto a bone axis plane for the look-at calculation */
+export function projectionVector({ x, y, z }: Vector3, axis: number): Vector2 {
   switch (axis) {
     case Vector3Axis.X:
       return { x: z, y };

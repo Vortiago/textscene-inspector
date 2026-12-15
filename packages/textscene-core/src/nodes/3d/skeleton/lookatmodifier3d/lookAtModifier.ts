@@ -1,10 +1,16 @@
 import {
+  IDENTITY_BASIS,
   basisGetRotationQuaternion,
   basisOrthonormalized,
   basisXformInvVector,
 } from '../../../../godot/math/basis.js';
-import { clamp, isZeroApprox } from '../../../../godot/math/math.js';
-import { QUATERNION_IDENTITY } from '../../../../godot/math/quaternion.js';
+import { TAU, clamp, isZeroApprox } from '../../../../godot/math/math.js';
+import {
+  QUATERNION_IDENTITY,
+  interpolateViaRest,
+  quaternionSlerp,
+  type Quaternion,
+} from '../../../../godot/math/quaternion.js';
 import { storedReal as f, storedVector3 } from '../../../../godot/math/real.js';
 import { hasSignBit, isEqualApproxf, isZeroApproxf } from '../../../../godot/math/realMath.js';
 import {
@@ -15,16 +21,26 @@ import {
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
 import {
+  VECTOR3_ZERO,
+  vector2Length,
+  vector3DotOf,
   vector3IsEqualApprox,
   vector3Sub,
   vector3Unit,
   type Vector3,
 } from '../../../../godot/math/vector.js';
+import { runEquation } from '../../../../godot/scene/easingEquations.js';
 import { axisFromBoneAxis, OriginFrom } from '../../../../godot/scene/skeletonModifier.js';
 import type { ModifierWorld, PoseModifierReader } from '../../skeleton3d/poseModifier.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { boneOf } from '../shared/boneOf.js';
-import { axisVector, projectedAngle, secondaryRotationAxis } from '../shared/rotationAxes.js';
+import {
+  axisVector,
+  basisVectorFromBoneAxis,
+  projectedAngle,
+  projectionVector,
+  secondaryRotationAxis,
+} from '../shared/rotationAxes.js';
 import type { AxisLimits, LookAtModifier3DProperties } from './types.js';
 
 // look_at_modifier_3d.cpp:697-714
@@ -99,31 +115,64 @@ function originTransform(
   return space;
 }
 
-// look_at_modifier_3d.cpp:569-574,610-621. At coincidence a rotated rest can flip +0 to -0.
-function startsTransition(local: Vector3, props: LookAtModifier3DProperties): boolean {
-  if (isZeroApproxf(props.duration)) return false;
-  if (local.x !== 0 || local.y !== 0 || local.z !== 0) return true;
-  if (props.originSafeMargin < 0) return false;
-  const components = [local.x, local.y, local.z];
-  const { forwardAxis, primaryRotationAxis } = props;
+interface Transition {
+  forward: Vector3;
+  previous: Quaternion;
+  from: Quaternion;
+  remaining: number;
+}
+
+function isZero({ x, y, z }: Vector3): boolean {
+  return x === 0 && y === 0 && z === 0;
+}
+
+// look_at_modifier_3d.cpp:565-590,610-622
+function flipped(previous: Vector3, current: Vector3, props: LookAtModifier3DProperties): boolean {
+  if (isZero(previous) !== isZero(current)) return true;
+  const { forwardAxis, primaryRotationAxis: primary, originSafeMargin: margin, influence } = props;
+  const forward = axisFromBoneAxis(forwardAxis);
+  const secondary = secondaryRotationAxis(forwardAxis, primary);
+  const before = [previous.x, previous.y, previous.z];
+  const after = [current.x, current.y, current.z];
+  const crossed = (axis: number) => hasSignBit(before[axis]!) !== hasSignBit(after[axis]!);
+  function intersects(axis: number, check: number, plane = false): boolean {
+    if (!crossed(axis)) return false;
+    return plane
+      ? !(
+          vector2Length(projectionVector(previous, check)) > margin &&
+          vector2Length(projectionVector(current, check)) > margin
+        )
+      : !(Math.abs(before[check]!) > margin && Math.abs(after[check]!) > margin);
+  }
+  if (intersects(forward, secondary) || intersects(primary, primary, true) || intersects(secondary, forward))
+    return true;
+  if (!(props.useAngleLimitation || influence < 1) || !crossed(secondary)) return false;
+  const limits = props.primary;
+  const range = props.symmetryLimitation
+    ? limits.limitAngle
+    : f(limits.positiveLimitAngle + limits.negativeLimitAngle);
+  const direction = basisVectorFromBoneAxis(IDENTITY_BASIS, forwardAxis);
   return (
-    hasSignBit(components[axisFromBoneAxis(forwardAxis)]!) ||
-    hasSignBit(components[primaryRotationAxis]!) ||
-    hasSignBit(components[secondaryRotationAxis(forwardAxis, primaryRotationAxis)]!)
+    (influence < 1 || !isEqualApproxf(range, f(TAU))) &&
+    vector3DotOf(previous, direction) < 0 &&
+    vector3DotOf(current, direction) < 0
   );
 }
 
-// look_at_modifier_3d.cpp:515-608,784-790
-function editPose(props: LookAtModifier3DProperties, poses: BonePoses, world: ModifierWorld) {
-  const bone = boneOf(poses, props.boneName, props.bone);
-  if (bone < 0) return;
-  const rest = props.relative ? poses.pose(bone) : poses.rest(bone);
+// look_at_modifier_3d.cpp:522-563
+function destinationOf(
+  props: LookAtModifier3DProperties,
+  poses: BonePoses,
+  world: ModifierWorld,
+  bone: number,
+  rest: Transform3D,
+  state?: Transition
+): Quaternion {
   const parent = poses.parentOf(bone);
   const base =
     parent < 0 ? world.skeletonGlobal : multiplyTransform3D(world.skeletonGlobal, poses.globalPose(parent));
   const space = { ...base, origin: transform3DXform(base, rest.origin) };
   let destination = poses.poseRotation(bone);
-  let transition = props.transitionStarted;
   const [path, external] = targetsOf(props);
   const target = path && world.nodeGlobal(path);
   if (target) {
@@ -134,19 +183,75 @@ function editPose(props: LookAtModifier3DProperties, poses: BonePoses, world: Mo
     const delta = vector3Sub(storedVector3(target.origin), origin);
     const forward = vector3Unit(basisXformInvVector(basisOrthonormalized(basisOfTransform3D(space)), delta));
     const abs = { x: Math.abs(forward.x), y: Math.abs(forward.y), z: Math.abs(forward.z) };
-    if (!vector3IsEqualApprox(abs, axisVector(props.primaryRotationAxis))) {
-      const local = basisXformInvVector(basisOfTransform3D(rest), forward);
-      transition ||= startsTransition(local, props);
+    if (vector3IsEqualApprox(abs, axisVector(props.primaryRotationAxis))) {
+      if (state) state.forward = VECTOR3_ZERO;
+    } else {
+      if (state) state.forward = basisXformInvVector(basisOfTransform3D(rest), forward);
       destination = basisGetRotationQuaternion(basisOfTransform3D(lookAtWithAxes(rest, forward, props)));
     }
   }
-  poses.setPoseRotation(bone, transition ? QUATERNION_IDENTITY : destination);
+  return destination;
+}
+
+// look_at_modifier_3d.cpp:515-520,593-608,784-790
+function editPose(
+  props: LookAtModifier3DProperties,
+  poses: BonePoses,
+  world: ModifierWorld,
+  state?: Transition,
+  delta = 0
+) {
+  const bone = boneOf(poses, props.boneName, props.bone);
+  if (bone < 0) return false;
+  const rest = props.relative ? poses.pose(bone) : poses.rest(bone);
+  const previous = state?.forward;
+  let destination = destinationOf(props, poses, world, bone, rest, state);
+  let needsFrame = false;
+  if (state && previous) {
+    if (flipped(previous, state.forward, props)) {
+      state.from = state.previous;
+      state.remaining = 1;
+    }
+    if (state.remaining > 0) {
+      state.remaining = f(Math.max(0, state.remaining - f(1 / props.duration) * delta));
+      const weight = runEquation(props.transitionType, props.easeType, f(1 - state.remaining), 0, 1, 1);
+      // EXPO IN and OUT_IN finish below 1. Godot applies the exact target next frame.
+      needsFrame = state.remaining > 0 || weight !== 1;
+      if (props.useAngleLimitation || props.influence < 1) {
+        const rotation = basisGetRotationQuaternion(basisOfTransform3D(rest));
+        const start = interpolateViaRest(rotation, state.from, f(1 - weight), rotation);
+        destination = interpolateViaRest(start, destination, weight, rotation);
+      } else {
+        destination = quaternionSlerp(state.from, destination, weight);
+      }
+    }
+    state.previous = destination;
+  }
+  poses.setPoseRotation(bone, destination);
+  return needsFrame;
 }
 
 export const readLookAtModifier: PoseModifierReader = (node, world) => {
   const props = node.properties as LookAtModifier3DProperties;
   if (!props.active) return null;
-  return { influence: props.influence, edit: (poses) => editPose(props, poses, world) };
+  const start = () => ({
+    forward: VECTOR3_ZERO,
+    previous: QUATERNION_IDENTITY,
+    from: QUATERNION_IDENTITY,
+    remaining: props.transitionStarted ? 1 : 0,
+  });
+  const timed = !isZeroApproxf(props.duration);
+  return {
+    influence: props.influence,
+    edit: (poses) => editPose(props, poses, world, timed ? start() : undefined),
+    world,
+    play: timed
+      ? () => {
+          const state = start();
+          return (poses, delta, current = world) => editPose(props, poses, current, state, delta);
+        }
+      : undefined,
+  };
 };
 
 readLookAtModifier.nodeTargets = (node) => targetsOf(node.properties as LookAtModifier3DProperties);

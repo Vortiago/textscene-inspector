@@ -4,6 +4,7 @@
  * skeleton makes of them. THREE-free, so the parser, the scene pass and the tests all read it.
  */
 
+import type { ModifierWorld } from './poseModifier.js';
 import { MESH_MISSING_BONE_BIND_MATRIX } from '../../../godot/rendering/meshStorage.js';
 import {
   affineInverseTransform3D,
@@ -17,12 +18,9 @@ import {
   type Transform3D,
 } from '../../../godot/math/transform3d.js';
 import {
-  normalizedQuaternion,
+  interpolateViaRest,
   QUATERNION_IDENTITY,
   quaternionInverse,
-  quaternionIsNormalized,
-  quaternionMultiply,
-  quaternionSlerp,
   type Quaternion,
 } from '../../../godot/math/quaternion.js';
 import { vector3Add, vector3Scaled, vector3Sub, type Vector3 } from '../../../godot/math/vector.js';
@@ -125,19 +123,7 @@ function summedOffsets(init: Vector3, values: readonly Vector3[]): Vector3 {
 
 /** `interpolate_via_rest(rotation, value, 1, init)` for each track in turn. */
 function composedTurns(init: Quaternion, initInverse: Quaternion, values: readonly Quaternion[]): Quaternion {
-  return values.reduce((rotation, value) => interpolatedViaRest(rotation, value, init, initInverse), init);
-}
-
-/** `Animation::interpolate_via_rest` (animation.cpp:5700) at weight 1, with the MATH_CHECKS of the editor. */
-function interpolatedViaRest(
-  from: Quaternion,
-  to: Quaternion,
-  rest: Quaternion,
-  restInverse: Quaternion
-): Quaternion {
-  if (![from, to, rest].every(quaternionIsNormalized)) return QUATERNION_IDENTITY;
-  const turn = quaternionSlerp(QUATERNION_IDENTITY, quaternionMultiply(restInverse, to), 1);
-  return normalizedQuaternion(quaternionMultiply(from, turn));
+  return values.reduce((rotation, value) => interpolateViaRest(rotation, value, 1, init, initInverse), init);
 }
 
 /**
@@ -288,20 +274,21 @@ export interface PoseModifier {
   edit: (poses: BonePoses) => void;
   /** A live modifier can be read anew as its neighbours move or the scene refreshes. */
   source?: { path: string; properties: unknown };
+  world?: ModifierWorld;
   /** A played edit returns true while it still needs time to reach a held pose. */
-  play?: () => (poses: BonePoses, delta: number) => boolean | void;
+  play?: () => (poses: BonePoses, delta: number, world?: ModifierWorld) => boolean | void;
 }
 
 /** `_process_modifiers` for one modifier: a full edit, or one blended by `influence` below one. */
 function runModifier(
   poses: BonePoses,
-  { influence, edit }: PoseModifier,
+  { influence, edit, world }: PoseModifier,
   played?: PlayedEdit,
   step?: PlaybackStep
 ): void {
   const before = influence < 1 ? poses.poseTransforms() : undefined;
   if (played) {
-    if (played(poses, step?.delta ?? 0) && step) step.needsFrame = true;
+    if (played(poses, step?.delta ?? 0, world) && step) step.needsFrame = true;
   } else edit(poses);
   if (before) poses.blendFrom(before, influence);
 }
