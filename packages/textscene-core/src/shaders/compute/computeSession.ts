@@ -38,7 +38,7 @@ const REVISION_RESULT_BYTES_AT_MOST = 2 ** 28;
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
 
-/** A compute file under edit: a revision stops the one before, and resources persist between them. */
+/** A compute file under edit: a revision stops the one before, and the resources at its slots persist. */
 export class ComputeSession {
   private revision = 0;
   private running: AbortController | undefined;
@@ -85,8 +85,9 @@ export class ComputeSession {
       if (running.signal.aborted && isAbort(error)) return undefined;
       throw error;
     }
-    this.resources = resources;
-    return this.settle(number, { revision: number, program, results, resources: [...resources.values()] });
+    const kept = boundOf(program, resources);
+    this.resources = new Map(kept.map((binding) => [keyOf(binding), binding]));
+    return this.settle(number, { revision: number, program, results, resources: kept });
   }
 
   /** Stops the running revision and the runner's workers, and forgets every resource. */

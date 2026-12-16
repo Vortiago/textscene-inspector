@@ -597,7 +597,11 @@ function resetTile(tile: TileVersions): void {
   tile.next = undefined;
 }
 
+/** Image counts and layer counts that keep their lists; past it, the one made longest ago goes. */
+const COUNTS_KEPT = 32;
+
 /** Each image count's atlas, made once: the drawn image fills it and the others hold no texel. */
+// eslint-disable-next-line no-restricted-syntax -- COUNTS_KEPT bounds it
 const scatterAtlases = new Map<number, ScatterAtlas>();
 
 interface ScatterAtlas {
@@ -630,6 +634,7 @@ function newScatterAtlas(count: number): ScatterAtlas {
     values[computeSizeName(image)] = imageSize;
   });
   const atlas = { values, size, sizes };
+  keepAtMost(scatterAtlases, COUNTS_KEPT - 1);
   scatterAtlases.set(count, atlas);
   return atlas;
 }
@@ -673,7 +678,13 @@ function newShift(
 
 const disposeTexture = (texture: THREE.Texture) => texture.dispose();
 
+/** Deletes the entries made longest ago until `map` holds at most `size`. */
+function keepAtMost(map: Map<number, unknown>, size: number): void {
+  while (map.size > size) map.delete(map.keys().next().value!);
+}
+
 /** Each layer count's layer indices, made once. */
+// eslint-disable-next-line no-restricted-syntax -- COUNTS_KEPT bounds it
 const layerIndicesBySize = new Map<number, readonly number[]>();
 
 /** @perFrame */
@@ -684,6 +695,7 @@ function layerIndices(layers: number): readonly number[] {
 /** @notPerFrame a layer count gets its indices once */
 function newLayerIndices(layers: number): readonly number[] {
   const indices = Array.from({ length: layers }, (_, layer) => layer);
+  keepAtMost(layerIndicesBySize, COUNTS_KEPT - 1);
   layerIndicesBySize.set(layers, indices);
   return indices;
 }

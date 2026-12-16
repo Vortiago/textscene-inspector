@@ -16,7 +16,7 @@ A Godot project can hold its own compute files, which its scripts bind and dispa
 - `ComputeRunner` splits a dispatch over workers by workgroup, unless an atomic can order the workgroups. A worker that fails to start or load rejects the dispatch: a runner given a worker factory never runs in the calling thread, where a runaway loop blocks the page and the abort signal cannot fire. A runner made without a factory runs in the calling thread.
 - `Webgl2Compute` takes a program only on positive evidence from its resources, calls and loops. A draw has no step limit or abort, so it takes only loops that end by their form: a `for` whose counter starts at a constant, steps by a constant towards a constant bound, and is not written in the body. The trips of nested loops and of the calls inside them multiply, and a program past 65,536 trips per invocation runs on the CPU. A failed link or run falls back to the CPU, and the result's reason says why.
 - A result holds new bytes. No GPU handle outlives a dispatch, so the caller owns every result and uploads it where it draws it.
-- `ComputeSession` holds a file under edit: a newer revision stops the one before, and a late result never becomes the latest. Resources persist from one revision to the next, as a `RenderingDevice` keeps its buffers.
+- `ComputeSession` holds a file under edit: a newer revision stops the one before, and a late result never becomes the latest. A resource at a slot the newest program declares persists from one revision to the next, as a `RenderingDevice` keeps its buffers. A resource at no such slot is dropped, so the buffers of earlier edits do not pile up.
 - The package runs no project script. The caller gives each binding and dispatch.
 
 ## Consequences

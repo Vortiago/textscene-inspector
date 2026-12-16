@@ -144,4 +144,18 @@ describe('ComputeSession', () => {
       /results to hold at most/
     );
   });
+
+  it("keeps only the resources at the newest program's slots, so each edit's buffers do not pile up", async () => {
+    const session = new ComputeSession(new ComputeRunner());
+    await session.run(revisionOf(1, [{ ...frameDispatch(0), bindings: [countsBinding([0, 0, 0, 0])] }]));
+    const moved = COUNTER.replace('binding = 0', 'binding = 1');
+    const counts = { ...countsBinding([0, 0, 0, 0]), binding: 1 };
+    await session.run({
+      source: sourceOf(1, moved),
+      dispatches: [{ ...frameDispatch(0), bindings: [counts] }],
+    });
+    const outcome = session.latest;
+    if (!outcome || outcome.refusal) throw new Error(`expected a result, found ${outcome?.refusal?.message}`);
+    expect(outcome.resources.map(({ set, binding }) => [set, binding])).toEqual([[0, 1]]);
+  });
 });

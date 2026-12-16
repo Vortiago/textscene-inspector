@@ -302,8 +302,17 @@ const JSON_KEY = {
     'Key a compute cache or comparison with text built from its parts, as printExpression or a join: JSON.stringify follows field order, and writes -0 as 0 and NaN and Infinity as null.',
 };
 
-/** The guards of every compute pass: the names it scopes, and the keys it compares. */
-const COMPUTE_GUARDS = [HAND_ROLLED_SCOPE, JSON_KEY];
+const UNBOUNDED_MODULE_CACHE = {
+  selector:
+    ':matches(Program, ExportNamedDeclaration) > VariableDeclaration > ' +
+    'VariableDeclarator:not([id.typeAnnotation.typeAnnotation.typeName.name=/^Readonly/]) > ' +
+    'NewExpression.init[callee.name=/^(Map|Set)$/][arguments.length=0]',
+  message:
+    'A module Map or Set that runs fill outlives every program, and user input can grow it: bound it, key it with perObject, or add `// eslint-disable-next-line no-restricted-syntax -- <what bounds it>`.',
+};
+
+/** The guards of every compute pass: the names it scopes, the keys it compares, and the caches it keeps. */
+const COMPUTE_GUARDS = [HAND_ROLLED_SCOPE, JSON_KEY, UNBOUNDED_MODULE_CACHE];
 
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
