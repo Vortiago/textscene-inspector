@@ -2,7 +2,7 @@
 type DrawnEffect = 'scene' | 'view' | 'none';
 
 /** Every message the page sends the worker, a request included. A new message must name its effect here. */
-export const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
+const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
   command: 'scene',
   options: 'scene',
   fileChanged: 'scene',
