@@ -68,6 +68,17 @@ describe('withGroupCallsInlined', () => {
     expect(text).not.toMatch(/id\(\)/);
   });
 
+  it.each([
+    ['the right of &&', 'bool b = gl_GlobalInvocationID.x != 0u && touch();'],
+    ['a branch of ?:', 'bool b = gl_GlobalInvocationID.x != 0u ? touch() : false;'],
+    ['a write before it', 'bool b = (n++ == 0) == touch();'],
+  ])('refuses to splice a call in %s, which would run it out of turn', (_, line) => {
+    const touch = 'int n = 0;\nbool touch() {\nn++;\nreturn gl_GlobalInvocationID.x == 0u;\n}\n';
+    expect(() =>
+      mainText(`${touch}void main() {\n${line}\nimageStore(dest, ivec2(0), vec4(float(n)));\n}`)
+    ).toThrow(/to splice it into main|beside a spliced call/);
+  });
+
   it('leaves a call of a function that touches no group state', () => {
     const text = mainText(
       'float half_of(float v) {\nreturn v * 0.5;\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(half_of(1.0)));\n}'

@@ -13,6 +13,7 @@ import {
   subExpressions,
   withSubExpressions,
 } from '../../language/treeWalk.js';
+import { writtenTargets } from '../../language/assignment.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { BARRIER_CALLS, isStore } from './computeCalls.js';
 
@@ -122,6 +123,7 @@ class Splicer {
       throw new Error(
         `expected the call of ${first.rname} at line ${first.position.line} outside a condition, to splice it into main`
       );
+    for (const expression of statementExpressions(statement)) this.refuseReordered(expression, true, false);
     const before: Statement[] = [];
     if (this.isVoidCall(statement)) {
       const operands = statement.operands.map((operand) => this.lifted(operand, before));
@@ -130,6 +132,21 @@ class Splicer {
     const rebuilt = withStatementExpressions(statement, (expression) => this.lifted(expression, before));
     return [...before, rebuilt];
   };
+
+  /** A splice runs a call first, so refuse one that && or ?: may skip, or that a write beside it precedes. */
+  private refuseReordered(expression: Expression, isTop: boolean, isSkippable: boolean): void {
+    const isSpliced = isCall(expression) && this.functions.has(expression.function);
+    if (isSpliced && isSkippable)
+      throw new Error(
+        `expected the call of ${expression.rname} outside &&, || or ?:, to splice it into main`
+      );
+    if (!isSpliced && !isTop && writesOrCalls(expression))
+      throw new Error(`expected no write or call beside a spliced call at line ${expression.position.line}`);
+    const parts = subExpressions(expression);
+    const skipsFrom = skippedOperandsFrom(expression);
+    for (let index = 0; index < parts.length; index++)
+      this.refuseReordered(parts[index]!, false, isSkippable || index >= skipsFrom);
+  }
 
   /** Whether `statement` is a call of a spliced void function, whose operands may call others. */
   private isVoidCall(statement: Statement): statement is CallNode {
@@ -197,6 +214,16 @@ class Splicer {
   private spliceAll(statements: Statement[]): readonly Statement[] {
     return rewriteBlock({ ...this.main.body, statements }, this.splice).statements;
   }
+}
+
+const writesOrCalls = (expression: Expression) =>
+  writtenTargets(expression).length > 0 || (isCall(expression) && expression.row.id === 'OP_CALL');
+
+/** The first operand of `expression` that may not run: the right of `&&` or `||`, the branches of `?:`. */
+function skippedOperandsFrom(expression: Expression): number {
+  if (expression.kind !== 'operator') return Infinity;
+  if (expression.op === 'OP_AND' || expression.op === 'OP_OR' || expression.op === 'OP_SELECT_IF') return 1;
+  return Infinity;
 }
 
 /** The locals that take a spliced call's operands, one for each parameter of `renamed`. */

@@ -85,6 +85,24 @@ void main() {
     }
   ),
   imageCase(
+    'image skipped helper: a helper that reads the invocation runs only when && reaches it',
+    `layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, rgba32f) uniform restrict writeonly image2D counted;
+int n = 0;
+bool touch() { n++; return gl_GlobalInvocationID.x == 0u; }
+void main() {
+  bool b = gl_GlobalInvocationID.x != 0u && touch();
+  imageStore(counted, ivec2(gl_GlobalInvocationID.xy), vec4(float(n), b ? 1.0 : 0.0, 0.0, 1.0));
+}
+`,
+    {
+      groups: [3, 1, 1],
+      resources: [image(0, FLOAT4, 3, 1, '00'.repeat(3 * 16))],
+      compare: { '0:0': FEW_ULPS },
+      expectedPath: 'cpu workers',
+    }
+  ),
+  imageCase(
     'image read and write: an rgba32f image scaled in place',
     `layout(local_size_x = 4, local_size_y = 4) in;
 layout(set = 0, binding = 0, rgba32f) uniform restrict image2D values;
