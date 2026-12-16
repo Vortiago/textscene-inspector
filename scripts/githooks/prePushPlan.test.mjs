@@ -268,6 +268,7 @@ describe('planChecks', () => {
   it('checks the golden headers when a chapter file or a fixture scene changes', () => {
     expect(plan(['scripts/visual/scenes/geometry.mjs'])).toContain('pnpm check:goldens');
     expect(plan(['scenes/fixtures/unit-box.tscn'])).toContain('pnpm check:goldens');
+    expect(plan(['package.json', 'scenes/fixtures/unit-box.tscn'])).toContain('pnpm check:goldens');
   });
 
   it('reads no @canonical tags for code outside the roots the list reads', () => {

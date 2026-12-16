@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { workspacePackages } from '../workspace.mjs';
 
@@ -25,7 +25,10 @@ function readWorkspace() {
   return new Map(
     workspacePackages().map((dir) => {
       const { name, dependencies = {} } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-      return [name, { dir: relative(REPO_ROOT, dir), dependencies: Object.keys(dependencies) }];
+      return [
+        name,
+        { dir: relative(REPO_ROOT, dir).split(sep).join('/'), dependencies: Object.keys(dependencies) },
+      ];
     })
   );
 }

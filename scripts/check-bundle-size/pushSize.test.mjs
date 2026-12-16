@@ -19,6 +19,13 @@ describe('sizeReport', () => {
     ]);
   });
 
+  it('names the bytes over the budget', () => {
+    const over = { sizes: { webview: 2_636_000 }, budgets: { webview: 2_631_000 } };
+    expect(sizeReport(over, null)).toEqual([
+      'webview: 2,636,000 B gzipped, no measure of the base found, 5,000 B over the budget of 2,631,000 B.',
+    ]);
+  });
+
   it('says when no base measure was found', () => {
     expect(sizeReport(head, null)).toEqual([
       'webview: 2,576,156 B gzipped, no measure of the base found, 54,844 B under the budget of 2,631,000 B.',

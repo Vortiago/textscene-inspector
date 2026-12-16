@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
+import { isCheckedOut, mergeBaseWithMain } from '../githooks/changes.mjs';
 import { runChecks } from '../githooks/runChecks.mjs';
 import { readGitHub } from '../readGitHub.mjs';
 
@@ -25,7 +25,8 @@ export function sizeReport(head, base) {
     baseSize === undefined
       ? 'no measure of the base found'
       : `${signed(size - baseSize)} B against ${base.sha.slice(0, SHORT_SHA_LENGTH)}`;
-  const line = `${MEASURED}: ${bytes(size)} B gzipped, ${change}, ${bytes(budget - size)} B under the budget of ${bytes(budget)} B.`;
+  const headroom = size > budget ? `${bytes(size - budget)} B over` : `${bytes(budget - size)} B under`;
+  const line = `${MEASURED}: ${bytes(size)} B gzipped, ${change}, ${headroom} the budget of ${bytes(budget)} B.`;
   return baseSize !== undefined && size > baseSize ? [line, GROWTH_NOTE] : [line];
 }
 
@@ -52,8 +53,6 @@ function baseMeasure(sha, dir) {
     return null;
   }
 }
-
-const isCheckedOut = (head) => git('rev-parse', `${head}^{commit}`) === git('rev-parse', 'HEAD');
 
 function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' } } });

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import prettierConfig from '../../prettier.config.mjs';
@@ -161,7 +161,9 @@ function readOptions() {
 const { values: options, positionals } = readOptions();
 /** lint-staged passes each staged file as an absolute path. */
 const only =
-  positionals.length > 0 ? new Set(positionals.map((path) => relative(REPO_ROOT, resolve(path)))) : undefined;
+  positionals.length > 0
+    ? new Set(positionals.map((path) => relative(REPO_ROOT, resolve(path)).split(sep).join('/')))
+    : undefined;
 
 if (options.help) {
   console.log(USAGE);

@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { git, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
+import { git, isCheckedOut, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
+import { changedEntries } from '../gitNameStatus.mjs';
 import { testsBeside } from '../githooks/colocatedTests.mjs';
 import { canonicalEntries } from '../canonical/canonicalTags.mjs';
 import { isTestFile, readImporters } from '../sourceTree.mjs';
@@ -66,8 +67,10 @@ function commits(bases, head) {
 
 /** Each path the diff from `base` renames, by its new path to its old: a moved file keeps its exports. */
 function renamesSince(base, ...head) {
-  const statuses = lines(git('diff', '--name-status', '--find-renames', '--diff-filter=R', base, ...head));
-  return new Map(statuses.map((status) => status.split('\t').slice(1).reverse()));
+  const renames = changedEntries(
+    git('diff', '--name-status', '--find-renames', '--diff-filter=R', base, ...head)
+  );
+  return new Map(renames.map(({ path, from }) => [path, from]));
 }
 
 /** Each shareable changed file with its text and its text at each base, each read once. */
@@ -114,7 +117,11 @@ function packageEntries() {
     const { name, exports } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
     for (const [subpath, conditions] of Object.entries(exports ?? {})) {
       const source = conditions?.['@textscene/source'];
-      if (source) entries.set(posix.join(name, subpath), posix.join(relative(REPO_ROOT, dir), source));
+      if (source)
+        entries.set(
+          posix.join(name, subpath),
+          posix.join(relative(REPO_ROOT, dir).split(sep).join(posix.sep), source)
+        );
     }
   }
   // `@textscene/renderer` has no source condition: the builds and Vitest read its source by this alias.
@@ -194,10 +201,12 @@ function check(bases, head) {
   const changes = head === undefined ? workingTree(bases) : commits(bases, head);
   const files = changedFiles(changes, bases);
   const sources = lazySources();
+  // The importer and copy rules read the sources on disk, which hold no other commit.
+  const readsDisk = head === undefined || isCheckedOut(head);
+  if (!readsDisk) console.log(`exports:check: ${head} is not checked out, so CI checks its shared helpers.`);
   const findings = [
     ...untestedFindings(files, changes),
-    ...untaggedSharedFindings(files, sources),
-    ...copyFindings(files, sources),
+    ...(readsDisk ? [...untaggedSharedFindings(files, sources), ...copyFindings(files, sources)] : []),
   ];
   for (const finding of findings) console.log(finding);
   if (findings.length === 0) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNameStatus, planForFiles, readAt } from './changes.mjs';
+import { isCheckedOut, parseNameStatus, planForFiles, readAt } from './changes.mjs';
 import { STATIC_GATE } from './prePushPlan.mjs';
 
 describe('parseNameStatus', () => {
@@ -45,5 +45,18 @@ describe('readAt', () => {
       throw new Error('fatal: path does not exist');
     };
     expect(readAt('abc', 'src/new.ts', run)).toBeUndefined();
+  });
+});
+
+describe('isCheckedOut', () => {
+  const commitOf = { HEAD: 'abc', main: 'abc', other: 'def' };
+  const run = (_, rev) => commitOf[rev.replace('^{commit}', '')];
+
+  it('holds a revision that names the checked-out commit', () => {
+    expect(isCheckedOut('main', run)).toBe(true);
+  });
+
+  it('leaves out a revision of another commit', () => {
+    expect(isCheckedOut('other', run)).toBe(false);
   });
 });

@@ -166,8 +166,11 @@ export function planChecks({
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];
   const bundleSize = bundleSizeChecks(all, pushed, isBundleInput);
+  const goldens = changed.some((path) => isGoldenInput(path, isNegativeFixture))
+    ? [['pnpm', 'check:goldens']]
+    : [];
   if (all.some((path) => TOOLCHAIN.test(path))) {
-    return [...STATIC_GATE, ...changeChecks(pushed), ...runTests, ...bundleSize, ...engineTests];
+    return [...STATIC_GATE, ...changeChecks(pushed), ...runTests, ...goldens, ...bundleSize, ...engineTests];
   }
 
   const plan = [];
@@ -197,9 +200,6 @@ export function planChecks({
   if (all.some((path) => VENDORED.test(path))) {
     plan.push(['node', 'scripts/vendor/verktoykasse.mjs', '--check']);
   }
-  if (changed.some((path) => isGoldenInput(path, isNegativeFixture))) {
-    plan.push(['pnpm', 'check:goldens']);
-  }
-  plan.push(...bundleSize, ...engineTests);
+  plan.push(...goldens, ...bundleSize, ...engineTests);
   return plan;
 }

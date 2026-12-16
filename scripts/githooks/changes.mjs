@@ -41,6 +41,15 @@ export function readAt(revision, path, run = git) {
   }
 }
 
+/**
+ * Whether `rev` is the checked-out commit, so the working tree holds its files.
+ *
+ * @canonical Whether a revision is the checked-out commit
+ */
+export function isCheckedOut(rev, run = git) {
+  return run('rev-parse', `${rev}^{commit}`) === run('rev-parse', 'HEAD^{commit}');
+}
+
 /** The commit where `rev` left `origin/main`, or undefined when this clone has no `origin/main`. */
 export function mergeBaseWithMain(rev, run = git) {
   try {
