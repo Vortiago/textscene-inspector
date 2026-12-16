@@ -2,6 +2,7 @@ import { isTypingTarget } from '@textscene/utils/isTypingTarget';
 import { resolveNavMode } from '../editorView/godotEditorCursor.js';
 import { exitPointerLock, requestPointerLock } from '../editorView/pointerLock.js';
 import {
+  ESCAPE_ECHO_MS,
   consumeEditorViewKey,
   freelookDirectionOf,
   isFreelookToggleKey,
@@ -37,6 +38,9 @@ export function forwardStageInput(canvas: HTMLCanvasElement, send: Send, view: S
   const document = canvas.ownerDocument;
   const window = document.defaultView!;
   let heldRightPointer: number | null = null;
+  let isLocked = false;
+  /** When the pointer lock last ended, on the clock of `performance.now()`. */
+  let lockEndedAt = -Infinity;
 
   const isFreelookActive = () =>
     document.pointerLockElement === canvas || (heldRightPointer !== null && view.isFreelookAvailable());
@@ -71,16 +75,21 @@ export function forwardStageInput(canvas: HTMLCanvasElement, send: Send, view: S
 
   function onKey(event: KeyboardEvent): void {
     if (isTypingTarget(event.target)) return;
+    if (isEscapeEcho(event)) event.stopImmediatePropagation();
     const isAtStage = event.target === canvas;
     takeKeyDefaults(event, isAtStage, isFreelookActive());
     send(stageInputOf(event, isAtStage ? 'stage' : 'window', canvas));
   }
 
-  const onPointerLockChange = (event: Event) =>
-    send({
-      ...stageInputOf(event, 'document', canvas),
-      fields: { isLocked: document.pointerLockElement === canvas },
-    });
+  const isEscapeEcho = (event: KeyboardEvent) =>
+    event.type === 'keydown' && event.code === 'Escape' && performance.now() - lockEndedAt < ESCAPE_ECHO_MS;
+
+  function onPointerLockChange(event: Event): void {
+    const wasLocked = isLocked;
+    isLocked = document.pointerLockElement === canvas;
+    if (wasLocked && !isLocked) lockEndedAt = performance.now();
+    send({ ...stageInputOf(event, 'document', canvas), fields: { isLocked } });
+  }
 
   const listeners: [EventTarget, string, EventListener, AddEventListenerOptions?][] = [
     [canvas, 'pointerdown', onPointerDown as EventListener],

@@ -6,7 +6,7 @@
 import { useFrame, type RootState } from '@react-three/fiber';
 import { useEffect } from 'react';
 import type { EditorControlsHandle } from './EditorControlsHandle.js';
-import { isFreelookToggleKey } from './editorKeyBindings.js';
+import { ESCAPE_ECHO_MS, isFreelookToggleKey } from './editorKeyBindings.js';
 import type { Freelook, FreelookControl } from './freelook.js';
 import { freelookCursor } from './godotEditorCursor.js';
 import { isTypingTarget } from '@textscene/utils/isTypingTarget';
@@ -16,11 +16,6 @@ import { exitPointerLock, holdsPointerLock, requestPointerLock } from './pointer
 function isAltKey(code: string): boolean {
   return code === 'AltLeft' || code === 'AltRight';
 }
-
-// A browser that ends the lock on Escape can send that keydown after `pointerlockchange`, when
-// freelook is already off. The key still belongs to freelook for this long, so it clears no
-// selection. No person presses Escape twice in this time.
-const ESCAPE_ECHO_MS = 100;
 
 /** Starts the toggle of a canvas's freelook, or ends it. It does nothing where Godot has no freelook. */
 function toggleFreelook(handle: EditorControlsHandle, get: RootState['get'], element: HTMLElement): void {

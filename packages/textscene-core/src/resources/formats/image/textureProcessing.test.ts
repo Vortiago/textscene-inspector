@@ -795,6 +795,20 @@ describe('createTextureFromBuffer in a render worker', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('has the page draw the pixels of an SVG a layered texture reads, at scale 1', async () => {
+    const onPage = vi.fn<PageImageDecoder>(async () => ({
+      data: new Uint8Array([4, 5, 6, 255]),
+      width: 1,
+      height: 1,
+    }));
+    decodeImagesOnPage(onPage);
+
+    const pixels = await decodeImagePixels(bytes, 'image/svg+xml');
+
+    expect(onPage).toHaveBeenCalledWith(expect.any(String), 1);
+    expect([...pixels.data]).toEqual([4, 5, 6, 255]);
+  });
+
   it('has the page draw an SVG at its import scale, as a worker decodes none', async () => {
     const onPage = vi.fn<PageImageDecoder>(async () => ({
       data: new Uint8Array([4, 5, 6, 255]),

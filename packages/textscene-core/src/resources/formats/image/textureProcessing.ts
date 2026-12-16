@@ -210,7 +210,11 @@ export async function decodeImagePixels(
   mimeType: string,
   manager?: THREE.LoadingManager
 ): Promise<ImagePixels> {
-  const texture = await decodeImage(data, mimeType, manager);
+  // An SVG goes through the page in a worker, which has no image element to draw it.
+  const texture =
+    mimeType === SVG_MIME_TYPE
+      ? await decodeSvg(data, 1, manager)
+      : await decodeImage(data, mimeType, manager);
   const pixels = readImagePixels(texture.image);
   texture.dispose();
   if (!pixels) throw new Error(`Failed to read the pixels of a decoded ${mimeType} image`);

@@ -162,6 +162,29 @@ describe('forwardStageInput', () => {
     expect(pageShortcut).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [50, false],
+    [100, true],
+  ])('gives the page an Escape %i ms after the pointer lock ends: %s', (msAfter, isHeard) => {
+    const { canvas } = forwarding();
+    let locked: Element | null = canvas;
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => locked });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    document.dispatchEvent(new Event('pointerlockchange'));
+    locked = null;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    const pageShortcut = vi.fn();
+    window.addEventListener('keydown', pageShortcut);
+
+    now.mockReturnValue(1000 + msAfter);
+    canvas.dispatchEvent(key('Escape', { key: 'Escape' }));
+    window.removeEventListener('keydown', pageShortcut);
+    now.mockRestore();
+    delete (document as { pointerLockElement?: unknown }).pointerLockElement;
+
+    expect(pageShortcut).toHaveBeenCalledTimes(isHeard ? 1 : 0);
+  });
+
   it('stops forwarding once removed', () => {
     const { canvas, sent, stop } = forwarding();
 
