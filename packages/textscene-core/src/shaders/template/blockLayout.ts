@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { elementOf, glslShapeOf } from './glslTypes.js';
 
@@ -74,6 +75,23 @@ export function blockLayout(
   return { members: placed, alignment, size: roundUp(size, alignment) };
 }
 
+/** Each struct laid out once per program, packing and order: nested structs would repeat it per level. */
+const structLayoutsOf = perObject((_structOf: StructOf) => new Map<string, Layout>());
+
+function structLayout(
+  type: string,
+  struct: StructNode,
+  packing: BlockPacking,
+  structOf: StructOf,
+  order: MatrixOrder
+): Layout {
+  const layouts = structLayoutsOf(structOf);
+  const key = `${type} ${packing} ${order}`;
+  let layout = layouts.get(key);
+  if (!layout) layouts.set(key, (layout = blockLayout(struct.members, packing, structOf, order)));
+  return layout;
+}
+
 interface Placement {
   readonly alignment: number;
   /** The bytes between two elements of an array, or the size of one value. */
@@ -102,7 +120,7 @@ function valuePlacement(
 ): Placement {
   const struct = structOf(type);
   if (struct) {
-    const layout = blockLayout(struct.members, packing, structOf, order);
+    const layout = structLayout(type, struct, packing, structOf, order);
     return { alignment: layout.alignment, stride: layout.size, size: layout.size };
   }
   const element = elementOf(type);

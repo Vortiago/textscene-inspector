@@ -76,15 +76,31 @@ function handle(text: string): string | undefined {
   return 'reason' in plan ? plan.reason : undefined;
 }
 
-function fastestMs(text: string): number {
+function fastestMs(text: string, run: (text: string) => unknown = handle): number {
   let fastest = Number.POSITIVE_INFINITY;
-  for (let run = 0; run < RUNS; run++) {
+  for (let attempt = 0; attempt < RUNS; attempt++) {
     const start = performance.now();
-    handle(text);
+    run(text);
     fastest = Math.min(fastest, performance.now() - start);
   }
   return fastest;
 }
+
+/** A buffer holding a struct of `depth` levels, each level two members of the level below. */
+function nestedStructs(depth: number): string {
+  const levels = Array.from({ length: depth }, (_, n) => `struct S${n + 1} { S${n} a; S${n} b; };\n`);
+  return `#version 450
+layout(local_size_x = 1) in;
+struct S0 { float x; };
+${levels.join('')}layout(set = 0, binding = 0, std430) buffer Data { S${depth} nested; float v; } data;
+void main() { data.v = 1.0; }
+`;
+}
+
+const compile = (text: string) => compileComputeStage({ path: 'growth.glsl', text });
+
+/** Few enough levels that a layout walking each member of each level once still runs in time. */
+const STRUCT_LEVELS = 4;
 
 describe('the work a program takes as it grows', () => {
   it.each(Object.entries(SHAPES))('takes time about linear in its %s', (_, { parts, build }) => {
@@ -100,4 +116,10 @@ describe('the work a program takes as it grows', () => {
       expect(handle(`${HEADER}${build(parts * GROWTH)}`)).toBeUndefined();
     }
   );
+
+  it('takes time about linear in the levels of a struct that holds two of the level below', () => {
+    const small = fastestMs(nestedStructs(STRUCT_LEVELS), compile);
+    const large = fastestMs(nestedStructs(STRUCT_LEVELS * GROWTH), compile);
+    expect(large / small).toBeLessThan(TIME_RATIO_AT_MOST);
+  });
 });

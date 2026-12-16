@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import {
   blockLayout,
   columnStride,
@@ -49,6 +50,9 @@ export const LANE_BYTES = 4;
 /** The bytes between two lanes of a vector in memory. */
 export const laneStrideOf = (type: MemoryType & { kind: 'lanes' }) => type.laneStride ?? LANE_BYTES;
 
+/** Each struct's memory type made once per program, packing and order, so nested levels share one. */
+const structTypesOf = perObject((_structOf: StructOf) => new Map<string, MemoryType>());
+
 /** The memory type of `type`, an element of it when `arraySize` is given, as `packing` lays it out. */
 function memoryType(
   type: string,
@@ -69,7 +73,15 @@ function memoryType(
   if (element.arraySize !== undefined)
     return memoryType(element.type, element.arraySize, packing, structOf, order);
   const struct = structOf(type);
-  if (struct) return structType(struct.members, packing, structOf, order);
+  if (struct) {
+    const types = structTypesOf(structOf);
+    const key = `${type} ${packing} ${order}`;
+    const known = types.get(key);
+    if (known) return known;
+    const made = structType(struct.members, packing, structOf, order);
+    types.set(key, made);
+    return made;
+  }
   const shape = glslShapeOf(type);
   if (!shape || isSixteenBit(shape.scalar))
     throw new Error(`expected a 32-bit value type or a struct in memory, got ${type}`);
