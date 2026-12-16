@@ -14,7 +14,10 @@ const POSITION = { file: 'frame.glsl', line: 3, column: 1 };
 const OTHER_POSITION = { file: 'frame.glsl', line: 9, column: 5 };
 
 /** The lanes a trace may hold. */
-const TRACE_LANES_AT_MOST = 2 ** 22;
+const TRACE_LANES_AT_MOST = 2 ** 20;
+
+/** The lanes an entry costs before its value: an object header, as a worker clones each entry. */
+const ENTRY_LANES = 4;
 
 /** A frame of a run with `stepLimit` steps; the invocation traces when `trace` is given. */
 function frameOf(stepLimit: number, trace?: ComputeTraceEntry[]): Frame {
@@ -105,17 +108,22 @@ describe('record', () => {
 
   it('counts the lanes it holds, an array costing its header beside its parts', () => {
     const frame = frameOf(10, []);
-    record(frame, POSITION);
     record(frame, POSITION, 5);
     record(frame, POSITION, [1, 2]);
     const ARRAY_HEADER_LANES = 4;
-    expect(frame.run.traceLanes).toBe(1 + 2 + (1 + ARRAY_HEADER_LANES + 2));
+    expect(frame.run.traceLanes).toBe(ENTRY_LANES + 1 + (ENTRY_LANES + ARRAY_HEADER_LANES + 2));
   });
 
-  it('refuses a trace that would hold more than 2^22 lanes', () => {
+  it('counts an entry with no value as its object header', () => {
     const frame = frameOf(10, []);
-    frame.run.traceLanes = TRACE_LANES_AT_MOST;
-    expect(() => record(frame, POSITION)).toThrow('the trace would hold more than 4194304 values');
+    record(frame, POSITION);
+    expect(frame.run.traceLanes).toBe(ENTRY_LANES);
+  });
+
+  it('refuses a trace that would hold more than 2^20 lanes', () => {
+    const frame = frameOf(10, []);
+    frame.run.traceLanes = TRACE_LANES_AT_MOST - ENTRY_LANES + 1;
+    expect(() => record(frame, POSITION)).toThrow('the trace would hold more than 1048576 values');
   });
 });
 

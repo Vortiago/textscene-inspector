@@ -33,6 +33,13 @@ const TOUCHES = [
 const mainText = (text: string) =>
   printTemplateStage(withGroupCallsInlined(stageOf(IMAGE + text))).split('void main()')[1]!;
 
+/** A sum of `read` calls from `first` to `end`, bracketed in halves so its tree stays shallow. */
+function balancedSum(first: number, end: number): string {
+  if (end - first === 1) return `read(${first % 4})`;
+  const middle = Math.floor((first + end) / 2);
+  return `(${balancedSum(first, middle)} + ${balancedSum(middle, end)})`;
+}
+
 describe('withGroupCallsInlined', () => {
   it("splices a void call that stores into main, each parameter a local set to the call's operand", () => {
     const text = mainText(
@@ -162,7 +169,7 @@ describe('withGroupCallsInlined', () => {
   });
 
   it('splices many calls in one statement in a time that grows with the calls, not their square', () => {
-    const calls = Array.from({ length: 3000 }, (_, index) => `read(${index % 4})`).join(' + ');
+    const calls = balancedSum(0, 3000);
     const text = mainText(
       `float read(int i) {\nreturn cache[i];\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(${calls}));\n}`
     );

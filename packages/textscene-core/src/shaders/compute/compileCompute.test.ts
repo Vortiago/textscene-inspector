@@ -72,6 +72,44 @@ describe('compileCompute', () => {
   });
 });
 
+describe('an expression past the deepest tree the port walks', () => {
+  const stageOf = (body: string) =>
+    `#version 450\nlayout(local_size_x = 1) in;\nvoid main() {\n  float x = 1.0;\n  ${body};\n}\n`;
+  const DEPTH_REFUSAL = 'the expression nests deeper than 256 levels, which the port does not run';
+
+  it('is refused for a chain of operators', () => {
+    const chain = Array.from({ length: 300 }, () => 'x').join(' + ');
+    const { refusal } = compileComputeStage({ path: 'deep.glsl', text: stageOf(`x = ${chain}`) });
+    expect(refusal?.message).toContain(DEPTH_REFUSAL);
+  });
+
+  it('is refused for nested brackets', () => {
+    const { refusal } = compileComputeStage({
+      path: 'deep.glsl',
+      text: stageOf(`x = ${'('.repeat(300)}x${')'.repeat(300)}`),
+    });
+    expect(refusal?.message).toContain(DEPTH_REFUSAL);
+  });
+
+  it('is refused for a chain of assignments', () => {
+    const { refusal } = compileComputeStage({ path: 'deep.glsl', text: stageOf('x = '.repeat(300) + 'x') });
+    expect(refusal?.message).toContain(DEPTH_REFUSAL);
+  });
+
+  it('is refused for a chain of signs', () => {
+    const { refusal } = compileComputeStage({
+      path: 'deep.glsl',
+      text: stageOf(`x = ${'- '.repeat(20_000)}x`),
+    });
+    expect(refusal?.message).toContain(DEPTH_REFUSAL);
+  });
+
+  it('compiles a chain within the depth', () => {
+    const chain = Array.from({ length: 200 }, () => 'x').join(' + ');
+    expect(compileComputeStage({ path: 'deep.glsl', text: stageOf(`x = ${chain}`) }).program).toBeDefined();
+  });
+});
+
 describe('a stage of a long path', () => {
   it('is refused, as a worker copies the path once per source position', () => {
     const path = `res://${'a'.repeat(300)}.glsl`;

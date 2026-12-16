@@ -31,6 +31,11 @@ describe('canonicalDispatch', () => {
     ]);
   });
 
+  it('leaves group counts of another length for the check to refuse, without copying them', () => {
+    const groups = new Array(10_000_000) as unknown as readonly [number, number, number];
+    expect(canonicalDispatch({ groups, bindings: [] }).groups).toBe(groups);
+  });
+
   it('leaves the bindings for declaredDispatch to trim', () => {
     const bindings = [withStray({ set: 0, binding: 0, buffer: new ArrayBuffer(4) })];
     expect(canonicalDispatch({ groups: [1, 1, 1], bindings }).bindings).toBe(bindings);

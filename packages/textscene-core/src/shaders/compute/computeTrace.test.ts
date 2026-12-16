@@ -80,6 +80,6 @@ void main() {
       bindings: [],
       trace: { group: [0, 0, 0] as const, lane: 0 },
     };
-    expect(() => dispatchCompute(held, dispatch)).toThrow('the trace would hold more than 4194304 values');
+    expect(() => dispatchCompute(held, dispatch)).toThrow('the trace would hold more than 1048576 values');
   });
 });

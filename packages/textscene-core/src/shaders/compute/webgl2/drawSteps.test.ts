@@ -15,8 +15,8 @@ describe('invocationSteps', () => {
   });
 
   it('counts each part of a straight-line statement', () => {
-    const chain = Array.from({ length: 2000 }, () => 'x').join(' + ');
-    expect(invocationSteps(programOf(`  float x = 1.0;\n  x = ${chain};\n`))).toBeGreaterThan(2000);
+    const chain = Array.from({ length: 200 }, () => 'x').join(' + ');
+    expect(invocationSteps(programOf(`  float x = 1.0;\n  x = ${chain};\n`))).toBeGreaterThan(200);
   });
 
   it('multiplies the work of each pass of a bounded loop by its trips', () => {

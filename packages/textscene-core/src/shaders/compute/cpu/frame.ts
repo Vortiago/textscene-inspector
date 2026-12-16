@@ -85,8 +85,11 @@ export function spendSteps(run: RunState, steps: number, position: SourcePositio
   if ((run.steps += steps) > run.stepLimit) throw new StepLimitError(run.stepLimit, position);
 }
 
-/** The lanes a trace may hold: each entry keeps its own copy, so the step limit does not bound them. */
-const TRACE_LANES_AT_MOST = 2 ** 22;
+/** The lanes a trace may hold: a worker clones it whole into its reply, so steps bound it too loosely. */
+const TRACE_LANES_AT_MOST = 2 ** 20;
+
+/** The lanes an entry costs before its value: an object header, counted as an array's. */
+const ENTRY_LANES = ARRAY_LANES;
 
 /** Thrown when a trace would hold more lanes than `TRACE_LANES_AT_MOST`. */
 class TraceLimitError extends Error {
@@ -108,7 +111,7 @@ function heldLanes(value: Value): number {
 export function record(frame: Frame, position: SourcePosition, value?: Value): void {
   const trace = frame.invocation.trace;
   if (!trace) return;
-  frame.run.traceLanes += value === undefined ? 1 : 1 + heldLanes(value);
+  frame.run.traceLanes += ENTRY_LANES + (value === undefined ? 0 : heldLanes(value));
   if (frame.run.traceLanes > TRACE_LANES_AT_MOST) throw new TraceLimitError(position);
   trace.push(value === undefined ? { position } : { position, value: cloned(value) });
 }

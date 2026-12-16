@@ -8,9 +8,9 @@ function picked<T extends object, K extends keyof T>(source: T, keys: readonly K
   return kept;
 }
 
-/** The counts alone, as a worker clones an array's other fields too; a non-array stays for the check. */
+/** The three counts alone, as a worker clones an array's other fields; another shape stays for the check. */
 const countsOf = <T extends readonly number[]>(counts: T): T =>
-  Array.isArray(counts) ? ([...counts] as unknown as T) : counts;
+  Array.isArray(counts) && counts.length === 3 ? ([counts[0], counts[1], counts[2]] as unknown as T) : counts;
 
 /** The entry's id and value alone, for each entry a dispatch keeps. */
 export const specializationOf = (entry: SpecializationValue): SpecializationValue =>

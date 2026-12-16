@@ -41,6 +41,7 @@ import type { PpToken } from './ppScanner.js';
 import { unportedRefusal } from './unportedGlsl.js';
 import type { TemplateCursor } from './templateCursor.js';
 import { memberIndexOf } from '../language/memberIndex.js';
+import { expressionDepth, MAX_EXPRESSION_DEPTH } from '../language/expressionLimits.js';
 
 export { RUNTIME_SIZED };
 
@@ -193,9 +194,15 @@ const UNARY_OPS: Readonly<Record<string, string>> = {
   '--': 'OP_DECREMENT',
 };
 
+/** Each pass over a tree recurses once a level, so a deeper tree would pass the stack's limit. */
+const DEPTH_REFUSAL = `the expression nests deeper than ${MAX_EXPRESSION_DEPTH} levels, which the port does not run`;
+
 export class GlslExpressionParser {
   /** Each call's overload by its name, the overloads declared so far, and its argument types. */
   private readonly resolvedCalls = new Map<string, TemplateFunction>();
+
+  /** The expressions open now, one inside another. */
+  private nesting = 0;
 
   constructor(
     private readonly tokens: TemplateCursor,
@@ -205,6 +212,24 @@ export class GlslExpressionParser {
 
   /** An expression with its assignments: section 5.17's `assignment_expression`. */
   expression(): Expression {
+    return this.withinDepth(() => this.assignmentExpression());
+  }
+
+  /** `parse`'s expression, refused when brackets, assignments or operators nest it too deep. */
+  private withinDepth(parse: () => Expression): Expression {
+    if (this.nesting >= MAX_EXPRESSION_DEPTH) this.tokens.fail(DEPTH_REFUSAL);
+    this.nesting += 1;
+    try {
+      const expression = parse();
+      if (this.nesting === 1 && expressionDepth(expression) > MAX_EXPRESSION_DEPTH)
+        this.tokens.fail(DEPTH_REFUSAL, expression.position);
+      return expression;
+    } finally {
+      this.nesting -= 1;
+    }
+  }
+
+  private assignmentExpression(): Expression {
     const target = this.conditional();
     const op = ASSIGN_OPS[this.tokens.peekText()];
     if (!op || this.tokens.peek()?.kind !== 'punctuator') return target;
@@ -227,7 +252,7 @@ export class GlslExpressionParser {
 
   /** A constant expression: an array size, a `case` label or a layout value. */
   constantInteger(): Expression {
-    return this.conditional();
+    return this.withinDepth(() => this.conditional());
   }
 
   /** A layout value: a constant integer expression, folded to its constant where it folds (section 4.4). */
@@ -355,12 +380,12 @@ export class GlslExpressionParser {
     const token = this.tokens.peek();
     if (token?.kind === 'punctuator' && token.text === '+') {
       this.tokens.next();
-      return this.unary();
+      return this.withinDepth(() => this.unary());
     }
     const op = token?.kind === 'punctuator' ? UNARY_OPS[token.text] : undefined;
     if (!op) return this.postfix(this.primary());
     this.tokens.next();
-    const operand = this.unary();
+    const operand = this.withinDepth(() => this.unary());
     if (op === 'OP_INCREMENT' || op === 'OP_DECREMENT') this.writable(operand, token!);
     this.takenBy(op, operand, token!);
     if (op === 'OP_NEGATE' && operand.kind === 'constant') return negated(operand, token!);
