@@ -1,5 +1,5 @@
 name: Set up the workspace
-description: Install pnpm (the version in packageManager), Node and the workspace dependencies.
+description: Install Node, pnpm (the version in packageManager) and the workspace dependencies.
 
 inputs:
   template-files:
@@ -11,12 +11,15 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
+    # The pnpm installer runs npm, which the job container may lack.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc
-        cache: pnpm
+        package-manager-cache: false
+
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        cache: true
 
     # The install's postinstall vendors the demo corpora and writes the fixture manifest. It
     # fetches nothing when the restored corpora hold the current recipe. The script prints that
