@@ -147,4 +147,28 @@ void main() {
       expectedPath: 'cpu workers',
     }
   ),
+  imageTypeCase('an image1D given 3 rows, which Godot sizes as one', {
+    declaration: 'image1D source',
+    local: [4, 1, 1],
+    texel: 'int(gl_LocalInvocationID.x)',
+    code: 'float(gl_LocalInvocationID.x) + 0.5',
+    size: 'float(imageSize(source))',
+    resource: { ...typedImage('1d', 4, 1, 1), height: 3 },
+  }),
+  imageTypeCase('an image1DArray given 3 rows, which Godot sizes as one', {
+    declaration: 'image1DArray source',
+    local: [4, 2, 1],
+    texel: 'ivec2(gl_LocalInvocationID.xy)',
+    code: 'float(gl_LocalInvocationID.x * 10u + gl_LocalInvocationID.y)',
+    size: 'float(imageSize(source).x * 10 + imageSize(source).y)',
+    resource: { ...typedImage('1d array', 4, 1, 2), height: 3 },
+  }),
+  imageTypeCase('an image2D given 3 layers, which Godot sizes as one', {
+    declaration: 'image2D source',
+    local: [2, 2, 1],
+    texel: 'ivec2(gl_LocalInvocationID.xy)',
+    code: 'float(gl_LocalInvocationIndex) + 0.5',
+    size: 'float(imageSize(source).x * 10 + imageSize(source).y)',
+    resource: { ...typedImage('2d', 2, 2, 1), depth: 3 },
+  }),
 ];

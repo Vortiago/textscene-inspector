@@ -36,7 +36,7 @@ const result = await runner.dispatch(program, {
 });
 ```
 
-A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. `depth` holds the layers of a layered image: a cube's 6 faces, a cube array's faces of each cube in turn, or a 1D array's rows, whose `height` is 1. A dispatch throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`), when it:
+A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. `depth` holds the layers of a layered image: a cube's 6 faces, a cube array's faces of each cube in turn, or a 1D array's rows. As Godot does, the runner reads a 1D image as one row and an image of no layers as one layer, whatever `height` and `depth` say. A dispatch throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`), when it:
 
 - gives a group count outside 1 to 65,535, or a workgroup size no Vulkan device must run;
 - misses a binding, or binds a buffer too small or a resource of another kind;

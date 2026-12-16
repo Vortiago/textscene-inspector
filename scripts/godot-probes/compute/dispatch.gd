@@ -196,25 +196,22 @@ func texture_format(resource: Dictionary) -> RDTextureFormat:
 	format.format = RenderingDevice[resource.format]
 	format.width = int(resource.width)
 	format.height = int(resource.height)
-	var depth := int(resource.get("depth", 1))
+	# Godot sizes each texture type itself (rendering_device.cpp:949), so every type takes the case's depth.
+	format.depth = int(resource.get("depth", 1))
+	format.array_layers = format.depth
 	match resource.get("dimension", "2d"):
 		"3d":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_3D
-			format.depth = depth
 		"1d":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_1D
 		"1d array":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_1D_ARRAY
-			format.array_layers = depth
 		"2d array":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
-			format.array_layers = depth
 		"cube":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_CUBE
-			format.array_layers = depth
 		"cube array":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_CUBE_ARRAY
-			format.array_layers = depth
 	if is_multisample(resource):
 		format.samples = SAMPLE_COUNTS[int(resource.samples)]
 		format.usage_bits = (

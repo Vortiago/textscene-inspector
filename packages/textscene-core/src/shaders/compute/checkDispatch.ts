@@ -75,14 +75,11 @@ function cubeProblem(resource: ComputeResource, where: string, image: ComputeIma
   return undefined;
 }
 
-/** Godot 4.6.3 cannot bind an image buffer (rendering_device_driver_vulkan.cpp:4351); 1D has one row. */
-function imageTypeProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
+/** Godot 4.6.3 cannot bind an image buffer (rendering_device_driver_vulkan.cpp:4351). */
+function imageTypeProblem(resource: ComputeResource, where: string): string | undefined {
   const info = opaqueTypeInfo(resource.type ?? '');
-  if (info?.kind !== 'image') return undefined;
-  if (info.texture === 'Buffer')
+  if (info?.kind === 'image' && info.texture === 'Buffer')
     return `${where}: expected an image type Godot 4.6.3 binds, found ${resource.type}`;
-  if (info.texture === '1D' && image.height !== 1)
-    return `${where}: expected a height of 1 for an ${resource.type}, found ${image.height}`;
   return undefined;
 }
 
@@ -92,7 +89,7 @@ function imageProblem(resource: ComputeResource, where: string, image: ComputeIm
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
     return `${where}: expected ${resource.format}, found ${image.format}`;
   const sizeProblem =
-    imageTypeProblem(resource, where, image) ??
+    imageTypeProblem(resource, where) ??
     imageSizeProblem(where, image) ??
     cubeProblem(resource, where, image);
   if (sizeProblem) return sizeProblem;

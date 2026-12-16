@@ -22,6 +22,7 @@ import { bindingsBySlot, numberedResources, type BindingSlot } from './bindingSl
 import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
 import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
+import { withGodotExtent } from './imageExtent.js';
 import { hasLayout } from '../template/layoutEntries.js';
 import { layoutNumber } from './layoutQualifiers.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
@@ -383,9 +384,13 @@ export const specializationValuesOf = (
   given: readonly SpecializationValue[] = []
 ): ReadonlyMap<number, number | boolean> => new Map(given.map(({ id, value }) => [id, value]));
 
-/** `dispatch` as Godot reads it: what binds each slot `program` declares, and its declared constants. */
+/** `dispatch` as Godot reads it: what binds each declared slot, sized as Godot sizes it, and constants. */
 export function declaredDispatch(program: ComputeProgram, dispatch: ComputeDispatch): ComputeDispatch {
-  const bindings = bindingsBySlot(program.slots, dispatch).filter((binding) => binding !== undefined);
+  const typeOfSlot: (string | undefined)[] = [];
+  for (const resource of program.resources) typeOfSlot[resource.slot] ??= resource.type;
+  const bindings = bindingsBySlot(program.slots, dispatch).flatMap((binding, slot) =>
+    binding ? [withGodotExtent(binding, typeOfSlot[slot])] : []
+  );
   return withDeclaredSpecialization(program, { ...dispatch, bindings });
 }
 

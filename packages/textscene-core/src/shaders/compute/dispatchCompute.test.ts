@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
 import { checkDispatch, ComputeDispatchError } from './checkDispatch.js';
+import { declaredDispatch } from './computeProgram.js';
 import { StepLimitError } from './cpu/frame.js';
 import { dispatchGroups } from './dispatchCompute.js';
 
@@ -271,14 +272,19 @@ void main() {}
     );
   });
 
-  it.each(['image1D', 'image1DArray'])('refuses an %s of more than one row', (type) => {
-    expect(() => checkDispatch(declaring(type), dispatchOf(4, 2))).toThrow(
-      `expected a height of 1 for an ${type}, found 2`
-    );
-  });
-
-  it('takes an image1DArray of one row and three layers', () => {
-    expect(() => checkDispatch(declaring('image1DArray'), dispatchOf(4, 1, 3))).not.toThrow();
+  it.each([
+    ['image1D', 4, 3, 1, 4],
+    ['image1DArray', 4, 3, 2, 8],
+    ['image2D', 2, 2, 3, 4],
+  ])('reads an %s of %s by %s by %s as Godot sizes it, %s texels', (type, width, height, depth, texels) => {
+    const program = declaring(type);
+    const given = dispatchOf(width, height, depth);
+    const image = given.bindings[0]!.image;
+    const dispatch = {
+      ...given,
+      bindings: [{ ...given.bindings[0]!, image: { ...image, bytes: new ArrayBuffer(texels * 4) } }],
+    };
+    expect(() => checkDispatch(program, declaredDispatch(program, dispatch))).not.toThrow();
   });
 });
 

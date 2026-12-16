@@ -3689,6 +3689,48 @@
           "hex": "9fc4e90ea4c4e90eef14395ef414395e3f6489ae446489ae8fb4d9fe94b4d9fe"
         }
       }
+    },
+    "image types: load, store and size of an image1D given 3 rows, which Godot sizes as one": {
+      "hash": "6ce7ed1a9f47cbed9ac68283512a2ff89af450ca97640eb14438d5c7b0b3c9cf",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000080bf000000be0000403f0000d03f00008040"
+        },
+        "0:1": {
+          "hex": "0000003f0000c03f0000204000006040"
+        }
+      }
+    },
+    "image types: load, store and size of an image1DArray given 3 rows, which Godot sizes as one": {
+      "hash": "e074d66928bf3d019e69575adc3b3e20ac10777fed21cf4c27d6ea91e7dafa17",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000080bf000000be0000403f0000d03f0000c0be0000003f0000b03f000020bf00002842"
+        },
+        "0:1": {
+          "hex": "00000000000020410000a0410000f0410000803f000030410000a8410000f841"
+        }
+      }
+    },
+    "image types: load, store and size of an image2D given 3 layers, which Godot sizes as one": {
+      "hash": "6f7c80de264a694d381d2afde4300fd93985d3af380f7d3720868f01390bbd2a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000080bf000000be0000403f0000d03f0000b041"
+        },
+        "0:1": {
+          "hex": "0000003f0000c03f0000204000006040"
+        }
+      }
     }
   }
 }
