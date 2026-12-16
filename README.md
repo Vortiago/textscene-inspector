@@ -42,11 +42,11 @@ Godot's own picture of it, and lists where the two differ.
 
 ## What it does not do
 
-- It reads Godot 4 scenes only. A Godot 3 scene (`format=2`) is not supported.
-- It runs no scripts, GDScript or C#. The preview shows what the `.tscn` file holds, as Godot's
-  editor shows the scene before you press Play. A scene that builds or moves its nodes from a
-  script looks different in the game. Godot's editor runs `@tool` scripts, so their changes do not
-  show here either.
+- It reads Godot 4 scenes only. It does not support a Godot 3 scene (`format=2`).
+- It runs no scripts, GDScript or C#. The preview shows what the `.tscn` file holds, in every
+  mode. A scene that builds or moves its nodes from a script looks different in Godot. Godot's
+  editor runs `@tool` (GDScript) and `[Tool]` (C#) scripts. The preview does not, so their changes
+  do not show here.
 
 ## Contribute
 
