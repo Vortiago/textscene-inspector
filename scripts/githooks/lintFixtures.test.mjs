@@ -13,21 +13,9 @@ function errors() {
 }
 
 it.each(['unit-box.TsCn', 'material.TrEs'])('stages %s for fixture lint', (name) => {
-  expect(Object.entries(staged).find(([pattern]) => matchesGlob(name, pattern))?.[1][0]).toBe(
+  expect(Object.entries(staged).find(([pattern]) => matchesGlob(name, pattern))?.[1]).toBe(
     'node scripts/lintFixtures.mjs'
   );
-});
-
-it('checks the golden headers once for a staged fixture, after its lint', () => {
-  const [, goldenHeaders] = Object.entries(staged).find(([pattern]) => matchesGlob('a.tscn', pattern))[1];
-  expect(goldenHeaders(['/repo/scenes/fixtures/unit-a.tscn', '/repo/scenes/fixtures/unit-b.tscn'])).toBe(
-    'node scripts/visual/goldenHeaders.mjs'
-  );
-});
-
-it('skips the golden headers for a staged scene outside the fixtures', () => {
-  const [, goldenHeaders] = Object.entries(staged).find(([pattern]) => matchesGlob('a.tscn', pattern))[1];
-  expect(goldenHeaders(['/repo/vendor/demo/main.tscn'])).toEqual([]);
 });
 
 it('reports the missing input paths', async () => {

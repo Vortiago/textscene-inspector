@@ -95,6 +95,10 @@ function bundleSizeChecks(all, pushed, isBundleInput) {
 /** A chapter registers a golden and a fixture holds its header, which `check:goldens` reads. */
 const GOLDEN_INPUT = /^scripts\/visual\/scenes\/[^/]+\.mjs$|^scenes\/fixtures\/.+\.tscn$/;
 
+export function isGoldenInput(path, isNegativeFixture) {
+  return GOLDEN_INPUT.test(path) && !isNegativeFixture(path);
+}
+
 /**
  * The packages whose `type-check:tests` project holds every file of their `type-check` project,
  * with options no looser, so the push runs only the tests one. CI runs both. The web previewer is
@@ -193,7 +197,7 @@ export function planChecks({
   if (all.some((path) => VENDORED.test(path))) {
     plan.push(['node', 'scripts/vendor/verktoykasse.mjs', '--check']);
   }
-  if (changed.some((path) => GOLDEN_INPUT.test(path) && !isNegativeFixture(path))) {
+  if (changed.some((path) => isGoldenInput(path, isNegativeFixture))) {
     plan.push(['pnpm', 'check:goldens']);
   }
   plan.push(...bundleSize, ...engineTests);

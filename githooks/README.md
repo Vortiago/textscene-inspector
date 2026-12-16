@@ -6,7 +6,7 @@ printed order.
 
 | Hook | Runs | Checks |
 | --- | --- | --- |
-| `pre-commit` | `pnpm exec lint-staged` | eslint, Prettier and `comments:check` on the staged files, the scene lint, and `check:goldens` for a staged chapter or fixture, as [`lint-staged.config.mjs`](../lint-staged.config.mjs) sets |
+| `pre-commit` | `pnpm exec lint-staged`, then `scripts/githooks/stagedGoldens.mjs` | eslint, Prettier and `comments:check` on the staged files and the scene lint, as [`lint-staged.config.mjs`](../lint-staged.config.mjs) sets. Then `check:goldens` for a staged chapter or fixture, after the writers finish |
 | `commit-msg` | `.claude/skills/conventional-commits/commit-msg.sh` | The commit header: a [Conventional Commit](https://www.conventionalcommits.org/) |
 | `pre-push` | `scripts/githooks/prePush.mjs` | The static checks that match the pushed files and the tests beside them, from `scripts/githooks/prePushPlan.mjs` |
 
