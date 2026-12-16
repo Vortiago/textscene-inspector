@@ -27,13 +27,15 @@ export function stagedBytes(
   return bytes;
 }
 
-/** Why a dispatch's images do not fit the staging budget: the CPU path reads them in their own format. */
+/** Why a dispatch with its tables does not fit the staging budget, which leaves the tile memory free. */
 export function stagingReason(
   draws: readonly ComputeDraw[],
   program: ComputeProgram,
-  dispatch: ComputeDispatch
+  dispatch: ComputeDispatch,
+  tableBytes: number
 ): string | undefined {
   const bytes = stagedBytes(draws, program, dispatch);
-  if (bytes <= STAGED_BYTES_AT_MOST) return undefined;
-  return `its images take ${bytes} bytes as float textures and targets, past ${STAGED_BYTES_AT_MOST}`;
+  if (bytes + tableBytes <= STAGED_BYTES_AT_MOST) return undefined;
+  const tables = tableBytes > 0 ? `, and its tables ${tableBytes}` : '';
+  return `its images take ${bytes} bytes as float textures and targets${tables}, past ${STAGED_BYTES_AT_MOST}`;
 }

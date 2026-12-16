@@ -47,8 +47,8 @@ export function sampled(
   const texelZ = axes > 2 ? lanes[2]! * depth + (offset[2] ?? 0) : 0;
   if (filter === 'nearest')
     return image.load(
-      axes > 0 ? wrapped(Math.floor(texelX), width, repeat) : layer,
-      axes > 1 ? wrapped(Math.floor(texelY), height, repeat) : layer,
+      axes > 0 ? wrapped(Math.floor(texelX), width, repeat) : 0,
+      axes > 1 ? wrapped(Math.floor(texelY), height, repeat) : 0,
       axes > 2 ? wrapped(Math.floor(texelZ), depth, repeat) : layer
     );
   const baseX = Math.floor(texelX - 0.5);
@@ -60,7 +60,8 @@ export function sampled(
   const out = [0, 0, 0, 0];
   for (let corner = 0; corner < 1 << axes; corner++) {
     let weight = 1;
-    let [x, y, z] = [layer, layer, layer];
+    // A layer is a depth slice, so an axis the read does not name stays at 0.
+    let [x, y, z] = [0, 0, layer];
     if (axes > 0) {
       const isHigh = corner & 1;
       weight *= isHigh ? fractionX : 1 - fractionX;

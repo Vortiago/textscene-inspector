@@ -41,6 +41,7 @@ A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataForma
 - gives other than 3 group counts, a group count outside 1 to 65,535, or a workgroup size no Vulkan device must run;
 - gives a step limit that is not a finite number above 0, or above 4,294,967,296;
 - declares more than 16,384 images, textures and sampled textures in all, counting each array element;
+- binds more than 268,435,456 bytes in all, counting a buffer or image bound at two bindings twice, because each binding gets its own copy;
 - misses a binding, or binds a buffer too small or a resource of another kind;
 - binds an image of a size under 1, or of a sample count Godot has no format for;
 - binds an image whose bytes are not exactly its texels, or that is not a square cube of whole sets of 6 faces;

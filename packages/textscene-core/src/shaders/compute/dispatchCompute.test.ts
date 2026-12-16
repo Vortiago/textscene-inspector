@@ -84,6 +84,20 @@ void main() { result.value = texelFetch(textures[0], ivec2(0), 0).r; }
     );
   });
 
+  it('refuses a dispatch whose slots copy more bytes than it may bind, one buffer at many slots', () => {
+    const text = `#version 450
+layout(local_size_x = 1) in;
+${Array.from({ length: 300 }, (_, slot) => `layout(set = 0, binding = ${slot}, std430) buffer B${slot} { float v; } b${slot};`).join('\n')}
+void main() { b0.v = 1.0; }
+`;
+    const { program: many } = compileComputeStage({ path: 'aliases.glsl', text });
+    const shared = new ArrayBuffer(2 ** 20);
+    const bindings = Array.from({ length: 300 }, (_, binding) => ({ set: 0, binding, buffer: shared }));
+    expect(() => checkDispatch(many!, { groups: [1, 1, 1] as const, bindings })).toThrow(
+      `expected at most ${2 ** 28} bytes bound in a dispatch, found ${300 * 2 ** 20}`
+    );
+  });
+
   it('refuses a step limit past the most a run may spend', () => {
     const stepLimit = Number.MAX_VALUE;
     expect(() => checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(

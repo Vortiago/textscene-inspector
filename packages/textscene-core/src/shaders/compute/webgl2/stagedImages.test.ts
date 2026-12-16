@@ -40,12 +40,18 @@ describe('the images a dispatch stages on the GPU', () => {
   const { program, draws } = planned();
 
   it('runs a dispatch whose images fit the staging budget as float textures', () => {
-    expect(stagingReason(draws, program, dispatchOf(1024))).toBeUndefined();
+    expect(stagingReason(draws, program, dispatchOf(1024), 0)).toBeUndefined();
   });
 
   it('leaves a dispatch whose images pass the budget as float textures to the CPU path', () => {
-    expect(stagingReason(draws, program, dispatchOf(4096))).toBe(
+    expect(stagingReason(draws, program, dispatchOf(4096), 0)).toBe(
       'its images take 536870912 bytes as float textures and targets, past 268435456'
+    );
+  });
+
+  it("leaves a dispatch to the CPU path whose images and the program's tables together pass the budget", () => {
+    expect(stagingReason(draws, program, dispatchOf(2048), 2 ** 27 + 1)).toBe(
+      'its images take 134217728 bytes as float textures and targets, and its tables 134217729, past 268435456'
     );
   });
 });
