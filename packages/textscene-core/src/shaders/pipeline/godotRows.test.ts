@@ -171,6 +171,16 @@ function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMat
 }
 
 describe('installGodotRowFaces', () => {
+  it('turns the front face on a headless renderer, which has no canvas', () => {
+    const { renderer, frontFaces } = faceRecordingRenderer();
+    (renderer as { domElement: unknown }).domElement = undefined;
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([true]);
+  });
+
   it('turns the front face of a draw in a render in Godot rows', () => {
     const { renderer, frontFaces } = faceRecordingRenderer();
     installGodotRowFaces(renderer);

@@ -56,8 +56,8 @@ export function installGodotRowFaces(renderer: THREE.WebGLRenderer): void {
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) =>
     drawWithRowFaces(faces, camera, scene, geometry, material, object, group);
   turnStateFaces(renderer.state, faces);
-  // A restore gives the renderer a new state, after three's own listener ran.
-  renderer.domElement.addEventListener('webglcontextrestored', () => turnStateFaces(renderer.state, faces));
+  // A restore makes a new state after three's own listener ran. A headless renderer has no canvas.
+  renderer.domElement?.addEventListener('webglcontextrestored', () => turnStateFaces(renderer.state, faces));
 }
 
 /** @notPerFrame once per state three makes */
