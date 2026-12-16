@@ -71,3 +71,11 @@ describe('compileCompute', () => {
     expect(program?.workgroup[0].size).toBe(8);
   });
 });
+
+describe('a stage of a long path', () => {
+  it('is refused, as a worker copies the path once per source position', () => {
+    const path = `res://${'a'.repeat(300)}.glsl`;
+    const { refusal } = compileComputeStage({ path, text: '#version 450\nvoid main() {}\n' });
+    expect(refusal?.message).toContain(`expected a path of at most 260 characters, found ${path.length}`);
+  });
+});

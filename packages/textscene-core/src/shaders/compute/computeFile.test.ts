@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkStageCharacters, computeStageLines } from './computeFile.js';
+import { checkSourcePath, checkStageCharacters, computeStageLines } from './computeFile.js';
 
 const textOf = (source: Parameters<typeof computeStageLines>[0]) =>
   computeStageLines(source)
@@ -106,5 +106,35 @@ describe('checkStageCharacters', () => {
     expect(() => checkStageCharacters(LIMIT + 1, 'this file', POSITION)).toThrow(
       expect.objectContaining({ kind: 'unsupported', position: POSITION })
     );
+  });
+});
+
+describe('a path longer than a worker copies cheaply', () => {
+  const long = `res://${'a'.repeat(300)}.glsl`;
+
+  it('refuses the path of the file', () => {
+    const text = '#[compute]\n#version 450\nvoid main() {}\n';
+    expect(() => computeStageLines({ path: long, text })).toThrow(
+      `expected a path of at most 260 characters, found ${long.length}`
+    );
+  });
+
+  it('refuses the path of an include', () => {
+    const text = `#[compute]\n#version 450\n#include "${long.slice('res://'.length)}"\n`;
+    expect(() => computeStageLines({ path: 'res://main.glsl', text, readInclude: () => '' })).toThrow(
+      `expected a path of at most 260 characters, found ${long.length}`
+    );
+  });
+});
+
+describe('checkSourcePath', () => {
+  const position = { file: '', line: 1, column: 1 };
+
+  it('passes a path of 260 characters', () => {
+    expect(() => checkSourcePath('a'.repeat(260), position)).not.toThrow();
+  });
+
+  it('refuses a path of 261 characters', () => {
+    expect(() => checkSourcePath('a'.repeat(261), position)).toThrow('found 261');
   });
 });

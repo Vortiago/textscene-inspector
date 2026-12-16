@@ -3,7 +3,12 @@ import { ShadingLanguageError, type SourcePosition } from '../language/shadingLa
 import { parseTemplateStage } from '../template/parseTemplate.js';
 import { preprocess } from '../template/preprocess.js';
 import type { StageLine } from '../template/stages.js';
-import { checkStageCharacters, computeStageLines, type ComputeSource } from './computeFile.js';
+import {
+  checkSourcePath,
+  checkStageCharacters,
+  computeStageLines,
+  type ComputeSource,
+} from './computeFile.js';
 import { computeProgram, type ComputeProgram } from './computeProgram.js';
 import { ComputeRefusal, type ComputeRefusalKind } from './computeRefusal.js';
 import { CompiledProgram } from './cpu/compiledProgram.js';
@@ -47,6 +52,7 @@ export function compileCompute(source: ComputeSource): ComputeCompilation {
 export function compileComputeStage(source: ComputeStageSource): ComputeCompilation {
   return withCompileWork(() => {
     try {
+      checkSourcePath(source.path, { file: '', line: 1, column: 1 });
       checkStageCharacters(source.text.length, 'this stage', { file: source.path, line: 1, column: 1 });
       spendLines(source);
     } catch (error) {
