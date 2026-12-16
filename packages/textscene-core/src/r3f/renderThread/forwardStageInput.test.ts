@@ -185,6 +185,23 @@ describe('forwardStageInput', () => {
     expect(pageShortcut).toHaveBeenCalledTimes(isHeard ? 1 : 0);
   });
 
+  it('ends at the stage a drag that began there and lifted outside before any capture', () => {
+    const { canvas, sent } = forwarding();
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+
+    document.body.dispatchEvent(new MouseEvent('pointerup', { button: 0, bubbles: true }));
+
+    expect(sent.at(-1)).toMatchObject({ type: 'pointerup', scope: 'stage' });
+  });
+
+  it('forwards a lift elsewhere at the window when no drag began on the canvas', () => {
+    const { sent } = forwarding();
+
+    document.body.dispatchEvent(new MouseEvent('pointerup', { button: 0, bubbles: true }));
+
+    expect(sent.at(-1)).toMatchObject({ type: 'pointerup', scope: 'window' });
+  });
+
   it('stops forwarding once removed', () => {
     const { canvas, sent, stop } = forwarding();
 

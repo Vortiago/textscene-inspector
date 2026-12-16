@@ -4,6 +4,12 @@ import { jobReportOf, setJobRecorder } from '../../scene/jobStore.js';
 import { JobRecorder, type JobReport } from '../frameProfile/jobRecorder.js';
 import { channelPair } from './portChannel.testkit';
 import { servePageJobRecording, serveWorkerJobRecording } from './jobRecordingRelay.js';
+import { configureJobWorkers, pageJobPolicy } from '../../workers/jobPolicy.js';
+
+vi.mock('../../workers/jobPolicy.js', async (actual) => ({
+  ...(await actual<typeof import('../../workers/jobPolicy.js')>()),
+  configureJobWorkers: vi.fn(),
+}));
 
 const delivered = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -93,5 +99,13 @@ describe('the job recording relay', () => {
     await delivered();
 
     expect(jobReportOf(pageScene, true)).toBeNull();
+  });
+
+  it("gives the worker's job workers the page's width while nothing records", async () => {
+    const { page, worker } = relayed();
+    worker.sceneOpened(sceneWithJobs());
+    page.show(sceneWithJobs());
+    await delivered();
+    expect(configureJobWorkers).toHaveBeenCalledWith(pageJobPolicy().requested);
   });
 });

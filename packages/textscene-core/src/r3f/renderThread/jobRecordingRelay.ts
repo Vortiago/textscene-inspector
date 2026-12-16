@@ -67,7 +67,7 @@ export function serveWorkerJobRecording(
   let opened = 0;
   channel.on('recordJobs', ({ isRecording, width }: JobRecordingMessage) => {
     const target = scene;
-    if (isRecording) followPageWidth(width);
+    followPageWidth(width);
     inOrder(async () => {
       await target
         ?.recordJobs(isRecording)

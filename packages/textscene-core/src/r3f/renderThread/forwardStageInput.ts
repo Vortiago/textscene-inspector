@@ -38,6 +38,8 @@ export function forwardStageInput(canvas: HTMLCanvasElement, send: Send, view: S
   const document = canvas.ownerDocument;
   const window = document.defaultView!;
   let heldRightPointer: number | null = null;
+  /** The pointers pressed on the canvas: their lift ends a drag at the stage before any capture lands. */
+  const pressedOnStage = new Set<number>();
   let isLocked = false;
   /** When the pointer lock last ended, on the clock of `performance.now()`. */
   let lockEndedAt = -Infinity;
@@ -53,17 +55,20 @@ export function forwardStageInput(canvas: HTMLCanvasElement, send: Send, view: S
     // Middle-click opens the auto-scroll widget, which eats the motion events of the drag.
     if (resolveNavMode(event.button, event, 'perspective')) event.preventDefault();
     if (event.button === 2) heldRightPointer = event.pointerId;
+    pressedOnStage.add(event.pointerId);
     send(stageInputOf(event, 'stage', canvas));
   }
 
   function onPointerEnd(event: PointerEvent): void {
     if (event.pointerId === heldRightPointer) heldRightPointer = null;
-    forwardPointer(event);
+    const isStageDrag = pressedOnStage.delete(event.pointerId);
+    send(stageInputOf(event, isStageDrag || event.target === canvas ? 'stage' : 'window', canvas));
   }
 
   function onBlur(event: Event): void {
     // A button released while another window has focus sends this page no pointerup.
     heldRightPointer = null;
+    pressedOnStage.clear();
     send(stageInputOf(event, 'window', canvas));
   }
 
