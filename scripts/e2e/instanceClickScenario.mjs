@@ -1,11 +1,11 @@
 import { PNG } from 'pngjs';
 import { settleCanvas } from '../visual/previewServer.mjs';
 import {
+  awaitInputShown,
   checkNodePaths,
   expandAllTreeRows,
   readOutlinerPaths,
   readSelectedPaths,
-  SELECT_SETTLE_MS,
 } from './outliner.mjs';
 import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
@@ -64,7 +64,7 @@ function centreOf(points) {
 
 async function selectedAfterClickAt(page, canvas, position) {
   await canvas.click({ position });
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   return readSelectedPaths(page);
 }
 

@@ -1,5 +1,5 @@
 import { settleCanvas } from '../visual/previewServer.mjs';
-import { readSelectedPaths, SELECT_SETTLE_MS } from './outliner.mjs';
+import { awaitInputShown, readSelectedPaths } from './outliner.mjs';
 import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { INSTANCE_CLICK_FIXTURE, LOCKED_PICK, OPEN_PICK, redBoxCentres } from './instanceClickScenario.mjs';
@@ -47,7 +47,7 @@ async function pressAlong(page, canvas, from, travels, { alt = false } = {}) {
   for (const travel of travels) await page.mouse.move(x + travel, y, { steps: 4 });
   await page.mouse.up();
   if (alt) await page.keyboard.up('Alt');
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   return readSelectedPaths(page);
 }
 

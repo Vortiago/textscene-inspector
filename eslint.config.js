@@ -714,6 +714,23 @@ export default [
     },
   },
 
+  // A render worker answers a click or a key after its frame, which a fixed wait outlasts only on a fast GPU.
+  {
+    files: ['scripts/e2e/**/*.mjs'],
+    ignores: ['scripts/e2e/outliner.mjs'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name='waitForTimeout'][arguments.0.name='SELECT_SETTLE_MS']",
+          message:
+            'Wait with awaitInputShown (scripts/e2e/outliner.mjs), which waits for the render worker too.',
+        },
+      ],
+    },
+  },
+
   // The shader package's test pages run in the browser, beside three.js alone.
   {
     files: ['apps/textscene-three-godot-shaders/tests/**/page/*.js'],

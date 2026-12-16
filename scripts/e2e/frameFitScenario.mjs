@@ -1,6 +1,6 @@
 import { settleCanvas } from '../visual/previewServer.mjs';
 import { FRAME_ON_OPEN_STORAGE_KEY } from '../visual/preview/appContract.mjs';
-import { expandAllTreeRows, SELECT_SETTLE_MS, selectOutlinerNode } from './outliner.mjs';
+import { awaitInputShown, expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
 import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { INSTANCE_CLICK_FIXTURE, redPixels } from './instanceClickScenario.mjs';
@@ -36,9 +36,9 @@ async function runOrthographicFocus(browser, baseUrl) {
   const box = await canvas.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press('Numpad5');
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   await page.keyboard.press('f');
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   const span = redSpan(await shootStill(page, canvas), box.width);
   await context.close();
   return { span, aspect: box.width / box.height, diagnostics };

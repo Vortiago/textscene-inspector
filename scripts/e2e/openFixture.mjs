@@ -9,6 +9,7 @@ import {
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { callSource, runFirstInWorkers } from './runFirstInWorkers.mjs';
+import { installWorkerFrameCount } from '../visual/preview/workerFrames.mjs';
 
 /** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */
 export async function openFixture(
@@ -28,6 +29,7 @@ export async function openFixture(
 ) {
   const context = await browser.newContext({ viewport, deviceScaleFactor });
   await recordLoadTimingWhenOn(context, process.env);
+  await installWorkerFrameCount(context);
   if (documentHeaders) await addDocumentHeaders(context, documentHeaders);
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);
   if (workerScripts.length > 0) await context.addInitScript(runFirstInWorkers, workerScripts.map(callSource));

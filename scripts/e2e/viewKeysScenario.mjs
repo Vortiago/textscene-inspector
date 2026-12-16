@@ -1,5 +1,5 @@
 import { settleCanvas } from '../visual/previewServer.mjs';
-import { expandAllTreeRows, SELECT_SETTLE_MS, selectOutlinerNode, treeRow } from './outliner.mjs';
+import { awaitInputShown, expandAllTreeRows, selectOutlinerNode, treeRow } from './outliner.mjs';
 import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { INSTANCE_CLICK_FIXTURE, redBoxCentres, redPixels } from './instanceClickScenario.mjs';
@@ -18,7 +18,7 @@ async function pointAtCentre(page, element) {
 
 async function boxesAfterKey(page, canvas, key) {
   await page.keyboard.press(key);
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   return redBoxCentres(await shootStill(page, canvas));
 }
 
@@ -66,7 +66,7 @@ async function run2D(browser, baseUrl) {
   await pointAtCentre(page, stage);
   const panAfterKey = async (key) => {
     await page.keyboard.press(key);
-    await page.waitForTimeout(SELECT_SETTLE_MS);
+    await awaitInputShown(page);
     return frameViewOf(page);
   };
   const before = await frameViewOf(page);

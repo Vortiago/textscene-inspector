@@ -2,11 +2,11 @@ import { inkStats } from '../vscode/pixels.mjs';
 import { readViewportMode, settleCanvas } from '../visual/previewServer.mjs';
 import { installViewMatrixProbe, matricesEqual, formatMatrix, readViewProbe } from './cameraProbe.mjs';
 import {
+  awaitInputShown,
   checkNodePaths,
   expandAllTreeRows,
   readOutlinerPaths,
   readSelectedPaths,
-  SELECT_SETTLE_MS,
   selectOutlinerNode,
 } from './outliner.mjs';
 import { findRowValue, readInspectorPanel } from './inspector.mjs';
@@ -46,12 +46,12 @@ export async function run3DScenario(browser, baseUrl) {
   const paths = await readOutlinerPaths(page);
 
   await selectOutlinerNode(page, SELECT_A);
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   const afterA = await readViewProbe(page);
   const inspectorA = await readInspectorPanel(page);
 
   await selectOutlinerNode(page, SELECT_B);
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   const afterB = await readViewProbe(page);
   const selectedAfterMiss = await clickOnNothing(page, canvas);
 
@@ -76,7 +76,7 @@ export async function run3DScenario(browser, baseUrl) {
 async function clickOnNothing(page, canvas) {
   const { height } = await canvas.boundingBox();
   await canvas.click({ position: { x: 10, y: height / 2 } });
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   return readSelectedPaths(page);
 }
 

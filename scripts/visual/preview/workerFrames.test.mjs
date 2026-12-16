@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { workerFrameGate } from './workerFrames.mjs';
+import { awaitWorkerAnswer, workerFrameGate } from './workerFrames.mjs';
 
 /** A page whose worker has asked `asks()` frames, read through `evaluate` as the browser counter is. */
 function pageAsking(asks) {
@@ -58,5 +58,40 @@ describe('workerFrameGate', () => {
     await gate.awaitFrames();
 
     expect(clock.now()).toBe(afterFirstWait);
+  });
+});
+
+describe('awaitWorkerAnswer', () => {
+  it('waits for two frames the worker asks after an input, so its answer has reached the page', async () => {
+    let asks = 5;
+
+    await awaitWorkerAnswer(
+      pageAsking(() => asks),
+      fastClock(() => (asks += 1))
+    );
+
+    expect(asks).toBe(7);
+  });
+
+  it('waits for nothing on a page with no render worker', async () => {
+    const clock = fastClock();
+
+    await awaitWorkerAnswer(
+      pageAsking(() => 0),
+      clock
+    );
+
+    expect(clock.now()).toBe(0);
+  });
+
+  it('stops after one wait on an idle worker, which has nothing to answer', async () => {
+    const clock = fastClock();
+
+    await awaitWorkerAnswer(
+      pageAsking(() => 3),
+      clock
+    );
+
+    expect(clock.now()).toBe(3000);
   });
 });
