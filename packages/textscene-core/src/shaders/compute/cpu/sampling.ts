@@ -1,3 +1,4 @@
+import { roundEven } from '../../language/glslangCalls.js';
 import type { BoundImage } from './images.js';
 import type { Value } from './lanes.js';
 
@@ -20,9 +21,9 @@ const TEXEL: number[] = [0, 0, 0, 0];
 const lanesOf = (coordinate: Value): readonly number[] =>
   Array.isArray(coordinate) ? (coordinate as number[]) : [coordinate as number];
 
-/** The layer an array texture's last lane picks, unnormalised and rounded (Vulkan 1.3, 16.6.2). */
+/** The layer an array texture's last lane picks, unnormalised and rounded to even (Vulkan 1.3, 16.6.2). */
 const layerOf = (image: BoundImage, lanes: readonly number[], isLayered: boolean): number =>
-  isLayered ? Math.min(Math.max(Math.round(lanes.at(-1)!), 0), image.depth - 1) : 0;
+  isLayered ? Math.min(Math.max(roundEven(lanes.at(-1)!), 0), image.depth - 1) : 0;
 
 /** How many axes of the image a read's coordinate names: a layer is not one. */
 const axesOf = (lanes: readonly number[], isLayered: boolean): number =>

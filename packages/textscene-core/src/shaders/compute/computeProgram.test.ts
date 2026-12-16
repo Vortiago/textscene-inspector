@@ -219,16 +219,38 @@ void main() {}`);
     expect(dispatch.specialization).toEqual([{ id: 0, value: 2 }]);
   });
 
-  it('keeps the last value given for a declared id', () => {
+  it('keeps the first value of a declared id, which Godot checks, before the last, which the run takes', () => {
     const dispatch = declaredDispatch(program, {
       groups: [1, 1, 1],
       bindings: [],
       specialization: [
         { id: 0, value: 2 },
+        { id: 0, value: 4 },
         { id: 0, value: 3 },
       ],
     });
-    expect(dispatch.specialization).toEqual([{ id: 0, value: 3 }]);
+    expect(dispatch.specialization).toEqual([
+      { id: 0, value: 2 },
+      { id: 0, value: 3 },
+    ]);
+  });
+
+  it('keeps one value for an id given once', () => {
+    const dispatch = declaredDispatch(program, {
+      groups: [1, 1, 1],
+      bindings: [],
+      specialization: [{ id: 0, value: 2 }],
+    });
+    expect(dispatch.specialization).toEqual([{ id: 0, value: 2 }]);
+  });
+
+  it('drops the image a buffer binding also carries', () => {
+    const image = { format: 'DATA_FORMAT_R32_SFLOAT', width: 1, height: 1, bytes: new ArrayBuffer(4) };
+    const dispatch = declaredDispatch(program, {
+      groups: [1, 1, 1],
+      bindings: [{ set: 0, binding: 1, buffer, image }],
+    });
+    expect(dispatch.bindings).toEqual([{ set: 0, binding: 1, buffer }]);
   });
 
   it('adds no specialisation to a dispatch that gives none', () => {

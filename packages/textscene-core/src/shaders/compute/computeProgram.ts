@@ -22,7 +22,7 @@ import type {
 import { bindingsBySlot, numberedResources, type BindingSlot } from './bindingSlots.js';
 import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
-import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
+import type { ComputeBinding, ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
 import { withGodotExtent, type SlotType } from './imageExtent.js';
 import { hasLayout } from '../template/layoutEntries.js';
 import { layoutNumber } from './layoutQualifiers.js';
@@ -400,27 +400,66 @@ export const specializationValuesOf = (
   given: readonly SpecializationValue[] = []
 ): ReadonlyMap<number, number | boolean> => new Map(given.map(({ id, value }) => [id, value]));
 
+type Payload = 'buffer' | 'image' | 'images' | 'sampler';
+
+/** The fields of a binding a resource of each kind reads. */
+const PAYLOADS_OF_KIND: Readonly<Record<ComputeResourceKind, readonly Payload[]>> = {
+  'storage buffer': ['buffer'],
+  'uniform buffer': ['buffer'],
+  image: ['image', 'images'],
+  'sampled texture': ['image', 'images'],
+  texture: ['image', 'images'],
+  sampler: ['sampler'],
+};
+
+/** The fields each slot's resources read, so a run neither copies nor returns a field no resource reads. */
+function payloadsBySlot(program: ComputeProgram): Set<Payload>[] {
+  const payloads = program.slots.map(() => new Set<Payload>());
+  for (const { slot, kind } of program.resources)
+    for (const payload of PAYLOADS_OF_KIND[kind]) payloads[slot]!.add(payload);
+  return payloads;
+}
+
+function withPayloads(binding: ComputeBinding, payloads: ReadonlySet<Payload>): ComputeBinding {
+  const kept: { -readonly [K in keyof ComputeBinding]: ComputeBinding[K] } = {
+    set: binding.set,
+    binding: binding.binding,
+  };
+  if (payloads.has('buffer') && binding.buffer) kept.buffer = binding.buffer;
+  if (payloads.has('image') && binding.image) kept.image = binding.image;
+  if (payloads.has('images') && binding.images) kept.images = binding.images;
+  if (payloads.has('sampler') && binding.sampler) kept.sampler = binding.sampler;
+  return kept;
+}
+
 /** `dispatch` as Godot reads it: its declared fields, what binds each slot, sized as Godot sizes it. */
 export function declaredDispatch(program: ComputeProgram, dispatch: ComputeDispatch): ComputeDispatch {
   const typeOfSlot: (SlotType | undefined)[] = [];
   for (const resource of program.resources) typeOfSlot[resource.slot] ??= resource;
+  const payloads = payloadsBySlot(program);
   const canonical = canonicalDispatch(dispatch);
   const bindings = bindingsBySlot(program.slots, canonical).flatMap((binding, slot) =>
-    binding ? [withGodotExtent(binding, typeOfSlot[slot])] : []
+    binding ? [withGodotExtent(withPayloads(binding, payloads[slot]!), typeOfSlot[slot])] : []
   );
   return withDeclaredSpecialization(program, { ...canonical, bindings });
 }
 
-/** `dispatch` with the last value of each constant `program` declares: Godot ignores an undeclared id. */
+/** Each declared id's first value, which Godot type-checks, then its last, which the run takes. */
 function withDeclaredSpecialization(program: ComputeProgram, dispatch: ComputeDispatch): ComputeDispatch {
   const given = dispatch.specialization;
   if (!given) return dispatch;
   const declared = new Set<number>();
   for (const constant of program.specializationConstants) declared.add(constant.id);
   for (const axis of program.workgroup) if (axis.id !== undefined) declared.add(axis.id);
-  const kept = new Map<number, SpecializationValue>();
-  for (const entry of given) if (declared.has(entry.id)) kept.set(entry.id, entry);
-  return { ...dispatch, specialization: [...kept.values()] };
+  const firsts = new Map<number, SpecializationValue>();
+  const lasts = new Map<number, SpecializationValue>();
+  for (const entry of given) {
+    if (!declared.has(entry.id)) continue;
+    if (!firsts.has(entry.id)) firsts.set(entry.id, entry);
+    lasts.set(entry.id, entry);
+  }
+  const checked = [...firsts.values()].filter((first) => first !== lasts.get(first.id));
+  return { ...dispatch, specialization: [...checked, ...lasts.values()] };
 }
 
 /**

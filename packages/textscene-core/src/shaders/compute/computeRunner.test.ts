@@ -274,7 +274,7 @@ describe('ComputeRunner', () => {
     expect(result.reason).toContain('4 workers');
   });
 
-  it('sends the workers only the last value of each constant the program declares', async () => {
+  it('sends the workers only the first and last value of each constant the program declares', async () => {
     const workers: ReturnType<typeof fakeWorker>[] = [];
     const runner = new ComputeRunner({
       createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
@@ -291,7 +291,12 @@ describe('ComputeRunner', () => {
     const sent = workers[0]!.requests.flatMap((request) =>
       request.kind === 'dispatch' ? [request.dispatch.specialization] : []
     );
-    expect(sent).toEqual([[{ id: 0, value: 256 }]]);
+    expect(sent).toEqual([
+      [
+        { id: 0, value: 64 },
+        { id: 0, value: 256 },
+      ],
+    ]);
   });
 
   it('sends the workers only the first binding at each slot the program declares', async () => {

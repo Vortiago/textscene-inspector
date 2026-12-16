@@ -1,3 +1,4 @@
+import { roundEven } from '../../language/glslangCalls.js';
 import { CUBE_FACES, type BoundImage } from './images.js';
 import type { Value } from './lanes.js';
 
@@ -61,11 +62,11 @@ function placeOf(x: number, y: number, z: number): FacePlace {
   return PLACE;
 }
 
-/** The first layer of the cube a read takes: a cube array's last lane, rounded and clamped. */
+/** The first layer of the cube a read takes: a cube array's last lane, rounded to even and clamped. */
 function firstLayerOf(image: BoundImage, lanes: readonly number[], isArrayed: boolean): number {
   if (!isArrayed) return 0;
   const cubes = image.depth / CUBE_FACES;
-  return Math.min(Math.max(Math.round(lanes[3]!), 0), cubes - 1) * CUBE_FACES;
+  return Math.min(Math.max(roundEven(lanes[3]!), 0), cubes - 1) * CUBE_FACES;
 }
 
 /** Loads texel `i`, `j` of `face`; one past an edge is the next face's, found from its centre (16.9.1). */

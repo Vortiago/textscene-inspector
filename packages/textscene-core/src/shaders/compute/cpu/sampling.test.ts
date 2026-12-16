@@ -13,6 +13,10 @@ describe('a layered read of one axis', () => {
   it.each(['nearest', 'linear'] as const)('reads row 0 of the layer its last lane names, %s', (filter) => {
     expect(sampled(twoLayers(filter), [0.5, 1], true)[0]).toBe(20);
   });
+
+  it('rounds a layer half way between two to the even one (Vulkan 1.3, 16.6.2)', () => {
+    expect(sampled(twoLayers('nearest'), [0.5, 0.5], true)[0]).toBe(10);
+  });
 });
 
 /** A 2 by 2 image of one layer: (0, 0) is 1, (1, 0) is 2, (0, 1) is 3 and (1, 1) is 4. */

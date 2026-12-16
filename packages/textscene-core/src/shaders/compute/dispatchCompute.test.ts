@@ -398,6 +398,45 @@ describe('the bytes a dispatch binds', () => {
   });
 });
 
+describe('a binding that carries a field its slot does not read', () => {
+  it('returns the buffer the run wrote, not the image beside it', () => {
+    const writer = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) buffer Data { float value; } data;
+void main() { data.value = 2.0; }
+`);
+    const image = { format: 'DATA_FORMAT_R32_SFLOAT', width: 1, height: 1, bytes: new ArrayBuffer(4) };
+    const result = dispatchCompute(writer, {
+      groups: [1, 1, 1],
+      bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(4), image }],
+    });
+    expect(new Float32Array(result.bindings[0]!.buffer!)[0]).toBe(2);
+  });
+});
+
+describe('a specialisation id given twice', () => {
+  const counted = () =>
+    compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(constant_id = 1) const int COUNT = 1;
+void main() {}
+`);
+
+  it('refuses a first value of the wrong type, as Godot checks the first', () => {
+    const dispatch = {
+      groups: [1, 1, 1] as const,
+      bindings: [],
+      specialization: [
+        { id: 1, value: true },
+        { id: 1, value: 2 },
+      ],
+    };
+    expect(() => dispatchCompute(counted(), dispatch)).toThrow(
+      'Specialization constant provided for id (1) is of the wrong type.'
+    );
+  });
+});
+
 describe('checkDispatch on specialisation constants', () => {
   const program = () =>
     compiled(`#version 450

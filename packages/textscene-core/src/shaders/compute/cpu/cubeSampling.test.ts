@@ -121,6 +121,10 @@ describe('sampledCube', () => {
     expect(sampledCube(oneTexelFaces(12), [0, 0, 1, 1], true)[0]).toBe(110);
   });
 
+  it('rounds a cube half way between two to the even one, as Vulkan rounds a layer (16.6.2)', () => {
+    expect(sampledCube(oneTexelFaces(12), [0, 0, 1, 0.5], true)[0]).toBe(50);
+  });
+
   it('clamps the cube of an array read to the cubes the image holds', () => {
     expect(sampledCube(oneTexelFaces(12), [0, 0, 1, 7], true)[0]).toBe(110);
     expect(sampledCube(oneTexelFaces(12), [0, 0, 1, -3], true)[0]).toBe(50);
