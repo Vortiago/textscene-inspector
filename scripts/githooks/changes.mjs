@@ -42,15 +42,18 @@ export function readAt(revision, path, run = git) {
 }
 
 /**
- * Whether `rev` is checked out with no edit to a file that `isRead` picks.
+ * Whether `rev` is checked out in a tree with no edit and no untracked file, so the disk holds it whole.
  *
  * @canonical Whether the working tree holds a revision's files
  */
-export function treeHolds(rev, isRead, run = git) {
-  if (run('rev-parse', `${rev}^{commit}`) !== run('rev-parse', 'HEAD^{commit}')) return false;
-  return !run('diff', 'HEAD', '--name-only')
-    .split('\n')
-    .some((path) => path && isRead(path));
+export function treeHolds(rev, run = git) {
+  try {
+    if (run('rev-parse', '--verify', `${rev}^{commit}`) !== run('rev-parse', 'HEAD^{commit}')) return false;
+  } catch {
+    // A revision this clone cannot name is not checked out.
+    return false;
+  }
+  return run('status', '--porcelain', '-z', '--untracked-files=normal') === '';
 }
 
 /** The commit where `rev` left `origin/main`, or undefined when this clone has no `origin/main`. */
