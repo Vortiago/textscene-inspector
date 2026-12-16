@@ -143,6 +143,25 @@ describe('forwardStageInput', () => {
     expect(pageShortcut).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [
+      'the canvas loses the capture',
+      (canvas: HTMLCanvasElement) => canvas.dispatchEvent(new MouseEvent('lostpointercapture')),
+    ],
+    ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+  ])('leaves the page’s shortcuts their keys once %s mid-flight', (_, endFlight) => {
+    const { canvas } = forwarding();
+    const pageShortcut = vi.fn();
+    window.addEventListener('keydown', pageShortcut);
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 2, bubbles: true }));
+    endFlight(canvas);
+
+    canvas.dispatchEvent(key('KeyW'));
+    window.removeEventListener('keydown', pageShortcut);
+
+    expect(pageShortcut).toHaveBeenCalledOnce();
+  });
+
   it('stops forwarding once removed', () => {
     const { canvas, sent, stop } = forwarding();
 

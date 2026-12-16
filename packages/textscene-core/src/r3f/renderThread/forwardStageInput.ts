@@ -57,6 +57,12 @@ export function forwardStageInput(canvas: HTMLCanvasElement, send: Send, view: S
     forwardPointer(event);
   }
 
+  function onBlur(event: Event): void {
+    // A button released while another window has focus sends this page no pointerup.
+    heldRightPointer = null;
+    send(stageInputOf(event, 'window', canvas));
+  }
+
   function onBrowserDefault(event: Event): void {
     // Not passive: a zoom must not also scroll the page behind the canvas.
     event.preventDefault();
@@ -80,7 +86,7 @@ export function forwardStageInput(canvas: HTMLCanvasElement, send: Send, view: S
     [canvas, 'pointerdown', onPointerDown as EventListener],
     [canvas, 'pointerenter', forward('stage')],
     [canvas, 'pointerleave', forward('stage')],
-    [canvas, 'lostpointercapture', forward('stage')],
+    [canvas, 'lostpointercapture', onPointerEnd as EventListener],
     [canvas, 'click', forward('stage')],
     [canvas, 'dblclick', forward('stage')],
     [canvas, 'wheel', onBrowserDefault, { passive: false }],
@@ -91,7 +97,7 @@ export function forwardStageInput(canvas: HTMLCanvasElement, send: Send, view: S
     // Capture, so a key of the view reaches the worker before another shortcut of the page stops it.
     [window, 'keydown', onKey as EventListener, { capture: true }],
     [window, 'keyup', onKey as EventListener, { capture: true }],
-    [window, 'blur', forward('window')],
+    [window, 'blur', onBlur],
     [document, 'pointerlockchange', onPointerLockChange],
     [document, 'visibilitychange', forward('document')],
   ];

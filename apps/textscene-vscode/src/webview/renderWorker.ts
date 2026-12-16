@@ -42,6 +42,8 @@ class WaitingWorker implements RenderWorkerHandle {
   private readonly held: { message: unknown; transfer: Transferable[] }[] = [];
   private readonly listeners: { type: string; listener: Listener }[] = [];
   private readonly errors = new EventTarget();
+  /** Kept for a listener that arrives later: a cached script fails the worker inside `start()`. */
+  private failure: ErrorEvent | null = null;
 
   constructor(private readonly forget: (worker: WaitingWorker) => void) {}
 
@@ -68,7 +70,8 @@ class WaitingWorker implements RenderWorkerHandle {
 
   /** An error event, as a worker's own failure gives, so the page draws the view itself. */
   private fail(message: string): void {
-    this.errors.dispatchEvent(new ErrorEvent('error', { message }));
+    this.failure = new ErrorEvent('error', { message });
+    this.errors.dispatchEvent(this.failure);
   }
 
   postMessage(message: unknown, transfer: Transferable[]): void {
@@ -79,7 +82,9 @@ class WaitingWorker implements RenderWorkerHandle {
   addEventListener(type: 'message' | 'error', listener: Listener): void {
     this.listeners.push({ type, listener });
     this.worker?.addEventListener(type, listener as EventListener);
-    if (type === 'error') this.errors.addEventListener(type, listener as EventListener);
+    if (type !== 'error') return;
+    this.errors.addEventListener(type, listener as EventListener);
+    if (this.failure) listener(this.failure as MessageEvent & ErrorEvent);
   }
 
   removeEventListener(type: 'message', listener: Listener): void {

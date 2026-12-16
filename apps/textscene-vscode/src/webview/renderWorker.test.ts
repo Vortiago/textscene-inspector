@@ -110,6 +110,17 @@ describe('renderWorkerScript', () => {
     ]);
   });
 
+  it('reports a failure that came before the page listened, once it listens', () => {
+    const script = renderWorkerScript();
+    script.supply(null);
+    const handle = script.start!();
+    const errors: string[] = [];
+
+    handle.addEventListener('error', (event) => errors.push(event.message));
+
+    expect(errors).toEqual(['the host sent no render worker script']);
+  });
+
   it('starts no worker for a handle the page terminated before the bytes arrived', () => {
     const script = renderWorkerScript();
     script.start!().terminate();
