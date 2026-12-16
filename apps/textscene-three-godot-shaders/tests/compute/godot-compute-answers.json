@@ -3792,6 +3792,20 @@
         }
       }
     },
+    "image types: a sampler1D through each 1D read and query the port runs": {
+      "hash": "67bc81284efc014f7fab78bd1b867557dac9e7d79147e60d7e861b4a8fa0b1a7",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000080bf000080bf000080bf000080bf000000be000000be000000be000080bf0000403f0000403f0000403f000000be0000d03f0000d03f0000d03f0000403f00008040"
+        },
+        "0:1": {
+          "hex": "000080bf000000be0000403f0000d03f"
+        }
+      }
+    },
     "image types: a samplerCube and a samplerCubeArray read and gather the face a direction picks": {
       "hash": "8dac6affddb9e6b27f8d382f109a4ace6d76a0db65f6320f256e24ae814e2088",
       "verdict": {

@@ -63,7 +63,7 @@ function fileParts(source: ComputeSource): FileParts {
   let stage: StageLine[] | undefined;
   let isReadingVersions = false;
   let stageCharacters = 0;
-  checkSourcePath(source.path, at(source.path.slice(0, PATH_CHARACTERS_AT_MOST), 1));
+  checkSourcePath(source.path, at(String(source.path).slice(0, PATH_CHARACTERS_AT_MOST), 1));
   checkStageCharacters(source.text.length, 'this file', at(source.path, 1));
   const lines = source.text.split('\n');
   for (const [index, line] of lines.entries()) {
@@ -160,7 +160,13 @@ export function checkStageCharacters(characters: number, what: string, position:
 /** Windows' MAX_PATH: a worker gets a copy of the path at each source position, so length multiplies. */
 const PATH_CHARACTERS_AT_MOST = 260;
 
-export function checkSourcePath(path: string, position: SourcePosition): void {
+export function checkSourcePath(path: unknown, position: SourcePosition): asserts path is string {
+  if (typeof path !== 'string')
+    throw new ComputeRefusal(
+      'unsupported',
+      `expected a path that is a string, found ${typeof path}`,
+      position
+    );
   if (path.length > PATH_CHARACTERS_AT_MOST)
     throw new ComputeRefusal(
       'unsupported',

@@ -172,6 +172,32 @@ void main() {
     resource: { ...typedImage('2d', 2, 2, 1), depth: 3 },
   }),
   imageCase(
+    'image types: a sampler1D through each 1D read and query the port runs',
+    `layout(local_size_x = 4) in;
+layout(set = 0, binding = 0, std430) buffer Results { float values[]; } result;
+layout(set = 0, binding = 1) uniform sampler1D source;
+void main() {
+  int x = int(gl_LocalInvocationID.x);
+  float at = (float(x) + 0.5) / 4.0;
+  int o = x * 4;
+  result.values[o] = texelFetch(source, x, 0).r;
+  result.values[o + 1] = texture(source, at).r;
+  result.values[o + 2] = textureLod(source, at, 0.5).r;
+  result.values[o + 3] = textureLodOffset(source, at, 0.0, -1).r;
+  if (x == 0) result.values[16] = float(textureSize(source, 0));
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        zeroBuffer(0, 0, 17 * 4),
+        { ...image(1, R32F, 4, 1, patternFloats(4), 'sampled texture'), dimension: '1d' },
+      ],
+      compare: { '0:0': FEW_ULPS },
+      expectedPath: 'cpu workers',
+    }
+  ),
+  imageCase(
     'image types: a samplerCube and a samplerCubeArray read and gather the face a direction picks',
     `layout(local_size_x = 16) in;
 layout(set = 0, binding = 0, std430) buffer Results { vec4 values[]; } result;

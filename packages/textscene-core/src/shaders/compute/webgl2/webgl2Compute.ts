@@ -21,6 +21,8 @@ import {
   type ImageResources,
 } from './keptImages.js';
 import { TILE_BYTES_AT_MOST } from '../../template/compute/groupBatches.js';
+import { deviceReason } from './deviceReason.js';
+import { withOwnBytes } from './ownBytes.js';
 
 /** A GPU path the runner may pick: why it cannot run a program, or its run of one dispatch. */
 export interface ComputeGpu {
@@ -169,6 +171,7 @@ export class Webgl2Compute implements ComputeGpu {
     const plan = this.plans(program);
     if ('reason' in plan) return plan.reason;
     return (
+      deviceReason(this.renderer) ??
       dispatchReason(plan.draws, program, dispatch) ??
       stagingReason(plan.draws, program, dispatch, plan.dispatch.tableBytes) ??
       this.tileReason(plan.dispatch, dispatch) ??
@@ -272,7 +275,7 @@ export class Webgl2Compute implements ComputeGpu {
     const bindings = program.resources.map((resource): ComputeBinding => {
       const bound = given[resource.slot]!;
       const target = targets.get(resource.name);
-      if (!target) return bound;
+      if (!target) return withOwnBytes(bound);
       return {
         ...bound,
         image: { ...bound.image!, bytes: readBack(this.renderer, target.target, bound.image!) },

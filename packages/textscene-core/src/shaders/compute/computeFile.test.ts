@@ -112,6 +112,13 @@ describe('checkStageCharacters', () => {
 describe('a path longer than a worker copies cheaply', () => {
   const long = `res://${'a'.repeat(300)}.glsl`;
 
+  it('refuses a path that is not a string', () => {
+    const path = { length: 1, stray: new ArrayBuffer(8) } as unknown as string;
+    expect(() => computeStageLines({ path, text: '#[compute]\n#version 450\n' })).toThrow(
+      'expected a path that is a string, found object'
+    );
+  });
+
   it('refuses the path of the file', () => {
     const text = '#[compute]\n#version 450\nvoid main() {}\n';
     expect(() => computeStageLines({ path: long, text })).toThrow(

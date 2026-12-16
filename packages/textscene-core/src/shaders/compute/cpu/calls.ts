@@ -372,7 +372,7 @@ function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
     const bound = image(frame);
     const at = coordinate!(frame);
     lodOrBias(frame);
-    return sampled(bound, at, info.isArrayed, offset(frame) as number[]).map(store);
+    return sampled(bound, at, info.isArrayed, offset(frame)).map(store);
   };
 }
 

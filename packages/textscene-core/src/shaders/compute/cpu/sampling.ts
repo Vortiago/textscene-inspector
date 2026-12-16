@@ -13,8 +13,6 @@ function wrapped(index: number, size: number, repeat: BoundImage['sampler']['rep
   return Math.min(Math.max(index, 0), size - 1);
 }
 
-const NO_OFFSET: readonly number[] = [];
-
 /** The channels of the texel a read is loading, which `loadInto` fills in place of a new array. */
 const TEXEL: number[] = [0, 0, 0, 0];
 
@@ -34,18 +32,19 @@ export function sampled(
   image: BoundImage,
   coordinate: Value,
   isLayered: boolean,
-  offset = NO_OFFSET
+  offset: Value = 0
 ): number[] {
   if (image.width === 0) return [0, 0, 0, 0];
   const lanes = lanesOf(coordinate);
+  const shift = lanesOf(offset);
   const layer = layerOf(image, lanes, isLayered);
   const axes = axesOf(lanes, isLayered);
   const { width, height, depth } = image;
   const { filter, repeat } = image.sampler;
   // The read's place in texels, its constant `offset` added (Vulkan 1.3, 16.6.2 and 16.7).
-  const texelX = axes > 0 ? lanes[0]! * width + (offset[0] ?? 0) : 0;
-  const texelY = axes > 1 ? lanes[1]! * height + (offset[1] ?? 0) : 0;
-  const texelZ = axes > 2 ? lanes[2]! * depth + (offset[2] ?? 0) : 0;
+  const texelX = axes > 0 ? lanes[0]! * width + (shift[0] ?? 0) : 0;
+  const texelY = axes > 1 ? lanes[1]! * height + (shift[1] ?? 0) : 0;
+  const texelZ = axes > 2 ? lanes[2]! * depth + (shift[2] ?? 0) : 0;
   if (filter === 'nearest')
     return image.load(
       axes > 0 ? wrapped(Math.floor(texelX), width, repeat) : 0,
