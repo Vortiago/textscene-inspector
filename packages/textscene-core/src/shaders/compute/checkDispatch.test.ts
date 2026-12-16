@@ -114,3 +114,42 @@ describe('checkSpecialisedBindings', () => {
     expect(() => checkSpecialisedBindings([], [])).not.toThrow();
   });
 });
+
+describe('checkDispatch on sampler settings', () => {
+  const program = () =>
+    programOf(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler nearest;
+layout(set = 0, binding = 1) uniform texture2D colours;
+void main() {}
+`);
+  const image = { width: 1, height: 1, format: 'DATA_FORMAT_R32_SFLOAT', bytes: new ArrayBuffer(4) };
+  const dispatchWith = (sampler: object, imageSampler?: object) =>
+    ({
+      groups: [1, 1, 1],
+      bindings: [
+        { set: 0, binding: 0, sampler },
+        { set: 0, binding: 1, image: { ...image, ...(imageSampler && { sampler: imageSampler }) } },
+      ],
+    }) as ComputeDispatch;
+
+  it('refuses a filter that is not nearest or linear', () => {
+    const sampler = { filter: new ArrayBuffer(8), repeat: 'clamp' };
+    expect(() => checkDispatch(program(), dispatchWith(sampler))).toThrow(
+      'set 0, binding 0 (nearest): expected a filter of nearest or linear, found [object ArrayBuffer]'
+    );
+  });
+
+  it('refuses a repeat that is not clamp, repeat or mirror', () => {
+    expect(() => checkDispatch(program(), dispatchWith({ filter: 'linear', repeat: 'wrap' }))).toThrow(
+      'set 0, binding 0 (nearest): expected a repeat of clamp, repeat or mirror, found wrap'
+    );
+  });
+
+  it('refuses the settings an image carries for its own reads', () => {
+    const valid = { filter: 'linear', repeat: 'clamp' };
+    expect(() => checkDispatch(program(), dispatchWith(valid, { filter: 'cubic', repeat: 'clamp' }))).toThrow(
+      'set 0, binding 1 (colours): expected a filter of nearest or linear, found cubic'
+    );
+  });
+});

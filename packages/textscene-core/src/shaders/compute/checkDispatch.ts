@@ -7,7 +7,7 @@ import {
 import { isMultisampleType, opaqueTypeInfo } from '../language/types.js';
 import { bindingBytesOf, bindingsBySlot } from './bindingSlots.js';
 import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from './computeProgram.js';
-import { CUBE_FACES, formatOfName } from './cpu/images.js';
+import { CUBE_FACES, formatOfName, type SamplerSettings } from './cpu/images.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from './dispatchTypes.js';
 
 /** A dispatch that cannot start: a bad group count, or a binding missing, too small or of another kind. */
@@ -18,10 +18,22 @@ export class ComputeDispatchError extends Error {
   }
 }
 
+const FILTERS: readonly unknown[] = ['nearest', 'linear'] satisfies SamplerSettings['filter'][];
+const REPEATS: readonly unknown[] = ['clamp', 'repeat', 'mirror'] satisfies SamplerSettings['repeat'][];
+
+function samplerProblem(where: string, { filter, repeat }: SamplerSettings): string | undefined {
+  if (!FILTERS.includes(filter))
+    return `${where}: expected a filter of nearest or linear, found ${String(filter)}`;
+  if (!REPEATS.includes(repeat))
+    return `${where}: expected a repeat of clamp, repeat or mirror, found ${String(repeat)}`;
+  return undefined;
+}
+
 function bindingProblem(resource: ComputeResource, binding: ComputeBinding | undefined): string | undefined {
   const where = `set ${resource.set}, binding ${resource.binding} (${resource.name})`;
   if (!binding) return `${where}: no ${resource.kind} bound`;
-  if (resource.kind === 'sampler') return binding.sampler ? undefined : `${where}: expected sampler settings`;
+  if (resource.kind === 'sampler')
+    return binding.sampler ? samplerProblem(where, binding.sampler) : `${where}: expected sampler settings`;
   const isBuffer = resource.kind === 'storage buffer' || resource.kind === 'uniform buffer';
   if (isBuffer && !binding.buffer) return `${where}: expected a buffer, found an image`;
   if (isBuffer && binding.buffer!.byteLength < resource.minimumBytes!)
@@ -88,11 +100,12 @@ function imageProblem(resource: ComputeResource, where: string, image: ComputeIm
   if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
     return `${where}: expected ${resource.format}, found ${image.format}`;
-  const sizeProblem =
+  const settingsProblem =
+    (image.sampler && samplerProblem(where, image.sampler)) ??
     imageTypeProblem(resource, where) ??
     imageSizeProblem(where, image) ??
     cubeProblem(resource, where, image);
-  if (sizeProblem) return sizeProblem;
+  if (settingsProblem) return settingsProblem;
   const samples = image.samples ?? 1;
   const samplesProblem = sampleCountProblem(resource, where, samples);
   if (samplesProblem) return samplesProblem;
