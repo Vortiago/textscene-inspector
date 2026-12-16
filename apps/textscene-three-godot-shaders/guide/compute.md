@@ -75,7 +75,7 @@ Godot's answers come from Vulkan over llvmpipe. The CPU path follows that device
 - Integer division by zero gives 0 for an `int` and all ones for a `uint`. A remainder by zero gives all ones. `%` takes the divisor's sign, as `OpSMod` does.
 - A float out of an integer's range saturates to that integer's range, 16 or 32 bits, and NaN converts to 0.
 - glslang folds an expression of constants in double precision before the device sees it. The CPU path folds the same expressions with the transpiler's port of glslang's folding.
-- A cube read takes the face its direction's major axis picks, X before Y before Z where two axes tie. A linear read or a gather at a face's edge clamps to that face, where the device filters across to the next face.
+- A cube read takes the face its direction's major axis picks, X before Y before Z where two axes tie. A linear read or a gather at a face's edge takes texels across it from the next face. At a corner, the missing texel is the mean of the three beside it.
 - A workgroup runs its invocations in turn between barriers. A program whose invocations read what other invocations of the same dispatch write, with no barrier, has no defined order. Godot can give another answer.
 
 ## A live file

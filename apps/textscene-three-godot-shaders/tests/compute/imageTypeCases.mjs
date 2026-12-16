@@ -204,4 +204,33 @@ void main() {
       expectedPath: 'cpu workers',
     }
   ),
+  imageCase(
+    'image types: a linear samplerCube reads and gathers across face edges and corners',
+    `layout(local_size_x = 8) in;
+layout(set = 0, binding = 0, std430) buffer Results { vec4 values[]; } result;
+layout(set = 0, binding = 1) uniform samplerCube faces;
+const vec3 DIRECTIONS[8] = vec3[8](vec3(1.0, 0.95, 0.2), vec3(-1.0, -0.2, 0.96), vec3(0.3, 1.0, -0.97),
+  vec3(-0.94, -1.0, 0.1), vec3(0.97, -0.4, 1.0), vec3(-0.1, 0.93, -1.0), vec3(1.0, 0.95, 0.93),
+  vec3(-0.96, -0.94, -1.0));
+void main() {
+  uint at = gl_LocalInvocationIndex;
+  result.values[at * 2u] = texture(faces, DIRECTIONS[at]);
+  result.values[at * 2u + 1u] = textureGather(faces, DIRECTIONS[at], 0);
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        zeroBuffer(0, 0, 16 * 16),
+        {
+          ...image(1, R32F, 4, 4, patternFloats(4 * 4 * 6), 'sampled texture'),
+          depth: 6,
+          dimension: 'cube',
+          sampler: { filter: 'linear', repeat: 'repeat' },
+        },
+      ],
+      compare: { '0:0': FEW_ULPS },
+      expectedPath: 'cpu workers',
+    }
+  ),
 ];

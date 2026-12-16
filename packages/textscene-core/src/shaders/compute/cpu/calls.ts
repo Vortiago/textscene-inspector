@@ -13,7 +13,8 @@ import { laneStorer, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
 import type { Binding } from './scope.js';
-import { gathered, gatheredCube, sampled, sampledCube } from './sampling.js';
+import { gatheredCube, sampledCube } from './cubeSampling.js';
+import { gathered, sampled } from './sampling.js';
 
 /** The calls that make a workgroup wait: the statement compiler steps every invocation to them. */
 export const isBarrier = (name: string): boolean => name === 'barrier';
