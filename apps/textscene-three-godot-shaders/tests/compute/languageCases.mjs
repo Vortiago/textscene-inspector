@@ -134,6 +134,21 @@ void main() {
     { resources: outWords(8) }
   ),
   programCase(
+    "switch scope: a later label reads an earlier label's local beside a global const of its name",
+    `layout(local_size_x = 2) in;
+${RESULTS}
+const uint x = 9u;
+void main() {
+  uint id = gl_GlobalInvocationID.x;
+  switch (id) {
+    case 0u: uint x = 7u;
+    case 1u: x = 5u + id; result.values[id] = x + 0u; break;
+  }
+}
+`,
+    { resources: outWords(2) }
+  ),
+  programCase(
     'matrices: products, transpose, inverse and std430 columns',
     `layout(local_size_x = 1) in;
 layout(set = 0, binding = 0, std430) buffer Matrices { mat3 m3; mat4 m4; mat2x3 m23; vec4 v; } data;

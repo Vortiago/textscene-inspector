@@ -36,7 +36,19 @@ function bindStatement(statement: Statement, scope: ConstantScope, folding: Glsl
       for (const each of part.statements) bindStatement(each, inner, folding);
     return;
   }
+  if (statement.kind === 'control flow' && statement.flow === 'FLOW_OP_SWITCH') {
+    bindLabels(statement.blocks[0]!, scope, folding);
+    return;
+  }
   for (const inner of statementBlocks(statement)) bindBlock(inner, scope, folding);
+}
+
+/** A switch's labels share one scope, so a later label reads an earlier label's local (GLSL 4.60, 6.2). */
+function bindLabels(labels: BlockNode, outer: ConstantScope, folding: GlslangFolding): void {
+  const scope: ConstantScope = new Map(outer);
+  for (const label of labels.statements)
+    for (const inner of statementBlocks(label))
+      for (const statement of inner.statements) bindStatement(statement, scope, folding);
 }
 
 /** Binds each read in `expression` of a `const` that `scope` folds. */

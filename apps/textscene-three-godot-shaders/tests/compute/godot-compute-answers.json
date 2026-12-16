@@ -3758,6 +3758,17 @@
         "message": "Failed parse:\nERROR: 0:7: 'x' : redefinition \nERROR: 0:7: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
       },
       "outputs": {}
+    },
+    "switch scope: a later label reads an earlier label's local beside a global const of its name": {
+      "hash": "9156a382005ac6c97041496298e04ed5af4ab89b79ceb641528d0c5602988b95",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0500000006000000"
+        }
+      }
     }
   }
 }
