@@ -58,6 +58,7 @@ const SPLICE_CASES = [
   spliceCase('a loop body beside a write', '  for (int i = 0; i < 2; i++) { v += id(); n++; }'),
   spliceCase('a read before it of state it writes', '  v = n + id();', 'cpu workers'),
   spliceCase('a read after it of state it writes', '  v = id() + n;'),
+  spliceCase('a local of main that hides its global', '  int n = 10;\n  v = id();', 'cpu workers'),
 ];
 
 /** Image-only programs, which the existing WebGL2 passes run whole, so both paths meet Godot here. */

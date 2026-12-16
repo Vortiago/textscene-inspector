@@ -31,6 +31,8 @@ export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNo
   const functions = stage.declarations.filter((part): part is FunctionNode => part.kind === 'function');
   const spliced = groupFunctions(stage, functions);
   if (spliced.size === 0) return stage;
+  const main = functions.find((definition) => definition.name === 'main');
+  if (main) refuseHiddenGlobals(main, spliced);
   const written = new WrittenNames(new Map(functions.map((definition) => [definition.name, definition])));
   const declarations = stage.declarations.flatMap((part): TemplateDeclaration[] => {
     if (part.kind !== 'function') return [part];
@@ -38,6 +40,34 @@ export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNo
     return part.name === 'main' ? [spliceCalls(part, spliced, written)] : [part];
   });
   return { ...stage, declarations };
+}
+
+/** A spliced body reads its globals in `main`'s scope, so refuse a local of `main` that hides one. */
+function refuseHiddenGlobals(main: FunctionNode, spliced: ReadonlyMap<string, FunctionNode>): void {
+  const locals = declaredNames(main);
+  for (const definition of spliced.values()) {
+    const declared = declaredNames(definition);
+    for (const statement of everyStatement(definition.body))
+      for (const expression of statementExpressions(statement))
+        for (const part of everyExpression(expression))
+          if (
+            part.kind === 'variable' &&
+            locals.has(part.name) &&
+            !declared.has(part.name) &&
+            !INVOCATION_IDS.has(part.name)
+          )
+            throw new Error(
+              `expected no local ${part.name} in main, which hides the global ${part.name} that ${definition.rname} reads, to splice it into main`
+            );
+  }
+}
+
+/** The arguments and locals `definition` declares. */
+function declaredNames(definition: FunctionNode): Set<string> {
+  const names = new Set(definition.arguments.map(({ name }) => name));
+  for (const statement of everyStatement(definition.body))
+    if (statement.kind === 'declaration') for (const { name } of statement.declarators) names.add(name);
+  return names;
 }
 
 /** The functions other than `main` that reach a store, a barrier, a shared array or an id, by name. */

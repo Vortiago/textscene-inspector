@@ -234,6 +234,14 @@ void main() {
       'float(i)',
     ],
     [
+      'a whole-array assignment whose value moves its index',
+      'float g[2][2] = float[2][2](float[2](1.0, 2.0), float[2](3.0, 4.0));\n  int i = 0;\n  g[i] = float[2](float(i++) + 7.0, 8.0);',
+      'g[0][0]',
+      'g[1][0]',
+      'float(i)',
+      '0.0',
+    ],
+    [
       'an out argument after an argument that moves its index',
       'int i = 0;\n  setOut(i++, a[i]);',
       'a[0]',

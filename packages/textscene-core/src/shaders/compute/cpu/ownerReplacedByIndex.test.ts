@@ -70,3 +70,15 @@ describe('a row index that steps the index of its column', () => {
     expect(resultOf('', `${setUp}  r.v[0] = g[i][i++];`)).toEqual([1, 0]);
   });
 });
+
+describe('a whole-array assignment whose value steps its index', () => {
+  it('writes into the element chosen before the value runs', () => {
+    const setUp = '  float g[2][2] = float[2][2](float[2](1.0, 2.0), float[2](3.0, 4.0));\n  int i = 0;\n';
+    expect(
+      resultOf(
+        '',
+        `${setUp}  g[i] = float[2](float(i++) + 7.0, 8.0);\n  r.v[0] = g[0][0];\n  r.v[1] = g[1][0];`
+      )
+    ).toEqual([7, 3]);
+  });
+});

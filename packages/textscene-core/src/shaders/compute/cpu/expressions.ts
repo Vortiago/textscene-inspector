@@ -125,15 +125,8 @@ export class ExpressionCompiler implements PlaceContext {
       }
       case 'array length':
         return this.arrayLength(node.array);
-      case 'whole assign': {
-        const target = this.place(node.target);
-        const value = this.owned(node.value);
-        return (frame) => {
-          const result = value(frame);
-          target.write(frame, result);
-          return result;
-        };
-      }
+      case 'whole assign':
+        return this.assign(node.target, node.value);
       case 'operator':
         return this.operator(node);
       default:

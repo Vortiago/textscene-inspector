@@ -3461,6 +3461,28 @@
           "hex": "0000803f000010410000804000000040"
         }
       }
+    },
+    "image spliced helper: a local of main that hides its global": {
+      "hash": "9aeecfbc57f668a7808874f1eb6704b3e3b697d8613de5108cf5a2bab08d86a7",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f00002041000000000000803f0000004000002041000000000000803f0000404000002041000000000000803f"
+        }
+      }
+    },
+    "evaluation order: a whole-array assignment whose value moves its index": {
+      "hash": "67720fffd48520333fe3b1ae12b42db3ab09cffeb2c2b4b76dc65208a3e3b25a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000e040000040400000803f00000000"
+        }
+      }
     }
   }
 }
