@@ -21,6 +21,22 @@ describe('canonicalDispatch', () => {
     expect(canonicalDispatch(dispatch).trace).toEqual({ group: [0, 0, 0], lane: 0 });
   });
 
+  it('drops a field a specialization entry does not declare', () => {
+    const specialization = [withStray({ id: 0, value: 256 })];
+    const dispatch = { groups: [1, 1, 1] as const, bindings: [], specialization };
+    expect(Object.keys(canonicalDispatch(dispatch).specialization![0]!)).toEqual(['id', 'value']);
+  });
+
+  it('drops a field the group counts or the traced group carry beside their three counts', () => {
+    const group = Object.assign([0, 0, 0] as const, { stray: new ArrayBuffer(8) });
+    const dispatch = { groups: group, bindings: [], trace: { group, lane: 0 } };
+    const canonical = canonicalDispatch(dispatch);
+    expect([Object.keys(canonical.groups), Object.keys(canonical.trace!.group)]).toEqual([
+      ['0', '1', '2'],
+      ['0', '1', '2'],
+    ]);
+  });
+
   it('leaves the bindings for declaredDispatch to trim', () => {
     const bindings = [withStray({ set: 0, binding: 0, buffer: new ArrayBuffer(4) })];
     expect(canonicalDispatch({ groups: [1, 1, 1], bindings }).bindings).toBe(bindings);

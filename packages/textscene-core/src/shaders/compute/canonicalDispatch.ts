@@ -1,5 +1,5 @@
 import type { SamplerSettings } from './cpu/images.js';
-import type { ComputeBinding, ComputeDispatch, ComputeImage } from './dispatchTypes.js';
+import type { ComputeBinding, ComputeDispatch, ComputeImage, SpecializationValue } from './dispatchTypes.js';
 
 /** `source` with only the `keys` it sets: a worker clones every field, counted or not. */
 function picked<T extends object, K extends keyof T>(source: T, keys: readonly K[]): Pick<T, K> {
@@ -7,6 +7,12 @@ function picked<T extends object, K extends keyof T>(source: T, keys: readonly K
   for (const key of keys) if (source[key] !== undefined) kept[key] = source[key];
   return kept;
 }
+
+/** The counts alone, as a worker clones an array's other fields too; a non-array stays for the check. */
+const countsOf = <T extends readonly number[]>(counts: T): T =>
+  Array.isArray(counts) ? ([...counts] as unknown as T) : counts;
+
+const specializationOf = (entry: SpecializationValue): SpecializationValue => picked(entry, ['id', 'value']);
 
 const samplerOf = (sampler: SamplerSettings): SamplerSettings => picked(sampler, ['filter', 'repeat']);
 
@@ -38,11 +44,13 @@ export function canonicalBinding(
 
 /** `dispatch` with only the fields its type declares; `declaredDispatch` trims the bindings it keeps. */
 export function canonicalDispatch(dispatch: ComputeDispatch): ComputeDispatch {
-  const { trace } = dispatch;
-  const kept = picked(dispatch, ['groups', 'pushConstant', 'specialization', 'stepLimit']);
+  const { trace, specialization } = dispatch;
+  const kept = picked(dispatch, ['pushConstant', 'stepLimit']);
   return {
     ...kept,
+    groups: countsOf(dispatch.groups),
     bindings: dispatch.bindings,
-    ...(trace && { trace: picked(trace, ['group', 'lane']) }),
+    ...(specialization && { specialization: specialization.map(specializationOf) }),
+    ...(trace && { trace: { group: countsOf(trace.group), lane: trace.lane } }),
   };
 }
