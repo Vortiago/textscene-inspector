@@ -1,5 +1,4 @@
 import type { Follow } from '../../reading';
-import { referenceAddress } from '../../reading/scopedReference';
 import { resourceRef } from '../../../godot/variant/resourceRef';
 import { arrayLiteralBody } from '../../../godot/variant/variantParser';
 import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string';
@@ -26,7 +25,7 @@ export function decodeShaderText(
     if (texture) textures[name] = texture;
     else parameters[name] = value;
   }
-  return { code, file: referenceAddress(follow.reference(shader)), parameters, textures };
+  return { code, file: follow.address(shader), parameters, textures };
 }
 
 /** A resource, or an array of resources and nulls that holds one resource at least, as a sampler takes. */

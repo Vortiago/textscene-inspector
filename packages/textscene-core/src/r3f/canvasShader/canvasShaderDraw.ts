@@ -7,6 +7,8 @@ import {
   type MutableTransform2D,
 } from '../../godot/math/transform2d';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import type { samplerReferences } from '../shaderTextures/shaderTextures';
+import { sameElements } from '../../utils/sameElements';
 import { holdViewportAnisotropy, writeViewportAnisotropy } from '../viewportAnisotropy';
 import {
   attributesGeometry,
@@ -71,6 +73,7 @@ import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { canvasTransformInto } from '../node2dTransform';
 import { refreshWorld } from '../worldMatrixFrame';
 import { boundAgain, boundByItem, writeRectRun, type CanvasShaderCommand } from './canvasCommands';
+import { HOLD_TEXTURE, type HoldableTexture } from '../../resources/textures/textureHold';
 import { canvasFrameOf } from '../canvasFrame';
 import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
@@ -82,7 +85,7 @@ import { joinBatches } from './batching/canvasBatching';
 import { CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
 import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
-import { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform';
+import { boundSamplerTextures, type SamplerValue } from '../../shaders/uniforms/samplerUniform';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
@@ -95,8 +98,41 @@ export const newCanvasSdf = (): CanvasSdf => new CanvasSdf();
 export type CanvasShader =
   (Extract<CanvasCompile, { readonly item: unknown }> & { dispose(): void }) | { readonly refusal: string };
 
+// The draw can survive a reparse. Its sampler slots must read the new resource tables.
+export function canvasShaderInputs(
+  { code, file, parameters, textures }: ShaderText,
+  { elementsOf, referenceAddress }: typeof samplerReferences
+) {
+  const samplers = Object.fromEntries(
+    Object.entries(textures).map(([name, reference]) => [
+      name,
+      elementsOf(name, reference).map(([key, ref]) =>
+        ref ? [key, ref.ref, ref.origin, ref.isHeldLocally, referenceAddress(ref)] : [key, null]
+      ),
+    ])
+  );
+  return { code, file, parameters, samplers };
+}
+
+type Samplers = Readonly<Record<string, SamplerValue>>;
+
+export function sameCanvasSamplers(a: Samplers, b: Samplers): boolean {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => {
+      const x = a[key];
+      const y = b[key];
+      return x === y || (Array.isArray(x) && Array.isArray(y) && sameElements(x, y));
+    })
+  );
+}
+
 /** The material of `shader` for an item of a previewer 2D frame, whose GL row 0 is Godot's top row. */
-export function canvasShaderOf(shader: ShaderText, options: CanvasItemOptions): CanvasShader {
+export function canvasShaderOf(
+  shader: Pick<ShaderText, 'code' | 'file'>,
+  options: CanvasItemOptions
+): CanvasShader {
   const compile = compileCanvas(shader.code, { ...options, file: shader.file, rows: 'godot' });
   if ('item' in compile) {
     releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
@@ -145,7 +181,7 @@ export interface ItemSampling {
   readonly textureState: CanvasTextureState;
   readonly sampling: ProjectSampling;
   /** The Godot material, one object for the items that share it: their rects may draw in one batch. */
-  readonly material?: unknown;
+  readonly material?: { readonly current: ShaderText };
   /** The SDF of the item's canvas. */
   readonly sdf: CanvasSdfRead;
 }
@@ -171,8 +207,9 @@ export interface ItemLighting {
 /** A translated item's draw: its three object, and the record writer the frame runs before the draw. */
 export interface CanvasShaderDraw {
   readonly object: THREE.Object3D;
+  readonly source?: THREE.Texture;
   /** Binds `texture` (Godot's white default for null) and draws `commands` with the last colours. */
-  readonly setSource: (texture: THREE.Texture | null, commands: readonly CanvasShaderCommand[]) => void;
+  readonly setSource: (texture: HoldableTexture | null, commands: readonly CanvasShaderCommand[]) => void;
   /** Draws `commands`, of the layout's shape, over the texture bound last. */
   readonly setCommands: (commands: readonly CanvasShaderCommand[]) => void;
   /** Orders the batches from `renderOrder` `firstOrder` on, inside the canvas item's group. */
@@ -290,7 +327,14 @@ export function canvasShaderDraw(
   // Written by `setLighting`, and read by the next record write, which runs before the render.
   let lighting: ItemLighting | null = null;
   const join = (member: BatchMemberDraw) =>
-    joinBatches(gl, { ...member, material: bound.material ?? item, canvas, lighting: () => lighting });
+    joinBatches(gl, {
+      ...member,
+      get material() {
+        return bound.material?.current ?? item;
+      },
+      canvas,
+      lighting: () => lighting,
+    });
   const batches = commandRuns(layout).map((run) =>
     run.kind === 'rect' ? rectBatch(variantOf('quad'), run.commands, join) : meshBatch(variantOf, run.command)
   );
@@ -298,6 +342,7 @@ export function canvasShaderDraw(
   const samplers = samplerHolds(gl);
   // Written by `setSource`, and bound again by `setLighting`: the lit stages read the light atlas too.
   let source: THREE.Texture | undefined;
+  let releaseSource: (() => void) | undefined;
   let isLit = false;
   // A proxy can resize without a version change. An ordinary image can resize on its next upload.
   let changingBacking = false;
@@ -383,8 +428,16 @@ export function canvasShaderDraw(
   };
   return {
     object,
+    get source() {
+      return source;
+    },
     setSource: (texture, commands) => {
-      source = texture ?? undefined;
+      const next = texture ?? undefined;
+      if (source !== next) {
+        releaseSource?.();
+        source = next;
+        releaseSource = next?.[HOLD_TEXTURE]?.();
+      }
       bindSource();
       setCommands(commands);
     },
@@ -430,6 +483,7 @@ export function canvasShaderDraw(
       samplers.dispose();
       for (const batch of batches) batch.dispose();
       for (const { binding } of variants) binding.dispose();
+      releaseSource?.();
     },
   };
 }
@@ -692,6 +746,6 @@ function lightDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, lighting: ItemLigh
   held.isHooked = true;
   bindCanvasLightsEachDraw(draw, (frame) => {
     const lit = held.current;
-    return lit && canvasLightsOf(gl, itemFrameOf(frame), lit.rows, lit.layer);
+    return lit && canvasLightsOf(gl, itemFrameOf(frame), lit.rows, lit.layer, draw);
   });
 }

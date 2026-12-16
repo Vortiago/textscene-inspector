@@ -106,6 +106,14 @@ function materialBranches(stage, materials) {
   return { takenBy, decided };
 }
 
+/** The branches of each stage the defined materials decide, built once: no scene source changes them. */
+const definedBranches = new Map();
+
+function definedBranchesOf(stage) {
+  if (!definedBranches.has(stage)) definedBranches.set(stage, materialBranches(stage, definedMaterials()));
+  return definedBranches.get(stage);
+}
+
 /** An open branch's state: each row whose define takes it, with the row's owner. */
 const openState = (rows) =>
   `${OPEN}: ${[...new Set(rows.map(([row, owner]) => `${row} (${owner})`))].sort().join(', ')}`;
@@ -113,11 +121,10 @@ const openState = (rows) =>
 /** The state of each `#if` branch of the unshaded colour pass, by stage, then by `file:line`. */
 export function sceneBranchStates(sources) {
   const scenes = sceneMaterials(sources);
-  const defined = definedMaterials();
   return Object.fromEntries(
     STAGES.map((stage) => {
       const drawn = drawnBranches(stage, scenes);
-      const { takenBy, decided } = materialBranches(stage, defined);
+      const { takenBy, decided } = definedBranchesOf(stage);
       const states = [...decided].map((key) => {
         if (drawn.has(key)) return [key, DRAWN];
         return [key, takenBy.has(key) ? openState(takenBy.get(key)) : NOT_A_MATERIAL_BRANCH];

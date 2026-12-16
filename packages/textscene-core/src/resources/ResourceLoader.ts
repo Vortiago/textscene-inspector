@@ -43,7 +43,8 @@ import { sectionLoader, type SectionLoaderFn } from './resourceSection';
 import { resourceFilePath } from './subResourcePath';
 import { fileExtension } from './fileExtension';
 import * as logger from '@textscene/utils/logger';
-import { WorkerJobRunner, type CreateJobWorker } from '../workers/WorkerJobRunner';
+import type { CreateJobWorker } from '../workers/WorkerJobRunner';
+import { resourceJobs, type ResourceJobs } from '../workers/resourceJobs';
 import type { FaceLoader } from '../r3f/controls/native/text/settledFonts';
 
 export interface ResourceLoaderOptions {
@@ -71,7 +72,7 @@ export class ResourceLoader {
   /** The one settle listener for every hold, subscribed by the first hold after a `clear`. */
   private unsubscribeHolds: (() => void) | null = null;
   /** Runs procedural texture builds, in the host's worker where it has one. */
-  readonly jobRunner: WorkerJobRunner;
+  readonly jobRunner: ResourceJobs;
   readonly eventBus: ResourceEventBus;
   readonly textures: ResourceProcessor<THREE.Texture>;
   readonly glbMeshes: ResourceProcessor<THREE.Object3D>;
@@ -263,7 +264,7 @@ export class ResourceLoader {
 
   constructor(fileEventBus?: FileEventBus, options: ResourceLoaderOptions = {}) {
     this._fileEventBus = fileEventBus || null;
-    this.jobRunner = new WorkerJobRunner({ createWorker: options.createWorker });
+    this.jobRunner = resourceJobs(options.createWorker);
     this.loadFace = options.loadFace;
     this.eventBus = new ResourceEventBus();
     this.metadata = new MetadataStore();

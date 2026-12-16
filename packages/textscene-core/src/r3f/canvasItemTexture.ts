@@ -48,5 +48,6 @@ export function useCanvasItemTextureSampledBy(
   const sampler = useCanvasTextureSampler(itemSampler, slot?.texture);
   // Memoised, so a consumer that memoises on it holds across renders.
   const canvasTexture = useMemo(() => slot && { slot, sampler }, [slot, sampler]);
-  return { ...drawn, sampler, canvasTexture };
+  const textureOwner = drawn.texture ? (drawn.textureOwner ?? drawn.texture) : undefined;
+  return { ...drawn, sampler, canvasTexture, textureOwner };
 }

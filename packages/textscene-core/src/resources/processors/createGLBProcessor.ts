@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { FileEventBus } from '../FileEventBus';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
+import type { ClipBakeBudget } from '../formats/glb/applyClipSlices';
 import { createGLBMesh, tagImportMaterial } from '../formats/glb/glbProcessing';
 import { forEachMaterialTexture, forEachSurfaceMaterial } from '../formats/glb/surfaceMaterials';
 import { isGltfPath } from '../../godot/import/gltf';
@@ -42,6 +43,7 @@ import { readRoughnessNormal } from './readRoughnessNormal';
 import type { ImageImport } from '../formats/image/textureProcessing';
 import { readImportSidecar } from './readImportSidecar';
 import type { LightmapUvImport } from '../formats/glb/lightmapUv/lightmapUv';
+import { codePointDifference } from '../../godot/string/stringOrder.js';
 import { fileBaseName } from '../../godot/string/string.js';
 import type { Dependent, DependencyGraph } from '../dependencyGraph';
 import * as logger from '@textscene/utils/logger';
@@ -218,19 +220,21 @@ function tagSidecarMaterials(object: THREE.Object3D, path: string, parsed: Parse
   );
 }
 
-/**
- * Each embedded clip as Godot's scene importer imports it after the glTF importer named it: its
- * final name and loop mode, written on the cached template's clip. It runs with no sidecar too,
- * because the name suffix rule needs none.
- */
-function applyImportedClips(object: THREE.Object3D, parsed: ParsedImportFile | null): void {
+/** Suffixes apply even without a sidecar. */
+function nameImportedClips(object: THREE.Object3D, parsed: ParsedImportFile | null) {
   const options = importClipOptions(parsed);
-  for (const clip of object.animations) {
+  const names = new Set(object.animations.map((clip) => clip.name));
+  // Resolve competing suffixes in Godot's animation list order without reordering the transport.
+  const sorted = [...object.animations].sort((a, b) => codePointDifference(a.name, b.name));
+  for (const clip of sorted) {
     const loops = importedLoopMode(clip) === AnimationLoopMode.LINEAR;
-    const imported = importedClip({ name: clip.name, loops }, options);
+    const imported = importedClip({ name: clip.name, loops }, options, names);
+    names.delete(clip.name);
+    names.add(imported.name);
     clip.name = imported.name;
     setImportedLoopMode(clip, imported.loopMode);
   }
+  return options;
 }
 
 /**
@@ -243,6 +247,7 @@ export function createGLBProcessor(
   dependencies: DependencyGraph,
   extensionRules?: GltfExtensionRules
 ): ResourceProcessor<THREE.Object3D> {
+  let budget: ClipBakeBudget | undefined;
   return createResourceProcessor({
     fileEventBus,
     eventBus,
@@ -267,9 +272,17 @@ export function createGLBProcessor(
         ensuresTangents: importEnsuresTangents(sidecar),
       });
       applyImportSidecar(object, path, sidecar);
-      applyImportedClips(object, sidecar);
+      const options = nameImportedClips(object, sidecar);
+      if (options.slices.size) {
+        const { ClipBakeBudget } = await import('../formats/glb/applyClipSlices');
+        budget ??= new ClipBakeBudget();
+        budget.apply(object, options, path);
+      }
       return object;
     },
-    dispose: disposeGLBMesh,
+    dispose(mesh) {
+      budget?.release(mesh);
+      disposeGLBMesh(mesh);
+    },
   });
 }

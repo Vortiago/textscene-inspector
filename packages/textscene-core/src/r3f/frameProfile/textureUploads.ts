@@ -1,3 +1,5 @@
+import type { JobUploads } from './jobUploads.js';
+
 /** The WebGL2 calls that send texels to a texture. */
 const UPLOAD_CALLS = [
   'texImage2D',
@@ -18,7 +20,8 @@ type UploadCall = (typeof UPLOAD_CALLS)[number];
  */
 export function countTextureUploads(
   gl: WebGL2RenderingContext,
-  onUpload: (texels: number) => void
+  onUpload: (texels: number) => void,
+  jobUploads?: () => JobUploads | undefined
 ): () => void {
   const own = new Map<UploadCall, (...args: unknown[]) => unknown>();
   for (const call of UPLOAD_CALLS) {
@@ -27,8 +30,16 @@ export function countTextureUploads(
     own.set(call, upload);
     Object.assign(gl, {
       [call]: (...args: unknown[]) => {
-        onUpload(uploadedTexels(call, args));
-        return upload.apply(gl, args);
+        const texels = uploadedTexels(call, args);
+        onUpload(texels);
+        const jobs = jobUploads?.();
+        if (!jobs) return upload.apply(gl, args);
+        const start = performance.now();
+        const result = upload.apply(gl, args);
+        const end = performance.now();
+        const offset = call === 'texImage3D' ? 9 : call === 'texSubImage3D' ? 10 : 8;
+        jobs.submit(args[offset], texels, start, end);
+        return result;
       },
     });
   }

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { DEV_SITE_EDITION, PUBLIC_SITE_EDITION, isPublicSiteBuild } from './scripts/siteEdition.mjs';
 import { chunkGraph } from './scripts/chunkGraph.mjs';
+import { fixtureMirror } from './scripts/fixtureMirror.mjs';
 import { workerSources } from '../../packages/textscene-core/src/workers/bundler/vitePlugin.mjs';
 import { WORKSPACE_RENDERER_ALIAS } from '../../scripts/workspaceRenderer.mjs';
 
@@ -9,7 +10,12 @@ const isPublicSite = isPublicSiteBuild();
 
 export default defineConfig({
   // The job worker as a blob URL script (ADR-0042), and the chunk graph `check:bundle-size:web` reads.
-  plugins: [react(), workerSources(), chunkGraph(isPublicSite ? PUBLIC_SITE_EDITION : DEV_SITE_EDITION)],
+  plugins: [
+    react(),
+    fixtureMirror(),
+    workerSources(),
+    chunkGraph(isPublicSite ? PUBLIC_SITE_EDITION : DEV_SITE_EDITION),
+  ],
   resolve: { alias: WORKSPACE_RENDERER_ALIAS },
   // Relative asset URLs: GitHub Pages serves the public edition under /<repo>/, not at
   // the root. The dev edition keeps `/`, as its `/fixtures/` fetches are root-absolute too.
@@ -33,13 +39,17 @@ export default defineConfig({
     // more than double the size of dist/.
     sourcemap: !isPublicSite,
     rollupOptions: {
-      // Only the three.js build: an addon here loads with the first paint, and a split react crashes on boot.
       output: {
         // The function form classifies only modules in the graph. The object form treats ids as
         // entry points, which fails under pnpm's strict layout and can pull in unused modules.
         manualChunks(id: string): string | undefined {
+          // Group just the three.js build. Addons would load on first paint and splitting React breaks boot.
           if (id.includes('/node_modules/') && id.includes('/three/build/')) {
             return 'three';
+          }
+          // Keep the small data modules read on every opening together.
+          if (id.endsWith('/packages/textscene-core/dist/resources/reading/snapshot.js')) {
+            return 'resource-snapshot';
           }
           return undefined;
         },

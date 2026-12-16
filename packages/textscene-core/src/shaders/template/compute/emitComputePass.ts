@@ -349,6 +349,8 @@ function dispatchId(dispatch: UniformNode<THREE.Vector3>): Node {
 /** Points the dispatch sizes, placed from gl_VertexID alone: no vertex buffer grows with the dispatch. */
 function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   const geometry = new THREE.BufferGeometry();
+  // The stage places each point from its id, so `position` bounds nothing, and three would walk every point.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   const material = new BoundNodeMaterial();
   material.vertexNode = place;
   material.fragmentNode = value;

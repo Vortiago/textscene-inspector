@@ -17,13 +17,20 @@ import { readLightBakeModeDeclaration } from '../lightBakeMode/lightBakeMode.js'
 import { positionalShadowOf } from '../../shaders/shadows/positional/positionalShadowRow.js';
 import { surfaceLightCullMask } from './surfaceLight.js';
 import type { Writable } from '../../utils/writable.js';
-import { lightProjectorRect } from '../lightProjector/lightProjector.js';
+import { lightProjectorRect, lightProjectorPlacement } from '../lightProjector/lightProjector.js';
 import { isPointLight, isSpotLight } from '../../shaders/shadows/isLight.js';
 import { readAreaLightFalloff } from '../areaLight/areaLightFalloff.js';
 import { areaTexturePlacement } from '../areaLight/areaLightAtlas.js';
+import { jobUploadsOf } from '../frameProfile/frameProfile.js';
+import type { JobUploads } from '../frameProfile/jobUploads.js';
+import type { JobDelivery } from '../../workers/jobTrace.js';
 
 type OmniOrSpot = THREE.PointLight | THREE.SpotLight;
 type SurfaceLight = OmniOrSpot | THREE.RectAreaLight;
+
+export interface SurfaceLightRow extends PositionalLight {
+  source?: JobDelivery;
+}
 
 /** @perFrame */
 function isRectAreaLight(light: THREE.Light): light is THREE.RectAreaLight {
@@ -123,9 +130,12 @@ export function publishScenePositionalLights(scene: THREE.Scene, lights: readonl
  * Each render gets new rows on its first draw, after the shadow pass has placed every slot.
  * @perFrame
  */
-export function scenePositionalLights(scene: THREE.Scene): readonly PositionalLight[] {
+export function scenePositionalLights(
+  scene: THREE.Scene,
+  gl?: THREE.WebGLRenderer
+): readonly PositionalLight[] {
   const published = publishedOf(scene);
-  return (published.rows ??= positionalLightsOf(published.lights));
+  return (published.rows ??= positionalLightsOf(published.lights, gl && jobUploadsOf(gl)));
 }
 
 /** @perFrame */
@@ -136,11 +146,14 @@ export function sceneLightPairs(scene: THREE.Scene): RenderLightPairs {
 }
 
 /** @perFrame */
-function positionalLightsOf(lights: readonly SurfaceLight[]): PositionalLight[] {
+function positionalLightsOf(lights: readonly SurfaceLight[], jobs?: JobUploads): PositionalLight[] {
   const rows: PositionalLight[] = [];
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
-    rows.push(isRectAreaLight(light) ? areaLightOf(light) : positionalLightOf(light));
+    const row: SurfaceLightRow = isRectAreaLight(light) ? areaLightOf(light) : positionalLightOf(light);
+    if (jobs && (row.projectorRect || row.area?.texture))
+      row.source = jobs.source(row.area ? areaTexturePlacement(light) : lightProjectorPlacement(light));
+    rows.push(row);
   }
   return rows;
 }

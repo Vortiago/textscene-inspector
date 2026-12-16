@@ -52,8 +52,13 @@ const LAYERS: Readonly<Record<string, LayerDecode>> = {
       frames,
     };
   },
-  [CANVAS_TEXTURE_TYPE]: ({ properties }, follow) => ({
+  [CANVAS_TEXTURE_TYPE]: ({ properties, isLocalToScene }, follow) => ({
     form: 'canvas',
+    input: {
+      ref: properties.diffuse_texture,
+      address: follow.address(properties.diffuse_texture),
+      local: isLocalToScene,
+    },
     canvasTexture: {
       texture: decodeCanvasTexture(properties),
       // A map is null with no property, as `CanvasTexture` shades no normal map it was not given.
@@ -62,8 +67,9 @@ const LAYERS: Readonly<Record<string, LayerDecode>> = {
     },
     diffuse: follow.read(TEXTURE_2D, properties.diffuse_texture),
   }),
-  [ATLAS_TEXTURE_TYPE]: ({ properties }, follow) => ({
+  [ATLAS_TEXTURE_TYPE]: ({ properties, isLocalToScene }, follow) => ({
     form: 'atlas',
+    input: { ref: properties.atlas, address: follow.address(properties.atlas), local: isLocalToScene },
     atlas: decodeAtlasTexture(properties),
     sheet: follow.read(TEXTURE_2D, properties.atlas),
   }),

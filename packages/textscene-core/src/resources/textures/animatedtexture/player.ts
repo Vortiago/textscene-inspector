@@ -6,6 +6,7 @@ import {
 } from '../../../godot/scene/animatedTexture.js';
 import { imageSize, imageSizeInto, type ImageSize } from '../../formats/image/imageSize.js';
 import { texture2DPlaceholder } from '../texture2DPlaceholder.js';
+import { inheritTexelOrigin } from '../texelOrigin.js';
 import type { AnimatedTextureSource } from '../texture2d/types.js';
 import type { TextureDrawOptions } from '../textureView.js';
 import type { AtlasTextureData } from '../atlastexture/types.js';
@@ -142,6 +143,7 @@ export class AnimatedTexturePlayer {
     for (const level of frame.mipmaps) {
       if ('data' in level) level.data = level.data === data ? image.data : level.data.slice();
     }
+    inheritTexelOrigin(frame, data);
   }
 
   private showRid(rid: THREE.Texture): void {

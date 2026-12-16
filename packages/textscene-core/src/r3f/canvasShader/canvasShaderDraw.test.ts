@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import { referenceIn } from '../../resources/reading/scopedReference.testkit';
+import { samplerReferences } from '../shaderTextures/shaderTextures';
 import { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from '../../shaders/canvas/canvasTexture';
 import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';
 import { batchRecordsOf } from '../../shaders/canvas/canvasInstance';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import {
+  canvasShaderInputs,
+  sameCanvasSamplers,
   canvasShaderOf,
   canvasLinkSteps,
   holdCanvasViews,
@@ -23,12 +27,16 @@ import { TemplateShadows } from '../lighting2d/templateShadows';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import type { CanvasDraw, CanvasVariant } from '../../shaders/canvas/transpileCanvas';
-import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
+import { FAKE_GL, fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
 import { DrawHooks } from '../../shaders/template/templateUniforms';
 import type { CanvasSdfRead } from '../../shaders/canvas/sdfShape';
 import { placeholderOf } from '../../shaders/template/placeholderTextures';
 import { canvasFrameOf, markCanvasFrame } from '../canvasFrame';
 import { setup as animatedSetup } from '../../resources/textures/animatedtexture/animatedTexture.testkit';
+import { cpuOnlyRenderer } from '../frameProfile/frameProfile.testkit';
+import { startFrameCount } from '../frameProfile/frameProfile';
+import { JobRecorder } from '../frameProfile/jobRecorder';
+import { holdDecalTexture, releaseDecalTexture, updateDecalAtlas } from '../../nodes/3d/decal/decalAtlas';
 
 vi.mock('../canvasFrame', async (importOriginal) => {
   const canvasFrame = await importOriginal<typeof import('../canvasFrame')>();
@@ -120,6 +128,44 @@ function rectWorldLanes(batch: THREE.Object3D, index = 0): number[] {
 afterEach(() => vi.restoreAllMocks());
 
 describe('canvasShaderOf', () => {
+  it('compares sampler arrays by scoped addresses without keeping resource tables', () => {
+    const inputs = (path: string, local = false) => {
+      const ref = referenceIn('ExtResource("sheet")', [{ id: 'sheet', type: 'Texture2D', path }], [], local);
+      Object.assign(ref.resources, { cycle: ref });
+      return canvasShaderInputs({ ...shaderOf(VALID), textures: { images: [null, ref] } }, samplerReferences);
+    };
+    const first = inputs('res://ink.tres');
+    expect(JSON.stringify(first)).toContain('res://ink.tres');
+    expect(inputs('res://ink.tres')).toEqual(first);
+    expect(inputs('res://paper.tres')).not.toEqual(first);
+    expect(inputs('res://ink.tres', true)).not.toEqual(first);
+  });
+
+  it('checks actual sampler bindings by name, order and texture identity', () => {
+    const first = TEXTURE.clone();
+    const other = TEXTURE.clone();
+    first.userData.cycle = first;
+    other.userData.cycle = other;
+    const bindings = { images: [null, first] };
+    expect(sameCanvasSamplers({ ...bindings, ink: other }, { ink: other, ...bindings })).toBe(true);
+    expect(sameCanvasSamplers({ ink: first }, { ink: [first] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, { images: [null, first] })).toBe(true);
+    expect(sameCanvasSamplers(bindings, { images: [null, other] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, { images: [first, null] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, { layers: [null, first] })).toBe(false);
+    expect(sameCanvasSamplers(bindings, {})).toBe(false);
+  });
+
+  it('keeps scalar and indexed sampler addresses distinct, including empty positions', () => {
+    const image = referenceIn('SubResource("image")', [], []);
+    const inputs = (textures: ShaderText['textures']) =>
+      canvasShaderInputs({ ...shaderOf(VALID), textures }, samplerReferences);
+    const first = inputs({ toString: image, ink: [null, image] });
+    expect(inputs({ ink: [null, image], toString: image })).toEqual(first);
+    expect(inputs({ ink: [image, null], toString: image })).not.toEqual(first);
+    expect(inputs({ ink: [null, image], toString: [image] })).not.toEqual(first);
+  });
+
   it('links each requested variant once per stage before emitting the draw', () => {
     const shader = canvasShaderOf(shaderOf(VALID), {});
     if ('refusal' in shader) throw new Error(shader.refusal);
@@ -730,7 +776,11 @@ describe('canvasShaderDraw lighting', () => {
     shadow: null,
   });
 
-  const lightOf = (sequence: number | null, row: CanvasLightRow): CanvasLightDeclaration => ({
+  const lightOf = (
+    sequence: number | null,
+    row: CanvasLightRow | null,
+    cookie?: THREE.Texture
+  ): CanvasLightDeclaration => ({
     reach:
       sequence === null
         ? directionalLightCullKey(0, 0)
@@ -740,7 +790,7 @@ describe('canvasShaderDraw lighting', () => {
     shadowItemCullMask: null,
     tintsShadow: false,
     mixes: false,
-    rowSource: { listedRow: () => row, shadowedLight: () => null },
+    rowSource: { cookie, listedRow: () => row, shadowedLight: () => null },
   });
 
   /** A sun at index 0 of `light_array`, then the positional ordinals 1 and 2 at indices 1 and 2. */
@@ -1003,6 +1053,143 @@ describe('canvasShaderDraw lighting', () => {
 
     expect(paramsLights(item, 'attributes')).toEqual(BITS);
   });
+
+  it.each(['cached', 'compiling', 'unshaded'])(
+    'credits only the selected rows of a submitted %s atlas draw',
+    async (program) => {
+      let revision = 1;
+      const recorder = new JobRecorder(() => revision);
+      const view = recorder.view();
+      const field = () => {
+        const data = new Uint8Array(4);
+        const cookie = new THREE.DataTexture(data, 1, 1);
+        const job = view.create('noise-texture-2d', {})!;
+        job.start('sync', 0);
+        job.execute();
+        job.finish('success', { levels: [{ data }] });
+        job.apply(() => cookie);
+        view.delivered(cookie, job);
+        return { cookie, release: view.hold(cookie)! };
+      };
+      const large = field();
+      const small = field();
+      const hidden = field();
+      const masked = field();
+      const unpacked = field();
+      const extra = Array.from({ length: 16 }, field);
+      const held = [small, large, masked, hidden, ...extra];
+      for (const { cookie } of held) holdDecalTexture(cookie);
+      updateDecalAtlas(4096);
+      // A changed source without a repack must still identify the first copy.
+      small.cookie.image = hidden.cookie.image;
+      const now = performance.now();
+      view.upload(large.cookie.image.data!.buffer, 4, now, now);
+      large.release();
+      await Promise.resolve();
+      revision++;
+      const release = view.hold(large.cookie)!;
+      const placed = { ...rowOf(1), atlasRect: { x: 0, y: 0, w: 0.25, h: 0.25 } };
+      const lighting = lightingOf([20, 35, 12, 51, ...extra.map((_, i) => 100 + i)]);
+      lighting.shadowMasked.add(35);
+      lighting.rows.lights = new Map([
+        [1, lightOf(null, rowOf(1))],
+        [12, lightOf(0, null, hidden.cookie)],
+        [18, lightOf(1, placed, masked.cookie)],
+        [20, lightOf(2, placed, small.cookie)],
+        [35, lightOf(3, placed, large.cookie)],
+        [51, lightOf(4, rowOf(1), unpacked.cookie)],
+        ...extra.map(({ cookie }, i) => [100 + i, lightOf(5 + i, placed, cookie)] as const),
+      ]);
+      const unshaded = program === 'unshaded';
+      const item = itemOf(
+        unshaded ? VALID.replace('void fragment', 'render_mode unshaded;\nvoid fragment') : VALID
+      );
+      const layout = [meshCommand()];
+      const renderer = cpuOnlyRenderer();
+      Object.assign(renderer.getContext(), context, FAKE_GL);
+      const storage = {} as WebGLTexture;
+      const unrelated = {} as WebGLTexture;
+      const properties = { __webglTexture: program === 'compiling' ? undefined : storage };
+      let submitted = false;
+      Object.assign(renderer, {
+        state: { bindTexture: vi.fn() },
+        properties: {
+          get: (texture: THREE.Texture) =>
+            texture === item.draw('attributes').textures.get('atlas_texture')?.value ? properties : {},
+        },
+        getRenderTarget: gl.getRenderTarget,
+        getDrawingBufferSize: gl.getDrawingBufferSize,
+        renderBufferDirect: () => {
+          if (program === 'compiling') render(item, draw, 'attributes', draw.object.children[0]);
+          if (submitted) properties.__webglTexture = storage;
+          renderer.state.bindTexture(FAKE_GL.TEXTURE_2D, unshaded ? unrelated : storage, FAKE_GL.TEXTURE0);
+          if (submitted) renderer.info.render.calls++;
+        },
+      });
+      const bound = {
+        maps: DEFAULT_CANVAS_MAPS,
+        textureState: GODOT_CANVAS_TEXTURE_STATE,
+        sampling: GODOT_SAMPLING,
+        sdf: NO_SDF,
+      };
+      const draw = canvasShaderDraw(renderer, item, bound, layout);
+      draw.setSource(null, layout);
+      draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+      draw.setLighting(lighting);
+      const profile = startFrameCount(renderer, () => {}, undefined, undefined, view);
+      const frame = (index: number, other?: THREE.Mesh) => {
+        const mesh = draw.object.children[0] as THREE.Mesh;
+        profile.beginFrame(index);
+        draw.writeRecords();
+        if (program !== 'compiling') item.draw('attributes').drawHooks.run(nodeFrameOf(mesh));
+        renderer.renderBufferDirect(
+          new THREE.Camera(),
+          new THREE.Scene(),
+          mesh.geometry,
+          (other ?? mesh).material as THREE.Material,
+          other ?? mesh,
+          { start: 0, count: Infinity }
+        );
+        const report = view.frameSnapshot(true);
+        profile.endFrame();
+        view.drawn(revision);
+        return report;
+      };
+      try {
+        frame(1);
+        frame(2);
+        submitted = true;
+        frame(3, new THREE.Mesh());
+        expect(recorder.snapshot().jobs.every((job) => job.deliveries.at(-1)!.firstFrame === null)).toBe(
+          true
+        );
+        if (program === 'compiling') properties.__webglTexture = undefined;
+        const report = frame(4);
+        await Promise.resolve();
+        expect(report.jobs).toEqual(recorder.snapshot().jobs);
+        expect(report.summary).toMatchObject({ uploads: 1, uploadBytes: 4, discarded: 0, stale: 1 });
+        if (unshaded) {
+          expect(report.jobs.every((job) => job.deliveries.at(-1)!.firstFrame === null)).toBe(true);
+          return;
+        }
+        expect(report.jobs.map((job) => job.deliveries.at(-1))).toMatchObject([
+          { firstFrame: 4, frameSource: 'light-atlas', uploadDelivery: 0, uploads: 0 },
+          { firstFrame: 4, frameSource: 'light-atlas', uploads: 0 },
+          { firstFrame: null },
+          { firstFrame: null },
+          { firstFrame: null },
+          ...extra.map((_, i) => ({ firstFrame: i < 12 ? 4 : null })),
+        ]);
+      } finally {
+        profile.stop();
+        release();
+        for (const { cookie } of held) releaseDecalTexture(cookie);
+        for (const source of [small, hidden, masked, unpacked, ...extra]) source.release();
+        draw.dispose();
+        disposeCanvasShader(item);
+      }
+    }
+  );
 
   it("binds the light atlas to a lit draw's atlas texture", () => {
     const item = itemOf();

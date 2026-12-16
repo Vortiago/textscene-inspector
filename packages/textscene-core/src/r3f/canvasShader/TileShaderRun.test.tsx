@@ -8,7 +8,7 @@ import type { ShaderText } from '../../resources/materials/shadermaterial/types'
 import type { AtlasCell } from '../../resources/useTexture2D';
 import type { CanvasShaderCommand } from './canvasCommands';
 import * as imagePixels from '../../resources/formats/image/imagePixels';
-import { inThreadJobRunner } from '../../workers/WorkerJobRunner';
+import { inThreadJobRunner } from '../../workers/resourceJobs';
 import { TileShaderRun } from './TileShaderRun';
 import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
 import type { AtlasPixels } from '../../resources/tileset/paddedAtlas';
@@ -179,7 +179,8 @@ describe('TileShaderRun', () => {
 type SourceKind = 'padded' | 'unpadded AtlasTexture' | 'plain atlas';
 type CopyState =
   | 'first build pending'
-  | 'rebuilt after a re-parse'
+  | 'unchanged after a re-parse'
+  | 'another tile on the same grid'
   | 'cells moved by a re-parse'
   | 'texture swapped'
   | 'pixels unreadable'
@@ -222,8 +223,15 @@ const COPY_STATES: readonly CopyStateRow[] = [
   },
   {
     kind: 'padded',
-    state: 'rebuilt after a re-parse',
+    state: 'unchanged after a re-parse',
     during: 'previous padded copy',
+    after: 'previous padded copy',
+    godot: GODOT_PADS,
+  },
+  {
+    kind: 'padded',
+    state: 'another tile on the same grid',
+    during: 'nothing',
     after: 'padded copy',
     godot: GODOT_PADS,
   },
@@ -260,7 +268,7 @@ const COPY_STATES: readonly CopyStateRow[] = [
     godot: 'the padded cleared image (tile_set.cpp:5625, rendering_device.cpp:1949-1973)',
   },
   ...(
-    ['first build pending', 'rebuilt after a re-parse', 'pixels unreadable', 'build throws'] as const
+    ['first build pending', 'unchanged after a re-parse', 'pixels unreadable', 'build throws'] as const
   ).flatMap((state): CopyStateRow[] => [
     { kind: 'unpadded AtlasTexture', state, during: 'whole atlas', after: 'whole atlas', godot: GODOT_ATLAS },
     { kind: 'plain atlas', state, during: 'texture', after: 'texture', godot: GODOT_UNPADDED },
@@ -365,7 +373,8 @@ async function drawnAcross(kind: SourceKind, state: CopyState): Promise<[Drawn, 
   const renderer = await ReactThreeTestRenderer.create(shadedRun(source));
   await settle();
   if (
-    state === 'rebuilt after a re-parse' ||
+    state === 'unchanged after a re-parse' ||
+    state === 'another tile on the same grid' ||
     state === 'cells moved by a re-parse' ||
     state === 'texture swapped' ||
     state === 'rebuilt at another image size'
@@ -379,8 +388,10 @@ async function drawnAcross(kind: SourceKind, state: CopyState): Promise<[Drawn, 
       sampled.texture.image = { data: new Uint8Array(64 * 16 * 4), width: 64, height: 16 };
       sampled.texture.needsUpdate = true;
     }
-    const moved = { ...source, margins: { x: 1, y: 0 } };
-    await renderer.update(shadedRun(state === 'cells moved by a re-parse' ? moved : { ...source }));
+    const updated = { ...source, tiles: new Map(source.tiles) };
+    if (state === 'cells moved by a re-parse') updated.margins = { x: 1, y: 0 };
+    if (state === 'another tile on the same grid') updated.tiles.set('1:0', TILE);
+    await renderer.update(shadedRun(updated));
     await settle();
     const during = drawnIn(renderer, previous);
     jobs.land();

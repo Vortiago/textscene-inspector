@@ -4,9 +4,37 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import { CANVAS_ITEM_MATERIAL } from '../../resources/materials/canvasitemmaterial/kind';
+import { loadedValue, sceneTables } from '../../resources/reading/reading.testkit';
+import { nodeReference } from '../../resources/reading/scopedReference';
+import { parseTresFile } from '../../parser/parsedResource';
+import { Sprite2D } from '../../nodes/2d/sprite2d/Component';
+import { parseSprite2D } from '../../nodes/2d/sprite2d/parser';
+import { SceneStack } from '../testing/SceneStack';
+import { FakeWorker } from '../../workers/fakeWorker.testkit';
+import { ResourceLoader } from '../../resources/ResourceLoader';
+import { HierarchyProvider } from '../contexts/HierarchyContext';
+import { JobRecorder } from '../frameProfile/jobRecorder';
+import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
+import { loadWorkerJobs } from '../../workers/loadWorkerJobs';
+import { resetProceduralTextures } from '../../resources/textures/proceduralBuilds';
+import {
+  cacheProceduralTexture,
+  cachedProceduralTexture,
+  proceduralTexture,
+  proceduralTextureKey,
+} from '../../resources/textures/proceduralTextureCache';
+import { useProceduralTexture } from '../../resources/useProceduralTexture';
+import { TEXTURE_2D } from '../../resources/textures/texture2d/kind';
+import type { CanvasItemTexture } from '../canvasItemTexture';
 import { CanvasTextureBinding } from '../../shaders/canvas/canvasTexture';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
+import { useRuntimeAtlasTexture } from './paddedAtlasTexture';
+import { defaultTileData, type AtlasSourceModel } from '../../resources/tileset/types';
+import { TileShaderRun } from './TileShaderRun';
+import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
+import { inThreadJobRunner } from '../../workers/resourceJobs';
 import { fakeTiledUploads } from '../tiledUpload/fakeTiledUploads.testkit';
 import { CanvasItemInstanceValues } from '../instanceUniforms/canvasInstanceValues';
 import { globalShaderUniformsOf } from '../../shaders/uniforms/globalShaderUniforms';
@@ -30,7 +58,51 @@ const COMPILED = 'shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0);
 const SAMPLER = { filter: 0, repeat: 0 };
 const TEXTURE = new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
 
-function slotOf(shader: ShaderText, rectX = 0, texture = TEXTURE) {
+function parseShader(comment: string, value = '0.5') {
+  return loadedValue(
+    CANVAS_ITEM_MATERIAL,
+    'SubResource("material")',
+    `
+[sub_resource type="Shader" id="code"]
+code = "shader_type canvas_item; uniform float gain; void fragment() { COLOR *= gain; }"
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = SubResource("code")
+shader_parameter/gain = ${value}
+; ${comment}
+`
+  ).shader!;
+}
+
+function sampledShader(seed: number, name: string) {
+  return loadedValue(
+    CANVAS_ITEM_MATERIAL,
+    'SubResource("material")',
+    `
+[sub_resource type="FastNoiseLite" id="field"]
+seed = ${seed}
+
+[sub_resource type="NoiseTexture2D" id="${name}"]
+width = 4
+height = 4
+noise = SubResource("field")
+
+[sub_resource type="Shader" id="code"]
+code = "shader_type canvas_item; uniform sampler2D tint; void fragment() { COLOR *= texture(tint, UV); }"
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = SubResource("code")
+shader_parameter/tint = SubResource("${name}")
+`
+  ).shader!;
+}
+
+function slotOf(
+  shader: ShaderText,
+  rectX = 0,
+  texture: THREE.Texture = TEXTURE,
+  canvasTexture?: CanvasItemTexture
+) {
   return (
     <CanvasShaderSlot
       shader={shader}
@@ -42,7 +114,7 @@ function slotOf(shader: ShaderText, rectX = 0, texture = TEXTURE) {
         },
       ]}
       texture={texture}
-      canvasTexture={undefined}
+      canvasTexture={canvasTexture}
       sampler={SAMPLER}
       finalModulate={WHITE}
       firstOrder={0}
@@ -84,7 +156,626 @@ async function finishLinks() {
   });
 }
 
+function tileRun(seed: number, change: string) {
+  const next = seed !== 1;
+  const id = next && (change === 'resource' || change === 'wrapper') ? 'B' : 'A';
+  const ref = `SubResource("${id}")`;
+  const texture = tileTextureAt(change === 'wrapper' ? 'SubResource("canvas")' : ref, [
+    { id: 'field', type: 'FastNoiseLite', data: { seed: String(seed) } },
+    {
+      id,
+      type: 'NoiseTexture2D',
+      data: { noise: 'SubResource("field")', width: next && change === 'size' ? '9' : '8', height: '8' },
+    },
+    { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: ref } },
+  ]);
+  return tileOf(texture, parseShader('tile'), next ? change : '');
+}
+
+function tileOf(texture: AtlasSourceModel['texture'], shader: ShaderText, change = '') {
+  const size = { x: 4, y: 4 };
+  const origin = { x: 0, y: 0 };
+  const tileData = defaultTileData();
+  const tile = {
+    sizeInAtlas: { x: change === 'wider' ? 2 : 1, y: 1 },
+    alternatives: new Map([[0, tileData]]),
+  };
+  const atlasCoords = change === 'moved' ? { x: 1, y: 0 } : origin;
+  const tiles = new Map([[change === 'moved' ? '1:0' : '0:0', tile]]);
+  if (change === 'added') tiles.set('1:0', tile);
+  const source = {
+    texture,
+    margins: change === 'grid' ? { x: 1, y: 0 } : origin,
+    separation: origin,
+    textureRegionSize: size,
+    usesTexturePadding: change !== 'raw',
+    tiles,
+  };
+  return (
+    <TileShaderRun
+      shader={shader}
+      source={source}
+      cells={[{ coords: origin, atlasCoords, alternativeId: 0, sourceId: 0, source, tile, tileData }]}
+      tileSet={{ shape: 0, layout: 0, offsetAxis: 0, tileSize: size, usesUvClipping: false }}
+      finalModulate={WHITE}
+      sampler={SAMPLER}
+      renderOrder={0}
+      itemOrigin={origin}
+    />
+  );
+}
+
+function mappedTile(crop: string, seed: number, edit: string) {
+  const array = crop !== 'whole';
+  const blue = 'SubResource("blue")';
+  const red = 'SubResource("red")';
+  const pair = edit === 'change' ? [blue, red] : [red, blue];
+  const parameters = [
+    `shader_parameter/a = ${blue}`,
+    `shader_parameter/b = ${array ? `[${pair.join(', ')}]` : pair[0]}`,
+  ];
+  if (edit === 'order') parameters.reverse();
+  const text = `
+[sub_resource type="Gradient" id="gradient"]
+
+[sub_resource type="GradientTexture1D" id="blue"]
+gradient = SubResource("gradient")
+width = 16
+
+[sub_resource type="GradientTexture1D" id="red"]
+gradient = SubResource("gradient")
+width = 32
+
+[sub_resource type="FastNoiseLite" id="field"]
+seed = ${seed}
+
+[sub_resource type="NoiseTexture2D" id="sheet"]
+noise = SubResource("field")
+width = 8
+height = 24
+
+[sub_resource type="CanvasTexture" id="layer"]
+diffuse_texture = SubResource("sheet")
+${crop === 'partial' ? 'specular' : 'normal'}_texture = SubResource("blue")
+
+[sub_resource type="AtlasTexture" id="cell"]
+atlas = SubResource("layer")
+region = Rect2(${crop === 'partial' ? '0, 2, 8, 20' : '0, 0, 8, 24'})
+
+[sub_resource type="CanvasTexture" id="outer"]
+diffuse_texture = SubResource("cell")
+specular_texture = SubResource("red")
+
+[sub_resource type="Shader" id="code"]
+code = "shader_type canvas_item;
+uniform sampler2D a;
+uniform sampler2D b${array ? '[2]' : ''};
+void fragment() { COLOR *= texture(a, UV) + texture(b${array ? '[0]' : ''}, UV); }"
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = SubResource("code")
+${parameters.join('\n')}
+; ${edit}
+`;
+  const shader = loadedValue(CANVAS_ITEM_MATERIAL, 'SubResource("material")', text).shader!;
+  const ref = crop === 'outer' ? 'SubResource("outer")' : 'SubResource("cell")';
+  return tileOf(tileTextureAt(ref, sceneTables(text).internalResources), shader);
+}
+
 describe('CanvasShaderSlot', () => {
+  it.each([
+    ['tile', 'resource', 'upload', true],
+    ['sprite', 'resource', 'upload', true],
+    ['tile', 'scene', 'upload', false],
+    ['sprite', 'wrapped', 'upload', false],
+    ['tile', 'external', 'worker', false],
+    ['sprite', 'external', 'upload', true],
+    ['tile', 'wrapped', 'worker', true],
+    ['sprite', 'resource', 'worker', false],
+    ['tile', 'seed', 'worker', false],
+    ['sprite', 'seed', 'worker', true],
+    ['tile', 'seed', 'upload', true],
+    ['sprite', 'seed', 'upload', false],
+  ] as const)(
+    'checks the %s source on a %s edit during %s, recording %s',
+    async (kind, change, stage, record) => {
+      resetProceduralTextures();
+      await loadWorkerJobs();
+      await loadCanvasShaderDraw();
+      const first = jobScene().scene;
+      const second = jobScene().scene;
+      let revision = 1;
+      const jobs = record ? new JobRecorder(() => revision).view() : undefined;
+      const worker = new FakeWorker();
+      const loader = new ResourceLoader(undefined, { createWorker: () => worker });
+      const external = change === 'external';
+      if (external) {
+        const files = [1, 2].map((seed) =>
+          parseTresFile(`[gd_resource type="NoiseTexture2D" format=3]
+[sub_resource type="FastNoiseLite" id="field"]
+seed = ${seed}
+[resource]
+width = 8
+height = 8
+noise = SubResource("field")`)
+        );
+        vi.spyOn(loader.resources, 'getCached').mockImplementation(
+          (path) => files[path === 'res://a.tres' ? 0 : 1]!
+        );
+        vi.spyOn(loader.loadOutcomes, 'getCached').mockReturnValue(null);
+      }
+      const { wrapper: Uploads, pending } = fakeTiledUploads();
+      const active = () => pending.filter((upload) => !upload.cancelled);
+      const compatible = change === 'seed';
+      const layer = (next: boolean, name: string) => {
+        const id = next && (change === 'resource' || change === 'wrapped') ? 'B' : 'A';
+        const ref = external
+          ? 'ExtResource("1_hq7x2")'
+          : change === 'wrapped' || compatible
+            ? 'SubResource("crop")'
+            : `SubResource("${id}")`;
+        const text = `
+${external ? `[ext_resource type="Texture2D" path="res://${next ? 'b' : 'a'}.tres" id="1_hq7x2"]` : ''}
+[sub_resource type="FastNoiseLite" id="field"]
+seed = ${next ? 2 : 1}
+
+[sub_resource type="NoiseTexture2D" id="${id}"]
+width = 8
+height = 8
+noise = SubResource("field")
+
+[sub_resource type="CanvasTexture" id="canvas"]
+diffuse_texture = SubResource("${id}")
+
+[sub_resource type="AtlasTexture" id="crop"]
+atlas = SubResource("canvas")
+region = Rect2(0, 1, 8, 6)
+
+[sub_resource type="Shader" id="code"]
+code = "shader_type canvas_item; void fragment() { COLOR *= vec4(0.5); }"
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = SubResource("code")
+; save ${revision}`;
+        const tables = sceneTables(text);
+        const material = 'SubResource("material")';
+        const properties = parseSprite2D(
+          { type: 'node', attributes: { type: 'Sprite2D', name } },
+          { texture: ref, material }
+        );
+        const shader = loadedValue(CANVAS_ITEM_MATERIAL, material, text).shader!;
+        const scene = next && change === 'scene' ? second : first;
+        return (
+          <HierarchyProvider value={{ sceneGraph: null, panelId: name, jobs, scene }}>
+            <SceneStack scene={tables} loader={loader} workspace="2d">
+              <group name={name} visible={next} position-x={revision}>
+                {kind === 'tile' ? (
+                  tileOf(nodeReference(ref, tables), shader, 'raw')
+                ) : (
+                  <Sprite2D
+                    node={{ rawProperties: {}, name: 'Sprite', type: 'Sprite2D', children: [], properties }}
+                  />
+                )}
+              </group>
+            </SceneStack>
+          </HierarchyProvider>
+        );
+      };
+      const render = (next = false, twin = false) => (
+        <Uploads>
+          {layer(next, 'File')}
+          {twin && layer(true, 'Twin')}
+        </Uploads>
+      );
+      const renderer = await ReactThreeTestRenderer.create(render());
+      const file = () => renderer.scene.findByProps({ name: 'File' }).findAllByType('Mesh');
+      await vi.waitFor(() => expect(active()).toHaveLength(1));
+      const original = active()[0]!;
+      await act(async () => original.finish(true));
+      await vi.waitFor(() => expect(file()).toHaveLength(1));
+      const mesh = file()[0]!.instance;
+      const twin = stage === 'upload';
+      if (twin) {
+        revision++;
+        await renderer.update(render(false, true));
+        await vi.waitFor(() => expect(active()).toHaveLength(2));
+      }
+      revision++;
+      await renderer.update(render(true, twin));
+      if (!twin) {
+        await vi.waitFor(() => expect(worker.held).toHaveLength(1));
+        expect(file().length).toBe(compatible ? 1 : 0);
+        await act(async () => worker.respond());
+      }
+      await vi.waitFor(() => expect(active()).toHaveLength(twin ? 2 : 1));
+      const uploading = active()[0]!;
+      expect(uploading.texture).not.toBe(original.texture);
+      if (twin) expect(active()[1]!.texture).toBe(uploading.texture);
+      expect(file().length).toBe(compatible ? 1 : 0);
+      revision++;
+      await renderer.update(render(true, twin));
+      expect(active()[0]).toBe(uploading);
+      expect(file()[0]?.instance).toBe(compatible ? mesh : undefined);
+      if (jobs) expect(jobs.recorder.snapshot().summary.discarded).toBe(compatible ? 0 : 1);
+      if (compatible) {
+        revision++;
+        await renderer.update(render(false, twin));
+        expect(active().some((entry) => entry.texture === original.texture)).toBe(true);
+        expect(file()[0]?.instance).toBe(mesh);
+        revision++;
+        await renderer.update(render(true, twin));
+        expect(file()[0]?.instance).toBe(mesh);
+        expect(worker.held).toHaveLength(0);
+      }
+      await act(async () => active().forEach((entry) => entry.finish(true)));
+      await vi.waitFor(() => expect(file()).toHaveLength(1));
+      await renderer.unmount();
+      resetProceduralTextures();
+    }
+  );
+
+  it.each(['whole', 'partial', 'outer'])(
+    'keeps the %s mapped crop and sampler bindings across comments and parameter reordering',
+    async (crop) => {
+      resetProceduralTextures();
+      await loadWorkerJobs();
+      await loadCanvasShaderDraw();
+      let revision = 1;
+      const jobs = new JobRecorder(() => revision).view();
+      const value = { sceneGraph: null, panelId: 'tiles', jobs };
+      const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
+      queue.needsTiling = (texture) => (texture.image as { height: number }).height > 1;
+      const render = (seed: number, edit: string) => (
+        <HierarchyProvider value={value}>
+          <Uploads>{mappedTile(crop, seed, edit)}</Uploads>
+        </HierarchyProvider>
+      );
+      const renderer = await ReactThreeTestRenderer.create(render(1, 'open'));
+      const mesh = () => renderer.scene.findAllByType('Mesh')[0]?.instance;
+      const current = () => pending.find((entry) => !entry.cancelled);
+      await vi.waitFor(async () => {
+        await act(async () => current()?.finish(true));
+        expect(mesh()).toBeDefined();
+      });
+      const first = current()!;
+      const original = mesh();
+      revision++;
+      await renderer.update(render(2, 'seed'));
+      await vi.waitFor(() => expect(first.cancelled && current()).toBeTruthy());
+      const upload = current()!;
+      const issued = pending.length;
+      for (const edit of ['comment', 'another', 'order']) {
+        revision++;
+        await renderer.update(render(2, edit));
+        await settle();
+        expect(mesh()).toBe(original);
+        expect(current()).toBe(upload);
+        expect(pending).toHaveLength(issued);
+        expect(jobs.recorder.snapshot().summary).toMatchObject({ jobs: 4, discarded: 0 });
+      }
+      revision++;
+      await renderer.update(render(2, 'change'));
+      expect(upload.cancelled).toBe(true);
+      expect(mesh()).toBeUndefined();
+      await renderer.unmount();
+      resetProceduralTextures();
+    }
+  );
+
+  it.each(['resource', 'wrapper', 'grid', 'size', 'wider', 'added', 'moved', 'seed'])(
+    'shows and credits only a compatible tile draw on a cached %s edit',
+    async (change) => {
+      resetProceduralTextures();
+      await loadWorkerJobs();
+      await loadCanvasShaderDraw();
+      let revision = 1;
+      const jobs = new JobRecorder(() => revision).view();
+      const value = { sceneGraph: null, panelId: 'layers', jobs };
+      const { wrapper: Uploads, pending } = fakeTiledUploads();
+      const active = () => pending.filter((upload) => !upload.cancelled);
+      const render = (seed: number, twin = true) => (
+        <HierarchyProvider value={value}>
+          <Uploads>
+            <group name="File" visible={seed !== 1}>
+              {tileRun(seed, change)}
+            </group>
+            {twin && <group name="Twin">{tileRun(2, change)}</group>}
+          </Uploads>
+        </HierarchyProvider>
+      );
+      const band = (entry: (typeof pending)[number]) => {
+        const data = (entry.texture as THREE.DataTexture).image.data!;
+        const now = performance.now();
+        return jobs.upload(data.buffer, data.byteLength, now, now)!;
+      };
+      const renderer = await ReactThreeTestRenderer.create(render(1, false));
+      const file = () => renderer.scene.findByProps({ name: 'File' }).findAllByType('Mesh');
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      const old = band(pending[0]!);
+      const dispose = vi.spyOn(pending[0]!.texture, 'dispose');
+      await act(async () => pending[0]!.finish(true));
+      await vi.waitFor(() => expect(file()).toHaveLength(1));
+      revision++;
+      await renderer.update(render(1));
+      await vi.waitFor(() => expect(pending).toHaveLength(2));
+      const latest = band(pending[1]!);
+      revision++;
+      await renderer.update(render(2));
+      const compatible = change === 'seed';
+      expect(file().length).toBe(compatible ? 1 : 0);
+      expect(dispose).toHaveBeenCalledTimes(compatible ? 0 : 1);
+      expect(jobs.recorder.snapshot().summary.discarded).toBe(compatible ? 0 : 2);
+      if (compatible) {
+        jobs.begin(7);
+        jobs.sample(old);
+        jobs.drawn(revision);
+      }
+      revision++;
+      await renderer.update(render(3));
+      await vi.waitFor(() =>
+        expect(active().some((entry) => entry.texture !== pending[1]!.texture)).toBe(true)
+      );
+      revision++;
+      await renderer.update(render(2));
+      expect(file().length).toBe(compatible ? 1 : 0);
+      expect(active()).toHaveLength(2);
+      expect(active().every((entry) => entry.texture === pending[1]!.texture)).toBe(true);
+      await act(async () => active().forEach((entry) => entry.finish(true)));
+      await vi.waitFor(() => expect(file()).toHaveLength(1));
+      jobs.begin(8);
+      jobs.sample(latest);
+      jobs.drawn(revision);
+      await renderer.unmount();
+      expect(dispose).toHaveBeenCalledOnce();
+      const frames = jobs.recorder.snapshot().jobs.map((job) => job.deliveries[0]!.firstFrame);
+      expect(frames).toEqual([compatible ? 7 : null, compatible ? 7 : null, 8, 8, null, null]);
+      resetProceduralTextures();
+    }
+  );
+
+  it('credits the surviving Sprite2D when two revisions share the same upload', async () => {
+    resetProceduralTextures();
+    await loadCanvasShaderDraw();
+    let revision = 1;
+    const jobs = new JobRecorder(() => revision).view();
+    const value = { sceneGraph: null, panelId: 'sprites', jobs };
+    const worker = new FakeWorker();
+    const loader = new ResourceLoader(undefined, { createWorker: () => worker });
+    const scene = sceneTables(`[sub_resource type="FastNoiseLite" id="field"]
+seed = 19
+fractal_type = 0
+
+[sub_resource type="NoiseTexture2D" id="sheet"]
+width = 384
+height = 384
+noise = SubResource("field")`);
+    const { wrapper: Uploads, pending } = fakeTiledUploads();
+    const properties = parseSprite2D(
+      { type: 'node', attributes: { type: 'Sprite2D', name: 'A' } },
+      {
+        texture: 'SubResource("sheet")',
+      }
+    );
+    const render = (...names: string[]) => (
+      <HierarchyProvider value={value}>
+        <SceneStack scene={scene} loader={loader} workspace="2d">
+          <Uploads>
+            {names.map((name) => (
+              <Sprite2D
+                key={name}
+                node={{ rawProperties: {}, name, type: 'Sprite2D', children: [], properties }}
+              />
+            ))}
+          </Uploads>
+        </SceneStack>
+      </HierarchyProvider>
+    );
+    const root = await ReactThreeTestRenderer.create(render('A'));
+    await vi.waitFor(() => expect(worker.held).toHaveLength(1));
+    revision++;
+    await root.update(render('A', 'B'));
+    await act(async () => worker.respond());
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1]!.texture).toBe(pending[0]!.texture);
+    const texture = pending[1]!.texture as THREE.DataTexture;
+    const data = texture.image.data!;
+    const now = performance.now();
+    const owner = jobs.upload(data.buffer, data.byteLength, now, now)!;
+    await act(async () => pending.forEach((entry) => entry.finish(true)));
+    await vi.waitFor(() => expect(root.scene.findAllByType('Mesh')).toHaveLength(2));
+    revision++;
+    await root.update(render('B'));
+    jobs.begin(4);
+    jobs.sample(owner);
+    jobs.drawn(revision);
+    await root.unmount();
+    resetProceduralTextures();
+    expect(jobs.recorder.snapshot().jobs[0]!.deliveries).toMatchObject([
+      { revision: 1, firstFrame: null, staleMs: expect.any(Number), uploads: 1 },
+      { revision: 2, firstFrame: 4, frameRevision: 3, staleMs: null, uploads: 0, uploadDelivery: 0 },
+    ]);
+  });
+
+  it.each(['reference', 'pixels'])(
+    'keeps the draw across fresh sampler tables until the %s change',
+    async (change) => {
+      resetProceduralTextures();
+      await loadWorkerJobs();
+      const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
+      queue.needsTiling = (texture) => (texture.image as { width: number }).width === 8;
+      const render = (texture: THREE.Texture, seed = 1, name = 'tint') => (
+        <Uploads>{slotOf(sampledShader(seed, name), 0, texture)}</Uploads>
+      );
+      await loadCanvasShaderDraw();
+      const renderer = await ReactThreeTestRenderer.create(render(TEXTURE));
+      const active = () => pending.filter((upload) => !upload.cancelled);
+      await vi.waitFor(() => expect(active()).toHaveLength(1));
+      await act(async () => active()[0]!.finish(true));
+      await vi.waitFor(() => expect(drawn(renderer)).toEqual(['Object3D:']));
+      const first = renderer.scene.children[0]!.instance;
+      const next = new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
+      await renderer.update(render(next));
+      const uploading = active()[0];
+      await renderer.update(render(next));
+      expect(drawn(renderer)).toEqual(['Object3D:']);
+      expect(renderer.scene.children[0]!.instance).toBe(first);
+      expect(active()[0]).toBe(uploading);
+      if (change === 'reference') await renderer.update(render(next, 1, 'newTint'));
+      else await renderer.update(render(next, 2));
+      await vi.waitFor(() => expect(uploading!.cancelled).toBe(true));
+      expect(drawn(renderer)).toEqual([]);
+      await renderer.unmount();
+      resetProceduralTextures();
+    }
+  );
+
+  it.each(['normal', 'specular', 'red', 'green', 'blue', 'shininess'])(
+    'keeps a held upload across equivalent CanvasTexture maps until the %s changes',
+    async (change) => {
+      resetProceduralTextures();
+      await loadWorkerJobs();
+      const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
+      queue.needsTiling = (texture) => (texture.image as { width: number }).width === 8;
+      const shader = parseShader('maps');
+      const render = (sheet: THREE.Texture, edit = '') => {
+        const canvas = loadedValue(
+          TEXTURE_2D,
+          'SubResource("canvas")',
+          `
+[sub_resource type="Gradient" id="gradient"]
+
+[sub_resource type="GradientTexture1D" id="map"]
+gradient = SubResource("gradient")
+width = ${edit === 'normal' || edit === 'specular' ? 32 : 16}
+
+[sub_resource type="CanvasTexture" id="canvas"]
+${change === 'specular' ? '' : 'normal_texture = SubResource("map")'}
+${change === 'normal' ? '' : 'specular_texture = SubResource("map")'}
+specular_color = Color(${edit === 'red' ? 0 : 1}, ${edit === 'green' ? 0 : 1}, ${edit === 'blue' ? 0 : 1}, 1)
+specular_shininess = ${edit === 'shininess' ? 0.5 : 1}
+`
+        );
+        if (canvas.form !== 'canvas') throw Error('expected a CanvasTexture');
+        return (
+          <Uploads>{slotOf(shader, 0, sheet, { sampler: SAMPLER, slot: canvas.canvasTexture })}</Uploads>
+        );
+      };
+      const renderer = await mountTiled(render(TEXTURE));
+      await finishLinks();
+      await act(async () => pending.at(-1)!.finish(true));
+      const first = renderer.scene.children[0]!.instance;
+      const next = new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
+      await renderer.update(render(next));
+      const count = pending.length;
+      const upload = pending.at(-1)!;
+      await renderer.update(render(next));
+      expect(renderer.scene.children[0]?.instance).toBe(first);
+      expect(pending).toHaveLength(count);
+      expect(upload.cancelled).toBe(false);
+      await renderer.update(render(next, change));
+      await finishLinks();
+      expect(upload.cancelled).toBe(true);
+      expect(drawn(renderer)).toEqual([]);
+      await renderer.unmount();
+      expect(pending.every((entry) => entry.cancelled)).toBe(true);
+      resetProceduralTextures();
+    }
+  );
+
+  it.each(['reveal', 'reparse', 'unmount', 'material change'] as const)(
+    'keeps the original job pair through a partial upload until %s',
+    async (end) => {
+      await loadCanvasShaderDraw();
+      let revision = 1;
+      const jobs = new JobRecorder(() => revision).view();
+      const value = { sceneGraph: null, panelId: 'tiled', jobs };
+      const source: AtlasSourceModel = {
+        texture: tileTextureAt('SubResource("tiles")'),
+        margins: { x: 0, y: 0 },
+        separation: { x: 0, y: 0 },
+        textureRegionSize: { x: 4, y: 4 },
+        usesTexturePadding: true,
+        tiles: new Map(),
+      };
+      const { wrapper: Uploads, pending } = fakeTiledUploads();
+      function Layer({ texture, shader }: { texture: THREE.Texture; shader: ShaderText }) {
+        const { texture: atlas } = useRuntimeAtlasTexture({ texture, textureOwner: source.texture! }, source);
+        return typeof atlas === 'string' ? null : slotOf(shader, 0, atlas);
+      }
+      const shader = parseShader('open');
+      const render = (texture: THREE.Texture, material = shader) => (
+        <HierarchyProvider value={value}>
+          <Uploads>
+            <Layer texture={texture} shader={material} />
+          </Uploads>
+        </HierarchyProvider>
+      );
+      const band = (index: number) => {
+        const pixels = (pending[index]!.texture as THREE.DataTexture).image.data!;
+        const now = performance.now();
+        return jobs.upload(pixels.buffer, 6 * 4, now, now)!;
+      };
+      const first = noiseSheet(jobs);
+      const renderer = await ReactThreeTestRenderer.create(render(first.sheet));
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      const held = band(0);
+      await act(async () => pending[0]!.finish(true));
+      await vi.waitFor(() => expect(drawn(renderer)).toEqual(['Object3D:']));
+      const original = renderer.scene.children[0]!.instance;
+      revision++;
+      const next = noiseSheet(jobs);
+      await renderer.update(render(next.sheet));
+      first.drop();
+      await vi.waitFor(() => expect(pending).toHaveLength(2));
+      const replacement = band(1);
+      revision++;
+      if (end === 'reparse') {
+        await renderer.update(render(next.sheet, parseShader('comment')));
+        expect(renderer.scene.children[0]?.instance).toBe(original);
+        expect(pending).toHaveLength(2);
+      }
+      expect(jobs.recorder.snapshot().summary).toMatchObject({ discarded: 0, uploads: 2 });
+      if (end === 'reveal' || end === 'reparse') {
+        jobs.begin(7);
+        jobs.sample(held);
+        jobs.drawn(revision);
+        const { jobs: trace } = jobs.recorder.snapshot();
+        expect(trace.map((job) => job.deliveries)).toMatchObject([
+          [
+            {
+              firstFrame: 7,
+              revision: 1,
+              frameRevision: 3,
+              frameSource: 'padded-atlas',
+              frameJob: trace[1]!.id,
+              uploads: 0,
+            },
+          ],
+          [{ firstFrame: 7, revision: 1, frameRevision: 3, uploads: 1 }],
+          [{ firstFrame: null }],
+          [{ firstFrame: null }],
+        ]);
+        await act(async () => pending[1]!.finish(true));
+        jobs.begin(8);
+        jobs.sample(replacement);
+        jobs.drawn(revision);
+        expect(jobs.recorder.snapshot().jobs.map((job) => job.deliveries[0]!.firstFrame)).toEqual([
+          7, 7, 8, 8,
+        ]);
+      } else if (end === 'material change') {
+        await renderer.update(render(next.sheet, parseShader('uniform', '0.25')));
+        expect(drawn(renderer)).toEqual([]);
+        expect(jobs.recorder.snapshot().summary.discarded).toBe(2);
+      }
+      await renderer.unmount();
+      next.drop();
+      await Promise.resolve();
+      expect(jobs.recorder.snapshot().summary.discarded).toBe(
+        end === 'unmount' || end === 'material change' ? 4 : 0
+      );
+    }
+  );
+
   it('cancels an unfinished link on a shader save even if the texture has already arrived', async () => {
     const { wrapper: Uploads, pending } = fakeTiledUploads();
     const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
@@ -174,6 +865,178 @@ describe('CanvasShaderSlot', () => {
     await renderer.unmount();
     expect(binding.boundTextures).toHaveLength(0);
   });
+
+  it.each(['replacement', 'unmount', 'revert', 'shader change'] as const)(
+    'pins a shared procedural source against eviction through a superseded upload until %s',
+    async (end) => {
+      resetProceduralTextures();
+      const { wrapper: Uploads, pending } = fakeTiledUploads();
+      const direct = end === 'replacement' || end === 'unmount';
+      const owner = {};
+      const input = (name: string) => {
+        const texture = new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
+        texture.flipY = direct;
+        if (direct) cacheProceduralTexture(name, texture);
+        else proceduralTexture(owner, name, () => texture);
+        return { status: 'ready' as const, key: direct ? name : proceduralTextureKey(owner, name), texture };
+      };
+      const shader = parseShader('open');
+      function Layer({ slot, edit }: { slot: ReturnType<typeof input>; edit: boolean }) {
+        const { texture } = useProceduralTexture(slot);
+        return slotOf(edit ? parseShader('edit', '0.25') : shader, 0, texture!);
+      }
+      const render = (slot: ReturnType<typeof input>, edit = false) => (
+        <StrictMode>
+          <Uploads>
+            <Layer slot={slot} edit={edit} />
+            <Layer slot={slot} edit={edit} />
+          </Uploads>
+        </StrictMode>
+      );
+      const active = () => pending.filter((upload) => !upload.cancelled);
+      const finish = async (layer: number) => act(async () => active()[layer]!.finish(true));
+      const first = input('A');
+      const renderer = await mountTiled(render(first));
+      await finishLinks();
+      await finish(0);
+      await finish(1);
+      const original = vi.spyOn(first.texture, 'dispose');
+      const sampler = vi.spyOn(active()[0]!.texture, 'dispose');
+      const second = input('B');
+      await renderer.update(render(second));
+      const superseded = active()[0]!;
+      const third = input('C');
+      await renderer.update(render(third));
+      expect(superseded.cancelled).toBe(true);
+      await act(async () => superseded.finish(true));
+      const overflow = () => {
+        for (let i = 0; i < 64; i++) proceduralTexture({}, 'other', () => new THREE.Texture());
+      };
+      overflow();
+      expect(cachedProceduralTexture(second.key)).toBeUndefined();
+      expect(cachedProceduralTexture(first.key)).toBe(first.texture);
+      expect(cachedProceduralTexture(third.key)).toBe(third.texture);
+      expect(drawn(renderer)).toEqual(['Object3D:', 'Object3D:']);
+      expect(sampler).not.toHaveBeenCalled();
+      if (end === 'replacement') {
+        await finish(0);
+        overflow();
+        expect(original).not.toHaveBeenCalled();
+        expect(sampler).not.toHaveBeenCalled();
+        await finish(1);
+      } else if (end === 'revert') {
+        await renderer.update(render(first));
+        await finish(0);
+        await finish(1);
+        expect(sampler).not.toHaveBeenCalled();
+      } else if (end === 'shader change') {
+        await renderer.update(render(third, true));
+        expect(drawn(renderer)).toEqual([]);
+      }
+      if (end === 'replacement' || end === 'shader change') {
+        overflow();
+        expect(original).toHaveBeenCalledOnce();
+        expect(sampler).toHaveBeenCalledOnce();
+      }
+      await renderer.unmount();
+      overflow();
+      expect(original).toHaveBeenCalledOnce();
+      expect(sampler).toHaveBeenCalledOnce();
+      expect(cachedProceduralTexture(third.key)).toBeUndefined();
+      resetProceduralTextures();
+    }
+  );
+
+  it.each(['replacement', 'unmount', 'revert', 'source change'] as const)(
+    'keeps the padded source and its sampler through two layers of tiled uploads until %s',
+    async (end) => {
+      const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
+      queue.needsTiling = (texture) => (texture.image as { width: number }).width === 10;
+      const shader = shaderOf(COMPILED);
+      const source: AtlasSourceModel = {
+        texture: tileTextureAt('SubResource("tiles")'),
+        margins: { x: 0, y: 0 },
+        separation: { x: 0, y: 0 },
+        textureRegionSize: { x: 8, y: 4 },
+        usesTexturePadding: true,
+        tiles: new Map(),
+      };
+      const run = vi.spyOn(inThreadJobRunner, 'run').mockImplementation(async () => ({
+        data: new Uint8Array(10 * 6 * 4),
+        width: 10,
+        height: 6,
+      }));
+      let copy: THREE.Texture;
+      function Layer({ texture, model }: { texture: THREE.Texture; model: AtlasSourceModel }) {
+        const { texture: atlas } = useRuntimeAtlasTexture({ texture, textureOwner: model.texture! }, model);
+        if (typeof atlas === 'string') return null;
+        copy = atlas;
+        return slotOf(shader, 0, atlas);
+      }
+      const render = (texture: THREE.Texture, model = source) => (
+        <StrictMode>
+          <Uploads>
+            <Layer texture={texture} model={model} />
+            <Layer texture={texture} model={model} />
+          </Uploads>
+        </StrictMode>
+      );
+      const active = () => pending.filter((upload) => !upload.cancelled);
+      const finish = async (layer: number) => act(async () => active()[layer]!.finish(true));
+      const renderer = await mountTiled(render(TEXTURE));
+      await finishLinks(); // The deferred padding job mounts the slots.
+      await finishLinks(); // The slots link their draws.
+      await finish(0);
+      await finish(1);
+      const original = vi.spyOn(copy!, 'dispose');
+      const first = active()[0]!.texture;
+      expect(active()[1]!.texture).toBe(first);
+      const sampler = vi.spyOn(first, 'dispose');
+      await renderer.update(render(new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4)));
+      await finishLinks();
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(active()).toHaveLength(2);
+      expect(drawn(renderer)).toEqual(['Object3D:', 'Object3D:']);
+      expect(original).not.toHaveBeenCalled();
+      expect(sampler).not.toHaveBeenCalled();
+      const replacement = vi.spyOn(copy!, 'dispose');
+      const nextSampler = vi.spyOn(active()[0]!.texture, 'dispose');
+      if (end === 'replacement') {
+        await finish(0);
+        expect(original).not.toHaveBeenCalled();
+        expect(sampler).not.toHaveBeenCalled();
+        await finish(1);
+        expect(original).toHaveBeenCalledOnce();
+        expect(sampler).toHaveBeenCalledOnce();
+        expect(replacement).not.toHaveBeenCalled();
+        expect(nextSampler).not.toHaveBeenCalled();
+      } else if (end === 'revert') {
+        await renderer.update(render(TEXTURE));
+        await finishLinks();
+        expect(run).toHaveBeenCalledTimes(2);
+        expect(active()[0]!.texture).toBe(first);
+        await finish(0);
+        await finish(1);
+        expect(replacement).toHaveBeenCalledOnce();
+        expect(nextSampler).toHaveBeenCalledOnce();
+        expect(original).not.toHaveBeenCalled();
+        expect(sampler).not.toHaveBeenCalled();
+      } else if (end === 'source change') {
+        const other = { ...source, texture: tileTextureAt('SubResource("other")') };
+        await renderer.update(render(TEXTURE.clone(), other));
+        expect(drawn(renderer)).toEqual([]);
+        expect(active()).toHaveLength(0);
+        expect(original).toHaveBeenCalledOnce();
+        expect(sampler).toHaveBeenCalledOnce();
+      }
+      await renderer.unmount();
+      expect(original).toHaveBeenCalledOnce();
+      expect(sampler).toHaveBeenCalledOnce();
+      expect(replacement).toHaveBeenCalledOnce();
+      expect(nextSampler).toHaveBeenCalledOnce();
+      expect(active()).toHaveLength(0);
+    }
+  );
 
   // Three's node handler, not the module: another file in the worker may have loaded the module already.
   it('draws nothing while the translator loads', async () => {

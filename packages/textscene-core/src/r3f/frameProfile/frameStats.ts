@@ -2,6 +2,7 @@
 
 import type { RecordedDevice } from './recordedDevice.js';
 import type { ResourceStats } from './resources/renderResources.js';
+import type { JobReport } from './jobRecorder.js';
 
 /** The render steps a frame profile times, in the order the overlay lists them. */
 export const RENDER_STEPS = [
@@ -55,6 +56,7 @@ export interface StepStats {
 }
 
 export interface FrameStats {
+  jobs?: JobReport;
   /** The live resources observed since Performance was enabled, sampled at the end of this window. */
   resources?: ResourceStats;
   fps: number;

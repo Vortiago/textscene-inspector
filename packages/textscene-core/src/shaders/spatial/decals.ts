@@ -20,7 +20,7 @@ const DECAL_MAPS = Object.keys(RECT_WORD) as readonly DecalMap[];
 
 /** A mapless decal keeps its place and adds no box, as in Godot (`texture_storage.cpp:3316-3486`). */
 export class DecalBuffer {
-  private readonly order = new DecalOrder<DecalSource>();
+  readonly order = new DecalOrder<DecalSource>();
   /** Every place's words, which a skipped place keeps from an earlier pack. */
   private readonly places = new Uint32Array(MAX_DECALS * DECAL_DATA_WORDS);
   /** 1 for each place whose decal added a box in the last pack. Written only by `pack`. */

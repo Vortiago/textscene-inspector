@@ -9,6 +9,11 @@ import type { ResourceLoader } from './ResourceLoader';
 import type { ResourceChange, ResourceType } from './ResourceEventBus';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 
+/** A single-cache reader can use its path set directly. A mixed reader must distinguish processors. */
+export interface CacheReadKeys {
+  has(key: string, busType: ResourceType): boolean;
+}
+
 interface VersionStore {
   subscribe: (onChange: () => void) => () => void;
   get: () => number;
@@ -38,7 +43,7 @@ function nextVersion(): number {
 function createVersionStore(
   loader: ResourceLoader | null | undefined,
   busTypes: readonly ResourceType[],
-  readKeys: RefObject<ReadonlySet<string>> | undefined,
+  readKeys: RefObject<CacheReadKeys> | undefined,
   onlyReadKeys: boolean
 ): VersionStore {
   let version = nextVersion();
@@ -47,7 +52,7 @@ function createVersionStore(
   const listeners = new Set<() => void>();
   /** True when the change asks the reader to read again: an invalidated key read is requested instead. */
   const moves = ({ busType, event, key }: ResourceChange): boolean => {
-    const isRead = readKeys?.current.has(key) ?? false;
+    const isRead = readKeys?.current.has(key, busType) ?? false;
     if (event !== 'invalidated') return isRead || !onlyReadKeys;
     if (isRead) loader.processor(busType)?.request(key);
     return false;
@@ -90,7 +95,7 @@ function createVersionStore(
 export function useCacheVersion(
   loader: ResourceLoader | null | undefined,
   busTypes: readonly ResourceType[],
-  readKeys?: RefObject<ReadonlySet<string>>,
+  readKeys?: RefObject<CacheReadKeys>,
   { onlyReadKeys = false } = {}
 ): number {
   const store = useMemo(

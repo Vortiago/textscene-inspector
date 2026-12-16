@@ -39,6 +39,7 @@ function Harness(props: {
   paused?: boolean;
   timeScale?: number;
   seeks?: number;
+  isRuntime?: boolean;
   actions: Map<string, THREE.AnimationAction>;
 }) {
   const actionsRef = useRef(props.actions);
@@ -48,7 +49,7 @@ function Harness(props: {
     props.clip,
     !props.isPlaying ? 'stopped' : props.paused ? 'paused' : 'playing',
     actionsRef,
-    { playbackSpeed: props.timeScale ?? 1, seeks: props.seeks ?? 0 }
+    { playbackSpeed: props.timeScale ?? 1, seeks: props.seeks ?? 0, isRuntime: props.isRuntime ?? false }
   );
   return null;
 }
@@ -199,6 +200,69 @@ describe('usePushedWrites', () => {
     await renderer.advanceFrames(3, 0.016);
 
     expect(sample).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])(
+    'uses the right clock on a paused seek at the same time (runtime=%s)',
+    async (isRuntime) => {
+      const store = newPushStore<number>();
+      const actions = actionsFor('clip');
+      const sample = vi.fn<PushedClip<number>['sample']>();
+      const clip = { name: 'clip', sample, advanceHeld: vi.fn() };
+      const view = (seeks: number) => (
+        <Harness
+          store={store}
+          clip={clip}
+          isPlaying
+          paused
+          actions={actions}
+          isRuntime={isRuntime}
+          timeScale={-2}
+          seeks={seeks}
+        />
+      );
+      const renderer = await ReactThreeTestRenderer.create(view(0));
+      await renderer.advanceFrames(1, 0.1);
+      sample.mock.calls[0]![3].needsFrame = true;
+      await renderer.advanceFrames(1, 0);
+      await renderer.update(view(1));
+      await renderer.advanceFrames(2, 0.25);
+      expect(sample.mock.calls.map((call) => call[3])).toEqual([
+        { delta: 0, restarts: true, needsFrame: true },
+        isRuntime ? { delta: 0.25, restarts: false } : { delta: 0, restarts: true },
+      ]);
+      expect(clip.advanceHeld).toHaveBeenCalledTimes(2);
+      await renderer.unmount();
+    }
+  );
+
+  async function heldRelay(frames: number) {
+    const store = newPushStore<number>();
+    const relay = vi.fn();
+    store.subscribe('relay', relay);
+    const advanceHeld = vi
+      .fn<NonNullable<PushedClip<number>['advanceHeld']>>()
+      .mockImplementationOnce((publish) => publish('relay', 7))
+      .mockImplementationOnce((_, release) => release?.('relay'));
+    const clip = { ...clipNamed('clip'), advanceHeld };
+    const renderer = await ReactThreeTestRenderer.create(
+      <Harness store={store} clip={clip} isPlaying actions={actionsFor('clip')} />
+    );
+    await renderer.advanceFrames(frames, 0.1);
+    const writes = relay.mock.calls.map(([value]) => value);
+    await renderer.unmount();
+    return { writes, total: relay.mock.calls.length };
+  }
+
+  it('publishes a relay on the first held frame', async () => {
+    const { writes } = await heldRelay(2);
+    expect(writes).toEqual([7]);
+  });
+
+  it('releases a held relay once before unmount', async () => {
+    const { writes, total } = await heldRelay(3);
+    expect(writes).toEqual([7, null]);
+    expect(total).toBe(2);
   });
 
   it('holds a pending step through a pause and stops sampling when the reader settles', async () => {

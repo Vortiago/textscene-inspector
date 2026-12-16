@@ -271,12 +271,16 @@ describe('gltfImportNames: animations', () => {
     expect(entry).toEqual({ name: 'loop_001', loops: true });
   });
 
-  it('names no animation without a name, a channels list or a samplers list', () => {
-    const unnamed = animation();
+  it('keeps generated names distinct even when explicit names follow them', () => {
+    expect(
+      animationNames([animation(), animation(''), animation('Animation'), animation('Animation2')])
+    ).toEqual(['Animation3', 'Animation4', 'Animation', 'Animation2']);
+  });
+
+  it('skips animations missing channels or samplers', () => {
     const noChannels = { name: 'a', samplers: [] };
     const noSamplers = { name: 'b', channels: [] };
-    expect(gltfImportNames({ animations: [unnamed, noChannels, noSamplers] }, CURRENT).animations).toEqual([
-      null,
+    expect(gltfImportNames({ animations: [noChannels, noSamplers] }, CURRENT).animations).toEqual([
       null,
       null,
     ]);

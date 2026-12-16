@@ -49,7 +49,7 @@ describe('createResourcePipeline', () => {
     expect(createWorker).not.toHaveBeenCalled();
 
     const job = loader.jobRunner.run('noise-texture-2d', pixelCase);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.waitFor(() => expect(worker.held).toHaveLength(1));
     worker.respond();
     await job;
     expect(createWorker).toHaveBeenCalledTimes(1);

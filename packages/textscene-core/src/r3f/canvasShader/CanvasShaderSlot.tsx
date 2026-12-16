@@ -12,11 +12,14 @@ import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { useCanvasModulate } from '../canvasModulate';
 import { useRecordWriter } from '../world2D/canvasFrameSequence';
 import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanvasItemPixels';
-import { useShaderTextures } from '../shaderTextures/shaderTextures';
+import { samplerReferences, useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useCanvasInstanceValues } from '../instanceUniforms/canvasInstanceValues';
 import { useNodeInstanceValues } from '../instanceUniforms/useNodeInstanceValues';
 import { useInstanceMaterial } from '../instanceUniforms/useInstanceMaterial';
 import { useNodePath } from '../contexts/NodePathContext';
+import { useOptionalHierarchy } from '../contexts/HierarchyContext';
+import { useByValue } from '../hooks/useByValue';
+import { sameData } from '../../utils/sameData';
 import { NO_INSTANCE_VALUES } from '../../godot/scene/instanceShaderParameters';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
@@ -37,6 +40,8 @@ const LOAD_FAILURE =
 
 /** What an item draws through a canvas_item shader: its commands, and the texture they share. */
 export interface CanvasItemCommands {
+  readonly textureOwner?: object;
+  readonly jobSlot?: object;
   /** In draw order. */
   readonly commands: readonly CanvasShaderCommand[];
   /** The texture the commands draw, or null for Godot's white default texture. */
@@ -64,6 +69,7 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     shader,
     commands,
     texture,
+    textureOwner,
     canvasTexture,
     sampler,
     finalModulate,
@@ -78,16 +84,20 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   const sampling = translator?.sampling;
   const usesLinearColors = useCanvasColorSpace().isLinear;
   const canvasScreen = useCanvasScreen().backBuffer.target.texture;
+  const program = useByValue(
+    useMemo(() => module?.canvasShaderInputs(shader, samplerReferences), [module, shader]),
+    sameData
+  );
   const compiled = useMemo(
     () =>
       translator &&
-      translator.module.canvasShaderOf(shader, {
+      translator.module.canvasShaderOf(program!, {
         ...translator.options,
         sampling: translator.sampling,
         usesLinearColors,
         globals: translator.globals,
       }),
-    [translator, shader, usesLinearColors]
+    [translator, program, usesLinearColors]
   );
   const shaded = compiled && 'item' in compiled ? compiled : null;
   const item = shaded?.item ?? null;
@@ -119,17 +129,19 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   // A new frame of an animation keeps its draw: only a new layout builds new batches.
   const layout = useCommandLayout(commands);
   const { sdf } = useCanvasLighting2D();
+  const material = useRef(shader);
   const plan = useMemo(
     () =>
       module && item && sampling
-        ? { module, gl, item, bound: { maps, textureState, sampling, material: shader, sdf }, layout }
+        ? { module, gl, item, bound: { maps, textureState, sampling, material, sdf }, layout, textureOwner }
         : null,
-    [module, gl, item, maps, textureState, sampling, shader, sdf, layout]
+    [module, gl, item, maps, textureState, sampling, sdf, layout, textureOwner]
   );
   const samplers = shaded?.samplers ?? null;
-  const [textures, textureSlots] = useShaderTextures(
+  const [loaded, textureSlots] = useShaderTextures(
     useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader.textures])
   );
+  const textures = useByValue(loaded, module?.sameCanvasSamplers ?? Object.is);
   const drawnTexture = texture && topDownTexture(texture);
   const queue = useContext(TiledUploadContext);
   // A save can replace one sheet while the same draw keeps reading its other samplers.
@@ -203,10 +215,11 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   useScreenReader(draw?.object ?? null, reader);
 
   useLayoutEffect(() => {
+    material.current = shader;
     if (!item) return;
     module!.setMaterialParameters(item.parameters, shader.parameters, textures);
     invalidate();
-  }, [module, item, shader.parameters, textures, invalidate]);
+  }, [module, item, shader, textures, invalidate]);
 
   // Keep the last complete sheet only on the same draw, with the same maps, uniforms and GPU.
   const shown = useRef<symbol | null>(null);
@@ -217,11 +230,17 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     invalidate();
   }, [draw, drawnTexture, commands, invalidate, slot, isUploaded]);
 
+  const jobs = useOptionalHierarchy()?.jobs;
+  const visible = isUploaded || shown.current === slot?.id;
+  const sampled = draw && visible && (isUploaded ? drawnTexture : draw.source);
+  const { jobSlot } = props;
+  useEffect(() => (sampled ? jobs?.holdDraw(sampled, jobSlot) : undefined), [jobs, sampled, jobSlot]);
+
   if (refusal && shader !== DEFAULT_SHADER) return <CanvasShaderSlot {...props} shader={DEFAULT_SHADER} />;
   if (!draw) return textureSlots;
   return (
     <>
-      {(isUploaded || shown.current === slot?.id) && <primitive object={draw.object} />}
+      {visible && <primitive object={draw.object} />}
       {textureSlots}
     </>
   );

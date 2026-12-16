@@ -134,6 +134,12 @@ function injectedCamera(sceneText, text) {
   return { transform, fov };
 }
 
+export function targetFixtureUrl(harness, baseUrl, fixture) {
+  // Older harnesses pass literal paths to URL, so a plus stays '+' in the observed response.
+  const path = harness.fixtureFileUrl ? harness.fixtureFileUrl(fixture) : '/fixtures/' + fixture;
+  return new URL(path, baseUrl).href;
+}
+
 export async function captureWithCamera(browser, url, sceneText, capture) {
   // Observe what the target actually serves, including harnesses that predate evidence capture.
   const responses = [];
@@ -218,7 +224,7 @@ async function capture(dir, argv) {
     const fixtureSha256 = sha256(fixture);
     const take = () => captureOursIn(browser, url, options);
     const { bytes, ...camera } = options.camera
-      ? await captureWithCamera(browser, new URL(`/fixtures/${options.fixture}`, url).href, sceneText, take)
+      ? await captureWithCamera(browser, targetFixtureUrl(harness, url, options.fixture), sceneText, take)
       : { bytes: await take() };
     const manifest = {
       revision,

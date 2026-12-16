@@ -11,7 +11,11 @@ type Listener = (event: { data?: unknown; message?: string }) => void;
 export class FakeWorker implements JobWorker {
   readonly held: unknown[] = [];
   terminated = false;
-  private readonly listeners = { message: [] as Listener[], error: [] as Listener[] };
+  private readonly listeners = {
+    message: [] as Listener[],
+    error: [] as Listener[],
+    messageerror: [] as Listener[],
+  };
   private readonly answer: (data: unknown) => void;
 
   constructor() {
@@ -25,7 +29,7 @@ export class FakeWorker implements JobWorker {
     this.answer = (data) => workerSide?.({ data });
   }
 
-  addEventListener(type: 'message' | 'error', listener: Listener): void {
+  addEventListener(type: 'message' | 'error' | 'messageerror', listener: Listener): void {
     this.listeners[type].push(listener);
   }
 
@@ -44,12 +48,14 @@ export class FakeWorker implements JobWorker {
     this.answer(next);
   }
 
-  /** Raises the `error` event a worker fires when its script cannot start. */
-  fail(message: string): void {
-    this.emit('error', { message });
+  fail(message: string, type: 'error' | 'messageerror' = 'error'): void {
+    this.emit(type, { message });
   }
 
-  private emit(type: 'message' | 'error', event: { data?: unknown; message?: string }): void {
+  private emit(
+    type: 'message' | 'error' | 'messageerror',
+    event: { data?: unknown; message?: string }
+  ): void {
     for (const listener of this.listeners[type]) listener(event);
   }
 }

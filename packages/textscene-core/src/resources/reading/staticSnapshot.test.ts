@@ -234,6 +234,23 @@ describe('the key of a reference', () => {
 });
 
 describe('the identity of a decoded value', () => {
+  it('keeps a nested address across equivalent tables and refreshes it when the same literal moves', () => {
+    const kind: ResourceKind<{ address: string }> = {
+      name: 'Address',
+      accepts: (type) => type === 'Resource',
+      decode: ({ properties }, follow) => ({ address: follow.address(properties.next) }),
+    };
+    const snapshot = staticSnapshot({});
+    const read = (file: string) => {
+      const tables = sceneTables(`${EXT_A.replace(A_FILE, file)}\n\n${OUTER_NAMING_A}`);
+      return snapshot.read(nodeReference('SubResource("outer")', tables), kind);
+    };
+    const first = read(A_FILE);
+    expect(first.value?.address).toBe(A_FILE);
+    expect(read(A_FILE)).toBe(first);
+    expect(read('res://b.tres').value?.address).toBe('res://b.tres');
+  });
+
   const RESOURCE = '[sub_resource type="Resource" id="r"]\nresource_name = "one"';
 
   it('is the same for two reads of one resource', () => {
