@@ -22,7 +22,8 @@ describe('parseNameStatus', () => {
 describe('planForFiles', () => {
   it('runs the tests that sit beside a changed file on disk', () => {
     const plan = planForFiles({ changed: ['scripts/githooks/changes.mjs'], deleted: [] });
-    expect(plan).toContainEqual(['pnpm', 'exec', 'vitest', 'run', 'scripts/githooks/changes.test.mjs']);
+    const run = plan.find((command) => command.slice(0, 4).join(' ') === 'pnpm exec vitest run');
+    expect(run).toContain('scripts/githooks/changes.test.mjs');
   });
 
   it('runs the static checks over the whole repository when the base is unknown', () => {

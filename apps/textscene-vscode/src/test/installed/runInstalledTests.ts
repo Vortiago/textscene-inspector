@@ -7,7 +7,12 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { downloadAndUnzipVSCode, runTests, runVSCodeCommand } from '@vscode/test-electron';
+import {
+  downloadAndUnzipVSCode,
+  runTests,
+  runVSCodeCommand,
+  VSCodeCommandError,
+} from '@vscode/test-electron';
 import {
   relaunchIfHostExitsEarly,
   VSCODE_VERSION_ENV,
@@ -15,7 +20,9 @@ import {
 } from '../integration/integrationLaunch';
 import {
   installArgs,
+  installedDespiteExitCrash,
   installedLaunchOptions,
+  installedManifestPath,
   installedLaunchPaths,
   SUITE_HOST_MANIFEST,
   toolsOffLaunchPaths,
@@ -23,6 +30,7 @@ import {
   userSettingsFile,
   vsixFileName,
   type InstalledLaunchPaths,
+  type PackageIdentity,
 } from './installedLaunch';
 import { writeSmokeProject } from '../smokeProject/writeSmokeProject';
 
@@ -42,8 +50,7 @@ async function main() {
 
   prepareCleanProfile(paths);
   const vscodeExecutablePath = await downloadAndUnzipVSCode(version);
-  const install = await runVSCodeCommand(installArgs(paths, vsixPath), { version });
-  console.log(install.stdout.trim());
+  console.log(await install(paths, vsixPath, version, manifest));
 
   // The second launch runs after a failed first one too, so one CI run reports both.
   const firstLaunch = await rejectionOf(
@@ -60,6 +67,28 @@ async function main() {
   );
 
   if (firstLaunch !== undefined) throw firstLaunch;
+}
+
+/** Installs the package and returns the CLI's output, accepting an abort after a finished install. */
+async function install(
+  paths: InstalledLaunchPaths,
+  vsixPath: string,
+  version: string,
+  manifest: PackageIdentity
+): Promise<string> {
+  try {
+    return (await runVSCodeCommand(installArgs(paths, vsixPath), { version })).stdout.trim();
+  } catch (err) {
+    if (!(err instanceof VSCodeCommandError)) throw err;
+    if (!installedDespiteExitCrash(err, readIfExists(installedManifestPath(paths, manifest)), manifest))
+      throw err;
+    return `${err.stdout.trim()}\nThe install command aborted on exit after the install finished:\n${err.stderr.trim()}`;
+  }
+}
+
+/** The text of `file`, or undefined when it does not exist. */
+function readIfExists(file: string): string | undefined {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
 }
 
 /** The error `run` rejects with, or undefined when it resolves. */

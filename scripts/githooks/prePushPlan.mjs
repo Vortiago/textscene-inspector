@@ -1,9 +1,3 @@
-/**
- * The checks a push needs, from the files it changes. The push runs the static checks and the
- * tests beside each changed file. CI runs the whole suite, the builds and the packaging on each
- * pull request.
- */
-
 import { ENGINE_TEST_FILE } from '../godot-ref/engineTools.mjs';
 
 /**
@@ -18,6 +12,7 @@ const TOOLCHAIN =
 const TYPED = /\.(?:ts|tsx)$/;
 /** The workspace package a path sits in, from the `packages` globs of `pnpm-workspace.yaml`. */
 const WORKSPACE_PACKAGE = /^(?:packages|apps)\/[^/]+(?=\/)/;
+const TEST = /\.test\.[cm]?[jt]sx?$/;
 const TESTABLE = /\.(?:ts|tsx|js|mjs|cjs)$/;
 const LINTED_CODE = /\.(?:ts|tsx|js|mjs|cjs)$/;
 /** What Prettier formats here. Markdown is not: `.prettierignore` leaves it to the STE rules. */
@@ -34,13 +29,50 @@ const VENDORED = /^\.claude\/(?:skills\/conventional-commits\/|rules\/|agents\/s
  */
 const EXTENSION_HOST_SUITE = /^apps\/textscene-vscode\/src\/test\//;
 
-/**
- * A source file of core. Adding an export there, or deleting its last importer inside core, can
- * leave an export that only tests import, so the push runs the scan that finds one. The scan sits
- * beside no source file. CI stays the first to report an importer deleted outside core.
- */
+/** A deleted importer outside core changes no core file, so CI runs the export scan for it first. */
 const CORE_SOURCE = /^packages\/textscene-core\/src\/.*\.tsx?$/;
-const TEST_ONLY_EXPORT_SCAN = 'scripts/testOnlyExports.test.mjs';
+const PACKAGE_SOURCE = /^(?:packages|apps)\/[^/]+\/src\/.*\.(?:ts|tsx|js|mjs)$/;
+/** What the notices scan walks: the code under `packages`, `apps` and `scripts`, and the notices file. */
+const NOTICES_INPUT = /^THIRD-PARTY-NOTICES\.md$|^(?:packages|apps|scripts)\/.*\.(?:ts|tsx|js|mjs)$/;
+/** The binary payloads `godot-source-decoupling.test.mjs` skips; it reads every other tracked file. */
+const DECOUPLING_INPUT =
+  /^(?!.*\.(?:png|jpe?g|gif|webp|ico|svg|glb|gltf|bin|ttf|woff2?|mp3|ogg|wav|zip|vsix|pdf)$)/i;
+const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${CORE_SOURCE.source}`);
+
+/** A tree scan sits beside no file it reads, so those files pick it. `readsTests`: test files pick it too. */
+export const TREE_SCANS = [
+  {
+    reads: CORE_SOURCE,
+    tests: [
+      'scripts/testOnlyExports.test.mjs',
+      'scripts/livePatchReaders.test.mjs',
+      'packages/textscene-core/src/linter/propertyGrammarParity.test.ts',
+      'packages/textscene-core/src/r3f/materialFactoryConformance.test.ts',
+      'packages/textscene-core/src/r3f/sharedTextureCoverage.test.ts',
+      'packages/textscene-core/src/r3f/canvasItemTexture.conformance.test.ts',
+      'packages/textscene-core/src/r3f/nodes/drawless.render-contract.test.tsx',
+    ],
+  },
+  { reads: SHEETS_INPUT, tests: ['scripts/compare-docs/sheets.test.mjs'] },
+  { reads: PACKAGE_SOURCE, tests: ['scripts/frameGarbage/frameReach.test.mjs'] },
+  // A deleted file cannot bring Godot's source in, so only a changed file picks this scan.
+  {
+    reads: DECOUPLING_INPUT,
+    readsTests: true,
+    skipsDeleted: true,
+    tests: ['scripts/godot-source-decoupling.test.mjs'],
+  },
+  { reads: NOTICES_INPUT, readsTests: true, tests: ['scripts/third-party-notices.test.mjs'] },
+  { reads: /^scripts\/visual\/(?:scenes|baselines)\//, tests: ['scripts/visual/scenes.test.mjs'] },
+];
+
+/** The tree scans of `scans` that read any of `paths`. */
+const treeScansOf = (scans, changed, all) =>
+  scans.flatMap(({ reads, readsTests, skipsDeleted, tests }) =>
+    (skipsDeleted ? changed : all).some((path) => (readsTests || !TEST.test(path)) && reads.test(path))
+      ? tests
+      : []
+  );
 
 const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
   'scripts/visual/preview/paths.mjs',
@@ -139,6 +171,7 @@ function typeChecksFor(typed) {
  * @param isEngineTestInput tells a file the real-Godot tests read
  * @param isBundleInput tells a file the measured webview bundles
  * @param hasEngine tells whether this host can run them
+ * @param treeScans the tree scans to pick from, `TREE_SCANS` unless a test narrows them
  */
 export function planChecks({
   changed,
@@ -149,10 +182,10 @@ export function planChecks({
   isEngineTestInput,
   isBundleInput,
   hasEngine,
+  treeScans = TREE_SCANS,
 }) {
   const all = [...changed, ...deleted];
   const besideChanged = changed.filter((path) => TESTABLE.test(path)).flatMap(testsBeside);
-  const exportScan = all.some((path) => CORE_SOURCE.test(path)) ? [TEST_ONLY_EXPORT_SCAN] : [];
   const rendererEntryTest =
     all.includes('packages/textscene-core/src/r3f/renderer.ts') || all.includes('eslint.config.js')
       ? ['scripts/eslintRendererEntry.test.mjs']
@@ -160,9 +193,14 @@ export function planChecks({
   const webBuildTest = all.some((path) => WEB_BUILD_FRESHNESS_IMPORTS.has(path))
     ? ['scripts/visual/preview/webBuild.test.mjs']
     : [];
-  const tests = [...new Set([...besideChanged, ...exportScan, ...rendererEntryTest, ...webBuildTest])].filter(
-    (path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path)
-  );
+  const tests = [
+    ...new Set([
+      ...besideChanged,
+      ...treeScansOf(treeScans, changed, all),
+      ...rendererEntryTest,
+      ...webBuildTest,
+    ]),
+  ].filter((path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path));
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];
   const bundleSize = bundleSizeChecks(all, pushed, isBundleInput);

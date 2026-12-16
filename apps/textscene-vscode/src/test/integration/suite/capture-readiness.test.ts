@@ -118,7 +118,12 @@ suite('Capture readiness', () => {
     const result = await invokeSceneTool('textscene_capture', scenePath);
     const image = imageOf(result);
 
-    assert.ok(image, `expected an image part, found the text ${JSON.stringify(textOf(result))}`);
+    // The tab states tell a preview that never showed from one that showed and never started.
+    assert.ok(
+      image,
+      `expected an image part, found the text ${JSON.stringify(textOf(result))} ` +
+        `with the preview tabs ${JSON.stringify(previewTabStates())}`
+    );
     const step = meanLumaStep(PNG.sync.read(Buffer.from(image.data)));
     assert.ok(
       step >= MIN_TEXTURED_LUMA_STEP,
