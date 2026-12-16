@@ -10,6 +10,7 @@ import { ControlCanvasLayer } from './controls/native/ControlCanvasLayer';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../parser/TscnParser';
 import { compareKeys, paintKey } from './testing/paintOrder';
+import { settleLoads } from './testing/settleLoads';
 
 import './nodes/index';
 import './controls/index';
@@ -57,8 +58,8 @@ async function paintKeysOf<const Name extends string = 'Tile' | 'Low'>(
       )}
     />
   );
-  // No settle: the first committed frame already has the order. The test renderer flushes passive
-  // effects too, so this does not prove the layout-effect timing.
+  // A tile draws through a lazily loaded shader module, so its mesh exists only after the load.
+  await settleLoads();
   const root = renderer.scene.children[0]!.instance.parent!;
   const keyOf = (name: string) => {
     let found: THREE.Object3D | undefined;

@@ -9,7 +9,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../../../parser/TscnParser';
 import { compareKeys, paintKey } from '../../testing/paintOrder';
-import { settleSlots } from '../../canvasShader/slotProps.testkit';
+import { settleLoads } from '../../testing/settleLoads';
 
 import '../../nodes/index';
 import '../index';
@@ -25,8 +25,8 @@ offset_bottom = ${top + 40}
 ${extra}`;
 }
 
-/** Renders both walks for `tscn` and returns the draw key of the mesh under each named node. */
-async function paintKeysOf(tscn: string, names: readonly string[]) {
+/** Renders both walks for `tscn` and returns the root of the drawn objects. */
+async function render(tscn: string): Promise<THREE.Object3D | undefined> {
   const parsed = new TscnParser().parse(tscn);
   const fake = createFakeResourceLoader();
   const renderer = await ReactThreeTestRenderer.create(
@@ -37,10 +37,13 @@ async function paintKeysOf(tscn: string, names: readonly string[]) {
       drawsControls
     />
   );
-  // A Node2D draws through the lazily loaded canvas shader module, so its mesh exists only after the load.
-  await settleSlots();
+  return renderer.scene.children[0]?.instance.parent ?? undefined;
+}
+
+/** The draw key of the mesh under each named node. */
+function paintKeysIn(root: THREE.Object3D | undefined, names: readonly string[]) {
   const meshes = new Map<string, THREE.Object3D>();
-  renderer.scene.children[0]?.instance.parent?.traverse((object: THREE.Object3D) => {
+  root?.traverse((object: THREE.Object3D) => {
     if (!(object as THREE.Mesh).isMesh) return;
     for (let up = object.parent; up; up = up.parent) {
       const name = names.find((n) => up!.name === n || up!.name.endsWith(`:${n}`));
@@ -48,6 +51,18 @@ async function paintKeysOf(tscn: string, names: readonly string[]) {
     }
   });
   return Object.fromEntries(names.map((name) => [name, paintKey(meshes.get(name)!)]));
+}
+
+/** The keys in the first committed frame, for Controls alone: no load has to land first. */
+async function firstFramePaintKeysOf(tscn: string, names: readonly string[]) {
+  return paintKeysIn(await render(tscn), names);
+}
+
+/** The keys once loads settle: a Node2D draws through a lazily loaded shader module. */
+async function paintKeysOf(tscn: string, names: readonly string[]) {
+  const root = await render(tscn);
+  await settleLoads();
+  return paintKeysIn(root, names);
 }
 
 const rootControl = (sorted: boolean) => `[gd_scene format=3]
@@ -58,12 +73,15 @@ y_sort_enabled = ${sorted}
 
 describe('a y_sort_enabled Control draws its Control children in y order', () => {
   it('draws a lower child over a higher one authored after it', async () => {
-    const keys = await paintKeysOf(rootControl(true) + rect('Low', 100) + rect('High', 0), ['Low', 'High']);
+    const keys = await firstFramePaintKeysOf(rootControl(true) + rect('Low', 100) + rect('High', 0), [
+      'Low',
+      'High',
+    ]);
     expect(compareKeys(keys.High!, keys.Low!)).toBeLessThan(0);
   });
 
   it('keeps tree order when the sort y is equal', async () => {
-    const keys = await paintKeysOf(rootControl(true) + rect('First', 50) + rect('Second', 50), [
+    const keys = await firstFramePaintKeysOf(rootControl(true) + rect('First', 50) + rect('Second', 50), [
       'First',
       'Second',
     ]);
@@ -71,7 +89,10 @@ describe('a y_sort_enabled Control draws its Control children in y order', () =>
   });
 
   it('keeps tree order without y_sort_enabled', async () => {
-    const keys = await paintKeysOf(rootControl(false) + rect('Low', 100) + rect('High', 0), ['Low', 'High']);
+    const keys = await firstFramePaintKeysOf(rootControl(false) + rect('Low', 100) + rect('High', 0), [
+      'Low',
+      'High',
+    ]);
     expect(compareKeys(keys.Low!, keys.High!)).toBeLessThan(0);
   });
 });
