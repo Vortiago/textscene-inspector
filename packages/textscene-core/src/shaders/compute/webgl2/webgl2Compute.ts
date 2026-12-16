@@ -171,7 +171,7 @@ export class Webgl2Compute implements ComputeGpu {
     const plan = this.plans(program);
     if ('reason' in plan) return plan.reason;
     return (
-      deviceReason(this.renderer) ??
+      deviceReason(this.renderer, dispatch) ??
       dispatchReason(plan.draws, program, dispatch) ??
       stagingReason(plan.draws, program, dispatch, plan.dispatch.tableBytes) ??
       this.tileReason(plan.dispatch, dispatch) ??
