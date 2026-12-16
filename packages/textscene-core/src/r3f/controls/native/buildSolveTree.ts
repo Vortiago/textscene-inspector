@@ -10,7 +10,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes';
@@ -25,7 +25,7 @@ import {
   unwrapCanvasTextureRef,
 } from '../../../resources/SubResourceResolver';
 import { useResourceLoader } from '../../../resources/ResourceLoaderContext';
-import { useCacheVersion } from '../../../resources/useCacheVersion';
+import { useCacheVersion, type CacheReadKeys } from '../../../resources/useCacheVersion';
 import type { ResourceType } from '../../../resources/ResourceEventBus';
 import { KNOWN_TEXTURE_2D_SIZE } from '../../../resources/textures/texture2d/sizeAtLoad';
 import {
@@ -206,7 +206,7 @@ interface ForestResult {
   pendingThemes: string[];
   pendingDirectories: string[];
   /** Every cache key the walk read, cached or not: the keys a reload must request again. */
-  readKeys: ReadonlySet<string>;
+  readKeys: CacheReadKeys;
   /** The fonts this forest's solve and painters read while they loaded. It grows as they read. */
   awaitedFonts: AwaitedFonts;
   /** Every viewport size the walk read: a publish that answers each the same leaves the forest. */
@@ -308,16 +308,16 @@ function buildForest(
   const pendingThemes = new Set<string>();
   const pendingDirectories = new Set<string>();
   const windows: SolveNode[] = [];
-  const readKeys = new Set<string>();
-  const recordRead = (path: string) => readKeys.add(path);
+  const reads: Partial<Record<ResourceType, Set<string>>> = {};
+  const recordRead = (type: ResourceType) => (path: string) => (reads[type] ??= new Set()).add(path);
   const viewportSizeReads: ViewportSizeRead[] = [];
   const readViewportSize = recordingSizes(viewportTargetSize, viewportSizeReads);
 
   const sceneCache: CachedSceneSource = loader
-    ? recordingReads(treeScenesOf(loader), recordRead)
+    ? recordingReads(treeScenesOf(loader), recordRead('scene'))
     : NOTHING_CACHED;
   // The tree reads a tile layer's TileSet here too, for the scene tiles it adds as children.
-  const parsedFiles = loader ? recordingReads(loader.resources, recordRead) : NOTHING_CACHED;
+  const parsedFiles = loader ? recordingReads(loader.resources, recordRead('resource')) : NOTHING_CACHED;
   const ctx: LiveTreeContext = {
     externalResources,
     internalResources,
@@ -381,8 +381,8 @@ function buildForest(
     }
     return folded;
   }
-  const textureCache = loader ? recordingReads(loader.textures, recordRead) : NOTHING_CACHED;
-  const themeCache = loader ? recordingReads(loader.themes, recordRead) : NOTHING_CACHED;
+  const textureCache = loader ? recordingReads(loader.textures, recordRead('texture')) : NOTHING_CACHED;
+  const themeCache = loader ? recordingReads(loader.themes, recordRead('theme')) : NOTHING_CACHED;
 
   /**
    * The Font `ref` names in a scene's tables, as `FONT` on the solve's snapshot. A Font holds no
@@ -395,7 +395,9 @@ function buildForest(
   ): Read<FontResource> {
     return snapshot.read(nodeReference(ref, { externalResources: ext, internalResources: int }), FONT);
   }
-  const directoryCache = loader ? recordingReads(loader.directories, recordRead) : NOTHING_CACHED;
+  const directoryCache = loader
+    ? recordingReads(loader.directories, recordRead('directory'))
+    : NOTHING_CACHED;
   /** Written by `withListedFolders`, for this walk only: the cache it reads does not change within one. */
   const settledFolders = new WeakMap<TscnNode, TscnNode>();
 
@@ -873,7 +875,8 @@ function buildForest(
     pendingResourceFiles: [...pendingResourceFiles],
     pendingThemes: [...pendingThemes],
     pendingDirectories: [...pendingDirectories],
-    readKeys,
+    // treeScenesOf reads both the scene and its load outcome.
+    readKeys: { has: (key, type) => reads[type === 'loadoutcome' ? 'scene' : type]?.has(key) ?? false },
     awaitedFonts,
     viewportSizeReads,
   };
@@ -932,7 +935,7 @@ function useSolveForest(
   const projectSettings = useProjectSettings().settings;
   const layoutDirectionEnv = useLayoutDirectionEnv();
 
-  const readKeys = useRef<ReadonlySet<string>>(NO_KEYS);
+  const readKeys = useRef<CacheReadKeys>(NO_KEYS);
   const cacheVersion = useCacheVersion(loader, SOLVE_TREE_BUSES, readKeys);
   // Both counters only grow, so their sum moves whenever either does.
   const generation = awaitedFonts.version + cacheVersion;
@@ -989,7 +992,7 @@ function useSolveForest(
     forest;
   const { track: trackAwaitedFonts } = awaitedFonts;
   useEffect(() => trackAwaitedFonts(forest.awaitedFonts), [trackAwaitedFonts, forest.awaitedFonts]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     readKeys.current = forest.readKeys;
     lastSizes.current = { key: sizesKey, reads: forest.viewportSizeReads };
   }, [forest, sizesKey]);

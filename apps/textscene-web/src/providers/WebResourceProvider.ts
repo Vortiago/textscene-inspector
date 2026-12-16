@@ -88,11 +88,11 @@ export class WebResourceProvider implements ResourceProvider {
    * after a switch while the row vanishes. A later request falls through to the
    * fixtures fetch.
    */
-  removeUploadedFile(path: string): boolean {
+  removeUploadedFile(path: string, activeOnly = false): boolean {
     const suffix = `\0${path}`;
     let removed = false;
     for (const key of this.uploadedFiles.keys()) {
-      if (key.endsWith(suffix)) {
+      if (activeOnly ? key === this.uploadKey(path) : key.endsWith(suffix)) {
         this.uploadedFiles.delete(key);
         removed = true;
       }

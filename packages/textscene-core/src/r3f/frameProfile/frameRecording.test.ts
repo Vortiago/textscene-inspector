@@ -12,9 +12,12 @@ import {
 import type { FrameRecording } from './frameStats';
 import { addDrawGpuTime, DrawSources, Recording, timeEachDraw } from './frameRecording';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay';
+import { JobRecorder, JobView } from './jobRecorder';
+import { createViewStatusStore } from '../viewStatus/viewStatus';
 import {
   cpuOnlyRenderer,
   FRAME_INTERVAL_MS,
+  FRAMES_PER_WINDOW,
   manualClock,
   startFrameProfile,
   timerContext,
@@ -72,6 +75,286 @@ function named<T extends THREE.Object3D | THREE.Material>(thing: T, name: string
   thing.name = name;
   return thing;
 }
+
+describe('job recording in a frame profile', () => {
+  it('continues the view frame sequence after replacing the stage and its renderer', async () => {
+    const clock = manualClock();
+    const recorder = new JobRecorder(() => 3, { ...clock, timeOrigin: 10 });
+    const jobs = recorder.view();
+    const stage = () => {
+      const renderer = cpuOnlyRenderer();
+      Object.assign(renderer, { state: { bindTexture: vi.fn() } });
+      const profile = startFrameCount(renderer, () => {}, clock.now, undefined, jobs);
+      started.push(profile);
+      return profile;
+    };
+    const use = () => recorder.request(recorder.create('noise-texture-2d', {})!, jobs.id, 3, 0)!;
+    const first = stage();
+    const old = use();
+    const joined = use();
+    runFrames(first, 0, 1, () => jobs.sample(old));
+    jobs.drawn(3);
+    runFrames(first, 1, 1, () => jobs.sample(joined));
+    const pending = jobs.frameSnapshot(false);
+    first.stop();
+    const next = stage();
+    const current = use();
+    runFrames(next, 0, 1, () => {
+      jobs.sample(joined);
+      jobs.sample(current);
+    });
+    clock.advance(1);
+    jobs.drawn(3);
+    expect([old.firstFrame, joined.firstFrame, current.firstFrame]).toEqual([1, 3, 3]);
+    expect(joined.frameMs).toBe(current.frameMs);
+    await Promise.resolve();
+    expect(pending.jobs[1]!.deliveries[0]!.firstFrame).toBeNull();
+  });
+
+  it.each(['real', 'held', 'blank'])(
+    'publishes a coherent job snapshot after a %s last draw',
+    async (draw) => {
+      const renderer = cpuOnlyRenderer();
+      Object.assign(renderer, { state: { bindTexture: vi.fn() } });
+      const clock = manualClock();
+      const recorder = new JobRecorder(() => 3, { ...clock, timeOrigin: 10 });
+      const jobs = recorder.view();
+      const store = createViewStatusStore();
+      const announcements: (number | null | undefined)[] = [];
+      store.subscribe(() =>
+        announcements.push(store.status().frame?.jobs?.jobs[0]?.deliveries[0]?.firstFrame)
+      );
+      const profile = startFrameCount(renderer, store.frameMeasured, clock.now, undefined, jobs);
+      started.push(profile);
+      profile.startTimings();
+      const trace = recorder.create('noise-texture-2d', {})!;
+      const use = recorder.request(trace, jobs.id, 3, 0)!;
+      recorder.upload(trace.record.id, use, 4, 0, 0);
+      runFrames(profile, 0, FRAMES_PER_WINDOW - 1);
+      runFrames(profile, FRAMES_PER_WINDOW - 1, 1, () => {
+        if (draw !== 'blank') jobs.sample(use);
+      });
+      clock.advance(2);
+      if (draw !== 'held') jobs.drawn(3);
+      recorder.create('noise-texture-3d', {});
+      runFrames(profile, FRAMES_PER_WINDOW, 1, () => jobs.sample(use));
+      jobs.drawn(3);
+      await Promise.resolve();
+      const report = store.status().frame!.jobs!;
+      expect(announcements).toEqual([draw === 'real' ? FRAMES_PER_WINDOW : null]);
+      expect(report.jobs).toHaveLength(1);
+      expect(report.jobs[0]!.deliveries[0]!.firstFrame).toBe(announcements[0]);
+      expect(report.endMs).toBe(draw === 'real' ? 2 : 0);
+    }
+  );
+
+  it('counts uploads and draws once through a start, restart and stop inside a draw recording', async () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = renderer.getContext();
+    const upload = (gl.texSubImage2D = vi.fn());
+    const bind = vi.fn();
+    const direct = (renderer.renderBufferDirect = vi.fn());
+    Object.assign(renderer, { state: { bindTexture: bind } });
+    const profile = timed(renderer);
+    const timedUpload = gl.texSubImage2D;
+    const recorded = recordFrames({ frames: 4, draws: true });
+    const first = new JobRecorder(() => 1).view();
+    const next = new JobRecorder(() => 1).view();
+    for (const [i, view] of [undefined, first, next, undefined].entries()) {
+      profile.setJobs(view);
+      expect(gl.texSubImage2D).toBe(timedUpload);
+      runFrames(profile, i, 1, () => {
+        const bytes = new Uint8Array(4);
+        const interest = view?.interest();
+        interest?.start(view?.create('noise-texture-2d', {}));
+        interest?.delivered(new THREE.DataTexture(bytes, 1, 1));
+        renderer.state.bindTexture(0, {} as WebGLTexture);
+        gl.texSubImage2D(0, 0, 0, 0, 1, 1, 0, 0, bytes);
+        draw(renderer, new THREE.Mesh(), new THREE.MeshBasicMaterial());
+      });
+    }
+    expect((await recorded)[0]).toMatchObject({
+      timings: { uploadsPerFrame: 1, uploadedTexelsPerFrame: 1 },
+      draws: [{ callsPerFrame: 1 }],
+    });
+    expect(upload).toHaveBeenCalledTimes(4);
+    expect(direct).toHaveBeenCalledTimes(4);
+    expect(first.recorder.snapshot().summary.uploads).toBe(1);
+    expect(next.recorder.snapshot().summary.uploads).toBe(1);
+    expect(renderer.state.bindTexture).toBe(bind);
+    expect(renderer.renderBufferDirect).toBe(direct);
+    profile.stopTimings();
+    expect(gl.texSubImage2D).toBe(upload);
+    expect(replayHooksOf(renderer).brackets).toBeNull();
+  });
+
+  it.each([false, true])(
+    'includes the last frame reported after the profiler with waitForGpu=%s',
+    async (waitForGpu) => {
+      const gpu = timerContext();
+      const renderer = gpu.renderer;
+      Object.assign(renderer, { state: { bindTexture: vi.fn() } });
+      const clock = manualClock();
+      const recorder = new JobRecorder(() => 3, { ...clock, timeOrigin: 10 });
+      const jobs = recorder.view();
+      const profile = startFrameCount(renderer, () => {}, clock.now, undefined, jobs);
+      started.push(profile);
+      profile.startTimings();
+      const trace = recorder.create('noise-texture-2d', {})!;
+      const use = recorder.request(trace, jobs.id, 3, 0)!;
+      recorder.upload(trace.record.id, use, 4, 0, 0);
+      const recorded = recordFrames({ frames: 2, waitForGpu });
+      runFrames(profile, 0, 1);
+      runFrames(profile, 1, 1, () => jobs.sample(use));
+      clock.advance(2);
+      jobs.drawn(3);
+      recorder.create('noise-texture-3d', {});
+      clock.advance(3);
+      gpu.resolve();
+      runFrames(profile, 2, 1);
+      const report = (await recorded)[0]!.jobs!;
+      expect(report.endMs).toBe(2);
+      expect(report.jobs).toHaveLength(1);
+      expect(report.jobs[0]!.deliveries).toMatchObject([{ firstFrame: 2, frameRevision: 3, frameMs: 2 }]);
+    }
+  );
+
+  it('gives no credit for a final held frame even if a later draw succeeds before the GPU returns', async () => {
+    const gpu = timerContext();
+    const renderer = gpu.renderer;
+    Object.assign(renderer, { state: { bindTexture: vi.fn() } });
+    const recorder = new JobRecorder(() => 3);
+    const jobs = recorder.view();
+    const profile = startFrameCount(renderer, () => {}, undefined, undefined, jobs);
+    started.push(profile);
+    profile.startTimings();
+    const trace = recorder.create('noise-texture-2d', {})!;
+    const use = recorder.request(trace, jobs.id, 3, 0)!;
+    const recorded = recordFrames({ frames: 2, waitForGpu: true });
+    runFrames(profile, 0, 3, () => jobs.sample(use));
+    jobs.drawn(3);
+    gpu.resolve();
+    runFrames(profile, 3, 1);
+    const report = (await recorded)[0]!.jobs!;
+    expect(report.jobs[0]!.deliveries[0]!.firstFrame).toBeNull();
+    expect(recorder.snapshot().jobs[0]!.deliveries[0]!.firstFrame).toBe(3);
+  });
+
+  it('uses the new sampler state after WebGL restoration and releases every hook on stop', () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = renderer.getContext();
+    const upload = (gl.texSubImage2D = vi.fn());
+    Object.assign(gl, { TEXTURE0: 0x84c0 });
+    const storage = {} as WebGLTexture;
+    const select = () => renderer.state.bindTexture(0, storage, gl.TEXTURE0);
+    const original = { bindTexture: vi.fn() };
+    const firstBind = original.bindTexture;
+    Object.assign(renderer, { state: original });
+    renderer.renderBufferDirect = () => {
+      select();
+      renderer.info.render.calls++;
+    };
+    const recorder = new JobRecorder(() => 3);
+    const jobs = recorder.view();
+    const profile = startFrameCount(renderer, () => {}, undefined, undefined, jobs);
+    started.push(profile);
+    const bind = vi.fn();
+    Object.assign(renderer, { state: { bindTexture: bind } });
+    const restored = () => renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+    restored();
+    restored();
+    expect(original.bindTexture).toBe(firstBind);
+    const image = new Uint8Array(4);
+    const request = jobs.interest();
+    request.start(jobs.create('noise-texture-2d', {}));
+    request.delivered(new THREE.DataTexture(image, 1, 1));
+    const submit = () => {
+      select();
+      gl.texSubImage2D(0, 0, 0, 0, 1, 1, 0, 0, image);
+    };
+    submit();
+    runFrames(profile, 0, 1, () => draw(renderer, new THREE.Mesh(), new THREE.MeshBasicMaterial()));
+    jobs.drawn(3);
+    const first = recorder.snapshot().jobs[0]!.deliveries[0]!;
+    expect(first).toMatchObject({ firstFrame: 1, uploads: 1, uploadBytes: 4 });
+    expect(bind).toHaveBeenCalledTimes(2);
+    restored();
+    submit();
+    expect(recorder.snapshot().jobs[0]!.deliveries[0]).toMatchObject({
+      firstFrame: 1,
+      uploads: 2,
+      lastUploadAtFrameMs: first.lastUploadMs,
+    });
+    profile.stop();
+    restored();
+    expect(renderer.state.bindTexture).toBe(bind);
+    expect(gl.texSubImage2D).toBe(upload);
+  });
+
+  it('keeps the replacement upload hook when the previous profile stops twice', () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = renderer.getContext();
+    gl.texSubImage2D = vi.fn();
+    const original = gl.texSubImage2D;
+    Object.assign(renderer, { state: { bindTexture: vi.fn() } });
+    const recorder = new JobRecorder(() => 7);
+    const mount = () => startFrameCount(renderer, () => {}, undefined, undefined, recorder.view());
+    const first = mount(),
+      second = mount();
+    started.push(second);
+    const replacement = gl.texSubImage2D;
+    expect(replacement).not.toBe(original);
+    first.stop();
+    expect(gl.texSubImage2D).toBe(replacement);
+    second.stop();
+    expect(gl.texSubImage2D).toBe(original);
+  });
+
+  it('snapshots the scene timeline at the end of each recording and supplies events on request', async () => {
+    const renderer = cpuOnlyRenderer();
+    Object.assign(renderer, { state: { bindTexture: vi.fn() } });
+    const recorder = new JobRecorder(() => 7);
+    const profile = startFrameCount(renderer, () => {}, undefined, undefined, recorder.view());
+    started.push(profile);
+    profile.startTimings();
+    const plain = recordFrames({ frames: 2 });
+    const detailed = recordFrames({ frames: 3, jobEvents: true });
+    runFrames(profile, 0, 2);
+    recorder.create('noise-texture-3d', {});
+    runFrames(profile, 2, 1);
+    const first = (await plain)[0]!.jobs;
+    expect(first).toMatchObject({ version: 1, jobs: [], revision: 7 });
+    expect(first?.uploads).toBeUndefined();
+    expect((await detailed)[0]!.jobs).toMatchObject({ summary: { jobs: 1 }, uploads: [] });
+  });
+
+  it('leaves draw and upload hooks untouched and constructs no job views or snapshots on ordinary frames', () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = renderer.getContext();
+    const upload = (gl.texSubImage2D = vi.fn());
+    const bind = vi.fn();
+    const draw = (renderer.renderBufferDirect = vi.fn());
+    Object.assign(renderer, { state: { bindTexture: bind } });
+    const view = vi.spyOn(JobRecorder.prototype, 'view');
+    const snapshot = vi.spyOn(JobRecorder.prototype, 'snapshot');
+    const begin = vi.spyOn(JobView.prototype, 'begin');
+    try {
+      const profile = startFrameCount(renderer, () => {});
+      started.push(profile);
+      runFrames(profile, 0, 90);
+      expect(renderer.state.bindTexture).toBe(bind);
+      expect(renderer.renderBufferDirect).toBe(draw);
+      expect(gl.texSubImage2D).toBe(upload);
+      expect(view).not.toHaveBeenCalled();
+      expect(begin).not.toHaveBeenCalled();
+      expect(snapshot).not.toHaveBeenCalled();
+    } finally {
+      view.mockRestore();
+      snapshot.mockRestore();
+      begin.mockRestore();
+    }
+  });
+});
 
 describe('recorded quality', () => {
   it('rejects mixed settings and lets the next run record the new settings', async () => {

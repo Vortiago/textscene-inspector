@@ -7,7 +7,7 @@
  */
 
 export { REPO_ROOT } from './preview/paths.mjs';
-export { assertPortFree } from './preview/server.mjs';
+export { assertPortFree, isPortFree } from './preview/server.mjs';
 export { previewPort } from './preview/ports.mjs';
 export {
   CANVAS_2D_CANVAS,

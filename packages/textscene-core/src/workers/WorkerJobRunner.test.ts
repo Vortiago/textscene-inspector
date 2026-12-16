@@ -1,8 +1,3 @@
-/**
- * The page side of the job protocol: one lazily started worker serves jobs in
- * order, an abort drops or terminates its job, and any failure to start a worker
- * falls back to running the same job in-thread.
- */
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
@@ -37,6 +32,7 @@ afterEach(() => {
 function runnerWithFakes() {
   const workers: FakeWorker[] = [];
   const runner = new WorkerJobRunner({
+    width: 1,
     createWorker: () => {
       const worker = new FakeWorker();
       workers.push(worker);
@@ -46,7 +42,7 @@ function runnerWithFakes() {
   return { runner, workers };
 }
 
-describe('WorkerJobRunner through a worker', () => {
+describe('WorkerJobRunner at width one', () => {
   it('resolves a job with the bytes the job computes', async () => {
     const { runner, workers } = runnerWithFakes();
     const result = runner.run('noise-texture-2d', firstCase);

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SharedTextureRelease, releasedOnUnmount } from './sharedTexture';
@@ -7,14 +8,21 @@ import { defaultWhiteTexture } from './materials/defaultWhiteTexture';
 import { ltcTextures } from './areaLight/ltcTextures';
 import { dfgTexture } from '../shaders/spatial/dfgTexture';
 import { sharedDefaultTexture } from '../shaders/uniforms/defaultTextures';
+import { useProceduralTexturePins } from '../resources/useProceduralTexture';
+import {
+  cacheProceduralTexture,
+  cachedProceduralTexture,
+  clearProceduralTextures,
+} from '../resources/textures/proceduralTextureCache';
 
 /** A canvas with the release mounted, its renderer, and the unmount that ends it. */
-async function canvas() {
+async function canvas(children?: ReactNode) {
   let renderer: THREE.WebGLRenderer | undefined;
   const root = await ReactThreeTestRenderer.create(
     <>
       <SharedTextureRelease />
       <RendererProbe onRenderer={(found) => (renderer = found)} />
+      {children}
     </>,
     { gl: withRenderTargets }
   );
@@ -28,6 +36,38 @@ function disposeListeners(texture: THREE.Texture): number {
 }
 
 describe('SharedTextureRelease', () => {
+  it('preserves a live canvas’s procedural upload until the last canvas closes', async () => {
+    const key = 'noise';
+    const texture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    texture.needsUpdate = true;
+    const dispose = vi.spyOn(texture, 'dispose');
+    cacheProceduralTexture(key, texture);
+    function Slot() {
+      useProceduralTexturePins([key]);
+      return null;
+    }
+    const closing = await canvas(<Slot />);
+    const live = await canvas(<Slot />);
+    const recording = recordTextures(live.renderer);
+    closing.renderer.initTexture(texture);
+    live.renderer.initTexture(texture);
+    const firstUpload = recording.uploads();
+    expect(firstUpload).toBeGreaterThan(0);
+    expect(disposeListeners(texture)).toBe(2);
+
+    await closing.unmount();
+    expect(dispose).not.toHaveBeenCalled();
+    expect(disposeListeners(texture)).toBe(1);
+    live.renderer.initTexture(texture);
+    expect(recording.uploads()).toBe(firstUpload);
+
+    await live.unmount();
+    expect(disposeListeners(texture)).toBe(0);
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(cachedProceduralTexture(key)).toBe(texture);
+    clearProceduralTextures();
+  });
+
   it('leaves no listener of an unmounted canvas on each shared texture', async () => {
     const textures = [defaultWhiteTexture(), ltcTextures().float.lut1, dfgTexture()];
     const { renderer, unmount } = await canvas();

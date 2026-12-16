@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
 import type { TscnInternalResource } from '../../parser/types';
+import { HOLD_TEXTURE, type HoldableTexture } from './textureHold';
 import {
   clearProceduralTextures,
   cachedProceduralTexture,
@@ -113,6 +114,27 @@ describe('proceduralTexture', () => {
 });
 
 describe('pinProceduralTexture', () => {
+  it('a late release cannot drop the next draw’s pin after the same key is reused', () => {
+    const key = 'NoiseTexture2D:shared';
+    const first: HoldableTexture = fakeTexture();
+    cacheProceduralTexture(key, first);
+    const release = first[HOLD_TEXTURE]!();
+    clearProceduralTextures();
+    expect(first.dispose).not.toHaveBeenCalled();
+    release();
+    expect(first.dispose).toHaveBeenCalledOnce();
+    expect(first[HOLD_TEXTURE]).toBeUndefined();
+
+    const next: HoldableTexture = fakeTexture();
+    cacheProceduralTexture(key, next);
+    const finish = next[HOLD_TEXTURE]!();
+    release();
+    clearProceduralTextures();
+    expect(next.dispose).not.toHaveBeenCalled();
+    finish();
+    expect(next.dispose).toHaveBeenCalledOnce();
+  });
+
   it('holds a pinned entry through an overflow that would evict it', () => {
     const resources = scene();
     const pinned = fakeTexture();

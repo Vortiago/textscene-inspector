@@ -41,6 +41,7 @@ import { sameData } from '../utils/sameData';
 import { useCanvasColorSpace } from '../r3f/canvasColorSpace';
 
 export interface Texture2DResult {
+  jobSlot?: object;
   animated?: AnimatedTexturePlayer;
   /** AnimatedTexture::get_image for a reader that builds a copy while drawing. */
   getImage?: () => THREE.Texture | null;
@@ -60,6 +61,8 @@ export interface Texture2DResult {
   isCyclic?: boolean;
   /** True while the texture, or a file or build it waits on, is still on its way. */
   isArriving: boolean;
+  /** Which resource can keep its last image while a replacement builds or uploads. */
+  textureOwner?: object;
   /**
    * The size Godot reports for the texture: its image's, an AtlasTexture's region's, 0 by 0 for
    * a ViewportTexture its scene never sets up (`viewport.cpp:150-166`), or the `width` and `height`
@@ -124,6 +127,7 @@ export function useTexture2D(
   const held = useByValue(reference, sameReference);
   const drawInputs = useMemo(() => [held, redraw], [held, redraw]);
   return useDrawnTexture2D(
+    held,
     useReferencedResource(reference, TEXTURE_2D),
     view ?? canvasView,
     drawInputs,
@@ -132,13 +136,14 @@ export function useTexture2D(
 }
 
 export function useDrawnTexture2D(
+  reference: ScopedReference | null,
   read: Read<Texture2D>,
   view: ViewportTextureView,
   redraw: unknown,
   options?: TextureDrawOptions
 ): Texture2DResult {
   const drawBase = options?.drawBase ?? true;
-  const slot = useDecodedTexture2DSlot(read, view, drawBase ? 'cell' : false);
+  const slot = useDecodedTexture2DSlot(reference, read, view, drawBase ? 'cell' : false);
   const { atlas, source } = slot;
   const player = slot.result.animated;
   const getImage = useMemo(
@@ -285,11 +290,12 @@ function useTexture2DSlot(
   view: ViewportTextureView,
   drawBase: boolean | 'cell'
 ): Texture2DSlot {
-  return useDecodedTexture2DSlot(useReferencedResource(reference, TEXTURE_2D), view, drawBase);
+  return useDecodedTexture2DSlot(reference, useReferencedResource(reference, TEXTURE_2D), view, drawBase);
 }
 
 /** The sheet RID and reported data for an existing, scoped Texture2D read. */
 export function useDecodedTexture2DSlot(
+  reference: ScopedReference | null,
   read: Read<Texture2D>,
   view: ViewportTextureView,
   drawBase: boolean | 'cell'
@@ -314,7 +320,7 @@ export function useDecodedTexture2DSlot(
   // same tick, a noise texture once its build lands. The procedural cache owns it, and this hook
   // pins it while mounted and never disposes it.
   const lookup = useMemo(() => proceduralTexture2D(decoded), [decoded]);
-  const procedural = useProceduralTexture(lookup);
+  const procedural = useProceduralTexture(lookup, reference, decoded?.form, peeled.wrappers);
 
   const path = decoded?.form === 'file' ? decoded.path : null;
   const loaded = useResource<THREE.Texture>(path ?? '', 'texture');
@@ -379,6 +385,8 @@ export function useDecodedTexture2DSlot(
       texture: source,
       missing: sourceMissing,
       isArriving,
+      jobSlot: procedural.jobSlot,
+      textureOwner: procedural.textureOwner,
       ...(referenceMissing && { referenceMissing }),
     },
   };

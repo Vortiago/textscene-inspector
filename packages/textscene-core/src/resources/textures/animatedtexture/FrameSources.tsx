@@ -39,7 +39,7 @@ function FrameSource({
     () => (reachesPlayer(current, source.identity) ? UNAVAILABLE.cycle : current),
     [current, source.identity]
   );
-  const slot = useDecodedTexture2DSlot(read, 'plain', false);
+  const slot = useDecodedTexture2DSlot(reference, read, 'plain', false);
   const { texture: backing, isArriving, size: reported, hasNoImage, animated: inner } = slot.result;
   const nested = slot.sourceForm;
   const atLoad = useReferencedResource(

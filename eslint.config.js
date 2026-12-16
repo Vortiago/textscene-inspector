@@ -59,6 +59,7 @@ export const RENDERER_ENTRY_NAMES = [
   'CameraState',
   'CanvasView',
   'EditorCameraNode',
+  'JobWidth',
   'NodeHandle',
   'ResourceProvider',
   'Scene',
@@ -79,6 +80,7 @@ export const RENDERER_ENTRY_NAMES = [
   'ViewShow',
   'ViewStatus',
   'ViewportMode',
+  'configureJobWorkers',
   'mountScene',
   'openScene',
   'variant',
@@ -504,6 +506,33 @@ export default [
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
+    },
+  },
+  {
+    files: ['packages/textscene-core/src/{resources,r3f/canvasShader,r3f/textureAtlas}/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      '**/*.testkit.{ts,tsx}',
+      '**/testing/**',
+      '**/resources/ResourceLoader.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BROWSER_AND_NODE_GUARDS,
+        {
+          selector: [
+            'NewExpression[callee.name=/^(Worker|SharedWorker|WorkerJobRunner)$/]',
+            'NewExpression[callee.property.name=/^(Worker|SharedWorker|WorkerJobRunner)$/]',
+            'NewExpression[callee.property.value=/^(Worker|SharedWorker|WorkerJobRunner)$/]',
+            'CallExpression[callee.property.name=/^(startBundledWorker|resourceJobs)$/]',
+            'CallExpression[callee.property.value=/^(startBundledWorker|resourceJobs)$/]',
+            "ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=/^(startBundledWorker|WorkerJobRunner|resourceJobs)$/]",
+          ].join(', '),
+          message:
+            'Schedule procedural work through the resource loader’s jobRunner to respect the shared worker limit.',
+        },
+      ],
     },
   },
   // The apps repeat the source guards: no block above covers them.

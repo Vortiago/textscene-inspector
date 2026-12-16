@@ -294,6 +294,49 @@ const view = mountScene(element, scene, {
 });
 ```
 
+## Record procedural jobs
+
+Call `await scene.recordJobs()` before mounting a view to include the first builds of
+NoiseTexture2D, NoiseTexture3D and padded tile atlases. You can also start while a view
+is mounted to trace its next edits. The scene records work across its views. A shared
+build has one job. Its deliveries identify the requesting view and revision. If a view
+abandons a request before drawing and later asks for the cached result, it gets a new
+delivery index. The discarded count covers this scene only. Other scenes can still use
+the shared build.
+
+```ts
+await scene.recordJobs();
+const view = mountScene(element, scene);
+await view.settled;
+const report = scene.jobs(true);
+console.table(report?.jobs);
+await scene.recordJobs(false);
+```
+
+`scene.jobs()` returns a version 1 snapshot with `policy`, `summary`, `jobs`, `revision`,
+`timeOrigin`, `startMs`, `endMs` and `overflow`. Compare `policy.width`, the worker limit,
+with `summary.peak`, the number of measured executions that ran at once. Pass `true` for per-upload events. While `show.performance`
+is on, `view.status().frame?.jobs` holds the latest window's snapshot. Each delivery can
+give its first sampled frame and time on the page clock. A null time means no measurement.
+Frame times describe submitted draws and WebGL timings cover the CPU calls.
+If requests share a draw in one view, `uploadDelivery` points to the delivery index that supplied
+the texture. A view can also draw a texture still resident from a stale request. The new request
+gets its first frame and links back to the original upload. Each upload counts once. An AtlasTexture
+crop reports the bytes submitted for the crop and its mip levels against the sheet's job.
+When a TileSetAtlasSource uses a padded noise sheet or crop, the sheet's
+`frameSource: "padded-atlas"` and `frameJob` identify the padded job that owns the upload.
+The input also gets the first frame of that draw. Shared atlas draws can also give a
+NoiseTexture2D a first frame with zero direct uploads. The source is `light-atlas` for
+PointLight2D, `decal-atlas` for a Decal map, `projector-atlas` for an OmniLight3D or
+SpotLight3D projector, and `area-light-atlas` for an AreaLight3D texture. A direct draw
+in that frame takes precedence. Shared atlas bytes stay out of the individual job totals.
+
+Recording is off by default and `scene.jobs()` then returns `null`. A new start clears the
+previous report. Stop with `await scene.recordJobs(false)` after taking the snapshot.
+A positive `overflow` indicates dropped records. See the
+[job recording guide](https://github.com/Vortiago/textscene-inspector/blob/main/scripts/perf/jobs.md)
+for the limits and the meaning of each stage.
+
 ## Know which files are missing
 
 `scene.files()` gives one entry for each `res://` file the scene loads, sorted by path:
@@ -654,6 +697,8 @@ SwiftShader draws in software, so a large scene can take seconds for its first f
 
 The package exports these names.
 
+- `configureJobWorkers(width)` sets the shared procedural worker limit before mounting a view.
+  The `JobWidth` type accepts `'auto'`, `1`, `2` or `4`. See [Styles and workers](#styles-and-workers).
 - `openScene({ source, provider, rootScenePath? })`: opens the text of a scene and returns a
   `Scene`. It parses the text once, the first time a view reads it. Use `source: null` while
   the host waits for a source. For a text scene, an empty string represents a zero-byte file and
@@ -663,7 +708,8 @@ The package exports these names.
   the new text. `setSource(null)` clears the source. `revision()` changes when new text, a write
   or a load changes what a view draws. `files()` gives the files it loads and the state of
   each, see "Know which files are missing". `getNode`, `getNodeOrNull`, `load` and `observe`
-  are in "Change the scene from your code". `dispose()` closes it.
+  are in "Change the scene from your code". See "Record procedural jobs" for `recordJobs`
+  and `jobs`. `dispose()` closes the scene.
 - `NodeHandle` (a type): a node of a scene, which `getNode` gives. Its `call` is in "Set the
   camera".
 - `variant(text)`: a value of any Godot type, as a `.tscn` file spells it. It throws for a text
@@ -705,10 +751,24 @@ from the canvas's `ref`.
 The bundle adds one `<style>` element to the page when it loads. Your app needs no CSS-module
 support and no stylesheet import. A page with a strict `style-src` policy must allow that element.
 
-The renderer builds procedural textures, such as `NoiseTexture2D`, in a Web Worker that it starts
-from a `blob:` URL. The worker script is inside the bundle, so nothing loads from another host. A
-page with a `worker-src` policy must allow `blob:`. When the worker cannot start, the renderer builds
-the same pixels on the main thread.
+Independent procedural textures and padded tile atlases share workers across the page's views.
+Each worker starts on demand from a `blob:` URL of the same script inside the bundle. A page
+with a `worker-src` policy must allow `blob:`. When a worker cannot start, the renderer builds
+the same pixels on the main thread. A shared build survives closing one of its views.
+
+The default `'auto'` setting starts at most four workers, leaves two logical processors available
+where possible, and uses one worker if the browser supplies no usable CPU hint. To serialize
+the queue or limit it to a smaller number of workers, call this before mounting the first view.
+
+```ts
+import { configureJobWorkers } from '@textscene/renderer';
+
+configureJobWorkers(1);
+```
+
+A numeric request bypasses the automatic size threshold. The CPU and pixel memory limits
+still apply. A single oversized build runs alone. The first asynchronous request locks the
+setting for this page. Repeating the same setting is safe. Changing it after that throws.
 
 ## Load a file again when it changes
 

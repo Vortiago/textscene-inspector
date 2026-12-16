@@ -17,9 +17,17 @@ import type { NoiseTexture2DData } from '../noisetexture2d/types';
 
 export type Texture2D = CanvasTextureLayer | AtlasTextureLayer | Texture2DSource;
 
+/** How a wrapper reaches its pixels, independent of a change to the pixels themselves. */
+export interface Texture2DInput {
+  readonly ref: string | undefined;
+  readonly address: string;
+  readonly local: boolean;
+}
+
 /** A CanvasTexture over the texture it draws as its diffuse map. */
 export interface CanvasTextureLayer {
   readonly form: 'canvas';
+  readonly input: Texture2DInput;
   readonly canvasTexture: CanvasTextureMaps;
   readonly diffuse: Read<Texture2D>;
 }
@@ -35,6 +43,7 @@ export interface CanvasTextureMaps {
 /** An AtlasTexture over the sheet it cuts a region from. */
 export interface AtlasTextureLayer {
   readonly form: 'atlas';
+  readonly input: Texture2DInput;
   readonly atlas: AtlasTextureData;
   readonly sheet: Read<Texture2D>;
 }

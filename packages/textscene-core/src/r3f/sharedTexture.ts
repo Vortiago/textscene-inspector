@@ -3,6 +3,8 @@ import type * as THREE from 'three';
 import { sharedDefaultTextures } from '../shaders/uniforms/defaultTextures.js';
 import { zeroRowTextures } from '../shaders/template/rowStore.js';
 import { placeholderTextures } from '../shaders/template/placeholderTextures.js';
+import { releaseProceduralTextures } from '../resources/textures/proceduralTextureCache.js';
+import { useDisposeOnRelease } from './useDisposeOnRelease.js';
 
 /** The part of three's per-renderer state of a texture that holds its GL handle. */
 export interface TextureHandle {
@@ -49,6 +51,8 @@ export function releasedOnUnmount<T extends Pick<THREE.Texture, 'dispose'>>(text
   return texture;
 }
 
+const proceduralCache = { dispose: releaseProceduralTextures };
+
 /**
  * Frees each `releasedOnUnmount` texture when the canvas it sits in unmounts. A dispose reaches every
  * renderer, so a live canvas would upload each texture again. Both apps show one canvas at a time,
@@ -56,6 +60,8 @@ export function releasedOnUnmount<T extends Pick<THREE.Texture, 'dispose'>>(text
  * only its GL copies (r187 `WebGLTextures.js:391-414`), so this still frees each cache that frees its own.
  */
 export function SharedTextureRelease(): null {
+  // Disposing a procedural source mid-upload would delete every canvas's partially filled storage.
+  useDisposeOnRelease(proceduralCache);
   useEffect(
     () => () => {
       const shaderTextures = [...sharedDefaultTextures(), ...zeroRowTextures(), ...placeholderTextures()];

@@ -7,6 +7,14 @@ export interface WorkerJobRequest {
   id: number;
   job: string;
   input: unknown;
+  measure?: true;
+}
+
+export interface WorkerMeasurement {
+  timeOrigin: number;
+  startMs: number;
+  executionMs: number;
+  transferredBytes: number;
 }
 
 /** An error crosses as its name and message: a structured clone keeps no class. */
@@ -15,15 +23,16 @@ interface WorkerJobError {
   message: string;
 }
 
-export type WorkerJobReply =
-  { id: number; ok: true; output: unknown } | { id: number; ok: false; error: WorkerJobError };
+export type WorkerJobReply = { measurement?: WorkerMeasurement } & (
+  { id: number; ok: true; output: unknown } | { id: number; ok: false; error: WorkerJobError }
+);
 
 /** The request in `data`, or null for a message that is not one. */
 export function readJobRequest(data: unknown): WorkerJobRequest | null {
   if (typeof data !== 'object' || data === null) return null;
-  const { id, job, input } = data as Record<string, unknown>;
+  const { id, job, input, measure } = data as Record<string, unknown>;
   if (typeof id !== 'number' || typeof job !== 'string') return null;
-  return { id, job, input };
+  return measure === true ? { id, job, input, measure } : { id, job, input };
 }
 
 export function toJobError(error: unknown): WorkerJobError {
