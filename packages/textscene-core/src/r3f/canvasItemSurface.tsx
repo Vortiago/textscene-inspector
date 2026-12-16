@@ -59,7 +59,7 @@ function useCanvasItemSurface(
 }
 
 /** Null for a CanvasTexture, which each map setter refuses (`canvas_item.cpp:1801,1815`). */
-export function unnested(map: Texture2DResult): THREE.Texture | null {
+function unnested(map: Texture2DResult): THREE.Texture | null {
   return map.canvasTexture ? null : map.texture;
 }
 

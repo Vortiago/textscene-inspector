@@ -26,7 +26,7 @@ export function useRectTextureSampler(
   return draw && rectTextureSampler(draw, view, { flipH, flipV }, canvas?.textureRepeat);
 }
 
-export function rectTextureSampler(
+function rectTextureSampler(
   draw: SampledDraw,
   itemSampler: ViewSampler,
   { flipH, flipV }: RectFlip,

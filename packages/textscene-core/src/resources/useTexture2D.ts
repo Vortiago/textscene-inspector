@@ -150,7 +150,7 @@ export function useTexture2D(
   );
 }
 
-export function useDrawnTexture2D(
+function useDrawnTexture2D(
   reference: ScopedReference | null,
   read: Read<Texture2D>,
   view: ViewportTextureView,

@@ -26,7 +26,7 @@ import type { CanvasColorSpace } from './canvasColorSpace';
  * Always a clone, since a sprite writes its frame's window on it and R3F retags a shared source of
  * the same tag. Returns `null` with nothing to show.
  */
-export function useCanvas2DTexture(
+function useCanvas2DTexture(
   texture: THREE.Texture | null | undefined,
   sampler: CanvasItemTextureSampler
 ): THREE.Texture | null {
