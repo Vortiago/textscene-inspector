@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCheckedOut, parseNameStatus, planForFiles, readAt } from './changes.mjs';
+import { parseNameStatus, planForFiles, readAt, treeHolds } from './changes.mjs';
 import { STATIC_GATE } from './prePushPlan.mjs';
 
 describe('parseNameStatus', () => {
@@ -48,15 +48,20 @@ describe('readAt', () => {
   });
 });
 
-describe('isCheckedOut', () => {
-  const commitOf = { HEAD: 'abc', main: 'abc', other: 'def' };
-  const run = (_, rev) => commitOf[rev.replace('^{commit}', '')];
+describe('treeHolds', () => {
+  const git = (edited) => (command, rev) =>
+    command === 'diff' ? edited : { HEAD: 'abc', main: 'abc', other: 'def' }[rev.replace('^{commit}', '')];
+  const isSource = (path) => path.startsWith('src/');
 
-  it('holds a revision that names the checked-out commit', () => {
-    expect(isCheckedOut('main', run)).toBe(true);
+  it('holds a checked-out revision with no edited file it reads', () => {
+    expect(treeHolds('main', isSource, git('README.md'))).toBe(true);
   });
 
   it('leaves out a revision of another commit', () => {
-    expect(isCheckedOut('other', run)).toBe(false);
+    expect(treeHolds('other', isSource, git(''))).toBe(false);
+  });
+
+  it('leaves out a checked-out revision with an edited file it reads', () => {
+    expect(treeHolds('main', isSource, git('src/a.ts\nREADME.md'))).toBe(false);
   });
 });
