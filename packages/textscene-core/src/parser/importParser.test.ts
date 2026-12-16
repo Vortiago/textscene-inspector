@@ -305,6 +305,33 @@ describe('importClipOptions', () => {
   const sidecar = (params: string) => parseImportFile(`[params]\n\n${params}\n`);
   const animations = (body: string) => sidecar(`_subresources={\n"animations": {\n${body}\n}\n}`);
 
+  it('cuts all entries at the sidecar frame rate in slice order', () => {
+    const options = importClipOptions(
+      sidecar(`animation/fps=24
+_subresources={"animations":{"move":{
+"slice_2/name":"mid","slice_2/start_frame":12,"slice_2/end_frame":36,
+"slices/amount":2,"slice_1/name":"first","slice_1/end_frame":24,"slice_1/loop_mode":1
+}}}`)
+    );
+    expect(options.fps).toBe(24);
+    expect(options.slices.get('move')).toEqual([
+      { name: 'first', from: 0, to: 1, loopMode: 1 },
+      { name: 'mid', from: 0.5, to: 1.5, loopMode: 0 },
+    ]);
+  });
+
+  it.each(['', 'animation/fps=0', 'animation/fps=-1', 'animation/fps=1e90'])(
+    'defaults an absent or unusable rate (%s) to 30',
+    (params) => {
+      expect(importClipOptions(sidecar(params)).fps).toBe(30);
+    }
+  );
+
+  it('distinguishes an all-skipped cut from no cut', () => {
+    const options = importClipOptions(animations('"empty":{"slices/amount":1},"uncut":{"slices/amount":0}'));
+    expect([...options.slices]).toEqual([['empty', []]]);
+  });
+
   it.each([0, 1, 2])('reads settings/loop_mode %i of a clip entry', (mode) => {
     const parsed = animations(`"walk": {\n"settings/loop_mode": ${mode}\n}`);
     expect([...importClipOptions(parsed).sidecarLoopModes]).toEqual([['walk', mode]]);
