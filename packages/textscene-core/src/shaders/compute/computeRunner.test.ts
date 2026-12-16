@@ -274,6 +274,26 @@ describe('ComputeRunner', () => {
     expect(result.reason).toContain('4 workers');
   });
 
+  it('sends the workers only the last value of each constant the program declares', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 1,
+    });
+    const specialization = [
+      { id: 0, value: 64 },
+      { id: 7, value: 1 },
+      { id: 0, value: 256 },
+    ];
+
+    await runner.dispatch(programOf(SPECIALISED), { ...dispatchOf(1, 256 * 4), specialization });
+
+    const sent = workers[0]!.requests.flatMap((request) =>
+      request.kind === 'dispatch' ? [request.dispatch.specialization] : []
+    );
+    expect(sent).toEqual([[{ id: 0, value: 256 }]]);
+  });
+
   it('rejects a runaway loop with the step limit the worker hit', async () => {
     const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 1 });
 

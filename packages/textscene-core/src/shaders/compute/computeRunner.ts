@@ -2,7 +2,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { groupBatches, mergedBytes } from './batches.js';
 import { bindingsBySlot } from './bindingSlots.js';
 import { checkDispatch } from './checkDispatch.js';
-import { workgroupSizeOf, type ComputeProgram } from './computeProgram.js';
+import { withDeclaredSpecialization, workgroupSizeOf, type ComputeProgram } from './computeProgram.js';
 import type { GroupRange } from './cpu/runDispatch.js';
 import type { SpecialisableProgram } from './cpu/specialisedStage.js';
 import { StepLimitError } from './cpu/frame.js';
@@ -176,10 +176,11 @@ export class ComputeRunner {
 
   private async runNow(
     program: ComputeProgram,
-    dispatch: ComputeDispatch,
+    given: ComputeDispatch,
     signal: AbortSignal | undefined
   ): Promise<ComputeResult> {
     if (signal?.aborted) throw abortError();
+    const dispatch = withDeclaredSpecialization(program, given);
     checkDispatch(program, dispatch);
     let gpuReason = this.gpu && dispatch.trace ? TRACE_REASON : this.gpu?.reasonAgainst(program, dispatch);
     if (this.gpu && gpuReason === undefined) {

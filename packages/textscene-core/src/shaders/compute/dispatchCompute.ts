@@ -3,7 +3,7 @@ import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { roundUp } from '../template/blockLayout.js';
 import { bindingsBySlot } from './bindingSlots.js';
 import { checkDispatch } from './checkDispatch.js';
-import type { ComputeProgram } from './computeProgram.js';
+import { withDeclaredSpecialization, type ComputeProgram } from './computeProgram.js';
 import type { ComputeTraceEntry, RunState } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from './cpu/images.js';
 import { BoundMemory } from './cpu/memory.js';
@@ -203,7 +203,8 @@ export function dispatchChecked(program: ComputeProgram, dispatch: ComputeDispat
 }
 
 /** Runs every workgroup on the CPU in this thread; throws `ComputeDispatchError` for a binding problem. */
-export function dispatchCompute(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
+export function dispatchCompute(program: ComputeProgram, given: ComputeDispatch): ComputeResult {
+  const dispatch = withDeclaredSpecialization(program, given);
   checkDispatch(program, dispatch);
   return dispatchChecked(program, dispatch);
 }

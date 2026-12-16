@@ -383,6 +383,21 @@ export const specializationValuesOf = (
   given: readonly SpecializationValue[] = []
 ): ReadonlyMap<number, number | boolean> => new Map(given.map(({ id, value }) => [id, value]));
 
+/** `dispatch` with the last value of each constant `program` declares: Godot ignores an undeclared id. */
+export function withDeclaredSpecialization(
+  program: ComputeProgram,
+  dispatch: ComputeDispatch
+): ComputeDispatch {
+  const given = dispatch.specialization;
+  if (!given) return dispatch;
+  const declared = new Set<number>();
+  for (const constant of program.specializationConstants) declared.add(constant.id);
+  for (const axis of program.workgroup) if (axis.id !== undefined) declared.add(axis.id);
+  const kept = new Map<number, SpecializationValue>();
+  for (const entry of given) if (declared.has(entry.id)) kept.set(entry.id, entry);
+  return { ...dispatch, specialization: [...kept.values()] };
+}
+
 /** The workgroup size `dispatch` runs with. */
 export function workgroupSizeOf(
   program: ComputeProgram,

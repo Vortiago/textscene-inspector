@@ -1,19 +1,12 @@
 import { perObject } from '@textscene/utils/perObject';
-import { rootName, writtenNames, writtenTargets } from '../../language/assignment.js';
+import { writtenNames } from '../../language/assignment.js';
 import { block, declaration, flow, ifStatement, operator, variable } from '../../language/lowering/nodes.js';
-import type { BlockNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
+import type { Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
 import type { TemplateStageNode } from '../templateTree.js';
-import {
-  someIn,
-  everyExpression,
-  isCall,
-  everyStatement,
-  statementBlocks,
-  statementExpressions,
-} from '../../language/treeWalk.js';
-import { isLoop } from './barrierLoops.js';
+import { someIn, everyExpression, isCall } from '../../language/treeWalk.js';
 import { constantScalar } from '../constantValue.js';
 import { constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
+import { mainIndexOf } from './mainIndex.js';
 import { COMPUTE_FRAGMENT } from './passNames.js';
 
 /** A store a fragment draws: at the invocation's texel, moved by any `offset`, in any array `layer`. */
@@ -150,67 +143,10 @@ function valueOf(
   reading: StoreReading,
   is: (value: Expression, reading: StoreReading) => boolean
 ): boolean {
-  if (isWrittenBefore(name, reading)) return false;
-  const values = scopesAround(reading.main.body, reading.store).flatMap((scope) =>
-    scope.statements.flatMap((statement) =>
-      statement.kind === 'declaration'
-        ? statement.declarators.filter((declarator) => declarator.name === name).map(({ value }) => value)
-        : []
-    )
-  );
+  const index = mainIndexOf(reading.main);
+  if (index.isWrittenBefore(name, reading.store)) return false;
+  const values = index.valuesAround(name, reading.store);
   return values.length === 1 && values[0] !== undefined && is(values[0], reading);
-}
-
-/** The blocks from `block` in to the one whose statement holds `part`, or none where no statement does. */
-function scopesAround(block: BlockNode, part: Expression): BlockNode[] {
-  for (const statement of block.statements) {
-    if (holds(statement, part)) return [block];
-    for (const inner of statementBlocks(statement)) {
-      const scopes = scopesAround(inner, part);
-      if (scopes.length > 0) return [block, ...scopes];
-    }
-  }
-  return [];
-}
-
-/** Whether `name` may be written before the store reads it: earlier, or in a loop that repeats the store. */
-function isWrittenBefore(name: string, { main, store }: StoreReading): boolean {
-  const statements = statementsOfName(main.body, name, scopesAround(main.body, store));
-  const at = statements.findIndex((statement) => holds(statement, store));
-  const before = at < 0 || isInLoop(main.body, store) ? statements : statements.slice(0, at);
-  return before.some((statement) =>
-    statementExpressions(statement).some((value) =>
-      someIn(everyExpression(value), (part) =>
-        writtenTargets(part).some((target) => rootName(target) === name)
-      )
-    )
-  );
-}
-
-/** Each statement under `block` but those of a block off `around` that declares its own `name`. */
-function statementsOfName(block: BlockNode, name: string, around: readonly BlockNode[]): Statement[] {
-  if (!around.includes(block) && declaresOwn(block, name)) return [];
-  return block.statements.flatMap((statement) => [
-    statement,
-    ...statementBlocks(statement).flatMap((inner) => statementsOfName(inner, name, around)),
-  ]);
-}
-
-const declaresOwn = (block: BlockNode, name: string) =>
-  block.statements.some(
-    (statement) =>
-      statement.kind === 'declaration' && statement.declarators.some((declarator) => declarator.name === name)
-  );
-
-const holds = (statement: Statement, part: Expression) =>
-  statementExpressions(statement).some((value) => someIn(everyExpression(value), (node) => node === part));
-
-function isInLoop(block: BlockNode, part: Expression, isLooped = false): boolean {
-  return block.statements.some((statement) => {
-    const looped = isLooped || (statement.kind === 'control flow' && isLoop(statement));
-    if (holds(statement, part)) return looped;
-    return statementBlocks(statement).some((inner) => isInLoop(inner, part, looped));
-  });
 }
 
 /** The built-ins every invocation of a dispatch shares. */
@@ -218,11 +154,7 @@ const DISPATCH_BUILT_INS: ReadonlySet<string> = new Set(['gl_NumWorkGroups', 'gl
 
 /** A value every invocation shares: it calls no function of the stage and reads nothing one writes. */
 function isUniform(value: Expression, main: FunctionNode, writes: StageWrites): boolean {
-  const own = new Set([
-    ...main.arguments.map(({ name }) => name),
-    ...declaredNames(main),
-    ...writtenNames(main.body),
-  ]);
+  const { own } = mainIndexOf(main);
   const isShared = (name: string) =>
     !own.has(name) && !writes.written.has(name) && (!name.startsWith('gl_') || DISPATCH_BUILT_INS.has(name));
   return !someIn(
@@ -230,12 +162,6 @@ function isUniform(value: Expression, main: FunctionNode, writes: StageWrites): 
     (part) =>
       (part.kind === 'variable' && !isShared(part.name)) ||
       (isCall(part) && writes.functions.has(part.function))
-  );
-}
-
-function declaredNames(main: FunctionNode): string[] {
-  return [...everyStatement(main.body)].flatMap((statement) =>
-    statement.kind === 'declaration' ? statement.declarators.map(({ name }) => name) : []
   );
 }
 

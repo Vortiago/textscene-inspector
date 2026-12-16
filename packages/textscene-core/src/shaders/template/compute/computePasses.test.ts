@@ -25,6 +25,13 @@ function stageOf(main: string, globals = '') {
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;
 
 describe('computePasses', () => {
+  it('plans many stores at a local address in a time that grows with the stores, not their square', () => {
+    const stores = 'imageStore(first, p, vec4(1.0));\n'.repeat(3000);
+    const main = `ivec2 p = ivec2(gl_GlobalInvocationID.xy);\n${stores}`;
+    const [pass] = computePasses(stageOf(main));
+    expect(pass!.target.kind).toBe('image');
+  });
+
   it('takes the last size a workgroup layout gives an axis, as glslang does', () => {
     const main = 'imageStore(first, ivec2(gl_GlobalInvocationID.xy), vec4(1.0));';
     const [pass] = computePasses(stageOf(main, 'layout(local_size_x = 1, local_size_x = 2) in;'));
