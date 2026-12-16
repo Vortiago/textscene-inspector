@@ -57,7 +57,8 @@ page's own canvas.**
   pan and the focus keys. It sends the worker each view, and the worker reports each view a frame
   draws. The chrome shows the reported view, so the frame and the world move together. The worker's
   world answers where a node stands, so the editor camera's focus reads it asynchronously.
-- **The page decodes what a worker cannot.** A raster decodes with `createImageBitmap`. An SVG,
+- **The page decodes what a worker cannot.** A raster decodes with `createImageBitmap` and uploads as
+  its texels, since WebGL flips no bitmap and a basic material would draw it upside down. An SVG,
   an icon or a glTF image decodes on the page, which returns the texels it reads back through
   WebGL, so the worker's texture holds the page's bytes. An OT-SVG colour glyph draws on the page
   too. Its content box, and the size of a `DPITexture` with no view box, come from a port of
@@ -87,6 +88,10 @@ page's own canvas.**
 - **Recording reaches the worker.** `textscene.profile()`, `effectStages()` and Record run record
   the worker's views through the channel. Chrome gives a worker no JS Self-Profiling API, so a run
   in the worker says so in place of the function table, and `?renderThread=page` records one.
+- **A restored context draws as before.** A context the browser restores keeps no object or state
+  of the lost one, on either thread. Code that patches three's state patches the new state, and an
+  object that may outlive a restore deletes through `deletionOf`, which a lint rule enforces. The
+  `context restore` gate scenario loses and restores the context on both threads.
 - **The fallback is the page's thread.** A worker that does not start, a canvas that does not
   transfer, a worker with no WebGL2 context and a worker that throws each log the reason and mount
   the page's canvas. `?renderThread=page` in the web previewer draws on the page, so a measurement

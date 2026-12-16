@@ -35,7 +35,8 @@ type MaterialState = THREE.WebGLState['setMaterial'];
 /** A renderer's own draw and material state, which the installed ones call. */
 interface RowFaces {
   readonly draw: BufferDraw;
-  readonly setMaterial: MaterialState;
+  /** Written by `turnStateFaces`, for the state three made last. */
+  setMaterial: MaterialState;
   /** Written only by `drawWithRowFaces`, for the draw in progress. */
   isTurned: boolean;
 }
@@ -47,14 +48,21 @@ interface RowFaces {
 export function installGodotRowFaces(renderer: THREE.WebGLRenderer): void {
   if (installedRenderers.has(renderer)) return;
   installedRenderers.add(renderer);
-  const { state } = renderer;
   const faces: RowFaces = {
     draw: renderer.renderBufferDirect.bind(renderer),
-    setMaterial: state.setMaterial.bind(state),
+    setMaterial: renderer.state.setMaterial,
     isTurned: false,
   };
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) =>
     drawWithRowFaces(faces, camera, scene, geometry, material, object, group);
+  turnStateFaces(renderer.state, faces);
+  // A restore gives the renderer a new state, after three's own listener ran.
+  renderer.domElement.addEventListener('webglcontextrestored', () => turnStateFaces(renderer.state, faces));
+}
+
+/** @notPerFrame once per state three makes */
+function turnStateFaces(state: THREE.WebGLState, faces: RowFaces): void {
+  faces.setMaterial = state.setMaterial.bind(state);
   state.setMaterial = (material, frontFaceCW, clippingPlanes) =>
     faces.setMaterial(material, frontFaceCW !== faces.isTurned, clippingPlanes);
 }

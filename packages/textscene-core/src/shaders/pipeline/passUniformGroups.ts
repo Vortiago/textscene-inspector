@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import { allocated, restoresOf } from '../uniforms/uniformBlock.js';
+import { allocated } from '../uniforms/uniformBlock.js';
+import { deletionOf, restoresOf } from '../contextRestores.js';
 
 type Scalar = number | boolean;
 type Vector = {
@@ -102,7 +103,7 @@ const isScalar = (value: unknown): value is Scalar => typeof value === 'number' 
 /** @notPerFrame a group gets its block once, at its first replay */
 function newBlock(gl: WebGL2RenderingContext, group: UniformGroup): OwnBlock {
   const buffer = allocated(gl, group.__size!);
-  group.addEventListener('dispose', () => gl.deleteBuffer(buffer));
+  group.addEventListener('dispose', deletionOf(gl, 'deleteBuffer', buffer));
   return { buffer, written: new Map() };
 }
 

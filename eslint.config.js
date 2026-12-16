@@ -274,8 +274,16 @@ const EAGER_SHADER_SEARCH = {
     'Search a shader tree with someIn or a for-of loop. Copying the walk to an array visits every node even when the first matches.',
 };
 
+/** A restored context refuses a lost one's object, so an object that may outlive a restore checks first. */
+const RAW_GL_DELETE = {
+  selector:
+    'CallExpression[callee.property.name=/^delete(Buffer|Framebuffer|Query|Renderbuffer|Sampler|Texture|VertexArray)$/]',
+  message:
+    'Delete a WebGL object through deletionOf (shaders/contextRestores), which skips an object of a lost context. Or add `// eslint-disable-next-line no-restricted-syntax -- <why no restore comes between the make and the delete>`.',
+};
+
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
-const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
+const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE, RAW_GL_DELETE];
 const BROWSER_AND_NODE_GUARDS = [
   EAGER_SHADER_SEARCH,
   REGISTER_ALL_SPREAD,

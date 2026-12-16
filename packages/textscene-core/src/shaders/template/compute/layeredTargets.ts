@@ -74,6 +74,7 @@ function disposeLayered(renderer: THREE.WebGLRenderer, held: Layered): void {
   const gl = renderer.getContext();
   for (const byLevel of held.values()) {
     for (const layered of byLevel.values()) {
+      // eslint-disable-next-line no-restricted-syntax -- a restore replaces the properties, so this is never a lost one's
       gl.deleteFramebuffer(
         (renderer.properties.get(layered) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer
       );

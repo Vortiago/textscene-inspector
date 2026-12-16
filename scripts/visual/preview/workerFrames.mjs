@@ -35,7 +35,7 @@ const browserClock = {
 };
 
 /** The frames the worker has asked for, 0 on a page with no render worker. */
-const askedFrames = (page) => page.evaluate((counter) => window[counter] ?? 0, COUNTER);
+export const askedFrames = (page) => page.evaluate((counter) => window[counter] ?? 0, COUNTER);
 
 /** The count once the worker asks two frames after `mark`, or what it reached in one wait. */
 async function framesAfter(page, mark, clock) {

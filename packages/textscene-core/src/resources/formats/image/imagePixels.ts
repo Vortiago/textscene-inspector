@@ -87,7 +87,9 @@ function readPixelsThroughGl(gl: WebGL2RenderingContext, image: unknown): ImageP
     return undefined;
   } finally {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // eslint-disable-next-line no-restricted-syntax -- made in this call, which no restore splits
     gl.deleteFramebuffer(framebuffer);
+    // eslint-disable-next-line no-restricted-syntax -- made in this call, which no restore splits
     gl.deleteTexture(texture);
   }
 }

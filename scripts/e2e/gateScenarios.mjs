@@ -98,6 +98,7 @@ import {
   runClickTravelScenario,
 } from './clickTravelScenario.mjs';
 import { checkPixelRatio, runPixelRatioScenario } from './pixelRatioScenario.mjs';
+import { checkContextRestore, runContextRestoreScenario } from './contextRestoreScenario.mjs';
 import { checkFramePacing, PAGE_FRAME_MS, runFramePacingScenario } from './framePacingScenario.mjs';
 
 // The 4096x4096 noise field, drawn at 1/8 scale, fills a 512x512 square: most of it is ink.
@@ -310,6 +311,15 @@ export const SCENARIOS = [
     check: checkPixelRatio,
     measure: ({ page, worker }) =>
       `pixel ratio  page=${page.width}x${page.height} worker=${worker.width}x${worker.height}`,
+  },
+  {
+    name: 'context restore',
+    title: `context restore: ${FIXTURE_3D} drawn by the page and by the render worker`,
+    seconds: 20,
+    run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, FIXTURE_3D),
+    check: checkContextRestore,
+    measure: ({ page, worker }) =>
+      `context restore  changed page=${page.changed} worker=${worker.changed} px`,
   },
   {
     name: 'frame pacing',

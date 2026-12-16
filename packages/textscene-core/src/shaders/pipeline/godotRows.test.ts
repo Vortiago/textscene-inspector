@@ -147,20 +147,27 @@ describe('uprightCamera', () => {
 /** A renderer whose one draw hands the material state the front face three works out for an upright mesh. */
 function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMaterial()) {
   const frontFaces: boolean[] = [];
-  const state = {
+  const recordingState = () => ({
     setMaterial: (_material: THREE.Material, frontFaceCW: boolean) => frontFaces.push(frontFaceCW),
-  };
+  });
+  const domElement = new EventTarget();
   const renderer = {
-    state,
+    state: recordingState(),
+    domElement,
     renderBufferDirect: (_camera: THREE.Camera, _scene: unknown, _geometry: unknown, drawn: THREE.Material) =>
-      state.setMaterial(drawn, false),
+      renderer.state.setMaterial(drawn, false, 0),
     render: (scene: THREE.Scene, camera: THREE.Camera) =>
       renderer.renderBufferDirect(camera, scene, new THREE.BufferGeometry(), material, new THREE.Mesh(), {
         start: 0,
         count: Infinity,
       }),
   } as unknown as THREE.WebGLRenderer;
-  return { renderer, frontFaces };
+  /** As three's restore does: a new state object, then the event. */
+  const restoreContext = () => {
+    (renderer as { state: unknown }).state = recordingState();
+    domElement.dispatchEvent(new Event('webglcontextrestored'));
+  };
+  return { renderer, frontFaces, restoreContext };
 }
 
 describe('installGodotRowFaces', () => {
@@ -202,6 +209,16 @@ describe('installGodotRowFaces', () => {
     renderInGodotRows(renderer, new THREE.Scene(), perspective());
 
     expect(frontFaces).toEqual([false]);
+  });
+
+  it('turns the front face on the state three makes when it restores a lost context', () => {
+    const { renderer, frontFaces, restoreContext } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+
+    restoreContext();
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([true]);
   });
 
   it('installs once, so a second install turns no face back', () => {
