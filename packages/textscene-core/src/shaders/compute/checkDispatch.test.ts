@@ -153,3 +153,49 @@ void main() {}
     );
   });
 });
+
+describe('checkDispatch on what a worker copies', () => {
+  const lookAlike = (byteLength: number) =>
+    ({ byteLength, stray: new ArrayBuffer(8) }) as unknown as ArrayBuffer;
+  const image = { width: 1, height: 1, format: 'DATA_FORMAT_R32_SFLOAT', bytes: new ArrayBuffer(4) };
+  const imageProgram = () =>
+    programOf(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform texture2D colours;
+void main() {}
+`);
+
+  it('refuses a buffer that is not an ArrayBuffer', () => {
+    const dispatch = dispatchOf({ bindings: [{ set: 0, binding: 0, buffer: lookAlike(BUFFER_BYTES) }] });
+    expect(() => checkDispatch(programOf(), dispatch)).toThrow(
+      'expected an ArrayBuffer, found [object Object]'
+    );
+  });
+
+  it('refuses texels that are not an ArrayBuffer', () => {
+    const bindings = [{ set: 0, binding: 0, image: { ...image, bytes: lookAlike(4) } }];
+    expect(() => checkDispatch(imageProgram(), { groups: [1, 1, 1], bindings })).toThrow(
+      'set 0, binding 0 (colours): expected texels in an ArrayBuffer, found [object Object]'
+    );
+  });
+
+  it('refuses a push constant that is not an ArrayBuffer', () => {
+    expect(() => checkDispatch(programOf(), dispatchOf({ pushConstant: lookAlike(0) }))).toThrow(
+      'expected a push constant in an ArrayBuffer, found [object Object]'
+    );
+  });
+
+  it('refuses a traced group that is not three whole counts', () => {
+    const group = [0, 0, new ArrayBuffer(8)] as unknown as [number, number, number];
+    expect(() => checkDispatch(programOf(), dispatchOf({ trace: { group, lane: 0 } }))).toThrow(
+      'expected a traced group of 3 whole numbers, found 0,0,[object ArrayBuffer]'
+    );
+  });
+
+  it('refuses a traced lane that is not a whole number', () => {
+    const lane = new ArrayBuffer(8) as unknown as number;
+    expect(() => checkDispatch(programOf(), dispatchOf({ trace: { group: [0, 0, 0], lane } }))).toThrow(
+      'expected a traced lane of a whole number, found [object ArrayBuffer]'
+    );
+  });
+});

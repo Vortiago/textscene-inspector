@@ -29,6 +29,19 @@ function samplerProblem(where: string, { filter, repeat }: SamplerSettings): str
   return undefined;
 }
 
+const arrayBufferByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
+
+/** The getter, not `instanceof`: it refuses a look-alike object and takes a buffer from another realm. */
+function isArrayBuffer(value: unknown): value is ArrayBuffer {
+  try {
+    arrayBufferByteLength.call(value);
+    return true;
+  } catch {
+    // The getter throws for anything but an ArrayBuffer.
+    return false;
+  }
+}
+
 function bindingProblem(resource: ComputeResource, binding: ComputeBinding | undefined): string | undefined {
   const where = `set ${resource.set}, binding ${resource.binding} (${resource.name})`;
   if (!binding) return `${where}: no ${resource.kind} bound`;
@@ -36,6 +49,8 @@ function bindingProblem(resource: ComputeResource, binding: ComputeBinding | und
     return binding.sampler ? samplerProblem(where, binding.sampler) : `${where}: expected sampler settings`;
   const isBuffer = resource.kind === 'storage buffer' || resource.kind === 'uniform buffer';
   if (isBuffer && !binding.buffer) return `${where}: expected a buffer, found an image`;
+  if (isBuffer && !isArrayBuffer(binding.buffer))
+    return `${where}: expected an ArrayBuffer, found ${binding.buffer}`;
   if (isBuffer && binding.buffer!.byteLength < resource.minimumBytes!)
     return `${where}: expected at least ${resource.minimumBytes} bytes, found ${binding.buffer!.byteLength}`;
   if (isBuffer) return undefined;
@@ -96,6 +111,7 @@ function imageTypeProblem(resource: ComputeResource, where: string): string | un
 }
 
 function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
+  if (!isArrayBuffer(image.bytes)) return `${where}: expected texels in an ArrayBuffer, found ${image.bytes}`;
   const format = formatOfName(image.format);
   if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
@@ -173,6 +189,8 @@ function pushConstantProblems(program: ComputeProgram, pushConstant: ArrayBuffer
       : [
           "The shader in this pipeline requires a push constant to be set before drawing, but it's not present.",
         ];
+  if (!isArrayBuffer(pushConstant))
+    return [`expected a push constant in an ArrayBuffer, found ${pushConstant}`];
   // rendering_device.cpp:5505, then :5509.
   if (pushConstant.byteLength > PUSH_CONSTANT_BYTES_AT_MOST)
     return [
@@ -236,12 +254,26 @@ function boundBytesProblems(bindings: readonly ComputeBinding[]): string[] {
   return [`expected at most ${BOUND_BYTES_PER_DISPATCH_AT_MOST} bytes bound in a dispatch, found ${bytes}`];
 }
 
+const isWholeNumber = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
+
+function traceProblems(trace: ComputeDispatch['trace']): string[] {
+  if (!trace) return [];
+  const { group, lane } = trace;
+  return [
+    ...(Array.isArray(group) && group.length === 3 && group.every(isWholeNumber)
+      ? []
+      : [`expected a traced group of 3 whole numbers, found ${group}`]),
+    ...(isWholeNumber(lane) ? [] : [`expected a traced lane of a whole number, found ${lane}`]),
+  ];
+}
+
 /** Throws `ComputeDispatchError` for a bad group count, or a missing, short or mismatched binding. */
 export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
   const bound = bindingsBySlot(program.slots, dispatch);
   const problems = [
     ...groupProblems(dispatch.groups),
     ...stepLimitProblems(dispatch.stepLimit),
+    ...traceProblems(dispatch.trace),
     ...workgroupSizeProblems(program, dispatch),
     ...pushConstantProblems(program, dispatch.pushConstant),
     ...specializationProblems(program, dispatch.specialization),
