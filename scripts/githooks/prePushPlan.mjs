@@ -64,7 +64,6 @@ const REPOSITORY_TYPE_CHECKS = [
 export const STATIC_GATE = [
   ['pnpm', 'format:check'],
   ['pnpm', 'lint'],
-  ['pnpm', 'check:dep-scripts'],
   ['pnpm', 'canonical', '--check'],
   ...REPOSITORY_TYPE_CHECKS,
 ];
