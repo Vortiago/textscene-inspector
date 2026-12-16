@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../../language/compileWork.js';
 import { block, operator, variable } from '../../language/lowering/nodes.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { Expression, Scalar, Statement } from '../../language/shaderTree.js';
@@ -124,6 +125,7 @@ function entriesWritten(
   const known = new Map<string, Scalar>();
   const entries: number[] = [];
   for (const statement of statements) {
+    spendCompileWork(1, statement.position);
     const resolved = withLocalIds(statement, ids, local);
     if (firsts.has(statement)) {
       const entry = valueOf(writeOf(resolved, array)!.index, known);

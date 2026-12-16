@@ -166,6 +166,16 @@ float next(inout int value) { value++; return float(value); }
     });
   });
 
+  it('leaves a program whose writer tiles pass the compile work to the CPU path', () => {
+    const locals = Array.from({ length: 1100 }, (_, index) => `  float t${index} = 1.0;\n`).join('');
+    const body = `${locals}  cache[gl_LocalInvocationIndex] = t0;\n  barrier();\n  barrier();
+  imageStore(dest, ivec2(gl_GlobalInvocationID.xy), vec4(cache[1023 - gl_LocalInvocationIndex]));\n`;
+    const text = `#version 450\nlayout(local_size_x = 32, local_size_y = 32) in;\n${IMAGES}shared float cache[1024];
+void main() {\n${body}}\n`;
+    const { program } = compileComputeStage({ path: 'shader.glsl', text });
+    expect(webgl2Plan(program!)).toEqual({ reason: expect.stringContaining('compile work') });
+  });
+
   describe('an image that an invocation loads', () => {
     const COUNTER = 'layout(set = 0, binding = 0, r32f) uniform image2D img;\n';
 

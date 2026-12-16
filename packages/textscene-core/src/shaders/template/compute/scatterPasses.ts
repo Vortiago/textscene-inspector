@@ -91,10 +91,12 @@ export function scatterMain(main: FunctionNode, images: readonly string[], ordin
   const stores = variable(new FreshNames(main).next('stores'), 'uint', position);
   const value = variable(COMPUTE_VALUE, 'vec4', position);
   const place = variable(COMPUTE_PLACE, 'vec4', position);
+  const indexOf = new Map(images.map((name, index) => [name, index]));
   const rewritten = rewriteFunction(main, (statement) => {
     if (!isStore(statement)) return statement;
-    const image = images.indexOf(imageOf(statement));
-    if (image < 0) throw new Error(`expected a store into ${images.join(', ')}, got ${imageOf(statement)}`);
+    const image = indexOf.get(imageOf(statement));
+    if (image === undefined)
+      throw new Error(`expected a store into ${images.join(', ')}, got ${imageOf(statement)}`);
     const [, address, stored] = statement.operands as [Expression, Expression, Expression];
     const at = statement.position;
     const isOrdinal = operator('OP_EQUAL', [stores, uint(ordinal)], at);
