@@ -20,16 +20,16 @@ catalog:
   '@typescript/native': npm:typescript@^7.0.2
   typescript: npm:@typescript/typescript6@^6.0.2
   vitest: ^5.1.1
-  rimraf: ^6.1.4
+  rimraf: ^6.1.5
   '@vscode/test-electron': ^3.1.0
   '@vscode/test-web': ^0.0.81
   '@vitest/ui': ^5.1.1
   '@vitest/coverage-v8': ^5.1.1
-  '@types/node': ^26.6.11
-  vite: ^8.4.2
+  '@types/node': ^26.6.12
+  vite: ^8.4.3
   esbuild: ^0.28.2
   happy-dom: ^21.0.3
-  jsdom: ^31.0.1
+  jsdom: ^31.3.0
 
   # Declaration bundling for @textscene/tscn: one .d.ts that imports nothing from the workspace.
   dts-bundle-generator: ^10.0.0
@@ -86,7 +86,7 @@ catalog:
   # and three-mesh-bvh ^0.6.8, both below what three-bvh-csg requires of the pinned three.
   # three-mesh-bvh is a direct dependency, since three-bvh-csg names it as a peer.
   three-bvh-csg: ^0.0.19
-  three-mesh-bvh: ^0.10.0
+  three-mesh-bvh: ^0.10.1
 
   # React Testing Library (WI-R3F-4) — DOM-level UI tests under jsdom
   '@testing-library/react': ^16.3.3
@@ -98,7 +98,7 @@ catalog:
 
   # Formatting (prettier.config.mjs). Exact: a patch release can change the output, and
   # `pnpm format:check` fails on every file it reflows.
-  prettier: 3.10.2
+  prettier: 3.10.3
 
   # Font baking (scripts/fonts/bake-metrics.mjs) — devDependencies
   # of the repo root only, never shipped: fontkit reads hhea/OS-2/hmtx from
@@ -106,3 +106,21 @@ catalog:
   # decompresses the vendored woff2 to the TTF fontkit needs.
   fontkit: ^3.0.0
   wawoff2: ^2.0.1
+
+# No dependency runs an install script: Playwright installs its browsers, and esbuild finds its binary.
+allowBuilds:
+  '@playwright/browser-chromium': false
+  '@vscode/vsce-sign': false
+  esbuild: false
+
+overrides:
+  '@vscode/test-web>playwright': $playwright
+  glob@<14.0.2: ^14.0.2
+  minimatch@<11.0.10: ^11.0.13
+  zod@<4.6.6: ^4.6.6
+  dts-bundle-generator>typescript: $typescript
+
+patchedDependencies:
+  fastnoise-lite@1.1.1: patches/fastnoise-lite@1.1.1.patch
+  '@react-three/test-renderer@9.1.1': patches/@react-three__test-renderer@9.1.1.patch
+  three@0.187.0: patches/three@0.187.0.patch
