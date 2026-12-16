@@ -276,11 +276,14 @@ class LocatedCompiler {
     if (!located) return undefined;
     const index = this.context.expression(indexNode) as (frame: Frame) => number;
     if (located.kind === 'memory') return memoryElement(located, index, position);
-    const container = located.kind === 'lanes' ? containerOf(located) : ownedBy(located);
+    if (located.kind === 'lanes')
+      return canWriteState(indexNode)
+        ? lanesBeforeIndex(located, index, position)
+        : elementOfLanes(located, index, position);
+    const container = ownedBy(located);
     const { owned, indexAt } = canWriteState(indexNode)
       ? indexedFirst(container, index)
       : { owned: container, indexAt: index };
-    if (located.kind === 'lanes') return elementOfLanes({ ...located, ...owned }, indexAt, position);
     const matrix = matrixShapeOf(owner);
     if (matrix) return columnOf(owned, matrix, indexAt, position);
     return {
@@ -366,6 +369,22 @@ function indexedFirst(
     owned: { container: (frame: Frame) => bindContainer(frame)(), bindContainer },
     indexAt: () => heldIndex,
   };
+}
+
+/** A lane of `owner`, its lanes chosen before the index runs: `m[i]` before the `i++` of `m[i][i++]`. */
+function lanesBeforeIndex(
+  owner: LanesPlace,
+  index: (frame: Frame) => number,
+  position: SourcePosition
+): Located {
+  let heldLanes: readonly number[] | undefined;
+  const lanesFirst = (frame: Frame) => {
+    const bound = owner.bindContainer(frame);
+    heldLanes = owner.lanes(frame);
+    return bound;
+  };
+  const { owned, indexAt } = indexedFirst({ container: owner.container, bindContainer: lanesFirst }, index);
+  return elementOfLanes({ ...owner, ...owned, lanes: () => heldLanes }, indexAt, position);
 }
 
 /** A column of a matrix held in JS storage, as lanes of the matrix. */

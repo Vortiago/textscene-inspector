@@ -18,6 +18,18 @@ function stageOf(text: string) {
 
 const IMAGE = 'layout(r16f) uniform restrict writeonly image2D dest;\nshared float cache[4];\n';
 
+/** Helpers that write `n` themselves or through a callee, `hits` by an atomic, or their `inout` operand. */
+const TOUCHES = [
+  'int n = 0;',
+  'shared int hits;',
+  'bool count() {\natomicAdd(hits, 1);\nreturn gl_GlobalInvocationID.x == 0u;\n}',
+  'bool touch() {\nn++;\nreturn gl_GlobalInvocationID.x == 0u;\n}',
+  'void bump() {\nn++;\n}',
+  'bool touchByCallee() {\nbump();\nreturn gl_GlobalInvocationID.x == 0u;\n}',
+  'bool mark(inout int k) {\nk++;\nreturn gl_GlobalInvocationID.x == 0u;\n}',
+  '',
+].join('\n');
+
 const mainText = (text: string) =>
   printTemplateStage(withGroupCallsInlined(stageOf(IMAGE + text))).split('void main()')[1]!;
 
@@ -72,11 +84,23 @@ describe('withGroupCallsInlined', () => {
     ['the right of &&', 'bool b = gl_GlobalInvocationID.x != 0u && touch();'],
     ['a branch of ?:', 'bool b = gl_GlobalInvocationID.x != 0u ? touch() : false;'],
     ['a write before it', 'bool b = (n++ == 0) == touch();'],
+    ['a read before it of state it writes', 'bool b = (n == 0) == touch();'],
+    ['a read before it of state its callee writes', 'bool b = (n == 0) == touchByCallee();'],
+    ['a read before it of its inout operand', 'int k = 0;\nbool b = (k == 0) == mark(k);'],
+    ['an atomic before it', 'bool b = (atomicAdd(hits, 1) == 0) == touch();'],
+    ['a read before it of memory its atomic writes', 'bool b = (hits == 0) == count();'],
   ])('refuses to splice a call in %s, which would run it out of turn', (_, line) => {
-    const touch = 'int n = 0;\nbool touch() {\nn++;\nreturn gl_GlobalInvocationID.x == 0u;\n}\n';
     expect(() =>
-      mainText(`${touch}void main() {\n${line}\nimageStore(dest, ivec2(0), vec4(float(n)));\n}`)
+      mainText(`${TOUCHES}void main() {\n${line}\nimageStore(dest, ivec2(0), vec4(float(n)));\n}`)
     ).toThrow(/to splice it into main|beside a spliced call/);
+  });
+
+  it.each([
+    ['after it', 'bool b = touch() == (n == 0);'],
+    ['before it, of state it leaves alone', 'int k = 0;\nbool b = (k == 0) == touch();'],
+  ])('splices a call with a read %s', (_, line) => {
+    const text = mainText(`${TOUCHES}void main() {\n${line}\nimageStore(dest, ivec2(0), vec4(float(n)));\n}`);
+    expect(text).not.toMatch(/touch\(\)/);
   });
 
   it('splices a call in a later declarator after the declarators before it', () => {

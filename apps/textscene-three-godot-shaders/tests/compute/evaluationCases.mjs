@@ -226,6 +226,14 @@ void main() {
       '0.0',
     ],
     [
+      'a row index that steps the index of its column',
+      'mat2 m = mat2(1.0, 2.0, 3.0, 4.0);\n  int i = 0;\n  float x = m[i][i++];\n  m[i - 1][i++] = 9.0;',
+      'x',
+      'm[0][1]',
+      'm[1][1]',
+      'float(i)',
+    ],
+    [
       'an out argument after an argument that moves its index',
       'int i = 0;\n  setOut(i++, a[i]);',
       'a[0]',

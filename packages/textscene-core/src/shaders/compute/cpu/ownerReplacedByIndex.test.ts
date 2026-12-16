@@ -51,3 +51,22 @@ describe('a row index that replaces the matrix it indexes', () => {
     expect(resultOf(MATRIX, `${setUp}  r.v[0] = m[0][replace()];`)).toEqual([4, 0]);
   });
 });
+
+describe('a row index that steps the index of its column', () => {
+  const setUp =
+    '  mat2 m = mat2(1.0, 2.0, 3.0, 4.0);\n  float g[2][2] = float[2][2](float[2](1.0, 2.0), float[2](3.0, 4.0));\n  int i = 0;\n';
+
+  it('reads from the column chosen before the row index runs', () => {
+    expect(resultOf('', `${setUp}  r.v[0] = m[i][i++];`)).toEqual([1, 0]);
+  });
+
+  it('writes into the column chosen before the row index runs', () => {
+    expect(resultOf('', `${setUp}  m[i][i++] = 9.0;\n  r.v[0] = m[0][0];\n  r.v[1] = m[1][0];`)).toEqual([
+      9, 3,
+    ]);
+  });
+
+  it('reads from the inner array chosen before the outer index runs', () => {
+    expect(resultOf('', `${setUp}  r.v[0] = g[i][i++];`)).toEqual([1, 0]);
+  });
+});

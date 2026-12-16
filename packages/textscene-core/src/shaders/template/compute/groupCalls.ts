@@ -13,7 +13,8 @@ import {
   subExpressions,
   withSubExpressions,
 } from '../../language/treeWalk.js';
-import { writtenTargets } from '../../language/assignment.js';
+import { rootName, writtenNames, writtenTargets } from '../../language/assignment.js';
+import { atomicOperationOf } from '../glslBuiltIns.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { BARRIER_CALLS, isStore } from './computeCalls.js';
 
@@ -30,10 +31,11 @@ export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNo
   const functions = stage.declarations.filter((part): part is FunctionNode => part.kind === 'function');
   const spliced = groupFunctions(stage, functions);
   if (spliced.size === 0) return stage;
+  const written = new WrittenNames(new Map(functions.map((definition) => [definition.name, definition])));
   const declarations = stage.declarations.flatMap((part): TemplateDeclaration[] => {
     if (part.kind !== 'function') return [part];
     if (spliced.has(part.name)) return [];
-    return part.name === 'main' ? [spliceCalls(part, spliced)] : [part];
+    return part.name === 'main' ? [spliceCalls(part, spliced, written)] : [part];
   });
   return { ...stage, declarations };
 }
@@ -96,8 +98,56 @@ function callersOf(callers: Map<string, string[]>, callee: string): string[] {
 }
 
 /** `main` with every spliced call replaced by its body, in the order the calls run. */
-function spliceCalls(main: FunctionNode, spliced: ReadonlyMap<string, FunctionNode>): FunctionNode {
-  return new Splicer(main, spliced).spliced();
+function spliceCalls(
+  main: FunctionNode,
+  spliced: ReadonlyMap<string, FunctionNode>,
+  written: WrittenNames
+): FunctionNode {
+  return new Splicer(main, spliced, written).spliced();
+}
+
+/** The names each function writes, itself or through the functions it calls, found once each. */
+class WrittenNames {
+  private readonly found = new Map<string, ReadonlySet<string>>();
+
+  constructor(private readonly functions: ReadonlyMap<string, FunctionNode>) {}
+
+  of(name: string): ReadonlySet<string> {
+    const known = this.found.get(name);
+    if (known) return known;
+    const definition = this.functions.get(name);
+    const names = definition ? this.writtenBy(definition.body) : new Set<string>();
+    this.found.set(name, names);
+    return names;
+  }
+
+  private writtenBy(body: BlockNode): Set<string> {
+    const names = writtenNames(body);
+    for (const statement of everyStatement(body))
+      for (const expression of statementExpressions(statement))
+        for (const part of everyExpression(expression)) {
+          if (!isCall(part)) continue;
+          if (writesMemory(part)) names.add(rootName(part.operands[0]!));
+          for (const callee of this.of(part.function)) names.add(callee);
+        }
+    return names;
+  }
+}
+
+/** The step at which an expression first reads each variable, counted in the order its parts run. */
+class ReadSteps {
+  private readonly firstAt = new Map<string, number>();
+  steps = 0;
+
+  record(name: string): void {
+    if (!this.firstAt.has(name)) this.firstAt.set(name, this.steps);
+    this.steps++;
+  }
+
+  readsBefore(name: string, step: number): boolean {
+    const at = this.firstAt.get(name);
+    return at !== undefined && at < step;
+  }
 }
 
 /** Splices the calls of one `main`: each statement is rebuilt once, however many calls it makes. */
@@ -107,7 +157,8 @@ class Splicer {
 
   constructor(
     private readonly main: FunctionNode,
-    private readonly functions: ReadonlyMap<string, FunctionNode>
+    private readonly functions: ReadonlyMap<string, FunctionNode>,
+    private readonly written: WrittenNames
   ) {
     this.names = new FreshNames(main);
   }
@@ -128,7 +179,10 @@ class Splicer {
       throw new Error(
         `expected the call of ${first.rname} at line ${first.position.line} outside a condition, to splice it into main`
       );
-    for (const expression of statementExpressions(statement)) this.refuseReordered(expression, true, false);
+    for (const expression of statementExpressions(statement)) {
+      this.refuseReordered(expression, true, false);
+      this.refuseStaleReads(expression, new ReadSteps());
+    }
     const before: Statement[] = [];
     if (this.isVoidCall(statement)) {
       const operands = statement.operands.map((operand) => this.lifted(operand, before));
@@ -151,6 +205,33 @@ class Splicer {
     const skipsFrom = skippedOperandsFrom(expression);
     for (let index = 0; index < parts.length; index++)
       this.refuseReordered(parts[index]!, false, isSkippable || index >= skipsFrom);
+  }
+
+  /** A splice runs a call before the parts left of it, so refuse a read there of a name the call writes. */
+  private refuseStaleReads(expression: Expression, reads: ReadSteps): void {
+    if (isPlainAssignment(expression)) {
+      this.refuseStaleReadsInPlace(subExpressions(expression)[0]!, reads);
+      this.refuseStaleReads(subExpressions(expression)[1]!, reads);
+      return;
+    }
+    const start = reads.steps;
+    for (const part of subExpressions(expression)) this.refuseStaleReads(part, reads);
+    if (expression.kind === 'variable') reads.record(expression.name);
+    if (!isCall(expression) || !this.functions.has(expression.function)) return;
+    const operandWrites = writtenTargets(expression).map(rootName);
+    for (const name of [...this.written.of(expression.function), ...operandWrites])
+      if (reads.readsBefore(name, start))
+        throw new Error(
+          `expected no read of ${name} before the call of ${expression.rname}, which writes it, to splice it into main`
+        );
+  }
+
+  /** The reads of a place an assignment writes: its indices, not the variable at its root. */
+  private refuseStaleReadsInPlace(place: Expression, reads: ReadSteps): void {
+    if (place.kind === 'variable') return;
+    const parts = subExpressions(place);
+    this.refuseStaleReadsInPlace(parts[0]!, reads);
+    for (const part of parts.slice(1)) this.refuseStaleReads(part, reads);
   }
 
   /** Whether `statement` is a call of a spliced void function, whose operands may call others. */
@@ -222,7 +303,15 @@ class Splicer {
 }
 
 const writesOrCalls = (expression: Expression) =>
-  writtenTargets(expression).length > 0 || (isCall(expression) && expression.row.id === 'OP_CALL');
+  writtenTargets(expression).length > 0 ||
+  (isCall(expression) && (expression.row.id === 'OP_CALL' || writesMemory(expression)));
+
+/** Whether `call` writes the image or memory at its first operand, which its qualifier, `in`, hides. */
+const writesMemory = (call: CallNode): boolean =>
+  call.function === 'imageStore' || atomicOperationOf(call.function) !== undefined;
+
+const isPlainAssignment = (expression: Expression): boolean =>
+  expression.kind === 'whole assign' || (expression.kind === 'operator' && expression.op === 'OP_ASSIGN');
 
 /** The first operand of `expression` that may not run: the right of `&&` or `||`, the branches of `?:`. */
 function skippedOperandsFrom(expression: Expression): number {

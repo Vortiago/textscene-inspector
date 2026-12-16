@@ -3428,6 +3428,39 @@
           "hex": "0000804000008040000000000000803f0000404000004040000000000000803f0000004000000040000000000000803f"
         }
       }
+    },
+    "image spliced helper: a read before it of state it writes": {
+      "hash": "39389b9ced4d2d61ab7d0ec96caa2e50712bbec59e78049892af74d898b728a2",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f0000803f000000000000803f000000400000803f000000000000803f000040400000803f000000000000803f"
+        }
+      }
+    },
+    "image spliced helper: a read after it of state it writes": {
+      "hash": "831ad0eda4139e7e055ecca04f198bbc0953cc8b3d70876e9522682d9845333a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000000400000803f000000000000803f000040400000803f000000000000803f000080400000803f000000000000803f"
+        }
+      }
+    },
+    "evaluation order: a row index that steps the index of its column": {
+      "hash": "a16cf695df63eaac5b7f1fa5b7349be9c3c0db1196d9e8db29886cfaaea88a20",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000010410000804000000040"
+        }
+      }
     }
   }
 }
