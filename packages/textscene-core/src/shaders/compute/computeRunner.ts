@@ -1,6 +1,6 @@
 import { perObject } from '@textscene/utils/perObject';
 import { groupBatches, mergedBytes } from './batches.js';
-import { bindingsBySlot } from './bindingSlots.js';
+import { bindingBytesOf, bindingsBySlot } from './bindingSlots.js';
 import { checkDispatch } from './checkDispatch.js';
 import { declaredDispatch, workgroupSizeOf, type ComputeProgram } from './computeProgram.js';
 import type { GroupRange } from './cpu/runDispatch.js';
@@ -251,7 +251,7 @@ export class ComputeRunner {
     const batches = Math.min(
       this.workerCount,
       Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST),
-      Math.max(1, Math.floor(BATCH_BYTES_AT_MOST / bindingBytesOf(dispatch))),
+      Math.max(1, Math.floor(BATCH_BYTES_AT_MOST / bindingBytesOf(dispatch.bindings))),
       tokensOf(program) > COPIED_PROGRAM_TOKENS_AT_MOST ? 1 : this.workerCount
     );
     return groupBatches(groups, batches);
@@ -288,15 +288,6 @@ export class ComputeRunner {
 }
 
 const tokensOf = (program: SpecialisableProgram): number => program.preprocessed?.tokens.length ?? 0;
-
-function bindingBytesOf({ bindings }: ComputeDispatch): number {
-  let bytes = 0;
-  for (const { buffer, image, images } of bindings) {
-    bytes += buffer?.byteLength ?? image?.bytes.byteLength ?? 0;
-    for (const element of images ?? []) bytes += element.bytes.byteLength;
-  }
-  return bytes;
-}
 
 function reasonOf(program: ComputeProgram, batches: number): string {
   if (hasCrossGroupAtomics(program))

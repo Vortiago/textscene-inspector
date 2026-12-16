@@ -3780,6 +3780,17 @@
           "hex": "0400000003000000"
         }
       }
+    },
+    "runtime array: a statement that reads a whole runtime-sized array": {
+      "hash": "a790a075ef85d592052f719678aeebc06f130f4039efeb723f44d44d6fcbff5e",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0300000004000000"
+        }
+      }
     }
   }
 }

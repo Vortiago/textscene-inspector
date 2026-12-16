@@ -28,8 +28,27 @@ export function bindingsBySlot(
   slots: readonly BindingSlot[],
   dispatch: Pick<ComputeDispatch, 'bindings'>
 ): (ComputeBinding | undefined)[] {
-  const byKey = new Map<string, ComputeBinding>();
-  // Godot takes the first uniform at a binding (rendering_device.cpp:3723).
-  for (const binding of dispatch.bindings) if (!byKey.has(keyOf(binding))) byKey.set(keyOf(binding), binding);
-  return slots.map((slot) => byKey.get(keyOf(slot)));
+  const slotAt = new Map<number, Map<number, number>>();
+  slots.forEach(({ set, binding }, index) => {
+    let bindings = slotAt.get(set);
+    if (!bindings) slotAt.set(set, (bindings = new Map()));
+    bindings.set(binding, index);
+  });
+  const bound: (ComputeBinding | undefined)[] = slots.map(() => undefined);
+  // Godot takes the first uniform at a binding (rendering_device.cpp:3723), and ignores one at no slot.
+  for (const binding of dispatch.bindings) {
+    const index = slotAt.get(binding.set)?.get(binding.binding);
+    if (index !== undefined) bound[index] ??= binding;
+  }
+  return bound;
+}
+
+/** The bytes `bindings` hold in buffers and images. */
+export function bindingBytesOf(bindings: readonly ComputeBinding[]): number {
+  let bytes = 0;
+  for (const { buffer, image, images } of bindings) {
+    bytes += buffer?.byteLength ?? image?.bytes.byteLength ?? 0;
+    for (const element of images ?? []) bytes += element.bytes.byteLength;
+  }
+  return bytes;
 }

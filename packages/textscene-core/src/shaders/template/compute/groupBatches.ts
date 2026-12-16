@@ -15,7 +15,7 @@ export interface TileFootprint {
 }
 
 /** Tile targets hold every group of a batch at once; past this a dispatch runs in batches of rows. */
-const TILE_BYTES_AT_MOST = 2 ** 28;
+export const TILE_BYTES_AT_MOST = 2 ** 28;
 
 const fits = ({ bytes, width, height }: TileFootprint, sideAtMost: number) =>
   bytes <= TILE_BYTES_AT_MOST && Math.max(width, height) <= sideAtMost;

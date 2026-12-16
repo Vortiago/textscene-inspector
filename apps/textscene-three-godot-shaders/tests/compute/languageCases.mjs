@@ -168,6 +168,18 @@ void main() {
     { resources: outWords(2) }
   ),
   programCase(
+    'runtime array: a statement that reads a whole runtime-sized array',
+    `layout(local_size_x = 2) in;
+${RESULTS}
+void main() {
+  uint id = gl_GlobalInvocationID.x;
+  result.values;
+  result.values[id] = id + 3u;
+}
+`,
+    { resources: outWords(2) }
+  ),
+  programCase(
     'matrices: products, transpose, inverse and std430 columns',
     `layout(local_size_x = 1) in;
 layout(set = 0, binding = 0, std430) buffer Matrices { mat3 m3; mat4 m4; mat2x3 m23; vec4 v; } data;

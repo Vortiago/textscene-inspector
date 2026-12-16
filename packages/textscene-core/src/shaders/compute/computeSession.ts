@@ -2,7 +2,8 @@ import { compileCompute, type ComputeDiagnostic } from './compileCompute.js';
 import type { ComputeSource } from './computeFile.js';
 import type { ComputeProgram } from './computeProgram.js';
 import type { ComputeRunner } from './computeRunner.js';
-import { bindingsBySlot, keyOf } from './bindingSlots.js';
+import { bindingBytesOf, bindingsBySlot, keyOf } from './bindingSlots.js';
+import { ComputeDispatchError } from './checkDispatch.js';
 import type { ComputeResult } from './dispatchCompute.js';
 import type { ComputeBinding, ComputeDispatch } from './dispatchTypes.js';
 
@@ -31,6 +32,9 @@ interface CompiledSource {
   readonly includes: ReadonlyMap<string, string | undefined>;
   readonly program: ComputeProgram;
 }
+
+/** A revision keeps each dispatch's result, so its dispatches together may return at most this. */
+const REVISION_RESULT_BYTES_AT_MOST = 2 ** 28;
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
 
@@ -61,6 +65,7 @@ export class ComputeSession {
     const program = compilation.program;
     const resources = new Map(this.resources);
     const results: ComputeResult[] = [];
+    let resultBytes = 0;
     try {
       for (const dispatch of revision.dispatches) {
         for (const binding of bindingsBySlot(program.slots, dispatch))
@@ -68,6 +73,11 @@ export class ComputeSession {
         const bound = { ...dispatch, bindings: boundOf(program, resources) };
         const result = await this.runner.dispatch(program, bound, { signal: running.signal });
         if (running.signal.aborted) return undefined;
+        resultBytes += bindingBytesOf(result.bindings);
+        if (resultBytes > REVISION_RESULT_BYTES_AT_MOST)
+          throw new ComputeDispatchError([
+            `expected a revision's results to hold at most ${REVISION_RESULT_BYTES_AT_MOST} bytes, found ${resultBytes}`,
+          ]);
         for (const binding of result.bindings) resources.set(keyOf(binding), binding);
         results.push(result);
       }

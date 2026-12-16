@@ -132,4 +132,16 @@ describe('ComputeSession', () => {
     if (!outcome || outcome.refusal) throw new Error(`expected a result, found ${outcome?.refusal?.message}`);
     expect(outcome.resources.map(({ set, binding }) => [set, binding])).toEqual([[0, 0]]);
   });
+
+  it("refuses a revision whose dispatches' results together pass the bytes a revision keeps", async () => {
+    const pastHalf = { byteLength: 2 ** 27 + 1 } as ArrayBuffer;
+    const runner = {
+      dispatch: async () => ({ bindings: [{ set: 0, binding: 0, buffer: pastHalf }] }),
+      release: () => {},
+    } as unknown as ComputeRunner;
+    const session = new ComputeSession(runner);
+    await expect(session.run(revisionOf(1, [frameDispatch(0), frameDispatch(1)]))).rejects.toThrow(
+      /results to hold at most/
+    );
+  });
 });

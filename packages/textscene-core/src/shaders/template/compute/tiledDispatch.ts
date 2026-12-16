@@ -16,7 +16,7 @@ import type { ComputeTarget, ScatterTarget } from './computePasses.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { tileSize, type TileTarget } from './groupTiles.js';
 import { layeredTarget } from './layeredTargets.js';
-import { TilePairs } from './tilePairs.js';
+import { pairBytes, TilePairs } from './tilePairs.js';
 import { COMPUTE_ATLAS_SIZE, COMPUTE_LAYER, computeOriginName, computeSizeName } from './scatterPasses.js';
 import { sharedTextureName } from './sharedArrays.js';
 import { writerPlaces, writerTableName } from './writerTiles.js';
@@ -40,10 +40,6 @@ const TILE_OPTIONS = {
   minFilter: THREE.NearestFilter,
   magFilter: THREE.NearestFilter,
 } as const;
-
-/** A tile array keeps two targets, one a phase reads and one it writes, of four floats a texel. */
-const TILE_PAIR = 2;
-const TILE_TEXEL_BYTES = 16;
 
 /** The region's target before a draw names its own. */
 const NO_TARGET = new THREE.WebGLRenderTarget(1, 1);
@@ -141,6 +137,7 @@ export class TiledDispatch {
     this.runSpend = spend;
     this.sources[0] = values;
     this.runImages = images;
+    this.tiles.startRun();
     try {
       const rows = this.batchRows(groups, gl.capabilities.maxTextureSize);
       if (rows === undefined) this.runWhole(gl, groups);
@@ -473,7 +470,7 @@ export class TiledDispatch {
       if (target.kind !== 'tile' || counted.has(target.array.name)) continue;
       counted.add(target.array.name);
       const [columns, rows] = tileExtent(draw, groups);
-      bytes += TILE_PAIR * columns * rows * (writerLayersOf(draw) ?? 1) * TILE_TEXEL_BYTES;
+      bytes += pairBytes(columns, rows, writerLayersOf(draw));
       width = Math.max(width, columns);
       height = Math.max(height, rows);
     }

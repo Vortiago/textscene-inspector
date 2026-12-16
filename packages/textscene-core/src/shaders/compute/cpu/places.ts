@@ -1,17 +1,28 @@
 import type { Expression, MemberNode } from '../../language/shaderTree.js';
 import { swizzleLanes } from '../../language/swizzle.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
-import { arraySizeOf, fixedArraySizeOf, hasArraySize } from '../../language/treeWalk.js';
+import { arraySizeOf, fixedArraySizeOf, hasArraySize, RUNTIME_SIZED } from '../../language/treeWalk.js';
 import { glslShapeOf, isMatrixShape, type GlslShape } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { invalidAccess, spendSteps, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
-import { byteSize, LANE_BYTES, laneStrideOf, readerOf, writerOf, type MemoryType } from './memory.js';
+import {
+  byteSize,
+  LANE_BYTES,
+  laneStrideOf,
+  readerOf,
+  writerOf,
+  type BoundMemory,
+  type MemoryType,
+} from './memory.js';
 import type { Binding } from './scope.js';
 import { memberIndexOf } from '../../language/memberIndex.js';
-import { walkStepsOf } from './valueBudget.js';
+import { runtimeWalkStepsOf, walkStepsOf } from './valueBudget.js';
 import { copied, zeroCopierFor, type ZeroCopier } from './meteredValues.js';
 import type { StructOf } from './values.js';
+
+/** The steps a whole value costs: a number, or by the length its buffer gives a runtime-sized array. */
+type WalkSteps = number | ((length: number) => number);
 
 /** An expression compiled to a function of the frame. */
 export type Evaluate = (frame: Frame) => Value;
@@ -602,13 +613,18 @@ class MemorySlot implements BoundPlace {
 function wholeAccess(
   located: MemoryPlace,
   zero: ZeroCopier,
-  steps: number,
+  steps: WalkSteps,
   position: SourcePosition
 ): MemoryAccess {
   const { resource, type } = located;
   const size = byteSize(type);
   const read = readerOf(type);
   const write = writerOf(type);
+  const stepsAt =
+    typeof steps === 'number'
+      ? () => steps
+      : (memory: BoundMemory, address: number) =>
+          steps(memory.lengthOf(address, type as MemoryType & { kind: 'array' }));
   return {
     read(frame, address) {
       if (!isAddress(address)) return zero(frame.run);
@@ -617,13 +633,15 @@ function wholeAccess(
         invalidAccess(frame, position);
         return zero(frame.run);
       }
-      if (steps !== 0) spendSteps(frame.run, steps, position);
+      const spent = stepsAt(memory, address);
+      if (spent !== 0) spendSteps(frame.run, spent, position);
       return read(memory, address);
     },
     write(frame, address, value) {
       if (!isAddress(address)) return;
       const memory = frame.run.memories[resource]!;
-      if (steps !== 0) spendSteps(frame.run, steps, position);
+      const spent = stepsAt(memory, address);
+      if (spent !== 0) spendSteps(frame.run, spent, position);
       if (memory.fits(address, size)) write(memory, address, value);
       else invalidAccess(frame, position);
     },
@@ -667,7 +685,12 @@ function swizzledAccess(
   };
 }
 
-function memoryPlace(located: MemoryPlace, zero: ZeroCopier, steps: number, position: SourcePosition): Place {
+function memoryPlace(
+  located: MemoryPlace,
+  zero: ZeroCopier,
+  steps: WalkSteps,
+  position: SourcePosition
+): Place {
   const access = located.swizzle
     ? swizzledAccess(located, located.swizzle, position)
     : wholeAccess(located, zero, steps, position);
@@ -689,7 +712,10 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
   const size = arraySizeOf(node);
   const zero = zeroCopierFor(node.type, size > 0 ? size : undefined, structOf, node.position);
   const steps = walkStepsOf(node.type, fixedArraySizeOf(node), structOf);
-  if (located.kind === 'memory') return memoryPlace(located, zero, steps, node.position);
+  if (located.kind === 'memory') {
+    const walk = size === RUNTIME_SIZED ? runtimeWalkStepsOf(node.type, structOf) : steps;
+    return memoryPlace(located, zero, walk, node.position);
+  }
   if (located.kind === 'lanes') {
     const place = placeOver(
       (frame, slot: LanesSlot) => {

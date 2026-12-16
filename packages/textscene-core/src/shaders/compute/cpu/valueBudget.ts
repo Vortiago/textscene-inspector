@@ -42,6 +42,14 @@ export function walkStepsOf(type: string, arraySize: number | undefined, structO
   return lanes + partsOf(type, arraySize, structOf) * ARRAY_LANES;
 }
 
+/** The steps of a walk of a runtime-sized array of `type`, by the length its bound buffer gives. */
+export function runtimeWalkStepsOf(type: string, structOf: StructOf): (length: number) => number {
+  const lanes = lanesOf(type, undefined, structOf);
+  const parts = partsOf(type, undefined, structOf);
+  return (length) =>
+    length * lanes <= FREE_WALK_LANES ? 0 : length * lanes + (1 + length * parts) * ARRAY_LANES;
+}
+
 /** The arrays a declaration's zero value builds, with every array multiplied out: a scalar is inline. */
 function partsOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
   if (arraySize !== undefined) return 1 + arraySize * partsOf(type, undefined, structOf);

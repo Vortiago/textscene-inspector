@@ -42,6 +42,30 @@ describe('TilePairs', () => {
     pairs.dispose();
   });
 
+  it('frees the pair used longest ago once the pairs of every extent pass the tile memory', () => {
+    const pairs = new TilePairs();
+    pairs.startRun();
+    const [first] = pairs.pairFor('cache', [2048, 2048], undefined, plain);
+    let disposed = 0;
+    first.addEventListener('dispose', () => disposed++);
+    pairs.startRun();
+    pairs.pairFor('cache', [2048, 2047], undefined, plain);
+    pairs.startRun();
+    pairs.pairFor('cache', [2047, 2047], undefined, plain);
+    expect(disposed).toBe(1);
+  });
+
+  it('keeps a pair the current run uses, past the tile memory', () => {
+    const pairs = new TilePairs();
+    pairs.startRun();
+    const [first] = pairs.pairFor('a', [2048, 2048], undefined, plain);
+    let disposed = 0;
+    first.addEventListener('dispose', () => disposed++);
+    pairs.pairFor('b', [2048, 2047], undefined, plain);
+    pairs.pairFor('c', [2047, 2047], undefined, plain);
+    expect(disposed).toBe(0);
+  });
+
   it('frees every pair on dispose', () => {
     const pairs = new TilePairs();
     const [a, b] = pairs.pairFor('cache', [4, 4], undefined, plain);
