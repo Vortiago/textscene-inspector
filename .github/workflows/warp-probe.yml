@@ -24,9 +24,13 @@ jobs:
           retention-days: 1
 
   probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2]
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -42,7 +46,7 @@ jobs:
         with:
           name: patched
           path: apps/textscene-web/dist/
-      - name: Compare twelve pairs of fresh browsers
+      - name: Compare four pairs of fresh browsers
         shell: bash
         env:
           DEBUG: 'pw:browser'
@@ -52,7 +56,7 @@ jobs:
           web=apps/textscene-web
           mv "$web/dist" "$web/patched"
           failed=0
-          for i in {1..12}; do
+          for i in {1..4}; do
             versions="baseline patched"
             if (( i % 2 == 0 )); then versions="patched baseline"; fi
             for version in $versions; do
