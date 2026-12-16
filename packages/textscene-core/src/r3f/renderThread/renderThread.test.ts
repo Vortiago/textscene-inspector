@@ -26,6 +26,19 @@ describe('createRenderThread', () => {
     });
   });
 
+  it('asks the worker whether its scene has a Camera3D at a path', () => {
+    const worker = fakeRenderWorker();
+    const thread = createRenderThread(worker);
+
+    void thread.assertCamera('Hud/Camera');
+
+    expect(worker.posted.at(-1)).toMatchObject({
+      kind: 'request',
+      method: 'assertCamera',
+      args: ['Hud/Camera'],
+    });
+  });
+
   it('sends the worker each view the page’s 2D chrome moves to', () => {
     const worker = fakeRenderWorker();
     const thread = createRenderThread(worker);

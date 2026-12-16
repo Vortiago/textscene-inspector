@@ -97,7 +97,15 @@ export function RenderThreadCanvas({
               {mode === '3D' && <FreelookSpeedReadout />}
             </FreelookProvider>
           </StageRoot>
-          {ref && <ViewRef viewRef={ref} mode={mode} camera={camera} scene={scene} />}
+          {ref && (
+            <ViewRef
+              viewRef={ref}
+              mode={mode}
+              camera={camera}
+              scene={scene}
+              assertCamera={thread.assertCamera}
+            />
+          )}
           {onStatusChange && <StatusChangeReporter onStatusChange={onStatusChange} />}
         </EditorCamerasScope>
       </ViewShowProvider>

@@ -2,7 +2,7 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useRef, type Ref } f
 import type { Scene } from '../scene/openScene.js';
 import type { ViewportMode } from './viewportMode.js';
 import { useViewStatusSource } from './viewStatus/ViewStatusContext.js';
-import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
+import { viewAnswers, type AnsweringView, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import { withEditorView, type EditorViewAnswers } from './editorView/editorCamera/editorCameras.js';
 import { useEditorCameras } from './editorView/editorCamera/EditorCamerasContext.js';
 
@@ -15,7 +15,8 @@ export function ViewRef({
   mode,
   camera,
   scene,
-}: { viewRef: Ref<CanvasView>; scene: Scene } & ViewRefLook) {
+  assertCamera,
+}: { viewRef: Ref<CanvasView>; scene: Scene } & ViewRefLook & Pick<AnsweringView, 'assertCamera'>) {
   const store = useViewStatusSource();
   const cameras = useEditorCameras();
   const ending = useRef<AbortController | null>(null);
@@ -33,11 +34,11 @@ export function ViewRef({
     // A new handle per mode, so a holder renders again with the camera the mode draws through.
     const drawn = () => mode;
     return withEditorView(
-      viewAnswers({ scene: () => scene, store, ending: ending.current.signal, lookedThrough }),
+      viewAnswers({ scene: () => scene, store, ending: ending.current.signal, lookedThrough, assertCamera }),
       cameras,
       drawn
     );
-  }, [scene, store, cameras, lookedThrough, mode]);
+  }, [scene, store, cameras, lookedThrough, assertCamera, mode]);
   return null;
 }
 

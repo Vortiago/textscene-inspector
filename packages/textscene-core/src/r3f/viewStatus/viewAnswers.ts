@@ -1,6 +1,5 @@
 import type { Scene } from '../../scene/openScene.js';
 import { encodePng } from '../../utils/encodePng.js';
-import { assertLoadedCamera } from '../viewCamera.js';
 import type { ViewSettled, ViewStatus, ViewStatusSource } from './viewStatus.js';
 
 /** What a view answers of its frames, in every mode: `mountScene` and a `TscnCanvas` ref give it. */
@@ -14,7 +13,7 @@ export interface ViewAnswers {
 }
 
 /** The view's state that `settled` checks once the loads end. */
-interface AnsweringView {
+export interface AnsweringView {
   /** The scene the view draws now. */
   scene(): Scene;
   store: ViewStatusSource;
@@ -22,16 +21,24 @@ interface AnsweringView {
   ending: AbortSignal;
   /** The Camera3D the 3D mode looks through now, or null. */
   lookedThrough(): string | null;
+  /** Rejects unless the scene the view drew has a Camera3D at `path`, once its loads end. */
+  assertCamera(path: string): void | Promise<void>;
 }
 
-export function viewAnswers({ scene, store, ending, lookedThrough }: AnsweringView): ViewAnswers {
+export function viewAnswers({
+  scene,
+  store,
+  ending,
+  lookedThrough,
+  assertCamera,
+}: AnsweringView): ViewAnswers {
   const ended = () => Promise.reject(ending.reason as Error);
   return {
     get settled() {
       if (ending.aborted) return ended();
-      return store.whenSettled(ending, scene).then((settled) => {
+      return store.whenSettled(ending, scene).then(async (settled) => {
         const camera = lookedThrough();
-        if (camera !== null) assertLoadedCamera(scene(), camera);
+        if (camera !== null) await assertCamera(camera);
         return settled;
       });
     },

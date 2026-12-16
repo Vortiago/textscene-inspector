@@ -8,12 +8,13 @@ import type { ViewportMode } from './viewportMode';
 
 const SCENE = '[gd_scene format=3]\n\n[node name="Main" type="Node3D"]\n';
 const scene = openScene({ source: SCENE, provider: { loadResource: async () => null } });
+const assertCamera = async () => {};
 
 function mountView(mode: ViewportMode = '3D') {
   const view = createRef<CanvasView>();
   const utils = render(
     <ViewScope mode={mode}>
-      <ViewRef viewRef={view} mode={mode} scene={scene} />
+      <ViewRef viewRef={view} mode={mode} scene={scene} assertCamera={assertCamera} />
     </ViewScope>
   );
   return { view, ...utils };
@@ -46,9 +47,9 @@ describe('ViewRef', () => {
   it('names the missing scope for a ref mounted outside a view', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    expect(() => render(<ViewRef viewRef={createRef()} mode="3D" scene={scene} />)).toThrow(
-      'expected a TscnCanvas with a view status, got none'
-    );
+    expect(() =>
+      render(<ViewRef viewRef={createRef()} mode="3D" scene={scene} assertCamera={assertCamera} />)
+    ).toThrow('expected a TscnCanvas with a view status, got none');
     vi.restoreAllMocks();
   });
 });

@@ -26,6 +26,7 @@ export function stubRenderThread(): Mocked<RenderThread> {
     onViewportSize2D: vi.fn(),
     reads2D: { rectOf: vi.fn(async () => null), cameraViewOf: vi.fn(async () => null) },
     showTransport: vi.fn(),
+    assertCamera: vi.fn(async () => {}),
     onFailure: vi.fn(),
     dispose: vi.fn(),
   } as unknown as Mocked<RenderThread>;

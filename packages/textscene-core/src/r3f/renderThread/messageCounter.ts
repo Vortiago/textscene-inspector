@@ -26,6 +26,7 @@ const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
   capture: 'none',
   rectOf2D: 'none',
   cameraView2D: 'none',
+  assertCamera: 'none',
   recordFrames: 'none',
   recordRun: 'none',
   readEffectStages: 'none',

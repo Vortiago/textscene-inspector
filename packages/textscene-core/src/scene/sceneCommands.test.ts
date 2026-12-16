@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree';
 import { openScene, type Scene } from './openScene';
 import {
@@ -19,16 +19,40 @@ const SOURCE = `[gd_scene format=3]
 `;
 const provider = { loadResource: async () => null };
 
+const HUD = `[gd_scene format=3]
+[node name="Hud" type="Node2D"]
+[node name="Score" type="Node2D" parent="."]
+`;
+const WITH_HUD = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://hud.tscn" id="hud"]
+[node name="Root" type="Node2D"]
+[node name="Hud" parent="." instance=ExtResource("hud")]
+`;
+const hudProvider = { loadResource: async (path: string) => (path === 'res://hud.tscn' ? HUD : null) };
+
 /** A scene that hears `host`'s commands, as a view on another thread does, through a clone of each. */
-function mirrorOf(host: Scene) {
-  const mirror = openScene({ source: null, provider });
+function mirrorOf(host: Scene, signal = new AbortController().signal) {
+  // A provider of its own, as a worker's is: it shares no load the host made.
+  const mirror = openScene({
+    source: null,
+    provider: { loadResource: (path) => host.provider.loadResource(path) },
+  });
   let applied: Promise<unknown> = Promise.resolve();
   watchSceneCommands(host, (command) => {
     const crossed = structuredClone(command);
-    applied = applied.then(() => applySceneCommand(mirror, crossed));
+    applied = applied.then(() => applySceneCommand(mirror, crossed, signal));
   });
   return { mirror, applied: () => applied };
 }
+
+async function loadedHudHost(): Promise<Scene> {
+  const host = openScene({ source: WITH_HUD, provider: hudProvider });
+  await vi.waitFor(() => expect(host.getNodeOrNull('Hud/Score')).not.toBeNull());
+  return host;
+}
+
+/** The entries a log holds, read past its privacy: no public read shows a dropped entry. */
+const heldEntries = (log: SceneCommandLog) => (log as unknown as { entries: unknown[] }).entries.length;
 
 describe('watchSceneCommands', () => {
   it('gives a scene opened later the text the host holds', async () => {
@@ -120,6 +144,24 @@ describe('watchSceneCommands', () => {
     expect(await mirror.getNode('Other').get('z_index')).toBe(0);
   });
 
+  it('replays a write to a node an instance seats once the mirror loads that instance', async () => {
+    const host = await loadedHudHost();
+    await host.getNode('Hud/Score').set('z_index', 4);
+    const { mirror, applied } = mirrorOf(host);
+    await applied();
+    expect(await mirror.getNode('Hud/Score').get('z_index')).toBe(4);
+  });
+
+  it('stops waiting for a node once the signal aborts', async () => {
+    const host = await loadedHudHost();
+    await host.getNode('Hud/Score').set('z_index', 4);
+    const stopped = new AbortController();
+    const { mirror, applied } = mirrorOf(host, stopped.signal);
+    mirror.setSource(SOURCE);
+    stopped.abort();
+    await expect(applied()).resolves.toBeUndefined();
+  });
+
   it('stops telling a listener after its removal', async () => {
     const host = openScene({ source: SOURCE, provider });
     const commands: SceneCommand[] = [];
@@ -127,6 +169,25 @@ describe('watchSceneCommands', () => {
     stop();
     await host.getNode('Child').set('z_index', 3);
     expect(commands).toHaveLength(1);
+  });
+});
+
+describe('SceneCommandLog', () => {
+  it('keeps no entry for a call that settles without a change', () => {
+    const log = new SceneCommandLog(SOURCE);
+    for (let i = 0; i < 3; i++) log.callStarted('Child', 'get_z_index', [])(false);
+    expect(heldEntries(log)).toBe(1);
+  });
+
+  it('keeps a running call ahead of a later write until it settles', () => {
+    const log = new SceneCommandLog(SOURCE);
+    const told: SceneCommand[] = [];
+    log.watch((command) => told.push(command));
+    const settle = log.callStarted('Child', 'set_z_index', [3]);
+    log.set('Child', 'z_index', 5);
+    expect(told.map(({ kind }) => kind)).toEqual(['source']);
+    settle(true);
+    expect(told.map(({ kind }) => kind)).toEqual(['source', 'call', 'set']);
   });
 });
 

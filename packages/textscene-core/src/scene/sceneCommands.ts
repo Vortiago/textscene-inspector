@@ -1,5 +1,6 @@
 import * as logger from '@textscene/utils/logger';
 import { isNodeHandle } from '@textscene/utils/treeNode';
+import type { NodeHandle } from './nodeHandle.js';
 import type { Scene } from './openScene.js';
 import type { CallArgument } from './portedMethod.js';
 import { variant, type SceneValue } from './variant.js';
@@ -69,10 +70,16 @@ export class SceneCommandLog {
     this.tell();
   }
 
+  /** Drops a call that settled without a change, so a polled read leaves no entry behind. */
   private tell(): void {
     while (this.entries[this.toldCount]?.isSettled) {
-      const { command } = this.entries[this.toldCount++]!;
-      if (command) for (const listener of this.listeners) listener(command);
+      const { command } = this.entries[this.toldCount]!;
+      if (!command) {
+        this.entries.splice(this.toldCount, 1);
+        continue;
+      }
+      this.toldCount++;
+      for (const listener of this.listeners) listener(command);
     }
   }
 }
@@ -92,16 +99,46 @@ export function watchSceneCommands(scene: Scene, listener: SceneCommandListener)
   return log.watch(listener);
 }
 
-/** Never rejects: the host's caller already heard the outcome, so a refusal here only logs. */
-export async function applySceneCommand(scene: Scene, command: SceneCommand): Promise<void> {
+/** Never rejects: the host's caller heard the outcome. `stopped` ends a wait for a node, as new text does. */
+export async function applySceneCommand(
+  scene: Scene,
+  command: SceneCommand,
+  stopped: AbortSignal
+): Promise<void> {
   try {
     if (command.kind === 'source') return scene.setSource(command.source);
-    const node = scene.getNode(command.path);
-    if (command.kind === 'set') await node.set(command.property, sceneValueOf(command.value));
-    else await node.call(command.method, ...command.args.map((arg) => callArgumentOf(scene, arg)));
+    const node = await loadedNode(scene, command.path, stopped);
+    if (command.kind === 'set') {
+      await node.set(command.property, sceneValueOf(command.value));
+      return;
+    }
+    const args = await Promise.all(command.args.map((arg) => callArgumentOf(scene, arg, stopped)));
+    await node.call(command.method, ...args);
   } catch (error) {
+    if (stopped.aborted) return;
     logger.warn(`[sceneCommands] the mirror refused a ${command.kind} the host made`, error);
   }
+}
+
+/** The host found the node in the same files, so the mirror's load of its instance seats it in time. */
+function loadedNode(scene: Scene, path: string, stopped: AbortSignal): Promise<NodeHandle> {
+  return new Promise((resolve, reject) => {
+    const unobserve = scene.observe(null, find);
+    const abandon = () => {
+      unobserve();
+      reject(stopped.reason);
+    };
+    stopped.addEventListener('abort', abandon, { once: true });
+    if (stopped.aborted) abandon();
+    else find();
+    function find(): void {
+      const node = scene.getNodeOrNull(path);
+      if (!node) return;
+      unobserve();
+      stopped.removeEventListener('abort', abandon);
+      resolve(node);
+    }
+  });
 }
 
 export function commandValue(value: SceneValue): CommandValue {
@@ -116,7 +153,11 @@ export function sceneValueOf(value: CommandValue): SceneValue {
   return typeof value === 'object' ? variant(value.variant) : value;
 }
 
-function callArgumentOf(scene: Scene, arg: CommandArgument): CallArgument {
-  if (typeof arg === 'object' && 'node' in arg) return scene.getNode(arg.node);
+function callArgumentOf(
+  scene: Scene,
+  arg: CommandArgument,
+  stopped: AbortSignal
+): CallArgument | Promise<NodeHandle> {
+  if (typeof arg === 'object' && 'node' in arg) return loadedNode(scene, arg.node, stopped);
   return sceneValueOf(arg);
 }

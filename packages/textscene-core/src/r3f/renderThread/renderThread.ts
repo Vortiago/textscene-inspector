@@ -72,6 +72,8 @@ export interface RenderThread {
   reads2D: World2DReads;
   /** The page's animation transport, which drives the worker's players, or null with none. */
   showTransport(transport: AnimationTransport | null): void;
+  /** Rejects unless the worker's scene has a Camera3D at `path`: the page's copy loads no instance. */
+  assertCamera(path: string): Promise<void>;
   /** The worker failed: the page draws the view itself from then on. */
   onFailure(listener: (reason: string) => void): void;
   dispose(): void;
@@ -144,6 +146,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     onFreelook: (listener) => channel.on('freelook', listener),
     showView2D: (view) => channel.send('view2D', view),
     showTransport: (shown) => transport.show(shown),
+    assertCamera: (path) => channel.request('assertCamera', [path]),
     onDrawnView2D: (listener) => channel.on('drawnView2D', listener),
     onViewportSize2D: (listener) => channel.on('viewportSize2D', listener),
     reads2D: {

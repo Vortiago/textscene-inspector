@@ -52,6 +52,7 @@ import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
 import { remoteProvider } from './remoteProvider.js';
 import { drawnStatusReport } from './drawnStatusReport.js';
 import { shownFence } from './shownFence.js';
+import { assertLoadedCamera } from '../viewCamera.js';
 import { serveWorkerJobRecording } from './jobRecordingRelay.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
@@ -152,6 +153,13 @@ export function serveRenderWorker(
   let applied = 0;
   /** Each command waits on the one before, so a scene's writes land in the page's order. */
   let applying: Promise<void> = Promise.resolve();
+  /** Replaced by each new scene or text, which ends the wait of a write to a node the old one seats. */
+  let commandsOfText = new AbortController();
+  function newText(): AbortSignal {
+    commandsOfText.abort(new Error('expected a node of the old text, got a new text'));
+    commandsOfText = new AbortController();
+    return commandsOfText.signal;
+  }
   const jobs = serveWorkerJobRecording(channel, (task) => {
     applying = applying.then(task);
   });
@@ -164,6 +172,7 @@ export function serveRenderWorker(
 
   channel.on('environment', (environment: PageEnvironment) => servePageEnvironment(environment));
   channel.on('scene', ({ rootScenePath, reach }: WorkerSceneOpen) => {
+    newText();
     scene?.dispose();
     scene = openScene({
       source: null,
@@ -177,8 +186,9 @@ export function serveRenderWorker(
 
   channel.on('command', (command: SceneCommand) => {
     const target = scene;
+    const stopped = command.kind === 'source' ? newText() : commandsOfText.signal;
     applying = applying.then(async () => {
-      if (target) await applySceneCommand(target, command);
+      if (target) await applySceneCommand(target, command, stopped);
     });
   });
 
@@ -234,12 +244,14 @@ export function serveRenderWorker(
   channel.on('view2D', (view: StageView) => stage?.world2D.view.set(view));
   channel.serve('rectOf2D', (path: string) => mounted().world2D.stage2D.rectOf.read(path));
   channel.serve('cameraView2D', (path: string) => mounted().world2D.stage2D.cameraViewOf.read(path));
+  channel.serve('assertCamera', (path: string) => assertLoadedCamera(openedScene(), path));
 
   channel.on('dispose', () => {
     unmountStage();
     cameras.end(new Error('expected a view, got one the page disposed'));
     decodeImagesOnPage(null);
     drawSvgGlyphsOnPage(null);
+    newText();
     scene?.dispose();
     scene = null;
     channel.close();
@@ -247,6 +259,11 @@ export function serveRenderWorker(
 
   serveCapture(channel, () => mounted().store.captureImage());
   serveWorkerPlayback(channel, () => ({ scene, applied: applying }));
+
+  function openedScene(): Scene {
+    if (!scene) throw new Error('expected an opened scene, got none');
+    return scene;
+  }
 
   function mounted(): MountedStage {
     if (!stage) throw new Error('expected a mounted stage, got none');

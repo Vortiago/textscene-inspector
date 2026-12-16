@@ -33,6 +33,22 @@ describe('serveRenderWorker', () => {
     await expect(page.request('rectOf2D', ['Root'])).rejects.toThrow('expected a mounted stage, got none');
   });
 
+  it('checks a camera against the scene it opened, which loads its own instances', async () => {
+    const page = servedWorker();
+    page.serve('loadResource', () => null);
+    const reach = { canStamp: false, canListFiles: false, canListDirectory: false, canWatch: false };
+    page.send('scene', {
+      rootScenePath: 'res://main.tscn',
+      reach: { ...reach, resolvesDeclaredPaths: false },
+    });
+    const source =
+      '[gd_scene format=3]\n[node name="Main" type="Node3D"]\n[node name="Cam" type="Camera3D" parent="."]\n';
+    page.send('command', { kind: 'source', source });
+
+    await expect(page.request('assertCamera', ['Cam'])).resolves.toBeUndefined();
+    await expect(page.request('assertCamera', ['Gone'])).rejects.toThrow('got no node once the scene loaded');
+  });
+
   it('reports a stage whose canvas has no WebGL2 context, so the page draws the view itself', async () => {
     const page = servedWorker();
     const failure = new Promise<string>((resolve) => page.on('failure', resolve));

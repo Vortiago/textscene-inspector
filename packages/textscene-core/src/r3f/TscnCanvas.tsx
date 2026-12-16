@@ -1,5 +1,5 @@
 import * as logger from '@textscene/utils/logger';
-import { lazy, useState, Suspense, memo, type Ref } from 'react';
+import { lazy, useCallback, useState, Suspense, memo, type Ref } from 'react';
 import { TscnSceneProvider } from './TscnSceneProvider.js';
 import type { Scene } from '../scene/openScene.js';
 import type { ViewportMode } from './viewportMode.js';
@@ -13,6 +13,7 @@ import type { RenderWorkerHandle } from './renderThread/renderThread.js';
 import { Editor2DStage, EditorCanvas } from './editorView/EditorStages.js';
 
 import { ViewRef, type CanvasView } from './ViewRef.js';
+import { assertLoadedCamera } from './viewCamera.js';
 
 export type { CanvasView };
 
@@ -104,10 +105,13 @@ const View = memo(function View({
   viewRef,
   onStatusChange,
 }: ViewProps) {
+  const assertCamera = useCallback((path: string) => assertLoadedCamera(scene, path), [scene]);
   return (
     <ViewScope visible={visible} show={show} quality={quality} mode={mode}>
       {stageOf({ mode, camera, className })}
-      {viewRef && <ViewRef viewRef={viewRef} mode={mode} camera={camera} scene={scene} />}
+      {viewRef && (
+        <ViewRef viewRef={viewRef} mode={mode} camera={camera} scene={scene} assertCamera={assertCamera} />
+      )}
       {onStatusChange && <StatusChangeReporter onStatusChange={onStatusChange} />}
     </ViewScope>
   );
