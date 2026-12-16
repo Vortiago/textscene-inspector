@@ -64,6 +64,9 @@ vi.mock('three', async (importOriginal) => {
 
 const SVG = 'image/svg+xml';
 
+/** The texels a texture uploads: the decoded bytes themselves while no pass copies them. */
+const texelsOf = (texture: THREE.Texture) => (texture.image as { data: Uint8Array }).data;
+
 /** happy-dom decodes no image: a raster image decodes here, to the loader's image or failure. */
 async function fakeCreateImageBitmap(blob: Blob): Promise<unknown> {
   fakeLoader.lastBlobType = blob.type;
@@ -171,13 +174,13 @@ describe('createTextureFromBuffer', () => {
     it('skips a greyscale-with-alpha source, as Godot fixes only RGBA8', async () => {
       fakeLoader.image = softEdge;
       const texture = await createTextureFromBuffer(data, 'image/png', imported('LumAlpha8'));
-      expect(texture.image).toBe(softEdge);
+      expect(texelsOf(texture)).toBe(softEdge.data);
     });
 
     it('skips a JPEG, which has no alpha to fix', async () => {
       fakeLoader.image = softEdge;
       const texture = await createTextureFromBuffer(data, 'image/jpeg', imported('RGB8'));
-      expect(texture.image).toBe(softEdge);
+      expect(texelsOf(texture)).toBe(softEdge.data);
     });
 
     /** The PNG texture a decoded image of one row of `[r, g, b, a]` texels yields. */
@@ -374,7 +377,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
         fixAlphaBorder: false,
       }
     );
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toBe(decoded.data);
   });
 
   it('premultiplies an RGBA8 image after the alpha-border pass', async () => {
@@ -395,7 +398,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
     const { texture, decoded } = await importedRow([[200, 200, 200, 128]], 'LumAlpha8', {
       premultAlpha: true,
     });
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toBe(decoded.data);
   });
 
   it('inverts the green channel of a normal map in any format', async () => {
@@ -418,7 +421,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
       highQuality: true,
       normalMap: true,
     });
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toBe(decoded.data);
   });
 
   it('keeps the sampling of the texture it replaces', async () => {
@@ -428,7 +431,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
 
   it('returns the decoded texture when no pass changes a byte', async () => {
     const { texture, decoded } = await importedRow([[1, 2, 3, 255]], 'RGBA8', { premultAlpha: true });
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toBe(decoded.data);
   });
 
   it('returns the decoded texture when its pixels cannot be read (edge case)', async () => {
@@ -766,11 +769,20 @@ describe('createTextureFromBuffer in a render worker', () => {
     expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
   });
 
-  it('uploads a bitmap no pass changes as decoded, as three reads a bitmap with flipY flipped', async () => {
+  it('uploads a bitmap as its texels, top row first, since the basic material flips no bitmap', async () => {
     const texture = await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
 
-    expect(texture.image).toBeInstanceOf(FakeImageBitmap);
+    expect(texture.image).not.toBeInstanceOf(FakeImageBitmap);
+    expect([...(texture.image as { data: Uint8Array }).data]).toEqual([9, 8, 7, 255]);
     expect(texture.flipY).toBe(true);
+  });
+
+  it('closes the bitmap once it holds its texels', async () => {
+    const close = vi.spyOn(FakeImageBitmap.prototype, 'close');
+
+    await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('has the page draw an SVG at its import scale, as a worker decodes none', async () => {

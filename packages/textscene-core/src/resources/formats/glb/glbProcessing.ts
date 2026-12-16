@@ -28,7 +28,11 @@ import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from './importedLoopMode';
 import { importLightEnergies } from './importedLights';
 import { addTargetTangents } from './targetTangents';
-import { pageDecodedTexture, workerPageImageDecoder, type PageImageDecoder } from '../image/pageImageDecoder';
+import {
+  decodedTexelsTexture,
+  workerPageImageDecoder,
+  type PageImageDecoder,
+} from '../image/pageImageDecoder';
 
 type GLTFLoaderClass = (typeof import('three/addons/loaders/GLTFLoader.js'))['GLTFLoader'];
 
@@ -106,7 +110,7 @@ function pageDecodedImages(onPage: PageImageDecoder): GLTFParser['textureLoader'
       _onProgress: unknown,
       onError: (error: unknown) => void
     ) {
-      onPage(url, 1).then((pixels) => onLoad(pageDecodedTexture(pixels)), onError);
+      onPage(url, 1).then((pixels) => onLoad(decodedTexelsTexture(pixels)), onError);
     },
   };
   return loader as unknown as GLTFParser['textureLoader'];

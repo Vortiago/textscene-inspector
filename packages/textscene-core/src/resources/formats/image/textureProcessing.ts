@@ -15,7 +15,7 @@ import {
 } from '../../processing/importTexelPasses';
 import { copySampling } from '../../textures/copySampling';
 import { drawnAtScale } from './scaledRaster';
-import { asDecodedImage, pageDecodedTexture, workerPageImageDecoder } from './pageImageDecoder';
+import { asDecodedImage, decodedTexelsTexture, workerPageImageDecoder } from './pageImageDecoder';
 import { texelTexture, textureMipChain } from '../../textures/texelTexture';
 import { dropMipChain } from '../../textures/godotTextureFilter';
 import { recordGodotFormat } from '../../textures/sourceColorSpace';
@@ -183,7 +183,7 @@ async function decodeSvg(
   if (!onPage) return rasterisedAt(await decodeImage(data, SVG_MIME_TYPE, manager), scale);
   const blobUrl = URL.createObjectURL(new Blob([data], { type: SVG_MIME_TYPE }));
   try {
-    return pageDecodedTexture(await onPage(blobUrl, scale));
+    return decodedTexelsTexture(await onPage(blobUrl, scale));
   } finally {
     URL.revokeObjectURL(blobUrl);
   }
@@ -211,7 +211,6 @@ export async function decodeImagePixels(
   const texture = await decodeImage(data, mimeType, manager);
   const pixels = readImagePixels(texture.image);
   texture.dispose();
-  if (isBitmap(texture.image)) texture.image.close();
   if (!pixels) throw new Error(`Failed to read the pixels of a decoded ${mimeType} image`);
   return pixels;
 }
@@ -238,14 +237,19 @@ async function decodeImage(
   }
 }
 
-/** The readback reads unpremultiplied, unconverted bytes. */
+/** Unpremultiplied, unconverted texels: WebGL flips no bitmap, and the basic material reads `flipY`. */
 async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
+  let bitmap: ImageBitmap;
   try {
-    const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    return new THREE.Texture(bitmap);
+    // eslint-disable-next-line no-restricted-globals -- the one decode, which reads the bitmap's texels
+    bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   } catch (error) {
     throw new Error(`Failed to decode texture: ${String(error)}`, { cause: error });
   }
+  const texels = readImagePixels(bitmap);
+  if (!texels) return new THREE.Texture(bitmap);
+  if (isBitmap(bitmap)) bitmap.close();
+  return decodedTexelsTexture(texels);
 }
 
 function isBitmap(image: unknown): image is ImageBitmap {
@@ -265,6 +269,5 @@ function writableTexels(pixels: ImagePixels, texture: THREE.Texture): Uint8Array
 function replacedByTexels(texture: THREE.Texture, levels: MipLevel[]): THREE.DataTexture {
   const replaced = texelTexture(texture, levels);
   texture.dispose();
-  if (isBitmap(texture.image)) texture.image.close();
   return replaced;
 }

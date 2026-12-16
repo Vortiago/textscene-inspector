@@ -26,8 +26,8 @@ export async function decodeOnPage(url: string, scale: number): Promise<ImagePix
   return pixels;
 }
 
-/** A texture of the page's texels, which samples and flips as a decoded image's does. */
-export function pageDecodedTexture({ data, width, height }: ImagePixels): THREE.DataTexture {
+/** A texture of decoded texels, top row first, which samples and flips as a decoded image's does. */
+export function decodedTexelsTexture({ data, width, height }: ImagePixels): THREE.DataTexture {
   const texture = asDecodedImage(new THREE.DataTexture(data, width, height, THREE.RGBAFormat));
   texture.needsUpdate = true;
   return texture;

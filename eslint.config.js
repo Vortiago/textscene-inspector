@@ -243,6 +243,12 @@ const DOM_GLOBALS = [
   name,
   message: `A render worker has no ${name} (ADR-0122). Read globalThis.${name} where it may be missing, read the page through utils/pageEnvironment, or reach the stage through useStageElement.`,
 }));
+/** WebGL flips no ImageBitmap on upload, so a bitmap texture draws upside down in a basic material. */
+const IMAGE_BITMAP_GLOBAL = {
+  name: 'createImageBitmap',
+  message:
+    'Decode an image through resources/formats/image/textureProcessing: a texture of a bitmap draws upside down in a material that reads flipY.',
+};
 
 const SHADER_WALK = 'CallExpression[callee.name=/^(everyExpression(In)?|everyStatement)$/]';
 const ARRAY_SEARCH =
@@ -528,7 +534,7 @@ export default [
   {
     files: ['packages/textscene-core/src/**/*.{ts,tsx}', 'packages/textscene-utils/src/**/*.{ts,tsx}'],
     ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
-    rules: { 'no-restricted-globals': ['error', ...DOM_GLOBALS] },
+    rules: { 'no-restricted-globals': ['error', ...DOM_GLOBALS, IMAGE_BITMAP_GLOBAL] },
   },
   {
     files: BROWSER_AND_NODE_SOURCES,
