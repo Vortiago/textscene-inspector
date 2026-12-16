@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
@@ -9,16 +9,34 @@ import { findScene } from './findScene.mjs';
 import { GOLDEN_SCENES } from './scenes.mjs';
 
 const TEST = /[\w@./-]+\.(?:test|spec)\.[cm]?[jt]sx?\b/g;
+const VARIABLE_LINE = /^;\s*The (?:one variable|variables):/;
+const NO_OTHER_GOLDEN_LINE = /^;\s*No other golden:/;
+const CHAPTER_DIR = 'scripts/visual/scenes';
+const ENTRY_VARIABLE_LINE = /^\/\/\s*The (?:one variable|variables):/;
 
-function headerTests(text) {
-  const tests = [];
+/** The comment lines above the first section other than `[gd_scene]`. */
+function headerLines(text) {
+  const lines = [];
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed || /^\[gd_scene\b/.test(trimmed)) continue;
     if (!trimmed.startsWith(';')) break;
-    tests.push(...(trimmed.match(TEST) ?? []));
+    lines.push(trimmed);
   }
-  return tests;
+  return lines;
+}
+
+function headerLabelErrors(name, file, lines) {
+  const errors = [];
+  if (!lines.some((line) => VARIABLE_LINE.test(line))) {
+    errors.push(`${name}: ${file} header needs a "; The one variable: …" or "; The variables: …" line`);
+  }
+  if (!lines.some((line) => NO_OTHER_GOLDEN_LINE.test(line))) {
+    errors.push(
+      `${name}: ${file} header needs a "; No other golden: …" line on why no other golden shows it`
+    );
+  }
+  return errors;
 }
 
 export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) {
@@ -31,7 +49,9 @@ export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) 
       continue;
     }
     if (!path.startsWith(join(root, 'scenes', 'fixtures') + sep)) continue;
-    const tests = headerTests(readFileSync(path, 'utf8'));
+    const lines = headerLines(readFileSync(path, 'utf8'));
+    errors.push(...headerLabelErrors(name, file, lines));
+    const tests = lines.flatMap((line) => line.match(TEST) ?? []);
     if (!tests.length) errors.push(`${name}: ${file} header must cite a tracked test file`);
     for (const test of tests) {
       const ref = test.replace(/^\.\//, '');
@@ -41,6 +61,42 @@ export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) 
     }
   }
   return errors;
+}
+
+/** The first line of the comment block above the line at `index`, past an entry's lone `{`. */
+function commentAbove(lines, index) {
+  let end = index;
+  if (lines[end - 1]?.trim() === '{') end -= 1;
+  let start = end;
+  while (start > 0 && lines[start - 1].trim().startsWith('//')) start -= 1;
+  return start < end ? lines[start].trim() : undefined;
+}
+
+/** Each new entry, by `names`, in the chapter texts by path that does not open with its variables. */
+export function chapterEntryErrors(names, chapters) {
+  const errors = [];
+  for (const name of names) {
+    for (const [path, text] of chapters) {
+      const lines = text.split('\n');
+      const index = lines.findIndex((line) => line.includes(`name: '${name}'`));
+      if (index === -1) continue;
+      if (!ENTRY_VARIABLE_LINE.test(commentAbove(lines, index) ?? '')) {
+        errors.push(
+          `${name}: its entry in ${path} must open with "// The one variable: …" or "// The variables: …"`
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+function readChapters() {
+  const dir = join(REPO_ROOT, CHAPTER_DIR);
+  return new Map(
+    readdirSync(dir)
+      .filter((name) => name.endsWith('.mjs'))
+      .map((name) => [`${CHAPTER_DIR}/${name}`, readFileSync(join(dir, name), 'utf8')])
+  );
 }
 
 // CI checks all registrations in the static job. Capture artifacts can lack Git history entirely.
@@ -58,7 +114,11 @@ export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? '
   const tracked = git('ls-files', '-z', '--', '*.test.*', '*.spec.*')
     .split('\0')
     .filter((path) => path && existsSync(join(REPO_ROOT, path)));
-  const errors = goldenHeaderErrors(scenes, existing, tracked);
+  const added = scenes.filter(({ name }) => !existing.has(name)).map(({ name }) => name);
+  const errors = [
+    ...goldenHeaderErrors(scenes, existing, tracked),
+    ...chapterEntryErrors(added, readChapters()),
+  ];
   if (errors.length) throw new Error(`[visual] Invalid golden headers\n${errors.join('\n')}`);
 }
 

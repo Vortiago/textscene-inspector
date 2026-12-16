@@ -4,6 +4,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { isBundleInput } from '../check-bundle-size/bundleInputs.mjs';
 import { changedEntries } from '../gitNameStatus.mjs';
 import { isEngineTestInput } from '../godot-ref/engineTestInputs.mjs';
 import { hasEngine } from '../godot-ref/engineTools.mjs';
@@ -72,6 +73,7 @@ export function planForFiles(files) {
         isNegativeFixture,
         testsBeside: readTestsBeside,
         isEngineTestInput,
+        isBundleInput,
         hasEngine,
       });
 }

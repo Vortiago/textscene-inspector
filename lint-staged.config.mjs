@@ -16,4 +16,6 @@ export default {
   // Disjoint from the key above, so running the two keys at once never writes one file twice.
   '*.{css,json,yaml,yml,html}': 'prettier --cache --write',
   '*.[tT]{[sS][cC][nN],[rR][eE][sS]}': 'node scripts/lintFixtures.mjs',
+  // A function, so the check runs once over every new registration, not once for each file.
+  '{scripts/visual/scenes/*.mjs,scenes/fixtures/**/*.tscn}': () => 'node scripts/visual/goldenHeaders.mjs',
 };

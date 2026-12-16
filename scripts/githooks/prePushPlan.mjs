@@ -69,16 +69,31 @@ export const STATIC_GATE = [
 ];
 
 /** Not in `STATIC_GATE`, which runs with no base too. A push checks its commits, not the working tree. */
-function commentsChecks(pushed) {
-  if (pushed === undefined) return [['pnpm', 'comments:check']];
-  return pushed.map(({ bases, head }) => [
-    'pnpm',
-    'comments:check',
-    ...bases.flatMap((base) => ['--base', base]),
-    '--head',
-    head,
-  ]);
+function changeChecks(pushed) {
+  return ['comments:check', 'exports:check'].flatMap((check) => {
+    if (pushed === undefined) return [['pnpm', check]];
+    return pushed.map(({ bases, head }) => [
+      'pnpm',
+      check,
+      ...bases.flatMap((base) => ['--base', base]),
+      '--head',
+      head,
+    ]);
+  });
 }
+
+/** A lockfile change can swap a dependency the webview bundles. */
+const LOCKFILE = 'pnpm-lock.yaml';
+
+/** About 10 seconds: one webview build, then the budget against the base's CI measure. */
+function bundleSizeChecks(all, pushed, isBundleInput) {
+  if (!all.some((path) => path === LOCKFILE || isBundleInput(path))) return [];
+  if (pushed === undefined) return [['pnpm', 'check:bundle-size:push']];
+  return pushed.map(({ bases }) => ['pnpm', 'check:bundle-size:push', '--base', bases[0]]);
+}
+
+/** A chapter registers a golden and a fixture holds its header, which `check:goldens` reads. */
+const GOLDEN_INPUT = /^scripts\/visual\/scenes\/[^/]+\.mjs$|^scenes\/fixtures\/.+\.tscn$/;
 
 /**
  * The packages whose `type-check:tests` project holds every file of their `type-check` project,
@@ -118,6 +133,7 @@ function typeChecksFor(typed) {
  * @param isNegativeFixture tells a scene that exists to error, which the plan does not lint
  * @param testsBeside gives the test files beside a changed file, which the plan runs
  * @param isEngineTestInput tells a file the real-Godot tests read
+ * @param isBundleInput tells a file the measured webview bundles
  * @param hasEngine tells whether this host can run them
  */
 export function planChecks({
@@ -127,6 +143,7 @@ export function planChecks({
   isNegativeFixture,
   testsBeside,
   isEngineTestInput,
+  isBundleInput,
   hasEngine,
 }) {
   const all = [...changed, ...deleted];
@@ -144,8 +161,9 @@ export function planChecks({
   );
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];
+  const bundleSize = bundleSizeChecks(all, pushed, isBundleInput);
   if (all.some((path) => TOOLCHAIN.test(path))) {
-    return [...STATIC_GATE, ...commentsChecks(pushed), ...runTests, ...engineTests];
+    return [...STATIC_GATE, ...changeChecks(pushed), ...runTests, ...bundleSize, ...engineTests];
   }
 
   const plan = [];
@@ -158,7 +176,7 @@ export function planChecks({
   const formatted = changed.filter((path) => FORMATTED.test(path));
   if (formatted.length > 0) plan.push(['pnpm', 'exec', 'prettier', '--cache', '--check', ...formatted]);
   if (linted.some((path) => CANONICAL_ROOT.test(path))) plan.push(['pnpm', 'canonical', '--check']);
-  if (linted.length > 0) plan.push(...commentsChecks(pushed));
+  if (linted.length > 0) plan.push(...changeChecks(pushed));
   plan.push(...runTests);
 
   const scenes = changed.filter((path) => SCENE.test(path) && !isNegativeFixture(path));
@@ -175,6 +193,9 @@ export function planChecks({
   if (all.some((path) => VENDORED.test(path))) {
     plan.push(['node', 'scripts/vendor/verktoykasse.mjs', '--check']);
   }
-  plan.push(...engineTests);
+  if (changed.some((path) => GOLDEN_INPUT.test(path) && !isNegativeFixture(path))) {
+    plan.push(['pnpm', 'check:goldens']);
+  }
+  plan.push(...bundleSize, ...engineTests);
   return plan;
 }
