@@ -27,6 +27,20 @@ void main() {
 `
   ),
   evaluationCase(
+    'a matrix row index whose atomic steps the column index',
+    `shared uint i;
+void main() {
+  if (gl_LocalInvocationIndex != 0u) return;
+  i = 0u;
+  mat2 m = mat2(1.0, 2.0, 3.0, 4.0);
+  result.values[0] = m[i][atomicAdd(i, 1u)];
+  m[i][atomicAdd(i, 1u)] = 9.0;
+  result.values[1] = m[1][0];
+  result.values[2] = m[1][1];
+}
+`
+  ),
+  evaluationCase(
     'a whole array assigned inside a call that writes an element of it as an out argument',
     `float a[2];
 void f(out float x) { a = float[2](4.0, 5.0); x = 9.0; }

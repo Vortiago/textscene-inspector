@@ -280,6 +280,12 @@ const LONE_OPERAND = {
     'Compile the operands of one node with compiler.operands: it copies an operand that a later one may write. Or add `// eslint-disable-next-line no-restricted-syntax -- <why no later operand writes it>`.',
 };
 
+const HAND_ROLLED_WRITE = {
+  selector: "MemberExpression[property.name='length'] > CallExpression.object[callee.name='writtenTargets']",
+  message:
+    'Ask whether a node writes with writesOrCalls or WriteFinder from template/compute/sideEffects.ts: an atomic or an image store writes through an `in` operand, which writtenTargets does not list.',
+};
+
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
 const BROWSER_AND_NODE_GUARDS = [
@@ -534,12 +540,33 @@ export default [
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
     },
   },
+  {
+    files: [
+      'packages/textscene-core/src/shaders/compute/**/*.ts',
+      'packages/textscene-core/src/shaders/template/compute/**/*.ts',
+    ],
+    ignores: ['**/*.test.ts', '**/template/compute/sideEffects.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BROWSER_AND_NODE_GUARDS,
+        MODULE_EXPRESSION_CACHE,
+        HAND_ROLLED_WRITE,
+      ],
+    },
+  },
   // An operand evaluated to a value's storage changes if a later operand writes that storage.
   {
     files: ['packages/textscene-core/src/shaders/compute/cpu/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE, LONE_OPERAND],
+      'no-restricted-syntax': [
+        'error',
+        ...BROWSER_AND_NODE_GUARDS,
+        MODULE_EXPRESSION_CACHE,
+        LONE_OPERAND,
+        HAND_ROLLED_WRITE,
+      ],
     },
   },
   // A user program sets the lengths of a loop and of a scan inside it, so the pair costs their product.

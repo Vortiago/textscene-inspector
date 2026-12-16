@@ -240,4 +240,31 @@ void main() {
       words: 1,
     }
   ),
+  resourceCase(
+    'sampler argument: textureSize of the texture array element chosen before its lod steps the index',
+    `layout(local_size_x = 1) in;
+${RESULTS}layout(set = 0, binding = 1) uniform sampler2D textures[2];
+void main() {
+  int i = 0;
+  result.values[0] = float(textureSize(textures[i], i++ * 0).x);
+}
+`,
+    {
+      resources: [
+        {
+          set: 0,
+          binding: 1,
+          type: 'sampled texture',
+          sampler: { filter: 'nearest', repeat: 'clamp' },
+          elements: [1, 2].map((width) => ({
+            width,
+            height: 1,
+            format: 'DATA_FORMAT_R32_SFLOAT',
+            bytes: floatsHex(new Array(width).fill(0)),
+          })),
+        },
+      ],
+      words: 1,
+    }
+  ),
 ];

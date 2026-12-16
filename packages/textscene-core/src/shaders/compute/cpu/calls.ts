@@ -231,7 +231,10 @@ function loadTexel(bound: BoundImage, at: Value, store: (value: number) => numbe
 
 function imageCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
   const image = imageOperand(node.operands[0]!, compiler);
-  if (node.function === 'imageSize') return imageSize(node.operands[0]!.type, image);
+  if (node.function === 'imageSize') {
+    const size = sizeOf(node.operands[0]!.type);
+    return (frame) => size(image(frame));
+  }
   const [coordinate, data] = compiler.operands(node.operands.slice(1)) as [Evaluate, Evaluate?];
   if (node.function === 'imageLoad') {
     const store = laneStorer(shapeOf(node.type).scalar);
@@ -258,21 +261,15 @@ function outside(frame: Frame, node: CallNode, value: Value): Value {
 }
 
 /** The size an image or texture type reports: one lane per axis, a layer count as the last. */
-function imageSize(type: string, image: (frame: Frame) => BoundImage): Evaluate {
-  const axes = opaqueTypeInfo(type)?.dimensions;
-  switch (axes) {
+/** The size of an image of `type`, as `imageSize` and `textureSize` give it. */
+function sizeOf(type: string): (bound: BoundImage) => Value {
+  switch (opaqueTypeInfo(type)?.dimensions) {
     case 1:
-      return (frame) => image(frame).width;
+      return ({ width }) => width;
     case 2:
-      return (frame) => {
-        const { width, height } = image(frame);
-        return [width, height];
-      };
+      return ({ width, height }) => [width, height];
     case 3:
-      return (frame) => {
-        const { width, height, depth } = image(frame);
-        return [width, height, depth];
-      };
+      return ({ width, height, depth }) => [width, height, depth];
     default:
       throw new Error(`expected an image or texture type, got ${type}`);
   }
@@ -299,9 +296,13 @@ function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
   const image = imageOperand(node.operands[0]!, compiler);
   const info = opaqueTypeInfo(node.operands[0]!.type)!;
   if (node.function === 'textureSize') {
-    const size = imageSize(node.operands[0]!.type, image);
+    const size = sizeOf(node.operands[0]!.type);
     const lod = unusedOperand(node.operands[1], compiler);
-    return (frame) => (lod(frame), size(frame));
+    return (frame) => {
+      const bound = image(frame);
+      lod(frame);
+      return size(bound);
+    };
   }
   if (node.function === 'textureSamples') return (frame) => image(frame).samples;
   if (node.function === 'texelFetch')

@@ -8,6 +8,7 @@ import {
   someIn,
 } from '../../language/treeWalk.js';
 import type { ComputeProgram } from '../computeProgram.js';
+import { writesMemory, writesOrCalls } from '../../template/compute/sideEffects.js';
 
 /** The first store whose operands write state, among several: a pass per image drops what they write. */
 export function storeWritingState(program: ComputeProgram): CallNode | undefined {
@@ -22,14 +23,13 @@ export function storeWritingState(program: ComputeProgram): CallNode | undefined
 
 const isImageStore = (part: Expression): part is CallNode => isCall(part) && part.function === 'imageStore';
 
-/** Whether `expression` assigns, or calls a function that writes state outside its own locals. */
+/** Whether `expression` writes a place or memory, or calls a function that writes outside its locals. */
 const writesState = (expression: Expression, writers: ReadonlySet<string>) =>
-  someIn(
-    everyExpression(expression),
-    (part) => writtenTargets(part).length > 0 || (isCall(part) && writers.has(part.function))
+  someIn(everyExpression(expression), (part) =>
+    isCall(part) && part.row.id === 'OP_CALL' ? writers.has(part.function) : writesOrCalls(part)
   );
 
-/** The functions that write a global or store an image, or call one that does, by one walk up the calls. */
+/** The functions that write a global or memory, or call one that does, by one walk up the calls. */
 function stateWriters(functions: readonly FunctionNode[], globals: ReadonlySet<string>): Set<string> {
   const callers = new Map<string, string[]>();
   const pending: string[] = [];
@@ -60,7 +60,9 @@ function writesOutsideLocals(definition: FunctionNode, globals: ReadonlySet<stri
   const isLocal = (name: string) => locals.has(name) && !globals.has(name);
   return someIn(
     everyExpressionIn(definition.body),
-    (part) => isImageStore(part) || writtenTargets(part).some((target) => !isLocal(rootName(target)))
+    (part) =>
+      (isCall(part) && writesMemory(part)) ||
+      writtenTargets(part).some((target) => !isLocal(rootName(target)))
   );
 }
 

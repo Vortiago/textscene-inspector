@@ -3505,6 +3505,31 @@
           "hex": "00000040000040400000004100000000"
         }
       }
+    },
+    "sampler argument: textureSize of the texture array element chosen before its lod steps the index": {
+      "hash": "d795eb0e0b784c93d77ff6b89d21b7bf567684d69b859b9d7e9d1c2215c64d91",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f"
+        },
+        "0:1": {
+          "hex": "000000000000000000000000"
+        }
+      }
+    },
+    "a matrix row index whose atomic steps the column index": {
+      "hash": "78b0d7d91df7685828f5f47405482c9393fda1155d398e0c55df48acf5943681",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000040400000104100000000"
+        }
+      }
     }
   }
 }

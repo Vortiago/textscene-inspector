@@ -81,13 +81,17 @@ export class ExpressionCompiler implements PlaceContext {
     return (frame) => copied(frame.run, evaluate(frame), steps, position);
   }
 
+  mayWrite(node: Expression): boolean {
+    return this.program.writes.mayWrite(node);
+  }
+
   /** Each operand in order: one a later operand may write is copied as it runs, so it keeps its value. */
   operands(nodes: readonly Expression[]): Evaluate[] {
     const isWrittenLater: boolean[] = [];
     let mayWriteAfter = false;
     for (let index = nodes.length - 1; index >= 0; index--) {
       isWrittenLater[index] = mayWriteAfter;
-      if (index > 0) mayWriteAfter ||= this.program.writes.mayWrite(nodes[index]!);
+      if (index > 0) mayWriteAfter ||= this.mayWrite(nodes[index]!);
     }
     return nodes.map((node, index) => (isWrittenLater[index] ? this.owned(node) : this.expression(node)));
   }

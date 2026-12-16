@@ -1,15 +1,7 @@
 import type { Expression, MemberNode } from '../../language/shaderTree.js';
 import { swizzleLanes } from '../../language/swizzle.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
-import { writtenTargets } from '../../language/assignment.js';
-import {
-  arraySizeOf,
-  everyExpression,
-  fixedArraySizeOf,
-  hasArraySize,
-  isCall,
-  someIn,
-} from '../../language/treeWalk.js';
+import { arraySizeOf, fixedArraySizeOf, hasArraySize } from '../../language/treeWalk.js';
 import { glslShapeOf, isMatrixShape, type GlslShape } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { invalidAccess, spendSteps, type Frame } from './frame.js';
@@ -42,6 +34,8 @@ export interface BoundPlace {
 export interface PlaceContext {
   expression(node: Expression): Evaluate;
   binding(name: string, position: SourcePosition): Binding;
+  /** Whether any part of `node` may write a place, so a value read before it is read first. */
+  mayWrite(node: Expression): boolean;
   readonly structOf: StructOf;
 }
 
@@ -278,11 +272,11 @@ class LocatedCompiler {
     const index = this.context.expression(indexNode) as (frame: Frame) => number;
     if (located.kind === 'memory') return memoryElement(located, index, position);
     if (located.kind === 'lanes')
-      return canWriteState(indexNode)
+      return this.context.mayWrite(indexNode)
         ? lanesBeforeIndex(located, index, position)
         : elementOfLanes(located, index, position);
     const container = ownedBy(located);
-    const { owned, indexAt } = canWriteState(indexNode)
+    const { owned, indexAt } = this.context.mayWrite(indexNode)
       ? indexedFirst(container, index)
       : { owned: container, indexAt: index };
     const matrix = matrixShapeOf(owner);
@@ -347,13 +341,6 @@ function elementOfLanes(
     },
   };
 }
-
-/** Whether an index may write state, so its owner's value is read only after it runs. */
-const canWriteState = (indexNode: Expression) =>
-  someIn(
-    everyExpression(indexNode),
-    (part) => writtenTargets(part).length > 0 || (isCall(part) && part.row.id === 'OP_CALL')
-  );
 
 /** `owned` read after its index runs, held until the key reads it, so an index that replaces it is seen. */
 function indexedFirst(

@@ -71,6 +71,21 @@ describe('a row index that steps the index of its column', () => {
   });
 });
 
+describe('a row index that atomically steps the index of its column', () => {
+  const globals = 'shared uint i;';
+  const setUp = '  i = 0u;\n  mat2 m = mat2(1.0, 2.0, 3.0, 4.0);\n';
+
+  it('reads from the column chosen before the atomic runs', () => {
+    expect(resultOf(globals, `${setUp}  r.v[0] = m[i][atomicAdd(i, 1u)];`)).toEqual([1, 0]);
+  });
+
+  it('writes into the column chosen before the atomic runs', () => {
+    expect(
+      resultOf(globals, `${setUp}  m[i][atomicAdd(i, 1u)] = 9.0;\n  r.v[0] = m[0][0];\n  r.v[1] = m[1][0];`)
+    ).toEqual([9, 3]);
+  });
+});
+
 describe('a whole-array assignment whose value steps its index', () => {
   it('writes into the element chosen before the value runs', () => {
     const setUp = '  float g[2][2] = float[2][2](float[2](1.0, 2.0), float[2](3.0, 4.0));\n  int i = 0;\n';

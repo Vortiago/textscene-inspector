@@ -66,3 +66,33 @@ describe('texelFetch of a level', () => {
     expect(run('texel = texelFetch(source, ivec2(1, 0), 0);').values[1]).toBe(2);
   });
 });
+
+describe('textureSize of an array element', () => {
+  it('reads the size of the element chosen before its lod runs', () => {
+    const text = `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2D textures[2];
+layout(set = 1, binding = 0, std430) buffer Results { int width; } result;
+void main() {
+  int i = 0;
+  result.width = textureSize(textures[i], i++ * 0).x;
+}
+`;
+    const { program, refusal } = compileComputeStage({ path: 'textureSizeElement.glsl', text });
+    if (!program) throw new Error(refusal.message);
+    const ofWidth = (width: number) => ({
+      width,
+      height: 1,
+      format: 'DATA_FORMAT_R32_SFLOAT' as const,
+      bytes: new Float32Array(width).buffer,
+    });
+    const { bindings } = dispatchCompute(program, {
+      groups: [1, 1, 1],
+      bindings: [
+        { set: 0, binding: 0, images: [ofWidth(1), ofWidth(2)] },
+        { set: 1, binding: 0, buffer: new ArrayBuffer(4) },
+      ],
+    });
+    expect(new Int32Array(bindings[1]!.buffer!)[0]).toBe(1);
+  });
+});
