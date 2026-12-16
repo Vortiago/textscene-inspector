@@ -28,7 +28,7 @@ import { hasLayout } from '../template/layoutEntries.js';
 import { layoutNumber } from './layoutQualifiers.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
 import { checkLayoutIdentifiers } from './layoutIdentifiers.js';
-import { canonicalBinding, canonicalDispatch, type Payload } from './canonicalDispatch.js';
+import { canonicalBinding, canonicalDispatch, specializationOf, type Payload } from './canonicalDispatch.js';
 import { convertedLane } from './cpu/lanes.js';
 import { byteSize, type MemoryType } from './cpu/memory.js';
 
@@ -452,7 +452,7 @@ function withDeclaredSpecialization(program: ComputeProgram, dispatch: ComputeDi
     lasts.set(entry.id, entry);
   }
   const checked = [...firsts.values()].filter((first) => first !== lasts.get(first.id));
-  return { ...dispatch, specialization: [...checked, ...lasts.values()] };
+  return { ...dispatch, specialization: [...checked, ...lasts.values()].map(specializationOf) };
 }
 
 /**

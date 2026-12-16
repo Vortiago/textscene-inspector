@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalBinding, canonicalDispatch, type Payload } from './canonicalDispatch.js';
+import { canonicalBinding, canonicalDispatch, specializationOf, type Payload } from './canonicalDispatch.js';
 import { compileComputeStage } from './compileCompute.js';
 import { declaredDispatch } from './computeProgram.js';
 import type { ComputeDispatch } from './dispatchTypes.js';
@@ -21,12 +21,6 @@ describe('canonicalDispatch', () => {
     expect(canonicalDispatch(dispatch).trace).toEqual({ group: [0, 0, 0], lane: 0 });
   });
 
-  it('drops a field a specialization entry does not declare', () => {
-    const specialization = [withStray({ id: 0, value: 256 })];
-    const dispatch = { groups: [1, 1, 1] as const, bindings: [], specialization };
-    expect(Object.keys(canonicalDispatch(dispatch).specialization![0]!)).toEqual(['id', 'value']);
-  });
-
   it('drops a field the group counts or the traced group carry beside their three counts', () => {
     const group = Object.assign([0, 0, 0] as const, { stray: new ArrayBuffer(8) });
     const dispatch = { groups: group, bindings: [], trace: { group, lane: 0 } };
@@ -44,6 +38,12 @@ describe('canonicalDispatch', () => {
 });
 
 const ALL_PAYLOADS = new Set<Payload>(['buffer', 'image', 'images', 'sampler']);
+
+describe('specializationOf', () => {
+  it('drops a field a specialization entry does not declare', () => {
+    expect(Object.keys(specializationOf(withStray({ id: 0, value: 256 })))).toEqual(['id', 'value']);
+  });
+});
 
 describe('canonicalBinding', () => {
   it('drops a field a binding does not declare', () => {

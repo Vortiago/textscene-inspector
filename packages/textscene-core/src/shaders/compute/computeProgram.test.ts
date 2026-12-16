@@ -235,6 +235,36 @@ void main() {}`);
     ]);
   });
 
+  it('reads no value of an entry it drops', () => {
+    const unread = {
+      id: 42,
+      get value(): number {
+        throw new Error('read a dropped entry');
+      },
+    };
+    const middle = {
+      id: 0,
+      get value(): number {
+        throw new Error('read a dropped entry');
+      },
+    };
+    const dispatch = declaredDispatch(program, {
+      groups: [1, 1, 1],
+      bindings: [],
+      specialization: [{ id: 0, value: 2 }, unread, middle, { id: 0, value: 3 }],
+    });
+    expect(dispatch.specialization).toEqual([
+      { id: 0, value: 2 },
+      { id: 0, value: 3 },
+    ]);
+  });
+
+  it('keeps only the id and value of an entry it keeps', () => {
+    const entry = { id: 0, value: 2, stray: new ArrayBuffer(8) };
+    const dispatch = declaredDispatch(program, { groups: [1, 1, 1], bindings: [], specialization: [entry] });
+    expect(Object.keys(dispatch.specialization![0]!)).toEqual(['id', 'value']);
+  });
+
   it('keeps one value for an id given once', () => {
     const dispatch = declaredDispatch(program, {
       groups: [1, 1, 1],

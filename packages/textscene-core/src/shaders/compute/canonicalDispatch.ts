@@ -12,7 +12,9 @@ function picked<T extends object, K extends keyof T>(source: T, keys: readonly K
 const countsOf = <T extends readonly number[]>(counts: T): T =>
   Array.isArray(counts) ? ([...counts] as unknown as T) : counts;
 
-const specializationOf = (entry: SpecializationValue): SpecializationValue => picked(entry, ['id', 'value']);
+/** The entry's id and value alone, for each entry a dispatch keeps. */
+export const specializationOf = (entry: SpecializationValue): SpecializationValue =>
+  picked(entry, ['id', 'value']);
 
 const samplerOf = (sampler: SamplerSettings): SamplerSettings => picked(sampler, ['filter', 'repeat']);
 
@@ -42,15 +44,14 @@ export function canonicalBinding(
   };
 }
 
-/** `dispatch` with only the fields its type declares; `declaredDispatch` trims the bindings it keeps. */
+/** `dispatch` with only its declared fields; `declaredDispatch` trims its bindings and specialization. */
 export function canonicalDispatch(dispatch: ComputeDispatch): ComputeDispatch {
-  const { trace, specialization } = dispatch;
-  const kept = picked(dispatch, ['pushConstant', 'stepLimit']);
+  const { trace } = dispatch;
+  const kept = picked(dispatch, ['pushConstant', 'specialization', 'stepLimit']);
   return {
     ...kept,
     groups: countsOf(dispatch.groups),
     bindings: dispatch.bindings,
-    ...(specialization && { specialization: specialization.map(specializationOf) }),
     ...(trace && { trace: { group: countsOf(trace.group), lane: trace.lane } }),
   };
 }
