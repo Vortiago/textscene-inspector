@@ -26,6 +26,20 @@ export function git(...args) {
   }).trim();
 }
 
+/**
+ * The text of `path` at `revision`, or undefined where the revision has no such file.
+ *
+ * @canonical Read a file at a git revision
+ */
+export function readAt(revision, path, run = git) {
+  try {
+    return run('show', `${revision}:${path}`);
+  } catch {
+    // A file the change adds or renames has no text there.
+    return undefined;
+  }
+}
+
 /** The commit where `rev` left `origin/main`, or undefined when this clone has no `origin/main`. */
 export function mergeBaseWithMain(rev, run = git) {
   try {

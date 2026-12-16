@@ -12,6 +12,7 @@ export function isCheckedSource(path) {
   return SOURCE.test(path);
 }
 
+/** @canonical Whether a source file carries a generator's stamp */
 export function isGenerated(text) {
   return GENERATED_STAMP.test(text.slice(0, STAMP_SEARCH_CHARS));
 }

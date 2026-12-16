@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import prettierConfig from '../../prettier.config.mjs';
-import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
+import { git, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
 import { addedLines, PLAIN_DIFF } from '../gitDiff.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { fileFindings } from './fileFindings.mjs';
@@ -49,16 +49,6 @@ function diffLines(...revisions) {
 }
 
 const readFromDisk = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
-
-/** The text of `path` at `revision`, or undefined where the revision has no such file. */
-function readAt(revision, path) {
-  try {
-    return git('show', `${revision}:${path}`);
-  } catch {
-    // A file the change adds or renames has no base text, so no name in it went stale.
-    return undefined;
-  }
-}
 
 const baseReader = (bases) => (path) => bases.map((base) => readAt(base, path));
 

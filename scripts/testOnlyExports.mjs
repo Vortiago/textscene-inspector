@@ -21,8 +21,12 @@ function resolveSpecifier(files, fromPath, specifier) {
   return resolveTreePath(files, posix.normalize(posix.join(posix.dirname(fromPath), specifier)));
 }
 
-/** The tree file at `base`. Bundler resolution maps `x.js` to `x.ts`, and `dir` to `dir/index.ts`. */
-function resolveTreePath(files, base) {
+/**
+ * The tree file at `base`. Bundler resolution maps `x.js` to `x.ts`, and `dir` to `dir/index.ts`.
+ *
+ * @canonical Resolve a module path to a file of a source tree read into memory
+ */
+export function resolveTreePath(files, base) {
   const stem = base.replace(/\.(m?js|jsx)$/, '');
   const candidates = [base, `${stem}.ts`, `${stem}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
   return candidates.find((candidate) => files.has(candidate));
@@ -65,8 +69,10 @@ function declaredNames(statement) {
  * exported name to the `[file, name]` it forwards, and `stars` holds the files `export *` forwards.
  * `uses` holds the `[file, name]` pairs it imports, with `*` for a whole module, and `typeUses`
  * the pairs a type position names through `import('…')`.
+ *
+ * @canonical Read the imports and exports of a module in a script
  */
-function parseModule(path, text, resolve) {
+export function parseModule(path, text, resolve) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false);
   const record = { own: new Map(), aliases: new Map(), stars: [], uses: [], typeUses: [] };
   const imported = new Map();
@@ -210,8 +216,10 @@ function qualifierHead(qualifier) {
 /**
  * Every `[file, name]` an exported name of `path` reaches, following aliases and `export *`.
  * A name reached through a namespace alias marks the whole target module, written `*`.
+ *
+ * @canonical Follow an export through barrels to the files that declare it
  */
-function resolveExport(modules, path, name, seen = new Set()) {
+export function resolveExport(modules, path, name, seen = new Set()) {
   const key = `${path}#${name}`;
   if (seen.has(key)) return [];
   seen.add(key);

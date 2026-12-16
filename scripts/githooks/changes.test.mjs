@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNameStatus, planForFiles } from './changes.mjs';
+import { parseNameStatus, planForFiles, readAt } from './changes.mjs';
 import { STATIC_GATE } from './prePushPlan.mjs';
 
 describe('parseNameStatus', () => {
@@ -31,5 +31,19 @@ describe('planForFiles', () => {
 
   it('runs nothing for files no check reads', () => {
     expect(planForFiles({ changed: [], deleted: ['docs/gone.md'] })).toEqual([]);
+  });
+});
+
+describe('readAt', () => {
+  it('reads a file at a revision', () => {
+    const run = (...args) => `text of ${args.join(' ')}`;
+    expect(readAt('abc', 'src/a.ts', run)).toBe('text of show abc:src/a.ts');
+  });
+
+  it('gives nothing for a file the revision does not hold', () => {
+    const run = () => {
+      throw new Error('fatal: path does not exist');
+    };
+    expect(readAt('abc', 'src/new.ts', run)).toBeUndefined();
   });
 });

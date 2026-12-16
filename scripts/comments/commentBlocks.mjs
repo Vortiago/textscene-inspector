@@ -7,7 +7,11 @@ function scriptKindOf(path) {
   return SCRIPT_KIND[extension] ?? ts.ScriptKind.JS;
 }
 
-/** The parse tree of a source file, with the parent links a JSDoc lookup walks. */
+/**
+ * The parse tree of a source file, with the parent links a JSDoc lookup walks.
+ *
+ * @canonical Parse a source file with TypeScript in a script
+ */
 export function sourceFileOf(path, text) {
   return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path));
 }
