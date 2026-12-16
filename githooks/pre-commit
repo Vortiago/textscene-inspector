@@ -4,4 +4,6 @@
 # HUSKY=0 skips the hook. Existing tools already set that name.
 [ "${HUSKY-}" = "0" ] && exit 0
 
-pnpm exec lint-staged
+pnpm exec lint-staged || exit 1
+# After lint-staged, whose keys run at once: a chapter Prettier is rewriting would not import.
+node scripts/githooks/stagedGoldens.mjs

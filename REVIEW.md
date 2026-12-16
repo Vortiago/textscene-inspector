@@ -20,6 +20,14 @@ A defect the change introduces and CI does not catch:
 ## What to skip
 
 - Anything CI checks: ESLint, Prettier, `tsc`, `type-check:tests`, the conformance guards, `lint:scenes` and the golden images.
+- A rule a script checks. CI and the push run each one:
+  - The comment rules, a comment that names removed code, and a `@param` that names no parameter: `pnpm comments:check`.
+  - A new function or class export with no test beside it that imports it: `pnpm exports:check`.
+  - A shared helper without a `@canonical` tag, and a copy of a canonical helper: `pnpm exports:check`.
+  - A `@canonical` tag on no export: `pnpm canonical --check`.
+  - A new golden's header lines and its chapter entry: `pnpm check:goldens`.
+  - A fixture scene's lint and its authored transforms: `scripts/lintFixtures.mjs`.
+  - The webview size budget: `pnpm check:bundle-size`.
 - Generated files, `pnpm-lock.yaml` and `scripts/vendor-godot-demos/text-resources/`.
 - `.claude/rules/`, `.claude/skills/conventional-commits/` and `.claude/agents/ste-review.md`.
 - Style and naming, unless a name states something false.

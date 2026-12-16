@@ -6,6 +6,10 @@ import { findRepoRoot } from '../repoRoot.mjs';
 /** A file the real-Godot tests read, in these cases: any file of the harness folder. */
 const isEngineTestInput = (path) => path.startsWith('scripts/godot-ref/');
 
+/** A file the measured webview bundles, in these cases: any source of core but a document. */
+const isBundleInput = (path) => path.startsWith('packages/textscene-core/src/') && !path.endsWith('.md');
+const BUNDLE_SIZE = 'pnpm check:bundle-size:push';
+
 const plan = (
   changed,
   deleted = [],
@@ -19,6 +23,7 @@ const plan = (
     isNegativeFixture,
     testsBeside,
     isEngineTestInput,
+    isBundleInput,
     hasEngine: () => hasEngine,
   }).map((command) => command.join(' '));
 
@@ -38,7 +43,7 @@ const STATIC_GATE = [
 ];
 
 /** A push that changes the toolchain: the static checks over the repository, and the pushed comments. */
-const TOOLCHAIN_GATE = [...STATIC_GATE, 'pnpm comments:check'];
+const TOOLCHAIN_GATE = [...STATIC_GATE, 'pnpm comments:check', 'pnpm exports:check'];
 
 /** The packages whose tests project already type-checks every source file. */
 const COVERED_BY_TESTS =
@@ -168,7 +173,6 @@ describe('planChecks', () => {
     for (const path of [
       'package.json',
       'apps/textscene-web/package.json',
-      'pnpm-lock.yaml',
       'githooks/pre-push',
       'packages/textscene-core/tsconfig.tests.json',
       'prettier.config.mjs',
@@ -197,6 +201,7 @@ describe('planChecks', () => {
       'pnpm exec prettier --cache --check apps/textscene-web/src/a.ts',
       'pnpm canonical --check',
       'pnpm comments:check',
+      'pnpm exports:check',
       SOURCE_SCANS,
     ]);
   });
@@ -208,6 +213,7 @@ describe('planChecks', () => {
       'pnpm exec prettier --cache --check scripts/x.mjs scripts/x.test.mjs',
       'pnpm canonical --check',
       'pnpm comments:check',
+      'pnpm exports:check',
       'pnpm exec vitest run scripts/x.test.mjs',
     ]);
   });
@@ -222,12 +228,14 @@ describe('planChecks', () => {
       `pnpm exec prettier --cache --check ${suite}`,
       'pnpm canonical --check',
       'pnpm comments:check',
+      'pnpm exports:check',
     ]);
   });
 
   it('runs no tests for a stylesheet', () => {
     expect(plan(['packages/textscene-core/src/a.css'], [], undefined, () => ['never.test.ts'])).toEqual([
       'pnpm exec prettier --cache --check packages/textscene-core/src/a.css',
+      BUNDLE_SIZE,
     ]);
   });
 
@@ -237,6 +245,7 @@ describe('planChecks', () => {
       'pnpm exec prettier --cache --check scripts/x.mjs',
       'pnpm canonical --check',
       'pnpm comments:check',
+      'pnpm exports:check',
     ]);
   });
 
@@ -249,10 +258,44 @@ describe('planChecks', () => {
       isNegativeFixture: () => false,
       testsBeside: () => [],
       isEngineTestInput,
+      isBundleInput,
       hasEngine: () => false,
     }).map((command) => command.join(' '));
     expect(commands).toContain('pnpm comments:check --base b1 --base m1 --head h1');
+    expect(commands).toContain('pnpm exports:check --base b1 --base m1 --head h1');
     expect(commands).not.toContain('pnpm comments:check');
+  });
+
+  it('checks the bundle size against the pushed head for a change the webview bundles', () => {
+    const commands = planChecks({
+      changed: ['packages/textscene-core/src/a.ts'],
+      deleted: [],
+      pushed: [{ bases: ['b1', 'm1'], head: 'h1' }],
+      isNegativeFixture: () => false,
+      testsBeside: () => [],
+      isEngineTestInput,
+      isBundleInput,
+      hasEngine: () => false,
+    }).map((command) => command.join(' '));
+    expect(commands).toContain('pnpm check:bundle-size:push --head h1');
+  });
+
+  it('checks the bundle size of the working tree for `pnpm check`', () => {
+    expect(plan(['packages/textscene-core/src/a.ts'])).toContain(BUNDLE_SIZE);
+  });
+
+  it('checks the bundle size when the lockfile changes the bundled dependencies', () => {
+    expect(plan(['pnpm-lock.yaml'])).toEqual([...TOOLCHAIN_GATE, BUNDLE_SIZE]);
+  });
+
+  it('leaves the bundle size out for a docs-only change', () => {
+    expect(plan(['docs/guide.md'])).toEqual([]);
+  });
+
+  it('checks the golden headers when a chapter file or a fixture scene changes', () => {
+    expect(plan(['scripts/visual/scenes/geometry.mjs'])).toContain('pnpm check:goldens');
+    expect(plan(['scenes/fixtures/unit-box.tscn'])).toContain('pnpm check:goldens');
+    expect(plan(['package.json', 'scenes/fixtures/unit-box.tscn'])).toContain('pnpm check:goldens');
   });
 
   it('reads no @canonical tags for code outside the roots the list reads', () => {
@@ -260,6 +303,7 @@ describe('planChecks', () => {
       'npx eslint --cache tools/x.mjs',
       'pnpm exec prettier --cache --check tools/x.mjs',
       'pnpm comments:check',
+      'pnpm exports:check',
     ]);
   });
 
@@ -293,6 +337,7 @@ describe('planChecks', () => {
     expect(plan(['scenes/fixtures/unit-a.tscn'])).toEqual([
       'pnpm build:linter',
       'pnpm lint:tscn scenes/fixtures/unit-a.tscn',
+      'pnpm check:goldens',
     ]);
   });
 
@@ -304,6 +349,7 @@ describe('planChecks', () => {
     expect(plan(['scenes/fixtures/edge-a.tscn', 'scenes/fixtures/unit-a.tscn'], [], isEdgeA)).toEqual([
       'pnpm build:linter',
       'pnpm lint:tscn scenes/fixtures/unit-a.tscn',
+      'pnpm check:goldens',
     ]);
   });
 
