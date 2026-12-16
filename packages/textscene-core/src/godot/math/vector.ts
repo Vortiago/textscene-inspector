@@ -163,6 +163,7 @@ const isEqualApproxStored = (a: number, b: number) => isEqualApproxf(f(a), f(b))
  * `v == Vector3()` (vector3.h:476): exact, so a `-0` component counts as zero.
  *
  * @canonical Whether a Vector3 is exactly the zero vector
+ * @perFrame
  */
 export function vector3IsZero({ x, y, z }: Vector3): boolean {
   return x === 0 && y === 0 && z === 0;
