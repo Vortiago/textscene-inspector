@@ -84,8 +84,8 @@ export interface Scene {
   endPlayback(livePath: string, seeks: number): void;
   /** A running view mounted the player at `livePath`: it plays its `autoplay`, as Godot's ready does. */
   readyPlayback(livePath: string): Promise<void>;
-  /** A player's calls read the playback `source` holds, which a view on another thread draws. Null stops. */
-  mirrorPlayback(source: PlaybackSource | null): void;
+  /** Players read the playback a view on another thread draws, through `source`. Returns the stop. */
+  mirrorPlayback(source: PlaybackSource): () => void;
 }
 
 /** A section's class and texts, as a class's `_get` reads a resource, with the tables of its file. */

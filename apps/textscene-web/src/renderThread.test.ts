@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startRenderWorker } from './renderThread';
 
-class FakeWorker {
+class FakeWorker extends EventTarget {
   static started: FakeWorker[] = [];
+  isTerminated = false;
   constructor() {
+    super();
     FakeWorker.started.push(this);
+  }
+  terminate() {
+    this.isTerminated = true;
   }
 }
 
@@ -29,6 +34,15 @@ describe('startRenderWorker', () => {
     const startWorker = startRenderWorker('')!;
     expect(startWorker()).toBe(FakeWorker.started[0]);
     expect(startWorker()).toBe(FakeWorker.started[1]);
+  });
+
+  it('hands a new worker to the view when the early one failed before the view listened', () => {
+    const startWorker = startRenderWorker('')!;
+    const [early] = FakeWorker.started as [FakeWorker];
+    early.dispatchEvent(new Event('error'));
+
+    expect(startWorker()).toBe(FakeWorker.started[1]);
+    expect(early.isTerminated).toBe(true);
   });
 
   it('leaves a worker the browser refuses at once to the view, which then draws on the page', () => {

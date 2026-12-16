@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useViewFocus } from '../editorView/viewFocus.js';
 import { answerStageRequest, forwardStageInput } from './forwardStageInput.js';
-import { WorkerFrameStatus } from './WorkerFrameStatus.js';
+import { markBusyWhileDrawing } from './markBusyWhileDrawing.js';
 import type { ViewportMode } from '../viewportMode.js';
 import type { RenderThread } from './renderThread.js';
 import type { StageSize, WorkerViewOptions } from './renderThreadMessages.js';
@@ -27,7 +27,11 @@ export function TransferredCanvas({
     isMounted.current = true;
     const observer = new ResizeObserver(() => thread.resize(sizeOf(canvas)));
     observer.observe(canvas);
-    return () => observer.disconnect();
+    const unmark = markBusyWhileDrawing(canvas, thread);
+    return () => {
+      observer.disconnect();
+      unmark();
+    };
   }, [thread, mode]);
   useEffect(() => {
     if (latestOptions.current === options) return;
@@ -46,7 +50,6 @@ export function TransferredCanvas({
         data-render-thread=""
         style={{ display: 'block', width: '100%', height: '100%' }}
       />
-      <WorkerFrameStatus subscribe={thread.status.subscribe} isViewDrawn={thread.isDrawn} />
     </div>
   );
 }

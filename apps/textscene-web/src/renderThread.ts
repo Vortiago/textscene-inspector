@@ -12,18 +12,24 @@ export function startRenderWorker(search: string): RenderWorkerStart | null {
   if (typeof Worker === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype))
     return null;
   const newWorker = () => new Worker(RENDER_WORKER_URL, { type: 'module' });
-  let started = startEarly(newWorker);
+  let early = startEarly(newWorker);
   return () => {
-    const worker = started ?? newWorker();
-    started = null;
-    return worker;
+    const handed = early;
+    early = null;
+    if (!handed) return newWorker();
+    if (!handed.hasFailed) return handed.worker;
+    handed.worker.terminate();
+    return newWorker();
   };
 }
 
 /** The view's own start reports a refusal and draws on the page, so the early start only gives up. */
-function startEarly(newWorker: () => Worker): Worker | null {
+function startEarly(newWorker: () => Worker): { worker: Worker; hasFailed: boolean } | null {
   try {
-    return newWorker();
+    const early = { worker: newWorker(), hasFailed: false };
+    // An error before the view listens is lost, so the view gets a new worker whose error it hears.
+    early.worker.addEventListener('error', () => (early.hasFailed = true), { once: true });
+    return early;
   } catch {
     return null;
   }

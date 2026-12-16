@@ -46,4 +46,20 @@ describe('the playback relay', () => {
 
     expect(await pageScene.getNode('Player').call('is_playing')).toBe(false);
   });
+
+  it('keeps mirroring while another view of the scene still mirrors', async () => {
+    const first = channelPair();
+    const second = channelPair();
+    const drawing = openPlayers();
+    await drawing.getNode('Player').call('play', 'walk');
+    serveWorkerPlayback(first.worker, () => ({ scene: drawing, applied: Promise.resolve() }));
+    serveWorkerPlayback(second.worker, () => ({ scene: drawing, applied: Promise.resolve() }));
+    const pageScene = openPlayers();
+    mirrorWorkerPlayback(first.page, pageScene);
+    const stopSecond = mirrorWorkerPlayback(second.page, pageScene);
+
+    stopSecond();
+
+    expect(await pageScene.getNode('Player').call('is_playing')).toBe(true);
+  });
 });

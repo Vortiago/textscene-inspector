@@ -25,7 +25,7 @@ import {
   SHOW_GIZMOS_STORAGE_KEY,
   SHOW_PERFORMANCE_STORAGE_KEY,
   TEXTURE_WORK_STATUS_TESTID,
-  WORKER_FRAME_STATUS_TESTID,
+  WORKER_DRAWING_SELECTOR,
 } from './preview/appContract.mjs';
 import { isUniformImage, sceneStillLoading, settleCanvas, writeCaptureImage } from './preview/capture.mjs';
 import { killPreviewGroup, startPreview } from './preview/server.mjs';
@@ -53,6 +53,8 @@ function inkedPng(width = 8, height = 8) {
   return PNG.sync.write(png);
 }
 
+const byTestId = (id) => `[data-testid="${id}"]`;
+
 /** A loaded scene's page without a render worker: no status attached and no worker frame counted. */
 function loadedPage() {
   return {
@@ -62,7 +64,7 @@ function loadedPage() {
   };
 }
 
-/** Answers a status check, which passes the status ids, with `statusCheck`, and a frame count with 0. */
+/** Answers a status check, which passes selectors, with `statusCheck`, and a frame count with 0. */
 function pageAnswers(statusCheck) {
   return async (_fn, arg) => (Array.isArray(arg) ? statusCheck() : 0);
 }
@@ -147,8 +149,8 @@ describe('settleCanvas', () => {
   it('takes no shot until the fixture fetch, scene load and texture work statuses have detached', async () => {
     const events = [];
     const page = loadedPage();
-    page.waitForFunction = async (_predicate, ids) => {
-      events.push(`wait ${[...ids].sort().join(' ')}`);
+    page.waitForFunction = async (_predicate, selectors) => {
+      events.push(`wait ${[...selectors].sort().join(' ')}`);
     };
     const { canvas, session } = stubCanvas(['x', 'x'], { page });
     const send = session.send;
@@ -159,11 +161,13 @@ describe('settleCanvas', () => {
     await settleCanvas(page, canvas);
 
     const allStatuses = [
-      FIXTURE_LOADING_TESTID,
-      SCENE_LOAD_STATUS_TESTID,
-      LOADING_SCREEN_TESTID,
-      TEXTURE_WORK_STATUS_TESTID,
-      WORKER_FRAME_STATUS_TESTID,
+      ...[
+        FIXTURE_LOADING_TESTID,
+        SCENE_LOAD_STATUS_TESTID,
+        LOADING_SCREEN_TESTID,
+        TEXTURE_WORK_STATUS_TESTID,
+      ].map(byTestId),
+      WORKER_DRAWING_SELECTOR,
     ];
     expect(events[0]).toBe(`wait ${allStatuses.sort().join(' ')}`);
     expect(events.slice(1).every((event) => event === 'shot')).toBe(true);
@@ -200,11 +204,13 @@ describe('settleCanvas', () => {
   it('can leave the texture work and the loading screen out of the wait, for the control that proves it matters', async () => {
     const waited = [];
     const page = loadedPage();
-    page.waitForFunction = async (_predicate, ids) => waited.push(...ids);
+    page.waitForFunction = async (_predicate, selectors) => waited.push(...selectors);
     const { canvas } = stubCanvas(['x', 'x'], { page });
     const { reason } = await settleCanvas(page, canvas, { waitForTextureWork: false });
     expect(reason).toBeNull();
-    expect(new Set(waited)).toEqual(new Set([FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID]));
+    expect(new Set(waited)).toEqual(
+      new Set([FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID].map(byTestId))
+    );
   });
 
   /**
@@ -229,14 +235,16 @@ describe('sceneStillLoading', () => {
   it('waits until the fixture fetch, scene load, texture work and worker frame statuses are all gone', async () => {
     const waitForFunction = vi.fn(async () => {});
     await sceneStillLoading({ waitForFunction });
-    const [, ids] = waitForFunction.mock.calls[0];
-    expect(new Set(ids)).toEqual(
+    const [, selectors] = waitForFunction.mock.calls[0];
+    expect(new Set(selectors)).toEqual(
       new Set([
-        FIXTURE_LOADING_TESTID,
-        SCENE_LOAD_STATUS_TESTID,
-        LOADING_SCREEN_TESTID,
-        TEXTURE_WORK_STATUS_TESTID,
-        WORKER_FRAME_STATUS_TESTID,
+        ...[
+          FIXTURE_LOADING_TESTID,
+          SCENE_LOAD_STATUS_TESTID,
+          LOADING_SCREEN_TESTID,
+          TEXTURE_WORK_STATUS_TESTID,
+        ].map(byTestId),
+        WORKER_DRAWING_SELECTOR,
       ])
     );
   });
@@ -263,11 +271,6 @@ describe('the app ids and keys a harness copies match the app', () => {
   it('matches the id the web previewer renders while it fetches the fixture', async () => {
     const web = await import('../../apps/textscene-web/src/fixtureLoadingTestId.ts');
     expect(FIXTURE_LOADING_TESTID).toBe(web.FIXTURE_LOADING_TESTID);
-  });
-
-  it('matches the id a render worker view carries until it draws the last change', async () => {
-    const worker = await import('../../packages/textscene-core/src/r3f/renderThread/workerFrameTestId.ts');
-    expect(WORKER_FRAME_STATUS_TESTID).toBe(worker.WORKER_FRAME_STATUS_TESTID);
   });
 
   it('match the Performance overlay ids the work budget check reads', async () => {

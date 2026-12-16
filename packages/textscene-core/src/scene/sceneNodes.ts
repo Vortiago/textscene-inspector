@@ -70,8 +70,8 @@ export class SceneNodes implements HandleHost {
   private latestClassRead: Promise<unknown> = Promise.resolve();
   /** Moved by each stored write and each move of the playback. The cameras count their own moves. */
   private changeCount = 0;
-  /** Written only by `mirrorPlayback`: where a player's calls read its playback, null for here. */
-  private playbackSource: PlaybackSource | null = null;
+  /** Written only by `mirrorPlayback`: the views that draw the playback, the latest one read. */
+  private readonly playbackSources: PlaybackSource[] = [];
   readonly cameras: ViewportCameras;
   readonly playback: ScenePlayback;
 
@@ -262,13 +262,17 @@ export class SceneNodes implements HandleHost {
     return this.callPropertyMethod(path, name, reached, args);
   }
 
-  mirrorPlayback(source: PlaybackSource | null): void {
-    this.playbackSource = source;
+  mirrorPlayback(source: PlaybackSource): () => void {
+    this.playbackSources.push(source);
+    return () => {
+      const index = this.playbackSources.indexOf(source);
+      if (index >= 0) this.playbackSources.splice(index, 1);
+    };
   }
 
   /** Takes the drawing scene's playback for the player at `path`, unless a call here moved it meanwhile. */
   private async mirrored(path: string, generation: number, hasPlayback: boolean): Promise<void> {
-    const source = this.playbackSource;
+    const source = this.playbackSources.at(-1);
     if (!source || !hasPlayback) return;
     const before = this.changeCount;
     const livePath = livePathOf(path);

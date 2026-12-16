@@ -18,6 +18,7 @@ export function serveWorkerPlayback(channel: PortChannel, current: () => WorkerP
 
 /** The page's half: `scene`'s players read the worker's playback. Returns the stop. */
 export function mirrorWorkerPlayback(channel: PortChannel, scene: Scene): () => void {
-  scene.mirrorPlayback((livePath) => channel.request<MirroredPlayback | null>('playbackOf', [livePath]));
-  return () => scene.mirrorPlayback(null);
+  return scene.mirrorPlayback((livePath) =>
+    channel.request<MirroredPlayback | null>('playbackOf', [livePath])
+  );
 }

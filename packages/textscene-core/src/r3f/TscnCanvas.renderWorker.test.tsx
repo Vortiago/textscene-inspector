@@ -48,6 +48,12 @@ describe('<TscnCanvas renderWorker>', () => {
     expect(screen.queryByTestId('page-canvas')).not.toBeNull();
   });
 
+  it('marks the transferred canvas busy until the worker draws, the mark a capture waits on', () => {
+    transferableCanvases();
+    render(<TscnCanvas scene={openRoot()} renderWorker={() => fakeRenderWorker()} />);
+    expect(document.querySelector('canvas[data-render-thread][aria-busy="true"]')).not.toBeNull();
+  });
+
   it('draws on the page when the worker cannot draw, such as with no WebGL2 context', () => {
     transferableCanvases();
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});

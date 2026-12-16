@@ -110,8 +110,8 @@ export const TEXTURE_WORK_WAIT_MS = 120000;
 export const SCENE_LOAD_STATUS_TESTID = 'scene-load-status';
 /** The message a render worker sends the page for each frame it draws (`renderThread/renderWorker.tsx`). */
 export const WORKER_FRAME_ASK = 'askFrame';
-/** Set while a render worker has not drawn the page's last change (`renderThread/WorkerFrameStatus.tsx`). */
-export const WORKER_FRAME_STATUS_TESTID = 'worker-frame-status';
+/** A render worker canvas until it draws the page's last change (`renderThread/markBusyWhileDrawing.ts`). */
+export const WORKER_DRAWING_SELECTOR = 'canvas[data-render-thread][aria-busy="true"]';
 /** The loading screen over the viewport (`LoadingScreen/LoadingScreen.tsx`) until the first whole frame. */
 export const LOADING_SCREEN_TESTID = 'loading-screen';
 /**
