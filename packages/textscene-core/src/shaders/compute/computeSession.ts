@@ -36,6 +36,9 @@ interface CompiledSource {
 /** A revision keeps each dispatch's result, so its dispatches together may return at most this. */
 const REVISION_RESULT_BYTES_AT_MOST = 2 ** 28;
 
+/** A revision runs its dispatches in turn and keeps a result per dispatch, so it runs at most this many. */
+const DISPATCHES_PER_REVISION_AT_MOST = 2 ** 12;
+
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
 
 /** A compute file under edit: a revision stops the one before, and the resources at its slots persist. */
@@ -56,6 +59,10 @@ export class ComputeSession {
 
   /** Runs `revision` and answers its outcome, or nothing once a newer revision or `release` supersedes it. */
   async run(revision: ComputeRevision): Promise<ComputeOutcome | undefined> {
+    if (revision.dispatches.length > DISPATCHES_PER_REVISION_AT_MOST)
+      throw new ComputeDispatchError([
+        `expected at most ${DISPATCHES_PER_REVISION_AT_MOST} dispatches in a revision, found ${revision.dispatches.length}`,
+      ]);
     this.running?.abort();
     const running = new AbortController();
     this.running = running;

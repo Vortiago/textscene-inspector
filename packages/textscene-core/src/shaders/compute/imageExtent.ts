@@ -12,10 +12,19 @@ function godotExtent(image: ComputeImage, type: string): ComputeImage {
   return { ...image, height, depth };
 }
 
-/** `binding` with each image sized as Godot sizes a texture of the declared `type`. */
-export function withGodotExtent(binding: ComputeBinding, type: string | undefined): ComputeBinding {
+/** The declared type of a slot, and its element count for an array of images or textures. */
+export interface SlotType {
+  readonly type?: string;
+  readonly count?: number;
+}
+
+/** `binding` with each image sized as Godot sizes the slot's type; a wrong count stays as given. */
+export function withGodotExtent(binding: ComputeBinding, slot: SlotType | undefined): ComputeBinding {
+  const { type, count } = slot ?? {};
   if (type === undefined) return binding;
   if (binding.image) return { ...binding, image: godotExtent(binding.image, type) };
-  if (binding.images) return { ...binding, images: binding.images.map((image) => godotExtent(image, type)) };
+  const { images } = binding;
+  if (images && images.length === count)
+    return { ...binding, images: images.map((image) => godotExtent(image, type)) };
   return binding;
 }

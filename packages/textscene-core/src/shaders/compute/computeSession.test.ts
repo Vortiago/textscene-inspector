@@ -158,4 +158,19 @@ describe('ComputeSession', () => {
     if (!outcome || outcome.refusal) throw new Error(`expected a result, found ${outcome?.refusal?.message}`);
     expect(outcome.resources.map(({ set, binding }) => [set, binding])).toEqual([[0, 1]]);
   });
+
+  it('refuses a revision of more dispatches than a revision runs, before it runs any', async () => {
+    let dispatched = 0;
+    const runner = {
+      dispatch: async () => {
+        dispatched++;
+        return { bindings: [] };
+      },
+      release: () => {},
+    } as unknown as ComputeRunner;
+    const session = new ComputeSession(runner);
+    const dispatches = Array.from({ length: 2 ** 12 + 1 }, () => frameDispatch(0));
+    await expect(session.run(revisionOf(1, dispatches))).rejects.toThrow(/at most 4096 dispatches/);
+    expect(dispatched).toBe(0);
+  });
 });
