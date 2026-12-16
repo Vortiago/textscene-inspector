@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO_ROOT } from '../visual/previewServer.mjs';
+import { REPO_ROOT, findCanvas, sceneStillLoading, viewStillDrawing } from '../visual/previewServer.mjs';
+import { FRAME_ON_OPEN_STORAGE_KEY } from '../visual/preview/appContract.mjs';
 import { diffMask } from '../vscode/pixels.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture, shootCanvas } from './openFixture.mjs';
@@ -17,6 +18,19 @@ const NEW_SHADER = BRIGHTER_LIGHT.replace(
   'ALBEDO = vec3(0.214041, 0.214041, 0.214041);',
   'ALBEDO = vec3(0.5, 0.2, 0.1);'
 );
+/** A textured box far to the side: its texture load ends in a settle that fits the camera to it. */
+const FAR_BOX = `${FIXTURE_TEXT.replace(
+  '[sub_resource type="PlaneMesh"',
+  '[ext_resource type="Texture2D" path="res://textures/decal-checker.png" id="3_far"]\n\n' +
+    '[sub_resource type="BoxMesh" id="BoxMesh_far"]\n\n' +
+    '[sub_resource type="StandardMaterial3D" id="Material_far"]\nalbedo_texture = ExtResource("3_far")\n\n' +
+    '[sub_resource type="PlaneMesh"'
+)}
+[node name="FarBox" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.5, 0)
+mesh = SubResource("BoxMesh_far")
+surface_material_override/0 = SubResource("Material_far")
+`;
 const DECAL_TEXTURE = 'res://textures/checkerboard.svg';
 const REPLACEMENT_TEXTURE = join(REPO_ROOT, 'scenes/fixtures/textures/albedo-red.svg');
 /** A second shot this long after the settled one, so a frame that corrects it later shows. */
@@ -26,7 +40,7 @@ export const MAX_CHANGED_PIXELS = 50;
 const RESIZED = { width: 1000, height: 700 };
 const BACKGROUND_MS = 1000;
 
-/* global window */
+/* global window, requestAnimationFrame */
 // These globals exist only in the browser that runs the `page.evaluate` callback.
 
 /** The text an editor sends on each keystroke. */
@@ -52,26 +66,46 @@ async function hideAndShow(page) {
   await page.bringToFront();
 }
 
-async function swapScene(page) {
+async function swapScene(page, { file, label }) {
   await page.keyboard.press('Control+K');
   const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
-  await palette.getByLabel('Filter built-in scenes').fill(SWAPPED_FIXTURE.label);
-  await palette.getByText(SWAPPED_FIXTURE.label, { exact: true }).click();
+  await palette.getByLabel('Filter built-in scenes').fill(label);
+  await palette.getByText(label, { exact: true }).click();
   // The app writes the opened scene into the URL with no navigation.
   await page.waitForFunction(
     (fixture) => new URL(window.location.href).searchParams.get('fixture') === fixture,
-    SWAPPED_FIXTURE.file
+    file
   );
+}
+
+/** Frame on open is on, so each opened scene fits its camera once it settles. */
+function frameOnOpen(key) {
+  window.localStorage.setItem(key, 'true');
+}
+
+/** Two animation frames: a resize observer or a visibility change has reported to the page by then. */
+const nextFrames = (page) =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+/** The canvas the moment its status says settled and drawn, as a host's capture reads it. */
+async function shootSettled(page, label) {
+  await nextFrames(page);
+  const reason = (await sceneStillLoading(page)) ?? (await viewStillDrawing(page));
+  if (reason) throw new Error(`[${label}] the view never settled: ${reason}`);
+  const { canvas, reason: canvasReason } = await findCanvas(page);
+  if (canvasReason) throw new Error(`[${label}] ${canvasReason}`);
+  return canvas.screenshot();
 }
 
 /** In order: each starts from the view the one before settled on. */
 export const TRIGGERS = [
+  { name: 'fit on settle', apply: (page) => editText(page, FAR_BOX) },
   { name: 'resize', apply: (page) => page.setViewportSize(RESIZED) },
   { name: 'text edit', apply: (page) => editText(page, BRIGHTER_LIGHT) },
   { name: 'shader recompile', apply: (page) => editText(page, NEW_SHADER) },
   { name: 'texture edit', apply: uploadTexture },
   { name: 'visibility change', apply: hideAndShow, isViewKept: true },
-  { name: 'scene swap', apply: swapScene },
+  { name: 'scene swap', apply: (page) => swapScene(page, SWAPPED_FIXTURE) },
 ];
 
 /** The pixels a later frame changes in the settled shot after each trigger, as a settle means whole. */
@@ -79,14 +113,15 @@ export async function runSettleTriggersScenario(browser, baseUrl) {
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: SETTLE_TRIGGERS_FIXTURE,
     label: 'settle triggers',
+    initScripts: [[frameOnOpen, FRAME_ON_OPEN_STORAGE_KEY]],
   });
   try {
-    let shot = await shootCanvas(page, 'settle triggers');
+    let shot = await shootCanvas(page, 'settle triggers, open');
     const changed = {};
     const unmoved = [];
     for (const { name, apply, isViewKept } of TRIGGERS) {
       await apply(page);
-      const settledShot = await shootCanvas(page, `settle triggers, ${name}`);
+      const settledShot = await shootSettled(page, `settle triggers, ${name}`);
       // A trigger that left the view as it was proves nothing about its settle.
       if (!isViewKept && settledShot.equals(shot)) unmoved.push(name);
       await page.waitForTimeout(STILL_MS);

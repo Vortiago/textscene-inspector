@@ -46,6 +46,7 @@ import { createStageElement, type StageElement } from './stageElement.js';
 import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
 import type { StageView } from '../world2D/stageView.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
+import { workerMessageCounter } from './messageCounter.js';
 import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
 import { remoteProvider } from './remoteProvider.js';
 import { drawnStatusReport } from './drawnStatusReport.js';
@@ -136,11 +137,14 @@ export function serveRenderWorker(
   { resolveDeclaredPath }: RenderWorkerOptions = {}
 ) {
   extend(THREE as never);
-  const channel = createPortChannel(endpoint);
+  const channel = createPortChannel(
+    endpoint,
+    workerMessageCounter(() => countChange())
+  );
   const ownFrames = followPageFrames(endpoint, channel);
   const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
-  const cameras = relayEditorCameras(channel, createEditorCameras(), () => countChange());
-  const transport = workerTransport(channel, () => countChange());
+  const cameras = relayEditorCameras(channel, createEditorCameras());
+  const transport = workerTransport(channel);
   serveFrameRecording(channel);
   decodeImagesOnPage((url, scale) => channel.request<ImagePixels>('decodeImage', [url, scale]));
   drawSvgGlyphsOnPage((xml, box, placement) => channel.request('drawSvgGlyph', [xml, box, placement]));
@@ -165,7 +169,7 @@ export function serveRenderWorker(
     scene = openScene({
       source: null,
       rootScenePath,
-      provider: remoteProvider(channel, reach, resolveDeclaredPath, countChange),
+      provider: remoteProvider(channel, reach, resolveDeclaredPath),
     });
     jobs.sceneOpened(scene);
     // At once, as the page commits a new scene before its text: a first text that fails then keeps the view.
@@ -176,11 +180,10 @@ export function serveRenderWorker(
     const target = scene;
     applying = applying.then(async () => {
       if (target) await applySceneCommand(target, command);
-      markApplied();
     });
   });
 
-  /** Counts a file or view change in the page's order, so the page settles once the worker drew it. */
+  /** Counts a change the page counted, after the writes queued before it, so the page settles once drawn. */
   function countChange(): void {
     applying = applying.then(markApplied);
   }
@@ -224,20 +227,13 @@ export function serveRenderWorker(
       // At once: an input that follows reads them, as the page's does, such as an F after a hover.
       flushSync(render);
     }
-    countChange();
   });
 
-  channel.on('resize', (size: StageSize) => {
-    resize(size);
-    countChange();
-  });
+  channel.on('resize', (size: StageSize) => resize(size));
 
   channel.on('input', (input: StageInput) => stage?.input.dispatch(input));
 
-  channel.on('view2D', (view: StageView) => {
-    stage?.world2D.view.set(view);
-    countChange();
-  });
+  channel.on('view2D', (view: StageView) => stage?.world2D.view.set(view));
   channel.serve('rectOf2D', (path: string) => mounted().world2D.stage2D.rectOf.read(path));
   channel.serve('cameraView2D', (path: string) => mounted().world2D.stage2D.cameraViewOf.read(path));
 

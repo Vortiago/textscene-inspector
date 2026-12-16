@@ -1,4 +1,5 @@
 import { fromJobError, toJobError } from '../../workers/protocol.js';
+import type { MessageCounter } from './messageCounter.js';
 
 /** The part of a `MessagePort`, a `Worker` and a worker's global scope the channel uses. */
 export interface MessageEndpoint {
@@ -31,7 +32,8 @@ export interface PortChannel {
   close(): void;
 }
 
-export function createPortChannel(endpoint: MessageEndpoint): PortChannel {
+/** `counter` sees every message, so no change the worker draws can cross uncounted. */
+export function createPortChannel(endpoint: MessageEndpoint, counter: MessageCounter): PortChannel {
   const handlers = new Map<string, { handler: Handler; transferOf?: (value: unknown) => Transferable[] }>();
   const listeners = new Map<string, Handler>();
   const waiting = new Map<
@@ -41,20 +43,34 @@ export function createPortChannel(endpoint: MessageEndpoint): PortChannel {
   let lastId = 0;
 
   async function answer({ id, method, args }: { id: number; method: string; args: unknown[] }) {
+    const reply = await replyTo(method, args);
+    counter.handled(method);
+    endpoint.postMessage({ kind: 'reply', id, ...reply.message }, reply.transfer);
+  }
+
+  async function replyTo(method: string, args: unknown[]) {
     const served = handlers.get(method);
     try {
       if (!served) throw new Error(`expected a handler for "${method}", got none`);
       const value = await served.handler(...args);
-      endpoint.postMessage({ kind: 'reply', id, ok: true, value }, served.transferOf?.(value) ?? []);
+      return { message: { ok: true, value } as const, transfer: served.transferOf?.(value) ?? [] };
     } catch (error) {
-      endpoint.postMessage({ kind: 'reply', id, ok: false, error: toJobError(error) }, []);
+      return { message: { ok: false, error: toJobError(error) } as const, transfer: [] };
+    }
+  }
+
+  function hear({ name, payload }: Extract<Message, { kind: 'event' }>): void {
+    try {
+      listeners.get(name)?.(payload);
+    } finally {
+      counter.handled(name);
     }
   }
 
   function receive({ data }: MessageEvent): void {
     const message = data as Message;
     if (message.kind === 'request') void answer(message);
-    else if (message.kind === 'event') listeners.get(message.name)?.(message.payload);
+    else if (message.kind === 'event') hear(message);
     else settle(message);
   }
 
@@ -71,6 +87,7 @@ export function createPortChannel(endpoint: MessageEndpoint): PortChannel {
 
   return {
     request<T>(method: string, args: unknown[], transfer: Transferable[] = []) {
+      counter.sent(method);
       const id = ++lastId;
       return new Promise<T>((resolve, reject) => {
         waiting.set(id, { method, resolve: resolve as (value: unknown) => void, reject });
@@ -81,6 +98,7 @@ export function createPortChannel(endpoint: MessageEndpoint): PortChannel {
       handlers.set(method, { handler, transferOf });
     },
     send(name, payload, transfer = []) {
+      counter.sent(name);
       endpoint.postMessage({ kind: 'event', name, payload }, transfer);
     },
     on(name, listener) {

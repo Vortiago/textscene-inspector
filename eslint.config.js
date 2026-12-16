@@ -698,6 +698,22 @@ export default [
     },
   },
 
+  // The port channel counts each message the page sends the render worker, so a settle waits for it.
+  {
+    files: ['packages/textscene-core/src/r3f/renderThread/**/*.{ts,tsx}'],
+    ignores: ['**/portChannel.ts', '**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          property: 'postMessage',
+          message:
+            'Send through the port channel (portChannel.ts), whose counter counts each change the worker draws. A raw post skips the count, so the view settles before the worker draws it.',
+        },
+      ],
+    },
+  },
+
   // React may replay a cleanup while the next effect still uses the same material or draw.
   {
     files: ['packages/textscene-core/src/r3f/**/*.{ts,tsx}'],

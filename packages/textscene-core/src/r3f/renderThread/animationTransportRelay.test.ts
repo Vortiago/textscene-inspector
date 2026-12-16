@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AnimationTransport } from '../contexts/AnimationTransportContext.js';
 import { channelPair } from './portChannel.testkit';
+import { pageMessageCounter, workerMessageCounter } from './messageCounter';
 import { servePageTransport, workerTransport } from './animationTransportRelay.js';
 
 function pageTransport(overrides: Partial<AnimationTransport> = {}): AnimationTransport {
@@ -33,12 +34,15 @@ function pageTransport(overrides: Partial<AnimationTransport> = {}): AnimationTr
 const delivered = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 function relayed() {
-  const { page, worker } = channelPair();
   const sent = vi.fn();
   const received = vi.fn();
+  const { page, worker } = channelPair({
+    page: pageMessageCounter({ commandSent: sent, viewChangeSent: sent }),
+    worker: workerMessageCounter(received),
+  });
   return {
-    served: servePageTransport(page, sent),
-    inWorker: workerTransport(worker, received),
+    served: servePageTransport(page),
+    inWorker: workerTransport(worker),
     sent,
     received,
   };

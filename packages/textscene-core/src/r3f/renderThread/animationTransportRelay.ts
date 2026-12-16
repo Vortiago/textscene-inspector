@@ -48,8 +48,8 @@ export interface PageTransport {
   show(transport: AnimationTransport | null): void;
 }
 
-/** The page's half: `onSent` counts each state sent as a change the worker draws. */
-export function servePageTransport(channel: PortChannel, onSent: () => void): PageTransport {
+/** The page's half: sends the worker each new state of the page's transport. */
+export function servePageTransport(channel: PortChannel): PageTransport {
   let latest: AnimationTransport | null = null;
   let sent: TransportState | null | undefined;
   const registrations = new Map<number, () => void>();
@@ -72,22 +72,17 @@ export function servePageTransport(channel: PortChannel, onSent: () => void): Pa
       const state = transport && stateOf(transport);
       if (sent !== undefined && isEcho(sent, state)) return;
       sent = state;
-      onSent();
       channel.send('transport', state);
     },
   };
 }
 
 /** The worker's half: the page's transport for its view, null while the page has none. */
-export function workerTransport(
-  channel: PortChannel,
-  onReceived: () => void
-): ExternalStore<AnimationTransport | null> {
+export function workerTransport(channel: PortChannel): ExternalStore<AnimationTransport | null> {
   const store = createExternalStore<AnimationTransport | null>(null);
   const calls = remoteCalls(channel);
   channel.on('transport', (state: TransportState | null) => {
     store.set(state && { ...state, ...calls });
-    onReceived();
   });
   return store;
 }

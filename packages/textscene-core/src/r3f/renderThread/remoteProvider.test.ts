@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { channelPair } from './portChannel.testkit';
+import { pageMessageCounter, workerMessageCounter } from './messageCounter';
 import { providerReach, remoteProvider, serveProvider } from './remoteProvider';
 
 /** `hosted` served on one end of a channel, and the provider the other end reads it through. */
@@ -115,22 +116,19 @@ describe('remoteProvider', () => {
 
   it('counts each file change the page forwards, after the worker’s watchers heard it', async () => {
     let notify: (path: string) => void = () => {};
-    const { page: host, worker } = channelPair();
     const order: string[] = [];
-    serveProvider(
-      host,
-      {
-        loadResource: async () => null,
-        watch: (listener) => {
-          notify = listener;
-          return () => {};
-        },
+    const { page: host, worker } = channelPair({
+      page: pageMessageCounter({ commandSent: () => order.push('page counts'), viewChangeSent: () => {} }),
+      worker: workerMessageCounter(() => order.push('worker counts')),
+    });
+    serveProvider(host, {
+      loadResource: async () => null,
+      watch: (listener) => {
+        notify = listener;
+        return () => {};
       },
-      () => order.push('page counts')
-    );
-    const provider = remoteProvider(worker, { ...NO_REACH, canWatch: true }, undefined, () =>
-      order.push('worker counts')
-    );
+    });
+    const provider = remoteProvider(worker, { ...NO_REACH, canWatch: true });
     provider.watch!((path) => order.push(`watcher heard ${path}`));
 
     notify('res://shader.gdshader');

@@ -6,6 +6,7 @@ import { servePageJobRecording } from './jobRecordingRelay.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import type { ViewportMode } from '../viewportMode.js';
 import { createPortChannel } from './portChannel.js';
+import { pageMessageCounter } from './messageCounter.js';
 import { servePageFrames } from './pageFramePacing.js';
 import { providerReach, serveProvider } from './remoteProvider.js';
 import {
@@ -76,26 +77,16 @@ export interface RenderThread {
 }
 
 export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
-  const channel = createPortChannel(worker);
   const remote = createRemoteViewStatus({ capture: () => channel.request<RgbaImage>('capture', []) });
+  const channel = createPortChannel(worker, pageMessageCounter(remote));
   let stopServing = () => {};
   let stopCommands = () => {};
   let failed = (reason: string): void => void reason;
   channel.send('environment', pageEnvironment());
-  /** A change to what the view draws: the status settles once the worker has drawn it. */
-  const sendChange = (name: string, payload: unknown): void => {
-    remote.commandSent();
-    channel.send(name, payload);
-  };
-  /** A move of the view: a capture waits for the worker to draw it, as the scene has nothing to load. */
-  const sendViewChange = (name: string, payload: unknown): void => {
-    remote.viewChangeSent();
-    channel.send(name, payload);
-  };
   const stopRecording = recordWorkerFrames(channel);
   const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));
   channel.on('askFrame', pageFrames.ask);
-  const transport = servePageTransport(channel, () => remote.commandSent());
+  const transport = servePageTransport(channel);
   const jobs = servePageJobRecording(channel);
   channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
@@ -122,11 +113,8 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       stopServing();
       channel.send('scene', { rootScenePath: scene.rootScenePath, reach: providerReach(scene.provider) });
       jobs.show(scene);
-      stopServing = serveProvider(channel, scene.provider, () => remote.commandSent());
-      stopCommands = watchSceneCommands(scene, (command) => {
-        remote.commandSent();
-        channel.send('command', command);
-      });
+      stopServing = serveProvider(channel, scene.provider);
+      stopCommands = watchSceneCommands(scene, (command) => channel.send('command', command));
     },
     mountStage(canvas, mode, options, size) {
       const view = remote.viewReplaced();
@@ -139,14 +127,14 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       }
       channel.send('mount', { view, canvas: offscreen, mode, options, size }, [offscreen]);
     },
-    update: (options) => sendChange('options', options),
-    resize: (size) => sendViewChange('resize', size),
+    update: (options) => channel.send('options', options),
+    resize: (size) => channel.send('resize', size),
     onSelect: (listener) => channel.on('select', listener),
     input: (input) => channel.send('input', input),
     onStageRequest: (listener) => channel.on('stageRequest', listener),
-    followCameras: (cameras) => followWorkerCameras(channel, cameras, () => remote.viewChangeSent()),
+    followCameras: (cameras) => followWorkerCameras(channel, cameras),
     onFreelook: (listener) => channel.on('freelook', listener),
-    showView2D: (view) => sendViewChange('view2D', view),
+    showView2D: (view) => channel.send('view2D', view),
     showTransport: (shown) => transport.show(shown),
     onDrawnView2D: (listener) => channel.on('drawnView2D', listener),
     onViewportSize2D: (listener) => channel.on('viewportSize2D', listener),

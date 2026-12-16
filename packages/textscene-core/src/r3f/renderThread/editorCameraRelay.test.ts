@@ -6,6 +6,7 @@ import {
 } from '../editorView/editorCamera/editorCameras.js';
 import { variant } from '../../scene/variant.js';
 import { channelPair } from './portChannel.testkit';
+import { pageMessageCounter, workerMessageCounter } from './messageCounter';
 import { followWorkerCameras, relayEditorCameras } from './editorCameraRelay.js';
 
 /** A stage's camera: a fov it keeps, and a pose `move` changes. */
@@ -38,12 +39,15 @@ function stageCamera(scene = 'res://main.tscn') {
 }
 
 function relayed() {
-  const { page, worker } = channelPair();
   const poseSet = vi.fn();
   const poseSent = vi.fn();
-  const workerCameras = relayEditorCameras(worker, createEditorCameras(), poseSet);
+  const { page, worker } = channelPair({
+    page: pageMessageCounter({ commandSent: poseSent, viewChangeSent: poseSent }),
+    worker: workerMessageCounter(poseSet),
+  });
+  const workerCameras = relayEditorCameras(worker, createEditorCameras());
   const pageCameras = createEditorCameras();
-  followWorkerCameras(page, pageCameras, poseSent);
+  followWorkerCameras(page, pageCameras);
   return { workerCameras, pageCameras, poseSet, poseSent };
 }
 

@@ -21,38 +21,25 @@ export function providerReach(provider: ResourceProvider): ProviderReach {
   };
 }
 
-/** Answers the worker's reads, and hands `onChange` each file change first. Returns the end of both. */
-export function serveProvider(
-  channel: PortChannel,
-  provider: ResourceProvider,
-  onChange: () => void = () => {}
-): () => void {
+/** Answers the worker's reads, and sends it each file change. Returns the end of both. */
+export function serveProvider(channel: PortChannel, provider: ResourceProvider): () => void {
   channel.serve('loadResource', (path: string, type?: string, maxBytes?: number) =>
     provider.loadResource(path, type, maxBytes)
   );
   channel.serve('stamp', (path: string) => provider.stamp?.(path) ?? null);
   channel.serve('listFiles', (extension: string) => provider.listFiles?.(extension) ?? null);
   channel.serve('listDirectory', (folder: string) => provider.listDirectory?.(folder) ?? null);
-  return (
-    provider.watch?.((path) => {
-      onChange();
-      channel.send('fileChanged', path);
-    }) ?? (() => {})
-  );
+  return provider.watch?.((path) => channel.send('fileChanged', path)) ?? (() => {});
 }
 
-/** The worker brings its own sync `resolveDeclaredPath`. `onChanged` hears a change after the watchers. */
+/** The worker brings its own sync `resolveDeclaredPath`. */
 export function remoteProvider(
   channel: PortChannel,
   reach: ProviderReach,
-  resolveDeclaredPath?: ResourceProvider['resolveDeclaredPath'],
-  onChanged: () => void = () => {}
+  resolveDeclaredPath?: ResourceProvider['resolveDeclaredPath']
 ): ResourceProvider {
   const watchers = new Set<(path: string) => void>();
-  channel.on('fileChanged', (path: string) => {
-    watchers.forEach((watcher) => watcher(path));
-    onChanged();
-  });
+  channel.on('fileChanged', (path: string) => watchers.forEach((watcher) => watcher(path)));
   if (reach.resolvesDeclaredPaths && !resolveDeclaredPath)
     throw new Error('expected the worker to resolve declared paths as the page does, got no resolver');
   return {

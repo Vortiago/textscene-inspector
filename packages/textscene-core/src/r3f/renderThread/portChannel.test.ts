@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { channelPair } from './portChannel.testkit';
 
 function pair() {
@@ -46,5 +46,56 @@ describe('createPortChannel', () => {
     const answer = near.request('never', []);
     near.close();
     await expect(answer).rejects.toThrow('expected an answer to "never" before the channel closed');
+  });
+});
+
+describe('the counter of a port channel', () => {
+  /** A pair whose counters log each count, in the order the two sides make them. */
+  function countedPair() {
+    const log: string[] = [];
+    const counter = (side: string) => ({
+      sent: (name: string) => void log.push(`${side} sent ${name}`),
+      handled: (name: string) => void log.push(`${side} handled ${name}`),
+    });
+    const { page: near, worker: far } = channelPair({ page: counter('near'), worker: counter('far') });
+    return { near, far, log };
+  }
+
+  it('counts an event on both sides, after the far listener ran', async () => {
+    const { near, far, log } = countedPair();
+    far.on('tick', () => void log.push('far heard tick'));
+
+    near.send('tick', null);
+
+    await vi.waitFor(() => expect(log).toEqual(['near sent tick', 'far heard tick', 'far handled tick']));
+  });
+
+  it('counts an event no far listener hears, so the two counts still meet', async () => {
+    const { near, log } = countedPair();
+
+    near.send('unheard', null);
+
+    await vi.waitFor(() => expect(log).toEqual(['near sent unheard', 'far handled unheard']));
+  });
+
+  it('counts a request once the far handler settles, before the near side hears the answer', async () => {
+    const { near, far, log } = countedPair();
+    far.serve('read', async () => 1);
+
+    await near.request('read', []);
+    log.push('near answered');
+
+    expect(log).toEqual(['near sent read', 'far handled read', 'near answered']);
+  });
+
+  it('counts a request whose far handler threw', async () => {
+    const { near, far, log } = countedPair();
+    far.serve('fail', () => {
+      throw new Error('expected a size, got -1');
+    });
+
+    await expect(near.request('fail', [])).rejects.toThrow('expected a size');
+
+    expect(log).toEqual(['near sent fail', 'far handled fail']);
   });
 });
