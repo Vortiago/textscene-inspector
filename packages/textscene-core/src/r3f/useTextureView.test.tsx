@@ -11,6 +11,7 @@ import type { ViewSampler } from '../resources/textures/textureView';
 import { fakeTiledUploads } from './tiledUpload/fakeTiledUploads.testkit';
 import { setup } from '../resources/textures/animatedtexture/animatedTexture.testkit';
 import {
+  retainedImageSize,
   useDrawnPixelWindow,
   useOwnedTextureView,
   useTextureView,
@@ -190,15 +191,27 @@ describe('useOwnedTextureView', () => {
 });
 
 describe('useWindowedTextureView', () => {
-  it("shows a live target's cell through the window inside the cell's copy", () => {
+  it.each([
+    { units: 'UVs', window: { repeat: { x: 0.25, y: 0.5 }, offset: { x: 0.25, y: 0.5 } } },
+    { units: 'pixels', window: { x: 8, y: 0, w: 8, h: 8 } },
+  ])("shows a live target's cell in $units inside the cell's copy", ({ window }) => {
     const target = createCanvasTarget(32, 16, 'SubViewport', canvasColorSpaceOf(false));
     const withdraw = publishLiveTargets([target.texture], null, false);
-    const window = { repeat: { x: 0.25, y: 0.5 }, offset: { x: 0.25, y: 0.5 } };
     const { result } = renderHook(() =>
       useWindowedTextureView(target.texture, { colorSpace: THREE.SRGBColorSpace }, window)
     );
     expect([result.current?.repeat.x, result.current?.offset.x]).toEqual([0.8, 0.1]);
+    expect(result.current?.source).not.toBe(target.texture.source);
+    expect(retainedImageSize(target.texture, result.current)).toBeUndefined();
     withdraw();
+  });
+
+  it('uses the drawn image size only for a different image during a static replacement', () => {
+    const { player, red, green } = setup();
+    expect(retainedImageSize(green.rid, red.rid)).toEqual({ width: 1, height: 1 });
+    expect(retainedImageSize(green.rid, green.rid.clone())).toBeUndefined();
+    expect(retainedImageSize(green.rid, null)).toBeUndefined();
+    expect(retainedImageSize(player.proxy, red.rid)).toBeUndefined();
   });
 });
 

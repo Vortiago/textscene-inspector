@@ -17,8 +17,7 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
-import { useTexture2D } from '../../../../resources/useTexture2D';
+import { useIconOverride, useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import { useNodeReference } from '../../../../resources/reading';
 import { multiplyModulate, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
@@ -56,7 +55,6 @@ interface PortProps {
   renderOrder: number;
 }
 
-/** One port icon. A dedicated component so its `useTexture2D` call keeps a stable hook count across a dynamic slot count. */
 function GraphNodePort({
   solveNode,
   defaultSize,
@@ -67,10 +65,14 @@ function GraphNodePort({
   y,
   renderOrder,
 }: PortProps) {
-  const custom = useTexture2D(useNodeReference(iconRef, solveNode.resources));
-  const defaultTexture = useNodeIcon(solveNode.icons.port, GRAPH_PORT_ICON);
-  const texture = custom.texture ?? defaultTexture;
-  const size = custom.size ? { x: custom.size.width, y: custom.size.height } : defaultSize;
+  // graph_node.cpp:301-309
+  const custom = useIconOverride(useNodeReference(iconRef, solveNode.resources));
+  const fallback = useNodeIcon(
+    custom === undefined ? solveNode.icons.port : undefined,
+    custom === undefined ? GRAPH_PORT_ICON : null
+  );
+  const texture = custom ?? fallback;
+  const size = texture?.size ?? defaultSize;
   const { color, opacity } = useTintedColor(tintOwn, slotColor);
 
   return (
@@ -98,7 +100,6 @@ export function GraphNode({
   const selected = props.selected === true;
   const styles = graphNodeStyles(solveNode);
   const portSize = scaledIconSizeOf(GRAPH_PORT_ICON_SIZE, theme.scale);
-  const resizerSize = scaledIconSizeOf(RESIZER_SE_ICON_SIZE, theme.scale);
   const panelStyle = selected ? styles.panelSelected : styles.panel;
   const titlebarStyle = selected ? styles.titlebarSelected : styles.titlebar;
 
@@ -123,6 +124,7 @@ export function GraphNode({
     props.resizable === true ? solveNode.icons.resizer : undefined,
     props.resizable === true ? RESIZER_SE_ICON : null
   );
+  const resizerSize = resizerTexture?.size ?? scaledIconSizeOf(RESIZER_SE_ICON_SIZE, theme.scale);
   const resizerTint = useTintedColor(tint.own, requiredThemeItem(solveNode.colors, 'resizer_color'));
 
   return (

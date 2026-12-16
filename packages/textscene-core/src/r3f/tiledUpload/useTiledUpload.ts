@@ -16,14 +16,17 @@ import { TiledUploadContext, type TiledUploads } from './TiledUploadContext';
  * `texture` once it is on the GPU, else the texture shown before it, else null. The caller frees
  * what it passed in: a texture on screen may be an earlier input.
  */
-export function useTiledUpload<T extends THREE.Texture>(texture: T | null): T | null {
+export function useTiledUpload<T extends THREE.Texture>(texture: T | null, owner?: object): T | null {
   const queue = useContext(TiledUploadContext);
   const isTiled =
     texture !== null && queue !== null && !hasChangingBacking(texture) && queue.needsTiling(texture);
   /** The newest tiled texture whose upload finished. Set only there, so a pass-through never renders twice. */
   const [uploaded, setUploaded] = useState<{ texture: T; queue: TiledUploads } | null>(null);
   /** Written after each commit: what the hook showed, kept while a tiled texture uploads. */
-  const lastShown = useRef<{ texture: T | null; queue: TiledUploads | null }>({ texture: null, queue: null });
+  const lastShown = useRef<{ texture: T | null; queue: TiledUploads | null; owner?: object }>({
+    texture: null,
+    queue: null,
+  });
   const textures = useViewWork()?.textures;
 
   useEffect(() => {
@@ -43,11 +46,14 @@ export function useTiledUpload<T extends THREE.Texture>(texture: T | null): T | 
   }, [texture, queue, isTiled, textures]);
 
   const ready = uploaded?.texture === texture && uploaded?.queue === queue;
-  const fallback = lastShown.current.queue === queue ? lastShown.current.texture : null;
+  // One hook can switch between several resource properties, each with its own draw dimensions.
+  const previous = lastShown.current;
+  const fallback = previous.queue === queue && previous.owner === owner ? previous.texture : null;
   const shown = !isTiled || ready ? texture : fallback;
   useEffect(() => {
     lastShown.current.texture = shown;
     lastShown.current.queue = queue;
+    lastShown.current.owner = owner;
   });
   // After the effect above, which allocates a large texture's storage empty.
   useViewportAnisotropy(texture);

@@ -1,39 +1,39 @@
 import { describe, expect, it } from 'vitest';
+import { renderHook } from '@testing-library/react';
 import * as THREE from 'three';
-import { rectTextureSampler, sampledDraw } from './rectTexture';
+import { sampledDraw } from '../../../../r3f/controls/native/rectTexture';
+import { useRectTextureSampler } from './rectTexture';
 import { textureRectDraw } from './nativeSolver';
 import { TextureStretchMode } from '../../../../godot/scene/textureStretch';
 import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';
 import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../../godot/scene/canvasItem';
-import { canvasItemViewSampler } from '../../../../r3f/canvasItemTextureSampler';
-import { canvasColorSpaceOf } from '../../../../r3f/canvasColorSpace';
-
 const TEXTURE_SIZE = { x: 64, y: 32 };
-const SAMPLER = canvasItemViewSampler(
-  { filter: CanvasItemTextureFilter.NEAREST, repeat: CanvasItemTextureRepeat.DISABLED },
-  canvasColorSpaceOf(false).textureColorSpace
-);
+const SAMPLER = { filter: CanvasItemTextureFilter.NEAREST, repeat: CanvasItemTextureRepeat.DISABLED };
 const WHOLE = { offset: { x: 0, y: 0 }, size: TEXTURE_SIZE, tile: false, textureSize: TEXTURE_SIZE };
-const NO_FLIP = { flipH: false, flipV: false };
 
-describe('rectTextureSampler', () => {
+function sample(draw: typeof WHOLE, flipV = false) {
+  const { result } = renderHook(() => useRectTextureSampler(draw, SAMPLER, undefined, { flipV }));
+  return result.current!;
+}
+
+describe('useRectTextureSampler', () => {
   it('samples the undecoded bytes', () => {
-    expect(rectTextureSampler(WHOLE, SAMPLER, NO_FLIP).colorSpace).toBe(THREE.NoColorSpace);
+    expect(sample(WHOLE).colorSpace).toBe(THREE.NoColorSpace);
   });
 
   it("applies the item's sampler", () => {
-    const { filter, wrap } = rectTextureSampler(WHOLE, SAMPLER, NO_FLIP);
+    const { filter, wrap } = sample(WHOLE);
     expect([filter?.magFilter, wrap]).toEqual([THREE.NearestFilter, THREE.ClampToEdgeWrapping]);
   });
 
   it("repeats a STRETCH_TILE draw whatever the item's texture_repeat", () => {
     const tiled = { ...WHOLE, size: { x: 128, y: 64 }, tile: true };
-    const { wrap, window } = rectTextureSampler(tiled, SAMPLER, NO_FLIP);
+    const { wrap, window } = sample(tiled);
     expect([wrap, window?.repeat]).toEqual([THREE.RepeatWrapping, { x: 2, y: 2 }]);
   });
 
   it('sets the flipped window of the draw', () => {
-    expect(rectTextureSampler(WHOLE, SAMPLER, { flipH: false, flipV: true }).window).toEqual({
+    expect(sample(WHOLE, true).window).toEqual({
       repeat: { x: 1, y: -1 },
       offset: { x: 0, y: 1 },
     });

@@ -8,6 +8,7 @@ import type { ParticleCollisions } from '../../../shaders/particles/particleColl
 import type { EmissionRoles } from '../../../shaders/particles/transpileParticles';
 import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useShaderTextures } from '../../../r3f/shaderTextures/shaderTextures';
+import { useGlobalSamplerKey } from '../../../r3f/shaderGlobals/useGlobalTexturesKey';
 import { canvasShaderTime } from '../../../r3f/shaderTime/canvasShaderTime';
 import {
   useIsTranslatorLoadFailed,
@@ -104,10 +105,21 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
     if (settlesNothing) publishEmissions(NO_EMISSIONS);
   }, [settlesNothing, publishEmissions]);
   const subEmitterAmount = subEmitter?.amount ?? null;
+  const globalTextures = useGlobalSamplerKey(particles?.parameters);
   const job = useMemo(
     () =>
       particles && collisions && !isWaiting && !isTooLarge && taken !== null
-        ? { particles, textures, emitter, emissionTransform, trail, collisions, subEmitterAmount, taken }
+        ? {
+            particles,
+            textures,
+            globalTextures,
+            emitter,
+            emissionTransform,
+            trail,
+            collisions,
+            subEmitterAmount,
+            taken,
+          }
         : null,
     [
       particles,
@@ -116,6 +128,7 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
       isTooLarge,
       taken,
       textures,
+      globalTextures,
       emitter,
       emissionTransform,
       trail,

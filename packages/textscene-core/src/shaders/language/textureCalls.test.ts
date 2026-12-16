@@ -6,6 +6,7 @@ import {
   DepthTexture,
   LessEqualCompare,
   LinearMipmapLinearFilter,
+  RedFormat,
   RGBAIntegerFormat,
   UnsignedIntType,
 } from 'three';
@@ -26,6 +27,7 @@ import { treeOf } from './parsedTree.testkit.js';
 import { GODOT_SAMPLING } from '../uniforms/samplerState.js';
 import { SAMPLER_DEFAULTS } from '../uniforms/samplerTextures.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
+import { recordGodotFormat } from '../../resources/textures/sourceColorSpace.js';
 
 const flat = () => texture(new DataTexture(new Uint8Array(4), 1, 1)) as unknown as Node;
 const layers = () => texture(new DataArrayTexture(new Uint8Array(4), 1, 1, 1)) as unknown as Node;
@@ -48,6 +50,17 @@ function glslOf(id: string, operands: Node[]): string {
 }
 
 describe('builtInCall of a texture function', () => {
+  it('samples a one-channel Lum8 volume as opaque gray and preserves a stored red volume', () => {
+    const sheet = new Data3DTexture(new Uint8Array([73]), 1, 1, 1);
+    sheet.format = RedFormat;
+    const glsl = () =>
+      glslOf('texture(sampler3D,vec3)', [texture3D(sheet) as unknown as Node, vec3(0.5) as unknown as Node]);
+    const opaque = /vec4\( (node(?:Var|Const)\d+), \1, \1, 1\.0 \)/;
+    expect(glsl()).not.toMatch(opaque);
+    recordGodotFormat(sheet, 'Lum8');
+    expect(glsl()).toMatch(opaque);
+  });
+
   it('samples with texture', () => {
     expect(glslOf('texture(sampler2D,vec2)', [flat(), uv()])).toMatch(/texture\( nodeUniform\d+, /);
   });

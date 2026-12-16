@@ -6,10 +6,7 @@
 import * as THREE from 'three';
 import { formatHasSrgbView } from '../../godot/rendering/srgbView.js';
 import { pinNoColorSpace } from './textureView';
-import { markNoSrgbView } from '../../shaders/uniforms/srgbView.js';
-
-/** The `Image::format_names` entry. In `userData`, so every `clone()` carries it. */
-const GODOT_FORMAT = 'textsceneGodotFormat';
+import { GODOT_FORMAT, markNoSrgbView } from '../../shaders/uniforms/srgbView.js';
 
 /**
  * Records on `texture` the format Godot holds its image in, and returns it. A format with no sRGB

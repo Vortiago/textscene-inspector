@@ -55,7 +55,7 @@ function PanoramaProbe({ name, sky, holderPath }: EnvironmentLayerProps & { name
 vi.mock('../../../r3f/environment/Compositor', () => ({
   Compositor: function Compositor() {
     const { glowMap } = usePassToneMap();
-    return <group name="Compositor" userData={{ glowMap }} />;
+    return <group name="Compositor" userData={{ glowMap: glowMap?.texture }} />;
   },
 }));
 

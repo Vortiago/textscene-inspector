@@ -117,6 +117,7 @@ function wrapped(source: AtlasSourceModel, id: string, region?: string): AtlasSo
 const canvas = (source: AtlasSourceModel) => wrapped(source, 'canvas');
 const region = (source: AtlasSourceModel, x = 0) => wrapped(source, 'region', `Rect2(${x},0,4,4)`);
 const chain = (source: AtlasSourceModel) => canvas(region(wrapped(source, 'sheet')));
+const largeSheet = (seed: number, file?: string, id?: string) => noiseAtlas(seed, file, id, 384, 384);
 
 describe('a procedural tile atlas during live edits', () => {
   afterEach(resetProceduralTextures);
@@ -187,7 +188,11 @@ describe('a procedural tile atlas during live edits', () => {
     right.unmount();
   });
 
-  async function openAtlas(initialProps = noiseAtlas(1), files?: Record<string, ParsedResource>) {
+  async function openAtlas(
+    initialProps = noiseAtlas(1),
+    initialNoise: 'sync' | 'worker' = 'sync',
+    files?: Record<string, ParsedResource>
+  ) {
     await loadWorkerJobs();
     let worker: FakeWorker;
     const loader = new ResourceLoader(undefined, { createWorker: () => (worker = new FakeWorker()) });
@@ -217,6 +222,10 @@ describe('a procedural tile atlas during live edits', () => {
         return worker;
       });
     const respond = async (from = worker) => act(async () => from.respond());
+    if (initialNoise === 'worker') {
+      await waiting('noise-texture-2d');
+      await respond();
+    }
     await waiting('padded-atlas');
     await respond();
     const first = textureIn(hook.result) as THREE.DataTexture;
@@ -277,11 +286,13 @@ describe('a procedural tile atlas during live edits', () => {
   });
 
   it.each([
-    ['diffuse reference', canvas(noiseAtlas(20)), canvas(noiseAtlas(21, 'res://room.tscn', 'other'))],
-    ['inner file', chain(noiseAtlas(20)), chain(noiseAtlas(21, 'res://garden.tscn'))],
-    ['atlas region', region(noiseAtlas(20)), region(noiseAtlas(21), 1)],
+    ['resource', largeSheet(20), largeSheet(21, 'res://room.tscn', 'another')],
+    ['file', largeSheet(20), largeSheet(21, 'res://garden.tscn')],
+    ['diffuse reference', canvas(largeSheet(20)), canvas(largeSheet(21, 'res://room.tscn', 'other'))],
+    ['inner file', chain(largeSheet(20)), chain(largeSheet(21, 'res://garden.tscn'))],
+    ['atlas region', region(largeSheet(20)), region(largeSheet(21), 1)],
   ] as const)('drops the previous tiles when the %s changes', async (_, original, next) => {
-    const { result, edit, waiting, respond } = await openAtlas(original);
+    const { result, edit, waiting, respond, first } = await openAtlas(original, 'worker');
     edit(next);
     await waiting('noise-texture-2d');
     expect(result.current).toBe('building');
@@ -290,6 +301,7 @@ describe('a procedural tile atlas during live edits', () => {
     expect(result.current).toBe('building');
     await respond();
     expect(textureIn(result)).toBeInstanceOf(THREE.DataTexture);
+    expect(imageSize(textureIn(result).image)).toEqual(imageSize(first.image));
   });
 
   it('distinguishes two .tres sheets at the same ExtResource literal', async () => {
@@ -302,13 +314,14 @@ describe('a procedural tile atlas during live edits', () => {
       parseTresFile(`[gd_resource type="NoiseTexture2D" format=3]
 [sub_resource type="FastNoiseLite" id="field"]
 seed = ${seed}
+fractal_type = 0
 [resource]
 noise = SubResource("field")
-width = 4
-height = 4
+width = 384
+height = 384
 generate_mipmaps = false
 `);
-    const { result, edit, waiting, respond } = await openAtlas(sheet('res://first.tres'), {
+    const { result, edit, waiting, respond } = await openAtlas(sheet('res://first.tres'), 'worker', {
       'res://first.tres': noise(20),
       'res://second.tres': noise(21),
     });
@@ -320,6 +333,7 @@ generate_mipmaps = false
     expect(result.current).toBe('building');
     await respond();
     expect(textureIn(result)).toBeInstanceOf(THREE.DataTexture);
+    expect(imageSize(textureIn(result).image)).toEqual({ width: 8, height: 8 });
   });
 
   it('keeps the wrapped image on a cached revert, then releases it when the sheet disappears', async () => {
@@ -503,6 +517,27 @@ generate_mipmaps = false
   it.each([
     ['resource', noiseAtlas(2, 'res://room.tscn', 'another')],
     ['file', noiseAtlas(2, 'res://garden.tscn')],
+  ] as const)(
+    'builds a small replacement %s immediately but waits for its own padding',
+    async (_, source) => {
+      const { result, edit, waiting, respond, recorder, first } = await openAtlas();
+      edit(source);
+      expect(result.current).toBe('building');
+      expect(recorder.snapshot().jobs.at(-1)).toMatchObject({
+        kind: 'noise-texture-2d',
+        attempts: [{ path: 'sync', outcome: 'success' }],
+      });
+      await waiting('padded-atlas');
+      expect(result.current).toBe('building');
+      await respond();
+      const latest = textureIn(result) as THREE.DataTexture;
+      expect(latest).toBeInstanceOf(THREE.DataTexture);
+      expect(imageSize(latest.image)).toEqual({ width: 8, height: 8 });
+      expect(latest.image.data).not.toEqual(first.image.data);
+    }
+  );
+
+  it.each([
     ['image size', noiseAtlas(2, 'res://room.tscn', 'tiles', 5)],
     ['grid', { ...noiseAtlas(2), margins: { x: 1, y: 0 } }],
   ] as const)('does not bridge a change of %s', async (_, source) => {

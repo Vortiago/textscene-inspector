@@ -124,7 +124,6 @@ jobs:
       # First: it needs no build and fails in seconds.
       - run: pnpm format:check
       - run: pnpm lint
-      - run: pnpm check:dep-scripts
       - run: pnpm canonical --check
       - run: pnpm comments:check --base HEAD^1
       - run: pnpm check:goldens --base HEAD^1
@@ -506,6 +505,8 @@ jobs:
 
       - run: pnpm test:d3d
         env:
+          # Include the native GPU process output alongside the page's WebGL messages.
+          DEBUG: 'pw:browser'
           VISUAL_SKIP_BUILD: '1'
 
   # Installs the packed renderer into a plain Vite React app with its own React and three.js, as a

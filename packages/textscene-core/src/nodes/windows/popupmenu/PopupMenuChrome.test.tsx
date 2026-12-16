@@ -9,6 +9,7 @@ import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import { flatStyleBox, type StyleBoxFlatData } from '../../../r3f/controls/native/styleBoxFlat';
 import { measureText } from '../../../r3f/controls/native/text/measurer';
 import { painterEnv } from '../../../r3f/controls/native/testing/painterProps';
+import { emptyIcon, findIconMeshes } from '../../../r3f/controls/native/testing/ownIcon';
 import { PopupMenuChrome } from './PopupMenuChrome';
 import { many, menu, text } from './testing/menuNode';
 
@@ -57,6 +58,31 @@ const withPanel = (window: SolveNode): SolveNode => ({
 });
 
 describe('<PopupMenuChrome>', () => {
+  it('draws the check mark at natural size but fits the item icon inside its atlas cell', async () => {
+    const icon = emptyIcon({ region: 'Rect2(1, 2, 8, 4)', margin: 'Rect2(3, 2, 1, 0)' });
+    const item = { icon: { x: 9, y: 4 }, checkable: 1 };
+    const n = {
+      ...menu([item], {}, false, { 'item_0/icon': icon.ref }),
+      resources: icon.resources,
+      icons: { unchecked: icon },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <PopupMenuChrome
+        {...painterEnv()}
+        measureText={measureText}
+        solveNode={n}
+        rect={WINDOW_RECT}
+        renderOrder={0}
+      />
+    );
+    const maps = findIconMeshes(renderer.scene).map((m) => (m.material as THREE.MeshBasicMaterial).map!);
+    expect(maps.map((m) => m.repeat.toArray())).toEqual([
+      [2, 1],
+      [1.5, 0.5],
+    ]);
+    await renderer.unmount();
+  });
+
   it('draws the panel across the whole window', async () => {
     const [panel] = await meshBounds(withPanel(menu(text('Open'))));
     expect(panel).toEqual({ x: 0, y: 0, w: 100, h: 100 });

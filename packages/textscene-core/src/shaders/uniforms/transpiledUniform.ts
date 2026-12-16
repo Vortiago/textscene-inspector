@@ -1,3 +1,4 @@
+import type { TextureNode } from 'three/webgpu';
 import { NIL, variant, type Variant } from '../../godot/variant/value/variant.js';
 import type { Value } from '../language/emitValue.js';
 import { isBackBufferHint, type ShaderNode, type UniformNode } from '../language/shaderTree.js';
@@ -20,6 +21,8 @@ export type ParameterValue = Variant | SamplerValue | null;
 /** A uniform of a transpiled shader, which takes the material's value. */
 export interface TranspiledUniform {
   readonly declaration: UniformNode;
+  readonly textureNodes?: readonly TextureNode[];
+  readonly formatReaders?: Set<() => void>;
   /** False while Godot cannot build the material's uniform set, so it does not draw the material. */
   readonly isDrawable: boolean;
   /** The material's value. Nothing, null or NIL erases it (`material.cpp:450`). */
@@ -133,6 +136,14 @@ class GlobalSamplerBinding implements TranspiledUniform {
 
   get value(): Value {
     return this.sampler.value;
+  }
+
+  get textureNodes(): readonly TextureNode[] {
+    return this.sampler.textureNodes;
+  }
+
+  get formatReaders(): Set<() => void> | undefined {
+    return this.sampler.formatReaders;
   }
 
   get isDrawable(): boolean {

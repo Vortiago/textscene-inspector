@@ -127,7 +127,7 @@ it('samples a glow map by its whole RID and rejects a CanvasTexture RID', () => 
     { wrapper }
   );
   const [glow, invalidGlow] = hook.result.current;
-  expect(glow?.image).toMatchObject({ width: 16 });
+  expect(glow?.texture.image).toMatchObject({ width: 16 });
   expect(invalidGlow).toBeNull();
   hook.unmount();
 });

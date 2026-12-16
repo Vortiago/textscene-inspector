@@ -79,6 +79,7 @@ const NEVER = new Promise<never>(() => {});
 const UNBUILT_TEXTURE: ProceduralTextureLookup = {
   status: 'pending',
   key: 'unbuilt',
+  isBuilding: () => true,
   start: () => ({ settled: NEVER, release: () => {} }),
   buildNow: () => null,
 };

@@ -23,7 +23,7 @@ import { curveTextureWidth, decodeCurveTexture } from '../curvetexture/decode';
 import { decodeGradientTexture1D } from '../gradienttexture1d/decode';
 import { decodeGradientTexture2D, GRADIENT } from '../gradienttexture2d/decode';
 import { IMAGE } from '../image/kind';
-import { readNoiseSources } from '../noiseSources';
+import { readNoiseTexture } from '../noiseSources';
 import { decodeNoiseTexture2D } from '../noisetexture2d/decode';
 import { VIEWPORT_TEXTURE_TYPE } from '../viewporttexture/types';
 import type { Texture2D } from './types';
@@ -98,11 +98,7 @@ const LAYERS: Readonly<Record<string, LayerDecode>> = {
       curves: [curveAt(properties.curve_x), curveAt(properties.curve_y), curveAt(properties.curve_z)],
     };
   },
-  NoiseTexture2D: ({ properties }, follow) => {
-    const texture = decodeNoiseTexture2D(properties);
-    const sources = readNoiseSources(texture, follow);
-    return sources && { form: 'noise', texture, sources };
-  },
+  NoiseTexture2D: ({ properties }, follow) => readNoiseTexture(decodeNoiseTexture2D(properties), follow),
   ImageTexture: ({ properties }, follow) => {
     const image = follow.read(IMAGE, properties.image).value;
     return image && { form: 'image', image };

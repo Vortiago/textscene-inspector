@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordGodotFormat } from '../../resources/textures/sourceColorSpace';
+import { oneBackendBuilds } from '../generatedShader.testkit.js';
+import { registerNodesHandler } from '../pipeline/nodeObject.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import { drawGlowLevel } from './gaussianGlow.js';
 import { reduceLuminance } from './luminance.js';
@@ -98,4 +101,70 @@ describe('PostProcess', () => {
     const [first, second] = vi.mocked(drawCompute).mock.calls.filter((call) => 'source_color' in call[2]);
     expect(second![1]).toBe(first![1]);
   });
+
+  it.each([THREE.SRGBColorSpace, THREE.LinearSRGBColorSpace])(
+    'reuses the tone map only for the same colour correction format with %s output',
+    async (outputColorSpace) => {
+      const actual = await vi.importActual<typeof import('../template/compute/drawCompute.js')>(
+        '../template/compute/drawCompute.js'
+      );
+      const chain = new PostProcess();
+      const frame = frameOf(16, 16);
+      const red = new THREE.Data3DTexture(new Uint8Array([96]), 1, 1, 1);
+      red.format = THREE.RedFormat;
+      const gray = recordGodotFormat(red.clone(), 'Lum8');
+      const rgba = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 255]), 1, 1, 1);
+      const build = oneBackendBuilds();
+      const programs = new Map<string, string>();
+      const keys: string[] = [];
+      const renderer = {
+        ...RENDERER,
+        outputColorSpace,
+        properties: { has: () => false },
+        render(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>) {
+          const key = mesh.material.customProgramCacheKey();
+          keys.push(key);
+          if (!programs.has(key)) programs.set(key, build(mesh.material).fragment);
+        },
+      } as unknown as THREE.WebGLRenderer;
+      registerNodesHandler(renderer, { setObject() {} });
+      function draw(texture: THREE.Texture) {
+        const colorCorrection = {
+          isOneDimensional: false,
+          raw: outputColorSpace === THREE.SRGBColorSpace ? texture : rgba,
+          decoding: outputColorSpace === THREE.SRGBColorSpace ? rgba : texture,
+        };
+        chain.render(renderer, frame, null, { ...SETTINGS, colorCorrection }, 0);
+        const call = vi.mocked(drawCompute).mock.lastCall!;
+        expect(call[2].source_color_correction).toBe(texture);
+        const node = call[1].textures.get('source_color_correction')!;
+        const placeholder = node.value;
+        actual.drawCompute(...call);
+        expect(node.value).toBe(placeholder);
+        return call[1].mesh.material;
+      }
+      const first = draw(gray);
+      const firstVersion = first.version;
+      expect(draw(gray.clone())).toBe(first);
+      expect(first.version).toBe(firstVersion);
+      const second = draw(rgba);
+      expect(second).not.toBe(first);
+      const secondVersion = second.version;
+      expect(draw(rgba.clone())).toBe(second);
+      expect(second.version).toBe(secondVersion);
+      const third = draw(red);
+      expect(draw(gray)).toBe(first);
+      expect(draw(rgba)).toBe(second);
+      expect(programs.size).toBe(3);
+      const [grayKey, , rgbaKey, , redKey] = keys;
+      expect(keys).toEqual([grayKey, grayKey, rgbaKey, rgbaKey, redKey, grayKey, rgbaKey]);
+      const opaque = /vec4\( (node(?:Var|Const)\d+), \1, \1, 1\.0 \)/;
+      expect(programs.get(grayKey!)).toMatch(opaque);
+      expect(programs.get(rgbaKey!)).not.toMatch(opaque);
+      expect(programs.get(redKey!)).not.toMatch(opaque);
+      const disposed = [first, second, third].map((material) => vi.spyOn(material, 'dispose'));
+      chain.dispose();
+      for (const dispose of disposed) expect(dispose).toHaveBeenCalledOnce();
+    }
+  );
 });

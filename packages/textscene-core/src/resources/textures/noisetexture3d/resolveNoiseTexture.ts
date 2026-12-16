@@ -1,6 +1,7 @@
 import { perObject } from '@textscene/utils/perObject';
 import { proceduralBuild, type ProceduralBuildPlan, type ProceduralTextureLookup } from '../proceduralBuilds';
 import type { NoiseTexture3DSource } from '../texture3d/types';
+import { recordGodotFormat } from '../sourceColorSpace';
 import { noiseDataTexture3D, noiseTexture3DFits } from './build';
 import type { NoiseTexture3DInput } from './texels';
 
@@ -30,6 +31,9 @@ function plan({
     input,
     contentKey: `NoiseTexture3D:${JSON.stringify(input)}`,
     buildsAtOnce: decoded.width * decoded.height * decoded.depth <= AT_ONCE_TEXELS,
-    wrap: ({ texels }) => noiseDataTexture3D(texels, decoded),
+    wrap: ({ texels }) => {
+      const texture = noiseDataTexture3D(texels, decoded);
+      return input.colorRamp ? texture : recordGodotFormat(texture, 'Lum8');
+    },
   };
 }

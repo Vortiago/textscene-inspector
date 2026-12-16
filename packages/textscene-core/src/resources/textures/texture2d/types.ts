@@ -12,7 +12,7 @@ import type { CurveTexture, CurveTriple } from '../curvetexture/types';
 import type { GradientTexture1D } from '../gradienttexture1d/types';
 import type { GradientTexture2D, Gradient } from '../gradienttexture2d/types';
 import type { SavedImage } from '../image/kind';
-import type { NoiseSources } from '../noiseSources';
+import type { EmptyNoiseTexture, NoiseSources } from '../noiseSources';
 import type { NoiseTexture2DData } from '../noisetexture2d/types';
 
 export type Texture2D = CanvasTextureLayer | AtlasTextureLayer | Texture2DSource;
@@ -57,6 +57,7 @@ export type Texture2DSource =
   | CurveTextureSource
   | CurveXYZTextureSource
   | NoiseTexture2DSource
+  | EmptyNoiseTexture<NoiseTexture2DData>
   | { readonly form: 'image'; readonly image: SavedImage }
   | ViewportTextureSource;
 

@@ -97,7 +97,7 @@ export function builtAtFirstDraw(build: () => THREE.Material): PrepassDraw {
 /** Godot's default material in the depth variant: the surface's vertex stage, and back faces culled. */
 function defaultDepthMaterial(material: BoundNodeMaterial, program: PrepassProgram): BoundNodeMaterial {
   const depth = depthMaterial(material, program.shader, 'depth-default');
-  depth.stageWith(() => setPosition(depth, program.depthStages()));
+  depth.stageWith((draw) => setPosition(draw, program.depthStages()));
   depth.fragmentNode = vec4(0) as unknown as Node;
   depth.side = THREE.FrontSide;
   return depth;
@@ -106,10 +106,10 @@ function defaultDepthMaterial(material: BoundNodeMaterial, program: PrepassProgr
 /** The surface's depth variant: alpha cut at the threshold (`scene_forward_clustered.glsl:1426`). */
 function ownDepthMaterial(material: BoundNodeMaterial, program: PrepassProgram): BoundNodeMaterial {
   const depth = depthMaterial(material, program.shader, 'depth-own');
-  depth.stageWith(() => {
+  depth.stageWith((draw) => {
     const stages = program.depthStages();
-    setPosition(depth, stages);
-    depth.fragmentNode = stages.fragment();
+    setPosition(draw, stages);
+    draw.fragmentNode = stages.fragment();
   });
   depth.side = material.side;
   cutAtPrepassThreshold(program);
@@ -123,10 +123,10 @@ function normalRoughnessMaterial(
   normalRoughnessStages: () => EmittedStages
 ): BoundNodeMaterial {
   const drawn = prepassMaterial(material, program.shader, 'normal-roughness');
-  drawn.stageWith(() => {
+  drawn.stageWith((draw) => {
     const stages = normalRoughnessStages();
-    setPosition(drawn, stages);
-    drawn.fragmentNode = stages.normalRoughness();
+    setPosition(draw, stages);
+    draw.fragmentNode = stages.normalRoughness();
   });
   drawn.side = material.side;
   cutAtPrepassThreshold(program);

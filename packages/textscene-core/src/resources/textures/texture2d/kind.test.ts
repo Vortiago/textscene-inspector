@@ -284,6 +284,12 @@ describe('TEXTURE_2D of each form', () => {
 
     expect(inline(chain)).toMatchObject({ form: 'gradient', gradient: null, texture: { width: 32 } });
   });
+
+  it.each(['', 'noise = null'])('reads a NoiseTexture2D without a source (%s)', (assignment) => {
+    const chain = [{ className: 'NoiseTexture2D', id: 't', body: `width = 32\n${assignment}` }];
+    expect(inline(chain)).toMatchObject({ form: 'emptyNoise', texture: { width: 32 } });
+    expect(eachInItsOwnFile(chain)).toEqual(inline(chain));
+  });
 });
 
 describe('TEXTURE_2D of a texture that draws nothing', () => {
@@ -293,7 +299,14 @@ describe('TEXTURE_2D of a texture that draws nothing', () => {
 
   it.each([
     ['an ImageTexture with no image', '[sub_resource type="ImageTexture" id="t"]\n'],
-    ['a NoiseTexture2D with no noise', '[sub_resource type="NoiseTexture2D" id="t"]\n'],
+    [
+      'a NoiseTexture2D whose noise names a missing resource',
+      '[sub_resource type="NoiseTexture2D" id="t"]\nnoise = SubResource("missing")\n',
+    ],
+    [
+      'a NoiseTexture2D whose noise names another texture',
+      '[sub_resource type="NoiseTexture2D" id="a"]\n[sub_resource type="NoiseTexture2D" id="t"]\nnoise = SubResource("a")\n',
+    ],
     [
       'a GradientTexture2D whose gradient names a missing resource',
       '[sub_resource type="GradientTexture2D" id="t"]\ngradient = SubResource("missing")\n',

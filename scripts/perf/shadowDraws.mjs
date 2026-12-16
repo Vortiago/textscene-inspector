@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { profileCanvas, withHostGpuSession, withParitySession } from '../godot-ref/capture-ours.mjs';
+import {
+  fixtureFileUrl,
+  profileCanvas,
+  withHostGpuSession,
+  withParitySession,
+} from '../godot-ref/capture-ours.mjs';
 import { sceneCameraPath } from '../godot-ref/ourCamera.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
 import {
@@ -54,7 +59,7 @@ async function capture(browser, baseUrl, { frames, saturate }, { source, project
       [projectRoot + '/project.godot', project],
     ]);
     for (const [file, body] of files) {
-      const url = new URL('/fixtures/' + file, baseUrl);
+      const url = new URL(fixtureFileUrl(file), baseUrl);
       await page.route(url.href, (route) => route.fulfill({ body, contentType: 'text/plain' }));
     }
     const { target, reason } = await openScene(page, baseUrl, fixture, { camera: path });

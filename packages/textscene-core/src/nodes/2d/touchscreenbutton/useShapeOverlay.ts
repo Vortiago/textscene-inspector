@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
+import type { ImageSize } from '../../../resources/formats/image/imagePixels';
 import { useViewShow } from '../../../r3f/viewShow/ViewShowContext';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
@@ -11,9 +12,8 @@ import type { TouchScreenButtonProperties } from './types';
 /** The `shape` drawn after the texture, centred if `shape_centered` holds (touch_screen_button.cpp:157). */
 export function useShapeOverlay(
   props: TouchScreenButtonProperties,
-  drawsTexture: boolean,
-  textureSize: { width: number; height: number } | undefined
-): readonly CanvasSurface[] | undefined {
+  drawsTexture: boolean
+): (size: ImageSize | undefined) => readonly CanvasSurface[] | undefined {
   const { collisions: showCollisions } = useViewShow();
   const shape = useNodeResource(props.shape, SHAPE_2D);
   const isShown = drawsTexture && showCollisions && props.shape_visible && shape.value !== null;
@@ -23,12 +23,13 @@ export function useShapeOverlay(
     [isShown, shape.value]
   );
   useDisposeOnRelease(drawn);
-  const centre = props.shape_centered && textureSize ? textureSize : { width: 0, height: 0 };
-  const centreX = centre.width / 2;
-  const centreY = centre.height / 2;
-  return useMemo(() => {
-    if (!drawn) return undefined;
-    const position: [number, number, number] = [centreX, -centreY, 0];
-    return drawn.surfaces.map((surface) => ({ ...surface, position }));
-  }, [drawn, centreX, centreY]);
+  return useCallback(
+    (size: ImageSize | undefined) => {
+      if (!drawn) return undefined;
+      const position: [number, number, number] =
+        props.shape_centered && size ? [size.width / 2, -size.height / 2, 0] : [0, 0, 0];
+      return drawn.surfaces.map((surface) => ({ ...surface, position }));
+    },
+    [drawn, props.shape_centered]
+  );
 }

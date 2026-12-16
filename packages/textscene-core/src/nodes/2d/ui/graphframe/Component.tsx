@@ -49,7 +49,6 @@ export function GraphFrame({ solveNode, tint, rect, theme, renderOrder, meta }: 
   const props = painterView<GraphFrameProperties>(solveNode);
   const selected = props.selected === true;
   const styles = graphElementStyles(solveNode);
-  const resizerSize = scaledIconSizeOf(RESIZER_SE_ICON_SIZE, theme.scale);
   const basePanel = selected ? styles.panelSelected : styles.panel;
   // `:126`: the untinted arm draws `sb_panel_flat` alone, so a texture panel
   // with tinting off draws nothing, as in the engine.
@@ -69,6 +68,7 @@ export function GraphFrame({ solveNode, tint, rect, theme, renderOrder, meta }: 
     showResizer ? solveNode.icons.resizer : undefined,
     showResizer ? RESIZER_SE_ICON : null
   );
+  const resizerSize = resizerTexture?.size ?? scaledIconSizeOf(RESIZER_SE_ICON_SIZE, theme.scale);
   const resizerCombined = useMemo(
     () => multiplyModulate(tint.own, requiredThemeItem(solveNode.colors, 'resizer_color')),
     [tint.own, solveNode.colors]

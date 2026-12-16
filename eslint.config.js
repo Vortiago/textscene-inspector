@@ -207,6 +207,14 @@ const THREE_DEPRECATED_SOURCE = {
   message: 'Use TextureSource: three r186 renamed Source, and constructing the old name warns.',
 };
 
+const CUBE_MIPMAP_GENERATION = {
+  selector:
+    "CallExpression:matches([callee.computed=false][callee.property.name='generateMipmap'], [callee.property.value='generateMipmap'])" +
+    ":matches([arguments.0.computed=false][arguments.0.property.name='TEXTURE_CUBE_MAP'], [arguments.0.property.value='TEXTURE_CUBE_MAP'])",
+  message:
+    'Downsample rendered cube faces explicitly as CubeRadiance does to avoid Windows WARP context loss (#2444). This guard covers direct WebGL calls only.',
+};
+
 /** A GL query of state three tracks waits on the GPU process: three's own record answers at no cost. */
 const GL_BINDING_QUERY = {
   selector:
@@ -334,6 +342,7 @@ const BROWSER_AND_NODE_GUARDS = [
   THREE_TEXTURE_HELPER,
   THREE_DEPRECATED_SOURCE,
   GL_BINDING_QUERY,
+  CUBE_MIPMAP_GENERATION,
   ...SOURCE_GUARDS,
 ];
 

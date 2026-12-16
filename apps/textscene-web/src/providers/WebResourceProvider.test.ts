@@ -17,11 +17,27 @@ describe('WebResourceProvider', () => {
       provider.addUploadedFile(path, new File(['second'], 'image.tres'));
       const changed = vi.fn();
       const stop = provider.watch(changed);
-      expect(provider.removeUploadedFile(path, true)).toBe(true);
-      expect(provider.removeUploadedFile(path, true)).toBe(false);
+      expect(provider.removeActiveUpload(path)).toBe(true);
+      expect(provider.removeActiveUpload(path)).toBe(false);
       expect(await provider.stamp(path)).toBeNull();
       provider.setResourceRoot('');
       expect(await provider.loadResource(path, 'Resource')).toBe('first');
+      expect(changed.mock.calls).toEqual([[path]]);
+      stop();
+    });
+
+    it('notifies once when removing the same path from all projects and never for a miss', async () => {
+      const path = 'res://nested/image.tres';
+      provider.addUploadedFile(path, new File(['first'], 'image.tres'));
+      provider.setResourceRoot('other');
+      provider.addUploadedFile(path, new File(['second'], 'image.tres'));
+      const changed = vi.fn();
+      const stop = provider.watch(changed);
+      expect(provider.removeUploadedFile(path)).toBe(true);
+      expect(provider.removeUploadedFile(path)).toBe(false);
+      expect(await provider.stamp(path)).toBeNull();
+      provider.setResourceRoot('');
+      expect(await provider.stamp(path)).toBeNull();
       expect(changed.mock.calls).toEqual([[path]]);
       stop();
     });

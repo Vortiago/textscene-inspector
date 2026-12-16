@@ -13,6 +13,7 @@ import { referenceIn } from '../../../../resources/reading/scopedReference.testk
 import { STYLE_BOX } from '../../../../resources/styles/stylebox/kind';
 import { drawnStyleBox } from '../../../../r3f/controls/native/testing/drawnStyleBox';
 import { painterEnv } from '../../../../r3f/controls/native/testing/painterProps';
+import { emptyIcon } from '../../../../r3f/controls/native/testing/ownIcon';
 import {
   controlNode,
   solveNode as emptySolveNode,
@@ -106,6 +107,21 @@ describe('<GraphFrame> — the two tint arms (graph_frame.cpp:113-126)', () => {
 });
 
 describe('<GraphFrame> (isolated painter contract)', () => {
+  it('anchors the reported resizer size before adding its atlas margin', async () => {
+    const resizer = emptyIcon({ region: 'Rect2(1, 2, 29, 15)', margin: 'Rect2(3, 2, 4, 6)' });
+    const n = {
+      ...graphFrame({ resizable: true, autoshrinkEnabled: false }),
+      icons: { resizer },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <GraphFrame {...painterEnv()} meta={BAND} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const [mesh] = iconMeshes(renderer.scene);
+    expect(mesh!.parent!.position.toArray()).toEqual([170, -81, 0]);
+    expect((mesh!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 29, height: 15 });
+    await renderer.unmount();
+  });
+
   it('draws exactly two chrome meshes (panel + titlebar) with no title', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <GraphFrame {...painterEnv()} meta={BAND} solveNode={graphFrame()} rect={RECT} renderOrder={0} />

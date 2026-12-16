@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import type { NodeMaterial, TextureNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { generatedFragmentShader, generatedMaterialProgram } from '../generatedShader.testkit';
+import { recordGodotFormat } from '../../resources/textures/sourceColorSpace.js';
+import {
+  generatedFragmentShader,
+  generatedMaterialProgram,
+  oneBackendBuilds,
+} from '../generatedShader.testkit';
+import { parsedShader } from '../language/parseShader.js';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
-import { bindRadiance, disposeSky, transpileSky, type SkyDraw } from './transpileSky.js';
+import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
+import { disposeCubemapSky, transpileCubemapSky } from './cubemapSky.js';
+import { bindRadiance, disposeSky, skyDraws, transpileSky, type SkyDraw } from './transpileSky.js';
 import { DEFAULT_SKY } from './defaultSky.testkit';
 
 const READS_RADIANCE = 'shader_type sky;\nvoid sky() { COLOR = texture(RADIANCE, EYEDIR).rgb; }';
@@ -31,6 +39,83 @@ function errorOf(source: string): ShadingLanguageError {
   }
   throw new Error('expected a ShadingLanguageError, got none');
 }
+
+describe.each(['background', 'octmap', 'cubemap'] as const)('retained %s sky programs', (pass) => {
+  it.each(['global', 'local'])('keys every pass on its %s volume representation', (scope) => {
+    const source =
+      'shader_type sky; render_mode use_half_res_pass, use_quarter_res_pass; ' +
+      (scope === 'global' ? 'global ' : '') +
+      'uniform sampler3D volume : filter_nearest, repeat_disable; ' +
+      'void sky(){ COLOR = texture(volume, vec3(0.135)).rgb; }';
+    const build = oneBackendBuilds();
+    function open() {
+      const { parameters: globals } = new GlobalShaderUniforms(4096);
+      const sky =
+        pass === 'cubemap'
+          ? transpileCubemapSky(parsedShader(source, {}), 'sky.gdshader', { globals })
+          : transpileSky(source, { pass, globals });
+      const draws = 'pass' in sky ? skyDraws(sky) : [sky];
+      const materials = draws.map(({ mesh }) => mesh.material);
+      return {
+        materials,
+        set(texture: THREE.Data3DTexture) {
+          if (scope === 'local') sky.parameters.get('volume')!.set(texture);
+          else if (globals.textureOf('volume')) globals.set('volume', texture);
+          else globals.add('volume', 'sampler3D', texture);
+        },
+        dispose: () => ('pass' in sky ? disposeSky(sky) : disposeCubemapSky(sky)),
+      };
+    }
+    const sky = open();
+    const copies = sky.materials.map((material) => material.clone());
+    const draws = [...sky.materials, ...copies];
+    const versions = () => draws.map((material) => material.version);
+    const keys = () => draws.map((material) => material.customProgramCacheKey());
+    const red = new THREE.Data3DTexture(new Uint8Array([96]), 1, 1, 1);
+    red.format = THREE.RedFormat;
+    const gray = recordGodotFormat(red, 'Lum8');
+    const rgba = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 255]), 1, 1, 1);
+    function checkPrograms(texture: THREE.Data3DTexture) {
+      const fresh = open();
+      fresh.set(texture);
+      const programs = fresh.materials.map(build);
+      for (const [index, draw] of draws.entries()) {
+        const current = build(draw);
+        const i = index % programs.length;
+        expect(current).toEqual(programs[i]);
+        expect(draw.customProgramCacheKey()).not.toBe(fresh.materials[i]!.customProgramCacheKey());
+        expect(/vec4\( (node(?:Var|Const)\d+), \1, \1, 1\.0 \)/.test(current.fragment)).toBe(
+          texture === gray
+        );
+      }
+      fresh.dispose();
+    }
+    const before = versions();
+    const defaults = keys();
+    for (const draw of draws) build(draw);
+    sky.set(gray);
+    expect(versions()).toEqual(before.map((version) => version + 1));
+    checkPrograms(gray);
+    const grayKeys = keys();
+    grayKeys.forEach((key, i) => expect(key).not.toBe(defaults[i]));
+    sky.set(gray.clone());
+    expect(keys()).toEqual(grayKeys);
+    expect(versions()).toEqual(before.map((version) => version + 1));
+    sky.set(rgba);
+    checkPrograms(rgba);
+    const rgbaKeys = keys();
+    rgbaKeys.forEach((key, i) => expect(key).not.toBe(grayKeys[i]));
+    sky.set(gray);
+    expect(keys()).toEqual(grayKeys);
+    sky.set(rgba);
+    expect(keys()).toEqual(rgbaKeys);
+    sky.dispose();
+    for (const copy of copies) copy.dispose();
+    const after = versions();
+    sky.set(gray);
+    expect(versions()).toEqual(after);
+  });
+});
 
 describe('transpileSky', () => {
   it('refuses a shader of another type, at its first line', () => {

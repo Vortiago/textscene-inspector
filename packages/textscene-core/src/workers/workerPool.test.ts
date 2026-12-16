@@ -5,6 +5,7 @@ import { NOISE_PIXEL_CASES } from '../resources/textures/noisetexture2d/pixelCas
 import { FakeWorker } from './fakeWorker.testkit';
 import { jobCost } from './jobCost';
 import { WORKER_JOBS } from './jobs';
+import { loadWorkerJobs } from './loadWorkerJobs';
 import { WorkerJobRunner } from './WorkerJobRunner';
 import type { JobWidth } from './jobPolicy';
 
@@ -247,5 +248,217 @@ describe('shared procedural worker pool', () => {
       await aborted(pending[i]!);
     }
     runner.release();
+  });
+});
+
+describe('worker acquisition deadline', () => {
+  beforeEach(async () => {
+    await loadWorkerJobs();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function blockedPool(width: JobWidth = 1) {
+    const starts: { resolve: (worker: FakeWorker) => void; reject: (error: Error) => void }[] = [];
+    const createWorker = () => new Promise<FakeWorker>((resolve, reject) => starts.push({ resolve, reject }));
+    const make = () => new WorkerJobRunner({ createWorker, width });
+    const recorder = new JobRecorder(() => 1);
+    const submit = (runner: WorkerJobRunner, signal?: AbortSignal) =>
+      runner.run('noise-texture-2d', plain, signal, recorder.create('noise-texture-2d', plain));
+    return { starts, make, recorder, submit };
+  }
+
+  it('skips acquisition for a job cancelled before its factory runs', async () => {
+    const { starts, make, submit } = blockedPool();
+    const runner = make();
+    const job = submit(runner);
+    runner.dispose();
+    await aborted(job);
+    expect(starts).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('retries locally when a cancelled acquisition retires the worker both slots awaited', async () => {
+    const worker = new FakeWorker();
+    const listen = vi.spyOn(worker, 'addEventListener');
+    let resolve!: (worker: FakeWorker) => void;
+    const pending = new Promise<FakeWorker>((finish) => (resolve = finish));
+    const createWorker = vi.fn(() => pending);
+    const runner = new WorkerJobRunner({ createWorker, width: 2 });
+    const controller = new AbortController();
+    const first = runner.run('noise-texture-2d', plain, controller.signal);
+    const second = runner.run('noise-texture-2d', inverted);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(createWorker).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await aborted(first);
+    resolve(worker);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(worker.terminated).toBe(true);
+    expect(worker.held).toHaveLength(0);
+    expect(listen).not.toHaveBeenCalled();
+    expect(await second).toEqual(WORKER_JOBS['noise-texture-2d'].run(inverted));
+    expect(logger.warn).toHaveBeenCalledOnce();
+    runner.dispose();
+  });
+
+  it('rejects a retired worker even after a release and retain', async () => {
+    const worker = new FakeWorker();
+    const listen = vi.spyOn(worker, 'addEventListener');
+    const runner = new WorkerJobRunner({ createWorker: () => worker });
+    const first = runner.run('noise-texture-2d', plain);
+    await vi.advanceTimersByTimeAsync(1);
+    worker.respond();
+    await first;
+    runner.release();
+    expect(worker.terminated).toBe(true);
+    listen.mockClear();
+    runner.retain();
+    const next = runner.run('noise-texture-2d', inverted);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(worker.held).toHaveLength(0);
+    expect(listen).not.toHaveBeenCalled();
+    expect(await next).toEqual(WORKER_JOBS['noise-texture-2d'].run(inverted));
+    runner.dispose();
+  });
+
+  it('records a single failed start and keeps the next owner moving locally in FIFO order', async () => {
+    const { starts, make, recorder, submit } = blockedPool();
+    const left = make();
+    const right = make();
+    const first = submit(left);
+    const next = submit(right);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(recorder.snapshot().summary.pending).toBe(2);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(recorder.snapshot().jobs).toMatchObject([
+      {
+        schedule: { active: 1, cold: true },
+        attempts: [
+          { path: 'worker', workers: 0, outcome: 'start-failed', startupMs: 10_000, postedMs: null },
+          { path: 'in-thread', workers: 0, outcome: 'success' },
+        ],
+      },
+      {
+        queueDepth: 1,
+        schedule: { active: 1, cold: false },
+        attempts: [{ path: 'in-thread', workers: 0, outcome: 'success' }],
+      },
+    ]);
+    expect(await first).toEqual(WORKER_JOBS['noise-texture-2d'].run(plain));
+    expect(await next).toEqual(await first);
+    expect(starts).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledOnce();
+    left.dispose();
+    right.dispose();
+  });
+
+  it('keeps blocked factories within the width and local work within the byte limit', async () => {
+    const { starts, make, recorder, submit } = blockedPool(2);
+    const left = make();
+    const blocked = [submit(left), submit(left)];
+    await vi.advanceTimersByTimeAsync(1);
+    left.dispose();
+    await Promise.all(blocked.map(aborted));
+    const right = make();
+    const controller = new AbortController();
+    const large = field(4096);
+    const oversized = right.run(
+      'noise-texture-2d',
+      large,
+      controller.signal,
+      recorder.create('noise-texture-2d', large)
+    );
+    const queued = submit(right);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(recorder.snapshot().jobs.slice(2)).toMatchObject([
+      { schedule: { active: 1, cold: false }, attempts: [{ path: 'in-thread' }] },
+      { attempts: [] },
+    ]);
+    controller.abort();
+    await aborted(oversized);
+    for (let i = 0; i < 5; i++) {
+      const controller = new AbortController();
+      const next = submit(right, controller.signal);
+      controller.abort();
+      await aborted(next);
+    }
+    const last = submit(right);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(starts).toHaveLength(2);
+    expect(recorder.snapshot().summary.pending).toBe(0);
+    expect(await queued).toEqual(await last);
+    expect(logger.warn).not.toHaveBeenCalled();
+    right.release();
+  });
+
+  it('preserves a slow posted job when a timed-out factory returns the same worker', async () => {
+    const { starts, make, recorder, submit } = blockedPool(2);
+    const runner = make();
+    const slow = submit(runner);
+    const blocked = submit(runner);
+    await vi.advanceTimersByTimeAsync(1);
+    const worker = new FakeWorker();
+    starts[0]!.resolve(worker);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(recorder.snapshot().jobs).toMatchObject([
+      { attempts: [{ path: 'worker', outcome: 'pending' }] },
+      {
+        attempts: [
+          { outcome: 'start-failed', workers: 1 },
+          { path: 'in-thread', outcome: 'success' },
+        ],
+      },
+    ]);
+    starts[1]!.resolve(worker);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker.terminated).toBe(false);
+    expect(worker.held).toMatchObject([{ id: 1 }]);
+    worker.respond();
+    expect(await slow).toEqual(await blocked);
+    const next = submit(runner);
+    expect(worker.held).toMatchObject([{ id: 3 }]);
+    worker.respond();
+    await next;
+    expect(logger.warn).toHaveBeenCalledOnce();
+    runner.dispose();
+  });
+
+  it.each(['resolution', 'rejection'])('ignores a late %s during another owner’s job', async (settlement) => {
+    const { starts, make, recorder, submit } = blockedPool();
+    const left = make();
+    const first = submit(left);
+    await vi.advanceTimersByTimeAsync(1);
+    left.dispose();
+    await aborted(first);
+    const right = make();
+    const next = submit(right);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(recorder.snapshot().jobs).toMatchObject([
+      { attempts: [{ path: 'worker', outcome: 'cancelled' }] },
+      { attempts: [{ path: 'in-thread', outcome: 'pending' }] },
+    ]);
+    const late = new FakeWorker();
+    if (settlement === 'resolution') starts[0]!.resolve(late);
+    else starts[0]!.reject(new Error('delayed failure'));
+    await vi.advanceTimersByTimeAsync(5);
+    expect(late.held).toHaveLength(0);
+    expect(late.terminated).toBe(settlement === 'resolution');
+    expect(await next).toEqual(WORKER_JOBS['noise-texture-2d'].run(plain));
+    expect(logger.warn).not.toHaveBeenCalled();
+    const recovered = submit(right);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(starts).toHaveLength(2);
+    const worker = new FakeWorker();
+    starts[1]!.resolve(worker);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    worker.respond();
+    await recovered;
+    right.release();
+    expect(worker.terminated).toBe(true);
   });
 });
