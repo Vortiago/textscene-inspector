@@ -269,6 +269,17 @@ const EAGER_SHADER_SEARCH = {
     'Search a shader tree with someIn or a for-of loop. Copying the walk to an array visits every node even when the first matches.',
 };
 
+const LONE_OPERAND = {
+  selector:
+    ":matches(CallExpression[callee.property.name='map'] > ArrowFunctionExpression > " +
+    "CallExpression.body[callee.property.name='expression'], " +
+    "CallExpression[callee.property.name='expression'] > TSNonNullExpression > " +
+    "MemberExpression[object.property.name='operands'], " +
+    "CallExpression[callee.property.name='expression'] > MemberExpression[object.property.name='operands'])",
+  message:
+    'Compile the operands of one node with compiler.operands: it copies an operand that a later one may write. Or add `// eslint-disable-next-line no-restricted-syntax -- <why no later operand writes it>`.',
+};
+
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
 const BROWSER_AND_NODE_GUARDS = [
@@ -521,6 +532,14 @@ export default [
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
+    },
+  },
+  // An operand evaluated to a value's storage changes if a later operand writes that storage.
+  {
+    files: ['packages/textscene-core/src/shaders/compute/cpu/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE, LONE_OPERAND],
     },
   },
   // A user program sets the lengths of a loop and of a scan inside it, so the pair costs their product.

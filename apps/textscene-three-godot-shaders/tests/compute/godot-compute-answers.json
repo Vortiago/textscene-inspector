@@ -3494,6 +3494,17 @@
           "hex": "0000004100000000000000000000803f0000104100000000000000000000803f0000204100000000000000000000803f"
         }
       }
+    },
+    "evaluation order: a vector operand before a call that writes it": {
+      "hash": "4efe6b1c2ac82609ecf290972a0dc388745da519d715bb70d4336347668c24b1",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00000040000040400000004100000000"
+        }
+      }
     }
   }
 }

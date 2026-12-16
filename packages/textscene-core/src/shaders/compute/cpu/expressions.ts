@@ -81,6 +81,17 @@ export class ExpressionCompiler implements PlaceContext {
     return (frame) => copied(frame.run, evaluate(frame), steps, position);
   }
 
+  /** Each operand in order: one a later operand may write is copied as it runs, so it keeps its value. */
+  operands(nodes: readonly Expression[]): Evaluate[] {
+    const isWrittenLater: boolean[] = [];
+    let mayWriteAfter = false;
+    for (let index = nodes.length - 1; index >= 0; index--) {
+      isWrittenLater[index] = mayWriteAfter;
+      if (index > 0) mayWriteAfter ||= this.program.writes.mayWrite(nodes[index]!);
+    }
+    return nodes.map((node, index) => (isWrittenLater[index] ? this.owned(node) : this.expression(node)));
+  }
+
   /** `evaluate`, which walks every lane of `node`'s value, with those lanes counted as steps. */
   private walked(node: Expression, evaluate: Evaluate): Evaluate {
     const steps = this.walkStepsOf(node);
@@ -188,7 +199,7 @@ export class ExpressionCompiler implements PlaceContext {
       return construction(
         node.type,
         operands.map((operand) => operand.type),
-        operands.map((operand) => this.expression(operand))
+        this.operands(operands)
       );
     }
     if (op === 'OP_STRUCT') {
@@ -197,7 +208,7 @@ export class ExpressionCompiler implements PlaceContext {
     }
     if (op === 'OP_INDEX') return this.placeRead(node);
     if (op === 'OP_SELECT_IF') {
-      const [condition, whenTrue, whenFalse] = operands.map((operand) => this.expression(operand));
+      const [condition, whenTrue, whenFalse] = this.operands(operands);
       return (frame) => (condition!(frame) ? whenTrue!(frame) : whenFalse!(frame));
     }
     if (op === 'OP_AND' || op === 'OP_OR') return this.logical(op, operands);
@@ -216,13 +227,13 @@ export class ExpressionCompiler implements PlaceContext {
         `expected an operator this port runs, found ${op} on ${operands[0]!.type}`,
         position
       );
-    const [left, right] = operands.map((operand) => this.expression(operand));
+    const [left, right] = this.operands(operands);
     const evaluate: Evaluate = (frame) => binary(left!(frame), right!(frame));
     return op === 'OP_EQUAL' || op === 'OP_NOT_EQUAL' ? this.walked(operands[0]!, evaluate) : evaluate;
   }
 
   private logical(op: string, operands: readonly Expression[]): Evaluate {
-    const [left, right] = operands.map((operand) => this.expression(operand));
+    const [left, right] = this.operands(operands);
     if (op === 'OP_AND') return (frame) => (left!(frame) as boolean) && (right!(frame) as boolean);
     return (frame) => (left!(frame) as boolean) || (right!(frame) as boolean);
   }

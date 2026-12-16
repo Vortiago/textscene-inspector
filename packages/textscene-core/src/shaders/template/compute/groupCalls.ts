@@ -14,9 +14,9 @@ import {
   withSubExpressions,
 } from '../../language/treeWalk.js';
 import { rootName, writtenNames, writtenTargets } from '../../language/assignment.js';
-import { atomicOperationOf } from '../glslBuiltIns.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { BARRIER_CALLS, isStore } from './computeCalls.js';
+import { writesMemory, writesOrCalls } from './sideEffects.js';
 
 /** The invocation ids a pass may redeclare in `main`, which a call reads only once spliced there. */
 const INVOCATION_IDS: ReadonlySet<string> = new Set([
@@ -325,14 +325,6 @@ class Splicer {
     return rewriteBlock({ ...this.main.body, statements }, this.splice).statements;
   }
 }
-
-const writesOrCalls = (expression: Expression) =>
-  writtenTargets(expression).length > 0 ||
-  (isCall(expression) && (expression.row.id === 'OP_CALL' || writesMemory(expression)));
-
-/** Whether `call` writes the image or memory at its first operand, which its qualifier, `in`, hides. */
-const writesMemory = (call: CallNode): boolean =>
-  call.function === 'imageStore' || atomicOperationOf(call.function) !== undefined;
 
 const isPlainAssignment = (expression: Expression): boolean =>
   expression.kind === 'whole assign' || (expression.kind === 'operator' && expression.op === 'OP_ASSIGN');

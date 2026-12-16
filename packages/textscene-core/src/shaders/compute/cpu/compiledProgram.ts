@@ -16,6 +16,7 @@ import {
 } from '../computeProgram.js';
 import { isBarrier } from './calls.js';
 import { ExpressionCompiler } from './expressions.js';
+import { WriteFinder } from '../../template/compute/sideEffects.js';
 import { step, type Frame, type RunState } from './frame.js';
 import { zeroCopierFor, type ZeroCopier } from './meteredValues.js';
 import { convertedLane, type Value } from './lanes.js';
@@ -76,6 +77,7 @@ export interface ProgramContext {
   readonly structOf: StructOf;
   /** glslang's folds of constant expressions, which reach the device as constants. */
   readonly folding: GlslangFolding;
+  readonly writes: WriteFinder;
   /** `name` compiled for the resource each opaque argument names; nothing for a built-in. */
   functionNamed(name: string, opaque?: OpaqueArguments): CompiledFunction | undefined;
   /** Whether the function waits at a barrier, directly or in a function it calls. */
@@ -108,6 +110,7 @@ export class CompiledProgram implements ProgramContext {
   private readonly stage: TemplateStageNode;
   private readonly memory: Pick<ComputeProgram, 'resources' | 'pushConstant'>;
   readonly folding = new GlslangFolding(asWritten);
+  readonly writes = new WriteFinder();
   /** The folded lanes of each `const` global that glslang folds; written only by `declareGlobal`. */
   private readonly constantGlobals: ConstantScope = new Map();
   readonly workgroupSize: readonly [number, number, number];

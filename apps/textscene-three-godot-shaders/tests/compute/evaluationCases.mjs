@@ -242,6 +242,14 @@ void main() {
       '0.0',
     ],
     [
+      'a vector operand before a call that writes it',
+      'v = vec2(1.0, 2.0);\n  vec2 r = v + vec2(setV());',
+      'r.x',
+      'r.y',
+      'v.x',
+      '0.0',
+    ],
+    [
       'an out argument after an argument that moves its index',
       'int i = 0;\n  setOut(i++, a[i]);',
       'a[0]',

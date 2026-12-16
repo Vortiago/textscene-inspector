@@ -228,10 +228,8 @@ export class StatementCompiler {
       throw new ComputeRefusal('unsupported', 'expected no barrier in a for initialiser', position);
     const runInit = init?.run;
     const conditionNodes = isFor ? blocks[1]!.statements : expressions.slice(0, 1);
-    const condition = conditionOf(conditionNodes.map((node) => this.compiler.expression(node as never)));
-    const updates = isFor
-      ? blocks[2]!.statements.map((statement) => this.compiler.expression(statement as never))
-      : [];
+    const condition = conditionOf(this.compiler.operands(conditionNodes as Expression[]));
+    const updates = isFor ? this.compiler.operands(blocks[2]!.statements as Expression[]) : [];
     const body = this.block((isFor ? blocks[3]! : blocks[0]!).statements);
     const next = updatesOf(updates);
     const passWork =
