@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isCheckedOut, mergeBaseWithMain } from '../githooks/changes.mjs';
+import { mergeBaseWithMain, treeHolds } from '../githooks/changes.mjs';
+import { isBundleInput } from './bundleInputs.mjs';
 import { runChecks } from '../githooks/runChecks.mjs';
 import { readGitHub } from '../readGitHub.mjs';
 
@@ -56,9 +57,9 @@ function baseMeasure(sha, dir) {
 
 function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' } } });
-  // The build reads the working tree, so it measures no pushed head that is not checked out.
-  if (values.head !== undefined && !isCheckedOut(values.head)) {
-    console.log(`check:bundle-size:push: ${values.head} is not checked out, so CI measures it.`);
+  // The build reads the working tree, so it measures a pushed head only where the tree holds it.
+  if (values.head !== undefined && !treeHolds(values.head, isBundleInput)) {
+    console.log(`check:bundle-size:push: the working tree does not hold ${values.head}, so CI measures it.`);
     return 0;
   }
   // Main's commit, not the branch's old tip: `bundle-size-base.yml` measures only a branch PRs target.
