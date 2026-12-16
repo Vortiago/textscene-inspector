@@ -2,6 +2,8 @@ import { spendCompileWork } from '../../language/compileWork.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { elementOf, glslShapeOf, laneCountOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
+import type { StructNode } from '../../language/shaderTree.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { StructOf } from './values.js';
 
 /** The lanes of one invocation's globals plus a function's locals: far past an ordinary shader. */
@@ -19,14 +21,37 @@ export const WAITING_WORKGROUP_LANES_AT_MOST = 2 ** 24;
 /** The lanes an array costs in that budget: a V8 array header is 32 bytes, a lane 8. */
 export const ARRAY_LANES = 4;
 
+/** A struct's lanes and the arrays its zero value builds, itself counted as one. */
+interface StructCounts {
+  readonly lanes: number;
+  readonly parts: number;
+}
+
+/** Each struct's counts by name: a struct nested twice over is counted once, not 2^depth times. */
+const structCountsOf = perObject((_structOf: StructOf) => new Map<string, StructCounts>());
+
+function countsOf(struct: StructNode, structOf: StructOf): StructCounts {
+  const known = structCountsOf(structOf);
+  const found = known.get(struct.name);
+  if (found) return found;
+  let lanes = 0;
+  let parts = 1;
+  for (const member of struct.members) {
+    lanes += lanesOf(member.type, member.arraySize, structOf);
+    parts += partsOf(member.type, member.arraySize, structOf);
+  }
+  const counts = { lanes, parts };
+  known.set(struct.name, counts);
+  return counts;
+}
+
 /** The lanes a declaration holds, with every array multiplied out and no value built. */
 function lanesOf(type: string, arraySize: number | undefined, structOf: StructOf): number {
   if (arraySize !== undefined) return arraySize * lanesOf(type, undefined, structOf);
   const element = elementOf(type);
   if (element.arraySize !== undefined) return lanesOf(element.type, element.arraySize, structOf);
   const struct = structOf(type);
-  if (struct)
-    return struct.members.reduce((sum, member) => sum + lanesOf(member.type, member.arraySize, structOf), 0);
+  if (struct) return countsOf(struct, structOf).lanes;
   const shape = glslShapeOf(type);
   if (!shape) throw new Error(`expected a value type or a struct, got ${type}`);
   return laneCountOf(shape);
@@ -56,8 +81,7 @@ function partsOf(type: string, arraySize: number | undefined, structOf: StructOf
   const element = elementOf(type);
   if (element.arraySize !== undefined) return partsOf(element.type, element.arraySize, structOf);
   const struct = structOf(type);
-  if (struct)
-    return struct.members.reduce((sum, member) => sum + partsOf(member.type, member.arraySize, structOf), 1);
+  if (struct) return countsOf(struct, structOf).parts;
   const shape = glslShapeOf(type);
   return shape && laneCountOf(shape) === 1 ? 0 : 1;
 }

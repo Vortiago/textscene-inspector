@@ -57,6 +57,30 @@ describe('the private values of one invocation', () => {
     expect(refusal.message).toContain('found 1600000');
   });
 
+  it('counts a struct nested in itself twice over at each level once per level', () => {
+    const levels = Array.from({ length: 22 }, (_, level) =>
+      level === 0
+        ? 'struct S0 { uint a; uint b; };'
+        : `struct S${level} { S${level - 1} a; S${level - 1} b; };`
+    ).join('\n');
+    const started = performance.now();
+    const refusal = refusalOf(stageOf(levels, 'S21 deep;'));
+    expect(refusal.message).toContain('found 4194304');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('builds the reader of a buffer struct nested in itself twice over once per level', () => {
+    const levels = Array.from({ length: 20 }, (_, level) =>
+      level === 0
+        ? 'struct S0 { uint a; uint b; };'
+        : `struct S${level} { S${level - 1} a; S${level - 1} b; };`
+    ).join('\n');
+    const buffer = 'layout(set = 0, binding = 1, std430) buffer Deep { S19 s; } deep;';
+    const started = performance.now();
+    expect(compiled(stageOf(`${levels}\n${buffer}`, 'deep.s;')).program).toBeDefined();
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('let a program of ordinary size compile', () => {
     const { program } = compiled(
       stageOf(

@@ -204,7 +204,7 @@ const LANE_WRITERS: Readonly<Partial<Record<GlslScalar, LaneWriter>>> = {
 const writeUint: LaneWriter = (view, offset, value) => view.setUint32(offset, value as number, true);
 
 /** The reader of a value of `type`, built once so a read branches on the type no more. */
-export function readerOf(type: MemoryType): MemoryReader {
+function newReader(type: MemoryType): MemoryReader {
   switch (type.kind) {
     case 'lanes': {
       const read = LANE_READERS[type.scalar] ?? readUint;
@@ -256,7 +256,7 @@ export function readerOf(type: MemoryType): MemoryReader {
 }
 
 /** The writer of a value of `type`, built once; it marks each lane it writes. */
-export function writerOf(type: MemoryType): MemoryWriter {
+function newWriter(type: MemoryType): MemoryWriter {
   switch (type.kind) {
     case 'lanes': {
       const write = LANE_WRITERS[type.scalar] ?? writeUint;
@@ -306,3 +306,9 @@ export function writerOf(type: MemoryType): MemoryWriter {
     }
   }
 }
+
+/** The reader of each memory type, built once: a struct nested twice over is built once a level. */
+export const readerOf = perObject(newReader);
+
+/** The writer of each memory type, built once, as `readerOf`. */
+export const writerOf = perObject(newWriter);

@@ -12,6 +12,7 @@ import { STAGED_BYTES_AT_MOST, STAGED_TEXEL_BYTES, stagedBytes, stagingReason } 
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from '../dispatchTypes.js';
 import { installNodesHandler } from '../../nodesHandler.js';
 import { dispatchReason, messageOf, webgl2Plan } from './webgl2Plan.js';
+import { disposeResized, fitsKept, type GivenImage, type ImageResources } from './keptImages.js';
 
 /** A GPU path the runner may pick: why it cannot run a program, or its run of one dispatch. */
 export interface ComputeGpu {
@@ -49,11 +50,6 @@ const WRAPS = {
 } as const;
 
 /** The GPU side of one program's image: its input texture, and its target where the program stores it. */
-interface ImageResources {
-  readonly texture: THREE.DataTexture;
-  readonly target: THREE.WebGLRenderTarget | undefined;
-}
-
 /** The texture and target of an image of `width` by `height`, built once and then filled by each dispatch. */
 function createResources(image: ComputeImage, isStored: boolean, renderer: THREE.WebGLRenderer) {
   const texture = new THREE.DataTexture(
@@ -223,21 +219,12 @@ export class Webgl2Compute implements ComputeGpu {
     return made;
   }
 
-  /** The resources of `resource`'s image: those kept for its size, or new ones that replace the rest. */
-  private imageResources(
-    kept: Map<string, ImageResources>,
-    name: string,
-    image: ComputeImage,
-    isStored: boolean
-  ): ImageResources {
-    const found = kept.get(name);
-    const { width, height } = found?.texture.image ?? {};
-    if (found && width === image.width && height === image.height && !!found.target === isStored)
-      return found;
-    found?.texture.dispose();
-    found?.target?.dispose();
-    const made = createResources(image, isStored, this.renderer);
-    kept.set(name, made);
+  /** The resources of `given`: those kept for its size, or new ones, once `disposeResized` freed the old. */
+  private imageResources(kept: Map<string, ImageResources>, given: GivenImage): ImageResources {
+    const found = kept.get(given.name);
+    if (found && fitsKept(found, given)) return found;
+    const made = createResources(given.image, given.isStored, this.renderer);
+    kept.set(given.name, made);
     return made;
   }
 
@@ -291,17 +278,23 @@ export class Webgl2Compute implements ComputeGpu {
     targets: Map<string, StoredImage>
   ): Record<string, unknown> {
     const kept = this.resourcesOf(program);
+    const given = program.resources.map((resource): GivenImage => ({
+      name: resource.name,
+      image: imageOf(resource),
+      isStored: stored.has(resource.name),
+    }));
+    disposeResized(kept, given);
     const values: Record<string, unknown> = {};
-    for (const resource of program.resources) {
-      const image = imageOf(resource);
-      const resources = this.imageResources(kept, resource.name, image, stored.has(resource.name));
+    for (const each of given) {
+      const { name, image } = each;
+      const resources = this.imageResources(kept, each);
       uploadInput(image, resources);
-      values[resource.name] = resources.texture;
+      values[name] = resources.texture;
       if (!resources.target) continue;
       // A stored image's loads read its texels from before the dispatch, as WebGL reads no drawn texture.
-      values[computeLoadedName(resource.name)] = resources.texture;
+      values[computeLoadedName(name)] = resources.texture;
       this.renderer.copyTextureToTexture(resources.texture, resources.target.texture);
-      targets.set(resource.name, { target: resources.target, size: [image.width, image.height] });
+      targets.set(name, { target: resources.target, size: [image.width, image.height] });
     }
     return values;
   }
