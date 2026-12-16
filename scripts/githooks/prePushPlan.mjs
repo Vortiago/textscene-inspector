@@ -89,7 +89,7 @@ const LOCKFILE = 'pnpm-lock.yaml';
 function bundleSizeChecks(all, pushed, isBundleInput) {
   if (!all.some((path) => path === LOCKFILE || isBundleInput(path))) return [];
   if (pushed === undefined) return [['pnpm', 'check:bundle-size:push']];
-  return pushed.map(({ bases }) => ['pnpm', 'check:bundle-size:push', '--base', bases[0]]);
+  return pushed.map(({ head }) => ['pnpm', 'check:bundle-size:push', '--head', head]);
 }
 
 /** A chapter registers a golden and a fixture holds its header, which `check:goldens` reads. */

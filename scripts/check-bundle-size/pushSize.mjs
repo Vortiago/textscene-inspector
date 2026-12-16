@@ -54,8 +54,9 @@ function baseMeasure(sha, dir) {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { base: { type: 'string' } } });
-  const base = values.base ?? mergeBaseWithMain('HEAD');
+  const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' } } });
+  // Main's commit, not the branch's old tip: `bundle-size-base.yml` measures only a branch PRs target.
+  const base = values.base ?? mergeBaseWithMain(values.head ?? 'HEAD');
   const dir = mkdtempSync(join(tmpdir(), 'bundle-size-'));
   const headFile = join(dir, 'head.json');
   process.env.BUNDLE_SIZES_FILE = headFile;

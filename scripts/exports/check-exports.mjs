@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, posix, relative } from 'node:path';
+import { join, posix, relative, sep } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { git, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
@@ -10,6 +10,7 @@ import { isTestFile, readImporters } from '../sourceTree.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { isGenerated } from '../comments/touchedFindings.mjs';
 import { workspacePackages } from '../workspace.mjs';
+import { WORKSPACE_RENDERER_ALIAS } from '../workspaceRenderer.mjs';
 import { callableExports } from './callableExports.mjs';
 import { EXPORTS_TESTED_ELSEWHERE } from './exportsTestedElsewhere.mjs';
 import { functionShapes } from './functionShapes.mjs';
@@ -32,6 +33,8 @@ const isChecked = (path) => PACKAGE_SOURCE.test(path) && isShareable(path);
 
 /** A helper is a camelCase function: a component or a class is shared by design. */
 const HELPER_NAME = /^[a-z]/;
+/** A default export has no name to read as camelCase: each importer names it as it likes. */
+const isHelper = (name) => name !== 'default' && HELPER_NAME.test(name);
 
 /** A shared helper is one that files in at least this many folders import. */
 const SHARED_FOLDERS = 2;
@@ -44,6 +47,7 @@ function workingTree(bases) {
   const diffed = bases.flatMap((base) => lines(git('diff', '--name-only', '--diff-filter=AMR', base)));
   return {
     paths: [...new Set([...diffed, ...untracked])],
+    renames: bases.map((base) => renamesSince(base)),
     read: (path) => readFileSync(join(REPO_ROOT, path), 'utf8'),
     siblings: (dir) => readdirSync(join(REPO_ROOT, dir)),
   };
@@ -54,17 +58,25 @@ function commits(bases, head) {
   const diffed = bases.flatMap((base) => lines(git('diff', '--name-only', '--diff-filter=AMR', base, head)));
   return {
     paths: [...new Set(diffed)],
+    renames: bases.map((base) => renamesSince(base, head)),
     read: (path) => git('show', `${head}:${path}`),
     siblings: (dir) => lines(git('ls-tree', '--name-only', `${head}:${dir}`)),
   };
 }
 
+/** Each path the diff from `base` renames, by its new path to its old: a moved file keeps its exports. */
+function renamesSince(base, ...head) {
+  const statuses = lines(git('diff', '--name-status', '--find-renames', '--diff-filter=R', base, ...head));
+  return new Map(statuses.map((status) => status.split('\t').slice(1).reverse()));
+}
+
 /** Each shareable changed file with its text and its text at each base, each read once. */
-function changedFiles({ paths, read }, bases) {
+function changedFiles({ paths, renames, read }, bases) {
   return paths.filter(isShareable).flatMap((path) => {
     const text = read(path);
     if (isGenerated(text)) return [];
-    return [{ path, text, baseTexts: bases.map((base) => readAt(base, path)) }];
+    const baseTexts = bases.map((base, index) => readAt(base, renames[index].get(path) ?? path));
+    return [{ path, text, baseTexts }];
   });
 }
 
@@ -105,6 +117,10 @@ function packageEntries() {
       if (source) entries.set(posix.join(name, subpath), posix.join(relative(REPO_ROOT, dir), source));
     }
   }
+  // `@textscene/renderer` has no source condition: the builds and Vitest read its source by this alias.
+  for (const [specifier, path] of Object.entries(WORKSPACE_RENDERER_ALIAS)) {
+    entries.set(specifier, relative(REPO_ROOT, path).split(sep).join(posix.sep));
+  }
   return entries;
 }
 
@@ -121,7 +137,7 @@ function productionSources() {
 function untaggedSharedFindings(files, sources) {
   return files.flatMap((file) => {
     const tagged = new Set(canonicalEntries(file.text, file.path).map((entry) => entry.name));
-    const helpers = addedOf(file).filter((name) => HELPER_NAME.test(name) && !tagged.has(name));
+    const helpers = addedOf(file).filter((name) => isHelper(name) && !tagged.has(name));
     if (helpers.length === 0) return [];
     const foldersOf = sources.importerFolders();
     return helpers.flatMap((name) => {

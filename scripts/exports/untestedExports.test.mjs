@@ -36,6 +36,11 @@ describe('untestedExports', () => {
     expect(untestedExports('src/paint.ts', ['mix'], tests(text))).toEqual([]);
   });
 
+  it('passes an export read through the module a dynamic import binds to one name', () => {
+    const text = "const fresh = await import('./paint');\nit('mixes', () => fresh.mix());\n";
+    expect(untestedExports('src/paint.ts', ['mix'], tests(text))).toEqual([]);
+  });
+
   it('fails an export a sibling test imports from another module of the same name', () => {
     const text = "import { mix } from '../other/paint';\n";
     expect(untestedExports('src/paint.ts', ['mix'], tests(text))).toEqual(['mix']);

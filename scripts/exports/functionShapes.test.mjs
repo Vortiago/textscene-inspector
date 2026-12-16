@@ -31,6 +31,16 @@ describe('functionShapes', () => {
     expect(shapeOf(other, 'union')).not.toBe(shapeOf(CANONICAL, 'intersect'));
   });
 
+  it('gives a function that calls other methods in the same structure another shape', () => {
+    const other = `function difference(a, b) {
+  const kept = new Set();
+  for (const item of a) if (b.includes(item)) kept.delete(item);
+  return kept;
+}
+`;
+    expect(shapeOf(other, 'difference')).not.toBe(shapeOf(CANONICAL, 'intersect'));
+  });
+
   it('gives no shape to a function too small to be a helper worth reusing', () => {
     expect(shapeOf('function first(list) {\n  return list[0];\n}\n', 'first')).toBeUndefined();
   });

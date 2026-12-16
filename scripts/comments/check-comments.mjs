@@ -48,6 +48,27 @@ function diffLines(...revisions) {
   return linesByPath(diff);
 }
 
+function changedPaths(...revisions) {
+  const names = git(
+    '-c',
+    'core.quotePath=false',
+    'diff',
+    '--name-only',
+    '--find-renames',
+    '--diff-filter=AMR',
+    ...revisions
+  );
+  return new Set(names.split('\n').filter(Boolean));
+}
+
+/** A change that only deletes lines adds none, yet a comment in its file can name the deleted code. */
+function withDeletionOnlyFiles(files, perBase) {
+  const listed = new Set(files.map(([path]) => path));
+  const [first, ...rest] = perBase;
+  const unlisted = [...first].filter((path) => !listed.has(path) && rest.every((paths) => paths.has(path)));
+  return [...files, ...unlisted.map((path) => [path, new Set()])];
+}
+
 const readFromDisk = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
 /** The working tree since `bases`: what `pnpm check` checks before a commit, untracked files whole. */
@@ -55,13 +76,19 @@ function workingTreeSince(bases) {
   const untracked = git('ls-files', '--others', '--exclude-standard', '--exclude-from=.prettierignore')
     .split('\n')
     .filter(Boolean);
-  const files = linesAddedInEvery(bases.map((base) => diffLines(base)));
+  const files = withDeletionOnlyFiles(
+    linesAddedInEvery(bases.map((base) => diffLines(base))),
+    bases.map((base) => changedPaths(base))
+  );
   return { files: [...files, ...wholeFiles(untracked)], read: readFromDisk };
 }
 
 /** The commits from `bases` to `head`: what a push carries, whatever the working tree holds. */
 function commitsBetween(bases, head) {
-  const files = linesAddedInEvery(bases.map((base) => diffLines(base, head)));
+  const files = withDeletionOnlyFiles(
+    linesAddedInEvery(bases.map((base) => diffLines(base, head))),
+    bases.map((base) => changedPaths(base, head))
+  );
   return { files, read: (path) => git('show', `${head}:${path}`) };
 }
 

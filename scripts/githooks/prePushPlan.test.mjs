@@ -239,7 +239,7 @@ describe('planChecks', () => {
     expect(commands).not.toContain('pnpm comments:check');
   });
 
-  it('checks the bundle size against the pushed base for a change the webview bundles', () => {
+  it('checks the bundle size against the pushed head for a change the webview bundles', () => {
     const commands = planChecks({
       changed: ['packages/textscene-core/src/a.ts'],
       deleted: [],
@@ -250,7 +250,7 @@ describe('planChecks', () => {
       isBundleInput,
       hasEngine: () => false,
     }).map((command) => command.join(' '));
-    expect(commands).toContain('pnpm check:bundle-size:push --base b1');
+    expect(commands).toContain('pnpm check:bundle-size:push --head h1');
   });
 
   it('checks the bundle size of the working tree for `pnpm check`', () => {

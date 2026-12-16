@@ -9,14 +9,28 @@ const isName = (kind) =>
   kind === ts.SyntaxKind.Identifier ||
   (ts.tokenIsIdentifierOrKeyword(kind) && kind > ts.SyntaxKind.LastReservedWord);
 
-/** The tokens of `text` with each identifier renamed by the order it first appears. */
-function shapeOf(text) {
+/** The parameter and local names `fn` binds, the only names a renamed copy changes. */
+function boundNames(fn) {
+  const names = new Set();
+  const visit = (node) => {
+    const isBinding = ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node);
+    if ((isBinding || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)) {
+      names.add(node.name.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(fn);
+  return names;
+}
+
+/** The tokens of `text` with each of `bound` renamed by the order it first appears. */
+function shapeOf(text, bound) {
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
   const renamed = new Map();
   const tokens = [];
   for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
     const token = scanner.getTokenText();
-    if (!isName(kind)) {
+    if (!isName(kind) || !bound.has(token)) {
       tokens.push(token);
       continue;
     }
@@ -34,7 +48,7 @@ function namedFunction(node) {
   return isFunction ? [node.name.text, value] : undefined;
 }
 
-/** Each named function of a file, by name, as its parameters and body with identifiers renamed. */
+/** Each named function of a file, by name, as its parameters and body with its own names renamed. */
 export function functionShapes(path, text) {
   const shapes = new Map();
   const visit = (node) => {
@@ -42,7 +56,7 @@ export function functionShapes(path, text) {
     if (found) {
       const [name, fn] = found;
       const parameters = text.slice(fn.parameters.pos, fn.parameters.end);
-      const shape = shapeOf(`${parameters} ${fn.body.getText()}`);
+      const shape = shapeOf(`${parameters} ${fn.body.getText()}`, boundNames(fn));
       if (shape) shapes.set(name, shape);
     }
     ts.forEachChild(node, visit);

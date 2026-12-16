@@ -26,7 +26,7 @@ function namespaceReads(sourceFile, namespace) {
 function dynamicImportNames(sourceFile, isModule) {
   const names = new Set();
   const visit = (node) => {
-    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer) {
+    if (ts.isVariableDeclaration(node) && node.initializer) {
       let call = node.initializer;
       while (ts.isAwaitExpression(call) || ts.isParenthesizedExpression(call)) call = call.expression;
       const [arg] =
@@ -34,8 +34,12 @@ function dynamicImportNames(sourceFile, isModule) {
           ? call.arguments
           : [];
       if (arg && ts.isStringLiteral(arg) && isModule(arg.text)) {
-        for (const element of node.name.elements)
-          names.add((element.propertyName ?? element.name).getText(sourceFile));
+        if (ts.isIdentifier(node.name)) {
+          for (const name of namespaceReads(sourceFile, node.name.text)) names.add(name);
+        } else if (ts.isObjectBindingPattern(node.name)) {
+          for (const element of node.name.elements)
+            names.add((element.propertyName ?? element.name).getText(sourceFile));
+        }
       }
     }
     ts.forEachChild(node, visit);
