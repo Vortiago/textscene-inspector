@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalDispatch } from './canonicalDispatch.js';
+import { canonicalBinding, canonicalDispatch, type Payload } from './canonicalDispatch.js';
 import { compileComputeStage } from './compileCompute.js';
 import { declaredDispatch } from './computeProgram.js';
 import type { ComputeDispatch } from './dispatchTypes.js';
@@ -21,27 +21,43 @@ describe('canonicalDispatch', () => {
     expect(canonicalDispatch(dispatch).trace).toEqual({ group: [0, 0, 0], lane: 0 });
   });
 
+  it('leaves the bindings for declaredDispatch to trim', () => {
+    const bindings = [withStray({ set: 0, binding: 0, buffer: new ArrayBuffer(4) })];
+    expect(canonicalDispatch({ groups: [1, 1, 1], bindings }).bindings).toBe(bindings);
+  });
+});
+
+const ALL_PAYLOADS = new Set<Payload>(['buffer', 'image', 'images', 'sampler']);
+
+describe('canonicalBinding', () => {
   it('drops a field a binding does not declare', () => {
     const buffer = new ArrayBuffer(4);
-    const dispatch = { groups: [1, 1, 1] as const, bindings: [withStray({ set: 0, binding: 0, buffer })] };
-    expect(canonicalDispatch(dispatch).bindings).toEqual([{ set: 0, binding: 0, buffer }]);
+    const binding = withStray({ set: 0, binding: 0, buffer });
+    expect(canonicalBinding(binding, ALL_PAYLOADS, undefined)).toEqual({ set: 0, binding: 0, buffer });
+  });
+
+  it('drops a payload its slot does not read', () => {
+    const buffer = new ArrayBuffer(4);
+    const binding = { set: 0, binding: 0, buffer, image };
+    expect(canonicalBinding(binding, new Set(['buffer']), undefined)).toEqual({ set: 0, binding: 0, buffer });
   });
 
   it('drops a field an image or its sampler does not declare', () => {
     const sampler = withStray({ filter: 'linear' as const, repeat: 'clamp' as const });
-    const dispatch = {
-      groups: [1, 1, 1] as const,
-      bindings: [{ set: 0, binding: 0, images: [withStray({ ...image, sampler })] }],
-    };
-    expect(canonicalDispatch(dispatch).bindings[0]!.images).toEqual([
+    const binding = { set: 0, binding: 0, images: [withStray({ ...image, sampler })] };
+    expect(canonicalBinding(binding, ALL_PAYLOADS, 1).images).toEqual([
       { ...image, sampler: { filter: 'linear', repeat: 'clamp' } },
     ]);
   });
 
+  it('leaves an image array of the wrong count as given, for the dispatch check to refuse', () => {
+    const images = [image, image];
+    expect(canonicalBinding({ set: 0, binding: 0, images }, ALL_PAYLOADS, 1).images).toBe(images);
+  });
+
   it('keeps the settings of a sampler binding', () => {
     const sampler = withStray({ filter: 'nearest' as const, repeat: 'repeat' as const });
-    const dispatch = { groups: [1, 1, 1] as const, bindings: [{ set: 0, binding: 1, sampler }] };
-    expect(canonicalDispatch(dispatch).bindings[0]).toEqual({
+    expect(canonicalBinding({ set: 0, binding: 1, sampler }, ALL_PAYLOADS, undefined)).toEqual({
       set: 0,
       binding: 1,
       sampler: { filter: 'nearest', repeat: 'repeat' },

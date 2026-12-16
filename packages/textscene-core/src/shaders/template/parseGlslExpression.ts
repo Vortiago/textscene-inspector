@@ -91,24 +91,44 @@ export interface TemplateScope {
 const isSamplerConstructor = (argument: Expression): boolean =>
   argument.kind === 'operator' && argument.op === 'OP_CONSTRUCT' && isOpaqueType(argument.type);
 
-/** The overload a call of `args` takes: one that matches exactly, or else one its arguments convert to. */
+/** glslang's error for a call two overloads match equally well, from its selectFunction. */
+const AMBIGUOUS_CALL = 'ambiguous best function under implicit type conversion';
+
+/** Per argument, 0 where `candidate` takes it as is and 1 where it converts; nothing where it cannot. */
+function conversionsOf(candidate: TemplateFunction, args: readonly Expression[]): number[] | undefined {
+  if (candidate.parameters.length !== args.length) return undefined;
+  const conversions: number[] = [];
+  for (const [index, parameter] of candidate.parameters.entries()) {
+    const arg = args[index]!;
+    if ((parameter.arraySize ?? 0) !== arraySizeOf(arg)) return undefined;
+    const isExact = canonicalType(arg.type) === canonicalType(parameter.type);
+    if (!isExact && (parameter.qualifier !== 'in' || !convertsImplicitly(arg.type, parameter.type)))
+      return undefined;
+    conversions.push(isExact ? 0 : 1);
+  }
+  return conversions;
+}
+
+/** Whether `a` converts no argument `b` takes as is, and takes one as is that `b` converts. */
+const isBetter = (a: readonly number[], b: readonly number[]): boolean =>
+  a.every((conversion, index) => conversion <= b[index]!) &&
+  a.some((conversion, index) => conversion < b[index]!);
+
+/** The overload a call of `args` takes: the one no other viable overload matches as well (GLSL 4.60, 6.1). */
 function resolvedUserCall(
   candidates: readonly TemplateFunction[],
   args: readonly Expression[]
-): TemplateFunction | undefined {
-  const fits = (candidate: TemplateFunction, exact: boolean) =>
-    candidate.parameters.length === args.length &&
-    candidate.parameters.every((parameter, index) => {
-      const arg = args[index]!;
-      if ((parameter.arraySize ?? 0) !== arraySizeOf(arg)) return false;
-      if (exact || parameter.qualifier !== 'in')
-        return canonicalType(arg.type) === canonicalType(parameter.type);
-      return convertsImplicitly(arg.type, parameter.type);
-    });
-  return (
-    candidates.find((candidate) => fits(candidate, true)) ??
-    candidates.find((candidate) => fits(candidate, false))
-  );
+): TemplateFunction | typeof AMBIGUOUS_CALL | undefined {
+  const viable = candidates.flatMap((candidate) => {
+    const conversions = conversionsOf(candidate, args);
+    return conversions ? [{ candidate, conversions }] : [];
+  });
+  if (viable.length === 0) return undefined;
+  // One pass finds the only overload that can beat every other, a second checks that it does.
+  let best = viable[0]!;
+  for (const other of viable) if (isBetter(other.conversions, best.conversions)) best = other;
+  const isBest = viable.every((other) => other === best || isBetter(best.conversions, other.conversions));
+  return isBest ? best.candidate : AMBIGUOUS_CALL;
 }
 
 /** The operators of each binary level, lowest precedence first (section 5.1). */
@@ -699,7 +719,9 @@ export class GlslExpressionParser {
     name: PpToken
   ): TemplateFunction | undefined {
     spendCompileWork(candidates.length, name.position);
-    return resolvedUserCall(candidates, args);
+    const chosen = resolvedUserCall(candidates, args);
+    if (chosen === AMBIGUOUS_CALL) this.tokens.fail(`'${name.text}' : ${AMBIGUOUS_CALL}`, name.position);
+    return chosen;
   }
 
   /** The value of an initialiser list of `declared`, from its parts, each of its own type already. */

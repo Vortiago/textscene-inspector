@@ -159,6 +159,8 @@ class TemplateParser implements TemplateScope {
     return this.functions.get(name) ?? [];
   }
 
+  /** The type the function being parsed returns; written only by functionBody. */
+  private returns: SizedType = { type: 'void' };
   private constantLanes = (name: string) => this.scope.find(name)?.values;
 
   declarations(): TemplateDeclaration[] {
@@ -524,7 +526,7 @@ class TemplateParser implements TemplateScope {
       position,
     };
     if (this.tokens.accept(';')) return { kind: 'prototype', function: header, position };
-    const body = this.functionBody(args);
+    const body = this.functionBody(args, returns);
     const definition: FunctionNode = { kind: 'function', ...header, body };
     return definition;
   }
@@ -580,9 +582,10 @@ class TemplateParser implements TemplateScope {
     }
   }
 
-  private functionBody(args: readonly Argument[]): BlockNode {
+  private functionBody(args: readonly Argument[], returns: SizedType): BlockNode {
     const outer = this.scope;
     this.scope = this.globals.child();
+    this.returns = returns;
     for (const argument of args)
       if (argument.name)
         this.scope.declare(argument.name, {
@@ -956,7 +959,9 @@ class TemplateParser implements TemplateScope {
     if (this.tokens.accept(';')) return flow('FLOW_OP_RETURN', [], [], position, []);
     const value = this.expressions.expression();
     this.tokens.expect(';');
-    return flow('FLOW_OP_RETURN', [value], [], position, []);
+    const returned =
+      this.returns.arraySize === undefined ? this.expressions.converted(value, this.returns.type) : value;
+    return flow('FLOW_OP_RETURN', [returned], [], position, []);
   }
 }
 

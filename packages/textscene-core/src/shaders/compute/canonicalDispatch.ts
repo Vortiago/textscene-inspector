@@ -15,25 +15,34 @@ function imageOf(image: ComputeImage): ComputeImage {
   return image.sampler ? { ...kept, sampler: samplerOf(image.sampler) } : kept;
 }
 
-function bindingOf(binding: ComputeBinding): ComputeBinding {
+/** A field of a binding that carries what a resource reads. */
+export type Payload = 'buffer' | 'image' | 'images' | 'sampler';
+
+/** `binding` with the declared fields of each payload its slot reads; a miscounted image array stays. */
+export function canonicalBinding(
+  binding: ComputeBinding,
+  payloads: ReadonlySet<Payload>,
+  count: number | undefined
+): ComputeBinding {
   const { buffer, image, images, sampler } = binding;
+  const isCounted = images?.length === (count ?? 1);
   return {
     set: binding.set,
     binding: binding.binding,
-    ...(buffer && { buffer }),
-    ...(image && { image: imageOf(image) }),
-    ...(images && { images: images.map(imageOf) }),
-    ...(sampler && { sampler: samplerOf(sampler) }),
+    ...(payloads.has('buffer') && buffer && { buffer }),
+    ...(payloads.has('image') && image && { image: imageOf(image) }),
+    ...(payloads.has('images') && images && { images: isCounted ? images.map(imageOf) : images }),
+    ...(payloads.has('sampler') && sampler && { sampler: samplerOf(sampler) }),
   };
 }
 
-/** `dispatch` with only the fields its types declare, so the bytes a check counts are all a run copies. */
+/** `dispatch` with only the fields its type declares; `declaredDispatch` trims the bindings it keeps. */
 export function canonicalDispatch(dispatch: ComputeDispatch): ComputeDispatch {
   const { trace } = dispatch;
   const kept = picked(dispatch, ['groups', 'pushConstant', 'specialization', 'stepLimit']);
   return {
     ...kept,
-    bindings: dispatch.bindings.map(bindingOf),
+    bindings: dispatch.bindings,
     ...(trace && { trace: picked(trace, ['group', 'lane']) }),
   };
 }

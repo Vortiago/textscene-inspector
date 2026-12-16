@@ -22,13 +22,13 @@ import type {
 import { bindingsBySlot, numberedResources, type BindingSlot } from './bindingSlots.js';
 import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
-import type { ComputeBinding, ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
+import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
 import { withGodotExtent, type SlotType } from './imageExtent.js';
 import { hasLayout } from '../template/layoutEntries.js';
 import { layoutNumber } from './layoutQualifiers.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
 import { checkLayoutIdentifiers } from './layoutIdentifiers.js';
-import { canonicalDispatch } from './canonicalDispatch.js';
+import { canonicalBinding, canonicalDispatch, type Payload } from './canonicalDispatch.js';
 import { convertedLane } from './cpu/lanes.js';
 import { byteSize, type MemoryType } from './cpu/memory.js';
 
@@ -400,8 +400,6 @@ export const specializationValuesOf = (
   given: readonly SpecializationValue[] = []
 ): ReadonlyMap<number, number | boolean> => new Map(given.map(({ id, value }) => [id, value]));
 
-type Payload = 'buffer' | 'image' | 'images' | 'sampler';
-
 /** The fields of a binding a resource of each kind reads. */
 const PAYLOADS_OF_KIND: Readonly<Record<ComputeResourceKind, readonly Payload[]>> = {
   'storage buffer': ['buffer'],
@@ -420,18 +418,6 @@ function payloadsBySlot(program: ComputeProgram): Set<Payload>[] {
   return payloads;
 }
 
-function withPayloads(binding: ComputeBinding, payloads: ReadonlySet<Payload>): ComputeBinding {
-  const kept: { -readonly [K in keyof ComputeBinding]: ComputeBinding[K] } = {
-    set: binding.set,
-    binding: binding.binding,
-  };
-  if (payloads.has('buffer') && binding.buffer) kept.buffer = binding.buffer;
-  if (payloads.has('image') && binding.image) kept.image = binding.image;
-  if (payloads.has('images') && binding.images) kept.images = binding.images;
-  if (payloads.has('sampler') && binding.sampler) kept.sampler = binding.sampler;
-  return kept;
-}
-
 /** `dispatch` as Godot reads it: its declared fields, what binds each slot, sized as Godot sizes it. */
 export function declaredDispatch(program: ComputeProgram, dispatch: ComputeDispatch): ComputeDispatch {
   const typeOfSlot: (SlotType | undefined)[] = [];
@@ -439,7 +425,14 @@ export function declaredDispatch(program: ComputeProgram, dispatch: ComputeDispa
   const payloads = payloadsBySlot(program);
   const canonical = canonicalDispatch(dispatch);
   const bindings = bindingsBySlot(program.slots, canonical).flatMap((binding, slot) =>
-    binding ? [withGodotExtent(withPayloads(binding, payloads[slot]!), typeOfSlot[slot])] : []
+    binding
+      ? [
+          withGodotExtent(
+            canonicalBinding(binding, payloads[slot]!, typeOfSlot[slot]?.count),
+            typeOfSlot[slot]
+          ),
+        ]
+      : []
   );
   return withDeclaredSpecialization(program, { ...canonical, bindings });
 }
