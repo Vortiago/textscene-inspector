@@ -92,7 +92,7 @@ export const scalarCombinators = {
   /**
    * A string the setter cuts to its first code point: an escaped `…` is one character, and `""` is legal.
    *
-   * @param enforced - `file:line` of the `left(1)` that cuts the value, which is
+   * @param opts.enforced - `file:line` of the `left(1)` that cuts the value, which is
    *   the "silently alters the write" branch of ADR-0032 and so the error tier.
    */
   singleCharacter(name: string, opts: { enforced: string }): PropertyValidator {

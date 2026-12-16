@@ -191,7 +191,7 @@ export function injectProgram(material: THREE.Material, injection: ProgramInject
   material.customProgramCacheKey = cacheKeyThunk(composed.cacheKey);
 }
 
-/** `materialProgramInputs` for a 3D material outside a StandardMaterial3D bag, as `injectViewportProgram`. */
+/** `materialProgramInputs` for a 3D material outside a StandardMaterial3D bag. */
 export function viewportProgramInputs<
   P extends { userData?: object },
   M extends readonly (object | undefined)[] = [],

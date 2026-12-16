@@ -31,11 +31,12 @@
     "type-check": "pnpm -r type-check",
     "type-check:all": "pnpm --filter \"./packages/*\" build && pnpm -r type-check",
     "type-check:tests": "pnpm -r type-check:tests",
-    "validate": "pnpm format:check && pnpm canonical --check && pnpm comments:check && pnpm build && pnpm type-check && pnpm type-check:tests && pnpm lint && pnpm test:unit && pnpm lint:scenes && pnpm docs:lint-sections --check && pnpm docs:index --check && pnpm docs:gallery --check && pnpm fonts:bake --check && pnpm fonts:combining-classes --check && pnpm godot:dfg --check && pnpm godot:ltc --check && pnpm vsc:package && pnpm check:bundle-size && pnpm check:package",
+    "validate": "pnpm format:check && pnpm canonical --check && pnpm comments:check && pnpm exports:check && pnpm build && pnpm type-check && pnpm type-check:tests && pnpm lint && pnpm test:unit && pnpm lint:scenes && pnpm docs:lint-sections --check && pnpm docs:index --check && pnpm docs:gallery --check && pnpm fonts:bake --check && pnpm fonts:combining-classes --check && pnpm godot:dfg --check && pnpm godot:ltc --check && pnpm vsc:package && pnpm check:bundle-size && pnpm check:package",
     "check": "node scripts/githooks/check.mjs",
     "pr:state": "node scripts/pr-state/run.mjs",
     "scope:issues": "node scripts/scope-cuts/issues.mjs",
     "check:bundle-size": "node scripts/check-bundle-size.mjs --enforce",
+    "check:bundle-size:push": "node scripts/check-bundle-size/pushSize.mjs",
     "check:bundle-size:web": "node scripts/check-web-bundle-size.mjs",
     "fonts:bake": "node scripts/fonts/bake-metrics.mjs",
     "fonts:combining-classes": "python3 scripts/fonts/generate-combining-classes.py",
@@ -112,6 +113,7 @@
     "docs:gallery": "node scripts/compare-docs/build-gallery.mjs",
     "canonical": "node scripts/canonical/list-canonical-helpers.mjs",
     "comments:check": "node scripts/comments/check-comments.mjs",
+    "exports:check": "node scripts/exports/check-exports.mjs",
     "recapture": "node scripts/compare-docs/recapture.mjs"
   },
   "keywords": [

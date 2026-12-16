@@ -44,7 +44,7 @@ interface BitFieldArm {
  * The body both combinators below share: read the INT, refuse what the slot
  * cannot hold, then test each arm in turn.
  *
- * @param arms - tested in order, so the setter's own tier reports before the
+ * @param opts.arms - tested in order, so the setter's own tier reports before the
  *   narrower one the inspector's flag list states. The widest set comes first
  *   and is the one `accepts` names, since it is every bit the slot carries.
  */

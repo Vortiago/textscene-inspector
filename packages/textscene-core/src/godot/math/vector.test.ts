@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  vector3IsZero,
   VECTOR3_ZERO,
   vector2Add,
   vector2AngleTo,
@@ -270,5 +271,19 @@ describe('Vector3 object operations', () => {
 
   it('propagates an invalid cross product component', () => {
     expect(vector3CrossOf(invalid, y).z).toBeNaN();
+  });
+});
+
+describe('vector3IsZero', () => {
+  it('holds for the zero vector, a negative zero included', () => {
+    expect(vector3IsZero({ x: -0, y: 0, z: -0 })).toBe(true);
+  });
+
+  it('fails for any non-zero component', () => {
+    expect(vector3IsZero({ x: 0, y: 1e-30, z: 0 })).toBe(false);
+  });
+
+  it('fails for a NaN component, which equals nothing', () => {
+    expect(vector3IsZero({ x: Number.NaN, y: 0, z: 0 })).toBe(false);
   });
 });

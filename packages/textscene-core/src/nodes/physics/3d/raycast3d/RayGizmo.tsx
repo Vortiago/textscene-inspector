@@ -9,9 +9,9 @@ import * as THREE from 'three';
 import { basisSetAxisAngle, basisXform } from '../../../../godot/math/basisFloat.js';
 import type { MutableBasis } from '../../../../godot/math/basis.js';
 import { CMP_EPSILON, REAL_PI, type Rgba } from '../../../../godot/math/math.js';
-import { normalizedVector3, type Vector3 } from '../../../../godot/math/vector.js';
+import { normalizedVector3, vector3IsZero, type Vector3 } from '../../../../godot/math/vector.js';
 import { storedReal } from '../../../../godot/math/real.js';
-import { castTargetLine, isZeroTarget } from '../../shared/castTarget';
+import { castTargetLine } from '../../shared/castTarget';
 import { useCastGizmoLook } from '../../shared/castGizmoLook';
 import { GizmoLine } from '../../../../r3f/components/GizmoLine';
 import { GizmoMesh } from '../../../../r3f/components/GizmoMesh';
@@ -36,7 +36,7 @@ function rotated(vertex: Vector3, axis: Vector3, angle: number): Vector3 {
  * when the thickness fills nothing, or at the zero target.
  */
 function rayPyramid(target: Vector3, thickness: number): THREE.BufferGeometry | null {
-  if (thickness <= 1 || isZeroTarget(target)) return null;
+  if (thickness <= 1 || vector3IsZero(target)) return null;
 
   const [dx, dy, dz] = normalizedVector3(target.x, target.y, target.z);
   // The cross axis: a ray level with x and y picks the y/z pair (ray_cast_3d.cpp:412).

@@ -7,6 +7,15 @@ function scriptKindOf(path) {
   return SCRIPT_KIND[extension] ?? ts.ScriptKind.JS;
 }
 
+/**
+ * The parse tree of a source file, with the parent links a JSDoc lookup walks.
+ *
+ * @canonical Parse a source file with TypeScript in a script
+ */
+export function sourceFileOf(path, text) {
+  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKindOf(path));
+}
+
 /** The parser's comment ranges, not a regex: `//` inside a string, a regex or JSX text is no comment. */
 function commentRanges(sourceFile) {
   const text = sourceFile.text;
@@ -72,7 +81,7 @@ function isBlankLine(lines, index) {
  * @canonical Read the comments of a source file
  */
 export function commentBlocks(path, text) {
-  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false, scriptKindOf(path));
+  const sourceFile = sourceFileOf(path, text);
   const firstStatement = sourceFile.statements[0];
   const firstCode = firstStatement?.getStart(sourceFile) ?? text.length;
   const opensWithImport = firstStatement?.kind === ts.SyntaxKind.ImportDeclaration;
