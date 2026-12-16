@@ -108,6 +108,16 @@ describe('toneMapDraw', () => {
     expect(toneMapDraw(PLAIN).mesh.name).toBe('effects/tonemap.glsl');
   });
 
+  it("samples Godot's top row of a 2D colour correction in each channel", () => {
+    const lut = toneMapDraw({
+      ...PLAIN,
+      usesOneDimensionalLut: true,
+      flags: TONEMAP_FLAG.USE_BCS | TONEMAP_FLAG.USE_COLOR_CORRECTION,
+    });
+    const { fragment } = generatedMaterialProgram(lut.mesh.material);
+    expect(fragment.match(/vec2\( \w+\.[xyz], 0\.0 \);\s*if \( true \)/g)).toHaveLength(3);
+  });
+
   it('reads the colour correction as a 2D texture under USE_1D_LUT', () => {
     const lut = toneMapDraw({ ...PLAIN, usesOneDimensionalLut: true });
     const volume = toneMapDraw(PLAIN);

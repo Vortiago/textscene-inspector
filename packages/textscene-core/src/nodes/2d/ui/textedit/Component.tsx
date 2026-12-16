@@ -13,6 +13,7 @@ import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { ControlClipProvider, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
+import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { multiplyModulate, useItemLinearColorOf } from '../../../../r3f/canvasItemModulate';
 import { ScrollBarChrome } from '../shared/ScrollChrome';
 import { TextEditMinimap } from './TextEditMinimap';
@@ -282,8 +283,14 @@ export function TextEditBody({
   // Godot's `yofs`/`xofs` (`text_edit.cpp:1711-1718`) use a `line_ascent` the row model does
   // not carry, so each icon centres in its row band. A tab icon sits at its pen x and a space
   // icon centres on its advance, both as in Godot.
-  const tabIcon = useNodeIcon(solveNode.icons.tab, TEXT_EDIT_GLYPH_ICONS.tab);
-  const spaceIcon = useNodeIcon(solveNode.icons.space, TEXT_EDIT_GLYPH_ICONS.space);
+  const tabIcon = useNodeIcon(
+    props.drawTabs ? solveNode.icons.tab : undefined,
+    props.drawTabs ? TEXT_EDIT_GLYPH_ICONS.tab : null
+  );
+  const spaceIcon = useNodeIcon(
+    props.drawSpaces ? solveNode.icons.space : undefined,
+    props.drawSpaces ? TEXT_EDIT_GLYPH_ICONS.space : null
+  );
 
   return (
     <CanvasItemGroup ref={anchorRef}>
@@ -367,21 +374,19 @@ export function TextEditBody({
                         baseFontColor
                       )
                     );
-                    const iconXPx = isTabIcon ? glyph.x : glyph.x + (glyph.advance - glyphIconPx) / 2;
+                    const icon = isTabIcon ? tabIcon : spaceIcon;
+                    const w = icon?.size?.x ?? glyphIconPx;
+                    const h = icon?.size?.y ?? glyphIconPx;
+                    const x = isTabIcon ? glyph.x : glyph.x + (glyph.advance - w) / 2;
                     return (
-                      <CanvasItemGroup
+                      <PositionedIcon
                         key={glyphIndex}
-                        position={[iconXPx, -((rowHeightPx - glyphIconPx) / 2), 0]}
-                      >
-                        <ControlQuad
-                          width={glyphIconPx}
-                          height={glyphIconPx}
-                          color={toItemLinear(iconColor)}
-                          opacity={iconColor.a}
-                          map={isTabIcon ? tabIcon : spaceIcon}
-                          renderOrder={renderOrder}
-                        />
-                      </CanvasItemGroup>
+                        rect={{ x, y: (rowHeightPx - h) / 2, w, h }}
+                        texture={icon}
+                        color={toItemLinear(iconColor)}
+                        opacity={iconColor.a}
+                        renderOrder={renderOrder}
+                      />
                     );
                   })}
               </CanvasItemGroup>

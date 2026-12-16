@@ -8,7 +8,8 @@ import type { Plane } from 'three';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { useIconModulate, useIconRefTexture } from '../../../../r3f/controls/native/useButtonIcon';
+import { useIconModulate } from '../../../../r3f/controls/native/useButtonIcon';
+import { useNodeReference } from '../../../../resources/reading';
 import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import { FlippableStyleBox } from '../../../../r3f/controls/native/FlippableStyleBox';
 import { useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
@@ -30,9 +31,11 @@ export function TabBar({ solveNode, tint, rect, renderOrder, theme, meta }: Nati
   const { model, at } = tabBarLayout(solveNode, { x: rect.w, y: rect.h }, theme);
   const { tabs, arrows } = at(tabBarLoadedOffset.open(meta));
 
-  const closeIconTexture = useNodeIcon(solveNode.icons.close, TAB_BAR_ICONS.close);
-  const incrementIconTexture = useNodeIcon(solveNode.icons.increment, TAB_BAR_ICONS.incrementScroll);
-  const decrementIconTexture = useNodeIcon(solveNode.icons.decrement, TAB_BAR_ICONS.decrementScroll);
+  const hasClose = tabs.some(({ content }) => content.close);
+  const closeIconTexture = useNodeIcon(
+    hasClose ? solveNode.icons.close : undefined,
+    hasClose ? TAB_BAR_ICONS.close : null
+  );
   const clippingPlanes = useControlClipPlanes();
 
   return (
@@ -55,8 +58,7 @@ export function TabBar({ solveNode, tint, rect, renderOrder, theme, meta }: Nati
       {arrows && (
         <ScrollArrows
           arrows={arrows}
-          incrementIconTexture={incrementIconTexture}
-          decrementIconTexture={decrementIconTexture}
+          solveNode={solveNode}
           incrementIconSize={model.incrementIconSize}
           decrementIconSize={model.decrementIconSize}
           tint={tint}
@@ -94,7 +96,8 @@ function TabBarTabChrome({
   isStyleFlipped,
 }: TabBarTabChromeProps) {
   const { tab, label, content } = drawn;
-  const iconTexture = useIconRefTexture(solveNode, tab.properties.icon);
+  const icon = useNodeReference(tab.properties.icon, solveNode.resources);
+  const iconTexture = useNodeIcon(content.icon ? icon : undefined, null, 'draw_rect');
   // `tint`, `self_modulate` folded onto `modulate`, composes into every colour before its
   // sRGB-to-linear conversion, as in `PanelChrome.tsx`.
   const tintedFontColor = tintColor(tab.fontColor, tint.own);
@@ -152,8 +155,7 @@ function TabBarTabChrome({
 
 interface ScrollArrowsProps {
   arrows: ScrollArrowsLayout;
-  incrementIconTexture: ReturnType<typeof useNodeIcon>;
-  decrementIconTexture: ReturnType<typeof useNodeIcon>;
+  solveNode: SolveNode;
   incrementIconSize: Vector2;
   decrementIconSize: Vector2;
   tint: NativeControlComponentProps['tint'];
@@ -163,13 +165,14 @@ interface ScrollArrowsProps {
 /** The scroll arrows `tabBarLayout` places (`tab_bar.cpp:564-592`). */
 function ScrollArrows({
   arrows,
-  incrementIconTexture,
-  decrementIconTexture,
+  solveNode,
   incrementIconSize,
   decrementIconSize,
   tint,
   renderOrder,
 }: ScrollArrowsProps) {
+  const incrementIconTexture = useNodeIcon(solveNode.icons.increment, TAB_BAR_ICONS.incrementScroll);
+  const decrementIconTexture = useNodeIcon(solveNode.icons.decrement, TAB_BAR_ICONS.decrementScroll);
   // Drawn white, then modulated with the bar's tint as every item it draws.
   const arrowColor = useItemLinearColor(tint.own);
   const alpha = (dim: boolean) => (dim ? 0.5 : 1) * tint.own.a;

@@ -185,7 +185,7 @@ export function R3FApp() {
   const handleResourceUpload = useCallback(
     (path: string, file: File | null) => {
       if (file) provider.addUploadedFile(path, file);
-      else provider.removeUploadedFile(path, true);
+      else provider.removeActiveUpload(path);
       bumpUploadRevision();
     },
     [provider]

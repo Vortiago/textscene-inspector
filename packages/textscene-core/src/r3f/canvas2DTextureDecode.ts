@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { useOwnedTextureView, useWindowedTextureView } from './useTextureView';
 import type { UvWindow } from './uvWindow';
+import type { Rect2 } from '../godot/math/rect2';
 import { CANVAS_SRGB_DEFINES } from './canvasSrgbMultiply';
 import { holdsSrgbBytes } from './srgbByteTextures';
 import {
@@ -25,7 +26,7 @@ import type { CanvasColorSpace } from './canvasColorSpace';
  * Always a clone, since a sprite writes its frame's window on it and R3F retags a shared source of
  * the same tag. Returns `null` with nothing to show.
  */
-export function useCanvas2DTexture(
+function useCanvas2DTexture(
   texture: THREE.Texture | null | undefined,
   sampler: CanvasItemTextureSampler
 ): THREE.Texture | null {
@@ -43,9 +44,10 @@ export function useCanvas2DTexture(
 export function useWindowedCanvas2DTexture(
   texture: THREE.Texture | null | undefined,
   sampler: CanvasItemTextureSampler,
-  window: UvWindow | null
+  window: UvWindow | Rect2 | null,
+  owner?: object
 ): THREE.Texture | null {
-  return useWindowedTextureView(texture, useCanvasItemViewSampler(sampler), window);
+  return useWindowedTextureView(texture, useCanvasItemViewSampler(sampler), window, owner);
 }
 
 /**

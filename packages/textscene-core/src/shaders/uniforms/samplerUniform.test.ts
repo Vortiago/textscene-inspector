@@ -7,6 +7,7 @@ import {
   LinearMipmapLinearFilter,
   NearestFilter,
   NoColorSpace,
+  RedFormat,
   RepeatWrapping,
   SRGBColorSpace,
   type Texture,
@@ -19,6 +20,8 @@ import { GODOT_SAMPLING } from './samplerState.js';
 import { SAMPLER_DEFAULTS } from './samplerTextures.js';
 import { SamplerBinding, boundSamplerTextures } from './samplerUniform.js';
 import { markNoSrgbView } from './srgbView.js';
+import { BoundNodeMaterial } from './boundMaterial.js';
+import { recordGodotFormat } from '../../resources/textures/sourceColorSpace.js';
 import { setup } from '../../resources/textures/animatedtexture/animatedTexture.testkit.js';
 
 const bindingOf = (declaration: string, usesLinearColors = false) =>
@@ -37,6 +40,65 @@ const imageTexture = () => {
 };
 
 describe('SamplerBinding', () => {
+  it.each(['shared', 'refused', 'graph'])('keys a %s program on each volume array element', (mode) => {
+    const binding = bindingOf('uniform sampler3D s[2];');
+    const material = new BoundNodeMaterial({
+      parameters: [binding],
+      source: { text: 'shader_type spatial;', file: 'res://volume.gdshader' },
+    });
+    if (mode !== 'graph') material.codeKey = { source: mode, textures: () => binding.textureNodes };
+    function keyOfDraw() {
+      if (mode === 'refused') {
+        material.customProgramCacheKey();
+        material.refuseSharedProgram();
+      }
+      return material.customProgramCacheKey();
+    }
+    const rgba = new Data3DTexture();
+    const red = new Data3DTexture();
+    red.format = RedFormat;
+    const gray = recordGodotFormat(red.clone(), 'Lum8');
+    binding.set([rgba, red]);
+    const key = keyOfDraw();
+    if (mode === 'refused') {
+      const copy = material.clone();
+      expect(copy.customProgramCacheKey()).not.toBe(key);
+      copy.dispose();
+    }
+    const version = material.version;
+    binding.set([rgba, gray]);
+    expect(material.version).toBe(version + 1);
+    expect(keyOfDraw()).not.toBe(key);
+    binding.set([rgba, gray.clone()]);
+    expect(material.version).toBe(version + 1);
+    binding.set([rgba, null]);
+    expect(material.version).toBe(version + 2);
+    expect(binding.boundTextures[1]).toBe(binding.boundTextures[0]);
+    binding.set([rgba, red]);
+    expect(keyOfDraw()).toBe(key);
+    material.dispose();
+    binding.dispose();
+  });
+
+  it('keeps a clone subscribed when the original volume material is disposed', () => {
+    const binding = bindingOf('uniform sampler3D s;');
+    const material = new BoundNodeMaterial({
+      parameters: [binding],
+      source: { text: 'shader_type spatial;', file: 'res://volume.gdshader' },
+    });
+    const clone = material.clone();
+    const cloneVersion = clone.version;
+    material.dispose();
+    const disposedVersion = material.version;
+    const red = new Data3DTexture();
+    red.format = RedFormat;
+    binding.set(red);
+    expect(material.version).toBe(disposedVersion);
+    expect(clone.version).toBe(cloneVersion + 1);
+    clone.dispose();
+    binding.dispose();
+  });
+
   it('reads the frame an AnimatedTexture shows, with the filter of the declaration', () => {
     const { players, player, gl, red } = setup('pause = true');
     const release = players.retain(player, { drawBase: false });

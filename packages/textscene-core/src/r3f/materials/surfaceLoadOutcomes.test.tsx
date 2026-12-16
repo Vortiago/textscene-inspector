@@ -31,7 +31,7 @@ vi.mock('../spatialShader/spatialSurface', async () => {
     spatialSurfaceOf: (_gl: unknown, shader: SurfaceShader) => ({
       spatial: {
         material: shader === surfaceShaderOf(MISSING_TEXTURE_SOURCE) ? PLACEHOLDER : TRANSLATED,
-        parameters: {},
+        parameters: new Map(),
         pointDraw: null,
       },
       samplers: Object.fromEntries(declaredSamplers(shader.code)),

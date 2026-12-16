@@ -16,6 +16,7 @@ import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlaceholder';
+import * as atlasBuild from '../../../resources/textures/atlastexture/build';
 import { createTextureFromBuffer } from '../../../resources/formats/image/textureProcessing';
 import { DEFAULT_TEXTURE_IMPORT } from '../../../godot/import/textureImport';
 import { CanvasLighting2DProvider } from '../../../r3f/lighting2d/CanvasLighting2D';
@@ -34,6 +35,7 @@ import { AnimatedTexturePlayers } from '../../../resources/textures/animatedtext
 import { createEditRects, EditRectsProvider } from '../../../r3f/editRect/editRects';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
+import { gradientIcon, iconUploads } from '../../../r3f/controls/native/testing/ownIcon';
 
 // happy-dom never settles a real image load, so the decode hands back a bare
 // texture. Everything after it is the real `createTextureFromBuffer`.
@@ -343,6 +345,153 @@ describe('PointLight2D Component', () => {
       expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
     });
   });
+});
+
+it.each(['noise', 'file'])('uses the whole %s sheet for the light and the cell for editing', async (kind) => {
+  const rects = createEditRects();
+  const image = new THREE.Texture();
+  const sheet = kind === 'file' ? image : texture2DPlaceholder();
+  const resources: TscnInternalResource[] = [
+    { id: 'noise', type: 'NoiseTexture2D', data: { width: '128', height: '48' } },
+    {
+      id: 'cell',
+      type: 'AtlasTexture',
+      data: {
+        atlas: kind === 'file' ? 'ExtResource("1")' : 'SubResource("noise")',
+        region: 'Rect2(0,0,128,48)',
+        margin: 'Rect2(0,0,2,4)',
+      },
+    },
+  ];
+  const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture');
+  try {
+    const root = await render(
+      node({ texture: 'SubResource("cell")', texture_scale: '2' }),
+      image,
+      undefined,
+      resources,
+      (light) => (
+        <EditRectsProvider rects={rects}>
+          <NodePathProvider path="Lamp">{light}</NodePathProvider>
+        </EditRectsProvider>
+      )
+    );
+    expect(crop).not.toHaveBeenCalled();
+    expect(lightMaterial(root).uniforms.uCookie!.value.source).toBe(sheet.source);
+    const side = kind === 'file' ? 128 : 8;
+    expect((lightMesh(root)!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({
+      width: side,
+      height: side,
+    });
+    expect(rects.get('Lamp')).toEqual({ x: -130, y: -52, w: 260, h: 104 });
+    await root.unmount();
+  } finally {
+    crop.mockRestore();
+  }
+});
+
+it.each(['empty', 'sheet', 'cell', 'project', 'same'])(
+  'retains only the same light RID while its sheet uploads (%s)',
+  async (change) => {
+    const uploads = iconUploads();
+    const rects = createEditRects();
+    const project = createFakeResourceLoader();
+    const next = change === 'project' ? createFakeResourceLoader() : project;
+    let assign!: () => void;
+    function Light() {
+      const [large, setLarge] = useState(false);
+      assign = () => setLarge(true);
+      const sheet = gradientIcon(!large && change === 'sheet' ? 'old' : 'sheet', large);
+      const cell = !large && change === 'cell' ? 'oldCell' : 'cell';
+      const empty = !large && change === 'empty';
+      const resources: TscnInternalResource[] = [
+        ...sheet.resources.internalResources,
+        { id: 'noise', type: 'NoiseTexture2D', data: {} },
+        { id: cell, type: 'AtlasTexture', data: { atlas: sheet.ref, region: 'Rect2(2,3,8,8)' } },
+      ];
+      return (
+        <ResourceLoaderProvider loader={(large ? next : project).loader}>
+          <SceneResourcesProvider internalResources={resources}>
+            <PointLight2D
+              node={node({ texture: empty ? 'SubResource("noise")' : `SubResource("${cell}")` })}
+            />
+          </SceneResourcesProvider>
+        </ResourceLoaderProvider>
+      );
+    }
+    const root = await render(node(), undefined, undefined, [], () =>
+      uploads.wrap(
+        <EditRectsProvider rects={rects}>
+          <NodePathProvider path="Lamp">
+            <Light />
+          </NodePathProvider>
+        </EditRectsProvider>
+      )
+    );
+    const cookie = () => lightMaterial(root).uniforms.uCookie!.value as THREE.DataTexture;
+    const first = cookie();
+    expect(first.image.width).toBe(change === 'empty' ? 4 : 16);
+    const disposed = vi.fn();
+    first.addEventListener('dispose', disposed);
+    await ReactThreeTestRenderer.act(async () => assign());
+    expect(uploads.queue.tick(0)).toBe(1);
+    expect(uploads.gpu.rowsCopied()).toBe(512);
+    expect(rects.get('Lamp')).toEqual({ x: -4, y: -4, w: 8, h: 8 });
+    if (change === 'same') {
+      expect(cookie().uuid).toBe(first.uuid);
+      expect(disposed).not.toHaveBeenCalled();
+    } else {
+      expect(lightMesh(root)).toBeUndefined();
+      expect(disposed).toHaveBeenCalledOnce();
+    }
+    await uploads.drain();
+    expect(disposed).toHaveBeenCalledOnce();
+    expect(uploads.gpu.rowsCopied()).toBe(1024);
+    expect(cookie().image.width).toBe(1024);
+    expect((lightMesh(root)!.geometry as THREE.PlaneGeometry).parameters.width).toBe(1024);
+    expect(rects.get('Lamp')).toEqual({ x: -4, y: -4, w: 8, h: 8 });
+    await root.unmount();
+    expect(uploads.gpu.allocated()).toBe(0);
+  }
+);
+
+it('retains a reloading PNG until its light switches to a different file reference', async () => {
+  const uploads = iconUploads();
+  const fake = createFakeResourceLoader();
+  const image = (side: number) => new THREE.DataTexture(new Uint8Array(side * side * 4), side, side);
+  const small = image(16);
+  const large = image(1024);
+  fake.textures.seed(TEX, small);
+  let reassign!: () => void;
+  function Light() {
+    const [id, setId] = useState('1');
+    reassign = () => setId('2');
+    return <PointLight2D node={node({ texture: `ExtResource("${id}")` })} />;
+  }
+  const root = await render(node(), undefined, undefined, [], () =>
+    uploads.wrap(
+      <ResourceLoaderProvider loader={fake.loader}>
+        <SceneResourcesProvider externalResources={[{ id: '2', path: TEX, type: 'Texture2D' }]}>
+          <Light />
+        </SceneResourcesProvider>
+      </ResourceLoaderProvider>
+    )
+  );
+  const cookie = () => lightMaterial(root).uniforms.uCookie!.value as THREE.Texture;
+  expect(cookie().uuid).toBe(small.uuid);
+  await ReactThreeTestRenderer.act(async () => {
+    fake.textures.clearCache(TEX);
+    fake.textures._resolve(TEX, large);
+  });
+  expect(uploads.queue.tick(0)).toBe(1);
+  expect(uploads.gpu.rowsCopied()).toBe(512);
+  expect(cookie().uuid).toBe(small.uuid);
+  await ReactThreeTestRenderer.act(async () => reassign());
+  expect(lightMesh(root)).toBeUndefined();
+  await uploads.drain();
+  expect(cookie().uuid).toBe(large.uuid);
+  expect(uploads.gpu.rowsCopied()).toBe(1024);
+  await root.unmount();
 });
 
 it.each(['canvas', 'cell'])(

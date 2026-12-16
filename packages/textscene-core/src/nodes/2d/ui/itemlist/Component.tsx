@@ -9,9 +9,7 @@ import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView, type SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
-import { useTexture2D } from '../../../../resources/useTexture2D';
 import { useNodeReference } from '../../../../resources/reading';
-import { useOwnerCanvas2DTexture } from '../../../../r3f/canvas2DTextureDecode';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
@@ -49,13 +47,9 @@ interface ItemListRowProps {
   /** The list's `selected` StyleBox, drawn behind a selected row. */
   selectedBox: StyleBoxFlatData;
   icons: SolveNode['icons'];
+  drawIcon: boolean;
 }
 
-/**
- * One row, a component of its own so its `useTexture2D` hook has a stable call
- * site: React forbids a varying hook count. `tint` multiplies the font and icon
- * colour before the one sRGB-to-linear conversion.
- */
 function ItemListRow({
   geometry,
   origin,
@@ -66,6 +60,7 @@ function ItemListRow({
   resources,
   selectedBox,
   icons,
+  drawIcon,
 }: ItemListRowProps) {
   const {
     item,
@@ -81,13 +76,13 @@ function ItemListRow({
     selectedRect,
   } = geometry;
 
-  const { texture: iconSource } = useTexture2D(useNodeReference(item.icon, resources));
-  const ownIconTexture = useOwnerCanvas2DTexture(iconSource);
-  const themedTexture = useNodeIcon(
-    item.themedIcon && icons[item.themedIcon.name],
-    item.themedIcon?.vendoredUrl ?? null
+  const own = useNodeReference(item.icon, resources);
+  const selected = item.themedIcon ? icons[item.themedIcon.name] : own;
+  const iconTexture = useNodeIcon(
+    drawIcon ? selected : undefined,
+    drawIcon ? (item.themedIcon?.vendoredUrl ?? null) : null,
+    'draw_rect_region'
   );
-  const iconTexture = item.themedIcon ? themedTexture : ownIconTexture;
   // Inside the list's own `ControlClipProvider`, so a row clips to the list rect.
   const clippingPlanes = useControlClipPlanes();
 
@@ -187,6 +182,7 @@ export function ItemList({
           resources={solveNode.resources}
           selectedBox={boxes.selected}
           icons={solveNode.icons}
+          drawIcon={geometry.iconDraw.rect !== null && props.iconScale !== 0}
         />
       ))}
       {visibleRows.map(

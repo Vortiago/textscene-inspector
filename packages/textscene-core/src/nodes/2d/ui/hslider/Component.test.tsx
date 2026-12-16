@@ -4,7 +4,7 @@
  * and the grabber texture `editable` selects. `shared/sliderSolver.test.ts` owns
  * the exact numbers.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
@@ -18,6 +18,9 @@ import {
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
 import { themeIconSource } from '../../../../r3f/controls/native/themeIconSource';
+import { emptyIcon, findIconMeshes } from '../../../../r3f/controls/native/testing/ownIcon';
+import { decodeStyleBox } from '../../../../resources/styles/stylebox/decode';
+import { parseHSlider } from './parser';
 
 function solveNode(properties: Record<string, unknown>): SolveNode {
   return withThemeItems({
@@ -30,6 +33,139 @@ function solveNode(properties: Record<string, unknown>): SolveNode {
 const RECT = { x: 0, y: 0, w: 300, h: 40 };
 
 describe('<HSlider>', () => {
+  it.each([false, true])('draws the top tick mirrored above an empty track (atlas %s)', async (atlas) => {
+    const props = parseHSlider(
+      { type: 'node', attributes: {} },
+      {
+        ticks_position: '1',
+        tick_count: '3',
+        value: '25',
+      }
+    );
+    const tick = emptyIcon(atlas ? {} : undefined, 'GradientTexture2D', [32, 16]);
+    const grabber = emptyIcon(undefined, 'GradientTexture2D', [16, 16]);
+    const empty = decodeStyleBox('StyleBoxEmpty', {})!;
+    const n = {
+      ...solveNode({ ...props }),
+      icons: { tick, grabber },
+      styleBoxes: { slider: empty, grabber_area: empty },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <HSlider {...painterEnv()} solveNode={n} rect={{ ...RECT, h: 92 }} renderOrder={0} />
+    );
+    const icons = findIconMeshes(renderer.scene);
+    expect(icons).toHaveLength(2);
+    const mesh = icons[0]!;
+    mesh.updateWorldMatrix(true, false);
+    const bounds = new THREE.Box3().setFromObject(mesh);
+    expect([bounds.min.x, -bounds.max.y, bounds.max.x, -bounds.min.y]).toEqual([134, 30, 166, 46]);
+    expect(mesh.matrixWorld.elements[5]).toBe(-1);
+    expect((mesh.material as THREE.MeshBasicMaterial).map!.repeat.toArray()).toEqual(atlas ? [8, 4] : [1, 1]);
+    await renderer.unmount();
+  });
+
+  it('shares one vendored tick across both sides and skips a disabled tick position', async () => {
+    const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
+    const scene = (ticksPosition: number) => (
+      <HSlider
+        {...painterEnv()}
+        solveNode={solveNode({ tickCount: 4, ticksPosition })}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(scene(9));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(findIconMeshes(renderer.scene)).toHaveLength(1);
+    await renderer.update(scene(2));
+    expect(load).toHaveBeenCalledTimes(2);
+    const icons = findIconMeshes(renderer.scene);
+    expect(icons).toHaveLength(5);
+    const ticks = icons.slice(0, 4);
+    expect(ticks.map((mesh) => mesh.parent!.scale.y)).toEqual([1, -1, 1, -1]);
+    expect(new Set(ticks.map((mesh) => (mesh.material as THREE.MeshBasicMaterial).map)).size).toBe(1);
+    await renderer.unmount();
+    load.mockRestore();
+  });
+
+  it('clips only the mirrored tick to the reported cell when its margin exceeds its extent', async () => {
+    const tick = emptyIcon({ region: 'Rect2(1, 2, 8, 4)', margin: 'Rect2(3, 2, 1, 0)' });
+    const n = { ...solveNode({ tickCount: 3, ticksPosition: 2 }), icons: { tick } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <HSlider {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const icons = findIconMeshes(renderer.scene);
+    expect(icons).toHaveLength(3);
+    const [bottom, top] = icons;
+    const normal = (bottom!.material as THREE.MeshBasicMaterial).map!;
+    const mirrored = (top!.material as THREE.MeshBasicMaterial).map!;
+    expect(normal.repeat.toArray()).toEqual([2, 1]);
+    expect(mirrored.repeat.toArray()).toEqual([1.5, 0.5]);
+    expect(mirrored.source).toBe(normal.source);
+    expect(bottom!.parent!.position.toArray()).toEqual([149, -26, 0]);
+    expect(top!.parent!.position.toArray()).toEqual([149, -14, 0]);
+    expect(top!.parent!.scale.y).toBe(-1);
+    await renderer.unmount();
+  });
+
+  it.each([-15.5, -17])('keeps only the bottom tick with a height margin of %s', async (margin) => {
+    const tick = emptyIcon(
+      { region: 'Rect2(0, 0, 32, 16)', margin: `Rect2(0, 0, 0, ${margin})` },
+      'GradientTexture2D',
+      [32, 32]
+    );
+    const n = { ...solveNode({ tickCount: 3, ticksPosition: 2, value: 25 }), icons: { tick } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <HSlider {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const ticks = findIconMeshes(renderer.scene).slice(0, -1);
+    expect(ticks.map((mesh) => mesh.parent!.position.toArray())).toEqual([[134, -24, 0]]);
+    expect((ticks[0]!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 32, height: 16 });
+    await renderer.unmount();
+  });
+
+  it.each([false, true])('centres a custom tick at half travel (atlas %s)', async (atlas) => {
+    const tick = emptyIcon(atlas ? {} : undefined, 'GradientTexture2D', [32, 16]);
+    const n = { ...solveNode({ tickCount: 3 }), icons: { tick } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <HSlider {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const [mesh] = findIconMeshes(renderer.scene);
+    expect(mesh!.parent!.position.toArray()).toEqual([134, -24, 0]);
+    expect((mesh!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 32, height: 16 });
+    await renderer.unmount();
+  });
+
+  it('uses the selected disabled grabber for travel and its final draw', async () => {
+    const grabber = emptyIcon({}, 'NoiseTexture2D', [31, 15]);
+    const n = {
+      ...solveNode({ editable: false, value: 100 }),
+      icons: { grabber_disabled: grabber },
+      textureSlots: { grabber: { x: 16, y: 16 } },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <HSlider {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const [mesh] = findIconMeshes(renderer.scene);
+    expect(mesh!.parent!.position.toArray()).toEqual([269, -13, 0]);
+    await renderer.unmount();
+  });
+
+  it('places the whole themed grabber at its atlas margin even where the cell would clip it', async () => {
+    const grabber = emptyIcon({ region: 'Rect2(1, 2, 8, 4)', margin: 'Rect2(3, 2, 1, 0)' });
+    const n = { ...solveNode({}), icons: { grabber }, textureSlots: { grabber: { x: 9, y: 4 } } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <HSlider {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const [mesh] = findIconMeshes(renderer.scene);
+    const map = (mesh!.material as THREE.MeshBasicMaterial).map!;
+    expect(map.repeat.toArray()).toEqual([2, 1]);
+    expect(map.offset.toArray()).toEqual([0.25, -0.5]);
+    expect(mesh!.parent!.position.toArray()).toEqual([3, -20, 0]);
+    expect((mesh!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 8, height: 4 });
+    await renderer.unmount();
+  });
+
   it('draws exactly three meshes (track, fill, grabber) with no tick_count', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <HSlider {...painterEnv()} solveNode={solveNode({})} rect={RECT} renderOrder={0} />

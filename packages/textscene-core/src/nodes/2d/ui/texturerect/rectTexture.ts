@@ -5,42 +5,36 @@
 
 import * as THREE from 'three';
 import type { ViewSampler } from '../../../../resources/textures/textureView';
-import type { Vector2 } from '../../../../godot/math/vector';
-import { imageSize, type ImageSize } from '../../../../resources/formats/image/imagePixels';
-import { textureRectUvWindow, type SampledDraw, type TextureRectDraw } from './nativeSolver';
+import type { CanvasTextureData } from '../../../../resources/textures/canvastexture/types';
+import { CanvasItemTextureRepeat } from '../../../../godot/scene/canvasItem';
+import {
+  useCanvasItemViewSampler,
+  useCanvasTextureSampler,
+  type CanvasItemTextureSampler,
+} from '../../../../r3f/canvasItemTextureSampler';
+import type { RectFlip } from '../../../../r3f/controls/native/rectTexture';
+import { textureRectUvWindow, type SampledDraw } from './nativeSolver';
 
-/** The flip properties TextureRect and TextureButton share. */
-interface Flip {
-  flipH: boolean;
-  flipV: boolean;
+/** @canonical Apply the CanvasTexture's sampler to a control's texture rectangle */
+export function useRectTextureSampler(
+  draw: SampledDraw | null,
+  sampler: CanvasItemTextureSampler,
+  canvas: CanvasTextureData | undefined,
+  { flipH = false, flipV = false }: Partial<RectFlip>
+) {
+  const view = useCanvasItemViewSampler(useCanvasTextureSampler(sampler, canvas));
+  return draw && rectTextureSampler(draw, view, { flipH, flipV }, canvas?.textureRepeat);
 }
 
-/**
- * The draw `layOut` places by `reported`, the size Godot reports for `texture`, sampled over its
- * real image: an unset ViewportTexture lays out at size 0 yet samples the placeholder. Null while
- * there is no image.
- */
-export function sampledDraw(
-  texture: THREE.Texture | null,
-  reported: ImageSize | undefined,
-  layOut: (reportedSize: Vector2) => TextureRectDraw
-): SampledDraw | null {
-  const sampled = imageSize(texture?.image);
-  if (!sampled || !reported) return null;
-  return {
-    textureSize: { x: sampled.width, y: sampled.height },
-    ...layOut({ x: reported.width, y: reported.height }),
-  };
-}
-
-/** The sampler of a view that draws `draw`, from the item's own view sampler. */
-export function rectTextureSampler(
+function rectTextureSampler(
   draw: SampledDraw,
   itemSampler: ViewSampler,
-  { flipH, flipV }: Flip
+  { flipH, flipV }: RectFlip,
+  repeat: CanvasTextureData['textureRepeat'] = CanvasItemTextureRepeat.PARENT_NODE
 ): ViewSampler {
   const window = textureRectUvWindow(draw, flipH, flipV);
-  // STRETCH_TILE forces repeat wrapping for this draw whatever the item's texture_repeat:
-  // `draw_texture_rect(texture, rect, tile=true)` is a per-call override.
-  return draw.tile ? { ...itemSampler, wrap: THREE.RepeatWrapping, window } : { ...itemSampler, window };
+  // renderer_canvas_render_rd.cpp:2420-2443, texture_storage.cpp:738-742
+  return draw.tile && repeat === CanvasItemTextureRepeat.PARENT_NODE
+    ? { ...itemSampler, wrap: THREE.RepeatWrapping, window }
+    : { ...itemSampler, window };
 }

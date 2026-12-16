@@ -11,6 +11,9 @@ import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import type { CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { subResource } from '../../../testing/subResource';
+import * as atlasBuild from '../../../resources/textures/atlastexture/build';
+import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlaceholder';
 import { heading } from '../../../parser/testing/parserKit';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
@@ -44,7 +47,12 @@ function buttonNode(raw: Record<string, string>): TscnNode {
 
 function scene(
   node: TscnNode,
-  { showCollisions = false, children = null as ReactElement | null, isRunningGame = false } = {}
+  {
+    showCollisions = false,
+    children = null as ReactElement | null,
+    isRunningGame = false,
+    resources = [] as TscnInternalResource[],
+  } = {}
 ) {
   const fake = createFakeResourceLoader();
   const texture = new THREE.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32);
@@ -53,7 +61,7 @@ function scene(
     <ResourceLoaderProvider loader={fake.loader}>
       <ViewShowProvider show={{ collisions: showCollisions }}>
         <SceneResourcesProvider
-          internalResources={[circleShape, marginedAtlas]}
+          internalResources={[circleShape, marginedAtlas, ...resources]}
           externalResources={[{ id: '1', type: 'Texture2D', path: TEXTURE_PATH }]}
         >
           {isRunningGame ? (
@@ -91,6 +99,72 @@ function outlineCentre(): [number, number] {
 }
 
 describe('TouchScreenButton texture', () => {
+  it.each([false, true])(
+    'draws a whole texture and an atlas region at their declared sizes (shader %s)',
+    async (shaded) => {
+      const view = (ref: string) =>
+        scene(
+          buttonNode({
+            ...SHAPED,
+            texture_normal: `SubResource("${ref}")`,
+            ...(shaded && { material: 'SubResource("material")' }),
+          }),
+          {
+            showCollisions: true,
+            resources: [
+              subResource('NoiseTexture2D', 'sheet', { width: '128', height: '48' }),
+              subResource('AtlasTexture', 'atlas', { atlas: 'SubResource("sheet")' }),
+              subResource('Shader', 'code', {
+                code: '"shader_type canvas_item; void fragment(){ COLOR = vec4(UV, 0., 1.); }"',
+              }),
+              subResource('ShaderMaterial', 'material', { shader: 'SubResource("code")' }),
+            ],
+          }
+        );
+      const renderer = await ReactThreeTestRenderer.create(view('sheet'));
+      for (const ref of ['sheet', 'atlas', 'sheet']) {
+        await renderer.update(view(ref));
+        await settleSlots();
+        expect(onlySlot().texture).toBe(texture2DPlaceholder());
+        const rect = { x: 0, y: 0, w: 128, h: 48 };
+        expect(rects()[0]?.region).toMatchObject({
+          rect,
+          source: ref === 'atlas' ? rect : { x: 0, y: 0, w: 4, h: 4 },
+        });
+        expect(outlineCentre()).toEqual([64, 24]);
+      }
+      await renderer.unmount();
+    }
+  );
+
+  it('centres a shape on a large atlas cell without building a crop just to size it', async () => {
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture').mockReturnValue(null);
+    try {
+      const renderer = await render(buttonNode({ ...SHAPED, texture_normal: 'SubResource("atlas")' }), {
+        showCollisions: true,
+        resources: [
+          subResource('GradientTexture2D', 'sheet', { width: '128', height: '48' }),
+          subResource('AtlasTexture', 'atlas', {
+            atlas: 'SubResource("sheet")',
+            region: 'Rect2(2, 1, 4096, 2048)',
+            margin: 'Rect2(2, 3, 8, 4)',
+            filter_clip: 'true',
+          }),
+        ],
+      });
+      expect(crop).not.toHaveBeenCalled();
+      expect(rects()[0]?.region).toMatchObject({
+        rect: { x: 2, y: 3, w: 4096, h: 2048 },
+        source: { x: 2, y: 1, w: 4096, h: 2048 },
+        clipUv: true,
+      });
+      expect(outlineCentre()).toEqual([2052, 1026]);
+      await renderer.unmount();
+    } finally {
+      crop.mockRestore();
+    }
+  });
+
   it('puts the texture top-left at the node origin, whatever the Sprite2D default centres', async () => {
     await render(buttonNode(TEXTURED));
 

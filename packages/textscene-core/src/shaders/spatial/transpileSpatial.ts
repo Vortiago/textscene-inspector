@@ -61,8 +61,7 @@ import { FORWARD_TEMPLATE } from './forwardTemplate.js';
 import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';
 import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } from './spatialTemplate.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
-import { textHash, type CodeKey } from '../uniforms/programKey.js';
-import { SamplerBinding } from '../uniforms/samplerUniform.js';
+import { materialCodeKey, textHash, type CodeKey } from '../uniforms/programKey.js';
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './buffersRead.js';
@@ -206,9 +205,9 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   };
   const material = new BoundNodeMaterial(shader);
   material.codeKey = codeKeyOf(parsed, options, resources.textures, parameters);
-  material.stageWith(() =>
+  material.stageWith((draw) =>
     setColourStages(
-      material,
+      draw,
       emitColourStages(colourDefinesOf(template, resources, pipeline)),
       resources,
       pipeline,
@@ -296,10 +295,10 @@ function unfoldedPassMaterial(
   // The surface's cull, depth and alpha state, without its nodes or its program's code key.
   THREE.Material.prototype.copy.call(added, material);
   added.codeKey = material.codeKey && { ...material.codeKey, source: `${material.codeKey.source}|unfolded` };
-  added.stageWith(() => {
+  added.stageWith((draw) => {
     const colourPasses = passes();
-    setPosition(added, colourPasses.stages);
-    added.fragmentNode = unfolded.colour(colourPasses) ?? (vec4(0) as unknown as Node);
+    setPosition(draw, colourPasses.stages);
+    draw.fragmentNode = unfolded.colour(colourPasses) ?? (vec4(0) as unknown as Node);
   });
   added.blending = THREE.CustomBlending;
   added.blendEquation = THREE.AddEquation;
@@ -335,16 +334,12 @@ function codeKeyOf(
   templateTextures: ReadonlyMap<string, TextureNode>,
   parameters: ReadonlyMap<string, TranspiledUniform>
 ): CodeKey {
-  return {
-    // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded, multiMesh, skinned, blendShapes]))}`,
-    textures: function* () {
-      yield* templateTextures.values();
-      for (const parameter of parameters.values())
-        if (parameter instanceof SamplerBinding || parameter instanceof BackBufferBinding)
-          yield* parameter.textureNodes;
-    },
-  };
+  // No `file`: it names a fault's position only, so two files of one text share a program.
+  return materialCodeKey(
+    `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded, multiMesh, skinned, blendShapes]))}`,
+    templateTextures,
+    parameters
+  );
 }
 
 /** An emulated point's draw counts points, so its MultiMesh instance is an attribute. */

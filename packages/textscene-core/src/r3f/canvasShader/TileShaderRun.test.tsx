@@ -6,6 +6,7 @@ import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
 import { defaultTileData, type AtlasSourceModel, type TileGrid } from '../../resources/tileset/types';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import type { AtlasCell } from '../../resources/useTexture2D';
+import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import type { CanvasShaderCommand } from './canvasCommands';
 import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { inThreadJobRunner } from '../../workers/resourceJobs';
@@ -20,12 +21,15 @@ import { createCanvasTarget } from '../offscreen/targets';
 const sampled = vi.hoisted(() => ({
   texture: null as THREE.Texture | null,
   missing: false,
+  declaredSize: undefined as imagePixels.ImageSize | undefined,
   atlasCell: undefined as AtlasCell | undefined,
 }));
 
 vi.mock('../canvasItemTexture', () => ({
   useCanvasItemTextureSampledBy: () => ({
     texture: sampled.texture,
+    size: sampled.declaredSize ?? imagePixels.imageSize(sampled.texture?.image),
+    hasNoImage: sampled.declaredSize && true,
     missing: sampled.missing,
     atlasCell: sampled.atlasCell,
     canvasTexture: null,
@@ -105,6 +109,7 @@ function run(itemOrigin = { x: 0, y: 0 }, cells = [cellAt(0, 0)], source = SOURC
 afterEach(() => {
   vi.restoreAllMocks();
   sampled.texture = null;
+  sampled.declaredSize = undefined;
   sampled.missing = false;
   sampled.atlasCell = undefined;
   slotCommands.last = null;
@@ -147,6 +152,46 @@ describe('TileShaderRun', () => {
 
     expect(slotCommands.last).toHaveLength(1);
   });
+
+  it.each([true, false])(
+    'places cells by the declared size while sampling the same RID, padding %s',
+    async (usesTexturePadding) => {
+      const source = { ...SOURCE, usesTexturePadding };
+      const cells = [0, 1, 2, 3].map((index) => {
+        const cell = cellAt(index, index % 2);
+        return { ...cell, atlasCoords: { x: index % 2, y: Math.floor(index / 2) }, source };
+      });
+      const tileSet = { ...GRID, usesUvClipping: false };
+      const draw = () => (
+        <TileShaderRun
+          shader={SHADER}
+          source={source}
+          cells={cells}
+          tileSet={tileSet}
+          finalModulate={WHITE}
+          sampler={{ filter: 0, repeat: 0 }}
+          renderOrder={0}
+          itemOrigin={{ x: 0, y: 0 }}
+        />
+      );
+      const jobs = vi.spyOn(inThreadJobRunner, 'run');
+      sampled.texture = texture2DPlaceholder();
+      sampled.declaredSize = { width: 32, height: 32 };
+      const renderer = await ReactThreeTestRenderer.create(draw());
+      expect(slotCommands.last).toHaveLength(4);
+      expect(slotCommands.texture).toBe(sampled.texture);
+      const offset = usesTexturePadding ? 19 : 16;
+      expect(slotCommands.last![3]).toMatchObject({
+        region: { source: { x: offset, y: offset, w: 16, h: 16 } },
+      });
+      sampled.declaredSize = { width: 16, height: 16 };
+      await renderer.update(draw());
+      expect(slotCommands.last).toHaveLength(1);
+      expect(slotCommands.texture).toBe(sampled.texture);
+      expect(jobs).not.toHaveBeenCalled();
+      await renderer.unmount();
+    }
+  );
 
   it('samples a padded source it cannot read at its unpadded regions', async () => {
     sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);

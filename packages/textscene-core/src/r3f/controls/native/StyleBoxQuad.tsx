@@ -18,8 +18,8 @@ import type { ResolvedStyleBox, StyleBoxLineBox, StyleBoxTextureBox } from './pa
 import type { StyleBoxLineData } from '../../../resources/styles/stylebox/line';
 import type { StyleBoxTextureData } from '../../../resources/styles/stylebox/texture';
 import { styleBoxLineDrawRect } from './styleBoxLineGeometry';
-import { ninePatchGeometry } from './ninePatchGeometry';
-import type { Rect2 } from '../../../godot/math/rect2';
+import { ninePatchMesh } from './ninePatchMesh';
+import { rect2GrowIndividual, type Rect2 } from '../../../godot/math/rect2';
 import { useControlClipPlanes } from './controlClipping';
 import {
   multiplyModulate,
@@ -29,8 +29,15 @@ import {
 } from '../../canvasItemModulate';
 import { useCanvasItemMerge } from '../../components/LitCanvasItemPixels';
 import { materialProgramInputs } from '../../materialProgramInputs';
-import { canvasMapProps, useOwnerCanvas2DTexture } from '../../canvas2DTextureDecode';
-import { useTexture2D } from '../../../resources/useTexture2D';
+import { canvasMapProps } from '../../canvas2DTextureDecode';
+import {
+  useCanvasItemViewSampler,
+  useCanvasTextureSampler,
+  useResolvedTextureSampler,
+} from '../../canvasItemTextureSampler';
+import { ninePatchRegion, useRectTexture, useRectTextureView } from './rectTexture';
+import { imageSize } from '../../../resources/formats/image/imagePixels';
+import { sizeWithArea } from '../../../resources/textures/textureSize';
 import type { Rgba } from '../../../godot/math/math';
 import { useDisposeOnRelease } from '../../useDisposeOnRelease';
 import { useCanvasColorSpace } from '../../canvasColorSpace';
@@ -194,68 +201,37 @@ interface StyleBoxTextureMeshProps {
   clippingPlanes: THREE.Plane[];
 }
 
-interface ImageLike {
-  width?: number;
-  height?: number;
-}
-
 function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes }: StyleBoxTextureMeshProps) {
   const canvasItemMerge = useCanvasItemMerge();
   const canvasSpace = useCanvasColorSpace();
-  const { texture: rawTexture } = useTexture2D(texture.texture);
+  const binding = useRectTexture(texture.texture, { drawBase: true });
+  const { texture: rawTexture, sheetCell, canvas } = binding;
 
-  const geometry = useMemo(() => {
-    const image = rawTexture?.image as ImageLike | undefined;
-    const textureSize = { x: image?.width ?? 0, y: image?.height ?? 0 };
-    if (!rawTexture || textureSize.x <= 0 || textureSize.y <= 0) return null;
+  const draw = useMemo(() => {
+    const textureSize = sizeWithArea(imageSize(rawTexture?.image));
+    if (!textureSize) return null;
+    const placed = ninePatchRegion(rect, textureSize, texture.regionRect, sheetCell);
+    // style_box_texture.cpp:170-176
+    const drawRect = rect2GrowIndividual(placed.rect, texture.expandMargin);
 
-    // style_box_texture.cpp:170-174: the draw rect grows by expand_margin
-    // AFTER the region lookup, position shifted negative on the near side.
-    const drawRect = {
-      x: rect.x - texture.expandMargin.left,
-      y: rect.y - texture.expandMargin.top,
-      w: rect.w + texture.expandMargin.left + texture.expandMargin.right,
-      h: rect.h + texture.expandMargin.top + texture.expandMargin.bottom,
-    };
+    return ninePatchMesh(
+      {
+        rectSize: { x: drawRect.w, y: drawRect.h },
+        textureSize,
+        regionOffset: placed.regionOffset,
+        regionSize: placed.regionSize,
+        margin: texture.margin,
+        axisH: texture.axisStretchHorizontal,
+        axisV: texture.axisStretchVertical,
+        drawCenter: texture.drawCenter,
+      },
+      drawRect
+    );
+  }, [rawTexture, rect, texture, sheetCell]);
+  useDisposeOnRelease(draw?.geometry);
 
-    const region = texture.regionRect;
-    // `region_rect != Rect2()`: an all-zero region, the parsed default included,
-    // means the whole texture.
-    const regionSet =
-      region !== undefined && (region.x !== 0 || region.y !== 0 || region.width !== 0 || region.height !== 0);
-    const regionOffset = regionSet ? { x: region!.x, y: region!.y } : { x: 0, y: 0 };
-    const regionSize = regionSet ? { x: region!.width, y: region!.height } : textureSize;
-
-    const buffers = ninePatchGeometry({
-      rectSize: { x: drawRect.w, y: drawRect.h },
-      textureSize,
-      regionOffset,
-      regionSize,
-      margin: texture.margin,
-      axisH: texture.axisStretchHorizontal,
-      axisV: texture.axisStretchVertical,
-      drawCenter: texture.drawCenter,
-    });
-    if (buffers.positions.length === 0) return null;
-
-    // `ninePatchGeometry` emits dest-rect-local positions; offset by the
-    // grown rect's own top-left so an `expand_margin` actually shows up.
-    const positions = buffers.positions;
-    for (let i = 0; i < positions.length; i += 3) {
-      positions[i]! += drawRect.x;
-      positions[i + 1]! += drawRect.y;
-    }
-
-    const built = new THREE.BufferGeometry();
-    built.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
-    built.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buffers.uvs), 2));
-    built.setIndex(buffers.indices);
-    return built;
-  }, [rawTexture, rect, texture]);
-  useDisposeOnRelease(geometry);
-
-  // The owner's own sampler, as every canvas painter takes it.
-  const drawnTexture = useOwnerCanvas2DTexture(geometry ? rawTexture : null);
+  const sampler = useCanvasTextureSampler(useResolvedTextureSampler(), canvas);
+  const drawnTexture = useRectTextureView(draw ? binding : null, useCanvasItemViewSampler(sampler));
 
   // The last `canvas_item_add_nine_patch` argument, `modulate_color`
   // (`style_box_texture.cpp:183`), times the owner's accumulated modulate.
@@ -265,11 +241,12 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
   );
   const linearColor = useItemLinearColor(combinedTint);
 
-  if (!geometry || !drawnTexture) return null;
+  if (!draw || !drawnTexture) return null;
 
   const program = materialProgramInputs({
     props: {
       ...canvasMapProps(drawnTexture, canvasSpace),
+      injection: draw.injection,
       color: linearColor,
       opacity: combinedTint.a,
       transparent: true,
@@ -282,7 +259,7 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
   return (
     <group scale={[1, -1, 1]} renderOrder={renderOrder}>
       <mesh renderOrder={renderOrder}>
-        <primitive object={geometry} attach="geometry" />
+        <primitive object={draw.geometry} attach="geometry" />
         <meshBasicMaterial key={program.key} {...program.props} />
       </mesh>
     </group>

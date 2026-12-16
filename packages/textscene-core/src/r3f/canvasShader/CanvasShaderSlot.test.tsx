@@ -13,6 +13,12 @@ import { parseSprite2D } from '../../nodes/2d/sprite2d/parser';
 import { SceneStack } from '../testing/SceneStack';
 import { FakeWorker } from '../../workers/fakeWorker.testkit';
 import { ResourceLoader } from '../../resources/ResourceLoader';
+import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
+import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
+import { texture2DPlaceholder, texture3DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
+import { topDownTexture } from '../../resources/textures/topDownTexture';
+import { watchSampler } from '../shaderTextures/samplerBinding.testkit';
+import { sharedDefaultTexture } from '../../shaders/uniforms/defaultTextures';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 import { JobRecorder } from '../frameProfile/jobRecorder';
 import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
@@ -262,6 +268,175 @@ ${parameters.join('\n')}
   return tileOf(tileTextureAt(ref, sceneTables(text).internalResources), shader);
 }
 
+const FIELD = 'SubResource("field")';
+
+function noiseShader(dimension: '2D' | '3D', noise: string, id = 'A', seed = 7, size = 24) {
+  const volume = dimension === '3D';
+  const text = `
+${noise.startsWith('ExtResource') ? '[ext_resource type="FastNoiseLite" path="res://field.tres" id="file"]' : ''}
+${noise === FIELD ? `[sub_resource type="FastNoiseLite" id="field"]\nseed = ${seed}\nfractal_type = 0` : ''}
+
+[sub_resource type="NoiseTexture${dimension}" id="${id}"]
+width = ${size}
+height = ${size}
+${volume ? `depth = ${size}` : ''}
+${noise ? `noise = ${noise}` : ''}
+
+[sub_resource type="Shader" id="code"]
+code = "shader_type canvas_item;
+uniform sampler${dimension} volume : hint_default_black, filter_nearest, repeat_disable;
+void fragment() { COLOR = texture(volume, ${volume ? 'vec3(UV, 0.5)' : 'UV'}); }"
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = SubResource("code")
+shader_parameter/volume = SubResource("${id}")
+`;
+  return loadedValue(CANVAS_ITEM_MATERIAL, 'SubResource("material")', text).shader!;
+}
+
+async function mountSampler(dimension: '2D' | '3D', loader = new ResourceLoader()) {
+  resetProceduralTextures();
+  await loadWorkerJobs();
+  await loadCanvasShaderDraw();
+  let revision = 0;
+  const jobs = new JobRecorder(() => revision).view();
+  const { writes, bound: current } = watchSampler('volume');
+  const render = (shader: ShaderText) => (
+    <ResourceLoaderProvider loader={loader}>
+      <HierarchyProvider value={{ sceneGraph: null, panelId: 'sampler', jobs }}>
+        {slotOf(shader, ++revision)}
+      </HierarchyProvider>
+    </ResourceLoaderProvider>
+  );
+  const renderer = await ReactThreeTestRenderer.create(render(noiseShader(dimension, FIELD)));
+  const bound = () => current() as THREE.DataTexture | THREE.Data3DTexture;
+  const update = (shader: ShaderText) => renderer.update(render(shader));
+  const draw = () => renderer.scene.children[0]!.instance;
+  const close = async () => {
+    await renderer.unmount();
+    loader.jobRunner.dispose();
+    resetProceduralTextures();
+  };
+  return { jobs, writes, bound, draw, update, close };
+}
+
+describe('a reused canvas material', () => {
+  it.each(['2D', '3D'] as const)(
+    'restores the %s hint after deleting the sampler line',
+    async (dimension) => {
+      const { bound, update, close } = await mountSampler(dimension);
+      const shader = noiseShader(dimension, FIELD);
+      const original = bound();
+      const dispose = vi.spyOn(original, 'dispose');
+      await update({ ...shader, textures: {} });
+      const fallback = sharedDefaultTexture(dimension === '2D' ? 'flat' : 'volume', 'black');
+      expect(bound()).toBe(fallback);
+      expect(dispose).toHaveBeenCalledOnce();
+      await update(shader);
+      expect(bound().image).toBe(original.image);
+      await close();
+    }
+  );
+
+  it('binds the shared checkerboard when a Sprite2D directly draws a NoiseTexture2D with no noise', async () => {
+    await loadCanvasShaderDraw();
+    const { loader } = createFakeResourceLoader();
+    const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
+    const tables = sceneTables('[sub_resource type="NoiseTexture2D" id="A"]\nwidth = 48\nheight = 24');
+    const properties = parseSprite2D(
+      { type: 'node', attributes: { type: 'Sprite2D', name: 'S' } },
+      { texture: 'SubResource("A")' }
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <SceneStack scene={tables} loader={loader} workspace="2d">
+        <Sprite2D node={{ rawProperties: {}, name: 'S', type: 'Sprite2D', children: [], properties }} />
+      </SceneStack>
+    );
+    expect(bind.mock.calls.at(-1)?.[0]).toBe(topDownTexture(texture2DPlaceholder()));
+    await renderer.unmount();
+  });
+
+  it.each(['2D', '3D'] as const)(
+    'binds the %s checker through a second save and restores the noise',
+    async (dimension) => {
+      const { jobs, bound, draw, update, close } = await mountSampler(dimension);
+      const original = draw();
+      const image = bound().image;
+      expect(image.width).toBe(24);
+      const placeholder =
+        dimension === '2D' ? topDownTexture(texture2DPlaceholder()) : texture3DPlaceholder();
+      await update(noiseShader(dimension, ''));
+      const checker = bound();
+      expect(checker.image).toBe(placeholder.image);
+      expect(draw()).toBe(original);
+      const bytes = checker.image.data!;
+      const now = performance.now();
+      expect(jobs.upload(bytes.buffer, bytes.byteLength, now, now)).toBeNull();
+      await update(noiseShader(dimension, 'null'));
+      expect(bound()).toBe(checker);
+      expect(draw()).toBe(original);
+      await update(noiseShader(dimension, FIELD));
+      expect(bound().image).toBe(image);
+      expect(draw()).toBe(original);
+      const replacement = noiseShader(dimension, '', 'B');
+      await update(replacement);
+      expect(bound().image).toBe(placeholder.image);
+      const next = bound();
+      await update(noiseShader(dimension, '', 'B'));
+      expect(bound()).toBe(next);
+      await update({ ...replacement, textures: {}, parameters: { volume: 'null' } });
+      expect(bound()).toBe(sharedDefaultTexture(dimension === '2D' ? 'flat' : 'volume', 'black'));
+      expect(jobs.recorder.snapshot().summary).toMatchObject({ jobs: 1, uploads: 0 });
+      await close();
+    }
+  );
+
+  it('keeps a seed edit visible but never binds its image to a new owner while a volume builds', async () => {
+    const worker = new FakeWorker();
+    const loader = new ResourceLoader(undefined, { createWorker: () => worker });
+    const { writes, bound, update, close } = await mountSampler('3D', loader);
+    const original = bound();
+    await update(noiseShader('3D', FIELD, 'A', 22));
+    await vi.waitFor(() => expect(worker.held).toMatchObject([{ job: 'noise-texture-3d' }]));
+    expect(bound()).toBe(original);
+    await act(async () => worker.respond());
+    const edited = bound().image;
+    expect(edited.data).not.toEqual(original.image.data);
+    writes.mockClear();
+    await update(noiseShader('3D', FIELD, 'B', 87, 48));
+    await vi.waitFor(() => expect(worker.held).toMatchObject([{ job: 'noise-texture-3d' }]));
+    expect(bound()).toBe(sharedDefaultTexture('volume', 'black'));
+    expect(
+      writes.mock.calls.some(([value]) => value instanceof THREE.Texture && value.image === edited)
+    ).toBe(false);
+    await update(noiseShader('3D', FIELD, 'B', 87, 48));
+    expect(bound()).toBe(sharedDefaultTexture('volume', 'black'));
+    await act(async () => worker.respond());
+    expect(bound().image.data).toHaveLength(48 ** 3);
+    expect(worker.held).toHaveLength(0);
+    await close();
+  });
+
+  it.each(['2D', '3D'] as const)(
+    'uses the %s hint for a missing or pending source until it arrives',
+    async (dimension) => {
+      const fake = createFakeResourceLoader();
+      const { bound, update, draw, close } = await mountSampler(dimension, fake.loader);
+      const original = draw();
+      const fallback = sharedDefaultTexture(dimension === '2D' ? 'flat' : 'volume', 'black');
+      await update(noiseShader(dimension, 'SubResource("absent")'));
+      expect(bound()).toBe(fallback);
+      await update(noiseShader(dimension, 'ExtResource("file")'));
+      expect(bound()).toBe(fallback);
+      const field = parseTresFile('[gd_resource type="FastNoiseLite" format=3]\n[resource]\nseed = 31');
+      await act(async () => fake.resources._resolve('res://field.tres', field));
+      expect(bound().image.width).toBe(24);
+      expect(draw()).toBe(original);
+      await close();
+    }
+  );
+});
+
 describe('CanvasShaderSlot', () => {
   it.each([
     ['tile', 'resource', 'upload', true],
@@ -272,6 +447,7 @@ describe('CanvasShaderSlot', () => {
     ['sprite', 'external', 'upload', true],
     ['tile', 'wrapped', 'worker', true],
     ['sprite', 'resource', 'worker', false],
+    ['sprite', 'resource', 'sync', true],
     ['tile', 'seed', 'worker', false],
     ['sprite', 'seed', 'worker', true],
     ['tile', 'seed', 'upload', true],
@@ -288,15 +464,20 @@ describe('CanvasShaderSlot', () => {
       const jobs = record ? new JobRecorder(() => revision).view() : undefined;
       const worker = new FakeWorker();
       const loader = new ResourceLoader(undefined, { createWorker: () => worker });
+      const compatible = change === 'seed';
+      const size = stage === 'worker' && !compatible ? 384 : 8;
+      const waitForNoise = () =>
+        vi.waitFor(() => expect(worker.held).toMatchObject([{ job: 'noise-texture-2d' }]));
       const external = change === 'external';
       if (external) {
         const files = [1, 2].map((seed) =>
           parseTresFile(`[gd_resource type="NoiseTexture2D" format=3]
 [sub_resource type="FastNoiseLite" id="field"]
 seed = ${seed}
+fractal_type = 0
 [resource]
-width = 8
-height = 8
+width = ${size}
+height = ${size}
 noise = SubResource("field")`)
         );
         vi.spyOn(loader.resources, 'getCached').mockImplementation(
@@ -306,7 +487,6 @@ noise = SubResource("field")`)
       }
       const { wrapper: Uploads, pending } = fakeTiledUploads();
       const active = () => pending.filter((upload) => !upload.cancelled);
-      const compatible = change === 'seed';
       const layer = (next: boolean, name: string) => {
         const id = next && (change === 'resource' || change === 'wrapped') ? 'B' : 'A';
         const ref = external
@@ -318,10 +498,11 @@ noise = SubResource("field")`)
 ${external ? `[ext_resource type="Texture2D" path="res://${next ? 'b' : 'a'}.tres" id="1_hq7x2"]` : ''}
 [sub_resource type="FastNoiseLite" id="field"]
 seed = ${next ? 2 : 1}
+fractal_type = 0
 
 [sub_resource type="NoiseTexture2D" id="${id}"]
-width = 8
-height = 8
+width = ${size}
+height = ${size}
 noise = SubResource("field")
 
 [sub_resource type="CanvasTexture" id="canvas"]
@@ -369,6 +550,10 @@ shader = SubResource("code")
       );
       const renderer = await ReactThreeTestRenderer.create(render());
       const file = () => renderer.scene.findByProps({ name: 'File' }).findAllByType('Mesh');
+      if (size === 384) {
+        await waitForNoise();
+        await act(async () => worker.respond());
+      }
       await vi.waitFor(() => expect(active()).toHaveLength(1));
       const original = active()[0]!;
       await act(async () => original.finish(true));
@@ -382,10 +567,14 @@ shader = SubResource("code")
       }
       revision++;
       await renderer.update(render(true, twin));
-      if (!twin) {
-        await vi.waitFor(() => expect(worker.held).toHaveLength(1));
+      if (stage === 'worker') {
+        await waitForNoise();
         expect(file().length).toBe(compatible ? 1 : 0);
         await act(async () => worker.respond());
+      }
+      if (stage === 'sync') {
+        expect(worker.held).toHaveLength(0);
+        expect(jobs!.recorder.snapshot().jobs.at(-1)).toMatchObject({ attempts: [{ path: 'sync' }] });
       }
       await vi.waitFor(() => expect(active()).toHaveLength(twin ? 2 : 1));
       const uploading = active()[0]!;

@@ -11,16 +11,13 @@ import { sameData } from '../../../../utils/sameData';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import {
-  useCanvasItemViewSampler,
-  useInheritedTextureSampler,
-} from '../../../../r3f/canvasItemTextureSampler';
-import { useTexture2D } from '../../../../resources/useTexture2D';
+import { useInheritedTextureSampler } from '../../../../r3f/canvasItemTextureSampler';
 import { useNodeReference } from '../../../../resources/reading';
 import { textureRectDraw } from './nativeSolver';
-import { rectTextureSampler, sampledDraw } from './rectTexture';
+import { sampledDraw, useRectTexture, useRectTextureView } from '../../../../r3f/controls/native/rectTexture';
+import { useRectTextureSampler } from './rectTexture';
 import type { TextureRectProperties } from './types';
-import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
+import { useDrawnPixelWindow } from '../../../../r3f/useTextureView';
 
 export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
   const props = painterView<TextureRectProperties>(solveNode);
@@ -32,31 +29,22 @@ export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeContro
   // arrived through an instanced sub-scene names ids from that scene.
   const scope = solveNode.resources;
   const redraw = useByValue([rect.w, rect.h, props.stretchMode, props.flipH, props.flipV], sameData);
-  // `useTexture2D`, not the path-only resolver: `texture` may be an inline
-  // procedural texture, which has no path and rasterises out of the scene.
-  const {
-    texture: rawTexture,
-    size,
-    atlasCell,
-  } = useTexture2D(useNodeReference(props.texture, scope), undefined, redraw, { drawBase: false });
+  const binding = useRectTexture(useNodeReference(props.texture, scope), { redraw });
+  const { texture: rawTexture, size, atlasCell, sheetCell, canvas } = binding;
 
   const draw = useMemo(
     () =>
-      sampledDraw(rawTexture, size, (reported) =>
-        textureRectDraw({ x: rect.w, y: rect.h }, reported, props.stretchMode)
+      sampledDraw(
+        rawTexture,
+        size,
+        (reported) => textureRectDraw({ x: rect.w, y: rect.h }, reported, props.stretchMode),
+        { sheetCell, flipH: props.flipH, flipV: props.flipV }
       ),
-    [rawTexture, size, rect.w, rect.h, props.stretchMode]
+    [rawTexture, size, rect.w, rect.h, props.stretchMode, sheetCell, props.flipH, props.flipV]
   );
 
-  const viewSampler = useCanvasItemViewSampler(sampler);
-  const drawnTexture = useOwnedTextureView(
-    rawTexture,
-    draw &&
-      rectTextureSampler(draw, viewSampler, {
-        flipH: props.flipH === true,
-        flipV: props.flipV === true,
-      })
-  );
+  const viewSampler = useRectTextureSampler(draw, sampler, canvas, props);
+  const drawnTexture = useRectTextureView(binding, viewSampler);
 
   useDrawnPixelWindow(
     drawnTexture,
@@ -69,6 +57,7 @@ export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeContro
     <PositionedIcon
       rect={{ x: draw.offset.x, y: draw.offset.y, w: draw.size.x, h: draw.size.y }}
       texture={drawnTexture}
+      clipUv={sheetCell?.filterClip}
       color={tint.color}
       opacity={tint.opacity}
       renderOrder={renderOrder}

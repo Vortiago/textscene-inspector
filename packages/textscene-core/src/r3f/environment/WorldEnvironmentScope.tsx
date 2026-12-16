@@ -29,7 +29,7 @@ import {
   useRenderCameraEnvironment,
 } from './worldExposure';
 import { PENDING_RESOLUTION, createWorldGroup, type WorldResolution } from './worldGroup';
-import { PassToneMapProvider, type ColorCorrectionLut } from './passToneMap';
+import { PassToneMapProvider, type ColorCorrectionLut, type ToneMapTexture } from './passToneMap';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext';
 import { useSceneShadowFit } from '../SceneShadowFitter';
 import { useRootViewportDescription } from '../viewportRender/useRootViewportDescription.js';
@@ -45,7 +45,7 @@ import { useFallbackEnvironment } from './fallbackEnvironment';
 /** A resolved Environment: what its layer draws, and the glow map its tonemap pass scales by. */
 export interface ResolvedEnvironment extends EnvironmentLayerProps {
   /** The texture `glow_map` names, resolved by the node that holds the Environment. */
-  glowMap: THREE.Texture | null;
+  glowMap: ToneMapTexture | null;
   /** The colour correction, resolved by the node that holds the Environment. */
   colorCorrection: ColorCorrectionLut | null;
 }

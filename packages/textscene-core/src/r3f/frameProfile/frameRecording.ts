@@ -381,7 +381,10 @@ export function timeEachDraw(renderer: THREE.WebGLRenderer, brackets: DrawBracke
   renderer.clear = timedClear;
   const replays = replayHooksOf(renderer);
   const replayBrackets = replays.brackets;
-  const replay = { beginDraw: brackets.beginDraw, end: () => active?.end(true) };
+  const replay: NonNullable<typeof replays.brackets> = {
+    beginDraw: (object, material) => active?.beginDraw(object, material),
+    end: () => active?.end(true),
+  };
   replays.brackets = replay;
   return () => {
     if (replays.brackets === replay) replays.brackets = replayBrackets;

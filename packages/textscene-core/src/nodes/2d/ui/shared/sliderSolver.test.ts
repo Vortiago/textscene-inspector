@@ -235,7 +235,44 @@ describe('is_layout_rtl() — the ONE draw branch Slider reads it in (slider.cpp
   });
 });
 
-describe('sliderTickRects — the `tick` icon per painted index, TICK_POSITION_BOTTOM_RIGHT (Godot default)', () => {
+describe('sliderTickRects', () => {
+  it('orders the normal and mirrored sides per tick and applies the offset away from the track', () => {
+    const rects = sliderTickRects(
+      false,
+      { x: 300, y: 41 },
+      [1, 2],
+      5,
+      theme,
+      grabberOf(theme),
+      slider,
+      3,
+      { x: 33, y: 17 },
+      2
+    );
+    expect(rects).toEqual([
+      { x: 63, y: 27, w: 33, h: 17 },
+      { x: 63, y: -4, w: 33, h: -17 },
+      { x: 134, y: 27, w: 33, h: 17 },
+      { x: 134, y: -4, w: 33, h: -17 },
+    ]);
+  });
+
+  it('applies the tick offset after centring a tick wider than the vertical control', () => {
+    const rects = sliderTickRects(
+      true,
+      { x: 24, y: 220 },
+      [1],
+      3,
+      theme,
+      grabberOf(theme),
+      slider,
+      2,
+      { x: 33, y: 17 },
+      3
+    );
+    expect(rects).toEqual([{ x: -2, y: 102, w: 33, h: 17 }]);
+  });
+
   it('draws the icon at its OWN measured size — 4 wide x 8 tall for hslider_tick, 8 x 4 for vslider_tick', () => {
     expect(
       sliderTickRects(false, { x: 300, y: 40 }, [1], 5, theme, grabberOf(theme), slider, 0)[0]

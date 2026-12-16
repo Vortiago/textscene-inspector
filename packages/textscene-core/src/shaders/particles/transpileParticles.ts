@@ -4,11 +4,15 @@ import { computePasses, type ComputePass } from '../template/compute/computePass
 import type { ElementTarget } from '../template/compute/elementPasses.js';
 import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { withHeldMembers } from '../template/compute/heldMembers.js';
-import { linkedProgram, linkedStages, type ProgramTemplate } from '../template/linkedProgram.js';
+import {
+  linkedProgram,
+  linkedStages,
+  type LinkedProgram,
+  type ProgramTemplate,
+} from '../template/linkedProgram.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import type { Layout } from '../template/blockLayout.js';
 import type { TemplateStageNode } from '../template/templateTree.js';
-import type { StageInputs } from '../template/emitTemplate.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { structLayout, structWords, wordOffsets, type MemberValues } from './structWords.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
@@ -96,21 +100,20 @@ export function transpileParsedParticles(
     globals,
   }: Pick<ParticlesOptions, 'sampling' | 'roles' | 'globals'> = {}
 ): TranspiledParticles {
-  const { linked, parameters, parameterValues } = linkedProgram(parsed, file, STEP_TEMPLATE, {
+  const program = linkedProgram(parsed, file, STEP_TEMPLATE, {
     sampling,
     globals,
   });
-  const stage = withHeldMembers(linked('compute'), heldPush(roles));
+  const stage = withHeldMembers(program.linked('compute'), heldPush(roles));
   const pass = elementPassOf(stage);
-  const inputs = new Map(parameterValues);
-  const draw = emitComputePass(pass, inputs);
-  const capture = roles.isParent ? emissionCaptureOf(parsed, file, roles, inputs) : null;
+  const draw = emitComputePass(pass, program);
+  const capture = roles.isParent ? emissionCaptureOf(parsed, file, roles, program) : null;
   return {
     draw,
     bindRows: rowBinding(draw, pass.target),
     element: pass.target,
     frameWords: structWords(stage, 'FrameParams'),
-    parameters,
+    parameters: program.parameters,
     particleLayout: particleLayoutOf(structLayout(stage, 'ParticleData')),
     emissionLayout: particleLayoutOf(structLayout(stage, 'ParticleEmission')),
     emissionCapture: capture,
@@ -133,17 +136,17 @@ function emissionCaptureOf(
   parsed: ParsedShader,
   file: string,
   roles: EmissionRoles,
-  inputs: StageInputs
+  program: LinkedProgram
 ): ComputeDraw {
   const linked = linkedStages(parsed, file, EMISSION_TEMPLATE);
   const pass = elementPassOf(withHeldMembers(linked('compute'), heldPush(roles)));
-  return emitComputePass(pass, inputs);
+  return emitComputePass(pass, program);
 }
 
 // One read for the draw, pointed at the next process: a read added each step would run at every later draw.
 function rowBinding(draw: ComputeDraw, element: ElementTarget): (rows: THREE.Texture) => void {
   let bound: THREE.Texture | null = null;
-  draw.buffers.get(element.buffer)!.readEachDraw(() => bound as THREE.DataTexture | null);
+  draw.buffers.get(element.buffer)!.readEachDraw(() => bound);
   return (rows) => {
     bound = rows;
   };

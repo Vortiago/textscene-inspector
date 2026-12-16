@@ -8,7 +8,7 @@ import { isTexturePath } from '../../formats/image/textureProcessing';
 import { IMPORTED_FILE, type Follow, type HeldResource, type ResourceKind } from '../../reading';
 import { IMAGE, type SavedImage } from '../image/kind';
 import { imageReferences } from '../imagetexture3d/decode';
-import { readNoiseSources } from '../noiseSources';
+import { readNoiseTexture } from '../noiseSources';
 import { decodeNoiseTexture3D } from '../noisetexture3d/decode';
 import type { Texture3D } from './types';
 
@@ -28,11 +28,7 @@ export function savedImages(value: string | undefined, follow: Follow): SavedIma
 }
 
 const SOURCES: Readonly<Record<string, SourceDecode>> = {
-  NoiseTexture3D: ({ properties }, follow) => {
-    const texture = decodeNoiseTexture3D(properties);
-    const sources = readNoiseSources(texture, follow);
-    return sources && { form: 'noise', texture, sources };
-  },
+  NoiseTexture3D: ({ properties }, follow) => readNoiseTexture(decodeNoiseTexture3D(properties), follow),
   ImageTexture3D: ({ properties }, follow) => {
     const images = savedImages(properties._images, follow);
     return images && { form: 'image', images };

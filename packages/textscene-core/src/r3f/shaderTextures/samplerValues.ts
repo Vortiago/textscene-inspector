@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { ScopedReference } from '../../resources/reading';
 import type { ShaderTextureReference } from '../../resources/materials/shadermaterial/types';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
+import type { TranspiledUniform } from '../../shaders/uniforms/transpiledUniform';
 
 /** Each element of a sampler's reference with the key its texture reports under: `name` or `name[index]`. */
 export function elementsOf(
@@ -24,13 +25,25 @@ export function samplerValues(
   const values: Record<string, SamplerValue> = {};
   for (const [name, reference] of Object.entries(references)) {
     if (isReferenceArray(reference)) {
-      values[name] = reference.map((_, index) => loaded.get(`${name}[${index}]`) ?? null);
+      values[name] = reference.map((element, index) => element && (loaded.get(`${name}[${index}]`) ?? null));
       continue;
     }
     const texture = loaded.get(name);
     if (texture) values[name] = texture;
   }
   return values;
+}
+
+// A reused material keeps the last value of an omitted scalar. Arrays already bind every element.
+export function clearUnboundSamplers(
+  parameters: ReadonlyMap<string, TranspiledUniform>,
+  states: ReadonlyMap<string, { readonly texture: THREE.Texture | null }>
+): void {
+  for (const [key, state] of states) {
+    if (state.texture) continue;
+    const parameter = parameters.get(key);
+    if (parameter?.declaration.scope === 'local') parameter.set(undefined);
+  }
 }
 
 /** Where a shader's texture slots stand: one still arriving, one that never draws, or all settled. */

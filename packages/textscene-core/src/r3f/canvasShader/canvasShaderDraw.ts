@@ -101,14 +101,12 @@ export type CanvasShader =
 // The draw can survive a reparse. Its sampler slots must read the new resource tables.
 export function canvasShaderInputs(
   { code, file, parameters, textures }: ShaderText,
-  { elementsOf, referenceAddress }: typeof samplerReferences
+  { elementsOf, samplerOwner }: typeof samplerReferences
 ) {
   const samplers = Object.fromEntries(
     Object.entries(textures).map(([name, reference]) => [
       name,
-      elementsOf(name, reference).map(([key, ref]) =>
-        ref ? [key, ref.ref, ref.origin, ref.isHeldLocally, referenceAddress(ref)] : [key, null]
-      ),
+      elementsOf(name, reference).map(([key, ref]) => (ref ? [key, ...samplerOwner(ref)] : [key, null])),
     ])
   );
   return { code, file, parameters, samplers };

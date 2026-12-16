@@ -5,6 +5,7 @@
  * Godot's zero default, not NaN. No THREE.
  */
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
+import { storedReal } from '../../../godot/math/real.js';
 import { parseOptionalRect2 } from '../../../parser/valueParsers';
 import { type AtlasRect, type AtlasTextureData, type AtlasTextureLayout } from './types';
 import type { ImageSize } from '../../formats/image/imagePixels.js';
@@ -26,6 +27,16 @@ export function decodeAtlasTexture(properties: Record<string, string>): AtlasTex
   };
 }
 
+/** @canonical A rounded atlas region extent, atlas_texture.cpp:97 */
+export function roundedAtlasExtent(value: number): number {
+  return Math.floor(storedReal(value));
+}
+
+function reportedExtent(region: number, margin: number, sheet: number | undefined): number | undefined {
+  const extent = roundedAtlasExtent(region);
+  return extent === 0 ? sheet : Math.trunc(storedReal(extent + storedReal(margin))) || 0;
+}
+
 /**
  * The size `tex` reports: its region's plus its margin, and the atlas's on a zero axis
  * (`get_width`/`get_height` :32-52). Null when a zero axis needs `atlasSize` and it is null.
@@ -34,11 +45,8 @@ export function atlasTextureSize(
   tex: AtlasTextureData,
   atlasSize: { width: number; height: number } | null
 ): { width: number; height: number } | null {
-  // `set_region` stores `Rect2(position, size.floor())` (:97): the size is whole texels.
-  const roundedW = Math.floor(tex.region.width);
-  const roundedH = Math.floor(tex.region.height);
-  const width = roundedW === 0 ? atlasSize?.width : roundedW + tex.margin.width;
-  const height = roundedH === 0 ? atlasSize?.height : roundedH + tex.margin.height;
+  const width = reportedExtent(tex.region.width, tex.margin.width, atlasSize?.width);
+  const height = reportedExtent(tex.region.height, tex.margin.height, atlasSize?.height);
   return width === undefined || height === undefined ? null : { width, height };
 }
 
@@ -64,24 +72,26 @@ export function atlasTextureOnSheet(tex: AtlasTextureData, from: ImageSize, to: 
  */
 export function atlasTextureLayout(
   tex: AtlasTextureData,
-  atlasSize: { width: number; height: number } | null
+  atlasSize: { width: number; height: number } | null,
+  sampling: 'crop' | 'sheet' = 'crop'
 ): AtlasTextureLayout | null {
   const size = atlasTextureSize(tex, atlasSize);
   if (!size) return null;
   const { width, height } = size;
   // A zero axis samples the whole atlas, which is then the reported size too.
-  const sourceW = Math.floor(tex.region.width) || width;
-  const sourceH = Math.floor(tex.region.height) || height;
-  if (width <= 0 || height <= 0 || sourceW <= 0 || sourceH <= 0) return null;
+  const sourceW = roundedAtlasExtent(tex.region.width) || width;
+  const sourceH = roundedAtlasExtent(tex.region.height) || height;
+  if (sourceW <= 0 || sourceH <= 0) return null;
+  // Only a CPU crop needs storage of the reported size, atlas_texture.cpp:158-163,193-204.
+  if (sampling === 'crop' && (width <= 0 || height <= 0)) return null;
 
   return {
     width,
     height,
-    // The position is floored here, not in `set_region`: Godot samples a float
-    // UV, and a pixel crop starts on a whole texel.
+    // A pixel crop starts on a whole texel. Sampling the sheet keeps the floating UV, :97,205.
     source: {
-      x: Math.floor(tex.region.x),
-      y: Math.floor(tex.region.y),
+      x: sampling === 'sheet' ? tex.region.x : Math.floor(tex.region.x),
+      y: sampling === 'sheet' ? tex.region.y : Math.floor(tex.region.y),
       width: sourceW,
       height: sourceH,
     },
@@ -109,5 +119,12 @@ export function atlasRegionInCell({ source, dest }: AtlasTextureLayout): Rect2 {
 
 function rect(value: string | undefined, context: string): AtlasRect {
   if (value === undefined) return ZERO_RECT;
-  return parseOptionalRect2(value, context) ?? ZERO_RECT;
+  const parsed = parseOptionalRect2(value, context);
+  if (!parsed) return ZERO_RECT;
+  return {
+    x: storedReal(parsed.x),
+    y: storedReal(parsed.y),
+    width: storedReal(parsed.width),
+    height: storedReal(parsed.height),
+  };
 }

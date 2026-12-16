@@ -65,21 +65,27 @@ function writeGodotSurface(geometry: THREE.BufferGeometry, module: SurfaceModule
   if (geometry.getAttribute('position')) module.withGodotSurface(geometry);
 }
 
-/** Written only by `writeOnGeometrySwap`: a host whose `geometry` setter writes Godot's attributes. */
-const swapWatched = new WeakSet<THREE.Object3D>();
+// eslint-disable-next-line no-restricted-syntax -- only attachment can register the lazy writer, never a lookup
+const swapWatched = new WeakMap<THREE.Object3D, () => void>();
+
+/** @canonical Refresh an edited surface before three uploads its attributes */
+export function refreshGodotSurface(host: THREE.Object3D | null): void {
+  if (host) swapWatched.get(host)?.();
+}
 
 // A write in onBeforeRender follows the upload, so the vertex array caches the geometry without them.
 function writeOnGeometrySwap(host: GodotSurfaceHost, module: SurfaceModule): void {
   if (swapWatched.has(host)) return;
-  swapWatched.add(host);
   let geometry = host.geometry;
+  const write = () => writeGodotSurface(geometry, module);
+  swapWatched.set(host, write);
   Object.defineProperty(host, 'geometry', {
     configurable: true,
     enumerable: true,
     get: () => geometry,
     set: (next: THREE.BufferGeometry) => {
       geometry = next;
-      writeGodotSurface(next, module);
+      write();
     },
   });
 }

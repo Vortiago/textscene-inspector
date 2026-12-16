@@ -43,8 +43,7 @@ import {
 } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
-import { textHash, type CodeKey } from '../uniforms/programKey.js';
-import { SamplerBinding } from '../uniforms/samplerUniform.js';
+import { materialCodeKey, textHash } from '../uniforms/programKey.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
@@ -308,10 +307,10 @@ function canvasDraw(
   const viewportInTarget = viewportUniform();
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
-  material.codeKey = codeKeyOf(
-    `${target.variant}|${target.rows}|${emulatesPoints}|${target.lights}|${codeHash}`,
+  material.codeKey = materialCodeKey(
+    `canvas|${target.variant}|${target.rows}|${emulatesPoints}|${target.lights}|${codeHash}`,
     resources.textures,
-    program
+    program.parameters
   );
   // Godot's canvas pipeline: no cull and no depth (`renderer_canvas_render_rd.cpp:1535`).
   Object.assign(material, blend, {
@@ -323,9 +322,9 @@ function canvasDraw(
     depthWrite: false,
   });
   // Emitted anew at each specialisation: three caches function code by node (`NodeBuilder.js:2759`).
-  material.stageWith(() => {
+  material.stageWith((draw) => {
     Object.assign(
-      material,
+      draw,
       stages({ ...program, resources }, target.rows, defines, {
         variant: target.variant,
         points: emulatesPoints ? devicePoints() : null,
@@ -370,23 +369,6 @@ function codeHashOf(
   { sampling, usesLinearColors = false }: CanvasItemOptions
 ): string {
   return textHash(JSON.stringify([code, sampling, usesLinearColors]));
-}
-
-/** The code key of one variant's `source`, with the template's textures and the shader's samplers. */
-function codeKeyOf(
-  source: string,
-  templateTextures: ReadonlyMap<string, TextureNode>,
-  { parameters }: LinkedProgram
-): CodeKey {
-  return {
-    source: `canvas|${source}`,
-    textures: function* () {
-      yield* templateTextures.values();
-      for (const parameter of parameters.values())
-        if (parameter instanceof SamplerBinding || parameter instanceof BackBufferBinding)
-          yield* parameter.textureNodes;
-    },
-  };
 }
 
 function stages(program: LinkedProgram, rows: TargetRows, defines: string, pointSizeUse: PointSizeUse) {
