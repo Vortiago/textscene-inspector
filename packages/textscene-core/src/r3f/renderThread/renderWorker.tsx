@@ -45,6 +45,7 @@ import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { createStageElement, type StageElement } from './stageElement.js';
 import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
 import type { StageView } from '../world2D/stageView.js';
+import { serveCapture } from './captureRelay.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
 import { workerMessageCounter } from './messageCounter.js';
 import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
@@ -54,7 +55,6 @@ import { shownFence } from './shownFence.js';
 import { serveWorkerJobRecording } from './jobRecordingRelay.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
-import type { WorkerStatusReport } from './remoteViewStatus.js';
 import type {
   StageInput,
   StageMount,
@@ -80,7 +80,7 @@ interface MountedStage {
   root: ReconcilerRoot<OffscreenCanvas>;
   store: ViewStatusStore;
   stopReporting: () => void;
-  send: (report: WorkerStatusReport) => void;
+  drawn: ReturnType<typeof drawnStatusReport>;
   mode: StageMount['mode'];
   options: WorkerViewOptions;
   input: StageElement;
@@ -160,7 +160,7 @@ export function serveRenderWorker(
   function report(): void {
     jobs.report();
     if (!stage) return;
-    stage.send({ view: stage.view, commands: applied, status: stage.store.status() });
+    stage.drawn.report({ view: stage.view, commands: applied, status: stage.store.status() });
   }
 
   channel.on('environment', (environment: PageEnvironment) => servePageEnvironment(environment));
@@ -203,7 +203,7 @@ export function serveRenderWorker(
       root,
       store,
       stopReporting: store.subscribe(report),
-      send: drawnStatusReport({
+      drawn: drawnStatusReport({
         send: (status) => channel.send('status', status),
         fence: () => shownFence(fenceOn(mount.canvas), afterShownFrame),
         afterNextFrame,
@@ -247,11 +247,7 @@ export function serveRenderWorker(
     channel.close();
   });
 
-  channel.serve(
-    'capture',
-    () => mounted().store.captureImage(),
-    (image) => [(image as { data: Uint8Array }).data.buffer as ArrayBuffer]
-  );
+  serveCapture(channel, () => mounted().store.captureImage());
 
   function mounted(): MountedStage {
     if (!stage) throw new Error('expected a mounted stage, got none');
@@ -312,6 +308,7 @@ export function serveRenderWorker(
   function unmountStage(): void {
     if (!stage) return;
     stage.stopReporting();
+    stage.drawn.dispose();
     stage.root.unmount();
     stage = null;
   }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { recordFrames } from './frameProfile';
+import { recordRun } from './runIssue/recordRun';
 import { addFrameRecorder, type FrameRecorder } from './frameRecorders';
 import type { FrameRecording } from './frameStats';
 
@@ -21,16 +22,44 @@ describe('recordFrames with a render worker’s recorder', () => {
     expect(await recordFrames({ frames: 2 })).toEqual([WORKER_VIEW]);
   });
 
-  it('rejects with the worker’s reason when no view there has Performance on', async () => {
-    addRecorder({
-      recordFrames: () => Promise.reject(new Error('expected a view with Performance on, got none')),
-    });
+  it('keeps the views of one worker when another has no view with Performance on', async () => {
+    addRecorder({ recordFrames: async () => [] });
+    addRecorder({ recordFrames: async () => [WORKER_VIEW] });
 
-    await expect(recordFrames({ frames: 2 })).rejects.toThrow('expected a view with Performance on');
+    expect(await recordFrames({ frames: 2 })).toEqual([WORKER_VIEW]);
+  });
+
+  it('rejects when no worker and no view here has Performance on', async () => {
+    addRecorder({ recordFrames: async () => [] });
+
+    await expect(recordFrames({ frames: 2 })).rejects.toThrow(
+      'expected a view with Performance on in its View menu, got none'
+    );
   });
 
   it('rejects with neither a view nor a recorder', async () => {
     await expect(recordFrames({ frames: 2 })).rejects.toThrow(
+      'expected a view with Performance on in its View menu, got none'
+    );
+  });
+});
+
+describe('recordRun with a render worker’s recorder', () => {
+  const WORKER_RUN = { views: [WORKER_VIEW], functions: [] } as unknown as Awaited<
+    ReturnType<typeof recordRun>
+  >;
+
+  it('keeps the run of one worker when another has no view with Performance on', async () => {
+    addRecorder({ recordRun: async () => null });
+    addRecorder({ recordRun: async () => WORKER_RUN });
+
+    expect((await recordRun()).views).toEqual([WORKER_VIEW]);
+  });
+
+  it('rejects when no worker and no view here has Performance on', async () => {
+    addRecorder({ recordRun: async () => null });
+
+    await expect(recordRun()).rejects.toThrow(
       'expected a view with Performance on in its View menu, got none'
     );
   });

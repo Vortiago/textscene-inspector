@@ -45,7 +45,12 @@ export function createPortChannel(endpoint: MessageEndpoint, counter: MessageCou
   async function answer({ id, method, args }: { id: number; method: string; args: unknown[] }) {
     const reply = await replyTo(method, args);
     counter.handled(method);
-    endpoint.postMessage({ kind: 'reply', id, ...reply.message }, reply.transfer);
+    try {
+      endpoint.postMessage({ kind: 'reply', id, ...reply.message }, reply.transfer);
+    } catch (error) {
+      const unposted = new Error(`expected an answer to "${method}" that can be posted: ${String(error)}`);
+      endpoint.postMessage({ kind: 'reply', id, ok: false, error: toJobError(unposted) }, []);
+    }
   }
 
   async function replyTo(method: string, args: unknown[]) {

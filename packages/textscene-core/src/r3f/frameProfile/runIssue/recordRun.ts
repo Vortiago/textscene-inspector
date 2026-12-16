@@ -1,4 +1,4 @@
-import { hasTimedViews, recordFramesThenDraws } from '../frameProfile.js';
+import { hasTimedViews, noTimedView, recordFramesThenDraws } from '../frameProfile.js';
 import { frameRecorders } from '../frameRecorders.js';
 import type { FrameRecording } from '../frameStats.js';
 import { startFunctionSampling, type FunctionProfile } from '../functionTimes/sampleFunctions.js';
@@ -25,7 +25,8 @@ async function recordNewRun(): Promise<Run> {
   const remote = frameRecorders().map((recorder) => recorder.recordRun());
   if (remote.length === 0) return recordThisThread();
   const local = hasTimedViews() ? [recordThisThread()] : [];
-  const runs = await Promise.all([...local, ...remote]);
+  const runs = (await Promise.all([...local, ...remote])).filter((run) => run !== null);
+  if (runs.length === 0) throw noTimedView();
   // A run's function times are one thread's: the first run's thread draws the first view.
   return { views: runs.flatMap((run) => run.views), functions: runs[0]!.functions };
 }

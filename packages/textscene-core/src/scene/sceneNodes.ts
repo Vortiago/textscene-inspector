@@ -67,6 +67,8 @@ export class SceneNodes implements HandleHost {
   private generation = 0;
   /** Written only by `inWriteOrder`: the class read of the latest `set`, which the next one waits on. */
   private latestClassRead: Promise<unknown> = Promise.resolve();
+  /** Moved by each stored write and each reach of the cameras or playback, which a call may change. */
+  private changeCount = 0;
   readonly cameras: ViewportCameras;
   readonly playback: ScenePlayback;
 
@@ -78,7 +80,7 @@ export class SceneNodes implements HandleHost {
     private readonly properties: ScenePropertyState,
     private readonly listeners: SceneNodesListeners
   ) {
-    this.handleHost = commandedHost(this, listeners.commands);
+    this.handleHost = commandedHost(this, listeners.commands, () => this.changeCount);
     this.cameras = new ViewportCameras(
       {
         cameras: () => this.source.tree()?.cameras() ?? null,
@@ -284,6 +286,7 @@ export class SceneNodes implements HandleHost {
   }
 
   private async setStored(path: string, property: string, value: SceneValue): Promise<boolean> {
+    this.changeCount++;
     if (SHAPE_PROPERTIES.has(property)) {
       throw new Error(
         `expected a property that keeps the tree's shape, got "${property}": a write of it is not in this release`
@@ -317,10 +320,12 @@ export class SceneNodes implements HandleHost {
       livePath: path === ROOT_WINDOW_PATH ? null : livePathOf(path),
       cameras: () => {
         this.assertSameText(generation, path);
+        this.changeCount++;
         return this.cameras;
       },
       playback: () => {
         this.assertSameText(generation, path);
+        this.changeCount++;
         return this.playback;
       },
       readStored: (property) => {
@@ -433,8 +438,12 @@ function plainTargetOf(from: string, path: string): string | null {
   return path.startsWith('/') ? path : `${from}/${path}`;
 }
 
-/** `nodes` as a handle reaches them, with each write and call a handle makes told to `commands` first. */
-function commandedHost(nodes: SceneNodes, commands: SceneNodesListeners['commands']): HandleHost {
+/** `nodes` as a handle reaches them: each write told to `commands` first, a changing call after. */
+function commandedHost(
+  nodes: SceneNodes,
+  commands: SceneNodesListeners['commands'],
+  changeCount: () => number
+): HandleHost {
   return {
     find: (from, path) => nodes.find(from, path),
     typeOf: (path) => nodes.typeOf(path),
@@ -446,8 +455,10 @@ function commandedHost(nodes: SceneNodes, commands: SceneNodesListeners['command
       return nodes.set(path, property, value);
     },
     call(path, method, args) {
-      commands.call(path, method, args);
-      return nodes.call(path, method, args);
+      const before = changeCount();
+      return nodes.call(path, method, args).finally(() => {
+        if (changeCount() !== before) commands.call(path, method, args);
+      });
     },
   };
 }

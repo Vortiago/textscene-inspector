@@ -54,14 +54,22 @@ export function drawnStatusReport({
     });
   }
 
-  return (report: WorkerStatusReport): void => {
-    if (!report.status.settled) {
-      awaited?.dispose();
-      awaited = held = null;
-      send(report);
-      return;
-    }
-    held = report;
-    awaitFrame(afterNextFrame);
+  function drop(): void {
+    awaited?.dispose();
+    awaited = held = null;
+  }
+
+  return {
+    report(report: WorkerStatusReport): void {
+      if (!report.status.settled) {
+        drop();
+        send(report);
+        return;
+      }
+      held = report;
+      awaitFrame(afterNextFrame);
+    },
+    /** Ends the poll of the fence, whose context the stage's unmount loses, so it would never pass. */
+    dispose: drop,
   };
 }

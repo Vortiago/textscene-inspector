@@ -38,8 +38,10 @@ vi.mock('three', async () => {
   };
 });
 
-// A raster image decodes as a bitmap, which happy-dom has no decoder for.
-beforeEach(() => vi.stubGlobal('createImageBitmap', async () => ({})));
+// A raster image decodes as a bitmap, which happy-dom has no decoder for: one texel reads back.
+beforeEach(() =>
+  vi.stubGlobal('createImageBitmap', async () => ({ data: new Uint8Array(4), width: 1, height: 1 }))
+);
 afterEach(() => vi.unstubAllGlobals());
 
 /** A FileEventBus that answers load requests without touching the file system. */

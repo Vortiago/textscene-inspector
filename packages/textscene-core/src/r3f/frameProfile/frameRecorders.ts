@@ -5,8 +5,9 @@ import type { EffectStage } from '../../shaders/effects/effectStages.js';
 
 /** A thread that draws views of its own, such as a render worker: it records them there. */
 export interface FrameRecorder {
+  /** None where no view of the thread has Performance on. */
   recordFrames(options: RecordOptions): Promise<FrameRecording[]>;
-  recordRun(): Promise<Run>;
+  recordRun(): Promise<Run | null>;
   /** Starts a read of each effect stage the thread draws. The answer ends it. */
   readEffectStages(): Promise<() => Promise<EffectStage[]>>;
 }

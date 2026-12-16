@@ -88,6 +88,28 @@ describe('renderWorkerScript', () => {
     expect(FakeWorker.started).toEqual([]);
   });
 
+  it('reports an error for each waiting worker the browser refuses to start', () => {
+    vi.stubGlobal(
+      'Worker',
+      class {
+        constructor() {
+          throw new DOMException('refused by the CSP', 'SecurityError');
+        }
+      }
+    );
+    const script = renderWorkerScript();
+    const errors: string[] = [];
+    for (const handle of [script.start!(), script.start!()])
+      handle.addEventListener('error', (event) => errors.push(event.message));
+
+    script.supply(SCRIPT);
+
+    expect(errors).toEqual([
+      'the render worker did not start: SecurityError: refused by the CSP',
+      'the render worker did not start: SecurityError: refused by the CSP',
+    ]);
+  });
+
   it('starts no worker for a handle the page terminated before the bytes arrived', () => {
     const script = renderWorkerScript();
     script.start!().terminate();

@@ -67,11 +67,12 @@ const SVG = 'image/svg+xml';
 /** The texels a texture uploads: the decoded bytes themselves while no pass copies them. */
 const texelsOf = (texture: THREE.Texture) => (texture.image as { data: Uint8Array }).data;
 
-/** happy-dom decodes no image: a raster image decodes here, to the loader's image or failure. */
+/** happy-dom decodes no image: a raster image decodes here, to a fresh copy of the loader's image. */
 async function fakeCreateImageBitmap(blob: Blob): Promise<unknown> {
   fakeLoader.lastBlobType = blob.type;
   if (fakeLoader.mode === 'error') throw new Error('decode failed');
-  return fakeLoader.image ?? undefined;
+  const image = fakeLoader.image;
+  return image ? { ...image, data: image.data.slice() } : undefined;
 }
 
 beforeEach(() => vi.stubGlobal('createImageBitmap', vi.fn(fakeCreateImageBitmap)));
@@ -140,6 +141,7 @@ describe('createTextureFromBuffer', () => {
 
   beforeEach(() => {
     fakeLoader.mode = 'success';
+    fakeLoader.image = { data: new Uint8Array(4), width: 1, height: 1 };
     fakeLoader.lastUrl = undefined;
     fakeLoader.lastManager = undefined;
     createSpy = vi.spyOn(URL, 'createObjectURL');
@@ -174,13 +176,13 @@ describe('createTextureFromBuffer', () => {
     it('skips a greyscale-with-alpha source, as Godot fixes only RGBA8', async () => {
       fakeLoader.image = softEdge;
       const texture = await createTextureFromBuffer(data, 'image/png', imported('LumAlpha8'));
-      expect(texelsOf(texture)).toBe(softEdge.data);
+      expect(texelsOf(texture)).toEqual(softEdge.data);
     });
 
     it('skips a JPEG, which has no alpha to fix', async () => {
       fakeLoader.image = softEdge;
       const texture = await createTextureFromBuffer(data, 'image/jpeg', imported('RGB8'));
-      expect(texelsOf(texture)).toBe(softEdge.data);
+      expect(texelsOf(texture)).toEqual(softEdge.data);
     });
 
     /** The PNG texture a decoded image of one row of `[r, g, b, a]` texels yields. */
@@ -377,7 +379,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
         fixAlphaBorder: false,
       }
     );
-    expect(texelsOf(texture)).toBe(decoded.data);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
   it('premultiplies an RGBA8 image after the alpha-border pass', async () => {
@@ -398,7 +400,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
     const { texture, decoded } = await importedRow([[200, 200, 200, 128]], 'LumAlpha8', {
       premultAlpha: true,
     });
-    expect(texelsOf(texture)).toBe(decoded.data);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
   it('inverts the green channel of a normal map in any format', async () => {
@@ -421,7 +423,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
       highQuality: true,
       normalMap: true,
     });
-    expect(texelsOf(texture)).toBe(decoded.data);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
   it('keeps the sampling of the texture it replaces', async () => {
@@ -431,17 +433,25 @@ describe('createTextureFromBuffer: the import texel passes', () => {
 
   it('returns the decoded texture when no pass changes a byte', async () => {
     const { texture, decoded } = await importedRow([[1, 2, 3, 255]], 'RGBA8', { premultAlpha: true });
-    expect(texelsOf(texture)).toBe(decoded.data);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
-  it('returns the decoded texture when its pixels cannot be read (edge case)', async () => {
+  it('rejects an image whose pixels cannot be read, as a bitmap would draw upside down (edge case)', async () => {
     fakeLoader.image = null;
+    await expect(createTextureFromBuffer(data, 'image/png', imported('RGBA8'))).rejects.toThrow(
+      'the readback of a image/png image gave no texels'
+    );
+  });
+
+  it('writes the passes into the readback itself, with no copy', async () => {
+    const readback = { data: new Uint8Array([200, 100, 50, 128]), width: 1, height: 1 };
+    vi.mocked(readImagePixels).mockReturnValueOnce(readback);
     const texture = await createTextureFromBuffer(
       data,
       'image/png',
       imported('RGBA8', { premultAlpha: true })
     );
-    expect(texture.image).toBeNull();
+    expect(texelsOf(texture)).toBe(readback.data);
   });
 });
 
@@ -710,7 +720,7 @@ describe('decodeImagePixels', () => {
   });
 
   it('rejects an image whose pixels cannot be read (edge case)', async () => {
-    await expect(decodeImagePixels(data, 'image/png')).rejects.toThrow('Failed to read the pixels');
+    await expect(decodeImagePixels(data, 'image/png')).rejects.toThrow('gave no texels');
   });
 });
 

@@ -35,8 +35,10 @@ import { createEditRects, EditRectsProvider } from '../../../r3f/editRect/editRe
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 
-// happy-dom decodes no image, so the decode gives a bare bitmap to the real `createTextureFromBuffer`.
-beforeEach(() => vi.stubGlobal('createImageBitmap', async () => ({})));
+// happy-dom decodes no image, so the decode gives a one-texel bitmap to the real `createTextureFromBuffer`.
+beforeEach(() =>
+  vi.stubGlobal('createImageBitmap', async () => ({ data: new Uint8Array(4), width: 1, height: 1 }))
+);
 afterEach(() => vi.unstubAllGlobals());
 
 const nodeHeading = { type: 'node' as const, attributes: { type: 'PointLight2D', name: 'Light' } };

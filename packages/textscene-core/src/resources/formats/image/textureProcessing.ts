@@ -70,12 +70,14 @@ export async function createTextureFromBuffer(
   imported: ImageImport,
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
-  const base = mimeType === 'image/png' ? await readLargePng(data) : undefined;
-  const texture = base
+  const large = mimeType === 'image/png' ? await readLargePng(data) : undefined;
+  const texture = large
     ? asDecodedImage(new THREE.Texture())
     : mimeType === SVG_MIME_TYPE
       ? await decodeSvg(data, imported.options.svgScale, manager)
       : await decodeImage(data, mimeType, manager);
+  // A raster decode's texels are a fresh readback, so the passes write them with no copy.
+  const base = large ?? (mimeType === SVG_MIME_TYPE ? undefined : decodedTexelsOf(texture));
   texture.colorSpace = THREE.SRGBColorSpace;
   // Wrapping stays at three's clamp-to-edge default. One entry is cached
   // per path and shared, and Godot gives it two opposite defaults:
@@ -247,9 +249,18 @@ async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
     throw new Error(`Failed to decode texture: ${String(error)}`, { cause: error });
   }
   const texels = readImagePixels(bitmap);
-  if (!texels) return new THREE.Texture(bitmap);
   if (isBitmap(bitmap)) bitmap.close();
+  // A bitmap of its own would upload upside down, as WebGL flips no bitmap.
+  if (!texels)
+    throw new Error(`Failed to decode texture: the readback of a ${blob.type} image gave no texels`);
   return decodedTexelsTexture(texels);
+}
+
+/** The texels `decodeBitmap` read back, held by nothing else yet. */
+function decodedTexelsOf(texture: THREE.Texture): MipLevel | undefined {
+  if (!(texture as THREE.DataTexture).isDataTexture) return undefined;
+  const { data, width, height } = texture.image as { data: unknown; width: number; height: number };
+  return data instanceof Uint8Array ? { data, width, height } : undefined;
 }
 
 function isBitmap(image: unknown): image is ImageBitmap {

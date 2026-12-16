@@ -40,6 +40,12 @@ describe('createPortChannel', () => {
     expect(heard).toEqual([1, 2, 3]);
   });
 
+  it('rejects a request whose answer cannot be posted, naming the method', async () => {
+    const { near, far } = pair();
+    far.serve('uncloneable', () => ({ draw: () => {} }));
+    await expect(near.request('uncloneable', [])).rejects.toThrow('"uncloneable"');
+  });
+
   it('rejects each pending request once the channel closes', async () => {
     const { near, far } = pair();
     far.serve('never', () => new Promise(() => {}));

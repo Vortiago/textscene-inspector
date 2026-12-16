@@ -1,4 +1,4 @@
-import { recordFrames } from '../frameProfile/frameProfile.js';
+import { hasTimedViews, recordFrames } from '../frameProfile/frameProfile.js';
 import { recordRun } from '../frameProfile/runIssue/recordRun.js';
 import { addFrameRecorder } from '../frameProfile/frameRecorders.js';
 import type { RecordOptions } from '../frameProfile/frameRecording.js';
@@ -8,8 +8,9 @@ import type { PortChannel } from './portChannel.js';
 /** The worker records its own views when the page asks, as the page's console and Record run do. */
 export function serveFrameRecording(channel: PortChannel): void {
   let endStages: (() => EffectStage[]) | null = null;
-  channel.serve('recordFrames', (options: RecordOptions) => recordFrames(options));
-  channel.serve('recordRun', () => recordRun());
+  // A worker with no view timed answers none, so the page still records the views that are.
+  channel.serve('recordFrames', (options: RecordOptions) => (hasTimedViews() ? recordFrames(options) : []));
+  channel.serve('recordRun', () => (hasTimedViews() ? recordRun() : null));
   channel.serve('readEffectStages', async () => {
     const { readEffectStages } = await import('../../shaders/effects/effectStages.js');
     endStages?.();

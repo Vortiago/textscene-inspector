@@ -13,11 +13,12 @@ function harness() {
   let isGpuDone = false;
   let fences = 0;
   let framesAsked = 0;
-  const report = drawnStatusReport({
+  let disposedFences = 0;
+  const { report, dispose } = drawnStatusReport({
     send: (status) => sent.push(status),
     fence: () => {
       fences++;
-      return { isDone: () => isGpuDone, dispose: () => {} };
+      return { isDone: () => isGpuDone, dispose: () => disposedFences++ };
     },
     afterNextFrame: (task) => {
       framesAsked++;
@@ -30,7 +31,10 @@ function harness() {
   return {
     sent,
     report,
+    dispose,
     runTasks,
+    pendingTasks: () => tasks.length,
+    disposedFences: () => disposedFences,
     finishGpu: () => (isGpuDone = true),
     fences: () => fences,
     framesAsked: () => framesAsked,
@@ -150,5 +154,16 @@ describe('drawnStatusReport', () => {
     runTasks();
 
     expect(sent).toEqual([UNSETTLED]);
+  });
+
+  it('stops polling the fence of a stage the worker unmounted, and sends nothing after', () => {
+    const { sent, report, dispose, runTasks, pendingTasks, disposedFences } = harness();
+    report(SETTLED);
+    runTasks();
+
+    dispose();
+    runTasks();
+
+    expect([sent, pendingTasks(), disposedFences()]).toEqual([[], 0, 1]);
   });
 });

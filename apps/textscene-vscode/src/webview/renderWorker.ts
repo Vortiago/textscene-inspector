@@ -48,14 +48,15 @@ class WaitingWorker implements RenderWorkerHandle {
   run(script: Blob | null): void {
     if (this.isTerminated) return;
     if (!script) {
-      this.errors.dispatchEvent(
-        new ErrorEvent('error', { message: 'the host sent no render worker script' })
-      );
+      this.fail('the host sent no render worker script');
       return;
     }
     const url = URL.createObjectURL(script);
     try {
       this.worker = new Worker(url, { type: 'module' });
+    } catch (error) {
+      this.fail(`the render worker did not start: ${String(error)}`);
+      return;
     } finally {
       // The constructor holds the blob it resolved, so the URL can go at once.
       URL.revokeObjectURL(url);
@@ -63,6 +64,11 @@ class WaitingWorker implements RenderWorkerHandle {
     for (const { type, listener } of this.listeners)
       this.worker.addEventListener(type, listener as EventListener);
     for (const { message, transfer } of this.held.splice(0)) this.worker.postMessage(message, transfer);
+  }
+
+  /** An error event, as a worker's own failure gives, so the page draws the view itself. */
+  private fail(message: string): void {
+    this.errors.dispatchEvent(new ErrorEvent('error', { message }));
   }
 
   postMessage(message: unknown, transfer: Transferable[]): void {

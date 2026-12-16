@@ -10,6 +10,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('the worker’s frame recording', () => {
   it('records the worker’s views when the page records frames', async () => {
     const recorded = [{ frames: 2 }] as unknown as FrameRecording[];
+    vi.spyOn(frameProfile, 'hasTimedViews').mockReturnValue(true);
     const record = vi.spyOn(frameProfile, 'recordFrames').mockResolvedValue(recorded);
     const { page, worker } = channelPair();
     serveFrameRecording(worker);
@@ -19,6 +20,17 @@ describe('the worker’s frame recording', () => {
 
     expect(views).toEqual(recorded);
     expect(record).toHaveBeenCalledWith({ frames: 2 });
+    stop();
+  });
+
+  it('answers no recording for a worker with no view that has Performance on', async () => {
+    vi.spyOn(frameProfile, 'hasTimedViews').mockReturnValue(false);
+    const { page, worker } = channelPair();
+    serveFrameRecording(worker);
+    const stop = recordWorkerFrames(page);
+
+    const [recorder] = frameRecorders();
+    expect([await recorder!.recordFrames({ frames: 2 }), await recorder!.recordRun()]).toEqual([[], null]);
     stop();
   });
 

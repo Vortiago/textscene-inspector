@@ -172,7 +172,9 @@ export interface FrameProfile {
 export async function recordFrames(options: RecordOptions = {}): Promise<FrameRecording[]> {
   const remote = frameRecorders().map((recorder) => recorder.recordFrames(options));
   const local = remote.length > 0 && !hasTimedViews() ? [] : recordViews(timedProfiles(), options);
-  return (await Promise.all([local, ...remote])).flat();
+  const views = (await Promise.all([local, ...remote])).flat();
+  if (views.length === 0) throw noTimedView();
+  return views;
 }
 
 /** Whether a view this thread draws has Performance on. */
@@ -229,9 +231,13 @@ export async function recordFramesThenDraws<T>(
   };
 }
 
+export function noTimedView(): Error {
+  return new Error('expected a view with Performance on in its View menu, got none');
+}
+
 function timedProfiles(): Profile[] {
   const timed = [...profiles.values()].filter((profile) => profile.isTimed);
-  if (timed.length === 0) throw new Error('expected a view with Performance on in its View menu, got none');
+  if (timed.length === 0) throw noTimedView();
   return timed;
 }
 
