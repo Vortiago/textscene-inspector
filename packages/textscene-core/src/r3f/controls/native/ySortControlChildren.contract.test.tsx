@@ -9,6 +9,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../../../parser/TscnParser';
 import { compareKeys, paintKey } from '../../testing/paintOrder';
+import { settleSlots } from '../../canvasShader/slotProps.testkit';
 
 import '../../nodes/index';
 import '../index';
@@ -36,8 +37,8 @@ async function paintKeysOf(tscn: string, names: readonly string[]) {
       drawsControls
     />
   );
-  // No settle: the first committed frame already has the order. The test renderer flushes passive
-  // effects too, so this does not prove the layout-effect timing.
+  // A Node2D draws through the lazily loaded canvas shader module, so its mesh exists only after the load.
+  await settleSlots();
   const meshes = new Map<string, THREE.Object3D>();
   renderer.scene.children[0]?.instance.parent?.traverse((object: THREE.Object3D) => {
     if (!(object as THREE.Mesh).isMesh) return;
