@@ -18,7 +18,7 @@ import type {
   TemplateDeclaration,
   TemplateStageNode,
 } from '../template/templateTree.js';
-import { numberedResources, type BindingSlot } from './bindingSlots.js';
+import { bindingsBySlot, numberedResources, type BindingSlot } from './bindingSlots.js';
 import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
 import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
@@ -383,11 +383,14 @@ export const specializationValuesOf = (
   given: readonly SpecializationValue[] = []
 ): ReadonlyMap<number, number | boolean> => new Map(given.map(({ id, value }) => [id, value]));
 
+/** `dispatch` as Godot reads it: what binds each slot `program` declares, and its declared constants. */
+export function declaredDispatch(program: ComputeProgram, dispatch: ComputeDispatch): ComputeDispatch {
+  const bindings = bindingsBySlot(program.slots, dispatch).filter((binding) => binding !== undefined);
+  return withDeclaredSpecialization(program, { ...dispatch, bindings });
+}
+
 /** `dispatch` with the last value of each constant `program` declares: Godot ignores an undeclared id. */
-export function withDeclaredSpecialization(
-  program: ComputeProgram,
-  dispatch: ComputeDispatch
-): ComputeDispatch {
+function withDeclaredSpecialization(program: ComputeProgram, dispatch: ComputeDispatch): ComputeDispatch {
   const given = dispatch.specialization;
   if (!given) return dispatch;
   const declared = new Set<number>();

@@ -3555,6 +3555,20 @@
           "hex": "0000c040000000410000000000000000"
         }
       }
+    },
+    "buffer binding: the first of two buffers at one binding": {
+      "hash": "6e72898dac5f8c8009ab4352a2eae7d9dd471ef21601eb4955e56ca463b6256a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00004040"
+        },
+        "0:1": {
+          "hex": "00004040"
+        }
+      }
     }
   }
 }

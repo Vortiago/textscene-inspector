@@ -106,7 +106,8 @@ func run_case(spec: Dictionary) -> Dictionary:
 	var outputs := {}
 	for index in spec.resources.size():
 		var resource: Dictionary = spec.resources[index]
-		if resource.type == SAMPLER or is_multisample(resource):
+		# The first resource at a binding is the bound one (rendering_device.cpp:3723).
+		if resource.type == SAMPLER or is_multisample(resource) or outputs.has(key_of(resource)):
 			continue
 		outputs[key_of(resource)] = read_back_elements(resource, resources[index]).hex_encode()
 	for set_rid in sets.values():

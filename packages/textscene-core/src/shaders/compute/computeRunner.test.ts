@@ -294,6 +294,38 @@ describe('ComputeRunner', () => {
     expect(sent).toEqual([[{ id: 0, value: 256 }]]);
   });
 
+  it('sends the workers only the first binding at each slot the program declares', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 1,
+    });
+    const first = new ArrayBuffer(8 * 4);
+    const bindings = [
+      { set: 3, binding: 9, buffer: new ArrayBuffer(4) },
+      { set: 0, binding: 0, buffer: first },
+      { set: 0, binding: 0, buffer: new ArrayBuffer(8 * 4) },
+    ];
+
+    await runner.dispatch(programOf(LANES), { groups: [1, 1, 1], bindings });
+
+    const sent = workers[0]!.requests.flatMap((request) =>
+      request.kind === 'dispatch' ? [request.dispatch.bindings] : []
+    );
+    expect(sent).toEqual([[{ set: 0, binding: 0, buffer: first }]]);
+  });
+
+  it('runs with the first of two bindings at one slot, as Godot does', () => {
+    const bindings = [
+      { set: 0, binding: 0, buffer: new ArrayBuffer(8 * 4) },
+      { set: 0, binding: 0, buffer: new ArrayBuffer(4) },
+    ];
+
+    const result = dispatchCompute(programOf(LANES), { groups: [1, 1, 1], bindings });
+
+    expect(result.bindings.map((binding) => binding.buffer?.byteLength)).toEqual([8 * 4]);
+  });
+
   it('rejects a runaway loop with the step limit the worker hit', async () => {
     const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 1 });
 

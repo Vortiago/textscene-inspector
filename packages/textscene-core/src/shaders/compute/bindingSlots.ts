@@ -28,6 +28,8 @@ export function bindingsBySlot(
   slots: readonly BindingSlot[],
   dispatch: Pick<ComputeDispatch, 'bindings'>
 ): (ComputeBinding | undefined)[] {
-  const byKey = new Map(dispatch.bindings.map((binding) => [keyOf(binding), binding]));
+  const byKey = new Map<string, ComputeBinding>();
+  // Godot takes the first uniform at a binding (rendering_device.cpp:3723).
+  for (const binding of dispatch.bindings) if (!byKey.has(keyOf(binding))) byKey.set(keyOf(binding), binding);
   return slots.map((slot) => byKey.get(keyOf(slot)));
 }

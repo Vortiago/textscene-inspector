@@ -267,4 +267,20 @@ void main() {
       words: 1,
     }
   ),
+  resourceCase(
+    'buffer binding: the first of two buffers at one binding',
+    `layout(local_size_x = 1) in;
+${RESULTS}layout(set = 0, binding = 1, std430) readonly buffer Source { float value; } source;
+void main() {
+  result.values[0] = source.value;
+}
+`,
+    {
+      resources: [
+        { set: 0, binding: 1, type: 'storage buffer', bytes: floatsHex([3]) },
+        { set: 0, binding: 1, type: 'storage buffer', bytes: floatsHex([5]) },
+      ],
+      words: 1,
+    }
+  ),
 ];
