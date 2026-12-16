@@ -96,7 +96,9 @@ describe('CubeRadiance', () => {
     radiance.filterLayer(2);
     expect(blit.mock.calls).toEqual(chain);
     const copies = attach.mock.calls.filter(([target]) => target !== context.FRAMEBUFFER);
-    const texture = handleOf(renderer, drawn[0]!.target!.texture).__webglTexture;
+    const raw = drawn[0]!.target;
+    if (!(raw instanceof THREE.WebGLCubeRenderTarget)) throw new Error('Expected a raw cube target');
+    const texture = handleOf(renderer, raw.texture).__webglTexture;
     expect(texture).toBeTruthy();
     for (const copy of copies) expect(copy[3]).toBe(texture);
     expect(copies).toEqual(
