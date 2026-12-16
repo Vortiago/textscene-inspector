@@ -50,21 +50,19 @@ function diffLines(...revisions) {
 
 const readFromDisk = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
-const baseReader = (bases) => (path) => bases.map((base) => readAt(base, path));
-
 /** The working tree since `bases`: what `pnpm check` checks before a commit, untracked files whole. */
 function workingTreeSince(bases) {
   const untracked = git('ls-files', '--others', '--exclude-standard', '--exclude-from=.prettierignore')
     .split('\n')
     .filter(Boolean);
   const files = linesAddedInEvery(bases.map((base) => diffLines(base)));
-  return { files: [...files, ...wholeFiles(untracked)], read: readFromDisk, readBases: baseReader(bases) };
+  return { files: [...files, ...wholeFiles(untracked)], read: readFromDisk };
 }
 
 /** The commits from `bases` to `head`: what a push carries, whatever the working tree holds. */
 function commitsBetween(bases, head) {
   const files = linesAddedInEvery(bases.map((base) => diffLines(base, head)));
-  return { files, read: (path) => git('show', `${head}:${path}`), readBases: baseReader(bases) };
+  return { files, read: (path) => git('show', `${head}:${path}`) };
 }
 
 /** A tracked file deleted in the working tree has no text to read. */
@@ -73,11 +71,10 @@ function everyFile() {
   return {
     files: wholeFiles(tracked.filter((path) => existsSync(join(REPO_ROOT, path)))),
     read: readFromDisk,
-    readBases: () => [],
   };
 }
 
-function findingsIn({ files, read, readBases }, only) {
+function findingsIn({ files, read }, bases, only) {
   const ignored = ignoredPaths();
   return files
     .filter(([path]) => isCheckedSource(path) && !ignored.has(path) && (!only || only.has(path)))
@@ -86,13 +83,17 @@ function findingsIn({ files, read, readBases }, only) {
       if (isGenerated(text)) return [];
       return [
         ...touchedFindings(text, path, added, prettierConfig.printWidth),
-        ...fileFindings(path, text, readBases(path)),
+        ...fileFindings(
+          path,
+          text,
+          bases.map((base) => readAt(base, path))
+        ),
       ];
     });
 }
 
 function reportDebt() {
-  const findings = findingsIn(everyFile());
+  const findings = findingsIn(everyFile(), []);
   const byRule = Object.groupBy(findings, (finding) => finding.rule);
   for (const [rule, list] of Object.entries(byRule)) console.log(`${rule}: ${list.length}`);
   console.log(
@@ -102,7 +103,7 @@ function reportDebt() {
 
 function checkChanges(bases, head, only) {
   const changes = head === undefined ? workingTreeSince(bases) : commitsBetween(bases, head);
-  const findings = findingsIn(changes, only);
+  const findings = findingsIn(changes, bases, only);
   for (const { path, line, rule, message } of findings) console.log(`${path}:${line} ${rule}: ${message}`);
   if (findings.length === 0) {
     const since = bases.map((base) => base.slice(0, 12)).join(' and ');

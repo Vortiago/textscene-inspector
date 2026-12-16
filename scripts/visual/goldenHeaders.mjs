@@ -9,10 +9,11 @@ import { findScene } from './findScene.mjs';
 import { GOLDEN_SCENES } from './scenes.mjs';
 
 const TEST = /[\w@./-]+\.(?:test|spec)\.[cm]?[jt]sx?\b/g;
-const VARIABLE_LINE = /^;\s*The (?:one variable|variables):/;
+const VARIABLE_LABEL = String.raw`\s*The (?:one variable|variables):`;
+const VARIABLE_LINE = new RegExp(`^;${VARIABLE_LABEL}`);
 const NO_OTHER_GOLDEN_LINE = /^;\s*No other golden:/;
 const CHAPTER_DIR = 'scripts/visual/scenes';
-const ENTRY_VARIABLE_LINE = /^\/\/\s*The (?:one variable|variables):/;
+const ENTRY_VARIABLE_LINE = new RegExp(`^//${VARIABLE_LABEL}`);
 
 /** The comment lines above the first section other than `[gd_scene]`. */
 function headerLines(text) {

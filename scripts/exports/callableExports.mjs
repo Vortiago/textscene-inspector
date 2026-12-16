@@ -1,8 +1,6 @@
 import ts from 'typescript';
 import { sourceFileOf } from '../comments/commentBlocks.mjs';
-
-const hasModifier = (node, kind) =>
-  ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false;
+import { hasModifier } from '../testOnlyExports.mjs';
 
 const isCallableExpression = (node) =>
   !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
@@ -43,14 +41,8 @@ function exportedNames(statement, callables) {
 }
 
 /** The functions and classes a file declares and exports itself, in source order. */
-function callableExports(path, text) {
+export function callableExports(path, text) {
   const statements = sourceFileOf(path, text).statements;
   const callables = new Set(statements.flatMap(callableNames));
   return statements.flatMap((statement) => exportedNames(statement, callables));
-}
-
-/** The callable exports of `headText` that `baseText` lacks; a new file, with no base text, adds all. */
-export function addedExports(path, baseText, headText) {
-  const before = new Set(baseText === undefined ? [] : callableExports(path, baseText));
-  return callableExports(path, headText).filter((name) => !before.has(name));
 }

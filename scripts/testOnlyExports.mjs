@@ -205,7 +205,8 @@ function dynamicImportOfThen(node) {
   return { call, names: isWhole ? ['*'] : [...names] };
 }
 
-function hasModifier(node, kind) {
+/** @canonical Whether a TypeScript node carries a modifier keyword */
+export function hasModifier(node, kind) {
   return ts.getModifiers(node)?.some((m) => m.kind === kind) ?? false;
 }
 

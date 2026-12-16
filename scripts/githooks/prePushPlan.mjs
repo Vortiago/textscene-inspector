@@ -85,7 +85,7 @@ function changeChecks(pushed) {
 /** A lockfile change can swap a dependency the webview bundles. */
 const LOCKFILE = 'pnpm-lock.yaml';
 
-/** About 10 seconds: one webview build, then the budget against the base's CI measure. */
+/** Before the push, not one CI run after it: a size failure costs about 10 seconds here. */
 function bundleSizeChecks(all, pushed, isBundleInput) {
   if (!all.some((path) => path === LOCKFILE || isBundleInput(path))) return [];
   if (pushed === undefined) return [['pnpm', 'check:bundle-size:push']];

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { mergeBaseWithMain } from '../githooks/changes.mjs';
+import { runChecks } from '../githooks/runChecks.mjs';
 import { readGitHub } from '../readGitHub.mjs';
 
 const MEASURED = 'webview';
@@ -47,31 +48,28 @@ function baseMeasure(sha, dir) {
     execFileSync('gh', ['run', 'download', id, '--name', 'bundle-sizes', '--dir', dir], { stdio: 'ignore' });
     return { sha, ...JSON.parse(readFileSync(join(dir, 'sizes.json'), 'utf8')) };
   } catch {
-    // The size check has passed by now: the comparison only informs, so a push never waits on GitHub.
+    // The comparison only informs, so no answer from GitHub fails or holds the push.
     return null;
   }
-}
-
-function run(command, env = process.env) {
-  return spawnSync(command[0], command.slice(1), { stdio: 'inherit', env }).status ?? 1;
 }
 
 function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' } } });
   const base = values.base ?? mergeBaseWithMain('HEAD');
   const dir = mkdtempSync(join(tmpdir(), 'bundle-size-'));
+  const headFile = join(dir, 'head.json');
+  process.env.BUNDLE_SIZES_FILE = headFile;
   try {
-    const built = run(['pnpm', '--filter', 'textscene-inspector', 'build']);
-    if (built !== 0) return built;
-    const headFile = join(dir, 'head.json');
-    const checked = run(['node', 'scripts/check-bundle-size.mjs', '--enforce'], {
-      ...process.env,
-      BUNDLE_SIZES_FILE: headFile,
-    });
+    const status = runChecks('check:bundle-size:push', [
+      ['pnpm', '--filter', 'textscene-inspector', 'build'],
+      ['node', 'scripts/check-bundle-size.mjs', '--enforce'],
+    ]);
+    // A failed build measured nothing; an over-budget webview still has its size to report.
+    if (!existsSync(headFile)) return status;
     const head = JSON.parse(readFileSync(headFile, 'utf8'));
     const measured = base === undefined ? null : baseMeasure(base, join(dir, 'base'));
     console.log(['', ...sizeReport(head, measured)].join('\n'));
-    return checked;
+    return status;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -10,7 +10,7 @@ import { isTestFile, readImporters } from '../sourceTree.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { isGenerated } from '../comments/touchedFindings.mjs';
 import { workspacePackages } from '../workspace.mjs';
-import { addedExports } from './addedExports.mjs';
+import { callableExports } from './callableExports.mjs';
 import { EXPORTS_TESTED_ELSEWHERE } from './exportsTestedElsewhere.mjs';
 import { functionShapes } from './functionShapes.mjs';
 import { importerFolders } from './importerFolders.mjs';
@@ -24,12 +24,11 @@ const USAGE = `pnpm exports:check [--base <rev>]... [--head <rev>]
 /** The package sources a test sits beside; the extension host's mocha suites under `src/test/` are tests. */
 const PACKAGE_SOURCE = /^(?:packages|apps)\/[^/]+\/src\/(?!test\/).*\.(?:ts|tsx|js|mjs)$/;
 
-const isChecked = (path) => PACKAGE_SOURCE.test(path) && !path.endsWith('.d.ts') && !isTestFile(path);
-
 /** The roots `pnpm canonical` reads its `@canonical` tags from. */
 const CANONICAL_SOURCE = /^(?:(?:packages|apps)\/[^/]+\/src|scripts)\/.*\.(?:ts|tsx|js|mjs)$/;
 
 const isShareable = (path) => CANONICAL_SOURCE.test(path) && !path.endsWith('.d.ts') && !isTestFile(path);
+const isChecked = (path) => PACKAGE_SOURCE.test(path) && isShareable(path);
 
 /** A helper is a camelCase function: a component or a class is shared by design. */
 const HELPER_NAME = /^[a-z]/;
@@ -60,28 +59,40 @@ function commits(bases, head) {
   };
 }
 
-function addedInEveryBase(path, text, bases) {
-  const perBase = bases.map((base) => new Set(addedExports(path, readAt(base, path), text)));
-  return [...perBase[0]].filter((name) => perBase.every((added) => added.has(name)));
-}
-
-function untestedFindings({ paths, read, siblings }, bases) {
-  const testedElsewhere = new Set(EXPORTS_TESTED_ELSEWHERE);
-  return paths.filter(isChecked).flatMap((path) => {
+/** Each shareable changed file with its text and its text at each base, each read once. */
+function changedFiles({ paths, read }, bases) {
+  return paths.filter(isShareable).flatMap((path) => {
     const text = read(path);
     if (isGenerated(text)) return [];
-    const added = addedInEveryBase(path, text, bases).filter(
-      (name) => !testedElsewhere.has(`${path}#${name}`)
-    );
-    if (added.length === 0) return [];
-    const tests = testsBeside(path, siblings(posix.dirname(path))).map((test) => ({
-      path: test,
-      text: read(test),
-    }));
-    return untestedExports(path, added, tests).map(
-      (name) => `${path}: export \`${name}\` has no test beside it that imports it`
-    );
+    return [{ path, text, baseTexts: bases.map((base) => readAt(base, path)) }];
   });
+}
+
+/** The names `namesOf` gives the head that it gives no base: a file new to a base lacks every name. */
+function newInEveryBase({ path, text, baseTexts }, namesOf) {
+  const before = baseTexts.map((baseText) =>
+    baseText === undefined ? new Set() : new Set(namesOf(path, baseText))
+  );
+  return [...namesOf(path, text)].filter((name) => before.every((names) => !names.has(name)));
+}
+
+const addedOf = (file) => newInEveryBase(file, callableExports);
+
+function untestedFindings(files, { read, siblings }) {
+  const testedElsewhere = new Set(EXPORTS_TESTED_ELSEWHERE);
+  return files
+    .filter(({ path }) => isChecked(path))
+    .flatMap((file) => {
+      const added = addedOf(file).filter((name) => !testedElsewhere.has(`${file.path}#${name}`));
+      if (added.length === 0) return [];
+      const tests = testsBeside(file.path, siblings(posix.dirname(file.path))).map((test) => ({
+        path: test,
+        text: read(test),
+      }));
+      return untestedExports(file.path, added, tests).map(
+        (name) => `${file.path}: export \`${name}\` has no test beside it that imports it`
+      );
+    });
 }
 
 /** Each package specifier to the source file its `@textscene/source` condition names, from the repo root. */
@@ -107,21 +118,20 @@ function productionSources() {
   return new Map([...files].filter(([path]) => !isTestFile(path)));
 }
 
-function untaggedSharedFindings({ paths, read }, bases, sources) {
-  return paths.filter(isShareable).flatMap((path) => {
-    const text = read(path);
-    const tagged = new Set(canonicalEntries(text, path).map((entry) => entry.name));
-    const helpers = addedInEveryBase(path, text, bases).filter(
-      (name) => HELPER_NAME.test(name) && !tagged.has(name)
-    );
+function untaggedSharedFindings(files, sources) {
+  return files.flatMap((file) => {
+    const tagged = new Set(canonicalEntries(file.text, file.path).map((entry) => entry.name));
+    const helpers = addedOf(file).filter((name) => HELPER_NAME.test(name) && !tagged.has(name));
     if (helpers.length === 0) return [];
     const foldersOf = sources.importerFolders();
-    return helpers
-      .filter((name) => foldersOf(path, name).size >= SHARED_FOLDERS)
-      .map((name) => {
-        const folders = [...foldersOf(path, name)].join(', ');
-        return `${path}: \`${name}\` is imported in ${folders}, so its doc comment needs a \`@canonical <job>\` tag`;
-      });
+    return helpers.flatMap((name) => {
+      const folders = foldersOf(file.path, name);
+      if (folders.size < SHARED_FOLDERS) return [];
+      const where = [...folders].join(', ');
+      return [
+        `${file.path}: \`${name}\` is imported in ${where}, so its doc comment needs a \`@canonical <job>\` tag`,
+      ];
+    });
   });
 }
 
@@ -138,19 +148,16 @@ function canonicalShapes(files) {
   return shapes;
 }
 
-function copyFindings({ paths, read }, bases, sources) {
-  return paths.filter(isShareable).flatMap((path) => {
-    const head = functionShapes(path, read(path));
-    const before = bases
-      .map((base) => readAt(base, path))
-      .map((text) => (text === undefined ? new Map() : functionShapes(path, text)));
-    const added = [...head].filter(([name]) => before.every((shapes) => !shapes.has(name)));
+function copyFindings(files, sources) {
+  return files.flatMap((file) => {
+    const shapes = functionShapes(file.path, file.text);
+    const added = newInEveryBase(file, (path, text) => functionShapes(path, text).keys());
     if (added.length === 0) return [];
     const canonical = sources.canonicalShapes();
-    return added.flatMap(([name, shape]) => {
-      const original = canonical.get(shape);
-      if (!original || original === `${path}#${name}`) return [];
-      return [`${path}: \`${name}\` copies the canonical helper ${original}: use it`];
+    return added.flatMap((name) => {
+      const original = canonical.get(shapes.get(name));
+      if (!original || original === `${file.path}#${name}`) return [];
+      return [`${file.path}: \`${name}\` copies the canonical helper ${original}: use it`];
     });
   });
 }
@@ -169,11 +176,12 @@ function lazySources() {
 
 function check(bases, head) {
   const changes = head === undefined ? workingTree(bases) : commits(bases, head);
+  const files = changedFiles(changes, bases);
   const sources = lazySources();
   const findings = [
-    ...untestedFindings(changes, bases),
-    ...untaggedSharedFindings(changes, bases, sources),
-    ...copyFindings(changes, bases, sources),
+    ...untestedFindings(files, changes),
+    ...untaggedSharedFindings(files, sources),
+    ...copyFindings(files, sources),
   ];
   for (const finding of findings) console.log(finding);
   if (findings.length === 0) {
