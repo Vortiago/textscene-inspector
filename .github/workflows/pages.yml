@@ -27,6 +27,10 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push')
     uses: ./.github/workflows/godot-templates.yml
+    # A called workflow gets no more than this, and its image job publishes a missing image.
+    permissions:
+      contents: read
+      packages: write
 
   build:
     needs: godot-templates

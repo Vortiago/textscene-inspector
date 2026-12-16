@@ -1,15 +1,8 @@
-/**
- * The agent tools in the real VS Code extension host: the manifest contributes them,
- * VS Code lists the registered ones, and each answers when invoked. The unit tests
- * cover the handlers against mocks. This file proves the tools exist and run after install.
- * No test here invokes the capture tool: the agent-tool answers suite covers it, with and
- * without a GPU.
- */
-
 import * as assert from 'assert';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { invokeSceneTool } from '../../invokeSceneTool';
+import { hostReturnsImageParts } from '../../../tools/imageResultSupport';
 import { godotProjectDir, removeGodotProject, writeGodotProject } from '../helpers/godotProjectHelpers';
 import { extensionUnderTest, EXTENSION_ID } from '../../smokeProject/sceneEditor';
 import {
@@ -46,8 +39,6 @@ suite('Agent tools', () => {
     await vscode.extensions.getExtension(EXTENSION_ID)?.activate();
   });
 
-  // The open-preview test leaves a preview that renders on, and on a Windows runner it
-  // holds back the next suite's webview past the 30 s capture load deadline.
   suiteTeardown(async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     await removeGodotProject(PROJECT);
@@ -111,5 +102,11 @@ suite('Agent tools', () => {
     const result = await invokeSceneTool('textscene_open_preview', scenePath);
 
     assert.ok(textOf(result).includes('Opened the TextScene preview'), `open preview: ${textOf(result)}`);
+    await previewStarted(scenePath);
   });
 });
+
+/** A capture answers after `webviewReady`, so the teardown never closes a preview that is still starting. */
+async function previewStarted(scenePath: string): Promise<void> {
+  if (hostReturnsImageParts()) await invokeSceneTool('textscene_capture', scenePath);
+}

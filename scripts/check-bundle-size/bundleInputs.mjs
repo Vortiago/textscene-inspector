@@ -36,7 +36,11 @@ function readWorkspace() {
 /** Written once by the first `isBundleInput` call: a hook run never changes the workspace. */
 let sourceRoots;
 
-/** Whether the webview build reads `path`: a source of a package it bundles, other than a document. */
+/**
+ * Whether the webview build reads `path`: a source of a package it bundles, other than a document.
+ *
+ * @canonical Whether the webview build reads a path
+ */
 export function isBundleInput(path) {
   sourceRoots ??= bundledPackageDirs(readWorkspace(), WEBVIEW_PACKAGE).map((dir) => `${dir}/`);
   if (path.endsWith('.md')) return false;

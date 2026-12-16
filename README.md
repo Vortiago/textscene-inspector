@@ -40,6 +40,14 @@ Godot's own picture of it, and lists where the two differ.
 | --- | --- |
 | ![Godot's 3D platformer demo, drawn by Godot](./docs/comparison/images/complex-3d-platformer-godot.png) | ![The same view, drawn by TextScene Inspector](./docs/comparison/images/complex-3d-platformer-ours.png) |
 
+## What it does not do
+
+- It reads Godot 4 scenes only. It does not support a Godot 3 scene (`format=2`).
+- It runs no scripts, GDScript or C#. The preview shows what the `.tscn` file holds, in every
+  mode. A scene that builds or moves its nodes from a script looks different in Godot. Godot's
+  editor runs `@tool` (GDScript) and `[Tool]` (C#) scripts. The preview does not, so their changes
+  do not show here.
+
 ## Contribute
 
 ```bash

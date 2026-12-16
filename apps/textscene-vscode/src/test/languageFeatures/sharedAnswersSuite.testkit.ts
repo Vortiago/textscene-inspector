@@ -281,7 +281,8 @@ export function defineSharedAnswersSuite(projectDir: string): void {
 
         assert.deepStrictEqual(
           actions.map((action) => action.title),
-          answer.titles
+          answer.titles,
+          `quick fixes on ${JSON.stringify(document.lineAt(position.line).text)} in a ${document.languageId} document`
         );
         if (answer.fixedLine === undefined) return;
         const fix = actions[0]!;
