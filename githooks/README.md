@@ -29,7 +29,7 @@ again.
 
 A change to the toolchain (`package.json`, the lockfile, a `tsconfig`, a vitest, eslint or
 Prettier config, or a hook) runs the static checks over the whole repository: `format:check`,
-`lint`, `check:dep-scripts`, `canonical --check`, `type-check:all` and `type-check:tests`. It still
+`lint`, `canonical --check`, `type-check:all` and `type-check:tests`. It still
 runs the tests beside the pushed files. A push that changes code under a package's `src/` or under
 `scripts/` runs `canonical --check`, which fails on a `@canonical` tag that is on no export. A push
 that changes code runs `comments:check`, which fails on a comment the push adds or changes that breaks

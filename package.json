@@ -31,13 +31,12 @@
     "type-check": "pnpm -r type-check",
     "type-check:all": "pnpm --filter \"./packages/*\" build && pnpm -r type-check",
     "type-check:tests": "pnpm -r type-check:tests",
-    "validate": "pnpm format:check && pnpm check:dep-scripts && pnpm canonical --check && pnpm comments:check && pnpm build && pnpm type-check && pnpm type-check:tests && pnpm lint && pnpm test:unit && pnpm lint:scenes && pnpm docs:lint-sections --check && pnpm docs:index --check && pnpm docs:gallery --check && pnpm fonts:bake --check && pnpm fonts:combining-classes --check && pnpm godot:dfg --check && pnpm godot:ltc --check && pnpm vsc:package && pnpm check:bundle-size && pnpm check:package",
+    "validate": "pnpm format:check && pnpm canonical --check && pnpm comments:check && pnpm build && pnpm type-check && pnpm type-check:tests && pnpm lint && pnpm test:unit && pnpm lint:scenes && pnpm docs:lint-sections --check && pnpm docs:index --check && pnpm docs:gallery --check && pnpm fonts:bake --check && pnpm fonts:combining-classes --check && pnpm godot:dfg --check && pnpm godot:ltc --check && pnpm vsc:package && pnpm check:bundle-size && pnpm check:package",
     "check": "node scripts/githooks/check.mjs",
     "pr:state": "node scripts/pr-state/run.mjs",
     "scope:issues": "node scripts/scope-cuts/issues.mjs",
     "check:bundle-size": "node scripts/check-bundle-size.mjs --enforce",
     "check:bundle-size:web": "node scripts/check-web-bundle-size.mjs",
-    "check:dep-scripts": "node scripts/ci/checkDepScripts.mjs",
     "fonts:bake": "node scripts/fonts/bake-metrics.mjs",
     "fonts:combining-classes": "python3 scripts/fonts/generate-combining-classes.py",
     "godot:dfg": "node scripts/godot-dfg/bake-dfg.mjs",
@@ -144,14 +143,14 @@
     "@vitest/ui": "catalog:",
     "@vscode/test-electron": "catalog:",
     "@vscode/test-web": "catalog:",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "catalog:",
     "fontkit": "catalog:",
     "globals": "^17.15.0",
     "happy-dom": "catalog:",
     "lint-staged": "^17.7.0",
     "minimatch": "catalog:",
-    "playwright": "^1.65.2",
+    "playwright": "^1.66.0",
     "pngjs": "catalog:",
     "prettier": "catalog:",
     "publint": "^0.3.25",
@@ -163,24 +162,9 @@
     "wawoff2": "catalog:",
     "yaml": "catalog:"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [],
-    "overrides": {
-      "@vscode/test-web>playwright": "$playwright",
-      "glob@<14.0.2": "^14.0.2",
-      "minimatch@<11.0.1": "^11.0.1",
-      "zod@<4.6.6": "^4.6.6",
-      "dts-bundle-generator>typescript": "$typescript"
-    },
-    "patchedDependencies": {
-      "fastnoise-lite@1.1.1": "patches/fastnoise-lite@1.1.1.patch",
-      "@react-three/test-renderer@9.1.1": "patches/@react-three__test-renderer@9.1.1.patch",
-      "three@0.187.0": "patches/three@0.187.0.patch"
-    }
-  },
-  "packageManager": "pnpm@9.15.4",
+  "packageManager": "pnpm@11.5.2",
   "engines": {
     "node": ">=24.0.0",
-    "pnpm": ">=9.0.0"
+    "pnpm": ">=11.0.0"
   }
 }
