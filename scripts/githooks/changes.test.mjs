@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCheckedOut, parseNameStatus, planForFiles, readAt } from './changes.mjs';
+import { parseNameStatus, planForFiles, readAt, treeHolds } from './changes.mjs';
 import { STATIC_GATE } from './prePushPlan.mjs';
 
 describe('parseNameStatus', () => {
@@ -48,15 +48,34 @@ describe('readAt', () => {
   });
 });
 
-describe('isCheckedOut', () => {
-  const commitOf = { HEAD: 'abc', main: 'abc', other: 'def' };
-  const run = (_, rev) => commitOf[rev.replace('^{commit}', '')];
+describe('treeHolds', () => {
+  const COMMITS = { 'HEAD^{commit}': 'abc', 'main^{commit}': 'abc', 'other^{commit}': 'def' };
+  const STATUS = ['status', '--porcelain', '-z', '--untracked-files=normal'];
+  const git =
+    (status) =>
+    (...args) => {
+      if (args[0] === 'rev-parse') {
+        const commit = COMMITS[args.at(-1)];
+        if (!commit) throw new Error(`fatal: bad revision ${args.at(-1)}`);
+        return commit;
+      }
+      expect(args).toEqual(STATUS);
+      return status;
+    };
 
-  it('holds a revision that names the checked-out commit', () => {
-    expect(isCheckedOut('main', run)).toBe(true);
+  it('holds a checked-out revision in a clean tree', () => {
+    expect(treeHolds('main', git(''))).toBe(true);
   });
 
   it('leaves out a revision of another commit', () => {
-    expect(isCheckedOut('other', run)).toBe(false);
+    expect(treeHolds('other', git(''))).toBe(false);
+  });
+
+  it('leaves out a checked-out revision in a tree with an edit or an untracked file', () => {
+    expect(treeHolds('main', git(' M src/a.ts\0?? src/new.ts\0'))).toBe(false);
+  });
+
+  it('leaves out a revision this clone cannot name', () => {
+    expect(treeHolds('gone', git(''))).toBe(false);
   });
 });
