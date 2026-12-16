@@ -93,7 +93,8 @@ page's own canvas.**
 - **A restored context draws as before.** A context the browser restores keeps no object or state
   of the lost one, on either thread. Code that patches three's state patches the new state, and an
   object that may outlive a restore deletes through `deletionOf`, which a lint rule enforces. The
-  `context restore` gate scenario loses and restores the context on both threads.
+  `context restore` gate scenario loses and restores the context on both threads. The view is
+  pending from the loss until a frame after the restore's React commit, which redoes the lost work.
 - **The fallback is the page's thread.** A worker that does not start, a canvas that does not
   transfer, a worker with no WebGL2 context and a worker that throws each log the reason and mount
   the page's canvas. `?renderThread=page` in the web previewer draws on the page, so a measurement

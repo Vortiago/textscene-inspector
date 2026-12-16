@@ -13,6 +13,8 @@ import { useViewStatusStore } from './ViewStatusContext.js';
 import { useAwaitedYield } from '../preview/usePreviewYield.js';
 import { useThree } from '@react-three/fiber';
 import { probesAwaitingCapture, skiesBehindChange } from './awaitedWork.js';
+import { useContextRestores } from '../hooks/useContextRestores.js';
+import type * as THREE from 'three';
 import type { DrawnFrame, ViewSettled, ViewStatusStore } from './viewStatus.js';
 
 /** The revision the views last heard of, so a frame names what its components rendered. */
@@ -78,10 +80,12 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     isAwaitingYield: false,
     isAwaitingProbes: false,
     isAwaitingSky: false,
+    isAwaitingRestore: false,
     work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     facts,
   }));
   useReportStartedWork(store, isAttached, work, frame);
+  const isAwaitingRestore = useReportLostContext(store, isAttached, gl, frame);
   useReportBootSplash(store);
   return (isFullSize, awaitedCamera = null) => {
     if (!store || !isAttached.current) return;
@@ -92,10 +96,45 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     frame.isAwaitingYield = awaitedYield?.current ?? false;
     frame.isAwaitingProbes = probesAwaitingCapture.isAwaiting(gl);
     frame.isAwaitingSky = skiesBehindChange.isAwaiting(gl);
+    frame.isAwaitingRestore = isAwaitingRestore.current;
     pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);
   };
+}
+
+/** The status hears of a loss at once. The restore's commit ends the wait, as its effects redo the work. */
+function useReportLostContext(
+  store: ViewStatusStore | null,
+  isAttached: { readonly current: boolean },
+  gl: THREE.WebGLRenderer,
+  frame: DrawnFrame
+): { readonly current: boolean } {
+  const isAwaitingRestore = useRef(false);
+  const restores = useContextRestores(gl);
+  useEffect(() => {
+    const lost = () => {
+      isAwaitingRestore.current = true;
+      if (!store || !isAttached.current) return;
+      frame.isAwaitingRestore = true;
+      store.frameDrawn(frame);
+    };
+    const restored = () => void (isAwaitingRestore.current = true);
+    const canvas = gl.domElement;
+    canvas.addEventListener('webglcontextlost', lost);
+    canvas.addEventListener('webglcontextrestored', restored);
+    return () => {
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', restored);
+    };
+  }, [store, isAttached, gl, frame]);
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    if (restores === 0) return;
+    isAwaitingRestore.current = false;
+    invalidate();
+  }, [restores, invalidate]);
+  return isAwaitingRestore;
 }
 
 function useReportBootSplash(store: ViewStatusStore | null): void {

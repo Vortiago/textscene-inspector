@@ -77,6 +77,8 @@ export interface DrawnFrame {
   isAwaitingProbes: boolean;
   /** A sky's radiance lags a change, so the frame shows the sky before it. */
   isAwaitingSky: boolean;
+  /** The context is lost, or restored before React redid the work the loss undid, such as a sky's bake. */
+  isAwaitingRestore: boolean;
   work: PendingSceneWork;
   facts: ViewSettled;
 }
@@ -167,7 +169,8 @@ export function createViewStatusStore(): ViewStatusStore {
     lastFrame!.awaitedCamera === null &&
     !lastFrame!.isAwaitingYield &&
     !lastFrame!.isAwaitingProbes &&
-    !lastFrame!.isAwaitingSky
+    !lastFrame!.isAwaitingSky &&
+    !lastFrame!.isAwaitingRestore
       ? lastFrame!.facts
       : null;
 
@@ -220,6 +223,7 @@ export function createViewStatusStore(): ViewStatusStore {
     if (lastFrame.isAwaitingYield) return 'the scene has not answered whether it holds a sun and a sky';
     if (lastFrame.isAwaitingProbes) return 'a reflection probe that has not captured yet';
     if (lastFrame.isAwaitingSky) return 'a sky whose radiance has not baked its last change';
+    if (lastFrame.isAwaitingRestore) return 'a lost WebGL context, or work its restore has not redone';
     return 'a change to the scene that no frame has drawn';
   }
 
