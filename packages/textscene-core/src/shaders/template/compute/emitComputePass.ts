@@ -17,6 +17,9 @@ import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 import type { Value } from '../../language/emitValue.js';
 import { readAsStored } from '../../language/readAsStored.js';
 import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
+import { templateVolumesOf, type ProgramSamplers } from '../../uniforms/programKey.js';
+import type { TranspiledUniform } from '../../uniforms/transpiledUniform.js';
+import type { LinkedProgram } from '../linkedProgram.js';
 import {
   emitTemplateStage,
   programResources,
@@ -79,14 +82,16 @@ const NO_TEXTURES: ReadonlyMap<string, TextureNode> = new Map();
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
 export function emitComputePass(
   pass: ComputePass,
-  inputs: StageInputs = new Map(),
+  bindings: StageInputs | Pick<LinkedProgram, 'parameters' | 'parameterValues'> = new Map(),
   buffersApart: BuffersApart = {},
   textures: ReadonlyMap<string, TextureNode> = NO_TEXTURES
 ): ComputeDraw {
+  const inputs = 'parameterValues' in bindings ? new Map(bindings.parameterValues) : bindings;
+  const parameters = 'parameters' in bindings ? [...bindings.parameters.values()] : undefined;
   const target = pass.target;
   if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.fill))
-    return emitScatterPass(pass, pointTargetOf(target, buffersApart), inputs);
-  if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs, buffersApart);
+    return emitScatterPass(pass, pointTargetOf(target, buffersApart), inputs, parameters);
+  if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs, buffersApart, parameters);
   const resources = programResources({ buffersApart });
   for (const [name, node] of textures) resources.textures.set(name, node);
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
@@ -109,7 +114,7 @@ export function emitComputePass(
   const drawn =
     colors.length === 0 ? stage.result : outputStruct(stage.result, ...colors.map(({ held }) => held));
   return {
-    mesh: passMesh(drawn as unknown as Node),
+    mesh: passMesh(drawn as unknown as Node, parameters),
     target: pass.target,
     groupSize: pass.groupSize,
     uniforms: layer
@@ -145,7 +150,8 @@ function emitTexelPass(
   pass: ComputePass,
   target: TexelTarget,
   given: StageInputs,
-  buffersApart: BuffersApart
+  buffersApart: BuffersApart,
+  parameters?: readonly TranspiledUniform[]
 ): ComputeDraw {
   const resources = programResources({ buffersApart });
   const placing = (name: string, type: string) => resources.uniforms.plain(name, type) as Node;
@@ -165,7 +171,7 @@ function emitTexelPass(
   );
   for (const texture of resources.textures.values()) readAsStored(texture);
   return {
-    mesh: passMesh(stage.result),
+    mesh: passMesh(stage.result, parameters),
     target,
     groupSize: pass.groupSize,
     uniforms: resources.uniforms.byName,
@@ -217,7 +223,8 @@ function pointTargetOf(
 function emitScatterPass(
   pass: ComputePass,
   { valueType, resources, uniforms: placing }: PointTarget,
-  given: StageInputs
+  given: StageInputs,
+  parameters?: readonly TranspiledUniform[]
 ): ComputeDraw {
   const dispatch = uniform(new THREE.Vector3(1, 1, 1)) as unknown as UniformNode<THREE.Vector3>;
   const scatter = new Map<string, TemplateUniform>([
@@ -236,7 +243,11 @@ function emitScatterPass(
   ]);
   const stage = emitTemplateStage(pass.stage, inputs, { name: COMPUTE_PLACE, type: 'vec4' }, resources);
   const uniforms = new Map([...resources.uniforms.byName, ...scatter]);
-  const mesh = pointsOf(stage.result, value);
+  const samplers =
+    pass.target.kind === 'element'
+      ? [...(parameters ?? []), templateVolumesOf(resources.textures)]
+      : parameters;
+  const mesh = pointsOf(stage.result, value, samplers);
   for (const texture of resources.textures.values()) readAsStored(texture);
   const perPoint = soleLocalOf(pass) === undefined ? 1 : pass.groupSize.reduce((a, b) => a * b);
   const dispatchTo = ([x, y, z]: readonly [number, number, number]) => {
@@ -308,11 +319,15 @@ function pointsFor(geometry: THREE.BufferGeometry, count: number): void {
 }
 
 /** Points the dispatch sizes, each at `place` with the colour `value`. */
-function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
+function pointsOf(
+  place: Node,
+  value: Node,
+  parameters?: readonly ProgramSamplers[]
+): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   const geometry = new THREE.BufferGeometry();
   // The stage places each point from its id, so `position` bounds nothing, and three would walk every point.
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-  const material = new BoundNodeMaterial();
+  const material = new BoundNodeMaterial(undefined, parameters);
   material.vertexNode = place;
   material.fragmentNode = value;
   material.depthTest = false;
@@ -348,10 +363,13 @@ function invocationIdsOf(globalId: Node, [x, y, z]: readonly [number, number, nu
 }
 
 /** The triangle that covers the target, drawn with `colour`. */
-export function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
+export function passMesh(
+  colour: Node,
+  parameters?: readonly TranspiledUniform[]
+): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(FULL_SCREEN_TRIANGLE, 3));
-  const material = new BoundNodeMaterial();
+  const material = new BoundNodeMaterial(undefined, parameters);
   material.vertexNode = vec4(triangleCorner(), 0, 1) as unknown as Node;
   material.fragmentNode = colour;
   material.depthTest = false;

@@ -2,13 +2,21 @@
  * A Button-family painter's own `icon` property in a test: a seeded Texture2D resource, the providers
  * that resolve it, and the quads it draws. `OWN_ICON_REF` and `OWN_ICON_SCOPE` go on the solve node.
  */
-import type { ReactElement } from 'react';
+import { act, type ReactElement } from 'react';
+import { onTestFinished, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { SceneResourcesProvider } from '../../../SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import { bundledRunMeshes } from './bundledRunStub';
+import { subResource } from '../../../../testing/subResource';
+import type { ThemedIconRef } from '../solveTree';
+import { fakeWebGLTextures } from '../../../tiledUpload/fakeWebGLTextures.testkit';
+import { TiledUploadQueue } from '../../../tiledUpload/TiledUploadQueue';
+import { TiledUploadContext } from '../../../tiledUpload/TiledUploadContext';
+import * as gradientBuild from '../../../../resources/textures/gradienttexture2d/build';
+import { colourDataTexture } from '../../../../resources/textures/colourDataTexture';
 
 const OWN_ICON_PATH = 'res://icon.png';
 
@@ -18,6 +26,88 @@ export const OWN_ICON_SCOPE = {
   externalResources: [{ id: '1', type: 'Texture2D', path: OWN_ICON_PATH }],
   internalResources: [],
 };
+
+/** @canonical A solid gradient icon small enough to draw at once or large enough to upload in bands */
+export function gradientIcon(id: string, large: boolean): ThemedIconRef {
+  const size = large ? '1024' : '16';
+  const color = large ? '0, 1, 0, 1' : '1, 0, 0, 1';
+  const internalResources = [
+    subResource('Gradient', 'ramp', { colors: `PackedColorArray(${color}, ${color})` }),
+    subResource('GradientTexture2D', id, {
+      gradient: 'SubResource("ramp")',
+      width: size,
+      height: size,
+    }),
+  ];
+  return {
+    ref: `SubResource("${id}")`,
+    resources: { internalResources, externalResources: [] },
+    isHeldLocally: true,
+  };
+}
+
+/** @canonical Hold a native painter's icon uploads between edits and complete them on demand */
+export function iconUploads() {
+  // A solid gradient needs just the first pixel to fill the whole upload.
+  const rasterize = gradientBuild.rasterizeGradientTexture2D;
+  const spy = vi.spyOn(gradientBuild, 'rasterizeGradientTexture2D').mockImplementation((tex, gradient) => {
+    const pixel = rasterize({ ...tex, width: 1, height: 1 }, gradient);
+    const data = new Uint32Array(tex.width * tex.height);
+    data.fill(new Uint32Array(pixel.image.data!.buffer)[0]!);
+    return colourDataTexture(new Uint8Array(data.buffer), tex.width, tex.height, 'RGBA8');
+  });
+  onTestFinished(() => spy.mockRestore());
+  const gpu = fakeWebGLTextures();
+  const queue = new TiledUploadQueue(gpu.renderer, () => 0);
+  return {
+    gpu,
+    queue,
+    wrap: (painter: ReactElement) => (
+      <TiledUploadContext.Provider value={queue}>{painter}</TiledUploadContext.Provider>
+    ),
+    drain: () =>
+      act(async () => {
+        queue.tick(Infinity);
+      }),
+  };
+}
+
+/** @canonical An unconfigured icon or an AtlasTexture over it */
+export function emptyIcon(
+  atlas?: Record<string, string>,
+  type = 'NoiseTexture2D',
+  [width, height] = [128, 48]
+): ThemedIconRef {
+  const sheet = 'SubResource("sheet")';
+  const internalResources = [subResource(type, 'sheet', { width: String(width), height: String(height) })];
+  if (atlas) internalResources.push(subResource('AtlasTexture', 'cell', { atlas: sheet, ...atlas }));
+  return {
+    ref: atlas ? 'SubResource("cell")' : sheet,
+    resources: { internalResources, externalResources: [] },
+    isHeldLocally: true,
+  };
+}
+
+/** @canonical A loaded icon whose unused atlas cell would cost 32 MiB to crop */
+export function oversizedIcon(): ThemedIconRef {
+  const internalResources = [
+    subResource('Gradient', 'ramp'),
+    subResource('GradientTexture2D', 'sheet', {
+      width: '4',
+      height: '4',
+      gradient: 'SubResource("ramp")',
+    }),
+    subResource('AtlasTexture', 'cell', {
+      atlas: 'SubResource("sheet")',
+      region: 'Rect2(0, 0, 4096, 2048)',
+    }),
+  ];
+  return {
+    ref: 'SubResource("cell")',
+    resources: { internalResources, externalResources: [] },
+    isHeldLocally: true,
+  };
+}
 
 /** Renders `painter` with `OWN_ICON_REF` resolving to a texture of `iconSize`. */
 export function renderWithOwnIcon(painter: ReactElement, iconSize: { w: number; h: number }) {

@@ -233,7 +233,12 @@ export function GraphEditMinimapChrome({
       </CanvasItemGroup>
 
       <PositionedIcon
-        rect={{ x: 0, y: 0, w: resizerPx, h: resizerPx }}
+        rect={{
+          x: 0,
+          y: 0,
+          w: resizerTexture?.size?.x ?? resizerPx,
+          h: resizerTexture?.size?.y ?? resizerPx,
+        }}
         texture={resizerTexture}
         color={resizerColor}
         opacity={resizerOpacity}

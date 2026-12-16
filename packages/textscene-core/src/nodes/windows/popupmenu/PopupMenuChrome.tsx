@@ -7,7 +7,7 @@ import { memo, useMemo } from 'react';
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { canvasSubOrders } from '../../../r3f/canvasItemState';
-import { useOwnerCanvas2DTexture } from '../../../r3f/canvas2DTextureDecode';
+import { useNodeIcon } from '../../../r3f/controls/native/useIconTexture';
 import { CanvasItemGroup } from '../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../r3f/controls/ControlComponentRegistry';
 import { tintColor } from '../../../r3f/controls/native/buttonBase';
@@ -22,7 +22,6 @@ import { OutlinedTextRun, useTintedOutline } from '../../../r3f/controls/native/
 import type { CheckBoxIconKey } from '../../2d/ui/checkbox/nativeSolver';
 import { useCheckBoxIcon } from '../../2d/ui/checkbox/useCheckBoxIcon';
 import { ScrollBarChrome } from '../../2d/ui/shared/ScrollChrome';
-import { useTexture2D } from '../../../resources/useTexture2D';
 import { useNodeReference } from '../../../resources/reading';
 import { popupMenuDrawing, type RowDrawing } from './menuDrawing';
 import { menuModel, popupMenuGeometry } from './menuLayout';
@@ -42,7 +41,7 @@ function CheckMark({
   tint,
   renderOrder,
 }: PartProps & { iconKey: CheckBoxIconKey; position: Vector2; size: Vector2; solveNode: Solved }) {
-  const texture = useCheckBoxIcon(solveNode, iconKey);
+  const texture = useCheckBoxIcon(solveNode, iconKey, 'draw');
   const rect = { x: position.x, y: position.y, w: size.x, h: size.y };
   return (
     <PositionedIcon
@@ -56,7 +55,6 @@ function CheckMark({
   );
 }
 
-/** One item icon, a component of its own so its `useTexture2D` call keeps a stable call site. */
 function ItemIcon({
   textureRef,
   rect,
@@ -64,8 +62,7 @@ function ItemIcon({
   tint,
   renderOrder,
 }: PartProps & { textureRef: string; rect: Rect2; solveNode: Solved }) {
-  const { texture: source } = useTexture2D(useNodeReference(textureRef, solveNode.resources));
-  const texture = useOwnerCanvas2DTexture(source);
+  const texture = useNodeIcon(useNodeReference(textureRef, solveNode.resources), null, 'draw_rect');
   return (
     <PositionedIcon
       rect={rect}

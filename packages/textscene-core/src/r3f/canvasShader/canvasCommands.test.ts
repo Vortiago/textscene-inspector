@@ -69,6 +69,14 @@ describe('atlasRectRegion', () => {
 
     expect(atlasRectRegion(region, CELL)).toBeNull();
   });
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ])('rejects a %i × %i request inside the cell before scaling', (w, h) => {
+    const source = { x: 4, y: 4, w, h };
+    expect(atlasRectRegion({ rect: CELL.cell, source, clipUv: false }, CELL)).toBeNull();
+  });
 });
 
 /** A triangle in Godot's frame, as a drawer hands it to `canvasSurfaceGeometry`. */

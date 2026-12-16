@@ -501,6 +501,8 @@ jobs:
 
       - run: pnpm test:d3d
         env:
+          # Include the native GPU process output alongside the page's WebGL messages.
+          DEBUG: 'pw:browser'
           VISUAL_SKIP_BUILD: '1'
 
   # Installs the packed renderer into a plain Vite React app with its own React and three.js, as a

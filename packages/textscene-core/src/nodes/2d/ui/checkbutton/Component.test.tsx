@@ -18,6 +18,7 @@ import {
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
 import {
+  emptyIcon,
   findIconMeshes,
   OWN_ICON_REF,
   OWN_ICON_SCOPE,
@@ -62,6 +63,16 @@ function findChromeMeshes(scene: Rendered['scene']): THREE.Mesh[] {
 }
 
 describe('<CheckButton> (isolated painter contract)', () => {
+  it('samples a themed toggle from the uncut sheet', async () => {
+    const n = { ...solveNode(), icons: { unchecked: emptyIcon({}) } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <CheckButton {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const [mesh] = findIconMeshes(renderer.scene);
+    expect((mesh!.material as THREE.MeshBasicMaterial).map!.repeat.toArray()).toEqual([32, 12]);
+    await renderer.unmount();
+  });
+
   it('draws no chrome mesh by default: every default box is a StyleBoxEmpty', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <CheckButton {...painterEnv()} solveNode={solveNode({ text: 'Hi' })} rect={RECT} renderOrder={0} />

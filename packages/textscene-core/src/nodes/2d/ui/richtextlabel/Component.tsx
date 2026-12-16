@@ -17,13 +17,10 @@ import {
   useWorldClipPlanes,
 } from '../../../../r3f/controls/native/controlClipping';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
-import { useWindowedCanvas2DTexture } from '../../../../r3f/canvas2DTextureDecode';
-import { useResolvedTextureSampler } from '../../../../r3f/canvasItemTextureSampler';
+import { useIconOverride } from '../../../../r3f/controls/native/useIconTexture';
 import { useNodeReference } from '../../../../resources/reading';
 import { useByValue } from '../../../../r3f/hooks/useByValue';
 import { sameData } from '../../../../utils/sameData';
-import { WHOLE_FRAME, frameUvWindow } from '../../../../r3f/spriteFrame';
-import { useTexture2D } from '../../../../resources/useTexture2D';
 import { clampAutowrapMode } from '../../../../r3f/controls/native/text/textLayout';
 import {
   aboveOutlinedRunRenderOrder,
@@ -55,16 +52,7 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import type { ResolvedTextTheme, TextOutlineTheme } from '../../../../r3f/controls/native/textTheme';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 
-interface ImageLike {
-  width?: number;
-  height?: number;
-}
-
-/**
- * One `[img]` quad, decoded and cropped as `<TextureRect>` does, sized by the
- * solved box, never the texture's natural size. `solveNode.resources` is this
- * node's scope, so an `[img]` inside an instanced sub-scene names its ids.
- */
+/** The solved box reserves the space, then pad centers the image in it, rich_text_label.cpp:1092. */
 function RichTextImage({
   placement,
   tint,
@@ -78,47 +66,17 @@ function RichTextImage({
 }) {
   const { spec, widthPx, heightPx } = placement;
   const toItemLinear = useItemLinearColorOf();
-  const { texture: rawTexture } = useTexture2D(useNodeReference(spec.path, resources));
-
-  const regionWindow = useMemo(
-    () =>
-      frameUvWindow(rawTexture ?? undefined, {
-        ...WHOLE_FRAME,
-        region_enabled: spec.region !== undefined,
-        region_rect: spec.region && {
-          x: spec.region.x,
-          y: spec.region.y,
-          width: spec.region.w,
-          height: spec.region.h,
-        },
-      }),
-    [rawTexture, spec.region]
-  );
-  // `ControlQuad` decodes the sample itself, so the clone arrives as undecoded sRGB.
-  const drawnTexture = useWindowedCanvas2DTexture(rawTexture, useResolvedTextureSampler(), regionWindow);
-
-  if (!rawTexture || !drawnTexture) return null;
-
-  // `pad` centres `min(reservedSize, naturalSize)` inside the box
-  // (`rich_text_label.cpp:1091-1096`), and pads nothing until the texture loads.
-  const image = rawTexture.image as ImageLike | undefined;
-  let drawWidthPx = widthPx;
-  let drawHeightPx = heightPx;
-  let offsetXPx = 0;
-  let offsetYPx = 0;
-  if (spec.pad && image?.width && image?.height) {
-    drawWidthPx = Math.min(widthPx, image.width);
-    drawHeightPx = Math.min(heightPx, image.height);
-    offsetXPx = (widthPx - drawWidthPx) / 2;
-    offsetYPx = (heightPx - drawHeightPx) / 2;
-  }
+  const image = useIconOverride(useNodeReference(spec.path, resources), 'draw_rect', { region: spec.region });
+  if (!image?.size?.x || !image.size.y) return null;
+  const w = spec.pad ? Math.min(widthPx, image.size.x) : widthPx;
+  const h = spec.pad ? Math.min(heightPx, image.size.y) : heightPx;
 
   const imageTint = multiplyModulate(tint, spec.color);
 
   return (
     <PositionedIcon
-      rect={{ x: offsetXPx, y: offsetYPx, w: drawWidthPx, h: drawHeightPx }}
-      texture={drawnTexture}
+      rect={{ x: (widthPx - w) / 2, y: (heightPx - h) / 2, w, h }}
+      texture={image}
       color={toItemLinear(imageTint)}
       opacity={imageTint.a}
       renderOrder={renderOrder}

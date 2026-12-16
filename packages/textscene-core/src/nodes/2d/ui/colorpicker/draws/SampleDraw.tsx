@@ -12,7 +12,7 @@ import { useMemo } from 'react';
 import type { Rgba } from '../../../../../godot/math/math';
 import type { ControlProperties } from '../../control/types';
 import type { NativeControlComponentProps } from '../../../../../r3f/controls/ControlComponentRegistry';
-import { CanvasItemGroup } from '../../../../../r3f/components/CanvasItemGroup';
+import { PositionedIcon } from '../../../../../r3f/controls/native/PositionedIcon';
 import { ControlQuad } from '../../../../../r3f/controls/native/controlQuad';
 import { useNodeIcon } from '../../../../../r3f/controls/native/useIconTexture';
 import { painterView } from '../../../../../r3f/controls/native/solveTree';
@@ -37,7 +37,11 @@ export function SampleDraw({ solveNode, rect, tint, theme, renderOrder }: Native
   const { pickColor } = painterView<ControlProperties & SampleDrawProperties>(solveNode);
   const fill = useMemo(() => multiplyModulate(tint.own, pickColor), [tint.own, pickColor]);
   const fillColor = useItemLinearColor(fill);
-  const overbrightTexture = useNodeIcon(solveNode.icons.overbright_indicator, COLOR_PICKER_OVERBRIGHT_ICON);
+  const shown = isColorOverbright(pickColor);
+  const overbrightTexture = useNodeIcon(
+    shown ? solveNode.icons.overbright_indicator : undefined,
+    shown ? COLOR_PICKER_OVERBRIGHT_ICON : null
+  );
   const height = rect.h * COLOR_PICKER_SAMPLE_HEIGHT_FRACTION;
   const overbright = themedIconSize(
     solveNode.textureSlots,
@@ -64,18 +68,13 @@ export function SampleDraw({ solveNode, rect, tint, theme, renderOrder }: Native
         opacity={fill.a}
         renderOrder={renderOrder}
       />
-      {isColorOverbright(pickColor) && (
-        <CanvasItemGroup position={[rect.w * 0.5, 0, 0]}>
-          <ControlQuad
-            width={overbright.x}
-            height={overbright.y}
-            color={tint.color}
-            opacity={tint.opacity}
-            map={overbrightTexture}
-            renderOrder={renderOrder}
-          />
-        </CanvasItemGroup>
-      )}
+      <PositionedIcon
+        rect={{ x: rect.w * 0.5, y: 0, w: overbright.x, h: overbright.y }}
+        texture={overbrightTexture}
+        color={tint.color}
+        opacity={tint.opacity}
+        renderOrder={renderOrder}
+      />
     </>
   );
 }

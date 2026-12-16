@@ -110,7 +110,8 @@ export function textureButtonDraw(
     region: undefined,
     tile: false,
   };
-  if (textureSize.x <= 0 || textureSize.y <= 0) return sizelessDraw(rectSize, stretchMode, noDraw);
+  if (textureSize.x <= 0 || textureSize.y <= 0)
+    return sizelessDraw(rectSize, textureSize, stretchMode, noDraw);
 
   switch (stretchMode ?? TextureStretchMode.STRETCH_KEEP) {
     case TextureStretchMode.STRETCH_SCALE:
@@ -203,13 +204,14 @@ export function textureButtonDraw(
  */
 function sizelessDraw(
   rectSize: Vector2,
+  textureSize: Vector2,
   stretchMode: number | undefined,
   noDraw: TextureRectDraw
 ): TextureRectDraw {
   const rect = { offset: { x: 0, y: 0 }, size: { x: rectSize.x, y: rectSize.y } };
   switch (stretchMode ?? TextureStretchMode.STRETCH_KEEP) {
     case TextureStretchMode.STRETCH_SCALE:
-      return { ...rect, region: { x: 0, y: 0, w: 0, h: 0 }, tile: false };
+      return { ...rect, region: { x: 0, y: 0, w: textureSize.x, h: textureSize.y }, tile: false };
     case TextureStretchMode.STRETCH_TILE:
       return { ...rect, region: undefined, tile: true };
     default:

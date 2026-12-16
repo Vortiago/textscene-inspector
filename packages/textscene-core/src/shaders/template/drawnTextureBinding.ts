@@ -23,6 +23,11 @@ export interface FrameChanges {
 // eslint-disable-next-line no-restricted-syntax -- a disposed program is collected with its entry
 const samplerNames = new WeakMap<object, Map<object, string | null>>();
 
+// Render target rows have no CPU words to upload (WebGLTextures.js:620,2066-2089).
+function hasCpuRows(texture: THREE.Texture): texture is THREE.DataTexture {
+  return !texture.isRenderTargetTexture && (texture as Partial<THREE.DataTexture>).isDataTexture === true;
+}
+
 /**
  * Binds `texture` at `node`'s sampler unit: three binds one on a material change (`WebGLRenderer.js:2760`).
  * @perFrame
@@ -30,14 +35,15 @@ const samplerNames = new WeakMap<object, Map<object, string | null>>();
 export function bindForDraw(
   frame: NodeFrame,
   node: object,
-  texture: THREE.DataTexture,
+  texture: THREE.Texture,
   changes?: FrameChanges
 ): void {
   const renderer = frame.renderer as unknown as THREE.WebGLRenderer | null;
   if (!renderer) return;
   const held = texturePropertiesOf(renderer, texture);
+  const rows = hasCpuRows(texture) ? texture : null;
   // Three can be first to upload when a sampler is new. Never leave it partial data after a restore.
-  if (texture.updateRanges.length && !canPatch(texture, held)) texture.clearUpdateRanges();
+  if (rows?.updateRanges.length && !canPatch(rows, held)) rows.clearUpdateRanges();
   if (!frame.material) return;
   const properties = renderer.properties.get(frame.material) as MaterialProperties;
   const program = properties.currentProgram;
@@ -48,16 +54,19 @@ export function bindForDraw(
   const gl = renderer.getContext() as WebGL2RenderingContext;
   // A first bind, a context restore or a missed version leaves the full upload to three.
   if (changes && (!held.__webglTexture || held.__version !== changes.baseVersion)) return;
-  if (!held.__webglTexture) allocate(renderer, gl, texture);
+  if (!held.__webglTexture) {
+    if (!rows) return;
+    allocate(renderer, gl, rows);
+  }
   renderer.state.bindTexture(gl.TEXTURE_2D, held.__webglTexture!, gl.TEXTURE0 + unit);
-  if (held.__version !== texture.version) {
+  if (rows && held.__version !== rows.version) {
     // bindTexture leaves the active unit alone when the binding is unchanged (WebGLState.js:945).
     renderer.state.activeTexture(gl.TEXTURE0 + unit);
     try {
-      uploadBound(renderer, gl, texture, held, changes);
+      uploadBound(renderer, gl, rows, held, changes);
     } finally {
       if (changes) changes.count = 0;
-      if (texture.updateRanges.length) texture.clearUpdateRanges();
+      if (rows.updateRanges.length) rows.clearUpdateRanges();
     }
   }
 }

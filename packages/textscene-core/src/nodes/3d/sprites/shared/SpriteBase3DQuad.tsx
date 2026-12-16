@@ -41,6 +41,7 @@ import {
 import type { Aabb } from '../../../../godot/math/aabb';
 import { rect2Intersection } from '../../../../godot/math/rect2';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
+import { refreshGodotSurface } from '../../../../r3f/spatialShader/godotSurfaceAttach';
 
 interface SpriteBase3DQuadProps {
   name: string;
@@ -95,7 +96,8 @@ export function SpriteBase3DQuad({
     missing: textureMissing,
     referenceMissing,
     atlasCell,
-  } = useTexture2D(textureReference, 'decoding', redraw);
+    placeholderSheetSize,
+  } = useTexture2D(textureReference, 'decoding', redraw, { drawBase: true, samplePlaceholderSheet: true });
   const texturePending = textureReference !== null && !sourceTexture && !textureMissing;
 
   // A margin is outside the drawn quad, atlas_texture.cpp:193-219.
@@ -107,13 +109,18 @@ export function SpriteBase3DQuad({
   // The quad carries the sheet UVs for its own material and any instance materials, sprite_3d.cpp:136-150.
   const sampledTexture = drawsNothing ? null : (atlasCell?.sheet ?? sourceTexture);
   const drawnWindow = useMemo(() => {
-    if (!atlasCell) return frameUvWindow(sourceTexture ?? undefined, frameProps);
-    const { cell, sheetSize } = atlasCell;
+    if (!atlasCell) {
+      if (placeholderSheetSize && frameProps.region_enabled)
+        return regionUvWindow(drawn, { x: placeholderSheetSize.width, y: placeholderSheetSize.height });
+      return frameUvWindow(sourceTexture ?? undefined, frameProps);
+    }
+    const { cell } = atlasCell;
+    const sheetSize = placeholderSheetSize ?? atlasCell.sheetSize;
     return regionUvWindow(
       { ...drawn, x: cell.x + drawn.x, y: cell.y + drawn.y },
       { x: sheetSize.width, y: sheetSize.height }
     );
-  }, [sourceTexture, frameProps, atlasCell, drawn]);
+  }, [sourceTexture, frameProps, atlasCell, drawn, placeholderSheetSize]);
 
   const wrap = spriteWrapMode(drawnWindow);
   const frameWindow = useMemo(
@@ -121,10 +128,11 @@ export function SpriteBase3DQuad({
     [drawnWindow, properties.flip_h, properties.flip_v]
   );
 
-  const rect = useMemo(() => {
+  const placed = useMemo(() => {
     const size = { width: frame.w * properties.pixel_size, height: frame.h * properties.pixel_size };
     return spriteQuadPart(spriteQuadRect(size, properties), frame, drawn, properties.pixel_size);
   }, [frame, drawn, properties]);
+  const rect = useByValue(placed, sameData);
   const spriteMaterial = useSpriteMaterial(properties, wrap === 'repeat');
   const albedo = useMemo(
     () => (sampledTexture ? albedoValues(topDownTexture(sampledTexture), reportedSize) : undefined),
@@ -169,6 +177,9 @@ export function SpriteBase3DQuad({
   useLayoutEffect(() => {
     if (geometry) writeSpriteQuadColour(geometry, accum);
   }, [geometry, accum]);
+  useLayoutEffect(() => {
+    if (geometry) refreshGodotSurface(spriteRef.current);
+  }, [geometry, frameWindow, accum]);
 
   // Billboard, fixed size and the quad's cull apply only to the sprite's own draws.
   const frameBounds = usesAuthoredFrameBounds && aabb ? <FrameAabb aabb={aabb} /> : null;

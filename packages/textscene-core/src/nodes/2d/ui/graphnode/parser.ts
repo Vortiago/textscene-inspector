@@ -11,6 +11,7 @@
  */
 
 import { rgbaEquals } from '../../../../godot/math/math';
+import { heldResource } from '../../../../godot/scene/resourceLiteral';
 import { type ParsedHeading, unquoteString } from '../../../../parser/utils';
 import { parseOptionalBool, parseOptionalInt } from '../../../../parser/valueParsers';
 import { parseColorOrUndefined } from '../../../../utils/colorParser';
@@ -78,7 +79,7 @@ function applyLeaf(slot: GraphNodeSlot, leaf: string, value: string): GraphNodeS
       return v === undefined ? slot : { ...slot, leftColor: v };
     }
     case 'left_icon':
-      return { ...slot, leftIcon: value };
+      return { ...slot, leftIcon: heldResource(value) };
     case 'right_enabled': {
       const v = parseOptionalBool(value);
       return v === undefined ? slot : { ...slot, rightEnabled: v };
@@ -92,7 +93,7 @@ function applyLeaf(slot: GraphNodeSlot, leaf: string, value: string): GraphNodeS
       return v === undefined ? slot : { ...slot, rightColor: v };
     }
     case 'right_icon':
-      return { ...slot, rightIcon: value };
+      return { ...slot, rightIcon: heldResource(value) };
     case 'draw_stylebox': {
       const v = parseOptionalBool(value);
       return v === undefined ? slot : { ...slot, drawStylebox: v };

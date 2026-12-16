@@ -1,7 +1,9 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { Texture } from 'three';
 import type { ShaderGlobalsState } from '../../shaders/uniforms/shaderGlobalsState';
+import type { TranspiledUniform } from '../../shaders/uniforms/transpiledUniform';
 import { identityKey } from '../../utils/identityKey';
+import { useShaderGlobals } from './ShaderGlobalsScope';
 
 const isTexture = (value: unknown): value is Texture =>
   (value as Partial<Texture> | null)?.isTexture === true;
@@ -25,4 +27,17 @@ export function useGlobalTexturesKey(state: ShaderGlobalsState | null, names: re
     [state, names]
   );
   return useSyncExternalStore(subscribe, key, key);
+}
+
+/** @canonical Track the effective global textures read by a retained shader pass. */
+export function useGlobalSamplerKey(parameters: ReadonlyMap<string, TranspiledUniform> | undefined): string {
+  const state = useShaderGlobals();
+  const names = useMemo(() => {
+    const names: string[] = [];
+    if (parameters)
+      for (const [name, parameter] of parameters)
+        if (parameter.declaration.scope === 'global' && parameter.textureNodes) names.push(name);
+    return names;
+  }, [parameters]);
+  return useGlobalTexturesKey(names.length ? state : null, names);
 }

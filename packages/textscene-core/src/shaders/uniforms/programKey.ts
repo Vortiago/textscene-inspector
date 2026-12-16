@@ -1,5 +1,18 @@
 import type * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
+import { perObject } from '@textscene/utils/perObject';
+import { isLuminanceVolume } from './srgbView.js';
+import type { TranspiledUniform } from './transpiledUniform.js';
+
+/** Both a shader parameter and a template's own samplers can affect the generated code. */
+export type ProgramSamplers = Pick<TranspiledUniform, 'textureNodes' | 'formatReaders'>;
+
+/** @canonical Share a template's ordered volume samplers and format readers across material copies. */
+export const templateVolumesOf: (textures: ReadonlyMap<string, TextureNode>) => Required<ProgramSamplers> =
+  perObject((textures) => ({
+    textureNodes: [...textures.values()].filter((node) => 'isTexture3DNode' in node),
+    formatReaders: new Set<() => void>(),
+  }));
 
 /** What decides a translated material's code apart from three's own program parameters. */
 export interface CodeKey {
@@ -7,6 +20,21 @@ export interface CodeKey {
   readonly source: string;
   /** The texture nodes the code samples, whose texture's type and filters change the code. */
   readonly textures: () => Iterable<TextureNode>;
+}
+
+/** @canonical Key a material's code on the texture nodes of the template and its parameters. */
+export function materialCodeKey(
+  source: string,
+  template: ReadonlyMap<string, TextureNode> | null,
+  parameters: ReadonlyMap<string, TranspiledUniform> | readonly ProgramSamplers[]
+): CodeKey {
+  return {
+    source,
+    textures: function* () {
+      if (template) yield* template.values();
+      for (const { textureNodes } of parameters.values()) if (textureNodes) yield* textureNodes;
+    },
+  };
 }
 
 /** `key` drawn in another pass of the same text, whose code differs. */
@@ -33,6 +61,7 @@ function textureKeyOf({ value }: TextureNode): string {
   const { compareFunction } = value as Partial<THREE.DepthTexture>;
   const flagged = value as unknown as Partial<Record<(typeof SAMPLER_FLAGS)[number], boolean>>;
   const flags = SAMPLER_FLAGS.map((flag) => Number(flagged[flag] === true));
+  if (isLuminanceVolume(value)) flags.push(1);
   return `${type},${minFilter},${magFilter},${colorSpace},${format},${flags.join('')},${compareFunction ?? ''}`;
 }
 

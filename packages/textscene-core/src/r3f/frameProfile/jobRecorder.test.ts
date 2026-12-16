@@ -48,14 +48,21 @@ function sampler(view: JobView) {
   const unit = 0x84c0;
   Object.assign(gl, { TEXTURE0: unit });
   const bind = vi.fn();
-  Object.assign(renderer, { state: { bindTexture: bind } });
+  let current: WebGLProgram | undefined;
+  const useProgram = (program: WebGLProgram) => {
+    const changed = current !== program;
+    current = program;
+    return changed;
+  };
+  Object.assign(renderer, { state: { bindTexture: bind, useProgram } });
   const restore = view.uploads.bind(renderer);
   const storage = {} as WebGLTexture;
   const object = new THREE.Object3D();
   const material = new THREE.MeshBasicMaterial();
-  const select = (target = storage) => renderer.state.bindTexture(0, target, unit);
+  const select = (target = storage, slot = 0) => renderer.state.bindTexture(0, target, unit + slot);
   return {
     select,
+    useProgram,
     restore,
     bind,
     renderer,
@@ -618,6 +625,70 @@ describe('job recording across shared resources', () => {
     ]);
     expect(report.jobs[0]!.deliveries[1]!.uploadDelivery).toBeUndefined();
     expect(report.uploads!.map((event) => event.delivery)).toEqual([0, 1]);
+  });
+
+  it.each([
+    ['reuse', true],
+    ['replay', true],
+    ['other unit', true],
+    ['skipped again', false],
+    ['material', false],
+    ['version', false],
+    ['program', false],
+    ['frame', false],
+    ['another texture', false],
+    ['outside draw', false],
+    ['overwritten pixels', false],
+    ['released', false],
+    ['restored', false],
+  ] as const)('tracks a direct sampler bound by a skipped draw on %s', async (action, shown) => {
+    const recorder = new JobRecorder(() => 1);
+    const view = recorder.view();
+    const texture = pending().buildNow!(WORKER_JOBS, view) as THREE.DataTexture;
+    const release = view.hold(texture)!;
+    const { select, restore, renderer, useProgram } = sampler(view);
+    const other = {} as WebGLTexture;
+    const material = new THREE.MeshBasicMaterial();
+    const program = {} as WebGLProgram;
+    const begin = (drawn = material, active = program) => {
+      view.uploads.begin(0, new THREE.Object3D(), drawn);
+      renderer.state.useProgram(active);
+    };
+    select();
+    view.uploads.submit(texture.image.data, 1, 0, 1);
+    view.begin(3);
+    begin();
+    select();
+    view.uploads.end(0, false);
+    begin();
+    view.uploads.end(0, false);
+    expect(view.frameSnapshot(false).jobs[0]!.deliveries[0]!.firstFrame).toBeNull();
+
+    if (action === 'version') material.needsUpdate = true;
+    if (action === 'frame') view.begin(4);
+    if (action === 'outside draw') select(other);
+    if (action === 'overwritten pixels') view.uploads.submit(new Uint8Array(4), 1, 2, 3);
+    if (action === 'restored') renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+    if (action === 'released') {
+      release();
+      await Promise.resolve();
+    }
+    begin(
+      action === 'material' ? new THREE.MeshBasicMaterial() : material,
+      action === 'program' ? {} : program
+    );
+    if (action === 'another texture') select(other);
+    if (action === 'other unit') select(other, 1);
+    const replayed = action === 'replay';
+    view.uploads.end(replayed || action === 'skipped again' ? 0 : 1, replayed);
+    view.drawn(1);
+    expect(recorder.snapshot().jobs[0]!.deliveries[0]).toMatchObject({
+      uploads: 1,
+      firstFrame: shown ? 3 : null,
+    });
+    restore();
+    expect(renderer.state.useProgram).toBe(useProgram);
+    if (action !== 'released') release();
   });
 
   it('reuses an atlas binding only for consecutive draws of the same program in one frame', () => {

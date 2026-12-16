@@ -11,6 +11,8 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { painterEnv } from '../../../../r3f/controls/native/testing/painterProps';
+import { emptyIcon } from '../../../../r3f/controls/native/testing/ownIcon';
+import { decodeStyleBox } from '../../../../resources/styles/stylebox/decode';
 import {
   controlNode,
   solveNode as emptySolveNode,
@@ -123,6 +125,71 @@ function absoluteY(object: THREE.Object3D): number {
 }
 
 describe('<ItemList> — panel + rows', () => {
+  function signedIcon(iconScale: number, atlas = true) {
+    const icon = emptyIcon(
+      atlas ? { region: 'Rect2(1, 1, 32, 16)', margin: 'Rect2(3, 2, 4, 6)' } : undefined,
+      'NoiseTexture2D',
+      atlas ? [128, 64] : [36, 22]
+    );
+    const node = solveNode({ items: [{ text: 'abcde', icon: icon.ref }], iconScale }, false, {
+      item_0: { x: 36, y: 22 },
+    });
+    const n = {
+      ...node,
+      resources: icon.resources,
+      styleBoxes: { ...node.styleBoxes, panel: decodeStyleBox('StyleBoxEmpty', {})! },
+    };
+    return <ItemList {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 300, h: 180 }} renderOrder={0} />;
+  }
+
+  it.each([
+    { scale: -1, atlas: true, left: 3, top: 28, width: 32, height: 16 },
+    { scale: -0.5, atlas: true, left: 2.5, top: 21, width: 16, height: 8 },
+    { scale: -1, atlas: false, left: 2, top: 24, width: 36, height: 22 },
+  ])(
+    'flips a signed icon about its declared box ($scale, atlas $atlas)',
+    async ({ scale, atlas, left, top, width, height }) => {
+      const renderer = await ReactThreeTestRenderer.create(signedIcon(scale, atlas));
+      const [mesh] = findIconMeshes(renderer.scene);
+      mesh!.updateWorldMatrix(true, false);
+      const box = new THREE.Box3().setFromObject(mesh!);
+      expect([box.min.x, -box.max.y, box.max.x, -box.min.y]).toEqual([left, top, left + width, top + height]);
+      expect(mesh!.matrixWorld.elements[0]).toBe(-1);
+      expect(mesh!.matrixWorld.elements[5]).toBe(-1);
+      await renderer.update(signedIcon(1, atlas));
+      const [positive] = findIconMeshes(renderer.scene);
+      positive!.updateWorldMatrix(true, false);
+      expect(positive!.matrixWorld.elements[0]).toBe(1);
+      expect(positive!.matrixWorld.elements[5]).toBe(1);
+      await renderer.unmount();
+    }
+  );
+
+  it.each([0, -2])('draws no icon at zero area or on a culled row (scale %s)', async (scale) => {
+    const renderer = await ReactThreeTestRenderer.create(signedIcon(scale));
+    expect(findIconMeshes(renderer.scene)).toHaveLength(0);
+    await renderer.unmount();
+  });
+
+  it.each(['direct', 'atlas', 'themed'])('samples the reported icon region (%s)', async (kind) => {
+    const icon = emptyIcon(kind === 'direct' ? undefined : {});
+    const themed = kind === 'themed';
+    const item = themed ? { themedIcon: { name: 'file', vendoredUrl: 'unused' } } : { icon: icon.ref };
+    const n = {
+      ...solveNode({ items: [item], fixedIconSize: { x: 64, y: 24 } }, false, { item_0: { x: 128, y: 48 } }),
+      ...(themed ? { icons: { file: icon } } : { resources: icon.resources }),
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <ItemList {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const mesh = findIconMeshes(renderer.scene)[0]!;
+    const map = (mesh.material as THREE.MeshBasicMaterial).map!;
+    expect(map.repeat.toArray()).toEqual([32, 12]);
+    expect(map.offset.toArray()).toEqual([0, -11]);
+    expect((mesh.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 64, height: 24 });
+    await renderer.unmount();
+  });
+
   it('draws exactly one panel chrome mesh', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <ItemList

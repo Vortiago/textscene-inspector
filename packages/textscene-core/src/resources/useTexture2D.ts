@@ -21,6 +21,7 @@ import {
   atlasRegionInCell,
   atlasTextureLayout,
   atlasTextureSize,
+  roundedAtlasExtent,
 } from './textures/atlastexture/decode';
 import type { AtlasTextureData } from './textures/atlastexture/types';
 import type { Rect2 } from '../godot/math/rect2';
@@ -76,6 +77,12 @@ export interface Texture2DResult {
    * gradient (`gradient_texture.cpp:229-233`). `texture` then samples the placeholder.
    */
   hasNoImage?: true;
+  /** The declared size of an uncut placeholder sheet when the reader places its own atlas cell. */
+  placeholderSheetSize?: ImageSize;
+  /** The original atlas when drawing a polygon directly on its sheet, canvas_item.cpp:970-991. */
+  polygonAtlas?: AtlasTextureData;
+  /** The sheet size at draw time for a polygon whose UVs the atlas remaps. */
+  polygonSheetSize?: ImageSize;
   /** The CanvasTexture the slot names, directly or in its resource file. */
   canvasTexture?: CanvasTextureSlot;
   /** For an AtlasTexture, where `texture`, the cut cell, lies in its atlas. */
@@ -97,6 +104,8 @@ export interface AtlasCellRects {
   cell: Rect2;
   /** The rectangle of the cell, in its pixels, that the region fills. */
   region: Rect2;
+  /** A zero-size source uses the rounded region before individual axes expand (atlas_texture.cpp:198-204). */
+  defaultSourceSize?: Pick<Rect2, 'w' | 'h'>;
   /** `filter_clip`, which clamps a rect's UV inside the region. */
   filterClip: boolean;
 }
@@ -113,6 +122,12 @@ export interface CanvasTextureAtlas {
   sheetSize: ImageSize;
 }
 
+interface Texture2DDrawOptions extends TextureDrawOptions {
+  /** A region reader can sample a placeholder directly, without rasterizing the logical cell. */
+  readonly samplePlaceholderSheet?: boolean;
+  readonly drawPolygon?: boolean;
+}
+
 /**
  * The texture `reference` names. `view` is the ViewportTexture view the slot samples, and a canvas
  * item's colour slot omits it to sample the view of its canvas's colour space. Null names nothing.
@@ -121,7 +136,7 @@ export function useTexture2D(
   reference: ScopedReference | null,
   view?: ViewportTextureView,
   redraw?: unknown,
-  options?: TextureDrawOptions
+  options?: Texture2DDrawOptions
 ): Texture2DResult {
   const canvasView = useCanvasColorSpace().viewportTextureView;
   const held = useByValue(reference, sameReference);
@@ -135,40 +150,53 @@ export function useTexture2D(
   );
 }
 
-export function useDrawnTexture2D(
+function useDrawnTexture2D(
   reference: ScopedReference | null,
   read: Read<Texture2D>,
   view: ViewportTextureView,
   redraw: unknown,
-  options?: TextureDrawOptions
+  options?: Texture2DDrawOptions
 ): Texture2DResult {
   const drawBase = options?.drawBase ?? true;
-  const slot = useDecodedTexture2DSlot(reference, read, view, drawBase ? 'cell' : false);
-  const { atlas, source } = slot;
+  const slot = useDecodedTexture2DSlot(reference, read, view, drawBase ? 'cell' : false, true);
+  const { atlas, source, declaredSize } = slot;
   const player = slot.result.animated;
   const getImage = useMemo(
     () => player && (() => textureSlotImage(player.getImage(), atlas)),
     [player, atlas]
   );
-  const cropped = useAtlasTextureCrop(atlas, source, slot.result.animated, drawBase);
-  // A sheet still loading, or a zero-area region that Godot's `get_rect_region` also declines,
-  // draws nothing and is no resource error.
-  const texture = atlas ? cropped : slot.result.texture;
-  const size = useReportedSize(texture, atlas, slot.result, redraw);
+  const uncut = options?.samplePlaceholderSheet && declaredSize;
+  const polygon = options?.drawPolygon && atlas;
+  // An outer CanvasTexture forwards the cell's size and the sheet's RID, canvas_item.cpp:1793.
+  const drawnAtlas = polygon || (uncut && slot.canvasOutsideAtlas) ? null : atlas;
+  const cropped = useAtlasTextureCrop(uncut ? null : drawnAtlas, source, player, drawBase);
   const sheet = slot.result.texture;
+  const sampled = drawnAtlas && !uncut ? cropped : sheet;
   const staticSize = player ? undefined : slot.sheetSize;
   // The draw command keeps its atlas cell and geometry until a draw input changes.
   const cellRects = useMemo(
-    () => (texture && atlas ? atlasCellRects(atlas, staticSize ?? imageSize(sheet?.image)) : undefined),
+    () =>
+      sampled && drawnAtlas
+        ? atlasCellRects(drawnAtlas, staticSize ?? imageSize(sheet?.image), declaredSize)
+        : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw selects the live sheet dimensions.
-    [texture, atlas, sheet, redraw, staticSize]
+    [sampled, drawnAtlas, sheet, redraw, staticSize, declaredSize]
   );
+  const texture = drawnAtlas && uncut && !cellRects ? null : sampled;
+  const sheetSize = useDrawnSheetSize(slot, redraw);
+  const size = useReportedSize(texture, atlas, sheetSize);
+  const placeholderSheetSize = uncut && (drawnAtlas || polygon ? declaredSize : size);
+  // A ViewportTexture with no viewport reports zero but samples the placeholder.
+  const polygonSheetSize = sheetSize?.width && sheetSize.height ? sheetSize : slot.sheetSize;
   const atlasCell = useMemo(() => sheet && cellRects && { ...cellRects, sheet }, [sheet, cellRects]);
   return {
     ...slot.result,
     getImage,
     texture,
     size,
+    ...(placeholderSheetSize && { placeholderSheetSize }),
+    ...(polygon && { polygonAtlas: polygon }),
+    ...(polygon && !slot.canvasOutsideAtlas && { polygonSheetSize }),
     canvasTexture: slot.canvasTexture,
     ...(atlasCell && { atlasCell }),
   };
@@ -185,33 +213,43 @@ export function textureSlotImage(
 /** Where the cell `atlas` cuts lies in `sheet`'s image. Undefined for a cell that draws nothing. */
 function atlasCellRects(
   atlas: AtlasTextureData,
-  sheetSize: ImageSize | undefined
+  sheetSize: ImageSize | undefined,
+  declaredSize: ImageSize | null
 ): AtlasCellRects | undefined {
-  const layout = sheetSize && atlasTextureLayout(atlas, sheetSize);
+  // atlas_texture.cpp:126-136,193-223
+  const layout =
+    sheetSize && atlasTextureLayout(atlas, declaredSize ?? sheetSize, declaredSize ? 'sheet' : 'crop');
   if (!layout) return undefined;
+  let defaultSourceSize: AtlasCellRects['defaultSourceSize'];
+  if (declaredSize) {
+    const w = roundedAtlasExtent(atlas.region.width);
+    const h = roundedAtlasExtent(atlas.region.height);
+    if (w !== 0 || h !== 0) defaultSourceSize = { w, h };
+  }
   return {
     sheetSize,
     cell: atlasCellRect(layout),
     region: atlasRegionInCell(layout),
+    ...(defaultSourceSize && { defaultSourceSize }),
     filterClip: atlas.filterClip,
   };
 }
 
-/**
- * The size Godot reports for `texture`, which is `sheet`'s texture or the cell `atlas` cuts from
- * it. Kept while its width and height hold, so a consumer's memo on it holds too.
- */
-function useReportedSize(
-  texture: THREE.Texture | null,
-  atlas: AtlasTextureData | null,
-  sheet: Texture2DResult,
-  redraw: unknown
-): ImageSize | undefined {
-  const player = sheet.animated;
+function useDrawnSheetSize(slot: Texture2DSlot, redraw: unknown): ImageSize | undefined {
+  const { atlas, result } = slot;
+  const player = result.animated;
   // sprite_2d.cpp:158-170
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only a redraw reads the current frame size.
   const held = useMemo(() => player?.size, [player, redraw, atlas]);
-  const sheetSize = held ?? sheet.size ?? imageSize(sheet.texture?.image);
+  return held ?? slot.declaredSize ?? result.size ?? slot.sheetSize;
+}
+
+/** Keep the reported size of the sheet or atlas cell stable while its dimensions hold. */
+function useReportedSize(
+  texture: THREE.Texture | null,
+  atlas: AtlasTextureData | null,
+  sheetSize: ImageSize | undefined
+): ImageSize | undefined {
   const size = texture && (atlas ? atlasTextureSize(atlas, sheetSize ?? null) : sheetSize);
   const width = size?.width;
   const height = size?.height;
@@ -233,6 +271,10 @@ export interface Texture2DRidResult extends Omit<Texture2DResult, 'size'> {
   reportedSize: ImageSize | undefined;
 }
 
+interface Texture2DRidOptions extends TextureDrawOptions {
+  readonly keepFileOwner?: boolean;
+}
+
 /**
  * The texture Godot's `get_rid()` names, for a slot the rendering server reads by RID. An
  * AtlasTexture names its whole sheet there (`scene/resources/atlas_texture.cpp:55-61`).
@@ -240,10 +282,28 @@ export interface Texture2DRidResult extends Omit<Texture2DResult, 'size'> {
 export function useTexture2DRid(
   reference: ScopedReference | null,
   view: ViewportTextureView,
-  options?: TextureDrawOptions
+  options?: Texture2DRidOptions
 ): Texture2DRidResult {
-  const { atlas, result, namesCanvasTexture } = useTexture2DSlot(reference, view, options?.drawBase ?? true);
-  const reportedSize = useReportedSize(result.texture, atlas, result, undefined);
+  return useDecodedTexture2DRid(reference, useReferencedResource(reference, TEXTURE_2D), view, options);
+}
+
+/** @canonical Read the sheet RID and reported dimensions of a previously resolved texture */
+export function useDecodedTexture2DRid(
+  reference: ScopedReference | null,
+  read: Read<Texture2D>,
+  view: ViewportTextureView,
+  options?: Texture2DRidOptions
+): Texture2DRidResult {
+  const slot = useDecodedTexture2DSlot(
+    reference,
+    read,
+    view,
+    options?.drawBase ?? true,
+    options?.keepFileOwner
+  );
+  const { atlas, result, namesCanvasTexture } = slot;
+  const sheetSize = useDrawnSheetSize(slot, undefined);
+  const reportedSize = useReportedSize(result.texture, atlas, sheetSize);
   return namesCanvasTexture ? CANVAS_TEXTURE_RID : { ...result, namesTexture: true, reportedSize };
 }
 
@@ -258,6 +318,8 @@ const CANVAS_TEXTURE_RID: Texture2DRidResult = { ...NOTHING, namesTexture: false
 
 interface Texture2DSlot {
   sheetSize?: ImageSize;
+  declaredSize: ImageSize | null;
+  canvasOutsideAtlas: boolean;
   /** The AtlasTexture the slot names, or null for any other form. */
   atlas: AtlasTextureData | null;
   /** The image or procedural texture behind the slot: an AtlasTexture's sheet. */
@@ -285,20 +347,13 @@ function atlasCanvasTexture(
   return { ...maps, atlas: { texture: atlas, sheetSize } };
 }
 
-function useTexture2DSlot(
-  reference: ScopedReference | null,
-  view: ViewportTextureView,
-  drawBase: boolean | 'cell'
-): Texture2DSlot {
-  return useDecodedTexture2DSlot(reference, useReferencedResource(reference, TEXTURE_2D), view, drawBase);
-}
-
 /** The sheet RID and reported data for an existing, scoped Texture2D read. */
 export function useDecodedTexture2DSlot(
   reference: ScopedReference | null,
   read: Read<Texture2D>,
   view: ViewportTextureView,
-  drawBase: boolean | 'cell'
+  drawBase: boolean | 'cell',
+  keepFileOwner = false
 ): Texture2DSlot {
   const peeled = useMemo(() => peelTexture2D(read), [read]);
   const { atlas, source: decoded } = peeled;
@@ -312,17 +367,25 @@ export function useDecodedTexture2DSlot(
   const isViewport = decoded?.form === 'viewport';
   const isSetUp = isViewport && decoded.isSetUp;
   const viewport = useViewportTextureSlot(isSetUp ? decoded.viewportPath : null, view);
-  const gradientSize = decoded?.form === 'gradient' && !decoded.gradient ? decoded.texture : null;
-  const hasNoImage = (isViewport && !isSetUp) || gradientSize !== null;
+  const declaredSize =
+    decoded?.form === 'emptyNoise' || (decoded?.form === 'gradient' && !decoded.gradient)
+      ? decoded.texture
+      : null;
+  const hasNoImage = (isViewport && !isSetUp) || declaredSize !== null;
   const unconfigured = hasNoImage ? texture2DPlaceholder() : null;
 
   // Procedural first: the resource describes it, so no file round trip. A gradient resolves in the
   // same tick, a noise texture once its build lands. The procedural cache owns it, and this hook
   // pins it while mounted and never disposes it.
   const lookup = useMemo(() => proceduralTexture2D(decoded), [decoded]);
-  const procedural = useProceduralTexture(lookup, reference, decoded?.form, peeled.wrappers);
-
   const path = decoded?.form === 'file' ? decoded.path : null;
+  const procedural = useProceduralTexture(
+    lookup,
+    reference,
+    decoded?.form,
+    peeled.wrappers,
+    keepFileOwner ? path : null
+  );
   const loaded = useResource<THREE.Texture>(path ?? '', 'texture');
   const source =
     animated?.proxy ?? unconfigured ?? viewport.texture ?? procedural.texture ?? loaded.value ?? null;
@@ -333,7 +396,16 @@ export function useDecodedTexture2DSlot(
     [peeled, atlas, sheetSize]
   );
   const namesCanvasTexture = peeled.canvasTexture !== null || peeled.sheetCanvasTexture !== null;
-  const slot = { atlas, source, sheetSize, namesCanvasTexture, canvasTexture, sourceForm: decoded?.form };
+  const slot = {
+    atlas,
+    source,
+    sheetSize,
+    declaredSize,
+    canvasOutsideAtlas: !!(atlas && peeled.canvasTexture),
+    namesCanvasTexture,
+    canvasTexture,
+    sourceForm: decoded?.form,
+  };
 
   if (decoded?.form === 'animated')
     return {
@@ -368,7 +440,7 @@ export function useDecodedTexture2DSlot(
         missing: false,
         isArriving: false,
         hasNoImage: true,
-        size: gradientSize ? { width: gradientSize.width, height: gradientSize.height } : NO_AREA,
+        size: declaredSize ? { width: declaredSize.width, height: declaredSize.height } : NO_AREA,
       },
     };
   if (isViewport)

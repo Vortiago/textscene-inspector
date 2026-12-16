@@ -82,17 +82,24 @@ export class WebResourceProvider implements ResourceProvider {
     for (const listener of this.watchers) listener(path);
   }
 
+  /** Reverts one edit to the active project without affecting uploads in other projects. */
+  removeActiveUpload(path: string): boolean {
+    const removed = this.uploadedFiles.delete(this.uploadKey(path));
+    if (removed) this.changed(path);
+    return removed;
+  }
+
   /**
    * Removes an uploaded file under every corpus root. The uploaded-rows UI keys on
    * the bare res:// path across corpus switches, so a root-scoped delete no-ops
    * after a switch while the row vanishes. A later request falls through to the
    * fixtures fetch.
    */
-  removeUploadedFile(path: string, activeOnly = false): boolean {
+  removeUploadedFile(path: string): boolean {
     const suffix = `\0${path}`;
     let removed = false;
     for (const key of this.uploadedFiles.keys()) {
-      if (activeOnly ? key === this.uploadKey(path) : key.endsWith(suffix)) {
+      if (key.endsWith(suffix)) {
         this.uploadedFiles.delete(key);
         removed = true;
       }

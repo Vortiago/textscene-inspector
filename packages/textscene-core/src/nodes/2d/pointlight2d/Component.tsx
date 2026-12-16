@@ -9,7 +9,7 @@ import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasItem2D } from '../../../r3f/components/CanvasItem2D';
 import { useDecalAtlasMember } from '../../../resources/textures/animatedtexture/context';
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
-import { useDecodedTexture2DSlot, useDrawnTexture2D } from '../../../resources/useTexture2D';
+import { useDecodedTexture2DRid, useDecodedTexture2DSlot } from '../../../resources/useTexture2D';
 import type { ImageSize } from '../../../resources/formats/image/imageSize';
 import type { AnimatedTexturePlayer } from '../../../resources/textures/animatedtexture/player';
 import type { AtlasTextureData } from '../../../resources/textures/atlastexture/types';
@@ -41,8 +41,6 @@ export function PointLight2D({ node, children }: NodeComponentProps) {
   const props = node.properties as PointLight2DProperties;
   const isEnabled = useLight2DEnabled(props);
 
-  // `useTexture2D` resolves a GradientTexture2D, a gradient-less one to Godot's placeholder at its
-  // own size (`renderer_viewport.cpp:455-460`). The plain view, as `COOKIE_SAMPLER` reads texels raw.
   const scope = useSceneResources();
   const editRects = useEditRects();
   const reference = useNodeReference(props.texture, scope);
@@ -56,15 +54,24 @@ export function PointLight2D({ node, children }: NodeComponentProps) {
   useLayoutEffect(() => {
     previous.current = accepted;
   }, [accepted]);
-  const slot = useDrawnTexture2D(accepted.reference, accepted.read, 'plain', undefined, { drawBase: false });
-  // A light that draws no quad makes no view: it would clone and upload a light texture nothing draws.
-  useDecalAtlasMember(slot.animated?.proxy ?? slot.atlasCell?.sheet ?? slot.texture);
+  // The light uses the accepted RID's pixels, while the editor reads get_size(), light_2d.cpp:370-409.
+  const slot = useDecodedTexture2DRid(accepted.reference, accepted.read, 'plain', {
+    drawBase: false,
+    keepFileOwner: true,
+  });
+  useDecalAtlasMember(slot.texture);
   const cookie = useTextureView(
     isEnabled && !slot.missing ? (slot.animated?.atlas ?? slot.texture) : null,
-    COOKIE_SAMPLER
+    COOKIE_SAMPLER,
+    slot.textureOwner ?? slot.texture ?? undefined
   );
   const atlas = accepted.read.value?.form === 'atlas' ? accepted.read.value.atlas : null;
-  usePointLightEditRect(rejected ? undefined : slot.size, rejected ? undefined : slot.animated, atlas, props);
+  usePointLightEditRect(
+    rejected ? undefined : slot.reportedSize,
+    rejected ? undefined : slot.animated,
+    atlas,
+    props
+  );
 
   // A disabled light still draws its children: `enabled` switches the light alone. With no light
   // texture, also one whose file fails to load, the light adds nothing and draws nothing, as Godot's

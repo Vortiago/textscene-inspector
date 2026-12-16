@@ -21,6 +21,7 @@ import {
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
 import {
+  emptyIcon,
   findIconMeshes,
   OWN_ICON_REF,
   OWN_ICON_SCOPE,
@@ -191,6 +192,25 @@ describe('<CheckBox> (isolated painter contract)', () => {
     );
     const { parameters } = findIconMesh(renderer.scene)!.geometry as THREE.PlaneGeometry;
     expect([parameters.width, parameters.height]).toEqual([10, 7.5]);
+  });
+
+  it('fits the margin of a themed checker into the scaled check rect', async () => {
+    const unchecked = emptyIcon({ region: 'Rect2(1, 2, 8, 4)', margin: 'Rect2(3, 2, 4, 2)' });
+    const n = solveNode(
+      {},
+      {
+        textureSlots: { unchecked: { x: 12, y: 6 } },
+        constants: { icon_max_width: 6 },
+        icons: { unchecked },
+      }
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <CheckBox {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const mesh = findIconMesh(renderer.scene)!;
+    expect((mesh.material as THREE.MeshBasicMaterial).map!.repeat.toArray()).toEqual([2, 1]);
+    expect((mesh.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 4, height: 2 });
+    await renderer.unmount();
   });
 
   it('draws the themed "unchecked" icon instead of the vendored default when a theme resolved it', async () => {

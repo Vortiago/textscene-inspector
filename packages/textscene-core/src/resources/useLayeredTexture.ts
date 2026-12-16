@@ -10,6 +10,7 @@ import type { ResourceBusType } from './sliceRegistration';
 export interface LayeredTextureSlot<Source extends { form: string }, Built extends THREE.Texture> {
   readonly kind: ResourceKind<Source>;
   readonly procedural: (source: Source | null) => ProceduralTextureLookup | null;
+  readonly placeholder?: (source: Source) => Built | null;
   readonly busType: ResourceBusType;
   readonly isBuilt: (texture: unknown) => texture is Built;
 }
@@ -35,10 +36,12 @@ export function useLayeredTextureState<
   const read = useReferencedResource(reference, slot.kind);
   const decoded = read.value ?? null;
   const lookup = useMemo(() => slot.procedural(decoded), [slot, decoded]);
-  const procedural = useProceduralTexture(lookup);
+  const procedural = useProceduralTexture(lookup, reference, decoded?.form);
   const imagePath = decoded?.form === 'file' ? (decoded.path ?? null) : null;
   const loaded = useResource<Built>(imagePath ?? '', slot.busType);
-  const texture = procedural.claimed ? procedural.texture : loaded.value;
+  const texture = procedural.claimed
+    ? procedural.texture
+    : ((decoded && slot.placeholder?.(decoded)) ?? loaded.value);
   const isFileArriving = !procedural.claimed && imagePath !== null && loaded.status === 'pending';
   const isFileMissing = !procedural.claimed && imagePath !== null && loaded.status === 'unavailable';
   const built = slot.isBuilt(texture) ? texture : null;

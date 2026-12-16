@@ -1582,6 +1582,20 @@ describe('timeEachDraw', () => {
     expect([begun, replayHooksOf(renderer).brackets]).toEqual([['glow', 'end'], null]);
   });
 
+  it('ignores a restored replay hook removed before the newer one', () => {
+    const renderer = cpuOnlyRenderer();
+    const hooks = { beginDraw: vi.fn(), beginClear: vi.fn(), end: vi.fn() };
+    const older = timeEachDraw(renderer, hooks);
+    const newer = timeEachDraw(renderer, hooks);
+    older();
+    newer();
+    const replay = replayHooksOf(renderer).brackets;
+    replay?.beginDraw(new THREE.Mesh(), new THREE.MeshBasicMaterial());
+    replay?.end();
+    expect(hooks.beginDraw).not.toHaveBeenCalled();
+    expect(hooks.end).not.toHaveBeenCalled();
+  });
+
   it('keeps a hook installed over it, which still calls it (edge case)', () => {
     const renderer = cpuOnlyRenderer();
     renderer.renderBufferDirect = () => {};

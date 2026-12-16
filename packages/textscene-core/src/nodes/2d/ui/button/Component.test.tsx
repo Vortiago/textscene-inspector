@@ -15,6 +15,10 @@ import { ControlCanvasWalker } from '../../../../r3f/controls/native/ControlCanv
 import { controlComponentRegistry } from '../../../../r3f/controls/ControlComponentRegistry';
 import type { ButtonProperties } from './types';
 import { Button } from './Component';
+import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';
+import { subResource } from '../../../../testing/subResource';
+import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
+import { loadWorkerJobs } from '../../../../workers/loadWorkerJobs';
 import { buttonMinimumSize } from './nativeSolver';
 import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
 import { TEST_SCENE_FONT_METRICS } from '../../../../r3f/controls/native/testing/sceneFontMetrics';
@@ -27,6 +31,8 @@ import {
 import {
   findIconMeshes,
   findTextMesh,
+  gradientIcon,
+  iconUploads,
   OWN_ICON_REF,
   OWN_ICON_SCOPE,
   renderUnloaded,
@@ -310,6 +316,124 @@ describe('<Button>: icon (ControlQuad), via ResourceLoader/SceneResources', () =
     />
   );
   const firstIcon = (renderer: Rendered) => findIconMeshes(renderer.scene)[0];
+
+  it.each([false, true])(
+    'retains an uploading icon only for an edit of the same resource (%s)',
+    async (same) => {
+      const uploads = iconUploads();
+      function scene(large: boolean) {
+        const themed = gradientIcon('theme', false);
+        const own = gradientIcon('own', large);
+        const side = large ? 1024 : 16;
+        const n = {
+          ...solveNode({ icon: same || large ? own.ref : undefined, flat: true }),
+          resources: own.resources,
+          icons: { icon: themed },
+          textureSize: { x: side, y: side },
+        };
+        return uploads.wrap(<Button {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />);
+      }
+      const renderer = await ReactThreeTestRenderer.create(scene(false));
+      const map = () => (firstIcon(renderer)?.material as THREE.MeshBasicMaterial | undefined)?.map;
+      const first = map();
+      expect(first?.image).toMatchObject({ width: 16 });
+      await renderer.update(scene(true));
+      expect(uploads.queue.hasPending).toBe(true);
+      if (same) expect(map()).toBe(first);
+      else expect(findIconMeshes(renderer.scene)).toHaveLength(0);
+      await uploads.drain();
+      expect(map()?.image).toMatchObject({ width: 1024 });
+      expect(uploads.gpu.rowsCopied()).toBe(1024);
+      expect(uploads.gpu.storageOf(map()!)?.writesPerRow.every((count) => count === 1)).toBe(true);
+      await renderer.unmount();
+    }
+  );
+
+  function sheetIcon(themed: boolean, atlas?: Record<string, string>, expandIcon = false, filled = false) {
+    const resources = {
+      externalResources: [],
+      internalResources: [
+        subResource('FastNoiseLite', 'generator', { seed: '9' }),
+        subResource('NoiseTexture2D', 'sheet', {
+          width: '128',
+          height: '48',
+          noise: filled ? 'SubResource("generator")' : undefined,
+        }),
+        subResource('AtlasTexture', 'atlas', { atlas: 'SubResource("sheet")', ...atlas }),
+      ],
+    };
+    const ref = atlas ? 'SubResource("atlas")' : 'SubResource("sheet")';
+    const node = solveNode(
+      {
+        icon: themed ? undefined : ref,
+        iconAlignment: 1,
+        expandIcon,
+        flat: true,
+      },
+      { normal: styleBox({ contentMargin: ZERO_SIDES }) }
+    );
+    const solved = {
+      ...node,
+      resources: themed ? OWN_ICON_SCOPE : resources,
+      textureSize: atlas?.margin ? { x: 56, y: 32 } : { x: 128, y: 48 },
+      icons: themed ? { icon: { ref, resources, isHeldLocally: true } } : node.icons,
+    };
+    return (
+      <Button {...painterEnv()} solveNode={solved} rect={{ x: 0, y: 0, w: 112, h: 64 }} renderOrder={7} />
+    );
+  }
+
+  it.each([false, true])(
+    'switches between a whole icon and an atlas in the icon scope (theme %s)',
+    async (themed) => {
+      const renderer = await ReactThreeTestRenderer.create(sheetIcon(themed));
+      const map = () => (firstIcon(renderer)!.material as THREE.MeshBasicMaterial).map!;
+      expect(map().repeat.toArray()).toEqual([1, 1]);
+      await renderer.update(sheetIcon(themed, {}));
+      const placed = map();
+      expect(placed.repeat.toArray()).toEqual([32, 12]);
+      expect(placed.offset.toArray()).toEqual([0, -11]);
+      expect(placed.source).toBe(texture2DPlaceholder().source);
+      await renderer.update(sheetIcon(themed, {}, true));
+      expect(map()).toBe(placed);
+      await loadWorkerJobs();
+      await renderer.update(sheetIcon(themed, {}, true, true));
+      expect(map().image).toMatchObject({ width: 128, height: 48 });
+      expect(map().repeat.toArray()).toEqual([1, 1]);
+      await renderer.update(sheetIcon(themed, {}));
+      expect(map().repeat.toArray()).toEqual([32, 12]);
+      await renderer.unmount();
+    }
+  );
+
+  it('draws only the scaled region of a margined icon without rasterizing the empty cell', async () => {
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture').mockReturnValue(null);
+    try {
+      const renderer = await ReactThreeTestRenderer.create(
+        sheetIcon(
+          false,
+          {
+            region: 'Rect2(1, 0, 48, 28)',
+            margin: 'Rect2(2, 3, 8, 4)',
+            filter_clip: 'true',
+          },
+          true
+        )
+      );
+      expect(crop).not.toHaveBeenCalled();
+      const mesh = firstIcon(renderer)!;
+      const material = mesh.material as THREE.MeshBasicMaterial;
+      expect(material.map!.offset.toArray()).toEqual([0.25, -6]);
+      expect(material.map!.repeat.toArray()).toEqual([12, 7]);
+      expect(material.customProgramCacheKey()).toContain('godot-clip-rect-uv');
+      expect((mesh.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 96, height: 56 });
+      expect(worldPosition(mesh).toArray()).toEqual([52, -34, 0]);
+      expect(mesh.renderOrder).toBe(7);
+      await renderer.unmount();
+    } finally {
+      crop.mockRestore();
+    }
+  });
 
   it('draws no icon quad at all when the node has no icon reference', async () => {
     const renderer = await ReactThreeTestRenderer.create(

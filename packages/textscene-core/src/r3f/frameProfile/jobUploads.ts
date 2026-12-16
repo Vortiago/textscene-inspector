@@ -49,19 +49,28 @@ export class JobUploads {
     const { state } = renderer;
     const gl = renderer.getContext();
     const bind = state.bindTexture;
+    const useProgram = state.useProgram;
+    const trackProgram: typeof useProgram = (program) => {
+      const changed = useProgram.call(state, program);
+      if (changed) this.clearBindings();
+      return changed;
+    };
     const tracking: typeof bind = (target, texture, slot) => {
       bind.call(state, target, texture, slot);
       this.bound = texture ? this.storage(texture) : null;
-      // The tiled writer also binds a target. Only a draw binds samplers.
-      if (this.drawing && slot !== undefined) {
-        const unit = slot - gl.TEXTURE0;
+      if (slot === undefined) return;
+      const unit = slot - gl.TEXTURE0;
+      // An upload outside a draw can overwrite a sampler but never adds one.
+      if (this.drawing) {
         this.slots[unit] = this.bound;
         this.count = Math.max(this.count, unit + 1);
-      }
+      } else if (unit < this.count && this.slots[unit] !== this.bound) this.slots[unit] = null;
     };
     state.bindTexture = tracking;
+    state.useProgram = trackProgram;
     return () => {
       if (state.bindTexture === tracking) state.bindTexture = bind;
+      if (state.useProgram === trackProgram) state.useProgram = useProgram;
       this.bound = null;
       this.drawing = false;
       this.slots.length = this.count = 0;
@@ -72,6 +81,13 @@ export class JobUploads {
 
   beginFrame(): void {
     this.clearAtlases();
+    this.clearBindings();
+  }
+
+  /** @perFrame */
+  private clearBindings(): void {
+    for (let i = 0; i < this.count; i++) this.slots[i] = null;
+    this.count = 0;
     this.binding++;
   }
 
@@ -79,7 +95,7 @@ export class JobUploads {
     this.drawing = true;
     this.calls = calls;
     // Three reuses the uniforms of consecutive draws of the same material (WebGLRenderer.js:2760).
-    if (this.materialId !== material.id || this.version !== material.version) this.binding++;
+    if (this.materialId !== material.id || this.version !== material.version) this.clearBindings();
     this.objectId = object.id;
     this.materialId = material.id;
     this.version = material.version;
@@ -130,9 +146,10 @@ export class JobUploads {
         storage.binding = this.binding;
         if (storage.use && submitted) this.view.sample(storage.use);
       }
-      this.slots[i] = null;
+      // A zero-instance draw can bind the next draw's samplers without submitting any vertices.
+      if (submitted) this.slots[i] = null;
     }
-    this.count = 0;
+    if (submitted) this.count = 0;
     // An unshaded template can declare the atlas while its active program samples none.
     if (submitted && matching) {
       for (let i = 0; i < this.atlasCount; i++) {

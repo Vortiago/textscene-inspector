@@ -21,8 +21,6 @@ import { type TextLayoutResult } from '../../../../r3f/controls/native/text/text
 import { getFontChainHeightPx } from '../../../../r3f/controls/native/text/fontMetrics';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { useItemLinearColor } from '../../../../r3f/canvasItemModulate';
-import { useOwnerCanvas2DTexture } from '../../../../r3f/canvas2DTextureDecode';
-import { useTexture2D } from '../../../../resources/useTexture2D';
 import { useNodeReference } from '../../../../resources/reading';
 import { lineEditDisplayText } from './displayText';
 import { LINE_EDIT_CLEAR_ICON } from './icons';
@@ -163,15 +161,14 @@ export function LineEdit({ solveNode, tint, rect, renderOrder, theme }: NativeCo
     [selectedFontColor, tint.own]
   );
 
-  // Both hooks run in a fixed order and each shows nothing on an absent input (`useNodeIcon`).
-  // `right_icon` loads in its own scope and is retagged `NoColorSpace` for the 2D canvas
-  // (`useOwnerCanvas2DTexture`). `useNodeIcon` prefers a themed `"clear"` and applies the same tag.
-  const scope = solveNode.resources;
-  const { texture: rightIconRawTexture } = useTexture2D(useNodeReference(props.rightIcon, scope));
-  const rightIconTexture = useOwnerCanvas2DTexture(rightIconRawTexture);
-  const clearIconTexture = useNodeIcon(solveNode.icons['clear'], LINE_EDIT_CLEAR_ICON);
-  const activeIconTexture =
-    activeIcon === 'clear' ? clearIconTexture : activeIcon === 'right' ? rightIconTexture : null;
+  const right = useNodeReference(props.rightIcon, solveNode.resources);
+  const shown = hasIcon && iconSize.x > 0 && iconSize.y > 0;
+  const selected = activeIcon === 'clear' ? solveNode.icons.clear : right;
+  const activeIconTexture = useNodeIcon(
+    shown ? selected : undefined,
+    shown && activeIcon === 'clear' ? LINE_EDIT_CLEAR_ICON : null,
+    'draw_rect'
+  );
 
   const iconLocalColor: Rgba =
     activeIcon === 'clear'
@@ -179,12 +176,11 @@ export function LineEdit({ solveNode, tint, rect, renderOrder, theme }: NativeCo
       : rightIconLocalColor(editable);
   const tintedIconColor = useMemo(() => tintColor(iconLocalColor, tint.own), [iconLocalColor, tint.own]);
   const iconLinearColor = useItemLinearColor(tintedIconColor);
-  // Point2(width - icon.width - margin_right, height/2 - icon.height/2) (line_edit.cpp:1457), where
-  // `height/2` is an integer division. RTL puts the x at the left margin (line_edit.cpp:1458-1460).
+  // line_edit.cpp:1369-1374,1457-1462
   const iconPos = {
     x: solveNode.rtl
       ? baseStyleBox.contentMargin.left
-      : rect.w - iconSize.x - baseStyleBox.contentMargin.right,
+      : Math.trunc(rect.w) - iconSize.x - baseStyleBox.contentMargin.right,
     y: Math.trunc(rect.h / 2) - iconSize.y / 2,
   };
 
@@ -265,7 +261,7 @@ export function LineEdit({ solveNode, tint, rect, renderOrder, theme }: NativeCo
           )}
         </CanvasItemGroup>
       )}
-      {hasIcon && activeIconTexture && iconSize.x > 0 && iconSize.y > 0 && (
+      {activeIconTexture && (
         <PositionedIcon
           rect={{ x: iconPos.x, y: iconPos.y, w: iconSize.x, h: iconSize.y }}
           texture={activeIconTexture}

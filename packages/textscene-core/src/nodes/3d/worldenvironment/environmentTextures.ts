@@ -6,23 +6,20 @@
  */
 
 import { useMemo } from 'react';
-import type * as THREE from 'three';
-import { useTexture2D, useTexture2DRid } from '../../../resources/useTexture2D';
+import { useTexture2DRid } from '../../../resources/useTexture2D';
 import { useTexture3DState } from '../../../resources/useTexture3D';
-import type { ColorCorrectionLut } from '../../../r3f/environment/passToneMap';
+import type { ColorCorrectionLut, ToneMapTexture } from '../../../r3f/environment/passToneMap';
 import { glowParamsFor, samplesGlowMap } from '../../../resources/environment/godotGlow';
 import type { EnvironmentSettings } from '../../../resources/environment/types';
 import { mayName, type ResourceKind, type ScopedReference } from '../../../resources/reading';
-import { TEXTURE_3D } from '../../../resources/textures/texture3d/kind';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes';
 
-/** A Texture3D by stated class: a kind reading files whole holds a file under its `[ext_resource]` type. */
-const DECLARED_TEXTURE_3D: ResourceKind<never> = {
-  name: 'Texture3D by its stated class',
-  accepts: (type) => TEXTURE_3D.accepts(type) || descendsFromClass(type, 'Texture3D'),
-  readsFilesWhole: true,
+const SAVED_TEXTURE_3D: ResourceKind<never> = {
+  name: 'Texture3D',
+  accepts: (type) => descendsFromClass(type, 'Texture3D'),
   decode: () => null,
 };
+const DECLARED_TEXTURE_3D = { ...SAVED_TEXTURE_3D, readsFilesWhole: true };
 
 /**
  * The texture `glow_map` names, in its raw view (`renderer_scene_render_rd.cpp:707`). Null while it
@@ -31,12 +28,19 @@ const DECLARED_TEXTURE_3D: ResourceKind<never> = {
 export function useGlowMap(
   settings: EnvironmentSettings | null,
   glowMap: ScopedReference | null
-): THREE.Texture | null {
+): ToneMapTexture | null {
   const isSampled = useMemo(() => {
     const glow = settings && glowParamsFor(settings);
     return !!glow && samplesGlowMap(glow);
   }, [settings]);
-  return useTexture2DRid(isSampled ? glowMap : null, 'plain', { drawBase: false }).texture;
+  const { texture, textureOwner } = useTexture2DRid(isSampled ? glowMap : null, 'plain', {
+    drawBase: false,
+    keepFileOwner: true,
+  });
+  return useMemo(
+    () => texture && { texture, textureOwner: textureOwner ?? texture },
+    [texture, textureOwner]
+  );
 }
 
 /** The `adjustment_color_correction` texture (`renderer_scene_render_rd.cpp:751`), null while it loads. */
@@ -45,12 +49,23 @@ export function useColorCorrection(
   reference: ScopedReference | null
 ): ColorCorrectionLut | null {
   const sampled = settings?.adjustments ? reference : null;
-  // Known before any load: a declared class other than Texture3D is the 1D case (`environment.cpp:1074`).
-  const isFlat = sampled !== null && !mayName(sampled, DECLARED_TEXTURE_3D);
+  // A saved class can change on reload. Only imports need the declaration hint (environment.cpp:1074).
+  const isFlat = useMemo(
+    () => sampled !== null && !mayName(sampled, SAVED_TEXTURE_3D) && !mayName(sampled, DECLARED_TEXTURE_3D),
+    [sampled]
+  );
   const volume = useTexture3DState(isFlat ? null : sampled);
-  const flat = useTexture2D(isFlat || volume.isMissing ? sampled : null, 'plain').texture;
+  const { texture: flat, textureOwner } = useTexture2DRid(
+    isFlat || volume.isMissing ? sampled : null,
+    'plain',
+    {
+      drawBase: true,
+      keepFileOwner: true,
+    }
+  );
   return useMemo(() => {
-    if (volume.texture) return { texture: volume.texture, isOneDimensional: false };
-    return flat && { texture: flat, isOneDimensional: true };
-  }, [volume.texture, flat]);
+    if (volume.texture)
+      return { texture: volume.texture, textureOwner: volume.texture, isOneDimensional: false };
+    return flat && { texture: flat, textureOwner: textureOwner ?? flat, isOneDimensional: true };
+  }, [volume.texture, flat, textureOwner]);
 }

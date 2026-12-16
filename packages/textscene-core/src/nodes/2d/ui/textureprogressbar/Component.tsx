@@ -12,15 +12,20 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { controlLayoutOrder, painterView } from '../../../../r3f/controls/native/solveTree';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { multiplyModulate, WHITE_MODULATE, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
-import { useCanvas2DTexture } from '../../../../r3f/canvas2DTextureDecode';
 import {
+  useCanvasItemViewSampler,
+  useCanvasTextureSampler,
   useInheritedTextureSampler,
   type CanvasItemTextureSampler,
 } from '../../../../r3f/canvasItemTextureSampler';
 import { useNodeReference, type ScopedReference } from '../../../../resources/reading';
-import { useTexture2D } from '../../../../resources/useTexture2D';
-import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
-import { regionUvWindow } from '../../../../r3f/uvWindow';
+import { drawOnSheet, useRectTexture, useRectTextureView } from '../../../../r3f/controls/native/rectTexture';
+import { retainedImageSize, useDrawnPixelWindow } from '../../../../r3f/useTextureView';
+import { hasChangingBacking } from '../../../../shaders/uniforms/changingBacking';
+import { fractionOfAtlas } from '../../../../r3f/textureAtlas/atlasFraction';
+import { atlasTextureSize } from '../../../../resources/textures/atlastexture/decode';
+import { FULL_UV_WINDOW, regionUvWindow } from '../../../../r3f/uvWindow';
+import { useUvWindow } from '../../../../r3f/useUvWindow';
 import { rangeRatio } from '../shared/range';
 import { ninePatchGeometry } from '../../../../r3f/controls/native/ninePatchGeometry';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
@@ -37,7 +42,8 @@ import { normalizeTextureProgressBarFillMode } from './nativeSolver';
 import { TexturedFillMesh } from './TexturedFillMesh';
 import type { TextureProgressBarProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
-import { imageSize, type ImageSize } from '../../../../resources/formats/image/imagePixels';
+import { imageSize } from '../../../../resources/formats/image/imagePixels';
+import type { Rect2 } from '../../../../godot/math/rect2';
 import { sizeWithArea } from '../../../../resources/textures/textureSize';
 import { AxisStretchMode, TextureProgressBarFillMode } from '../../../../godot/scene/gui';
 import { useCanvasColorSpace } from '../../../../r3f/canvasColorSpace';
@@ -47,50 +53,170 @@ import { useStableVector2 } from '../../../../r3f/hooks/useStableVector2';
 
 const ZERO: Vector2 = { x: 0, y: 0 };
 
-/** The size a nine-patch layer cuts its margins from: the sampled image's. */
-function sampledSize(texture: THREE.Texture | null): Vector2 | null {
-  return sizeWithArea(imageSize(texture?.image));
-}
-
-/** A layer's size: the sampled image's for a nine patch, else the size Godot reports. */
-function useLayerSize(
-  { texture, size }: { texture: THREE.Texture | null; size: ImageSize | undefined },
-  ninePatchStretch: boolean
-): Vector2 | null {
-  return useMemo(
-    () => (!texture ? null : ninePatchStretch ? sampledSize(texture) : sizeWithArea(size)),
-    [texture, size, ninePatchStretch]
-  );
-}
-
-/** One decoded, sampler-configured texture: `TextureRect`'s load path, once per slot. */
 function useLayerTexture(
   reference: ScopedReference,
   sampler: CanvasItemTextureSampler,
-  redraw: unknown
-): { texture: THREE.Texture | null; size: ImageSize | undefined } {
-  const { texture: raw, size } = useTexture2D(reference, undefined, redraw, { drawBase: false });
-  return { texture: useCanvas2DTexture(raw, sampler), size };
+  redraw: unknown,
+  mode: 'image' | 'progress' | 'patch' | 'polygon' | 'linear'
+) {
+  const drawPolygon = mode === 'polygon';
+  const binding = useRectTexture(reference, { redraw, drawPolygon });
+  const { size: reported, sheetCell, isPlaceholder, canvas, polygonAtlas, polygonSheetSize } = binding;
+  // A retained crop cannot stand in for its sheet while the sheet uploads, or vice versa.
+  const owner = binding.textureOwner;
+  const cropped = !!binding.atlasCell && !isPlaceholder;
+  const textureOwner = useMemo(() => (cropped ? { owner } : owner), [cropped, owner]);
+  const view = useCanvasItemViewSampler(useCanvasTextureSampler(sampler, canvas));
+  // atlas_texture.cpp:158-164
+  const icon = mode === 'image' && sheetCell ? sheetCell.region : undefined;
+  const window = useMemo(() => {
+    if (!sheetCell || !icon) return null;
+    const { cell, sheetSize } = sheetCell;
+    return regionUvWindow(
+      { ...icon, x: icon.x + cell.x, y: icon.y + cell.y },
+      { x: sheetSize.width, y: sheetSize.height }
+    );
+  }, [sheetCell, icon]);
+  const source = binding.texture;
+  // A static crop writes its own UVs, so request the final sampler before the upload.
+  const direct = source && !source.isRenderTargetTexture && !hasChangingBacking(source);
+  const clamped = mode === 'linear' && direct && !isPlaceholder;
+  const texture = useRectTextureView(
+    { texture: source, textureOwner },
+    clamped ? { ...view, wrap: THREE.ClampToEdgeWrapping } : window ? { ...view, window } : view
+  );
+  return useMemo(() => {
+    const image = imageSize(texture?.image);
+    const sampled = sizeWithArea(image);
+    const held = retainedImageSize(source, texture);
+    const natural =
+      polygonAtlas && held ? (atlasTextureSize(polygonAtlas, held) ?? undefined) : (held ?? reported);
+    const size = mode === 'patch' && !isPlaceholder ? sampled : texture && sizeWithArea(natural);
+    const polygonRegion =
+      polygonAtlas && polygonSheetSize && fractionOfAtlas(polygonAtlas.region, held ?? polygonSheetSize);
+    // A stretched draw can request a zero-size atlas source, texture_progress_bar.cpp:424,479-487.
+    const sourceSize =
+      size ?? (mode === 'patch' && sheetCell ? { x: sheetCell.cell.w, y: sheetCell.cell.h } : null);
+    return {
+      texture,
+      textureOwner,
+      direct,
+      size,
+      sourceSize,
+      polygonRegion,
+      textureSize: isPlaceholder ? sampled : size,
+      sheetCell,
+      icon,
+      isPlaceholder,
+    };
+  }, [
+    source,
+    texture,
+    textureOwner,
+    direct,
+    reported,
+    mode,
+    isPlaceholder,
+    sheetCell,
+    icon,
+    polygonAtlas,
+    polygonSheetSize,
+  ]);
 }
 
-/** `Texture2D::get_rect_region`'s cropped clone: identity except the UV window (`linearFill.ts`). */
-function useCroppedTexture(
-  texture: THREE.Texture | null,
-  region: { x: number; y: number; w: number; h: number } | undefined,
-  textureSize: Vector2 | null
-): THREE.Texture | null {
+type Layer = ReturnType<typeof useLayerTexture>;
+
+// texture_progress_bar.cpp:258-263,418-425
+function useNinePatch(
+  layer: Layer,
+  enabled: boolean,
+  margin: NinePatchMargin,
+  fillMode: number,
+  ratio: number,
+  controlSize: Vector2,
+  offset: Vector2 | null
+) {
+  return useMemo(() => {
+    const { textureSize, sourceSize, sheetCell } = layer;
+    if (!enabled || !textureSize || !sourceSize) return null;
+    const draw = drawNinePatchStretched(sourceSize, margin, fillMode, ratio, controlSize, offset);
+    const placed =
+      sheetCell &&
+      drawOnSheet(
+        {
+          offset: draw.dstOffset,
+          size: draw.dstSize,
+          region: { ...draw.srcOffset, w: draw.srcSize.x, h: draw.srcSize.y },
+        },
+        sheetCell
+      );
+    return {
+      offset: placed?.offset ?? draw.dstOffset,
+      geometry: ninePatchGeometry({
+        rectSize: placed?.size ?? draw.dstSize,
+        textureSize,
+        regionOffset: placed?.region ?? draw.srcOffset,
+        regionSize: placed ? { x: placed.region.w, y: placed.region.h } : draw.srcSize,
+        margin: draw.margin,
+        axisH: AxisStretchMode.STRETCH,
+        axisV: AxisStretchMode.STRETCH,
+        drawCenter: true,
+      }),
+    };
+  }, [layer, enabled, margin, fillMode, ratio, controlSize, offset]);
+}
+
+function useCroppedTexture(layer: Layer, region: Rect2 | undefined): THREE.Texture | null {
+  const { texture, textureSize, direct } = layer;
   const { textureColorSpace } = useCanvasColorSpace();
-  const view = useOwnedTextureView(
-    texture,
-    region &&
-      textureSize && {
-        colorSpace: textureColorSpace,
-        wrap: THREE.ClampToEdgeWrapping,
-        window: regionUvWindow(region, textureSize),
-      }
+  const window = region && textureSize && regionUvWindow(region, textureSize);
+  useUvWindow(direct ? texture : null, window ?? FULL_UV_WINDOW);
+  const view = useRectTextureView(
+    direct ? null : layer,
+    window && {
+      colorSpace: textureColorSpace,
+      wrap: THREE.ClampToEdgeWrapping,
+      window,
+    }
   );
   useDrawnPixelWindow(view, textureSize);
-  return view;
+  return direct ? texture : view;
+}
+
+function ImageLayer({
+  layer,
+  color,
+  opacity,
+  renderOrder,
+}: {
+  layer: Layer;
+  color: THREE.Color;
+  opacity: number;
+  renderOrder: number;
+}) {
+  const { texture, size, icon } = layer;
+  if (!texture) return null;
+  return icon ? (
+    <PositionedIcon
+      rect={icon}
+      texture={texture}
+      clipUv={layer.sheetCell?.filterClip}
+      color={color}
+      opacity={opacity}
+      renderOrder={renderOrder}
+    />
+  ) : (
+    size && (
+      <ControlQuad
+        width={size.x}
+        height={size.y}
+        map={texture}
+        color={color}
+        opacity={opacity}
+        renderOrder={renderOrder}
+      />
+    )
+  );
 }
 
 export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
@@ -117,19 +243,26 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
     ],
     sameData
   );
-  const under = useLayerTexture(useNodeReference(props.textureUnder, scope), sampler, redraw);
-  const progress = useLayerTexture(useNodeReference(props.textureProgress, scope), sampler, redraw);
-  const over = useLayerTexture(useNodeReference(props.textureOver, scope), sampler, redraw);
-  const underTexture = under.texture;
-  const progressTexture = progress.texture;
-  const overTexture = over.texture;
-
-  // Memoised, so the geometry and crop memos that read a size rebuild only when its texture changes.
   const ninePatchStretch = props.ninePatchStretch === true;
-  // An unset ViewportTexture reports size 0 yet samples the placeholder, which a nine patch stretches.
-  const underSize = useLayerSize(under, ninePatchStretch);
-  const progressSize = useLayerSize(progress, ninePatchStretch);
-  const overSize = useLayerSize(over, ninePatchStretch);
+  const fillMode = normalizeTextureProgressBarFillMode(props.fillMode);
+  const isRadialMode =
+    fillMode === TextureProgressBarFillMode.CLOCKWISE ||
+    fillMode === TextureProgressBarFillMode.COUNTER_CLOCKWISE ||
+    fillMode === TextureProgressBarFillMode.CLOCKWISE_AND_COUNTER_CLOCKWISE;
+  const radialVal = isRadialMode
+    ? radialFillValue(ratio, clampRadialFillDegrees(props.radialFillDegrees))
+    : null;
+  const drawPolygon = radialVal !== null && radialVal > 0 && radialVal < 1;
+  const imageMode = ninePatchStretch ? 'patch' : 'image';
+  const under = useLayerTexture(useNodeReference(props.textureUnder, scope), sampler, redraw, imageMode);
+  const progress = useLayerTexture(
+    useNodeReference(props.textureProgress, scope),
+    sampler,
+    redraw,
+    drawPolygon ? 'polygon' : ninePatchStretch ? 'patch' : isRadialMode ? 'progress' : 'linear'
+  );
+  const over = useLayerTexture(useNodeReference(props.textureOver, scope), sampler, redraw, imageMode);
+  const { texture: progressTexture, size: progressSize, sourceSize } = progress;
 
   const stretchMarginLeft = props.stretchMarginLeft ?? 0;
   const stretchMarginTop = props.stretchMarginTop ?? 0;
@@ -164,14 +297,9 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
   const progressColor = useItemLinearColor(progressColorSrgb);
   const overColor = useItemLinearColor(overColorSrgb);
 
-  const fillMode = normalizeTextureProgressBarFillMode(props.fillMode);
-  const isRadialMode =
-    fillMode === TextureProgressBarFillMode.CLOCKWISE ||
-    fillMode === TextureProgressBarFillMode.COUNTER_CLOCKWISE ||
-    fillMode === TextureProgressBarFillMode.CLOCKWISE_AND_COUNTER_CLOCKWISE;
-  useDrawnPixelWindow(underTexture, ninePatchStretch ? underSize : null);
+  useDrawnPixelWindow(under.texture, ninePatchStretch ? under.size : null);
   useDrawnPixelWindow(progressTexture, ninePatchStretch && !isRadialMode ? progressSize : null);
-  useDrawnPixelWindow(overTexture, ninePatchStretch ? overSize : null);
+  useDrawnPixelWindow(over.texture, ninePatchStretch ? over.size : null);
   const progressOffsetX = props.textureProgressOffset?.x ?? 0;
   const progressOffsetY = props.textureProgressOffset?.y ?? 0;
   // Memoised on the numbers: a reparse makes a new offset object, which would crop and upload again.
@@ -180,114 +308,85 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
     [progressOffsetX, progressOffsetY]
   );
 
-  const underNinePatch = useMemo(() => {
-    if (!underTexture || !underSize || !ninePatchStretch) return null;
-    const draw = drawNinePatchStretched(underSize, stretchMargin, fillMode, 1.0, controlSize, null);
-    return {
-      draw,
-      geometry: ninePatchGeometry({
-        rectSize: draw.dstSize,
-        textureSize: underSize,
-        regionOffset: draw.srcOffset,
-        regionSize: draw.srcSize,
-        margin: draw.margin,
-        axisH: AxisStretchMode.STRETCH,
-        axisV: AxisStretchMode.STRETCH,
-        drawCenter: true,
-      }),
-    };
-  }, [underTexture, underSize, ninePatchStretch, stretchMargin, fillMode, controlSize]);
-
-  const overNinePatch = useMemo(() => {
-    if (!overTexture || !overSize || !ninePatchStretch) return null;
-    const draw = drawNinePatchStretched(overSize, stretchMargin, fillMode, 1.0, controlSize, null);
-    return {
-      draw,
-      geometry: ninePatchGeometry({
-        rectSize: draw.dstSize,
-        textureSize: overSize,
-        regionOffset: draw.srcOffset,
-        regionSize: draw.srcSize,
-        margin: draw.margin,
-        axisH: AxisStretchMode.STRETCH,
-        axisV: AxisStretchMode.STRETCH,
-        drawCenter: true,
-      }),
-    };
-  }, [overTexture, overSize, ninePatchStretch, stretchMargin, fillMode, controlSize]);
-
-  const progressNinePatch = useMemo(() => {
-    if (!progressTexture || !progressSize || !ninePatchStretch || isRadialMode) return null;
-    const draw = drawNinePatchStretched(
-      progressSize,
-      stretchMargin,
-      fillMode,
-      ratio,
-      controlSize,
-      progressOffset
-    );
-    return {
-      draw,
-      geometry: ninePatchGeometry({
-        rectSize: draw.dstSize,
-        textureSize: progressSize,
-        regionOffset: draw.srcOffset,
-        regionSize: draw.srcSize,
-        margin: draw.margin,
-        axisH: AxisStretchMode.STRETCH,
-        axisV: AxisStretchMode.STRETCH,
-        drawCenter: true,
-      }),
-    };
-  }, [
-    progressTexture,
-    progressSize,
-    ninePatchStretch,
-    isRadialMode,
+  const underNinePatch = useNinePatch(under, ninePatchStretch, stretchMargin, fillMode, 1, controlSize, null);
+  const overNinePatch = useNinePatch(over, ninePatchStretch, stretchMargin, fillMode, 1, controlSize, null);
+  const progressNinePatch = useNinePatch(
+    progress,
+    ninePatchStretch && !isRadialMode,
     stretchMargin,
     fillMode,
     ratio,
     controlSize,
-    progressOffset,
-  ]);
+    progressOffset
+  );
 
   // Radial: `s = get_size()` under nine_patch_stretch (`:459-461`), else the texture's own size.
   const radialSize = ninePatchStretch ? controlSize : progressSize;
   const radialCenter = useMemo(
-    () => (progressSize ? radialRelativeCenter(progressSize, props.radialCenterOffset ?? ZERO) : ZERO),
+    () => progressSize && radialRelativeCenter(progressSize, props.radialCenterOffset ?? ZERO),
     [progressSize, props.radialCenterOffset]
   );
-  const radialFillDegrees = clampRadialFillDegrees(props.radialFillDegrees);
   const radialInitialAngle = normalizeRadialInitialAngle(props.radialInitialAngle);
-  const radialVal = isRadialMode && progressSize ? radialFillValue(ratio, radialFillDegrees) : null;
   const radialGeometry = useMemo(() => {
-    if (radialVal === null || radialVal <= 0 || radialVal >= 1 || !radialSize) return null;
-    return radialFillGeometry(fillMode, radialVal, radialInitialAngle, radialCenter, radialSize, ZERO);
-  }, [radialVal, radialSize, fillMode, radialInitialAngle, radialCenter]);
+    if (!drawPolygon || !radialSize || !radialCenter) return null;
+    return radialFillGeometry(
+      fillMode,
+      radialVal,
+      radialInitialAngle,
+      radialCenter,
+      radialSize,
+      ZERO,
+      progress.polygonRegion
+    );
+  }, [
+    drawPolygon,
+    radialVal,
+    radialSize,
+    fillMode,
+    radialInitialAngle,
+    radialCenter,
+    progress.polygonRegion,
+  ]);
 
-  const progressLinear = useMemo(() => {
-    if (!progressTexture || !progressSize || ninePatchStretch || isRadialMode) return null;
-    return linearProgressDraw(fillMode, ratio, progressSize, progressOffset);
-  }, [progressTexture, progressSize, ninePatchStretch, isRadialMode, fillMode, ratio, progressOffset]);
-  const progressCropped = useCroppedTexture(progressTexture, progressLinear?.region, progressSize);
+  const progressRect = useMemo(() => {
+    if (!sourceSize || !radialSize) return null;
+    // texture_progress_bar.cpp:455-489
+    const draw = isRadialMode
+      ? radialVal === 1 && {
+          offset: progressOffset,
+          size: radialSize,
+          region: { x: 0, y: 0, w: sourceSize.x, h: sourceSize.y },
+        }
+      : !ninePatchStretch && linearProgressDraw(fillMode, ratio, sourceSize, progressOffset);
+    if (!draw) return null;
+    return progress.sheetCell ? drawOnSheet(draw, progress.sheetCell) : draw;
+  }, [
+    sourceSize,
+    radialSize,
+    isRadialMode,
+    radialVal,
+    ninePatchStretch,
+    fillMode,
+    ratio,
+    progressOffset,
+    progress.sheetCell,
+  ]);
+  const cropped = useCroppedTexture(
+    progress,
+    isRadialMode && !progress.isPlaceholder ? undefined : progressRect?.region
+  );
+  const progressDrawn = isRadialMode && !progress.isPlaceholder ? progressTexture : cropped;
 
   return (
     <>
-      {underTexture && underSize && !ninePatchStretch && (
-        <ControlQuad
-          renderOrder={renderOrder}
-          width={underSize.x}
-          height={underSize.y}
-          color={underColor}
-          opacity={underColorSrgb.a}
-          map={underTexture}
-        />
+      {!ninePatchStretch && (
+        <ImageLayer layer={under} renderOrder={renderOrder} color={underColor} opacity={underColorSrgb.a} />
       )}
       {underNinePatch && (
-        <CanvasItemGroup position={[underNinePatch.draw.dstOffset.x, -underNinePatch.draw.dstOffset.y, 0]}>
+        <CanvasItemGroup position={[underNinePatch.offset.x, -underNinePatch.offset.y, 0]}>
           <TexturedFillMesh
             geometry={underNinePatch.geometry}
-            texture={underTexture!}
+            texture={under.texture!}
             color={underColor}
             opacity={underColorSrgb.a}
             renderOrder={renderOrder}
@@ -296,9 +395,7 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
       )}
 
       {progressNinePatch && (
-        <CanvasItemGroup
-          position={[progressNinePatch.draw.dstOffset.x, -progressNinePatch.draw.dstOffset.y, 0]}
-        >
+        <CanvasItemGroup position={[progressNinePatch.offset.x, -progressNinePatch.offset.y, 0]}>
           <TexturedFillMesh
             geometry={progressNinePatch.geometry}
             texture={progressTexture!}
@@ -307,16 +404,6 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
             renderOrder={renderOrder}
           />
         </CanvasItemGroup>
-      )}
-      {isRadialMode && radialVal !== null && radialVal >= 1 && progressTexture && radialSize && (
-        <PositionedIcon
-          rect={{ x: progressOffset.x, y: progressOffset.y, w: radialSize.x, h: radialSize.y }}
-          texture={progressTexture}
-          color={progressColor}
-          opacity={progressColorSrgb.a}
-          renderOrder={renderOrder}
-          canvasKey={renderOrder}
-        />
       )}
       {radialGeometry && progressTexture && (
         <CanvasItemGroup position={[progressOffset.x, -progressOffset.y, 0]}>
@@ -329,15 +416,16 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
           />
         </CanvasItemGroup>
       )}
-      {progressLinear && progressCropped && (
+      {progressRect && progressDrawn && (
         <PositionedIcon
           rect={{
-            x: progressLinear.offset.x,
-            y: progressLinear.offset.y,
-            w: progressLinear.size.x,
-            h: progressLinear.size.y,
+            x: progressRect.offset.x,
+            y: progressRect.offset.y,
+            w: progressRect.size.x,
+            h: progressRect.size.y,
           }}
-          texture={progressCropped}
+          texture={progressDrawn}
+          clipUv={progress.sheetCell?.filterClip}
           color={progressColor}
           opacity={progressColorSrgb.a}
           renderOrder={renderOrder}
@@ -345,21 +433,14 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
         />
       )}
 
-      {overTexture && overSize && !ninePatchStretch && (
-        <ControlQuad
-          renderOrder={renderOrder}
-          width={overSize.x}
-          height={overSize.y}
-          color={overColor}
-          opacity={overColorSrgb.a}
-          map={overTexture}
-        />
+      {!ninePatchStretch && (
+        <ImageLayer layer={over} renderOrder={renderOrder} color={overColor} opacity={overColorSrgb.a} />
       )}
       {overNinePatch && (
-        <CanvasItemGroup position={[overNinePatch.draw.dstOffset.x, -overNinePatch.draw.dstOffset.y, 0]}>
+        <CanvasItemGroup position={[overNinePatch.offset.x, -overNinePatch.offset.y, 0]}>
           <TexturedFillMesh
             geometry={overNinePatch.geometry}
-            texture={overTexture!}
+            texture={over.texture!}
             color={overColor}
             opacity={overColorSrgb.a}
             renderOrder={renderOrder}

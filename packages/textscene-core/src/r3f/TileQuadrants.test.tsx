@@ -33,6 +33,9 @@ import { CanvasItemMaterialBlendMode, CanvasItemMaterialLightMode } from '../god
 import { tileTextureAt } from '../resources/tileset/testing/tileTexture';
 import { materialShaderOf } from './canvasShader/materialShader';
 import { mountedSlots, settleSlots } from './canvasShader/slotProps.testkit';
+import { subResource } from '../testing/subResource';
+import * as atlasBuild from '../resources/textures/atlastexture/build';
+import { texture2DPlaceholder } from '../resources/textures/texture2DPlaceholder';
 
 vi.mock('./canvasShader/CanvasShaderSlot', async () =>
   (await import('./canvasShader/slotProps.testkit')).recordingSlotModule()
@@ -101,6 +104,7 @@ function cell(sourceId: number, x: number, y: number, alternativeId = 0): Placed
 const layerKey = (zFinal: number) => canvasRenderOrder({ layerRank: 0, zFinal, sequence: 5 });
 
 interface Layer {
+  model?: TileSetModel;
   zFinal?: number;
   material?: CanvasItemMaterialProperties | null;
   canvasModulate?: Rgba;
@@ -116,6 +120,7 @@ function render(
     canvasModulate = WHITE_MODULATE,
     selfTint = WHITE_MODULATE,
     space = canvasColorSpaceOf(false),
+    model = MODEL,
   }: Layer = {}
 ) {
   const fake = createFakeResourceLoader();
@@ -142,9 +147,9 @@ function render(
       <TileQuadrants
         quadrants={quadrants.map((cells) => ({
           canvasItemsPosition: { x: 0, y: 0 },
-          cells: drawableCells(MODEL, cells),
+          cells: drawableCells(model, cells),
         }))}
-        model={MODEL}
+        model={model}
         selfTint={selfTint}
         material={material}
         shader={null}
@@ -182,6 +187,55 @@ const canvasKeysOf = (renderer: Rendered) =>
   renderer.scene.findAllByType('Group').map((group) => group.instance.renderOrder);
 
 describe('<TileQuadrants>', () => {
+  it.each([false, true])(
+    'samples the uncut placeholder on either side of a CanvasTexture (padding %s)',
+    async (usesTexturePadding) => {
+      const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture').mockReturnValue(null);
+      const source = (outside: boolean) => {
+        const sheet = 'SubResource("sheet")';
+        const atlas = 'SubResource("atlas")';
+        const canvas = 'SubResource("canvas")';
+        const texture = tileTextureAt(outside ? canvas : atlas, [
+          subResource('NoiseTexture2D', 'sheet', { width: '128', height: '64' }),
+          subResource('AtlasTexture', 'atlas', {
+            atlas: outside ? sheet : canvas,
+            region: 'Rect2(2, 3, 4096, 2048)',
+          }),
+          subResource('CanvasTexture', 'canvas', {
+            diffuse_texture: outside ? atlas : sheet,
+            texture_filter: '1',
+            texture_repeat: '2',
+          }),
+        ]);
+        return { ...atlasSource(0), texture, usesTexturePadding };
+      };
+      try {
+        const model = {
+          ...MODEL,
+          sources: new Map([
+            [0, source(false)],
+            [1, source(true)],
+          ]),
+        };
+        const { tree } = render([[cell(0, 0, 0), cell(1, 1, 0)]], { model });
+        rendered.push(await tree);
+        expect(crop).not.toHaveBeenCalled();
+        const slots = mountedSlots();
+        expect(slots).toHaveLength(2);
+        slots.forEach(({ texture, commands, sampler, canvasTexture }, i) => {
+          expect(texture).toBe(texture2DPlaceholder());
+          const point = usesTexturePadding ? { x: 1, y: 1 } : i === 0 ? { x: 2, y: 3 } : { x: 0, y: 0 };
+          expect(commands).toMatchObject([{ kind: 'rect', region: { source: { ...point, w: 16, h: 16 } } }]);
+          const usesCanvas = !usesTexturePadding || i === 1;
+          expect(sampler).toEqual(usesCanvas ? { filter: 1, repeat: 2 } : { filter: 2, repeat: 1 });
+          expect(Boolean(canvasTexture)).toBe(usesCanvas);
+        });
+      } finally {
+        crop.mockRestore();
+      }
+    }
+  );
+
   it('declares one lit item per quadrant', async () => {
     const { tree, registerCappedItem } = render([[cell(0, 0, 0)], [cell(0, 16, 0)], [cell(1, 0, 16)]]);
     await tree;

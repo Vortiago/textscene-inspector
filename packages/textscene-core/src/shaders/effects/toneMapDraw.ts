@@ -20,6 +20,7 @@ import type { TemplateUniform } from '../template/templateUniforms.js';
 import type { Vec2, Vec3, Vec4 } from '../tslTypes.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { levelTexturesOf, samplerNodeOf } from '../uniforms/samplerNodes.js';
+import { volumeFormatKey } from '../uniforms/srgbView.js';
 
 /** The name a draw binds glow level `level` by: `source_glow` itself for the first. */
 export const glowLevelName = (level: number) => (level === 0 ? 'source_glow' : `source_glow#${level}`);
@@ -55,14 +56,17 @@ const SPECIALISED_MEMBERS: ReadonlySet<string> = new Set([FLAGS, TONE_MAPPER, GL
  * A number per variant, for the draw cache.
  * @perFrame
  */
-export function toneMapVariantKey(variant: ToneMapVariant): number {
+export function toneMapVariantKey(variant: ToneMapVariant, correction?: THREE.Texture): number {
   const switches =
     Number(variant.usesBicubicGlow) |
     (Number(variant.usesOneDimensionalLut) << 1) |
     (Number(variant.isOpaque) << 2) |
     (Number(variant.isEncodedOnWrite) << 3);
   const literals = variant.flags + 256 * (variant.toneMapper + 8 * variant.glowMode);
-  return switches + 16 * (literals + 256 * 8 * 8 * variant.weighedGlowLevels);
+  // The draw restores its placeholder after each frame. Keep one variant per volume read (tonemap.glsl:470).
+  const format = correction && !variant.usesOneDimensionalLut ? volumeFormatKey(correction) : 0;
+  const levels = variant.weighedGlowLevels + (1 << GLOW_LEVELS) * format;
+  return switches + 16 * (literals + 256 * 8 * 8 * levels);
 }
 
 /** One draw of `tonemap.glsl`: its triangle, its push constants by `params.member`, and its samplers. */
@@ -127,7 +131,11 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
     resources
   );
   // The pass writes WebGL's bottom-first rows, so the frame and the glow, stored top first, read reversed.
-  for (const texture of resources.textures.values()) readAsStored(texture);
+  for (const [name, texture] of resources.textures) {
+    // A 1D lookup samples Godot's top row at y=0, tonemap.glsl:461-466.
+    if (variant.usesOneDimensionalLut && name === 'source_color_correction') readRowsReversed(texture);
+    else readAsStored(texture);
+  }
   for (const name of CHAIN_TEXTURES) {
     const texture = resources.textures.get(name);
     if (texture) readRowsReversed(texture);

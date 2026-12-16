@@ -4,17 +4,16 @@
  * on commit (`colorMaps.includes(key)`, `events-*.js`), so an R3F bump can break it.
  */
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { ViewportSamplerProvider } from './canvasItemTextureSampler';
 import { act, renderHook } from '@testing-library/react';
 import { fakeTiledUploads } from './tiledUpload/fakeTiledUploads.testkit';
 import * as THREE from 'three';
-import { canvasMapProps, useCanvas2DTexture } from './canvas2DTextureDecode';
+import { canvasMapProps, useOwnerCanvas2DTexture } from './canvas2DTextureDecode';
 import { markSrgbBytes } from './srgbByteTextures';
 import { canvasColorSpaceOf } from './canvasColorSpace';
 
 const LINEAR_CANVAS = canvasColorSpaceOf(true);
-
-/** Linear and Disabled, the viewport defaults (`viewport.h:419-420`). */
-const DEFAULT_SAMPLER = { filter: 2, repeat: 1 };
 
 function makeTexture(colorSpace: THREE.ColorSpace = THREE.SRGBColorSpace): THREE.Texture {
   const texture = new THREE.Texture();
@@ -22,9 +21,9 @@ function makeTexture(colorSpace: THREE.ColorSpace = THREE.SRGBColorSpace): THREE
   return texture;
 }
 
-describe('useCanvas2DTexture', () => {
+describe('useOwnerCanvas2DTexture', () => {
   it('returns null for a null/undefined input, allocating nothing', () => {
-    const { result } = renderHook(({ tex }) => useCanvas2DTexture(tex, DEFAULT_SAMPLER), {
+    const { result } = renderHook(({ tex }) => useOwnerCanvas2DTexture(tex), {
       initialProps: { tex: null as THREE.Texture | null },
     });
     expect(result.current).toBeNull();
@@ -32,7 +31,7 @@ describe('useCanvas2DTexture', () => {
 
   it('clones the input and pins the clone to NoColorSpace, leaving the source untouched', () => {
     const source = makeTexture(THREE.SRGBColorSpace);
-    const { result } = renderHook(({ tex }) => useCanvas2DTexture(tex, DEFAULT_SAMPLER), {
+    const { result } = renderHook(({ tex }) => useOwnerCanvas2DTexture(tex), {
       initialProps: { tex: source as THREE.Texture | null },
     });
     expect(result.current).not.toBeNull();
@@ -43,7 +42,7 @@ describe('useCanvas2DTexture', () => {
 
   it('is immune to a downstream reassignment, e.g. from applyProps auto-tagging', () => {
     const source = makeTexture();
-    const { result } = renderHook(({ tex }) => useCanvas2DTexture(tex, DEFAULT_SAMPLER), {
+    const { result } = renderHook(({ tex }) => useOwnerCanvas2DTexture(tex), {
       initialProps: { tex: source as THREE.Texture | null },
     });
     const clone = result.current!;
@@ -54,7 +53,7 @@ describe('useCanvas2DTexture', () => {
   it('re-clones when the source texture identity changes', () => {
     const first = makeTexture();
     const second = makeTexture();
-    const { result, rerender } = renderHook(({ tex }) => useCanvas2DTexture(tex, DEFAULT_SAMPLER), {
+    const { result, rerender } = renderHook(({ tex }) => useOwnerCanvas2DTexture(tex), {
       initialProps: { tex: first as THREE.Texture | null },
     });
     const firstClone = result.current;
@@ -63,15 +62,20 @@ describe('useCanvas2DTexture', () => {
   });
 });
 
-describe('useCanvas2DTexture sampler', () => {
+describe('useOwnerCanvas2DTexture sampler', () => {
   it("samples the clone with the item's filter and repeat, whatever the source was handed over with", () => {
     const NEAREST = 1;
     const REPEAT_MIRROR = 3;
     const source = makeTexture();
     source.wrapS = source.wrapT = THREE.RepeatWrapping;
-    const { result } = renderHook(() =>
-      useCanvas2DTexture(source, { filter: NEAREST, repeat: REPEAT_MIRROR })
-    );
+    const { result } = renderHook(() => useOwnerCanvas2DTexture(source), {
+      wrapper: ({ children }) =>
+        createElement(
+          ViewportSamplerProvider,
+          { value: { filter: NEAREST, repeat: REPEAT_MIRROR } },
+          children
+        ),
+    });
     const clone = result.current!;
     expect([clone.magFilter, clone.minFilter]).toEqual([THREE.NearestFilter, THREE.NearestFilter]);
     expect([clone.wrapS, clone.wrapT]).toEqual([THREE.MirroredRepeatWrapping, THREE.MirroredRepeatWrapping]);
@@ -79,13 +83,13 @@ describe('useCanvas2DTexture sampler', () => {
   });
 });
 
-describe('useCanvas2DTexture in a canvas', () => {
+describe('useOwnerCanvas2DTexture in a canvas', () => {
   it('clamps the clone before its upload, and draws it unchanged once uploaded', async () => {
     const { pending, wrapper } = fakeTiledUploads();
     const source = makeTexture();
     source.name = 'large';
     source.wrapS = source.wrapT = THREE.RepeatWrapping;
-    const { result } = renderHook(() => useCanvas2DTexture(source, DEFAULT_SAMPLER), { wrapper });
+    const { result } = renderHook(() => useOwnerCanvas2DTexture(source), { wrapper });
 
     const [upload] = pending;
     expect(upload?.texture.wrapS).toBe(THREE.ClampToEdgeWrapping);

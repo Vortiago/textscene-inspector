@@ -4,15 +4,14 @@
  * its own element over it with `<ButtonOverlayIcon>`. A static viewer has no hover draw state.
  */
 import { useMemo } from 'react';
-import type * as THREE from 'three';
+import type { IconView } from '../../../../r3f/controls/native/useIconTexture';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { Rgba } from '../../../../godot/math/math';
 import { canvasPieceSlot, wholeKeySlot } from '../../../../r3f/canvasItemState';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
-import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
-import { useIconModulate, useIconRefTexture } from '../../../../r3f/controls/native/useButtonIcon';
+import { useButtonIcon, useIconModulate } from '../../../../r3f/controls/native/useButtonIcon';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
@@ -53,17 +52,7 @@ export function ButtonPainter({
   const tintedFontColor = useMemo(() => tintColor(textTheme.color, tint.own), [textTheme.color, tint.own]);
   const textOutline = useTintedTextOutline(solveNode, tint.own);
 
-  const ownIconTexture = useIconRefTexture(solveNode, icon);
-  // A theme icon the Control gave this Button: the vendored default is a 16x16 SVG whose size
-  // `textureSize` already holds, since the loader returns a blank texture before the decode.
-  const givenIcon = props.themeIcon;
-  // Without either, the theme icon `icon` stands in for the property (`button.cpp:224-227`).
-  const themedIconName = givenIcon?.name ?? (icon ? undefined : 'icon');
-  const themedIconTexture = useNodeIcon(
-    themedIconName === undefined ? undefined : solveNode.icons[themedIconName],
-    givenIcon?.vendoredUrl ?? null
-  );
-  const iconTexture = themedIconName === undefined ? ownIconTexture : themedIconTexture;
+  const drawnIcon = useButtonIcon(solveNode, icon, props.themeIcon, content.icon?.rect);
   const iconModulate = useIconModulate(iconColor, tint.own);
 
   return (
@@ -77,10 +66,9 @@ export function ButtonPainter({
           renderOrder={renderOrder}
         />
       )}
-      {content.icon && (
+      {drawnIcon && (
         <PositionedIcon
-          rect={content.icon.rect}
-          texture={iconTexture}
+          {...drawnIcon}
           color={iconModulate.color}
           opacity={iconModulate.opacity}
           renderOrder={renderOrder}
@@ -106,7 +94,7 @@ export function ButtonPainter({
 interface ButtonOverlayIconProps {
   /** The icon's rect in the Button's top-left coordinates. */
   rect: Rect2;
-  texture: THREE.Texture | null;
+  texture: IconView | null;
   /** The theme colour the subclass draws the icon in, before the item's tint. */
   color: Rgba;
   tint: Rgba;
