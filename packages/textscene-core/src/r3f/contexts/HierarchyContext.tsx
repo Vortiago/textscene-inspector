@@ -8,8 +8,10 @@ import type { TscnNode } from '../../parser/types.js';
 import type { SceneGraph } from '../../core/SceneGraph.js';
 import { useSceneSnapshot } from '@textscene/utils/sceneRead';
 import type { Scene } from '../../scene/openScene.js';
+import type { JobView } from '../frameProfile/jobRecorder.js';
 
 export interface HierarchyContextValue {
+  jobs?: JobView;
   sceneGraph: SceneGraph | null;
   panelId: string;
   /** The scene the graph is drawn from, which holds the current cameras a view reads. */

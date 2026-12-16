@@ -58,7 +58,8 @@ function useAttachedView(scene: Scene | undefined): { readonly current: boolean 
 /** Reports each frame the view draws. `isFullSize`: the frame drew at the size a capture reads. */
 export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | null) => void {
   const store = useViewStatusStore();
-  const scene = useOptionalHierarchy()?.scene;
+  const hierarchy = useOptionalHierarchy();
+  const scene = hierarchy?.scene;
   const work = useViewWork();
   const { scriptedNodeCount, hasCurrentCamera } = useGameStartFacts();
   const facts = useMemo<ViewSettled>(
@@ -84,6 +85,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
   return (isFullSize, awaitedCamera = null) => {
     if (!store || !isAttached.current) return;
     frame.revision = revision;
+    hierarchy?.jobs?.drawn(revision);
     frame.isFullSize = isFullSize;
     frame.awaitedCamera = awaitedCamera;
     frame.isAwaitingYield = awaitedYield?.current ?? false;

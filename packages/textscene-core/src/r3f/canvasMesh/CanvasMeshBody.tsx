@@ -80,7 +80,7 @@ export function CanvasMeshBody<Input>({
   hasUndrawnCommands,
   children,
 }: CanvasMeshBodyProps<Input>) {
-  const { canvasTexture, source, sampler, atlasCell } = texture[DRAWN_TEXTURE];
+  const { canvasTexture, source, sampler, atlasCell, textureOwner, jobSlot } = texture[DRAWN_TEXTURE];
   const untextured = useMemo(() => untexturedOf(surfaces), [surfaces]);
   // A texture that is not here yet draws nothing, whatever the item draws with no image.
   const isArriving = texture.state === 'arriving';
@@ -93,8 +93,18 @@ export function CanvasMeshBody<Input>({
     [hasShaderRegion, untextured, drawn]
   );
   const shadedCommands = useCallback(
-    () => shadedCommandsOf({ shaderRegion, meshLayout, source, atlasCell, canvasTexture, sampler }),
-    [shaderRegion, meshLayout, source, atlasCell, canvasTexture, sampler]
+    () =>
+      shadedCommandsOf({
+        shaderRegion,
+        meshLayout,
+        source,
+        atlasCell,
+        canvasTexture,
+        sampler,
+        textureOwner,
+        jobSlot,
+      }),
+    [shaderRegion, meshLayout, source, atlasCell, canvasTexture, sampler, textureOwner, jobSlot]
   );
   // Godot draws a cycle's viewports in tree order, each sampling the other's last frame
   // (`renderer_viewport.cpp:91-126`). The previewer cannot, so it shows the placeholder.
@@ -250,6 +260,8 @@ function PrimitiveMesh({
 }
 
 interface ShadedSources {
+  textureOwner?: object;
+  jobSlot?: object;
   shaderRegion: CanvasRectRegion | undefined;
   meshLayout: () => readonly CanvasShaderCommand[] | null;
   source: THREE.Texture | null;

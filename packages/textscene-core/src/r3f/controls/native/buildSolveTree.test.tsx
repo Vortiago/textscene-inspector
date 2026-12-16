@@ -493,6 +493,48 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
     expect(result.current.tree[0]?.textureSize).toEqual({ x: 640, y: 80 });
   });
 
+  it.each([false, true])(
+    'reloads a TextureRect resource only as the kinds read, even after eviction (theme %s)',
+    async (readTheme) => {
+      const loader = createFakeResourceLoader();
+      const path = 'res://noise.tres';
+      const file = (width: number) =>
+        parseTresFile(
+          `[gd_resource type="NoiseTexture2D" format=3]\n\n[resource]\nwidth = ${width}\nheight = 64\n`
+        );
+      loader.resources.seed(path, file(64));
+      const external = [{ id: '1', type: 'Texture2D', path }];
+      const nodes = [
+        node('Part', 'TextureRect', { properties: { name: 'Part', texture: 'ExtResource("1")' } }),
+      ];
+      if (readTheme) {
+        external.push({ id: '2', type: 'Theme', path });
+        nodes.push(control('Another', { theme: 'ExtResource("2")' }));
+        loader.themes.seed(path, themeResource());
+      }
+      const { result } = renderHook(() => useBuildSolveTree(nodes, external, []), {
+        wrapper: wrapperFor(loader.loader),
+      });
+      const requested: string[] = [];
+      for (const type of [
+        'resources',
+        'textures',
+        'themes',
+        'scenes',
+        'loadOutcomes',
+        'directories',
+      ] as const) {
+        loader[type].setRequestImpl((key) => requested.push(type + '/' + key));
+      }
+      loader.resources.cache.delete(path);
+      await act(async () => loader.loader.provideFile(path));
+      expect(requested).toEqual(readTheme ? ['resources/' + path, 'themes/' + path] : ['resources/' + path]);
+      expect(result.current.tree[0]?.textureSize).toEqual({ x: 64, y: 64 });
+      await act(async () => loader.resources._resolve(path, file(128)));
+      expect(result.current.tree[0]?.textureSize).toEqual({ x: 128, y: 64 });
+    }
+  );
+
   it('leaves an invalidated texture alone when the tree never read it', async () => {
     const loader = createFakeResourceLoader();
     const nodes = [

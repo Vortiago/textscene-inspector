@@ -10,6 +10,22 @@ describe('WebResourceProvider', () => {
   });
 
   describe('loadResource - uploaded files', () => {
+    it('can reset only the active project while leaving another upload at the same path intact', async () => {
+      const path = 'res://nested/image.tres';
+      provider.addUploadedFile(path, new File(['first'], 'image.tres'));
+      provider.setResourceRoot('other');
+      provider.addUploadedFile(path, new File(['second'], 'image.tres'));
+      const changed = vi.fn();
+      const stop = provider.watch(changed);
+      expect(provider.removeUploadedFile(path, true)).toBe(true);
+      expect(provider.removeUploadedFile(path, true)).toBe(false);
+      expect(await provider.stamp(path)).toBeNull();
+      provider.setResourceRoot('');
+      expect(await provider.loadResource(path, 'Resource')).toBe('first');
+      expect(changed.mock.calls).toEqual([[path]]);
+      stop();
+    });
+
     // Happy path: Text resource
     it('should load text resource from uploaded files', async () => {
       const tscnContent = '[gd_scene format=3]\n[node name="Test" type="Node3D"]';
@@ -50,6 +66,21 @@ describe('WebResourceProvider', () => {
   });
 
   describe('loadResource - fixture fallback', () => {
+    it('keeps a literal percent and a space distinct across the mirror and uploads', async () => {
+      const path = 'res://20%20roughness.tres';
+      const twin = 'res://20 roughness.tres';
+      provider.setResourceRoot('games/ø +#');
+      vi.mocked(global.fetch).mockImplementation(async (url) => new Response(String(url)));
+      const root = '/fixtures/games/%C3%B8%20%2B%23/';
+      expect(await provider.loadResource(path)).toBe(root + '20%2520roughness.tres');
+      expect(await provider.loadResource(twin)).toBe(root + '20%20roughness.tres');
+      provider.addUploadedFile(path, new File(['saved'], '20%20roughness.tres'));
+      expect(await provider.loadResource(path)).toBe('saved');
+      expect(await provider.loadResource(twin)).toBe(root + '20%20roughness.tres');
+      provider.removeUploadedFile(path);
+      expect(await provider.loadResource(path)).toBe(root + '20%2520roughness.tres');
+    });
+
     // Happy path: Fetch from fixtures
     it('should fetch external scene from /fixtures/ when res:// prefix', async () => {
       const tscnContent = '[gd_scene format=3]\n[node name="Child" type="Node3D"]';

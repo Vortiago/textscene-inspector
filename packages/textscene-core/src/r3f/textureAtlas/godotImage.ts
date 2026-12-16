@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AnimatedTextureProxy } from '../../resources/textures/animatedtexture/proxy.js';
 import { imageSize, readImagePixels } from '../../resources/formats/image/imagePixels.js';
+import { imageSizeInto, type ImageSize } from '../../resources/formats/image/imageSize.js';
 import { isLiveTarget, liveTargetPixels } from '../liveTargets.js';
 import { perObject } from '@textscene/utils/perObject';
 import { isBottomUp, reverseRowsInPlace, reversedRows } from '../../utils/reversedRows.js';
@@ -48,29 +49,60 @@ function readOwnFormatImage(texture: THREE.Texture): OwnFormatImage | undefined 
   return isBottomUp(texture) ? topRowFirst({ ...size, data }) : { ...size, data };
 }
 
+export interface OwnFormatInput
+  extends ImageSize, Pick<THREE.Texture, 'version' | 'image' | 'flipY' | 'type' | 'format' | 'colorSpace'> {
+  readonly texture: THREE.Texture;
+  readonly data: unknown;
+}
+
+const inputs = perObject((_texture: THREE.Texture) => ({
+  current: undefined as OwnFormatInput | undefined,
+  width: 0,
+  height: 0,
+}));
+
+// A decoded image can acquire dimensions before the next upload changes the texture version.
+export function ownFormatInput(texture: THREE.Texture): OwnFormatInput {
+  const slot = inputs(texture);
+  const old = slot.current;
+  const { version, image, flipY, type, format, colorSpace } = texture;
+  const data = (image as { data?: unknown } | null)?.data;
+  const size = imageSizeInto(slot, image);
+  const width = size?.width ?? 0;
+  const height = size?.height ?? 0;
+  if (
+    old &&
+    old.version === version &&
+    old.image === image &&
+    old.data === data &&
+    old.width === width &&
+    old.height === height &&
+    old.flipY === flipY &&
+    old.type === type &&
+    old.format === format &&
+    old.colorSpace === colorSpace
+  )
+    return old;
+  slot.current = { texture, version, image, data, width, height, flipY, type, format, colorSpace };
+  return slot.current;
+}
+
 interface HeldRead {
   holds: number;
-  version: number;
   image: OwnFormatImage | undefined;
 }
 
-/** Written only by `holdOwnFormatImage`: a texture's read while a hold of it lasts, dropped with the last. */
-const heldReads = perObject((_texture: THREE.Texture): HeldRead => ({
+const heldReads = perObject((_input: OwnFormatInput): HeldRead => ({
   holds: 0,
-  version: -1,
   image: undefined,
 }));
 
-/** `texture`'s pixels in their own format, read once for overlapping holds. The caller calls `release`. */
-export function holdOwnFormatImage(texture: THREE.Texture): {
+export function holdOwnFormatImage(input: OwnFormatInput): {
   image: OwnFormatImage | undefined;
   release: () => void;
 } {
-  const read = heldReads(texture);
-  if (read.holds === 0 || read.version !== texture.version) {
-    read.image = readOwnFormatImage(texture);
-    read.version = texture.version;
-  }
+  const read = heldReads(input);
+  if (read.holds === 0) read.image = readOwnFormatImage(input.texture);
   read.holds += 1;
   const release = () => {
     read.holds -= 1;
@@ -110,10 +142,10 @@ function readsAsBytes({ format, type }: THREE.Texture): boolean {
  */
 export function readableTextures(
   textures: readonly THREE.Texture[]
-): { texture: THREE.Texture; image: GodotImage }[] {
+): { texture: THREE.Texture; source: THREE.Texture; image: GodotImage }[] {
   return textures.flatMap((texture) => {
     const source = texture instanceof AnimatedTextureProxy ? (texture.pixelsForAtlas ?? texture) : texture;
     const image = isLiveTarget(source) ? readLiveTargetImage(source) : godotImage(source);
-    return image ? [{ texture, image }] : [];
+    return image ? [{ texture, source, image }] : [];
   });
 }

@@ -48,6 +48,7 @@ const clipScratch: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
 
 /** What a light hands the template draws: its row of `light_array` on a view, and its shadow's inputs. */
 export interface LightRowSource {
+  readonly cookie?: THREE.Texture;
   listedRow(view: CanvasLightView, shadow: LightShadowRow | null): CanvasLightRow | null;
   /** The light's shadow on `view`, or null for none there (`renderer_viewport.cpp:478`). */
   shadowedLight(view: TargetView): ShadowedLight | null;
@@ -123,6 +124,10 @@ class LightTermRow implements OwnedLightRow {
 
   constructor(term: LightTerm) {
     this.term = term;
+  }
+
+  get cookie(): THREE.Texture | undefined {
+    return this.term.kind === 'point' ? this.term.cookie : undefined;
   }
 
   readonly setOrigin = (origin: THREE.Object3D | null): void => {

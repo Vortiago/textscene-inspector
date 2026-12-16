@@ -82,6 +82,9 @@ export interface PositionalLight {
 
 /** The omni, spot and area rows, each nearest the camera first (`light_storage.cpp:818-826`). */
 export class PositionalLightWords {
+  readonly omniLights: PositionalLight[] = [];
+  readonly spotLights: PositionalLight[] = [];
+  readonly areaLights: PositionalLight[] = [];
   private readonly omniRows = new LightRows();
   private readonly spotRows = new LightRows();
   private readonly areaRows = new LightRows();
@@ -104,7 +107,8 @@ export class PositionalLightWords {
   pack(lights: readonly PositionalLight[], cameraWorld: THREE.Matrix4): void {
     cameraWorld.decompose(sortOrigin, cameraRotation, scale);
     cameraView.copy(cameraWorld).invert();
-    splitByKind(lights);
+    const { omniLights, spotLights, areaLights } = this;
+    splitByKind(lights, this);
     this.coverageChanged = this.boxes.length !== lights.length;
     this.omniRows.write(omniLights, cameraWorld, this, 0);
     this.spotRows.write(spotLights, cameraWorld, this, omniLights.length);
@@ -118,10 +122,6 @@ const cameraRotation = new THREE.Quaternion();
 const sortOrigin = new THREE.Vector3();
 const leftOrigin = new THREE.Vector3();
 const rightOrigin = new THREE.Vector3();
-
-const omniLights: PositionalLight[] = [];
-const spotLights: PositionalLight[] = [];
-const areaLights: PositionalLight[] = [];
 
 /**
  * The light buffers of `lights` seen from a camera at `cameraWorld`.
@@ -137,7 +137,10 @@ export function positionalLightWords(
 }
 
 /** @perFrame */
-function splitByKind(lights: readonly PositionalLight[]): void {
+function splitByKind(
+  lights: readonly PositionalLight[],
+  { omniLights, spotLights, areaLights }: PositionalLightWords
+): void {
   let omniCount = 0;
   let spotCount = 0;
   let areaCount = 0;
@@ -363,7 +366,7 @@ const localBounds = new LightBounds();
  * The light's local bounds placed in world space (`light_storage.cpp:428-455`, 4.7.2 `:529-534`).
  * @perFrame
  */
-function lightBox(light: PositionalLight, target: THREE.Box3): THREE.Box3 {
+export function lightBox(light: PositionalLight, target: THREE.Box3): THREE.Box3 {
   const { min, max } = light.area
     ? areaLightBounds(light.range, light.area.size, localBounds)
     : positionalLightBounds(light.range, light.isSpot ? degToRad(light.spotAngle) : null, localBounds);

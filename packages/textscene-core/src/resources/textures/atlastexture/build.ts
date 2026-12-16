@@ -10,6 +10,7 @@ import { imageSize, readImagePixels, type ImagePixels } from '../../formats/imag
 import { copySampling } from '../copySampling';
 import { carriesMipLevels } from '../godotTextureFilter';
 import { texelTexture, textureMipChain } from '../texelTexture';
+import { inheritTexelOrigin } from '../texelOrigin';
 import type { MipLevel } from '../../processing/mipChain';
 import { clamp } from '../../../godot/math/math';
 import { copyGodotFormat } from '../sourceColorSpace';
@@ -61,12 +62,15 @@ export function rasterizeAtlasTexture(
   const raw = rawPixels(sheet, atlas);
   if (!raw) return null;
   // A material binds the atlas's own texture (`atlas_texture.cpp:55-58`), so the crop reads as it.
-  const crop = copySampling(cropRawPixels(raw, layout), sheet);
-  const sheetLevels = sheet.mipmaps as MipLevel[];
+  let crop = copySampling(cropRawPixels(raw, layout), sheet);
   // Half-float levels are no bytes: `mipChain` would average their bits, so such a crop carries no chain.
-  if (!carriesMipLevels(sheet) || raw.data instanceof Uint16Array) return copyGodotFormat(crop, sheet);
-  const rawLevels = sheetLevels.map((level) => ({ ...level, isBottomUp: raw.isBottomUp }));
-  return copyGodotFormat(withSheetMipChain(crop, rawLevels, layout), sheet);
+  if (carriesMipLevels(sheet) && !(raw.data instanceof Uint16Array)) {
+    const sheetLevels = sheet.mipmaps as MipLevel[];
+    const rawLevels = sheetLevels.map((level) => ({ ...level, isBottomUp: raw.isBottomUp }));
+    crop = withSheetMipChain(crop, rawLevels, layout);
+  }
+  inheritTexelOrigin(crop, raw.data);
+  return copyGodotFormat(crop, sheet);
 }
 
 /**

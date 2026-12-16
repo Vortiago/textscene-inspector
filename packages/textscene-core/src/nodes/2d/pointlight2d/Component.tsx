@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasItem2D } from '../../../r3f/components/CanvasItem2D';
 import { useDecalAtlasMember } from '../../../resources/textures/animatedtexture/context';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useDecodedTexture2DSlot, useDrawnTexture2D } from '../../../resources/useTexture2D';
 import type { ImageSize } from '../../../resources/formats/image/imageSize';
 import type { AnimatedTexturePlayer } from '../../../resources/textures/animatedtexture/player';
@@ -47,22 +47,23 @@ export function PointLight2D({ node, children }: NodeComponentProps) {
   const editRects = useEditRects();
   const reference = useNodeReference(props.texture, scope);
   const read = useReferencedResource(reference, TEXTURE_2D);
-  const previous = useRef<Read<Texture2D>>(NONE);
+  const previous = useRef<{ reference: ScopedReference; read: Read<Texture2D> }>({ reference, read: NONE });
   const rid = read.value?.form === 'atlas' ? read.value.sheet : read;
   // The renderer rejects a CanvasTexture RID before changing the light (renderer_canvas_render_rd.cpp:946).
   const rejected = rid.value?.form === 'canvas';
-  const accepted = rejected || rid.status === 'pending' ? previous.current : read;
+  const assigned = useMemo(() => ({ reference, read }), [reference, read]);
+  const accepted = rejected || rid.status === 'pending' ? previous.current : assigned;
   useLayoutEffect(() => {
     previous.current = accepted;
   }, [accepted]);
-  const slot = useDrawnTexture2D(accepted, 'plain', undefined, { drawBase: false });
+  const slot = useDrawnTexture2D(accepted.reference, accepted.read, 'plain', undefined, { drawBase: false });
   // A light that draws no quad makes no view: it would clone and upload a light texture nothing draws.
   useDecalAtlasMember(slot.animated?.proxy ?? slot.atlasCell?.sheet ?? slot.texture);
   const cookie = useTextureView(
     isEnabled && !slot.missing ? (slot.animated?.atlas ?? slot.texture) : null,
     COOKIE_SAMPLER
   );
-  const atlas = accepted.value?.form === 'atlas' ? accepted.value.atlas : null;
+  const atlas = accepted.read.value?.form === 'atlas' ? accepted.read.value.atlas : null;
   usePointLightEditRect(rejected ? undefined : slot.size, rejected ? undefined : slot.animated, atlas, props);
 
   // A disabled light still draws its children: `enabled` switches the light alone. With no light
@@ -121,7 +122,7 @@ function AssignedLightBounds({
   read: Read<Texture2D>;
   props: PointLight2DProperties;
 }) {
-  const slot = useDecodedTexture2DSlot(read, 'plain', false);
+  const slot = useDecodedTexture2DSlot(reference, read, 'plain', false);
   const sheet = slot.result.size ?? slot.sheetSize;
   const measured = slot.atlas ? atlasTextureSize(slot.atlas, sheet ?? null) : sheet;
   const atLoad = useReferencedResource(measured ? null : reference, KNOWN_TEXTURE_2D_SIZE).value;

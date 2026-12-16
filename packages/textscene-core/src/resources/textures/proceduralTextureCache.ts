@@ -8,6 +8,7 @@
 import type * as THREE from 'three';
 import { identityKey } from '../../utils/identityKey.js';
 import { LRUCache } from '../LRUCache.js';
+import { HOLD_TEXTURE, type HoldableTexture } from './textureHold.js';
 
 /**
  * Distinct procedural textures kept resident: generous for real scenes, which
@@ -15,7 +16,10 @@ import { LRUCache } from '../LRUCache.js';
  */
 const MAX_ENTRIES = 64;
 
-const cache = new LRUCache<THREE.Texture>(MAX_ENTRIES, (_key, texture) => texture.dispose());
+const cache = new LRUCache<HoldableTexture>(MAX_ENTRIES, (_key, texture) => {
+  delete texture[HOLD_TEXTURE];
+  texture.dispose();
+});
 
 /**
  * The shared texture `id` names for `owner`, rasterised on first request. `owner` is the decoded
@@ -33,7 +37,7 @@ export function proceduralTexture(
 
   const rasterized = rasterize();
   if (!rasterized) return null;
-  cache.set(key, rasterized);
+  cacheProceduralTexture(key, rasterized);
   return rasterized;
 }
 
@@ -52,7 +56,16 @@ export function cachedProceduralTexture(key: string): THREE.Texture | undefined 
 }
 
 /** Caches a texture built under a content key. The cache owns it from now on. */
-export function cacheProceduralTexture(key: string, texture: THREE.Texture): void {
+export function cacheProceduralTexture(key: string, texture: HoldableTexture): void {
+  texture[HOLD_TEXTURE] = () => {
+    pinProceduralTexture(key);
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      unpinProceduralTexture(key);
+    };
+  };
   cache.set(key, texture);
 }
 

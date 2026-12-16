@@ -1,13 +1,28 @@
 name: Cache the VS Code test build
 description: Resolve the editor version and cache the downloaded build for this runner.
 
+inputs:
+  stable-version:
+    description: Exact stable release from the shared lookup. Ignored for minimum and pinned versions.
+    required: false
+
 runs:
   using: composite
   steps:
     - id: version
       shell: bash
+      env:
+        STABLE_VERSION: ${{ inputs.stable-version }}
       run: |
-        version=$(node scripts/ci/vscodeTestCacheVersion.mjs)
+        requested=${TEXTSCENE_VSCODE_VERSION:-stable}
+        if [[ "$requested" == stable ]]; then
+          if [[ -z "$STABLE_VERSION" || "$STABLE_VERSION" == stable || "$STABLE_VERSION" == min ]]; then
+            echo "::error::Expected an exact version from the stable VS Code lookup"
+            exit 1
+          fi
+          requested=$STABLE_VERSION
+        fi
+        version=$(TEXTSCENE_VSCODE_VERSION="$requested" node scripts/ci/vscodeTestCacheVersion.mjs)
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "TEXTSCENE_VSCODE_VERSION=$version" >> "$GITHUB_ENV"
 

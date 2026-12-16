@@ -3,6 +3,7 @@ import * as logger from '@textscene/utils/logger';
 import type { ImageSize } from '../../resources/formats/image/imagePixels.js';
 import type { MipLevel } from '../../resources/processing/mipChain.js';
 import type { AtlasRect } from '../../resources/textures/atlastexture/types.js';
+import { markAtlasPlacement } from '../../resources/textures/texelOrigin.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 import { AtlasHolders } from './atlasHolders.js';
 import { AtlasTexture, holdAtlasLevels } from './atlasTexture.js';
@@ -80,9 +81,12 @@ export function createTextureAtlas<Placement>(
     images.length = count;
     holdAtlasLevels(texture, format.levels(layout, images, texture.mipmaps as MipLevel[]));
     placements.clear();
-    layout.rects.forEach((rect, index) =>
-      placements.set(readable[index]!.texture, format.place(rect, layout))
-    );
+    layout.rects.forEach((rect, index) => {
+      const { texture, source } = readable[index]!;
+      const placement = format.place(rect, layout);
+      placements.set(texture, placement);
+      markAtlasPlacement(placement, source);
+    });
     state.leftTexturesOut = wanted !== undefined;
     state.previousLimit = maxTextureSize;
   }

@@ -30,10 +30,11 @@ function renderOverlay(showPerformance: boolean) {
 }
 
 describe('PerformanceOverlay', () => {
-  it("shows the profile's latest window while the toggle is on", () => {
+  it('shows the latest window even when two arrive while the totals load', async () => {
     const store = renderOverlay(true);
     act(() => store.frameMeasured(STATS));
-    expect(screen.getByTestId('performance-fps').textContent).toBe('50 FPS');
+    act(() => store.frameMeasured({ ...STATS, fps: 40 }));
+    expect((await screen.findByTestId('performance-fps')).textContent).toBe('40 FPS');
   });
 
   it('shows that it is measuring before the first window arrives', () => {
@@ -41,17 +42,34 @@ describe('PerformanceOverlay', () => {
     expect(screen.getByTestId('performance-overlay').textContent).toBe('Measuring…');
   });
 
+  it('loads resource details on demand without remounting the record button', async () => {
+    const store = renderOverlay(true);
+    act(() => store.frameMeasured(STATS));
+    const button = await screen.findByRole('button', { name: 'Record run' });
+    await screen.findByTestId('performance-fps');
+    expect(screen.queryByText(/shader builds/)).toBeNull();
+    const resources = { targets: [], targetBytes: 0, programBuilds: [] };
+    act(() => store.frameMeasured({ ...STATS, resources, fps: 40 }));
+    expect(screen.getByTestId('performance-fps').textContent).toBe('40 FPS');
+    fireEvent.click(await screen.findByText('Targets ~0 B · 0 shader builds'));
+    await screen.findByRole('region', { name: 'Render resources' });
+    act(() => store.frameMeasured({ ...STATS, resources, fps: 30 }));
+    expect(screen.getByTestId('performance-fps').textContent).toBe('30 FPS');
+    expect(screen.getByRole('region', { name: 'Render resources' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record run' })).toBe(button);
+  });
+
   it("records a run of the page's timed views, and says why none was recorded (error case)", async () => {
     const store = renderOverlay(true);
     act(() => store.frameMeasured(STATS));
-    fireEvent.click(screen.getByRole('button', { name: 'Record run' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Record run' }));
     expect((await screen.findByRole('alert')).textContent).toContain('expected a view with Performance on');
   });
 
-  it('leaves the Record button as it is while new windows arrive', () => {
+  it('leaves the Record button as it is while new windows arrive', async () => {
     const store = renderOverlay(true);
     act(() => store.frameMeasured(STATS));
-    const button = screen.getByRole('button', { name: 'Record run' });
+    const button = await screen.findByRole('button', { name: 'Record run' });
     let handlerWrites = 0;
     Object.defineProperty(button, 'onclick', {
       set: () => {

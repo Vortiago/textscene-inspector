@@ -72,6 +72,7 @@
     "perf:resources": "node scripts/perf/resources.mjs",
     "perf:record": "node scripts/perf/record.mjs",
     "perf:edits": "node scripts/perf/edits.mjs",
+    "perf:pool": "node scripts/perf/pool.mjs",
     "perf:lights": "node scripts/perf/spatialLights.mjs",
     "perf:canvas": "node scripts/perf/canvas.mjs",
     "perf:compare": "node scripts/perf/compare.mjs",

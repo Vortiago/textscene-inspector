@@ -1,5 +1,15 @@
 import { createHash, hash } from 'node:crypto';
-import { cpSync, createReadStream, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import {
+  cpSync,
+  createReadStream,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 function inside(root, file) {
@@ -71,4 +81,16 @@ export async function editPlan(manifest, workspace, output) {
   });
   const replaySha256 = hash('sha256', JSON.stringify([tree, plan.scene, targets]));
   return { scene, changes, replaySha256 };
+}
+
+/** @canonical stage a replay in a disposable workspace for measurement or input verification */
+export async function withEditPlan(manifest, output, use) {
+  const folder = path.join(realpathSync(path.dirname(output)), path.basename(output));
+  const workspace = mkdtempSync(path.join(realpathSync(tmpdir()), 'textscene-replay-'));
+  try {
+    const plan = await editPlan(manifest, workspace, folder);
+    return await use({ ...plan, workspace, folder });
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
 }

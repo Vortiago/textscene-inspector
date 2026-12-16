@@ -9,8 +9,14 @@ import { TscnSceneContents } from './SceneContents';
 import { TscnSceneProvider } from './TscnSceneProvider';
 
 describe('the renderer entry', () => {
-  it('exports the four values of the surface', () => {
-    expect(Object.keys(renderer).sort()).toEqual(['TscnCanvas', 'mountScene', 'openScene', 'variant']);
+  it('exports the public renderer surface', () => {
+    expect(Object.keys(renderer).sort()).toEqual([
+      'TscnCanvas',
+      'configureJobWorkers',
+      'mountScene',
+      'openScene',
+      'variant',
+    ]);
   });
 
   it('requires a scene on the canvas, since the entry gives no provider to read one from', () => {
