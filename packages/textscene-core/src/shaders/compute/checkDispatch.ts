@@ -7,7 +7,7 @@ import {
 import { isMultisampleType, opaqueTypeInfo } from '../language/types.js';
 import { bindingsBySlot } from './bindingSlots.js';
 import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from './computeProgram.js';
-import { formatOfName } from './cpu/images.js';
+import { CUBE_FACES, formatOfName } from './cpu/images.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from './dispatchTypes.js';
 
 /** A dispatch that cannot start: a bad group count, or a binding missing, too small or of another kind. */
@@ -75,12 +75,26 @@ function cubeProblem(resource: ComputeResource, where: string, image: ComputeIma
   return undefined;
 }
 
+/** Godot 4.6.3 cannot bind an image buffer (rendering_device_driver_vulkan.cpp:4351); 1D has one row. */
+function imageTypeProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
+  const info = opaqueTypeInfo(resource.type ?? '');
+  if (info?.kind !== 'image') return undefined;
+  if (info.texture === 'Buffer')
+    return `${where}: expected an image type Godot 4.6.3 binds, found ${resource.type}`;
+  if (info.texture === '1D' && image.height !== 1)
+    return `${where}: expected a height of 1 for an ${resource.type}, found ${image.height}`;
+  return undefined;
+}
+
 function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
   const format = formatOfName(image.format);
   if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
     return `${where}: expected ${resource.format}, found ${image.format}`;
-  const sizeProblem = imageSizeProblem(where, image) ?? cubeProblem(resource, where, image);
+  const sizeProblem =
+    imageTypeProblem(resource, where, image) ??
+    imageSizeProblem(where, image) ??
+    cubeProblem(resource, where, image);
   if (sizeProblem) return sizeProblem;
   const samples = image.samples ?? 1;
   const samplesProblem = sampleCountProblem(resource, where, samples);
@@ -92,8 +106,6 @@ function imageProblem(resource: ComputeResource, where: string, image: ComputeIm
     return `${where}: expected ${bytes} bytes of texels, found ${image.bytes.byteLength}`;
   return undefined;
 }
-
-const CUBE_FACES = 6;
 
 /** The workgroup count each axis may reach on every Vulkan device: `maxComputeWorkGroupCount`'s least. */
 const GROUPS_PER_AXIS_AT_MOST = 65_535;

@@ -138,17 +138,42 @@ const ATOMIC_FUNCTIONS = new Map<string, AtomicOperation>(
  * @canonical The operation of an atomic memory or image function name
  */
 export const atomicOperationOf = (name: string): AtomicOperation | undefined => ATOMIC_FUNCTIONS.get(name);
-const IMAGE_COORDINATES = { image2D: 'ivec2', image3D: 'ivec3', image2DArray: 'ivec3' };
+/** Section 8.12: each image type, the coordinate its texel takes, a sample index after it, and its size. */
+const IMAGE_SHAPES = [
+  ['image1D', 'int', 'int'],
+  ['image2D', 'ivec2', 'ivec2'],
+  ['image3D', 'ivec3', 'ivec3'],
+  ['image2DRect', 'ivec2', 'ivec2'],
+  ['imageCube', 'ivec3', 'ivec2'],
+  ['imageBuffer', 'int', 'int'],
+  ['image1DArray', 'ivec2', 'ivec2'],
+  ['image2DArray', 'ivec3', 'ivec3'],
+  ['imageCubeArray', 'ivec3', 'ivec3'],
+  ['image2DMS', 'ivec2, int', 'ivec2'],
+  ['image2DMSArray', 'ivec3, int', 'ivec3'],
+] as const;
+
+/** The image load, store, size and sample count functions of every image type. */
+function imageDeclarations(): string[] {
+  return [
+    ...IMAGE_SHAPES.flatMap(([image, coordinate, size]) => [
+      `gvec4 imageLoad(g${image}, ${coordinate})`,
+      `void imageStore(g${image}, ${coordinate}, gvec4)`,
+      `${size} imageSize(g${image})`,
+    ]),
+    'int imageSamples(gimage2DMS)',
+    'int imageSamples(gimage2DMSArray)',
+  ];
+}
 
 /** Sections 8.11 and 8.12: the atomic memory and image functions over `int` and `uint`. */
 function atomicDeclarations(): string[] {
   return ['int', 'uint'].flatMap((scalar) => {
     const prefix = scalar[0] === 'u' ? 'u' : 'i';
-    const images = Object.entries(IMAGE_COORDINATES);
     return [
       ...ATOMIC_OPERATIONS.map((operation) => `${scalar} atomic${operation}(${scalar}, ${scalar})`),
       `${scalar} atomic${COMPARING_ATOMIC}(${scalar}, ${scalar}, ${scalar})`,
-      ...images.flatMap(([image, coordinate]) => [
+      ...IMAGE_SHAPES.flatMap(([image, coordinate]) => [
         ...ATOMIC_OPERATIONS.map(
           (operation) => `${scalar} imageAtomic${operation}(${prefix}${image}, ${coordinate}, ${scalar})`
         ),
@@ -260,16 +285,7 @@ const DECLARATIONS = [
   'genI mix(genI, genI, genB)',
   'genU mix(genU, genU, genB)',
   'genB mix(genB, genB, genB)',
-  // Section 8.12: image functions, for the image types the templates declare.
-  'gvec4 imageLoad(gimage2D, ivec2)',
-  'gvec4 imageLoad(gimage2DArray, ivec3)',
-  'gvec4 imageLoad(gimage3D, ivec3)',
-  'void imageStore(gimage2D, ivec2, gvec4)',
-  'void imageStore(gimage2DArray, ivec3, gvec4)',
-  'void imageStore(gimage3D, ivec3, gvec4)',
-  'ivec2 imageSize(gimage2D)',
-  'ivec3 imageSize(gimage2DArray)',
-  'ivec3 imageSize(gimage3D)',
+  ...imageDeclarations(),
   ...atomicDeclarations(),
   // Section 8.16: barriers.
   'void barrier()',

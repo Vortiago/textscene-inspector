@@ -241,6 +241,47 @@ void main() {}
   });
 });
 
+describe('checkDispatch on image types Godot binds differently', () => {
+  const dispatchOf = (width: number, height: number, depth = 1) => ({
+    groups: [1, 1, 1] as const,
+    bindings: [
+      {
+        set: 0,
+        binding: 0,
+        image: {
+          width,
+          height,
+          depth,
+          format: 'DATA_FORMAT_R32_SFLOAT',
+          bytes: new ArrayBuffer(width * height * depth * 4),
+        },
+      },
+    ],
+  });
+  const declaring = (type: string) =>
+    compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, r32f) uniform ${type} source;
+void main() {}
+`);
+
+  it('refuses an imageBuffer, which Godot 4.6.3 cannot bind', () => {
+    expect(() => checkDispatch(declaring('imageBuffer'), dispatchOf(4, 1))).toThrow(
+      'expected an image type Godot 4.6.3 binds, found imageBuffer'
+    );
+  });
+
+  it.each(['image1D', 'image1DArray'])('refuses an %s of more than one row', (type) => {
+    expect(() => checkDispatch(declaring(type), dispatchOf(4, 2))).toThrow(
+      `expected a height of 1 for an ${type}, found 2`
+    );
+  });
+
+  it('takes an image1DArray of one row and three layers', () => {
+    expect(() => checkDispatch(declaring('image1DArray'), dispatchOf(4, 1, 3))).not.toThrow();
+  });
+});
+
 describe('checkDispatch on specialisation constants', () => {
   const program = () =>
     compiled(`#version 450

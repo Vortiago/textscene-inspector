@@ -2,13 +2,13 @@ import type { CallNode, Expression, OperatorNode } from '../../language/shaderTr
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { writtenArguments } from '../../language/outArguments.js';
-import { opaqueTypeInfo } from '../../language/types.js';
+import { isMultisampleType, opaqueTypeInfo } from '../../language/types.js';
 import { isOpaqueType } from '../../template/glslTypes.js';
 import { atomicOperationOf } from '../../template/glslBuiltIns.js';
 import { builtIn, builtInWithOutputs, type BuiltIn, type BuiltInWithOutputs } from './builtInFunctions.js';
 import type { ExpressionCompiler } from './expressions.js';
 import { invalidAccess, type Frame } from './frame.js';
-import type { BoundImage, SamplerSettings } from './images.js';
+import { CUBE_FACES, type BoundImage, type SamplerSettings } from './images.js';
 import { laneStorer, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
@@ -42,6 +42,8 @@ const ATOMICS: Readonly<Record<string, Atomic>> = {
   CompSwap: (old, compare, value) => (old === compare ? value : old),
 };
 
+const IMAGE_FUNCTIONS = new Set(['imageLoad', 'imageStore', 'imageSize', 'imageSamples']);
+
 const TEXTURE_FUNCTIONS = new Set([
   'texture',
   'textureLod',
@@ -61,7 +63,7 @@ export function compileBuiltInCall(node: CallNode, compiler: ExpressionCompiler)
     const update = ATOMICS[atomic.operation]!;
     return atomic.isImage ? imageAtomic(node, update, compiler) : memoryAtomic(node, update, compiler);
   }
-  if (name === 'imageLoad' || name === 'imageStore' || name === 'imageSize') return imageCall(node, compiler);
+  if (IMAGE_FUNCTIONS.has(name)) return imageCall(node, compiler);
   if (TEXTURE_FUNCTIONS.has(name)) return textureCall(node, compiler);
   const opaque = operands.find((operand) => isOpaqueType(operand.type));
   if (opaque)
@@ -220,39 +222,74 @@ const texelY = (coordinate: Value): number =>
 const texelZ = (coordinate: Value): number =>
   Array.isArray(coordinate) ? ((coordinate[2] as number | undefined) ?? 0) : 0;
 
+/** How a coordinate names a texel's x, y and z: a 1D array's layer is its second lane, held as z. */
+interface TexelAxes {
+  readonly x: (coordinate: Value) => number;
+  readonly y: (coordinate: Value) => number;
+  readonly z: (coordinate: Value) => number;
+}
+
+const LANE_AXES: TexelAxes = { x: texelX, y: texelY, z: texelZ };
+const LINE_LAYER_AXES: TexelAxes = { x: texelX, y: () => 0, z: texelY };
+
+function texelAxesOf(type: string): TexelAxes {
+  const info = opaqueTypeInfo(type);
+  return info?.texture === '1D' && info.isArrayed ? LINE_LAYER_AXES : LANE_AXES;
+}
+
 const ZERO_TEXEL: readonly number[] = [0, 0, 0, 0];
 
 /** The texel's lanes as a lane of `scalar` holds each: the one pass that reads and rounds them. */
-function loadTexel(bound: BoundImage, at: Value, store: (value: number) => number, sample = 0): number[] {
-  const texel = bound.load(texelX(at), texelY(at), texelZ(at), sample);
+function loadTexel(
+  bound: BoundImage,
+  at: Value,
+  store: (value: number) => number,
+  sample = 0,
+  { x, y, z }: TexelAxes = LANE_AXES
+): number[] {
+  const texel = bound.load(x(at), y(at), z(at), sample);
   for (let channel = 0; channel < 4; channel++) texel[channel] = store(texel[channel]!);
   return texel;
 }
 
+/** An image function; a multisample image takes a sample index after the coordinate. */
 function imageCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
+  const type = node.operands[0]!.type;
   const image = imageOperand(node.operands[0]!, compiler);
   if (node.function === 'imageSize') {
-    const size = sizeOf(node.operands[0]!.type);
+    const size = sizeOf(type);
     return (frame) => size(image(frame));
   }
-  const [coordinate, data] = compiler.operands(node.operands.slice(1)) as [Evaluate, Evaluate?];
+  if (node.function === 'imageSamples') return (frame) => image(frame).samples;
+  const axes = texelAxesOf(type);
+  const { x, y, z } = axes;
+  const [coordinate, sample, data] = texelOperands(node, compiler);
   if (node.function === 'imageLoad') {
     const store = laneStorer(shapeOf(node.type).scalar);
     return (frame) => {
       const bound = image(frame);
       const at = coordinate(frame);
-      if (!bound.contains(texelX(at), texelY(at), texelZ(at))) return outside(frame, node, [...ZERO_TEXEL]);
-      return loadTexel(bound, at, store);
+      const index = sample(frame) as number;
+      if (!bound.contains(x(at), y(at), z(at), index)) return outside(frame, node, [...ZERO_TEXEL]);
+      return loadTexel(bound, at, store, index, axes);
     };
   }
   return (frame) => {
     const bound = image(frame);
     const at = coordinate(frame);
+    const index = sample(frame) as number;
     const texel = data!(frame) as number[];
-    if (!bound.contains(texelX(at), texelY(at), texelZ(at))) return outside(frame, node, 0);
-    bound.store(texelX(at), texelY(at), texelZ(at), texel);
+    if (!bound.contains(x(at), y(at), z(at), index)) return outside(frame, node, 0);
+    bound.store(x(at), y(at), z(at), texel, index);
     return 0;
   };
+}
+
+/** The coordinate, the sample index (0 for one sample) and the rest of an image call's operands. */
+function texelOperands(node: CallNode, compiler: ExpressionCompiler): [Evaluate, Evaluate, ...Evaluate[]] {
+  const [coordinate, ...rest] = compiler.operands(node.operands.slice(1));
+  if (isMultisampleType(node.operands[0]!.type)) return [coordinate!, ...(rest as [Evaluate, ...Evaluate[]])];
+  return [coordinate!, () => 0, ...rest];
 }
 
 function outside(frame: Frame, node: CallNode, value: Value): Value {
@@ -261,9 +298,12 @@ function outside(frame: Frame, node: CallNode, value: Value): Value {
 }
 
 /** The size an image or texture type reports: one lane per axis, a layer count as the last. */
-/** The size of an image of `type`, as `imageSize` and `textureSize` give it. */
 function sizeOf(type: string): (bound: BoundImage) => Value {
-  switch (opaqueTypeInfo(type)?.dimensions) {
+  const info = opaqueTypeInfo(type);
+  if (info?.isArrayed && info.texture === '1D') return ({ width, depth }) => [width, depth];
+  if (info?.isArrayed && info.texture === 'Cube')
+    return ({ width, height, depth }) => [width, height, depth / CUBE_FACES];
+  switch (info?.dimensions) {
     case 1:
       return ({ width }) => width;
     case 2:
@@ -277,17 +317,19 @@ function sizeOf(type: string): (bound: BoundImage) => Value {
 
 function imageAtomic(node: CallNode, update: Atomic, compiler: ExpressionCompiler): Evaluate {
   const image = imageOperand(node.operands[0]!, compiler);
-  const [coordinate, operand, extra] = compiler.operands(node.operands.slice(1));
+  const axes = texelAxesOf(node.operands[0]!.type);
+  const [coordinate, sample, operand, extra] = texelOperands(node, compiler);
   const store = laneStorer(shapeOf(node.type).scalar);
   return (frame) => {
     const bound = image(frame);
-    const at = coordinate!(frame);
+    const at = coordinate(frame);
+    const index = sample(frame) as number;
     const operandValue = operand!(frame) as number;
     const extraValue = extra?.(frame) as number;
-    const [x, y, z] = [texelX(at), texelY(at), texelZ(at)];
-    if (!bound.contains(x, y, z)) return outside(frame, node, 0);
-    const old = loadTexel(bound, at, store)[0]!;
-    bound.store(x, y, z, [store(update(old, operandValue, extraValue))]);
+    const [x, y, z] = [axes.x(at), axes.y(at), axes.z(at)];
+    if (!bound.contains(x, y, z, index)) return outside(frame, node, 0);
+    const old = loadTexel(bound, at, store, index, axes)[0]!;
+    bound.store(x, y, z, [store(update(old, operandValue, extraValue))], index);
     return old;
   };
 }

@@ -201,13 +201,25 @@ func texture_format(resource: Dictionary) -> RDTextureFormat:
 		"3d":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_3D
 			format.depth = depth
+		"1d":
+			format.texture_type = RenderingDevice.TEXTURE_TYPE_1D
+		"1d array":
+			format.texture_type = RenderingDevice.TEXTURE_TYPE_1D_ARRAY
+			format.array_layers = depth
 		"2d array":
 			format.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
+			format.array_layers = depth
+		"cube":
+			format.texture_type = RenderingDevice.TEXTURE_TYPE_CUBE
+			format.array_layers = depth
+		"cube array":
+			format.texture_type = RenderingDevice.TEXTURE_TYPE_CUBE_ARRAY
 			format.array_layers = depth
 	if is_multisample(resource):
 		format.samples = SAMPLE_COUNTS[int(resource.samples)]
 		format.usage_bits = (
 			RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+			| (RenderingDevice.TEXTURE_USAGE_STORAGE_BIT if resource.type == IMAGE else 0)
 			| (
 				RenderingDevice.TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
 				if is_depth(resource)
@@ -363,7 +375,7 @@ func uniform_of(resource: Dictionary, rids: Array[RID]) -> RDUniform:
 
 # A layered texture takes one byte array per layer; a 3D texture takes its slices in one.
 func layers_of(resource: Dictionary, bytes: PackedByteArray) -> Array[PackedByteArray]:
-	if resource.get("dimension", "2d") != "2d array":
+	if not is_layered(resource):
 		return [bytes]
 	var layers := int(resource.depth)
 	var layer_bytes := bytes.size() / layers
@@ -402,12 +414,16 @@ func read_back_elements(resource: Dictionary, rids: Array) -> PackedByteArray:
 func read_back(resource: Dictionary, rid: RID) -> PackedByteArray:
 	if resource.type != IMAGE and resource.type != SAMPLED_TEXTURE and resource.type != TEXTURE:
 		return rd.buffer_get_data(rid)
-	if resource.get("dimension", "2d") != "2d array":
+	if not is_layered(resource):
 		return rd.texture_get_data(rid, 0)
 	var out := PackedByteArray()
 	for layer in int(resource.depth):
 		out.append_array(rd.texture_get_data(rid, layer))
 	return out
+
+
+func is_layered(resource: Dictionary) -> bool:
+	return resource.get("dimension", "2d") in ["1d array", "2d array", "cube", "cube array"]
 
 
 func key_of(resource: Dictionary) -> String:

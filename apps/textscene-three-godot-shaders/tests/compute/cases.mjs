@@ -1,5 +1,6 @@
 import { SHADER, WORD_BYTES, zeroBuffer } from './caseResources.mjs';
 import { IMAGE_CASES } from './imageCases.mjs';
+import { IMAGE_TYPE_CASES } from './imageTypeCases.mjs';
 import { LANGUAGE_CASES } from './languageCases.mjs';
 import { LAYOUT_IDENTIFIER_CASES } from './layoutIdentifierCases.mjs';
 import { LAYOUT_CASES } from './layoutCases.mjs';
@@ -146,6 +147,7 @@ const CASES = [
   },
   ...LANGUAGE_CASES,
   ...IMAGE_CASES,
+  ...IMAGE_TYPE_CASES,
   ...RESOURCE_CASES,
   ...LAYOUT_CASES,
   ...LAYOUT_IDENTIFIER_CASES,

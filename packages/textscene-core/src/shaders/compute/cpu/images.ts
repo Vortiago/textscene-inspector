@@ -87,6 +87,9 @@ export interface SamplerSettings {
   readonly repeat: 'clamp' | 'repeat' | 'mirror';
 }
 
+/** The faces of a cube: its layers come in whole sets of these. */
+export const CUBE_FACES = 6;
+
 export const DEFAULT_SAMPLER: SamplerSettings = { filter: 'nearest', repeat: 'clamp' };
 
 /** An image a dispatch binds, texel by texel; a multisample texel holds its samples one after the other. */
@@ -156,8 +159,8 @@ export class BoundImage {
         channel < channels ? this.readChannel(offset + channel * channelBytes) : channel === 3 ? 1 : 0;
   }
 
-  store(x: number, y: number, z: number, channels: readonly number[]): void {
-    const offset = this.offsetOf(x, y, z);
+  store(x: number, y: number, z: number, channels: readonly number[], sample = 0): void {
+    const offset = this.offsetOf(x, y, z, sample);
     this.written?.fill(1, offset, offset + this.format.channels * this.format.channelBytes);
     for (let channel = 0; channel < this.format.channels; channel++)
       this.writeChannel(offset + channel * this.format.channelBytes, channels[channel]!);
