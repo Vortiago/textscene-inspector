@@ -12,7 +12,7 @@ export interface ResourcePipeline<P extends ResourceProvider = ResourceProvider>
   /** The host provider, returned with its concrete type preserved. */
   provider: P;
   loader: ResourceLoader;
-  /** A mounted view holds it: the first hold watches the provider, the last release stops the worker too. */
+  /** The first hold watches the provider and the last gives up its worker lease. */
   hold(): () => void;
   /** Keeps the loader's files in step with the provider's, with no job worker: a render worker draws. */
   follow(): () => void;
@@ -25,6 +25,7 @@ export function createResourcePipeline<P extends ResourceProvider>(
   const bus = new FileEventBus(provider);
   const loader = new ResourceLoader(bus, options);
   loader.setProvider(provider);
+  loader.jobRunner.release();
   let followers = 0;
   let unwatch: (() => void) | undefined;
   let holders = 0;

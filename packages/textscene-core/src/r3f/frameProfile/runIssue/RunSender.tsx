@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Run } from './recordRun.js';
+import { recordRun, type Run } from './recordRun.js';
 import { runIssueUrl } from './runIssue.js';
 import styles from './RunSender.module.css';
 
@@ -10,7 +10,7 @@ type Sending =
   | { state: 'failed'; reason: string };
 
 /** Records a run of the views with Performance on, then links to a GitHub issue that holds it. */
-export function RunSender({ record }: { record: () => Promise<Run> }) {
+export function RunSender({ record = recordRun }: { record?: () => Promise<Run> }) {
   const [sending, setSending] = useState<Sending>({ state: 'idle' });
 
   const startRecording = () => {

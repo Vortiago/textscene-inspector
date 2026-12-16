@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mutableTransform2D } from '../../godot/math/transform2d';
+import { decalAtlasRect } from '../../nodes/3d/decal/decalAtlas';
 import {
   CanvasLightsBlock,
   type CanvasLightRow,
@@ -9,9 +10,14 @@ import {
 import { TemplateShadows } from '../lighting2d/templateShadows';
 import { perObject } from '@textscene/utils/perObject';
 import { contextCanvasLights } from '../../shaders/rendererShaderOptions';
+import { texturePropertiesOf, type TextureProperties } from '../../shaders/uniforms/textureProperties';
 import { canvasFrameOf } from '../canvasFrame';
 import { layerLightCandidates } from '../lighting2d/templateLights';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
+import type { CanvasDraw } from '../../shaders/canvas/transpileCanvas';
+import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering';
+import { jobUploadsOf } from '../frameProfile/frameProfile';
+import type { JobUploads } from '../frameProfile/jobUploads';
 import { renderTargetSize } from '../renderTargetSize';
 import type { CanvasItemFrame } from './canvasFrameBlocks';
 import { onScreenInto, type CanvasLightView } from './targetView';
@@ -57,20 +63,49 @@ export function canvasLightsOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
   rows: CanvasLightRows,
-  layer: number
+  layer: number,
+  draw?: CanvasDraw
 ): CanvasLightsFrame {
   const { canvas } = drawn;
   // The root canvas has no frame, and its light pass owns its rows for its life.
   const frames = writtenFramesOf(canvas ?? rows);
   const held = frames.get(layer) ?? newWrittenFrame(gl, frames, layer);
-  if (isWrittenFor(held, rows, drawn)) return held.frame;
-  const { x: width, y: height } = renderTargetSize(gl, targetSize);
-  held.size.width = width;
-  held.size.height = height;
-  held.rows = rows;
-  held.frameId = drawn.frameId;
-  held.camera = drawn.camera;
-  return relist(held, canvas);
+  if (!isWrittenFor(held, rows, drawn)) {
+    const { x: width, y: height } = renderTargetSize(gl, targetSize);
+    held.size.width = width;
+    held.size.height = height;
+    held.rows = rows;
+    held.frameId = drawn.frameId;
+    held.camera = drawn.camera;
+    relist(held, canvas);
+  }
+  const jobs = draw && jobUploadsOf(gl);
+  if (draw && jobs) {
+    const atlas = draw.textures.get('atlas_texture')?.value;
+    jobs.atlasDraw(drawn.object, draw.material);
+    if (atlas) recordLightSources(held, draw, jobs, texturePropertiesOf(gl, atlas));
+  }
+  return held.frame;
+}
+
+// A single atlas holds even hidden lights. Only the indices bound by this item select a cookie.
+/** @perFrame */
+function recordLightSources(
+  held: WrittenFrame,
+  draw: CanvasDraw,
+  jobs: JobUploads,
+  atlas: TextureProperties
+): void {
+  const flags = draw.uniforms.get('params.flags') as { value: number } | undefined;
+  const packed = draw.uniforms.get('params.lights') as { value: readonly number[] } | undefined;
+  if (!flags?.value || !packed?.value) return;
+  const count = flags.value & MAX_POSITIONAL_LIGHTS_PER_ITEM;
+  for (let i = 0; i < count; i++) {
+    const index = (packed.value[i >> 2]! >>> ((i & 3) * 8)) & 255;
+    if (!held.listed[index]?.atlasRect.w) continue;
+    const cookie = held.rows.lights.get(held.ordinals[index]!)?.rowSource?.cookie;
+    if (cookie) jobs.include(jobs.source(decalAtlasRect(cookie)), atlas, 'light-atlas');
+  }
 }
 
 // Three uploads records before any draw hook (`WebGLRenderer.js:1912`), so records index lights from this.

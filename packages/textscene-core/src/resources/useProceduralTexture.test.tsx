@@ -3,8 +3,15 @@ import * as THREE from 'three';
 import { Component, StrictMode, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
 import { loadedValue } from './reading/reading.testkit';
+import { EditableProvider } from '@textscene/dev-kit';
+import { openScene } from '../scene/openScene';
+import { useSceneLoader } from '../r3f/sceneResourcePipeline';
+import { FakeWorker } from '../workers/fakeWorker.testkit';
 import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
+import { WorkerJobRunner } from '../workers/WorkerJobRunner';
 import { loadWorkerJobs } from '../workers/loadWorkerJobs';
+import { JobRecorder } from '../r3f/frameProfile/jobRecorder';
+import { HierarchyProvider } from '../r3f/contexts/HierarchyContext';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
 import { createPendingProbe } from './testing/pendingProbe';
 import { createFakeResourceLoader, withJobRunner } from './testing/createFakeResourceLoader';
@@ -277,6 +284,19 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     expect(runs).toHaveLength(1);
   });
 
+  it('builds the first small image immediately when a larger one never landed', async () => {
+    const { runner, runs } = fakeJobRunner();
+    const large = noiseScene(1).replace('width = 4\nheight = 4', 'width = 512\nheight = 512');
+    const { result, rerender } = renderSlots(runner, large);
+    await flush();
+    expect(result.current[0]?.texture).toBeNull();
+    rerender(noiseScene(2));
+    expect(result.current[0]?.texture).toBeInstanceOf(THREE.DataTexture);
+    await flush();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.signal?.aborted).toBe(true);
+  });
+
   it('keeps the old texture while an edit rebuilds in the worker', async () => {
     const { runner } = fakeJobRunner();
     const { result, first } = renderEdited(runner);
@@ -284,6 +304,72 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
 
     expect(result.current[0]).toEqual({ texture: first, claimed: true, building: true });
   });
+
+  it.each([true, false])(
+    'lets the final holder across providers decide cancellation (survives = %s)',
+    async (survives) => {
+      const workers: FakeWorker[] = [];
+      vi.stubGlobal(
+        'Worker',
+        class extends FakeWorker {
+          constructor() {
+            super();
+            workers.push(this);
+          }
+        }
+      );
+      const mount = () => {
+        const provider = new EditableProvider();
+        const scene = openScene({
+          provider,
+          source: '[gd_scene format=3]\n[node name="Root" type="Node2D"]',
+        });
+        const hook = renderHook(
+          ({ seed }) => useProceduralTexture(useMemo(() => lookupOf(NOISE, noiseScene(seed)), [seed])),
+          {
+            initialProps: { seed: 7 },
+            wrapper: function SceneLoader({ children }) {
+              return (
+                <ResourceLoaderProvider loader={useSceneLoader(scene)}>{children}</ResourceLoaderProvider>
+              );
+            },
+          }
+        );
+        hook.rerender({ seed: 8 });
+        return { ...hook, provider, scene };
+      };
+      const left = mount();
+      const right = mount();
+      try {
+        const previous = right.result.current.texture;
+        expect(previous).toBeInstanceOf(THREE.DataTexture);
+        await vi.waitFor(() => expect(workers[0]?.held).toHaveLength(1));
+        expect(workers).toHaveLength(1);
+        left.unmount();
+        left.scene.dispose();
+        if (!survives) right.unmount();
+        await flush();
+        expect(left.provider.watcherCount()).toBe(0);
+        expect(right.provider.watcherCount()).toBe(Number(survives));
+        expect(workers[0]!.terminated).toBe(!survives);
+        if (survives) {
+          expect(right.result.current).toMatchObject({ building: true, texture: previous });
+          await act(async () => workers[0]!.respond());
+          expect(right.result.current.building).toBe(false);
+          const fresh = lookupOf(NOISE, noiseScene(8));
+          expect(fresh?.status === 'ready' && fresh.texture).toBe(right.result.current.texture);
+          expect(right.result.current.texture).not.toBe(previous);
+        }
+      } finally {
+        left.unmount();
+        right.unmount();
+        left.scene.dispose();
+        right.scene.dispose();
+        vi.unstubAllGlobals();
+      }
+      expect(workers[0]!.terminated).toBe(true);
+    }
+  );
 
   it('counts a pending rebuild as a pending load of its view', async () => {
     const { runner } = fakeJobRunner();
@@ -345,6 +431,38 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     expect(result.current[0]).toEqual({ texture: first, claimed: true, building: false });
     expect(runs).toHaveLength(0);
   });
+
+  it.each([false, true])(
+    'keeps a first image pinned through a competing rebuild and another edit (mipmaps = %s)',
+    async (mipmaps) => {
+      const { runner, runs } = fakeJobRunner();
+      const scene = (seed: number) =>
+        noiseScene(seed).replace('width = 4', `generate_mipmaps = ${mipmaps}\nwidth = 4`);
+      const a = renderSlots(runner, scene(1));
+      a.rerender(scene(2));
+      const b = renderSlots(runner, scene(2));
+      const first = b.result.current[0]!.texture!;
+      const dispose = vi.spyOn(first, 'dispose');
+      runs[0]!.complete();
+      await flush();
+      const second = a.result.current[0]!.texture;
+      expect(second).not.toBe(first);
+      a.unmount();
+      b.rerender(scene(2));
+      expect(b.result.current[0]!.texture).toBe(first);
+      b.rerender(scene(3));
+      expect(b.result.current[0]!.texture).toBe(first);
+      expect(dispose).not.toHaveBeenCalled();
+      b.rerender(scene(2));
+      await flush();
+      expect(runs[1]!.signal?.aborted).toBe(true);
+      expect(b.result.current[0]!.texture).toBe(first);
+      expect(dispose).not.toHaveBeenCalled();
+      b.unmount();
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(runs).toHaveLength(2);
+    }
+  );
 
   it('cancels a rebuild that a later edit supersedes, and never shows its result', async () => {
     const { runner, runs } = fakeJobRunner();
@@ -426,6 +544,136 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
 
     const [slot] = result.current as ProceduralSlot[];
     expect(slot?.texture).toBeInstanceOf(THREE.DataTexture);
+  });
+});
+
+describe('released procedural textures during recording', () => {
+  beforeAll(async () => {
+    await loadWorkerJobs();
+  });
+
+  it.each(['neither', 'older', 'newer'])(
+    'hands each pending revision to its own slot when %s leaves before submission',
+    async (leaving) => {
+      let revision = 1;
+      let now = 3;
+      const recorder = new JobRecorder(() => revision, {
+        now: () => now,
+        timeOrigin: performance.timeOrigin,
+      });
+      const jobs = recorder.view();
+      const value = { sceneGraph: null, panelId: 'shared', jobs };
+      const worker = new FakeWorker();
+      const { wrapper: Loader } = withRunner(new WorkerJobRunner({ createWorker: () => worker }), true);
+      const mount = () => {
+        const pending = lookupOf(NOISE, noiseScene(2));
+        if (pending?.status !== 'pending') throw new Error('expected a pending image');
+        const lookup = { ...pending, buildNow: null };
+        return renderHook(() => useProceduralTexture(lookup), {
+          wrapper: ({ children }) => (
+            <Loader>
+              <HierarchyProvider value={value}>{children}</HierarchyProvider>
+            </Loader>
+          ),
+        });
+      };
+      const older = mount();
+      revision++;
+      now = 5;
+      const newer = mount();
+      await flush();
+      expect(worker.held).toHaveLength(1);
+      now = 10;
+      worker.respond();
+      await flush();
+      const texture = older.result.current.texture as THREE.DataTexture;
+      expect(newer.result.current.texture).toBe(texture);
+      revision++;
+      older.rerender();
+      newer.rerender();
+      await flush();
+      expect(recorder.snapshot().jobs[0]!.deliveries).toMatchObject([
+        { requestedMs: 3, revision: 1, deliveredMs: 10, staleMs: null },
+        { requestedMs: 5, revision: 2, deliveredMs: 10, staleMs: null },
+      ]);
+      now = 11;
+      if (leaving === 'older') older.unmount();
+      if (leaving === 'newer') newer.unmount();
+      await flush();
+      const owner = jobs.upload(texture.image.data!.buffer, 4, 12, 13)!;
+      expect(owner.revision).toBe(leaving === 'older' ? 2 : 1);
+      jobs.begin(9);
+      jobs.sample(owner);
+      now = 15;
+      jobs.drawn(revision);
+      if (leaving !== 'older') older.unmount();
+      if (leaving !== 'newer') newer.unmount();
+      await flush();
+      const report = recorder.snapshot(true);
+      expect(report.summary).toMatchObject({
+        jobs: 1,
+        attempts: 1,
+        stale: leaving === 'neither' ? 0 : 1,
+        discarded: 0,
+        uploads: 1,
+        uploadBytes: 4,
+      });
+      expect(report.jobs[0]!.deliveries).toMatchObject([
+        { staleMs: leaving === 'older' ? 11 : null, frameMs: leaving === 'older' ? null : 15 },
+        { staleMs: leaving === 'newer' ? 11 : null, frameMs: leaving === 'newer' ? null : 15 },
+      ]);
+      expect(report.uploads).toMatchObject([{ delivery: owner.index, revision: owner.revision }]);
+    }
+  );
+
+  it('keeps a partially submitted image live until its last holder leaves before a draw', async () => {
+    const recorder = new JobRecorder(() => 5);
+    const jobs = recorder.view();
+    const value = { sceneGraph: null, panelId: 'edit', jobs };
+    const mount = () => {
+      const lookup = lookupOf(NOISE, noiseScene(1));
+      return renderHook(() => useProceduralTexture(lookup), {
+        wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
+      });
+    };
+    const left = mount();
+    const right = mount();
+    const texture = left.result.current.texture as THREE.DataTexture;
+    expect(right.result.current.texture).toBe(texture);
+    const now = performance.now();
+    const use = jobs.upload(texture.image.data!.buffer, 4, now, now)!;
+    expect(use.uploads).toBe(1);
+    left.unmount();
+    await flush();
+    expect(recorder.snapshot().summary).toMatchObject({ jobs: 1, discarded: 0, stale: 0 });
+    right.unmount();
+    await flush();
+    expect(recorder.snapshot().summary).toMatchObject({ jobs: 1, discarded: 1, stale: 1 });
+    expect(use.staleMs).toBeGreaterThanOrEqual(now);
+    expect(use.firstFrame).toBeNull();
+  });
+
+  it('marks a superseded volume before any upload, while keeping the next image live', async () => {
+    const recorder = new JobRecorder(() => 2);
+    const value = { sceneGraph: null, panelId: 'edit', jobs: recorder.view() };
+    const volume = (seed: number) =>
+      proceduralTexture3D(loadedValue(TEXTURE_3D, 'SubResource("NoiseTexture3D_a")', noiseScene(seed)));
+    const hook = renderHook(({ lookup }) => useProceduralTexture(lookup), {
+      initialProps: { lookup: volume(1) },
+      wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
+    });
+    const first = hook.result.current.texture;
+    hook.rerender({ lookup: volume(2) });
+    expect(hook.result.current.texture).toBe(first);
+    expect(recorder.snapshot().summary.discarded).toBe(0);
+    await flush();
+    expect(hook.result.current.texture).not.toBe(first);
+    expect(recorder.snapshot().summary).toMatchObject({ jobs: 2, discarded: 1, stale: 1, uploads: 0 });
+    expect(recorder.snapshot().jobs[0]!.deliveries[0]).toMatchObject({
+      deliveredMs: expect.any(Number),
+      staleMs: expect.any(Number),
+      firstFrame: null,
+    });
   });
 });
 

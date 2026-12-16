@@ -1,8 +1,10 @@
 import { readViewEffectStages, recordFrames } from '@textscene/core';
 import { variant, type NodeHandle, type Scene } from '@textscene/renderer';
+import { resRelativePath, RES_SCHEME } from '@textscene/core/resources/resPath';
 
 /** What the browser console and a capture script reach: the open scene and the Variant reader. */
 export interface SceneConsole {
+  readonly uploadResource: (path: string, file: File | null) => void;
   readonly scene: Scene;
   readonly variant: typeof variant;
   /** Selects a node, or none for null, as a click does. A capture script selects a node the tree hides. */
@@ -21,6 +23,28 @@ declare global {
 }
 
 /** Puts the open scene on `window.textscene`, so a person or a capture script writes its nodes. */
-export function exposeScene(scene: Scene, select: (node: NodeHandle | null) => void): void {
-  window.textscene = { scene, variant, select, profile: recordFrames, effectStages: readViewEffectStages };
+export function exposeScene(
+  scene: Scene,
+  select: (node: NodeHandle | null) => void,
+  replace: SceneConsole['uploadResource']
+): () => void {
+  const current: SceneConsole = {
+    scene,
+    variant,
+    select,
+    profile: recordFrames,
+    effectStages: readViewEffectStages,
+    uploadResource(path, file) {
+      if (window.textscene !== current) throw new Error('The active scene changed');
+      const relative = resRelativePath(path);
+      if (!relative || path !== RES_SCHEME + relative || path.includes('\0') || path === scene.rootScenePath)
+        throw new Error('Expected a project-relative res:// dependency');
+      if (file !== null && !(file instanceof File)) throw new Error('Expected a File or null');
+      replace(path, file);
+    },
+  };
+  window.textscene = current;
+  return () => {
+    if (window.textscene === current) delete window.textscene;
+  };
 }

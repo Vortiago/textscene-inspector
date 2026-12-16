@@ -13,6 +13,7 @@ import {
   glbSubtreeEnd,
   GLB_ANIMATION_PLAYER_NAME,
 } from './glbHierarchy';
+import { sliceClip } from '../../../resources/formats/glb/testing/sliceClip';
 import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 
 function named<T extends THREE.Object3D>(obj: T, name: string): T {
@@ -141,6 +142,20 @@ describe('glbSceneRootChildren display types', () => {
 });
 
 describe('glbSceneRootChildren animation player', () => {
+  it('lists the sliced template clips on the transport row', () => {
+    const root = new THREE.Group();
+    root.animations = sliceClip(
+      new THREE.AnimationClip('move', 2, []),
+      [
+        { name: 'first', from: 0, to: 1, loopMode: 1 },
+        { name: 'mid', from: 0.5, to: 1.5, loopMode: 2 },
+      ],
+      30
+    );
+    const player = glbSceneRootChildren(root, []).find((node) => node.type === 'GLBAnimationPlayer');
+    expect(player?.properties).toMatchObject({ glbClipNames: ['first', 'mid'] });
+  });
+
   it('appends an AnimationPlayer node when the GLB carries clips (Godot parity)', () => {
     const root = new THREE.Group();
     root.add(named(new THREE.Mesh(), 'body'));

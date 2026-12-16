@@ -5,7 +5,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { useTexture2D, useTexture2DRid } from './useTexture2D';
 import { referenceIn } from './reading/scopedReference.testkit';
@@ -14,6 +14,8 @@ import type { TscnExternalResource, TscnInternalResource } from '../parser/types
 import { parseTresFile, type ParsedResource } from '../parser/parsedResource';
 import { TscnParser } from '../parser/TscnParser';
 import { NodeDispatcher } from '../r3f/NodeDispatcher';
+import { HierarchyProvider } from '../r3f/contexts/HierarchyContext';
+import { JobRecorder } from '../r3f/frameProfile/jobRecorder';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
 import { createFakeResourceLoader, withJobRunner } from './testing/createFakeResourceLoader';
 import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
@@ -456,6 +458,63 @@ describe('useTexture2D — a NoiseTexture2D', () => {
 
     expect(result.current).toMatchObject({ missing: false, isArriving: false });
     expect(result.current.texture).toBeInstanceOf(THREE.Texture);
+  });
+
+  it('counts the visible crop and each mip on the original job across seed and region edits', async () => {
+    let revision = 1;
+    const recorder = new JobRecorder(() => revision);
+    const jobs = recorder.view();
+    const { loader } = createFakeResourceLoader();
+    function wrapper({ children }: { children: ReactNode }) {
+      return (
+        <HierarchyProvider value={{ sceneGraph: null, panelId: 'crop', jobs }}>
+          <ResourceLoaderProvider loader={loader}>{children}</ResourceLoaderProvider>
+        </HierarchyProvider>
+      );
+    }
+    const { result, rerender, unmount } = renderHook(
+      (resources) => useTexture2D(referenceIn('SubResource("AtlasTexture_cell")', [], resources)),
+      { wrapper, initialProps: noiseResources }
+    );
+    const draw = () => {
+      const { texture, atlasCell } = result.current;
+      const levels = texture!.mipmaps as { data: Uint8Array }[];
+      expect(levels.map((level) => level.data.byteLength)).toEqual([256, 64, 16, 4]);
+      expect(levels[0]!.data.buffer).not.toBe((atlasCell!.sheet as THREE.DataTexture).image.data!.buffer);
+      jobs.begin(revision);
+      for (const { data } of levels) {
+        const now = performance.now();
+        const owner = jobs.upload(data.buffer, data.byteLength, now, now);
+        expect(owner).not.toBeNull();
+        jobs.sample(owner!);
+      }
+      jobs.drawn(revision);
+    };
+    draw();
+    const first = result.current.atlasCell!.sheet;
+    const second = [...noiseResources];
+    second[0] = { ...second[0]!, data: { frequency: '0.05', seed: '93' } };
+    revision++;
+    rerender(second);
+    await waitFor(() => expect(result.current.isArriving).toBe(false));
+    expect(result.current.atlasCell!.sheet).not.toBe(first);
+    draw();
+    const sheet = result.current.atlasCell!.sheet;
+    const moved = [...second];
+    moved[2] = { ...second[2]!, data: { ...second[2]!.data, region: 'Rect2(4, 4, 8, 8)' } };
+    revision++;
+    rerender(moved);
+    expect(result.current.atlasCell!.sheet).toBe(sheet);
+    draw();
+    unmount();
+    await Promise.resolve();
+    expect(recorder.snapshot()).toMatchObject({
+      summary: { jobs: 2, attempts: 2, stale: 0, discarded: 0, uploads: 12, uploadBytes: 1020 },
+      jobs: [
+        { deliveries: [{ revision: 1, firstFrame: 1, uploads: 4 }] },
+        { deliveries: [{ revision: 2, firstFrame: 2, uploads: 8 }] },
+      ],
+    });
   });
 });
 

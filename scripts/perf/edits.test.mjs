@@ -9,12 +9,16 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureEditorBuild, REQUIRED_BUILD_OUTPUTS, writeDiskEdit } from '../vscode/driveScene.mjs';
 import { checkEdit, GateResults } from '../vscode/editChecks.mjs';
+import * as preview from '../visual/previewServer.mjs';
 import { replayEdits } from './edits.mjs';
+import { serveProject } from './webEdits.mjs';
 
 const file = 'textures/ink.png';
 const edits = [
@@ -48,9 +52,15 @@ beforeEach(() => {
   }
   plan();
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(root, { recursive: true, force: true });
+});
 
-function player() {
+function player(occupied) {
+  // Only probe the port we own. A mocked editor never needs the other ports.
+  const check = preview.isPortFree;
+  vi.spyOn(preview, 'isPortFree').mockImplementation(async (port) => port !== occupied || check(port));
   const draws = [];
   const drive = vi.fn(({ workspace, scene, outDir, edit }) => {
     mkdirSync(outDir);
@@ -99,6 +109,91 @@ function player() {
 }
 
 describe('a saved edit replay', () => {
+  it.each([0, 1, 3])('refuses an occupied editor port at launch %i without connecting', async (launch) => {
+    const connected = vi.fn((socket) => socket.destroy());
+    const listener = createServer(connected).listen(0, '127.0.0.1');
+    await once(listener, 'listening');
+    try {
+      const { port } = listener.address();
+      const { run, drive } = player(port);
+      const name = launch ? 'fresh-' + launch : 'live';
+      await expect(run({ port: port - launch })).rejects.toThrow(
+        new RegExp(name + ' port ' + port + '.*--port')
+      );
+      expect(drive).toHaveBeenCalledTimes(launch);
+      expect(connected).not.toHaveBeenCalled();
+      if (launch) expect(existsSync(drive.mock.calls[0][0].workspace)).toBe(false);
+      expect(existsSync(path.join(output, 'edits.json'))).toBe(false);
+    } finally {
+      listener.close();
+      await once(listener, 'close');
+    }
+  });
+
+  it('serves only the staged literal names behind the web preview URLs', async () => {
+    const cases = [
+      ['100%.tres', '100%25.tres'],
+      ['20%20roughness.tres', '20%2520roughness.tres'],
+      ['20 roughness.tres', '20%20roughness.tres'],
+      ['ø +#.tscn', '%C3%B8%20%2B%23.tscn'],
+    ];
+    for (const [name] of cases) writeFileSync(path.join(project, name), name);
+    const routes = new Map();
+    await serveProject({ route: (pattern, handler) => routes.set(pattern, handler) }, project);
+    const read = (file) =>
+      routes.get('**/fixtures/**')({
+        request: () => ({ url: () => 'http://localhost/fixtures/games/replay/' + file }),
+        fulfill: ({ body }) => body.toString(),
+      });
+    for (const [name, encoded] of cases) expect(read(encoded)).toBe(name);
+    for (const missing of ['100%.tres', 'textures%2Fink.png', '../blue.png']) expect(read(missing)).toBe('');
+  });
+
+  it('uses one recording for all live saves and disabled fresh opens, retaining the exact decoded image hashes', async () => {
+    const { run, drive } = player();
+    let tick = 0;
+    const recorded = vi.fn(async (options) => {
+      const result = drive(options);
+      const frames = [result, ...(result.edits ?? [])];
+      for (const [i, image] of frames.entries()) {
+        await options.onSettled(
+          {
+            evaluate: async (_read, mode) => {
+              const jobs = frames.slice(0, i + 1).map((_, id) => ({
+                id,
+                deliveries: [{ uploads: i, uploadBytes: 4 * i, uploadCpuMs: i / 2, lastUploadMs: i }],
+              }));
+              return { atMs: ++tick, revision: 7, trace: mode === 'off' ? null : { jobs } };
+            },
+          },
+          image.canvasPath
+        );
+      }
+      return result;
+    });
+    const { profile } = await run({ drive: recorded, mode: 'jobs' });
+    expect(profile).toMatchObject({
+      version: 1,
+      host: 'vscode',
+      mode: 'jobs',
+      sample: { atMs: 4, revision: 7, trace: { jobs: [{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }] } },
+    });
+    expect(profile.samples.map((sample) => sample.jobIds)).toEqual([[0], [1], [2], [3]]);
+    expect(profile.samples[0].submissions).toEqual([]);
+    expect(profile.samples[2].submissions).toEqual([
+      { job: 0, delivery: 0, uploads: 1, uploadBytes: 4, uploadCpuMs: 0.5, lastUploadMs: 2 },
+      { job: 1, delivery: 0, uploads: 1, uploadBytes: 4, uploadCpuMs: 0.5, lastUploadMs: 2 },
+      { job: 2, delivery: 0, uploads: 2, uploadBytes: 8, uploadCpuMs: 1, lastUploadMs: 2 },
+    ]);
+    expect(profile.samples.slice(1).map((s) => s.rgbaSha256)).toEqual(profile.fresh.map((s) => s.rgbaSha256));
+    expect(recorded.mock.calls.map(([args]) => args.initScripts.length)).toEqual([1, 0, 0, 0]);
+  });
+
+  it('rejects a driver that omits a requested opening, edit or fresh sample', async () => {
+    const { run } = player();
+    await expect(run({ mode: 'events' })).rejects.toThrow(/Missing opening/);
+  });
+
   it('opens one live preview and each cumulative fresh state without writing to the source project', async () => {
     const { run, drive, draws } = player();
     const result = await run();

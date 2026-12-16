@@ -15,13 +15,14 @@ async function main() {
   } catch (error) {
     console.error(error.message);
     console.error(
-      'Usage: pnpm perf:record <fixture.tscn> [--uploads [--cpu] | --allocations [--frames N] [--gesture name]] [--out report.json]'
+      'Usage: pnpm perf:record <fixture.tscn> [--uploads [--cpu] [--jobs [--job-events] [--job-width auto|1|2|4]] | --allocations [--frames N] [--gesture name]] [--out report.json]'
     );
     process.exit(2);
   }
   const preview = { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser };
   if (run.allocations || run.uploads) {
     const record = run.uploads ? recordUploads : recordAllocations;
+    if (run.uploads) run.mode ??= 'off';
     const report = await withPreviewBrowser(preview, (browser, url) => record(browser, url, run));
     const json = JSON.stringify(report, null, 2);
     if (run.out) await writeFile(run.out, json + '\n');

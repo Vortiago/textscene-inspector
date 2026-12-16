@@ -1,5 +1,6 @@
 import {
   StrictMode,
+  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -115,9 +116,6 @@ export function R3FApp({ renderWorker = null }: { renderWorker?: RenderWorkerSta
   );
   const [selected, select] = useNodeSelection(scene);
   const missingCount = useMissingRowCount(scene ?? undefined);
-  useEffect(() => {
-    if (scene) exposeScene(scene, select);
-  }, [scene, select]);
 
   /** Every scene replacement that may cross a corpus goes through here, to cross with the viewport empty. */
   const tearDownIfCrossingCorpus = (nextRoot: string) => {
@@ -186,10 +184,19 @@ export function R3FApp({ renderWorker = null }: { renderWorker?: RenderWorkerSta
     replace(text);
   }
 
-  function handleResourceUpload(path: string, file: File) {
-    provider.addUploadedFile(path, file);
-    bumpUploadRevision();
-  }
+  const handleResourceUpload = useCallback(
+    (path: string, file: File | null) => {
+      if (file) provider.addUploadedFile(path, file);
+      else provider.removeUploadedFile(path, true);
+      bumpUploadRevision();
+    },
+    [provider]
+  );
+
+  useEffect(() => {
+    if (!scene) return undefined;
+    return exposeScene(scene, select, handleResourceUpload);
+  }, [scene, select, handleResourceUpload]);
 
   const handleFilesUpload = createFileIngest({
     resourceRoot,

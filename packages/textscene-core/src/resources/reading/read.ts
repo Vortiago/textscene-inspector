@@ -68,6 +68,8 @@ export interface Follow {
   readWithoutWaiting<U>(kind: ResourceKind<U>, ref: string | undefined): Read<U>;
   /** The same reference, not read: for a value a consumer reads later (a surface's material). */
   reference(ref: string | undefined): ScopedReference;
+  /** Its scoped address alone, for a decode that keeps no reference tables. */
+  address(ref: string | undefined): string;
   /** The value a loader processor built for a resolved address, defaulting to the holder's own. */
   loaded<U extends object>(fileKind: FileKind<U>, address?: string): Read<U>;
 }

@@ -8,6 +8,7 @@ import type {
   StepKey,
 } from './frameStats.js';
 import type { RecordedDevice } from './recordedDevice.js';
+import type { JobReport } from './jobRecorder.js';
 import type { ResourceStats } from './resources/renderResources.js';
 import { add, NS_PER_MS, statsOf, WindowSums } from './windowSums.js';
 import { spreadOfMs } from './gpuSpread.js';
@@ -15,6 +16,7 @@ import { SATURATED_WARMUP_MS } from './saturation.js';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
 
 export interface RecordOptions {
+  jobEvents?: boolean;
   /** 120 by default: two seconds at 60 frames a second. */
   frames?: number;
   /** Extra draws can slow the page. True uses the GPU timing, a fixed count repeats the load. */
@@ -47,6 +49,9 @@ const SATURATED_WAIT_MS = 2000;
 
 /** The frames and draw sums of one recording, which a profile fills and finishes. */
 export class Recording {
+  readonly jobEvents: boolean;
+  jobView?: number;
+  jobs?: JobReport;
   readonly sums = new WindowSums();
   readonly drawGpuNs = new Map<DrawSource, number>();
   readonly drawCalls = new Map<DrawSource, number>();
@@ -77,7 +82,14 @@ export class Recording {
   private reject!: (error: Error) => void;
 
   constructor(
-    { frames = DEFAULT_FRAMES, draws = false, without, waitForGpu = false, cpuFrames }: RecordOptions,
+    {
+      frames = DEFAULT_FRAMES,
+      draws = false,
+      without,
+      waitForGpu = false,
+      cpuFrames,
+      jobEvents,
+    }: RecordOptions,
     readonly framesPerDisplayFrame = 1,
     public firstFrame = 0
   ) {
@@ -90,6 +102,7 @@ export class Recording {
       );
     }
     this.frames = frames;
+    this.jobEvents = !!jobEvents;
     this.timesDraws = draws;
     if (cpuFrames) this.cpuFrames = { startMs: [], durationMs: [] };
     this.gpuWaitMs = waitForGpu ? GPU_WAIT_MS : framesPerDisplayFrame > 1 ? SATURATED_WAIT_MS : 0;
@@ -208,6 +221,7 @@ export class Recording {
     }
     this.resolve({
       ...stats,
+      ...(this.jobs && { jobs: this.jobs }),
       resources,
       timings: {
         ...stats.timings!,
@@ -334,40 +348,45 @@ export function addDrawGpuTime(
 export interface DrawBrackets {
   beginDraw: (object: THREE.Object3D, material: THREE.Material) => void;
   beginClear: () => void;
-  end: () => void;
+  end: (replayed?: boolean) => void;
 }
 
 /** Brackets each draw at `renderBufferDirect` (r187 `WebGLRenderer.js:2182`), each replay and each clear. */
 export function timeEachDraw(renderer: THREE.WebGLRenderer, brackets: DrawBrackets): () => void {
+  let active: DrawBrackets | null = brackets;
   const draw = renderer.renderBufferDirect;
   const clear = renderer.clear;
   const timedDraw: typeof draw = (camera, scene, geometry, material, object, group) => {
     // A skipped shadow caster empties its range, and a hook under this one passes over it.
-    if (geometry.drawRange.count === 0)
+    const hooks = active;
+    if (!hooks || geometry.drawRange.count === 0)
       return draw.call(renderer, camera, scene, geometry, material, object, group);
-    brackets.beginDraw(object, material);
+    hooks.beginDraw(object, material);
     try {
       draw.call(renderer, camera, scene, geometry, material, object, group);
     } finally {
-      brackets.end();
+      hooks.end();
     }
   };
   const timedClear: typeof clear = (color, depth, stencil) => {
-    brackets.beginClear();
+    const hooks = active;
+    hooks?.beginClear();
     try {
       clear.call(renderer, color, depth, stencil);
     } finally {
-      brackets.end();
+      hooks?.end();
     }
   };
   renderer.renderBufferDirect = timedDraw;
   renderer.clear = timedClear;
   const replays = replayHooksOf(renderer);
   const replayBrackets = replays.brackets;
-  replays.brackets = brackets;
+  const replay = { beginDraw: brackets.beginDraw, end: () => active?.end(true) };
+  replays.brackets = replay;
   return () => {
-    if (replays.brackets === brackets) replays.brackets = replayBrackets;
-    // A hook installed over this one calls it, so it stays: its brackets gate themselves.
+    if (replays.brackets === replay) replays.brackets = replayBrackets;
+    // A wrapper installed above this one can still call it after another recording starts.
+    active = null;
     if (renderer.renderBufferDirect === timedDraw) renderer.renderBufferDirect = draw;
     if (renderer.clear === timedClear) renderer.clear = clear;
   };

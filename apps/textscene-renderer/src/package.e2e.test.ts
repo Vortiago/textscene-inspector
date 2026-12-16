@@ -21,12 +21,20 @@ const bundlePath = join(distDir, 'index.js');
 const bundleKey = 'dist/index.js';
 
 /** One view draws every mode, its props are the options of `mountScene`, and core's internals stay out. */
-const PUBLIC_VALUE_EXPORTS = ['TscnCanvas', 'mountScene', 'openScene', 'serveRenderWorker', 'variant'];
+const PUBLIC_VALUE_EXPORTS = [
+  'TscnCanvas',
+  'configureJobWorkers',
+  'mountScene',
+  'openScene',
+  'serveRenderWorker',
+  'variant',
+];
 const PUBLIC_TYPE_EXPORTS = [
   'BootSplash',
   'CameraState',
   'CanvasView',
   'EditorCameraNode',
+  'JobWidth',
   'NodeHandle',
   'RenderWorkerHandle',
   'RenderWorkerOptions',

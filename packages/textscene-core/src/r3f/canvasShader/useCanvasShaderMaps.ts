@@ -12,12 +12,12 @@ export function useCanvasShaderMaps(canvasTexture: CanvasItemTexture | undefined
   // Raw in either colour space: the batch binds a map's own view (`texture_storage.cpp:767, 780`).
   const normal = topDownOrNull(unnested(useTexture2D(slot?.normalTexture ?? null, 'plain')));
   const specular = topDownOrNull(unnested(useTexture2D(slot?.specularTexture ?? null, 'plain')));
-  const texture = slot?.texture;
-  return useMemo(() => {
-    if (!texture) return DEFAULT_CANVAS_MAPS;
-    const { specularColor, specularShininess } = texture;
-    return { normal, specular, specularShininess: { ...specularColor, a: specularShininess } };
-  }, [texture, normal, specular]);
+  const { r, g, b } = slot?.texture.specularColor ?? DEFAULT_CANVAS_MAPS.specularShininess;
+  const a = slot?.texture.specularShininess;
+  return useMemo(
+    () => (a === undefined ? DEFAULT_CANVAS_MAPS : { normal, specular, specularShininess: { r, g, b, a } }),
+    [normal, specular, r, g, b, a]
+  );
 }
 
 const topDownOrNull = (texture: THREE.Texture | null) => texture && topDownTexture(texture);

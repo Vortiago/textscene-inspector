@@ -1,5 +1,10 @@
 # Measure texture uploads while a preview opens
 
+Add `--jobs` to trace individual procedural builds through their first rendered frame.
+Add `--job-events` as well for each attributed 2D or 3D upload. See
+[Trace a procedural texture to its first frame](jobs.md) for the schema, mixed workloads,
+live edits on web and desktop, and a measured off/on comparison.
+
 From the repository root run a fresh browser preview of the scene. For example, compare
 the opening panorama with a procedural image large enough for row bands.
 

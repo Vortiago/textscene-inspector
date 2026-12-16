@@ -103,6 +103,19 @@ function R3FWebviewApp({ vscode, firstScene, renderWorker }: WebviewAppProps) {
   useLayoutEffect(() => scene.setSource(content), [scene, content]);
 
   useEffect(() => {
+    // A webview console can profile its own scene without exposing the file provider.
+    const target = window as Window & {
+      textscene?: { scene: Pick<Scene, 'jobs' | 'recordJobs' | 'revision'> };
+    };
+    target.textscene = {
+      scene: { jobs: scene.jobs, recordJobs: scene.recordJobs, revision: scene.revision },
+    };
+    return () => {
+      delete target.textscene;
+    };
+  }, [scene]);
+
+  useEffect(() => {
     function onMessage(event: MessageEvent) {
       const message: unknown = event.data;
       if (!isHostToWebviewMessage(message)) return;

@@ -4,11 +4,18 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
-import { expect, it, onTestFinished } from 'vitest';
-import { parseArgs } from '../godot-ref/capture-ours.mjs';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import * as currentHarness from '../godot-ref/capture-ours.mjs';
 import { sceneCameraPath, withFreeCamera } from '../godot-ref/ourCamera.mjs';
-import { captureWithCamera, compareCaptures, evidenceSettings, targetOptions } from './evidence.mjs';
+import {
+  captureWithCamera,
+  compareCaptures,
+  evidenceSettings,
+  targetFixtureUrl,
+  targetOptions,
+} from './evidence.mjs';
 
+const { parseArgs } = currentHarness;
 const changedBuild = { revision: 'a'.repeat(40), buildSha256: 'b'.repeat(64) };
 const collisions = {
   argv: ['scene.tscn', '--2d', '--collisions'],
@@ -114,16 +121,20 @@ it('checks the actual default scene camera path across revisions', () => {
   expect(() => compareCaptures('revisions', a, b)).toThrow(/camera/);
 });
 
-async function routedCamera(...responses) {
+function routedCamera(...responses) {
+  return routedCameraAt('scene.tscn', 'scene.tscn', ...responses);
+}
+
+async function routedCameraAt(target, url, ...responses) {
   const browser = new EventEmitter();
   const context = new EventEmitter();
   const text = scene + 'fov = 40\ntransform = Transform3D(0)';
-  const result = await captureWithCamera(browser, 'scene.tscn', text, async () => {
+  const result = await captureWithCamera(browser, target, text, async () => {
     browser.emit('context', context);
     context.emit('response', { url: () => 'other.tscn' });
     for (const pose of responses) {
       context.emit('response', {
-        url: () => 'scene.tscn',
+        url: () => url,
         text: async () => (pose ? withFreeCamera(text, pose) : text),
       });
     }
@@ -133,6 +144,23 @@ async function routedCamera(...responses) {
   expect(result.bytes).toBe('pixels');
   return result.freeCamera;
 }
+
+describe.each([
+  ['legacy', {}, 'Test+Main'],
+  ['current', currentHarness, 'Test%2BMain'],
+])('%s camera harness', (_, harness, folder) => {
+  const target = targetFixtureUrl(harness, 'http://localhost', 'games/Test+Main/level one.tscn');
+  const url = `http://localhost/fixtures/games/${folder}/level%20one.tscn`;
+  const pose = { camera: [2, 4, 5] };
+
+  it('observes camera responses for literal plus and space in the fixture path', async () => {
+    expect(await routedCameraAt(target, url, pose)).toMatchObject({ fov: 70 });
+  });
+
+  it('rejects a different pose on the same fixture URL', async () => {
+    await expect(routedCameraAt(target, url, pose, { camera: [2, 4, 6] })).rejects.toThrow(/2 distinct/);
+  });
+});
 
 async function freeView(argv, overrides) {
   const options = parseArgs(argv);

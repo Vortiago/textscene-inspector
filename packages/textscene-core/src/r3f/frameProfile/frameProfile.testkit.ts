@@ -40,7 +40,7 @@ export function profiledRendererMembers() {
   };
   const list = { opaque: [], transmissive: [], transparent: [] } as unknown as THREE.WebGLRenderList;
   const context = { getExtension: () => null, getParameter: () => null, getSupportedExtensions: () => [] };
-  const domElement = { width: 0, height: 0 };
+  const domElement = Object.assign(new EventTarget(), { width: 0, height: 0 });
   return {
     getContext: () => context,
     info,

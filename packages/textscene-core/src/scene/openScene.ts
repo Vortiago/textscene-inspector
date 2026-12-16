@@ -19,6 +19,8 @@ import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
 import { keepSceneCommands, SceneCommandLog } from './sceneCommands.js';
+import { jobStoreOf, setJobRecorder } from './jobStore.js';
+import type { JobReport } from '../r3f/frameProfile/jobRecorder.js';
 
 export { DEFAULT_ROOT_SCENE_PATH };
 
@@ -34,6 +36,8 @@ export interface OpenSceneOptions {
 }
 
 export interface Scene {
+  recordJobs(enabled?: boolean): Promise<void>;
+  jobs(events?: boolean): JobReport | null;
   readonly rootScenePath: string;
   readonly provider: ResourceProvider;
   /** The parse of the current text. The same object until `setSource` gives another text. */
@@ -113,6 +117,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
   let sceneRuntime: SceneRuntime | null = null;
   /** Written only by `dispose`: a read of the files after it would build a runtime that nothing disposes. */
   let isDisposed = false;
+  let recordingRequest = 0;
 
   const keepFileGraph = (graph: SceneGraph) => {
     fileGraph = graph;
@@ -178,6 +183,14 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
   const listeners = new SceneListeners((path) => nodes.getNodeOrNull(path)?.path ?? null);
 
   const scene: Scene = {
+    async recordJobs(enabled = true) {
+      if (isDisposed) throw new Error('Cannot record a disposed scene');
+      const request = ++recordingRequest;
+      if (!enabled) return setJobRecorder(scene);
+      const { JobRecorder } = await import('../r3f/frameProfile/jobRecorder.js');
+      if (!isDisposed && request === recordingRequest) setJobRecorder(scene, new JobRecorder(scene.revision));
+    },
+    jobs: (events) => jobStoreOf(scene).get()?.snapshot(events) ?? null,
     rootScenePath,
     provider,
     parse,
@@ -200,6 +213,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     sceneFailure: () => (isDisposed ? null : runtime().files(filesGraph()).failure),
     dispose() {
       isDisposed = true;
+      setJobRecorder(scene);
       listeners.clear();
       sceneRuntime?.dispose();
       sceneRuntime = null;

@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
+import { compareJobProfiles, webEditMetrics } from './compareJobs.mjs';
 import { LONG_TASK_LIMIT_MS, longTasksAfterFirstReply } from '../e2e/textureWorkProbe.mjs';
 
 function timings({ ms, collections, allocations, replacedClusterBytes }, samples, label) {
@@ -159,13 +160,14 @@ function compareReplyWindows(reports, runs) {
 }
 
 function uploadRun(report, index) {
-  const { uploads, textureWork, knownBytes, largestBytes, unknownCalls, sha256, ...setup } = report ?? {};
+  const { uploads, textureWork, knownBytes, largestBytes, unknownCalls, sha256, profile, ...setup } =
+    report ?? {};
   const problem = (reason) => new Error(`Invalid texture upload report ${index + 1}: ${reason}`);
   requirePreview(setup, sha256, problem);
   const timed = (n) => Number.isFinite(n) && n >= 0;
   if (
     !Array.isArray(uploads) ||
-    !uploads.length ||
+    (!uploads.length && !profile) ||
     uploads.some((call) => !isCount(call?.bytes) || !timed(call.ms) || !timed(call.atMs))
   )
     throw problem('expected timed calls with known byte counts');
@@ -488,11 +490,13 @@ function editMetrics(timing, problem) {
 function editRun(report, index) {
   const { passed, cpu, node, browser, vscodeBuild, bundleSha256, extensionSha256, replaySha256, edits } =
     report ?? {};
-  const problem = (reason) => new Error(`Invalid VS Code report ${index + 1}: ${reason}`);
+  const web = report?.profile?.host === 'web';
+  const problem = (reason) => new Error(`Invalid ${web ? 'web' : 'VS Code'} report ${index + 1}: ${reason}`);
   const digest = (s) => typeof s === 'string' && /^[\da-f]{64}$/.test(s);
   if (
     passed !== true ||
-    ![cpu, node, browser, vscodeBuild].every((s) => typeof s === 'string' && s) ||
+    ![cpu, node, browser, ...(web ? [] : [vscodeBuild])].every((s) => typeof s === 'string' && s) ||
+    (web && (!hasViewSize(report.viewport) || vscodeBuild !== undefined)) ||
     !digest(bundleSha256) ||
     (extensionSha256 !== undefined && !digest(extensionSha256)) ||
     (replaySha256 !== undefined && !digest(replaySha256)) ||
@@ -502,6 +506,7 @@ function editRun(report, index) {
     throw problem('expected a passing gate with editor, host, bundle and edits');
 
   const setup = { cpu, node, browser, vscodeBuild, replaySha256, edits: [] };
+  if (web) setup.viewport = report.viewport;
   const rows = new Map();
   for (const edit of edits) {
     const { label, sha256, freshDiffPixels, stable, changed, captureState } = edit ?? {};
@@ -510,18 +515,19 @@ function editRun(report, index) {
       typeof label !== 'string' ||
       !label ||
       !hasViewSize(edit) ||
-      changed !== true ||
-      stable !== true ||
-      captureState !== 'ready' ||
+      (!web && (changed !== true || stable !== true || captureState !== 'ready')) ||
       !digest(sha256?.before) ||
       !digest(sha256.after) ||
       sha256.before === sha256.after ||
-      (sha256.contents === null
+      (report.profile === undefined && sha256.contents === null
         ? freshDiffPixels !== null
         : !digest(sha256.contents) || freshDiffPixels !== 0)
     )
       throw problem(`missing input or unverified image for ${label}`);
-    rows.set(label, { output: sha256, metrics: editMetrics(edit.timing, problem) });
+    rows.set(label, {
+      output: sha256,
+      metrics: web ? webEditMetrics(edit.timing, problem) : editMetrics(edit.timing, problem),
+    });
     const writes = edit.timing.writeOffsetsMs?.length ?? 1;
     setup.edits.push({ label, width: edit.width, height: edit.height, writes });
   }
@@ -548,31 +554,54 @@ function pairedChanges(series) {
   };
 }
 
+function changedField(left, right) {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  const key = [...keys].find((key) => !isDeepStrictEqual(left[key], right[key]));
+  if (key === 'profile' && left.profile && right.profile)
+    return 'profile.' + changedField(left.profile, right.profile);
+  return key;
+}
+
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
 export function compareReports(reports) {
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
   const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
   const gpu = reports.some((report) => report?.recording !== undefined);
-  const edits = reports.some((report) => report?.vscodeBuild !== undefined);
+  const edits = reports.some(
+    (report) => report?.vscodeBuild !== undefined || (report?.profile && report?.edits !== undefined)
+  );
+  const jobs = reports.some((report) => report?.profile !== undefined);
   const uploads = reports.some((report) => report?.uploads !== undefined);
   const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : run;
   const runs = allocations ? allocationRuns(reports) : reports.map(read);
   if (read === uploadRun && !allocations) compareReplyWindows(reports, runs);
+  if (jobs) compareJobProfiles(reports, runs);
   const { setup, rows } = runs[0];
   const results = [];
   for (const [index, other] of runs.entries()) {
     if (!isDeepStrictEqual(setup, other.setup))
-      throw new Error(`Report ${index + 1} used a different environment or workload`);
-    if (edits && !isDeepStrictEqual(runs[index % 2].coverage, other.coverage))
-      throw new Error(`Report ${index + 1} used a different extension or webview build on the same side`);
+      throw new Error(
+        `Report ${index + 1} used a different environment or workload (${changedField(setup, other.setup)})`
+      );
+    if ((edits || jobs) && !isDeepStrictEqual(runs[index % 2].coverage, other.coverage))
+      throw new Error(
+        `Report ${index + 1} used a different build or recording mode on the same side (${changedField(runs[index % 2].coverage, other.coverage)})`
+      );
     if (rows.size !== other.rows.size) throw new Error(`Report ${index + 1} has different cases`);
   }
   for (const [label, { output, metrics }] of rows) {
     const keys = Object.keys(metrics);
     const values = runs.map(({ rows }, index) => {
       const row = rows.get(label);
-      if (!row || !isDeepStrictEqual(row.output, output))
-        throw new Error(`Report ${index + 1} differs for ${label}`);
+      if (!row || !isDeepStrictEqual(row.output, output)) {
+        const detail =
+          jobs && row
+            ? typeof output === 'string'
+              ? ' (sha256)'
+              : ` (${changedField(output, row.output)})`
+            : '';
+        throw new Error(`Report ${index + 1} differs for ${label}${detail}`);
+      }
       if (
         keys.length !== Object.keys(row.metrics).length ||
         keys.some((key) => !Object.hasOwn(row.metrics, key))
@@ -582,16 +611,25 @@ export function compareReports(reports) {
     });
     for (const key of keys) {
       const series = values.map((item) => item[key]);
-      const median = (side) => batchTimes(series.filter((_, index) => index % 2 === side)).medianMs;
-      const before = median(0);
-      const after = median(1);
+      const stats = (side) => batchTimes(series.filter((_, index) => index % 2 === side));
+      const { medianMs: before, p90Ms: beforeP90 } = stats(0);
+      const { medianMs: after, p90Ms: afterP90 } = stats(1);
       const percent = before ? (100 * (after - before)) / before : null;
-      results.push({ label, metric: key, before, after, percent, series, paired: pairedChanges(series) });
+      results.push({
+        label,
+        metric: key,
+        before,
+        after,
+        ...(jobs && { beforeP90, afterP90 }),
+        percent,
+        series,
+        paired: pairedChanges(series),
+      });
     }
   }
   const result = { setup, pairs: runs.length / 2, results };
   if (allocations || gpu || uploads) result.sha256 = runs[0].sha256;
-  if (allocations || gpu || edits) result.coverage = runs.map(({ coverage }) => coverage);
+  if (allocations || gpu || edits || jobs) result.coverage = runs.map(({ coverage }) => coverage);
   return result;
 }
 

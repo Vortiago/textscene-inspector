@@ -430,6 +430,7 @@ async function waitForSizedCanvas(frame, timeoutMs) {
  * @property {boolean} verbose         stream VS Code stdout/stderr
  * @property {DiskEdit | DiskEdit[]} [edit] one or more changes for a **Dependency hot-reload**.
  *   Each change waits for the last canvas to settle and records its own image.
+ * @property {Function} [onSettled] Called with the preview frame at opening and after each stable save.
  * @property {Record<string, unknown>} [settings] extra user settings to seed
  *   the throwaway profile with, for callers that need a layout the palette
  *   commands would otherwise have to click their way to
@@ -458,6 +459,7 @@ export async function driveScene(options) {
     keepOpen,
     evalFile,
     initScripts = [],
+    onSettled,
     edit,
     verbose,
     settings,
@@ -637,6 +639,7 @@ export async function driveScene(options) {
     const readback = writeCanvasPng(dataUrl, canvasPath);
     report.canvasReadback = readback ?? { error: dataUrl ?? 'no canvas' };
     if (readback) report.canvasPath = canvasPath;
+    if (onSettled) await onSettled(frame, canvasPath);
 
     if (edit) {
       const edits = Array.isArray(edit) ? edit : [edit];
@@ -645,7 +648,15 @@ export async function driveScene(options) {
       for (const [index, step] of edits.entries()) {
         const suffix = index === 0 ? '' : `-${index + 1}`;
         const canvas = path.join(outDir, `canvas-edited${suffix}.png`);
-        const { dataUrl: next, ...result } = await applyEdit(frame, step, previous, canvas, emit);
+        const { dataUrl: next, ...result } = await applyEdit(
+          frame,
+          step,
+          previous,
+          canvas,
+          emit,
+          !!onSettled
+        );
+        if (onSettled) await onSettled(frame, canvas);
         frames.push(result);
         previous = next;
       }
@@ -713,7 +724,7 @@ export async function writeDiskEdit(edit) {
 }
 
 /** Wait for a change, a new capture signal and stable pixels before the next disk edit. */
-async function applyEdit(frame, edit, baseline, canvasPath, emit) {
+async function applyEdit(frame, edit, baseline, canvasPath, emit, includeMark) {
   const beforeMark = performance.now();
   await forgetCaptureState(frame);
   const { startWrite, writeMs, writeOffsetsMs } = await writeDiskEdit(edit);
@@ -724,7 +735,7 @@ async function applyEdit(frame, edit, baseline, canvasPath, emit) {
   emit(`capture state ${captureState ?? 'never posted'} after the edit`);
   const settled = await stabilizeCanvas(frame, SETTLE_POLL);
   const canvasReadback = writeCanvasPng(settled.dataUrl, canvasPath);
-  const timing = await readEditTiming(frame, startWrite - beforeMark, writeMs);
+  const timing = await readEditTiming(frame, startWrite - beforeMark, writeMs, includeMark);
   if (timing && writeOffsetsMs) timing.writeOffsetsMs = writeOffsetsMs;
   return {
     dataUrl: settled.dataUrl,

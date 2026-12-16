@@ -84,12 +84,12 @@ function sameWords(a: Uint32Array, b: Uint32Array): boolean {
 class ElementFrame {
   readonly rows = new FrameRows(FRAME_BUFFERS);
   private lightmapWords: Uint32Array = NO_WORDS;
-  private readonly lights = new PositionalLightWords();
+  readonly lights = new PositionalLightWords();
   private readonly boxes: ClusterBox[] = [];
   private readonly probeBoxes: ClusterBox[] = [];
   /** Whether `cluster` marks any box. */
   private hasBoxes = false;
-  private readonly decals = new DecalBuffer();
+  readonly decals = new DecalBuffer();
   private readonly storage = new ClusterWords();
   cluster: Cluster;
   private readonly key: ElementKey = {
@@ -243,6 +243,11 @@ class ProbeBox implements ClusterBox {
 
 /** Written only by `bindSceneElements`: the elements of the last colour draw's render. */
 const elementFrame = new ElementFrame();
+
+/** The source order of the rows just bound to the Forward+ colour draw. */
+export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
+  return elementFrame;
+}
 
 /**
  * Points `spatial` at the cluster, the rows and the atlases of the elements `frame` shows.

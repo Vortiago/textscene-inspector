@@ -48,7 +48,7 @@ import {
   type ResourceKind,
   type ResourceSnapshot,
 } from './read';
-import { referenceHeldBy, type ScopedReference } from './scopedReference';
+import { referenceAddress, referenceHeldBy, type ScopedReference } from './scopedReference';
 
 /** A resource a reference names, with what a nested reference written in it resolves in. */
 interface Located {
@@ -59,9 +59,10 @@ interface Located {
   readonly origin: string | undefined;
 }
 
-/** A read a decode made, with the answer it got: a nested resource, or a processor's value for the holder. */
+/** A read a decode made, with its answer: a nested resource, an address or a processor's value. */
 type FollowedRead =
   | { readonly kind: ResourceKind<unknown>; readonly ref: string | undefined; readonly answer: Read<unknown> }
+  | { readonly addressOf: string | undefined; readonly answer: string }
   | { readonly resourceRef: string; readonly answer: Read<ResourceReference> }
   | { readonly fileKind: FileKind<object>; readonly address: string; readonly answer: Read<unknown> };
 
@@ -404,6 +405,12 @@ function decoded<T>(
       handsOnReference = true;
       return nestedReference(located, ref);
     },
+    address(ref) {
+      // A reparse can keep the decoded pixels but change the file that owns the same literal.
+      const answer = referenceAddress(nestedReference(located, ref));
+      reads.push({ addressOf: ref, answer });
+      return answer;
+    },
     loaded(fileKind, resolvedAddress) {
       const address = resolvedAddress ?? located.held.address;
       if (address === null) return NONE;
@@ -475,7 +482,8 @@ function readAgain(
   located: Located,
   read: FollowedRead,
   stack: readonly string[]
-): Read<unknown> {
+): Read<unknown> | string {
+  if ('addressOf' in read) return referenceAddress(nestedReference(located, read.addressOf));
   if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address, 'required');
   if ('resourceRef' in read)
     return variantResourceAt(files, nestedReference(located, read.resourceRef), read.answer);

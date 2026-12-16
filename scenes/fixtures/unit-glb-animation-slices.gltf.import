@@ -1,0 +1,42 @@
+[remap]
+
+importer="scene"
+type="PackedScene"
+
+[deps]
+
+source_file="res://unit-glb-animation-slices.gltf"
+
+[params]
+
+animation/fps=30
+_subresources={
+"animations": {
+"move": {
+"settings/loop_mode": 1,
+"slices/amount": 5,
+"slice_1/name": "first",
+"slice_1/start_frame": 0,
+"slice_1/end_frame": 30,
+"slice_1/loop_mode": 1,
+"slice_2/name": "mid",
+"slice_2/start_frame": 15,
+"slice_2/end_frame": 45,
+"slice_2/loop_mode": 2,
+"slice_3/name": "bad",
+"slice_3/start_frame": 40,
+"slice_3/end_frame": 40,
+"slice_4/name": "past",
+"slice_4/start_frame": 45,
+"slice_4/end_frame": 90,
+"slice_5/name": "beyond",
+"slice_5/start_frame": 70,
+"slice_5/end_frame": 80
+}
+},
+"nodes": {
+"PATH:AnimationPlayer": {
+"optimizer/enabled": false
+}
+}
+}

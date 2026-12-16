@@ -30,6 +30,18 @@ afterEach(() => {
 });
 
 describe('fixture load — happy path', () => {
+  it('encodes the URL once and keeps the literal scene name through the swap', async () => {
+    const fixtureFile = 'games/ø+/20%20 #.tscn';
+    globalThis.fetch = mockFetchOk(FIXTURE_TSCN);
+    const onBeforeSwap = vi.fn();
+    const { result } = renderHook(() =>
+      useSceneSource({ fixtureFile, uploadedTscnName: null, onBeforeSwap })
+    );
+    await waitFor(() => expect(result.current.renderedFixtureFile).toBe(fixtureFile));
+    expect(globalThis.fetch).toHaveBeenCalledWith('/fixtures/games/%C3%B8%2B/20%2520%20%23.tscn');
+    expect(onBeforeSwap).toHaveBeenCalledWith(fixtureFile);
+  });
+
   it('sets buffer and forwardedContent to fetched text on successful load', async () => {
     globalThis.fetch = mockFetchOk(FIXTURE_TSCN);
 

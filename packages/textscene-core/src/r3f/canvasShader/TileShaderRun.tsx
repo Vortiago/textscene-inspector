@@ -38,7 +38,7 @@ export function TileShaderRun({
   itemOrigin,
 }: TileShaderRunProps) {
   const drawn = useCanvasItemTextureSampledBy(sampler, source.texture);
-  const runtimeAtlas = useRuntimeAtlasTexture(drawn, source);
+  const { texture: runtimeAtlas, drawKey } = useRuntimeAtlasTexture(drawn, source);
   const isUnreadable = runtimeAtlas === 'unreadable';
   // An unpadded AtlasTexture draws its region from its whole atlas (`atlas_texture.cpp:180-191`).
   const atlasCell = source.usesTexturePadding ? undefined : drawn.atlasCell;
@@ -63,7 +63,10 @@ export function TileShaderRun({
   return (
     <object3D position={[itemOrigin.x, -itemOrigin.y, 0]}>
       <CanvasShaderSlot
+        key={drawKey}
         shader={shader}
+        textureOwner={drawn.textureOwner}
+        jobSlot={drawn.jobSlot}
         commands={commands}
         texture={texture}
         canvasTexture={drawn.canvasTexture ?? undefined}

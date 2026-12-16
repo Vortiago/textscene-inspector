@@ -25,6 +25,7 @@ import { add, statsOf, WindowSums } from './windowSums.js';
 import { recordedDevice } from './recordedDevice.js';
 import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
+import type { JobView } from './jobRecorder.js';
 import { countUniformBufferUploads } from './resources/uniformBufferUploads.js';
 import {
   addDrawGpuTime,
@@ -83,6 +84,14 @@ export function innermostStep(renderer: THREE.WebGLRenderer): RenderStep | null 
   return profiles.get(renderer)?.innermostStep() ?? null;
 }
 
+/**
+ * @canonical The texture job recorder for a draw on this renderer
+ * @perFrame
+ */
+export function jobUploadsOf(renderer: THREE.WebGLRenderer): JobView['uploads'] | undefined {
+  return profiles.get(renderer)?.jobs?.uploads;
+}
+
 /** Counts one render of the scene tree on `renderer`, a React commit that runs outside every frame. */
 export function countSceneRender(renderer: THREE.WebGLRenderer): void {
   profiles.get(renderer)?.countSceneRender();
@@ -131,9 +140,10 @@ export function startFrameCount(
   renderer: THREE.WebGLRenderer,
   publish: Publish,
   now: () => number = () => performance.now(),
-  driver?: FrameDriver
+  driver?: FrameDriver,
+  jobs?: JobView
 ): FrameProfile {
-  return start(renderer, () => new Profile(renderer, publish, now, driver));
+  return start(renderer, () => new Profile(renderer, publish, now, driver, jobs));
 }
 
 /** Stops the running profile first, so the new one reads the renderer as its owner left it. */
@@ -147,6 +157,7 @@ function start(renderer: THREE.WebGLRenderer, create: () => Profile): Profile {
 /** A running profile. Its starter marks each frame and stops it. */
 export interface FrameProfile {
   setQuality(quality: ViewQuality): void;
+  setJobs(jobs?: JobView): void;
   /** Opens a frame at `timestamp`, the animation frame's time. */
   beginFrame(timestamp: number): void;
   /** Closes the frame, with every step still open in it. */
@@ -259,7 +270,7 @@ class Profile implements FrameProfile {
   /** GPU samples can arrive after the last measured frame, when the view draws at display speed. */
   private readonly gpuRecordings: Recording[] = [];
   private readonly drawSources = new DrawSources();
-  /** Hooked at the first recording that times draws, and unhooked at `stop`. */
+  // Job sampling and per-draw timing share one bracket around each draw.
   private unhookDraws: (() => void) | null = null;
   /** Whether a recording in this frame times draws: the hook does nothing while none does. */
   private isTimingDraws = false;
@@ -278,7 +289,10 @@ class Profile implements FrameProfile {
   private readonly segmentStartDraws = { calls: 0, triangles: 0, lines: 0, points: 0 };
   /** Written only by `startTimings` and `stopTimings`. */
   private gpu: GpuTimer<Segment> | null = null;
-  private stopCountingUploads: (() => void) | null = null;
+  private stopTextures?: () => void;
+  private stopUniforms?: () => void;
+  private unbind?: () => void;
+  jobs?: JobView;
   /** The GPU frame `collect` hands over: written by `addGpuTime`, cleared by `endGpuFrame`. */
   private gpuFrameNs = 0;
   private readonly gpuFrameDrawNs = new Map<DrawSource, number>();
@@ -292,13 +306,42 @@ class Profile implements FrameProfile {
     private readonly renderer: THREE.WebGLRenderer,
     private readonly publish: Publish,
     private readonly now: () => number,
-    private readonly driver?: FrameDriver
+    private readonly driver?: FrameDriver,
+    jobs?: JobView
   ) {
     // three zeroes the count at each render's start (r187 `WebGLRenderer.js:1744`), so a frame of several
     // renders keeps only its last one's. The profile zeroes it per frame instead.
     this.wasAutoReset = renderer.info.autoReset;
     renderer.info.autoReset = false;
     this.gpuName = glRendererName(renderer.getContext() as WebGL2RenderingContext);
+    this.setJobs(jobs);
+  }
+
+  setJobs(jobs?: JobView): void {
+    if (jobs === this.jobs) return;
+    this.unbind?.();
+    this.jobs = jobs;
+    this.unbind = jobs?.uploads.bind(this.renderer);
+    this.watchTextures();
+    if (jobs) this.watchDraws();
+    else if (!this.isTimingDraws && !this.starting.some(timesDraws)) this.releaseDraws();
+  }
+
+  private watchTextures(): void {
+    if (!this.jobs && !this.isTimed) {
+      this.stopTextures?.();
+      this.stopTextures = undefined;
+      return;
+    }
+    if (this.stopTextures) return;
+    const count = this.onUpload(addTextureUpload);
+    this.stopTextures = countTextureUploads(
+      this.renderer.getContext() as WebGL2RenderingContext,
+      (texels) => {
+        if (this.isTimed) count(texels);
+      },
+      () => this.jobs?.uploads
+    );
   }
 
   /** @perFrame */
@@ -330,6 +373,7 @@ class Profile implements FrameProfile {
     this.lastTimestamp = timestamp;
     this.isFrameOpen = true;
     this.frameNumber++;
+    this.jobs?.begin(this.frameNumber);
     this.frameStart = this.now();
     this.renderer.info.reset();
     this.current = 'Other';
@@ -455,12 +499,8 @@ class Profile implements FrameProfile {
     this.startDrawCount();
     const context = this.renderer.getContext() as WebGL2RenderingContext;
     this.gpu = GpuTimer.create(context);
-    const stopTextures = countTextureUploads(context, this.onUpload(addTextureUpload));
-    const stopUniforms = countUniformBufferUploads(context, this.onUpload(addUniformBufferUpload));
-    this.stopCountingUploads = () => {
-      stopUniforms();
-      stopTextures();
-    };
+    if (!this.jobs) this.watchTextures();
+    this.stopUniforms = countUniformBufferUploads(context, this.onUpload(addUniformBufferUpload));
   }
 
   private onUpload(addUpload: (sums: WindowSums, size: number) => void): (size: number) => void {
@@ -489,8 +529,9 @@ class Profile implements FrameProfile {
     this.automaticCount = null;
     this.gpu?.dispose();
     this.gpu = null;
-    this.stopCountingUploads?.();
-    this.stopCountingUploads = null;
+    this.stopUniforms?.();
+    this.stopUniforms = undefined;
+    if (!this.jobs) this.watchTextures();
   }
 
   stop(): void {
@@ -499,7 +540,8 @@ class Profile implements FrameProfile {
     this.stopTimings();
     // A replaced profile's second stop leaves the renderer to the profile that replaced it.
     if (profiles.get(this.renderer) !== this) return;
-    this.unhookDraws?.();
+    this.setJobs();
+    this.releaseDraws();
     this.renderer.info.autoReset = this.wasAutoReset;
     profiles.delete(this.renderer);
   }
@@ -525,18 +567,27 @@ class Profile implements FrameProfile {
   /** Starts a recording at the next frame. Its frames count in the published windows too. */
   record(options: RecordOptions, count: number): Recording {
     const recording = new Recording(options, count);
+    recording.jobView = this.jobs?.id;
     this.starting.push(recording);
-    if (recording.timesDraws) {
-      this.unhookDraws ??= timeEachDraw(this.renderer, {
-        beginDraw: this.beginDraw,
-        beginClear: this.beginClear,
-        end: this.endDraw,
-      });
-    }
+    if (recording.timesDraws) this.watchDraws();
     return recording;
   }
 
+  private watchDraws(): void {
+    this.unhookDraws ??= timeEachDraw(this.renderer, {
+      beginDraw: this.beginDraw,
+      beginClear: this.beginClear,
+      end: this.endDraw,
+    });
+  }
+
+  private releaseDraws(): void {
+    this.unhookDraws?.();
+    this.unhookDraws = null;
+  }
+
   private readonly beginDraw = (object: THREE.Object3D, material: THREE.Material): void => {
+    this.jobs?.uploads.begin(this.renderer.info.render.calls, object, material);
     if (!this.timesThisDraw()) return;
     this.beginSource(this.drawSources.of(this.current, object, material));
   };
@@ -555,7 +606,8 @@ class Profile implements FrameProfile {
     this.gpu?.switchTo({ step: this.current, draw });
   }
 
-  private readonly endDraw = (): void => {
+  private readonly endDraw = (replayed = false): void => {
+    this.jobs?.uploads.end(this.renderer.info.render.calls, replayed);
     if (this.timesThisDraw()) this.gpu?.switchTo(STEP_SEGMENTS.get(this.current)!);
   };
 
@@ -596,6 +648,8 @@ class Profile implements FrameProfile {
     const programs = this.programs();
     const gpu = this.gpu;
     for (const recording of completed) {
+      if (this.jobs && recording.jobView === this.jobs.id)
+        recording.jobs = this.jobs.frameSnapshot(recording.jobEvents);
       const pending = gpu?.pendingSince(recording.firstFrame) ?? 0;
       if (gpu && pending && recording.gpuWaitMs > 0) {
         recording.waitForGpu(() => {
@@ -605,6 +659,7 @@ class Profile implements FrameProfile {
       } else recording.finish(gpu !== null, device, programs, resources, pending);
     }
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
+    if (!this.isTimingDraws && !this.jobs) this.releaseDraws();
   }
 
   /** @perFrame */
@@ -629,6 +684,7 @@ class Profile implements FrameProfile {
       if (!recording.isSettled) recording.fail(reason);
     }
     this.isTimingDraws = false;
+    if (!this.jobs) this.releaseDraws();
   }
 
   /** Ends the running step's segment and starts `next`'s. */
@@ -696,6 +752,7 @@ class Profile implements FrameProfile {
     return this.renderer.info.programs?.length ?? 0;
   }
 
+  /** @notPerFrame the live panel publishes twice per second */
   private publishWindow(): void {
     const timings = this.isTimed ? { hasGpuTimer: this.gpu !== null } : null;
     const stats = statsOf(this.sums, this.programs(), timings);
@@ -705,7 +762,14 @@ class Profile implements FrameProfile {
     );
     this.windowDisplayIntervals = 0;
     if (this.resources) stats.resources = this.resources.snapshot();
-    this.publish(stats);
+    const jobs = this.jobs;
+    if (jobs && this.isTimed) {
+      stats.jobs = jobs.frameSnapshot(false);
+      // Publish only once the same tick's view report has settled the snapshot.
+      queueMicrotask(() => {
+        if (this.jobs === jobs && this.isTimed) this.publish(stats);
+      });
+    } else this.publish(stats);
     this.sums = new WindowSums();
     this.windowStart = this.lastTimestamp;
   }

@@ -1,13 +1,12 @@
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sha256 } from '../download.mjs';
 import { downloadTemplateTree, godotTag, templateUrl } from './templateDownload.mjs';
 
 const VERSION_PY = 'major = 4\nminor = 6\npatch = 3\nstatus = "stable"\n';
 const SKY = 'void main() {}\n';
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 const CHECKSUMS = {
   tag: '4.6.3-stable',

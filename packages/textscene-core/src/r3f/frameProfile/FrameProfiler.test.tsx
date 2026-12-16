@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { addEffect, useFrame } from '@react-three/fiber';
@@ -7,6 +8,9 @@ import { RendererProbe } from '../../testing/recordingWebGL';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
 import { FrameProfiler, useSceneRenderCount } from './FrameProfiler';
+import { PerformanceOverlay } from './PerformanceOverlay';
+import { HierarchyProvider } from '../contexts/HierarchyContext';
+import { JobRecorder, type JobView } from './jobRecorder';
 import { recordFrames } from './frameProfile';
 import type { FrameStats } from './frameStats';
 import { FRAME_INTERVAL_MS, FRAMES_PER_WINDOW, startFrameProfile, timingsOf } from './frameProfile.testkit';
@@ -115,11 +119,13 @@ describe('FrameProfiler', () => {
 async function profiledView(showPerformance: boolean) {
   const store = createViewStatusStore();
   const { Probe, state } = r3fStateProbe();
-  const canvas = (performance: boolean) => (
+  const canvas = (performance: boolean, jobs?: JobView) => (
     <ViewShowProvider show={{ performance }}>
       <ViewStatusProvider store={store}>
-        <FrameProfiler />
-        <Probe />
+        <HierarchyProvider value={{ sceneGraph: null, panelId: 'profile', jobs }}>
+          <FrameProfiler />
+          <Probe />
+        </HierarchyProvider>
       </ViewStatusProvider>
     </ViewShowProvider>
   );
@@ -132,9 +138,64 @@ async function profiledView(showPerformance: boolean) {
       for (let frame = 0; frame < FRAMES_IN_A_SECOND; frame++) state().advance(drawn++ * FRAME_INTERVAL_MS);
     },
     switchPerformance: (performance: boolean) => root.update(canvas(performance)),
+    switchJobs: (jobs?: JobView) => root.update(canvas(true, jobs)),
     unmount: () => root.unmount(),
   };
 }
+
+describe('a switch of procedural job recording', () => {
+  it('keeps a running frame count and omits jobs across a change of recorder', async () => {
+    const view = await profiledView(true);
+    try {
+      view.drawSecond();
+      const next = (revision: number) => new JobRecorder(() => revision).view();
+      for (const jobs of [next(1), next(2), undefined]) {
+        const running = recordFrames({ frames: 60, jobEvents: true });
+        view.drawSecond();
+        await view.switchJobs(jobs);
+        expect(view.store.status().frame).not.toBeNull();
+        expect(view.store.status().frame?.jobs).toBeUndefined();
+        const uninterrupted = recordFrames({ frames: 2, jobEvents: true });
+        view.drawSecond();
+        const [recorded] = await running;
+        expect(recorded?.frames).toBe(60);
+        expect(recorded?.jobs).toBeUndefined();
+        const [stable] = await uninterrupted;
+        expect(stable?.jobs?.revision).toBe(jobs?.recorder.revision());
+        expect(stable?.jobs?.uploads).toEqual(jobs ? [] : undefined);
+        expect(view.store.status().frame?.jobs?.revision).toBe(jobs?.recorder.revision());
+      }
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it('keeps the completed run link mounted while job recording changes', async () => {
+    const view = await profiledView(true);
+    view.drawSecond();
+    const panel = render(
+      <ViewShowProvider show={{ performance: true }}>
+        <ViewStatusProvider store={view.store}>
+          <PerformanceOverlay />
+        </ViewStatusProvider>
+      </ViewShowProvider>
+    );
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'Record run' }));
+      // Give the frame and draw passes separate display ticks.
+      for (let i = 0; i < 6; i++) await act(async () => view.drawSecond());
+      const link = await screen.findByRole('link', { name: 'Send to GitHub' });
+      for (const jobs of [new JobRecorder(() => 1).view(), new JobRecorder(() => 2).view(), undefined]) {
+        await view.switchJobs(jobs);
+        await act(async () => view.drawSecond());
+        expect(screen.getByRole('link', { name: 'Send to GitHub' })).toBe(link);
+      }
+    } finally {
+      panel.unmount();
+      await view.unmount();
+    }
+  });
+});
 
 /** The window a canvas's profile publishes over a second of frames. */
 async function publishedWindow(showPerformance: boolean): Promise<FrameStats | null> {

@@ -12,6 +12,7 @@ describe('the renderer entry', () => {
   it('exports the values of the surface', () => {
     expect(Object.keys(renderer).sort()).toEqual([
       'TscnCanvas',
+      'configureJobWorkers',
       'mountScene',
       'openScene',
       'serveRenderWorker',

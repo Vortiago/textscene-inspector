@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { fixtureFileUrl } from '../../apps/textscene-web/src/corpusRoot.ts';
 import { writeEffectStages } from './effectStages.mjs';
 import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
 import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
@@ -19,6 +20,9 @@ import {
   settledFrame,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
+
+// Cross-revision evidence observes the exact fixture URL that this harness opens.
+export { fixtureFileUrl };
 
 function canvasSize(value) {
   const match = /^(\d+)x(\d+)$/.exec(value);
@@ -320,7 +324,7 @@ async function withSettledScene(
  * every other choice, as in `ref:godot`.
  */
 async function cameraPathOf(page, baseUrl, fixture, { camera, lookAt, sceneCamera, recordedCamera }) {
-  const url = fixtureFileUrl(baseUrl, fixture);
+  const url = new URL(fixtureFileUrl(fixture), baseUrl).href;
   if (recordedCamera || camera) {
     const source = await fixtureText(page, url);
     const { path, text } = recordedCamera
@@ -334,10 +338,6 @@ async function cameraPathOf(page, baseUrl, fixture, { camera, lookAt, sceneCamer
   }
   if (sceneCamera) return sceneCameraPath(await fixtureText(page, url), sceneCamera) ?? undefined;
   return undefined;
-}
-
-function fixtureFileUrl(baseUrl, fixture) {
-  return `${baseUrl.replace(/\/$/, '')}/fixtures/${fixture}`;
 }
 
 async function fixtureText(page, url) {

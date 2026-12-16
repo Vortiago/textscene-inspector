@@ -1,78 +1,158 @@
-/**
- * The page side of the job protocol. One worker, started on the first job,
- * serves jobs in order. When a host gives no worker, or its worker cannot start,
- * the runner runs the same jobs in-thread, so the bytes never depend on which
- * path ran them (ADR-0042).
- */
-
 import { warn } from '@textscene/utils/logger';
-import type { WorkerJob, WorkerJobInput, WorkerJobName, WorkerJobOutput } from './jobs';
+import { perObject } from '@textscene/utils/perObject';
+import type { WorkerJobInput, WorkerJobName, WorkerJobOutput } from './jobs';
 import { fromJobError, type WorkerJobReply, type WorkerJobRequest } from './protocol';
-import { loadWorkerJobs } from './loadWorkerJobs';
+import { abortError, startLocalJob } from './localJob';
+import type { JobTrace } from './jobTrace';
+import { jobCost } from './jobCost';
+import { jobPolicy, type JobPolicy, type JobWidth } from './jobPolicy';
 
-/** The part of a `Worker` the runner uses, so a test can stand in for one. */
 export interface JobWorker {
   addEventListener(
-    type: 'message' | 'error',
+    type: 'message' | 'error' | 'messageerror',
     listener: (event: { data?: unknown; message?: string }) => void
   ): void;
   postMessage(message: WorkerJobRequest): void;
   terminate(): void;
 }
 
-/** How a host starts its job worker. It may throw or reject, and the runner then falls back. */
 export type CreateJobWorker = () => JobWorker | Promise<JobWorker>;
+
+interface Owner {
+  fallback: boolean;
+}
 
 interface QueuedJob {
   id: number;
   name: WorkerJobName;
   input: unknown;
-  signal: AbortSignal | undefined;
+  owner: Owner;
+  bytes: number;
+  texels: number;
+  signal?: AbortSignal;
   resolve: (output: unknown) => void;
   reject: (error: unknown) => void;
   onAbort: () => void;
   settled: boolean;
-  inThread?: boolean;
-  /** Set while the job waits for its in-thread turn. */
-  timer?: ReturnType<typeof setTimeout>;
+  trace?: JobTrace;
+  cancelLocal?: () => void;
 }
 
-function abortError(): DOMException {
-  return new DOMException('The worker job was aborted', 'AbortError');
+interface Connection {
+  worker: JobWorker;
+  sent?: Map<number, WeakRef<JobTrace>>;
 }
+
+interface Slot {
+  connection?: Connection;
+  job?: QueuedJob;
+  starting?: boolean;
+}
+
+// Every provider in the page uses the same factory. A custom host owns a separate set of workers.
+const shared = perObject((_factory: CreateJobWorker) => ({ pool: null as WorkerPool | null }));
 
 export class WorkerJobRunner {
-  private readonly createWorker: CreateJobWorker | undefined;
-  /** Written by `acquireWorker`. Cleared by an abort, a worker error and `dispose`. */
-  private worker: Promise<JobWorker> | null = null;
-  private liveWorker: JobWorker | null = null;
-  /** Set once, for good, by the first failure to start a worker. */
-  private inThread: boolean;
-  private readonly queue: QueuedJob[] = [];
-  private running: QueuedJob | null = null;
-  private nextId = 1;
-  /** Set by `release`, cleared by `retain`. While set, the worker stops once its queue drains. */
-  private isReleased = false;
+  private readonly pool: WorkerPool;
+  private owner: Owner = { fallback: false };
+  private released = false;
+  private leased = false;
 
-  constructor(options: { createWorker?: CreateJobWorker } = {}) {
-    this.createWorker = options.createWorker;
-    this.inThread = !options.createWorker;
+  constructor({ createWorker, width = 'auto' }: { createWorker?: CreateJobWorker; width?: JobWidth } = {}) {
+    const policy = jobPolicy(createWorker ? width : 1, globalThis.navigator?.hardwareConcurrency);
+    if (!createWorker) this.pool = new WorkerPool(policy);
+    else {
+      const group = shared(createWorker);
+      this.pool = group.pool ??= new WorkerPool(policy, createWorker);
+      if (this.pool.policy.requested !== width)
+        throw new Error('A worker factory has one concurrency policy');
+    }
   }
 
   run<Name extends WorkerJobName>(
     name: Name,
     input: WorkerJobInput<Name>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    trace?: JobTrace
+  ): Promise<WorkerJobOutput<Name>> {
+    if (!this.released && !signal?.aborted) this.retain();
+    return this.pool.run(this.owner, name, input, signal, trace);
+  }
+
+  dispose(): void {
+    this.pool.cancel(this.owner);
+    this.owner = { fallback: false };
+    this.dropLease();
+  }
+
+  release(): void {
+    // Another provider can still hold a build. Only the final holder aborts its signal.
+    this.released = true;
+    this.dropLease();
+  }
+
+  private dropLease(): void {
+    if (this.leased) this.pool.release();
+    this.leased = false;
+  }
+
+  retain(): void {
+    this.released = false;
+    if (!this.leased) this.pool.retain();
+    this.leased = true;
+  }
+}
+
+class WorkerPool {
+  private readonly queue: QueuedJob[] = [];
+  private readonly slots: Slot[] = [];
+  private nextId = 1;
+  private leases = 0;
+
+  constructor(
+    readonly policy: JobPolicy,
+    private readonly createWorker?: CreateJobWorker
+  ) {}
+
+  retain(): void {
+    this.leases++;
+  }
+
+  release(): void {
+    this.leases--;
+    this.closeIfIdle();
+  }
+
+  private closeIfIdle(): void {
+    if (this.leases || this.queue.length || this.slots.some((slot) => slot.job)) return;
+    for (const slot of this.slots) this.stop(slot);
+    // Unresolved factories still count against the width, but must not keep idle workers alive.
+    if (!this.slots.some((slot) => slot.starting)) this.slots.length = 0;
+  }
+
+  run<Name extends WorkerJobName>(
+    owner: Owner,
+    name: Name,
+    input: WorkerJobInput<Name>,
+    signal?: AbortSignal,
+    trace?: JobTrace
   ): Promise<WorkerJobOutput<Name>> {
     return new Promise((resolve, reject) => {
+      if (trace) trace.record.queueDepth = this.queue.length + this.slots.filter((slot) => slot.job).length;
       if (signal?.aborted) {
+        trace?.finish('cancelled');
         reject(abortError());
         return;
       }
+      const { bytes, texels } = jobCost[name](input as never);
       const job: QueuedJob = {
         id: this.nextId++,
         name,
         input,
+        owner,
+        bytes: Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : Number.MAX_SAFE_INTEGER,
+        texels,
+        trace,
         signal,
         resolve: resolve as (output: unknown) => void,
         reject,
@@ -85,151 +165,186 @@ export class WorkerJobRunner {
     });
   }
 
-  /** Aborts every job and stops the worker. The runner starts a new one for a later job. */
-  dispose(): void {
-    for (const job of [...this.queue]) this.abort(job);
-    if (this.running) this.abort(this.running);
-    this.stopWorker();
-  }
-
-  /** Disposes, and stops the worker a later job starts once the queue drains, until `retain`. */
-  release(): void {
-    this.isReleased = true;
-    this.dispose();
-  }
-
-  /** Keeps the worker between jobs again. */
-  retain(): void {
-    this.isReleased = false;
+  cancel(owner: Owner): void {
+    for (const job of this.queue.filter((j) => j.owner === owner)) this.abort(job, false);
+    for (const slot of this.slots) if (slot.job?.owner === owner) this.abort(slot.job, false);
+    this.pump();
   }
 
   private pump(): void {
-    if (this.running) return;
-    const job = this.queue.shift();
-    if (!job) return;
-    this.running = job;
-    if (this.inThread) this.runInThread(job);
-    else void this.runInWorker(job);
-  }
-
-  private runInThread(job: QueuedJob): void {
-    // A worker error can arrive while a failed send is already falling back.
-    if (job.settled || job.inThread) return;
-    job.inThread = true;
-    // A later task, not now: the caller's render finishes first, and an abort
-    // before the task runs skips the work.
-    job.timer = setTimeout(() => {
-      job.timer = undefined;
-      void this.runInThreadJob(job);
-    }, 0);
-  }
-
-  private async runInThreadJob(job: QueuedJob): Promise<void> {
-    let output: unknown;
-    try {
-      const jobs = await loadWorkerJobs();
-      // An abort while the jobs loaded settled the job already.
-      if (job.settled) return;
-      output = (jobs[job.name] as WorkerJob<unknown, unknown>).run(job.input);
-    } catch (error) {
-      if (!job.settled) this.finish(job, () => job.reject(error));
-      return;
+    while (this.queue.length) {
+      const job = this.queue[0]!;
+      let active = 0;
+      let bytes = job.bytes;
+      let work = job.texels;
+      let idle: Slot | undefined;
+      for (const slot of this.slots) {
+        if (slot.job) {
+          active++;
+          bytes += slot.job.bytes;
+          work = Math.max(work, slot.job.texels);
+        } else if (!slot.starting && (!idle || slot.connection)) idle = slot;
+      }
+      // A job larger than the budget runs alone. Nothing behind it can starve it.
+      if (active && bytes > this.policy.byteLimit) break;
+      if (!idle?.connection && active && (work < this.policy.growthTexels || job.owner.fallback)) break;
+      if (!idle) {
+        if (this.slots.length >= this.policy.width) break;
+        this.slots.push((idle = {}));
+      }
+      this.queue.shift();
+      idle.job = job;
+      const worker = this.createWorker && (!job.owner.fallback || idle.connection);
+      if (job.trace)
+        job.trace.record.schedule = {
+          bytes: job.bytes,
+          inFlightBytes: bytes,
+          active: active + 1,
+          cold: !!worker && !idle.connection,
+        };
+      if (worker) {
+        job.trace?.start('worker', this.liveCount());
+        if (idle.connection) this.post(idle, idle.connection, job);
+        else void this.start(idle);
+      } else this.local(idle, job);
     }
-    this.finish(job, () => job.resolve(output));
+    this.closeIfIdle();
   }
 
-  private async runInWorker(job: QueuedJob): Promise<void> {
-    let worker: JobWorker;
+  private liveCount(): number {
+    return this.slots.filter((slot) => slot.connection).length;
+  }
+
+  private async start(slot: Slot): Promise<void> {
+    slot.starting = true;
     try {
-      worker = await this.acquireWorker();
+      // Releases in the same task can cancel a build before its factory runs.
+      await Promise.resolve();
+      if (!slot.job) return;
+      const worker = await this.createWorker!();
+      if (this.slots.some((other) => other.connection?.worker === worker))
+        throw new Error('Worker factory returned a worker already in use');
+      // Read the job after acquisition so a stuck factory cannot retain cancelled inputs.
+      const job = slot.job;
+      if (!job) {
+        worker.terminate();
+        return;
+      }
+      const connection = { worker };
+      slot.connection = connection;
+      worker.addEventListener('message', ({ data }) => this.reply(slot, connection, data));
+      worker.addEventListener('error', ({ message }) => this.lost(slot, connection, message));
+      worker.addEventListener('messageerror', () => this.lost(slot, connection, 'Unreadable worker reply'));
+      this.post(slot, connection, job);
     } catch (error) {
-      // An aborted job's worker was stopped on purpose, which is no reason to fall back.
-      if (job.settled) return;
-      this.fallBack(error);
-      this.runInThread(job);
-      return;
+      const job = slot.job;
+      if (!job) return;
+      this.stop(slot);
+      job.trace?.retry('start-failed', this.liveCount());
+      this.retryLocal(slot, job, error);
+    } finally {
+      // An unresolved factory occupies a slot even after its original job was cancelled.
+      slot.starting = false;
+      this.pump();
     }
-    if (job.settled || job.inThread) return;
+  }
+
+  private post(slot: Slot, connection: Connection, job: QueuedJob): void {
     try {
-      worker.postMessage({ id: job.id, job: job.name, input: job.input });
+      const message: WorkerJobRequest = { id: job.id, job: job.name, input: job.input };
+      if (job.trace) {
+        message.measure = true;
+        const sent = (connection.sent ??= new Map());
+        if (sent.size >= 512) sent.delete(sent.keys().next().value!);
+        sent.set(job.id, new WeakRef(job.trace));
+        job.trace.post(this.liveCount());
+      }
+      job.owner.fallback = false;
+      connection.worker.postMessage(message);
     } catch (error) {
+      if (job.settled || job.cancelLocal) return;
       // One input can fail to clone even when the worker is healthy.
-      this.runInThread(job);
+      job.trace?.retry('send-failed');
+      this.local(slot, job);
       warn(`[WorkerJobRunner] Could not send ${job.name}, running it on the main thread`, error);
     }
   }
 
-  private acquireWorker(): Promise<JobWorker> {
-    if (!this.worker) {
-      const create = this.createWorker;
-      if (!create) return Promise.reject(new Error('no worker factory'));
-      const starting: Promise<JobWorker> = Promise.resolve()
-        .then(create)
-        .then((worker) => {
-          // Stopped while it started: nothing will post to it, so it must not outlive the stop.
-          if (this.worker !== starting) {
-            worker.terminate();
-            throw abortError();
-          }
-          worker.addEventListener('message', ({ data }) => this.onReply(worker, data));
-          worker.addEventListener('error', ({ message }) => this.onWorkerError(worker, message));
-          this.liveWorker = worker;
-          return worker;
-        });
-      this.worker = starting;
-    }
-    return this.worker;
-  }
-
-  private onReply(worker: JobWorker, data: unknown): void {
-    const job = this.running;
+  private reply(slot: Slot, connection: Connection, data: unknown): void {
+    const job = slot.job;
     const reply = data as WorkerJobReply;
-    if (worker !== this.liveWorker || !job || job.inThread || job.id !== reply.id) return;
-    if (reply.ok) this.finish(job, () => job.resolve(reply.output));
-    else this.finish(job, () => job.reject(fromJobError(reply.error)));
+    if (typeof reply?.ok !== 'boolean') return;
+    if (slot.connection !== connection || !job || job.cancelLocal || job.id !== reply.id) {
+      const trace = connection.sent?.get(reply.id)?.deref();
+      if (trace) trace.record.staleReplies++;
+      return;
+    }
+    job.trace?.finish(
+      reply.ok ? 'success' : 'failed',
+      reply.ok ? reply.output : undefined,
+      reply.measurement
+    );
+    this.finish(job, slot);
+    if (reply.ok) job.resolve(reply.output);
+    else job.reject(fromJobError(reply.error));
+    this.pump();
   }
 
-  /** A worker that fails to load raises `error` and never answers, so its job re-runs in-thread. */
-  private onWorkerError(worker: JobWorker, message: string | undefined): void {
-    if (worker !== this.liveWorker) return;
-    this.stopWorker();
-    this.fallBack(message ?? 'worker error');
-    if (this.running) this.runInThread(this.running);
+  private lost(slot: Slot, connection: Connection, reason: unknown): void {
+    if (slot.connection !== connection) return;
+    this.stop(slot);
+    const job = slot.job;
+    if (!job || job.cancelLocal) return;
+    job.trace?.retry('worker-error');
+    this.retryLocal(slot, job, reason);
   }
 
-  private fallBack(reason: unknown): void {
-    if (this.inThread) return;
-    this.inThread = true;
-    warn(`[WorkerJobRunner] No job worker (${String(reason)}); running jobs on the main thread`);
+  private retryLocal(slot: Slot, job: QueuedJob, reason: unknown): void {
+    if (!this.liveCount()) job.owner.fallback = true;
+    warn(`[WorkerJobRunner] Could not start or run ${job.name} (${String(reason)}), retrying locally`);
+    this.local(slot, job);
   }
 
-  private abort(job: QueuedJob): void {
+  private local(slot: Slot, job: QueuedJob): void {
+    job.cancelLocal = startLocalJob(
+      job.name,
+      job.input,
+      job.trace,
+      (output) => {
+        this.finish(job, slot);
+        job.resolve(output);
+        this.pump();
+      },
+      (error) => {
+        this.finish(job, slot);
+        job.reject(error);
+        this.pump();
+      }
+    );
+  }
+
+  private abort(job: QueuedJob, pump = true): void {
     if (job.settled) return;
+    job.trace?.finish('cancelled');
     const queued = this.queue.indexOf(job);
     if (queued >= 0) this.queue.splice(queued, 1);
-    if (job === this.running) {
-      if (job.timer !== undefined) clearTimeout(job.timer);
-      // Terminating is the only way to stop a job mid-run, and it frees its buffers.
-      else if (!job.inThread) this.stopWorker();
-    }
-    this.finish(job, () => job.reject(abortError()));
+    const slot = this.slots.find((s) => s.job === job);
+    job.cancelLocal?.();
+    if (slot && !job.cancelLocal) this.stop(slot);
+    this.finish(job, slot);
+    job.reject(abortError());
+    if (pump) this.pump();
   }
 
-  private stopWorker(): void {
-    this.liveWorker?.terminate();
-    this.liveWorker = null;
-    this.worker = null;
+  private stop(slot: Slot): void {
+    const connection = slot.connection;
+    slot.connection = undefined;
+    connection?.worker.terminate();
   }
 
-  private finish(job: QueuedJob, settle: () => void): void {
+  private finish(job: QueuedJob, slot?: Slot): void {
     job.settled = true;
     job.signal?.removeEventListener('abort', job.onAbort);
-    if (this.running === job) this.running = null;
-    settle();
-    this.pump();
-    if (this.isReleased && !this.running) this.stopWorker();
+    if (slot) slot.job = undefined;
   }
 }
-
-/** A runner with no worker, for a caller outside any host: its jobs run on the main thread. */
-export const inThreadJobRunner = new WorkerJobRunner();

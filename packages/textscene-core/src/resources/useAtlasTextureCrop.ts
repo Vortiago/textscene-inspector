@@ -30,8 +30,8 @@ export function useAtlasTextureCrop(
   const isLiveSheet = sheet !== null && isLiveTarget(sheet);
   const cropped = useMemo(
     () => (atlas && !moving ? resolveAtlasTexture(atlas, sheet) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the resolver reads whether the sheet is live.
-    [atlas, sheet, isLiveSheet, moving]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the resolver reads version and live state.
+    [atlas, sheet, sheet?.version, isLiveSheet, moving]
   );
   useProceduralTexturePins(cropped?.key ? [cropped.key] : []);
   useDisposeOnRelease(cropped?.key === null ? cropped.texture : null);

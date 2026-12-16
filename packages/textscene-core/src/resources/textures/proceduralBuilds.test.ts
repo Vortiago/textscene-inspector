@@ -282,6 +282,19 @@ describe('a plan with a derived texture', () => {
     expect(derive).toHaveBeenCalledTimes(1);
   });
 
+  it('shares the synchronous derivative if it lands before a pending holder starts', async () => {
+    const { runner, runs } = fakeRunner();
+    const derive = vi.fn(cloned);
+    const first = pendingDerived(scene('1'), derive);
+    const late = pendingDerived(scene('1'), derive);
+    const sync = first.buildNow!(WORKER_JOBS);
+    const handle = late.start(runner);
+    expect(await handle.settled).toBe(sync);
+    expect(derive).toHaveBeenCalledOnce();
+    expect(runs).toHaveLength(0);
+    handle.release();
+  });
+
   it('settles null, with a warning, when the derived texture cannot be allocated', async () => {
     const { runner, runs } = fakeRunner();
     const handle = pendingDerived(scene('1'), () => {

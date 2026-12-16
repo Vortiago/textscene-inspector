@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { sequencedError, type SequencedError } from './errorSequence';
 import { resolveForwardedContent } from './sourceGate';
 import { FIXTURE_STORAGE_KEY } from './useFixtureSelection';
+import { fixtureFileUrl } from './corpusRoot';
 
 /** Pane edits reach the renderer only after this pause, never on the keystroke itself (ADR-0020). */
 export const DEBOUNCE_MS = 250;
@@ -139,7 +140,7 @@ export function useSceneSource({
     setLoadError(null);
     setIsFetching(true);
 
-    fetch(`/fixtures/${fixtureFile}`)
+    fetch(fixtureFileUrl(fixtureFile))
       .then((r) => {
         if (!r.ok) {
           throw new Error(`Failed to load fixture: ${r.statusText}`);
