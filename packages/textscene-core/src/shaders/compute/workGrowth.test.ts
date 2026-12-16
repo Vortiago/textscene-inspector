@@ -86,16 +86,29 @@ function fastestMs(text: string, run: (text: string) => unknown = handle): numbe
   return fastest;
 }
 
-/** A buffer holding a struct of `depth` levels, each level two members of the level below. */
-function nestedStructs(depth: number): string {
+/** A struct of `depth` levels, each two members of the level below, in a buffer; `use` reads or holds it. */
+function nestedStructs(depth: number, use = 'void main() { data.v = 1.0; }'): string {
   const levels = Array.from({ length: depth }, (_, n) => `struct S${n + 1} { S${n} a; S${n} b; };\n`);
   return `#version 450
 layout(local_size_x = 1) in;
 struct S0 { float x; };
 ${levels.join('')}layout(set = 0, binding = 0, std430) buffer Data { S${depth} nested; float v; } data;
-void main() { data.v = 1.0; }
+${use.replaceAll('S#', `S${depth}`)}
 `;
 }
+
+/** Each walk over a struct's members: one that visits a nested struct once a level, not 2^depth times. */
+const TYPE_WALKS: Record<string, { readonly levels: number; readonly use: string }> = {
+  'its buffer layout': { levels: 4, use: 'void main() { data.v = 1.0; }' },
+  'a whole read of its buffer value': { levels: 4, use: 'void main() { data.nested; }' },
+  'a whole write of its buffer value': { levels: 4, use: 'void main() { data.nested = data.nested; }' },
+  'the lanes of a local past the budget': { levels: 24, use: 'void main() { S# local; }' },
+  'the zero of a shared value past the budget': { levels: 24, use: 'shared S# held;\nvoid main() {}' },
+  'the copy of a parameter past the budget': {
+    levels: 24,
+    use: 'void f(S# p) {}\nvoid main() { f(data.nested); }',
+  },
+};
 
 const compile = (text: string) => compileComputeStage({ path: 'growth.glsl', text });
 
@@ -109,9 +122,6 @@ void main() { data.values; }
 /** A buffer array this long takes no compile time of its own when nothing builds its values. */
 const LONG_BUFFER = 4_000_000;
 const SHORT_BUFFER = 1_000;
-
-/** Few enough levels that a layout walking each member of each level once still runs in time. */
-const STRUCT_LEVELS = 4;
 
 describe('the work a program takes as it grows', () => {
   it.each(Object.entries(SHAPES))('takes time about linear in its %s', (_, { parts, build }) => {
@@ -128,11 +138,14 @@ describe('the work a program takes as it grows', () => {
     }
   );
 
-  it('takes time about linear in the levels of a struct that holds two of the level below', () => {
-    const small = fastestMs(nestedStructs(STRUCT_LEVELS), compile);
-    const large = fastestMs(nestedStructs(STRUCT_LEVELS * GROWTH), compile);
-    expect(large / small).toBeLessThan(TIME_RATIO_AT_MOST);
-  });
+  it.each(Object.entries(TYPE_WALKS))(
+    'takes compile time about linear in the levels of a struct of two of the level below, for %s',
+    (_, { levels, use }) => {
+      const small = fastestMs(nestedStructs(levels, use), compile);
+      const large = fastestMs(nestedStructs(levels * GROWTH, use), compile);
+      expect(large / small).toBeLessThan(TIME_RATIO_AT_MOST);
+    }
+  );
 
   it('takes compile time independent of the length of a buffer array it reads whole', () => {
     const short = fastestMs(wholeBufferRead(SHORT_BUFFER), compile);

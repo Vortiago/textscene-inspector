@@ -45,6 +45,24 @@ describe('checkDispatch', () => {
     );
   });
 
+  it('refuses a group list of other than three counts in one problem, before it reads the counts', () => {
+    const groups = new Array(100_000).fill(0) as unknown as readonly [number, number, number];
+    const error = (() => {
+      try {
+        checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), groups });
+      } catch (thrown) {
+        return thrown as ComputeDispatchError;
+      }
+    })();
+    expect(error?.problems).toEqual(['expected 3 group counts, found 100000']);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 0, -1])('refuses a step limit of %s', (stepLimit) => {
+    expect(() => checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(
+      `expected a step limit of a finite number above 0, found ${stepLimit}`
+    );
+  });
+
   it('refuses a push constant over 128 bytes, as Godot does', () => {
     expect(() => checkDispatch(program(), dispatchWith(new ArrayBuffer(144)))).toThrow(
       "Push constants can't be bigger than 128 bytes to maintain compatibility."

@@ -38,7 +38,8 @@ const result = await runner.dispatch(program, {
 
 A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. `depth` holds the layers of a layered image: a cube's 6 faces, a cube array's faces of each cube in turn, or a 1D array's rows. As Godot does, the runner reads a 1D image as one row and an image of no layers as one layer, whatever `height` and `depth` say. A dispatch throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`), when it:
 
-- gives a group count outside 1 to 65,535, or a workgroup size no Vulkan device must run;
+- gives other than 3 group counts, a group count outside 1 to 65,535, or a workgroup size no Vulkan device must run;
+- gives a step limit that is not a finite number above 0;
 - misses a binding, or binds a buffer too small or a resource of another kind;
 - binds an image of a size under 1, or of a sample count Godot has no format for;
 - binds an image whose bytes are not exactly its texels, or that is not a square cube of whole sets of 6 faces;
@@ -86,7 +87,8 @@ const outcome = await session.run({ source, dispatches: [first, second] });
 ```
 
 - A revision runs its dispatches in order. Each dispatch binds only what it replaces, and reads what the dispatch before it wrote.
-- Resources persist from one revision to the next, as a `RenderingDevice` keeps its buffers.
+- The resources at the newest program's slots persist from one revision to the next, as a `RenderingDevice` keeps its buffers. A resource at no such slot is dropped.
+- A revision runs at most 4,096 dispatches, and its results hold at most 268,435,456 bytes. A longer or larger revision throws `ComputeDispatchError`.
 - A new revision stops the running one. The older revision answers `undefined`, and its late result never becomes `session.latest`.
 - A source or include edit compiles again. The same text and includes reuse the compiled program.
 - A refused revision answers its `refusal` and leaves `session.latest` as it was.

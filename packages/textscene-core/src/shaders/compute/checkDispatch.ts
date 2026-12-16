@@ -109,6 +109,7 @@ const GROUPS_PER_AXIS_AT_MOST = 65_535;
 
 /** Godot refuses a zero or an over-limit count of groups (rendering_device.cpp:5530). */
 function groupProblems(groups: ComputeDispatch['groups']): string[] {
+  if (groups.length !== 3) return [`expected 3 group counts, found ${groups.length}`];
   return groups.flatMap((count, axis) => {
     const name = 'XYZ'[axis];
     if (!Number.isInteger(count) || count < 1) return [`expected 1 or more ${name} groups, found ${count}`];
@@ -116,6 +117,12 @@ function groupProblems(groups: ComputeDispatch['groups']): string[] {
       return [`expected at most ${GROUPS_PER_AXIS_AT_MOST} ${name} groups, found ${count}`];
     return [];
   });
+}
+
+/** A limit that is not a finite count would let a shader that never ends run for ever. */
+function stepLimitProblems(stepLimit: number | undefined): string[] {
+  if (stepLimit === undefined || (Number.isFinite(stepLimit) && stepLimit > 0)) return [];
+  return [`expected a step limit of a finite number above 0, found ${stepLimit}`];
 }
 
 /** A workgroup of no invocation, or of more than a device runs, fails pipeline creation. */
@@ -175,10 +182,12 @@ function isOfType(value: number | boolean, type: string): boolean {
 
 /** Godot checks the first value for each declared id against its type (rendering_device.cpp:4333). */
 function specializationProblems(program: ComputeProgram, given: ComputeDispatch['specialization']): string[] {
+  const types = specializationTypes(program);
   const firstValues = new Map<number, number | boolean>();
-  for (const { id, value } of given ?? []) if (!firstValues.has(id)) firstValues.set(id, value);
+  for (const { id, value } of given ?? [])
+    if (types.has(id) && !firstValues.has(id)) firstValues.set(id, value);
   const problems: string[] = [];
-  for (const [id, type] of specializationTypes(program)) {
+  for (const [id, type] of types) {
     const value = firstValues.get(id);
     if (value !== undefined && !isOfType(value, type))
       problems.push(`Specialization constant provided for id (${id}) is of the wrong type.`);
@@ -191,6 +200,7 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
   const bound = bindingsBySlot(program.slots, dispatch);
   const problems = [
     ...groupProblems(dispatch.groups),
+    ...stepLimitProblems(dispatch.stepLimit),
     ...workgroupSizeProblems(program, dispatch),
     ...pushConstantProblems(program, dispatch.pushConstant),
     ...specializationProblems(program, dispatch.specialization),
