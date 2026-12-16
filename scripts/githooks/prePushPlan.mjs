@@ -55,15 +55,23 @@ export const TREE_SCANS = [
   },
   { reads: SHEETS_INPUT, tests: ['scripts/compare-docs/sheets.test.mjs'] },
   { reads: PACKAGE_SOURCE, tests: ['scripts/frameGarbage/frameReach.test.mjs'] },
-  { reads: DECOUPLING_INPUT, readsTests: true, tests: ['scripts/godot-source-decoupling.test.mjs'] },
+  // A deleted file cannot bring Godot's source in, so only a changed file picks this scan.
+  {
+    reads: DECOUPLING_INPUT,
+    readsTests: true,
+    skipsDeleted: true,
+    tests: ['scripts/godot-source-decoupling.test.mjs'],
+  },
   { reads: NOTICES_INPUT, readsTests: true, tests: ['scripts/third-party-notices.test.mjs'] },
   { reads: /^scripts\/visual\/(?:scenes|baselines)\//, tests: ['scripts/visual/scenes.test.mjs'] },
 ];
 
 /** The tree scans of `scans` that read any of `paths`. */
-const treeScansOf = (scans, paths) =>
-  scans.flatMap(({ reads, readsTests, tests }) =>
-    paths.some((path) => (readsTests || !TEST.test(path)) && reads.test(path)) ? tests : []
+const treeScansOf = (scans, changed, all) =>
+  scans.flatMap(({ reads, readsTests, skipsDeleted, tests }) =>
+    (skipsDeleted ? changed : all).some((path) => (readsTests || !TEST.test(path)) && reads.test(path))
+      ? tests
+      : []
   );
 
 const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
@@ -186,7 +194,12 @@ export function planChecks({
     ? ['scripts/visual/preview/webBuild.test.mjs']
     : [];
   const tests = [
-    ...new Set([...besideChanged, ...treeScansOf(treeScans, all), ...rendererEntryTest, ...webBuildTest]),
+    ...new Set([
+      ...besideChanged,
+      ...treeScansOf(treeScans, changed, all),
+      ...rendererEntryTest,
+      ...webBuildTest,
+    ]),
   ].filter((path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path));
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];

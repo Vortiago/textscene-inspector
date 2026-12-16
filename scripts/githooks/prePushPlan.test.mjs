@@ -153,6 +153,12 @@ describe('planChecks', () => {
     }
   });
 
+  it('runs no source decoupling scan for a deleted file, which cannot bring Godot source in', () => {
+    expect(testRunOf(plan([], ['docs/gone.md'], undefined, undefined, false, TREE_SCANS))).not.toContain(
+      SOURCE_DECOUPLING
+    );
+  });
+
   it('runs no source decoupling scan for a binary file, which it skips', () => {
     expect(testRunOf(planWithEveryScan(['scripts/visual/baselines/a.png']))).not.toContain(SOURCE_DECOUPLING);
   });
