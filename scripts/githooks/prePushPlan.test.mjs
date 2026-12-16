@@ -30,7 +30,6 @@ const isEdgeA = (path) => path.split('/').at(-1) === 'edge-a.tscn';
 const STATIC_GATE = [
   'pnpm format:check',
   'pnpm lint',
-  'pnpm check:dep-scripts',
   'pnpm canonical --check',
   'pnpm type-check:all',
   'pnpm type-check:tests',
