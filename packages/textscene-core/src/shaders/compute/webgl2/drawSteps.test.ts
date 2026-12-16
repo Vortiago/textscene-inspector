@@ -10,12 +10,17 @@ function programOf(body: string) {
 }
 
 describe('invocationSteps', () => {
-  it('counts an invocation with no loop as one step', () => {
-    expect(invocationSteps(programOf('  float x = 1.0;\n'))).toBe(1);
+  it('counts an invocation, its statement and the part the statement holds', () => {
+    expect(invocationSteps(programOf('  float x = 1.0;\n'))).toBe(3);
   });
 
-  it('counts each trip of a bounded loop beside the invocation', () => {
-    expect(invocationSteps(programOf('  for (int i = 0; i < 10; i++) {}\n'))).toBe(11);
+  it('counts each part of a straight-line statement', () => {
+    const chain = Array.from({ length: 2000 }, () => 'x').join(' + ');
+    expect(invocationSteps(programOf(`  float x = 1.0;\n  x = ${chain};\n`))).toBeGreaterThan(2000);
+  });
+
+  it('multiplies the work of each pass of a bounded loop by its trips', () => {
+    expect(invocationSteps(programOf('  for (int i = 0; i < 10; i++) {}\n'))).toBe(111);
   });
 });
 
@@ -28,6 +33,8 @@ describe('stepBudget', () => {
   it('stops the run at the chunk whose steps pass the limit', () => {
     const spend = stepBudget(100, 2);
     spend(25);
-    expect(() => spend(26)).toThrow('the draws would run more than 100 loop passes and calls');
+    expect(() => spend(26)).toThrow(
+      'the draws would run more than 100 steps: loop passes and statement parts'
+    );
   });
 });

@@ -8,6 +8,7 @@ import type {
 } from '../../language/shaderTree.js';
 import { everyExpression, isCall, statementBlocks, statementExpressions } from '../../language/treeWalk.js';
 import type { ComputeProgram } from '../computeProgram.js';
+import { statementWork } from '../statementWork.js';
 
 /** The comparisons that end a loop whose counter steps towards the constant: `+1` for `<`, `-1` for `>`. */
 const TOWARDS: Readonly<Record<string, 1 | -1>> = {
@@ -74,7 +75,7 @@ function tripsOf(loop: ControlFlowNode): number | undefined {
 /** A draw has no step limit or abort: a program past this many loop trips per invocation runs on the CPU. */
 export const DRAW_TRIPS_AT_MOST = 2 ** 16;
 
-/** Counts the loop trips an invocation runs: nested trips multiply, sibling loops and calls add. */
+/** Counts the loop trips an invocation runs, and `ownWork` of each statement each run: trips multiply. */
 class LoopTrips {
   private readonly costs = new Map<string, number>();
   private readonly functions: ReadonlyMap<string, FunctionNode>;
@@ -83,7 +84,10 @@ class LoopTrips {
   /** The loop `statementTrips` counted last, which a block past the limit names. */
   private lastLoop: ControlFlowNode | undefined;
 
-  constructor(program: ComputeProgram) {
+  constructor(
+    program: ComputeProgram,
+    private readonly ownWork: (statement: Statement) => number = () => 0
+  ) {
     const functions = program.stage.declarations.filter(
       (part): part is FunctionNode => part.kind === 'function'
     );
@@ -114,7 +118,7 @@ class LoopTrips {
   }
 
   private statementTrips(statement: Statement): number {
-    let inner = 0;
+    let inner = this.ownWork(statement);
     for (const expression of statementExpressions(statement))
       for (const part of everyExpression(expression))
         if (isCall(part)) inner += this.functionTrips(part.function);
@@ -134,5 +138,6 @@ export function unboundedLoopOf(program: ComputeProgram): ControlFlowNode | unde
   return walk.found;
 }
 
-/** The loop trips an invocation of `main` runs, once `unboundedLoopOf` finds no loop past the bound. */
-export const mainTrips = (program: ComputeProgram): number => new LoopTrips(program).functionTrips('main');
+/** The work an invocation of `main` runs, each loop trip and statement part, once no loop is unbounded. */
+export const mainWork = (program: ComputeProgram): number =>
+  new LoopTrips(program, statementWork).functionTrips('main');

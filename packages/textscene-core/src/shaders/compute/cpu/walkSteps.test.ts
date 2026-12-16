@@ -137,3 +137,23 @@ void main() {
     expect(run).toThrow(StepLimitError);
   });
 });
+
+describe('the steps of an expression', () => {
+  it('counts each part of a statement, not the statement once', () => {
+    const run = dispatched(`
+void main() {
+  float x = 1.0;
+  for (int i = 0; i < 2000; i++) x = x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x;
+}`);
+    expect(run).toThrow(StepLimitError);
+  });
+
+  it('counts each part of a loop condition on each pass', () => {
+    const run = dispatched(`
+void main() {
+  float x = 1.0;
+  for (int i = 0; i < 2000 && x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x > 0.0; i++) {}
+}`);
+    expect(run).toThrow(StepLimitError);
+  });
+});

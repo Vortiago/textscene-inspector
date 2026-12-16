@@ -241,15 +241,16 @@ describe('ComputeRunner', () => {
       createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
       workers: 4,
     });
-    const invocations = 2048 * 8;
+    const program = programOf(STEPS_PER_LANE);
+    const { steps } = dispatchCompute(program, dispatchOf(2048, 2048 * 8 * 4)).statistics;
 
-    await runner.dispatch(programOf(STEPS_PER_LANE), dispatchOf(2048, invocations * 4, invocations * 20));
+    await runner.dispatch(program, dispatchOf(2048, 2048 * 8 * 4, steps));
 
     const limits = workers.flatMap((worker) =>
       worker.requests.flatMap((request) => (request.kind === 'dispatch' ? [request.dispatch.stepLimit!] : []))
     );
     expect(limits).toHaveLength(4);
-    expect(limits.reduce((total, limit) => total + limit, 0)).toBeLessThanOrEqual(invocations * 20);
+    expect(limits.reduce((total, limit) => total + limit, 0)).toBeLessThanOrEqual(steps!);
   });
 
   it('runs a dispatch whole when one batch passes its share, so uneven work passes as one run does', async () => {

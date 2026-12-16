@@ -69,18 +69,18 @@ export class StepLimitError extends Error {
     readonly position: SourcePosition
   ) {
     super(
-      `${position.file}:${position.line}: the dispatch ran more than ${limit} steps: statements, loop passes, calls and copied or compared lanes`
+      `${position.file}:${position.line}: the dispatch ran more than ${limit} steps: statements, expression parts, loop passes, calls and copied or compared lanes`
     );
     this.name = 'StepLimitError';
   }
 }
 
-/** Counts one loop pass or call, and stops a dispatch that runs past its budget. */
+/** Counts one call, and stops a dispatch that runs past its budget. */
 export function step(frame: Frame, position: SourcePosition): void {
   if (++frame.run.steps > frame.run.stepLimit) throw new StepLimitError(frame.run.stepLimit, position);
 }
 
-/** Counts several steps at once: the lanes a copy or comparison walks, or the statements a block runs. */
+/** Counts several steps at once: the lanes a copy walks, a block's statement work, or a loop pass. */
 export function spendSteps(run: RunState, steps: number, position: SourcePosition): void {
   if ((run.steps += steps) > run.stepLimit) throw new StepLimitError(run.stepLimit, position);
 }

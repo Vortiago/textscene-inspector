@@ -1,10 +1,17 @@
 import { spendCompileWork } from '../../language/compileWork.js';
-import type { ConstantNode, ControlFlowNode, DeclarationNode, Statement } from '../../language/shaderTree.js';
+import type {
+  ConstantNode,
+  ControlFlowNode,
+  DeclarationNode,
+  Expression,
+  Statement,
+} from '../../language/shaderTree.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { ComputeRefusal } from '../computeRefusal.js';
+import { expressionsWork, statementWork } from '../statementWork.js';
 import { isBarrier } from './calls.js';
 import type { ExpressionCompiler } from './expressions.js';
-import { record, spendSteps, step, type Frame } from './frame.js';
+import { record, spendSteps, type Frame } from './frame.js';
 import { zeroCopierFor } from './meteredValues.js';
 import type { Value } from './lanes.js';
 import type { Evaluate } from './places.js';
@@ -39,7 +46,10 @@ export class StatementCompiler {
 
   block(statements: readonly Statement[]): Part {
     const part = this.inChildScope(() => sequence(statements.map((statement) => this.statement(statement))));
-    return statements.length === 0 ? part : metered(part, statements.length, statements[0]!.position);
+    if (statements.length === 0) return part;
+    let work = 0;
+    for (const statement of statements) work += statementWork(statement);
+    return metered(part, work, statements[0]!.position);
   }
 
   private inChildScope<T>(compile: () => T): T {
@@ -224,6 +234,10 @@ export class StatementCompiler {
       : [];
     const body = this.block((isFor ? blocks[3]! : blocks[0]!).statements);
     const next = updatesOf(updates);
+    const passWork =
+      1 +
+      expressionsWork(conditionNodes as Expression[]) +
+      (isFor ? expressionsWork(blocks[2]!.statements as Expression[]) : 0);
     // A `do` runs its body once before it tests the condition.
     const isDo = node.flow === 'FLOW_OP_DO';
     if (!body.steps) {
@@ -233,7 +247,7 @@ export class StatementCompiler {
           runInit?.(frame);
           for (let isFirst = isDo; ; isFirst = false) {
             if (!isFirst && !condition(frame)) return FLOW.Next;
-            step(frame, position);
+            spendSteps(frame.run, passWork, position);
             const exit = loopExit(runBody(frame));
             if (exit !== FLOW.Continue) return exit;
             next(frame);
@@ -247,7 +261,7 @@ export class StatementCompiler {
         runInit?.(frame);
         for (let isFirst = isDo; ; isFirst = false) {
           if (!isFirst && !condition(frame)) return FLOW.Next;
-          step(frame, position);
+          spendSteps(frame.run, passWork, position);
           const exit = loopExit(yield* stepsBody(frame));
           if (exit !== FLOW.Continue) return exit;
           next(frame);
@@ -323,13 +337,13 @@ function sequence(parts: readonly Part[]): Part {
   };
 }
 
-/** The part, which spends a step for each statement of its block before it runs them. */
-function metered(part: Part, statements: number, position: SourcePosition): Part {
+/** The part, which spends the work of its block's statements before it runs them. */
+function metered(part: Part, work: number, position: SourcePosition): Part {
   if (part.run) {
     const { run } = part;
     return {
       run: (frame) => {
-        spendSteps(frame.run, statements, position);
+        spendSteps(frame.run, work, position);
         return run(frame);
       },
     };
@@ -337,7 +351,7 @@ function metered(part: Part, statements: number, position: SourcePosition): Part
   const { steps } = part;
   return {
     steps: function* (frame) {
-      spendSteps(frame.run, statements, position);
+      spendSteps(frame.run, work, position);
       return yield* steps(frame);
     },
   };
