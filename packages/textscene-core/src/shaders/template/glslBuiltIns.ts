@@ -311,16 +311,11 @@ const DECLARATIONS = [
   'float textureProj(sampler2DShadow, vec4, float)',
   'float textureProjLod(sampler2DShadow, vec4, float)',
   'vec4 textureGather(sampler2DShadow, vec2, float)',
-  // Section 8.9: the 1D forms, which the shading language has not.
+  // Section 8.9: the 1D forms the shading language has not, of the reads the compute port runs.
   'int textureSize(gsampler1D, int)',
-  'int textureQueryLevels(gsampler1D)',
   'gvec4 texture(gsampler1D, float)',
-  'gvec4 textureProj(gsampler1D, vec2)',
-  'gvec4 textureProj(gsampler1D, vec4)',
   'gvec4 textureLod(gsampler1D, float, float)',
-  'gvec4 textureOffset(gsampler1D, float, int)',
   'gvec4 textureLodOffset(gsampler1D, float, float, int)',
-  'gvec4 textureGrad(gsampler1D, float, float, float)',
   'gvec4 texelFetch(gsampler1D, int, int)',
   'gvec4 textureLodOffset(gsampler2D, vec2, float, ivec2)',
   'gvec4 textureLodOffset(gsampler2DArray, vec3, float, ivec2)',
