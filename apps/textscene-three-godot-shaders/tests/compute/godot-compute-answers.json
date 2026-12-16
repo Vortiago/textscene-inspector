@@ -3351,6 +3351,83 @@
           "hex": "000000000000803f000000000000803f0000000000000040000000000000803f0000000000004040000000000000803f"
         }
       }
+    },
+    "image spliced helper: a for loop init, condition and step": {
+      "hash": "cfae533547ca500a4cba9227391c3b5a8ebf658e78061d133f263f464f0d9ead",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000404000000041000000000000803f000000400000c040000000000000803f000000400000c040000000000000803f"
+        }
+      }
+    },
+    "image spliced helper: a switch selector": {
+      "hash": "94fbf08cbab4c22426bbc8965b6c8a242948b2892712bb890f7c5bcd7ea9d1b3",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000a0400000803f000000000000803f0000e0400000803f000000000000803f0000e0400000803f000000000000803f"
+        }
+      }
+    },
+    "image spliced helper: an if condition": {
+      "hash": "ec6c02ca434eeb89d749b065a7a345deb59ca22442c614747479811b88b01b7f",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "000000000000803f000000000000803f000040400000803f000000000000803f000040400000803f000000000000803f"
+        }
+      }
+    },
+    "image spliced helper: nested calls in arguments": {
+      "hash": "97c322533f230f73948d1a57e517b5d3aa2555b596cabd9633cd18f64cf988d7",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000004100000040000000000000803f0000884100000040000000000000803f0000d04100000040000000000000803f"
+        }
+      }
+    },
+    "image spliced helper: a loop body beside a write": {
+      "hash": "ce33949b93d51a592229bea7de1765441831419d63b2c689a8114a652750b159",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000804000008040000000000000803f0000c04000008040000000000000803f0000004100008040000000000000803f"
+        }
+      }
+    },
+    "image spliced helper: a while condition": {
+      "hash": "5c2a90a987c9353a10440cd41146d2ccf2ef2a4383deeb74d230209505e73678",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000404000008040000000000000803f0000004000004040000000000000803f0000803f00000040000000000000803f"
+        }
+      }
+    },
+    "image spliced helper: a do-while condition": {
+      "hash": "a013a9c2c8a9fedf3d355b7e504e3a9162b2222c13b2bc525def45070e7173d9",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000804000008040000000000000803f0000404000004040000000000000803f0000004000000040000000000000803f"
+        }
+      }
     }
   }
 }

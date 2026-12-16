@@ -20,8 +20,47 @@ const ROUNDED = { steps: 1 };
 const HALF_ROUNDED = { steps: 1, bytes: 2 };
 const FEW_ULPS = { ulps: 4, absolute: 1e-6 };
 
+/** A helper that reads the invocation, called from one statement form of `main`, which stores `v`. */
+function spliceCase(form, main, expectedPath = 'webgl2') {
+  return imageCase(
+    `image spliced helper: ${form}`,
+    `layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, rgba32f) uniform restrict writeonly image2D spliced;
+int n = 0;
+int id() { n++; return int(gl_GlobalInvocationID.x) + n; }
+int twice(int a) { return a * 2 + int(gl_GlobalInvocationID.x); }
+void main() {
+  int v = 0;
+${main}
+  imageStore(spliced, ivec2(gl_GlobalInvocationID.xy), vec4(float(v), float(n), 0.0, 1.0));
+}
+`,
+    {
+      groups: [3, 1, 1],
+      resources: [image(0, FLOAT4, 3, 1, '00'.repeat(3 * 16))],
+      compare: { '0:0': FEW_ULPS },
+      expectedPath,
+    }
+  );
+}
+
+const SPLICE_CASES = [
+  spliceCase(
+    'a for loop init, condition and step',
+    '  for (int i = id(); i < 4 + id(); i += id()) v++;',
+    'cpu workers'
+  ),
+  spliceCase('a while condition', '  while (id() < 4) v++;', 'cpu workers'),
+  spliceCase('a do-while condition', '  do { v++; } while (id() < 4);', 'cpu workers'),
+  spliceCase('a switch selector', '  switch (id()) { case 1: v = 5; break; default: v = 7; }', 'cpu workers'),
+  spliceCase('an if condition', '  if (id() > 1) v = 3;', 'cpu workers'),
+  spliceCase('nested calls in arguments', '  v = twice(twice(id()) + id());'),
+  spliceCase('a loop body beside a write', '  for (int i = 0; i < 2; i++) { v += id(); n++; }'),
+];
+
 /** Image-only programs, which the existing WebGL2 passes run whole, so both paths meet Godot here. */
 export const IMAGE_CASES = [
+  ...SPLICE_CASES,
   imageCase(
     'image filter: a sampled texture and a readonly float image into rgba8',
     `layout(local_size_x = 8, local_size_y = 8) in;
