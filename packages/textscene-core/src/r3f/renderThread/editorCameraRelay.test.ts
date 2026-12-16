@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEditorCameras, type EditorCameraBacking } from '../editorView/editorCamera/editorCameras.js';
+import {
+  createEditorCameras,
+  type EditorCameraBacking,
+  type EditorCameraSlot,
+} from '../editorView/editorCamera/editorCameras.js';
 import { variant } from '../../scene/variant.js';
 import { channelPair } from './portChannel.testkit';
 import { followWorkerCameras, relayEditorCameras } from './editorCameraRelay.js';
@@ -111,5 +115,37 @@ describe('the editor camera relay', () => {
 
     await vi.waitFor(() => expect(poseSet).toHaveBeenCalledTimes(1));
     expect(poseSent).toHaveBeenCalledTimes(1);
+  });
+
+  const ASKS: [string, (node: EditorCameraSlot['node']) => Promise<unknown>][] = [
+    ['read', (node) => node.get('transform')],
+    ['write', (node) => node.set('fov', 60)],
+    ['call', (node) => node.call('focus')],
+  ];
+
+  it.each(ASKS)('counts a %s on the page before the worker serves it', async (_, ask) => {
+    const { workerCameras, pageCameras, poseSet, poseSent } = relayed();
+    workerCameras.slot('Camera3D').bind(stageCamera().backing);
+    const node = pageCameras.slot('Camera3D').node;
+    await node.treeEntered();
+    const order: string[] = [];
+    poseSent.mockImplementation(() => order.push('sent'));
+    poseSet.mockImplementation(() => order.push('served'));
+
+    await ask(node);
+
+    expect(order).toEqual(['sent', 'served']);
+  });
+
+  it.each(ASKS)('counts a %s on the worker once it has served it', async (_, ask) => {
+    const { workerCameras, pageCameras, poseSet } = relayed();
+    workerCameras.slot('Camera3D').bind(stageCamera().backing);
+    const node = pageCameras.slot('Camera3D').node;
+    await node.treeEntered();
+    poseSet.mockClear();
+
+    await ask(node);
+
+    expect(poseSet).toHaveBeenCalledTimes(1);
   });
 });

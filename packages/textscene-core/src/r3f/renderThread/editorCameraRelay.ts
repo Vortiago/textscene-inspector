@@ -18,11 +18,11 @@ interface CameraSnapshot {
 
 const CAMERA_TYPES: readonly EditorCameraType[] = ['Camera3D', 'Camera2D'];
 
-/** The worker's half: serves `cameras` to the page, and `onPoseSet` counts each pose the page set. */
+/** The worker's half: serves `cameras` to the page, and `onServed` counts each pose and request it served. */
 export function relayEditorCameras(
   channel: PortChannel,
   cameras: EditorCameras,
-  onPoseSet: () => void
+  onServed: () => void
 ): EditorCameras {
   const bound = new Map<EditorCameraType, EditorCameraBacking>();
   const slots = new Map(CAMERA_TYPES.map((type) => [type, relaySlot(type)]));
@@ -49,36 +49,44 @@ export function relayEditorCameras(
   }
 
   const nodeOf = (type: EditorCameraType) => cameras.slot(type).node;
-  channel.serve('cameraGet', async (type: EditorCameraType, property: string) =>
-    crossingValue(await nodeOf(type).get(property))
+  async function counted<T>(serve: () => Promise<T>): Promise<T> {
+    try {
+      return await serve();
+    } finally {
+      onServed();
+    }
+  }
+  channel.serve('cameraGet', (type: EditorCameraType, property: string) =>
+    counted(async () => crossingValue(await nodeOf(type).get(property)))
   );
   channel.serve('cameraSet', (type: EditorCameraType, property: string, value: CommandValue) =>
-    nodeOf(type).set(property, sceneValueOf(value))
+    counted(() => nodeOf(type).set(property, sceneValueOf(value)))
   );
-  channel.serve('cameraCall', async (type: EditorCameraType, method: string, args: CommandValue[]) => {
-    const result = await nodeOf(type).call(method, ...args.map(sceneValueOf));
-    return isSceneValue(result) ? commandValue(result) : null;
-  });
+  channel.serve('cameraCall', (type: EditorCameraType, method: string, args: CommandValue[]) =>
+    counted(async () => {
+      const result = await nodeOf(type).call(method, ...args.map(sceneValueOf));
+      return isSceneValue(result) ? commandValue(result) : null;
+    })
+  );
   channel.on('cameraSetPose', ({ type, pose }: CameraSnapshot) => {
     bound.get(type)?.setPose(pose);
-    onPoseSet();
+    onServed();
   });
 
   return { ...cameras, slot: (type) => slots.get(type)! };
 }
 
-/** The page's half: binds page cameras to the worker's, and `onPoseSent` counts each pose sent. */
-export function followWorkerCameras(
-  channel: PortChannel,
-  cameras: EditorCameras,
-  onPoseSent: () => void
-): void {
+/**
+ * The page's half: binds page cameras to the worker's.
+ * @param onSent counts each pose and request as it leaves, so a settle waits for what its answer starts
+ */
+export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras, onSent: () => void): void {
   const unbinds = new Map<EditorCameraType, () => void>();
   const followers = new Map<EditorCameraType, (snapshot: CameraSnapshot) => void>();
 
   channel.on('cameraBound', (snapshot: CameraSnapshot) => {
     unbinds.get(snapshot.type)?.();
-    const { backing, follow } = workerCamera(channel, snapshot, onPoseSent);
+    const { backing, follow } = workerCamera(channel, snapshot, onSent);
     followers.set(snapshot.type, follow);
     unbinds.set(snapshot.type, cameras.slot(snapshot.type).bind(backing));
   });
@@ -91,27 +99,27 @@ export function followWorkerCameras(
 }
 
 /** A camera the worker holds, as the page binds it. Its pose is the last the worker reported. */
-function workerCamera(channel: PortChannel, bound: CameraSnapshot, onPoseSent: () => void) {
+function workerCamera(channel: PortChannel, bound: CameraSnapshot, onSent: () => void) {
   const { type } = bound;
+  const request = <T>(method: string, args: unknown[]) => {
+    onSent();
+    return channel.request<T>(method, args);
+  };
   let latest = bound;
   const observers = new Set<() => void>();
   const backing: EditorCameraBacking = {
     get: async (property) => {
-      const value = await channel.request<CommandValue | null>('cameraGet', [type, property]);
+      const value = await request<CommandValue | null>('cameraGet', [type, property]);
       return value === null ? null : sceneValueOf(value);
     },
-    set: (property, value) => channel.request<boolean>('cameraSet', [type, property, commandValue(value)]),
+    set: (property, value) => request<boolean>('cameraSet', [type, property, commandValue(value)]),
     call: async (method, args) => {
-      const result = await channel.request<CommandValue | null>('cameraCall', [
-        type,
-        method,
-        args.map(commandValue),
-      ]);
+      const result = await request<CommandValue | null>('cameraCall', [type, method, args.map(commandValue)]);
       return result === null ? null : sceneValueOf(result);
     },
     pose: () => latest.pose,
     setPose: (pose) => {
-      onPoseSent();
+      onSent();
       channel.send('cameraSetPose', { type, scene: latest.scene, pose });
     },
     scene: () => latest.scene,
