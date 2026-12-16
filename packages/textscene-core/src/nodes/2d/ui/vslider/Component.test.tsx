@@ -17,6 +17,8 @@ import {
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
 import { themeIconSource } from '../../../../r3f/controls/native/themeIconSource';
+import { emptyIcon, findIconMeshes } from '../../../../r3f/controls/native/testing/ownIcon';
+import { parseVSlider } from './parser';
 
 function solveNode(properties: Record<string, unknown>): SolveNode {
   return withThemeItems({
@@ -29,6 +31,88 @@ function solveNode(properties: Record<string, unknown>): SolveNode {
 const RECT = { x: 0, y: 0, w: 40, h: 300 };
 
 describe('<VSlider>', () => {
+  it.each([false, true])(
+    'moves an odd tick through left, both and centre on a live edit (atlas %s)',
+    async (atlas) => {
+      const tick = emptyIcon(atlas ? {} : undefined, 'GradientTexture2D', [33, 17]);
+      const grabber = emptyIcon(undefined, 'GradientTexture2D', [16, 16]);
+      const scene = (position: string) => {
+        const props = parseVSlider(
+          { type: 'node', attributes: {} },
+          { tick_count: '3', ticks_position: position }
+        );
+        const n = { ...solveNode({ ...props }), icons: { tick, grabber } };
+        return <VSlider {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 100, h: 220 }} renderOrder={0} />;
+      };
+      const renderer = await ReactThreeTestRenderer.create(scene('1'));
+      const ticks = () =>
+        findIconMeshes(renderer.scene)
+          .slice(0, -1)
+          .map((mesh) => {
+            mesh.updateWorldMatrix(true, false);
+            const bounds = new THREE.Box3().setFromObject(mesh);
+            return [bounds.min.x, -bounds.max.y, mesh.matrixWorld.elements[0]];
+          });
+      expect(ticks()).toEqual([[13, 102, -1]]);
+      await renderer.update(scene('2'));
+      expect(ticks()).toEqual([
+        [54, 102, 1],
+        [13, 102, -1],
+      ]);
+      await renderer.update(scene('3'));
+      expect(ticks()).toEqual([[33, 102, 1]]);
+      await renderer.update(scene('0'));
+      expect(ticks()).toEqual([[54, 102, 1]]);
+      await renderer.unmount();
+    }
+  );
+
+  it('mirrors an asymmetric margin around the whole tick and reuses the sheet window', async () => {
+    const tick = emptyIcon({ region: 'Rect2(1, 2, 32, 16)', margin: 'Rect2(3, 2, 4, 6)' });
+    const n = { ...solveNode({ tickCount: 3, ticksPosition: 2 }), icons: { tick } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <VSlider {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 100, h: 220 }} renderOrder={0} />
+    );
+    const icons = findIconMeshes(renderer.scene);
+    expect(icons).toHaveLength(3);
+    const [right, left] = icons;
+    expect(right!.parent!.position.toArray()).toEqual([57, -101, 0]);
+    expect(left!.parent!.position.toArray()).toEqual([43, -101, 0]);
+    expect(left!.parent!.scale.x).toBe(-1);
+    expect((left!.material as THREE.MeshBasicMaterial).map).toBe(
+      (right!.material as THREE.MeshBasicMaterial).map
+    );
+    await renderer.unmount();
+  });
+
+  it.each([-15.5, -17])('keeps only the right tick with a width margin of %s', async (margin) => {
+    const tick = emptyIcon(
+      { region: 'Rect2(0, 0, 16, 32)', margin: `Rect2(0, 0, ${margin}, 0)` },
+      'NoiseTexture2D',
+      [32, 32]
+    );
+    const n = { ...solveNode({ tickCount: 3, ticksPosition: 2, value: 25 }), icons: { tick } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <VSlider {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const ticks = findIconMeshes(renderer.scene).slice(0, -1);
+    expect(ticks.map((mesh) => mesh.parent!.position.toArray())).toEqual([[24, -134, 0]]);
+    expect((ticks[0]!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 16, height: 32 });
+    await renderer.unmount();
+  });
+
+  it('centres an odd height tick before adding the atlas margin', async () => {
+    const tick = emptyIcon({ region: 'Rect2(1, 2, 12, 29)', margin: 'Rect2(3, 1, 4, 4)' });
+    const n = { ...solveNode({ tickCount: 3 }), icons: { tick } };
+    const renderer = await ReactThreeTestRenderer.create(
+      <VSlider {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />
+    );
+    const [mesh] = findIconMeshes(renderer.scene);
+    expect(mesh!.parent!.position.toArray()).toEqual([27, -135, 0]);
+    expect((mesh!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 12, height: 29 });
+    await renderer.unmount();
+  });
+
   it('draws exactly three meshes (track, fill, grabber) with no tick_count', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <VSlider {...painterEnv()} solveNode={solveNode({})} rect={RECT} renderOrder={0} />

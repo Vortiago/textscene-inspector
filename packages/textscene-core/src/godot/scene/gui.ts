@@ -133,6 +133,14 @@ export const LineEditExpandMode = {
 
 export const LINE_EDIT_EXPAND_MODE_NAMES = enumNamesByValue(LineEditExpandMode);
 
+/** slider.h:39-44,55 */
+export const SliderTickPosition = {
+  BOTTOM_RIGHT: 0,
+  TOP_LEFT: 1,
+  BOTH: 2,
+  CENTER: 3,
+} as const;
+
 /** `ProgressBar::FillMode` (`progress_bar.h:62-68`, bound at `progress_bar.cpp:275-278`). */
 export const ProgressBarFillMode = {
   BEGIN_TO_END: 0,

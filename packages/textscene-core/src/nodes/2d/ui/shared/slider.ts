@@ -5,6 +5,7 @@
  */
 
 import type { ParsedHeading } from '../../../../parser/utils';
+import { SliderTickPosition } from '../../../../godot/scene/gui';
 import { parseOptionalBool, parseOptionalInt } from '../../../../parser/valueParsers';
 import type { ControlProperties } from '../control/types';
 import { parseControl } from '../control/parser';
@@ -20,6 +21,7 @@ export interface SliderProperties extends ControlProperties, RangeProperties {
   tickCount?: number;
   /** Draw the first and last tick too. Godot default false. */
   ticksOnBorders?: boolean;
+  ticksPosition?: number;
   /** Godot default true; a non-editable slider wears the disabled grabber. */
   editable?: boolean;
 }
@@ -37,6 +39,7 @@ export function parseSlider(heading: ParsedHeading, properties: Record<string, s
     ...parseRange(properties, { step: 1 }),
     tickCount: parseOptionalInt(properties.tick_count),
     ticksOnBorders: parseOptionalBool(properties.ticks_on_borders),
+    ticksPosition: parseOptionalInt(properties.ticks_position),
     editable: parseOptionalBool(properties.editable),
   };
 }
@@ -50,6 +53,10 @@ export function sliderTickIndices(props: SliderProperties): number[] {
   // ticks land sub-pixel on each other and no image changes.
   const ticks = Math.min(props.tickCount ?? SLIDER_DEFAULT_TICK_COUNT, MAX_WALKED_ELEMENTS);
   if (ticks <= 1) return [];
+  // slider.cpp:312-324,349-361,416-422
+  const side = props.ticksPosition;
+  if (side !== undefined && (side < SliderTickPosition.BOTTOM_RIGHT || side > SliderTickPosition.CENTER))
+    return [];
   const onBorders = props.ticksOnBorders ?? false;
   const indices: number[] = [];
   for (let i = 0; i < ticks; i++) {

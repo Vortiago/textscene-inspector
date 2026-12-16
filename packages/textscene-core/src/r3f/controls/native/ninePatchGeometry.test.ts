@@ -5,6 +5,9 @@
  * function's branches, never from this renderer or a screenshot.
  */
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { ninePatchMesh } from './ninePatchMesh';
+import { editedProgram } from '../../programEdit/chunkPatch';
 import { ninePatchGeometry, type NinePatchInput, type NinePatchGeometryBuffers } from './ninePatchGeometry';
 import { AxisStretchMode, axisStretchModeOf } from '../../../godot/scene/gui';
 
@@ -128,6 +131,114 @@ describe('ninePatchGeometry — TILE', () => {
     // Corners stay at native size, unstretched.
     expect(q[0]).toMatchObject({ u0: 0, u1: 0.25 });
     expect(q[5]).toMatchObject({ u0: 0.75, u1: 1 });
+  });
+
+  it('uses affine cells for a regular fractional crop with mixed modes', () => {
+    const mesh = ninePatchMesh({
+      ...TILE_INPUT,
+      rectSize: { x: 128, y: 128 },
+      textureSize: { x: 9, y: 7 },
+      regionOffset: { x: 1, y: 1 },
+      regionSize: { x: 4.75, y: 4.25 },
+      margin: { left: 1, top: 1, right: 1, bottom: 1 },
+      axisV: AxisStretchMode.TILE_FIT,
+    })!;
+    expect(mesh.injection).toBeUndefined();
+    expect(mesh.geometry.getIndex()!.count).toBe(48 * 58 * 6);
+    mesh.geometry.dispose();
+  });
+
+  it.each([AxisStretchMode.TILE, AxisStretchMode.TILE_FIT])(
+    'bounds both axes including edges in mode %i',
+    (mode) => {
+      const input = {
+        ...TILE_INPUT,
+        rectSize: { x: 64, y: 64 },
+        regionSize: { x: 3, y: 3 },
+        margin: { left: 1, top: 1, right: 1, bottom: 1 },
+        axisH: mode,
+        axisV: mode,
+      };
+      expect(ninePatchGeometry(input).indices).toHaveLength(64 * 64 * 6);
+      for (const rectSize of [
+        { x: 65, y: 32 },
+        { x: 32, y: 65 },
+        { x: 4096, y: 3 },
+      ]) {
+        const draw = ninePatchGeometry({ ...input, rectSize });
+        expect(draw.indices).toHaveLength(6);
+        expect(draw.tiled).toBeDefined();
+      }
+      const subpixel = ninePatchGeometry({
+        ...input,
+        rectSize: { x: 4, y: 4 },
+        regionSize: { x: 2.5, y: 3 },
+      });
+      expect(subpixel.tiled).toBeDefined();
+      for (const edge of ['left', 'right', 'top', 'bottom']) {
+        const margin = { ...BASE.margin, [edge]: -8 };
+        const draw = ninePatchGeometry({
+          ...input,
+          rectSize: { x: 96, y: 8 },
+          textureSize: { x: 16, y: 8 },
+          regionSize: { x: 8, y: 8 },
+          margin,
+        });
+        expect(draw.indices).toHaveLength(6);
+        expect(draw.tiled?.margin).toEqual(margin);
+      }
+      expect(ninePatchMesh({ ...input, margin: BASE.margin, drawCenter: false })).toBeNull();
+    }
+  );
+
+  it('keeps a collapsed source fixed while tiling on the other axis', () => {
+    const mesh = ninePatchMesh({
+      ...TILE_INPUT,
+      regionOffset: { x: 0, y: 3 },
+      regionSize: { x: 20, y: 0 },
+      axisV: AxisStretchMode.TILE_FIT,
+    })!;
+    expect(mesh.geometry.getAttribute('patchY').getY(0)).toBe(0);
+    expect(mesh.geometry.getAttribute('patchRegion').getY(0)).toBeCloseTo(0.15);
+    expect(mesh.geometry.getAttribute('patchRegion').getW(0)).toBe(0);
+    mesh.geometry.dispose();
+  });
+
+  it('remaps source pixels before the view transform and resolves nearest Y ties on filter changes', () => {
+    const mesh = ninePatchMesh({ ...TILE_INPUT, rectSize: { x: 1000, y: 20 } })!;
+    const shader = { ...THREE.ShaderLib.basic, uniforms: {} as Record<string, THREE.IUniform> };
+    const material = new THREE.MeshBasicMaterial({ map: new THREE.Texture() });
+    mesh.injection!.onBeforeCompile.call(material, shader);
+    expect(shader.uniforms.patchNearest!.value).toBe(false);
+    material.map!.magFilter = THREE.NearestFilter;
+    material.map!.minFilter = THREE.NearestFilter;
+    expect(shader.uniforms.patchNearest!.value).toBe(true);
+    material.map!.dispose();
+    material.dispose();
+    editedProgram(
+      shader,
+      {
+        vertex: [{ three: '#include <uv_vertex>', godot: THREE.ShaderChunk.uv_vertex }],
+        fragment: [
+          { three: '#include <uv_pars_fragment>', godot: THREE.ShaderChunk.uv_pars_fragment },
+          { three: '#include <map_pars_fragment>', godot: THREE.ShaderChunk.map_pars_fragment },
+          { three: '#include <map_fragment>', godot: THREE.ShaderChunk.map_fragment },
+        ],
+      },
+      'nine-patch test'
+    );
+    expect(shader.vertexShader).toContain('vMapUv = ( mapTransform * vec3( MAP_UV, 1 ) ).xy;');
+    expect(shader.vertexShader).toContain('vPatchPixel = vec2(uv.x, 1.0 - uv.y) * vec2(patchX.x, patchY.x)');
+    expect(shader.fragmentShader).toMatch(
+      /varying vec2 vMapUv;[\s\S]*#define vMapUv ninePatchUv\(\)[\s\S]*texture2D\( map, vMapUv \)/
+    );
+    expect(shader.fragmentShader).toContain('mod(pixel - beginMargin, period)');
+    expect(shader.fragmentShader).toContain('floor(lengthPx / max(period, 0.0000001) + 0.5)');
+    expect(shader.fragmentShader).toContain('mod(ratio * scale, 1.0)');
+    expect(shader.fragmentShader).toContain('center == 2 && vPatchModes.z == 0.0');
+    expect(shader.fragmentShader).toContain('mapTransform * vec3(source.x, 1.0 - source.y, 1.0)');
+    expect(shader.fragmentShader).toContain('fract(mapped.y * height) == 0.0');
+    mesh.geometry.dispose();
   });
 
   it('draw_center = false hides every middle-on-both-axes cell, never an edge or corner', () => {

@@ -10,34 +10,27 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import { canvasMapProps } from '../../../../r3f/canvas2DTextureDecode';
-import { canvasItemFilterState, useInheritedTextureSampler } from '../../../../r3f/canvasItemTextureSampler';
+import {
+  useCanvasItemViewSampler,
+  useCanvasTextureSampler,
+  useInheritedTextureSampler,
+} from '../../../../r3f/canvasItemTextureSampler';
 import { useNodeReference } from '../../../../resources/reading';
 import { useCanvasItemMerge } from '../../../../r3f/components/LitCanvasItemPixels';
 import { materialProgramInputs } from '../../../../r3f/materialProgramInputs';
-import { useTexture2D } from '../../../../resources/useTexture2D';
+import { imageSize } from '../../../../resources/formats/image/imagePixels';
+import { sizeWithArea } from '../../../../resources/textures/textureSize';
 import {
-  ninePatchGeometry,
-  type NinePatchGeometryBuffers,
-} from '../../../../r3f/controls/native/ninePatchGeometry';
+  ninePatchRegion,
+  useRectTexture,
+  useRectTextureView,
+} from '../../../../r3f/controls/native/rectTexture';
+import { ninePatchMesh } from '../../../../r3f/controls/native/ninePatchMesh';
 import { axisStretchModeOf } from '../../../../godot/scene/gui';
 import type { NinePatchRectProperties } from './types';
-import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
+import { useDrawnPixelWindow } from '../../../../r3f/useTextureView';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
 import { useCanvasColorSpace } from '../../../../r3f/canvasColorSpace';
-
-interface ImageLike {
-  width?: number;
-  height?: number;
-}
-
-function buildGeometry(buffers: NinePatchGeometryBuffers): THREE.BufferGeometry | null {
-  if (buffers.positions.length === 0) return null;
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buffers.positions), 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buffers.uvs), 2));
-  geometry.setIndex(buffers.indices);
-  return geometry;
-}
 
 export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
   const props = painterView<NinePatchRectProperties>(solveNode);
@@ -47,28 +40,25 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
   // The node's own scope, not the ambient provider's: a NinePatchRect from an instanced sub-scene
   // names ids from that scene.
   const scope = solveNode.resources;
-  const { texture: rawTexture } = useTexture2D(useNodeReference(props.texture, scope), undefined, undefined, {
-    drawBase: false,
-  });
+  const binding = useRectTexture(useNodeReference(props.texture, scope));
+  const { texture: rawTexture, sheetCell, isPlaceholder, canvas } = binding;
 
   const draw = useMemo(() => {
-    const image = rawTexture?.image as ImageLike | undefined;
-    const textureSize = { x: image?.width ?? 0, y: image?.height ?? 0 };
-    if (!rawTexture || textureSize.x <= 0 || textureSize.y <= 0) return null;
+    const textureSize = sizeWithArea(imageSize(rawTexture?.image));
+    if (!textureSize) return null;
 
-    const region = props.regionRect;
-    // `region_rect != Rect2()` (`renderer_canvas_render_rd.cpp`'s nine-patch batch setup): an all-zero
-    // region, the parsed default too, means the whole texture, not a zero-size crop.
-    const regionSet =
-      region !== undefined && (region.x !== 0 || region.y !== 0 || region.width !== 0 || region.height !== 0);
-    const regionOffset = regionSet ? { x: region!.x, y: region!.y } : { x: 0, y: 0 };
-    const regionSize = regionSet ? { x: region!.width, y: region!.height } : textureSize;
-
-    const buffers = ninePatchGeometry({
-      rectSize: { x: rect.w, y: rect.h },
+    const placed = ninePatchRegion(
+      { x: 0, y: 0, w: rect.w, h: rect.h },
       textureSize,
-      regionOffset,
-      regionSize,
+      props.regionRect,
+      sheetCell
+    );
+
+    const mesh = ninePatchMesh({
+      rectSize: { x: placed.rect.w, y: placed.rect.h },
+      textureSize,
+      regionOffset: placed.regionOffset,
+      regionSize: placed.regionSize,
       margin: {
         left: props.patchMarginLeft ?? 0,
         top: props.patchMarginTop ?? 0,
@@ -80,9 +70,10 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
       // `bool draw_center = true` (`nine_patch_rect.h:45`).
       drawCenter: props.drawCenter ?? true,
     });
-    return { geometry: buildGeometry(buffers), textureSize };
+    return mesh && { ...mesh, textureSize, offset: placed.rect };
   }, [
     rawTexture,
+    sheetCell,
     rect.w,
     rect.h,
     props.regionRect,
@@ -94,26 +85,24 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
     props.axisStretchVertical,
     props.drawCenter,
   ]);
-  const geometry = draw?.geometry ?? null;
-  useDisposeOnRelease(geometry);
+  useDisposeOnRelease(draw?.geometry);
 
-  // Every UV stays inside the texture or region: TILE and TILE_FIT emit repeated quads, not a wrapping
-  // sampler, so a clamp is right whatever the item's `texture_repeat`.
   const canvasSpace = useCanvasColorSpace();
-  const drawnTexture = useOwnedTextureView(geometry ? rawTexture : null, {
-    colorSpace: canvasSpace.textureColorSpace,
-    filter: canvasItemFilterState(sampler.filter),
-    wrap: THREE.ClampToEdgeWrapping,
+  const viewSampler = useCanvasItemViewSampler(useCanvasTextureSampler(sampler, canvas));
+  const drawnTexture = useRectTextureView(draw ? binding : null, {
+    ...viewSampler,
+    wrap: isPlaceholder ? viewSampler.wrap : THREE.ClampToEdgeWrapping,
   });
 
   useDrawnPixelWindow(drawnTexture, draw?.textureSize);
   const clippingPlanes = useControlClipPlanes();
 
-  if (!geometry || !drawnTexture) return null;
+  if (!draw || !drawnTexture) return null;
 
   const program = materialProgramInputs({
     props: {
       ...canvasMapProps(drawnTexture, canvasSpace),
+      injection: draw.injection,
       color: tint.color,
       opacity: tint.opacity,
       transparent: true,
@@ -124,9 +113,9 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
   });
 
   return (
-    <group scale={[1, -1, 1]} renderOrder={renderOrder}>
+    <group position={[draw.offset.x, -draw.offset.y, 0]} scale={[1, -1, 1]} renderOrder={renderOrder}>
       <mesh renderOrder={renderOrder}>
-        <primitive object={geometry} attach="geometry" />
+        <primitive object={draw.geometry} attach="geometry" />
         <meshBasicMaterial key={program.key} {...program.props} />
       </mesh>
     </group>

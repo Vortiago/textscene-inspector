@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { rectTextureSampler, sampledDraw } from './rectTexture';
+import { sampledDraw } from '../../../../r3f/controls/native/rectTexture';
+import { rectTextureSampler } from './rectTexture';
 import { textureRectDraw } from './nativeSolver';
 import { TextureStretchMode } from '../../../../godot/scene/textureStretch';
 import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';

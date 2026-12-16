@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import type { ResourceEventBus } from './ResourceEventBus';
 import { cloneWithMaterials, disposeClonedMaterials } from './processing/glbProcessing';
@@ -25,30 +25,26 @@ const PENDING: ResourceResult<never> = { value: undefined, status: 'pending' };
 export function useResource<T>(path: string, type: ResourceBusType): ResourceResult<T> {
   const loader = useResourceLoader();
   const pending = usePendingLoads();
-  // The request a result belongs to: the render that swaps the path or the bus still holds the
-  // old request's result, whose value may be a disposed clone, so that render answers pending.
-  const [settled, setSettled] = useState<{ path: string; type: ResourceBusType; result: ResourceResult<T> }>(
-    () => ({ path, type, result: PENDING })
-  );
-  const result = settled.path === path && settled.type === type ? settled.result : PENDING;
-
-  // A ref, not the effect's closure: a closure outlives its render, so a stale event for an
-  // earlier (path, type) would overwrite the state.
-  const currentRef = useRef<{ path: string; type: ResourceBusType }>({ path, type });
-  currentRef.current = { path, type };
+  // A new project can reuse a path before the effect releases the old loader's value.
+  const request = useMemo(() => ({ path, type, loader }), [path, type, loader]);
+  const [settled, setSettled] = useState<{ request: typeof request; result: ResourceResult<T> }>();
+  const result = settled?.request === request ? settled.result : PENDING;
+  const currentRef = useRef(request);
+  currentRef.current = request;
 
   // The clone this hook holds, for a cloned-per-consumer bus only. It outlives an effect run, so a
   // path swap or an unmount can dispose the outgoing clone's materials.
   const clonedRef = useRef<THREE.Object3D | null>(null);
 
   useEffect(() => {
-    const setResult = (next: ResourceResult<T>) => setSettled({ path, type, result: next });
+    const { path, type, loader } = request;
+    const setResult = (next: ResourceResult<T>) => setSettled({ request, result: next });
 
     // An empty path means no request: a caller keeps its hook count stable for an empty slot.
     // It stays `pending` with no subscription. Keeping an empty-path state avoids a second render
     // of every caller on mount, and replacing an older one drops a result whose clone is disposed.
     if (path === '') {
-      setSettled((prev) => (prev.path === '' && prev.type === type ? prev : { path, type, result: PENDING }));
+      setSettled(undefined);
       return;
     }
 
@@ -80,7 +76,7 @@ export function useResource<T>(path: string, type: ResourceBusType): ResourceRes
     // safe: an unpin to zero does not dispose, so the remount re-pins the cached entry.
     access.pin(path);
 
-    const isCurrent = () => currentRef.current.path === path && currentRef.current.type === type;
+    const isCurrent = () => currentRef.current === request;
 
     // Materials only: the geometry is shared with the template and the sibling clones.
     const disposePreviousClone = () => {
@@ -173,7 +169,7 @@ export function useResource<T>(path: string, type: ResourceBusType): ResourceRes
       eventBus.off(busType, 'invalidated', onInvalidated);
       disposePreviousClone();
     };
-  }, [loader, pending, path, type]);
+  }, [request, pending]);
 
   useLoaderPending(pending, path && result.status === 'pending' ? path : null);
 

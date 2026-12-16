@@ -38,6 +38,13 @@ import {
   runGlyphs,
 } from '../../../../r3f/controls/native/testing/bundledRunStub';
 import { findCanvasTextMesh } from '../../../../r3f/controls/native/testing/canvasTextMesh';
+import {
+  emptyIcon,
+  gradientIcon,
+  iconUploads,
+  oversizedIcon,
+} from '../../../../r3f/controls/native/testing/ownIcon';
+import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
 
 // A run of the bundled face is a stub mesh that carries its props, so no test decodes the font.
 vi.mock('../../../../r3f/controls/native/text/BundledCanvasRun', async () => ({
@@ -459,6 +466,71 @@ function fakeIconTexture(w: number, h: number): THREE.Texture {
 
 describe('<LineEdit> — right_icon', () => {
   afterEach(() => controlSolverRegistry.clear());
+
+  it('withholds the right icon while its upload replaces a themed clear button', async () => {
+    const uploads = iconUploads();
+    const clear = gradientIcon('clear', false);
+    const right = gradientIcon('right', true);
+    function scene(clearButtonEnabled: boolean) {
+      const n = {
+        ...solveNode({ rightIcon: right.ref, text: 'x', clearButtonEnabled }, { normal: styleBox() }),
+        resources: right.resources,
+        icons: { clear },
+        textureSlots: { right_icon: { x: 1024, y: 1024 }, clear: { x: 16, y: 16 } },
+      };
+      return uploads.wrap(<LineEdit {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />);
+    }
+    const renderer = await ReactThreeTestRenderer.create(scene(true));
+    const map = () =>
+      (findControlQuadMeshes(renderer.scene)[0]?.material as THREE.MeshBasicMaterial | undefined)?.map;
+    expect(map()?.image).toMatchObject({ width: 16 });
+    expect(uploads.gpu.allocated()).toBe(0);
+    await renderer.update(scene(false));
+    expect(uploads.queue.hasPending).toBe(true);
+    expect(findControlQuadMeshes(renderer.scene)).toHaveLength(0);
+    await renderer.update(scene(true));
+    expect(map()?.image).toMatchObject({ width: 16 });
+    expect(uploads.queue.hasPending).toBe(false);
+    expect(uploads.gpu.allocated()).toBe(0);
+    await renderer.update(scene(false));
+    expect(findControlQuadMeshes(renderer.scene)).toHaveLength(0);
+    await uploads.drain();
+    expect(map()?.image).toMatchObject({ width: 1024 });
+    expect(uploads.gpu.rowsCopied()).toBe(1024);
+    await renderer.unmount();
+    expect(uploads.gpu.allocated()).toBe(0);
+  });
+
+  it('places only the active icon against the integer control width', async () => {
+    function scene(clear: boolean) {
+      const unused = clear ? emptyIcon({ region: 'Rect2(0, 0, 4096, 2048)' }) : oversizedIcon();
+      const active = emptyIcon({}, 'GradientTexture2D');
+      const right = clear ? unused : active;
+      const n = {
+        ...solveNode({ rightIcon: right.ref, text: 'x', clearButtonEnabled: clear }, { normal: styleBox() }),
+        resources: right.resources,
+        icons: { clear: clear ? active : unused },
+        textureSlots: { right_icon: { x: 128, y: 48 }, clear: { x: 128, y: 48 } },
+      };
+      return (
+        <LineEdit {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 200.75, h: 68 }} renderOrder={0} />
+      );
+    }
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture').mockReturnValue(null);
+    try {
+      const renderer = await ReactThreeTestRenderer.create(scene(true));
+      for (const clear of [true, false]) {
+        await renderer.update(scene(clear));
+        expect(crop).not.toHaveBeenCalled();
+        const [mesh] = findControlQuadMeshes(renderer.scene);
+        expect(mesh!.parent!.position.x).toBe(68);
+        expect((mesh!.material as THREE.MeshBasicMaterial).map!.repeat.toArray()).toEqual([32, 12]);
+      }
+      await renderer.unmount();
+    } finally {
+      crop.mockRestore();
+    }
+  });
 
   async function renderWithIcon(raw: Partial<LineEditProperties>, rect: Rect2, iconSize = { x: 32, y: 16 }) {
     const fake = createFakeResourceLoader();

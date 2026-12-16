@@ -9,7 +9,9 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import type { Vector2 } from '../../../../godot/math/vector';
+import type { AtlasRect } from '../../../../resources/textures/atlastexture/types';
 import { fposmodp } from '../../../../godot/math/math';
+import { storedReal } from '../../../../godot/math/real';
 import { TextureProgressBarFillMode } from '../../../../godot/scene/gui';
 import { TAU } from '../../../../godot/math/math.js';
 
@@ -17,7 +19,7 @@ import { TAU } from '../../../../godot/math/math.js';
 export function clampRadialFillDegrees(radialFillDegrees: number | undefined): number {
   const degrees = radialFillDegrees ?? 360;
   if (!Number.isFinite(degrees)) return 360;
-  return Math.min(Math.max(degrees, 0), 360);
+  return Math.min(Math.max(storedReal(degrees), 0), 360);
 }
 
 /**
@@ -95,7 +97,7 @@ function unitValToUv(val: number, center: Vector2): Vector2 {
 
 /** `float val = get_as_ratio() * rad_max_degrees / 360;` (`:483`). */
 export function radialFillValue(ratio: number, radMaxDegrees: number): number {
-  return (ratio * radMaxDegrees) / 360;
+  return storedReal((ratio * radMaxDegrees) / 360);
 }
 
 interface RadialFillGeometry {
@@ -118,7 +120,8 @@ export function radialFillGeometry(
   radInitAngleDegrees: number,
   center: Vector2,
   size: Vector2,
-  offset: Vector2
+  offset: Vector2,
+  atlas?: AtlasRect
 ): RadialFillGeometry | null {
   const direction = mode === TextureProgressBarFillMode.COUNTER_CLOCKWISE ? -1 : 1;
   const start =
@@ -155,8 +158,11 @@ export function radialFillGeometry(
   const uvOut: number[] = [];
   for (let i = 0; i < points.length; i++) {
     positions.push(points[i]!.x, points[i]!.y, 0);
-    // three's V is bottom-up, and Godot's UV Y (`uv.y` here) is top-down.
-    uvOut.push(uvs[i]!.x, 1 - uvs[i]!.y);
+    // canvas_item.cpp:970-991
+    const uv = uvs[i]!;
+    const u = atlas ? atlas.x + uv.x * atlas.width : uv.x;
+    const v = atlas ? atlas.y + uv.y * atlas.height : uv.y;
+    uvOut.push(u, 1 - v);
   }
   const indices: number[] = [];
   for (let i = 0; i < centerIndex - 1; i++) {

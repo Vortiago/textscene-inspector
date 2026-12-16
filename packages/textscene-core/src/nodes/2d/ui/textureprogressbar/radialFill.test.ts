@@ -78,6 +78,12 @@ describe('radialFillValue (texture_progress_bar.cpp:483)', () => {
     expect(radialFillValue(0.5, 360)).toBeCloseTo(0.5, 9);
     expect(radialFillValue(1, 270)).toBeCloseTo(0.75, 9);
   });
+
+  it('stores the product as a float after applying the full precision ratio', () => {
+    expect(radialFillValue((0.3 * 3) / 0.9, 360)).toBe(1);
+    expect(radialFillValue(0.99999996, 360)).toBe(0.9999999403953552);
+    expect(radialFillValue(0.999999965, 270)).toBe(0.75);
+  });
 });
 
 describe('radialFillGeometry (texture_progress_bar.cpp:483-524)', () => {
@@ -119,6 +125,11 @@ describe('radialFillGeometry (texture_progress_bar.cpp:483-524)', () => {
 });
 
 describe('clampRadialFillDegrees (set_fill_degrees, texture_progress_bar.cpp:610-619)', () => {
+  it('rounds the stored degrees before testing for a full circle', () => {
+    expect(clampRadialFillDegrees(359.999985)).toBe(360);
+    expect(clampRadialFillDegrees(359.999984)).toBe(359.9999694824219);
+  });
+
   it('passes an in-range value through', () => {
     expect(clampRadialFillDegrees(180)).toBe(180);
   });

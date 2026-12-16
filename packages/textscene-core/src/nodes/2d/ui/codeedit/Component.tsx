@@ -15,7 +15,7 @@ import { TextRun } from '../../../../r3f/controls/native/text/TextRun';
 import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
 import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import { CODE_EDIT_FOLD_ICONS } from '../../../../r3f/controls/native/themeIcons';
-import { ControlQuad as FoldQuad } from '../../../../r3f/controls/native/controlQuad';
+import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { useControlBidiOptions } from '../../../../r3f/controls/native/text/useControlBidiOptions';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { TextEditBody } from '../textedit/Component';
@@ -192,12 +192,14 @@ export function CodeEdit(props: NativeControlComponentProps) {
     [childTint.own, solveNode.colors]
   );
   const canFoldIcon = useNodeIcon(
-    solveNode.icons.can_fold,
-    band.foldDrawn ? CODE_EDIT_FOLD_ICONS.canFold : null
+    band.foldDrawn ? solveNode.icons.can_fold : undefined,
+    band.foldDrawn ? CODE_EDIT_FOLD_ICONS.canFold : null,
+    'draw_rect'
   );
   const canFoldRegionIcon = useNodeIcon(
-    solveNode.icons.can_fold_code_region,
-    band.foldDrawn ? CODE_EDIT_FOLD_ICONS.canFoldCodeRegion : null
+    band.foldDrawn ? solveNode.icons.can_fold_code_region : undefined,
+    band.foldDrawn ? CODE_EDIT_FOLD_ICONS.canFoldCodeRegion : null,
+    'draw_rect'
   );
 
   // Local, not `rect`: `../textedit/Component.tsx`'s `ownRect` doc gives the reason.
@@ -240,16 +242,14 @@ export function CodeEdit(props: NativeControlComponentProps) {
             });
             const color = region ? foldRegionColor : foldArrowColor;
             return (
-              <CanvasItemGroup key={`fold-${lineIndex}`} position={[icon.x, -icon.y, 0]}>
-                <FoldQuad
-                  renderOrder={renderOrder}
-                  width={icon.w}
-                  height={icon.h}
-                  color={toItemLinear(color)}
-                  opacity={color.a}
-                  map={region ? canFoldRegionIcon : canFoldIcon}
-                />
-              </CanvasItemGroup>
+              <PositionedIcon
+                key={`fold-${lineIndex}`}
+                rect={icon}
+                texture={region ? canFoldRegionIcon : canFoldIcon}
+                color={toItemLinear(color)}
+                opacity={color.a}
+                renderOrder={renderOrder}
+              />
             );
           })}
       </ControlClipProvider>

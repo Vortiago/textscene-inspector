@@ -11,13 +11,10 @@ import { sameData } from '../../../../utils/sameData';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import {
-  useCanvasItemViewSampler,
-  useInheritedTextureSampler,
-} from '../../../../r3f/canvasItemTextureSampler';
-import { useTexture2D, type Texture2DResult } from '../../../../resources/useTexture2D';
+import { useInheritedTextureSampler } from '../../../../r3f/canvasItemTextureSampler';
 import { useNodeReference } from '../../../../resources/reading';
-import { rectTextureSampler, sampledDraw } from '../texturerect/rectTexture';
+import { sampledDraw, useRectTexture, useRectTextureView } from '../../../../r3f/controls/native/rectTexture';
+import { useRectTextureSampler } from '../texturerect/rectTexture';
 import {
   resolveTextureButtonDrawState,
   resolveTextureButtonSlot,
@@ -25,7 +22,7 @@ import {
   type TextureButtonSlot,
 } from './nativeSolver';
 import type { TextureButtonProperties } from './types';
-import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
+import { useDrawnPixelWindow } from '../../../../r3f/useTextureView';
 
 export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
   const props = painterView<TextureButtonProperties>(solveNode);
@@ -41,20 +38,12 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
   // Every hook call is unconditional, since hooks cannot branch on `slot`. A plain
   // lookup then picks the result that draws. `texture_focused` needs focus, which a
   // static preview never holds, and `texture_click_mask` only hit-tests, so neither loads.
-  const normal = useTexture2D(useNodeReference(props.textureNormal, scope), undefined, redraw, {
-    drawBase: false,
-  });
-  const pressedTex = useTexture2D(useNodeReference(props.texturePressed, scope), undefined, redraw, {
-    drawBase: false,
-  });
-  const hoverTex = useTexture2D(useNodeReference(props.textureHover, scope), undefined, redraw, {
-    drawBase: false,
-  });
-  const disabledTex = useTexture2D(useNodeReference(props.textureDisabled, scope), undefined, redraw, {
-    drawBase: false,
-  });
+  const normal = useRectTexture(useNodeReference(props.textureNormal, scope), { redraw });
+  const pressedTex = useRectTexture(useNodeReference(props.texturePressed, scope), { redraw });
+  const hoverTex = useRectTexture(useNodeReference(props.textureHover, scope), { redraw });
+  const disabledTex = useRectTexture(useNodeReference(props.textureDisabled, scope), { redraw });
 
-  const bySlot: Record<TextureButtonSlot, Texture2DResult> = {
+  const bySlot: Record<TextureButtonSlot, ReturnType<typeof useRectTexture>> = {
     textureNormal: normal,
     texturePressed: pressedTex,
     textureHover: hoverTex,
@@ -63,24 +52,22 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
   const drawn = slot ? bySlot[slot] : null;
   const rawTexture = drawn?.texture ?? null;
   const size = drawn?.size;
+  const sheetCell = drawn?.sheetCell;
+  const asRegion = drawn?.isPlaceholder;
 
   const draw = useMemo(
     () =>
-      sampledDraw(rawTexture, size, (reported) =>
-        textureButtonDraw({ x: rect.w, y: rect.h }, reported, props.stretchMode)
+      sampledDraw(
+        rawTexture,
+        size,
+        (reported) => textureButtonDraw({ x: rect.w, y: rect.h }, reported, props.stretchMode),
+        { sheetCell, asRegion, flipH: props.flipH, flipV: props.flipV }
       ),
-    [rawTexture, size, rect.w, rect.h, props.stretchMode]
+    [rawTexture, size, rect.w, rect.h, props.stretchMode, sheetCell, asRegion, props.flipH, props.flipV]
   );
 
-  const viewSampler = useCanvasItemViewSampler(sampler);
-  const drawnTexture = useOwnedTextureView(
-    rawTexture,
-    draw &&
-      rectTextureSampler(draw, viewSampler, {
-        flipH: props.flipH === true,
-        flipV: props.flipV === true,
-      })
-  );
+  const viewSampler = useRectTextureSampler(draw, sampler, drawn?.canvas, props);
+  const drawnTexture = useRectTextureView(drawn, viewSampler);
 
   useDrawnPixelWindow(drawnTexture, draw?.textureSize);
 
@@ -90,6 +77,7 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
     <PositionedIcon
       rect={{ x: draw.offset.x, y: draw.offset.y, w: draw.size.x, h: draw.size.y }}
       texture={drawnTexture}
+      clipUv={sheetCell?.filterClip}
       color={tint.color}
       opacity={tint.opacity}
       renderOrder={renderOrder}

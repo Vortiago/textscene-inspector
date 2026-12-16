@@ -10,7 +10,7 @@ import { samplerNodeOf } from './samplerNodes.js';
 import { readThroughSceneSampler } from './viewportMipmapBias.js';
 import { applySamplerState, samplingKey, type ProjectSampling } from './samplerState.js';
 import { TextureCopies } from './textureCopies.js';
-import { hasSrgbView } from './srgbView.js';
+import { hasSrgbView, volumeFormatKey } from './srgbView.js';
 import {
   samplerSettings,
   samplerTextures,
@@ -85,6 +85,7 @@ export class SamplerBinding implements TranspiledUniform {
   private readonly nodes: TextureNode[];
   private readonly kind: TextureKind;
   private readonly copies: TextureCopies;
+  readonly formatReaders?: Set<() => void>;
   /** False while an element reads no texture at all: Godot then builds no uniform set and draws nothing. */
   isDrawable = false;
 
@@ -93,6 +94,7 @@ export class SamplerBinding implements TranspiledUniform {
     context: SamplerContext
   ) {
     this.kind = textureKindOf(declaration.type);
+    if (this.kind === 'volume') this.formatReaders = new Set();
     const { copies, settings } = samplerCopies(declaration, context);
     this.copies = copies;
     const placeholder = this.textureOf('white');
@@ -122,9 +124,17 @@ export class SamplerBinding implements TranspiledUniform {
 
   set(value: ParameterValue | undefined): void {
     const chosen = samplerTextures<Texture>(this.declaration, texturesOf(value));
-    chosen.forEach((texture, index) => (this.nodes[index]!.value = this.textureOf(texture)));
+    let changed = false;
+    chosen.forEach((texture, index) => {
+      const node = this.nodes[index]!;
+      const next = this.textureOf(texture);
+      const old = node.value;
+      if (this.formatReaders && old !== next) changed ||= volumeFormatKey(old) !== volumeFormatKey(next);
+      node.value = next;
+    });
     this.copies.release(this.nodes.map((node) => node.value));
     this.isDrawable = isDrawableWith(chosen);
+    if (changed) this.formatReaders?.forEach((reader) => reader());
   }
 
   dispose(): void {

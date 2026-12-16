@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { bindForDraw } from './drawnTextureBinding.js';
+import { wordTarget } from './compute/drawCompute.js';
 import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
 
 const UNIT = 3;
@@ -39,6 +40,30 @@ function rendererDrawing(node: object, { uploaded = true } = {}) {
 const rowTexture = () => new THREE.DataTexture(new Uint32Array(4), 1, 1);
 
 describe('bindForDraw', () => {
+  it('leaves a particle target for the renderer to initialise before a draw', () => {
+    const node = {};
+    const { renderer, frame, gl } = rendererDrawing(node);
+    const target = wordTarget(1024, 1);
+    bindForDraw(frame, node, target.texture);
+    expect(renderer.initTexture).not.toHaveBeenCalled();
+    expect(renderer.state.bindTexture).not.toHaveBeenCalled();
+    expect(gl.texSubImage2D).not.toHaveBeenCalled();
+    target.dispose();
+  });
+
+  it('binds GPU-owned rows even without an upload version and never submits CPU data for them', () => {
+    const node = {};
+    const { renderer, frame, gl, propertiesOf } = rendererDrawing(node);
+    const target = wordTarget(1024, 1);
+    const handle = {};
+    propertiesOf(target.texture).__webglTexture = handle;
+    bindForDraw(frame, node, target.texture);
+    expect(renderer.state.bindTexture).toHaveBeenCalledWith(GL.TEXTURE_2D, handle, GL.TEXTURE0 + UNIT);
+    expect(gl.texSubImage2D).not.toHaveBeenCalled();
+    expect(propertiesOf(target.texture).__version).toBeUndefined();
+    target.dispose();
+  });
+
   it('honours a changed range of the global buffer on an already bound sampler, once', () => {
     const node = {};
     const { frame, renderer, propertiesOf, gl } = rendererDrawing(node);

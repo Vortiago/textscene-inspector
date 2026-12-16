@@ -41,22 +41,23 @@ export function useProceduralTexture(
   lookup: ProceduralTextureLookup | null,
   reference?: ScopedReference | null,
   form?: string,
-  layers?: readonly object[]
+  layers?: readonly object[],
+  file?: string | null
 ): ProceduralSlot {
   const hierarchy = useOptionalHierarchy();
   const view = hierarchy?.jobs;
   const scene = hierarchy?.scene;
   const loader = useResourceLoader();
-  const resource = lookup && reference;
+  const resource = lookup || file ? reference : null;
   const address = useMemo(() => (resource?.ref ? referenceAddress(resource) : undefined), [resource]);
   const ref = resource?.ref;
   const origin = resource?.origin;
   const local = resource?.isHeldLocally;
-  const wrappers = useByValue(lookup ? layers : undefined, sameData);
-  // Content keys change on a seed edit. The slot's resource and declaring file survive a reparse.
+  const wrappers = useByValue(resource ? layers : undefined, sameData);
+  // The scope and binding survive a reparse, even when a seed edit or a file save replaces all pixels.
   const textureOwner = useMemo(
-    () => (address ? { address, ref, origin, local, form, wrappers, loader, scene } : undefined),
-    [address, ref, origin, local, form, wrappers, loader, scene]
+    () => (address ? { address, ref, origin, local, form, wrappers, file, loader, scene } : undefined),
+    [address, ref, origin, local, form, wrappers, file, loader, scene]
   );
   // A build that finished after `lookup` read the cache. Scoped to that lookup: a new read of
   // the cache answers for itself, and an entry evicted since is never shown.
@@ -71,7 +72,10 @@ export function useProceduralTexture(
 
   /** Written after each commit: the texture the slot showed, kept while a new build runs. */
   const lastShown = useRef<{ image: Shown | null; owner?: object } | null>(null);
-  const buildNow = unbuilt && lastShown.current === null ? unbuilt.buildNow : null;
+  const previous = lastShown.current;
+  const held = previous && previous.owner === textureOwner ? previous.image : null;
+  // A reassignment with no usable image can build at once, unless it can join an existing build.
+  const buildNow = unbuilt && !held && (!previous || !unbuilt.isBuilding()) ? unbuilt.buildNow : null;
   const jobsState = useLazyModuleState(loadWorkerJobs, buildNow !== null);
   const jobs = moduleOf(jobsState);
   if (unbuilt && buildNow && jobs) {
@@ -82,16 +86,10 @@ export function useProceduralTexture(
   }
   // The worker takes a build the calling thread does not: a rebuild, a large one, or one with no job table.
   const build = unbuilt && (buildNow === null || jobsState === 'failed') ? unbuilt : null;
-  const previous = lastShown.current;
-  const shown = shownTexture(
-    lookup,
-    hasFailed,
-    landedTexture,
-    previous && previous.owner === textureOwner ? previous.image : null
-  );
+  const shown = shownTexture(lookup, hasFailed, landedTexture, held);
   useEffect(() => {
-    // A replacement still runs in the worker when a different owner rules out the previous image.
-    lastShown.current = shown || (previous && build) ? { image: shown, owner: textureOwner } : null;
+    // Remember a replacement while the job table loads so it can join a build that starts meanwhile.
+    lastShown.current = shown || (previous && unbuilt) ? { image: shown, owner: textureOwner } : null;
   });
   const texture = shown?.texture;
   useEffect(() => (texture ? view?.hold(texture, lastShown) : undefined), [view, texture]);

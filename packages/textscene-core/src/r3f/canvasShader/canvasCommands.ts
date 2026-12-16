@@ -48,21 +48,31 @@ export interface CanvasRectRegion {
   readonly transpose?: boolean;
 }
 
+/** @canonical An unscaled AtlasTexture.draw at the origin, atlas_texture.cpp:158-163 */
+export function atlasDraw({ cell, region, filterClip }: AtlasCellRects): CanvasRectRegion {
+  return {
+    rect: region,
+    source: { ...region, x: cell.x + region.x, y: cell.y + region.y },
+    clipUv: filterClip,
+  };
+}
+
 /** `AtlasTexture::get_rect_region` (`atlas_texture.cpp:193-224`): the rect on the atlas, or null for none. */
 export function atlasRectRegion(
   { rect, source, transpose }: CanvasRectRegion,
   atlas: AtlasCellRects
 ): CanvasRectRegion | null {
-  const { cell, region } = atlas;
-  const size = source.w === 0 && source.h === 0 ? { w: region.w, h: region.h } : { w: source.w, h: source.h };
-  const scaleX = rect.w / size.w;
-  const scaleY = rect.h / size.h;
-  const moved = { x: source.x + cell.x, y: source.y + cell.y, ...size };
+  const { cell, region, defaultSourceSize = region } = atlas;
+  const { w, h } = source.w === 0 && source.h === 0 ? defaultSourceSize : source;
+  if (w === 0 || h === 0) return null;
+  const moved = { x: source.x + cell.x, y: source.y + cell.y, w, h };
   const clipped = rect2Intersection(
     { x: cell.x + region.x, y: cell.y + region.y, w: region.w, h: region.h },
     moved
   );
   if (clipped.w === 0 && clipped.h === 0) return null;
+  const scaleX = rect.w / w;
+  const scaleY = rect.h / h;
   const offsetX = clipped.x - moved.x + (scaleX < 0 ? clipped.w - moved.w : 0);
   const offsetY = clipped.y - moved.y + (scaleY < 0 ? clipped.h - moved.h : 0);
   return {

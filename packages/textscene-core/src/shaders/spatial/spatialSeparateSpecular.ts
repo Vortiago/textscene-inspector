@@ -23,10 +23,10 @@ function separateSpecularMaterial(
   separateSpecularStages: () => EmittedStages
 ): BoundNodeMaterial {
   const drawn = prepassMaterial(material, shader, 'separate-specular');
-  drawn.stageWith(() => {
+  drawn.stageWith((draw) => {
     const stages = separateSpecularStages();
-    setPosition(drawn, stages);
-    drawn.fragmentNode = stages.separateSpecular();
+    setPosition(draw, stages);
+    draw.fragmentNode = stages.separateSpecular();
   });
   Object.assign(drawn, {
     side: material.side,

@@ -11,6 +11,7 @@ import { useCallback, useMemo } from 'react';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { frameSizePx, frameUvWindow } from '../../../r3f/spriteFrame';
 import { useNodeReference } from '../../../resources/reading';
+import type { ImageSize } from '../../../resources/formats/image/imagePixels';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
 import { useAnimatedValue } from '../../../r3f/contexts/AnimatedValueContext';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
@@ -27,11 +28,13 @@ import { sprite2DRectRegion } from './rectRegion';
 import { useSnaps2DTransformsToPixel } from '../../../r3f/contexts/PixelSnapContext';
 
 interface Sprite2DProps extends NodeComponentProps {
+  /** Texture2D::draw at the origin, as opposed to Sprite2D's frame (touch_screen_button.cpp:153). */
+  drawWholeTexture?: boolean;
   /** Surfaces the sprite's canvas item draws after its texture, as a TouchScreenButton draws its shape. */
-  drawsAfter?: readonly CanvasSurface[];
+  drawsAfter?: (size: ImageSize | undefined) => readonly CanvasSurface[] | undefined;
 }
 
-export function Sprite2D({ node, drawsAfter, children }: Sprite2DProps) {
+export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprite2DProps) {
   const props = node.properties as Sprite2DProperties;
 
   // An active AnimationPlayer can drive the sheet `frame` (ADR-0016), and `null`
@@ -63,19 +66,24 @@ export function Sprite2D({ node, drawsAfter, children }: Sprite2DProps) {
   const scope = useSceneResources();
   const texture = useCanvasMeshTexture(props, {
     reference: useNodeReference(props.texture, scope),
-    windowOf,
-    spriteFrame: frameProps,
+    windowOf: drawWholeTexture ? undefined : windowOf,
+    spriteFrame: drawWholeTexture ? undefined : frameProps,
     redraw,
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, props), [texture.size, props]);
   const quad = useSpriteQuad(props, frameSize);
-  const surfaces = useMemo(() => (drawsAfter ? [...quad, ...drawsAfter] : quad), [quad, drawsAfter]);
+  const surfaces = useMemo(() => {
+    const after = drawsAfter?.(texture.size);
+    return after ? [...quad, ...after] : quad;
+  }, [quad, drawsAfter, texture.size]);
   const editRect = sprite2DEditRect(props.texture ? texture.size : undefined, props);
   usePublishEditRect(useSnaps2DTransformsToPixel() ? pixelSnappedRect(editRect) : editRect);
-  const shaderRegion = useMemo(
-    () => (texture.size ? sprite2DRectRegion(framedProps(props, animatedFrame), texture.size) : undefined),
-    [props, animatedFrame, texture.size]
-  );
+  const shaderRegion = useMemo(() => {
+    if (!texture.size) return undefined;
+    return drawWholeTexture
+      ? { wholeTexture: texture.size }
+      : sprite2DRectRegion(framedProps(props, animatedFrame), texture.size);
+  }, [props, animatedFrame, texture.size, drawWholeTexture]);
 
   return (
     <CanvasMeshBody

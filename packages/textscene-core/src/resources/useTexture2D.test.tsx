@@ -221,6 +221,61 @@ describe('useTexture2D — reference forms', () => {
     expect(result.current.size).toEqual({ width: 200, height: 120 });
   });
 
+  describe.each(['NoiseTexture2D', 'GradientTexture2D'])('an atlas over an empty %s', (type) => {
+    it.each(['direct', 'outer CanvasTexture', 'sheet CanvasTexture'])(
+      'places the cell from its declared dimensions through %s',
+      (wrapper) => {
+        function ref(width: number, height: number, region = 'Rect2(0, 0, 0, 0)') {
+          const resources: TscnInternalResource[] = [
+            { id: 'sheet', type, data: { width: String(width), height: String(height) } },
+            {
+              id: 'cell',
+              type: 'AtlasTexture',
+              data: {
+                atlas: wrapper === 'sheet CanvasTexture' ? 'SubResource("canvas")' : 'SubResource("sheet")',
+                region,
+              },
+            },
+            {
+              id: 'canvas',
+              type: 'CanvasTexture',
+              data: {
+                diffuse_texture:
+                  wrapper === 'outer CanvasTexture' ? 'SubResource("cell")' : 'SubResource("sheet")',
+              },
+            },
+          ];
+          return referenceIn(
+            wrapper === 'outer CanvasTexture' ? 'SubResource("canvas")' : 'SubResource("cell")',
+            [],
+            resources
+          );
+        }
+        const { result, rerender } = renderHook((reference) => useTexture2D(reference), {
+          wrapper: withLoader(),
+          initialProps: ref(128, 64),
+        });
+        function check(x: number, y: number, w: number, h: number) {
+          const { size, atlasCell } = result.current;
+          expect(size).toEqual({ width: w, height: h });
+          expect(atlasCell?.sheet).toBe(texture2DPlaceholder());
+          expect(atlasCell?.sheetSize).toEqual({ width: 4, height: 4 });
+          expect(atlasCell?.cell).toEqual({ x, y, w, h });
+          expect(atlasCell?.region).toEqual({ x: 0, y: 0, w, h });
+        }
+        check(0, 0, 128, 64);
+        rerender(ref(80, 48));
+        check(0, 0, 80, 48);
+        rerender(ref(128, 64, 'Rect2(0, 24, 0, 24)'));
+        check(0, 24, 128, 24);
+        rerender(ref(128, 64, 'Rect2(16, 0, 48, 0)'));
+        check(16, 0, 48, 64);
+        rerender(ref(128, 64, 'Rect2(0, 0, 32, 32)'));
+        check(0, 0, 32, 32);
+      }
+    );
+  });
+
   it('reports no size for no texture (edge case)', () => {
     const { result } = renderHook(() => useTexture2D(referenceIn(undefined, [], gradientResources)), {
       wrapper: withLoader(),
@@ -446,6 +501,69 @@ describe('useTexture2D — a NoiseTexture2D', () => {
     });
     expect(runs).toEqual([]);
     expect(requested).toEqual([]);
+  });
+
+  it('keeps the declared sprite size and the shared 4 by 4 RID when the noise is unset', () => {
+    const { runner, runs } = fakeJobRunner();
+    const { Wrapper, requested } = withRunner(runner);
+    const ref = referenceIn(
+      'SubResource("sheet")',
+      [],
+      [{ id: 'sheet', type: 'NoiseTexture2D', data: { width: '48', height: '24' } }]
+    );
+    const { result } = renderHook(() => [useTexture2D(ref), useTexture2DRid(ref, 'plain')] as const, {
+      wrapper: Wrapper,
+    });
+    const [sprite, sampler] = result.current;
+    const size = { width: 48, height: 24 };
+    expect(sprite).toMatchObject({ size, missing: false, isArriving: false, hasNoImage: true });
+    expect(sampler).toMatchObject({ reportedSize: size, namesTexture: true, hasNoImage: true });
+    expect(sprite.texture).toBe(texture2DPlaceholder());
+    expect(sampler.texture).toBe(sprite.texture);
+    expect(sampler.texture?.image).toMatchObject({ width: 4, height: 4 });
+    expect(runs).toEqual([]);
+    expect(requested).toEqual([]);
+  });
+
+  it('credits a small replacement to its own synchronous image before the first upload', async () => {
+    let revision = 1;
+    const recorder = new JobRecorder(() => revision);
+    const jobs = recorder.view();
+    const { runner, runs } = fakeJobRunner();
+    const { Wrapper } = withRunner(runner);
+    const value = { sceneGraph: null, panelId: 'texture', jobs };
+    const { result, rerender } = renderHook((ref) => useTexture2D(ref), {
+      initialProps: referenceIn('SubResource("NoiseTexture2D_a")', [], noiseResources),
+      wrapper: ({ children }) => (
+        <HierarchyProvider value={value}>
+          <Wrapper>{children}</Wrapper>
+        </HierarchyProvider>
+      ),
+    });
+    revision++;
+    rerender(
+      referenceIn(
+        'SubResource("other")',
+        [],
+        [
+          { ...noiseResources[0]!, data: { seed: '93' } },
+          { ...noiseResources[1]!, id: 'other' },
+        ]
+      )
+    );
+    expect(result.current.isArriving).toBe(false);
+    expect(runs).toEqual([]);
+    await Promise.resolve();
+    const { data } = (result.current.texture as THREE.DataTexture).image;
+    const now = performance.now();
+    expect(jobs.upload(data!.buffer, data!.byteLength, now, now)?.revision).toBe(2);
+    expect(recorder.snapshot()).toMatchObject({
+      summary: { jobs: 2, stale: 1, uploads: 1 },
+      jobs: [
+        { deliveries: [{ revision: 1, staleMs: expect.any(Number), uploads: 0 }] },
+        { attempts: [{ path: 'sync' }], deliveries: [{ revision: 2, staleMs: null, uploads: 1 }] },
+      ],
+    });
   });
 
   it('draws an atlas over a noise sheet on its first commit', () => {

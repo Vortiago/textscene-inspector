@@ -10,6 +10,7 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { nearestGroupOrder } from '../../../../r3f/testing/paintOrder';
 import { painterEnv } from '../../../../r3f/controls/native/testing/painterProps';
+import { emptyIcon } from '../../../../r3f/controls/native/testing/ownIcon';
 import { useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import {
   controlNode,
@@ -116,6 +117,19 @@ function quadMeshes(scene: Rendered['scene']) {
 }
 
 describe('<GraphEdit> (isolated painter contract)', () => {
+  it('draws the minimap resizer at its reported size from the top left', async () => {
+    const n = {
+      ...graphEdit({ showGrid: false, minimapEnabled: true }),
+      icons: { resizer: emptyIcon(undefined, 'NoiseTexture2D', [32, 17]) },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <GraphEdit {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 400, h: 320 }} renderOrder={0} />
+    );
+    const [mesh] = quadMeshes(renderer.scene);
+    expect((mesh!.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 32, height: 17 });
+    await renderer.unmount();
+  });
+
   it('draws one chrome mesh of its own — the background panel — beside the two scrollbars', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <GraphEdit {...painterEnv()} solveNode={graphEdit({ showGrid: false })} rect={RECT} renderOrder={0} />

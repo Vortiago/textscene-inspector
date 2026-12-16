@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { useOwnedTextureView, useWindowedTextureView } from './useTextureView';
 import type { UvWindow } from './uvWindow';
+import type { Rect2 } from '../godot/math/rect2';
 import { CANVAS_SRGB_DEFINES } from './canvasSrgbMultiply';
 import { holdsSrgbBytes } from './srgbByteTextures';
 import {
@@ -43,9 +44,10 @@ export function useCanvas2DTexture(
 export function useWindowedCanvas2DTexture(
   texture: THREE.Texture | null | undefined,
   sampler: CanvasItemTextureSampler,
-  window: UvWindow | null
+  window: UvWindow | Rect2 | null,
+  owner?: object
 ): THREE.Texture | null {
-  return useWindowedTextureView(texture, useCanvasItemViewSampler(sampler), window);
+  return useWindowedTextureView(texture, useCanvasItemViewSampler(sampler), window, owner);
 }
 
 /**

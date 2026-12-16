@@ -3,6 +3,7 @@
  * build takes, so a worker job needs nothing but them. Each is a reference from any origin.
  */
 
+import { isNilLiteral } from '../../godot/variant/variantParser';
 import type { Follow } from '../reading';
 import { FAST_NOISE_LITE } from '../noise/fastnoiselite/decode';
 import type { FastNoiseLiteData } from '../noise/fastnoiselite/types';
@@ -25,14 +26,20 @@ export function noiseRefsOf(properties: Readonly<Record<string, string>>): Noise
   return { noise: properties.noise ?? null, colorRamp: properties.color_ramp ?? null };
 }
 
-/**
- * Null for an unusable `noise`, for which `_generate_texture` returns no image
- * (`noise_texture_2d.cpp:159-161`, `noise_texture_3d.cpp:146-148`). Only FastNoiseLite generates.
- * Another Noise subclass would be its own kind behind the same `noise` slot.
- */
-export function readNoiseSources(texture: NoiseReferences, follow: Follow): NoiseSources | null {
+export interface EmptyNoiseTexture<T> {
+  readonly form: 'emptyNoise';
+  readonly texture: T;
+}
+
+export function readNoiseTexture<T extends NoiseReferences>(texture: T, follow: Follow) {
   // Both are read before either answer counts, so a ramp still loading holds the texture back.
   const noise = follow.read(FAST_NOISE_LITE, texture.noise ?? undefined);
   const colorRamp = follow.read(GRADIENT, texture.colorRamp ?? undefined);
-  return noise.value && { noise: noise.value, colorRamp: colorRamp.value };
+  // noise_texture_2d.cpp:159-161,386-391, noise_texture_3d.cpp:146-148,346-351
+  if (texture.noise === null || isNilLiteral(texture.noise)) {
+    if (colorRamp.status === 'unavailable' || colorRamp.status === 'pending') return null;
+    return { form: 'emptyNoise', texture } as const;
+  }
+  if (!noise.value) return null;
+  return { form: 'noise', texture, sources: { noise: noise.value, colorRamp: colorRamp.value } } as const;
 }

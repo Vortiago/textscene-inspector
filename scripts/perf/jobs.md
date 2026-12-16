@@ -311,6 +311,11 @@ and machine.
   at posting or a failed start. Local and synchronous attempts use zero. Synchronous
   first builds, requests cancelled before dispatch and fallback on a missing scheduler
   have no schedule. The panel shows these counts separately.
+- A worker factory has 10 seconds to return a worker. On timeout the active job records
+  `start-failed` and retries locally. A cancelled job stays cancelled. The pending factory
+  still counts toward the worker limit, but its slot can run queued work locally under
+  the same memory limit. A late worker is discarded. The deadline ends at acquisition
+  and never limits execution after posting.
 - `jobColdStartToExecutionMs` is the longest observed interval from dispatch to actual
   execution on a newly acquired worker. It includes script startup after posting.
   `jobWarmQueueMs` sums waits for jobs that reuse a worker. `jobQueueMs` sums all waits,

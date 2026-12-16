@@ -10,10 +10,12 @@ import {
   wordTarget,
 } from '../template/compute/drawCompute.js';
 import { DEFAULT_TEXELS } from '../uniforms/samplerTextures.js';
+import { templateVolumesOf } from '../uniforms/programKey.js';
+import { volumeFormatKey } from '../uniforms/srgbView.js';
 import type { ParticleCollisions } from './particleCollisions.js';
 import { ParticlesFrameLimit } from '../../godot/rendering/particlesFrameParams.js';
 import type { TranspiledParticles } from './transpileParticles.js';
-import { setParameterValues } from '../uniforms/materialParameters.js';
+import { replaceParameterValues } from '../uniforms/materialParameters.js';
 import type { ParameterValue } from '../uniforms/transpiledUniform.js';
 import { capturedEmissions, sourceBufferWords, type CapturedEmission } from './particleEmissions.js';
 import { NO_EMISSIONS, type ParticleEmissions } from './particleEmissions.js';
@@ -119,7 +121,7 @@ export class ParticleProcess {
 
   /** Links every draw's program before the first step, so no step waits on the driver. */
   async compile(renderer: THREE.WebGLRenderer): Promise<void> {
-    renderer.initRenderTarget(this.next);
+    this.initTargets(renderer);
     await Promise.all(
       this.draws().map((draw) => {
         this.bindInputs(draw);
@@ -186,8 +188,7 @@ export class ParticleProcess {
 
   /** Draws `draw` over a copy of the current rows into the next ones. */
   private dispatch(renderer: THREE.WebGLRenderer, draw: ComputeDraw, invocations: number): void {
-    // A target three has not drawn into has no storage yet, and three would bind it as a plain texture.
-    for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
+    this.initTargets(renderer);
     renderer.copyTextureToTexture(this.current.texture, this.next.texture);
     const { autoClear } = renderer;
     // The caller's target comes back: `dispose` frees these targets, and the canvas draws next.
@@ -207,13 +208,23 @@ export class ParticleProcess {
     }
   }
 
+  // Compiling a retained pass can bind the input rows before its first dispatch.
+  private initTargets(renderer: THREE.WebGLRenderer): void {
+    renderer.initRenderTarget(this.current);
+    renderer.initRenderTarget(this.next);
+  }
+
   /** The inputs that hold through a settle, bound again only after another process used the draw. */
   private bindInputs(draw: ComputeDraw): void {
     if (lastBound.get(draw) === this) return;
-    // The draws share the parameter uniforms, so this binding leaves another process's of the other stale.
-    for (const each of this.draws()) if (lastBound.get(each) !== this) lastBound.delete(each);
+    // The step and capture share material uniforms, but each binds its own buffers and collisions.
+    let applyMaterial = this.inputs !== NO_INPUTS;
+    for (const each of this.draws()) {
+      if (lastBound.get(each) === this) applyMaterial = false;
+      else lastBound.delete(each);
+    }
     lastBound.set(draw, this);
-    setParameterValues(this.particles.parameters, this.inputs.parameters);
+    if (applyMaterial) replaceParameterValues(this.particles.parameters, this.inputs.parameters);
     bindCollisionTextures(draw, this.inputs.collisionTextures);
     draw.buffers.get('src_particles')?.write(this.sourceWords);
     draw.buffers.get('emission_limits')?.write(this.limits);
@@ -291,10 +302,16 @@ const BLACK = Object.assign(new THREE.DataTexture(new Uint8Array(DEFAULT_TEXELS.
 });
 
 function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: CollisionTextures): void {
+  let changed = false;
   for (let index = 0; index < ParticlesFrameLimit.MAX_3D_TEXTURES; index++) {
     const binding = draw.textures.get(`sdf_vec_textures[${index}]`);
-    if (binding) binding.value = textures3D[index] ?? WHITE_3D;
+    if (!binding) continue;
+    const texture = textures3D[index] ?? WHITE_3D;
+    if (binding.value === texture) continue;
+    changed ||= volumeFormatKey(binding.value) !== volumeFormatKey(texture);
+    binding.value = texture;
   }
+  if (changed) templateVolumesOf(draw.textures).formatReaders.forEach((reader) => reader());
   const height = draw.textures.get('height_field_texture');
   if (height) height.value = heightfield ?? BLACK;
 }

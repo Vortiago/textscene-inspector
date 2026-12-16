@@ -32,7 +32,8 @@ function fixtureIndex(directory) {
         if (cached?.files === files) cached = undefined;
       });
     }
-    return (await cached.files).get(url);
+    const canonical = url.replace(/%[a-f0-9]{2}/gi, (escape) => escape.toUpperCase());
+    return (await cached.files).get(canonical);
   };
 }
 
@@ -40,7 +41,7 @@ function serveMirror({ config, middlewares }, directory) {
   if (!config.publicDir) return;
   const base = config.rawBase.replace(/\/$/, '');
   const prefix = base + fixtureFileUrl('');
-  const mirror = join(directory, 'fixtures') + sep;
+  const mirror = join(directory, 'fixtures');
   const lookup = fixtureIndex(directory);
   middlewares.use(async (req, res, next) => {
     if (!req.url.startsWith(prefix) || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
@@ -51,8 +52,10 @@ function serveMirror({ config, middlewares }, directory) {
     const missing = () => res.writeHead(404).end();
     try {
       const file = await lookup(url);
-      if (!file || !(await realpath(file)).startsWith(mirror)) return missing();
-      const body = await readFile(file);
+      if (!file) return missing();
+      const [root, target] = await Promise.all([realpath(mirror), realpath(file)]);
+      if (!target.startsWith(root + sep)) return missing();
+      const body = await readFile(target);
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch (error) {

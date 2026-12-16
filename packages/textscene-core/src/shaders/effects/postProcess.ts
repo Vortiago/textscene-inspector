@@ -282,26 +282,30 @@ export class PostProcess {
       textureSize: [frame.width, frame.height],
       convertsToSrgb: storesSrgb(gl, target),
     };
-    const draw = this.toneMapFor({
-      usesBicubicGlow: glow?.usesBicubicUpscale ?? false,
-      usesOneDimensionalLut: colorCorrection?.isOneDimensional ?? false,
-      isOpaque: !settings.keepsAlpha,
-      isEncodedOnWrite: isEncodedOnWrite(target),
-      flags: toneMapFlags(toneMap),
-      toneMapper: toneMap.toneMapper,
-      glowMode: toneMapGlowMode(toneMap),
-      weighedGlowLevels: toneMapWeighedGlowLevels(toneMap),
-    });
+    const correction =
+      adjustments &&
+      colorCorrection &&
+      (toneMap.convertsToSrgb ? colorCorrection.raw : colorCorrection.decoding);
+    const draw = this.toneMapFor(
+      {
+        usesBicubicGlow: glow?.usesBicubicUpscale ?? false,
+        usesOneDimensionalLut: colorCorrection?.isOneDimensional ?? false,
+        isOpaque: !settings.keepsAlpha,
+        isEncodedOnWrite: isEncodedOnWrite(target),
+        flags: toneMapFlags(toneMap),
+        toneMapper: toneMap.toneMapper,
+        glowMode: toneMapGlowMode(toneMap),
+        weighedGlowLevels: toneMapWeighedGlowLevels(toneMap),
+      },
+      correction
+    );
     const values = {
       ...toneMapParams(toneMap),
       source_color: frame.texture,
       ...(luminance && { source_auto_exposure: luminance }),
       ...(glow && this.glowLevelTextures()),
       ...(glow?.map && { glow_map: glow.map }),
-      ...(adjustments &&
-        colorCorrection && {
-          source_color_correction: toneMap.convertsToSrgb ? colorCorrection.raw : colorCorrection.decoding,
-        }),
+      ...(correction && { source_color_correction: correction }),
     };
     drawCompute(gl, draw, values, target);
   }
@@ -341,8 +345,8 @@ export class PostProcess {
     this.glowRows = [];
   }
 
-  private toneMapFor(variant: ToneMapVariant): ToneMapDraw {
-    const key = toneMapVariantKey(variant);
+  private toneMapFor(variant: ToneMapVariant, correction?: THREE.Texture): ToneMapDraw {
+    const key = toneMapVariantKey(variant, correction);
     const held = this.toneMaps.get(key);
     if (held) return held;
     const draw = toneMapDraw(variant);

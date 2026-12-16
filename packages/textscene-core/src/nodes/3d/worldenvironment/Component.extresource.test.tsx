@@ -4,18 +4,26 @@
  * sky, because the question is whether the reference is followed. A resolved `Sky` is `SkyLayer`'s
  * business.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { waitFor } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { useResolvedEnvironment } from './useResolvedEnvironment';
+import { useGodotToneMapper } from '../../../r3f/environment/useGodotToneMapper';
+import { GodotToneMapper } from '../../../r3f/environment/GodotToneMapper';
+import { NO_ENVIRONMENT_TONE_MAPPING } from '../../../godot/rendering/environment/toneMapping';
+import { emptyIcon, gradientIcon, iconUploads } from '../../../r3f/controls/native/testing/ownIcon';
+import { glowParamsFor } from '../../../resources/environment/godotGlow';
 import type {
   EnvironmentResolution,
   ResolvedEnvironment,
 } from '../../../r3f/environment/WorldEnvironmentScope';
 import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
-import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
+import { SceneResourcesProvider, type SceneResources } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlaceholder';
+import * as atlasBuild from '../../../resources/textures/atlastexture/build';
 import type { ParsedResource } from '../../../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource } from '../../../parser/types';
 
@@ -195,7 +203,7 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
       }
     );
     expect(resolved?.settings.glow?.map).toBe('SubResource("Gradient_1")');
-    expect(resolved?.glowMap).toBeInstanceOf(THREE.Texture);
+    expect(resolved?.glowMap?.texture).toBeInstanceOf(THREE.Texture);
   });
 
   /** A Texture2D colour correction looks each channel up apart (`environment.cpp:1074-1078`). */
@@ -219,6 +227,236 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
     expect(resolved?.colorCorrection?.texture).toBeInstanceOf(THREE.Texture);
   });
 
+  it('samples the whole sheet RID for an atlas colour correction', async () => {
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture');
+    try {
+      const resolved = await resolve(
+        'SubResource("Environment_1")',
+        [
+          lutEnvironment('true'),
+          { id: 'sheet', type: 'NoiseTexture2D', data: { width: '128', height: '48' } },
+          {
+            id: 'Lut_1',
+            type: 'AtlasTexture',
+            data: { atlas: 'SubResource("sheet")', region: 'Rect2(1,0,1,1)' },
+          },
+        ],
+        []
+      );
+      expect(crop).not.toHaveBeenCalled();
+      expect(resolved?.colorCorrection?.isOneDimensional).toBe(true);
+      expect(resolved?.colorCorrection?.texture).toBe(texture2DPlaceholder());
+    } finally {
+      crop.mockRestore();
+    }
+  });
+
+  async function toneMapScene(fake: ReturnType<typeof createFakeResourceLoader>) {
+    const uploads = iconUploads();
+    function Probe() {
+      const found = useResolvedEnvironment('SubResource("Environment_1")');
+      const environment = found.status === 'resolved' ? found.environment : null;
+      useGodotToneMapper({
+        adjustments: environment?.settings.adjustments ?? null,
+        toneMapping: environment?.settings.toneMapping ?? NO_ENVIRONMENT_TONE_MAPPING,
+        colorCorrection: environment?.colorCorrection ?? null,
+        glowMap: environment?.glowMap ?? null,
+        glow: environment && glowParamsFor(environment.settings),
+        autoExposure: null,
+        dofBlur: null,
+        transparentBackground: false,
+        usesDebanding: false,
+        usesFxaa: false,
+      });
+      return null;
+    }
+    await Promise.all([
+      import('../../../shaders/effects/postProcess'),
+      import('../../../shaders/nodesHandler'),
+    ]);
+    const scene = (
+      data: Record<string, string>,
+      { internalResources, externalResources }: SceneResources
+    ) => {
+      const environment = { id: 'Environment_1', type: 'Environment', data };
+      return uploads.wrap(
+        <ResourceLoaderProvider loader={fake.loader}>
+          <SceneResourcesProvider
+            internalResources={[environment, ...internalResources]}
+            externalResources={externalResources}
+          >
+            <Probe />
+          </SceneResourcesProvider>
+        </ResourceLoaderProvider>
+      );
+    };
+    return { uploads, scene };
+  }
+
+  it.each(['placeholder', 'gradient', 'PNG'])(
+    'keeps a %s glow map only for the same resource during a banded upload',
+    async (source) => {
+      const fake = createFakeResourceLoader();
+      const { uploads, scene } = await toneMapScene(fake);
+      const bind = vi.spyOn(GodotToneMapper.prototype, 'setGlowMap');
+      const clear = vi.spyOn(GodotToneMapper.prototype, 'clearGlowMap');
+      onTestFinished(() => {
+        bind.mockRestore();
+        clear.mockRestore();
+      });
+      const path = 'res://glow.png';
+      const image = (side: number) => {
+        const texture = new THREE.DataTexture(new Uint8Array(side * side * 4), side, side);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        return texture;
+      };
+      const map = (id: string, large: boolean) => {
+        const glow = { glow_enabled: 'true', glow_map_strength: '1' };
+        if (source === 'PNG')
+          return scene(
+            { ...glow, glow_map: `ExtResource("${id}")` },
+            { internalResources: [], externalResources: [{ id, path, type: 'Texture2D' }] }
+          );
+        const { ref, resources } = source === 'placeholder' && !large ? emptyIcon() : gradientIcon(id, large);
+        return scene({ ...glow, glow_map: ref }, resources);
+      };
+      if (source === 'PNG') fake.textures.seed(path, image(16));
+      const renderer = await ReactThreeTestRenderer.create(map('glow', false));
+      await waitFor(() => expect(bind).toHaveBeenCalledOnce());
+      const initial = bind.mock.lastCall![0];
+      const released = vi.fn();
+      initial.addEventListener('dispose', released);
+      if (source === 'placeholder') expect(initial.source.uuid).toBe(texture2DPlaceholder().source.uuid);
+      if (source === 'PNG') {
+        await ReactThreeTestRenderer.act(async () => {
+          fake.textures.clearCache(path);
+          fake.textures._resolve(path, image(1024));
+        });
+      } else await renderer.update(map('glow', true));
+      expect(uploads.queue.tick(0)).toBe(1);
+      expect(uploads.gpu.rowsCopied()).toBe(512);
+      expect(bind).toHaveBeenCalledOnce();
+      if (source !== 'placeholder') {
+        expect(clear).not.toHaveBeenCalled();
+        expect(released).not.toHaveBeenCalled();
+        await renderer.update(map('other', true));
+      }
+      expect(clear).toHaveBeenCalledOnce();
+      expect(released).toHaveBeenCalledOnce();
+      expect(uploads.gpu.allocated()).toBe(1);
+      await uploads.drain();
+      expect(bind).toHaveBeenCalledTimes(2);
+      const drawn = bind.mock.lastCall![0];
+      expect(drawn.image).toMatchObject({ width: 1024, height: 1024 });
+      expect(drawn.colorSpace).toBe(THREE.NoColorSpace);
+      // A new inline resource cancels the first gradient halfway. The PNG keeps its source across IDs.
+      expect(uploads.gpu.rowsCopied()).toBe(source === 'gradient' ? 1536 : 1024);
+      await renderer.unmount();
+      expect(uploads.gpu.allocated()).toBe(0);
+    }
+  );
+
+  async function drawLookup(fake: ReturnType<typeof createFakeResourceLoader>, path: string, type: string) {
+    const { uploads, scene: environment } = await toneMapScene(fake);
+    const bind = vi.spyOn(GodotToneMapper.prototype, 'setOptions');
+    onTestFinished(() => bind.mockRestore());
+    const current = () => bind.mock.lastCall?.[0].colorCorrection;
+    const scene = (id: string) =>
+      environment(
+        { adjustment_enabled: 'true', adjustment_color_correction: `ExtResource("${id}")` },
+        { internalResources: [], externalResources: [{ id, path, type }] }
+      );
+    const renderer = await ReactThreeTestRenderer.create(scene('lut'));
+    await waitFor(() => expect(bind).toHaveBeenCalled());
+    return { uploads, current, renderer, scene };
+  }
+
+  it.each(['Texture3D', 'Texture', 'Texture2D'])(
+    'updates both sampler dimensions when a %s file changes between a volume and an atlas',
+    async (type) => {
+      const fake = createFakeResourceLoader();
+      const path = 'res://effect.tres';
+      const volume = tres('NoiseTexture3D', {});
+      fake.resources.seed(path, volume);
+      const sheet = gradientIcon('sheet', true);
+      const flat = {
+        ...tres('AtlasTexture', { atlas: sheet.ref, region: 'Rect2(2,3,8,8)' }),
+        subResources: [...sheet.resources.internalResources],
+      };
+      const { uploads, renderer, current } = await drawLookup(fake, path, type);
+      const reload = (next: ParsedResource) =>
+        ReactThreeTestRenderer.act(async () => {
+          fake.resources.clearCache(path);
+          fake.resources._resolve(path, next);
+        });
+      const dimensions = () => {
+        const lut = current();
+        return (
+          lut && [
+            lut.isOneDimensional,
+            lut.raw instanceof THREE.Data3DTexture,
+            lut.decoding instanceof THREE.Data3DTexture,
+          ]
+        );
+      };
+      expect(dimensions()).toEqual([false, true, true]);
+      const released = vi.fn();
+      current()!.decoding.addEventListener('dispose', released);
+      await reload(flat);
+      for (const rows of [512, 1024, 1536]) {
+        await ReactThreeTestRenderer.act(async () => {
+          expect(uploads.queue.tick(0)).toBe(1);
+        });
+        expect(uploads.gpu.rowsCopied()).toBe(rows);
+        expect(dimensions()).toBeNull();
+        expect(released).toHaveBeenCalledOnce();
+      }
+      await uploads.drain();
+      expect(dimensions()).toEqual([true, false, false]);
+      expect(uploads.gpu.rowsCopied()).toBe(2048);
+      const { raw, decoding } = current()!;
+      expect(raw.source.uuid).toBe(decoding.source.uuid);
+      expect(raw.image).toMatchObject({ width: 1024, height: 1024 });
+      expect([raw.colorSpace, decoding.colorSpace]).toEqual([THREE.NoColorSpace, THREE.SRGBColorSpace]);
+      await reload(volume);
+      expect(dimensions()).toEqual([false, true, true]);
+      expect(uploads.gpu.storageOf(raw)).toBeUndefined();
+      expect(uploads.queue.hasPending).toBe(false);
+      await renderer.unmount();
+    }
+  );
+
+  it('holds both sampler views for a PNG reload and releases both on reassignment', async () => {
+    const fake = createFakeResourceLoader();
+    const path = 'res://ramp.png';
+    const image = (side: number) => new THREE.DataTexture(new Uint8Array(side * side * 4), side, side);
+    const first = image(16);
+    const next = image(1024);
+    fake.textures.seed(path, first);
+    const { uploads, renderer, current, scene } = await drawLookup(fake, path, 'Texture2D');
+    const held = current()!;
+    const released = vi.fn();
+    held.raw.addEventListener('dispose', released);
+    held.decoding.addEventListener('dispose', released);
+    await ReactThreeTestRenderer.act(async () => {
+      fake.textures.clearCache(path);
+      fake.textures._resolve(path, next);
+    });
+    expect(uploads.queue.tick(0)).toBe(1);
+    expect(uploads.gpu.rowsCopied()).toBe(512);
+    expect(current() === held).toBe(true);
+    expect(released).not.toHaveBeenCalled();
+    await renderer.update(scene('other'));
+    expect(current()).toBeNull();
+    expect(released).toHaveBeenCalledTimes(2);
+    await uploads.drain();
+    const { raw, decoding } = current()!;
+    expect([raw.source.uuid, decoding.source.uuid]).toEqual([next.source.uuid, next.source.uuid]);
+    expect(uploads.gpu.rowsCopied()).toBe(2048);
+    await renderer.unmount();
+    expect(uploads.gpu.allocated()).toBe(0);
+  });
+
   it('loads a colour correction declared Texture2D as a 2D texture alone (environment.cpp:1074)', async () => {
     const fake = createFakeResourceLoader();
     fake.textures.seed('res://lut.png', new THREE.Texture());
@@ -232,6 +470,24 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
     const lut = { id: '1_lut', path: 'res://lut.png', type: 'Texture2D' };
     const resolved = await resolve('SubResource("Environment_1")', [environment], [lut], {}, fake);
     expect([resolved?.colorCorrection?.isOneDimensional, volumeRequests]).toEqual([true, []]);
+  });
+
+  it('keeps the declared class for a PNG imported as a volume', async () => {
+    const fake = createFakeResourceLoader();
+    const lut = { id: 'lut', path: 'res://volume.png', type: 'CompressedTexture3D' };
+    const volume = new THREE.Data3DTexture(new Uint8Array(32), 2, 2, 2);
+    fake.textures3D.seed(lut.path, volume);
+    const flat = vi.fn();
+    fake.textures.setRequestImpl(flat);
+    const environment = {
+      id: 'Environment_1',
+      type: 'Environment',
+      data: { adjustment_enabled: 'true', adjustment_color_correction: 'ExtResource("lut")' },
+    };
+    const resolved = await resolve('SubResource("Environment_1")', [environment], [lut], {}, fake);
+    expect(resolved?.colorCorrection?.texture).toBe(volume);
+    expect(resolved?.colorCorrection?.isOneDimensional).toBe(false);
+    expect(flat).not.toHaveBeenCalled();
   });
 
   it('loads no colour correction while the adjustments are off, as Godot reads none (edge case)', async () => {

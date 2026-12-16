@@ -10,6 +10,7 @@
  */
 
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { SliderTickPosition } from '../../../../godot/scene/gui';
 import type { NativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { scaledIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import { contentMarginSize, type StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
@@ -66,12 +67,7 @@ export function sliderMinimumSize(vertical: boolean, slider: StyleBoxFlatData, g
   return vertical ? { x: Math.max(ss.x, grabber.x), y: ss.y } : { x: ss.x, y: Math.max(ss.y, grabber.y) };
 }
 
-/**
- * `grabber_icon` (`BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, Slider, grabber_icon, "grabber")`,
- * `slider.cpp:480`), the one icon the geometry reads. `grabber_highlight`, `grabber_disabled` and
- * `grabber_area_highlight` are interactive states a still frame never shows. Unthemed, it is the
- * vendored square, `theme.sliderGrabberSize` on both axes.
- */
+/** The minimum size always uses the normal grabber, slider.cpp:35-44,480. */
 export function sliderGrabberIconSize(
   theme: NativeTheme,
   textureSlots: Readonly<Record<string, Vector2 | null>>
@@ -88,13 +84,15 @@ export interface SliderGrabber {
   offsetPx: number;
 }
 
-/** The grabber of `n`, from its theme items and the size `sliderGrabberIconSize` gives its icon. */
+/** Draw travel uses the active grabber, slider.cpp:278-289,299,329. */
 export function sliderGrabber(
   theme: NativeTheme,
-  n: Pick<SolveNode, 'textureSlots' | 'constants'>
+  n: Pick<SolveNode, 'textureSlots' | 'constants'>,
+  editable: boolean,
+  activeSize: Vector2 | undefined
 ): SliderGrabber {
   return {
-    size: sliderGrabberIconSize(theme, n.textureSlots),
+    size: activeSize ?? sliderGrabberIconSize(theme, editable ? n.textureSlots : {}),
     isCentred: requiredThemeItem(n.constants, 'center_grabber') !== 0,
     offsetPx: requiredThemeItem(n.constants, 'grabber_offset'),
   };
@@ -204,12 +202,7 @@ export function sliderGrabberRect(
   return { x, y, w, h };
 }
 
-/**
- * One rect per painted tick index from `sliderTickIndices`, at `TICK_POSITION_BOTTOM_RIGHT`
- * (`slider.cpp:342-347` horizontal, `slider.cpp:304-311` vertical), since `shared/slider.ts` does
- * not parse `ticks_position`. Ticks march across the grabber travel, not the visible track, and
- * divide by the configured `tickCount - 1`, as `sliderChrome.ts`'s `divisions` does.
- */
+/** Signed rectangles in draw order, slider.cpp:304-325,341-362. */
 export function sliderTickRects(
   vertical: boolean,
   rawSize: Vector2,
@@ -218,22 +211,40 @@ export function sliderTickRects(
   theme: NativeTheme,
   grabber: SliderGrabber,
   slider: StyleBoxFlatData,
-  tickOffsetPx: number
+  tickOffsetPx: number,
+  tickSize?: Vector2,
+  position: number = SliderTickPosition.BOTTOM_RIGHT
 ): Rect2[] {
   const size = size2i(rawSize);
   const thickness = trackThickness(vertical, slider);
   // The 4px along-axis box of `hslider_tick.svg`/`vslider_tick.svg`, scaled by `default_theme_scale`.
-  const along = theme.sliderTickBox;
-  const cross = scaledIconSize(SLIDER_TICK_CROSS_AXIS, theme.scale);
+  const along = (vertical ? tickSize?.y : tickSize?.x) ?? theme.sliderTickBox;
+  const cross = (vertical ? tickSize?.x : tickSize?.y) ?? scaledIconSize(SLIDER_TICK_CROSS_AXIS, theme.scale);
   const divisions = tickCount - 1;
   const { half, areasize, shift } = grabberTravel(vertical, size, grabber);
   // `grabber.width/2 - tick.width/2` horizontally and `grabber.height/2 - tick.height/2` vertically
   // (`slider.cpp:305,342`). The vertical arm subtracts the shift (`:310`), the horizontal adds it (`:347`).
   const tickShift = half - Math.trunc(along / 2) + (vertical ? -shift : shift);
-  const across =
-    Math.trunc(thickness + (vertical ? size.x - thickness : size.y - thickness) / 2) + tickOffsetPx;
-  return indices.map((i) => {
+  const extent = vertical ? size.x : size.y;
+  const edge = Math.trunc((extent - thickness) / 2);
+  const normal = position === SliderTickPosition.BOTTOM_RIGHT || position === SliderTickPosition.BOTH;
+  const mirrored = position === SliderTickPosition.TOP_LEFT || position === SliderTickPosition.BOTH;
+  const centered = position === SliderTickPosition.CENTER;
+  const across = (centered ? Math.trunc((extent - cross) / 2) : edge + thickness) + tickOffsetPx;
+  const opposite = edge - cross - tickOffsetPx;
+  const rects: Rect2[] = [];
+  for (const i of indices) {
     const ofs = Math.trunc((i * areasize) / divisions + tickShift);
-    return vertical ? { x: across, y: ofs, w: cross, h: along } : { x: ofs, y: across, w: along, h: cross };
-  });
+    if (normal || centered) {
+      rects.push(
+        vertical ? { x: across, y: ofs, w: cross, h: along } : { x: ofs, y: across, w: along, h: cross }
+      );
+    }
+    if (mirrored) {
+      rects.push(
+        vertical ? { x: opposite, y: ofs, w: -cross, h: along } : { x: ofs, y: opposite, w: along, h: -cross }
+      );
+    }
+  }
+  return rects;
 }

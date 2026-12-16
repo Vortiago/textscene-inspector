@@ -155,7 +155,7 @@ export class RowStore {
 
   // Only a store of one region can: the texture holds no other region.
   /** Points each draw at the texture `textureOf` answers, so the draws of many programs read one upload. */
-  readEachDraw(region: RowRegion, textureOf: (frame: NodeFrame) => THREE.DataTexture | null): void {
+  readEachDraw(region: RowRegion, textureOf: (frame: NodeFrame) => THREE.Texture | null): void {
     if (this.regions.length !== 1 || this.regions[0] !== region)
       throw new Error(
         `expected a store of the one region to read another texture, found ${this.regions.length}`

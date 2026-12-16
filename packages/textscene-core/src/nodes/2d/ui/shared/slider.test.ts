@@ -18,6 +18,7 @@ describe('parseSlider', () => {
       max_value: '80',
       tick_count: '5',
       ticks_on_borders: 'true',
+      ticks_position: '2',
       editable: 'false',
     });
     expect(result.name).toBe('S');
@@ -26,6 +27,7 @@ describe('parseSlider', () => {
     expect(result.maxValue).toBe(80);
     expect(result.tickCount).toBe(5);
     expect(result.ticksOnBorders).toBe(true);
+    expect(result.ticksPosition).toBe(2);
     expect(result.editable).toBe(false);
   });
 
@@ -37,11 +39,24 @@ describe('parseSlider', () => {
     const result = parseSlider(heading, {});
     expect(result.tickCount).toBeUndefined();
     expect(result.ticksOnBorders).toBeUndefined();
+    expect(result.ticksPosition).toBeUndefined();
     expect(result.editable).toBeUndefined();
   });
 });
 
 describe('sliderTickIndices', () => {
+  it.each(['4', '-1'])('keeps an unknown position %s but draws no ticks', (ticks_position) => {
+    const props = parseSlider(heading, { tick_count: '5', ticks_position });
+    expect(props.ticksPosition).toBe(Number(ticks_position));
+    expect(sliderTickIndices(props)).toEqual([]);
+  });
+
+  it('uses the default side for an unparseable position', () => {
+    const props = parseSlider(heading, { tick_count: '3', ticks_position: '"middle"' });
+    expect(props.ticksPosition).toBeUndefined();
+    expect(sliderTickIndices(props)).toEqual([1]);
+  });
+
   it('draws no ticks when tick_count is unset — the acceptance scene case', () => {
     expect(sliderTickIndices(controlProps({ name: 'S', ticksOnBorders: true }))).toEqual([]);
   });

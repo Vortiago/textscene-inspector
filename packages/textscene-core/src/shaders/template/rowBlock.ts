@@ -46,7 +46,7 @@ export class RowBlock {
   }
 
   /** Points each draw at the texture `textureOf` answers, or at its own for null. */
-  readEachDraw(textureOf: (frame: NodeFrame) => THREE.DataTexture | null): void {
+  readEachDraw(textureOf: (frame: NodeFrame) => THREE.Texture | null): void {
     this.store.readEachDraw(this.region, textureOf);
   }
 

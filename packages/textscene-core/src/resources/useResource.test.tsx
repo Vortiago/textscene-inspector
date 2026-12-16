@@ -279,6 +279,33 @@ describe('useResource', () => {
     expect(seen.at(-1)).toBe(textureB);
   });
 
+  it("never hands the old project's texture to a new loader at the same path", () => {
+    const next = createFakeResourceLoader();
+    const path = 'res://shared.png';
+    loader.textures.cache.set(path, textureA);
+    next.textures.seed(path, textureB);
+    let project: ResourceLoader = loader;
+    const seen: (THREE.Texture | undefined)[] = [];
+    const { rerender } = renderHook(
+      () => {
+        const loaded = useResource<THREE.Texture>(path, 'texture');
+        if (project === next.loader) seen.push(loaded.value);
+        return loaded;
+      },
+      {
+        wrapper: ({ children }) => (
+          <ResourceLoaderProvider loader={project}>{children}</ResourceLoaderProvider>
+        ),
+      }
+    );
+    project = next.loader;
+    rerender();
+    expect(seen).not.toContain(textureA);
+    expect(seen.at(-1)).toBe(textureB);
+    expect(loader.textures.pinCounts.get(path)).toBeUndefined();
+    expect(next.textures.pinCounts.get(path)).toBe(1);
+  });
+
   it("never hands the old bus's value to the render that swaps the bus", () => {
     const fake = createFakeResourceLoader();
     const parsed = parseTresFile('[gd_resource type="Resource" format=3]\n\n[resource]\n');

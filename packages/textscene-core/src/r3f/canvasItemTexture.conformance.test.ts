@@ -32,7 +32,7 @@ const sources = walkSources([SRC], isProductionSource).map(({ file, source }) =>
   text: withoutComments(source),
 }));
 const canvasItems = sources.filter(({ text }) =>
-  /<(?:CanvasItem2D|CanvasShaderSlot|CanvasMeshBody)\b/.test(text)
+  /<(?:CanvasItem2D|CanvasShaderSlot|CanvasMeshBody|Sprite2D)\b/.test(text)
 );
 
 /** A load whose CanvasTexture its caller must hand on itself. */
@@ -62,7 +62,16 @@ const BODY_PROP_OWNERS = [
 const BUILDS_ITS_OWN_DRAW = new RegExp(`${BUILDS_ITS_OWN_MATERIAL.source}|\\buseCanvasItemTexture\\(`);
 
 describe('a texture-drawing canvas item', () => {
+  it('resolves native icons through the shared rectangle sampler', () => {
+    const controls = sources.filter(({ name }) =>
+      /^(?:r3f\/controls\/native|nodes\/2d\/ui|nodes\/windows)\//.test(name)
+    );
+    const raw = controls.filter(({ text }) => LOADS_DIRECTLY.test(text)).map(({ name }) => name);
+    expect(raw).toEqual(['r3f/controls/native/rectTexture.ts']);
+  });
+
   it('loads its texture through useCanvasItemTexture', () => {
+    expect(canvasItems.map(({ name }) => name)).toContain('nodes/2d/touchscreenbutton/Component.tsx');
     const loadsDirectly = canvasItems
       .filter(({ name, text }) => LOADS_DIRECTLY.test(text) && !(name in LOADS_NO_DRAWN_TEXTURE))
       .map(({ name }) => name);

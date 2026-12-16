@@ -55,6 +55,7 @@ export type ProceduralTextureLookup =
   | {
       status: 'pending';
       key: string;
+      isBuilding(): boolean;
       start(runner: JobRunner, view?: JobView): ProceduralBuildHandle;
       /** Null for a plan too large to build at once. The texture is null when allocation fails. */
       buildNow: ((jobs: WorkerJobTable, view?: JobView) => THREE.Texture | null) | null;
@@ -101,6 +102,7 @@ export function proceduralBuild(
   return {
     status: 'pending',
     key,
+    isBuilding: () => builds.has(plan.contentKey),
     start: (runner, view) => joinDerived(key, plan, label, runner, view),
     buildNow: plan.buildsAtOnce ? (jobs, view) => buildNow(key, plan, label, jobs, view) : null,
   };

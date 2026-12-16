@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
 import type { ScopedReference } from '../../resources/reading';
@@ -29,8 +29,13 @@ type SlotReport = (key: string, state: SlotState | undefined) => void;
 const NO_TEXTURES: Readonly<Record<string, SamplerValue>> = {};
 const NO_STATES: ReadonlyMap<string, SlotState> = new Map();
 
+function samplerOwner(reference: ScopedReference) {
+  const { ref, origin, isHeldLocally } = reference;
+  return [ref, origin, isHeldLocally, referenceAddress(reference)];
+}
+
 // Importing these from the lazy translator splits the resource readers into extra first-paint requests.
-export const samplerReferences = { elementsOf, referenceAddress };
+export const samplerReferences = { elementsOf, samplerOwner };
 
 /** The texture parameters of a shader and the samplers it declares, by uniform name. */
 export interface ShaderTextures {
@@ -50,16 +55,25 @@ const NO_SLOT_STATES: SlotStates = { byKey: NO_STATES, outcome: 'settled' };
 export function useShaderTextures(
   shader: ShaderTextures | null
 ): [Readonly<Record<string, SamplerValue>>, ReactNode, SlotStates] {
-  const [states, setStates] = useState<ReadonlyMap<string, SlotState>>(NO_STATES);
+  const [reports, setReports] = useState<ReadonlyMap<string, SlotState>>(NO_STATES);
   const report = useCallback<SlotReport>((key, state) => {
-    setStates((current) => withEntry(current, key, state));
+    setReports((current) => withEntry(current, key, state));
   }, []);
   const references = shader?.references ?? null;
+  const mounted = useMemo(() => shader && mountedSlots(shader), [shader]);
+  const states = useMemo(() => {
+    if (!mounted?.length) return NO_STATES;
+    const current = new Map<string, SlotState>();
+    for (const { key, reportKey } of mounted) {
+      const state = reports.get(reportKey);
+      if (state) current.set(key, state);
+    }
+    return current;
+  }, [mounted, reports]);
   const textures = useMemo(
     () => (references ? samplerValues(references, loadedTextures(states)) : NO_TEXTURES),
     [references, states]
   );
-  const mounted = useMemo(() => shader && mountedSlots(shader), [shader]);
   const slotStates = useMemo(
     () =>
       mounted
@@ -74,14 +88,15 @@ export function useShaderTextures(
     [mounted, states]
   );
   if (!mounted) return [NO_TEXTURES, null, NO_SLOT_STATES];
-  const slots = mounted.map(({ key, Slot, reference, isColor }) => (
-    <Slot key={key} name={key} reference={reference} isColor={isColor} onState={report} />
+  const slots = mounted.map(({ key, reportKey, Slot, reference, isColor }) => (
+    <Slot key={key} name={reportKey} reference={reference} isColor={isColor} onState={report} />
   ));
   return [textures, slots, slotStates];
 }
 
 interface MountedSlot {
   readonly key: string;
+  readonly reportKey: string;
   readonly Slot: ComponentType<ShaderTextureSlotProps>;
   readonly reference: ScopedReference;
   readonly isColor: boolean;
@@ -93,9 +108,12 @@ function mountedSlots({ references, samplers }: ShaderTextures): MountedSlot[] {
     const sampler = Object.hasOwn(samplers, name) ? samplers[name] : undefined;
     const Slot = sampler && SLOT_OF_KIND[sampler.kind];
     if (!Slot) return [];
-    return elementsOf(name, reference).flatMap(([key, element]) =>
-      element ? [{ key, Slot, reference: element, isColor: sampler.isColor }] : []
-    );
+    return elementsOf(name, reference).flatMap(([key, element]) => {
+      if (!element) return [];
+      // A new owner reuses the hook but must never see the previous owner's report.
+      const reportKey = JSON.stringify([key, sampler.kind, sampler.isColor, ...samplerOwner(element)]);
+      return [{ key, reportKey, Slot, reference: element, isColor: sampler.isColor }];
+    });
   });
 }
 
@@ -148,7 +166,7 @@ const SLOT_OF_KIND: Readonly<Record<ShaderSampler['kind'], ComponentType<ShaderT
 };
 
 function useReportedState(name: string, state: SlotState, onState: SlotReport): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     onState(name, state);
     return () => onState(name, undefined);
   }, [name, state, onState]);

@@ -1,10 +1,14 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { Data3DTexture, type DataTexture } from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { FogVolumeShape } from '../../../godot/rendering/environment/fogVolume';
+import { variant } from '../../../godot/variant/value/variant';
 import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
-import { parseShaderFile } from '../../../parser/parsedResource';
+import { parseShaderFile, parseTresFile } from '../../../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import { FogVolumeObject } from '../../../r3f/fog/fogVolumeObject';
+import * as globalScope from '../../../r3f/shaderGlobals/ShaderGlobalsScope';
+import { ShaderGlobalsState } from '../../../shaders/uniforms/shaderGlobalsState';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
@@ -73,7 +77,9 @@ const SPATIAL_SHADER_PATH = 'res://fog/spatial.tres';
 const FOG_SHADER_FILE_PATH = 'res://fog/wisps.gdshader';
 const SPATIAL_SHADER_FILE_PATH = 'res://fog/spatial.gdshader';
 const UNREADABLE_SHADER_PATH = 'res://fog/unreadable.gdshader';
+const ATLAS_PATH = 'res://fog/atlas.tres';
 const EXTERNAL_RESOURCES: TscnExternalResource[] = [
+  { id: 'atlas', type: 'Texture2D', path: ATLAS_PATH },
   { id: '2_shader', type: 'Shader', path: FOG_SHADER_FILE_PATH },
   { id: '3_shader', type: 'Shader', path: SPATIAL_SHADER_PATH },
   { id: '4_shader', type: 'Shader', path: SPATIAL_SHADER_FILE_PATH },
@@ -94,9 +100,9 @@ function fogVolumeNode(props: Record<string, string>): TscnNode {
 /** The fog volume a FogVolume node with `props` puts into its scene. */
 async function mountedVolume(
   props: Record<string, string>,
-  resources: TscnInternalResource[] = RESOURCES
+  resources: TscnInternalResource[] = RESOURCES,
+  fake = createFakeResourceLoader()
 ): Promise<FogVolumeObject> {
-  const fake = createFakeResourceLoader();
   fake.resources.seed(SPATIAL_SHADER_PATH, {
     resourceType: 'Shader',
     properties: SPATIAL_SHADER.data,
@@ -118,6 +124,7 @@ async function mountedVolume(
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
+  onTestFinished(() => renderer.unmount());
   await settleLoads();
   const volumes: FogVolumeObject[] = [];
   renderer.scene.instance.traverse((object) => {
@@ -159,6 +166,94 @@ describe('<FogVolume>', () => {
   it("runs a fog ShaderMaterial's shader", async () => {
     const volume = await mountedVolume({ material: 'SubResource("ShaderMaterial_fog")' });
     expect(parametersOf(volume)).toEqual(['thickness']);
+  });
+
+  it('restores the default sampler when a saved atlas switches to a CanvasTexture', async () => {
+    const atlas = (sheet: string) =>
+      parseTresFile(`[gd_resource type="AtlasTexture" format=3]
+[sub_resource type="NoiseTexture2D" id="Noise"]
+width = 4
+height = 4
+[sub_resource type="CanvasTexture" id="Canvas"]
+diffuse_texture = SubResource("Noise")
+[resource]
+atlas = SubResource("${sheet}")
+region = Rect2(0, 0, 4, 4)`);
+    const fake = createFakeResourceLoader();
+    fake.resources.seed(ATLAS_PATH, atlas('Noise'));
+    const code =
+      'shader_type fog; uniform sampler2D image_tex; void fog(){ DENSITY = 1.0; EMISSION = texture(image_tex, vec2(0.125)).rgb; }';
+    const volume = await mountedVolume(
+      { material: 'SubResource("ShaderMaterial_fog")' },
+      [
+        {
+          ...FOG_SHADER_MATERIAL,
+          data: { ...FOG_SHADER_MATERIAL.data, 'shader_parameter/image_tex': 'ExtResource("atlas")' },
+        },
+        { ...FOG_SHADER, data: { code: JSON.stringify(code) } },
+      ],
+      fake
+    );
+    expect(parametersOf(volume)).toEqual(['image_tex']);
+    const fog = volume.fog!;
+    const sample = () => {
+      const texture = fog.parameters.get('image_tex')!.textureNodes![0]!.value as DataTexture;
+      return [...texture.image.data!.slice(0, 4)];
+    };
+    const checker = [255, 0, 255, 255];
+    expect(sample()).toEqual(checker);
+    for (const sheet of ['Canvas', 'Noise', 'Canvas']) {
+      const previous = volume.fogValues;
+      await ReactThreeTestRenderer.act(async () => fake.resources._resolve(ATLAS_PATH, atlas(sheet)));
+      expect(volume.fog).toBe(fog);
+      expect(volume.fogValues).not.toBe(previous);
+      expect(sample()).toEqual(sheet === 'Noise' ? checker : [255, 255, 255, 255]);
+    }
+  });
+
+  it('redraws a retained fog pass only when its global sampler changes', async () => {
+    const state = new ShaderGlobalsState({
+      bufferSize: 4096,
+      globals: [{ name: 'volume', type: 'sampler3D', value: variant('STRING', '') }],
+    });
+    const scope = vi.spyOn(globalScope, 'useShaderGlobals').mockReturnValue(state);
+    onTestFinished(() => scope.mockRestore());
+    const code =
+      'shader_type fog; global uniform sampler3D volume; void fog(){ DENSITY = texture(volume, vec3(0.5)).r; }';
+    const volume = await mountedVolume({ material: 'SubResource("ShaderMaterial_fog")' }, [
+      FOG_SHADER_MATERIAL,
+      { ...FOG_SHADER, data: { code: JSON.stringify(code) } },
+    ]);
+    const fog = volume.fog!;
+    const initial = volume.fogValues;
+    const project = new Data3DTexture();
+    const override = new Data3DTexture();
+    const image = () => fog.parameters.get('volume')!.textureNodes![0]!.value.image;
+    await ReactThreeTestRenderer.act(async () => state.setTextures(new Map([['volume', project]])));
+    expect(image()).toBe(project.image);
+    expect(volume.fogValues).not.toBe(initial);
+    const loaded = volume.fogValues;
+    const version = fog.draw.mesh.material.version;
+    await ReactThreeTestRenderer.act(async () => state.setOverrides(new Map([['volume', override]])));
+    expect(image()).toBe(override.image);
+    expect(volume.fog).toBe(fog);
+    expect(fog.draw.mesh.material.version).toBe(version);
+    expect(volume.fogValues).not.toBe(loaded);
+    const overridden = volume.fogValues;
+    const next = new Data3DTexture();
+    await ReactThreeTestRenderer.act(async () =>
+      state.setTextures(
+        new Map([
+          ['volume', next],
+          ['other', new Data3DTexture()],
+        ])
+      )
+    );
+    expect(volume.fogValues).toBe(overridden);
+    await ReactThreeTestRenderer.act(async () => state.setOverrides(undefined));
+    expect(volume.fog).toBe(fog);
+    expect(image()).toBe(next.image);
+    expect(volume.fogValues).not.toBe(overridden);
   });
 
   it('runs a ShaderMaterial whose .gdshader is a fog shader', async () => {

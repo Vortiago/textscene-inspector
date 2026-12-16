@@ -446,6 +446,26 @@ function validateLiveWorkers({ jobs }, assertField) {
   }
 }
 
+// Four slots leave at most three optional peers. Distinct indices may have the same cost.
+function matchesPeers(optional, extra, reserved) {
+  if (extra === 0) return reserved === 0;
+  if (extra < 0 || extra > optional.length || reserved < 0) return false;
+  if (extra === 1) return optional.some((job) => job.schedule.bytes === reserved);
+  const costs = optional.map((job) => job.schedule.bytes).sort((a, b) => a - b);
+  function pair(left, target) {
+    let right = costs.length - 1;
+    while (left < right) {
+      const sum = costs[left] + costs[right];
+      if (sum === target) return true;
+      if (sum < target) left++;
+      else right--;
+    }
+    return false;
+  }
+  if (extra === 2) return pair(0, reserved);
+  return extra === 3 && costs.some((cost, i) => cost !== costs[i - 1] && pair(i + 1, reserved - cost));
+}
+
 function validateReservations({ jobs, policy }, assertField) {
   // The slot stays reserved through a local retry. Both endpoints use the page clock.
   const scheduled = jobs.filter((job) => job.schedule);
@@ -465,10 +485,7 @@ function validateReservations({ jobs, policy }, assertField) {
     function matches({ schedule }, live, optional) {
       const extra = schedule.active - live.length - 1;
       const reserved = schedule.inFlightBytes - schedule.bytes - bytes(live);
-      if (extra === 0) return reserved === 0;
-      if (extra < 0 || extra > optional.length) return false;
-      const costs = optional.toSorted((a, b) => a.schedule.bytes - b.schedule.bytes);
-      return reserved >= bytes(costs.slice(0, extra)) && reserved <= bytes(costs.slice(-extra));
+      return matchesPeers(optional, extra, reserved);
     }
     for (const job of instant) {
       const optional = [...ending, ...batch.filter((other) => other !== job)];
@@ -859,28 +876,116 @@ function validateCompactUploads(submissions, assertField, field) {
       end: use.lastUploadMs,
       cpu: use.uploadCpuMs,
     }))
-    .sort((a, b) => a.end - b.end || b.cpu - a.cpu);
-  const interleaved = ranges.some((range) => !range.single);
+    .sort((a, b) => a.start - b.start);
+  // Disjoint groups cannot borrow each other's time.
+  for (let first = 0; first < ranges.length;) {
+    let end = ranges[first].end;
+    let next = first + 1;
+    while (next < ranges.length && ranges[next].start < end) end = Math.max(end, ranges[next++].end);
+    if (next > first + 1) checkUploadGroup(ranges.slice(first, next), assertField, field);
+    first = next;
+  }
+}
+
+function uploadIntervals({ start, end, use }) {
+  const before = use.lastUploadAtFrameMs;
+  if (before == null) return [[start, end]];
+  return [
+    [start, Math.min(end, before)],
+    [Math.max(start, use.frameMs), end],
+  ].filter(([a, b]) => a < b);
+}
+
+function checkUploadGroup(ranges, assertField, field) {
+  ranges.sort((a, b) => a.end - b.end || b.cpu - a.cpu);
   let lastEnd = 0;
-  for (const { start, end, single, cpu, use } of ranges) {
+  for (const { start, end, single } of ranges) {
     // At a shared end time the positive-duration call precedes any rounded zeroes.
     if (single) {
       assertField(start >= lastEnd - 1e-6, field);
       lastEnd = end;
     }
-    if (!interleaved) continue;
-    // Calls may interleave, but the work wholly inside each interval must fit before its deadline.
-    let used = 0;
-    let available = uploadSpan(start, end, use);
-    for (const range of ranges) {
-      // A known call takes time from a batch only where the batch itself could submit.
-      if (!single && range.single && range.start < end && range.end > start)
-        available -= uploadSpan(Math.max(start, range.start), Math.min(end, range.end), use);
-      if (range.start < start) continue;
-      used += range.cpu;
-      assertField(used <= range.end - start + 1e-6, field);
+  }
+  if (ranges.every((range) => range.single)) return;
+  const active = ranges.filter((range) => range.cpu > 0);
+  if (active.length > 1) assertField(unplacedUploadTime(active) <= 1e-6, field);
+}
+
+// Split only at observed boundaries. Each slice can supply its duration once across all eligible batches.
+function unplacedUploadTime(ranges) {
+  const intervals = ranges.map(uploadIntervals);
+  const times = [...new Set(intervals.flat(2))].sort((a, b) => a - b);
+  if (times.length < 2) return ranges.reduce((sum, range) => sum + range.cpu, 0);
+  const slices = times.length - 1;
+  const index = new Map(times.map((time, i) => [time, i + slices]));
+  const firstBatch = 2 * slices;
+  const sink = firstBatch + ranges.length;
+  const graph = Array.from({ length: sink + 1 }, () => []);
+  function link(from, to, capacity = Infinity) {
+    const reverse = { to: from, capacity: 0 };
+    const edge = { to, capacity, reverse };
+    reverse.reverse = edge;
+    graph[from].push(edge);
+    graph[to].push(reverse);
+  }
+
+  // A segment tree connects a batch to a whole interval in logarithmic space.
+  for (let i = 1; i < slices; i++) {
+    link(i, i * 2);
+    link(i, i * 2 + 1);
+  }
+  for (let i = 0; i < slices; i++) link(i + slices, sink, times[i + 1] - times[i]);
+  for (const [i, batch] of intervals.entries()) {
+    const node = firstBatch + i;
+    link(0, node, ranges[i].cpu);
+    for (const [start, end] of batch) {
+      let left = index.get(start);
+      let right = index.get(end);
+      while (left < right) {
+        if (left % 2) link(node, left++);
+        if (right % 2) link(node, --right);
+        left /= 2;
+        right /= 2;
+      }
     }
-    if (!single) assertField(cpu <= available + 1e-6, field);
+  }
+  return remainingCapacity(graph, sink);
+}
+
+// Dinic's reverse edges let a flexible batch give up just enough of a slice to satisfy a narrower one.
+function remainingCapacity(graph, sink) {
+  const level = new Int32Array(graph.length);
+  const next = new Int32Array(graph.length);
+  function push(node, limit) {
+    if (node === sink) return limit;
+    for (; next[node] < graph[node].length; next[node]++) {
+      const edge = graph[node][next[node]];
+      if (!edge.capacity || level[edge.to] !== level[node] + 1) continue;
+      const sent = push(edge.to, Math.min(limit, edge.capacity));
+      if (sent > 0) {
+        edge.capacity -= sent;
+        edge.reverse.capacity += sent;
+        return sent;
+      }
+    }
+    return 0;
+  }
+
+  for (;;) {
+    level.fill(-1);
+    level[0] = 0;
+    const queue = [0];
+    for (const node of queue) {
+      for (const { to, capacity } of graph[node]) {
+        if (capacity && level[to] === -1) {
+          level[to] = level[node] + 1;
+          queue.push(to);
+        }
+      }
+    }
+    if (level[sink] === -1) return graph[0].reduce((sum, edge) => sum + edge.capacity, 0);
+    next.fill(0);
+    while (push(0, Infinity)) continue;
   }
 }
 

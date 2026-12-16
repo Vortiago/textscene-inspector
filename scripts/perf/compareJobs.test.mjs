@@ -1048,6 +1048,133 @@ describe('versioned job report comparison', () => {
     ['web', 'legacy'],
     ['vscode', 'legacy'],
   ])('%s %s interleaved uploads', (host, format) => {
+    function batches(first, second, reverse) {
+      const report = sameFrame('jobs');
+      if (host === 'vscode') desktop(report);
+      const { sample, samples } = report.profile;
+      const { jobs } = sample.trace;
+      for (const [index, [start, before, frame, end, cpu]] of [first, second].entries()) {
+        const calls = { uploads: 4, uploadBytes: 16, lastUploadMs: end, uploadCpuMs: cpu };
+        Object.assign(jobs[index].deliveries[0], calls, {
+          firstUploadMs: start,
+          lastUploadAtFrameMs: before,
+          frameMs: frame,
+          view: first[2] === second[2] ? 1 : index + 1,
+        });
+        Object.assign(samples[1].submissions[index], calls);
+      }
+      if (reverse) {
+        samples[1].submissions.reverse();
+        samples[1].jobIds.reverse();
+        jobs.reverse();
+      }
+      sample.trace.summary = summarizeJobs(jobs);
+      if (format === 'legacy') samples.forEach((row) => delete row.submissions);
+      return report;
+    }
+
+    function addBatch(report, job, [start, before, frame, end, cpu]) {
+      const { sample, samples } = report.profile;
+      const delivery = job.deliveries.length;
+      const calls = { uploads: 4, uploadBytes: 16, lastUploadMs: end, uploadCpuMs: cpu };
+      job.deliveries.push({
+        ...job.deliveries[0],
+        ...calls,
+        index: delivery,
+        view: 2 + delivery,
+        firstUploadMs: start,
+        lastUploadAtFrameMs: before,
+        frameMs: frame,
+      });
+      samples[1].submissions?.push({ ...calls, job: job.id, delivery });
+      sample.trace.summary = summarizeJobs(sample.trace.jobs);
+    }
+
+    it.each([false, true])(
+      'counts only the shared upload time outside both waits, reversed %s',
+      (reverse) => {
+        const atLimit = [35, 37, 40, 42, 2];
+        const overLimit = [35, 37, 40, 42, 3];
+        const valid = batches(atLimit, atLimit, reverse);
+        const invalid = batches(overLimit, overLimit, reverse);
+        expect(compareReports([valid, valid]).pairs).toBe(1);
+        expect(() => compareReports([valid, invalid])).toThrow(/recording 2.*submissions overlap/);
+      }
+    );
+
+    describe.each([false, true])('staggered uploads, reversed %s', (reverse) => {
+      function staggered(cpu, extra) {
+        const report = batches([35, 37, 40, 42, 3.5], [36, 38, 43, 44, cpu], reverse);
+        const { jobs } = report.profile.sample.trace;
+        const second = jobs[reverse ? 0 : 1].deliveries[0];
+        Object.assign(second, { view: 1, firstFrame: 8 });
+        if (extra) addBatch(report, jobs[reverse ? 1 : 0], extra);
+        return report;
+      }
+      // The two jobs can share only 35–38, 40–42 and 43–44.
+      it.each([
+        ['no other batch', 2.5, undefined],
+        ['a third batch inside the shared wait', 2.5, [38.125, 39, 39.5, 39.875, 0.125]],
+        ['a third batch touching the second', 2.375, [37.75, 39, 39.5, 39.875, 0.125]],
+      ])('limits the two batches to their own intervals with %s', (_label, limit, extra) => {
+        const valid = staggered(limit, extra);
+        expect(compareReports([valid, valid]).pairs).toBe(1);
+        expect(() => compareReports([valid, staggered(3, extra)])).toThrow(
+          /recording 2.*submissions overlap/
+        );
+      });
+    });
+
+    it.each([false, true])(
+      'can split the shared millisecond and reassign spare upload time, reversed %s',
+      (reverse) => {
+        // The jobs split 35.5–36.5 equally and each needs its entire millisecond after its draw.
+        const report = batches([35, 37, 40, 41, 2.5], [35.5, 36.5, 43, 44, 1.5], reverse);
+        expect(compareReports([report, report]).pairs).toBe(1);
+      }
+    );
+
+    it('allows rounding once across the contending batches', () => {
+      const first = [35, 37, 40, 41, 2.5];
+      const rounded = batches(first, [35.5, 36.5, 43, 44, 1.5 + 5e-7], false);
+      const invalid = batches(first, [35.5, 36.5, 43, 44, 1.5 + 2e-6], false);
+      expect(compareReports([rounded, rounded]).pairs).toBe(1);
+      expect(() => compareReports([rounded, invalid])).toThrow(/recording 2.*submissions overlap/);
+    });
+
+    it('counts three overlapping batches without borrowing from idle or disjoint deliveries', () => {
+      function overlap(cpu) {
+        const report = batches([35, 37, 40, 42, 2.5], [36, 38, 43, 44, 2], false);
+        const job = report.profile.sample.trace.jobs[0];
+        for (const batch of [
+          [37, 38, 41, 42, cpu],
+          [38, 39, 40, 41, 0],
+          [45, 46, 48, 49, 0.25],
+        ]) {
+          addBatch(report, job, batch);
+        }
+        return report;
+      }
+      const valid = overlap(1.5);
+      expect(compareReports([valid, valid]).pairs).toBe(1);
+      expect(() => compareReports([valid, overlap(1.75)])).toThrow(/recording 2.*submissions overlap/);
+    });
+
+    it.each([false, true])('allows distinct waits and rounded zeroes, reversed %s', (reverse) => {
+      const full = [35, 37, 40, 42, 4];
+      for (const other of [
+        [35, 35, 37, 40, 3],
+        [37, 38, 39, 40, 2],
+        [35, 37, 40, 42, 0],
+        [36, 38, 40, 43, 2],
+      ]) {
+        const report = batches(full, other, reverse);
+        expect(compareReports([report, report]).pairs).toBe(1);
+      }
+      const invalid = batches(full, [36, 38, 40, 43, 2.01], reverse);
+      expect(() => compareReports([invalid, invalid])).toThrow(/submissions overlap/);
+    });
+
     // The batch has 35–37 and 40–42. The other delivery makes a single 1 ms call.
     function compare(start, uploadCpuMs) {
       const report = sameFrame('jobs');
@@ -1122,6 +1249,34 @@ describe('versioned job report comparison', () => {
     samples[1].submissions[0].uploadCpuMs--;
     samples[2].submissions[0].uploadCpuMs++;
     expect(() => compareReports([report, report])).toThrow(/submissions\[0\].uploadCpuMs/);
+  });
+
+  it.each(['web', 'vscode'])('clips a shared wait to each compact %s sample', (host) => {
+    const report = refilter('jobs', false);
+    if (host === 'vscode') desktop(report);
+    const { sample, samples } = report.profile;
+    const { trace } = sample;
+    const second = concurrentJob(trace);
+    samples[0].jobIds.push(second.id);
+    for (const row of samples) row.submissions.push({ ...row.submissions[0], job: second.id });
+    // The middle sample starts at 50 on web, 53 on desktop. It has no uploads from 66.125 to 70.
+    const half = (66.125 - (host === 'web' ? 50 : 53) + 2) / 2;
+    for (const [i, job] of trace.jobs.entries()) {
+      samples[0].submissions[i].uploadCpuMs = 0.5;
+      Object.assign(samples[1].submissions[i], { lastUploadMs: 72, uploadCpuMs: half });
+      Object.assign(job.deliveries[0], {
+        frameMs: 70,
+        frameRevision: 3,
+        lastUploadAtFrameMs: 66.125,
+        uploadCpuMs: 0.5 + half + 1.125,
+      });
+    }
+    trace.summary = summarizeJobs(trace.jobs);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    samples[1].submissions[1].uploadCpuMs += 0.25;
+    second.deliveries[0].uploadCpuMs += 0.25;
+    trace.summary = summarizeJobs(trace.jobs);
+    expect(() => compareReports([report, report])).toThrow(/samples\[1\].submissions overlap/);
   });
 
   it.each(['web', 'vscode'])('allows interleaved %s jobs only with serial upload events', (host) => {
@@ -1321,6 +1476,50 @@ describe('versioned job report comparison', () => {
       { start: 20, end: 24, bytes: 8, active: 2, inFlightBytes: 17 },
       { start: 20, end: 20, bytes: 10, active: 2, inFlightBytes: 19 },
     ]);
+    expect(compareReports([report, report]).pairs).toBe(1);
+    report.profile.sample.trace.jobs.at(-1).schedule.inFlightBytes = 21;
+    expect(() => compareReports([report, report])).toThrow(/jobs\[3\].schedule/);
+  });
+
+  it.each([20, 25])('checks distinct tied peers for a dispatch ending at %i ms', (end) => {
+    const report = cancelledJobs(
+      [
+        { start: 20, end: 20, bytes: 7 },
+        { start: 20, end: 20, bytes: 7, active: 2, inFlightBytes: 14 },
+        { start: 20, end: 20, bytes: 13, active: 3, inFlightBytes: 27 },
+        { start: 20, end: 20, bytes: 31 },
+        { start: 20, end, bytes: 10, active: 4, inFlightBytes: 37 },
+      ],
+      jobPolicy(4, 8)
+    );
+    const last = report.profile.sample.trace.jobs.at(-1).schedule;
+    expect(compareReports([report, report]).pairs).toBe(1);
+    last.inFlightBytes = 43;
+    expect(() => compareReports([report, report])).toThrow(/schedule/);
+    Object.assign(last, { active: 3, inFlightBytes: 24 });
+    expect(compareReports([report, report]).pairs).toBe(1);
+    last.inFlightBytes = 36;
+    expect(() => compareReports([report, report])).toThrow(/schedule/);
+    last.inFlightBytes = 27;
+    expect(() => compareReports([report, report])).toThrow(/schedule/);
+  });
+
+  it('checks a full recording of cancellations on one clock tick', () => {
+    const report = cancelledJobs(
+      [
+        { start: 20, end: 20, bytes: 1000 },
+        { start: 20, end: 20, bytes: 1000, active: 2, inFlightBytes: 2000 },
+        { start: 20, end: 20, bytes: 1000, active: 3, inFlightBytes: 3000 },
+        ...Array.from({ length: 509 }, (_, i) => ({
+          start: 20,
+          end: 20,
+          bytes: i + 1,
+          active: 4,
+          inFlightBytes: 3000 + i + 1,
+        })),
+      ],
+      jobPolicy(4, 8)
+    );
     expect(compareReports([report, report]).pairs).toBe(1);
   });
 

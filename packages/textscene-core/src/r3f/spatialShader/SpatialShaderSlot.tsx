@@ -15,6 +15,7 @@ import { memoisedImport } from '../../resources/memoisedImport';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import type { MaterialAttach } from '../materials/swappedMaterials';
 import { useShaderTextures } from '../shaderTextures/shaderTextures';
+import { clearUnboundSamplers } from '../shaderTextures/samplerValues';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import { GODOT_DEFAULT_SOURCE, MISSING_TEXTURE_SOURCE, type SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach, mountAttach, type SurfaceMount } from './godotSurfaceAttach';
@@ -136,6 +137,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const [sampled, setSampled] = useState<readonly THREE.Texture[]>(NO_TEXTURES);
   useLayoutEffect(() => {
     if (!spatial || !shader) return;
+    if (!isGenerated) clearUnboundSamplers(spatial.parameters, slotStates.byKey);
     module!.setParameterValues(spatial.parameters, {
       ...shader.parametersWith(textures, slotStates.byKey),
       ...values,
@@ -146,7 +148,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     // Three writes no taps for a nearest magnification, and a viewport sets its own level.
     const releases = bound.map((t) => holdViewportAnisotropy(gl, t));
     return () => releases.forEach((release) => release());
-  }, [module, spatial, shader, textures, slotStates, invalidate, gl, values]);
+  }, [module, spatial, shader, textures, slotStates, isGenerated, invalidate, gl, values]);
   const isUploaded = useTiledUploads(sampled);
 
   useLayoutEffect(() => {
