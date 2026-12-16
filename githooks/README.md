@@ -6,7 +6,7 @@ printed order.
 
 | Hook | Runs | Checks |
 | --- | --- | --- |
-| `pre-commit` | `pnpm exec lint-staged` | eslint and Prettier on the staged files, and the scene lint, as [`lint-staged.config.mjs`](../lint-staged.config.mjs) sets |
+| `pre-commit` | `pnpm exec lint-staged` | eslint, Prettier and `comments:check` on the staged files, the scene lint, and `check:goldens` for a staged chapter or fixture, as [`lint-staged.config.mjs`](../lint-staged.config.mjs) sets |
 | `commit-msg` | `.claude/skills/conventional-commits/commit-msg.sh` | The commit header: a [Conventional Commit](https://www.conventionalcommits.org/) |
 | `pre-push` | `scripts/githooks/prePush.mjs` | The static checks that match the pushed files and the tests beside them, from `scripts/githooks/prePushPlan.mjs` |
 
@@ -33,7 +33,14 @@ Prettier config, or a hook) runs the static checks over the whole repository: `f
 runs the tests beside the pushed files. A push that changes code under a package's `src/` or under
 `scripts/` runs `canonical --check`, which fails on a `@canonical` tag that is on no export. A push
 that changes code runs `comments:check`, which fails on a comment the push adds or changes that breaks
-the Comments rules in `AGENTS.md`. A push that changes only files no check reads runs nothing.
+the Comments rules in `AGENTS.md`, and `exports:check`, which fails on a new export with no test
+beside it, a shared helper without a `@canonical` tag, or a copy of a canonical helper. A push that
+changes a chapter file under `scripts/visual/scenes/` or a fixture scene runs `check:goldens`.
+
+A push that changes a source of a package the VS Code webview bundles, or the lockfile, runs
+`check:bundle-size:push`. It builds the webview in about 10 seconds, fails over the budget, and prints
+the gzipped bytes against the base commit's measure from the `Bundle size of the base` workflow.
+A push that changes only files no check reads runs nothing.
 `FULL_VALIDATE=1 git push` runs the full `pnpm validate`.
 
 The hook stops at the first check that fails. Below the tool's output, it prints the command that
