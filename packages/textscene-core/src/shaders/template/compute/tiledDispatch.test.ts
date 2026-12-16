@@ -168,4 +168,12 @@ describe('the batches of a dispatch', () => {
     expect(batched.tileBytes).toBeLessThanOrEqual(TILE_BYTES_AT_MOST);
     batched.dispose();
   });
+
+  it('counts the bytes its writer and entry tables keep, each once, in JS and on the GPU', () => {
+    const array = { name: 'a', length: 1000, elementType: 'float' };
+    const table = (fill: string, ordinal: number) =>
+      pass({ kind: 'tile', phase: 0, ordinal, array, fill, layers: 1, writers: new Array(1000).fill(-1) });
+    const tabled = new TiledDispatch([table('writer', 0), table('writer', 1), table('entry', 0)]);
+    expect(tabled.tableBytes).toBe(2 * 1000 * 16 * 2);
+  });
 });

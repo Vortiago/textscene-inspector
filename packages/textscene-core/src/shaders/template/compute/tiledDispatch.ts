@@ -107,6 +107,8 @@ export class TiledDispatch {
   private runSpend: DrawSpend | undefined;
 
   private readonly isBatchable: boolean;
+  /** The bytes the writer and entry tables take once a run builds them, in JS and again on the GPU. */
+  readonly tableBytes: number;
   /** The batch rows `batchRows` last found, kept so a dispatch of unchanged size finds no footprint again. */
   private readonly sizedRows: { groups: number[]; sideAtMost: number; rows: number | undefined } = {
     groups: [0, 0, 0],
@@ -116,6 +118,7 @@ export class TiledDispatch {
 
   constructor(readonly draws: readonly ComputeDraw[]) {
     this.isBatchable = draws.every(({ target }) => canBatch(target));
+    this.tableBytes = tableBytesOf(draws);
     for (const { target } of draws) {
       if (target.kind === 'tile' && !this.versions.has(target.array.name))
         this.versions.set(target.array.name, { current: undefined, next: undefined });
@@ -517,6 +520,24 @@ function tileExtent(draw: ComputeDraw, groups: readonly [number, number, number]
 }
 
 type WriterTarget = TileTarget & { writers: readonly number[]; layers: number };
+
+/** A table's texel holds four floats, and its data stays in JS beside the GPU's copy. */
+const TABLE_ENTRY_BYTES = 16 * 2;
+
+/** Writer tables are one per array, as `updateTable` keys them; entry tables are one per draw. */
+function tableBytesOf(draws: readonly ComputeDraw[]): number {
+  const tabled = new Set<string>();
+  let entries = 0;
+  for (const { target } of draws) {
+    if (target.kind !== 'tile' || !target.writers) continue;
+    if (target.fill === 'writer') {
+      if (tabled.has(target.array.name)) continue;
+      tabled.add(target.array.name);
+    }
+    entries += target.writers.length;
+  }
+  return entries * TABLE_ENTRY_BYTES;
+}
 
 const tableNameOf = perObject((array: TileTarget['array']) => writerTableName(array.name));
 const tileSizeOf = perObject(tileSize);

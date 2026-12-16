@@ -314,7 +314,15 @@ const UNBOUNDED_MODULE_CACHE = {
 };
 
 /** The guards of every compute pass: the names it scopes, the keys it compares, and the caches it keeps. */
-const COMPUTE_GUARDS = [HAND_ROLLED_SCOPE, JSON_KEY, UNBOUNDED_MODULE_CACHE];
+const PASS_LOCAL_NAME = {
+  selector:
+    "CallExpression[callee.name=/^(variable|declaration)$/][arguments.0.type='Literal']" +
+    ':not([arguments.0.value=/^(compute_|gl_)/])',
+  message:
+    'Name a lowering value with the compute_ prefix, which webgl2Plan keeps out of user programs, or take one from FreshNames: a bare name can shadow a user global.',
+};
+
+const COMPUTE_GUARDS = [HAND_ROLLED_SCOPE, JSON_KEY, UNBOUNDED_MODULE_CACHE, PASS_LOCAL_NAME];
 
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];

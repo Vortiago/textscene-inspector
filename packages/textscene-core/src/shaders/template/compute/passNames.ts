@@ -1,3 +1,6 @@
+/** The prefix of every name the passes add, which no program the WebGL2 path runs may use. */
+export const PASS_NAME_PREFIX = 'compute_';
+
 /** The variable a pass's `main` leaves the stored value in, which the emitter takes as its result. */
 export const COMPUTE_COLOR = 'compute_color';
 

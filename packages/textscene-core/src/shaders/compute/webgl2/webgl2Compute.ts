@@ -141,7 +141,7 @@ function keptBytes(images: ReadonlyMap<string, ImageResources>): number {
 /** Programs whose images stay on the GPU between dispatches: a program past it loses its oldest's. */
 const PROGRAMS_KEPT = 8;
 
-/** Every kept program's images and tiles together, which leaves the running program its whole tile memory. */
+/** Every kept program's images, tiles and tables together, which leaves a run its whole tile memory. */
 const KEPT_BYTES_AT_MOST = STAGED_BYTES_AT_MOST + TILE_BYTES_AT_MOST;
 
 /** Runs programs the existing WebGL2 passes represent whole, on `renderer`, reading each image back. */
@@ -204,17 +204,23 @@ export class Webgl2Compute implements ComputeGpu {
     plan.draws.forEach(disposeDraw);
   }
 
-  /** Forgets the oldest other programs until their images and tiles, `staged` and a run's tiles fit. */
+  /** Forgets the oldest other programs until their images, tiles and tables, and this run's, fit. */
   private makeRoom(program: ComputeProgram, staged: number): void {
     const held = new Map<ComputeProgram, number>();
-    for (const [kept, images] of this.kept) held.set(kept, keptBytes(images) + this.tileBytesOf(kept));
-    const needed = staged + TILE_BYTES_AT_MOST;
+    for (const [kept, images] of this.kept)
+      held.set(kept, keptBytes(images) + this.tileBytesOf(kept) + this.tableBytesOf(kept));
+    const needed = staged + TILE_BYTES_AT_MOST + this.tableBytesOf(program);
     for (const oldest of programsToForget(held, program, needed, KEPT_BYTES_AT_MOST)) this.forget(oldest);
   }
 
   private tileBytesOf(program: ComputeProgram): number {
     const plan = this.plans(program);
     return 'dispatch' in plan ? plan.dispatch.tileBytes : 0;
+  }
+
+  private tableBytesOf(program: ComputeProgram): number {
+    const plan = this.plans(program);
+    return 'dispatch' in plan ? plan.dispatch.tableBytes : 0;
   }
 
   private resourcesOf(program: ComputeProgram): Map<string, ImageResources> {

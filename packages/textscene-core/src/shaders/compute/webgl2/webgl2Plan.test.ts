@@ -50,6 +50,16 @@ describe('webgl2Plan', () => {
     expect(webgl2Plan(programOf(IMAGES, body))).toMatchObject({ draws: expect.any(Array) });
   });
 
+  it.each([
+    ['a global', 'ivec2 compute_invocation = ivec2(7);\n', STORE],
+    ['a local', '', `  float compute_value = 0.5;\n${STORE}`],
+    ['a function', 'float compute_scale() { return 0.5; }\n', STORE],
+  ])("leaves a program that names %s with the passes' own prefix to the CPU path", (_name, globals, body) => {
+    expect(webgl2Plan(programOf(IMAGES + globals, body))).toMatchObject({
+      reason: expect.stringContaining('compute_'),
+    });
+  });
+
   it('plans a program that stores each texel of a float image from a texture', () => {
     const plan = webgl2Plan(programOf(IMAGES, STORE));
     expect(plan).toMatchObject({ draws: [{ target: { kind: 'image', name: 'dest' } }] });

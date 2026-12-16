@@ -6,6 +6,10 @@ import {
   type ComputeDraw,
 } from '../../template/compute/emitComputePass.js';
 import { canDrawResource, canReadBackTarget } from '../../template/compute/tiledDispatch.js';
+import { PASS_NAME_PREFIX } from '../../template/compute/passNames.js';
+import type { TemplateDeclaration } from '../../template/templateTree.js';
+import type { FunctionNode } from '../../language/shaderTree.js';
+import { everyExpression, everyStatement, statementExpressions } from '../../language/treeWalk.js';
 import { isMultisampleType } from '../../language/types.js';
 import { workgroupSizeOf, type ComputeProgram } from '../computeProgram.js';
 import type { ComputeDispatch } from '../dispatchTypes.js';
@@ -96,9 +100,56 @@ export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
   }
 }
 
+const isPassPrefixed = (name: string) => name.startsWith(PASS_NAME_PREFIX);
+
+/** A name a function declares or reads with the passes' prefix. */
+function prefixedNameIn(definition: FunctionNode): string | undefined {
+  if (isPassPrefixed(definition.name)) return definition.name;
+  for (const { name } of definition.arguments) if (isPassPrefixed(name)) return name;
+  for (const statement of everyStatement(definition.body)) {
+    if (statement.kind === 'declaration')
+      for (const { name } of statement.declarators) if (isPassPrefixed(name)) return name;
+    for (const expression of statementExpressions(statement))
+      for (const part of everyExpression(expression))
+        if (part.kind === 'variable' && isPassPrefixed(part.name)) return part.name;
+  }
+  return undefined;
+}
+
+/** A name of the declaration with the passes' prefix. */
+function prefixedNameOf(declaration: TemplateDeclaration): string | undefined {
+  switch (declaration.kind) {
+    case 'function':
+      return prefixedNameIn(declaration);
+    case 'global':
+      return declaration.declarators.find(({ name }) => isPassPrefixed(name))?.name;
+    case 'interface block': {
+      const members = declaration.members.flatMap((member) =>
+        member.kind === 'block member' ? member.name : []
+      );
+      return [declaration.blockName, declaration.instanceName ?? '', ...members].find(isPassPrefixed);
+    }
+    case 'struct':
+      return isPassPrefixed(declaration.name) ? declaration.name : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** A program's own name with the passes' prefix, which a name the lowering adds would hide or redeclare. */
+function passPrefixedName(program: ComputeProgram): string | undefined {
+  for (const declaration of program.stage.declarations) {
+    const name = prefixedNameOf(declaration);
+    if (name) return name;
+  }
+  return undefined;
+}
+
 function plannedWithin(program: ComputeProgram): Webgl2Plan {
   const declared = declaredReason(program);
   if (declared) return { reason: declared };
+  const prefixed = passPrefixedName(program);
+  if (prefixed) return { reason: `${prefixed} takes the prefix of the names the WebGL2 passes add` };
   let passes: ComputePass[];
   try {
     passes = computePasses(program.stage);
