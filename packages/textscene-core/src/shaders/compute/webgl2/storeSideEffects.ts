@@ -8,7 +8,7 @@ import {
   someIn,
 } from '../../language/treeWalk.js';
 import type { ComputeProgram } from '../computeProgram.js';
-import { writesMemory, writesOrCalls } from '../../template/compute/sideEffects.js';
+import { writesMemory, writesOrCalls, writesPlace } from '../../template/compute/sideEffects.js';
 
 /** The first store whose operands write state, among several: a pass per image drops what they write. */
 export function storeWritingState(program: ComputeProgram): CallNode | undefined {
@@ -26,7 +26,9 @@ const isImageStore = (part: Expression): part is CallNode => isCall(part) && par
 /** Whether `expression` writes a place or memory, or calls a function that writes outside its locals. */
 const writesState = (expression: Expression, writers: ReadonlySet<string>) =>
   someIn(everyExpression(expression), (part) =>
-    isCall(part) && part.row.id === 'OP_CALL' ? writers.has(part.function) : writesOrCalls(part)
+    isCall(part) && part.row.id === 'OP_CALL'
+      ? writesPlace(part) || writers.has(part.function)
+      : writesOrCalls(part)
   );
 
 /** The functions that write a global or memory, or call one that does, by one walk up the calls. */

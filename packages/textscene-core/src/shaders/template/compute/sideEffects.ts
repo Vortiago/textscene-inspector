@@ -7,9 +7,12 @@ import { atomicOperationOf } from '../glslBuiltIns.js';
 export const writesMemory = (call: CallNode): boolean =>
   call.function === 'imageStore' || atomicOperationOf(call.function) !== undefined;
 
+/** Whether this node assigns or steps a place, or passes one to an `out` or `inout` parameter. */
+export const writesPlace = (expression: Expression): boolean => writtenTargets(expression).length > 0;
+
 /** Whether this node itself writes a place or calls a user function, which may write any global. */
 export const writesOrCalls = (expression: Expression): boolean =>
-  writtenTargets(expression).length > 0 ||
+  writesPlace(expression) ||
   (isCall(expression) && (expression.row.id === 'OP_CALL' || writesMemory(expression)));
 
 /** Whether any part of an expression may write a place, found once for each node of a tree. */

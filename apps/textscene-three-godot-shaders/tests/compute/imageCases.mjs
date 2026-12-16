@@ -378,6 +378,29 @@ void main() {
     }
   ),
   imageCase(
+    'image state: a store operand that writes a global through an inout argument',
+    `layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, r32f) uniform restrict writeonly image2D a;
+layout(set = 0, binding = 1, r32f) uniform restrict writeonly image2D b;
+int n = 0;
+float next(inout int value) { value++; return float(value); }
+void main() {
+  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+  imageStore(a, texel, vec4(next(n)));
+  imageStore(b, texel, vec4(float(n)));
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        image(0, 'DATA_FORMAT_R32_SFLOAT', 1, 1, floatsHex([0])),
+        image(1, 'DATA_FORMAT_R32_SFLOAT', 1, 1, floatsHex([0])),
+      ],
+      compare: { '0:0': FEW_ULPS, '0:1': FEW_ULPS },
+      expectedPath: 'cpu workers',
+    }
+  ),
+  imageCase(
     'image depth: a 2D store by the invocations at z 1 only',
     `layout(local_size_x = 2, local_size_y = 2, local_size_z = 2) in;
 layout(set = 0, binding = 0, r32f) uniform restrict writeonly image2D dest;

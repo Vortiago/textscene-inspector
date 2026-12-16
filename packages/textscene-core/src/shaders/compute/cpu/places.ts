@@ -36,6 +36,8 @@ export interface PlaceContext {
   binding(name: string, position: SourcePosition): Binding;
   /** Whether any part of `node` may write a place, so a value read before it is read first. */
   mayWrite(node: Expression): boolean;
+  /** `node`'s value, copied unless it is a fresh temporary, so a later write leaves it alone. */
+  owned(node: Expression): Evaluate;
   readonly structOf: StructOf;
 }
 
@@ -195,29 +197,31 @@ class LocatedCompiler {
     private readonly allowsTemporaries: boolean
   ) {}
 
-  located(node: Expression): Located | undefined {
+  /** `isWrittenAfter`: an index evaluated after the place's owner may write that owner's storage. */
+  located(node: Expression, isWrittenAfter = false): Located | undefined {
     switch (node.kind) {
       case 'variable':
         return this.variable(node.name, node.position);
       case 'field':
-        return this.field(node.owner, node.name, node.position);
+        return this.field(node.owner, node.name, node.position, isWrittenAfter);
       case 'array element':
-        return this.element(node.array, node.index, node.position);
+        return this.element(node.array, node.index, node.position, isWrittenAfter);
       case 'member':
-        return this.swizzle(node);
+        return this.swizzle(node, isWrittenAfter);
       case 'operator':
         return node.op === 'OP_INDEX'
-          ? this.element(node.operands[0]!, node.operands[1]!, node.position)
+          ? this.element(node.operands[0]!, node.operands[1]!, node.position, isWrittenAfter)
           : undefined;
       default:
         return undefined;
     }
   }
 
-  private owner(node: Expression): Located | undefined {
-    const located = this.located(node);
+  /** A temporary owner that a later index may write is copied, as the value it had is the one indexed. */
+  private owner(node: Expression, isWrittenAfter: boolean): Located | undefined {
+    const located = this.located(node, isWrittenAfter);
     if (located || !this.allowsTemporaries) return located;
-    const evaluate = this.context.expression(node);
+    const evaluate = isWrittenAfter ? this.context.owned(node) : this.context.expression(node);
     return storageAt((frame) => [evaluate(frame)], 0);
   }
 
@@ -235,8 +239,13 @@ class LocatedCompiler {
     };
   }
 
-  private field(owner: Expression, name: string, position: SourcePosition): Located | undefined {
-    const located = this.owner(owner);
+  private field(
+    owner: Expression,
+    name: string,
+    position: SourcePosition,
+    isWrittenAfter: boolean
+  ): Located | undefined {
+    const located = this.owner(owner, isWrittenAfter);
     if (!located) return undefined;
     if (located.kind === 'memory') {
       if (located.type.kind !== 'struct')
@@ -248,8 +257,8 @@ class LocatedCompiler {
     return { kind: 'storage', ...ownedBy(located), key: () => index };
   }
 
-  private swizzle(member: MemberNode): Located | undefined {
-    const located = this.owner(member.owner);
+  private swizzle(member: MemberNode, isWrittenAfter: boolean): Located | undefined {
+    const located = this.owner(member.owner, isWrittenAfter);
     if (!located) return undefined;
     const lanes = swizzleLanes(member);
     if (located.kind === 'memory') {
@@ -266,17 +275,23 @@ class LocatedCompiler {
   }
 
   /** An index out of range reads zero and writes nothing, and the run records it. */
-  private element(owner: Expression, indexNode: Expression, position: SourcePosition): Located | undefined {
-    const located = this.owner(owner);
+  private element(
+    owner: Expression,
+    indexNode: Expression,
+    position: SourcePosition,
+    isWrittenAfter: boolean
+  ): Located | undefined {
+    const indexMayWrite = this.context.mayWrite(indexNode);
+    const located = this.owner(owner, isWrittenAfter || indexMayWrite);
     if (!located) return undefined;
     const index = this.context.expression(indexNode) as (frame: Frame) => number;
     if (located.kind === 'memory') return memoryElement(located, index, position);
     if (located.kind === 'lanes')
-      return this.context.mayWrite(indexNode)
+      return indexMayWrite
         ? lanesBeforeIndex(located, index, position)
         : elementOfLanes(located, index, position);
     const container = ownedBy(located);
-    const { owned, indexAt } = this.context.mayWrite(indexNode)
+    const { owned, indexAt } = indexMayWrite
       ? indexedFirst(container, index)
       : { owned: container, indexAt: index };
     const matrix = matrixShapeOf(owner);

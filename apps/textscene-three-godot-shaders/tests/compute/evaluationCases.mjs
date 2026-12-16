@@ -264,6 +264,14 @@ void main() {
       '0.0',
     ],
     [
+      'a selected vector whose index writes it',
+      'float r = (gl_LocalInvocationIndex == 0u ? v : vec2(3.0))[int(setV()) - 1];',
+      'r',
+      'v.x',
+      '0.0',
+      '0.0',
+    ],
+    [
       'an out argument after an argument that moves its index',
       'int i = 0;\n  setOut(i++, a[i]);',
       'a[0]',

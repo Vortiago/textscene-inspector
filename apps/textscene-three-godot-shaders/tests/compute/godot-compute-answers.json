@@ -3530,6 +3530,31 @@
           "hex": "0000803f000040400000104100000000"
         }
       }
+    },
+    "image state: a store operand that writes a global through an inout argument": {
+      "hash": "63f16234649c8074e958d3fa7477e5c5ee500af60a41a10d1e3dd24e22329dbd",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f"
+        },
+        "0:1": {
+          "hex": "0000803f"
+        }
+      }
+    },
+    "evaluation order: a selected vector whose index writes it": {
+      "hash": "e10978be81e62c6561ead4fa4a927ddee2a2d32cab207974661c505e244cc01f",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000c040000000410000000000000000"
+        }
+      }
     }
   }
 }
