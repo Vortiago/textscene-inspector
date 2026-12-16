@@ -40,6 +40,14 @@ async function render(tscn: string): Promise<THREE.Object3D | undefined> {
   return renderer.scene.children[0]?.instance.parent ?? undefined;
 }
 
+/** The mesh found under `name`. Throws when there is none, as when a load has not landed. */
+function meshNamed(meshes: ReadonlyMap<string, THREE.Object3D>, name: string): THREE.Object3D {
+  const mesh = meshes.get(name);
+  if (!mesh)
+    throw new Error(`expected a mesh under ${name}, found none among ${[...meshes.keys()].join(', ')}`);
+  return mesh;
+}
+
 /** The draw key of the mesh under each named node. */
 function paintKeysIn(root: THREE.Object3D | undefined, names: readonly string[]) {
   const meshes = new Map<string, THREE.Object3D>();
@@ -50,10 +58,10 @@ function paintKeysIn(root: THREE.Object3D | undefined, names: readonly string[])
       if (name) meshes.set(name, object);
     }
   });
-  return Object.fromEntries(names.map((name) => [name, paintKey(meshes.get(name)!)]));
+  return Object.fromEntries(names.map((name) => [name, paintKey(meshNamed(meshes, name))]));
 }
 
-/** The keys in the first committed frame, for Controls alone: no load has to land first. */
+/** The keys of the frame `create` commits, effects flushed: no load lands first, so Controls alone. */
 async function firstFramePaintKeysOf(tscn: string, names: readonly string[]) {
   return paintKeysIn(await render(tscn), names);
 }
@@ -112,7 +120,7 @@ offset_bottom = 40.0
 
 ` +
       rect('Mid', 50);
-    const keys = await paintKeysOf(tscn, ['Deep', 'Mid']);
+    const keys = await firstFramePaintKeysOf(tscn, ['Deep', 'Mid']);
     expect(compareKeys(keys.Mid!, keys.Deep!)).toBeLessThan(0);
   });
 
@@ -145,7 +153,7 @@ offset_bottom = 40.0
 
 ` +
       rect('Mid', 50);
-    const keys = await paintKeysOf(tscn, ['Deep', 'Mid']);
+    const keys = await firstFramePaintKeysOf(tscn, ['Deep', 'Mid']);
     expect(compareKeys(keys.Mid!, keys.Deep!)).toBeLessThan(0);
   });
 });
@@ -166,7 +174,7 @@ offset_bottom = 10.0
       rootControl(true),
       `${rootControl(true)}[node name="Box" type="Control" parent="."]\noffset_top = 10.0\n\n`
     );
-    const keys = await paintKeysOf(withBox, ['Last', 'Low']);
+    const keys = await firstFramePaintKeysOf(withBox, ['Last', 'Low']);
     expect(compareKeys(keys.Last!, keys.Low!)).toBeLessThan(0);
   });
 
@@ -180,7 +188,7 @@ z_index = 5
 ` +
       rect('Absolute', 100, 'z_as_relative = false\nz_index = 3\n') +
       rect('Relative', 0);
-    const keys = await paintKeysOf(tscn, ['Absolute', 'Relative']);
+    const keys = await firstFramePaintKeysOf(tscn, ['Absolute', 'Relative']);
     expect(compareKeys(keys.Absolute!, keys.Relative!)).toBeLessThan(0);
   });
 
@@ -198,7 +206,7 @@ z_index = 5
       leaf('C1', '.', 0) +
       leaf('C2', '.', 0) +
       leaf('C', '.', 0);
-    const keys = await paintKeysOf(tscn, ['B1', 'B2', 'C']);
+    const keys = await firstFramePaintKeysOf(tscn, ['B1', 'B2', 'C']);
     expect(compareKeys(keys.C!, keys.B2!)).toBeLessThan(0);
     expect(compareKeys(keys.B2!, keys.B1!)).toBeLessThan(0);
   });

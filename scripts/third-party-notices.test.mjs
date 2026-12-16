@@ -6,7 +6,7 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { GODOT_LICENCE, TEMPLATE_FILES_PATH } from './godot-templates/templateFiles.mjs';
@@ -48,9 +48,8 @@ function walk(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const full = join(dir, entry.name);
-    // A symlink is followed, so a derived file behind a linked directory is still checked.
-    const isDirectory = entry.isSymbolicLink() ? statSync(full).isDirectory() : entry.isDirectory();
-    if (isDirectory) walk(full, out);
+    // A symlinked directory is not followed: the tree has none, and a link loop would never end.
+    if (entry.isDirectory()) walk(full, out);
     else if (SOURCE_EXT.test(entry.name)) out.push(full);
   }
   return out;

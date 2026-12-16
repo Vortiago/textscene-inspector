@@ -69,7 +69,8 @@ async function paintKeysOf<const Name extends string = 'Tile' | 'Low'>(
         if (!found && (d as THREE.Mesh).isMesh) found = d;
       });
     });
-    return paintKey(found!);
+    if (!found) throw new Error(`expected a mesh under ${name}, found none`);
+    return paintKey(found);
   };
   return Object.fromEntries(names.map((name) => [name, keyOf(name)])) as Record<
     Name,
