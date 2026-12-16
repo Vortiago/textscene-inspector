@@ -119,6 +119,11 @@ class Splicer {
   private readonly splice: StatementRewrite = (statement) => {
     const first = this.firstCall(statement);
     if (!first) return statement;
+    // Each declarator runs before the next, so a later one's splice follows the ones before it.
+    if (statement.kind === 'declaration' && statement.declarators.length > 1)
+      return statement.declarators.flatMap((declarator) =>
+        this.splice({ ...statement, declarators: [declarator] })
+      );
     if (statement.kind === 'control flow')
       throw new Error(
         `expected the call of ${first.rname} at line ${first.position.line} outside a condition, to splice it into main`

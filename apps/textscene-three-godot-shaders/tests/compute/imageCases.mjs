@@ -103,6 +103,23 @@ void main() {
     }
   ),
   imageCase(
+    'image declarators: a helper in a later declarator runs after the ones before it',
+    `layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, rgba32f) uniform restrict writeonly image2D ordered;
+int n = 0;
+int id() { return n + int(gl_GlobalInvocationID.x); }
+void main() {
+  int a = n++, b = id();
+  imageStore(ordered, ivec2(gl_GlobalInvocationID.xy), vec4(float(a), float(b), 0.0, 1.0));
+}
+`,
+    {
+      groups: [3, 1, 1],
+      resources: [image(0, FLOAT4, 3, 1, '00'.repeat(3 * 16))],
+      compare: { '0:0': FEW_ULPS },
+    }
+  ),
+  imageCase(
     'image read and write: an rgba32f image scaled in place',
     `layout(local_size_x = 4, local_size_y = 4) in;
 layout(set = 0, binding = 0, rgba32f) uniform restrict image2D values;

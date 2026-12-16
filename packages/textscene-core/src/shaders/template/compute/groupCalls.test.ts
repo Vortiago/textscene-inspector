@@ -79,6 +79,14 @@ describe('withGroupCallsInlined', () => {
     ).toThrow(/to splice it into main|beside a spliced call/);
   });
 
+  it('splices a call in a later declarator after the declarators before it', () => {
+    const text = mainText(
+      'int n = 0;\nint id() {\nreturn n + int(gl_GlobalInvocationID.x);\n}\nvoid main() {\nint a = n++, b = id();\nimageStore(dest, ivec2(0), vec4(float(b)));\n}'
+    );
+    expect(text.indexOf('int a = n++;')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('int a = n++;')).toBeLessThan(text.indexOf('lowered_id_1 ='));
+  });
+
   it('leaves a call of a function that touches no group state', () => {
     const text = mainText(
       'float half_of(float v) {\nreturn v * 0.5;\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(half_of(1.0)));\n}'
