@@ -98,6 +98,14 @@ void main() { b0.v = 1.0; }
     );
   });
 
+  it('refuses a dispatch whose bindings at no slot pass the bytes it may bind, as a worker copies them too', () => {
+    const unused = { set: 9, binding: 0, buffer: new ArrayBuffer(2 ** 28 + 4) };
+    const dispatch = { ...dispatchWith(new ArrayBuffer(16)) };
+    expect(() => checkDispatch(program(), { ...dispatch, bindings: [...dispatch.bindings, unused] })).toThrow(
+      `expected at most ${2 ** 28} bytes bound in a dispatch, found ${2 ** 28 + 4}`
+    );
+  });
+
   it('refuses a step limit past the most a run may spend', () => {
     const stepLimit = Number.MAX_VALUE;
     expect(() => checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(

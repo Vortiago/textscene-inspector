@@ -5,7 +5,7 @@ import {
   VULKAN_WORKGROUP_SIZE_AT_MOST,
 } from '../../godot/rendering/vulkanDriver.js';
 import { isMultisampleType, opaqueTypeInfo } from '../language/types.js';
-import { bindingsBySlot } from './bindingSlots.js';
+import { bindingBytesOf, bindingsBySlot } from './bindingSlots.js';
 import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from './computeProgram.js';
 import { CUBE_FACES, formatOfName } from './cpu/images.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from './dispatchTypes.js';
@@ -214,16 +214,11 @@ function imageCountProblems(program: ComputeProgram): string[] {
   return [`expected at most ${IMAGES_PER_DISPATCH_AT_MOST} images in a dispatch, found ${images}`];
 }
 
-/** The bytes a dispatch may bind: each slot gets its own copy, so one buffer counts once per slot. */
+/** The bytes a dispatch may bind: each binding is copied, at a slot or into a worker, once per entry. */
 const BOUND_BYTES_PER_DISPATCH_AT_MOST = 2 ** 28;
 
-function boundBytesProblems(bound: readonly (ComputeBinding | undefined)[]): string[] {
-  let bytes = 0;
-  for (const binding of bound) {
-    bytes += binding?.buffer?.byteLength ?? 0;
-    for (const image of binding?.images ?? (binding?.image ? [binding.image] : []))
-      bytes += image.bytes.byteLength;
-  }
+function boundBytesProblems(bindings: readonly ComputeBinding[]): string[] {
+  const bytes = bindingBytesOf(bindings);
   if (bytes <= BOUND_BYTES_PER_DISPATCH_AT_MOST) return [];
   return [`expected at most ${BOUND_BYTES_PER_DISPATCH_AT_MOST} bytes bound in a dispatch, found ${bytes}`];
 }
@@ -238,7 +233,7 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
     ...pushConstantProblems(program, dispatch.pushConstant),
     ...specializationProblems(program, dispatch.specialization),
     ...imageCountProblems(program),
-    ...boundBytesProblems(bound),
+    ...boundBytesProblems(dispatch.bindings),
     ...program.resources.flatMap((resource) => bindingProblem(resource, bound[resource.slot]) ?? []),
   ];
   if (problems.length > 0) throw new ComputeDispatchError(problems);
