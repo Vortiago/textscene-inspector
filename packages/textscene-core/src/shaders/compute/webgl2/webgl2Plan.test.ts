@@ -176,6 +176,18 @@ void main() {\n${body}}\n`;
     expect(webgl2Plan(program!)).toEqual({ reason: expect.stringContaining('compile work') });
   });
 
+  it('leaves a program whose writer fill takes more layers than WebGL2 draw buffers to the CPU path', () => {
+    const writes = Array.from(
+      { length: 9 },
+      (_, write) => `  cache[gl_LocalInvocationIndex + ${write * 64}u] = vec4(gl_GlobalInvocationID.x);\n`
+    );
+    const body = `${writes.join('')}  barrier();
+  imageStore(dest, ivec2(gl_GlobalInvocationID.xy), cache[gl_LocalInvocationIndex + 512u]);\n`;
+    expect(webgl2Plan(programOf(`${IMAGES}shared vec4 cache[576];\n`, body))).toEqual({
+      reason: 'a pass that stores 9 colours, past the 8 draw buffers a WebGL2 browser gives',
+    });
+  });
+
   describe('an image that an invocation loads', () => {
     const COUNTER = 'layout(set = 0, binding = 0, r32f) uniform image2D img;\n';
 

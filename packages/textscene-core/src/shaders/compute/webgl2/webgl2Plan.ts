@@ -1,5 +1,10 @@
 import { CompileWorkError, withCompileWork } from '../../language/compileWork.js';
-import { computePasses, type ComputePass, type ComputeTarget } from '../../template/compute/computePasses.js';
+import {
+  colorCountOf,
+  computePasses,
+  type ComputePass,
+  type ComputeTarget,
+} from '../../template/compute/computePasses.js';
 import {
   emitComputePass,
   UnemittedCallError,
@@ -145,6 +150,9 @@ function passPrefixedName(program: ComputeProgram): string | undefined {
   return undefined;
 }
 
+/** ANGLE, under Chrome, Edge and Safari, gives at most 8 (Constants.h IMPLEMENTATION_MAX_DRAW_BUFFERS). */
+const DRAW_BUFFERS_AT_MOST = 8;
+
 function plannedWithin(program: ComputeProgram): Webgl2Plan {
   const declared = declaredReason(program);
   if (declared) return { reason: declared };
@@ -158,6 +166,11 @@ function plannedWithin(program: ComputeProgram): Webgl2Plan {
   }
   const unread = passes.find((pass) => !canReadBackTarget(pass.target));
   if (unread) return { reason: unreadReason(unread.target) };
+  const crowded = passes.find(({ target }) => colorCountOf(target) > DRAW_BUFFERS_AT_MOST);
+  if (crowded)
+    return {
+      reason: `a pass that stores ${colorCountOf(crowded.target)} colours, past the ${DRAW_BUFFERS_AT_MOST} draw buffers a WebGL2 browser gives`,
+    };
   try {
     return { draws: passes.map((pass) => emitComputePass(pass)) };
   } catch (error) {

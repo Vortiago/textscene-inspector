@@ -2,7 +2,7 @@ import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { roundUp } from '../template/blockLayout.js';
 import { bindingsBySlot } from './bindingSlots.js';
-import { checkDispatch } from './checkDispatch.js';
+import { checkDispatch, checkSpecialisedBindings } from './checkDispatch.js';
 import { declaredDispatch, type ComputeProgram } from './computeProgram.js';
 import type { ComputeTraceEntry, RunState } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from './cpu/images.js';
@@ -150,6 +150,7 @@ export function dispatchGroups(
 ): GroupsResult {
   const given = bindingsBySlot(program.slots, dispatch);
   const compiled = compiledFor(program, dispatch.specialization, dispatch.trace !== undefined);
+  if (compiled.memory !== program) checkSpecialisedBindings(compiled.memory.resources, given);
   if (compiled.mainWaits || dispatch.trace) compiled.checkWorkgroupLanes();
   const slots = boundSlots(program, given, options);
   const pushBytes = dispatch.pushConstant?.slice(0) ?? new ArrayBuffer(0);

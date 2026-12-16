@@ -356,6 +356,41 @@ void main() {}
   });
 });
 
+describe('a dispatch whose specialisation resizes a buffer', () => {
+  it('refuses a buffer smaller than the specialised layout before the run reads past it', () => {
+    const sized = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(constant_id = 0) const uint N = 1u;
+layout(set = 0, binding = 0, std430) buffer Data { float values[N]; } data;
+void main() { data.values; }
+`);
+    const dispatch = {
+      groups: [1, 1, 1] as const,
+      bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(4) }],
+      specialization: [{ id: 0, value: 50_000_000 }],
+    };
+    expect(() => dispatchGroups(sized, dispatch, { first: 0, end: 1 })).toThrow(
+      'set 0, binding 0 (data): expected at least 200000000 bytes, found 4'
+    );
+  });
+});
+
+describe('the bytes a dispatch binds', () => {
+  it('counts an image a buffer binding also carries, as a worker copies it too', () => {
+    const image = {
+      format: 'DATA_FORMAT_R32_SFLOAT',
+      width: 2 ** 14,
+      height: 2 ** 12,
+      bytes: new ArrayBuffer(2 ** 28),
+    };
+    const dispatch = { ...dispatchWith(new ArrayBuffer(16)) };
+    const mixed = { set: 9, binding: 0, buffer: new ArrayBuffer(4), image };
+    expect(() => checkDispatch(program(), { ...dispatch, bindings: [mixed] })).toThrow(
+      `expected at most ${2 ** 28} bytes bound in a dispatch, found ${2 ** 28 + 4}`
+    );
+  });
+});
+
 describe('checkDispatch on specialisation constants', () => {
   const program = () =>
     compiled(`#version 450

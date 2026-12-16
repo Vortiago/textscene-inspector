@@ -109,7 +109,7 @@ export type SpecializationValues = ReadonlyMap<number, number | boolean>;
 export class CompiledProgram implements ProgramContext {
   readonly structOf: StructOf;
   private readonly stage: TemplateStageNode;
-  private readonly memory: Pick<ComputeProgram, 'resources' | 'pushConstant'>;
+  readonly memory: Pick<ComputeProgram, 'resources' | 'pushConstant'>;
   readonly folding = new GlslangFolding(asWritten);
   readonly writes = new WriteFinder();
   /** The folded lanes of each `const` global that glslang folds; written only by `declareGlobal`. */

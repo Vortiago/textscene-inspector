@@ -234,7 +234,23 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
     ...specializationProblems(program, dispatch.specialization),
     ...imageCountProblems(program),
     ...boundBytesProblems(dispatch.bindings),
-    ...program.resources.flatMap((resource) => bindingProblem(resource, bound[resource.slot]) ?? []),
+    ...bindingProblems(program.resources, bound),
   ];
+  if (problems.length > 0) throw new ComputeDispatchError(problems);
+}
+
+function bindingProblems(
+  resources: readonly ComputeResource[],
+  bound: readonly (ComputeBinding | undefined)[]
+): string[] {
+  return resources.flatMap((resource) => bindingProblem(resource, bound[resource.slot]) ?? []);
+}
+
+/** Throws for a binding short of the layout its specialisation gives a block, before a run reads it. */
+export function checkSpecialisedBindings(
+  resources: readonly ComputeResource[],
+  bound: readonly (ComputeBinding | undefined)[]
+): void {
+  const problems = bindingProblems(resources, bound);
   if (problems.length > 0) throw new ComputeDispatchError(problems);
 }

@@ -34,7 +34,7 @@ import type { Stacked, Vec4 } from '../../tslTypes.js';
 import type { RowBlock } from '../rowBlock.js';
 import type { BuffersApart } from '../templateBuffers.js';
 import type { TemplateUniform } from '../templateUniforms.js';
-import { type ComputePass, type ComputeTarget } from './computePasses.js';
+import { colorCountOf, type ComputePass, type ComputeTarget } from './computePasses.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, COMPUTE_GROUP_ROW, computeColorName } from './passNames.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
 import { tileImageName, tileSize, type TileTarget } from './groupTiles.js';
@@ -185,11 +185,6 @@ function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: N
     };
     return { written, held };
   });
-}
-
-function colorCountOf(target: ComputeTarget): number {
-  if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
-  return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;
 }
 
 /** A triangle over the target, its fragment the invocation of its texel. */

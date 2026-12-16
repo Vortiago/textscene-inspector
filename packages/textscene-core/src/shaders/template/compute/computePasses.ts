@@ -95,6 +95,12 @@ export interface ScatterTarget {
   readonly isLayered?: boolean;
 }
 
+/** The colours a pass draws: one per layer of a writer fill or of an image's layers drawn together. */
+export function colorCountOf(target: ComputeTarget): number {
+  if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
+  return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;
+}
+
 /** A render pass of a compute stage: the fragment at a texel of its target is the invocation storing it. */
 export interface ComputePass {
   readonly target: ComputeTarget;

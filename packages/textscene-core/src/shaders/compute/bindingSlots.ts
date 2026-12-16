@@ -43,11 +43,11 @@ export function bindingsBySlot(
   return bound;
 }
 
-/** The bytes `bindings` hold in buffers and images. */
+/** The bytes `bindings` hold in buffers and images, every field counted: a worker clones each. */
 export function bindingBytesOf(bindings: readonly ComputeBinding[]): number {
   let bytes = 0;
   for (const { buffer, image, images } of bindings) {
-    bytes += buffer?.byteLength ?? image?.bytes.byteLength ?? 0;
+    bytes += (buffer?.byteLength ?? 0) + (image?.bytes.byteLength ?? 0);
     for (const element of images ?? []) bytes += element.bytes.byteLength;
   }
   return bytes;
