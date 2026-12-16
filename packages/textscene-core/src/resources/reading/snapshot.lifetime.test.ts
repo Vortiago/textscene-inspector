@@ -31,7 +31,7 @@ it.each(['one loader', 'no loader'])(
       ...closedEnvironment(snapshot, 'plain', ''),
       ...closedEnvironment(snapshot, 'with_sky', 'sky = SubResource("sky")'),
     ];
-    await collectGarbage();
+    await collectGarbage(closed);
 
     for (const ref of closed) expect(ref.deref()).toBeUndefined();
     expect(source.current().read(nodeReference('SubResource("open")', open.tables), ENVIRONMENT)).toBe(
