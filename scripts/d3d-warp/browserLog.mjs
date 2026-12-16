@@ -1,2 +1,4 @@
-// Playwright reads DEBUG when imported. Include native GPU errors on local WARP runs too.
-process.env.DEBUG ??= 'pw:browser';
+const namespaces = process.env.DEBUG?.split(/[\s,]+/).filter(Boolean) ?? [];
+
+// Playwright reads DEBUG when imported, before the WARP launcher runs.
+if (!namespaces.includes('pw:browser')) process.env.DEBUG = [...namespaces, 'pw:browser'].join(',');

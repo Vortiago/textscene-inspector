@@ -180,7 +180,7 @@ const CUBE_MIPMAP_GENERATION = {
     "CallExpression:matches([callee.computed=false][callee.property.name='generateMipmap'], [callee.property.value='generateMipmap'])" +
     ":matches([arguments.0.computed=false][arguments.0.property.name='TEXTURE_CUBE_MAP'], [arguments.0.property.value='TEXTURE_CUBE_MAP'])",
   message:
-    'Downsample cube faces explicitly as CubeRadiance does. The automatic path lost the WebGL context on Windows WARP (#2444).',
+    'Downsample rendered cube faces explicitly as CubeRadiance does to avoid Windows WARP context loss (#2444). This guard covers direct WebGL calls only.',
 };
 
 /** A GL query of state three tracks waits on the GPU process: three's own record answers at no cost. */

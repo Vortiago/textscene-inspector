@@ -58,7 +58,7 @@ export class CubeRadiance implements RadianceInPlace {
     energy: number
   ) {
     this.mipmaps = radianceCubeMipmaps(size);
-    // Only mip 0 receives draws. Attaching the generated levels creates six unused framebuffers per mip.
+    // Only base faces have dedicated framebuffers. The mip blits borrow two of them.
     this.raw = new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS);
     this.radiance = withMipLevels(new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS), this.mipmaps);
     this.scene.add(sky.mesh);
@@ -132,6 +132,7 @@ export class CubeRadiance implements RadianceInPlace {
       for (let face = 0; face < CUBE_FACES; face++) {
         const scene = { face, position, time, energy, toneMapping: this.toneMapping, lights: this.lights };
         writeCubemapSkyBindings(this.sky, scene);
+        // After blits, setRenderTarget must reattach the base face before each raw draw.
         this.gl.setRenderTarget(this.raw, face, 0);
         this.gl.render(this.scene, faceCamera);
       }
@@ -172,17 +173,18 @@ export class CubeRadiance implements RadianceInPlace {
     // A restored context gives three a new raw texture with only its base level.
     if (texture !== this.allocated) this.allocateMipmaps(texture);
     const drawn = framebufferOf(this.gl, this.radiance);
-    // Three reattaches the face on each cube draw, so two base framebuffers can serve every blit.
+    // Explicit blits avoid glGenerateMipmap (cubemap_filter.cpp:137) on WARP.
     try {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebufferOf(this.gl, this.raw, 0, 0));
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebufferOf(this.gl, this.raw, 0, 1));
       for (let level = 1; level < this.mipmaps; level++) {
+        const sourceSize = levelSize(this.size, level - 1);
         const size = levelSize(this.size, level);
         for (let face = 0; face < CUBE_FACES; face++) {
           const side = gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
           gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, side, texture, level - 1);
           gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, side, texture, level);
-          gl.blitFramebuffer(0, 0, size * 2, size * 2, 0, 0, size, size, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+          gl.blitFramebuffer(0, 0, sourceSize, sourceSize, 0, 0, size, size, gl.COLOR_BUFFER_BIT, gl.LINEAR);
         }
       }
     } finally {
