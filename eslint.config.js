@@ -106,6 +106,37 @@ const BROWSER_AND_NODE_SOURCES = [
   'packages/textscene-previewer/src/**/*.{ts,tsx}',
 ];
 
+/** The shader module's imports (ADR-0072). */
+const SHADER_MODULE_IMPORTS = {
+  group: [
+    'react',
+    'react/*',
+    'react-dom',
+    'react-dom/*',
+    '@react-three/*',
+    '*.tsx',
+    '**/*.tsx',
+    ...CORE_DIRECTORIES_OUTSIDE_SHADERS.flatMap((directory) => [`**/${directory}`, `**/${directory}/**`]),
+    // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
+    '!three/**',
+    // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
+    '!@textscene/utils',
+    '!@textscene/utils/perObject',
+    '!@textscene/utils/truncate',
+    '!@textscene/utils/logger',
+  ],
+  message:
+    'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+};
+
+/** The CPU evaluator builds or copies a typed value only through meteredValues.ts, which spends its lanes. */
+const UNMETERED_VALUES = {
+  group: ['./values.js', '**/cpu/values.js'],
+  importNames: ['cloned', 'zeroValue'],
+  message:
+    'Build or copy a value with zeroCopierFor or copied (cpu/meteredValues.ts), which spend its lanes as steps. Or add `// eslint-disable-next-line no-restricted-imports -- <what bounds the copy>`.',
+};
+
 /** One `no-restricted-imports` setting: a later block's setting replaces an earlier one, so each block lists every group it needs. */
 function restrictedImports(patterns, paths = []) {
   return ['error', { paths, patterns }];
@@ -452,33 +483,18 @@ export default [
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': restrictedImports(
-        [
-          {
-            group: [
-              'react',
-              'react/*',
-              'react-dom',
-              'react-dom/*',
-              '@react-three/*',
-              '*.tsx',
-              '**/*.tsx',
-              ...CORE_DIRECTORIES_OUTSIDE_SHADERS.flatMap((directory) => [
-                `**/${directory}`,
-                `**/${directory}/**`,
-              ]),
-              // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
-              '!three/**',
-              // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
-              '!@textscene/utils',
-              '!@textscene/utils/perObject',
-              '!@textscene/utils/truncate',
-              '!@textscene/utils/logger',
-            ],
-            message:
-              'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
-          },
-          ...NODE_ONLY_PATTERNS,
-        ],
+        [SHADER_MODULE_IMPORTS, ...NODE_ONLY_PATTERNS],
+        NODE_BUILTIN_PATHS
+      ),
+    },
+  },
+  // A user program sets the sizes of its values, so every build or copy of one spends steps.
+  {
+    files: ['packages/textscene-core/src/shaders/compute/**/*.ts'],
+    ignores: ['**/*.test.ts', 'packages/textscene-core/src/shaders/compute/cpu/meteredValues.ts'],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [SHADER_MODULE_IMPORTS, UNMETERED_VALUES, ...NODE_ONLY_PATTERNS],
         NODE_BUILTIN_PATHS
       ),
     },

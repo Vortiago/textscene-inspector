@@ -2,6 +2,7 @@ import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { BoundImage, SamplerSettings } from './images.js';
 import type { Value } from './lanes.js';
 import { ARRAY_LANES } from './valueBudget.js';
+// eslint-disable-next-line no-restricted-imports -- a trace copy is bounded by TRACE_LANES_AT_MOST, not steps
 import { cloned } from './values.js';
 import type { BoundMemory } from './memory.js';
 
@@ -82,18 +83,6 @@ export function step(frame: Frame, position: SourcePosition): void {
 /** Counts several steps at once: the lanes a copy or comparison walks, or the statements a block runs. */
 export function spendSteps(run: RunState, steps: number, position: SourcePosition): void {
   if ((run.steps += steps) > run.stepLimit) throw new StepLimitError(run.stepLimit, position);
-}
-
-/** Gives a fresh copy of a zero value on each call. */
-export type ZeroCopier = (run: RunState) => Value;
-
-/** A fresh copy of `zero` on each call, its lanes counted where `steps` is not zero. */
-export function zeroCopierOf(zero: Value, steps: number, position: SourcePosition): ZeroCopier {
-  if (steps === 0) return () => cloned(zero);
-  return (run) => {
-    spendSteps(run, steps, position);
-    return cloned(zero);
-  };
 }
 
 /** The lanes a trace may hold: each entry keeps its own copy, so the step limit does not bound them. */

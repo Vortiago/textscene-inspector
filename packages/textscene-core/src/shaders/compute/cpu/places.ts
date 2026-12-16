@@ -18,7 +18,8 @@ import { byteSize, LANE_BYTES, laneStrideOf, readerOf, writerOf, type MemoryType
 import type { Binding } from './scope.js';
 import { memberIndexOf } from '../../language/memberIndex.js';
 import { walkStepsOf } from './valueBudget.js';
-import { cloned, zeroValue, type StructOf } from './values.js';
+import { copied, zeroCopierFor, type ZeroCopier } from './meteredValues.js';
+import type { StructOf } from './values.js';
 
 /** An expression compiled to a function of the frame. */
 export type Evaluate = (frame: Frame) => Value;
@@ -528,17 +529,22 @@ class StorageSlot implements BoundPlace {
   bound: BoundContainer;
   key: number | undefined;
 
-  constructor(private readonly zero: (frame: Frame) => Value) {}
+  constructor(
+    private readonly zero: ZeroCopier,
+    private readonly steps: number,
+    private readonly position: SourcePosition
+  ) {}
 
   read(): Value {
     const container = this.bound ? this.bound() : this.container;
-    if (this.key === undefined || container === NO_VALUE) return this.zero(this.frame);
+    if (this.key === undefined || container === NO_VALUE) return this.zero(this.frame.run);
     return container[this.key]!;
   }
 
   write(value: Value): void {
     const container = this.bound ? this.bound() : this.container;
-    if (this.key !== undefined && container !== NO_VALUE) container[this.key] = cloned(value);
+    if (this.key !== undefined && container !== NO_VALUE)
+      container[this.key] = copied(this.frame.run, value, this.steps, this.position);
   }
 }
 
@@ -548,12 +554,12 @@ class LanesSlot implements BoundPlace {
   bound: BoundContainer;
   lanes: readonly number[] | undefined;
 
-  constructor(private readonly zero: (frame: Frame) => Value) {}
+  constructor(private readonly zero: ZeroCopier) {}
 
   read(): Value {
     const { lanes } = this;
     const container = this.bound ? this.bound() : this.container;
-    if (!lanes || container === NO_VALUE) return this.zero(this.frame);
+    if (!lanes || container === NO_VALUE) return this.zero(this.frame.run);
     const out = new Array<Value>(lanes.length);
     for (let index = 0; index < lanes.length; index++) out[index] = container[lanes[index]!]!;
     return out;
@@ -593,7 +599,7 @@ class MemorySlot implements BoundPlace {
 /** A value of `located.type` as a whole: one range check, then the reader or writer of its type. */
 function wholeAccess(
   located: MemoryPlace,
-  zero: () => Value,
+  zero: ZeroCopier,
   steps: number,
   position: SourcePosition
 ): MemoryAccess {
@@ -603,13 +609,14 @@ function wholeAccess(
   const write = writerOf(type);
   return {
     read(frame, address) {
-      // A zero is built anew on each read, so an address out of range spends as a read in range does.
-      if (steps !== 0) spendSteps(frame.run, steps, position);
-      if (!isAddress(address)) return zero();
+      if (!isAddress(address)) return zero(frame.run);
       const memory = frame.run.memories[resource]!;
-      if (memory.fits(address, size)) return read(memory, address);
-      invalidAccess(frame, position);
-      return zero();
+      if (!memory.fits(address, size)) {
+        invalidAccess(frame, position);
+        return zero(frame.run);
+      }
+      if (steps !== 0) spendSteps(frame.run, steps, position);
+      return read(memory, address);
     },
     write(frame, address, value) {
       if (!isAddress(address)) return;
@@ -658,12 +665,7 @@ function swizzledAccess(
   };
 }
 
-function memoryPlace(
-  located: MemoryPlace,
-  zero: () => Value,
-  steps: number,
-  position: SourcePosition
-): Place {
+function memoryPlace(located: MemoryPlace, zero: ZeroCopier, steps: number, position: SourcePosition): Place {
   const access = located.swizzle
     ? swizzledAccess(located, located.swizzle, position)
     : wholeAccess(located, zero, steps, position);
@@ -683,13 +685,9 @@ function memoryPlace(
 
 function placeFrom(located: Located, node: Expression, structOf: StructOf): Place {
   const size = arraySizeOf(node);
-  const zero = () => zeroValue(node.type, size > 0 ? size : undefined, structOf);
+  const zero = zeroCopierFor(node.type, size > 0 ? size : undefined, structOf, node.position);
   const steps = walkStepsOf(node.type, fixedArraySizeOf(node), structOf);
   if (located.kind === 'memory') return memoryPlace(located, zero, steps, node.position);
-  const meteredZero = (frame: Frame) => {
-    if (steps !== 0) spendSteps(frame.run, steps, node.position);
-    return zero();
-  };
   if (located.kind === 'lanes') {
     const place = placeOver(
       (frame, slot: LanesSlot) => {
@@ -698,12 +696,12 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
         slot.lanes = located.lanes(frame);
         slot.container = container;
       },
-      () => new LanesSlot(meteredZero)
+      () => new LanesSlot(zero)
     );
     return {
       ...place,
       bind: (frame) => {
-        const slot = new LanesSlot(meteredZero);
+        const slot = new LanesSlot(zero);
         slot.frame = frame;
         slot.bound = located.bindContainer(frame);
         slot.lanes = located.lanes(frame);
@@ -718,12 +716,12 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
       slot.key = located.key(frame, container);
       slot.container = container;
     },
-    () => new StorageSlot(meteredZero)
+    () => new StorageSlot(zero, steps, node.position)
   );
   return {
     ...place,
     bind: (frame) => {
-      const slot = new StorageSlot(meteredZero);
+      const slot = new StorageSlot(zero, steps, node.position);
       slot.frame = frame;
       slot.bound = located.bindContainer(frame);
       slot.key = located.key(frame, slot.bound());

@@ -4,11 +4,10 @@ import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { isBarrier } from './calls.js';
 import type { ExpressionCompiler } from './expressions.js';
-import { record, spendSteps, step, zeroCopierOf, type Frame } from './frame.js';
+import { record, spendSteps, step, type Frame } from './frame.js';
+import { zeroCopierFor } from './meteredValues.js';
 import type { Value } from './lanes.js';
 import type { Evaluate } from './places.js';
-import { walkStepsOf } from './valueBudget.js';
-import { zeroValue } from './values.js';
 
 /** How a statement ends: next, out of a loop or switch, a loop's next pass, or out of the function. */
 export const FLOW = { Next: 0, Break: 1, Continue: 2, Return: 3 } as const;
@@ -134,11 +133,7 @@ export class StatementCompiler {
       this.compiler.scope.declare(declarator.name, { kind: 'local', slot });
       const { structOf, slots } = this.compiler;
       slots.budget.add(declarator.name, node.type, declarator.arraySize, structOf, declarator.position);
-      const zero = zeroCopierOf(
-        zeroValue(node.type, declarator.arraySize, structOf),
-        walkStepsOf(node.type, declarator.arraySize, structOf),
-        declarator.position
-      );
+      const zero = zeroCopierFor(node.type, declarator.arraySize, structOf, declarator.position);
       const store = (frame: Frame) => {
         frame.locals[slot] = value ? value(frame) : zero(frame.run);
       };

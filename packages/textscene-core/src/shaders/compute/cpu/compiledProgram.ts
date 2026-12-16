@@ -16,13 +16,14 @@ import {
 } from '../computeProgram.js';
 import { isBarrier } from './calls.js';
 import { ExpressionCompiler } from './expressions.js';
-import { step, zeroCopierOf, type Frame, type RunState, type ZeroCopier } from './frame.js';
+import { step, type Frame, type RunState } from './frame.js';
+import { zeroCopierFor, type ZeroCopier } from './meteredValues.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { BoundPlace, Evaluate } from './places.js';
 import { Scope, type Binding } from './scope.js';
 import { specialisedStage } from './specialisedStage.js';
 import { FLOW, StatementCompiler, stepsOf, type Flow, type Execute, type Steps } from './statements.js';
-import { zeroValue, type StructOf } from './values.js';
+import type { StructOf } from './values.js';
 import {
   LaneBudget,
   KEPT_LOCAL_LANES_AT_MOST,
@@ -30,14 +31,14 @@ import {
   SHARED_LANES_AT_MOST,
   ARRAY_LANES,
   WAITING_WORKGROUP_LANES_AT_MOST,
-  walkStepsOf,
 } from './valueBudget.js';
 
 /** A user function, compiled: how a call enters it and runs its body. */
 export interface CompiledFunction {
   readonly parameterSlots: readonly number[];
   /** What an `out` parameter holds before the function writes it: GLSL leaves it undefined. */
-  readonly parameterZeros: readonly Value[];
+  /** The zero an `out` parameter starts at, or nothing for an opaque one. */
+  readonly parameterZeros: readonly (ZeroCopier | undefined)[];
   /** The locals of one call, which the caller fills at `parameterSlots`. */
   newLocals(): Value[];
   /** Counts the call against the step budget, and gives the callee's frame over `locals`. */
@@ -278,8 +279,7 @@ export class CompiledProgram implements ProgramContext {
   }
 
   private zeroCopierOf(type: string, arraySize: number | undefined, position: SourcePosition): ZeroCopier {
-    const steps = walkStepsOf(type, arraySize, this.structOf);
-    return zeroCopierOf(zeroValue(type, arraySize, this.structOf), steps, position);
+    return zeroCopierFor(type, arraySize, this.structOf, position);
   }
 
   /** A `const` global's value, a specialisation constant's from the dispatch where it gives one. */
@@ -351,9 +351,9 @@ export class CompiledProgram implements ProgramContext {
       return slot;
     });
     const parameterZeros = node.arguments.map((argument, index) => {
-      if (opaque[index] !== undefined) return 0;
+      if (opaque[index] !== undefined) return undefined;
       budget.add(argument.name, argument.type, argument.arraySize, this.structOf, node.position);
-      return zeroValue(argument.type, argument.arraySize, this.structOf);
+      return zeroCopierFor(argument.type, argument.arraySize, this.structOf, argument.position);
     });
     const outer: ConstantScope = new Map(this.constantGlobals);
     for (const { name } of node.arguments) outer.set(name, undefined);

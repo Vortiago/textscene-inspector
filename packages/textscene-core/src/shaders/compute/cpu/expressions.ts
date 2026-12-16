@@ -21,7 +21,7 @@ import {
 } from './places.js';
 import type { CompiledFunction, OpaqueArgument, OpaqueArguments, ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
-import { cloned } from './values.js';
+import { copied } from './meteredValues.js';
 import { walkStepsOf, type LaneBudget } from './valueBudget.js';
 
 const unsupported = (reason: string, position: SourcePosition): never => {
@@ -76,7 +76,9 @@ export class ExpressionCompiler implements PlaceContext {
   owned(node: Expression): Evaluate {
     const evaluate = this.expression(node);
     if (!needsCopy(node) || this.isFreshTemporary(node)) return evaluate;
-    return this.walked(node, (frame) => cloned(evaluate(frame)));
+    const steps = this.walkStepsOf(node);
+    const { position } = node;
+    return (frame) => copied(frame.run, evaluate(frame), steps, position);
   }
 
   /** `evaluate`, which walks every lane of `node`'s value, with those lanes counted as steps. */
@@ -361,8 +363,7 @@ export class ExpressionCompiler implements PlaceContext {
       fills.push((frame, locals, bound) => {
         const found = place.bind(frame);
         bound.push(found);
-        if (steps !== 0) spendSteps(frame.run, steps, position);
-        locals[slot] = cloned(initial ?? found.read());
+        locals[slot] = initial ? initial(frame.run) : copied(frame.run, found.read(), steps, position);
       });
     });
     return {
