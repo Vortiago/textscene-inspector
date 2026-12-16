@@ -207,21 +207,39 @@ export class ComputeRunner {
     const onAbort = () => ranges.forEach((_, index) => this.stop(index, abortError()));
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
-      const parts = await Promise.all(
-        ranges.map((range, index) =>
-          this.slotAt(index).run(program, dispatch, range, this.nextJob++, ranges.length > 1)
-        )
-      );
+      const parts = await this.batchesOf(program, dispatch, ranges);
       return {
         ...mergedResult(program, dispatch, parts),
         path: 'cpu workers',
-        reason: reasonOf(program, ranges.length),
+        reason: reasonOf(program, parts.length),
       };
     } catch (error) {
       ranges.forEach((_, index) => this.stop(index, error as Error));
       throw error;
     } finally {
       signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  /** Each batch spends a share of the step limit; past it, one worker runs the whole dispatch again. */
+  private async batchesOf(
+    program: ComputeProgram,
+    dispatch: ComputeDispatch,
+    ranges: readonly GroupRange[]
+  ): Promise<GroupsResult[]> {
+    if (ranges.length === 1)
+      return [await this.slotAt(0).run(program, dispatch, ranges[0]!, this.nextJob++, false)];
+    const stepLimit = Math.floor((dispatch.stepLimit ?? DEFAULT_STEP_LIMIT) / ranges.length);
+    const shared = { ...dispatch, stepLimit };
+    try {
+      return await Promise.all(
+        ranges.map((range, index) => this.slotAt(index).run(program, shared, range, this.nextJob++, true))
+      );
+    } catch (error) {
+      if (!(error instanceof StepLimitError)) throw error;
+      ranges.forEach((_, index) => this.stop(index, error));
+      const whole = { first: 0, end: ranges.at(-1)!.end };
+      return [await this.slotAt(0).run(program, dispatch, whole, this.nextJob++, false)];
     }
   }
 
@@ -287,16 +305,13 @@ function reasonOf(program: ComputeProgram, batches: number): string {
     : `no atomic on a buffer or an image, so ${batches} workers ran the workgroups in batches`;
 }
 
-/** The batches' writes merged in group order, and their costs summed; throws past the step limit in all. */
+/** The batches' writes merged in group order, and their costs summed. */
 function mergedResult(
   program: ComputeProgram,
   dispatch: ComputeDispatch,
   parts: readonly GroupsResult[]
 ): GroupsResult {
   if (parts.length === 1) return parts[0]!;
-  const steps = sum(parts, (part) => part.statistics.steps);
-  const stepLimit = dispatch.stepLimit ?? DEFAULT_STEP_LIMIT;
-  if (steps > stepLimit) throw stepLimitError(parts, stepLimit);
   const given = bindingsBySlot(program.slots, dispatch);
   const bindings = parts[0]!.bindings.map((first, slot): ComputeBinding => {
     return withBindingBytes(
@@ -319,19 +334,12 @@ function mergedResult(
     statistics: {
       groups: sum(parts, (part) => part.statistics.groups),
       invocations: sum(parts, (part) => part.statistics.invocations),
-      steps,
+      steps: sum(parts, (part) => part.statistics.steps),
     },
     invalidAccesses: sum(parts, (part) => part.invalidAccesses),
     ...(firstInvalidAccess ? { firstInvalidAccess } : {}),
     ...(trace ? { trace } : {}),
   };
-}
-
-/** The error one run in group order raises: at the last step of the batch that crosses the limit. */
-function stepLimitError(parts: readonly GroupsResult[], stepLimit: number): StepLimitError {
-  let steps = 0;
-  const crossing = parts.find((part) => (steps += part.statistics.steps) > stepLimit) ?? parts.at(-1)!;
-  return new StepLimitError(stepLimit, crossing.lastStep!);
 }
 
 const sum = <T>(items: readonly T[], of: (item: T) => number) =>

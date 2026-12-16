@@ -47,6 +47,15 @@ layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
 void main() { for (uint pass = 0u; pass < 4u; pass++) result.values[gl_GlobalInvocationID.x] += 1u; }
 `;
 
+const FIRST_GROUP_LOOPS = `#version 450
+layout(local_size_x = 8) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+void main() {
+  if (gl_WorkGroupID.x != 0u || gl_LocalInvocationID.x != 0u) return;
+  for (uint pass = 0u; pass < 100000u; pass++) result.values[0] += 1u;
+}
+`;
+
 const SPECIALISED = `#version 450
 layout(local_size_x_id = 0) in;
 layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
@@ -220,7 +229,37 @@ describe('ComputeRunner', () => {
     expect(() => dispatchCompute(program, dispatch)).toThrow(
       'loop passes, calls and copied or compared lanes'
     );
-    await expect(runner.dispatch(program, dispatch)).rejects.toMatchObject({ name: 'StepLimitError' });
+    await expect(runner.dispatch(program, dispatch)).rejects.toMatchObject({
+      name: 'StepLimitError',
+      limit: invocations * 2,
+    });
+  });
+
+  it('gives each batch a share of the step limit, so the batches together spend no more than it', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 4,
+    });
+    const invocations = 2048 * 8;
+
+    await runner.dispatch(programOf(STEPS_PER_LANE), dispatchOf(2048, invocations * 4, invocations * 20));
+
+    const limits = workers.flatMap((worker) =>
+      worker.requests.flatMap((request) => (request.kind === 'dispatch' ? [request.dispatch.stepLimit!] : []))
+    );
+    expect(limits).toHaveLength(4);
+    expect(limits.reduce((total, limit) => total + limit, 0)).toBeLessThanOrEqual(invocations * 20);
+  });
+
+  it('runs a dispatch whole when one batch passes its share, so uneven work passes as one run does', async () => {
+    const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 4 });
+    const program = programOf(FIRST_GROUP_LOOPS);
+    const { steps } = dispatchCompute(program, dispatchOf(2048, 4)).statistics;
+
+    const result = await runner.dispatch(program, dispatchOf(2048, 4, steps));
+
+    expect(result.statistics.steps).toBe(steps);
   });
 
   it('splits by the workgroup size the specialisation gives', async () => {

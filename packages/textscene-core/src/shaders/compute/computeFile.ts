@@ -63,6 +63,7 @@ function fileParts(source: ComputeSource): FileParts {
   let stage: StageLine[] | undefined;
   let isReadingVersions = false;
   let stageCharacters = 0;
+  checkStageCharacters(source.text.length, 'this file', at(source.path, 1));
   const lines = source.text.split('\n');
   for (const [index, line] of lines.entries()) {
     const position = at(source.path, index + 1);
@@ -143,7 +144,7 @@ function readVersion(text: string, versions: Map<string, string>, position: Retu
   versions.set(name, `\n${cUnescape(value.slice(1, -1))}\n\n`);
 }
 
-/** Godot sets no limit; includes or defines can grow a stage without bound. Its largest shader is 106 KB. */
+/** Godot sets no limit, so a file, its includes or defines could grow unbounded. Its largest is 106 KB. */
 const STAGE_CHARACTERS_AT_MOST = 4 * 1024 * 1024;
 
 export function checkStageCharacters(characters: number, what: string, position: SourcePosition): void {

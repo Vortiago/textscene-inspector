@@ -139,7 +139,6 @@ export interface GroupsResult extends Omit<ComputeResult, 'path' | 'reason'> {
   readonly invalidAccesses: number;
   /** Per binding and element, the mask of bytes stored: nothing where the program never stores. */
   readonly writes?: readonly (readonly (ArrayBuffer | undefined)[])[];
-  readonly lastStep?: SourcePosition;
 }
 
 /** Runs the workgroups of `range` on the CPU in this thread, over copies of the bound bytes. */
@@ -181,7 +180,6 @@ export function dispatchGroups(
     statistics: { groups, invocations: invocationCount(compiled.workgroupSize, groups), steps: run.steps },
     invalidAccesses: run.invalidAccesses,
     ...(options.recordsWrites ? { writes: slots.map(writtenMasks) } : {}),
-    ...(run.lastStep ? { lastStep: run.lastStep } : {}),
     ...(run.firstInvalidAccess ? { firstInvalidAccess: run.firstInvalidAccess } : {}),
     ...(run.trace ? { trace: run.trace } : {}),
   };

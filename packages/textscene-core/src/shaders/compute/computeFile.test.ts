@@ -71,3 +71,15 @@ describe('a stage that its version defines expand', () => {
     expect(() => computeStageLines(source)).toThrow(/expected at most 4194304 characters/);
   });
 });
+
+describe('a file larger than a stage may be', () => {
+  it('is refused before its versions are read, though the stage it chooses is small', () => {
+    const unused = 'x'.repeat(4 * 1024 * 1024);
+    const source = {
+      path: 'main.glsl',
+      version: 'small',
+      text: `#[versions]\nsmall = "";\nunused = "${unused}";\n#[compute]\n#version 450\nvoid main() {}\n`,
+    };
+    expect(() => computeStageLines(source)).toThrow(/this file: expected at most 4194304 characters/);
+  });
+});
