@@ -11,6 +11,8 @@ import { DISABLE_GPU_ENV, SUITE_STARTED_MARKER_ENV } from './test/integration/in
 import {
   INSTALLED_EXTENSIONS_DIR_ENV,
   installArgs,
+  installedDespiteExitCrash,
+  installedManifestPath,
   installedLaunchOptions,
   installedLaunchPaths,
   SUITE_HOST_MANIFEST,
@@ -128,5 +130,47 @@ describe('SUITE_HOST_MANIFEST', () => {
     expect(`${SUITE_HOST_MANIFEST.publisher}.${SUITE_HOST_MANIFEST.name}`).not.toBe(
       'vortiago.textscene-inspector'
     );
+  });
+});
+
+describe('installedDespiteExitCrash', () => {
+  const manifest = { name: 'textscene-inspector', publisher: 'vortiago', version: '1.0.0' };
+  const crash = {
+    exitCode: 134,
+    stdout:
+      "Installing extensions...\nExtension 'textscene-inspector-1.0.0.vsix' was successfully installed.\n",
+  };
+  const installed = JSON.stringify(manifest);
+
+  it('accepts an abort after the CLI reported the install and wrote the manifest', () => {
+    expect(installedDespiteExitCrash(crash, installed, manifest)).toBe(true);
+  });
+
+  it('refuses an abort before the CLI reported the install (error case)', () => {
+    expect(
+      installedDespiteExitCrash({ ...crash, stdout: 'Installing extensions...\n' }, installed, manifest)
+    ).toBe(false);
+  });
+
+  it('refuses an abort when the extensions directory holds no manifest (edge case)', () => {
+    expect(installedDespiteExitCrash(crash, undefined, manifest)).toBe(false);
+  });
+
+  it('refuses an installed manifest of another version (edge case)', () => {
+    expect(
+      installedDespiteExitCrash(crash, JSON.stringify({ ...manifest, version: '0.9.0' }), manifest)
+    ).toBe(false);
+  });
+
+  it('refuses an exit code other than an abort (error case)', () => {
+    expect(installedDespiteExitCrash({ ...crash, exitCode: 1 }, installed, manifest)).toBe(false);
+  });
+});
+
+describe('installedManifestPath', () => {
+  it('names the folder VS Code installs the package into', () => {
+    expect(
+      installedManifestPath(paths, { name: 'textscene-inspector', publisher: 'vortiago', version: '1.0.0' })
+    ).toBe(join(paths.extensionsDir, 'vortiago.textscene-inspector-1.0.0', 'package.json'));
   });
 });

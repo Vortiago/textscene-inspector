@@ -87,6 +87,36 @@ export function vsixFileName(manifest: { name: string; version: string }): strin
   return `${manifest.name}-${manifest.version}.vsix`;
 }
 
+/** The packaged manifest's fields that name its install folder. */
+export interface PackageIdentity {
+  name: string;
+  publisher: string;
+  version: string;
+}
+
+/** The manifest VS Code writes when it installs `manifest` into the run's extensions directory. */
+export function installedManifestPath(paths: InstalledLaunchPaths, manifest: PackageIdentity): string {
+  const folder = `${manifest.publisher}.${manifest.name}-${manifest.version}`.toLowerCase();
+  return path.join(paths.extensionsDir, folder, 'package.json');
+}
+
+/** VS Code 1.105's Electron can abort, with this code, while it resolves a module on exit. */
+const ABORT_EXIT_CODE = 134;
+
+/** Whether an aborted install had already reported and written the package; the manifest text is optional. */
+export function installedDespiteExitCrash(
+  failure: { exitCode: number | null; stdout: string },
+  installedManifest: string | undefined,
+  manifest: PackageIdentity
+): boolean {
+  if (failure.exitCode !== ABORT_EXIT_CODE || installedManifest === undefined) return false;
+  const reported = failure.stdout.includes(
+    `Extension '${vsixFileName(manifest)}' was successfully installed.`
+  );
+  const installed = JSON.parse(installedManifest) as Partial<PackageIdentity>;
+  return reported && installed.name === manifest.name && installed.version === manifest.version;
+}
+
 /** The VS Code CLI arguments that install `vsixPath` into the run's own directories. */
 export function installArgs(paths: InstalledLaunchPaths, vsixPath: string): string[] {
   return [
