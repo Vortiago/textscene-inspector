@@ -26,6 +26,7 @@ import {
   vector2Length,
   vector3DotOf,
   vector3IsEqualApprox,
+  vector3IsZero,
   vector3Sub,
   vector3Unit,
   type Vector3,
@@ -126,10 +127,6 @@ interface Transition {
   remaining: number;
 }
 
-function isZero({ x, y, z }: Vector3): boolean {
-  return x === 0 && y === 0 && z === 0;
-}
-
 function crossed(previous: Vector3, current: Vector3, axis: number): boolean {
   const key = VECTOR3_AXES[axis]!;
   return hasSignBit(previous[key]) !== hasSignBit(current[key]);
@@ -163,7 +160,7 @@ function intersectsPlane(previous: Vector3, current: Vector3, axis: number, marg
 /** @perFrame */
 function flipped(previous: Vector3, state: Transition, props: LookAtModifier3DProperties): boolean {
   const { forward: current, forwardAxis: forward, secondaryAxis: secondary, direction } = state;
-  if (isZero(previous) !== isZero(current)) return true;
+  if (vector3IsZero(previous) !== vector3IsZero(current)) return true;
   const { primaryRotationAxis: primary, originSafeMargin: margin, influence } = props;
   if (
     intersectsAxis(previous, current, forward, secondary, margin) ||

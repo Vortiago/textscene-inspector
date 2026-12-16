@@ -458,7 +458,7 @@ describe('Material factory conformance', () => {
 
     expect(
       offenders,
-      `a 3D material built without the viewport marker ignores texture_mipmap_bias: call viewportProgramInputs() or injectViewportProgram(), or add the file to PLAIN_FACTORY_EXEMPTIONS with its reason. Found: ${offenders.join(', ')}`
+      `a 3D material built without the viewport marker ignores texture_mipmap_bias: call viewportProgramInputs(), or add the file to PLAIN_FACTORY_EXEMPTIONS with its reason. Found: ${offenders.join(', ')}`
     ).toEqual([]);
   });
 
@@ -478,7 +478,7 @@ describe('Material factory conformance', () => {
 
     expect(
       offenders,
-      `a hand-written marker is a second owner of the rule, so use viewportProgramInputs() or injectViewportProgram(): ${offenders.join(', ')}`
+      `a hand-written marker is a second owner of the rule, so use viewportProgramInputs(): ${offenders.join(', ')}`
     ).toEqual([]);
     const live = new Set(MARKER_SITES.map(({ file }) => repoPath(file)));
     expect(

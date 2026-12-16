@@ -14,6 +14,12 @@ describe('changedEntries', () => {
     expect(changedEntries('T\tscripts/link.mjs')).toEqual([{ change: 'changed', path: 'scripts/link.mjs' }]);
   });
 
+  it('reads a rename as a change of its new path, from its old one (edge case)', () => {
+    expect(changedEntries('R087\tsrc/old.ts\tsrc/new.ts')).toEqual([
+      { change: 'changed', path: 'src/new.ts', from: 'src/old.ts' },
+    ]);
+  });
+
   it('gives no entry for empty output (edge case)', () => {
     expect(changedEntries('')).toEqual([]);
   });

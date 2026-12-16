@@ -1,10 +1,3 @@
-/**
- * The decoded material (`StandardMaterial3DData`) and the three-flavoured view
- * both renderers apply (`StandardMaterial3DScalars`). Every `three` reference is
- * type-only, so `index.ts` re-exports this module with no renderer in a linter's
- * import closure (`walkImportClosure` skips erased imports; ADR-0031).
- */
-
 import type { EmissionScalars } from './emission';
 import type { TextureChannel } from '../../../godot/rendering/materials/textureChannel';
 import type { Vector2, Vector3 } from '../../../godot/math/vector';

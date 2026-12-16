@@ -48,11 +48,7 @@ export interface ItemPlacement {
   readonly lightMask: number;
   readonly z: number;
   readonly layer: number;
-  /**
-   * The ordinals of the lights on the item's list, the positional ones from `itemPositionalLights`,
-   * while more than 15 meet its rect or the render's budget drops one. Null otherwise: the item then
-   * reads its placement's list.
-   */
+  /** Its own light list while more than 15 lights meet its rect or the budget drops one, else null. */
   readonly takenLights: readonly number[] | null;
 }
 

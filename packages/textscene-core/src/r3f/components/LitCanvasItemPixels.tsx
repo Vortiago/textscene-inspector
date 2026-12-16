@@ -125,10 +125,7 @@ function usePixelMaterial(
   );
 }
 
-/**
- * A lit canvas item whose surfaces light themselves: each calls `useSurfacePixelMaterial` with its
- * own maps. A tile item has a surface for each atlas source it draws from.
- */
+/** Each surface calls `usePixelMaterial` with its own maps, and a tile item has one per atlas source. */
 export function LitCanvasItem({ material, lightMask, zFinal, children }: LitCanvasItemProps) {
   const item = useLitItem({ material, lightMask, zFinal });
   const blendMode = blendModeOf(material);

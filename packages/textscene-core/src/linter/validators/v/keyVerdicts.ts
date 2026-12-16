@@ -24,7 +24,7 @@ export const keyVerdictCombinators = {
    * never reads the false `r_valid` (packed_scene.cpp:492). ADR-0032's error row,
    * so it takes a required `cite`. Not `registerUnavailable`, which takes exact strings.
    *
-   * @param derivedFrom - what the engine computes it from, for the message.
+   * @param opts.derivedFrom - what the engine computes it from, for the message.
    */
   readOnly(name: string, opts: { derivedFrom: string; cite: string; code?: string }): PropertyValidator {
     // The derived code keeps any slash in the path, as `INVALID_PARAMS/BIAS_VALUE` does.
