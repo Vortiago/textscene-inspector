@@ -1,10 +1,3 @@
-/**
- * Instances that each carry a colour and custom data of their own: the buffer of a particle emitter
- * and of a MultiMesh. The colour multiplies the vertex colour (`scene_forward_clustered.glsl:309,326`)
- * and the custom data is `INSTANCE_CUSTOM`. Both read the program of `withParticleDraw`, which is
- * Godot's one StandardMaterial3D vertex code for every instance buffer.
- */
-
 import * as THREE from 'three';
 import type { InstanceArrays, MultiMeshBuffer } from '../../resources/meshes/multimesh';
 import { VEC4_FLOATS } from '../../resources/meshes/multimesh/types';

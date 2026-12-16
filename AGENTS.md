@@ -78,9 +78,10 @@ CI job fails, fix the cause.
 - The Goldens touched workflow comments on each pull request that changes a baseline. It links the
   image diff and the scene on the branch's and main's Cloudflare Pages previews.
 - A new golden moves one variable, or several when a unit test or a package's e2e test also checks
-  each variable. The golden's `.tscn` header names its variables, the test for each, and why no
-  other golden shows a regression in them. Its chapter entry opens with `// The one variable: …`
-  or `// The variables: …`.
+  each variable. The golden's `.tscn` header has a `; The one variable: …` or `; The variables: …`
+  line, the test file for each variable, and a `; No other golden: …` line on why no other golden
+  shows a regression in them. Its chapter entry opens with `// The one variable: …` or
+  `// The variables: …`. `pnpm check:goldens` checks both for a new golden.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
   names. Two pull requests then rarely edit one file. Run `pnpm check:goldens` after registration
@@ -263,7 +264,9 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
 - `useResource.ts` clones a cached Object3D per consumer. Assert identity only for textures
   and materials, or `.source` identity where a consumer clones to retag the colour space.
 - Write a happy, an error and an edge test per public method, co-located. Prefix an unused
-  parameter with `_`.
+  parameter with `_`. `pnpm exports:check` fails a new function or class export under a package's
+  `src/` that no test beside it imports. List an export that a package test covers through its entry
+  point in `scripts/exports/exportsTestedElsewhere.mjs`, with the reason.
 - Assert a diagnostic's tier with `toBeAtTier` or a `tierLists.ts` helper, never
   `expect(d.severity)`.
 - Keep the web previewer and the VS Code extension at parity through the shared core.
@@ -277,7 +280,10 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
 
 These rules win over the comment length and the module opening of `.claude/rules/clean-code-rules.md`
 in this repository. `pnpm comments:check` fails on a comment the change adds or changes that breaks
-one of the first three. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. CI and the push run it. A comment no change touches stands until one does.
+one of the first three. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. It also reads
+each changed file whole: a comment that names a declaration the change removed fails, and so does a
+`@param` that names no parameter of its function. CI, the push and the commit run it. Any other
+comment no change touches stands until one does.
 
 - Write a comment in one line of at most 110 columns, and only for what the code cannot say: why it
   is so, or where it departs from Godot.
@@ -298,4 +304,6 @@ Each job has one helper. Use it, and extend it when it falls short. Never write 
 beside it. `pnpm canonical` prints every helper in the `src/` of each package and in `scripts/`,
 with its job and its path, one job a line, so `pnpm -s canonical | grep -i <word>` finds one.
 When you write a new shared helper, put a `@canonical <job>` tag in its doc comment. The lines after
-the tag are its note.
+the tag are its note. `pnpm exports:check` fails a new camelCase function export that files in two
+or more folders import without the tag, and a new function whose body is a renamed copy of a
+canonical helper.
