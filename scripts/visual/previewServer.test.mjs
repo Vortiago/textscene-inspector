@@ -53,12 +53,18 @@ function inkedPng(width = 8, height = 8) {
   return PNG.sync.write(png);
 }
 
-/**
- * A page whose loading statuses are never attached: what a loaded scene shows the harness.
- * `waitForFunction` is the wait for every status to detach, and `evaluate` the check between shots.
- */
+/** A loaded scene's page without a render worker: no status attached and no worker frame counted. */
 function loadedPage() {
-  return { waitForTimeout: async () => {}, waitForFunction: async () => {}, evaluate: async () => false };
+  return {
+    waitForTimeout: async () => {},
+    waitForFunction: async () => {},
+    evaluate: pageAnswers(() => false),
+  };
+}
+
+/** Answers a status check, which passes the status ids, with `statusCheck`, and a frame count with 0. */
+function pageAnswers(statusCheck) {
+  return async (_fn, arg) => (Array.isArray(arg) ? statusCheck() : 0);
 }
 
 /**
@@ -168,7 +174,7 @@ describe('settleCanvas', () => {
     // so neither is compared with a frame from the other side of it.
     let checks = 0;
     const page = loadedPage();
-    page.evaluate = async () => checks++ === 0;
+    page.evaluate = pageAnswers(() => checks++ === 0);
     const { canvas } = stubCanvas(['a', 'a', 'b', 'b'], { page });
     const { buffer } = await settleCanvas(page, canvas);
     expect(buffer.toString()).toBe('b');
