@@ -11,6 +11,7 @@
 
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { SliderTickPosition } from '../../../../godot/scene/gui';
+import type { EnumValue } from '../../../../godot/classdb/enumNames';
 import type { NativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { scaledIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import { contentMarginSize, type StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
@@ -213,7 +214,7 @@ export function sliderTickRects(
   slider: StyleBoxFlatData,
   tickOffsetPx: number,
   tickSize?: Vector2,
-  position: number = SliderTickPosition.BOTTOM_RIGHT
+  position: EnumValue<typeof SliderTickPosition> = SliderTickPosition.BOTTOM_RIGHT
 ): Rect2[] {
   const size = size2i(rawSize);
   const thickness = trackThickness(vertical, slider);

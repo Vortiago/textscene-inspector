@@ -17,7 +17,7 @@ import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { texture2DPlaceholder, texture3DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
-import { SamplerBinding } from '../../shaders/uniforms/samplerUniform';
+import { watchSampler } from '../shaderTextures/samplerBinding.testkit';
 import { sharedDefaultTexture } from '../../shaders/uniforms/defaultTextures';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 import { JobRecorder } from '../frameProfile/jobRecorder';
@@ -300,7 +300,7 @@ async function mountSampler(dimension: '2D' | '3D', loader = new ResourceLoader(
   await loadCanvasShaderDraw();
   let revision = 0;
   const jobs = new JobRecorder(() => revision).view();
-  const writes = vi.spyOn(SamplerBinding.prototype, 'set');
+  const { writes, bound: current } = watchSampler('volume');
   const render = (shader: ShaderText) => (
     <ResourceLoaderProvider loader={loader}>
       <HierarchyProvider value={{ sceneGraph: null, panelId: 'sampler', jobs }}>
@@ -309,13 +309,7 @@ async function mountSampler(dimension: '2D' | '3D', loader = new ResourceLoader(
     </ResourceLoaderProvider>
   );
   const renderer = await ReactThreeTestRenderer.create(render(noiseShader(dimension, FIELD)));
-  const bound = () => {
-    const binding = writes.mock.contexts
-      .filter((entry) => entry instanceof SamplerBinding && entry.declaration.name === 'volume')
-      .at(-1);
-    if (!(binding instanceof SamplerBinding)) throw new Error('Expected the volume sampler');
-    return binding.boundTextures[0]! as THREE.DataTexture | THREE.Data3DTexture;
-  };
+  const bound = () => current() as THREE.DataTexture | THREE.Data3DTexture;
   const update = (shader: ShaderText) => renderer.update(render(shader));
   const draw = () => renderer.scene.children[0]!.instance;
   const close = async () => {
@@ -327,6 +321,23 @@ async function mountSampler(dimension: '2D' | '3D', loader = new ResourceLoader(
 }
 
 describe('a reused canvas material', () => {
+  it.each(['2D', '3D'] as const)(
+    'restores the %s hint after deleting the sampler line',
+    async (dimension) => {
+      const { bound, update, close } = await mountSampler(dimension);
+      const shader = noiseShader(dimension, FIELD);
+      const original = bound();
+      const dispose = vi.spyOn(original, 'dispose');
+      await update({ ...shader, textures: {} });
+      const fallback = sharedDefaultTexture(dimension === '2D' ? 'flat' : 'volume', 'black');
+      expect(bound()).toBe(fallback);
+      expect(dispose).toHaveBeenCalledOnce();
+      await update(shader);
+      expect(bound().image).toBe(original.image);
+      await close();
+    }
+  );
+
   it('binds the shared checkerboard when a Sprite2D directly draws a NoiseTexture2D with no noise', async () => {
     await loadCanvasShaderDraw();
     const { loader } = createFakeResourceLoader();

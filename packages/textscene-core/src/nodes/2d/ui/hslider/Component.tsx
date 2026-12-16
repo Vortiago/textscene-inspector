@@ -19,7 +19,7 @@ import {
   sliderTrackRect,
   sliderBoxes,
 } from '../shared/sliderSolver';
-import { SLIDER_DEFAULT_EDITABLE, sliderTickIndices } from '../shared/slider';
+import { SLIDER_DEFAULT_EDITABLE, sliderTickLayout } from '../shared/slider';
 import { SliderTicks } from '../shared/SliderTicks';
 import type { HSliderProperties } from './types';
 
@@ -44,7 +44,7 @@ export function HSlider(control: NativeControlComponentProps) {
   const trackRect = sliderTrackRect(false, size, trackBase);
   const fillRect = sliderGrabberAreaRect(false, size, ratio, trackBase, grabber, solveNode.rtl);
   const grabberRect = sliderGrabberRect(false, size, ratio, grabber, solveNode.rtl);
-  const tickIndices = sliderTickIndices(props);
+  const ticks = sliderTickLayout(props);
 
   return (
     <>
@@ -64,13 +64,12 @@ export function HSlider(control: NativeControlComponentProps) {
           renderOrder={renderOrder}
         />
       </CanvasItemGroup>
-      {tickIndices.length > 0 && (
+      {ticks && (
         <SliderTicks
           control={control}
-          properties={props}
+          layout={ticks}
           vertical={false}
           size={size}
-          indices={tickIndices}
           grabber={grabber}
           track={trackBase}
         />

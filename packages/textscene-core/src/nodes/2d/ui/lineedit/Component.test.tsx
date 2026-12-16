@@ -556,6 +556,15 @@ describe('<LineEdit> — right_icon', () => {
     );
   }
 
+  it('centres a floating Point2 icon within the integer control height', async () => {
+    const renderer = await renderWithIcon({}, { ...RECT, h: 69.75 }, { x: 25, y: 15 });
+    const icon = findControlQuadMeshes(renderer.scene).find(
+      (m) => (m.material as THREE.MeshBasicMaterial).map
+    );
+    expect(icon!.parent!.position.y).toBe(-26.5);
+    await renderer.unmount();
+  });
+
   it('draws a textured quad once the icon resolves', async () => {
     const renderer = await renderWithIcon({ text: 'Hi' }, RECT);
     const quads = findControlQuadMeshes(renderer.scene);

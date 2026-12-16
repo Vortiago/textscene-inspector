@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { parseOptionButton } from '../optionbutton/parser.js';
-import { sliderTickIndices } from './slider.js';
+import { sliderTickLayout } from './slider.js';
 import { MAX_WALKED_ELEMENTS } from './countWalk.js';
 
 const heading = { type: 'OptionButton', attributes: { name: 'O', type: 'OptionButton' } } as never;
@@ -69,12 +69,12 @@ describe('Slider tick_count', () => {
   it('does not build one index per tick for a count no setter bounds', () => {
     // Slider::set_ticks has no guard at all (slider.cpp:386-393).
     // Bounded by the render cap, not by the file's number.
-    expect(sliderTickIndices({ tickCount: 2000000000 } as never).length).toBeLessThanOrEqual(
-      MAX_WALKED_ELEMENTS
-    );
+    const ticks = sliderTickLayout({ tickCount: 2000000000 } as never)!;
+    expect(ticks.count).toBe(2000000000);
+    expect(ticks.indices.length).toBeLessThanOrEqual(MAX_WALKED_ELEMENTS);
   });
 
   it('still lists every tick of an ordinary count', () => {
-    expect(sliderTickIndices({ tickCount: 5 } as never)).toEqual([1, 2, 3]);
+    expect(sliderTickLayout({ tickCount: 5 } as never)?.indices).toEqual([1, 2, 3]);
   });
 });

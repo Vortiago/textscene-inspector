@@ -64,11 +64,11 @@ function middleCount(
   end: number,
   mode: EnumValue<typeof AxisStretchMode>
 ): number | null {
-  if (mode === AxisStretchMode.STRETCH) return 1;
   if (begin < 0 || end < 0) return null;
+  if (mode === AxisStretchMode.STRETCH) return 1;
   const period = regionSize - begin - end;
   if (period < 1) return null;
-  const ratio = (drawSize - Math.max(end, 0) - Math.max(begin, 0)) / period;
+  const ratio = (drawSize - end - begin) / period;
   const count = Math.max(1, mode === AxisStretchMode.TILE ? Math.ceil(ratio) : Math.floor(ratio + 0.5));
   return count + Number(begin > 0) + Number(end > 0) <= MAX_AXIS_CELLS ? count : null;
 }

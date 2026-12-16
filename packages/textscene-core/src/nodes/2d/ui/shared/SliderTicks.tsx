@@ -4,14 +4,13 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { SLIDER_TICK_ICONS } from '../../../../r3f/controls/native/themeIcons';
 import { useIconRectVariant, useThemeIcon } from '../../../../r3f/controls/native/useIconTexture';
-import type { SliderProperties } from './slider';
+import type { SliderTickLayout } from './slider';
 import { sliderTickOffset, sliderTickRects, type SliderBoxes, type SliderGrabber } from './sliderSolver';
 
 interface SliderTicksProps {
   control: NativeControlComponentProps;
-  properties: SliderProperties;
+  layout: SliderTickLayout;
   vertical: boolean;
-  indices: readonly number[];
   size: Vector2;
   grabber: SliderGrabber;
   track: SliderBoxes['slider'];
@@ -20,9 +19,8 @@ interface SliderTicksProps {
 /** @canonical A slider's tick draws in track order, slider.cpp:304-325,341-362 */
 export function SliderTicks({
   control: { solveNode, theme, renderOrder, tint },
-  properties: { tickCount, ticksPosition },
+  layout: { count, position, indices },
   vertical,
-  indices,
   size,
   grabber,
   track,
@@ -31,22 +29,22 @@ export function SliderTicks({
     solveNode,
     'tick',
     vertical ? SLIDER_TICK_ICONS.vslider : SLIDER_TICK_ICONS.hslider,
-    ticksPosition === SliderTickPosition.TOP_LEFT ? 'draw_rect' : 'draw'
+    position === SliderTickPosition.TOP_LEFT ? 'draw_rect' : 'draw'
   );
-  const both = ticksPosition === SliderTickPosition.BOTH;
+  const both = position === SliderTickPosition.BOTH;
   const mirrored = useIconRectVariant(both ? icon : null);
   if (!icon) return null;
   const rects = sliderTickRects(
     vertical,
     size,
     indices,
-    tickCount ?? 0,
+    count,
     theme,
     grabber,
     track,
     sliderTickOffset(solveNode),
     icon.size,
-    ticksPosition
+    position
   );
   // In BOTH each draw precedes its draw_rect regardless of the tick size, slider.cpp:312-319,349-356.
   return rects.map((rect, i) => (

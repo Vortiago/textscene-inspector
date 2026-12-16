@@ -62,6 +62,19 @@ const BASE: NinePatchInput = {
 };
 
 describe('ninePatchGeometry — STRETCH', () => {
+  it.each(['left', 'right', 'top', 'bottom'])('maps a negative %s margin inside the draw rect', (edge) => {
+    const margin = { ...BASE.margin, [edge]: -5 };
+    const draw = ninePatchGeometry({
+      ...BASE,
+      rectSize: { x: 100, y: 80 },
+      textureSize: { x: 40, y: 40 },
+      regionSize: { x: 40, y: 40 },
+      margin,
+    });
+    expect(quads(draw)).toMatchObject([{ x0: 0, y0: 0, x1: 100, y1: 80 }]);
+    expect(draw.tiled?.margin).toEqual(margin);
+  });
+
   it('no margins: one quad spanning the whole rect, full UV', () => {
     const buf = ninePatchGeometry({
       ...BASE,

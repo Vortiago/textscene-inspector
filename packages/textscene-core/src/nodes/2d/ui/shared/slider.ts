@@ -6,6 +6,7 @@
 
 import type { ParsedHeading } from '../../../../parser/utils';
 import { SliderTickPosition } from '../../../../godot/scene/gui';
+import { enumMember, type EnumValue } from '../../../../godot/classdb/enumNames';
 import { parseOptionalBool, parseOptionalInt } from '../../../../parser/valueParsers';
 import type { ControlProperties } from '../control/types';
 import { parseControl } from '../control/parser';
@@ -21,6 +22,7 @@ export interface SliderProperties extends ControlProperties, RangeProperties {
   tickCount?: number;
   /** Draw the first and last tick too. Godot default false. */
   ticksOnBorders?: boolean;
+  // slider.cpp:416-422 stores even integers outside TickPosition. Only a named position draws ticks.
   ticksPosition?: number;
   /** Godot default true; a non-editable slider wears the disabled grabber. */
   editable?: boolean;
@@ -44,24 +46,23 @@ export function parseSlider(heading: ParsedHeading, properties: Record<string, s
   };
 }
 
-/**
- * The tick indices `Slider::_notification(NOTIFICATION_DRAW)` paints: none unless `ticks > 1`, and
- * the borders only with `ticks_on_borders` (`if (!ticks_on_borders && (i == 0 || i + 1 == ticks))`).
- */
-export function sliderTickIndices(props: SliderProperties): number[] {
-  // `tick_count` is an unbounded INT slot, so the walk is capped (countWalk.ts): past a thousand,
-  // ticks land sub-pixel on each other and no image changes.
-  const ticks = Math.min(props.tickCount ?? SLIDER_DEFAULT_TICK_COUNT, MAX_WALKED_ELEMENTS);
-  if (ticks <= 1) return [];
-  // slider.cpp:312-324,349-361,416-422
-  const side = props.ticksPosition;
-  if (side !== undefined && (side < SliderTickPosition.BOTTOM_RIGHT || side > SliderTickPosition.CENTER))
-    return [];
+export interface SliderTickLayout {
+  count: number;
+  indices: readonly number[];
+  position: EnumValue<typeof SliderTickPosition>;
+}
+
+/** @canonical Visible tick indices and side for either slider orientation, slider.cpp:304-325,341-362 */
+export function sliderTickLayout(props: SliderProperties): SliderTickLayout | null {
+  const count = props.tickCount ?? SLIDER_DEFAULT_TICK_COUNT;
   const onBorders = props.ticksOnBorders ?? false;
+  // Bound the walk, keeping the declared count for spacing.
+  const first = onBorders ? 0 : 1;
+  const end = Math.min(count - first, MAX_WALKED_ELEMENTS);
+  if (count <= 1 || first >= end) return null;
+  const position = enumMember(SliderTickPosition, props.ticksPosition ?? SliderTickPosition.BOTTOM_RIGHT);
+  if (position === null) return null;
   const indices: number[] = [];
-  for (let i = 0; i < ticks; i++) {
-    if (!onBorders && (i === 0 || i + 1 === ticks)) continue;
-    indices.push(i);
-  }
-  return indices;
+  for (let i = first; i < end; i++) indices.push(i);
+  return { indices, count, position };
 }

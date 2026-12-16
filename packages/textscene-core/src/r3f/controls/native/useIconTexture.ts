@@ -16,6 +16,7 @@ import {
   useInheritedTextureSampler,
 } from '../../canvasItemTextureSampler';
 import { CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
+import { holdsResource } from '../../../godot/scene/resourceLiteral';
 import { useViewportAnisotropy } from '../../viewportAnisotropy';
 import { useDisposeOnRelease } from '../../useDisposeOnRelease';
 import { referenceHeldBy, type ScopedReference } from '../../../resources/reading';
@@ -94,9 +95,10 @@ export function useIconOverride(
   method: IconDraw = 'draw',
   options?: { tile: Rect2 } | { region: Rect2 | undefined }
 ): IconView | null | undefined {
-  const reference = icon?.ref
-    ? referenceHeldBy(icon.ref, icon.resources, icon.isHeldLocally, icon.origin)
-    : null;
+  const reference =
+    icon && holdsResource(icon.ref)
+      ? referenceHeldBy(icon.ref, icon.resources, icon.isHeldLocally, icon.origin)
+      : null;
   const { texture, size, sheetCell, isPlaceholder, canvas, missing, textureOwner } = useRectTexture(
     reference,
     {

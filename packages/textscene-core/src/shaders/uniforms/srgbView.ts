@@ -4,10 +4,14 @@ import { RedFormat, type Texture } from 'three';
 const HAS_NO_SRGB_VIEW = 'textsceneHasNoSrgbView';
 export const GODOT_FORMAT = 'textsceneGodotFormat';
 
+/** @perFrame */
 export const isLuminanceVolume = (texture: Texture): boolean =>
   texture.format === RedFormat && 'isData3DTexture' in texture && texture.userData[GODOT_FORMAT] === 'Lum8';
 
-/** @canonical Key a volume read by its channel format and Godot's L8 swizzle. */
+/**
+ * @canonical Key a volume read by its channel format and Godot's L8 swizzle.
+ * @perFrame
+ */
 export const volumeFormatKey = (texture: Texture): number =>
   2 * texture.format + Number(isLuminanceVolume(texture));
 

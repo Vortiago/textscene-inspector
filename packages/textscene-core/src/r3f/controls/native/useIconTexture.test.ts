@@ -132,6 +132,14 @@ describe('useIconTexture', () => {
 });
 
 describe('useNodeIcon', () => {
+  it.each(['null', 'nil', '  '])('draws the theme fallback for an empty %j override', (ref) => {
+    const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
+    const icon = { ref, resources: OWN_ICON_SCOPE, isHeldLocally: true };
+    const { result } = renderHook(() => useNodeIcon(icon, ICON));
+    expect(result.current?.texture).toBeInstanceOf(THREE.Texture);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
   const PROCEDURAL: TscnInternalResource[] = [
     { id: 'Gradient_1', type: 'Gradient', data: { colors: 'PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)' } },
     { id: 'G1', type: 'GradientTexture2D', data: { gradient: 'SubResource("Gradient_1")' } },
