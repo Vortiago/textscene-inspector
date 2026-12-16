@@ -183,15 +183,17 @@ export class ComputeRunner {
     const dispatch = declaredDispatch(program, given);
     checkDispatch(program, dispatch);
     let gpuReason = this.gpu && dispatch.trace ? TRACE_REASON : this.gpu?.reasonAgainst(program, dispatch);
+    let gpuResult: ComputeResult | undefined;
     if (this.gpu && gpuReason === undefined) {
       try {
-        return await this.gpu.run(program, dispatch);
+        gpuResult = await this.gpu.run(program, dispatch);
       } catch (error) {
         gpuReason = `its run failed: ${messageOf(error)}`;
       }
     }
-    // An abort during the GPU run fired before the CPU run could listen for it.
+    // An abort during the GPU run fired while nothing listened for it.
     if (signal?.aborted) throw abortError();
+    if (gpuResult) return gpuResult;
     const result = await this.onCpu(program, dispatch, signal);
     return gpuReason === undefined
       ? result

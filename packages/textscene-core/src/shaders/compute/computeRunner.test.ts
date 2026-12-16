@@ -413,6 +413,28 @@ describe('ComputeRunner', () => {
     expect(worker.requests).toEqual([]);
   });
 
+  it('rejects a dispatch aborted while its GPU run succeeds', async () => {
+    const program = programOf(LANES);
+    const abort = new AbortController();
+    const gpuResult = {
+      ...dispatchCompute(program, dispatchOf(1, 32)),
+      path: 'webgl2' as const,
+      reason: 'drawn',
+    };
+    const gpu = {
+      reasonAgainst: () => undefined,
+      run: vi.fn(async () => {
+        abort.abort();
+        return gpuResult;
+      }),
+    };
+    const runner = new ComputeRunner({ gpu });
+
+    const run = runner.dispatch(program, dispatchOf(1, 32), { signal: abort.signal });
+
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('rejects a dispatch, and runs nothing in this thread, when no worker starts', async () => {
     const runner = new ComputeRunner({
       createWorker: () => {
