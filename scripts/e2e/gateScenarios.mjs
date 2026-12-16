@@ -99,6 +99,13 @@ import {
 } from './clickTravelScenario.mjs';
 import { checkPixelRatio, runPixelRatioScenario } from './pixelRatioScenario.mjs';
 import { checkContextRestore, runContextRestoreScenario } from './contextRestoreScenario.mjs';
+import {
+  checkSettleTriggers,
+  measureSettleTriggers,
+  runSettleTriggersScenario,
+  SETTLE_TRIGGERS_FIXTURE,
+  TRIGGERS as SETTLE_TRIGGERS,
+} from './settleTriggersScenario.mjs';
 import { checkFramePacing, PAGE_FRAME_MS, runFramePacingScenario } from './framePacingScenario.mjs';
 
 // The 4096x4096 noise field, drawn at 1/8 scale, fills a 512x512 square: most of it is ink.
@@ -320,6 +327,14 @@ export const SCENARIOS = [
     check: checkContextRestore,
     measure: ({ page, worker }) =>
       `context restore  changed page=${page.changed} worker=${worker.changed} px`,
+  },
+  {
+    name: 'settle triggers',
+    title: `settle triggers: ${SETTLE_TRIGGERS_FIXTURE} after ${SETTLE_TRIGGERS.map(({ name }) => name).join(', ')}`,
+    seconds: 40,
+    run: runSettleTriggersScenario,
+    check: checkSettleTriggers,
+    measure: measureSettleTriggers,
   },
   {
     name: 'frame pacing',
