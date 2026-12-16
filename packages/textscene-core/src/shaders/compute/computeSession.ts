@@ -2,7 +2,7 @@ import { compileCompute, type ComputeDiagnostic } from './compileCompute.js';
 import type { ComputeSource } from './computeFile.js';
 import type { ComputeProgram } from './computeProgram.js';
 import type { ComputeRunner } from './computeRunner.js';
-import { keyOf } from './bindingSlots.js';
+import { bindingsBySlot, keyOf } from './bindingSlots.js';
 import type { ComputeResult } from './dispatchCompute.js';
 import type { ComputeBinding, ComputeDispatch } from './dispatchTypes.js';
 
@@ -63,7 +63,8 @@ export class ComputeSession {
     const results: ComputeResult[] = [];
     try {
       for (const dispatch of revision.dispatches) {
-        for (const binding of dispatch.bindings) resources.set(keyOf(binding), binding);
+        for (const binding of bindingsBySlot(program.slots, dispatch))
+          if (binding) resources.set(keyOf(binding), binding);
         const bound = { ...dispatch, bindings: boundOf(program, resources) };
         const result = await this.runner.dispatch(program, bound, { signal: running.signal });
         if (running.signal.aborted) return undefined;

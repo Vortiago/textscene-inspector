@@ -55,11 +55,22 @@ function sampleCountProblem(resource: ComputeResource, where: string, samples: n
   return undefined;
 }
 
+/** Godot refuses a texture whose width, height or depth is under 1 (rendering_device.cpp:922). */
+function imageSizeProblem(where: string, image: ComputeImage): string | undefined {
+  const axes = { width: image.width, height: image.height, depth: image.depth ?? 1 };
+  for (const [axis, size] of Object.entries(axes))
+    if (!Number.isInteger(size) || size < 1)
+      return `${where}: expected a ${axis} of 1 or more, found ${size}`;
+  return undefined;
+}
+
 function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
   const format = formatOfName(image.format);
   if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
     return `${where}: expected ${resource.format}, found ${image.format}`;
+  const sizeProblem = imageSizeProblem(where, image);
+  if (sizeProblem) return sizeProblem;
   const samples = image.samples ?? 1;
   const samplesProblem = sampleCountProblem(resource, where, samples);
   if (samplesProblem) return samplesProblem;

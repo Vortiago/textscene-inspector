@@ -121,4 +121,15 @@ describe('ComputeSession', () => {
     expect(await running).toBeUndefined();
     expect(session.latest).toBeUndefined();
   });
+
+  it('keeps no binding the program does not declare', async () => {
+    const session = new ComputeSession(new ComputeRunner());
+    const undeclared = { set: 4, binding: 2, buffer: new ArrayBuffer(4) };
+    await session.run(
+      revisionOf(1, [{ ...frameDispatch(0), bindings: [countsBinding([0, 0, 0, 0]), undeclared] }])
+    );
+    const outcome = session.latest;
+    if (!outcome || outcome.refusal) throw new Error(`expected a result, found ${outcome?.refusal?.message}`);
+    expect(outcome.resources.map(({ set, binding }) => [set, binding])).toEqual([[0, 0]]);
+  });
 });

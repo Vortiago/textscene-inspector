@@ -88,6 +88,33 @@ void main() {}
   });
 });
 
+describe('checkDispatch on image dimensions', () => {
+  const program = () =>
+    compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, rgba32f) uniform image2D picture;
+void main() {}
+`);
+  const dispatchOf = (width: number, height: number) => ({
+    groups: [1, 1, 1] as const,
+    bindings: [
+      {
+        set: 0,
+        binding: 0,
+        image: { width, height, format: 'DATA_FORMAT_R32G32B32A32_SFLOAT', bytes: new ArrayBuffer(16) },
+      },
+    ],
+  });
+
+  it.each([
+    ['a negative width', -4, 1, 'expected a width of 1 or more, found -4'],
+    ['a zero height', 1, 0, 'expected a height of 1 or more, found 0'],
+    ['a fractional width', 1.5, 1, 'expected a width of 1 or more, found 1.5'],
+  ])('refuses %s, as Godot does', (_name, width, height, message) => {
+    expect(() => checkDispatch(program(), dispatchOf(width, height))).toThrow(message);
+  });
+});
+
 describe('checkDispatch on a multisample texture', () => {
   const program = () =>
     compiled(`#version 450
