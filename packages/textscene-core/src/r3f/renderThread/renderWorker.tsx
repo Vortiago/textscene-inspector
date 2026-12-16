@@ -11,17 +11,14 @@ import {
   useThree,
   type ReconcilerRoot,
 } from '@react-three/fiber';
-import * as logger from '@textscene/utils/logger';
 import { openScene, type Scene } from '../../scene/openScene.js';
 import { applySceneCommand, type SceneCommand } from '../../scene/sceneCommands.js';
-import type { NodeHandle } from '../../scene/nodeHandle.js';
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { usePreviewFrameloop } from '../contexts/PreviewVisibilityContext.js';
 import { deviceDpr, previewDprOf, useViewQuality } from '../viewShow/ViewShowContext.js';
 import { DEFAULT_QUALITY, withQuality, type ViewQuality } from '@textscene/utils/viewShow';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
-import { HostSelection } from '../hostSelection/HostSelection.js';
 import { ViewScope } from '../ViewScope.js';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext.js';
 import { createViewStatusStore, type ViewStatusStore } from '../viewStatus/viewStatus.js';
@@ -46,6 +43,7 @@ import { createStageElement, type StageElement } from './stageElement.js';
 import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
 import type { StageView } from '../world2D/stageView.js';
 import { serveCapture } from './captureRelay.js';
+import { PathSelection } from './PathSelection.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
 import { workerMessageCounter } from './messageCounter.js';
 import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
@@ -280,8 +278,9 @@ export function serveRenderWorker(
         <PageTransport transport={transport}>
           <StageElementProvider element={input.element}>
             <TscnSceneProvider scene={scene}>
-              <HostSelection
-                selected={selectedHandle(scene, options.selected)}
+              <PathSelection
+                scene={scene}
+                path={options.selected}
                 onSelect={
                   options.hasOnSelect ? (node) => channel.send('select', node?.path ?? null) : undefined
                 }
@@ -297,7 +296,7 @@ export function serveRenderWorker(
                     {contentsOf(stage, channel)}
                   </ViewScope>
                 </ViewStatusProvider>
-              </HostSelection>
+              </PathSelection>
             </TscnSceneProvider>
           </StageElementProvider>
         </PageTransport>
@@ -348,14 +347,6 @@ function canvasOptionsOf({ mode, camera, world2D, input }: MountedStage) {
 }
 
 /** The page names the outlined node by its path, as a handle of this worker's scene cannot cross. */
-function selectedHandle(scene: Scene, selected: string | null | undefined): NodeHandle | null | undefined {
-  if (selected === undefined || selected === null) return selected;
-  const handle = scene.getNodeOrNull(selected);
-  if (!handle)
-    logger.warn(`[renderWorker] the page outlines ${selected}, which this scene does not hold yet`);
-  return handle;
-}
-
 function contentsOf({ mode, options, world2D }: MountedStage, channel: PortChannel): ReactNode {
   if (mode === 'in-game')
     return (
