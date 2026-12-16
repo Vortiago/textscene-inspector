@@ -99,24 +99,22 @@ const D3D11_WARP_ARGS = [
   '--log-level=1',
 ];
 
-/** Chrome's own log, where the GPU process writes the check that ends it. */
-const CHROME_LOG = {
-  isEnabled: (name) => name === 'browser',
-  log: (_name, _severity, message) => console.log(`[chrome] ${message}`),
-};
-
 /** System Chrome on D3D11 WARP. The Windows runner has no bundled Chromium. */
 export async function launchD3d11WarpBrowser() {
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
     args: D3D11_WARP_ARGS,
-    logger: CHROME_LOG,
   });
-  const { renderer } = await readRasteriser(browser);
-  if (/Basic Render Driver/.test(renderer) && /Direct3D11/.test(renderer)) return browser;
-  await browser.close();
-  throw new Error(`expected ANGLE on Direct3D11 WARP (Microsoft Basic Render Driver), found "${renderer}"`);
+  try {
+    const { renderer } = await readRasteriser(browser);
+    console.log(`[d3d] Chrome ${browser.version()} on ${renderer}`);
+    if (/Basic Render Driver/.test(renderer) && /Direct3D11/.test(renderer)) return browser;
+    throw new Error(`expected ANGLE on Direct3D11 WARP (Microsoft Basic Render Driver), found "${renderer}"`);
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
 }
 
 /** The renderer string and sub-pixel bits that WebGL reports in `browser`. */

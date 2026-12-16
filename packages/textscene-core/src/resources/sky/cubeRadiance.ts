@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { withMipLevels } from '../../shaders/pipeline/mipLevels.js';
+import { framebufferOf } from '../../shaders/pipeline/frameBlit.js';
+import { levelSize, withMipLevels } from '../../shaders/pipeline/mipLevels.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime.js';
 import { handleOf } from '../../r3f/sharedTexture.js';
@@ -36,13 +37,9 @@ function screenQuad(): THREE.Mesh {
   return quad;
 }
 
-// cubemap_filter.cpp:137
-function generateRawMipmaps(context: WebGL2RenderingContext): void {
-  context.generateMipmap(context.TEXTURE_CUBE_MAP);
-}
-
 /** A sky's GLES3 radiance: a raw cube of its faces, filtered mip by mip (rasterizer_scene_gles3.cpp:913). */
 export class CubeRadiance implements RadianceInPlace {
+  private allocated?: WebGLTexture;
   private readonly raw: THREE.WebGLCubeRenderTarget;
   private readonly radiance: THREE.WebGLCubeRenderTarget;
   private readonly mipmaps: number;
@@ -61,18 +58,16 @@ export class CubeRadiance implements RadianceInPlace {
     energy: number
   ) {
     this.mipmaps = radianceCubeMipmaps(size);
-    // Only mip 0 receives draws. Attaching the generated levels creates six unused framebuffers per mip.
+    // Only base faces have dedicated framebuffers. The mip blits borrow two of them.
     this.raw = new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS);
     this.radiance = withMipLevels(new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS), this.mipmaps);
     this.scene.add(sky.mesh);
     try {
-      // Keep target allocation out of the interval between generating the mips and sampling them.
       drawOffscreen(gl, () => {
+        // Allocate both cubes up front so the first bake only draws and downsamples.
         gl.initRenderTarget(this.radiance);
         gl.initRenderTarget(this.raw);
-        this.withRawCube((context) =>
-          context.texParameteri(context.TEXTURE_CUBE_MAP, context.TEXTURE_MAX_LEVEL, this.mipmaps - 1)
-        );
+        this.allocateMipmaps(handleOf(gl, this.raw.texture).__webglTexture!);
       });
       this.bakeAgain(VECTOR3_ZERO, energy);
     } catch (error) {
@@ -100,8 +95,7 @@ export class CubeRadiance implements RadianceInPlace {
   filterLayer(layer: number): void {
     if (layer >= this.mipmaps) return;
     const pass = layer === 0 ? this.copy : this.filter;
-    if (layer === 0) this.withRawCube(generateRawMipmaps);
-    else this.writeSamples(layer);
+    if (layer !== 0) this.writeSamples(layer);
     pass.uniforms.source_cube!.value = this.raw.texture;
     // three's viewport is the target's, which a mip below the first overflows.
     const mipSize = this.size >> layer;
@@ -111,6 +105,7 @@ export class CubeRadiance implements RadianceInPlace {
       for (let face = 0; face < CUBE_FACES; face++) {
         pass.uniforms.face_id!.value = face;
         this.gl.setRenderTarget(this.radiance, face, layer);
+        if (layer === 0 && face === 0) this.downsample();
         this.gl.render(this.quad, faceCamera);
       }
     });
@@ -137,19 +132,63 @@ export class CubeRadiance implements RadianceInPlace {
       for (let face = 0; face < CUBE_FACES; face++) {
         const scene = { face, position, time, energy, toneMapping: this.toneMapping, lights: this.lights };
         writeCubemapSkyBindings(this.sky, scene);
+        // After blits, setRenderTarget must reattach the base face before each raw draw.
         this.gl.setRenderTarget(this.raw, face, 0);
         this.gl.render(this.scene, faceCamera);
       }
     });
   }
 
-  private withRawCube(apply: (context: WebGL2RenderingContext) => void): void {
-    const context = this.gl.getContext() as WebGL2RenderingContext;
-    this.gl.state.bindTexture(context.TEXTURE_CUBE_MAP, handleOf(this.gl, this.raw.texture).__webglTexture!);
+  private allocateMipmaps(texture: WebGLTexture): void {
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    this.gl.state.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
     try {
-      apply(context);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAX_LEVEL, this.mipmaps - 1);
+      for (let level = 1; level < this.mipmaps; level++) {
+        const size = levelSize(this.size, level);
+        for (let face = 0; face < CUBE_FACES; face++) {
+          gl.texImage2D(
+            gl.TEXTURE_CUBE_MAP_POSITIVE_X + face,
+            level,
+            gl.RGBA16F,
+            size,
+            size,
+            0,
+            gl.RGBA,
+            gl.HALF_FLOAT,
+            null
+          );
+        }
+      }
     } finally {
       this.gl.state.unbindTexture();
+    }
+    this.allocated = texture;
+  }
+
+  // Bound to radiance face zero so scissoring is off and three's cached framebuffer can be restored.
+  private downsample(): void {
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    const texture = handleOf(this.gl, this.raw.texture).__webglTexture!;
+    // A restored context gives three a new raw texture with only its base level.
+    if (texture !== this.allocated) this.allocateMipmaps(texture);
+    const drawn = framebufferOf(this.gl, this.radiance);
+    // Explicit blits avoid glGenerateMipmap (cubemap_filter.cpp:137) on WARP.
+    try {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebufferOf(this.gl, this.raw, 0, 0));
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebufferOf(this.gl, this.raw, 0, 1));
+      for (let level = 1; level < this.mipmaps; level++) {
+        const sourceSize = levelSize(this.size, level - 1);
+        const size = levelSize(this.size, level);
+        for (let face = 0; face < CUBE_FACES; face++) {
+          const side = gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
+          gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, side, texture, level - 1);
+          gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, side, texture, level);
+          gl.blitFramebuffer(0, 0, sourceSize, sourceSize, 0, 0, size, size, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+        }
+      }
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, drawn);
     }
   }
 
