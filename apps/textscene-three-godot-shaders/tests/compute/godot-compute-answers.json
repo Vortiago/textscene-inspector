@@ -3483,6 +3483,17 @@
           "hex": "0000e040000040400000803f00000000"
         }
       }
+    },
+    "image spliced helper: a global named like a name the splice makes": {
+      "hash": "83ae20aa8eeb59cbe448a39475a3344dd03811b53de3ff4eba93d68ca38c0782",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000004100000000000000000000803f0000104100000000000000000000803f0000204100000000000000000000803f"
+        }
+      }
     }
   }
 }

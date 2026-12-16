@@ -169,7 +169,8 @@ class Splicer {
     private readonly functions: ReadonlyMap<string, FunctionNode>,
     private readonly written: WrittenNames
   ) {
-    this.names = new FreshNames(main);
+    // A spliced body moves into main, so its names must not take a global a spliced body reads.
+    this.names = new FreshNames(main, ...functions.values());
     this.mainLocals = declaredNames(main);
   }
 

@@ -59,6 +59,22 @@ const SPLICE_CASES = [
   spliceCase('a read before it of state it writes', '  v = n + id();', 'cpu workers'),
   spliceCase('a read after it of state it writes', '  v = id() + n;'),
   spliceCase('a local of main that hides its global', '  int n = 10;\n  v = id();', 'cpu workers'),
+  imageCase(
+    'image spliced helper: a global named like a name the splice makes',
+    `layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, rgba32f) uniform restrict writeonly image2D spliced;
+float lowered_g_1 = 7.0;
+float id() { float g = 1.0; return lowered_g_1 + g + float(gl_GlobalInvocationID.x); }
+void main() {
+  imageStore(spliced, ivec2(gl_GlobalInvocationID.xy), vec4(id(), 0.0, 0.0, 1.0));
+}
+`,
+    {
+      groups: [3, 1, 1],
+      resources: [image(0, FLOAT4, 3, 1, '00'.repeat(3 * 16))],
+      compare: { '0:0': FEW_ULPS },
+    }
+  ),
 ];
 
 /** Image-only programs, which the existing WebGL2 passes run whole, so both paths meet Godot here. */

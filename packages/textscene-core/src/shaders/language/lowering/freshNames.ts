@@ -6,7 +6,12 @@ export class FreshNames {
   /** The index each base's search resumes at: every lower index is taken. */
   private readonly nextIndex = new Map<string, number>();
 
-  constructor(definition: FunctionNode) {
+  /** Reserves every name the definitions declare or read, so a new name hides none of them. */
+  constructor(...definitions: FunctionNode[]) {
+    for (const definition of definitions) this.reserve(definition);
+  }
+
+  private reserve(definition: FunctionNode): void {
     for (const argument of definition.arguments) this.taken.add(argument.name);
     for (const statement of everyStatement(definition.body)) {
       if (statement.kind === 'declaration')
@@ -17,7 +22,7 @@ export class FreshNames {
     }
   }
 
-  /** `lowered_<base>_<n>` for the first `n` no name of the function takes. */
+  /** `lowered_<base>_<n>` for the first `n` no reserved name takes. */
   next(base: string): string {
     for (let index = this.nextIndex.get(base) ?? 1; ; index++) {
       const name = `lowered_${base}_${index}`;

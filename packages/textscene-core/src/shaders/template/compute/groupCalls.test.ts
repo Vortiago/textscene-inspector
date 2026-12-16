@@ -124,6 +124,13 @@ describe('withGroupCallsInlined', () => {
     expect(text).not.toMatch(/id\(\)/);
   });
 
+  it('gives a spliced local a name that no global the call reads takes', () => {
+    const text = mainText(
+      'float lowered_g_1 = 7.0;\nfloat id() {\nfloat g = 1.0;\nreturn lowered_g_1 + float(gl_GlobalInvocationID.x);\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(id()));\n}'
+    );
+    expect(text).not.toMatch(/float lowered_g_1 = 1\.0/);
+  });
+
   it('splices a call in a later declarator after the declarators before it', () => {
     const text = mainText(
       'int n = 0;\nint id() {\nreturn n + int(gl_GlobalInvocationID.x);\n}\nvoid main() {\nint a = n++, b = id();\nimageStore(dest, ivec2(0), vec4(float(b)));\n}'
