@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './browserLog.mjs';
 import { launchD3d11WarpBrowser } from '../showcase/browser.mjs';
 import { BUDGET_SCENES } from '../perf/scenes.mjs';
 import {

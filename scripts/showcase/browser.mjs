@@ -106,11 +106,15 @@ export async function launchD3d11WarpBrowser() {
     headless: true,
     args: D3D11_WARP_ARGS,
   });
-  const { renderer } = await readRasteriser(browser);
-  console.log(`[d3d] Chrome ${browser.version()} on ${renderer}`);
-  if (/Basic Render Driver/.test(renderer) && /Direct3D11/.test(renderer)) return browser;
-  await browser.close();
-  throw new Error(`expected ANGLE on Direct3D11 WARP (Microsoft Basic Render Driver), found "${renderer}"`);
+  try {
+    const { renderer } = await readRasteriser(browser);
+    console.log(`[d3d] Chrome ${browser.version()} on ${renderer}`);
+    if (/Basic Render Driver/.test(renderer) && /Direct3D11/.test(renderer)) return browser;
+    throw new Error(`expected ANGLE on Direct3D11 WARP (Microsoft Basic Render Driver), found "${renderer}"`);
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
 }
 
 /** The renderer string and sub-pixel bits that WebGL reports in `browser`. */
