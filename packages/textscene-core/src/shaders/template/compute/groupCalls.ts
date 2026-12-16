@@ -31,8 +31,6 @@ export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNo
   const functions = stage.declarations.filter((part): part is FunctionNode => part.kind === 'function');
   const spliced = groupFunctions(stage, functions);
   if (spliced.size === 0) return stage;
-  const main = functions.find((definition) => definition.name === 'main');
-  if (main) refuseHiddenGlobals(main, spliced);
   const written = new WrittenNames(new Map(functions.map((definition) => [definition.name, definition])));
   const declarations = stage.declarations.flatMap((part): TemplateDeclaration[] => {
     if (part.kind !== 'function') return [part];
@@ -40,26 +38,6 @@ export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNo
     return part.name === 'main' ? [spliceCalls(part, spliced, written)] : [part];
   });
   return { ...stage, declarations };
-}
-
-/** A spliced body reads its globals in `main`'s scope, so refuse a local of `main` that hides one. */
-function refuseHiddenGlobals(main: FunctionNode, spliced: ReadonlyMap<string, FunctionNode>): void {
-  const locals = declaredNames(main);
-  for (const definition of spliced.values()) {
-    const declared = declaredNames(definition);
-    for (const statement of everyStatement(definition.body))
-      for (const expression of statementExpressions(statement))
-        for (const part of everyExpression(expression))
-          if (
-            part.kind === 'variable' &&
-            locals.has(part.name) &&
-            !declared.has(part.name) &&
-            !INVOCATION_IDS.has(part.name)
-          )
-            throw new Error(
-              `expected no local ${part.name} in main, which hides the global ${part.name} that ${definition.rname} reads, to splice it into main`
-            );
-  }
 }
 
 /** The arguments and locals `definition` declares. */
@@ -183,6 +161,7 @@ class ReadSteps {
 /** Splices the calls of one `main`: each statement is rebuilt once, however many calls it makes. */
 class Splicer {
   private readonly names: FreshNames;
+  private readonly mainLocals: ReadonlySet<string>;
   private readonly statementCounts = new Map<FunctionNode, number>();
 
   constructor(
@@ -191,6 +170,7 @@ class Splicer {
     private readonly written: WrittenNames
   ) {
     this.names = new FreshNames(main);
+    this.mainLocals = declaredNames(main);
   }
 
   spliced(): FunctionNode {
@@ -264,6 +244,19 @@ class Splicer {
     for (const part of parts.slice(1)) this.refuseStaleReads(part, reads);
   }
 
+  /** `definition` with fresh locals: a name it still reads is a global, which no local of `main` may hide. */
+  private renamed(definition: FunctionNode): FunctionNode {
+    const renamed = withFreshLocals(definition, this.names);
+    for (const statement of everyStatement(renamed.body))
+      for (const expression of statementExpressions(statement))
+        for (const part of everyExpression(expression))
+          if (part.kind === 'variable' && this.mainLocals.has(part.name) && !INVOCATION_IDS.has(part.name))
+            throw new Error(
+              `expected no local ${part.name} in main, which hides the global ${part.name} that ${definition.rname} reads, to splice it into main`
+            );
+    return renamed;
+  }
+
   /** Whether `statement` is a call of a spliced void function, whose operands may call others. */
   private isVoidCall(statement: Statement): statement is CallNode {
     if (statement.kind !== 'operator' || !isCall(statement)) return false;
@@ -296,7 +289,7 @@ class Splicer {
       throw new Error(`expected the void call of ${definition.rname} as a statement`);
     const at = rebuilt.position;
     this.count(definition);
-    const renamed = withFreshLocals(definition, this.names);
+    const renamed = this.renamed(definition);
     const result = variable(this.names.next(definition.rname), definition.returnType, at);
     before.push(
       declaration(result.name, result.type, undefined, at),
@@ -309,7 +302,7 @@ class Splicer {
   private voidSplice(call: CallNode, operands: readonly Expression[]): Statement[] {
     const definition = this.functions.get(call.function)!;
     this.count(definition);
-    const renamed = withFreshLocals(definition, this.names);
+    const renamed = this.renamed(definition);
     return [
       ...parametersOf(renamed, definition, operands, call.position),
       ...this.spliceAll(bodyWithoutReturn(renamed, definition)),

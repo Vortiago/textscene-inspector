@@ -103,12 +103,25 @@ describe('withGroupCallsInlined', () => {
     expect(text).not.toMatch(/touch\(\)/);
   });
 
-  it('refuses to splice a call whose global a local of main hides', () => {
+  it.each([
+    ['', 'return g + float(gl_GlobalInvocationID.x);'],
+    [
+      ' past a block that declares its own',
+      '{\nfloat g = 1.0;\n}\nreturn g + float(gl_GlobalInvocationID.x);',
+    ],
+  ])('refuses to splice a call whose global a local of main hides%s', (_, body) => {
     expect(() =>
       mainText(
-        'float g = 7.0;\nfloat id() {\nreturn g + float(gl_GlobalInvocationID.x);\n}\nvoid main() {\nfloat g = 3.0;\nimageStore(dest, ivec2(0), vec4(id()));\n}'
+        `float g = 7.0;\nfloat id() {\n${body}\n}\nvoid main() {\nfloat g = 3.0;\nimageStore(dest, ivec2(0), vec4(id()));\n}`
       )
     ).toThrow(/hides the global g/);
+  });
+
+  it('splices a call whose local shares a name with a local of main', () => {
+    const text = mainText(
+      'float id() {\nfloat g = 1.0;\nreturn g + float(gl_GlobalInvocationID.x);\n}\nvoid main() {\nfloat g = 3.0;\nimageStore(dest, ivec2(0), vec4(id() + g));\n}'
+    );
+    expect(text).not.toMatch(/id\(\)/);
   });
 
   it('splices a call in a later declarator after the declarators before it', () => {
