@@ -12,6 +12,7 @@ import type { ComputeDispatch } from '../dispatchTypes.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
 import { DRAW_TRIPS_AT_MOST, unboundedLoopOf } from './boundedLoops.js';
+import { switchSharingDeclaration } from './switchScope.js';
 import { storeWritingState } from './storeSideEffects.js';
 import { imageLoadedAfterStore } from './loadedAfterStore.js';
 
@@ -67,6 +68,9 @@ function declaredReason(program: ComputeProgram): string | undefined {
   const loop = unboundedLoopOf(program);
   if (loop)
     return `a loop at line ${loop.position.line} that no constant bounds within ${DRAW_TRIPS_AT_MOST} trips, which a draw cannot stop`;
+  const sharingSwitch = switchSharingDeclaration(program);
+  if (sharingSwitch)
+    return `a declaration in a switch label at line ${sharingSwitch.position.line}, whose scope the draw's block per label splits`;
   const writing = storeWritingState(program);
   if (writing)
     return `the store at line ${writing.position.line} has an operand that writes state, which a pass per image drops`;

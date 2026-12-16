@@ -138,10 +138,16 @@ describe('parseTemplateStage', () => {
     expect(inFunction('uint a = 0u;\nswitch (a) {\ncase -1: break;\n}')).toContain('case 4294967295u:');
   });
 
-  it("refuses a read of an earlier label's local, as each label has a scope of its own", () => {
+  it("takes a read of an earlier label's local, as the labels share the switch's scope", () => {
     expect(() =>
       inFunction('int a = 0;\nswitch (a) {\ncase 0: float x = 1.0;\ncase 1: x = 2.0; break;\n}')
-    ).toThrow('undeclared identifier: x');
+    ).not.toThrow();
+  });
+
+  it('refuses a second declaration of a name in another label of one switch, as glslang does', () => {
+    expect(() =>
+      inFunction('int a = 0;\nswitch (a) {\ncase 0: float x = 1.0; break;\ncase 1: float x = 2.0; break;\n}')
+    ).toThrow('redefinition');
   });
 
   it('refuses a statement before the first label of a switch', () => {

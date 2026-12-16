@@ -23,6 +23,33 @@ describe('webgl2Plan', () => {
     expect(webgl2Plan(program!)).toMatchObject({ reason: expect.stringContaining('local_size_x_id') });
   });
 
+  it('leaves a program to the CPU path whose switch label declares a variable a later label may read', () => {
+    const body = `  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+  float scale = 0.5;
+  switch (texel.x) {
+    case 0: float s = 2.0; scale = s;
+    case 1: s = 3.0; scale += s; break;
+    default: break;
+  }
+  imageStore(dest, texel, texelFetch(source, texel, 0) * scale);
+`;
+    expect(webgl2Plan(programOf(IMAGES, body))).toMatchObject({
+      reason: expect.stringContaining('a declaration in a switch label'),
+    });
+  });
+
+  it('plans a program whose only switch label declarations sit in the last label', () => {
+    const body = `  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+  float scale = 0.5;
+  switch (texel.x) {
+    case 0: scale = 2.0; break;
+    default: float s = 3.0; scale = s;
+  }
+  imageStore(dest, texel, texelFetch(source, texel, 0) * scale);
+`;
+    expect(webgl2Plan(programOf(IMAGES, body))).toMatchObject({ draws: expect.any(Array) });
+  });
+
   it('plans a program that stores each texel of a float image from a texture', () => {
     const plan = webgl2Plan(programOf(IMAGES, STORE));
     expect(plan).toMatchObject({ draws: [{ target: { kind: 'image', name: 'dest' } }] });

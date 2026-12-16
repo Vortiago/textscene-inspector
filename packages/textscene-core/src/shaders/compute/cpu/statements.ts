@@ -45,7 +45,12 @@ export class StatementCompiler {
   ) {}
 
   block(statements: readonly Statement[]): Part {
-    const part = this.inChildScope(() => sequence(statements.map((statement) => this.statement(statement))));
+    return this.inChildScope(() => this.sequence(statements));
+  }
+
+  /** `statements` in the current scope, as a switch's labels share one. */
+  private sequence(statements: readonly Statement[]): Part {
+    const part = sequence(statements.map((statement) => this.statement(statement)));
     if (statements.length === 0) return part;
     let work = 0;
     for (const statement of statements) work += statementWork(statement);
@@ -278,7 +283,7 @@ export class StatementCompiler {
     });
     const fallback = labels.findIndex((label) => label.flow === 'FLOW_OP_DEFAULT');
     const firstOf = (frame: Frame) => entry.get(selector(frame)) ?? fallback;
-    const bodies = labels.map((label) => this.block(label.blocks[0]!.statements));
+    const bodies = this.inChildScope(() => labels.map((label) => this.sequence(label.blocks[0]!.statements)));
     if (bodies.every((body) => !body.steps)) {
       const runs = bodies.map((body) => body.run!);
       return {

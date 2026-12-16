@@ -3731,6 +3731,33 @@
           "hex": "0000003f0000c03f0000204000006040"
         }
       }
+    },
+    "switch scope: a declaration under one label that a later label reads after fall-through": {
+      "hash": "87b6326665dc22b5057e87060e43c22d9c0e8ce30c2844788981579c8472cbf6",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0c00000063000000050000006300000001000000630000000100000063000000"
+        }
+      }
+    },
+    "a local declared twice in one block": {
+      "hash": "7cdd52773330180e5ccec4ea7b2a23494c9beb7b978e51df28ee424f688e2779",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:4: 'x' : redefinition \nERROR: 0:4: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a local declared under two labels of one switch": {
+      "hash": "a19d25b29e8fe226f049c41e9bd191aa2c62e6fe084bc46232c81783e222591a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:7: 'x' : redefinition \nERROR: 0:7: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
     }
   }
 }

@@ -449,6 +449,7 @@ class TemplateParser implements TemplateScope {
     let type: string | undefined;
     for (;;) {
       const name = this.tokens.identifier();
+      if (scope.variables.has(name.text)) this.tokens.fail(`'${name.text}' : redefinition`, name.position);
       const declared = this.declared(base, typeSizes);
       type = this.sameElementType(type, declared, name);
       const size = declared.arraySize;
@@ -905,7 +906,7 @@ class TemplateParser implements TemplateScope {
     return flow('FLOW_OP_SWITCH', [value], [block], position, attributes);
   }
 
-  /** `case n:` or `default:` up to the next label, in a scope of its own as the lowering gives it a block. */
+  /** `case n:` or `default:` up to the next label; the labels share the switch's scope (GLSL 4.60, 6.2). */
   private label(selectorType: string): ControlFlowNode {
     const position = this.tokens.position();
     const word = this.tokens.peekText();
@@ -914,11 +915,8 @@ class TemplateParser implements TemplateScope {
     const isCase = word === 'case';
     const expressions = isCase ? [this.caseValue(selectorType)] : [];
     this.tokens.expect(':');
-    const statements = this.within(() => {
-      const read: Statement[] = [];
-      while (!LABEL_ENDS.has(this.tokens.peekText())) read.push(this.statement());
-      return read;
-    });
+    const statements: Statement[] = [];
+    while (!LABEL_ENDS.has(this.tokens.peekText())) statements.push(this.statement());
     if (statements.length === 0 && this.tokens.peekText() === '}')
       this.tokens.fail(`expected a statement after the last label '${word}', found '}'`);
     const body: BlockNode = { kind: 'block', statements, position };

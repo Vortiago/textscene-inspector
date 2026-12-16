@@ -115,6 +115,25 @@ void main() {
     { resources: outWords(32) }
   ),
   programCase(
+    'switch scope: a declaration under one label that a later label reads after fall-through',
+    `layout(local_size_x = 4) in;
+${RESULTS}
+uint x = 99u;
+void main() {
+  uint id = gl_GlobalInvocationID.x;
+  uint picked = 0u;
+  switch (id) {
+    case 0u: uint x = 7u; picked = x;
+    case 1u: x = 5u; picked += x; break;
+    default: picked = 1u;
+  }
+  result.values[id * 2u] = picked;
+  result.values[id * 2u + 1u] = x;
+}
+`,
+    { resources: outWords(8) }
+  ),
+  programCase(
     'matrices: products, transpose, inverse and std430 columns',
     `layout(local_size_x = 1) in;
 layout(set = 0, binding = 0, std430) buffer Matrices { mat3 m3; mat4 m4; mat2x3 m23; vec4 v; } data;
@@ -462,6 +481,16 @@ void main() {
   programCase(
     'an undeclared name',
     `layout(local_size_x = 1) in;\n${RESULTS}void main() { result.values[0] = missing; }\n`,
+    { resources: [] }
+  ),
+  programCase(
+    'a local declared twice in one block',
+    `layout(local_size_x = 1) in;\n${RESULTS}void main() { uint x = 1u; uint x = 2u; result.values[0] = x; }\n`,
+    { resources: [] }
+  ),
+  programCase(
+    'a local declared under two labels of one switch',
+    `layout(local_size_x = 1) in;\n${RESULTS}void main() {\n  switch (int(gl_LocalInvocationID.x)) {\n    case 0: uint x = 1u; break;\n    default: uint x = 2u; result.values[0] = x;\n  }\n}\n`,
     { resources: [] }
   ),
   programCase(
