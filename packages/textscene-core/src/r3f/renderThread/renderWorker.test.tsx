@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MessageChannel } from 'node:worker_threads';
+import { createPortChannel, type MessageEndpoint } from './portChannel';
+import type { AnimationFrames } from './pageFramePacing';
+import { NO_COUNT } from './portChannel.testkit';
+import { serveRenderWorker } from './renderWorker';
+
+const opened: { close(): void }[] = [];
+afterEach(() => opened.splice(0).forEach((closable) => closable.close()));
+
+/** The page's end of a channel to a served worker, and the worker's scope, which `scope` adds frames to. */
+function servedWorkerWith(scope: Partial<AnimationFrames>) {
+  const { port1, port2 } = new MessageChannel();
+  const worker = Object.assign(port2, scope) as unknown as MessageEndpoint & Partial<AnimationFrames>;
+  serveRenderWorker(worker);
+  const page = createPortChannel(port1 as unknown as MessagePort, NO_COUNT);
+  opened.push(page, port1, port2);
+  return { page, worker };
+}
+
+const servedWorker = () => servedWorkerWith({}).page;
+
+describe('serveRenderWorker', () => {
+  it('rejects a capture while no stage is mounted, naming what it expected', async () => {
+    const page = servedWorker();
+
+    await expect(page.request('capture', [])).rejects.toThrow('expected a mounted stage, got none');
+  });
+
+  it('rejects a 2D read while no stage is mounted', async () => {
+    const page = servedWorker();
+
+    await expect(page.request('rectOf2D', ['Root'])).rejects.toThrow('expected a mounted stage, got none');
+  });
+
+  it('reports a stage whose canvas has no WebGL2 context, so the page draws the view itself', async () => {
+    const page = servedWorker();
+    const failure = new Promise<string>((resolve) => page.on('failure', resolve));
+
+    page.send('mount', {
+      view: 1,
+      canvas: {},
+      mode: '3D',
+      options: { hasOnSelect: false },
+      size: { width: 64, height: 64, devicePixelRatio: 1 },
+    });
+
+    expect(await failure).toEqual(expect.any(String));
+  });
+
+  it('asks the page for a frame, and draws its own once the page has drawn', async () => {
+    const ownFrame = vi.fn(() => 1);
+    const scope = { requestAnimationFrame: ownFrame, cancelAnimationFrame: vi.fn() };
+    const { page, worker } = servedWorkerWith(scope);
+    const asked = new Promise<void>((resolve) => page.on('askFrame', () => resolve()));
+    const frame = vi.fn();
+
+    worker.requestAnimationFrame!(frame);
+    await asked;
+    expect(ownFrame).not.toHaveBeenCalled();
+    page.send('pageFrame', null);
+
+    await vi.waitFor(() => expect(ownFrame).toHaveBeenCalledOnce());
+  });
+
+  it('leaves a scope without frames unpaced', async () => {
+    const { worker } = servedWorkerWith({});
+
+    expect(worker.requestAnimationFrame).toBeUndefined();
+  });
+});

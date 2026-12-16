@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { svgTree, type SvgNode } from './svgTree';
+import { isWithin, svgTree, type SvgNode } from './svgTree';
 
 const names = (node: SvgNode | null): unknown =>
   node && [node.localName, ...node.children.map((child) => names(child))];
@@ -51,5 +51,24 @@ describe('svgTree', () => {
     expect(svgTree('<svg><rect x="1"')).toBeNull();
     expect(svgTree('<svg><text>a < b</text></svg>')).toBeNull();
     expect(svgTree('<g><rect/></g>')).toBeNull();
+  });
+});
+
+describe('isWithin', () => {
+  const root = svgTree('<svg><g id="group"><path id="shape"/></g><rect id="other"/></svg>')!;
+  const node = (id: string) => root.document.byId(id)!;
+
+  it('holds for a node inside the ancestor, however deep', () => {
+    expect(isWithin(node('shape'), root)).toBe(true);
+    expect(isWithin(node('shape'), node('group'))).toBe(true);
+  });
+
+  it('holds for a node and itself', () => {
+    expect(isWithin(node('group'), node('group'))).toBe(true);
+  });
+
+  it('fails for a sibling branch and for an ancestor taken as the node', () => {
+    expect(isWithin(node('other'), node('group'))).toBe(false);
+    expect(isWithin(root, node('shape'))).toBe(false);
   });
 });

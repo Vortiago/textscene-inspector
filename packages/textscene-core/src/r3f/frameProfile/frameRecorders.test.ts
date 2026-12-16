@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { recordFrames } from './frameProfile';
 import { recordRun } from './runIssue/recordRun';
-import { addFrameRecorder, type FrameRecorder } from './frameRecorders';
+import { addFrameRecorder, frameRecorders, readViewEffectStages, type FrameRecorder } from './frameRecorders';
 import type { FrameRecording } from './frameStats';
+import type { EffectStage } from '../../shaders/effects/effectStages';
 
 const WORKER_VIEW = { frames: 2 } as unknown as FrameRecording;
 
@@ -62,5 +63,94 @@ describe('recordRun with a render worker’s recorder', () => {
     await expect(recordRun()).rejects.toThrow(
       'expected a view with Performance on in its View menu, got none'
     );
+  });
+});
+
+describe('frameRecorders', () => {
+  it('lists the recorders added, in the order added', () => {
+    const first: Partial<FrameRecorder> = {};
+    const second: Partial<FrameRecorder> = {};
+    addRecorder(first);
+    addRecorder(second);
+
+    expect(frameRecorders()).toEqual([first, second]);
+  });
+
+  it('lists none when none is added', () => {
+    expect(frameRecorders()).toEqual([]);
+  });
+
+  it('leaves out a recorder once its removal has run', () => {
+    const recorder: Partial<FrameRecorder> = {};
+    const remove = addFrameRecorder(recorder as FrameRecorder);
+
+    remove();
+
+    expect(frameRecorders()).toEqual([]);
+  });
+
+  it('answers a copy that a later addition does not change', () => {
+    const before = frameRecorders();
+
+    addRecorder({});
+
+    expect(before).toEqual([]);
+  });
+});
+
+describe('readViewEffectStages', () => {
+  const WORKER_STAGE = { name: 'noise', level: 0 } as unknown as EffectStage;
+
+  it('answers the stages of a recorder when this thread draws none', async () => {
+    addRecorder({ readEffectStages: async () => async () => [WORKER_STAGE] });
+
+    const end = await readViewEffectStages();
+
+    expect(await end()).toEqual([WORKER_STAGE]);
+  });
+
+  it('joins the stages of every recorder', async () => {
+    const other = { name: 'blur', level: 1 } as unknown as EffectStage;
+    addRecorder({ readEffectStages: async () => async () => [WORKER_STAGE] });
+    addRecorder({ readEffectStages: async () => async () => [other] });
+
+    const end = await readViewEffectStages();
+
+    expect(await end()).toEqual([WORKER_STAGE, other]);
+  });
+
+  it('answers no stages with no recorder and no view', async () => {
+    const end = await readViewEffectStages();
+
+    expect(await end()).toEqual([]);
+  });
+
+  it('starts every recorder before it ends any', async () => {
+    const calls: string[] = [];
+    addRecorder({
+      readEffectStages: async () => {
+        calls.push('start');
+        return async () => {
+          calls.push('end');
+          return [];
+        };
+      },
+    });
+
+    const end = await readViewEffectStages();
+    expect(calls).toEqual(['start']);
+    await end();
+
+    expect(calls).toEqual(['start', 'end']);
+  });
+
+  it('rejects when a recorder cannot start its read', async () => {
+    addRecorder({
+      readEffectStages: async () => {
+        throw new Error('worker lost');
+      },
+    });
+
+    await expect(readViewEffectStages()).rejects.toThrow('worker lost');
   });
 });

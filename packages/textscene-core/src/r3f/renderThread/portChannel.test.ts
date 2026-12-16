@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { channelPair } from './portChannel.testkit';
+import { createPortChannel, type MessageEndpoint } from './portChannel';
+import { channelPair, NO_COUNT } from './portChannel.testkit';
 
 function pair() {
   const { page: near, worker: far } = channelPair();
@@ -117,5 +118,51 @@ describe('the counter of a port channel', () => {
     await expect(near.request('fail', [])).rejects.toThrow('expected a size');
 
     expect(log).toEqual(['near sent fail', 'far handled fail']);
+  });
+});
+
+describe('createPortChannel on a bare endpoint', () => {
+  function bareEndpoint() {
+    const posted: unknown[] = [];
+    let listener: ((event: MessageEvent) => void) | undefined;
+    const endpoint: MessageEndpoint = {
+      postMessage: (message) => void posted.push(message),
+      addEventListener: (_type, added) => void (listener = added),
+      removeEventListener: () => void (listener = undefined),
+      start: vi.fn(),
+    };
+    const deliver = (data: unknown) => listener?.({ data } as MessageEvent);
+    return { endpoint, posted, deliver };
+  }
+
+  it('starts the endpoint so a port delivers', () => {
+    const { endpoint } = bareEndpoint();
+
+    createPortChannel(endpoint, NO_COUNT);
+
+    expect(endpoint.start).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a reply nobody waits for', () => {
+    const { endpoint, deliver } = bareEndpoint();
+    createPortChannel(endpoint, NO_COUNT);
+
+    expect(() => deliver({ kind: 'reply', id: 99, ok: true, value: 1 })).not.toThrow();
+  });
+
+  it('numbers each request so a reply settles its own', async () => {
+    const { endpoint, posted, deliver } = bareEndpoint();
+    const channel = createPortChannel(endpoint, NO_COUNT);
+
+    const first = channel.request('a', []);
+    const second = channel.request('b', []);
+    deliver({ kind: 'reply', id: 2, ok: true, value: 'second' });
+    deliver({ kind: 'reply', id: 1, ok: true, value: 'first' });
+
+    expect(posted).toMatchObject([
+      { id: 1, method: 'a' },
+      { id: 2, method: 'b' },
+    ]);
+    expect([await first, await second]).toEqual(['first', 'second']);
   });
 });

@@ -131,6 +131,9 @@ function fenceOn(canvas: OffscreenCanvas): GpuFence {
   return gl ? webglFence(gl) : { isDone: () => true, dispose: () => {} };
 }
 
+/**
+ * @canonical A render worker's side of the page's channel
+ */
 export function serveRenderWorker(
   endpoint: MessageEndpoint & Partial<AnimationFrames>,
   { resolveDeclaredPath }: RenderWorkerOptions = {}

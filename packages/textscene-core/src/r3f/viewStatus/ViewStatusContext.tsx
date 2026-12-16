@@ -36,7 +36,11 @@ export function ViewStatusSourceProvider({
   return <ViewStatusSourceContext.Provider value={source}>{children}</ViewStatusSourceContext.Provider>;
 }
 
-/** What a reader of the status reads, wherever the view draws. Null with no provider. */
+/**
+ * What a reader of the status reads, wherever the view draws. Null with no provider.
+ *
+ * @canonical The view status a reader reads, wherever the view draws
+ */
 export function useViewStatusSource(): ViewStatusSource | null {
   const store = useViewStatusStore();
   return useContext(ViewStatusSourceContext) ?? store;

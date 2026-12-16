@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
-import { SelectionProvider, useSelectedNodePath, useSelection } from './SelectionContext';
+import {
+  SelectedPathScope,
+  SelectionProvider,
+  useIsSelectedPath,
+  useSelectedNodePath,
+  useSelection,
+} from './SelectionContext';
 import { HierarchyProvider } from './HierarchyContext';
 
 function wrap({ children }: { children: ReactNode }) {
@@ -125,5 +131,39 @@ describe('SelectionContext — objectPathMap (WI-213: event-delegated picking)',
 
     expect(result.current.objectPathMap.get(second)).toBe('Root/Cube');
     expect(result.current.objectPathMap.get(first)).toBeUndefined();
+  });
+});
+
+describe('SelectedPathScope', () => {
+  it('gives its path to a reader with no SelectionProvider', () => {
+    const { result } = renderHook(() => useSelectedNodePath(), {
+      wrapper: ({ children }) => <SelectedPathScope path="Root/Cube">{children}</SelectedPathScope>,
+    });
+    expect(result.current).toBe('Root/Cube');
+  });
+
+  it('follows a changed path', () => {
+    function Probe() {
+      return <span>{String(useIsSelectedPath('Root/Cube'))}</span>;
+    }
+    const { container, rerender } = render(
+      <SelectedPathScope path={null}>
+        <Probe />
+      </SelectedPathScope>
+    );
+    expect(container.textContent).toBe('false');
+    rerender(
+      <SelectedPathScope path="Root/Cube">
+        <Probe />
+      </SelectedPathScope>
+    );
+    expect(container.textContent).toBe('true');
+  });
+
+  it('gives no path when nothing is outlined', () => {
+    const { result } = renderHook(() => useSelectedNodePath(), {
+      wrapper: ({ children }) => <SelectedPathScope path={null}>{children}</SelectedPathScope>,
+    });
+    expect(result.current).toBeNull();
   });
 });

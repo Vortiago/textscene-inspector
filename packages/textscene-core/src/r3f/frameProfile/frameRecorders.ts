@@ -20,6 +20,9 @@ export function addFrameRecorder(recorder: FrameRecorder): () => void {
   return () => recorders.delete(recorder);
 }
 
+/**
+ * @canonical The frame recorders this thread runs
+ */
 export function frameRecorders(): readonly FrameRecorder[] {
   return [...recorders];
 }

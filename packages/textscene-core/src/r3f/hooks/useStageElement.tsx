@@ -9,7 +9,11 @@ export function StageElementProvider({ element, children }: { element: HTMLEleme
   return <StageElementContext.Provider value={element}>{children}</StageElementContext.Provider>;
 }
 
-/** The element the stage's input arrives on: the canvas, or in a render worker its stand-in. */
+/**
+ * The element the stage's input arrives on: the canvas, or in a render worker its stand-in.
+ *
+ * @canonical The element a stage's input arrives on
+ */
 export function useStageElement(): HTMLElement {
   const canvas = useThree((state) => state.gl.domElement);
   return useContext(StageElementContext) ?? canvas;

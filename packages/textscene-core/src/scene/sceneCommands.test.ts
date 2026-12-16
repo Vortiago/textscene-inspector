@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import '../r3f/sceneLiveTree';
 import { openScene, type Scene } from './openScene';
-import { applySceneCommand, SceneCommandLog, watchSceneCommands, type SceneCommand } from './sceneCommands';
+import {
+  applySceneCommand,
+  commandValue,
+  keepSceneCommands,
+  SceneCommandLog,
+  sceneValueOf,
+  watchSceneCommands,
+  type SceneCommand,
+} from './sceneCommands';
 import { variant } from './variant';
 import { openPlayers } from './playback/playbackScene.testkit';
 
@@ -119,5 +127,41 @@ describe('watchSceneCommands', () => {
     stop();
     await host.getNode('Child').set('z_index', 3);
     expect(commands).toHaveLength(1);
+  });
+});
+
+describe('keepSceneCommands', () => {
+  it('lets watchSceneCommands read the log kept for a scene', () => {
+    const scene = {} as Scene;
+    const commands: SceneCommand[] = [];
+    keepSceneCommands(scene, new SceneCommandLog('text'));
+    watchSceneCommands(scene, (command) => commands.push(command));
+    expect(commands).toEqual([{ kind: 'source', source: 'text' }]);
+  });
+
+  it('leaves a scene with no kept log refused by watchSceneCommands', () => {
+    expect(() => watchSceneCommands({ rootScenePath: '/root' } as Scene, () => {})).toThrow(
+      /expected a scene openScene made, got one of \/root without/
+    );
+  });
+});
+
+describe('commandValue', () => {
+  it.each([true, 3.5, 'text', ''])('keeps the plain value %j', (value) => {
+    expect(commandValue(value)).toBe(value);
+  });
+
+  it('crosses a Variant as its text', () => {
+    expect(commandValue(variant('Vector2(1, 2)'))).toEqual({ variant: 'Vector2(1, 2)' });
+  });
+});
+
+describe('sceneValueOf', () => {
+  it.each([false, 0, 'text'])('keeps the plain value %j', (value) => {
+    expect(sceneValueOf(value)).toBe(value);
+  });
+
+  it('makes a Variant of the text a command carries', () => {
+    expect(sceneValueOf({ variant: 'Vector2(1, 2)' })).toEqual(variant('Vector2(1, 2)'));
   });
 });

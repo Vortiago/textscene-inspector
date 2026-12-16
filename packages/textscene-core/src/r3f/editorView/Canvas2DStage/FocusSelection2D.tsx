@@ -33,6 +33,9 @@ export interface Stage2D {
   cameraViewOf: LateReader<string, CameraView2D | null>;
 }
 
+/**
+ * @canonical The reads a 2D stage fills once its world mounts
+ */
 export function createStage2D(): Stage2D {
   return { rectOf: createLateReader(), cameraViewOf: createLateReader() };
 }

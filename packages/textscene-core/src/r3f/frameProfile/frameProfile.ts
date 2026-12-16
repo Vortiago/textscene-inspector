@@ -177,7 +177,11 @@ export async function recordFrames(options: RecordOptions = {}): Promise<FrameRe
   return views;
 }
 
-/** Whether a view this thread draws has Performance on. */
+/**
+ * Whether a view this thread draws has Performance on.
+ *
+ * @canonical Whether a view this thread draws has Performance on
+ */
 export function hasTimedViews(): boolean {
   return [...profiles.values()].some((profile) => profile.isTimed);
 }

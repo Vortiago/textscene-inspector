@@ -1,7 +1,15 @@
-/** The source that calls `script` with `argument`, for a worker that cannot take a function. */
+/**
+ * The source that calls `script` with `argument`, for a worker that cannot take a function.
+ *
+ * @canonical The source that calls a script with an argument, for a worker
+ */
 export const callSource = ([script, argument]) => `(${script})(${JSON.stringify(argument)});`;
 
-/** Runs `sources` first in each page worker: Playwright evaluates in a worker only once it has started. */
+/**
+ * Runs `sources` first in each page worker: Playwright evaluates in a worker only once it has started.
+ *
+ * @canonical Scripts run first in each page worker
+ */
 export function runFirstInWorkers(sources) {
   const prefix = sources.join('\n') + '\n';
   const scriptUrl = (parts) => nativeCreateObjectURL(new Blob(parts, { type: 'text/javascript' }));

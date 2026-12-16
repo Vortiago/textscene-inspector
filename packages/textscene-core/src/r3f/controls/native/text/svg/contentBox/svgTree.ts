@@ -32,7 +32,11 @@ interface BuiltNode extends SvgNode {
   readonly attributes: Map<string, string>;
 }
 
-// tvgSvgLoader.cpp:3355-3459, tvgXmlParser.cpp:371-460: rooted at the first `svg` tag, null for none.
+/**
+ * tvgSvgLoader.cpp:3355-3459, tvgXmlParser.cpp:371-460: rooted at the first `svg` tag, null for none.
+ *
+ * @canonical An SVG's element tree, as ThorVG's loader reads it
+ */
 export function svgTree(xml: string): SvgNode | null {
   let root: BuiltNode | null = null;
   const document: SvgDocument = { byId: (id) => root && foundById(root, id) };

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forwardStageInput } from './forwardStageInput.js';
+import { answerStageRequest, forwardStageInput } from './forwardStageInput.js';
 import type { StageInput } from './renderThreadMessages.js';
 
 function mountedCanvas() {
@@ -192,5 +192,64 @@ describe('forwardStageInput', () => {
     canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
 
     expect(sent).toEqual([]);
+  });
+});
+
+describe('answerStageRequest', () => {
+  function canvasWithPointerApi() {
+    const canvas = document.createElement('canvas');
+    canvas.setPointerCapture = vi.fn();
+    canvas.releasePointerCapture = vi.fn();
+    document.body.appendChild(canvas);
+    return canvas;
+  }
+
+  it('captures the pointer the worker asks for', () => {
+    const canvas = canvasWithPointerApi();
+
+    answerStageRequest(canvas, { kind: 'pointerCapture', pointerId: 7, isCaptured: true });
+
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(7);
+  });
+
+  it('releases the pointer the worker lets go of', () => {
+    const canvas = canvasWithPointerApi();
+
+    answerStageRequest(canvas, { kind: 'pointerCapture', pointerId: 7, isCaptured: false });
+
+    expect(canvas.releasePointerCapture).toHaveBeenCalledWith(7);
+  });
+
+  it('ignores a capture for a pointer that already lifted', () => {
+    const canvas = canvasWithPointerApi();
+    canvas.setPointerCapture = () => {
+      throw new DOMException('no such pointer', 'NotFoundError');
+    };
+
+    expect(() =>
+      answerStageRequest(canvas, { kind: 'pointerCapture', pointerId: 9, isCaptured: true })
+    ).not.toThrow();
+  });
+
+  it('focuses the canvas and requests the pointer lock', () => {
+    const canvas = canvasWithPointerApi();
+    canvas.requestPointerLock = vi.fn();
+
+    answerStageRequest(canvas, { kind: 'pointerLock', isLocked: true });
+
+    expect(canvas.requestPointerLock).toHaveBeenCalledOnce();
+  });
+
+  it('exits the pointer lock only while the canvas holds it', () => {
+    const canvas = canvasWithPointerApi();
+    document.exitPointerLock = vi.fn();
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
+
+    answerStageRequest(canvas, { kind: 'pointerLock', isLocked: false });
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: null });
+    answerStageRequest(canvas, { kind: 'pointerLock', isLocked: false });
+    delete (document as { pointerLockElement?: unknown }).pointerLockElement;
+
+    expect(document.exitPointerLock).toHaveBeenCalledOnce();
   });
 });

@@ -12,7 +12,11 @@ export function decodeImagesOnPage(decoder: PageImageDecoder | null): void {
   pageImageDecoder = decoder;
 }
 
-/** Null on the page's own thread, which decodes for itself. */
+/**
+ * Null on the page's own thread, which decodes for itself.
+ *
+ * @canonical The page decoder a render worker's images go through
+ */
 export function workerPageImageDecoder(): PageImageDecoder | null {
   return pageImageDecoder;
 }
@@ -26,7 +30,11 @@ export async function decodeOnPage(url: string, scale: number): Promise<ImagePix
   return pixels;
 }
 
-/** A texture of decoded texels, top row first, which samples and flips as a decoded image's does. */
+/**
+ * A texture of decoded texels, top row first, which samples and flips as a decoded image's does.
+ *
+ * @canonical A texture of decoded texels
+ */
 export function decodedTexelsTexture({ data, width, height }: ImagePixels): THREE.DataTexture {
   const texture = asDecodedImage(new THREE.DataTexture(data, width, height, THREE.RGBAFormat));
   texture.needsUpdate = true;

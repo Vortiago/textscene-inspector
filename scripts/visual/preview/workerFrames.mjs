@@ -10,7 +10,11 @@ const FRAMES_AFTER_MARK = 2;
 const FRAME_WAIT_MS = 3000;
 const POLL_MS = 50;
 
-/** Counts each frame a render worker asks the page for, from the next document on. */
+/**
+ * Counts each frame a render worker asks the page for, from the next document on.
+ *
+ * @canonical A count of the frames a render worker asks the page for
+ */
 export async function installWorkerFrameCount(context) {
   await context.addInitScript(
     ([counter, ask]) => {
