@@ -3,6 +3,7 @@ import '../r3f/sceneLiveTree';
 import { openScene, type Scene } from './openScene';
 import { applySceneCommand, SceneCommandLog, watchSceneCommands, type SceneCommand } from './sceneCommands';
 import { variant } from './variant';
+import { openPlayers } from './playback/playbackScene.testkit';
 
 const SOURCE = `[gd_scene format=3]
 [node name="Root" type="Node2D"]
@@ -52,7 +53,7 @@ describe('watchSceneCommands', () => {
     const commands: SceneCommand[] = [];
     log.watch((command) => commands.push(command));
     const host = openScene({ source: SOURCE, provider });
-    log.call('/root/Root', 'is_editable_instance', [host.getNode('Child')]);
+    log.callStarted('/root/Root', 'is_editable_instance', [host.getNode('Child')])(true);
     expect(commands.at(-1)).toEqual({
       kind: 'call',
       path: '/root/Root',
@@ -68,6 +69,30 @@ describe('watchSceneCommands', () => {
     await host.getNode('Child').call('is_class', 'Node2D');
     await host.getNode('Child').call('get_z_index');
     expect(commands.map(({ kind }) => kind)).toEqual(['source']);
+  });
+
+  it('logs no call that only reads the playback', async () => {
+    const host = openPlayers();
+    await host.getNode('Player').call('play', 'walk');
+    const commands: SceneCommand[] = [];
+    watchSceneCommands(host, (command) => commands.push(command));
+    commands.length = 0;
+
+    await host.getNode('Player').call('is_playing');
+    await host.getNode('Player').call('get_current_animation');
+
+    expect(commands).toEqual([]);
+  });
+
+  it('replays a call and a later write in the order the host made them', async () => {
+    const host = openScene({ source: SOURCE, provider });
+    const { mirror, applied } = mirrorOf(host);
+    const child = host.getNode('Child');
+
+    await Promise.all([child.call('set_z_index', 3), child.set('z_index', 5)]);
+    await applied();
+
+    expect(await mirror.getNode('Child').get('z_index')).toBe(5);
   });
 
   it('replays a call that writes, such as a setter', async () => {

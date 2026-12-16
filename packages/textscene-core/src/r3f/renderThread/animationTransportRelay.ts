@@ -46,6 +46,8 @@ interface TransportCallMessage {
 export interface PageTransport {
   /** Null when the page has no transport, so the worker's view keeps its own. */
   show(transport: AnimationTransport | null): void;
+  /** Unregisters every player the worker registered: a terminated worker sends no unregister. */
+  dispose(): void;
 }
 
 /** The page's half: sends the worker each new state of the page's transport. */
@@ -73,6 +75,10 @@ export function servePageTransport(channel: PortChannel): PageTransport {
       if (sent !== undefined && isEcho(sent, state)) return;
       sent = state;
       channel.send('transport', state);
+    },
+    dispose() {
+      registrations.forEach((unregister) => unregister());
+      registrations.clear();
     },
   };
 }

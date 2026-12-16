@@ -44,6 +44,7 @@ import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
 import type { StageView } from '../world2D/stageView.js';
 import { serveCapture } from './captureRelay.js';
 import { PathSelection } from './PathSelection.js';
+import { serveWorkerPlayback } from './playbackRelay.js';
 import { createPortChannel, type MessageEndpoint, type PortChannel } from './portChannel.js';
 import { workerMessageCounter } from './messageCounter.js';
 import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
@@ -246,6 +247,7 @@ export function serveRenderWorker(
   });
 
   serveCapture(channel, () => mounted().store.captureImage());
+  serveWorkerPlayback(channel, () => ({ scene, applied: applying }));
 
   function mounted(): MountedStage {
     if (!stage) throw new Error('expected a mounted stage, got none');

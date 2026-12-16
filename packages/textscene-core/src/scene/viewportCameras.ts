@@ -47,6 +47,8 @@ export class ViewportCameras {
   private seen: readonly TreeCamera[] | null = null;
   /** Written only by `moved` and `reset`: whether a call has moved the state since the text. */
   private isMoved = false;
+  /** Written only by `moved`: counts each call that moved the state, a change no view shows included. */
+  moveCount = 0;
 
   constructor(
     private readonly source: CameraSource,
@@ -222,6 +224,7 @@ export class ViewportCameras {
   /** Runs `move`, and tells the views of each camera whose `is_current` it changed. */
   private moved(camera: TreeCamera, move: () => void): void {
     this.isMoved = true;
+    this.moveCount++;
     const state = this.stateOf(camera.viewport);
     const before = [state.camera3D, state.camera2D];
     move();

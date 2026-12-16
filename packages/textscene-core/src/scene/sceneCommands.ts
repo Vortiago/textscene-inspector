@@ -15,18 +15,27 @@ export type SceneCommand =
 
 export type SceneCommandListener = (command: SceneCommand) => void;
 
+/** A command, or a call's place while it runs: null once the call settles without a change. */
+interface LogEntry {
+  command: SceneCommand | null;
+  isSettled: boolean;
+}
+
 /** The commands of the scene's current text, its text first. Written only by `openScene`'s scene. */
 export class SceneCommandLog {
-  private commands: SceneCommand[];
+  private entries: LogEntry[] = [];
+  /** Entries before this index are settled and told: a running call holds back every later command. */
+  private toldCount = 0;
   private readonly listeners = new Set<SceneCommandListener>();
 
   constructor(source: string | null) {
-    this.commands = [{ kind: 'source', source }];
+    this.add({ kind: 'source', source });
   }
 
   /** A new text drops every write, as the scene does. */
   textChanged(source: string | null): void {
-    this.commands = [];
+    this.entries = [];
+    this.toldCount = 0;
     this.add({ kind: 'source', source });
   }
 
@@ -34,20 +43,37 @@ export class SceneCommandLog {
     this.add({ kind: 'set', path, property, value: commandValue(value) });
   }
 
-  call(path: string, method: string, args: readonly CallArgument[]): void {
-    this.add({ kind: 'call', path, method, args: args.map(commandArgument) });
+  /** Holds the call's place in the order. Returns its settling: a call that changed nothing is dropped. */
+  callStarted(path: string, method: string, args: readonly CallArgument[]): (didChange: boolean) => void {
+    const entry: LogEntry = {
+      command: { kind: 'call', path, method, args: args.map(commandArgument) },
+      isSettled: false,
+    };
+    this.entries.push(entry);
+    return (didChange) => {
+      entry.isSettled = true;
+      if (!didChange) entry.command = null;
+      this.tell();
+    };
   }
 
   /** Tells `listener` every command of the current text, the earlier ones at once. Returns the removal. */
   watch(listener: SceneCommandListener): () => void {
-    for (const command of this.commands) listener(command);
+    for (const { command } of this.entries.slice(0, this.toldCount)) if (command) listener(command);
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
   private add(command: SceneCommand): void {
-    this.commands.push(command);
-    for (const listener of this.listeners) listener(command);
+    this.entries.push({ command, isSettled: true });
+    this.tell();
+  }
+
+  private tell(): void {
+    while (this.entries[this.toldCount]?.isSettled) {
+      const { command } = this.entries[this.toldCount++]!;
+      if (command) for (const listener of this.listeners) listener(command);
+    }
   }
 }
 

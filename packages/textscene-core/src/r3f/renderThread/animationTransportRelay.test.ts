@@ -80,6 +80,19 @@ describe('the animation transport relay', () => {
     expect(unregister).toHaveBeenCalledOnce();
   });
 
+  it("unregisters the worker's players from the page once the page stops serving", async () => {
+    const { served, inWorker } = relayed();
+    const unregister = vi.fn();
+    served.show(pageTransport({ registerPlayer: vi.fn(() => unregister) }));
+    await delivered();
+    inWorker.get()!.registerPlayer({ clips: ['walk'], durations: { walk: 2 } });
+    await delivered();
+
+    served.dispose();
+
+    expect(unregister).toHaveBeenCalledOnce();
+  });
+
   it("runs the worker's calls on the page's transport", async () => {
     const { served, inWorker } = relayed();
     const transport = pageTransport();

@@ -1,3 +1,5 @@
+import type { MirroredPlayback } from './playbackMirror.js';
+
 export interface PlaybackState {
   /** The animation `play` assigned, which the player draws while it plays or holds. */
   readonly animation: string;
@@ -32,12 +34,14 @@ export function nextSeek(): number {
 
 /** What the calls leave on each player. The view moves the playhead, so the scene keeps no clock. */
 export class ScenePlayback {
-  /** Written only by `seek`, `update`, `ended` and `reset`: each player's playback, by live path. */
+  /** Written only by `seek`, `update`, `ended`, `mirror` and `reset`: each playback by live path. */
   private readonly players = new Map<string, PlaybackState>();
   /** Written only by `drew` and `reset`: the clip time a view drew last, and the playback it drew. */
   private readonly drawn = new Map<string, DrawnTime>();
   /** Written only by `drew`, `straighten` and `reset`: the players a ping-pong end turned. */
   private readonly turned = new Set<string>();
+  /** Written only by `mirror` and `reset`: this side's seek for the last seek the drawing scene sent. */
+  private readonly mirroredSeeks = new Map<string, { drawing: number; own: number }>();
 
   constructor(private readonly onMoved: (livePath: string) => void) {}
 
@@ -46,6 +50,7 @@ export class ScenePlayback {
     this.players.clear();
     this.drawn.clear();
     this.turned.clear();
+    this.mirroredSeeks.clear();
   }
 
   /** Null before any call reached the player at `livePath`. */
@@ -93,6 +98,15 @@ export class ScenePlayback {
     const before = this.players.get(livePath);
     if (!before?.isPlaying || before.seeks !== seeks) return;
     this.set(livePath, { ...before, isPlaying: false, playhead: this.position(livePath) ?? before.playhead });
+  }
+
+  /** Takes the playback the drawing scene holds. Its seeks are another thread's, so each gets one of ours. */
+  mirror(livePath: string, { state, position, isTurned }: MirroredPlayback): void {
+    const known = this.mirroredSeeks.get(livePath);
+    const seeks = known?.drawing === state.seeks ? known.own : nextSeek();
+    this.mirroredSeeks.set(livePath, { drawing: state.seeks, own: seeks });
+    this.players.set(livePath, { ...state, seeks });
+    this.drew(livePath, { seeks, time: position }, isTurned);
   }
 
   private set(livePath: string, state: PlaybackState): void {

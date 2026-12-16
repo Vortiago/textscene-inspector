@@ -60,8 +60,8 @@ export function relayEditorCameras(channel: PortChannel, cameras: EditorCameras)
   return { ...cameras, slot: (type) => slots.get(type)! };
 }
 
-/** The page's half: binds page cameras to the worker's. */
-export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras): void {
+/** The page's half: binds page cameras to the worker's. Returns the unbinding of each. */
+export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras): () => void {
   const unbinds = new Map<EditorCameraType, () => void>();
   const followers = new Map<EditorCameraType, (snapshot: CameraSnapshot) => void>();
 
@@ -77,6 +77,12 @@ export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras
     unbinds.delete(type);
     followers.delete(type);
   });
+  // A terminated worker sends no `cameraUnbound`.
+  return () => {
+    unbinds.forEach((unbind) => unbind());
+    unbinds.clear();
+    followers.clear();
+  };
 }
 
 /** A camera the worker holds, as the page binds it. Its pose is the last the worker reported. */

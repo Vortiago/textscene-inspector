@@ -17,6 +17,7 @@ import {
 import type { StageInput, StageRequest, StageSize, WorkerViewOptions } from './renderThreadMessages.js';
 import type { EditorCameras } from '../editorView/editorCamera/editorCameras.js';
 import type { FreelookState } from '../editorView/freelook.js';
+import { mirrorWorkerPlayback } from './playbackRelay.js';
 import { followWorkerCameras } from './editorCameraRelay.js';
 import { recordWorkerFrames } from './frameRecorderRelay.js';
 import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
@@ -81,6 +82,8 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   const channel = createPortChannel(worker, pageMessageCounter(remote));
   let stopServing = () => {};
   let stopCommands = () => {};
+  let stopFollowing = () => {};
+  let stopMirroring = () => {};
   let failed = (reason: string): void => void reason;
   channel.send('environment', pageEnvironment());
   const stopRecording = recordWorkerFrames(channel);
@@ -111,10 +114,12 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     showScene(scene) {
       stopCommands();
       stopServing();
+      stopMirroring();
       channel.send('scene', { rootScenePath: scene.rootScenePath, reach: providerReach(scene.provider) });
       jobs.show(scene);
       stopServing = serveProvider(channel, scene.provider);
       stopCommands = watchSceneCommands(scene, (command) => channel.send('command', command));
+      stopMirroring = mirrorWorkerPlayback(channel, scene);
     },
     mountStage(canvas, mode, options, size) {
       const view = remote.viewReplaced();
@@ -132,7 +137,10 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     onSelect: (listener) => channel.on('select', listener),
     input: (input) => channel.send('input', input),
     onStageRequest: (listener) => channel.on('stageRequest', listener),
-    followCameras: (cameras) => followWorkerCameras(channel, cameras),
+    followCameras(cameras) {
+      stopFollowing();
+      stopFollowing = followWorkerCameras(channel, cameras);
+    },
     onFreelook: (listener) => channel.on('freelook', listener),
     showView2D: (view) => channel.send('view2D', view),
     showTransport: (shown) => transport.show(shown),
@@ -148,9 +156,12 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     dispose() {
       stopRecording();
       jobs.dispose();
+      transport.dispose();
+      stopFollowing();
       pageFrames.stop();
       stopCommands();
       stopServing();
+      stopMirroring();
       channel.send('dispose', null);
       channel.close();
       worker.terminate();

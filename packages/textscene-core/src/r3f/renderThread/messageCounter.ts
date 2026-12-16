@@ -30,6 +30,7 @@ const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
   recordRun: 'none',
   readEffectStages: 'none',
   endEffectStages: 'none',
+  playbackOf: 'none',
 };
 
 /** Counts each message a channel carries, so the page's count and the worker's meet. */

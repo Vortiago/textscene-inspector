@@ -1,3 +1,4 @@
+import type { PlaybackSource } from './playback/playbackMirror.js';
 import { absolutePathOf } from './nodePathWalk.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
@@ -83,6 +84,8 @@ export interface Scene {
   endPlayback(livePath: string, seeks: number): void;
   /** A running view mounted the player at `livePath`: it plays its `autoplay`, as Godot's ready does. */
   readyPlayback(livePath: string): Promise<void>;
+  /** A player's calls read the playback `source` holds, which a view on another thread draws. Null stops. */
+  mirrorPlayback(source: PlaybackSource | null): void;
 }
 
 /** A section's class and texts, as a class's `_get` reads a resource, with the tables of its file. */
@@ -236,6 +239,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     isPlaybackTurned: (livePath) => nodes.playback.isTurned(livePath),
     endPlayback: (livePath, seeks) => nodes.playback.ended(livePath, seeks),
     readyPlayback: (livePath) => nodes.readyPlayback(absolutePathOf(livePath)),
+    mirrorPlayback: (source) => nodes.mirrorPlayback(source),
   };
 
   function runtime(): SceneRuntime {
