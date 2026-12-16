@@ -523,15 +523,16 @@ function placeOver<Slot extends BoundPlace>(
 type BoundContainer = (() => Value[]) | undefined;
 
 class StorageSlot implements BoundPlace {
+  frame!: Frame;
   container: Value[] = [];
   bound: BoundContainer;
   key: number | undefined;
 
-  constructor(private readonly zero: () => Value) {}
+  constructor(private readonly zero: (frame: Frame) => Value) {}
 
   read(): Value {
     const container = this.bound ? this.bound() : this.container;
-    if (this.key === undefined || container === NO_VALUE) return this.zero();
+    if (this.key === undefined || container === NO_VALUE) return this.zero(this.frame);
     return container[this.key]!;
   }
 
@@ -542,16 +543,17 @@ class StorageSlot implements BoundPlace {
 }
 
 class LanesSlot implements BoundPlace {
+  frame!: Frame;
   container: Value[] = [];
   bound: BoundContainer;
   lanes: readonly number[] | undefined;
 
-  constructor(private readonly zero: () => Value) {}
+  constructor(private readonly zero: (frame: Frame) => Value) {}
 
   read(): Value {
     const { lanes } = this;
     const container = this.bound ? this.bound() : this.container;
-    if (!lanes || container === NO_VALUE) return this.zero();
+    if (!lanes || container === NO_VALUE) return this.zero(this.frame);
     const out = new Array<Value>(lanes.length);
     for (let index = 0; index < lanes.length; index++) out[index] = container[lanes[index]!]!;
     return out;
@@ -601,9 +603,10 @@ function wholeAccess(
   const write = writerOf(type);
   return {
     read(frame, address) {
+      // A zero is built anew on each read, so an address out of range spends as a read in range does.
+      if (steps !== 0) spendSteps(frame.run, steps, position);
       if (!isAddress(address)) return zero();
       const memory = frame.run.memories[resource]!;
-      if (steps !== 0) spendSteps(frame.run, steps, position);
       if (memory.fits(address, size)) return read(memory, address);
       invalidAccess(frame, position);
       return zero();
@@ -681,26 +684,27 @@ function memoryPlace(
 function placeFrom(located: Located, node: Expression, structOf: StructOf): Place {
   const size = arraySizeOf(node);
   const zero = () => zeroValue(node.type, size > 0 ? size : undefined, structOf);
-  if (located.kind === 'memory')
-    return memoryPlace(
-      located,
-      zero,
-      walkStepsOf(node.type, fixedArraySizeOf(node), structOf),
-      node.position
-    );
+  const steps = walkStepsOf(node.type, fixedArraySizeOf(node), structOf);
+  if (located.kind === 'memory') return memoryPlace(located, zero, steps, node.position);
+  const meteredZero = (frame: Frame) => {
+    if (steps !== 0) spendSteps(frame.run, steps, node.position);
+    return zero();
+  };
   if (located.kind === 'lanes') {
     const place = placeOver(
       (frame, slot: LanesSlot) => {
+        slot.frame = frame;
         const container = located.container(frame);
         slot.lanes = located.lanes(frame);
         slot.container = container;
       },
-      () => new LanesSlot(zero)
+      () => new LanesSlot(meteredZero)
     );
     return {
       ...place,
       bind: (frame) => {
-        const slot = new LanesSlot(zero);
+        const slot = new LanesSlot(meteredZero);
+        slot.frame = frame;
         slot.bound = located.bindContainer(frame);
         slot.lanes = located.lanes(frame);
         return slot;
@@ -709,16 +713,18 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
   }
   const place = placeOver(
     (frame, slot: StorageSlot) => {
+      slot.frame = frame;
       const container = located.container(frame);
       slot.key = located.key(frame, container);
       slot.container = container;
     },
-    () => new StorageSlot(zero)
+    () => new StorageSlot(meteredZero)
   );
   return {
     ...place,
     bind: (frame) => {
-      const slot = new StorageSlot(zero);
+      const slot = new StorageSlot(meteredZero);
+      slot.frame = frame;
       slot.bound = located.bindContainer(frame);
       slot.key = located.key(frame, slot.bound());
       return slot;

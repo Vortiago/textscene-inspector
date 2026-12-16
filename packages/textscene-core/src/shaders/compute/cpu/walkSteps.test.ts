@@ -86,6 +86,32 @@ void main() {
   });
 });
 
+describe('the steps of an out-of-range array read', () => {
+  it('counts the lanes of the zero a buffer row out of range reads', () => {
+    const lanes = 20000;
+    const run = dispatched(
+      `layout(set = 0, binding = 0) buffer Data { uint values[2][${lanes}]; } data;
+void main() {
+  int outside = 5;
+  for (int i = 0; i < 8; i++) data.values[outside];
+}`,
+      [1, 1, 1],
+      [{ set: 0, binding: 0, buffer: new ArrayBuffer(2 * lanes * 4) }]
+    );
+    expect(run).toThrow(StepLimitError);
+  });
+
+  it('counts the lanes of the zero a local row out of range reads', () => {
+    const run = dispatched(`
+void main() {
+  uint values[2][20000];
+  int outside = 5;
+  for (int i = 0; i < 8; i++) values[outside];
+}`);
+    expect(run).toThrow(StepLimitError);
+  });
+});
+
 describe('the steps of a constructed array', () => {
   it('counts the lanes of each construction of a wide array', () => {
     const zeros = Array.from({ length: 4096 }, () => '0u').join(', ');
