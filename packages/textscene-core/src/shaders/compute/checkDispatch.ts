@@ -4,7 +4,7 @@ import {
   VULKAN_WORKGROUP_INVOCATIONS_AT_MOST,
   VULKAN_WORKGROUP_SIZE_AT_MOST,
 } from '../../godot/rendering/vulkanDriver.js';
-import { isMultisampleType } from '../language/types.js';
+import { isMultisampleType, opaqueTypeInfo } from '../language/types.js';
 import { bindingsBySlot } from './bindingSlots.js';
 import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from './computeProgram.js';
 import { formatOfName } from './cpu/images.js';
@@ -64,22 +64,36 @@ function imageSizeProblem(where: string, image: ComputeImage): string | undefine
   return undefined;
 }
 
+/** Godot refuses a cube whose layers are not whole sets of 6 faces, or whose faces are not square (:937). */
+function cubeProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
+  if (opaqueTypeInfo(resource.type ?? '')?.texture !== 'Cube') return undefined;
+  const layers = image.depth ?? 1;
+  if (layers % CUBE_FACES !== 0)
+    return `${where}: expected a multiple of ${CUBE_FACES} layers in a cube, found ${layers}`;
+  if (image.width !== image.height)
+    return `${where}: expected square cube faces, found ${image.width} by ${image.height}`;
+  return undefined;
+}
+
 function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
   const format = formatOfName(image.format);
   if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
     return `${where}: expected ${resource.format}, found ${image.format}`;
-  const sizeProblem = imageSizeProblem(where, image);
+  const sizeProblem = imageSizeProblem(where, image) ?? cubeProblem(resource, where, image);
   if (sizeProblem) return sizeProblem;
   const samples = image.samples ?? 1;
   const samplesProblem = sampleCountProblem(resource, where, samples);
   if (samplesProblem) return samplesProblem;
   const texelBytes = format.channels * format.channelBytes;
   const bytes = image.width * image.height * (image.depth ?? 1) * samples * texelBytes;
-  if (image.bytes.byteLength < bytes)
-    return `${where}: expected at least ${bytes} bytes of texels, found ${image.bytes.byteLength}`;
+  // rendering_device.cpp:1003.
+  if (image.bytes.byteLength !== bytes)
+    return `${where}: expected ${bytes} bytes of texels, found ${image.bytes.byteLength}`;
   return undefined;
 }
+
+const CUBE_FACES = 6;
 
 /** The workgroup count each axis may reach on every Vulkan device: `maxComputeWorkGroupCount`'s least. */
 const GROUPS_PER_AXIS_AT_MOST = 65_535;
@@ -134,6 +148,35 @@ function pushConstantProblems(program: ComputeProgram, pushConstant: ArrayBuffer
   ];
 }
 
+/** The type of each specialisation constant by id; a workgroup size set by an id is a `uint`. */
+function specializationTypes(program: ComputeProgram): ReadonlyMap<number, string> {
+  const types = new Map<number, string>();
+  for (const constant of program.specializationConstants) types.set(constant.id, constant.type);
+  for (const axis of program.workgroup)
+    if (axis.id !== undefined && !types.has(axis.id)) types.set(axis.id, 'uint');
+  return types;
+}
+
+/** A JavaScript number is Godot's INT when whole, so a whole number also passes for a `float`. */
+function isOfType(value: number | boolean, type: string): boolean {
+  if (type === 'bool') return typeof value === 'boolean';
+  if (typeof value === 'boolean') return false;
+  return type === 'float' || Number.isInteger(value);
+}
+
+/** Godot checks the first value for each declared id against its type (rendering_device.cpp:4333). */
+function specializationProblems(program: ComputeProgram, given: ComputeDispatch['specialization']): string[] {
+  const firstValues = new Map<number, number | boolean>();
+  for (const { id, value } of given ?? []) if (!firstValues.has(id)) firstValues.set(id, value);
+  const problems: string[] = [];
+  for (const [id, type] of specializationTypes(program)) {
+    const value = firstValues.get(id);
+    if (value !== undefined && !isOfType(value, type))
+      problems.push(`Specialization constant provided for id (${id}) is of the wrong type.`);
+  }
+  return problems;
+}
+
 /** Throws `ComputeDispatchError` for a bad group count, or a missing, short or mismatched binding. */
 export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
   const bound = bindingsBySlot(program.slots, dispatch);
@@ -141,6 +184,7 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
     ...groupProblems(dispatch.groups),
     ...workgroupSizeProblems(program, dispatch),
     ...pushConstantProblems(program, dispatch.pushConstant),
+    ...specializationProblems(program, dispatch.specialization),
     ...program.resources.flatMap((resource) => bindingProblem(resource, bound[resource.slot]) ?? []),
   ];
   if (problems.length > 0) throw new ComputeDispatchError(problems);

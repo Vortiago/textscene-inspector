@@ -36,7 +36,14 @@ const result = await runner.dispatch(program, {
 });
 ```
 
-A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. A dispatch that misses a binding, binds one too small, or gives a push constant of the wrong size throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`).
+A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. A dispatch throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`), when it:
+
+- gives a group count outside 1 to 65,535, or a workgroup size no Vulkan device must run;
+- misses a binding, or binds a buffer too small or a resource of another kind;
+- binds an image of a size under 1, or of a sample count Godot has no format for;
+- binds an image whose bytes are not exactly its texels, or that is not a square cube of whole sets of 6 faces;
+- gives a push constant of the wrong size;
+- gives a specialisation constant a value of another type. A whole number passes for a `float`, because a JavaScript number does not say whether it is an integer type.
 
 The result holds:
 

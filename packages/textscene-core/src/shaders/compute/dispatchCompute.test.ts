@@ -84,7 +84,18 @@ void main() {}
       bytes: new ArrayBuffer(16),
     };
     const dispatch = { groups: [1, 1, 1] as const, bindings: [{ set: 0, binding: 0, image }] };
-    expect(() => checkDispatch(program, dispatch)).toThrow('expected at least 256 bytes of texels, found 16');
+    expect(() => checkDispatch(program, dispatch)).toThrow('expected 256 bytes of texels, found 16');
+  });
+
+  it('refuses an image whose bytes are more than its texels take, as Godot does', () => {
+    const program = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, r32f) uniform image2D picture;
+void main() {}
+`);
+    const image = { width: 2, height: 2, format: 'DATA_FORMAT_R32_SFLOAT', bytes: new ArrayBuffer(20) };
+    const dispatch = { groups: [1, 1, 1] as const, bindings: [{ set: 0, binding: 0, image }] };
+    expect(() => checkDispatch(program, dispatch)).toThrow('expected 16 bytes of texels, found 20');
   });
 });
 
@@ -145,7 +156,7 @@ void main() {}
 
   it('refuses the bytes of one sample when the texture holds four', () => {
     expect(() => checkDispatch(program(), dispatchOf(2 * 2 * 4, 4))).toThrow(
-      'expected at least 64 bytes of texels, found 16'
+      'expected 64 bytes of texels, found 16'
     );
   });
 
@@ -178,7 +189,7 @@ void main() {}
       checkDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 3 * 4 * 4) })
     ).not.toThrow();
     expect(() => checkDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 4 * 4) })).toThrow(
-      'expected at least 192 bytes of texels, found 64'
+      'expected 192 bytes of texels, found 64'
     );
   });
 
@@ -186,6 +197,94 @@ void main() {}
     expect(() => checkDispatch(program(), dispatchOf(1024, samples))).toThrow(
       `expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${samples}`
     );
+  });
+});
+
+describe('checkDispatch on a cube image', () => {
+  const program = () =>
+    compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, r32f) uniform imageCube faces;
+void main() {}
+`);
+  const dispatchOf = (width: number, height: number, depth: number) => ({
+    groups: [1, 1, 1] as const,
+    bindings: [
+      {
+        set: 0,
+        binding: 0,
+        image: {
+          width,
+          height,
+          depth,
+          format: 'DATA_FORMAT_R32_SFLOAT',
+          bytes: new ArrayBuffer(width * height * depth * 4),
+        },
+      },
+    ],
+  });
+
+  it('takes six square faces', () => {
+    expect(() => checkDispatch(program(), dispatchOf(2, 2, 6))).not.toThrow();
+  });
+
+  it('refuses a layer count that is not a multiple of 6, as Godot does', () => {
+    expect(() => checkDispatch(program(), dispatchOf(2, 2, 4))).toThrow(
+      'expected a multiple of 6 layers in a cube, found 4'
+    );
+  });
+
+  it('refuses faces that are not square, as Godot does', () => {
+    expect(() => checkDispatch(program(), dispatchOf(2, 4, 6))).toThrow(
+      'expected square cube faces, found 2 by 4'
+    );
+  });
+});
+
+describe('checkDispatch on specialisation constants', () => {
+  const program = () =>
+    compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(constant_id = 0) const bool FLAG = false;
+layout(constant_id = 1) const int COUNT = 1;
+layout(constant_id = 2) const float SCALE = 1.0;
+void main() {}
+`);
+  const dispatchOf = (id: number, value: number | boolean) => ({
+    groups: [1, 1, 1] as const,
+    bindings: [],
+    specialization: [{ id, value }],
+  });
+
+  it.each([
+    ['a number for a bool', 0, 1],
+    ['a bool for an int', 1, true],
+    ['a fraction for an int', 1, 1.5],
+    ['a bool for a float', 2, false],
+  ])('refuses %s, as Godot does', (_name, id, value) => {
+    expect(() => checkDispatch(program(), dispatchOf(id, value))).toThrow(
+      `Specialization constant provided for id (${id}) is of the wrong type.`
+    );
+  });
+
+  it.each([
+    [0, true],
+    [1, -3],
+    [2, 0.25],
+    [2, 2],
+  ])('takes a value of the type of constant %s', (id, value) => {
+    expect(() => checkDispatch(program(), dispatchOf(id, value))).not.toThrow();
+  });
+
+  it('refuses a bool for a workgroup size', () => {
+    const sized = compiled('#version 450\nlayout(local_size_x_id = 3) in;\nvoid main() {}\n');
+    expect(() => checkDispatch(sized, dispatchOf(3, true))).toThrow(
+      'Specialization constant provided for id (3) is of the wrong type.'
+    );
+  });
+
+  it('ignores the type of a value for an id the program does not declare', () => {
+    expect(() => checkDispatch(program(), dispatchOf(9, true))).not.toThrow();
   });
 });
 
