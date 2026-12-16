@@ -1,0 +1,46 @@
+name: WARP cold starts
+on:
+  push:
+    branches: [codex/issue-2444-warp]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: web-previewer
+          run-id: 49737494355
+          github-token: ${{ github.token }}
+          path: apps/textscene-web/baseline/
+      - run: pnpm --filter @textscene/web-previewer build
+      - name: Compare twelve pairs of fresh browsers
+        shell: bash
+        env:
+          DEBUG: 'pw:browser'
+          VISUAL_SKIP_BUILD: '1'
+        run: |
+          set -eu
+          web=apps/textscene-web
+          mv "$web/dist" "$web/patched"
+          failed=0
+          for i in {1..12}; do
+            versions="baseline patched"
+            if (( i % 2 == 0 )); then versions="patched baseline"; fi
+            for version in $versions; do
+              echo "Pair $i $version"
+              mv "$web/$version" "$web/dist"
+              node scripts/d3d-warp/run.mjs --scene compatibility-sky || failed=1
+              mv "$web/dist" "$web/$version"
+            done
+          done
+          exit "$failed"
