@@ -31,13 +31,22 @@ const SCALAR_NAME: Readonly<Record<GlslScalar, string>> = {
   uint16: 'uint16_t',
 };
 
-/** The lanes of a value of `shape`, a matrix's columns one after the other. */
+/**
+ * The lanes of a value of `shape`, a matrix's columns one after the other.
+ * @canonical The lanes of a GLSL shape
+ */
 export const laneCountOf = (shape: GlslShape): number => shape.columns * shape.rows;
 
-/** Whether a value of `shape` is one lane. */
+/**
+ * Whether a value of `shape` is one lane.
+ * @canonical Whether a GLSL shape is one lane
+ */
 export const isScalarShape = (shape: GlslShape): boolean => shape.columns === 1 && shape.rows === 1;
 
-/** Whether `shape` is a matrix, not a scalar or a vector. */
+/**
+ * Whether `shape` is a matrix, not a scalar or a vector.
+ * @canonical Whether a GLSL shape is a matrix
+ */
 export const isMatrixShape = (shape: GlslShape): boolean => shape.columns > 1;
 
 /** The name of a value type: `float`, `uvec3`, `mat3`, `mat3x4`, `f16vec2`, `u16vec3`. */
@@ -128,7 +137,10 @@ const CONVERSIONS: Readonly<Partial<Record<GlslScalar, readonly GlslScalar[]>>> 
 export const isIntegerScalar = (scalar: GlslScalar): boolean =>
   scalar === 'int' || scalar === 'uint' || scalar === 'int16' || scalar === 'uint16';
 
-/** Whether `scalar` is one of the 16-bit types of `GL_EXT_shader_explicit_arithmetic_types`. */
+/**
+ * Whether `scalar` is one of the 16-bit types of `GL_EXT_shader_explicit_arithmetic_types`.
+ * @canonical Whether a GLSL scalar is a 16-bit type
+ */
 export const isSixteenBit = (scalar: GlslScalar): scalar is 'float16' | 'int16' | 'uint16' =>
   scalar === 'float16' || scalar === 'int16' || scalar === 'uint16';
 

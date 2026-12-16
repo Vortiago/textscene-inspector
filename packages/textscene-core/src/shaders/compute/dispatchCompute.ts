@@ -107,10 +107,17 @@ const boundImageOver = (image: ComputeImage, bytes: ArrayBuffer) =>
     image.samples ?? 1
   );
 
+/**
+ * The workgroups `dispatch` runs.
+ * @canonical The workgroups of a compute dispatch
+ */
 export const groupCountOf = (dispatch: ComputeDispatch) =>
   dispatch.groups[0] * dispatch.groups[1] * dispatch.groups[2];
 
-/** The invocations of `groups` workgroups of `workgroupSize`. */
+/**
+ * The invocations of `groups` workgroups of `workgroupSize`.
+ * @canonical The invocations of a number of workgroups
+ */
 export const invocationCount = (workgroupSize: readonly number[], groups: number) =>
   groups * workgroupSize.reduce((product, size) => product * size, 1);
 

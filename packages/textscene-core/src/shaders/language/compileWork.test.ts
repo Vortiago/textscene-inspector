@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CompileWorkError, spendCompileWork, withCompileWork } from './compileWork.js';
+import {
+  CompileWorkError,
+  lineCountOf,
+  spendCompileWork,
+  spendLinesOf,
+  withCompileWork,
+} from './compileWork.js';
 
 /** The steps a compile may take, as compileWork.ts sets them. */
 const STEPS_AT_MOST = 1_048_576;
@@ -33,5 +39,33 @@ describe('the compile work budget', () => {
 
   it('counts nothing outside a run', () => {
     expect(() => spendCompileWork(STEPS_AT_MOST + 1, AT)).not.toThrow();
+  });
+});
+
+describe('lineCountOf', () => {
+  it.each([
+    ['', 1],
+    ['one line', 1],
+    ['a\nb', 2],
+    ['a\n', 2],
+    ['\n\n', 3],
+  ])('counts the lines of %j as %d', (text, lines) => {
+    expect(lineCountOf(text)).toBe(lines);
+  });
+});
+
+describe('spendLinesOf', () => {
+  it('spends one step for each line', () => {
+    const spend = (text: string) =>
+      withCompileWork(() => {
+        spendCompileWork(STEPS_AT_MOST - 2, AT);
+        spendLinesOf(text, AT);
+      });
+    expect(() => spend('a\nb')).not.toThrow();
+    expect(() => spend('a\nb\nc')).toThrow(CompileWorkError);
+  });
+
+  it('counts nothing outside a run', () => {
+    expect(() => spendLinesOf('\n'.repeat(STEPS_AT_MOST), AT)).not.toThrow();
   });
 });

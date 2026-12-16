@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeStageLines } from './computeFile.js';
+import { checkStageCharacters, computeStageLines } from './computeFile.js';
 
 const textOf = (source: Parameters<typeof computeStageLines>[0]) =>
   computeStageLines(source)
@@ -81,5 +81,30 @@ describe('a file larger than a stage may be', () => {
       text: `#[versions]\nsmall = "";\nunused = "${unused}";\n#[compute]\n#version 450\nvoid main() {}\n`,
     };
     expect(() => computeStageLines(source)).toThrow(/this file: expected at most 4194304 characters/);
+  });
+});
+
+describe('checkStageCharacters', () => {
+  const POSITION = { file: 'res://shader.glsl', line: 1, column: 1 };
+  const LIMIT = 4 * 1024 * 1024;
+
+  it('takes a text of the most characters', () => {
+    expect(() => checkStageCharacters(LIMIT, 'this file', POSITION)).not.toThrow();
+  });
+
+  it('takes an empty text', () => {
+    expect(() => checkStageCharacters(0, 'this file', POSITION)).not.toThrow();
+  });
+
+  it('refuses a text of one character more, naming what it counts', () => {
+    expect(() => checkStageCharacters(LIMIT + 1, 'the includes of this stage', POSITION)).toThrow(
+      `the includes of this stage: expected at most ${LIMIT} characters, found ${LIMIT + 1}`
+    );
+  });
+
+  it('refuses as unsupported, at the position given', () => {
+    expect(() => checkStageCharacters(LIMIT + 1, 'this file', POSITION)).toThrow(
+      expect.objectContaining({ kind: 'unsupported', position: POSITION })
+    );
   });
 });

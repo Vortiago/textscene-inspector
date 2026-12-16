@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StructNode } from '../language/shaderTree.js';
-import { blockLayout, type BlockPacking } from './blockLayout.js';
+import { blockLayout, MisplacedMemberError, roundUp, type BlockPacking } from './blockLayout.js';
 
 const POSITION = { file: 't.glsl', line: 1, column: 1 };
 
@@ -99,5 +99,46 @@ describe('blockLayout', () => {
       ['a', 0],
       ['b', 8],
     ]);
+  });
+});
+
+describe('MisplacedMemberError', () => {
+  const misplace = () => blockLayout([{ name: 'v', type: 'vec4', offset: 4 }], 'std430', structOf);
+
+  it('is thrown for a forced offset that is no multiple of the alignment', () => {
+    expect(misplace).toThrow(MisplacedMemberError);
+  });
+
+  it('names the member, the offset and the alignment', () => {
+    expect(misplace).toThrow('member v at offset 4 is no multiple of its alignment 16');
+  });
+
+  it('keeps the three values as fields', () => {
+    let caught: unknown;
+    try {
+      misplace();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({ name: 'MisplacedMemberError', memberName: 'v', offset: 4, alignment: 16 });
+  });
+
+  it('is not thrown for an offset that is a multiple of the alignment', () => {
+    const layout = blockLayout([{ name: 'v', type: 'vec4', offset: 32 }], 'std430', structOf);
+    expect(layout.members[0]?.offset).toBe(32);
+  });
+});
+
+describe('roundUp', () => {
+  it('raises a value to the next multiple', () => {
+    expect(roundUp(5, 4)).toBe(8);
+  });
+
+  it('keeps a value that is a multiple already', () => {
+    expect(roundUp(16, 16)).toBe(16);
+  });
+
+  it('keeps zero', () => {
+    expect(roundUp(0, 16)).toBe(0);
   });
 });

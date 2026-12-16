@@ -8,7 +8,10 @@ const indexesOf = perObject(
     new Map(members.map((member, index) => [member.name, index]))
 );
 
-/** The index of the member named `name`, or -1 for a struct that has none. */
+/**
+ * The index of the member named `name`, or -1 for a struct that has none.
+ * @canonical The index of a struct member by name
+ */
 export function memberIndexOf(members: Members, name: string): number {
   return indexesOf(members).get(name) ?? -1;
 }

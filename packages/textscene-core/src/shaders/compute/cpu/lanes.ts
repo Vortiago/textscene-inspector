@@ -45,7 +45,10 @@ const storedLane = (scalar: GlslScalar, value: number): number => laneStorer(sca
 
 const isFloat = (scalar: GlslScalar) => scalar === 'float' || scalar === 'float16';
 
-/** A constructor's conversion (GLSL 4.60, 5.4.1). */
+/**
+ * A constructor's conversion (GLSL 4.60, 5.4.1).
+ * @canonical Convert one GLSL lane between scalar types
+ */
 export function convertedLane(from: GlslScalar, to: GlslScalar, value: Lane): Lane {
   if (to === 'bool') return typeof value === 'boolean' ? value : value !== 0;
   const number = typeof value === 'boolean' ? (value ? 1 : 0) : value;

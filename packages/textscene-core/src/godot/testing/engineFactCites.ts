@@ -3,6 +3,8 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'linter/validators/intSlot.ts:INT_SLOT_CITE':
     'the constant is a cite string for a diagnostic, not an engine value',
   'r3f/controls/native/text/strike/png.ts:USER_SIZE_MAX': 'the cite is libpng, which Godot only links',
+  'shaders/compute/webgl2/webgl2Plan.ts:DRAW_BUFFERS_AT_MOST':
+    "the cite is ANGLE, the browser's WebGL2 layer",
   'r3f/controls/native/text/svg/contentBox/contentBox.ts:MAX_DEPTH':
     'the cite is ThorVG, which Godot only links',
   'nodes/2d/ui/colorpicker/shapes/hsvWheel.ts:WHEEL_FRAGMENT': 'shader code the renderer runs, not a value',

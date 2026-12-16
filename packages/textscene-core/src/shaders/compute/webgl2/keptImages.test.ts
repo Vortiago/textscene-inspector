@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { disposeResized, programsToForget, type ImageResources } from './keptImages.js';
+import { disposeResized, fitsKept, programsToForget, type ImageResources } from './keptImages.js';
 
 const kept = (width: number, height: number): ImageResources => ({
   texture: new THREE.DataTexture(null, width, height),
@@ -49,5 +49,36 @@ describe('programsToForget', () => {
 
   it('never forgets the program that runs', () => {
     expect(programsToForget(new Map([['current', 900]]), 'current', 400, 1000)).toEqual([]);
+  });
+});
+
+describe('fitsKept', () => {
+  const stored = (width: number, height: number): ImageResources => ({
+    texture: new THREE.DataTexture(null, width, height),
+    target: new THREE.WebGLRenderTarget(width, height),
+  });
+
+  it('fits an image of the same size that the program does not store', () => {
+    expect(fitsKept(kept(4, 3), { name: 'a', image: image(4, 3), isStored: false })).toBe(true);
+  });
+
+  it('refuses an image of another width', () => {
+    expect(fitsKept(kept(4, 3), { name: 'a', image: image(5, 3), isStored: false })).toBe(false);
+  });
+
+  it('refuses an image of another height', () => {
+    expect(fitsKept(kept(4, 3), { name: 'a', image: image(4, 2), isStored: false })).toBe(false);
+  });
+
+  it('fits an image the program stores to a kept image that has a target', () => {
+    expect(fitsKept(stored(4, 3), { name: 'a', image: image(4, 3), isStored: true })).toBe(true);
+  });
+
+  it('refuses a stored image whose kept image has no target', () => {
+    expect(fitsKept(kept(4, 3), { name: 'a', image: image(4, 3), isStored: true })).toBe(false);
+  });
+
+  it('refuses an image the program no longer stores, whose kept image has a target', () => {
+    expect(fitsKept(stored(4, 3), { name: 'a', image: image(4, 3), isStored: false })).toBe(false);
   });
 });

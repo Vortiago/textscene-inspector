@@ -95,7 +95,10 @@ export interface ScatterTarget {
   readonly isLayered?: boolean;
 }
 
-/** The colours a pass draws: one per layer of a writer fill or of an image's layers drawn together. */
+/**
+ * The colours a pass draws: one per layer of a writer fill or of an image's layers drawn together.
+ * @canonical The colours a compute render pass draws
+ */
 export function colorCountOf(target: ComputeTarget): number {
   if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
   return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;

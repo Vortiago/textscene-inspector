@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { compileCompute, compileComputeStage } from './compileCompute.js';
+
+const STAGE = `#version 450
+layout(local_size_x = 4) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+void main() { result.values[gl_GlobalInvocationID.x] = 1u; }
+`;
+
+describe('compileComputeStage', () => {
+  it('compiles a stage into a program that names its path and workgroup', () => {
+    const { program, refusal } = compileComputeStage({ path: 'stage.glsl', text: STAGE });
+    expect(refusal).toBeUndefined();
+    expect(program?.path).toBe('stage.glsl');
+    expect(program?.workgroup.map(({ size }) => size)).toEqual([4, 1, 1]);
+  });
+
+  it('refuses text glslang does not read, at its place in the stage', () => {
+    const text = STAGE.replace('= 1u', '= undeclared');
+    const { program, refusal } = compileComputeStage({ path: 'stage.glsl', text });
+    expect(program).toBeUndefined();
+    expect(refusal).toMatchObject({
+      kind: 'compile error',
+      position: { file: 'stage.glsl', line: 4 },
+      stageLine: 4,
+    });
+  });
+
+  it('refuses an empty stage', () => {
+    expect(compileComputeStage({ path: 'stage.glsl', text: '' }).refusal).toBeDefined();
+  });
+
+  it('refuses a stage past the most characters it may hold', () => {
+    const text = `${STAGE}//${'x'.repeat(4 * 1024 * 1024)}`;
+    expect(compileComputeStage({ path: 'stage.glsl', text }).refusal).toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining('this stage: expected at most 4194304 characters'),
+    });
+  });
+});
+
+describe('compileCompute', () => {
+  const FILE = `#[compute]\n${STAGE}`;
+
+  it('compiles the compute section of a file', () => {
+    const { program } = compileCompute({ path: 'res://file.glsl', text: FILE });
+    expect(program?.resources.map(({ name }) => name)).toEqual(['result']);
+  });
+
+  it('refuses a file with no compute section as a file error', () => {
+    const { refusal } = compileCompute({ path: 'res://file.glsl', text: '#[vertex]\nvoid main() {}\n' });
+    expect(refusal).toMatchObject({
+      kind: 'file error',
+      message: 'expected a #[compute] section, found vertex',
+    });
+  });
+
+  it('refuses text before any section', () => {
+    const { refusal } = compileCompute({ path: 'res://file.glsl', text: `stray\n${FILE}` });
+    expect(refusal?.message).toBe('Text was found that does not belong to a valid section: stray');
+  });
+
+  it('keeps the file line of a stage error and counts the stage line from the section', () => {
+    const { refusal } = compileCompute({ path: 'res://file.glsl', text: FILE.replace('= 1u', '= nope') });
+    expect(refusal).toMatchObject({ position: { line: 5 }, stageLine: 4 });
+  });
+
+  it('compiles the version the caller names, with its defines', () => {
+    const text = `#[versions]\nwide = "#define SIZE 8";\n#[compute]\n#version 450\nVERSION_DEFINES\nlayout(local_size_x = SIZE) in;\nvoid main() {}\n`;
+    const { program } = compileCompute({ path: 'res://file.glsl', text, version: 'wide' });
+    expect(program?.workgroup[0].size).toBe(8);
+  });
+});

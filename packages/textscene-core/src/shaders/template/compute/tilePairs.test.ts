@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { TilePairs } from './tilePairs.js';
+import { pairBytes, TilePairs } from './tilePairs.js';
 
 const plain = (columns: number, rows: number) => new THREE.WebGLRenderTarget(columns, rows);
 
@@ -81,5 +81,21 @@ describe('TilePairs', () => {
     b.addEventListener('dispose', () => disposed++);
     pairs.dispose();
     expect(disposed).toBe(2);
+  });
+});
+
+describe('pairBytes', () => {
+  const TEXEL_BYTES = 16;
+
+  it('counts two targets of four floats for each texel', () => {
+    expect(pairBytes(4, 2, undefined)).toBe(2 * 4 * 2 * TEXEL_BYTES);
+  });
+
+  it('multiplies by the layers', () => {
+    expect(pairBytes(4, 2, 3)).toBe(3 * pairBytes(4, 2, undefined));
+  });
+
+  it('counts no bytes for an empty tile', () => {
+    expect(pairBytes(0, 8, 2)).toBe(0);
   });
 });

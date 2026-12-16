@@ -126,7 +126,10 @@ export function structType(
   return { kind: 'struct', members: placed, size: layout.size };
 }
 
-/** The bytes a value of `type` takes, a runtime-sized array none beyond its fixed part. */
+/**
+ * The bytes a value of `type` takes, a runtime-sized array none beyond its fixed part.
+ * @canonical The bytes a GLSL block member type takes
+ */
 export function byteSize(type: MemoryType): number {
   switch (type.kind) {
     case 'lanes':

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from '../compileCompute.js';
 import type { ComputeDispatch } from '../dispatchTypes.js';
-import { stagingReason } from './stagedImages.js';
+import { STAGED_TEXEL_BYTES, stagedBytes, stagingReason } from './stagedImages.js';
 import { webgl2Plan } from './webgl2Plan.js';
 
 const TEXT = `#version 450
@@ -53,5 +53,21 @@ describe('the images a dispatch stages on the GPU', () => {
     expect(stagingReason(draws, program, dispatchOf(2048), 2 ** 27 + 1)).toBe(
       'its images take 134217728 bytes as float textures and targets, and its tables 134217729, past 268435456'
     );
+  });
+});
+
+describe('stagedBytes', () => {
+  const { program, draws } = planned();
+
+  it('counts a stored image twice, as a texture and as a target', () => {
+    expect(stagedBytes(draws, program, dispatchOf(4))).toBe(4 * 4 * STAGED_TEXEL_BYTES * 2);
+  });
+
+  it('counts an image no draw stores once', () => {
+    expect(stagedBytes([], program, dispatchOf(4))).toBe(4 * 4 * STAGED_TEXEL_BYTES);
+  });
+
+  it('counts no byte for a dispatch that binds no image', () => {
+    expect(stagedBytes(draws, program, { groups: [1, 1, 1], bindings: [] })).toBe(0);
   });
 });

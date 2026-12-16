@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from '../compileCompute.js';
-import { invocationSteps, stepBudget } from './drawSteps.js';
+import { DrawStepLimitError, invocationSteps, stepBudget } from './drawSteps.js';
 
 function programOf(body: string) {
   const text = `#version 450\nlayout(local_size_x = 8) in;\nvoid main() {\n${body}}\n`;
@@ -36,5 +36,19 @@ describe('stepBudget', () => {
     expect(() => spend(26)).toThrow(
       'the draws would run more than 100 steps: loop passes and statement parts'
     );
+  });
+});
+
+describe('DrawStepLimitError', () => {
+  it('names the limit it carries in its message', () => {
+    const error = new DrawStepLimitError(500);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('DrawStepLimitError');
+    expect(error.limit).toBe(500);
+    expect(error.message).toBe('the draws would run more than 500 steps: loop passes and statement parts');
+  });
+
+  it('is the error a budget past its limit throws', () => {
+    expect(() => stepBudget(10, 1)(11)).toThrow(DrawStepLimitError);
   });
 });

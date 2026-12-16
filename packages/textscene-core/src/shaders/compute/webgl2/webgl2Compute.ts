@@ -11,7 +11,8 @@ import { DrawStepLimitError, invocationSteps, stepBudget } from './drawSteps.js'
 import { STAGED_BYTES_AT_MOST, STAGED_TEXEL_BYTES, stagedBytes, stagingReason } from './stagedImages.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from '../dispatchTypes.js';
 import { installNodesHandler } from '../../nodesHandler.js';
-import { dispatchReason, messageOf, webgl2Plan } from './webgl2Plan.js';
+import { messageOf } from '@textscene/utils/logger';
+import { dispatchReason, webgl2Plan } from './webgl2Plan.js';
 import {
   disposeResized,
   fitsKept,

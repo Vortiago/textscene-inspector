@@ -42,3 +42,18 @@ void main() {
     });
   });
 });
+
+describe('a declared 1D array sampler', () => {
+  it('is refused, so no texture call reads a layer from it', () => {
+    const text = `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler1DArray lines;
+void main() {}
+`;
+    const { refusal } = compileComputeStage({ path: 'lines.glsl', text });
+    expect(refusal).toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining('found sampler1DArray'),
+    });
+  });
+});

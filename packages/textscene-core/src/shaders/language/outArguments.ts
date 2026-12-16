@@ -21,6 +21,9 @@ const WRITTEN_ARGUMENTS: ReadonlyMap<string, ReadonlySet<number>> = new Map(
   ])
 );
 
-/** The arguments a built-in writes, in order: the places Godot checks, less the ones GLSL only reads. */
+/**
+ * The arguments a built-in writes, in order: the places Godot checks, less the ones GLSL only reads.
+ * @canonical The arguments a GLSL built-in writes
+ */
 export const writtenArguments = (name: string): ReadonlySet<number> =>
   WRITTEN_ARGUMENTS.get(name) ?? NO_ARGUMENTS;

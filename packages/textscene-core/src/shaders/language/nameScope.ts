@@ -25,7 +25,10 @@ export class NameScope<T> {
   }
 }
 
-/** Each block of `statement` and its scope: a `for`'s or a `switch`'s blocks share one (GLSL 4.60, 6.2). */
+/**
+ * Each block of `statement` and its scope: a `for`'s or a `switch`'s blocks share one (GLSL 4.60, 6.2).
+ * @canonical The blocks of a GLSL statement with their scopes
+ */
 export function innerScopes<T>(statement: Statement, scope: NameScope<T>): [BlockNode, NameScope<T>][] {
   if (statement.kind === 'block') return [[statement, scope.child()]];
   if (statement.kind !== 'control flow') return [];

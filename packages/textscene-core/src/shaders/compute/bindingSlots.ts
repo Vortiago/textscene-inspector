@@ -23,7 +23,10 @@ export function numberedResources<Draft extends BindingSlot>(drafts: readonly Dr
   return { resources, slots };
 }
 
-/** What the dispatch binds at each of the program's slots, in slot order; nothing where it binds none. */
+/**
+ * What the dispatch binds at each of the program's slots, in slot order; nothing where it binds none.
+ * @canonical The binding a compute dispatch gives at each program slot
+ */
 export function bindingsBySlot(
   slots: readonly BindingSlot[],
   dispatch: Pick<ComputeDispatch, 'bindings'>

@@ -28,6 +28,7 @@ import { hasLayout } from '../template/layoutEntries.js';
 import { layoutNumber } from './layoutQualifiers.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
 import { checkLayoutIdentifiers } from './layoutIdentifiers.js';
+import { canonicalDispatch } from './canonicalDispatch.js';
 import { convertedLane } from './cpu/lanes.js';
 import { byteSize, type MemoryType } from './cpu/memory.js';
 
@@ -144,7 +145,10 @@ const unsupportedSampledType = (type: string, position: SourcePosition) =>
     position
   );
 
-/** The program `stage` describes: its resources, workgroup size and specialisation constants. */
+/**
+ * The program `stage` describes: its resources, workgroup size and specialisation constants.
+ * @canonical Describe a compute stage's resources, workgroup and specialisation constants
+ */
 export function computeProgram(path: string, stage: TemplateStageNode): ComputeProgram {
   stage.declarations.forEach(checkLayoutIdentifiers);
   stage.declarations.forEach(checkDerivatives);
@@ -396,14 +400,15 @@ export const specializationValuesOf = (
   given: readonly SpecializationValue[] = []
 ): ReadonlyMap<number, number | boolean> => new Map(given.map(({ id, value }) => [id, value]));
 
-/** `dispatch` as Godot reads it: what binds each declared slot, sized as Godot sizes it, and constants. */
+/** `dispatch` as Godot reads it: its declared fields, what binds each slot, sized as Godot sizes it. */
 export function declaredDispatch(program: ComputeProgram, dispatch: ComputeDispatch): ComputeDispatch {
   const typeOfSlot: (SlotType | undefined)[] = [];
   for (const resource of program.resources) typeOfSlot[resource.slot] ??= resource;
-  const bindings = bindingsBySlot(program.slots, dispatch).flatMap((binding, slot) =>
+  const canonical = canonicalDispatch(dispatch);
+  const bindings = bindingsBySlot(program.slots, canonical).flatMap((binding, slot) =>
     binding ? [withGodotExtent(binding, typeOfSlot[slot])] : []
   );
-  return withDeclaredSpecialization(program, { ...dispatch, bindings });
+  return withDeclaredSpecialization(program, { ...canonical, bindings });
 }
 
 /** `dispatch` with the last value of each constant `program` declares: Godot ignores an undeclared id. */
@@ -418,7 +423,10 @@ function withDeclaredSpecialization(program: ComputeProgram, dispatch: ComputeDi
   return { ...dispatch, specialization: [...kept.values()] };
 }
 
-/** The workgroup size `dispatch` runs with. */
+/**
+ * The workgroup size `dispatch` runs with.
+ * @canonical The workgroup size a compute dispatch runs with
+ */
 export function workgroupSizeOf(
   program: ComputeProgram,
   dispatch: Pick<ComputeDispatch, 'specialization'>

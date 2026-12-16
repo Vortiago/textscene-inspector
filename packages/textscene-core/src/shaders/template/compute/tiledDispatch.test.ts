@@ -4,7 +4,8 @@ import { copyTexels } from '../../pipeline/copyTexels.js';
 import { drawComputeReading, type PassValues } from './drawCompute.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { TILE_BYTES_AT_MOST } from './groupBatches.js';
-import { TiledDispatch } from './tiledDispatch.js';
+import type { ComputeTarget } from './computePasses.js';
+import { canDrawResource, canReadBackTarget, TiledDispatch } from './tiledDispatch.js';
 
 vi.mock('./drawCompute.js', () => ({ drawComputeReading: vi.fn() }));
 vi.mock('../../pipeline/copyTexels.js', () => ({ copyTexels: vi.fn() }));
@@ -175,5 +176,54 @@ describe('the batches of a dispatch', () => {
       pass({ kind: 'tile', phase: 0, ordinal, array, fill, layers: 1, writers: new Array(1000).fill(-1) });
     const tabled = new TiledDispatch([table('writer', 0), table('writer', 1), table('entry', 0)]);
     expect(tabled.tableBytes).toBe(2 * 1000 * 16 * 2);
+  });
+});
+
+describe('canDrawResource', () => {
+  it.each(['image2D', 'sampler2D'])('holds for %s', (type) => {
+    expect(canDrawResource(type)).toBe(true);
+  });
+
+  it.each(['image3D', 'sampler2DArray', 'samplerCube', 'sampler2DShadow', 'image2DArray', ''])(
+    'does not hold for %s',
+    (type) => {
+      expect(canDrawResource(type)).toBe(false);
+    }
+  );
+
+  it('does not hold for a type that only contains a 2D name', () => {
+    expect(canDrawResource('uimage2D')).toBe(false);
+  });
+});
+
+describe('canReadBackTarget', () => {
+  const array = { name: 'cache', elementType: 'float', length: 16 };
+
+  it('holds for a tile', () => {
+    expect(canReadBackTarget({ kind: 'tile', array, phase: 0, ordinal: 0 })).toBe(true);
+  });
+
+  it('holds for a shared array', () => {
+    expect(canReadBackTarget({ kind: 'shared', array })).toBe(true);
+  });
+
+  it('holds for an image with no layer chosen', () => {
+    expect(canReadBackTarget({ kind: 'image', name: 'first' })).toBe(true);
+  });
+
+  it.each([0, 2])('does not hold for an image of array layer %s', (layer) => {
+    expect(canReadBackTarget({ kind: 'image', name: 'first', layer })).toBe(false);
+  });
+
+  it('does not hold for an image whose layers are drawn together', () => {
+    expect(canReadBackTarget({ kind: 'image', name: 'first', layers: [0, 1] })).toBe(false);
+  });
+
+  it.each<ComputeTarget>([
+    { kind: 'scatter', images: ['first'], ordinal: 0 },
+    { kind: 'texel', images: ['first'] },
+    { kind: 'element', buffer: 'data', texels: 4, firstTexel: 0 },
+  ])('does not hold for a $kind target', (target) => {
+    expect(canReadBackTarget(target)).toBe(false);
   });
 });

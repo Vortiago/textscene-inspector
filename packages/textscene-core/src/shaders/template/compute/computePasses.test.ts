@@ -3,7 +3,7 @@ import { parseTemplateStage } from '../parseTemplate.js';
 import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
 import { variantLines } from '../variant.js';
-import { computePasses } from './computePasses.js';
+import { colorCountOf, computePasses, type ComputeTarget } from './computePasses.js';
 import { withHeldMembers } from './heldMembers.js';
 import { ownTemplateStage } from '../link.js';
 
@@ -621,5 +621,36 @@ describe('computePasses', () => {
     ]);
     expect(passes.slice(0, 7).every(({ target }) => 'fill' in target && target.fill === 'entry')).toBe(true);
     expect(passes.at(-1)!.target).toMatchObject({ kind: 'scatter', local: 0 });
+  });
+});
+
+describe('colorCountOf', () => {
+  const array = { name: 'cache', elementType: 'float', length: 16 };
+  const tile = (extra: object): ComputeTarget => ({ kind: 'tile', array, phase: 0, ordinal: 0, ...extra });
+
+  it('counts a colour for each layer of a writer fill', () => {
+    expect(colorCountOf(tile({ fill: 'writer', layers: 3 }))).toBe(3);
+  });
+
+  it('counts one colour for an entry fill', () => {
+    expect(colorCountOf(tile({ fill: 'entry', layers: 3 }))).toBe(1);
+  });
+
+  it('counts one colour for a tile drawn as points', () => {
+    expect(colorCountOf(tile({}))).toBe(1);
+  });
+
+  it('counts a colour for each layer of an image drawn together', () => {
+    expect(colorCountOf({ kind: 'image', name: 'first', layers: [0, 1, 2, 3] })).toBe(4);
+  });
+
+  it('counts one colour for an image of one layer', () => {
+    expect(colorCountOf({ kind: 'image', name: 'first', layer: 2 })).toBe(1);
+    expect(colorCountOf({ kind: 'image', name: 'first' })).toBe(1);
+  });
+
+  it('counts one colour for a shared array and for scatter points', () => {
+    expect(colorCountOf({ kind: 'shared', array })).toBe(1);
+    expect(colorCountOf({ kind: 'scatter', images: ['first'], ordinal: 0 })).toBe(1);
   });
 });

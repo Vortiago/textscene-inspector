@@ -18,7 +18,7 @@ import {
 import type { ComputeBinding, ComputeDispatch } from './dispatchTypes.js';
 import { hasCrossGroupAtomics } from './groupIndependence.js';
 import type { ComputeGpu } from './webgl2/webgl2Compute.js';
-import { messageOf } from './webgl2/webgl2Plan.js';
+import { messageOf } from '@textscene/utils/logger';
 import { receivedError, type ComputeReply, type ComputeRequest } from './worker/computeProtocol.js';
 
 /** The part of a `Worker` the runner uses, so a test can stand in for one. */

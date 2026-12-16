@@ -78,7 +78,10 @@ const PACKED_QUALIFIERS = new Set(['r11f_g11f_b10f', 'rgb10_a2', 'rgb10_a2ui']);
 export const isFormatQualifier = (word: string): boolean =>
   Object.hasOwn(FORMATS_BY_QUALIFIER, word) || PACKED_QUALIFIERS.has(word);
 
-/** The format of a Godot `DataFormat` name, or nothing for one this port does not hold. */
+/**
+ * The format of a Godot `DataFormat` name, or nothing for one this port does not hold.
+ * @canonical The image format of a Godot DataFormat name
+ */
 export const formatOfName = (name: string): ImageFormat | undefined => FORMATS_BY_NAME.get(name);
 
 /** Wrap and filter of a sampled texture; RDSamplerState's defaults (rendering_device_commons.h:520). */

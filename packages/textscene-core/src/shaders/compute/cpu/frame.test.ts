@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import {
+  invalidAccess,
+  record,
+  spendSteps,
+  step,
+  StepLimitError,
+  type ComputeTraceEntry,
+  type Frame,
+  type RunState,
+} from './frame.js';
+
+const POSITION = { file: 'frame.glsl', line: 3, column: 1 };
+const OTHER_POSITION = { file: 'frame.glsl', line: 9, column: 5 };
+
+/** The lanes a trace may hold. */
+const TRACE_LANES_AT_MOST = 2 ** 22;
+
+/** A frame of a run with `stepLimit` steps; the invocation traces when `trace` is given. */
+function frameOf(stepLimit: number, trace?: ComputeTraceEntry[]): Frame {
+  const run = { steps: 0, stepLimit, invalidAccesses: 0, traceLanes: 0 } as RunState;
+  const invocation = { trace } as Frame['invocation'];
+  return { run, invocation } as Frame;
+}
+
+describe('StepLimitError', () => {
+  it('names the limit and the position in its message', () => {
+    const error = new StepLimitError(100, POSITION);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('StepLimitError');
+    expect(error.message).toContain('frame.glsl:3: the dispatch ran more than 100 steps');
+    expect(error.limit).toBe(100);
+    expect(error.position).toBe(POSITION);
+  });
+});
+
+describe('step', () => {
+  it('counts one step', () => {
+    const frame = frameOf(5);
+    step(frame, POSITION);
+    step(frame, POSITION);
+    expect(frame.run.steps).toBe(2);
+  });
+
+  it('allows the step that reaches the limit', () => {
+    const frame = frameOf(1);
+    expect(() => step(frame, POSITION)).not.toThrow();
+  });
+
+  it('refuses the step past the limit, at the position it is given', () => {
+    const frame = frameOf(1);
+    step(frame, POSITION);
+    expect(() => step(frame, OTHER_POSITION)).toThrow(
+      expect.objectContaining({ name: 'StepLimitError', position: OTHER_POSITION })
+    );
+  });
+});
+
+describe('spendSteps', () => {
+  it('adds the steps to the run', () => {
+    const { run } = frameOf(10);
+    spendSteps(run, 4, POSITION);
+    spendSteps(run, 3, POSITION);
+    expect(run.steps).toBe(7);
+  });
+
+  it('spends nothing when it is given none', () => {
+    const { run } = frameOf(0);
+    expect(() => spendSteps(run, 0, POSITION)).not.toThrow();
+    expect(run.steps).toBe(0);
+  });
+
+  it('refuses steps that pass the limit', () => {
+    const { run } = frameOf(10);
+    expect(() => spendSteps(run, 11, POSITION)).toThrow(StepLimitError);
+  });
+});
+
+describe('record', () => {
+  it('records nothing for an invocation that is not traced', () => {
+    const frame = frameOf(10);
+    record(frame, POSITION, 1);
+    expect(frame.run.traceLanes).toBe(0);
+  });
+
+  it('records a statement without a value as its position alone', () => {
+    const trace: ComputeTraceEntry[] = [];
+    record(frameOf(10, trace), POSITION);
+    expect(trace).toEqual([{ position: POSITION }]);
+  });
+
+  it('records a copy of the value, so a later write does not change the trace', () => {
+    const trace: ComputeTraceEntry[] = [];
+    const value = [1, 2];
+    record(frameOf(10, trace), POSITION, value);
+    value[0] = 9;
+    expect(trace).toEqual([{ position: POSITION, value: [1, 2] }]);
+  });
+
+  it('records a value of 0 as a value', () => {
+    const trace: ComputeTraceEntry[] = [];
+    record(frameOf(10, trace), POSITION, 0);
+    expect(trace).toEqual([{ position: POSITION, value: 0 }]);
+  });
+
+  it('counts the lanes it holds, an array costing its header beside its parts', () => {
+    const frame = frameOf(10, []);
+    record(frame, POSITION);
+    record(frame, POSITION, 5);
+    record(frame, POSITION, [1, 2]);
+    const ARRAY_HEADER_LANES = 4;
+    expect(frame.run.traceLanes).toBe(1 + 2 + (1 + ARRAY_HEADER_LANES + 2));
+  });
+
+  it('refuses a trace that would hold more than 2^22 lanes', () => {
+    const frame = frameOf(10, []);
+    frame.run.traceLanes = TRACE_LANES_AT_MOST;
+    expect(() => record(frame, POSITION)).toThrow('the trace would hold more than 4194304 values');
+  });
+});
+
+describe('invalidAccess', () => {
+  it('counts each access and keeps the position of the first', () => {
+    const frame = frameOf(10);
+    invalidAccess(frame, POSITION);
+    invalidAccess(frame, OTHER_POSITION);
+    expect(frame.run.invalidAccesses).toBe(2);
+    expect(frame.run.firstInvalidAccess).toBe(POSITION);
+  });
+});

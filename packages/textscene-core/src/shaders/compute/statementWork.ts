@@ -1,7 +1,10 @@
 import type { Expression, Statement } from '../language/shaderTree.js';
 import { everyExpression, statementExpressions } from '../language/treeWalk.js';
 
-/** The steps a statement spends on each run: one for itself and one for each part of its expressions. */
+/**
+ * The steps a statement spends on each run: one for itself and one for each part of its expressions.
+ * @canonical The steps a GLSL statement spends on each run
+ */
 export const statementWork = (statement: Statement): number =>
   1 + expressionsWork(statementExpressions(statement));
 

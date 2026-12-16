@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GlslangFolding } from './glslangFolding.js';
+import { roundEven } from './glslangCalls.js';
 import { godotConstantDouble } from './godotNumber.js';
 import { returnedValue } from './parsedTree.testkit.js';
 
@@ -217,5 +218,36 @@ describe('glslang folds calls of calls', () => {
     expect(
       new GlslangFolding(godotConstantDouble).lanesOf(returnedValue('float f(float a) { return sin(a); }'))
     ).toBeUndefined();
+  });
+});
+
+describe('roundEven', () => {
+  it.each([
+    [0.5, 0],
+    [1.5, 2],
+    [2.5, 2],
+    [3.5, 4],
+    [-0.5, 0],
+    [-1.5, -2],
+    [-2.5, -2],
+  ])('sends the half %d to the even neighbour %d', (half, even) => {
+    expect(roundEven(half)).toBe(even);
+  });
+
+  it.each([
+    [0.6, 1],
+    [2.4, 2],
+    [2.6, 3],
+    [3.4, 3],
+  ])('sends %d to the nearer integer %d', (value, nearest) => {
+    expect(roundEven(value)).toBe(nearest);
+  });
+
+  it.each([3, 4, Infinity, -Infinity])('keeps %d', (value) => {
+    expect(roundEven(value)).toBe(value);
+  });
+
+  it('keeps NaN', () => {
+    expect(roundEven(Number.NaN)).toBeNaN();
   });
 });

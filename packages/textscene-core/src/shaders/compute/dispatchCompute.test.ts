@@ -3,7 +3,14 @@ import { compileComputeStage } from './compileCompute.js';
 import { checkDispatch, ComputeDispatchError } from './checkDispatch.js';
 import { declaredDispatch } from './computeProgram.js';
 import { StepLimitError } from './cpu/frame.js';
-import { dispatchGroups } from './dispatchCompute.js';
+import {
+  dispatchChecked,
+  dispatchCompute,
+  dispatchGroups,
+  groupCountOf,
+  invocationCount,
+  withBindingBytes,
+} from './dispatchCompute.js';
 
 const PARAMS = `#version 450
 layout(local_size_x = 1) in;
@@ -505,5 +512,109 @@ void main() {}
     const empty = compiled(EMPTY);
     const dispatch = { groups: [65_535, 65_535, 65_535] as const, bindings: [], stepLimit: 4096 };
     expect(() => dispatchGroups(empty, dispatch, { first: 0, end: 65_535 })).toThrow(StepLimitError);
+  });
+});
+
+describe('the count helpers of a dispatch', () => {
+  it('groupCountOf multiplies the groups of the three axes', () => {
+    expect(groupCountOf({ groups: [2, 3, 4], bindings: [] })).toBe(24);
+  });
+
+  it('groupCountOf gives one for one group', () => {
+    expect(groupCountOf({ groups: [1, 1, 1], bindings: [] })).toBe(1);
+  });
+
+  it('invocationCount multiplies the workgroup size by the groups', () => {
+    expect(invocationCount([4, 2, 1], 3)).toBe(24);
+  });
+
+  it('invocationCount gives zero for no groups', () => {
+    expect(invocationCount([8, 8, 1], 0)).toBe(0);
+  });
+});
+
+describe('withBindingBytes', () => {
+  const image = (bytes: ArrayBuffer) => ({ width: 1, height: 1, format: 'DATA_FORMAT_R8_UNORM', bytes });
+  const doubled = (original: ArrayBuffer) => new ArrayBuffer(original.byteLength * 2);
+
+  it('replaces the bytes of a buffer', () => {
+    const given = { set: 0, binding: 1, buffer: new ArrayBuffer(4) };
+    expect(withBindingBytes(given, doubled)).toEqual({ ...given, buffer: new ArrayBuffer(8) });
+  });
+
+  it('replaces the bytes of an image and keeps its other fields', () => {
+    const given = { set: 0, binding: 0, image: image(new ArrayBuffer(1)) };
+    expect(withBindingBytes(given, doubled).image).toEqual({ ...given.image, bytes: new ArrayBuffer(2) });
+  });
+
+  it('replaces the bytes of each image of an array, passing its element', () => {
+    const given = { set: 0, binding: 0, images: [image(new ArrayBuffer(1)), image(new ArrayBuffer(2))] };
+    const elements: number[] = [];
+    const result = withBindingBytes(given, (original, element) => {
+      elements.push(element);
+      return doubled(original);
+    });
+    expect(elements).toEqual([0, 1]);
+    expect(result.images?.map(({ bytes }) => bytes.byteLength)).toEqual([2, 4]);
+  });
+
+  it('leaves a sampler as it is', () => {
+    const given = { set: 0, binding: 0, sampler: { filter: 'linear' as const, repeat: 'repeat' as const } };
+    expect(withBindingBytes(given, doubled)).toBe(given);
+  });
+
+  it('takes the other fields from the base when one is given', () => {
+    const given = { set: 0, binding: 2, buffer: new ArrayBuffer(4) };
+    const base = { set: 9, binding: 9, buffer: new ArrayBuffer(1) };
+    expect(withBindingBytes(given, doubled, base)).toEqual({ ...base, buffer: new ArrayBuffer(8) });
+  });
+});
+
+describe('running a dispatch on the CPU in this thread', () => {
+  const WRITES = `#version 450
+layout(local_size_x = 2) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+void main() { result.values[gl_GlobalInvocationID.x] = gl_GlobalInvocationID.x + 10u; }
+`;
+
+  const writer = () => compiled(WRITES);
+  const dispatchOver = (groups: number, bytes: number) => ({
+    groups: [groups, 1, 1] as const,
+    bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(bytes) }],
+  });
+  const valuesOf = (buffer: ArrayBuffer | undefined) => [...new Uint32Array(buffer!)];
+
+  it('dispatchChecked runs every group and names the CPU path', () => {
+    const result = dispatchChecked(writer(), dispatchOver(2, 16));
+    expect(result.path).toBe('cpu');
+    expect(result.statistics).toMatchObject({ groups: 2, invocations: 4 });
+    expect(valuesOf(result.bindings[0]!.buffer)).toEqual([10, 11, 12, 13]);
+  });
+
+  it('dispatchChecked leaves the caller’s buffer as it was', () => {
+    const dispatch = dispatchOver(1, 16);
+    dispatchChecked(writer(), dispatch);
+    expect(valuesOf(dispatch.bindings[0]!.buffer)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('dispatchCompute checks the dispatch, then runs it', () => {
+    const result = dispatchCompute(writer(), dispatchOver(1, 16));
+    expect(valuesOf(result.bindings[0]!.buffer)).toEqual([10, 11, 0, 0]);
+  });
+
+  it('dispatchCompute refuses a dispatch with a buffer too small for the block, before it runs', () => {
+    const program = compiled(WRITES.replace('values[]', 'values[4]'));
+    expect(() => dispatchCompute(program, dispatchOver(1, 4))).toThrow(ComputeDispatchError);
+  });
+
+  it('dispatchCompute refuses a dispatch of no groups', () => {
+    expect(() => dispatchCompute(writer(), dispatchOver(0, 16))).toThrow(
+      'expected 1 or more X groups, found 0'
+    );
+  });
+
+  it('dispatchCompute ignores a specialisation id the program does not declare', () => {
+    const dispatch = { ...dispatchOver(1, 16), specialization: [{ id: 99, value: true }] };
+    expect(() => dispatchCompute(writer(), dispatch)).not.toThrow();
   });
 });

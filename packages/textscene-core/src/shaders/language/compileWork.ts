@@ -18,7 +18,10 @@ export class CompileWorkError extends ShadingLanguageError {
 /** The steps spent so far. Written by `withCompileWork` and `spendCompileWork`, cleared as a run ends. */
 let spent: number | undefined;
 
-/** Runs `compile` against one budget. A run inside another draws from the outer budget. */
+/**
+ * Runs `compile` against one budget. A run inside another draws from the outer budget.
+ * @canonical Run a compile against the compile work budget
+ */
 export function withCompileWork<T>(compile: () => T): T {
   if (spent !== undefined) return compile();
   spent = 0;
@@ -29,7 +32,10 @@ export function withCompileWork<T>(compile: () => T): T {
   }
 }
 
-/** Counts `steps` against the running budget and throws past it. Outside a run, it counts nothing. */
+/**
+ * Counts `steps` against the running budget and throws past it. Outside a run, it counts nothing.
+ * @canonical Spend compile work at a source position
+ */
 export function spendCompileWork(steps: number, position: SourcePosition): void {
   if (spent === undefined) return;
   spent += steps;

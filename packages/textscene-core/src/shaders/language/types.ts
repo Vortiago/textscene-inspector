@@ -80,7 +80,10 @@ const SIZE_AXES: Readonly<Record<string, number>> = {
   '3D': 3,
 };
 
-/** The properties of a sampler, texture or image type, or nothing for any other type. */
+/**
+ * The properties of a sampler, texture or image type, or nothing for any other type.
+ * @canonical The properties of a GLSL sampler, texture or image type
+ */
 export function opaqueTypeInfo(type: ValueType): OpaqueTypeInfo | undefined {
   const match = OPAQUE_TYPE.exec(type);
   if (!match) return undefined;
@@ -95,7 +98,10 @@ export function opaqueTypeInfo(type: ValueType): OpaqueTypeInfo | undefined {
   };
 }
 
-/** Whether `type` reads a multisample texture: `sampler2DMS`, `texture2DMSArray`. */
+/**
+ * Whether `type` reads a multisample texture: `sampler2DMS`, `texture2DMSArray`.
+ * @canonical Whether a GLSL type reads a multisample texture
+ */
 export const isMultisampleType = (type: ValueType): boolean => opaqueTypeInfo(type)?.isMultisample === true;
 
 /** The texture kind a sampler type reads: 2D, a cube, 3D, 2D layers, or cubes as layers. */

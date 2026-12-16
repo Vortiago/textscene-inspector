@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { parseTemplateStage } from '../template/parseTemplate.js';
+import { preprocess } from '../template/preprocess.js';
 import { compileComputeStage } from './compileCompute.js';
+import { checkLayoutIdentifiers } from './layoutIdentifiers.js';
 
 const UNRECOGNISED = 'unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4)';
 const NO_VALUE = 'there is no such layout identifier for this stage taking an assigned value';
@@ -126,5 +129,51 @@ describe('a layout on a block', () => {
 
   it('accepts a local size of 1, which glslang takes as the default', () => {
     expect(refusalOf(block('set = 0, binding = 0, std430, local_size_x = 1'))).toBeUndefined();
+  });
+});
+
+describe('checkLayoutIdentifiers', () => {
+  function declarationsOf(text: string) {
+    const lines = `#version 450\n${text}`
+      .split('\n')
+      .map((line, index) => ({ text: line, file: 'layout.glsl', line: index + 1 }));
+    return parseTemplateStage('compute', preprocess(lines)).declarations;
+  }
+
+  const checkAll = (text: string) => declarationsOf(text).forEach(checkLayoutIdentifiers);
+
+  it('takes a block with a set, a binding and a packing', () => {
+    expect(() => checkAll('layout(set = 0, binding = 1, std430) buffer B { float a; } b;')).not.toThrow();
+  });
+
+  it('takes a declaration that has no layout', () => {
+    expect(() => checkAll('const float SCALE = 2.0;')).not.toThrow();
+  });
+
+  it('refuses a layout name glslang does not know, with the position of the declaration', () => {
+    expect(() => checkAll('layout(made_up = 1) in;')).toThrow(
+      expect.objectContaining({
+        reason: "'made_up' : there is no such layout identifier for this stage taking an assigned value",
+        position: expect.objectContaining({ file: 'layout.glsl', line: 2 }),
+      })
+    );
+  });
+
+  it('refuses a negative value', () => {
+    expect(() => checkAll('layout(set = -1, binding = 0) buffer B { float a; } b;')).toThrow(
+      "'layout-id value' : cannot be negative"
+    );
+  });
+
+  it('refuses a binding on a push constant block', () => {
+    expect(() => checkAll('layout(push_constant, binding = 0) uniform P { float a; } p;')).toThrow(
+      "'binding' : cannot be used with push_constant"
+    );
+  });
+
+  it('refuses a constant_id on anything but a const', () => {
+    expect(() => checkAll('layout(constant_id = 0) uniform int N;')).toThrow(
+      "'constant_id' : can only be applied to 'const'-qualified scalar"
+    );
   });
 });

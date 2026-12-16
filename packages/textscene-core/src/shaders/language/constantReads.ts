@@ -30,7 +30,10 @@ function bindStatement(statement: Statement, scope: ConstantScope, folding: Glsl
     for (const each of block.statements) bindStatement(each, inner, folding);
 }
 
-/** Binds each read in `expression` of a `const` that `scope` folds. */
+/**
+ * Binds each read in `expression` of a `const` that `scope` folds.
+ * @canonical Bind the reads of folded constants in an expression
+ */
 export function bindReads(expression: Expression, scope: ConstantScope, folding: GlslangFolding): void {
   for (const part of everyExpression(expression)) {
     if (part.kind !== 'variable') continue;

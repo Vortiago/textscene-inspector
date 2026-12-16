@@ -1,3 +1,4 @@
+import { messageOf } from '@textscene/utils/logger';
 import { CompileWorkError, withCompileWork } from '../../language/compileWork.js';
 import {
   colorCountOf,
@@ -24,8 +25,6 @@ import { DRAW_TRIPS_AT_MOST, unboundedLoopOf } from './boundedLoops.js';
 import { switchSharingDeclaration } from './switchScope.js';
 import { storeWritingState } from './storeSideEffects.js';
 import { imageLoadedAfterStore } from './loadedAfterStore.js';
-
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The draws that run a program, or why the existing WebGL2 lowering cannot run all of it. */
 export type Webgl2Plan = { readonly draws: readonly ComputeDraw[] } | { readonly reason: string };

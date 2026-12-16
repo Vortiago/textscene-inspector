@@ -66,7 +66,7 @@ export const canDrawResource = (type: string): boolean => /^(image|sampler)2D$/.
 export const canReadBackTarget = (target: ComputeTarget): boolean =>
   target.kind === 'tile' ||
   target.kind === 'shared' ||
-  (target.kind === 'image' && !(target.layer ?? target.layers));
+  (target.kind === 'image' && target.layer === undefined && target.layers === undefined);
 
 /** One compute stage's draws with a tile per group, run as Godot's one dispatch. Written only by `run`. */
 export class TiledDispatch {

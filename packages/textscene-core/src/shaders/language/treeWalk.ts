@@ -43,7 +43,10 @@ export const RUNTIME_SIZED = Number.POSITIVE_INFINITY;
 /** Whether the expression is an array value. */
 export const hasArraySize = (expression: Expression): boolean => arraySizeOf(expression) > 0;
 
-/** The element count of an array the shader sizes, or nothing for one value and for an array of no size. */
+/**
+ * The element count of an array the shader sizes, or nothing for one value and for an array of no size.
+ * @canonical The element count of a GLSL array a shader sizes
+ */
 export function fixedArraySizeOf(expression: Expression): number | undefined {
   const size = arraySizeOf(expression);
   return size > 0 && size !== RUNTIME_SIZED ? size : undefined;
