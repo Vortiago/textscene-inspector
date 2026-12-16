@@ -152,6 +152,29 @@ describe('watchSceneCommands', () => {
     expect(await mirror.getNode('Hud/Score').get('z_index')).toBe(4);
   });
 
+  it('applies later writes after one to a node the instance no longer holds', async () => {
+    const host = await loadedHudHost();
+    await host.getNode('Hud/Score').set('z_index', 4);
+    await host.getNode('Hud').set('z_index', 2);
+    const mirror = openScene({
+      source: null,
+      provider: {
+        loadResource: async (path: string) =>
+          path === 'res://hud.tscn' ? HUD.replace(/\[node name="Score"[^\n]*\n/, '') : null,
+      },
+    });
+    let applied: Promise<unknown> = Promise.resolve();
+    watchSceneCommands(host, (command) => {
+      applied = applied.then(() =>
+        applySceneCommand(mirror, structuredClone(command), new AbortController().signal)
+      );
+    });
+
+    await applied;
+
+    expect(await mirror.getNode('Hud').get('z_index')).toBe(2);
+  });
+
   it('stops waiting for a node once the signal aborts', async () => {
     const host = await loadedHudHost();
     await host.getNode('Hud/Score').set('z_index', 4);
