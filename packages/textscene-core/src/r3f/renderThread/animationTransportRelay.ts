@@ -141,9 +141,14 @@ function stateOf(transport: AnimationTransport): TransportState {
   };
 }
 
-/** True when only the playhead moved: the worker reported it, and a seek moves `seeks` too. */
+/** True when only a playing playhead moved: the worker reported it. A paused one is the exact pause time. */
 function isEcho(sent: TransportState | null, next: TransportState | null): boolean {
   if (sent === null || next === null) return sent === next;
+  const isTimeEcho = next.playState === 'playing' || Object.is(sent.time, next.time);
+  return isTimeEcho && isSameApartFromTime(sent, next);
+}
+
+function isSameApartFromTime(sent: TransportState, next: TransportState): boolean {
   return (Object.keys(next) as (keyof TransportState)[]).every(
     (key) => key === 'time' || isSameValue(sent[key], next[key])
   );

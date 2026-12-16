@@ -36,13 +36,17 @@ function slowestPerInteraction(events) {
   return [...interactions.values()];
 }
 
-/** An interaction starts at its pointerdown, so its start time names the input that began it. */
+/** An input owns the interactions up to the next input: an unreported pointerdown leaves a later click. */
 function inputLatencies(inputs, interactions) {
-  const byStart = new Map(interactions.map((entry) => [entry.startTime, entry.duration]));
-  return inputs.map((startTime) => ({
-    startTime,
-    duration: byStart.get(startTime) ?? EVENT_TIMING_THRESHOLD_MS,
-  }));
+  const sorted = [...inputs].sort((a, b) => a - b);
+  return sorted.map((startTime, index) => {
+    const next = sorted[index + 1] ?? Infinity;
+    const owned = interactions.filter((entry) => entry.startTime >= startTime && entry.startTime < next);
+    return {
+      startTime,
+      duration: Math.max(EVENT_TIMING_THRESHOLD_MS, ...owned.map((entry) => entry.duration)),
+    };
+  });
 }
 
 function latencies(interactions) {

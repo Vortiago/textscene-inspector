@@ -112,6 +112,14 @@ describe('the animation transport relay', () => {
     expect(sent).toHaveBeenCalledOnce();
   });
 
+  it('sends the exact playhead the page holds once playback pauses', async () => {
+    const { served, inWorker } = relayed();
+    served.show(pageTransport({ playState: 'paused', time: 1.0 }));
+    served.show(pageTransport({ playState: 'paused', time: 1.05 }));
+    await delivered();
+    expect(inWorker.get()?.time).toBe(1.05);
+  });
+
   it('counts each state it sends as a change the worker draws', async () => {
     const { served, sent, received } = relayed();
     served.show(pageTransport());

@@ -78,4 +78,14 @@ describe('summariseResponsiveness', () => {
     });
     expect(report.duringLoad).toMatchObject({ interactions: 2, p50Ms: 16, maxMs: 96 });
   });
+
+  it('counts a slow click whose pointerdown was too fast to report at the click', () => {
+    const report = summariseResponsiveness({
+      firstFrameMs: 1000,
+      inputs: [100, 400],
+      events: [{ name: 'click', startTime: 104, duration: 208, interactionId: 3 }],
+      longTasks: [],
+    });
+    expect(report.duringLoad).toMatchObject({ interactions: 2, maxMs: 208, p50Ms: 16 });
+  });
 });

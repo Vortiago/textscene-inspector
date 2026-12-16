@@ -39,6 +39,7 @@ import { decodeImagesOnPage } from '../../resources/formats/image/pageImageDecod
 import { drawSvgGlyphsOnPage } from '../controls/native/text/svg/browserSvgPicture.js';
 import { servePageEnvironment, type PageEnvironment } from '../../utils/pageEnvironment.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
+import { rootFrameWaits } from './rootFrameWaits.js';
 import { createStageElement, type StageElement } from './stageElement.js';
 import { createWorld2D, WorkerWorld2D, type World2D } from './WorkerWorld2D.js';
 import type { StageView } from '../world2D/stageView.js';
@@ -99,16 +100,12 @@ function afterFrame(task: () => void): void {
   });
 }
 
-function afterNextFrame(task: () => void): void {
-  afterFrame(task);
-  invalidate();
-}
-
-/** Waits only for a frame R3F already owes, as a demand loop draws none unasked. */
-function afterOwedFrames(canvas: OffscreenCanvas, task: () => void): void {
-  const state = _roots.get(canvas)?.store.getState();
-  if (state?.frameloop === 'demand' && state.internal.frames === 0) return task();
-  afterFrame(task);
+function frameWaitsOn(canvas: OffscreenCanvas) {
+  const loopOf = () => {
+    const state = _roots.get(canvas)?.store.getState();
+    return state && { frameloop: state.frameloop, frames: state.internal.frames };
+  };
+  return rootFrameWaits(loopOf, afterFrame, invalidate);
 }
 
 /** R3F and three call the scope's `requestAnimationFrame`, so pacing the scope's paces every frame. */
@@ -208,8 +205,7 @@ export function serveRenderWorker(
       drawn: drawnStatusReport({
         send: (status) => channel.send('status', status),
         fence: () => shownFence(fenceOn(mount.canvas), afterShownFrame),
-        afterNextFrame,
-        afterOwedFrames: (task) => afterOwedFrames(mount.canvas, task),
+        ...frameWaitsOn(mount.canvas),
         later: (task) => setTimeout(task, FENCE_POLL_MS),
       }),
       mode: mount.mode,
