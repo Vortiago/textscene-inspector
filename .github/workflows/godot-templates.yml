@@ -3,8 +3,8 @@ name: Godot's template files
 # The repository holds no copy of Godot's template files (scripts/godot-templates/install.mjs).
 # This workflow writes them from the CI image's Godot source and uploads them as the
 # godot-template-files artifact, which a job outside the image downloads through the setup
-# action's `template-files: artifact`. CI writes its own in the godot-templates job of ci.yml,
-# after its image job publishes the image this one only names.
+# action's `template-files: artifact`. CI writes its own in the godot-templates job of ci.yml.
+# Both publish the image when ghcr.io lacks it, so neither waits on the other's image job.
 on:
   workflow_call:
     outputs:
@@ -17,9 +17,12 @@ permissions:
 
 jobs:
   image:
-    name: Name the CI image
+    name: CI image
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     outputs:
       ref: ${{ steps.image.outputs.ref }}
     steps:
@@ -27,7 +30,9 @@ jobs:
         with:
           persist-credentials: false
       - id: image
-        run: node scripts/ci/ciImage.mjs >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/ci-image
+        with:
+          token: ${{ github.token }}
 
   files:
     name: Write Godot's template files
