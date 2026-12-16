@@ -49,6 +49,7 @@ import { createPortChannel, type MessageEndpoint, type PortChannel } from './por
 import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
 import { remoteProvider } from './remoteProvider.js';
 import { drawnStatusReport } from './drawnStatusReport.js';
+import { shownFence } from './shownFence.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
 import type { WorkerStatusReport } from './remoteViewStatus.js';
@@ -86,7 +87,7 @@ interface MountedStage {
   world2D: World2D;
 }
 
-/** How often a held settled report asks whether the GPU has drawn its frame: about twice a frame. */
+/** How often a held settled report asks whether the page shows its frame: about twice a frame. */
 const FENCE_POLL_MS = 8;
 
 /** Runs `task` once, after the next frame R3F draws. */
@@ -110,8 +111,8 @@ function afterOwedFrames(canvas: OffscreenCanvas, task: () => void): void {
 }
 
 /** R3F and three call the scope's `requestAnimationFrame`, so pacing the scope's paces every frame. */
-function followPageFrames(scope: Partial<AnimationFrames>, channel: PortChannel): void {
-  if (!scope.requestAnimationFrame || !scope.cancelAnimationFrame) return;
+function followPageFrames(scope: Partial<AnimationFrames>, channel: PortChannel): AnimationFrames | null {
+  if (!scope.requestAnimationFrame || !scope.cancelAnimationFrame) return null;
   const own: AnimationFrames = {
     requestAnimationFrame: scope.requestAnimationFrame.bind(scope),
     cancelAnimationFrame: scope.cancelAnimationFrame.bind(scope),
@@ -120,6 +121,7 @@ function followPageFrames(scope: Partial<AnimationFrames>, channel: PortChannel)
   channel.on('pageFrame', paced.pageFrame);
   scope.requestAnimationFrame = paced.requestAnimationFrame;
   scope.cancelAnimationFrame = paced.cancelAnimationFrame;
+  return own;
 }
 
 /** A fence after the canvas's commands, or a passed one where its context is gone. */
@@ -134,7 +136,8 @@ export function serveRenderWorker(
 ) {
   extend(THREE as never);
   const channel = createPortChannel(endpoint);
-  followPageFrames(endpoint, channel);
+  const ownFrames = followPageFrames(endpoint, channel);
+  const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
   const cameras = relayEditorCameras(channel, createEditorCameras(), () => countChange());
   const transport = workerTransport(channel, () => countChange());
   serveFrameRecording(channel);
@@ -193,7 +196,7 @@ export function serveRenderWorker(
       stopReporting: store.subscribe(report),
       send: drawnStatusReport({
         send: (status) => channel.send('status', status),
-        fence: () => fenceOn(mount.canvas),
+        fence: () => shownFence(fenceOn(mount.canvas), afterShownFrame),
         afterNextFrame,
         afterOwedFrames: (task) => afterOwedFrames(mount.canvas, task),
         later: (task) => setTimeout(task, FENCE_POLL_MS),

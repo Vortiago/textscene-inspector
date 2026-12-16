@@ -42,8 +42,10 @@ page's own canvas.**
   worker had applied. A report from a replaced stage, or from before the last command, settles
   nothing. So a late reply never clears the update indicator, outlines no stale node and fulfils
   no new capture. The first-load hold and the loading screen read the same status.
-- **Settled means shown.** An `OffscreenCanvas` frame reaches the page only after the GPU runs it.
-  So the worker holds a settled report until a fence after the next drawn frame passes. A later
+- **Settled means shown.** An `OffscreenCanvas` frame reaches the page only after the GPU runs it,
+  and a software compositor reads it back up to 1.6 s later. So the worker holds a settled report
+  until a fence after the next drawn frame passes and the canvas's own next animation frame comes,
+  which the browser gives only once the page shows the frame before. A later
   report with no command between them rides the same fence, so new frame numbers on every frame
   cannot hold it back on a slow GPU. The loading screen then leaves on the frame it covered. The
   stage carries a status element until then, which a capture waits for, as it reads the canvas

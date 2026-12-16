@@ -3,7 +3,7 @@ import type { WorkerStatusReport } from './remoteViewStatus.js';
 
 export interface DrawnStatusReportOptions {
   send(report: WorkerStatusReport): void;
-  /** A fence after the commands the context holds now. */
+  /** A fence after the commands the context holds now, which passes once the page shows them. */
   fence(): GpuFence;
   /** Runs `task` once the next frame has drawn, and asks for that frame. */
   afterNextFrame(task: () => void): void;
@@ -13,7 +13,7 @@ export interface DrawnStatusReportOptions {
   later(task: () => void): void;
 }
 
-/** Holds a settled report until the GPU ran its frame: only then does a worker's frame reach the page. */
+/** Holds a settled report until its frame has passed `fence`, which a host sets to the page showing it. */
 export function drawnStatusReport({
   send,
   fence,
