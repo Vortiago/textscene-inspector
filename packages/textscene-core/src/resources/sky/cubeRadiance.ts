@@ -66,8 +66,10 @@ export class CubeRadiance implements RadianceInPlace {
     this.radiance = withMipLevels(new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS), this.mipmaps);
     this.scene.add(sky.mesh);
     try {
-      // Keep target allocation out of the interval between generating the mips and sampling them.
+      // Submit both links early so the driver can compile while the raw cube is prepared.
       drawOffscreen(gl, () => {
+        this.quad.material = [this.copy, this.filter];
+        gl.compile(this.quad, faceCamera);
         gl.initRenderTarget(this.radiance);
         gl.initRenderTarget(this.raw);
         this.withRawCube((context) =>

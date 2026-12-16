@@ -27,6 +27,7 @@ async function recordedRadiance() {
   installNodesHandler(renderer, 'linear');
   const sky = transpileCubemapSky(parsedShader('shader_type sky;\nvoid sky() { COLOR = EYEDIR; }', {}), '');
   const context = renderer.getContext() as WebGL2RenderingContext;
+  const link = vi.spyOn(context, 'linkProgram');
   const framebuffers = vi.spyOn(context, 'createFramebuffer');
   const parameters = vi.spyOn(context, 'texParameteri');
   const generate = vi.spyOn(context, 'generateMipmap');
@@ -37,7 +38,7 @@ async function recordedRadiance() {
     drawn.push({ target, face, mip, width: target?.viewport.z ?? 0 });
     setTarget(target, face, mip);
   });
-  return { radiance, drawn, renderer, context, framebuffers, parameters, generate };
+  return { radiance, drawn, renderer, context, framebuffers, parameters, generate, link };
 }
 
 /** The faces drawn into the radiance cube, as `face@mip`. */
@@ -67,6 +68,18 @@ describe('CubeRadiance', () => {
         .filter(([target, key]) => target === context.TEXTURE_CUBE_MAP && key === context.TEXTURE_MAX_LEVEL)
         .map(([, , value]) => value)
     ).toEqual([MIPMAPS - 1, MIPMAPS - 1]);
+    radiance.dispose();
+  });
+
+  it('links both filter passes before cube allocation and reuses them across bakes', async () => {
+    const { radiance, renderer, link, framebuffers, generate } = await recordedRadiance();
+    expect(renderer.info.programs?.slice(0, 2).map((program) => program.name)).toEqual([
+      'CubemapCopy',
+      'CubemapFilter',
+    ]);
+    expect(link.mock.invocationCallOrder[1]).toBeLessThan(framebuffers.mock.invocationCallOrder[0]!);
+    radiance.bakeAgain(ORIGIN, 1);
+    expect(link.mock.invocationCallOrder.at(-1)).toBeLessThan(generate.mock.invocationCallOrder[0]!);
     radiance.dispose();
   });
 
@@ -152,7 +165,7 @@ describe('CubeRadiance', () => {
     radiance.dispose();
   });
 
-  it('frees the sky and its cubes when its first bake fails (error case)', async () => {
+  it.each(['compile', 'render'] as const)('frees the sky and its cubes when %s fails', async (step) => {
     const { renderer } = await testRenderer();
     installNodesHandler(renderer, 'linear');
     const sky = transpileCubemapSky(parsedShader('shader_type sky;\nvoid sky() { COLOR = EYEDIR; }', {}), '');
@@ -161,7 +174,7 @@ describe('CubeRadiance', () => {
     vi.spyOn(THREE.WebGLCubeRenderTarget.prototype, 'dispose').mockImplementation(
       () => void freed.push('cube')
     );
-    vi.spyOn(renderer, 'render').mockImplementation(() => {
+    vi.spyOn(renderer, step).mockImplementation(() => {
       throw new Error('context lost');
     });
 

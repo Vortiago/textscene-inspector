@@ -21,8 +21,10 @@ async function main() {
     { ...previewPort('d3dWarp'), launchBrowser: launchD3d11WarpBrowser },
     async (browser, baseUrl) => {
       for (const scene of scenes) {
+        const start = Date.now();
+        console.log(`[d3d] opening ${scene.name}`);
         const faults = await drawScene(browser, baseUrl, scene);
-        console.log(`[d3d] ${scene.name} ${faults.length ? 'FAILED' : 'drew'}`);
+        console.log(`[d3d] ${scene.name} ${faults.length ? 'FAILED' : 'drew'} in ${Date.now() - start} ms`);
         if (faults.length) failures.push(`${scene.name}: ${faults.join(' | ')}`);
         // Chrome refuses WebGL to the origin after a few lost contexts, so no later scene can draw.
         if (faults.some((fault) => /context could not be created/.test(fault))) break;
@@ -66,14 +68,16 @@ async function drawScene(browser, baseUrl, scene) {
   const lines = [];
   try {
     const page = await context.newPage();
-    page.on('console', (message) => {
-      if (message.type() === 'debug') return;
-      const line = `${message.type()}: ${message.text()}`;
+    const report = (line) => {
       lines.push(line);
       console.log(`[d3d]   ${scene.name} ${line.slice(0, 2000)}`);
+    };
+    page.on('console', (message) => {
+      if (message.type() === 'debug') return;
+      report(`${message.type()}: ${message.text()}`);
     });
-    page.on('pageerror', (error) => lines.push(`pageerror: ${error}`));
-    page.on('crash', () => lines.push('Context Lost: the page crashed'));
+    page.on('pageerror', (error) => report(`pageerror: ${error}`));
+    page.on('crash', () => report('Context Lost: the page crashed'));
     const { target, reason } = await openScene(page, baseUrl, scene.file);
     if (!target) lines.push(`not drawn: ${reason}`);
     else {
