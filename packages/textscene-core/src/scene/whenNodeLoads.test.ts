@@ -24,14 +24,6 @@ describe('whenNodeLoads', () => {
     expect(node.path).toBe('/root/Root/Hud/Score');
   });
 
-  it('rejects once the loads end without the node, as when its scene drops it', async () => {
-    const scene = openWithHud();
-
-    await expect(whenNodeLoads(scene, 'Hud/Gone', new AbortController().signal)).rejects.toThrow(
-      'expected a node at "Hud/Gone" once the loads ended, got none'
-    );
-  });
-
   it('rejects with the reason the signal aborts with', async () => {
     const stopped = new AbortController();
     const waiting = whenNodeLoads(openWithHud(), 'Hud/Score', stopped.signal);

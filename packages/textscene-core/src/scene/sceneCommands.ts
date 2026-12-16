@@ -59,9 +59,13 @@ export class SceneCommandLog {
     };
   }
 
-  /** Tells `listener` every command of the current text, the earlier ones at once. Returns the removal. */
-  watch(listener: SceneCommandListener): () => void {
-    for (const { command } of this.entries.slice(0, this.toldCount)) if (command) listener(command);
+  /** Tells `listener` each command of the current text, earlier ones `isReplayable` keeps at once. */
+  watch(
+    listener: SceneCommandListener,
+    isReplayable: (command: SceneCommand) => boolean = () => true
+  ): () => void {
+    for (const { command } of this.entries.slice(0, this.toldCount))
+      if (command && isReplayable(command)) listener(command);
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -97,7 +101,18 @@ export function keepSceneCommands(scene: Scene, log: SceneCommandLog): void {
 export function watchSceneCommands(scene: Scene, listener: SceneCommandListener): () => void {
   const log = logs.get(scene);
   if (!log) throw new Error(`expected a scene openScene made, got one of ${scene.rootScenePath} without`);
-  return log.watch(listener);
+  return log.watch(listener, (command) => isHeldBy(scene, command));
+}
+
+/** A replay to a node its scene lost, as after an edit of an instanced file, would wait forever. */
+function isHeldBy(scene: Scene, command: SceneCommand): boolean {
+  if (command.kind === 'source') return true;
+  const nodeArgs = command.kind === 'call' ? command.args.filter(isNodeArgument).map(({ node }) => node) : [];
+  return [command.path, ...nodeArgs].every((path) => scene.getNodeOrNull(path) !== null);
+}
+
+function isNodeArgument(arg: CommandArgument): arg is { node: string } {
+  return typeof arg === 'object' && 'node' in arg;
 }
 
 /** Never rejects: the host's caller heard the outcome. `stopped` ends a wait for a node, as new text does. */
@@ -138,6 +153,6 @@ function callArgumentOf(
   arg: CommandArgument,
   stopped: AbortSignal
 ): CallArgument | Promise<NodeHandle> {
-  if (typeof arg === 'object' && 'node' in arg) return whenNodeLoads(scene, arg.node, stopped);
+  if (isNodeArgument(arg)) return whenNodeLoads(scene, arg.node, stopped);
   return sceneValueOf(arg);
 }

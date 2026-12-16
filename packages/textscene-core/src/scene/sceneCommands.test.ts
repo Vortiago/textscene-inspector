@@ -152,29 +152,6 @@ describe('watchSceneCommands', () => {
     expect(await mirror.getNode('Hud/Score').get('z_index')).toBe(4);
   });
 
-  it('applies later writes after one to a node the instance no longer holds', async () => {
-    const host = await loadedHudHost();
-    await host.getNode('Hud/Score').set('z_index', 4);
-    await host.getNode('Hud').set('z_index', 2);
-    const mirror = openScene({
-      source: null,
-      provider: {
-        loadResource: async (path: string) =>
-          path === 'res://hud.tscn' ? HUD.replace(/\[node name="Score"[^\n]*\n/, '') : null,
-      },
-    });
-    let applied: Promise<unknown> = Promise.resolve();
-    watchSceneCommands(host, (command) => {
-      applied = applied.then(() =>
-        applySceneCommand(mirror, structuredClone(command), new AbortController().signal)
-      );
-    });
-
-    await applied;
-
-    expect(await mirror.getNode('Hud').get('z_index')).toBe(2);
-  });
-
   it('stops waiting for a node once the signal aborts', async () => {
     const host = await loadedHudHost();
     await host.getNode('Hud/Score').set('z_index', 4);
@@ -200,6 +177,23 @@ describe('SceneCommandLog', () => {
     const log = new SceneCommandLog(SOURCE);
     for (let i = 0; i < 3; i++) log.callStarted('Child', 'get_z_index', [])(false);
     expect(heldEntries(log)).toBe(1);
+  });
+
+  it('replays no earlier command the watcher refuses, as a write to a node an edit removed', () => {
+    const log = new SceneCommandLog(SOURCE);
+    log.set('Gone', 'z_index', 4);
+    log.set('Child', 'z_index', 2);
+    const told: SceneCommand[] = [];
+
+    log.watch(
+      (command) => told.push(command),
+      (command) => command.kind !== 'set' || command.path !== 'Gone'
+    );
+
+    expect(told).toEqual([
+      { kind: 'source', source: SOURCE },
+      { kind: 'set', path: 'Child', property: 'z_index', value: 2 },
+    ]);
   });
 
   it('keeps a running call ahead of a later write until it settles', () => {
