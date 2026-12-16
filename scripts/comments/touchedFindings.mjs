@@ -12,9 +12,13 @@ export function isCheckedSource(path) {
   return SOURCE.test(path);
 }
 
+export function isGenerated(text) {
+  return GENERATED_STAMP.test(text.slice(0, STAMP_SEARCH_CHARS));
+}
+
 /** The findings in each comment whose prose holds a 1-based line of `added`, or every one for `'all'`. */
 export function touchedFindings(text, path, added, printWidth) {
-  if (GENERATED_STAMP.test(text.slice(0, STAMP_SEARCH_CHARS))) return [];
+  if (isGenerated(text)) return [];
   const lines = text.split('\n');
   const isProseAdded = (line) => added.has(line) && !TAG_OR_MARKER_LINE.test(lines[line - 1] ?? '');
   const isTouched = (block) => {

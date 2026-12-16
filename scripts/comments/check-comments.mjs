@@ -1,20 +1,25 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import prettierConfig from '../../prettier.config.mjs';
 import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
 import { addedLines, PLAIN_DIFF } from '../gitDiff.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { isCheckedSource, touchedFindings } from './touchedFindings.mjs';
+import { fileFindings } from './fileFindings.mjs';
+import { isCheckedSource, isGenerated, touchedFindings } from './touchedFindings.mjs';
 import { linesAddedInEvery } from './linesAddedInEvery.mjs';
 
-const USAGE = `pnpm comments:check [--base <rev>]... [--head <rev>] | --all
+const USAGE = `pnpm comments:check [--base <rev>]... [--head <rev>] [<path>...] | --all
   --base <rev>  check the comments added or changed since <rev>, default the merge base with origin/main;
                 given more than once, only the lines every base's diff adds
   --head <rev>  check the commits up to <rev>, not the working tree
-  --all         count every comment that breaks a rule, the debt the check leaves standing`;
+  <path>        check only these changed files, as the pre-commit hook does for the staged ones
+  --all         count every comment that breaks a rule, the debt the check leaves standing
+
+A changed file is also read whole: a comment that names code the change removed fails, as does a
+\`@param\` that names no parameter.`;
 
 /** An untracked file, and every file under `--all`, is read whole. */
 const wholeFiles = (paths) => paths.map((path) => [path, 'all']);
@@ -45,19 +50,31 @@ function diffLines(...revisions) {
 
 const readFromDisk = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
+/** The text of `path` at `revision`, or undefined where the revision has no such file. */
+function readAt(revision, path) {
+  try {
+    return git('show', `${revision}:${path}`);
+  } catch {
+    // A file the change adds or renames has no base text, so no name in it went stale.
+    return undefined;
+  }
+}
+
+const baseReader = (bases) => (path) => bases.map((base) => readAt(base, path));
+
 /** The working tree since `bases`: what `pnpm check` checks before a commit, untracked files whole. */
 function workingTreeSince(bases) {
   const untracked = git('ls-files', '--others', '--exclude-standard', '--exclude-from=.prettierignore')
     .split('\n')
     .filter(Boolean);
   const files = linesAddedInEvery(bases.map((base) => diffLines(base)));
-  return { files: [...files, ...wholeFiles(untracked)], read: readFromDisk };
+  return { files: [...files, ...wholeFiles(untracked)], read: readFromDisk, readBases: baseReader(bases) };
 }
 
 /** The commits from `bases` to `head`: what a push carries, whatever the working tree holds. */
 function commitsBetween(bases, head) {
   const files = linesAddedInEvery(bases.map((base) => diffLines(base, head)));
-  return { files, read: (path) => git('show', `${head}:${path}`) };
+  return { files, read: (path) => git('show', `${head}:${path}`), readBases: baseReader(bases) };
 }
 
 /** A tracked file deleted in the working tree has no text to read. */
@@ -66,14 +83,22 @@ function everyFile() {
   return {
     files: wholeFiles(tracked.filter((path) => existsSync(join(REPO_ROOT, path)))),
     read: readFromDisk,
+    readBases: () => [],
   };
 }
 
-function findingsIn({ files, read }) {
+function findingsIn({ files, read, readBases }, only) {
   const ignored = ignoredPaths();
   return files
-    .filter(([path]) => isCheckedSource(path) && !ignored.has(path))
-    .flatMap(([path, added]) => touchedFindings(read(path), path, added, prettierConfig.printWidth));
+    .filter(([path]) => isCheckedSource(path) && !ignored.has(path) && (!only || only.has(path)))
+    .flatMap(([path, added]) => {
+      const text = read(path);
+      if (isGenerated(text)) return [];
+      return [
+        ...touchedFindings(text, path, added, prettierConfig.printWidth),
+        ...fileFindings(path, text, readBases(path)),
+      ];
+    });
 }
 
 function reportDebt() {
@@ -85,8 +110,9 @@ function reportDebt() {
   );
 }
 
-function checkChanges(bases, head) {
-  const findings = findingsIn(head === undefined ? workingTreeSince(bases) : commitsBetween(bases, head));
+function checkChanges(bases, head, only) {
+  const changes = head === undefined ? workingTreeSince(bases) : commitsBetween(bases, head);
+  const findings = findingsIn(changes, only);
   for (const { path, line, rule, message } of findings) console.log(`${path}:${line} ${rule}: ${message}`);
   if (findings.length === 0) {
     const since = bases.map((base) => base.slice(0, 12)).join(' and ');
@@ -100,20 +126,24 @@ function checkChanges(bases, head) {
 function readOptions() {
   try {
     return parseArgs({
+      allowPositionals: true,
       options: {
         base: { type: 'string', multiple: true },
         head: { type: 'string' },
         all: { type: 'boolean' },
         help: { type: 'boolean' },
       },
-    }).values;
+    });
   } catch (error) {
     console.error(`comments:check: ${error.message}\n${USAGE}`);
     process.exit(2);
   }
 }
 
-const options = readOptions();
+const { values: options, positionals } = readOptions();
+/** lint-staged passes each staged file as an absolute path. */
+const only =
+  positionals.length > 0 ? new Set(positionals.map((path) => relative(REPO_ROOT, resolve(path)))) : undefined;
 
 if (options.help) {
   console.log(USAGE);
@@ -125,6 +155,6 @@ if (options.help) {
     console.error(`comments:check: no origin/main in this clone, so pass --base.\n${USAGE}`);
     process.exitCode = 2;
   } else {
-    process.exitCode = checkChanges(bases, options.head);
+    process.exitCode = checkChanges(bases, options.head, only);
   }
 }

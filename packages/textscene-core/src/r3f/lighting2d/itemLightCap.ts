@@ -111,7 +111,7 @@ function canDrop(canExceedBudget: boolean, candidates: readonly number[]): boole
 /** The roles whose quad covers a light's whole reach. */
 const REACH_ROLES = new Set<PassMesh['role']>(['lit', 'unshadowed']);
 
-/** Scratch for `worldRect`, read back into a `Rect2` before the next item writes it. */
+/** Scratch for `worldRectInto`, read back into a `Rect2` before the next item writes it. */
 const box = new THREE.Box3();
 
 /**

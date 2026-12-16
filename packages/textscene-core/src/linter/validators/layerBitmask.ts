@@ -15,10 +15,10 @@ import type { PropertyValidator } from '../ValidatorRegistry.js';
  * `uint32_t` parameter's implicit cast is not a guard. The width decides only the spelling Godot
  * writes: `light_mask = -1` (`int`, `canvas_item.h:278`) stays -1, `visibility_layer = -1` saves as `4294967295`.
  *
- * @param hinted - `file:line` of this property's own ADD_PROPERTY, the
+ * @param opts.hinted - `file:line` of this property's own ADD_PROPERTY, the
  *   PROPERTY_HINT_LAYERS_* that states the width. Kept even though no bound
  *   rides on it: it is what a reader checks the "32 layers" claim against.
- * @param width - the setter's C++ parameter type, cited per call site.
+ * @param opts.width - the setter's C++ parameter type, cited per call site.
  */
 export function layerBitmask(name: string, opts: Grounding & { width: IntWidth }): PropertyValidator {
   // The width is required, not inferred: `slotWidth` reads int32 for a slot with
