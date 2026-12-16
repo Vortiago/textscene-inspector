@@ -18,6 +18,7 @@ const TOOLCHAIN =
 const TYPED = /\.(?:ts|tsx)$/;
 /** The workspace package a path sits in, from the `packages` globs of `pnpm-workspace.yaml`. */
 const WORKSPACE_PACKAGE = /^(?:packages|apps)\/[^/]+(?=\/)/;
+const TEST = /\.test\.[cm]?[jt]sx?$/;
 const TESTABLE = /\.(?:ts|tsx|js|mjs|cjs)$/;
 const LINTED_CODE = /\.(?:ts|tsx|js|mjs|cjs)$/;
 /** What Prettier formats here. Markdown is not: `.prettierignore` leaves it to the STE rules. */
@@ -34,13 +35,41 @@ const VENDORED = /^\.claude\/(?:skills\/conventional-commits\/|rules\/|agents\/s
  */
 const EXTENSION_HOST_SUITE = /^apps\/textscene-vscode\/src\/test\//;
 
-/**
- * A source file of core. Adding an export there, or deleting its last importer inside core, can
- * leave an export that only tests import, so the push runs the scan that finds one. The scan sits
- * beside no source file. CI stays the first to report an importer deleted outside core.
- */
+/** CI stays the first to report an importer deleted outside core, which the export scan misses. */
 const CORE_SOURCE = /^packages\/textscene-core\/src\/.*\.tsx?$/;
-const TEST_ONLY_EXPORT_SCAN = 'scripts/testOnlyExports.test.mjs';
+const PACKAGE_SOURCE = /^(?:packages|apps)\/[^/]+\/src\/.*\.(?:ts|tsx|js|mjs)$/;
+
+/** Tests that read a whole tree sit beside no file they check, so the tree they read picks them. */
+export const TREE_SCANS = [
+  [
+    CORE_SOURCE,
+    [
+      'scripts/testOnlyExports.test.mjs',
+      'scripts/livePatchReaders.test.mjs',
+      'scripts/compare-docs/sheets.test.mjs',
+      'packages/textscene-core/src/linter/propertyGrammarParity.test.ts',
+      'packages/textscene-core/src/r3f/materialFactoryConformance.test.ts',
+      'packages/textscene-core/src/r3f/sharedTextureCoverage.test.ts',
+      'packages/textscene-core/src/r3f/canvasItemTexture.conformance.test.ts',
+      'packages/textscene-core/src/r3f/nodes/drawless.render-contract.test.tsx',
+    ],
+  ],
+  [
+    PACKAGE_SOURCE,
+    [
+      'scripts/frameGarbage/frameReach.test.mjs',
+      'scripts/godot-source-decoupling.test.mjs',
+      'scripts/third-party-notices.test.mjs',
+    ],
+  ],
+  [/^scripts\/visual\/scenes\//, ['scripts/visual/scenes.test.mjs']],
+];
+
+/** The tree scans that read any of `paths`. A test file is read by no scan. */
+const treeScansOf = (paths) => {
+  const sources = paths.filter((path) => !TEST.test(path));
+  return TREE_SCANS.flatMap(([reads, tests]) => (sources.some((path) => reads.test(path)) ? tests : []));
+};
 
 const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
   'scripts/visual/preview/paths.mjs',
@@ -131,7 +160,6 @@ export function planChecks({
 }) {
   const all = [...changed, ...deleted];
   const besideChanged = changed.filter((path) => TESTABLE.test(path)).flatMap(testsBeside);
-  const exportScan = all.some((path) => CORE_SOURCE.test(path)) ? [TEST_ONLY_EXPORT_SCAN] : [];
   const rendererEntryTest =
     all.includes('packages/textscene-core/src/r3f/renderer.ts') || all.includes('eslint.config.js')
       ? ['scripts/eslintRendererEntry.test.mjs']
@@ -139,9 +167,9 @@ export function planChecks({
   const webBuildTest = all.some((path) => WEB_BUILD_FRESHNESS_IMPORTS.has(path))
     ? ['scripts/visual/preview/webBuild.test.mjs']
     : [];
-  const tests = [...new Set([...besideChanged, ...exportScan, ...rendererEntryTest, ...webBuildTest])].filter(
-    (path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path)
-  );
+  const tests = [
+    ...new Set([...besideChanged, ...treeScansOf(all), ...rendererEntryTest, ...webBuildTest]),
+  ].filter((path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path));
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];
   if (all.some((path) => TOOLCHAIN.test(path))) {

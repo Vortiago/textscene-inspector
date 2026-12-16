@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { planChecks } from './prePushPlan.mjs';
+import { existsSync } from 'node:fs';
+import { planChecks, TREE_SCANS } from './prePushPlan.mjs';
+import { findRepoRoot } from '../repoRoot.mjs';
 
 /** A file the real-Godot tests read, in these cases: any file of the harness folder. */
 const isEngineTestInput = (path) => path.startsWith('scripts/godot-ref/');
@@ -52,7 +54,17 @@ const typeChecks = (...dirs) => {
   ];
 };
 
-const EXPORT_SCAN = 'pnpm exec vitest run scripts/testOnlyExports.test.mjs';
+const EXPORT_SCAN = 'scripts/testOnlyExports.test.mjs';
+const FRAME_REACH = 'scripts/frameGarbage/frameReach.test.mjs';
+const SOURCE_DECOUPLING = 'scripts/godot-source-decoupling.test.mjs';
+const SCENE_LIST = 'scripts/visual/scenes.test.mjs';
+
+/** The tree scans a change to a package source file outside core runs. */
+const SOURCE_SCANS = `pnpm exec vitest run ${FRAME_REACH} ${SOURCE_DECOUPLING} scripts/third-party-notices.test.mjs`;
+
+/** The one vitest run of a plan, as its list of test files. */
+const testRunOf = (commands) =>
+  (commands.find((command) => command.startsWith('pnpm exec vitest run ')) ?? '').split(' ').slice(4);
 const WEB_BUILD_TEST = 'scripts/visual/preview/webBuild.test.mjs';
 
 const ENGINE_TESTS = 'pnpm test:godot-ref';
@@ -89,20 +101,34 @@ describe('planChecks', () => {
   });
 
   it('runs the test-only export scan when a source file of core changes or goes', () => {
-    expect(plan(['packages/textscene-core/src/r3f/ySort.ts'])).toContain(EXPORT_SCAN);
-    expect(plan([], ['packages/textscene-core/src/r3f/ySort.tsx'])).toContain(EXPORT_SCAN);
+    expect(testRunOf(plan(['packages/textscene-core/src/r3f/ySort.ts']))).toContain(EXPORT_SCAN);
+    expect(testRunOf(plan([], ['packages/textscene-core/src/r3f/ySort.tsx']))).toContain(EXPORT_SCAN);
   });
 
-  it('runs the scan in the one test run, with the tests beside the changed file', () => {
+  it('runs the tree scans in the one test run, after the tests beside the changed file', () => {
     const beside = () => ['packages/textscene-core/src/r3f/ySort.test.ts'];
-    expect(plan(['packages/textscene-core/src/r3f/ySort.ts'], [], undefined, beside)).toContain(
-      'pnpm exec vitest run packages/textscene-core/src/r3f/ySort.test.ts scripts/testOnlyExports.test.mjs'
-    );
+    const run = testRunOf(plan(['packages/textscene-core/src/r3f/ySort.ts'], [], undefined, beside));
+    expect(run[0]).toBe('packages/textscene-core/src/r3f/ySort.test.ts');
+    expect(run).toEqual(expect.arrayContaining([EXPORT_SCAN, FRAME_REACH, SOURCE_DECOUPLING]));
   });
 
-  it('leaves the scan out for a change outside the source of core (edge case)', () => {
-    expect(plan(['apps/textscene-web/src/App.tsx'])).not.toContain(EXPORT_SCAN);
-    expect(plan(['packages/textscene-core/README.md'])).not.toContain(EXPORT_SCAN);
+  it('runs the per-frame reach and the source scans for a change to an app source file', () => {
+    const run = testRunOf(plan(['apps/textscene-web/src/App.tsx']));
+    expect(run).toEqual(expect.arrayContaining([FRAME_REACH, SOURCE_DECOUPLING]));
+    expect(run).not.toContain(EXPORT_SCAN);
+  });
+
+  it('runs the scene list test for a change to a visual chapter', () => {
+    expect(testRunOf(plan(['scripts/visual/scenes/lighting.mjs']))).toEqual([SCENE_LIST]);
+  });
+
+  it.each(TREE_SCANS.flatMap(([, tests]) => tests))('names the tree scan %s, which exists', (test) => {
+    expect(existsSync(`${findRepoRoot()}/${test}`)).toBe(true);
+  });
+
+  it('runs no tree scan for a change outside the trees they read (edge case)', () => {
+    expect(testRunOf(plan(['packages/textscene-core/README.md']))).toEqual([]);
+    expect(testRunOf(plan(['scripts/x.mjs']))).toEqual([]);
   });
 
   it.each(['scripts/visual/preview/paths.mjs', 'scripts/newestMtime.mjs', 'scripts/repoRoot.mjs'])(
@@ -132,10 +158,10 @@ describe('planChecks', () => {
   it('compares the renderer exports with the ESLint guard when either changes', () => {
     const entry = 'packages/textscene-core/src/r3f/renderer.ts';
     const guard = 'scripts/eslintRendererEntry.test.mjs';
-    expect(plan([entry])).toContain(`${EXPORT_SCAN} ${guard}`);
+    expect(testRunOf(plan([entry]))).toContain(guard);
     expect(plan(['eslint.config.js'])).toEqual([...TOOLCHAIN_GATE, `pnpm exec vitest run ${guard}`]);
-    expect(plan([entry, 'eslint.config.js']).at(-1)).toBe(`${EXPORT_SCAN} ${guard}`);
-    expect(plan(['packages/textscene-core/src/r3f/ySort.ts'])).toContain(EXPORT_SCAN);
+    expect(testRunOf(plan([entry, 'eslint.config.js']))).toContain(guard);
+    expect(testRunOf(plan(['packages/textscene-core/src/r3f/ySort.ts']))).not.toContain(guard);
   });
 
   it('runs the static checks over the whole repository when the toolchain changes', () => {
@@ -171,6 +197,7 @@ describe('planChecks', () => {
       'pnpm exec prettier --cache --check apps/textscene-web/src/a.ts',
       'pnpm canonical --check',
       'pnpm comments:check',
+      SOURCE_SCANS,
     ]);
   });
 
@@ -243,7 +270,10 @@ describe('planChecks', () => {
   });
 
   it('type-checks a deleted TypeScript file, since its importers break', () => {
-    expect(plan([], ['apps/textscene-web/src/gone.ts'])).toEqual(typeChecks('apps/textscene-web'));
+    expect(plan([], ['apps/textscene-web/src/gone.ts'])).toEqual([
+      ...typeChecks('apps/textscene-web'),
+      SOURCE_SCANS,
+    ]);
   });
 
   it('type-checks each package with a TypeScript change once', () => {
@@ -252,7 +282,7 @@ describe('planChecks', () => {
         [],
         ['apps/textscene-web/src/a.ts', 'apps/textscene-linter/src/b.ts', 'apps/textscene-web/src/c.tsx']
       )
-    ).toEqual(typeChecks('apps/textscene-web', 'apps/textscene-linter'));
+    ).toEqual([...typeChecks('apps/textscene-web', 'apps/textscene-linter'), SOURCE_SCANS]);
   });
 
   it('type-checks the whole repository for a TypeScript file outside a package', () => {
