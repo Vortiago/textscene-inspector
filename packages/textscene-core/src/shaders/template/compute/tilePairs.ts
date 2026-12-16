@@ -33,6 +33,11 @@ export class TilePairs {
   private run = 0;
   private uses = 0;
 
+  /** The bytes every pair this holds takes on the GPU. */
+  get heldBytes(): number {
+    return this.bytes;
+  }
+
   /** Starts a run: the pairs it uses stay until the next run starts. */
   startRun(): void {
     this.run++;

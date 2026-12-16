@@ -332,6 +332,7 @@ const DECLARATIONS = [
   'int textureSamples(gtexture2DMSArray)',
   'ivec2 textureSize(gtexture2D, int)',
   'ivec3 textureSize(gtexture3D, int)',
+  'ivec3 textureSize(gsamplerCubeArray, int)',
   'gvec4 textureGather(gsampler2DArray, vec3, int)',
 ];
 

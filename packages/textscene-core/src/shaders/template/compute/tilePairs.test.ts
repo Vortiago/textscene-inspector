@@ -5,6 +5,13 @@ import { TilePairs } from './tilePairs.js';
 const plain = (columns: number, rows: number) => new THREE.WebGLRenderTarget(columns, rows);
 
 describe('TilePairs', () => {
+  it('counts the bytes its pairs hold, so a holder of several programs can bound them together', () => {
+    const pairs = new TilePairs();
+    pairs.pairFor('cache', [4, 2], undefined, plain);
+    pairs.pairFor('cache', [2, 2], 3, plain);
+    expect(pairs.heldBytes).toBe(2 * 8 * 16 + 2 * 12 * 16);
+  });
+
   it('keeps a pair per extent, so a dispatch run at alternating sizes reuses its targets', () => {
     const pairs = new TilePairs();
     const large = pairs.pairFor('cache', [64, 32], undefined, plain);

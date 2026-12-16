@@ -39,7 +39,7 @@ const result = await runner.dispatch(program, {
 A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. `depth` holds the layers of a layered image: a cube's 6 faces, a cube array's faces of each cube in turn, or a 1D array's rows. As Godot does, the runner reads a 1D image as one row and an image of no layers as one layer, whatever `height` and `depth` say. A dispatch throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`), when it:
 
 - gives other than 3 group counts, a group count outside 1 to 65,535, or a workgroup size no Vulkan device must run;
-- gives a step limit that is not a finite number above 0;
+- gives a step limit that is not a finite number above 0, or above 4,294,967,296;
 - misses a binding, or binds a buffer too small or a resource of another kind;
 - binds an image of a size under 1, or of a sample count Godot has no format for;
 - binds an image whose bytes are not exactly its texels, or that is not a square cube of whole sets of 6 faces;
@@ -64,7 +64,7 @@ The runner picks a path for each dispatch, on evidence from the program:
 - **CPU workers**: every other program. The runner splits the workgroups over workers in batches, unless an atomic on a buffer or an image can order the workgroups. Then one worker runs them all. Each batch copies every binding, so the batches of one dispatch copy at most 67,108,864 binding bytes in all, and a dispatch of larger bindings runs in fewer batches. Each worker keeps its own copy of the program, so a program of more than 131,072 tokens runs on one worker.
 - **CPU in this thread**: only when the host gives the runner no worker factory, as in Node and tests. A runner given a worker factory never runs in the thread: a worker that fails to start or load rejects the dispatch, because a runaway loop in the thread blocks the page and the abort signal cannot fire.
 
-Ownership is explicit. The WebGL2 path uploads the bound images, draws, reads the targets back into new bytes, and frees its textures and targets before the dispatch resolves. No GPU handle outlives a dispatch. A consumer that draws a result uploads the bytes itself.
+Ownership is explicit. The WebGL2 path uploads the bound images, draws, and reads the targets back into new bytes, so no GPU handle reaches the caller. It keeps each program's textures, targets and tiles for its next dispatch: at most 8 programs, and 536,870,912 bytes for all of them. Past either bound it frees the programs it used longest ago. `release()` frees all of them. A consumer that draws a result uploads the bytes itself.
 
 ## Godot's device
 
@@ -75,6 +75,7 @@ Godot's answers come from Vulkan over llvmpipe. The CPU path follows that device
 - Integer division by zero gives 0 for an `int` and all ones for a `uint`. A remainder by zero gives all ones. `%` takes the divisor's sign, as `OpSMod` does.
 - A float out of an integer's range saturates to that integer's range, 16 or 32 bits, and NaN converts to 0.
 - glslang folds an expression of constants in double precision before the device sees it. The CPU path folds the same expressions with the transpiler's port of glslang's folding.
+- A cube read takes the face its direction's major axis picks, X before Y before Z where two axes tie. A linear read or a gather at a face's edge clamps to that face, where the device filters across to the next face.
 - A workgroup runs its invocations in turn between barriers. A program whose invocations read what other invocations of the same dispatch write, with no barrier, has no defined order. Godot can give another answer.
 
 ## A live file

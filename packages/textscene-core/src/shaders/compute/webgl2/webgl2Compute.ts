@@ -12,7 +12,14 @@ import { STAGED_BYTES_AT_MOST, STAGED_TEXEL_BYTES, stagedBytes, stagingReason } 
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from '../dispatchTypes.js';
 import { installNodesHandler } from '../../nodesHandler.js';
 import { dispatchReason, messageOf, webgl2Plan } from './webgl2Plan.js';
-import { disposeResized, fitsKept, type GivenImage, type ImageResources } from './keptImages.js';
+import {
+  disposeResized,
+  fitsKept,
+  programsToForget,
+  type GivenImage,
+  type ImageResources,
+} from './keptImages.js';
+import { TILE_BYTES_AT_MOST } from '../../template/compute/groupBatches.js';
 
 /** A GPU path the runner may pick: why it cannot run a program, or its run of one dispatch. */
 export interface ComputeGpu {
@@ -134,6 +141,9 @@ function keptBytes(images: ReadonlyMap<string, ImageResources>): number {
 /** Programs whose images stay on the GPU between dispatches: a program past it loses its oldest's. */
 const PROGRAMS_KEPT = 8;
 
+/** Every kept program's images and tiles together, which leaves the running program its whole tile memory. */
+const KEPT_BYTES_AT_MOST = STAGED_BYTES_AT_MOST + TILE_BYTES_AT_MOST;
+
 /** Runs programs the existing WebGL2 passes represent whole, on `renderer`, reading each image back. */
 export class Webgl2Compute implements ComputeGpu {
   /** Each program's plan, made once: its dispatch, or why it has none. */
@@ -194,16 +204,17 @@ export class Webgl2Compute implements ComputeGpu {
     plan.draws.forEach(disposeDraw);
   }
 
-  /** Forgets the oldest other programs until their images and `needed` bytes fit the staging budget. */
-  private makeRoom(program: ComputeProgram, needed: number): void {
-    let held = 0;
-    for (const [kept, images] of this.kept) if (kept !== program) held += keptBytes(images);
-    for (const oldest of [...this.kept.keys()]) {
-      if (held + needed <= STAGED_BYTES_AT_MOST) return;
-      if (oldest === program) continue;
-      held -= keptBytes(this.kept.get(oldest)!);
-      this.forget(oldest);
-    }
+  /** Forgets the oldest other programs until their images and tiles, `staged` and a run's tiles fit. */
+  private makeRoom(program: ComputeProgram, staged: number): void {
+    const held = new Map<ComputeProgram, number>();
+    for (const [kept, images] of this.kept) held.set(kept, keptBytes(images) + this.tileBytesOf(kept));
+    const needed = staged + TILE_BYTES_AT_MOST;
+    for (const oldest of programsToForget(held, program, needed, KEPT_BYTES_AT_MOST)) this.forget(oldest);
+  }
+
+  private tileBytesOf(program: ComputeProgram): number {
+    const plan = this.plans(program);
+    return 'dispatch' in plan ? plan.dispatch.tileBytes : 0;
   }
 
   private resourcesOf(program: ComputeProgram): Map<string, ImageResources> {

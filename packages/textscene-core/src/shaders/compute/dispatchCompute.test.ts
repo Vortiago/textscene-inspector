@@ -63,6 +63,13 @@ describe('checkDispatch', () => {
     );
   });
 
+  it('refuses a step limit past the most a run may spend', () => {
+    const stepLimit = Number.MAX_VALUE;
+    expect(() => checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(
+      `expected a step limit of at most ${2 ** 32}, found ${stepLimit}`
+    );
+  });
+
   it('refuses a push constant over 128 bytes, as Godot does', () => {
     expect(() => checkDispatch(program(), dispatchWith(new ArrayBuffer(144)))).toThrow(
       "Push constants can't be bigger than 128 bytes to maintain compatibility."

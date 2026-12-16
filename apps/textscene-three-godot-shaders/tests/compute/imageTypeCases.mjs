@@ -171,4 +171,37 @@ void main() {
     size: 'float(imageSize(source).x * 10 + imageSize(source).y)',
     resource: { ...typedImage('2d', 2, 2, 1), depth: 3 },
   }),
+  imageCase(
+    'image types: a samplerCube and a samplerCubeArray read and gather the face a direction picks',
+    `layout(local_size_x = 16) in;
+layout(set = 0, binding = 0, std430) buffer Results { vec4 values[]; } result;
+layout(set = 0, binding = 1) uniform samplerCube faces;
+layout(set = 0, binding = 2) uniform samplerCubeArray cubes;
+const vec3 DIRECTIONS[8] = vec3[8](vec3(1.0, 0.2, -0.3), vec3(-1.0, 0.4, 0.1), vec3(0.3, 1.0, 0.2),
+  vec3(-0.1, -1.0, 0.45), vec3(0.2, -0.35, 1.0), vec3(-0.4, 0.3, -1.0), vec3(0.6, 0.5, -0.9),
+  vec3(-0.9, 0.55, -0.3));
+void main() {
+  uint at = gl_LocalInvocationIndex;
+  vec3 direction = DIRECTIONS[at & 7u] * (at < 8u ? 1.0 : 2.5);
+  result.values[at * 4u] = texture(faces, direction);
+  result.values[at * 4u + 1u] = textureLod(cubes, vec4(direction, float(at >> 3u)), 0.0);
+  result.values[at * 4u + 2u] = textureGather(faces, direction, 0);
+  result.values[at * 4u + 3u] = vec4(textureSize(faces, 0), textureSize(cubes, 0).xz);
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        zeroBuffer(0, 0, 16 * 4 * 16),
+        { ...image(1, R32F, 4, 4, patternFloats(4 * 4 * 6), 'sampled texture'), depth: 6, dimension: 'cube' },
+        {
+          ...image(2, R32F, 4, 4, patternFloats(4 * 4 * 12), 'sampled texture'),
+          depth: 12,
+          dimension: 'cube array',
+        },
+      ],
+      compare: { '0:0': FEW_ULPS },
+      expectedPath: 'cpu workers',
+    }
+  ),
 ];

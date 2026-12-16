@@ -119,10 +119,17 @@ function groupProblems(groups: ComputeDispatch['groups']): string[] {
   });
 }
 
-/** A limit that is not a finite count would let a shader that never ends run for ever. */
+/** The most steps a dispatch may set: far below 2 ** 53, where a step count stops counting. */
+const STEP_LIMIT_AT_MOST = 2 ** 32;
+
+/** A limit that is not a bounded count would let a shader that never ends run for ever. */
 function stepLimitProblems(stepLimit: number | undefined): string[] {
-  if (stepLimit === undefined || (Number.isFinite(stepLimit) && stepLimit > 0)) return [];
-  return [`expected a step limit of a finite number above 0, found ${stepLimit}`];
+  if (stepLimit === undefined) return [];
+  if (!Number.isFinite(stepLimit) || stepLimit <= 0)
+    return [`expected a step limit of a finite number above 0, found ${stepLimit}`];
+  if (stepLimit > STEP_LIMIT_AT_MOST)
+    return [`expected a step limit of at most ${STEP_LIMIT_AT_MOST}, found ${stepLimit}`];
+  return [];
 }
 
 /** A workgroup of no invocation, or of more than a device runs, fails pipeline creation. */

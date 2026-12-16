@@ -30,3 +30,22 @@ export function disposeResized(kept: Map<string, ImageResources>, given: readonl
     kept.delete(each.name);
   }
 }
+
+/** The oldest programs, never `current`, whose freed bytes let the rest and `needed` bytes fit `budget`. */
+export function programsToForget<P>(
+  held: ReadonlyMap<P, number>,
+  current: P,
+  needed: number,
+  budget: number
+): P[] {
+  let bytes = needed;
+  for (const [program, programBytes] of held) if (program !== current) bytes += programBytes;
+  const forgotten: P[] = [];
+  for (const [program, programBytes] of held) {
+    if (bytes <= budget) break;
+    if (program === current) continue;
+    bytes -= programBytes;
+    forgotten.push(program);
+  }
+  return forgotten;
+}

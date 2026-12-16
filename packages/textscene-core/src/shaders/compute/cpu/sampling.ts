@@ -1,8 +1,10 @@
-import type { BoundImage } from './images.js';
+import { CUBE_FACES, type BoundImage } from './images.js';
 import type { Value } from './lanes.js';
 
+type Repeat = BoundImage['sampler']['repeat'];
+
 /** A texel index wrapped into `[0, size)` by the sampler's repeat mode (Vulkan 1.3, 16.9.1). */
-function wrapped(index: number, size: number, repeat: BoundImage['sampler']['repeat']): number {
+function wrapped(index: number, size: number, repeat: Repeat): number {
   if (repeat === 'repeat') return ((index % size) + size) % size;
   if (repeat === 'mirror') {
     const period = 2 * size;
@@ -28,6 +30,33 @@ const layerOf = (image: BoundImage, lanes: readonly number[], isLayered: boolean
 const axesOf = (lanes: readonly number[], isLayered: boolean): number =>
   Math.min(isLayered ? lanes.length - 1 : lanes.length, 3);
 
+/** The place on its face and the face's layer that a cube read's direction picks, rewritten by each read. */
+const FACE_COORDINATE: number[] = [0, 0, 0];
+
+/** Writes a face coordinate's lanes: `sc` and `tc` over the major axis's `major`, and the layer. */
+function setFace(sc: number, tc: number, major: number, layer: number): number[] {
+  FACE_COORDINATE[0] = 0.5 * (sc / major) + 0.5;
+  FACE_COORDINATE[1] = 0.5 * (tc / major) + 0.5;
+  FACE_COORDINATE[2] = layer;
+  return FACE_COORDINATE;
+}
+
+/** The major axis picks the face, +X to -Z (Vulkan 1.3, 16.5.4); a cube array's last lane picks the cube. */
+function faceCoordinate(image: BoundImage, coordinate: Value, isArrayed: boolean): number[] {
+  const lanes = coordinate as number[];
+  const x = lanes[0]!;
+  const y = lanes[1]!;
+  const z = lanes[2]!;
+  const cubes = image.depth / CUBE_FACES;
+  const first = isArrayed ? Math.min(Math.max(Math.round(lanes[3]!), 0), cubes - 1) * CUBE_FACES : 0;
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  const az = Math.abs(z);
+  if (ax >= ay && ax >= az) return x >= 0 ? setFace(-z, -y, ax, first) : setFace(z, -y, ax, first + 1);
+  if (ay >= az) return y >= 0 ? setFace(x, z, ay, first + 2) : setFace(x, -z, ay, first + 3);
+  return z >= 0 ? setFace(x, -y, az, first + 4) : setFace(-x, -y, az, first + 5);
+}
+
 /** A read of mip 0; devices weigh linear filtering with as few as 8 bits, so last bits can differ. */
 export function sampled(
   image: BoundImage,
@@ -35,12 +64,26 @@ export function sampled(
   isLayered: boolean,
   offset = NO_OFFSET
 ): number[] {
+  return filtered(image, lanesOf(coordinate), isLayered, offset, image.sampler.repeat);
+}
+
+/** A cube read clamps at its face's edge, where Vulkan filters across to the next face. */
+export function sampledCube(image: BoundImage, direction: Value, isArrayed: boolean): number[] {
+  return filtered(image, faceCoordinate(image, direction, isArrayed), true, NO_OFFSET, 'clamp');
+}
+
+function filtered(
+  image: BoundImage,
+  lanes: readonly number[],
+  isLayered: boolean,
+  offset: readonly number[],
+  repeat: Repeat
+): number[] {
   if (image.width === 0) return [0, 0, 0, 0];
-  const lanes = lanesOf(coordinate);
   const layer = layerOf(image, lanes, isLayered);
   const axes = axesOf(lanes, isLayered);
   const { width, height, depth } = image;
-  const { filter, repeat } = image.sampler;
+  const { filter } = image.sampler;
   // The read's place in texels, its constant `offset` added (Vulkan 1.3, 16.6.2 and 16.7).
   const texelX = axes > 0 ? lanes[0]! * width + (offset[0] ?? 0) : 0;
   const texelY = axes > 1 ? lanes[1]! * height + (offset[1] ?? 0) : 0;
@@ -89,10 +132,28 @@ export function gathered(
   isLayered: boolean,
   component: number
 ): number[] {
+  return gatheredFrom(image, lanesOf(coordinate), isLayered, component, image.sampler.repeat);
+}
+
+/** A cube gather clamps at its face's edge, as `sampledCube` does. */
+export function gatheredCube(
+  image: BoundImage,
+  direction: Value,
+  isArrayed: boolean,
+  component: number
+): number[] {
+  return gatheredFrom(image, faceCoordinate(image, direction, isArrayed), true, component, 'clamp');
+}
+
+function gatheredFrom(
+  image: BoundImage,
+  lanes: readonly number[],
+  isLayered: boolean,
+  component: number,
+  repeat: Repeat
+): number[] {
   if (image.width === 0) return [0, 0, 0, 0];
-  const lanes = lanesOf(coordinate);
   const layer = layerOf(image, lanes, isLayered);
-  const { repeat } = image.sampler;
   const i0 = Math.floor(lanes[0]! * image.width - 0.5);
   const j0 = Math.floor(lanes[1]! * image.height - 0.5);
   const at = (i: number, j: number) => {

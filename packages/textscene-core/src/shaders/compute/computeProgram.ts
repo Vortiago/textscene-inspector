@@ -297,7 +297,7 @@ function fixedBytes(layout: MemoryType & { kind: 'struct' }): number {
 function isSampledTextureSupported(type: string): boolean {
   const info = opaqueTypeInfo(type);
   if (!info || type.endsWith('Shadow')) return false;
-  if (info.texture === '2D') return true;
+  if (info.texture === '2D' || info.texture === 'Cube') return true;
   return ['1D', '3D'].includes(info.texture) && !info.isArrayed && !info.isMultisample;
 }
 

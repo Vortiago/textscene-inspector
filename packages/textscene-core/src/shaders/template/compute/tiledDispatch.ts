@@ -477,6 +477,11 @@ export class TiledDispatch {
     return { bytes, width, height };
   };
 
+  /** The bytes the tile targets this keeps between runs take on the GPU. */
+  get tileBytes(): number {
+    return this.tiles.heldBytes;
+  }
+
   dispose(): void {
     this.tiles.dispose();
     this.tables.forEach(disposeTexture);

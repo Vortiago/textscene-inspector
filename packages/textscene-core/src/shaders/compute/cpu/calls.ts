@@ -13,7 +13,7 @@ import { laneStorer, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
 import type { Binding } from './scope.js';
-import { gathered, sampled } from './sampling.js';
+import { gathered, gatheredCube, sampled, sampledCube } from './sampling.js';
 
 /** The calls that make a workgroup wait: the statement compiler steps every invocation to them. */
 export const isBarrier = (name: string): boolean => name === 'barrier';
@@ -351,12 +351,21 @@ function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
     return info.isMultisample ? multisampleFetch(node, image, compiler) : texelFetch(node, image, compiler);
   const [coordinate, third, fourth] = compiler.operands(node.operands.slice(1));
   const store = laneStorer(shapeOf(node.type).scalar);
+  const isCube = info.texture === 'Cube';
   if (node.function === 'textureGather') {
     const component = third ?? (() => 0);
+    const gather = isCube ? gatheredCube : gathered;
     return (frame) =>
-      gathered(image(frame), coordinate!(frame), info.isArrayed, component(frame) as number).map(store);
+      gather(image(frame), coordinate!(frame), info.isArrayed, component(frame) as number).map(store);
   }
   const lodOrBias = third ?? (() => 0);
+  if (isCube)
+    return (frame) => {
+      const bound = image(frame);
+      const at = coordinate!(frame);
+      lodOrBias(frame);
+      return sampledCube(bound, at, info.isArrayed).map(store);
+    };
   const offset = node.function === 'textureLodOffset' ? fourth! : () => [];
   return (frame) => {
     const bound = image(frame);
