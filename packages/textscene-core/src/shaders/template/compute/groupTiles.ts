@@ -119,6 +119,9 @@ export interface GroupTileMains {
   readonly writerMajor: ReadonlySet<string>;
 }
 
+/** The entries of every phase's writer table together, past which a phase draws a fill per write instead. */
+const WRITER_ENTRIES_AT_MOST = 2 ** 22;
+
 /** `main`, lowered, as a fill main per entry written in each phase, and the storing main. */
 export function groupTileMains(
   main: FunctionNode,
@@ -129,6 +132,7 @@ export function groupTileMains(
   const layout: TileLayout = { arrays, writers: writerTilesByArray(phases, arrays, groupSize), groupSize };
   const fills: { target: TileTarget; main: FunctionNode }[] = [];
   const storing: { phase: number; main: FunctionNode }[] = [];
+  let writerEntries = 0;
   for (const [phase, statements] of phases.entries()) {
     const before = withoutSharedStatements(phases.slice(0, phase).flat(), arrays, statements);
     const names = new FreshNames(main);
@@ -154,8 +158,12 @@ export function groupTileMains(
         continue;
       }
       const keys = entries.map(({ indexKey }) => indexKey);
-      const writers = entryWritersOf([...before, ...statements], array, keys, groupSize);
+      const hasRoom = writerEntries + array.length <= WRITER_ENTRIES_AT_MOST;
+      const writers = hasRoom
+        ? entryWritersOf([...before, ...statements], array, keys, groupSize)
+        : undefined;
       if (writers) {
+        writerEntries += writers.length;
         const previous = entryAt(array, tileTexel(array, variable(ENTRY_INDEX, 'int', main.position)));
         const fill = entryFillMain(main, filled, { array, entries, previous }, tileSize(array), groupSize);
         const entryFill = { fill: 'entry', layers: entries.length, writers } as const;

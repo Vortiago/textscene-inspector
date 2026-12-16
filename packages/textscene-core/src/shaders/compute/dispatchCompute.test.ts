@@ -63,6 +63,27 @@ describe('checkDispatch', () => {
     );
   });
 
+  it('refuses a program whose image arrays pass the most a dispatch may bind', () => {
+    const text = `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2D textures[20000];
+layout(set = 1, binding = 0, std430) buffer Results { float value; } result;
+void main() { result.value = texelFetch(textures[0], ivec2(0), 0).r; }
+`;
+    const { program: arrays } = compileComputeStage({ path: 'arrays.glsl', text });
+    const image = { width: 1, height: 1, format: 'DATA_FORMAT_R8_UNORM', bytes: new ArrayBuffer(1) };
+    const dispatch = {
+      groups: [1, 1, 1] as const,
+      bindings: [
+        { set: 0, binding: 0, images: new Array(20_000).fill(image) },
+        { set: 1, binding: 0, buffer: new ArrayBuffer(4) },
+      ],
+    };
+    expect(() => checkDispatch(arrays!, dispatch)).toThrow(
+      'expected at most 16384 images in a dispatch, found 20000'
+    );
+  });
+
   it('refuses a step limit past the most a run may spend', () => {
     const stepLimit = Number.MAX_VALUE;
     expect(() => checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(

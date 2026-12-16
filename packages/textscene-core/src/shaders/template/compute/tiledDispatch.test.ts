@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyTexels } from '../../pipeline/copyTexels.js';
 import { drawComputeReading, type PassValues } from './drawCompute.js';
 import type { ComputeDraw } from './emitComputePass.js';
+import { TILE_BYTES_AT_MOST } from './groupBatches.js';
 import { TiledDispatch } from './tiledDispatch.js';
 
 vi.mock('./drawCompute.js', () => ({ drawComputeReading: vi.fn() }));
@@ -31,8 +32,8 @@ function pass(target: object): ComputeDraw {
   } as unknown as ComputeDraw;
 }
 
-function write(name: string, phase: number): ComputeDraw {
-  return pass({ kind: 'tile', phase, ordinal: 0, array: { name, length: 4, elementType: 'float' } });
+function write(name: string, phase: number, length = 4): ComputeDraw {
+  return pass({ kind: 'tile', phase, ordinal: 0, array: { name, length, elementType: 'float' } });
 }
 
 beforeEach(() => {
@@ -159,5 +160,12 @@ describe('the batches of a dispatch', () => {
   it('refuses a batch where a draw writes each layer of an image', () => {
     const layered = new TiledDispatch([write('a', 0), pass({ kind: 'image', name: 'i', isEachLayer: true })]);
     expect(layered.batchRows([3, 50, 1], 64)).toBe(0);
+  });
+
+  it('keeps no more tile memory than the bound when the last batch takes fewer rows', () => {
+    const batched = new TiledDispatch([write('a', 0, 65_536)]);
+    batched.run(renderer(), [16, 15, 1], {}, new Map());
+    expect(batched.tileBytes).toBeLessThanOrEqual(TILE_BYTES_AT_MOST);
+    batched.dispose();
   });
 });

@@ -202,6 +202,18 @@ function specializationProblems(program: ComputeProgram, given: ComputeDispatch[
   return problems;
 }
 
+/** The images a dispatch may bind in all, each a texel reader per run: a host bound, not Godot's. */
+const IMAGES_PER_DISPATCH_AT_MOST = 16_384;
+
+const IMAGE_KINDS: ReadonlySet<string> = new Set(['image', 'texture', 'sampled texture']);
+
+function imageCountProblems(program: ComputeProgram): string[] {
+  let images = 0;
+  for (const { kind, count } of program.resources) if (IMAGE_KINDS.has(kind)) images += count ?? 1;
+  if (images <= IMAGES_PER_DISPATCH_AT_MOST) return [];
+  return [`expected at most ${IMAGES_PER_DISPATCH_AT_MOST} images in a dispatch, found ${images}`];
+}
+
 /** Throws `ComputeDispatchError` for a bad group count, or a missing, short or mismatched binding. */
 export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
   const bound = bindingsBySlot(program.slots, dispatch);
@@ -211,6 +223,7 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
     ...workgroupSizeProblems(program, dispatch),
     ...pushConstantProblems(program, dispatch.pushConstant),
     ...specializationProblems(program, dispatch.specialization),
+    ...imageCountProblems(program),
     ...program.resources.flatMap((resource) => bindingProblem(resource, bound[resource.slot]) ?? []),
   ];
   if (problems.length > 0) throw new ComputeDispatchError(problems);

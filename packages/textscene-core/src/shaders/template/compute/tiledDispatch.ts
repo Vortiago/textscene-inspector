@@ -193,6 +193,8 @@ export class TiledDispatch {
     for (batch.z = 0; batch.z < groups[2]; batch.z++) {
       for (batch.firstRow = 0; batch.firstRow < groupsY; batch.firstRow += rows) {
         batch.rows = Math.min(rows, groupsY - batch.firstRow);
+        // A batch's tiles start empty, so an earlier batch's pair of another extent may be freed for its own.
+        this.tiles.startRun();
         this.batchValues[COMPUTE_GROUP_ROW] = batch.firstRow + batch.z * groupsY;
         this.tileGroups[0] = groups[0];
         this.tileGroups[1] = batch.rows;

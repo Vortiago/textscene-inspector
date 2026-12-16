@@ -32,6 +32,17 @@ describe('computePasses', () => {
     expect(pass!.target.kind).toBe('image');
   });
 
+  it("bounds the entries of every phase's writer table together, however large the array", () => {
+    const phase = 'cache[gl_LocalInvocationIndex] = 1.0;\nbarrier();\n';
+    const main = `${phase.repeat(16)}imageStore(first, ivec2(gl_GlobalInvocationID.xy), vec4(cache[0]));`;
+    const passes = computePasses(stageOf(main, 'shared float cache[1000000];'));
+    const entries = passes.reduce(
+      (sum, { target }) => sum + ('writers' in target ? target.writers!.length : 0),
+      0
+    );
+    expect(entries).toBeLessThanOrEqual(2 ** 22);
+  });
+
   it('takes the last size a workgroup layout gives an axis, as glslang does', () => {
     const main = 'imageStore(first, ivec2(gl_GlobalInvocationID.xy), vec4(1.0));';
     const [pass] = computePasses(stageOf(main, 'layout(local_size_x = 1, local_size_x = 2) in;'));
