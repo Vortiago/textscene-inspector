@@ -23,6 +23,7 @@ import { RECTANGULAR_LINES, useRectangularLines, writeLineViewport } from './rec
 import { lineQuadsRaycast } from '../../shaders/canvas/rectangularLines';
 import type { CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import {
+  atlasDraw,
   atlasRectRegion,
   surfaceCommands,
   type CanvasRectRegion,
@@ -31,10 +32,12 @@ import {
 import { WHITE } from '../../shaders/canvas/canvasInstance';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import type { AtlasCell } from '../../resources/useTexture2D';
+import { imageSize, type ImageSize } from '../../resources/formats/image/imagePixels';
 import { DRAWN_TEXTURE, type CanvasMeshTexture } from './useCanvasMeshTexture';
 import type { CanvasSurface } from './canvasSurface';
 
 type CanvasSurfaces = readonly CanvasSurface[] | null;
+type TextureRect = CanvasRectRegion | { wholeTexture: ImageSize };
 
 /**
  * The surfaces of a drawer whose geometry reads the CanvasItemMaterial in force, as a particles
@@ -63,7 +66,7 @@ interface CanvasMeshBodyProps<Input> {
   /** The surfaces in draw order, or null to draw nothing and load no maps. Its children still draw. */
   surfaces: CanvasSurfaces | MaterialSurfaces<Input>;
   /** The texture's rect, which a canvas_item shader draws in place of the textured surfaces. */
-  shaderRegion?: CanvasRectRegion;
+  shaderRegion?: TextureRect;
   /** Whether Godot gives the item a command while it draws no surface, false when omitted. */
   hasUndrawnCommands?: boolean;
   children?: ReactNode;
@@ -262,7 +265,7 @@ function PrimitiveMesh({
 interface ShadedSources {
   textureOwner?: object;
   jobSlot?: object;
-  shaderRegion: CanvasRectRegion | undefined;
+  shaderRegion: TextureRect | undefined;
   meshLayout: () => readonly CanvasShaderCommand[] | null;
   source: THREE.Texture | null;
   atlasCell: AtlasCell | undefined;
@@ -309,11 +312,31 @@ function surfaceCommandsOf<Input>(
 
 /** A sprite's rect, none with no texture (`sprite_2d.cpp:159-161`) or a region wholly in the margin. */
 function shadedRect(
-  region: CanvasRectRegion,
+  region: TextureRect,
   source: THREE.Texture | null,
   atlasCell: AtlasCell | undefined
 ): CanvasShaderCommand[] {
   if (!source) return [];
-  const onAtlas = atlasCell ? atlasRectRegion(region, atlasCell) : region;
+  const onAtlas =
+    'wholeTexture' in region
+      ? wholeTextureRect(region.wholeTexture, source, atlasCell)
+      : atlasCell
+        ? atlasRectRegion(region, atlasCell)
+        : region;
   return onAtlas ? [{ kind: 'rect', region: onAtlas, modulate: WHITE }] : [];
+}
+
+// texture.cpp:64-69, atlas_texture.cpp:158-163
+function wholeTextureRect(
+  size: ImageSize,
+  source: THREE.Texture,
+  atlas: AtlasCell | undefined
+): CanvasRectRegion {
+  if (atlas) return atlasDraw(atlas);
+  const sampled = imageSize(source.image) ?? size;
+  return {
+    rect: { x: 0, y: 0, w: size.width, h: size.height },
+    source: { x: 0, y: 0, w: sampled.width, h: sampled.height },
+    clipUv: false,
+  };
 }

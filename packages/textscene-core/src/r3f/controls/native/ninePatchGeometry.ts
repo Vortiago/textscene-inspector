@@ -41,6 +41,7 @@ export interface NinePatchGeometryBuffers {
   indices: number[];
   /** uv pairs, three's convention (v=1 at the texture's top row). */
   uvs: number[];
+  tiled?: NinePatchInput;
 }
 
 interface AxisCell {
@@ -53,22 +54,42 @@ interface AxisCell {
   isMiddle: boolean;
 }
 
-/**
- * `map_ninepatch_axis` (`servers/rendering/renderer_rd/shaders/canvas.glsl:435-467`, called per
- * axis at `:587-588`), the RD backend's per-fragment UV remap of one quad, as dest-space cells
- * along this axis's slice of `NinePatchInput`, each with the absolute source-pixel span it samples.
- * Flat quads are exact, as each branch is a 1:1 copy or an affine map.
- */
+// Keep affine interpolation for ordinary tiles. Bound both axes before expanding either (64² quads).
+const MAX_AXIS_CELLS = 64;
+
+function middleCount(
+  drawSize: number,
+  regionSize: number,
+  begin: number,
+  end: number,
+  mode: EnumValue<typeof AxisStretchMode>
+): number | null {
+  if (begin < 0 || end < 0) return null;
+  if (mode === AxisStretchMode.STRETCH) return 1;
+  const period = regionSize - begin - end;
+  if (period < 1) return null;
+  const ratio = (drawSize - end - begin) / period;
+  const count = Math.max(1, mode === AxisStretchMode.TILE ? Math.ceil(ratio) : Math.floor(ratio + 0.5));
+  return count + Number(begin > 0) + Number(end > 0) <= MAX_AXIS_CELLS ? count : null;
+}
+
+// canvas.glsl:435-467. Each branch maps an affine span of the source.
 function solveAxisCells(
   drawSize: number,
   marginBegin: number,
   marginEnd: number,
   regionOrigin: number,
   regionSize: number,
-  mode: EnumValue<typeof AxisStretchMode>
+  mode: EnumValue<typeof AxisStretchMode>,
+  count: number
 ): AxisCell[] {
   const cells: AxisCell[] = [];
-  if (drawSize <= 0 || regionSize <= 0) return cells;
+  // Keep a collapsed axis at the source coordinate, avoiding 0 × infinity in canvas.glsl:435-450.
+  if (regionSize === 0) {
+    return [
+      { destStart: 0, destEnd: drawSize, srcStart: regionOrigin, srcEnd: regionOrigin, isMiddle: true },
+    ];
+  }
 
   // `pixel < margin_begin` (`:437-438`): an identity map, so one unscaled quad.
   // Clamped to `drawSize` when `marginBegin` alone exceeds it, matching the
@@ -98,57 +119,21 @@ function solveAxisCells(
     const midSrcEnd = regionOrigin + regionSize - marginEnd;
 
     if (midSourceLen > 0) {
-      if (mode === AxisStretchMode.STRETCH) {
-        // An affine ratio map, like three's UV interpolation, so one quad is exact.
+      // TILE crops the last repeat. TILE_FIT stretches each full strip to its share of the span.
+      const width = mode === AxisStretchMode.TILE ? midSourceLen : midDestLen / count;
+      for (let i = 0; i < count; i++) {
+        const destStart = beginW + i * width;
+        const destEnd = i + 1 === count ? endDestStart : beginW + (i + 1) * width;
         cells.push({
-          destStart: beginW,
-          destEnd: endDestStart,
+          destStart,
+          destEnd,
           srcStart: midSrcStart,
-          srcEnd: midSrcEnd,
+          srcEnd:
+            mode === AxisStretchMode.TILE && i + 1 === count
+              ? midSrcStart + (destEnd - destStart)
+              : midSrcEnd,
           isMiddle: true,
         });
-      } else if (mode === AxisStretchMode.TILE) {
-        // `ofs = mod(pixel - margin_begin, mid_source_len)` (`:453-455`): an
-        // unscaled repeat, `midSourceLen`-wide dest cells showing the whole
-        // strip, plus a final partial cell cropped from the strip's start
-        // (where `ofs` wraps to 0) when the span is not an exact multiple.
-        const fullTiles = Math.floor(midDestLen / midSourceLen);
-        let cursor = beginW;
-        for (let i = 0; i < fullTiles; i++) {
-          cells.push({
-            destStart: cursor,
-            destEnd: cursor + midSourceLen,
-            srcStart: midSrcStart,
-            srcEnd: midSrcEnd,
-            isMiddle: true,
-          });
-          cursor += midSourceLen;
-        }
-        const remainder = endDestStart - cursor;
-        if (remainder > 0) {
-          cells.push({
-            destStart: cursor,
-            destEnd: endDestStart,
-            srcStart: midSrcStart,
-            srcEnd: midSrcStart + remainder,
-            isMiddle: true,
-          });
-        }
-      } else {
-        // TILE_FIT (`:456-464`): `scale = max(1, floor(src_area/dst_area + 0.5))`,
-        // GLSL round-half-up over dest span / source span, then `scale` equal
-        // cells, each the STRETCH map over the full source strip.
-        const scale = Math.max(1, Math.floor(midDestLen / midSourceLen + 0.5));
-        const cellW = midDestLen / scale;
-        for (let i = 0; i < scale; i++) {
-          cells.push({
-            destStart: beginW + i * cellW,
-            destEnd: beginW + (i + 1) * cellW,
-            srcStart: midSrcStart,
-            srcEnd: midSrcEnd,
-            isMiddle: true,
-          });
-        }
       }
     } else {
       // The margins consume the whole source region, so the shader divides by a
@@ -204,9 +189,36 @@ export function ninePatchGeometry(input: NinePatchInput): NinePatchGeometryBuffe
   const buffers: NinePatchGeometryBuffers = { positions: [], indices: [], uvs: [] };
   const { rectSize, textureSize, regionOffset, regionSize, margin, axisH, axisV, drawCenter } = input;
   if (textureSize.x <= 0 || textureSize.y <= 0) return buffers;
+  if (regionSize.x === 0 && regionSize.y === 0) return buffers;
 
-  const xCells = solveAxisCells(rectSize.x, margin.left, margin.right, regionOffset.x, regionSize.x, axisH);
-  const yCells = solveAxisCells(rectSize.y, margin.top, margin.bottom, regionOffset.y, regionSize.y, axisV);
+  if (rectSize.x <= 0 || rectSize.y <= 0 || regionSize.x < 0 || regionSize.y < 0) return buffers;
+  if (!drawCenter && !(margin.left || margin.right || margin.top || margin.bottom)) return buffers;
+  const columns = middleCount(rectSize.x, regionSize.x, margin.left, margin.right, axisH);
+  const rows = middleCount(rectSize.y, regionSize.y, margin.top, margin.bottom, axisV);
+  if (columns === null || rows === null) {
+    pushQuad(buffers, 0, rectSize.x, 0, rectSize.y, 0, 1, 1, 0);
+    buffers.tiled = input;
+    return buffers;
+  }
+
+  const xCells = solveAxisCells(
+    rectSize.x,
+    margin.left,
+    margin.right,
+    regionOffset.x,
+    regionSize.x,
+    axisH,
+    columns
+  );
+  const yCells = solveAxisCells(
+    rectSize.y,
+    margin.top,
+    margin.bottom,
+    regionOffset.y,
+    regionSize.y,
+    axisV,
+    rows
+  );
 
   for (const y of yCells) {
     // Godot's source Y is top-down, three's V is bottom-up: the flip

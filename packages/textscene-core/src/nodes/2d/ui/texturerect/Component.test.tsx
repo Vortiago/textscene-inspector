@@ -4,7 +4,7 @@
  * rig (a live provider, since `useResource` otherwise never leaves `pending`).
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
@@ -18,6 +18,12 @@ import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderCont
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import { parseTextureRect } from './parser';
 import { TextureRect } from './Component';
+import { TextureButton } from '../texturebutton/Component';
+import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';
+import { patchedFragment } from '../../../../r3f/testing/patchedFragment';
+import { subResource } from '../../../../testing/subResource';
+import { TextureStretchMode } from '../../../../godot/scene/textureStretch';
+import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
@@ -84,6 +90,299 @@ async function renderIsolated(raw: Record<string, string> = {}, rect: Rect2, opt
   );
   return ReactThreeTestRenderer.create(tree);
 }
+
+describe.each([
+  ['TextureRect', TextureRect],
+  ['TextureButton', TextureButton],
+] as const)('%s sampling a placeholder', (name, Painter) => {
+  const button = Painter === TextureButton;
+  const source = 'SubResource("sheet")';
+  const rect = { x: 0, y: 0, w: 128, h: 64 };
+  function scene(
+    atlas?: Record<string, string>,
+    {
+      width = 128,
+      height = 64,
+      destination = rect,
+      stretchMode = TextureStretchMode.STRETCH_SCALE as number,
+      flip = false,
+      repeat = 1,
+      filter = 1,
+      gradient = false,
+      filled = false,
+      canvas = '',
+      canvasRepeat = 0,
+      canvasFilter = 0,
+    } = {}
+  ) {
+    const sheet = subResource(gradient ? 'GradientTexture2D' : 'NoiseTexture2D', 'sheet', {
+      width: String(width),
+      height: String(height),
+      gradient: filled ? 'SubResource("gradient")' : undefined,
+    });
+    const resources = [sheet];
+    if (filled) resources.push(subResource('Gradient', 'gradient'));
+    const cell = 'SubResource("cell")';
+    const wrapped = 'SubResource("canvas")';
+    if (canvas)
+      resources.push(
+        subResource('CanvasTexture', 'canvas', {
+          diffuse_texture: canvas === 'outside' && atlas ? cell : source,
+          texture_filter: String(canvasFilter),
+          texture_repeat: String(canvasRepeat),
+        })
+      );
+    if (atlas)
+      resources.push(
+        subResource('AtlasTexture', 'cell', { atlas: canvas === 'inside' ? wrapped : source, ...atlas })
+      );
+    const node = controlNode('Icon', name, {
+      [button ? 'textureNormal' : 'texture']: canvas === 'outside' ? wrapped : atlas ? cell : source,
+      textureFilter: filter,
+      textureRepeat: repeat,
+      stretchMode,
+      flipH: flip,
+      flipV: flip,
+    });
+    const solved = { ...solveNode(node), resources: { internalResources: resources, externalResources: [] } };
+    return <Painter {...painterEnv()} solveNode={solved} rect={destination} renderOrder={0} />;
+  }
+
+  function map(renderer: Awaited<ReturnType<typeof renderIsolated>>) {
+    const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+    return (mesh.material as THREE.MeshBasicMaterial).map!;
+  }
+
+  it.each([false, true])('samples the right source pixels on size-only edits (atlas %s)', async (onAtlas) => {
+    const atlas = onAtlas ? {} : undefined;
+    const region = button || onAtlas;
+    const renderer = await ReactThreeTestRenderer.create(scene(atlas));
+    const first = map(renderer);
+    expect(first.repeat.toArray()).toEqual(region ? [32, 16] : [1, 1]);
+    expect(first.offset.toArray()).toEqual(region ? [0, -15] : [0, 0]);
+    expect(first.source).toBe(texture2DPlaceholder().source);
+    expect(first.magFilter).toBe(THREE.NearestFilter);
+    expect(first.wrapS).toBe(THREE.ClampToEdgeWrapping);
+    const release = vi.fn();
+    first.addEventListener('dispose', release);
+    await renderer.update(scene(atlas));
+    expect(map(renderer)).toBe(first);
+    expect(release).not.toHaveBeenCalled();
+    await renderer.update(scene(atlas, { width: 8, height: 8 }));
+    expect(map(renderer).repeat.toArray()).toEqual(region ? [2, 2] : [1, 1]);
+    expect(map(renderer).source).toBe(first.source);
+    await renderer.unmount();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])(
+    'draws only the outer atlas region through a CanvasTexture (gradient %s)',
+    async (gradient) => {
+      const outside = { gradient, canvas: 'outside' };
+      const inside = { gradient, canvas: 'inside' };
+      const renderer = await ReactThreeTestRenderer.create(scene({}, outside));
+      const check = (repeat: number[], offset: number[]) => {
+        const texture = map(renderer);
+        expect(texture.source).toBe(texture2DPlaceholder().source);
+        expect(texture.repeat.toArray()).toEqual(repeat);
+        expect(texture.offset.toArray()).toEqual(offset);
+      };
+      check(button ? [32, 16] : [1, 1], button ? [0, -15] : [0, 0]);
+      await renderer.update(scene({}, inside));
+      check([32, 16], [0, -15]);
+      const atlas = { region: 'Rect2(2, 1, 8, 4)', filter_clip: 'true' };
+      await renderer.update(scene(atlas, inside));
+      check([2, 1], [0.5, -0.25]);
+      await renderer.update(scene(atlas, outside));
+      check(button ? [2, 1] : [1, 1], [0, 0]);
+      const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+      expect(patchedFragment(mesh.material as THREE.Material)).not.toContain('clamp(vMapUv');
+      await renderer.unmount();
+    }
+  );
+
+  it('applies the placeholder CanvasTexture sampler after the control and tile settings', async () => {
+    const options = { canvas: 'outside', canvasFilter: 2, canvasRepeat: 2 };
+    const renderer = await ReactThreeTestRenderer.create(scene(undefined, options));
+    expect(map(renderer).magFilter).toBe(THREE.LinearFilter);
+    expect(map(renderer).wrapS).toBe(THREE.RepeatWrapping);
+    await renderer.update(scene({}, { ...options, canvas: 'inside' }));
+    expect(map(renderer).magFilter).toBe(THREE.LinearFilter);
+    expect(map(renderer).wrapS).toBe(THREE.RepeatWrapping);
+    await renderer.update(
+      scene({}, { ...options, stretchMode: TextureStretchMode.STRETCH_TILE, canvasRepeat: 1 })
+    );
+    expect(map(renderer).wrapS).toBe(THREE.ClampToEdgeWrapping);
+    await renderer.update(scene({}, { canvas: 'outside' }));
+    expect(map(renderer).magFilter).toBe(THREE.NearestFilter);
+    expect(map(renderer).wrapS).toBe(THREE.ClampToEdgeWrapping);
+    await renderer.unmount();
+  });
+
+  it('tiles a direct texture but uses the inherited sampler for a tiled atlas', async () => {
+    const options = { stretchMode: TextureStretchMode.STRETCH_TILE, width: 8, height: 8 };
+    const renderer = await ReactThreeTestRenderer.create(scene(undefined, options));
+    expect(map(renderer).repeat.toArray()).toEqual([32, 16]);
+    expect(map(renderer).wrapS).toBe(THREE.RepeatWrapping);
+    await renderer.update(scene({ region: 'Rect2(1, 2, 0, 4)' }, options));
+    expect(map(renderer).repeat.toArray()).toEqual([2, 1]);
+    expect(map(renderer).offset.toArray()).toEqual([0.25, -0.5]);
+    expect(map(renderer).wrapS).toBe(THREE.ClampToEdgeWrapping);
+    await renderer.unmount();
+  });
+
+  it('uses the normal cell texture again when an empty gradient gets its source', async () => {
+    const cell = { region: 'Rect2(2, 1, 8, 4)' };
+    const empty = () => scene(cell, { gradient: true });
+    const renderer = await ReactThreeTestRenderer.create(empty());
+    expect(map(renderer).repeat.toArray()).toEqual([2, 1]);
+    expect(map(renderer).offset.toArray()).toEqual([0.5, -0.25]);
+    await renderer.update(scene(cell, { gradient: true, filled: true }));
+    expect(map(renderer).image).toMatchObject({ width: 8, height: 4 });
+    expect(map(renderer).repeat.toArray()).toEqual([1, 1]);
+    expect(map(renderer).offset.toArray()).toEqual([0, 0]);
+    await renderer.update(empty());
+    expect(map(renderer).source).toBe(texture2DPlaceholder().source);
+    expect(map(renderer).repeat.toArray()).toEqual([2, 1]);
+    await renderer.unmount();
+  });
+
+  it('clips the destination to a flipped cell and samples the offset on the sheet', async () => {
+    const atlas = { region: 'Rect2(1.5, 2.5, 8, 4)', margin: 'Rect2(1, 1, 8, 4)' };
+    const renderer = await ReactThreeTestRenderer.create(scene(atlas, { flip: true, repeat: 3 }));
+    const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh<THREE.PlaneGeometry>;
+    expect(mesh.geometry.parameters).toMatchObject({ width: 64, height: 32 });
+    expect(mesh.parent!.position.toArray()).toEqual([56, -24, 0]);
+    expect(map(renderer).repeat.toArray()).toEqual([-2, -1]);
+    expect(map(renderer).offset.toArray()).toEqual([2.375, 0.375]);
+    expect(map(renderer).wrapS).toBe(THREE.MirroredRepeatWrapping);
+    await renderer.unmount();
+  });
+
+  it.each([
+    ['Rect2(0, 0, 4, 1)', 'Rect2(0, 0, 0.75, 0)', [1, 0.25], [0, 0.75]],
+    ['Rect2(0, 0, 4, 4)', 'Rect2(0, 0, 0, 0.75)', [1, 1], [0, 0]],
+    ['Rect2(0.5, 0.25, 4, 0)', 'Rect2(0, 0, -0.25, 1.75)', [0.75, 1], [0.125, -0.0625]],
+    ['Rect2(0, 0, 0, 4)', 'Rect2(0, 0, 1.75, -0.25)', [1, 0.75], [0, 0.25]],
+  ] as const)(
+    'stretches %s with fractional margin %s to the full rect',
+    async (region, margin, repeat, offset) => {
+      const destination = { x: 0, y: 0, w: 152, h: 152 };
+      const renderer = await ReactThreeTestRenderer.create(
+        scene({ region, margin }, { width: 4, height: 4, gradient: true, destination })
+      );
+      const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh<THREE.PlaneGeometry>;
+      expect(mesh.geometry.parameters).toMatchObject({ width: 152, height: 152 });
+      expect(map(renderer).repeat.toArray()).toEqual(repeat);
+      expect(map(renderer).offset.toArray()).toEqual(offset);
+      await renderer.unmount();
+    }
+  );
+
+  it.each([true, false])(
+    'stretches the region when both reported extents truncate to zero (gradient %s)',
+    async (gradient) => {
+      const destination = { x: 0, y: 0, w: 152, h: 152 };
+      const options = { width: 4, height: 4, gradient, destination };
+      const region = 'Rect2(0, 0, 1, 1)';
+      const renderer = await ReactThreeTestRenderer.create(
+        scene({ region, margin: 'Rect2(0, 0, -0.5, -0.5)' }, options)
+      );
+      const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh<THREE.PlaneGeometry>;
+      expect(mesh.geometry.parameters).toMatchObject({ width: 152, height: 152 });
+      expect(map(renderer).source).toBe(texture2DPlaceholder().source);
+      expect(map(renderer).repeat.toArray()).toEqual([0.25, 0.25]);
+      expect(map(renderer).offset.toArray()).toEqual([0, 0.75]);
+      for (const margin of ['Rect2(0, 0, -0.5, 0)', 'Rect2(0, 0, 0, -0.5)']) {
+        await renderer.update(scene({ region, margin }, options));
+        expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+      }
+      await renderer.unmount();
+    }
+  );
+
+  it.each([false, true])('fits the stored atlas extents to the control (vertical %s)', async (vertical) => {
+    const options = {
+      destination: { x: 0, y: 0, w: 144, h: 144 },
+      stretchMode: TextureStretchMode.STRETCH_KEEP_ASPECT,
+      width: 4,
+      height: 4,
+    };
+    const view = (size: number, pad: number) =>
+      scene(
+        {
+          region: vertical ? `Rect2(0, 0, 1, ${size})` : `Rect2(0, 0, ${size}, 1)`,
+          margin: vertical ? `Rect2(0, 0, 0, ${pad})` : `Rect2(0, 0, ${pad}, 0)`,
+        },
+        options
+      );
+    const renderer = await ReactThreeTestRenderer.create(view(4, -1e-7));
+    const check = (pixels: number, repeat: number) => {
+      const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh<THREE.PlaneGeometry>;
+      expect(mesh.geometry.parameters).toMatchObject(
+        vertical ? { width: pixels, height: 144 } : { width: 144, height: pixels }
+      );
+      expect(map(renderer).repeat.toArray()).toEqual(vertical ? [0.25, repeat] : [repeat, 0.25]);
+    };
+    check(36, 1);
+    await renderer.update(view(4, -2e-7));
+    check(48, 0.75);
+    await renderer.update(view(3.9999999, 0));
+    check(36, 1);
+    await renderer.update(view(3.9999998, 0));
+    check(48, 0.75);
+    await renderer.unmount();
+  });
+
+  it('applies the aspect crop before placing a cell and skips crops wholly in its margin', async () => {
+    const options = { stretchMode: TextureStretchMode.STRETCH_KEEP_ASPECT_COVERED };
+    const cell = { region: 'Rect2(4, 8, 8, 8)' };
+    const renderer = await ReactThreeTestRenderer.create(scene(cell, options));
+    expect(map(renderer).repeat.toArray()).toEqual([2, 1]);
+    expect(map(renderer).offset.toArray()).toEqual([1, -2.5]);
+    await renderer.update(scene({ ...cell, margin: 'Rect2(0, 0, 0, 32)' }, options));
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    await renderer.unmount();
+  });
+
+  it('never crops a large cell out of the checker', async () => {
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture').mockReturnValue(null);
+    try {
+      const renderer = await ReactThreeTestRenderer.create(scene({ region: 'Rect2(0, 0, 4096, 2048)' }));
+      expect(crop).not.toHaveBeenCalled();
+      expect(map(renderer).source).toBe(texture2DPlaceholder().source);
+      await renderer.unmount();
+    } finally {
+      crop.mockRestore();
+    }
+  });
+
+  it('clips filtered samples to the current cell without changing the shared image', async () => {
+    const cell = { region: 'Rect2(1, 1, 2, 2)' };
+    const clipped = { ...cell, filter_clip: 'true' };
+    const renderer = await ReactThreeTestRenderer.create(scene(cell, { filter: 2 }));
+    const material = () =>
+      (renderer.scene.findByType('Mesh').instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
+    const plain = material().customProgramCacheKey();
+    expect(patchedFragment(material())).not.toContain('uniform mat3 mapTransform;');
+    await renderer.update(scene(clipped, { filter: 2 }));
+    const key = material().customProgramCacheKey();
+    expect(key).not.toBe(plain);
+    const fragment = patchedFragment(material());
+    expect(fragment).toContain('uniform mat3 mapTransform;');
+    expect(fragment).toContain('0.5 / vec2(textureSize(map, 0))');
+    expect(fragment).toContain('clamp(vMapUv');
+    expect(map(renderer).source).toBe(texture2DPlaceholder().source);
+    expect(map(renderer).repeat.toArray()).toEqual([0.5, 0.5]);
+    await renderer.update(scene({ ...clipped, region: 'Rect2(0, 0, 128, 64)' }, { filter: 2, flip: true }));
+    expect(material().customProgramCacheKey()).toBe(key);
+    expect(map(renderer).source).toBe(texture2DPlaceholder().source);
+    expect(map(renderer).repeat.toArray()).toEqual([-32, -16]);
+    await renderer.update(scene(cell, { filter: 2 }));
+    expect(material().customProgramCacheKey()).toBe(plain);
+    await renderer.unmount();
+  });
+});
 
 describe('<TextureRect> resolves its texture in its OWN scene scope', () => {
   /**

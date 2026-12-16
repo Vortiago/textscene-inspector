@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo } from 'react';
-import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { memoisedImport } from '../../resources/memoisedImport';
 import { moduleOf, useLazyModuleState } from '../../resources/useLazyModule';
@@ -14,7 +13,7 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { useTextureView } from '../useTextureView';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { COLOR_CORRECTION_SAMPLERS, GLOW_MAP_SAMPLER, GodotToneMapper } from './GodotToneMapper';
-import type { ColorCorrectionLut } from './passToneMap';
+import type { ColorCorrectionLut, ToneMapTexture } from './passToneMap';
 
 export interface ToneMapperInputs {
   /** Null when the environment has no glow. */
@@ -33,7 +32,7 @@ export interface ToneMapperInputs {
   /** The viewport's `screen_space_aa` at FXAA. */
   usesFxaa: boolean;
   /** The texture `glow_map` names, null while it loads and when the composite samples no map. */
-  glowMap: THREE.Texture | null;
+  glowMap: ToneMapTexture | null;
   /** The colour correction, null for none and while it loads. */
   colorCorrection: ColorCorrectionLut | null;
 }
@@ -54,7 +53,7 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
     usesFxaa,
   } = inputs;
   const { mode, white, exposure, agxContrast } = toneMapping;
-  const glowMap = useTextureView(inputs.glowMap, GLOW_MAP_SAMPLER);
+  const glowMap = useTextureView(inputs.glowMap?.texture, GLOW_MAP_SAMPLER, inputs.glowMap?.textureOwner);
   const colorCorrection = useColorCorrectionViews(inputs.colorCorrection);
   const projectSettings = useProjectSettings().settings;
   const usesBicubicGlowUpscale = projectGlowUsesBicubicUpscale(projectSettings);
@@ -121,8 +120,8 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
 
 /** Both of Godot's views of the colour correction, which the chain picks between by its target. */
 function useColorCorrectionViews(lut: ColorCorrectionLut | null) {
-  const raw = useTextureView(lut?.texture, COLOR_CORRECTION_SAMPLERS.raw);
-  const decoding = useTextureView(lut?.texture, COLOR_CORRECTION_SAMPLERS.decoding);
+  const raw = useTextureView(lut?.texture, COLOR_CORRECTION_SAMPLERS.raw, lut?.textureOwner);
+  const decoding = useTextureView(lut?.texture, COLOR_CORRECTION_SAMPLERS.decoding, lut?.textureOwner);
   const isOneDimensional = lut?.isOneDimensional ?? false;
   return useMemo(
     () => (raw && decoding ? { raw, decoding, isOneDimensional } : null),

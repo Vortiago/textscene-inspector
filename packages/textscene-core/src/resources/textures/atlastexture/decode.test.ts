@@ -11,6 +11,7 @@ import {
   atlasRegionInCell,
   atlasTextureLayout,
   atlasTextureOnSheet,
+  atlasTextureSize,
   decodeAtlasTexture,
 } from './decode';
 
@@ -94,6 +95,58 @@ describe('atlasTextureLayout', () => {
       height: 52,
       source: { x: 96, y: 0, width: 32, height: 32 },
       dest: { x: 8, y: 6 },
+    });
+  });
+
+  it('truncates the sum of the floored region and fractional margin toward zero', () => {
+    const cell = tex('Rect2(1.75, 2.5, 4.5, 4.5)', 'Rect2(0.25, 0.5, 0.75, -0.25)');
+    expect(atlasTextureLayout(cell, null)).toEqual({
+      width: 4,
+      height: 3,
+      source: { x: 1, y: 2, width: 4, height: 4 },
+      dest: { x: 0.25, y: 0.5 },
+    });
+    expect(atlasTextureSize(tex('Rect2(0, 0, 4, 4)', 'Rect2(0, 0, -5.5, -4.5)'), null)).toEqual({
+      width: -1,
+      height: 0,
+    });
+  });
+
+  it.each([
+    ['3.9999999, 3.9999998', '0, 0', 4, 3, 4, 3],
+    ['3.9999998, 3.9999999', '0, 0', 3, 4, 3, 4],
+    ['4, 4', '-1e-7, -2e-7', 4, 3, 4, 4],
+    ['4, 4', '-2e-7, -1e-7', 3, 4, 4, 4],
+    ['0.99999998, 0.99999996', '-1e-8, -1e-8', 1, 8, 1, 8],
+  ] as const)(
+    'stores region %s and margin %s before the integer conversions',
+    (region, margin, width, height, w, h) => {
+      const cell = tex(`Rect2(0, 0, ${region})`, `Rect2(0, 0, ${margin})`);
+      const size = { width: 16, height: 8 };
+      expect(atlasTextureSize(cell, size)).toEqual({ width, height });
+      for (const sampling of ['sheet', 'crop'] as const) {
+        expect(atlasTextureLayout(cell, size, sampling)).toMatchObject({
+          width,
+          height,
+          source: { width: w, height: h },
+        });
+      }
+    }
+  );
+
+  it.each([
+    ['Rect2(0, 0, -0.5, -0.5)', 0, 0],
+    ['Rect2(0, 0, -0.5, 0)', 0, 1],
+    ['Rect2(0, 0, 0, -0.5)', 1, 0],
+  ] as const)('keeps a drawable region with margin %s only on an uncut sheet', (margin, width, height) => {
+    const cell = tex('Rect2(0.25, 0.75, 1, 1)', margin);
+    expect(atlasTextureSize(cell, null)).toEqual({ width, height });
+    expect(atlasTextureLayout(cell, null)).toBeNull();
+    expect(atlasTextureLayout(cell, null, 'sheet')).toEqual({
+      width,
+      height,
+      source: { x: 0.25, y: 0.75, width: 1, height: 1 },
+      dest: { x: 0, y: 0 },
     });
   });
 

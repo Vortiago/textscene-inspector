@@ -18,6 +18,9 @@ import {
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
 import { bundledRunMeshes, bundledRuns } from '../../../../r3f/controls/native/testing/bundledRunStub';
+import { emptyIcon, findIconMeshes, oversizedIcon } from '../../../../r3f/controls/native/testing/ownIcon';
+import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
+import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';
 
 // A run of the bundled face is a stub mesh that carries its props, so no test decodes the font.
 vi.mock('../../../../r3f/controls/native/text/BundledCanvasRun', async () => ({
@@ -43,6 +46,40 @@ function findChromeMeshes(scene: Rendered['scene']) {
 }
 
 describe('<TabBar> (isolated painter contract)', () => {
+  it('updates the visible tab window on one view without cropping the hidden arrows or close icon', async () => {
+    const unused = oversizedIcon();
+    function scene(icon: ReturnType<typeof emptyIcon>) {
+      const tab = { title: '', tooltip: '', disabled: false, icon: icon.ref };
+      const n = {
+        ...solveNode({ tabs: [tab] }),
+        resources: icon.resources,
+        textureSlots: { 0: { x: 128, y: 48 } },
+        icons: { increment: unused, decrement: unused, close: unused },
+      };
+      return <TabBar {...painterEnv()} solveNode={n} rect={RECT} renderOrder={0} />;
+    }
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture').mockReturnValue(null);
+    try {
+      const renderer = await ReactThreeTestRenderer.create(scene(emptyIcon()));
+      const map = () => (findIconMeshes(renderer.scene)[0]!.material as THREE.MeshBasicMaterial).map!;
+      const view = map();
+      expect(view.repeat.toArray()).toEqual([1, 1]);
+      expect(crop).not.toHaveBeenCalled();
+      await renderer.update(scene(emptyIcon({})));
+      expect(map()).toBe(view);
+      expect(view.source).toBe(texture2DPlaceholder().source);
+      expect(view.repeat.toArray()).toEqual([32, 12]);
+      expect(view.offset.toArray()).toEqual([0, -11]);
+      await renderer.update(scene(emptyIcon()));
+      expect(map()).toBe(view);
+      expect(view.repeat.toArray()).toEqual([1, 1]);
+      expect(crop).not.toHaveBeenCalled();
+      await renderer.unmount();
+    } finally {
+      crop.mockRestore();
+    }
+  });
+
   it('draws one chrome StyleBox and one text run per tab', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <TabBar

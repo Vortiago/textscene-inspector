@@ -15,11 +15,13 @@ import {
 } from '../resources/textures/textureView';
 import { useByValue } from './hooks/useByValue';
 import { AnimatedTextureProxy } from '../resources/textures/animatedtexture/proxy';
+import { imageSize } from '../resources/formats/image/imageSize';
+import { hasChangingBacking } from '../shaders/uniforms/changingBacking';
 import { useTiledUpload } from './tiledUpload/useTiledUpload';
 import { useDisposeOnRelease } from './useDisposeOnRelease';
 import { isLiveTarget } from './liveTargets';
 import { useUvWindow } from './useUvWindow';
-import { FULL_UV_WINDOW, type UvWindow } from './uvWindow';
+import { FULL_UV_WINDOW, regionUvWindow, type UvWindow } from './uvWindow';
 import type { Rect2 } from '../godot/math/rect2';
 import type { Vector2 } from '../godot/math/vector';
 
@@ -33,9 +35,10 @@ import type { Vector2 } from '../godot/math/vector';
  */
 export function useTextureView(
   source: THREE.Texture | null | undefined,
-  sampler: ViewSampler | null | undefined
+  sampler: ViewSampler | null | undefined,
+  owner?: object
 ): THREE.Texture | null {
-  return useView(source, sampler, sharedView);
+  return useView(source, sampler, sharedView, owner);
 }
 
 /**
@@ -45,12 +48,34 @@ export function useTextureView(
  */
 export function useOwnedTextureView(
   source: THREE.Texture | null | undefined,
-  sampler: ViewSampler | null | undefined
+  sampler: ViewSampler | null | undefined,
+  owner?: object
 ): THREE.Texture | null {
-  return useView(source, sampler, ownedView);
+  return useView(source, sampler, ownedView, owner);
 }
 
 type MakeView = (source: THREE.Texture, sampler: ViewSampler | null | undefined) => THREE.Texture | null;
+
+/** @canonical Size of a retained static image, excluding live copies and players */
+export function retainedImageSize(source: THREE.Texture | null | undefined, view: THREE.Texture | null) {
+  return source &&
+    view &&
+    view.source !== source.source &&
+    !source.isRenderTargetTexture &&
+    !hasChangingBacking(source)
+    ? imageSize(view.image)
+    : undefined;
+}
+
+function resolveWindow(
+  window: UvWindow | Rect2 | null,
+  source: THREE.Texture | null | undefined,
+  view: THREE.Texture | null = null
+) {
+  if (!window || 'repeat' in window) return window;
+  const size = retainedImageSize(source, view) ?? imageSize(source?.image);
+  return size ? regionUvWindow(window, { x: size.width, y: size.height }) : FULL_UV_WINDOW;
+}
 
 /**
  * `useOwnedTextureView` that shows `window`. A clone takes the window by a write, so a moving window
@@ -61,11 +86,17 @@ type MakeView = (source: THREE.Texture, sampler: ViewSampler | null | undefined)
 export function useWindowedTextureView(
   source: THREE.Texture | null | undefined,
   sampler: ViewSampler | null | undefined,
-  window: UvWindow | null
+  window: UvWindow | Rect2 | null,
+  owner?: object
 ): THREE.Texture | null {
   const isLive = source ? isLiveTarget(source) : false;
-  const view = useOwnedTextureView(source, sampler && isLive && window ? { ...sampler, window } : sampler);
-  useUvWindow(isLive ? null : view, window);
+  const liveWindow = isLive && resolveWindow(window, source);
+  const view = useOwnedTextureView(
+    source,
+    sampler && liveWindow ? { ...sampler, window: liveWindow } : sampler,
+    owner
+  );
+  useUvWindow(view, isLive ? null : resolveWindow(window, source, view));
   return view;
 }
 
@@ -113,20 +144,21 @@ const ownedView: MakeView = (source, sampler) => (sampler ? ownedTextureView(sou
 function useView(
   source: THREE.Texture | null | undefined,
   sampler: ViewSampler | null | undefined,
-  make: MakeView
+  make: MakeView,
+  owner?: object
 ): THREE.Texture | null {
   const stated = useByValue(sampler, sameViewSampler);
   const view = useMemo(() => (source ? make(source, stated) : null), [source, stated, make]);
-  return useDrawnView(view);
+  return useDrawnView(view, owner);
 }
 
 /**
  * Both the view and the texture on screen are held: a texture is freed once it is neither, so the
  * previous view keeps drawing while a large new one uploads.
  */
-function useDrawnView(view: THREE.Texture | null): THREE.Texture | null {
+function useDrawnView(view: THREE.Texture | null, owner?: object): THREE.Texture | null {
   useLayoutEffect(() => (view instanceof AnimatedTextureProxy ? view.hold() : undefined), [view]);
-  const drawn = useTiledUpload(view);
+  const drawn = useTiledUpload(view, owner);
   useDisposeOnRelease(viewToRelease(view));
   // One hold per object: the drawn texture is the view itself except while a new one uploads.
   useDisposeOnRelease(drawn === view ? null : viewToRelease(drawn));

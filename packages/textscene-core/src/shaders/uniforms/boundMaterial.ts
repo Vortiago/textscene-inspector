@@ -3,7 +3,7 @@ import { NodeMaterial, type Node, type NodeFrame } from 'three/webgpu';
 import type { ShaderSource, TranslatorFault } from '../fault/translatorFault.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
-import { programKeyOf, type CodeKey } from './programKey.js';
+import { materialCodeKey, programKeyOf, type CodeKey, type ProgramSamplers } from './programKey.js';
 
 /** The shader a transpiled material draws: its uniforms and the Godot text it comes from. */
 export interface MaterialShader {
@@ -57,7 +57,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** Written only by the `visible` setter and `copy`: whether the caller shows the material. */
   private isShown = true;
 
-  private readonly ref = new WeakRef(this);
+  readonly #ref = new WeakRef(this);
 
   /** Takes each program the GPU refuses for this material. Null logs the fault to the console. */
   onTranslatorFault: ((fault: TranslatorFault) => void) | null = null;
@@ -71,18 +71,24 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** Written only by `customProgramCacheKey`: the shared code key of the material's last program. */
   private sharedCode: string | null = null;
 
-  /** Written only by `stageWith`: emits the stages again, as three keeps a function's first build. */
-  private stage: (() => void) | null = null;
+  /** A copy shares the stage builder, which must write to the material requesting the program. */
+  #stage: ((target: BoundNodeMaterial) => void) | null = null;
 
-  private readonly respecialise = () => {
-    this.stage?.();
+  // NodeMaterial.copy shares enumerable properties. Each material needs its own subscription.
+  readonly #respecialise = () => {
+    this.#stage?.(this);
     this.needsUpdate = true;
   };
 
   /** @notPerFrame a material is built once */
-  constructor(private shader: MaterialShader = NO_SHADER) {
+  constructor(
+    private shader: MaterialShader = NO_SHADER,
+    // A compute pass reads sampler formats without taking the material's visibility gate.
+    private programParameters: readonly ProgramSamplers[] = shader.parameters
+  ) {
     super();
-    liveMaterials.add(this.ref);
+    liveMaterials.add(this.#ref);
+    this.subscribe();
     // three reads `visible` before it draws (`WebGLRenderer.js:1969`), so the gate holds for each mesh.
     Object.defineProperty(this, 'visible', {
       get: () => this.isShown && this.shader.parameters.every(isDrawable),
@@ -97,10 +103,10 @@ export class BoundNodeMaterial extends NodeMaterial {
   }
 
   /** Emits the material's stages with `stage` now, and again at each new specialisation value. */
-  stageWith(stage: () => void): void {
-    this.stage = stage;
-    stage();
-    for (const constant of this.specialisations) constant.readers.add(this.respecialise);
+  stageWith(stage: (target: BoundNodeMaterial) => void): void {
+    this.#stage = stage;
+    stage(this);
+    for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
   }
 
   private get specialisations(): Iterable<Specialisation> {
@@ -124,9 +130,15 @@ export class BoundNodeMaterial extends NodeMaterial {
     const values = [...this.specialisations].map((constant) => constant.value);
     const shared = this.codeKey && programKeyOf(this.codeKey);
     this.sharedCode = shared && !refusedCodes.has(shared) ? shared : null;
-    // three keys a node graph on each node's id, so two graphs of equal code would compile twice.
-    const code = this.sharedCode ?? super.customProgramCacheKey();
+    // A refused program stays private even when rebuilding the stages gives its nodes new ids.
+    const code = shared ? (this.sharedCode ?? `refused|${this.id}|${shared}`) : this.graphKey();
     return `${code}|${values.join(',')}`;
+  }
+
+  private graphKey(): string {
+    // The graph's own texture key omits the format that decides how a volume is read (TextureNode.js:274).
+    const graph = super.customProgramCacheKey();
+    return programKeyOf(materialCodeKey(graph, null, this.programParameters));
   }
 
   // The template places each vertex: three's skin and instance nodes bake counts into shared code.
@@ -134,15 +146,29 @@ export class BoundNodeMaterial extends NodeMaterial {
     return positionLocal;
   }
 
+  private subscribe(): void {
+    for (const parameter of this.programParameters) parameter.formatReaders?.add(this.#respecialise);
+    if (this.#stage) for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
+  }
+
+  private unsubscribe(): void {
+    for (const parameter of this.programParameters) parameter.formatReaders?.delete(this.#respecialise);
+    for (const constant of this.specialisations) constant.readers.delete(this.#respecialise);
+  }
+
   override dispose(): void {
-    liveMaterials.delete(this.ref);
-    for (const constant of this.specialisations) constant.readers.delete(this.respecialise);
+    liveMaterials.delete(this.#ref);
+    this.unsubscribe();
     super.dispose();
   }
 
   override copy(source: BoundNodeMaterial): this {
+    this.unsubscribe();
     super.copy(source);
     this.shader = source.shader;
+    this.programParameters = source.programParameters;
+    this.#stage = source.#stage;
+    this.subscribe();
     this.isShown = source.isShown;
     this.onTranslatorFault = source.onTranslatorFault;
     this.codeKey = source.codeKey;

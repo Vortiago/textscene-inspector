@@ -16,6 +16,11 @@ import { ControlCanvasWalker } from '../../../../r3f/controls/native/ControlCanv
 import { controlComponentRegistry } from '../../../../r3f/controls/ControlComponentRegistry';
 import type { ControlProperties } from '../control/types';
 import { Panel } from './Component';
+import { decodeStyleBoxTexture } from '../../../../resources/styles/stylebox/texture';
+import { styleBoxTextureBox } from '../../../../resources/styles/stylebox/resolved';
+import { referenceIn } from '../../../../resources/reading/scopedReference.testkit';
+import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';
+import { subResource } from '../../../../testing/subResource';
 import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
 import {
   controlNode,
@@ -60,6 +65,96 @@ function solveNode(
 const RECT = { x: 0, y: 0, w: 100, h: 50 };
 
 describe('<Panel> (isolated painter contract)', () => {
+  function textured(atlas?: Record<string, string>, style: Record<string, string> = {}, filled = false) {
+    const resources = [
+      subResource('Gradient', 'ramp'),
+      subResource('GradientTexture2D', 'sheet', {
+        width: '128',
+        height: '48',
+        gradient: filled ? 'SubResource("ramp")' : undefined,
+      }),
+      subResource('AtlasTexture', 'atlas', { atlas: 'SubResource("sheet")', ...atlas }),
+    ];
+    const ref = referenceIn(atlas ? 'SubResource("atlas")' : 'SubResource("sheet")', [], resources);
+    const panel = styleBoxTextureBox(decodeStyleBoxTexture(style, ref));
+    return (
+      <Panel
+        {...painterEnv()}
+        solveNode={solveNode({}, { panel })}
+        rect={{ x: 0, y: 0, w: 96, h: 56 }}
+        renderOrder={0}
+      />
+    );
+  }
+
+  it('updates the nine-patch source on an empty sheet, its atlas and a loaded image', async () => {
+    const renderer = await ReactThreeTestRenderer.create(textured());
+    const mesh = () => renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+    const map = () => (mesh().material as THREE.MeshBasicMaterial).map!;
+    const uv = () => Array.from(mesh().geometry.getAttribute('uv').array);
+    const full = [0, 1, 1, 1, 1, 0, 0, 0];
+    const original = map();
+    expect(uv()).toEqual(full);
+    await renderer.update(textured({}));
+    expect(uv()).toEqual([0, 1, 32, 1, 32, -11, 0, -11]);
+    expect(map()).toBe(original);
+    expect(map().source).toBe(texture2DPlaceholder().source);
+    await renderer.update(textured({}, { region_rect: 'Rect2(0, 0, 8, 4)' }));
+    expect(uv()).toEqual([0, 1, 2, 1, 2, 0, 0, 0]);
+    await renderer.update(textured({}, {}, true));
+    expect(map().image).toMatchObject({ width: 128, height: 48 });
+    expect(uv()).toEqual(full);
+    await renderer.unmount();
+  });
+
+  it('uses the declared sheet only when both atlas dimensions floor to zero', async () => {
+    const renderer = await ReactThreeTestRenderer.create(textured({ region: 'Rect2(0, 0, 0.75, 0.5)' }));
+    const mesh = () => renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+    const uv = () => Array.from(mesh().geometry.getAttribute('uv').array);
+    expect(uv()).toEqual([0, 1, 32, 1, 32, -11, 0, -11]);
+    for (const region of ['Rect2(0, 0, 0.75, 4)', 'Rect2(0, 0, 4, 0.5)']) {
+      await renderer.update(textured({ region }));
+      expect(uv()).toEqual([0, 1, 1, 1, 1, 0, 0, 0]);
+      await renderer.update(textured({ region }, { region_rect: 'Rect2(1, 1, 2, 2)' }));
+      expect(uv()).toEqual([0.25, 0.75, 0.75, 0.75, 0.75, 0.25, 0.25, 0.25]);
+    }
+    await renderer.unmount();
+  });
+
+  it.each(['Rect2(0, 0, -0.5, 0)', 'Rect2(0, 0, 0, -0.5)'])(
+    'draws the style box region when %s truncates one reported axis to zero',
+    async (margin) => {
+      const renderer = await ReactThreeTestRenderer.create(textured({ region: 'Rect2(1, 2, 1, 1)', margin }));
+      const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+      expect(Array.from(mesh.geometry.getAttribute('uv').array)).toEqual([
+        0.25, 0.5, 0.5, 0.5, 0.5, 0.25, 0.25, 0.25,
+      ]);
+      await renderer.unmount();
+    }
+  );
+
+  it('clips the atlas margins before expanding the style box', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      textured(
+        { region: 'Rect2(1, 0, 48, 28)', margin: 'Rect2(2, 3, 8, 4)' },
+        {
+          expand_margin_left: '5',
+          expand_margin_top: '4',
+          expand_margin_right: '3',
+          expand_margin_bottom: '1',
+        }
+      )
+    );
+    const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+    mesh.geometry.computeBoundingBox();
+    expect(mesh.geometry.boundingBox!.min.toArray()).toEqual([-1, 2, 0]);
+    expect(mesh.geometry.boundingBox!.max.toArray()).toEqual([99, 57, 0]);
+    expect(Array.from(mesh.geometry.getAttribute('uv').array)).toEqual([
+      0.25, 1, 11.75, 1, 11.75, -5.25, 0.25, -5.25,
+    ]);
+    await renderer.unmount();
+  });
+
   it('draws the resolved theme_override_styles/panel override, not the default fill, when one is present', async () => {
     const override = styleBox({ bgColor: { r: 0.9, g: 0.1, b: 0.1, a: 1 } });
     const renderer = await ReactThreeTestRenderer.create(

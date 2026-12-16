@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { ScopedReference } from '../../resources/reading';
-import { elementsOf, samplerValues, texturesOutcome } from './samplerValues';
+import { treeOf } from '../../shaders/language/parsedTree.testkit';
+import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
+import { bindParameters } from '../../shaders/uniforms/transpiledUniform';
+import { clearUnboundSamplers, elementsOf, samplerValues, texturesOutcome } from './samplerValues';
 
 const reference = (ref: string) => ({ ref }) as unknown as ScopedReference;
 
@@ -28,8 +31,46 @@ describe('samplerValues', () => {
     expect(samplerValues(references, loaded)).toEqual({ layers: [null, second] });
   });
 
+  it('ignores a late report for an array position the material cleared', () => {
+    const first = new THREE.Texture();
+    const loaded = new Map([
+      ['layers[0]', first],
+      ['layers[1]', new THREE.Texture()],
+    ]);
+    const references = { layers: [reference('a'), null, reference('c')] };
+    expect(samplerValues(references, loaded)).toEqual({ layers: [first, null, null] });
+  });
+
   it('leaves out a single sampler whose texture has not loaded (edge case)', () => {
     expect(samplerValues({ stars: reference('a') }, new Map())).toEqual({});
+  });
+});
+
+describe('clearUnboundSamplers', () => {
+  it('clears only the material scalar that reported no texture', () => {
+    const declarations = treeOf(`shader_type spatial;
+      uniform sampler3D volume;
+      uniform sampler2D layers[2];
+      uniform sampler2D loaded;
+      uniform sampler2D unrelated;
+      global uniform sampler2D project;
+      instance uniform float strength;`);
+    const parameters = bindParameters(declarations, { usesLinearColors: false, sampling: GODOT_SAMPLING });
+    const writes = new Map([...parameters].map(([name, uniform]) => [name, vi.spyOn(uniform, 'set')]));
+    const empty = { texture: null };
+    clearUnboundSamplers(
+      parameters,
+      new Map<string, { texture: THREE.Texture | null }>([
+        ['volume', empty],
+        ['layers[1]', empty],
+        ['loaded', { texture: new THREE.Texture() }],
+        ['project', empty],
+        ['strength', empty],
+      ])
+    );
+    expect(writes.get('volume')).toHaveBeenCalledWith(undefined);
+    for (const [name, write] of writes) if (name !== 'volume') expect(write).not.toHaveBeenCalled();
+    for (const uniform of parameters.values()) uniform.dispose?.();
   });
 });
 

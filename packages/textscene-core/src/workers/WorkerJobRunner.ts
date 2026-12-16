@@ -46,8 +46,11 @@ interface Connection {
 interface Slot {
   connection?: Connection;
   job?: QueuedJob;
-  starting?: boolean;
+  startup?: { expired: boolean };
 }
+
+// The deadline covers the factory only. Once posted, a job can take as long as its input requires.
+const STARTUP_MS = 10_000;
 
 // Every provider in the page uses the same factory. A custom host owns a separate set of workers.
 const shared = perObject((_factory: CreateJobWorker) => ({ pool: null as WorkerPool | null }));
@@ -106,6 +109,7 @@ export class WorkerJobRunner {
 class WorkerPool {
   private readonly queue: QueuedJob[] = [];
   private readonly slots: Slot[] = [];
+  private readonly acquired = new WeakSet<JobWorker>();
   private nextId = 1;
   private leases = 0;
 
@@ -127,7 +131,7 @@ class WorkerPool {
     if (this.leases || this.queue.length || this.slots.some((slot) => slot.job)) return;
     for (const slot of this.slots) this.stop(slot);
     // Unresolved factories still count against the width, but must not keep idle workers alive.
-    if (!this.slots.some((slot) => slot.starting)) this.slots.length = 0;
+    if (!this.slots.some((slot) => slot.startup)) this.slots.length = 0;
   }
 
   run<Name extends WorkerJobName>(
@@ -178,23 +182,27 @@ class WorkerPool {
       let bytes = job.bytes;
       let work = job.texels;
       let idle: Slot | undefined;
+      let expired: Slot | undefined;
       for (const slot of this.slots) {
         if (slot.job) {
           active++;
           bytes += slot.job.bytes;
           work = Math.max(work, slot.job.texels);
-        } else if (!slot.starting && (!idle || slot.connection)) idle = slot;
+        } else if (slot.startup) {
+          if (slot.startup.expired) expired = slot;
+        } else if (!idle || slot.connection) idle = slot;
       }
       // A job larger than the budget runs alone. Nothing behind it can starve it.
       if (active && bytes > this.policy.byteLimit) break;
       if (!idle?.connection && active && (work < this.policy.growthTexels || job.owner.fallback)) break;
       if (!idle) {
-        if (this.slots.length >= this.policy.width) break;
-        this.slots.push((idle = {}));
+        if (this.slots.length < this.policy.width) this.slots.push((idle = {}));
+        else if (expired) idle = expired;
+        else break;
       }
       this.queue.shift();
       idle.job = job;
-      const worker = this.createWorker && (!job.owner.fallback || idle.connection);
+      const worker = this.createWorker && !idle.startup && (!job.owner.fallback || idle.connection);
       if (job.trace)
         job.trace.record.schedule = {
           bytes: job.bytes,
@@ -216,17 +224,26 @@ class WorkerPool {
   }
 
   private async start(slot: Slot): Promise<void> {
-    slot.starting = true;
+    const startup = { expired: false };
+    slot.startup = startup;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       // Releases in the same task can cancel a build before its factory runs.
       await Promise.resolve();
       if (!slot.job) return;
+      timer = setTimeout(() => {
+        // The unresolved factory still occupies worker capacity. Only local work may reuse its slot.
+        startup.expired = true;
+        this.failedStart(slot, 'Worker startup timed out');
+        this.pump();
+      }, STARTUP_MS);
       const worker = await this.createWorker!();
-      if (this.slots.some((other) => other.connection?.worker === worker))
-        throw new Error('Worker factory returned a worker already in use');
+      // Even a cancelled acquisition claims its worker. Other slots must never post to it after termination.
+      if (this.acquired.has(worker)) throw new Error('Worker factory returned a previously acquired worker');
+      this.acquired.add(worker);
       // Read the job after acquisition so a stuck factory cannot retain cancelled inputs.
       const job = slot.job;
-      if (!job) {
+      if (startup.expired || !job) {
         worker.terminate();
         return;
       }
@@ -237,16 +254,20 @@ class WorkerPool {
       worker.addEventListener('messageerror', () => this.lost(slot, connection, 'Unreadable worker reply'));
       this.post(slot, connection, job);
     } catch (error) {
-      const job = slot.job;
-      if (!job) return;
-      this.stop(slot);
-      job.trace?.retry('start-failed', this.liveCount());
-      this.retryLocal(slot, job, error);
+      if (!startup.expired) this.failedStart(slot, error);
     } finally {
-      // An unresolved factory occupies a slot even after its original job was cancelled.
-      slot.starting = false;
+      clearTimeout(timer);
+      slot.startup = undefined;
       this.pump();
     }
+  }
+
+  private failedStart(slot: Slot, error: unknown): void {
+    const job = slot.job;
+    if (!job) return;
+    this.stop(slot);
+    job.trace?.retry('start-failed', this.liveCount());
+    this.retryLocal(slot, job, error);
   }
 
   private post(slot: Slot, connection: Connection, job: QueuedJob): void {

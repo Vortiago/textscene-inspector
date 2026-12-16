@@ -13,6 +13,7 @@ import { useCanvasModulate } from '../canvasModulate';
 import { useRecordWriter } from '../world2D/canvasFrameSequence';
 import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanvasItemPixels';
 import { samplerReferences, useShaderTextures } from '../shaderTextures/shaderTextures';
+import { clearUnboundSamplers } from '../shaderTextures/samplerValues';
 import { useCanvasInstanceValues } from '../instanceUniforms/canvasInstanceValues';
 import { useNodeInstanceValues } from '../instanceUniforms/useNodeInstanceValues';
 import { useInstanceMaterial } from '../instanceUniforms/useInstanceMaterial';
@@ -138,7 +139,7 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     [module, gl, item, maps, textureState, sampling, sdf, layout, textureOwner]
   );
   const samplers = shaded?.samplers ?? null;
-  const [loaded, textureSlots] = useShaderTextures(
+  const [loaded, textureSlots, slotStates] = useShaderTextures(
     useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader.textures])
   );
   const textures = useByValue(loaded, module?.sameCanvasSamplers ?? Object.is);
@@ -217,9 +218,10 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   useLayoutEffect(() => {
     material.current = shader;
     if (!item) return;
+    clearUnboundSamplers(item.parameters, slotStates.byKey);
     module!.setMaterialParameters(item.parameters, shader.parameters, textures);
     invalidate();
-  }, [module, item, shader, textures, invalidate]);
+  }, [module, item, shader, textures, slotStates, invalidate]);
 
   // Keep the last complete sheet only on the same draw, with the same maps, uniforms and GPU.
   const shown = useRef<symbol | null>(null);

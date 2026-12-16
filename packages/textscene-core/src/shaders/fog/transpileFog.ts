@@ -39,24 +39,24 @@ export interface FogOptions extends ShaderOptions {
 /** The density pass of `source`, a shader of `shader_type fog`, preprocessed with `options`. */
 export function transpileFog(source: string, options: FogOptions = {}): TranspiledFog {
   const parsed = parsedShader(source, options);
-  const { linked, parameters, parameterValues } = linkedProgram(parsed, options.file ?? '', FOG_TEMPLATE, {
+  const program = linkedProgram(parsed, options.file ?? '', FOG_TEMPLATE, {
     sampling: options.sampling ?? GODOT_SAMPLING,
     globals: options.globals,
   });
-  const [pass, ...rest] = computePasses(linked('compute'));
+  const [pass, ...rest] = computePasses(program.linked('compute'));
   if (pass?.target.kind !== 'texel' || rest.length > 0)
     throw new Error(
       `expected the fog template to add into one target of lanes, got ${rest.length + 1} passes`
     );
   if (pass.target.images.join() !== FOG_MAPS.join())
     throw new Error(`expected the lanes ${FOG_MAPS.join(', ')}, got ${pass.target.images.join(', ')}`);
-  const draw = emitComputePass(pass, new Map(parameterValues));
+  const draw = emitComputePass(pass, program);
   // `FogDensityMaps` draws the pass over the quads of a volume's tiles alone.
   placeByGeometry(draw.mesh);
   return {
     draw,
     groupSize: pass.groupSize,
-    parameters,
+    parameters: program.parameters,
     usesTime: builtInsNamed(parsed.tree).has('TIME'),
   };
 }

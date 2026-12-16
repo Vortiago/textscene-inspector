@@ -6,6 +6,7 @@ import { parsedShader } from '../../shaders/language/parseShader';
 import { transpileCubemapSky } from '../../shaders/sky/cubemapSky';
 import { cubemapFilterSamples } from '../../godot/rendering/environment/cubemapFilter';
 import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
+import { handleOf } from '../../r3f/sharedTexture';
 import { CubeRadiance } from './cubeRadiance';
 
 const SIZE = 32;
@@ -27,6 +28,7 @@ async function recordedRadiance() {
   installNodesHandler(renderer, 'linear');
   const sky = transpileCubemapSky(parsedShader('shader_type sky;\nvoid sky() { COLOR = EYEDIR; }', {}), '');
   const context = renderer.getContext() as WebGL2RenderingContext;
+  const blit = vi.spyOn(context, 'blitFramebuffer');
   const framebuffers = vi.spyOn(context, 'createFramebuffer');
   const parameters = vi.spyOn(context, 'texParameteri');
   const generate = vi.spyOn(context, 'generateMipmap');
@@ -37,7 +39,7 @@ async function recordedRadiance() {
     drawn.push({ target, face, mip, width: target?.viewport.z ?? 0 });
     setTarget(target, face, mip);
   });
-  return { radiance, drawn, renderer, context, framebuffers, parameters, generate };
+  return { radiance, drawn, renderer, context, framebuffers, parameters, generate, blit };
 }
 
 /** The faces drawn into the radiance cube, as `face@mip`. */
@@ -57,11 +59,12 @@ describe('CubeRadiance', () => {
     radiance.dispose();
   });
 
-  it('allocates only the six drawn raw faces and finishes allocating before generating mips', async () => {
-    const { radiance, context, framebuffers, parameters, generate } = await recordedRadiance();
+  it('reuses six raw framebuffers across all mip levels and bakes', async () => {
+    const { radiance, context, framebuffers, parameters, generate, blit } = await recordedRadiance();
+    radiance.bakeAgain(ORIGIN, 1);
     expect(framebuffers).toHaveBeenCalledTimes(6 + 6 * MIPMAPS);
-    expect(generate).toHaveBeenCalledTimes(1);
-    expect(framebuffers.mock.invocationCallOrder.at(-1)).toBeLessThan(generate.mock.invocationCallOrder[0]!);
+    expect(generate).not.toHaveBeenCalled();
+    expect(framebuffers.mock.invocationCallOrder.at(-1)).toBeLessThan(blit.mock.invocationCallOrder[0]!);
     expect(
       parameters.mock.calls
         .filter(([target, key]) => target === context.TEXTURE_CUBE_MAP && key === context.TEXTURE_MAX_LEVEL)
@@ -70,16 +73,85 @@ describe('CubeRadiance', () => {
     radiance.dispose();
   });
 
-  it('unbinds the raw cube and restores the active target when mip generation throws', async () => {
-    const { renderer, radiance, generate } = await recordedRadiance();
+  it('linearly halves all six faces down to the capped mip, including a first-layer rebake', async () => {
+    const { radiance, context, blit, renderer, drawn } = await recordedRadiance();
+    const chain = [16, 8, 4].flatMap((size) =>
+      Array.from({ length: 6 }, () => [
+        0,
+        0,
+        size * 2,
+        size * 2,
+        0,
+        0,
+        size,
+        size,
+        context.COLOR_BUFFER_BIT,
+        context.LINEAR,
+      ])
+    );
+    expect(blit.mock.calls).toEqual(chain);
+    blit.mockClear();
+    const attach = vi.spyOn(context, 'framebufferTexture2D').mockClear();
+    radiance.bakeFirstLayerAgain(ORIGIN, 1);
+    radiance.filterLayer(2);
+    expect(blit.mock.calls).toEqual(chain);
+    const copies = attach.mock.calls.filter(([target]) => target !== context.FRAMEBUFFER);
+    const raw = drawn[0]!.target;
+    if (!(raw instanceof THREE.WebGLCubeRenderTarget)) throw new Error('Expected a raw cube target');
+    const texture = handleOf(renderer, raw.texture).__webglTexture;
+    expect(texture).toBeTruthy();
+    for (const copy of copies) expect(copy[3]).toBe(texture);
+    expect(copies).toEqual(
+      [1, 2, 3].flatMap((level) =>
+        [0, 1, 2, 3, 4, 5].flatMap((face) => {
+          const side = context.TEXTURE_CUBE_MAP_POSITIVE_X + face;
+          return [
+            [context.READ_FRAMEBUFFER, context.COLOR_ATTACHMENT0, side, texture, level - 1],
+            [context.DRAW_FRAMEBUFFER, context.COLOR_ATTACHMENT0, side, texture, level],
+          ];
+        })
+      )
+    );
+    radiance.dispose();
+  });
+
+  it('allocates the partial chain once per raw texture, including a replacement after context loss', async () => {
+    const { radiance, context, drawn } = await recordedRadiance();
+    radiance.bakeFirstLayerAgain(ORIGIN, 1);
+    const raw = drawn[0]!.target!;
+    raw.dispose();
+    const allocate = vi.spyOn(context, 'texImage2D').mockClear();
+    radiance.bakeFirstLayerAgain(ORIGIN, 1);
+    radiance.bakeAgain(ORIGIN, 1);
+    expect(allocate.mock.calls.filter(([, level]) => level > 0)).toEqual(
+      [16, 8, 4].flatMap((size, index) =>
+        Array.from({ length: 6 }, (_, face) => [
+          context.TEXTURE_CUBE_MAP_POSITIVE_X + face,
+          index + 1,
+          context.RGBA16F,
+          size,
+          size,
+          0,
+          context.RGBA,
+          context.HALF_FLOAT,
+          null,
+        ])
+      )
+    );
+    radiance.dispose();
+  });
+
+  it('restores the active target and bindings when a blit throws', async () => {
+    const { renderer, radiance, context, blit } = await recordedRadiance();
     const target = new THREE.WebGLCubeRenderTarget(SIZE);
     renderer.setRenderTarget(target, 3);
-    const unbind = vi.spyOn(renderer.state, 'unbindTexture');
-    generate.mockImplementationOnce(() => {
+    const bind = vi.spyOn(context, 'bindFramebuffer');
+    blit.mockImplementationOnce(() => {
       throw new Error('context lost');
     });
     expect(() => radiance.bakeFirstLayerAgain(ORIGIN, 1)).toThrow('context lost');
-    expect(unbind.mock.invocationCallOrder.at(-1)).toBeGreaterThan(generate.mock.invocationCallOrder.at(-1)!);
+    expect(bind.mock.calls.at(-2)?.[0]).toBe(context.FRAMEBUFFER);
+    expect(bind.mock.invocationCallOrder.at(-2)).toBeGreaterThan(blit.mock.invocationCallOrder.at(-1)!);
     expect(renderer.getRenderTarget()).toBe(target);
     expect(renderer.getActiveCubeFace()).toBe(3);
     renderer.setRenderTarget(null);

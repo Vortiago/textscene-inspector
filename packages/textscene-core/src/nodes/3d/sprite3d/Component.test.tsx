@@ -22,6 +22,9 @@ import { recordGodotFormat } from '../../../resources/textures/sourceColorSpace'
 import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
 import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
 import { TextureFilter } from '../../../godot/rendering/materials/textureFilter';
+import { subResource } from '../../../testing/subResource';
+import * as atlasBuild from '../../../resources/textures/atlastexture/build';
+import { withGodotSurface } from '../../../r3f/spatialShader/godotSurfaceWrite';
 
 const Sprite3D = registeredComponent('Sprite3D');
 
@@ -116,6 +119,143 @@ async function translatedMaterialOf(opts: Parameters<typeof render>[0]): Promise
 async function sampledAlbedoOf(opts: Parameters<typeof render>[0]): Promise<THREE.Texture | undefined> {
   return sampledTexture(await translatedMaterialOf(opts), 'texture_albedo');
 }
+
+describe('Sprite3D sampling a placeholder', () => {
+  const source = 'SubResource("source")';
+  const region = { region_enabled: true, region_rect: { x: 32, y: 16, width: 64, height: 32 } };
+
+  function scene(width: number, props: Partial<Sprite3DProperties>, atlas?: Record<string, string>) {
+    const resources = [
+      subResource('NoiseTexture2D', 'source', { width: String(width), height: String(width / 2) }),
+    ];
+    if (props.materialOverride) {
+      resources.push(
+        subResource('Shader', 'uv', {
+          code: '"shader_type spatial; render_mode unshaded; void fragment(){ ALBEDO = vec3(UV, 0.5); }"',
+        }),
+        subResource('ShaderMaterial', 'material', { shader: 'SubResource("uv")' })
+      );
+    }
+    if (atlas) resources.push(subResource('AtlasTexture', 'cell', { atlas: source, ...atlas }));
+    return (
+      <SceneResourcesProvider internalResources={resources} externalResources={[]}>
+        <Sprite3D node={makeNode({ texture: atlas ? 'SubResource("cell")' : source, ...props })} />
+      </SceneResourcesProvider>
+    );
+  }
+
+  it.each([false, true])(
+    'prepares the edited shader attributes before upload (atlas %s)',
+    async (onAtlas) => {
+      const atlas = onAtlas ? {} : undefined;
+      const draw = (props: Partial<Sprite3DProperties>) =>
+        scene(128, { materialOverride: 'SubResource("material")', ...props }, atlas);
+      const renderer = await ReactThreeTestRenderer.create(draw({}));
+      const mesh = await untilTranslated(findMesh(renderer.scene));
+      function check(uv: number[], color = [255, 255, 255, 255]) {
+        const { geometry } = mesh;
+        const uploaded = ['uv_attrib', 'color_attrib', 'axis_tangent_attrib'].map((name) =>
+          geometry.getAttribute(name)
+        );
+        expect(withGodotSurface(geometry)).toBe(false);
+        expect(geometry.getAttribute('uv_attrib')).toBe(uploaded[0]);
+        expect(geometry.getAttribute('color_attrib')).toBe(uploaded[1]);
+        expect(geometry.getAttribute('axis_tangent_attrib')).toBe(uploaded[2]);
+        expect(Array.from(uploaded[0]!.array)).toEqual(uv);
+        expect(Array.from(uploaded[1]!.array.slice(0, 4))).toEqual(color);
+      }
+      const full = [0, 0, 1, 0, 0, 1, 1, 1];
+      check(full);
+      await renderer.update(draw(region));
+      expect(findMesh(renderer.scene)).toBe(mesh);
+      check([0.25, 0.25, 0.75, 0.25, 0.25, 0.75, 0.75, 0.75]);
+      const retained = mesh.geometry;
+      const modulate = { r: 0.5, g: 1, b: 0, a: 1 };
+      await renderer.update(draw({ ...region, flip_h: true, modulate }));
+      expect(mesh.geometry).toBe(retained);
+      check([0.75, 0.25, 0.25, 0.25, 0.75, 0.75, 0.25, 0.75], [127, 255, 0, 255]);
+      await renderer.update(draw({}));
+      check(full);
+      await renderer.unmount();
+    }
+  );
+
+  it.each([false, true])('normalizes regions after a size-only edit (atlas %s)', async (onAtlas) => {
+    const atlas = onAtlas ? {} : undefined;
+    const renderer = await ReactThreeTestRenderer.create(scene(128, region, atlas));
+    const quad = () => findMesh(renderer.scene).geometry;
+    expect(Array.from(quad().getAttribute('uv').array)).toEqual([
+      0.25, 0.75, 0.75, 0.75, 0.25, 0.25, 0.75, 0.25,
+    ]);
+    const albedo = async () =>
+      sampledTexture(
+        (await untilTranslated(findMesh(renderer.scene))).material as THREE.Material,
+        'texture_albedo'
+      )!;
+    expect((await albedo()).image).toMatchObject({ width: 4, height: 4 });
+    expect((await albedo()).wrapS).toBe(THREE.ClampToEdgeWrapping);
+    await renderer.update(scene(96, region, atlas));
+    expect(quadUvWindow(quad())).toEqual({
+      offset: { x: expect.closeTo(1 / 3), y: 0 },
+      repeat: { x: expect.closeTo(2 / 3), y: expect.closeTo(2 / 3) },
+    });
+    await renderer.update(scene(64, region, atlas));
+    expect(quadUvWindow(quad()).repeat.x).toBe(onAtlas ? 0.5 : 1);
+    expect((await albedo()).wrapS).toBe(onAtlas ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping);
+    await renderer.unmount();
+  });
+
+  it('uses a CanvasTexture’s reported cell size without reapplying the inner atlas origin', async () => {
+    const resources = [
+      subResource('NoiseTexture2D', 'source', { width: '128', height: '64' }),
+      subResource('AtlasTexture', 'cell', { atlas: source, region: 'Rect2(2, 1, 8, 4)' }),
+      subResource('CanvasTexture', 'canvas', { diffuse_texture: 'SubResource("cell")' }),
+    ];
+    const node = makeNode({
+      texture: 'SubResource("canvas")',
+      region_enabled: true,
+      region_rect: { x: 2, y: 1, width: 4, height: 2 },
+    });
+    const renderer = await ReactThreeTestRenderer.create(
+      <SceneResourcesProvider internalResources={resources} externalResources={[]}>
+        <Sprite3D node={node} />
+      </SceneResourcesProvider>
+    );
+    expect(quadUvWindow(findMesh(renderer.scene).geometry)).toEqual({
+      offset: { x: 0.25, y: 0.25 },
+      repeat: { x: 0.5, y: 0.5 },
+    });
+    await renderer.unmount();
+  });
+
+  it('divides and flips the region in declared pixels', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      scene(128, { ...region, hframes: 2, vframes: 2, frame: 1, flip_h: true, flip_v: true })
+    );
+    expect(quadUvWindow(findMesh(renderer.scene).geometry)).toEqual({
+      offset: { x: 0.75, y: 0.75 },
+      repeat: { x: -0.25, y: -0.25 },
+    });
+    await renderer.unmount();
+  });
+
+  it('samples the sheet without rasterizing a crop even for a large atlas region', async () => {
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture').mockReturnValue(null);
+    try {
+      const renderer = await ReactThreeTestRenderer.create(
+        scene(4096, {}, { region: 'Rect2(0, 0, 4096, 2048)' })
+      );
+      expect(crop).not.toHaveBeenCalled();
+      expect(quadUvWindow(findMesh(renderer.scene).geometry)).toEqual({
+        offset: { x: 0, y: 0 },
+        repeat: { x: 1, y: 1 },
+      });
+      await renderer.unmount();
+    } finally {
+      crop.mockRestore();
+    }
+  });
+});
 
 describe('<Sprite3D> (WI-R3F-13)', () => {
   it('renders a textured mesh when the texture loads', async () => {

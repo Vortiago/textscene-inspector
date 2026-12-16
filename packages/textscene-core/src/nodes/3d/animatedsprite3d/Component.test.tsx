@@ -40,7 +40,11 @@ const EXTERNAL = [
   { id: 'walk', type: 'SpriteFrames', path: FRAMES_PATH },
 ];
 
-async function renderSprite(rawProperties: Record<string, string>, fake = createFakeResourceLoader()) {
+async function renderSprite(
+  rawProperties: Record<string, string>,
+  fake = createFakeResourceLoader(),
+  resources = [CELL, VIEWPORT, FRAMES]
+) {
   const node: TscnNode = {
     name: 'Coin',
     type: 'AnimatedSprite3D',
@@ -50,7 +54,7 @@ async function renderSprite(rawProperties: Record<string, string>, fake = create
   };
   return ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
-      <SceneResourcesProvider internalResources={[CELL, VIEWPORT, FRAMES]} externalResources={EXTERNAL}>
+      <SceneResourcesProvider internalResources={resources} externalResources={EXTERNAL}>
         <AnimatedSprite3D node={node}>
           <group name="Child" />
         </AnimatedSprite3D>
@@ -170,6 +174,25 @@ animations = [{"frames": [{"duration": 1.0, "texture": ExtResource("coin")}], "l
       Math.round(channel * 255)
     );
     expect(bytes).toEqual([255, 127, 0]);
+  });
+
+  it('uses the declared sheet for an empty atlas with a margin and a zero axis', async () => {
+    const sheet = subResource('GradientTexture2D', 'sheet', { width: '128', height: '64' });
+    const cell = subResource('AtlasTexture', 'cell', {
+      atlas: 'SubResource("sheet")',
+      region: 'Rect2(32, 0, 32, 0)',
+      margin: 'Rect2(8, 0, 16, 0)',
+    });
+    const renderer = await renderSprite(
+      { ...spriteFrames, frame: '1', flip_h: 'true', pixel_size: '1' },
+      undefined,
+      [FRAMES, cell, sheet]
+    );
+    const { geometry } = findMesh(renderer.scene);
+    expect(quadUvWindow(geometry)).toEqual({ offset: { x: 0.5, y: 0 }, repeat: { x: -0.25, y: 1 } });
+    geometry.computeBoundingBox();
+    expect(geometry.boundingBox!.getSize(new THREE.Vector3()).toArray()).toEqual([32, 64, 0]);
+    await renderer.unmount();
   });
 
   it('draws the whole AtlasTexture region in the sheet UVs', async () => {

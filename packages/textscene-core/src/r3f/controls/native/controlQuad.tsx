@@ -10,7 +10,8 @@ import type { SurfaceDrawHooks } from '../../surfaceDrawHooks';
 import { useControlClipPlanes } from './controlClipping';
 import { canvasMapProps } from '../../canvas2DTextureDecode';
 import { useCanvasItemMerge } from '../../components/LitCanvasItemPixels';
-import { materialProgramInputs } from '../../materialProgramInputs';
+import { materialProgramInputs, type ProgramInjection } from '../../materialProgramInputs';
+import { afterInclude, editedProgram } from '../../programEdit/chunkPatch';
 import type { MaterialAttach } from '../../materials/swappedMaterials';
 import { FadedMaterials } from '../../materials/FadedMaterials';
 import { useCanvasColorSpace } from '../../canvasColorSpace';
@@ -21,6 +22,7 @@ interface ControlQuadProps {
   color: THREE.Color;
   opacity: number;
   map?: THREE.Texture | null;
+  clipUv?: boolean;
   /**
    * Paint order in the 2D transparent bucket. Nothing writes depth, so three's sort,
    * which reads `renderOrder` before distance, alone decides which Control covers
@@ -33,12 +35,38 @@ interface ControlQuadProps {
   drawHooks?: SurfaceDrawHooks;
 }
 
+// canvas.glsl:600-603
+const CLIP_RECT_UV: ProgramInjection = {
+  cacheKey: 'godot-clip-rect-uv',
+  onBeforeCompile(shader) {
+    editedProgram(
+      shader,
+      {
+        fragment: [
+          afterInclude('#include <map_pars_fragment>', 'uniform mat3 mapTransform;'),
+          { three: '#include <map_fragment>', godot: THREE.ShaderChunk.map_fragment },
+          {
+            three: 'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
+            godot: `vec2 first = mapTransform[2].xy;
+vec2 last = first + vec2(mapTransform[0].x, mapTransform[1].y);
+vec2 halfPixel = 0.5 / vec2(textureSize(map, 0));
+vec2 clippedUv = clamp(vMapUv, min(first, last) + halfPixel, max(first, last) - halfPixel);
+vec4 sampledDiffuseColor = texture2D(map, clippedUv);`,
+          },
+        ],
+      },
+      'control texture region'
+    );
+  },
+};
+
 export function ControlQuad({
   width,
   height,
   color,
   opacity,
   map = null,
+  clipUv,
   renderOrder,
   replacesBackdrop = false,
   drawHooks,
@@ -56,6 +84,7 @@ export function ControlQuad({
         // In an sRGB canvas, a `NoColorSpace`-retagged canvas texture and a canvas-content
         // SubViewport target get the sRGB multiply. A 3D-content target does not.
         ...canvasMapProps(map, canvasSpace),
+        ...(map && clipUv && { injection: CLIP_RECT_UV }),
         color,
         opacity,
         transparent: true,

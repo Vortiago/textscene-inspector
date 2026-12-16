@@ -195,8 +195,7 @@ export function drawNinePatchStretched(
     dstOffset = { x: dstOffset.x + progressOffset.x, y: dstOffset.y + progressOffset.y };
   }
 
-  // `Texture2D::get_rect_region` (`:424`) is not modelled: it passes every texture but `AtlasTexture`
-  // through (`scene/resources/texture.cpp:85-89`), and `useTexture2D` crops an `AtlasTexture` first.
+  // The painter clips the result when drawing directly from a sheet, texture_progress_bar.cpp:421-425.
   return {
     srcOffset,
     srcSize,

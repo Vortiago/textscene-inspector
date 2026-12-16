@@ -3,6 +3,7 @@ import type { ShaderText } from '../../../resources/materials/shadermaterial/typ
 import { loadFogShader, type FogShaderModule } from '../../../r3f/fogShader/loadFogShader';
 import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useShaderTextures } from '../../../r3f/shaderTextures/shaderTextures';
+import { useGlobalSamplerKey } from '../../../r3f/shaderGlobals/useGlobalTexturesKey';
 import {
   useShaderRefusalWarning,
   useShaderTranslator,
@@ -80,7 +81,7 @@ export function useFogShader(shader: ShaderText | null): [AppliedFog | null, Rea
   const [applied, setApplied] = useState<AppliedFog | null>(null);
   useEffect(() => {
     if (!job) return;
-    module!.setParameterValues(job.fog.parameters, {
+    module!.replaceParameterValues(job.fog.parameters, {
       ...module!.parameterVariants(job.shader.parameters),
       ...job.textures,
     });
@@ -88,5 +89,11 @@ export function useFogShader(shader: ShaderText | null): [AppliedFog | null, Rea
   }, [module, job]);
   const isApplied = job !== null && applied === job;
   usePendingWhile(job !== null && !isApplied);
-  return [isApplied ? job : null, textureSlots];
+  // Global samplers update their own bindings. Only the cached density map needs a redraw.
+  const globalTextures = useGlobalSamplerKey(fog?.parameters);
+  const values = useMemo(
+    () => (applied && globalTextures ? { ...applied, globalTextures } : applied),
+    [applied, globalTextures]
+  );
+  return [isApplied ? values : null, textureSlots];
 }

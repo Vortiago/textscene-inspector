@@ -19,6 +19,8 @@ import * as sceneFontLoader from '../../../../r3f/controls/native/text/sceneFont
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
+import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';
+import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
 import * as nativeSolver from './nativeSolver';
 import { richTextLabelMinimumSize } from './nativeSolver';
 import { RichTextLabel } from './Component';
@@ -477,6 +479,87 @@ describe('<RichTextLabel> — [img]', () => {
     const geometry = mesh.geometry as THREE.PlaneGeometry;
     expect(geometry.parameters.width).toBe(40);
     expect(geometry.parameters.height).toBe(20);
+  });
+
+  it.each([
+    { atlas: false, region: '', rect: [0, 0, 40, 20], repeat: [1, 1], offset: [0, 0] },
+    { atlas: false, region: '1,1,8.75,6.75', rect: [16, 7, 8, 6], repeat: [2, 1.5], offset: [0.25, -0.75] },
+    { atlas: true, region: '', rect: [19, 9, 2, 2], repeat: [0.5, 0.5], offset: [0.25, 0.5] },
+    { atlas: true, region: '0,1,2,2', rect: [20, 9, 1, 2], repeat: [0.25, 0.5], offset: [0.25, 0.5] },
+  ])('pads the reported image before clipping the saved atlas ($atlas, $region)', async (expected) => {
+    const path = 'res://noise.tres';
+    const fake = createFakeResourceLoader();
+    const noise = { id: 'sheet', type: 'NoiseTexture2D', data: { width: '128', height: '48' } };
+    fake.resources.seed(path, {
+      resourceType: expected.atlas ? 'AtlasTexture' : noise.type,
+      extResources: [],
+      subResources: expected.atlas ? [noise] : [],
+      properties: expected.atlas
+        ? { atlas: 'SubResource("sheet")', region: 'Rect2(1,0,2,2)', margin: 'Rect2(1,1,2,2)' }
+        : noise.data,
+    });
+    const region = expected.region && ` region=${expected.region}`;
+    const text = `[img width=40 height=20 pad=true${region}]${path}[/img]`;
+    const crop = vi.spyOn(atlasBuild, 'rasterizeAtlasTexture');
+    try {
+      const renderer = await ReactThreeTestRenderer.create(
+        <ResourceLoaderProvider loader={fake.loader}>
+          <RichTextLabel
+            {...painterEnv()}
+            solveNode={solveNode('RTL', { text, bbcodeEnabled: true })}
+            rect={{ x: 0, y: 0, w: 300, h: 200 }}
+            renderOrder={5}
+          />
+        </ResourceLoaderProvider>
+      );
+      expect(crop).not.toHaveBeenCalled();
+      const mesh = imageMeshOf(renderer);
+      const { width, height } = (mesh.geometry as THREE.PlaneGeometry).parameters;
+      const { x, y } = mesh.parent!.position;
+      expect([x, -y, width, height]).toEqual(expected.rect);
+      const map = (mesh.material as THREE.MeshBasicMaterial).map!;
+      expect(map.source).toBe(texture2DPlaceholder().source);
+      expect(map.repeat.toArray()).toEqual(expected.repeat);
+      expect(map.offset.toArray()).toEqual(expected.offset);
+      await renderer.unmount();
+    } finally {
+      crop.mockRestore();
+    }
+  });
+
+  it('clears a padded region on the same loaded image without replacing its view', async () => {
+    const fake = createFakeResourceLoader();
+    fake.textures.seed(IMG, fakeTexture(64, 32));
+    const scene = (region: string) => (
+      <ResourceLoaderProvider loader={fake.loader}>
+        <RichTextLabel
+          {...painterEnv()}
+          solveNode={solveNode('RTL', {
+            text: `[img width=40 height=20 pad=true${region}]${IMG}[/img]`,
+            bbcodeEnabled: true,
+          })}
+          rect={{ x: 0, y: 0, w: 300, h: 200 }}
+          renderOrder={5}
+        />
+      </ResourceLoaderProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(scene(' region=8,4,16,8'));
+    const map = () => (imageMeshOf(renderer).material as THREE.MeshBasicMaterial).map!;
+    const original = map();
+    expect(original.repeat.toArray()).toEqual([0.25, 0.25]);
+    expect((imageMeshOf(renderer).geometry as THREE.PlaneGeometry).parameters).toMatchObject({
+      width: 16,
+      height: 8,
+    });
+    await renderer.update(scene(''));
+    expect(map().uuid).toBe(original.uuid);
+    expect(map().repeat.toArray()).toEqual([1, 1]);
+    expect(map().offset.toArray()).toEqual([0, 0]);
+    expect((imageMeshOf(renderer).geometry as THREE.PlaneGeometry).parameters).toMatchObject({
+      width: 40,
+      height: 20,
+    });
+    await renderer.unmount();
   });
 
   // `clip_contents` clips every glyph, image and underline to the control's own rect

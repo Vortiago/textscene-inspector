@@ -13,9 +13,14 @@ import type * as THREE from 'three';
 import { useAutoExposure, useDofBlur } from './worldExposure';
 import type { DofBlur } from '../../godot/rendering/environment/depthOfField';
 
-/** The `adjustment_color_correction` lookup: a Texture2D looks channels up apart (`environment.cpp:1074`). */
-export interface ColorCorrectionLut {
+/** A tonemap input and the resource whose previous image can stand in while its replacement uploads. */
+export interface ToneMapTexture {
   readonly texture: THREE.Texture;
+  readonly textureOwner: object;
+}
+
+/** The `adjustment_color_correction` lookup: a Texture2D looks channels up apart (`environment.cpp:1074`). */
+export interface ColorCorrectionLut extends ToneMapTexture {
   readonly isOneDimensional: boolean;
 }
 
@@ -24,7 +29,7 @@ interface PassEnvironmentToneMap {
   /** Null for a pass with no Environment, which keeps Godot's defaults: LINEAR at exposure 1. */
   settings: EnvironmentSettings | null;
   /** The texture `glow_map` names, null for none or while it loads. */
-  glowMap: THREE.Texture | null;
+  glowMap: ToneMapTexture | null;
   /** The colour correction, null for none, while it loads, and with the adjustments off. */
   colorCorrection: ColorCorrectionLut | null;
 }

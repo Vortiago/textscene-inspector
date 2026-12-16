@@ -12,8 +12,9 @@ import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { CanvasItemGroup, CanvasItemProvider } from '../../../r3f/components/CanvasItemGroup';
 import { ControlQuad } from '../../../r3f/controls/native/controlQuad';
+import { PositionedIcon } from '../../../r3f/controls/native/PositionedIcon';
 import { StyleBoxQuad } from '../../../r3f/controls/native/StyleBoxQuad';
-import { useNodeIcon } from '../../../r3f/controls/native/useIconTexture';
+import { useNodeIcon, type IconView } from '../../../r3f/controls/native/useIconTexture';
 import { TAB_BAR_ICONS, TAB_BAR_ICON_SIZE } from '../../../r3f/controls/native/themeIcons';
 import { scaledIconSize } from '../../../r3f/controls/native/scaledSvgIcon';
 import {
@@ -154,8 +155,9 @@ interface WindowDecorationProps {
 }
 
 /** The pixel size of a loaded icon, or the vendored icon's at the theme scale until it loads. */
-function iconSize(texture: THREE.Texture | null, scale: number): Vector2 {
-  const size = imageSize(texture?.image);
+function iconSize(icon: IconView | null, scale: number): Vector2 {
+  if (icon?.size) return icon.size;
+  const size = imageSize(icon?.texture.image);
   const vendored = scaledIconSize(TAB_BAR_ICON_SIZE, scale);
   return size ? { x: size.width, y: size.height } : { x: vendored, y: vendored };
 }
@@ -191,18 +193,13 @@ function WindowDecoration({
         closeHOffset={offsets.closeHOffset}
         slot={titleSlot}
       />
-      {closeTexture ? (
-        <CanvasItemGroup position={[closeOrigin.x, -closeOrigin.y, 0]}>
-          <ControlQuad
-            width={closeSize.x}
-            height={closeSize.y}
-            color={WHITE}
-            opacity={1}
-            map={closeTexture}
-            renderOrder={closeKey}
-          />
-        </CanvasItemGroup>
-      ) : null}
+      <PositionedIcon
+        rect={{ ...closeOrigin, w: closeSize.x, h: closeSize.y }}
+        texture={closeTexture}
+        color={WHITE}
+        opacity={1}
+        renderOrder={closeKey}
+      />
     </>
   );
 }

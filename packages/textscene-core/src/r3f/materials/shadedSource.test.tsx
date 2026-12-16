@@ -113,7 +113,7 @@ describe('the shader a mesh surface draws', () => {
 
     async function renderSampling(fake: ReturnType<typeof createFakeResourceLoader>) {
       translated.surface = {
-        spatial: { material: translatedMaterial, parameters: {}, pointDraw: null },
+        spatial: { material: translatedMaterial, parameters: new Map(), pointDraw: null },
         samplers: { texture_albedo: { kind: 'flat', isColor: true } },
       };
       const albedo = referenceIn('ExtResource("1_albedo")', EXTERNAL, RESOURCES);

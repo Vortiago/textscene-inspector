@@ -78,6 +78,20 @@ describe('parseGraphNode', () => {
     });
   });
 
+  it.each(['null', 'nil'])('uses the theme for %s port icons and erases otherwise empty slots', (empty) => {
+    const p = parseGraphNode(h({ name: 'N', type: 'GraphNode' }), {
+      'slot/0/left_enabled': 'true',
+      'slot/0/left_icon': empty,
+      'slot/0/right_icon': empty,
+      'slot/1/left_icon': empty,
+      'slot/2/right_icon': empty,
+    });
+    expect(p.slots.get(0)?.leftEnabled).toBe(true);
+    expect(p.slots.get(0)?.leftIcon).toBeUndefined();
+    expect(p.slots.get(0)?.rightIcon).toBeUndefined();
+    expect(p.slots.size).toBe(1);
+  });
+
   it('stores a left_icon/right_icon resource-ref token raw', () => {
     const p = parseGraphNode(h({ name: 'N', type: 'GraphNode' }), {
       'slot/0/left_enabled': 'true',

@@ -44,10 +44,10 @@ function casterMaterial(
   const caster = castOf(new BoundNodeMaterial(program.shader), cast);
   const pass = `shadow-${cast.atlasColour}${isParaboloid ? '-paraboloid' : ''}`;
   caster.codeKey = material.codeKey && inPass(material.codeKey, pass);
-  caster.stageWith(() => {
+  caster.stageWith((draw) => {
     const stages = program.depthStages(defines);
-    setPosition(caster, stages);
-    caster.fragmentNode = atlasColourOf(cast.atlasColour, stages.depth()) as unknown as Node;
+    setPosition(draw, stages);
+    draw.fragmentNode = atlasColourOf(cast.atlasColour, stages.depth()) as unknown as Node;
   });
   Object.assign(caster, { side: material.side, depthWrite: true, depthTest: true, forceSinglePass: true });
   caster.onTranslatorFault = (fault) => material.reportFault(fault);
