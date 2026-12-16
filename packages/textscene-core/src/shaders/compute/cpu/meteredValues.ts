@@ -7,19 +7,20 @@ import { cloned, zeroValue, type StructOf } from './values.js';
 /** Gives a fresh copy of a zero value on each call. */
 export type ZeroCopier = (run: RunState) => Value;
 
-/** A fresh zero of `type` on each call, its lanes spent as steps; the zero it copies is built once. */
+/** A fresh zero of `type` on each call, its lanes spent as steps; the zero is built at the first call. */
 export function zeroCopierFor(
   type: string,
   arraySize: number | undefined,
   structOf: StructOf,
   position: SourcePosition
 ): ZeroCopier {
-  const zero = zeroValue(type, arraySize, structOf);
+  let zero: Value | undefined;
+  const zeroOnce = () => (zero ??= zeroValue(type, arraySize, structOf));
   const steps = walkStepsOf(type, arraySize, structOf);
-  if (steps === 0) return () => cloned(zero);
+  if (steps === 0) return () => cloned(zeroOnce());
   return (run) => {
     spendSteps(run, steps, position);
-    return cloned(zero);
+    return cloned(zeroOnce());
   };
 }
 

@@ -99,6 +99,17 @@ void main() { data.v = 1.0; }
 
 const compile = (text: string) => compileComputeStage({ path: 'growth.glsl', text });
 
+/** A program that reads a whole buffer array of `length` elements. */
+const wholeBufferRead = (length: number) => `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) buffer Data { uint values[${length}]; } data;
+void main() { data.values; }
+`;
+
+/** A buffer array this long takes no compile time of its own when nothing builds its values. */
+const LONG_BUFFER = 4_000_000;
+const SHORT_BUFFER = 1_000;
+
 /** Few enough levels that a layout walking each member of each level once still runs in time. */
 const STRUCT_LEVELS = 4;
 
@@ -121,5 +132,11 @@ describe('the work a program takes as it grows', () => {
     const small = fastestMs(nestedStructs(STRUCT_LEVELS), compile);
     const large = fastestMs(nestedStructs(STRUCT_LEVELS * GROWTH), compile);
     expect(large / small).toBeLessThan(TIME_RATIO_AT_MOST);
+  });
+
+  it('takes compile time independent of the length of a buffer array it reads whole', () => {
+    const short = fastestMs(wholeBufferRead(SHORT_BUFFER), compile);
+    const long = fastestMs(wholeBufferRead(LONG_BUFFER), compile);
+    expect(long / short).toBeLessThan(TIME_RATIO_AT_MOST);
   });
 });
