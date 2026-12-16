@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { git, isCheckedOut, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
+import { git, mergeBaseWithMain, readAt, treeHolds } from '../githooks/changes.mjs';
 import { changedEntries } from '../gitNameStatus.mjs';
 import { testsBeside } from '../githooks/colocatedTests.mjs';
 import { canonicalEntries } from '../canonical/canonicalTags.mjs';
@@ -131,7 +131,7 @@ function packageEntries() {
   return entries;
 }
 
-/** The production sources on disk, which CI and a push of the checked-out branch both hold. */
+/** The production sources on disk, which hold the head only where `treeHolds` says so. */
 function productionSources() {
   const roots = [...workspacePackages().map((dir) => join(dir, 'src')), join(REPO_ROOT, 'scripts')];
   const files = readImporters(
@@ -202,8 +202,9 @@ function check(bases, head) {
   const files = changedFiles(changes, bases);
   const sources = lazySources();
   // The importer and copy rules read the sources on disk, which hold no other commit.
-  const readsDisk = head === undefined || isCheckedOut(head);
-  if (!readsDisk) console.log(`exports:check: ${head} is not checked out, so CI checks its shared helpers.`);
+  const readsDisk = head === undefined || treeHolds(head);
+  if (!readsDisk)
+    console.log(`exports:check: the working tree does not hold ${head}, so CI checks its shared helpers.`);
   const findings = [
     ...untestedFindings(files, changes),
     ...(readsDisk ? [...untaggedSharedFindings(files, sources), ...copyFindings(files, sources)] : []),
