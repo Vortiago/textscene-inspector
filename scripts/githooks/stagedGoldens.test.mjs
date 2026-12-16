@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import staged from '../../lint-staged.config.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { stagesGolden } from './stagedGoldens.mjs';
+import { goldenInputs } from './stagedGoldens.mjs';
 
 const notNegative = () => false;
 
@@ -23,14 +23,21 @@ it('checks the golden headers in the commit hook after lint-staged has written',
 it.each(['scripts/visual/scenes/lights.mjs', 'scenes/fixtures/unit-box.tscn'])(
   'checks a staged %s',
   (path) => {
-    expect(stagesGolden([path], notNegative)).toBe(true);
+    expect(goldenInputs([path], notNegative)).toEqual([path]);
   }
 );
 
 it.each(['scripts/visual/scenes.mjs', 'scenes/demo/main.tscn', 'src/a.ts'])('skips a staged %s', (path) => {
-  expect(stagesGolden([path], notNegative)).toBe(false);
+  expect(goldenInputs([path], notNegative)).toEqual([]);
 });
 
 it('skips a staged negative fixture', () => {
-  expect(stagesGolden(['scenes/fixtures/broken.tscn'], () => true)).toBe(false);
+  expect(goldenInputs(['scenes/fixtures/broken.tscn'], () => true)).toEqual([]);
+});
+
+it('keeps only the golden inputs of a mixed list', () => {
+  const paths = ['scripts/visual/scenes/lights.mjs', 'src/a.ts', 'scenes/fixtures/broken.tscn'];
+  expect(goldenInputs(paths, (path) => path.includes('broken'))).toEqual([
+    'scripts/visual/scenes/lights.mjs',
+  ]);
 });

@@ -40,6 +40,7 @@ changes a chapter file under `scripts/visual/scenes/` or a fixture scene runs `c
 A push that changes a source of a package the VS Code webview bundles, or the lockfile, runs
 `check:bundle-size:push`. It builds the webview in about 10 seconds, fails over the budget, and prints
 the gzipped bytes against the base commit's measure from the `Bundle size of the base` workflow.
+The build reads the working tree, so a push of a commit that is not checked out leaves the measure to CI.
 A push that changes only files no check reads runs nothing.
 `FULL_VALIDATE=1 git push` runs the full `pnpm validate`.
 

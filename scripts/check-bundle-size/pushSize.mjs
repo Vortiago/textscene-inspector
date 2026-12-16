@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { mergeBaseWithMain } from '../githooks/changes.mjs';
+import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
 import { runChecks } from '../githooks/runChecks.mjs';
 import { readGitHub } from '../readGitHub.mjs';
 
@@ -53,8 +53,15 @@ function baseMeasure(sha, dir) {
   }
 }
 
+const isCheckedOut = (head) => git('rev-parse', `${head}^{commit}`) === git('rev-parse', 'HEAD');
+
 function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' } } });
+  // The build reads the working tree, so it measures no pushed head that is not checked out.
+  if (values.head !== undefined && !isCheckedOut(values.head)) {
+    console.log(`check:bundle-size:push: ${values.head} is not checked out, so CI measures it.`);
+    return 0;
+  }
   // Main's commit, not the branch's old tip: `bundle-size-base.yml` measures only a branch PRs target.
   const base = values.base ?? mergeBaseWithMain(values.head ?? 'HEAD');
   const dir = mkdtempSync(join(tmpdir(), 'bundle-size-'));
