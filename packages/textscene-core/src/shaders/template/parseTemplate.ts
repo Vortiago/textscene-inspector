@@ -17,6 +17,7 @@ import type {
   VariableNode,
 } from '../language/shaderTree.js';
 import { arraySizeOf, isCall, withExpressionsMapped } from '../language/treeWalk.js';
+import { NameScope } from '../language/nameScope.js';
 import { isRadianceCall, radianceCall } from './radianceCalls.js';
 import { STAGE_VARIABLES } from './glslBuiltIns.js';
 import {
@@ -117,17 +118,10 @@ interface ScopeEntry extends TemplateVariable {
 
 const WORKGROUP_AXES: readonly string[] = ['local_size_x', 'local_size_y', 'local_size_z'];
 
-class Scope {
-  readonly variables = new Map<string, ScopeEntry>();
-  constructor(readonly parent?: Scope) {}
-
-  find(name: string): ScopeEntry | undefined {
-    return this.variables.get(name) ?? this.parent?.find(name);
-  }
-}
+type Scope = NameScope<ScopeEntry>;
 
 class TemplateParser implements TemplateScope {
-  private readonly globals = new Scope();
+  private readonly globals: Scope = new NameScope();
   private scope: Scope;
   private readonly structs = new Map<string, readonly StructMember[]>();
   private readonly functions = new Map<string, TemplateFunction[]>();
@@ -147,8 +141,8 @@ class TemplateParser implements TemplateScope {
     private readonly specialisation?: ReadonlyMap<number, Scalar>
   ) {
     for (const [name, variable] of Object.entries(STAGE_VARIABLES[stage]))
-      this.globals.variables.set(name, variable);
-    this.scope = new Scope(this.globals);
+      this.globals.declare(name, variable);
+    this.scope = this.globals.child();
     this.indexCheck = { isOn: !specialisation, specialisedSizes: new WeakSet() };
     this.expressions = new GlslExpressionParser(tokens, this, this.indexCheck);
   }
@@ -207,7 +201,7 @@ class TemplateParser implements TemplateScope {
     }
     const variable = STAGE_VARIABLES.compute.gl_WorkGroupSize!;
     const values = [...this.workgroupSize];
-    this.globals.variables.set(
+    this.globals.declare(
       'gl_WorkGroupSize',
       this.isWorkgroupSpecialised ? { ...variable, values, isSpecialization: true } : { ...variable, values }
     );
@@ -215,7 +209,7 @@ class TemplateParser implements TemplateScope {
 
   private unbindWorkgroupSize(): void {
     this.workgroupSize = undefined;
-    this.globals.variables.set('gl_WorkGroupSize', STAGE_VARIABLES.compute.gl_WorkGroupSize!);
+    this.globals.declare('gl_WorkGroupSize', STAGE_VARIABLES.compute.gl_WorkGroupSize!);
   }
 
   /** One declaration, or a struct and the globals of its type: `struct S { ... } s;`. */
@@ -381,14 +375,14 @@ class TemplateParser implements TemplateScope {
     this.tokens.expect(';');
     if (instance) {
       this.structs.set(blockName, fields);
-      this.globals.variables.set(instance, {
+      this.globals.declare(instance, {
         type: blockName,
         ...(arraySize !== undefined ? { arraySize } : {}),
         ...(isReadOnlyStorage(qualifiers) ? { isReadOnly: true } : {}),
       });
     } else
       for (const field of fields)
-        this.globals.variables.set(field.name, {
+        this.globals.declare(field.name, {
           type: field.type,
           ...(field.arraySize !== undefined ? { arraySize: field.arraySize } : {}),
           ...(field.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
@@ -449,7 +443,7 @@ class TemplateParser implements TemplateScope {
     let type: string | undefined;
     for (;;) {
       const name = this.tokens.identifier();
-      if (scope.variables.has(name.text)) this.tokens.fail(`'${name.text}' : redefinition`, name.position);
+      if (scope.declaresHere(name.text)) this.tokens.fail(`'${name.text}' : redefinition`, name.position);
       const declared = this.declared(base, typeSizes);
       type = this.sameElementType(type, declared, name);
       const size = declared.arraySize;
@@ -461,7 +455,7 @@ class TemplateParser implements TemplateScope {
             ? constantLanes(value, this.constantLanes)
             : undefined
           : [specialised];
-      scope.variables.set(name.text, {
+      scope.declare(name.text, {
         type,
         ...(arraySize !== undefined ? { arraySize } : {}),
         ...(declared.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
@@ -588,10 +582,10 @@ class TemplateParser implements TemplateScope {
 
   private functionBody(args: readonly Argument[]): BlockNode {
     const outer = this.scope;
-    this.scope = new Scope(this.globals);
+    this.scope = this.globals.child();
     for (const argument of args)
       if (argument.name)
-        this.scope.variables.set(argument.name, {
+        this.scope.declare(argument.name, {
           type: argument.type,
           ...(argument.arraySize !== undefined ? { arraySize: argument.arraySize } : {}),
           ...(argument.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
@@ -615,7 +609,7 @@ class TemplateParser implements TemplateScope {
 
   /** Each `global` uniform's member, which holds its first slot of the buffer (`shader_compiler.cpp:589`). */
   private declareGlobalIndices(): void {
-    for (const name of this.material!.globalIndices) this.globals.variables.set(name, { type: 'uint' });
+    for (const name of this.material!.globalIndices) this.globals.declare(name, { type: 'uint' });
   }
 
   /** The material's varyings this stage declares, each one in the scope of the stage. */
@@ -624,7 +618,7 @@ class TemplateParser implements TemplateScope {
     const varyings = stage ? this.material!.varyings[stage] : [];
     for (const varying of varyings)
       for (const { name, arraySize } of varying.declarators)
-        this.globals.variables.set(name, { type: varying.type, ...(arraySize ? { arraySize } : {}) });
+        this.globals.declare(name, { type: varying.type, ...(arraySize ? { arraySize } : {}) });
     return [...varyings];
   }
 
@@ -724,7 +718,7 @@ class TemplateParser implements TemplateScope {
 
   private within<T>(read: () => T): T {
     const outer = this.scope;
-    this.scope = new Scope(outer);
+    this.scope = outer.child();
     try {
       return read();
     } finally {

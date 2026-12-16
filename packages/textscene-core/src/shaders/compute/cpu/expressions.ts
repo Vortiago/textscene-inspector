@@ -20,7 +20,7 @@ import {
   type PlaceContext,
 } from './places.js';
 import type { CompiledFunction, OpaqueArgument, OpaqueArguments, ProgramContext } from './compiledProgram.js';
-import { Scope, type Binding } from './scope.js';
+import type { Binding, Scope } from './scope.js';
 import { copied } from './meteredValues.js';
 import { walkStepsOf, type LaneBudget } from './valueBudget.js';
 
@@ -61,7 +61,7 @@ export class ExpressionCompiler implements PlaceContext {
   }
 
   binding(name: string, position: SourcePosition): Binding {
-    const binding = this.scope.lookup(name);
+    const binding = this.scope.find(name);
     if (!binding) return unsupported(`expected a declaration of ${name}`, position);
     return binding;
   }
@@ -338,10 +338,10 @@ export class ExpressionCompiler implements PlaceContext {
   /** The resource `operand` names, and the element it selects of an image array, or nothing for a value. */
   private opaqueArgument(operand: Expression): OpaqueArgument | undefined {
     if (operand.kind === 'array element') {
-      const binding = operand.array.kind === 'variable' ? this.scope.lookup(operand.array.name) : undefined;
+      const binding = operand.array.kind === 'variable' ? this.scope.find(operand.array.name) : undefined;
       return binding?.kind === 'image' ? { binding, element: this.expression(operand.index) } : undefined;
     }
-    const binding = operand.kind === 'variable' ? this.scope.lookup(operand.name) : undefined;
+    const binding = operand.kind === 'variable' ? this.scope.find(operand.name) : undefined;
     if (binding?.kind === 'sampler') return { binding };
     if (binding?.kind !== 'image') return undefined;
     const { elementSlot } = binding;
@@ -398,8 +398,9 @@ export class ExpressionCompiler implements PlaceContext {
     };
   }
 
-  child(): ExpressionCompiler {
-    return new ExpressionCompiler(this.program, this.scope.child(), this.slots);
+  /** This compiler for code that reads names in `scope`. */
+  inScope(scope: Scope): ExpressionCompiler {
+    return new ExpressionCompiler(this.program, scope, this.slots);
   }
 }
 

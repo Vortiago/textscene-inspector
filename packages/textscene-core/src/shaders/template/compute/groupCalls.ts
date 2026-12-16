@@ -1,5 +1,6 @@
 import { spendCompileWork } from '../../language/compileWork.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
+import { innerScopes, NameScope } from '../../language/nameScope.js';
 import { assign, declaration, variable } from '../../language/lowering/nodes.js';
 import { rewriteBlock, rewriteFunction, type StatementRewrite } from '../../language/lowering/rewrite.js';
 import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
@@ -19,6 +20,9 @@ import { BARRIER_CALLS, isStore } from './computeCalls.js';
 import { writesMemory, writesOrCalls } from './sideEffects.js';
 
 /** The invocation ids a pass may redeclare in `main`, which a call reads only once spliced there. */
+/** The fresh name each local of a spliced function takes, by its own name. */
+type Renames = NameScope<string>;
+
 const INVOCATION_IDS: ReadonlySet<string> = new Set([
   'gl_GlobalInvocationID',
   'gl_LocalInvocationID',
@@ -392,24 +396,24 @@ function bodyWithoutReturn(
 
 /** `definition` with every parameter and declaration renamed, so a splice shadows nothing in `main`. */
 function withFreshLocals(definition: FunctionNode, names: FreshNames): FunctionNode {
-  const scope = new Map(definition.arguments.map(({ name }) => [name, names.next(name)]));
-  const parameters = definition.arguments.map((argument) => ({
-    ...argument,
-    name: scope.get(argument.name)!,
-  }));
-  return { ...definition, arguments: parameters, body: renamedBlock(definition.body, scope, names) };
+  const scope = new NameScope<string>();
+  const parameters = definition.arguments.map((argument) => {
+    const name = names.next(argument.name);
+    scope.declare(argument.name, name);
+    return { ...argument, name };
+  });
+  return { ...definition, arguments: parameters, body: renamedBlock(definition.body, scope.child(), names) };
 }
 
-/** `block` with its reads named by `scope`, each declaration a fresh name seen to the end of its block. */
-function renamedBlock(block: BlockNode, outer: ReadonlyMap<string, string>, names: FreshNames): BlockNode {
-  const scope = new Map(outer);
+/** `block` with its reads named by `scope`, each declaration a fresh name seen to the end of its scope. */
+function renamedBlock(block: BlockNode, scope: Renames, names: FreshNames): BlockNode {
   return {
     ...block,
     statements: block.statements.map((statement) => renamedStatement(statement, scope, names)),
   };
 }
 
-function renamedStatement(statement: Statement, scope: Map<string, string>, names: FreshNames): Statement {
+function renamedStatement(statement: Statement, scope: Renames, names: FreshNames): Statement {
   const read = (expression: Expression) => renamedReads(expression, scope);
   switch (statement.kind) {
     case 'declaration':
@@ -418,20 +422,17 @@ function renamedStatement(statement: Statement, scope: Map<string, string>, name
         declarators: statement.declarators.map((part) => {
           const value = part.value && read(part.value);
           const name = names.next(part.name);
-          scope.set(part.name, name);
+          scope.declare(part.name, name);
           return { ...part, name, ...(value ? { value } : {}) };
         }),
       };
-    case 'block':
-      return renamedBlock(statement, scope, names);
+    case 'block': {
+      const [[block, inner]] = innerScopes(statement, scope) as [[BlockNode, Renames]];
+      return renamedBlock(block, inner, names);
+    }
     case 'control flow': {
-      // A `for` declares in its first block what its later blocks read, so its blocks share one scope.
-      const inner = new Map(scope);
       const expressions = statement.expressions.map(read);
-      const blocks = statement.blocks.map((part) => ({
-        ...part,
-        statements: part.statements.map((nested) => renamedStatement(nested, inner, names)),
-      }));
+      const blocks = innerScopes(statement, scope).map(([part, inner]) => renamedBlock(part, inner, names));
       return { ...statement, expressions, blocks };
     }
     case 'slot':
@@ -441,9 +442,9 @@ function renamedStatement(statement: Statement, scope: Map<string, string>, name
   }
 }
 
-function renamedReads(expression: Expression, scope: ReadonlyMap<string, string>): Expression {
+function renamedReads(expression: Expression, scope: Renames): Expression {
   const renamed = withSubExpressions(expression, (part) => renamedReads(part, scope));
-  return renamed.kind === 'variable' && scope.has(renamed.name)
-    ? { ...renamed, name: scope.get(renamed.name)! }
-    : renamed;
+  if (renamed.kind !== 'variable') return renamed;
+  const name = scope.find(renamed.name);
+  return name ? { ...renamed, name } : renamed;
 }

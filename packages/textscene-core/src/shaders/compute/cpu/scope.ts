@@ -1,3 +1,4 @@
+import type { NameScope } from '../../language/nameScope.js';
 import type { Value } from './lanes.js';
 import type { MemoryType } from './memory.js';
 
@@ -14,21 +15,5 @@ export type Binding =
   | { readonly kind: 'sampler'; readonly resource: number }
   | { readonly kind: 'built-in'; readonly name: string };
 
-/** A block of names; a name not here is looked up in the enclosing block. */
-export class Scope {
-  private readonly names = new Map<string, Binding>();
-
-  constructor(private readonly parent?: Scope) {}
-
-  declare(name: string, binding: Binding): void {
-    this.names.set(name, binding);
-  }
-
-  lookup(name: string): Binding | undefined {
-    return this.names.get(name) ?? this.parent?.lookup(name);
-  }
-
-  child(): Scope {
-    return new Scope(this);
-  }
-}
+/** The names a block of the program sees, each with what it stands for. */
+export type Scope = NameScope<Binding>;

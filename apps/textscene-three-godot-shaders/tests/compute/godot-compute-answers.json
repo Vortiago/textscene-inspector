@@ -3769,6 +3769,17 @@
           "hex": "0500000006000000"
         }
       }
+    },
+    "if scope: an else branch reads the local before the if, beside a then-branch local of its name": {
+      "hash": "7414387bd34556e15dc565c0aa312ad0184bf19386d93bec48c1d74201e2a7bd",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0400000003000000"
+        }
+      }
     }
   }
 }

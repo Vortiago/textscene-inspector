@@ -3,6 +3,7 @@ import {
   PUSH_CONSTANT_ALIGNMENT,
 } from '../../godot/rendering/vulkanDriver.js';
 import { bindReads, type ConstantScope } from '../language/constantReads.js';
+import { NameScope } from '../language/nameScope.js';
 import { asWritten, GlslangFolding, type Lanes } from '../language/glslangFolding.js';
 import { FRAGMENT_ONLY_FUNCTIONS } from '../language/instructionTable.generated.js';
 import type { Expression, Scalar, StructNode } from '../language/shaderTree.js';
@@ -212,13 +213,13 @@ function readGlobal(
 
 /** The lanes glslang folds each `const` global read so far to, which a later default may read. */
 class ConstantGlobals {
-  private readonly scope: ConstantScope = new Map();
+  private readonly scope: ConstantScope = new NameScope();
   private readonly folding = new GlslangFolding(asWritten);
 
   read(global: GlobalNode): void {
     if (!global.qualifiers.words.includes('const')) return;
     for (const { name, arraySize, value } of global.declarators)
-      this.scope.set(name, value && arraySize === undefined ? this.lanesOf(value) : undefined);
+      this.scope.declare(name, value && arraySize === undefined ? this.lanesOf(value) : undefined);
   }
 
   /** The one lane of `value`, or nothing when it does not fold to a scalar. */

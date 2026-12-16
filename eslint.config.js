@@ -286,6 +286,25 @@ const HAND_ROLLED_WRITE = {
     'Ask whether a node writes with writesOrCalls or WriteFinder from template/compute/sideEffects.ts: an atomic or an image store writes through an `in` operand, which writtenTargets does not list.',
 };
 
+const HAND_ROLLED_SCOPE = {
+  selector:
+    ':matches(ClassDeclaration[id.name=/Scope$/], ' +
+    'TSTypeAliasDeclaration[id.name=/Scope$/] > TSTypeReference.typeAnnotation[typeName.name=/Map$/], ' +
+    "NewExpression[callee.name='Map'][arguments.0.name=/^(outer|inner|scope|enclosing|parent)$|Scope$/], " +
+    "NewExpression[callee.name='Map'][arguments.0.property.name=/^(outer|inner|scope|enclosing|parent)$|Scope$|Globals$/])",
+  message:
+    'Keep names in a NameScope and walk blocks with innerScopes from language/nameScope.ts: a copied map per block gave if/else branches and switch labels the wrong scope.',
+};
+
+const JSON_KEY = {
+  selector: "CallExpression[callee.object.name='JSON'][callee.property.name='stringify']",
+  message:
+    'Key a compute cache or comparison with text built from its parts, as printExpression or a join: JSON.stringify follows field order, and writes -0 as 0 and NaN and Infinity as null.',
+};
+
+/** The guards of every compute pass: the names it scopes, and the keys it compares. */
+const COMPUTE_GUARDS = [HAND_ROLLED_SCOPE, JSON_KEY];
+
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
 const BROWSER_AND_NODE_GUARDS = [
@@ -540,6 +559,22 @@ export default [
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
     },
   },
+  // The GLSL parser and the passes before compute share its scope rules.
+  {
+    files: [
+      'packages/textscene-core/src/shaders/template/**/*.ts',
+      'packages/textscene-core/src/shaders/language/constantReads.ts',
+    ],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BROWSER_AND_NODE_GUARDS,
+        MODULE_EXPRESSION_CACHE,
+        HAND_ROLLED_SCOPE,
+      ],
+    },
+  },
   {
     files: [
       'packages/textscene-core/src/shaders/compute/**/*.ts',
@@ -552,6 +587,7 @@ export default [
         ...BROWSER_AND_NODE_GUARDS,
         MODULE_EXPRESSION_CACHE,
         HAND_ROLLED_WRITE,
+        ...COMPUTE_GUARDS,
       ],
     },
   },
@@ -566,6 +602,7 @@ export default [
         MODULE_EXPRESSION_CACHE,
         LONE_OPERAND,
         HAND_ROLLED_WRITE,
+        ...COMPUTE_GUARDS,
       ],
     },
   },

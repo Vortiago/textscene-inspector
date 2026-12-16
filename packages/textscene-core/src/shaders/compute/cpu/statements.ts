@@ -1,4 +1,5 @@
 import { spendCompileWork } from '../../language/compileWork.js';
+import { innerScopes } from '../../language/nameScope.js';
 import type {
   ConstantNode,
   ControlFlowNode,
@@ -14,6 +15,7 @@ import type { ExpressionCompiler } from './expressions.js';
 import { record, spendSteps, type Frame } from './frame.js';
 import { zeroCopierFor } from './meteredValues.js';
 import type { Value } from './lanes.js';
+import type { Scope } from './scope.js';
 import type { Evaluate } from './places.js';
 
 /** How a statement ends: next, out of a loop or switch, a loop's next pass, or out of the function. */
@@ -45,7 +47,14 @@ export class StatementCompiler {
   ) {}
 
   block(statements: readonly Statement[]): Part {
-    return this.inChildScope(() => this.sequence(statements));
+    return this.inScope(this.compiler.scope.child(), () => this.sequence(statements));
+  }
+
+  /** Each block of `node`, in the scope `innerScopes` gives it. */
+  private blocksOf(node: Statement): Part[] {
+    return innerScopes(node, this.compiler.scope).map(([block, scope]) =>
+      this.inScope(scope, () => this.sequence(block.statements))
+    );
   }
 
   /** `statements` in the current scope, as a switch's labels share one. */
@@ -57,9 +66,9 @@ export class StatementCompiler {
     return metered(part, work, statements[0]!.position);
   }
 
-  private inChildScope<T>(compile: () => T): T {
+  private inScope<T>(scope: Scope, compile: () => T): T {
     const outer = this.compiler;
-    this.compiler = outer.child();
+    this.compiler = outer.inScope(scope);
     try {
       return compile();
     } finally {
@@ -93,7 +102,7 @@ export class StatementCompiler {
       case 'declaration':
         return { run: this.declaration(statement) };
       case 'block':
-        return this.block(statement.statements);
+        return this.blocksOf(statement)[0]!;
       case 'control flow':
         return this.controlFlow(statement);
       case 'slot':
@@ -194,7 +203,7 @@ export class StatementCompiler {
       case 'FLOW_OP_FOR':
       case 'FLOW_OP_WHILE':
       case 'FLOW_OP_DO':
-        return this.inChildScope(() => this.loop(node));
+        return this.inScope(firstBlockScope(node, this.compiler.scope), () => this.loop(node));
       default:
         throw new ComputeRefusal(
           'unsupported',
@@ -206,7 +215,7 @@ export class StatementCompiler {
 
   private branch(node: ControlFlowNode): Part {
     const condition = this.compiler.expression(node.expressions[0]!);
-    const [then, otherwise] = node.blocks.map((block) => this.block(block.statements)) as [Part, Part?];
+    const [then, otherwise] = this.blocksOf(node) as [Part, Part?];
     if (!then.steps && !otherwise?.steps) {
       const [runThen, runOtherwise] = [then.run!, otherwise?.run];
       return {
@@ -222,7 +231,7 @@ export class StatementCompiler {
     };
   }
 
-  /** A `for`, `while` or `do`: a `for` initialiser shares its scope. */
+  /** A `for`, `while` or `do`, in the scope its blocks share. */
   private loop(node: ControlFlowNode): Part {
     const { expressions, blocks, position } = node;
     const isFor = node.flow === 'FLOW_OP_FOR';
@@ -235,7 +244,7 @@ export class StatementCompiler {
     const conditionNodes = isFor ? blocks[1]!.statements : expressions.slice(0, 1);
     const condition = conditionOf(this.compiler.operands(conditionNodes as Expression[]));
     const updates = isFor ? this.compiler.operands(blocks[2]!.statements as Expression[]) : [];
-    const body = this.block((isFor ? blocks[3]! : blocks[0]!).statements);
+    const body = this.sequence((isFor ? blocks[3]! : blocks[0]!).statements);
     const next = updatesOf(updates);
     const passWork =
       1 +
@@ -283,7 +292,9 @@ export class StatementCompiler {
     });
     const fallback = labels.findIndex((label) => label.flow === 'FLOW_OP_DEFAULT');
     const firstOf = (frame: Frame) => entry.get(selector(frame)) ?? fallback;
-    const bodies = this.inChildScope(() => labels.map((label) => this.sequence(label.blocks[0]!.statements)));
+    const bodies = this.inScope(firstBlockScope(node, this.compiler.scope), () =>
+      labels.map((label) => this.blocksOf(label)[0]!)
+    );
     if (bodies.every((body) => !body.steps)) {
       const runs = bodies.map((body) => body.run!);
       return {
@@ -316,6 +327,9 @@ export class StatementCompiler {
 }
 
 /** Statements run in order until one ends otherwise than `Next`; only a part that waits is a generator. */
+/** The scope the first block of `node` runs in, which a `for`'s or a `switch`'s blocks share. */
+const firstBlockScope = (node: Statement, scope: Scope): Scope => innerScopes(node, scope)[0]![1];
+
 function sequence(parts: readonly Part[]): Part {
   if (parts.every((part) => !part.steps)) {
     const runs = parts.map((part) => part.run!);

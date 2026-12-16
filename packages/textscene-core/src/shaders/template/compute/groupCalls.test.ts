@@ -124,6 +124,21 @@ describe('withGroupCallsInlined', () => {
     expect(text).not.toMatch(/id\(\)/);
   });
 
+  it("renames an else branch's read to the local before the if, not the then branch's local of its name", () => {
+    const text = mainText(
+      'void put(int k) {\nfloat v = 1.0;\nif (k == 0) float v = 2.0; else imageStore(dest, ivec2(0), vec4(v));\n}\nvoid main() {\nput(0);\n}'
+    );
+    expect(text).toContain('float lowered_v_1 = 1.0;');
+    expect(text).toContain('imageStore(dest, ivec2(0), vec4(lowered_v_1));');
+  });
+
+  it("renames a later switch label's read of an earlier label's local", () => {
+    const text = mainText(
+      'void put(int k) {\nswitch (k) {\ncase 0: float v = 1.0;\ncase 1: imageStore(dest, ivec2(0), vec4(v)); break;\n}\n}\nvoid main() {\nput(0);\n}'
+    );
+    expect(text).toMatch(/float (lowered_v_\d+) = 1\.0;[^]*imageStore\(dest, ivec2\(0\), vec4\(\1\)\);/);
+  });
+
   it('gives a spliced local a name that no global the call reads takes', () => {
     const text = mainText(
       'float lowered_g_1 = 7.0;\nfloat id() {\nfloat g = 1.0;\nreturn lowered_g_1 + float(gl_GlobalInvocationID.x);\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(id()));\n}'

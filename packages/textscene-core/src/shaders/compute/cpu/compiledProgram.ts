@@ -2,6 +2,7 @@ import type { CallNode, FunctionNode, Statement } from '../../language/shaderTre
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { asWritten, GlslangFolding } from '../../language/glslangFolding.js';
 import { bindConstantReads, bindReads, type ConstantScope } from '../../language/constantReads.js';
+import { NameScope } from '../../language/nameScope.js';
 import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from '../../template/templateTree.js';
@@ -21,7 +22,7 @@ import { step, type Frame, type RunState } from './frame.js';
 import { zeroCopierFor, type ZeroCopier } from './meteredValues.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { BoundPlace, Evaluate } from './places.js';
-import { Scope, type Binding } from './scope.js';
+import type { Binding, Scope } from './scope.js';
 import { specialisedStage } from './specialisedStage.js';
 import { FLOW, StatementCompiler, stepsOf, type Flow, type Execute, type Steps } from './statements.js';
 import type { StructOf } from './values.js';
@@ -112,13 +113,13 @@ export class CompiledProgram implements ProgramContext {
   readonly folding = new GlslangFolding(asWritten);
   readonly writes = new WriteFinder();
   /** The folded lanes of each `const` global that glslang folds; written only by `declareGlobal`. */
-  private readonly constantGlobals: ConstantScope = new Map();
+  private readonly constantGlobals: ConstantScope = new NameScope();
   readonly workgroupSize: readonly [number, number, number];
   /** The shared variables a workgroup starts with, each a fresh copy. */
   private readonly sharedZeros: ZeroCopier[] = [];
   readonly main: CompiledFunction;
   readonly mainWaits: boolean;
-  private readonly scope = new Scope();
+  private readonly scope: Scope = new NameScope();
   private readonly functionNodes = new Map<string, FunctionNode>();
   private readonly resourceIndexes: ReadonlyMap<string, number>;
   private readonly specializationIds: ReadonlyMap<string, number>;
@@ -331,7 +332,7 @@ export class CompiledProgram implements ProgramContext {
   ): void {
     const isFolded = value && arraySize === undefined && !hasLayout(global.qualifiers, 'constant_id');
     if (isFolded) bindReads(value, this.constantGlobals, this.folding);
-    this.constantGlobals.set(name, isFolded ? this.folding.lanesOf(value) : undefined);
+    this.constantGlobals.declare(name, isFolded ? this.folding.lanesOf(value) : undefined);
   }
 
   private compileFunction(node: FunctionNode, key: string, opaque: OpaqueArguments): CompiledFunction {
@@ -358,8 +359,8 @@ export class CompiledProgram implements ProgramContext {
       budget.add(argument.name, argument.type, argument.arraySize, this.structOf, node.position);
       return zeroCopierFor(argument.type, argument.arraySize, this.structOf, argument.position);
     });
-    const outer: ConstantScope = new Map(this.constantGlobals);
-    for (const { name } of node.arguments) outer.set(name, undefined);
+    const outer = this.constantGlobals.child();
+    for (const { name } of node.arguments) outer.declare(name, undefined);
     bindConstantReads(node.body, this.folding, outer);
     const statements = new StatementCompiler(compiler, this.waits, this.isTraced);
     const isWaiting = this.waiting.has(node.name);
