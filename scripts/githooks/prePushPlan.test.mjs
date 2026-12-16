@@ -10,12 +10,19 @@ const isEngineTestInput = (path) => path.startsWith('scripts/godot-ref/');
 const isBundleInput = (path) => path.startsWith('packages/textscene-core/src/') && !path.endsWith('.md');
 const BUNDLE_SIZE = 'pnpm check:bundle-size:push';
 
+const SOURCE_DECOUPLING = 'scripts/godot-source-decoupling.test.mjs';
+const NOTICES = 'scripts/third-party-notices.test.mjs';
+
+/** The scans that read nearly every file, which the exact plans below leave out. */
+const isRepositoryScan = ({ tests }) => tests.includes(SOURCE_DECOUPLING) || tests.includes(NOTICES);
+
 const plan = (
   changed,
   deleted = [],
   isNegativeFixture = () => false,
   testsBeside = () => [],
-  hasEngine = false
+  hasEngine = false,
+  treeScans = TREE_SCANS.filter((scan) => !isRepositoryScan(scan))
 ) =>
   planChecks({
     changed,
@@ -25,7 +32,11 @@ const plan = (
     isEngineTestInput,
     isBundleInput,
     hasEngine: () => hasEngine,
+    treeScans,
   }).map((command) => command.join(' '));
+
+/** The plan with every tree scan. */
+const planWithEveryScan = (changed) => plan(changed, [], undefined, undefined, false, TREE_SCANS);
 
 /** The plan on a host that has, or lacks, Godot and `xvfb-run`. */
 const planOnHost = (hasEngine, changed, deleted, testsBeside) =>
@@ -61,11 +72,10 @@ const typeChecks = (...dirs) => {
 
 const EXPORT_SCAN = 'scripts/testOnlyExports.test.mjs';
 const FRAME_REACH = 'scripts/frameGarbage/frameReach.test.mjs';
-const SOURCE_DECOUPLING = 'scripts/godot-source-decoupling.test.mjs';
 const SCENE_LIST = 'scripts/visual/scenes.test.mjs';
 
-/** The tree scans a change to a package source file outside core runs. */
-const SOURCE_SCANS = `pnpm exec vitest run ${FRAME_REACH} ${SOURCE_DECOUPLING} scripts/third-party-notices.test.mjs`;
+/** The tree scan a change to a package source file outside core runs, without the repository scans. */
+const SOURCE_SCANS = `pnpm exec vitest run ${FRAME_REACH}`;
 
 /** The one vitest run of a plan, as its list of test files. */
 const testRunOf = (commands) =>
@@ -114,12 +124,12 @@ describe('planChecks', () => {
     const beside = () => ['packages/textscene-core/src/r3f/ySort.test.ts'];
     const run = testRunOf(plan(['packages/textscene-core/src/r3f/ySort.ts'], [], undefined, beside));
     expect(run[0]).toBe('packages/textscene-core/src/r3f/ySort.test.ts');
-    expect(run).toEqual(expect.arrayContaining([EXPORT_SCAN, FRAME_REACH, SOURCE_DECOUPLING]));
+    expect(run).toEqual(expect.arrayContaining([EXPORT_SCAN, FRAME_REACH]));
   });
 
   it('runs the per-frame reach and the source scans for a change to an app source file', () => {
     const run = testRunOf(plan(['apps/textscene-web/src/App.tsx']));
-    expect(run).toEqual(expect.arrayContaining([FRAME_REACH, SOURCE_DECOUPLING]));
+    expect(run).toEqual([FRAME_REACH]);
     expect(run).not.toContain(EXPORT_SCAN);
   });
 
@@ -127,7 +137,41 @@ describe('planChecks', () => {
     expect(testRunOf(plan(['scripts/visual/scenes/lighting.mjs']))).toEqual([SCENE_LIST]);
   });
 
-  it.each(TREE_SCANS.flatMap(([, tests]) => tests))('names the tree scan %s, which exists', (test) => {
+  it('runs the scene list test for a baseline added without a chapter change', () => {
+    expect(testRunOf(plan(['scripts/visual/baselines/lighting-omni.png']))).toEqual([SCENE_LIST]);
+  });
+
+  it('runs the sheet scan for a change to a comparison sheet or the README', () => {
+    const SHEETS = 'scripts/compare-docs/sheets.test.mjs';
+    expect(testRunOf(plan(['docs/comparison/lights/comparison.md']))).toEqual([SHEETS]);
+    expect(testRunOf(plan(['README.md']))).toEqual([SHEETS]);
+  });
+
+  it('runs the source decoupling scan for a change to any text file, a test or a document', () => {
+    for (const path of ['scripts/bake.mjs', 'docs/adr/0001-x.md', 'apps/textscene-web/src/a.test.ts']) {
+      expect(testRunOf(planWithEveryScan([path])), path).toContain(SOURCE_DECOUPLING);
+    }
+  });
+
+  it('runs no source decoupling scan for a binary file, which it skips', () => {
+    expect(testRunOf(planWithEveryScan(['scripts/visual/baselines/a.png']))).not.toContain(SOURCE_DECOUPLING);
+  });
+
+  it('runs the notices scan for a script, a test or the notices file', () => {
+    for (const path of [
+      'scripts/bake.mjs',
+      'packages/textscene-core/src/a.test.ts',
+      'THIRD-PARTY-NOTICES.md',
+    ]) {
+      expect(testRunOf(planWithEveryScan([path])), path).toContain(NOTICES);
+    }
+  });
+
+  it('runs no export scan for a change to a test file, which the scan skips', () => {
+    expect(testRunOf(plan(['packages/textscene-core/src/a.test.ts']))).not.toContain(EXPORT_SCAN);
+  });
+
+  it.each(TREE_SCANS.flatMap(({ tests }) => tests))('names the tree scan %s, which exists', (test) => {
     expect(existsSync(`${findRepoRoot()}/${test}`)).toBe(true);
   });
 
@@ -151,7 +195,7 @@ describe('planChecks', () => {
   });
 
   it('runs nothing for files no check reads', () => {
-    expect(plan(['README.md', '.claude/skills/other/SKILL.md', 'docs/adr/0001-x.md'])).toEqual([]);
+    expect(plan(['CONTRIBUTING.md', '.claude/skills/other/SKILL.md', 'docs/adr/0001-x.md'])).toEqual([]);
   });
 
   it('only checks the formatting of a workflow change, since CI runs the workflow', () => {
@@ -355,6 +399,7 @@ describe('planChecks', () => {
 
   it('builds core before the generated-docs checks when nothing else built it', () => {
     expect(plan(['packages/textscene-core/src/nodes/3d/x/comparison.md'])).toEqual([
+      'pnpm exec vitest run scripts/compare-docs/sheets.test.mjs',
       'pnpm --filter @textscene/core build',
       'pnpm docs:lint-sections --check',
       'pnpm docs:index --check',

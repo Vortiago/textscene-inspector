@@ -9,6 +9,8 @@ on:
       - 'apps/textscene-vscode/**'
       - 'scripts/vscode/forks/**'
       - '.github/workflows/vscode-forks.yml'
+      - '.github/workflows/godot-templates.yml'
+      - '.github/actions/ci-image/**'
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:

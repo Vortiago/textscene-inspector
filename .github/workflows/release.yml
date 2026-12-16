@@ -14,6 +14,10 @@ jobs:
   # The repository holds no copy of Godot's template files: this writes them from the CI image.
   godot-templates:
     uses: ./.github/workflows/godot-templates.yml
+    # A called workflow gets no more than this, and its image job publishes a missing image.
+    permissions:
+      contents: read
+      packages: write
 
   validate:
     needs: godot-templates

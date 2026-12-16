@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -13,7 +13,24 @@ it('publishes the CI image before the template files job pulls it', () => {
   expect(jobs.files.needs).toBe('image');
 });
 
-it('lets the forks workflow publish the image through the template files call', () => {
-  const { jobs } = workflow('vscode-forks.yml');
-  expect(jobs['godot-templates'].permissions).toEqual({ contents: 'read', packages: 'write' });
+const TEMPLATES_CALL = './.github/workflows/godot-templates.yml';
+
+/** Each job of each workflow that calls the template files workflow. */
+const templateCallers = () =>
+  readdirSync(join(REPO_ROOT, '.github/workflows'))
+    .filter((name) => /\.ya?ml$/.test(name))
+    .flatMap((name) =>
+      Object.entries(workflow(name).jobs ?? {})
+        .filter(([, job]) => job.uses === TEMPLATES_CALL)
+        .map(([id, job]) => ({ caller: `${name}#${id}`, permissions: job.permissions }))
+    );
+
+it('finds the callers of the template files workflow', () => {
+  expect(templateCallers().map(({ caller }) => caller)).toContain('vscode-forks.yml#godot-templates');
+});
+
+it('lets every caller publish the image through the template files call', () => {
+  for (const { caller, permissions } of templateCallers()) {
+    expect(permissions, caller).toEqual({ contents: 'read', packages: 'write' });
+  }
 });

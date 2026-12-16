@@ -1,9 +1,3 @@
-/**
- * The checks a push needs, from the files it changes. The push runs the static checks and the
- * tests beside each changed file. CI runs the whole suite, the builds and the packaging on each
- * pull request.
- */
-
 import { ENGINE_TEST_FILE } from '../godot-ref/engineTools.mjs';
 
 /**
@@ -35,41 +29,42 @@ const VENDORED = /^\.claude\/(?:skills\/conventional-commits\/|rules\/|agents\/s
  */
 const EXTENSION_HOST_SUITE = /^apps\/textscene-vscode\/src\/test\//;
 
-/** CI stays the first to report an importer deleted outside core, which the export scan misses. */
+/** A deleted importer outside core changes no core file, so CI runs the export scan for it first. */
 const CORE_SOURCE = /^packages\/textscene-core\/src\/.*\.tsx?$/;
 const PACKAGE_SOURCE = /^(?:packages|apps)\/[^/]+\/src\/.*\.(?:ts|tsx|js|mjs)$/;
+/** What the notices scan walks: the code under `packages`, `apps` and `scripts`, and the notices file. */
+const NOTICES_INPUT = /^THIRD-PARTY-NOTICES\.md$|^(?:packages|apps|scripts)\/.*\.(?:ts|tsx|js|mjs)$/;
+/** The binary payloads `godot-source-decoupling.test.mjs` skips; it reads every other tracked file. */
+const DECOUPLING_INPUT =
+  /^(?!.*\.(?:png|jpe?g|gif|webp|ico|svg|glb|gltf|bin|ttf|woff2?|mp3|ogg|wav|zip|vsix|pdf)$)/i;
+const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${CORE_SOURCE.source}`);
 
-/** Tests that read a whole tree sit beside no file they check, so the tree they read picks them. */
+/** A tree scan sits beside no file it reads, so those files pick it. `readsTests`: test files pick it too. */
 export const TREE_SCANS = [
-  [
-    CORE_SOURCE,
-    [
+  {
+    reads: CORE_SOURCE,
+    tests: [
       'scripts/testOnlyExports.test.mjs',
       'scripts/livePatchReaders.test.mjs',
-      'scripts/compare-docs/sheets.test.mjs',
       'packages/textscene-core/src/linter/propertyGrammarParity.test.ts',
       'packages/textscene-core/src/r3f/materialFactoryConformance.test.ts',
       'packages/textscene-core/src/r3f/sharedTextureCoverage.test.ts',
       'packages/textscene-core/src/r3f/canvasItemTexture.conformance.test.ts',
       'packages/textscene-core/src/r3f/nodes/drawless.render-contract.test.tsx',
     ],
-  ],
-  [
-    PACKAGE_SOURCE,
-    [
-      'scripts/frameGarbage/frameReach.test.mjs',
-      'scripts/godot-source-decoupling.test.mjs',
-      'scripts/third-party-notices.test.mjs',
-    ],
-  ],
-  [/^scripts\/visual\/scenes\//, ['scripts/visual/scenes.test.mjs']],
+  },
+  { reads: SHEETS_INPUT, tests: ['scripts/compare-docs/sheets.test.mjs'] },
+  { reads: PACKAGE_SOURCE, tests: ['scripts/frameGarbage/frameReach.test.mjs'] },
+  { reads: DECOUPLING_INPUT, readsTests: true, tests: ['scripts/godot-source-decoupling.test.mjs'] },
+  { reads: NOTICES_INPUT, readsTests: true, tests: ['scripts/third-party-notices.test.mjs'] },
+  { reads: /^scripts\/visual\/(?:scenes|baselines)\//, tests: ['scripts/visual/scenes.test.mjs'] },
 ];
 
-/** The tree scans that read any of `paths`. A test file is read by no scan. */
-const treeScansOf = (paths) => {
-  const sources = paths.filter((path) => !TEST.test(path));
-  return TREE_SCANS.flatMap(([reads, tests]) => (sources.some((path) => reads.test(path)) ? tests : []));
-};
+/** The tree scans of `scans` that read any of `paths`. */
+const treeScansOf = (scans, paths) =>
+  scans.flatMap(({ reads, readsTests, tests }) =>
+    paths.some((path) => (readsTests || !TEST.test(path)) && reads.test(path)) ? tests : []
+  );
 
 const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
   'scripts/visual/preview/paths.mjs',
@@ -168,6 +163,7 @@ function typeChecksFor(typed) {
  * @param isEngineTestInput tells a file the real-Godot tests read
  * @param isBundleInput tells a file the measured webview bundles
  * @param hasEngine tells whether this host can run them
+ * @param treeScans the tree scans to pick from, `TREE_SCANS` unless a test narrows them
  */
 export function planChecks({
   changed,
@@ -178,6 +174,7 @@ export function planChecks({
   isEngineTestInput,
   isBundleInput,
   hasEngine,
+  treeScans = TREE_SCANS,
 }) {
   const all = [...changed, ...deleted];
   const besideChanged = changed.filter((path) => TESTABLE.test(path)).flatMap(testsBeside);
@@ -189,7 +186,7 @@ export function planChecks({
     ? ['scripts/visual/preview/webBuild.test.mjs']
     : [];
   const tests = [
-    ...new Set([...besideChanged, ...treeScansOf(all), ...rendererEntryTest, ...webBuildTest]),
+    ...new Set([...besideChanged, ...treeScansOf(treeScans, all), ...rendererEntryTest, ...webBuildTest]),
   ].filter((path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path));
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];
