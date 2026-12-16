@@ -63,13 +63,18 @@ export function RenderThreadCanvas({
     }),
     [visible, camera, show, quality, selected, mode, onSelect]
   );
-  if (!thread) return <StageRoot className={className}>{null}</StageRoot>;
+  if (!thread)
+    return (
+      <StageRoot className={className} scene={scene}>
+        {null}
+      </StageRoot>
+    );
   return (
     <ViewStatusSourceProvider source={thread.status}>
       <ViewShowProvider show={show} quality={quality}>
         <EditorCamerasScope>
           <WorkerCameras thread={thread} />
-          <StageRoot className={className}>
+          <StageRoot className={className} scene={scene}>
             <FreelookProvider>
               {mode === '2D' ? (
                 <SelectedPathScope path={liveNodePathOf(selected?.path)}>

@@ -13,6 +13,8 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
   let waiting = new Map<number, FrameRequestCallback>();
   /** Swapped with `waiting` each run, so a frame allocates no map. */
   let spare = new Map<number, FrameRequestCallback>();
+  /** The callbacks of the frame that runs now: a cancel skips one of them, as the browser's does. */
+  let running: Map<number, FrameRequestCallback> | null = null;
   let lastId = 0;
   let hasPageFrame = false;
   let isAsking = false;
@@ -35,9 +37,11 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
     hasPageFrame = false;
     const due = waiting;
     waiting = spare;
+    running = due;
     try {
       for (const callback of due.values()) callback(time);
     } finally {
+      running = null;
       // Even after a throw: a `spare` left as `waiting` makes the next run iterate the map it fills.
       due.clear();
       spare = due;
@@ -51,7 +55,10 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
       schedule();
       return lastId;
     },
-    cancelAnimationFrame: (id) => void waiting.delete(id),
+    cancelAnimationFrame(id) {
+      waiting.delete(id);
+      running?.delete(id);
+    },
     pageFrame() {
       isAsking = false;
       hasPageFrame = true;

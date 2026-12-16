@@ -53,6 +53,20 @@ describe('createPortChannel', () => {
     near.close();
     await expect(answer).rejects.toThrow('expected an answer to "never" before the channel closed');
   });
+
+  it('rejects a request made after the channel closed, and posts nothing', async () => {
+    const { near, far } = pair();
+    const served = vi.fn();
+    far.serve('read', served);
+    near.close();
+
+    await expect(near.request('read', [])).rejects.toThrow(
+      'expected an open channel for "read", got a closed one'
+    );
+    near.send('event', null);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(served).not.toHaveBeenCalled();
+  });
 });
 
 describe('the counter of a port channel', () => {

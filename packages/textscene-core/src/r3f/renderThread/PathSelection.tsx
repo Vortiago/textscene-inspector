@@ -31,6 +31,6 @@ function selectedHandle(
   if (path === undefined || path === null) return path;
   const handle = scene.getNodeOrNull(path);
   if (!handle)
-    logger.warn(`[renderWorker] the page outlines ${path}, which revision ${revision} does not hold`);
+    logger.info(`[RenderWorker] the page outlines ${path}, which revision ${revision} does not hold`);
   return handle;
 }

@@ -28,7 +28,7 @@ export interface PortChannel {
   send(name: string, payload: unknown, transfer?: Transferable[]): void;
   /** One listener per event name. */
   on(name: string, listener: Handler): void;
-  /** Stops listening and rejects each request still waiting. */
+  /** Stops listening, and rejects each request still waiting or made later. A later event goes nowhere. */
   close(): void;
 }
 
@@ -36,6 +36,8 @@ export interface PortChannel {
 export function createPortChannel(endpoint: MessageEndpoint, counter: MessageCounter): PortChannel {
   const handlers = new Map<string, { handler: Handler; transferOf?: (value: unknown) => Transferable[] }>();
   const listeners = new Map<string, Handler>();
+  /** Written only by `close`: a terminated worker answers nothing. */
+  let isClosed = false;
   const waiting = new Map<
     number,
     { method: string; resolve(value: unknown): void; reject(error: Error): void }
@@ -92,6 +94,8 @@ export function createPortChannel(endpoint: MessageEndpoint, counter: MessageCou
 
   return {
     request<T>(method: string, args: unknown[], transfer: Transferable[] = []) {
+      if (isClosed)
+        return Promise.reject(new Error(`expected an open channel for "${method}", got a closed one`));
       counter.sent(method);
       const id = ++lastId;
       return new Promise<T>((resolve, reject) => {
@@ -103,6 +107,7 @@ export function createPortChannel(endpoint: MessageEndpoint, counter: MessageCou
       handlers.set(method, { handler, transferOf });
     },
     send(name, payload, transfer = []) {
+      if (isClosed) return;
       counter.sent(name);
       endpoint.postMessage({ kind: 'event', name, payload }, transfer);
     },
@@ -110,6 +115,7 @@ export function createPortChannel(endpoint: MessageEndpoint, counter: MessageCou
       listeners.set(name, listener);
     },
     close() {
+      isClosed = true;
       endpoint.removeEventListener('message', receive);
       for (const { method, reject } of waiting.values())
         reject(new Error(`expected an answer to "${method}" before the channel closed`));

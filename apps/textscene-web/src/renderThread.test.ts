@@ -31,6 +31,21 @@ describe('startRenderWorker', () => {
     expect(startWorker()).toBe(FakeWorker.started[1]);
   });
 
+  it('leaves a worker the browser refuses at once to the view, which then draws on the page', () => {
+    vi.stubGlobal(
+      'Worker',
+      class {
+        constructor() {
+          throw new DOMException('refused', 'SecurityError');
+        }
+      }
+    );
+
+    const startWorker = startRenderWorker('')!;
+
+    expect(() => startWorker()).toThrow('refused');
+  });
+
   it('starts none where the page draws the view itself', () => {
     expect(startRenderWorker('?renderThread=page')).toBeNull();
     expect(FakeWorker.started).toHaveLength(0);

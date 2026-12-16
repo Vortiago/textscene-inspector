@@ -5,7 +5,7 @@ import './sceneLiveTree.js';
 import { SceneChangeResetter } from './SceneChangeResetter.js';
 import { viewProviders } from './viewProviders.js';
 import { useSceneFiles } from '@textscene/utils/sceneRead';
-import { jobStoreOf } from '../scene/jobStore.js';
+import { useSceneJobs } from './frameProfile/useSceneJobs.js';
 
 interface TscnSceneProviderProps {
   /** Every view of the scene shares its parse and its resource loader. */
@@ -20,9 +20,7 @@ export function TscnSceneProvider({ scene, children }: TscnSceneProviderProps) {
   if (!error && drawnScene !== scene) setDrawnScene(scene);
   // A text that fails after one that parsed draws nothing and keeps the view, so a typo keeps the camera.
   if (error && drawnScene !== scene) throw new Error(`expected the text of a .tscn scene, got: ${error}`);
-  const store = jobStoreOf(scene);
-  const recorder = useSyncExternalStore(store.subscribe, store.get);
-  const jobs = useMemo(() => recorder?.view(), [recorder]);
+  const jobs = useSceneJobs(scene);
   const hierarchyValue = useMemo(
     () => ({ sceneGraph, panelId, scene, jobs }),
     [sceneGraph, panelId, scene, jobs]

@@ -44,7 +44,11 @@ export function relayEditorCameras(channel: PortChannel, cameras: EditorCameras)
     };
   }
 
-  const nodeOf = (type: EditorCameraType) => cameras.slot(type).node;
+  // A request after the stage unbinds would wait for a bind that never comes, and keep the view pending.
+  const nodeOf = (type: EditorCameraType) => {
+    if (!bound.has(type)) throw new Error(`expected a stage that binds the ${type}, got none`);
+    return cameras.slot(type).node;
+  };
   channel.serve('cameraGet', async (type: EditorCameraType, property: string) =>
     crossingValue(await nodeOf(type).get(property))
   );

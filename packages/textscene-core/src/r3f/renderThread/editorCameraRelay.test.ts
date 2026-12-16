@@ -48,7 +48,7 @@ function relayed() {
   const workerCameras = relayEditorCameras(worker, createEditorCameras());
   const pageCameras = createEditorCameras();
   const stopFollowing = followWorkerCameras(page, pageCameras);
-  return { workerCameras, pageCameras, poseSet, poseSent, stopFollowing };
+  return { page, workerCameras, pageCameras, poseSet, poseSent, stopFollowing };
 }
 
 describe('the editor camera relay', () => {
@@ -117,6 +117,15 @@ describe('the editor camera relay', () => {
 
     expect(node.isInsideTree()).toBe(false);
   });
+
+  it.each(['cameraGet', 'cameraSet', 'cameraCall'])(
+    'refuses a %s that arrives once no stage binds the camera, so the view does not wait for it',
+    async (method) => {
+      const { page } = relayed();
+
+      await expect(page.request(method, ['Camera3D', 'fov', []])).rejects.toThrow(/Camera3D/);
+    }
+  );
 
   it('counts a pose the page sets on both sides, as a change the worker draws', async () => {
     const { workerCameras, pageCameras, poseSet, poseSent } = relayed();

@@ -12,10 +12,19 @@ export function startRenderWorker(search: string): RenderWorkerStart | null {
   if (typeof Worker === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype))
     return null;
   const newWorker = () => new Worker(RENDER_WORKER_URL, { type: 'module' });
-  let started: Worker | null = newWorker();
+  let started = startEarly(newWorker);
   return () => {
     const worker = started ?? newWorker();
     started = null;
     return worker;
   };
+}
+
+/** The view's own start reports a refusal and draws on the page, so the early start only gives up. */
+function startEarly(newWorker: () => Worker): Worker | null {
+  try {
+    return newWorker();
+  } catch {
+    return null;
+  }
 }

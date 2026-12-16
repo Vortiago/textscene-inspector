@@ -47,6 +47,19 @@ describe('pacePageFrames', () => {
     expect(drawn).toHaveBeenCalledWith(16);
   });
 
+  it('skips a callback another callback of the same frame cancelled', () => {
+    const worker = manualFrames();
+    const paced = pacePageFrames(worker, () => {});
+    const cancelled = vi.fn();
+    paced.requestAnimationFrame(() => paced.cancelAnimationFrame(laterId));
+    const laterId = paced.requestAnimationFrame(cancelled);
+    paced.pageFrame();
+
+    worker.run(16);
+
+    expect(cancelled).not.toHaveBeenCalled();
+  });
+
   it('draws one frame for each page frame, however often the worker’s frames come', () => {
     const worker = manualFrames();
     const askForFrame = vi.fn();
