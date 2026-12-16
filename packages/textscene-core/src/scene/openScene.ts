@@ -19,7 +19,7 @@ import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
 import { keepSceneCommands, SceneCommandLog } from './sceneCommands.js';
-import { jobStoreOf, setJobRecorder } from './jobStore.js';
+import { jobReportOf, setJobRecorder } from './jobStore.js';
 import type { JobReport } from '../r3f/frameProfile/jobRecorder.js';
 
 export { DEFAULT_ROOT_SCENE_PATH };
@@ -190,7 +190,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
       const { JobRecorder } = await import('../r3f/frameProfile/jobRecorder.js');
       if (!isDisposed && request === recordingRequest) setJobRecorder(scene, new JobRecorder(scene.revision));
     },
-    jobs: (events) => jobStoreOf(scene).get()?.snapshot(events) ?? null,
+    jobs: (events) => jobReportOf(scene, events),
     rootScenePath,
     provider,
     parse,

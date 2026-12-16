@@ -1,0 +1,96 @@
+import * as logger from '@textscene/utils/logger';
+import type { Scene } from '../../scene/openScene.js';
+import { jobStoreOf, showWorkerJobs } from '../../scene/jobStore.js';
+import { configureJobWorkers, pageJobPolicy, type JobWidth } from '../../workers/jobPolicy.js';
+import type { JobReport } from '../frameProfile/jobRecorder.js';
+import type { PortChannel } from './portChannel.js';
+
+interface JobRecordingMessage {
+  isRecording: boolean;
+  width: JobWidth;
+}
+
+/** A report counts the scenes shown before it, so one of a scene the page has left shows nowhere. */
+interface WorkerJobsMessage {
+  scene: number;
+  report: JobReport;
+}
+
+export interface PageJobRecording {
+  /** Mirrors the recording of `scene` in the worker's copy, and shows that copy's jobs as its own. */
+  show(scene: Scene): void;
+  dispose(): void;
+}
+
+export function servePageJobRecording(channel: PortChannel): PageJobRecording {
+  let shown: Scene | null = null;
+  let shownCount = 0;
+  let stopWatching = () => {};
+  channel.on('jobs', ({ scene, report }: WorkerJobsMessage) => {
+    if (shown && scene === shownCount) showWorkerJobs(shown, report);
+  });
+  function leave(): void {
+    stopWatching();
+    if (shown) showWorkerJobs(shown, null);
+    shown = null;
+  }
+  return {
+    show(scene) {
+      leave();
+      shown = scene;
+      shownCount++;
+      const store = jobStoreOf(scene);
+      const send = (): void =>
+        channel.send('recordJobs', {
+          isRecording: store.get() !== undefined,
+          width: pageJobPolicy().requested,
+        });
+      send();
+      stopWatching = store.subscribe(send);
+    },
+    dispose: leave,
+  };
+}
+
+export interface WorkerJobRecording {
+  sceneOpened(scene: Scene): void;
+  /** Sends the jobs the open scene recorded, if it records. */
+  report(): void;
+}
+
+/** `inOrder` runs a task after the commands before it, so a recording sent before a text traces its jobs. */
+export function serveWorkerJobRecording(
+  channel: PortChannel,
+  inOrder: (task: () => Promise<void>) => void
+): WorkerJobRecording {
+  let scene: Scene | null = null;
+  let opened = 0;
+  channel.on('recordJobs', ({ isRecording, width }: JobRecordingMessage) => {
+    const target = scene;
+    if (isRecording) followPageWidth(width);
+    inOrder(async () => {
+      await target
+        ?.recordJobs(isRecording)
+        .catch((error) => logger.warn('[RenderWorker] job recording failed', error));
+    });
+  });
+  return {
+    sceneOpened(next) {
+      scene = next;
+      opened++;
+    },
+    report() {
+      const report = scene?.jobs(true);
+      if (report) channel.send('jobs', { scene: opened, report } satisfies WorkerJobsMessage);
+    },
+  };
+}
+
+/** The worker's job workers take the page's width, which a host sets before the first view mounts. */
+function followPageWidth(width: JobWidth): void {
+  try {
+    configureJobWorkers(width);
+  } catch (error) {
+    logger.warn('[RenderWorker] the job workers started before the page set their width', error);
+  }
+}

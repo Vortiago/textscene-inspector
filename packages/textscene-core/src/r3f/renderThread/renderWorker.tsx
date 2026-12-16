@@ -50,6 +50,7 @@ import { pacePageFrames, type AnimationFrames } from './pageFramePacing.js';
 import { remoteProvider } from './remoteProvider.js';
 import { drawnStatusReport } from './drawnStatusReport.js';
 import { shownFence } from './shownFence.js';
+import { serveWorkerJobRecording } from './jobRecordingRelay.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
 import type { WorkerStatusReport } from './remoteViewStatus.js';
@@ -148,8 +149,12 @@ export function serveRenderWorker(
   let applied = 0;
   /** Each command waits on the one before, so a scene's writes land in the page's order. */
   let applying: Promise<void> = Promise.resolve();
+  const jobs = serveWorkerJobRecording(channel, (task) => {
+    applying = applying.then(task);
+  });
 
   function report(): void {
+    jobs.report();
     if (!stage) return;
     stage.send({ view: stage.view, commands: applied, status: stage.store.status() });
   }
@@ -162,6 +167,7 @@ export function serveRenderWorker(
       rootScenePath,
       provider: remoteProvider(channel, reach, resolveDeclaredPath, countChange),
     });
+    jobs.sceneOpened(scene);
     // At once, as the page commits a new scene before its text: a first text that fails then keeps the view.
     flushSync(render);
   });

@@ -2,6 +2,7 @@ import type { AnimationTransport } from '../contexts/AnimationTransportContext.j
 import { servePageTransport } from './animationTransportRelay.js';
 import type { Scene } from '../../scene/openScene.js';
 import { watchSceneCommands } from '../../scene/sceneCommands.js';
+import { servePageJobRecording } from './jobRecordingRelay.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import type { ViewportMode } from '../viewportMode.js';
 import { createPortChannel } from './portChannel.js';
@@ -95,6 +96,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));
   channel.on('askFrame', pageFrames.ask);
   const transport = servePageTransport(channel, () => remote.commandSent());
+  const jobs = servePageJobRecording(channel);
   channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
     (pixels as ImagePixels).data.buffer as ArrayBuffer,
@@ -119,6 +121,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       stopCommands();
       stopServing();
       channel.send('scene', { rootScenePath: scene.rootScenePath, reach: providerReach(scene.provider) });
+      jobs.show(scene);
       stopServing = serveProvider(channel, scene.provider, () => remote.commandSent());
       stopCommands = watchSceneCommands(scene, (command) => {
         remote.commandSent();
@@ -156,6 +159,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     },
     dispose() {
       stopRecording();
+      jobs.dispose();
       pageFrames.stop();
       stopCommands();
       stopServing();
