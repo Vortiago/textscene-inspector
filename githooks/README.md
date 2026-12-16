@@ -15,8 +15,19 @@ beside `Name.ts`, and each pushed test file. CI runs the whole suite, the builds
 on each pull request and on `main`. To run every test that imports a file, run
 `pnpm exec vitest related --run <files>`.
 
-A push that changes or deletes a source file of core also runs `scripts/testOnlyExports.test.mjs`. It
-finds a value export that only tests import, which the tests beside the file do not.
+A push also runs each test that scans a whole tree when it changes or deletes a file in that tree.
+`TREE_SCANS` in `scripts/githooks/prePushPlan.mjs` lists them:
+
+| A push changes | The hook runs |
+|---|---|
+| A source file of core | The export, live-patch, grammar, material, texture and render-contract scans |
+| A comparison sheet, `docs/comparison/` or `README.md`, or a source file of core | `scripts/compare-docs/sheets.test.mjs` |
+| A source file of a package or an app | `scripts/frameGarbage/frameReach.test.mjs` |
+| A tracked file that is not a binary payload | `scripts/godot-source-decoupling.test.mjs` |
+| Code under `packages`, `apps` or `scripts`, or `THIRD-PARTY-NOTICES.md` | `scripts/third-party-notices.test.mjs` |
+| A file in `scripts/visual/scenes/` or `scripts/visual/baselines/` | `scripts/visual/scenes.test.mjs` |
+
+A change to a test file runs only the decoupling and notices scans, because only they read test files.
 
 A pushed TypeScript file type-checks its package and every package that depends on it. A change
 in `apps/textscene-web` checks only the web previewer. A change in `packages/textscene-core`
