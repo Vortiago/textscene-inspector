@@ -44,5 +44,6 @@ export {
   settleCanvas,
   settledFrame,
   viewStillDrawing,
+  viewStillOpening,
   writeCaptureImage,
 } from './preview/capture.mjs';

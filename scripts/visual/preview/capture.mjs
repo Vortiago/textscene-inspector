@@ -183,6 +183,12 @@ export function sceneStillLoading(page) {
   return statusesStillAttached(page, LOADING_STATUS_IDS);
 }
 
+/** Why the opened view has not settled by its statuses, or null: its pixels may move until a seek. */
+export async function viewStillOpening(page) {
+  await page.waitForTimeout(SETTLE_INITIAL_MS);
+  return sceneStillLoading(page);
+}
+
 /** The reason a render worker has not drawn the page's last change, or null once it has. */
 export function viewStillDrawing(page) {
   return statusesStillAttached(page, [WORKER_FRAME_STATUS_TESTID]);
