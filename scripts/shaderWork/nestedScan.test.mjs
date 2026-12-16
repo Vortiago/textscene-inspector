@@ -34,6 +34,14 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
+  it('rejects a scan of an outer list in a callback a tree visitor runs per statement', async () => {
+    const code = `
+      import { rewriteFunction } from '../../language/lowering/rewrite.js';
+      export const stores = (main: FunctionNode, images: string[]) =>
+        rewriteFunction(main, (statement) => (images.indexOf(statement.kind) < 0 ? [] : statement));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
   it("allows a scan of each element's own list", async () => {
     const code = `
       export const shared = (globals: { words: string[] }[]) =>

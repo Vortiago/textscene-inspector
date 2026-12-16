@@ -372,6 +372,7 @@ function withoutSharedStatements(
 ): Statement[] {
   const dropped: Statement[] = [];
   const lost = new Set<string>();
+  const sharedNames = new Set(arrays.map(({ name }) => name));
   const drop = (statement: Statement): Statement[] => {
     dropped.push(statement);
     for (const name of writtenNames(block([statement], statement.position))) lost.add(name);
@@ -384,14 +385,14 @@ function withoutSharedStatements(
     // An earlier phase's store draws in that phase's own pass.
     if (isStore(statement)) return [];
     if (isFedByLost(statement, lost)) return drop(statement);
-    if (statement.kind === 'control flow' && !touchesShared(statement.expressions, arrays))
+    if (statement.kind === 'control flow' && !touchesShared(statement.expressions, sharedNames))
       return [
         {
           ...statement,
           blocks: statement.blocks.map((inner) => ({ ...inner, statements: inner.statements.flatMap(keep) })),
         },
       ];
-    if (touchesShared(statementExpressions(statement), arrays)) return drop(statement);
+    if (touchesShared(statementExpressions(statement), sharedNames)) return drop(statement);
     return [statement];
   };
   const kept = statements.flatMap(keep);
@@ -407,12 +408,9 @@ function isFedByLost(statement: Statement, lost: ReadonlySet<string>): boolean {
   return someIn(everyExpressionIn(whole), (part) => part.kind === 'variable' && lost.has(part.name));
 }
 
-function touchesShared(expressions: readonly Expression[], arrays: readonly SharedArray[]): boolean {
+function touchesShared(expressions: readonly Expression[], sharedNames: ReadonlySet<string>): boolean {
   return expressions.some((expression) =>
-    someIn(
-      everyExpression(expression),
-      (part) => part.kind === 'variable' && arrays.some(({ name }) => name === part.name)
-    )
+    someIn(everyExpression(expression), (part) => part.kind === 'variable' && sharedNames.has(part.name))
   );
 }
 

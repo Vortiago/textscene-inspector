@@ -24,6 +24,17 @@ const PER_ELEMENT_CALLBACKS = new Set([
   'sort',
 ]);
 
+/** The shader tree walks that run a callback once per node of a tree a user program sets. */
+const TREE_VISITORS = new Set([
+  'rewriteFunction',
+  'rewriteBlock',
+  'mapScoped',
+  'withExpressionsMapped',
+  'mappedParts',
+  'someIn',
+  'variablesRead',
+]);
+
 /** The calls whose result is no longer than the list they are called on. */
 const LENGTH_KEEPING_CALLS = new Set(['map', 'filter', 'slice']);
 
@@ -103,6 +114,12 @@ const isPerElementCallback = (fn) =>
   fn.parent.arguments.includes(fn) &&
   PER_ELEMENT_CALLBACKS.has(methodNameOf(fn.parent));
 
+const isTreeVisitorCallback = (fn) =>
+  fn.parent?.type === 'CallExpression' &&
+  fn.parent.arguments.includes(fn) &&
+  fn.parent.callee.type === 'Identifier' &&
+  TREE_VISITORS.has(fn.parent.callee.name);
+
 /** The loop or per-element call that runs the node once per pass, if it repeats over a user list. */
 function enclosingRepeat(node, scope) {
   let child = node;
@@ -110,6 +127,7 @@ function enclosingRepeat(node, scope) {
     const runsEachPass = child !== parent.init && child !== parent.right;
     if (LOOPS.has(parent.type) && runsEachPass) return passesOverUserList(parent, scope) ? parent : undefined;
     if (!isFunction(parent)) continue;
+    if (isTreeVisitorCallback(parent)) return parent.parent;
     if (!isPerElementCallback(parent)) return undefined;
     return hasFixedLength(parent.parent.callee.object, scope) ? undefined : parent.parent;
   }
