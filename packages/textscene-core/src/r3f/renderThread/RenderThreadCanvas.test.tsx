@@ -1,9 +1,9 @@
+import '../sceneLiveTree';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { RenderThreadCanvas } from './RenderThreadCanvas';
 import { fakeRenderWorker, type FakeRenderWorker } from './renderThread.testkit';
 import { openScene } from '../../scene/openScene';
-import type { NodeHandle } from '../../scene/nodeHandle';
 
 const SCENE = `[gd_scene format=3]
 
@@ -87,16 +87,45 @@ describe('RenderThreadCanvas', () => {
     expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('Error creating WebGL context.'));
   });
 
-  it('selects the node of the path the worker picked, and none for a click on nothing', () => {
-    const scene = openRoot();
-    vi.spyOn(scene, 'getNodeOrNull').mockImplementation((path) => ({ path }) as unknown as NodeHandle);
+  it('selects the node of the path the worker picked, and none for a click on nothing', async () => {
+    const onSelect = vi.fn();
+    const { worker } = mount({ onSelect });
+
+    act(() => worker.emit({ kind: 'event', name: 'select', payload: 'Child' }));
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalled());
+    act(() => worker.emit({ kind: 'event', name: 'select', payload: null }));
+
+    expect(onSelect.mock.calls.map(([node]) => node?.path ?? null)).toEqual(['/root/Root/Child', null]);
+  });
+
+  it('selects a node an instance seats once the page loads that instance', async () => {
+    const files: Record<string, string> = {
+      'res://hud.tscn':
+        '[gd_scene format=3]\n[node name="Hud" type="Node3D"]\n[node name="Score" type="Node3D" parent="."]\n',
+    };
+    const source =
+      '[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://hud.tscn" id="hud"]\n' +
+      '[node name="Root" type="Node3D"]\n[node name="Hud" parent="." instance=ExtResource("hud")]\n';
+    const scene = openScene({ source, provider: { loadResource: async (path) => files[path] ?? null } });
     const onSelect = vi.fn();
     const { worker } = mount({ scene, onSelect });
 
-    act(() => worker.emit({ kind: 'event', name: 'select', payload: 'Child' }));
-    act(() => worker.emit({ kind: 'event', name: 'select', payload: null }));
+    act(() => worker.emit({ kind: 'event', name: 'select', payload: 'Hud/Score' }));
 
-    expect(onSelect.mock.calls.map(([node]) => node?.path ?? null)).toEqual(['Child', null]);
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: 'Score' })));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pick still loading once the worker picks again', async () => {
+    const scene = openRoot();
+    const onSelect = vi.fn();
+    const { worker } = mount({ scene, onSelect });
+
+    act(() => worker.emit({ kind: 'event', name: 'select', payload: 'Missing' }));
+    act(() => worker.emit({ kind: 'event', name: 'select', payload: 'Child' }));
+
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalled());
+    expect(onSelect.mock.calls.map(([node]) => node?.path ?? null)).toEqual(['/root/Root/Child']);
   });
 
   it('ends the worker once unmounted', () => {

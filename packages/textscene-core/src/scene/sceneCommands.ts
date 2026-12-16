@@ -1,6 +1,7 @@
 import * as logger from '@textscene/utils/logger';
 import { isNodeHandle } from '@textscene/utils/treeNode';
 import type { NodeHandle } from './nodeHandle.js';
+import { whenNodeLoads } from './whenNodeLoads.js';
 import type { Scene } from './openScene.js';
 import type { CallArgument } from './portedMethod.js';
 import { variant, type SceneValue } from './variant.js';
@@ -107,7 +108,7 @@ export async function applySceneCommand(
 ): Promise<void> {
   try {
     if (command.kind === 'source') return scene.setSource(command.source);
-    const node = await loadedNode(scene, command.path, stopped);
+    const node = await whenNodeLoads(scene, command.path, stopped);
     if (command.kind === 'set') {
       await node.set(command.property, sceneValueOf(command.value));
       return;
@@ -118,27 +119,6 @@ export async function applySceneCommand(
     if (stopped.aborted) return;
     logger.warn(`[sceneCommands] the mirror refused a ${command.kind} the host made`, error);
   }
-}
-
-/** The host found the node in the same files, so the mirror's load of its instance seats it in time. */
-function loadedNode(scene: Scene, path: string, stopped: AbortSignal): Promise<NodeHandle> {
-  return new Promise((resolve, reject) => {
-    const unobserve = scene.observe(null, find);
-    const abandon = () => {
-      unobserve();
-      reject(stopped.reason);
-    };
-    stopped.addEventListener('abort', abandon, { once: true });
-    if (stopped.aborted) abandon();
-    else find();
-    function find(): void {
-      const node = scene.getNodeOrNull(path);
-      if (!node) return;
-      unobserve();
-      stopped.removeEventListener('abort', abandon);
-      resolve(node);
-    }
-  });
 }
 
 export function commandValue(value: SceneValue): CommandValue {
@@ -158,6 +138,6 @@ function callArgumentOf(
   arg: CommandArgument,
   stopped: AbortSignal
 ): CallArgument | Promise<NodeHandle> {
-  if (typeof arg === 'object' && 'node' in arg) return loadedNode(scene, arg.node, stopped);
+  if (typeof arg === 'object' && 'node' in arg) return whenNodeLoads(scene, arg.node, stopped);
   return sceneValueOf(arg);
 }

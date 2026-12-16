@@ -707,7 +707,7 @@ export default [
     },
   },
 
-  // The port channel counts each message the page sends the render worker, so a settle waits for it.
+  // The port channel counts each page message, and the page loads a worker's path before it resolves it.
   {
     files: ['packages/textscene-core/src/r3f/renderThread/**/*.{ts,tsx}'],
     ignores: ['**/portChannel.ts', '**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts'],
@@ -719,6 +719,11 @@ export default [
           message:
             'Send through the port channel (portChannel.ts), whose counter counts each change the worker draws. A raw post skips the count, so the view settles before the worker draws it.',
         },
+        ...['getNode', 'getNodeOrNull'].map((property) => ({
+          property,
+          message:
+            "Resolve a path the worker found with whenNodeLoads (scene/whenNodeLoads.ts). The page's scene loads an instance only when asked, so a lookup misses a node the worker draws.",
+        })),
       ],
     },
   },

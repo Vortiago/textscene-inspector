@@ -21,6 +21,7 @@ import { useOuterAnimationTransport } from '../contexts/AnimationTransportContex
 import { useFollowedSceneFiles } from '../sceneResourcePipeline.js';
 import { SelectedPathScope } from '../contexts/SelectionContext.js';
 import { liveNodePathOf } from '../../scene/nodePathWalk.js';
+import { whenNodeLoads } from '../../scene/whenNodeLoads.js';
 
 export interface RenderThreadCanvasProps extends TscnCanvasProps {
   renderWorker: () => RenderWorkerHandle;
@@ -141,7 +142,7 @@ function useRenderThread(renderWorker: () => RenderWorkerHandle, onFailure: (rea
   return thread;
 }
 
-/** A click in the worker's stage names a node by path, which the page's own scene resolves. */
+/** A click in the worker's stage names a node by path, which the page's scene resolves once it loads it. */
 function useSelectionFrom(
   thread: RenderThread | null,
   scene: Scene,
@@ -151,14 +152,23 @@ function useSelectionFrom(
   useLayoutEffect(() => {
     latest.current = { scene, onSelect };
   }, [scene, onSelect]);
-  useEffect(
-    () =>
-      thread?.onSelect((path) => {
-        const { scene: current, onSelect: select } = latest.current;
-        select?.(path === null ? null : current.getNodeOrNull(path));
-      }),
-    [thread]
-  );
+  useEffect(() => {
+    if (!thread) return undefined;
+    let pick = new AbortController();
+    thread.onSelect((path) => {
+      pick.abort(new Error('expected the pick to resolve, got a newer one'));
+      pick = new AbortController();
+      const { scene: picked, onSelect: select } = latest.current;
+      if (path === null) return select?.(null);
+      const { signal } = pick;
+      whenNodeLoads(picked, path, signal).then(
+        (node) => !signal.aborted && latest.current.scene === picked && latest.current.onSelect?.(node),
+        // A newer pick or the unmount replaced this one, which then says nothing.
+        () => {}
+      );
+    });
+    return () => pick.abort(new Error('expected the pick to resolve, got an unmounted view'));
+  }, [thread]);
 }
 
 /** The page's camera nodes answer through the worker's while its stages bind them. */

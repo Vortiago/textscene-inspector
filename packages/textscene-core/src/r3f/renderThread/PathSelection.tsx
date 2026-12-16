@@ -29,6 +29,7 @@ function selectedHandle(
   revision: number
 ): NodeHandle | null | undefined {
   if (path === undefined || path === null) return path;
+  // eslint-disable-next-line no-restricted-properties -- the worker's own scene, read again on each load
   const handle = scene.getNodeOrNull(path);
   if (!handle)
     logger.info(`[RenderWorker] the page outlines ${path}, which revision ${revision} does not hold`);
