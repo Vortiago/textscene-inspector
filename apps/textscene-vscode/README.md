@@ -63,6 +63,14 @@ gives the rules, the glTF checks included.
 
 To change the settings, search for `textscene` in the Settings editor.
 
+## What it does not do
+
+- It reads Godot 4 scenes only. It does not support a Godot 3 scene (`format=2`).
+- It runs no scripts, GDScript or C#. The preview shows what the `.tscn` file holds, in every
+  mode. A scene that builds or moves its nodes from a script looks different in Godot. Godot's
+  editor runs `@tool` (GDScript) and `[Tool]` (C#) scripts. The preview does not, so their changes
+  do not show here.
+
 ## More
 
 - Every feature in detail, with its limits: the [user guide](https://github.com/Vortiago/textscene-inspector/blob/main/docs/user-guide-vscode.md).
