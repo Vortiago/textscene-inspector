@@ -129,10 +129,26 @@ function checkDerivatives(declaration: TemplateDeclaration): void {
       );
 }
 
+/** A constructed sampler of a type no declared sampler may take: `sampler2DShadow(tex, smp)`. */
+function checkConstructedSamplers(declaration: TemplateDeclaration): void {
+  if (declaration.kind !== 'function') return;
+  for (const node of everyExpressionIn(declaration.body))
+    if (node.type !== 'sampler' && isSamplerType(node.type) && !isSampledTextureSupported(node.type))
+      throw unsupportedSampledType(node.type, node.position);
+}
+
+const unsupportedSampledType = (type: string, position: SourcePosition) =>
+  new ComputeRefusal(
+    'unsupported',
+    `expected a texture or a combined sampler of 1D, 2D, 3D, Cube, 2DArray, CubeArray, 2DMS or 2DMSArray, found ${type}`,
+    position
+  );
+
 /** The program `stage` describes: its resources, workgroup size and specialisation constants. */
 export function computeProgram(path: string, stage: TemplateStageNode): ComputeProgram {
   stage.declarations.forEach(checkLayoutIdentifiers);
   stage.declarations.forEach(checkDerivatives);
+  stage.declarations.forEach(checkConstructedSamplers);
   const structOf = structsOf(stage);
   const drafts: ResourceDraft[] = [];
   let workgroup: Workgroup = [NO_SIZE, NO_SIZE, NO_SIZE];
@@ -319,12 +335,7 @@ function opaqueResource(global: GlobalNode): ResourceDraft | undefined {
   };
   if (type === 'sampler') return { ...common, kind: 'sampler', access: 'read' };
   if (isImage) return imageResource(common, qualifiers);
-  if (!isSampledTextureSupported(type))
-    throw new ComputeRefusal(
-      'unsupported',
-      `expected a texture or a combined sampler of 1D, 2D, 3D, 2DArray, 2DMS or 2DMSArray, found ${type}`,
-      position
-    );
+  if (!isSampledTextureSupported(type)) throw unsupportedSampledType(type, position);
   return { ...common, kind: isTextureType(type) ? 'texture' : 'sampled texture', access: 'read' };
 }
 
