@@ -80,7 +80,7 @@ function defaultClip(reg: PlayerRegistration): string | null {
   return reg.clips.find((c) => c !== RESET_CLIP) ?? reg.clips[0] ?? null;
 }
 
-const NO_OP: AnimationTransport = {
+const NO_TRANSPORT: AnimationTransport = {
   activePath: null,
   setActivePath: () => {},
   clips: [],
@@ -104,7 +104,7 @@ const NO_OP: AnimationTransport = {
   reportTime: () => {},
 };
 
-const AnimationTransportContext = createContext<AnimationTransport>(NO_OP);
+const AnimationTransportContext = createContext<AnimationTransport>(NO_TRANSPORT);
 AnimationTransportContext.displayName = 'AnimationTransportContext';
 
 export function useAnimationTransport(): AnimationTransport {
@@ -128,7 +128,7 @@ export function useIsActivePath(path: string | null): boolean {
 /** The transport a provider above gives, or null with none. */
 export function useOuterAnimationTransport(): AnimationTransport | null {
   const transport = useContext(AnimationTransportContext);
-  return transport === NO_OP ? null : transport;
+  return transport === NO_TRANSPORT ? null : transport;
 }
 
 /** Gives the view `transport`, as a render worker gives its view the page's. */
@@ -144,10 +144,26 @@ export function ProvidedAnimationTransport({
   );
 }
 
+/** True under a transport the view made for itself, which no host shows as controls. */
+const OwnTransportContext = createContext(false);
+OwnTransportContext.displayName = 'OwnTransportContext';
+
 /** The view's transport: the one a provider above gives, so the previewer's Animation tab drives it. */
 export function AnimationTransportScope({ children }: { children: ReactNode }) {
-  const hasOuter = useContext(AnimationTransportContext) !== NO_OP;
-  return hasOuter ? children : <AnimationTransportProvider>{children}</AnimationTransportProvider>;
+  const hasOuter = useContext(AnimationTransportContext) !== NO_TRANSPORT;
+  if (hasOuter) return children;
+  return (
+    <OwnTransportContext.Provider value={true}>
+      <AnimationTransportProvider>{children}</AnimationTransportProvider>
+    </OwnTransportContext.Provider>
+  );
+}
+
+/** Whether a host, such as the previewer's Animation tab, gives the view playback controls. */
+export function useHasHostControls(): boolean {
+  const transport = useContext(AnimationTransportContext);
+  const isOwnTransport = useContext(OwnTransportContext);
+  return transport !== NO_TRANSPORT && !isOwnTransport;
 }
 
 export function AnimationTransportProvider({ children }: { children: ReactNode }) {

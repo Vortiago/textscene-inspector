@@ -24,7 +24,7 @@ export class ShaderClock {
 
 /** The previewer's playback controls, as `AnimationTransportContext` holds them. */
 export interface Playback {
-  /** False in a scene with no AnimationPlayer, which has no controls. */
+  /** False with no AnimationPlayer selected, and in a running game, which has no controls. */
   readonly hasPlayer: boolean;
   readonly playState: 'stopped' | 'playing' | 'paused';
   /** The playhead in seconds. */
