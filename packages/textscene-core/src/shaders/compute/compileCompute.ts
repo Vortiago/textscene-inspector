@@ -2,7 +2,7 @@ import { CompileWorkError, spendLinesOf, withCompileWork } from '../language/com
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import { parseTemplateStage } from '../template/parseTemplate.js';
 import { preprocess } from '../template/preprocess.js';
-import type { StageLine } from '../template/stages.js';
+import { stageLinesOf, type StageLine } from '../template/stages.js';
 import { checkSourcePath, checkSourceText, computeStageLines, type ComputeSource } from './computeFile.js';
 import { computeProgram, type ComputeProgram } from './computeProgram.js';
 import { ComputeRefusal, type ComputeRefusalKind } from './computeRefusal.js';
@@ -52,18 +52,11 @@ export function compileComputeStage(source: ComputeStageSource): ComputeCompilat
     } catch (error) {
       return { refusal: diagnosticOf(error, []) };
     }
-    const lines = source.text
-      .split('\n')
-      .map((text, index) => ({ text, file: source.path, line: index + 1 }));
-    return compiledStage(source.path, lines);
+    return compiledStage(source.path, stageLinesOf(source.text, source.path));
   });
 }
 
 function compiledStage(path: string, lines: readonly StageLine[]): ComputeCompilation {
-  return withCompileWork(() => compiledWithin(path, lines));
-}
-
-function compiledWithin(path: string, lines: readonly StageLine[]): ComputeCompilation {
   try {
     const preprocessed = preprocess(lines);
     const program: SpecialisableProgram = {

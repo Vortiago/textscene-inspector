@@ -12,13 +12,14 @@ import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess } from './preprocess.js';
 import { variantLines } from './variant.js';
 import { DEFAULT_SKY } from '../sky/defaultSky.testkit';
+import { stageLinesOf } from './stages.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 
 /** The emitted template stage whose `main` is `body` and leaves its result in `color`. */
 function stageOf(globals: string, body: string, resources = programResources()) {
   const text = `layout(location = 0) out vec4 color;\n${globals}\nvoid main() {\n${body}\n}`;
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+  const lines = stageLinesOf(text, 't.glsl');
   const stage = parseTemplateStage('fragment', preprocess(variantLines(lines, NO_DEFINES)));
   return emitTemplateStage(stage, new Map(), { name: 'color', type: 'vec4' }, resources);
 }

@@ -60,10 +60,7 @@ export class SceneCommandLog {
   }
 
   /** Tells `listener` each command of the current text, earlier ones `isReplayable` keeps at once. */
-  watch(
-    listener: SceneCommandListener,
-    isReplayable: (command: SceneCommand) => boolean = () => true
-  ): () => void {
+  watch(listener: SceneCommandListener, isReplayable: (command: SceneCommand) => boolean): () => void {
     for (const { command } of this.entries.slice(0, this.toldCount))
       if (command && isReplayable(command)) listener(command);
     this.listeners.add(listener);

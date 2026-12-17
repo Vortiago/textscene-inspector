@@ -8,6 +8,10 @@ export type Lane = number | boolean;
 /** A lane, or the lanes of a vector or column-major matrix, a struct's members, or an array. */
 export type Value = Lane | Value[];
 
+/** The lanes of a scalar or a vector, as `T` where the caller knows the scalar is numeric. */
+export const lanesOf = <T extends Lane = Lane>(value: Value): T[] =>
+  (Array.isArray(value) ? value : [value]) as T[];
+
 /** The nearest 16-bit float, ties to even, as a number: `f16vec` lanes keep this precision. */
 function halfRound(value: number): number {
   return halfToFloat(roundToHalf(value));

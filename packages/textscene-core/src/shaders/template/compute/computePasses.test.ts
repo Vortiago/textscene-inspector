@@ -6,9 +6,7 @@ import { variantLines } from '../variant.js';
 import { colorCountOf, computePasses, type ComputeTarget } from './computePasses.js';
 import { withHeldMembers } from './heldMembers.js';
 import { ownTemplateStage } from '../link.js';
-
-const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
+import { computeStageOf, NO_DEFINES } from './computeStage.testkit.js';
 /** The compute stage of `text`, which declares two images and a `main`. */
 function stageOf(main: string, globals = '') {
   const text = [
@@ -18,8 +16,7 @@ function stageOf(main: string, globals = '') {
     globals,
     `void main() {\n${main}\n}`,
   ].join('\n');
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-  return parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
+  return computeStageOf(text);
 }
 
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;

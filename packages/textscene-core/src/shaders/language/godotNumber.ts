@@ -1,5 +1,5 @@
 import { stringNum } from '../../godot/string/stringNumber.js';
-import { stringToDouble } from '../../godot/string/strtod.js';
+import { stringToDouble, stringToFloat32 } from '../../godot/string/strtod.js';
 
 /** `f2sp0(rtos(value))` (`shader_compiler.cpp:180`) adds `.0` to a text with no point. */
 function godotFloatText(value: number): string {
@@ -12,7 +12,7 @@ function withPoint(text: string): string {
 
 /** `Scalar::real` from Godot's reader. Throws for a text no GLSL compiler reads. */
 export function godotLiteralScalar(literal: string): number {
-  const scalar = Math.fround(stringToDouble(literal));
+  const scalar = stringToFloat32(literal);
   godotConstantDouble(scalar);
   return scalar;
 }

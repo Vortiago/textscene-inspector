@@ -19,6 +19,11 @@ describe('castVariant', () => {
     expect(castText('Vector3(1.9, -1.9, 0)', T.VECTOR3I)).toBe('Vector3i(1, -1, 0)');
   });
 
+  it('reads an overflowing String as the infinity of its sign (ustring.cpp:2680)', () => {
+    expect(castText('"1e400"', T.FLOAT)).toBe('inf');
+    expect(castText('"-1e400"', T.FLOAT)).toBe('-inf');
+  });
+
   it('booleanises a number and a string', () => {
     expect(castText('0.0', T.BOOL)).toBe('false');
     expect(castText('"false"', T.BOOL)).toBe('true');

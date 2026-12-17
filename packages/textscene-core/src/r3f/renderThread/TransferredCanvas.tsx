@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useViewFocus } from '../editorView/viewFocus.js';
+import { useDeviceDpr } from '../viewShow/ViewShowContext.js';
 import { answerStageRequest, forwardStageInput } from './forwardStageInput.js';
 import { markBusyWhileDrawing } from './markBusyWhileDrawing.js';
 import type { ViewportMode } from '../viewportMode.js';
@@ -33,6 +34,14 @@ export function TransferredCanvas({
       unmark();
     };
   }, [thread, mode]);
+  const devicePixelRatio = useDeviceDpr();
+  const sentDevicePixelRatio = useRef(devicePixelRatio);
+  // A zoom or a move to another display may leave the size as it was, so the observer says nothing.
+  useEffect(() => {
+    if (sentDevicePixelRatio.current === devicePixelRatio) return;
+    sentDevicePixelRatio.current = devicePixelRatio;
+    thread.resize(sizeOf(canvasRef.current!));
+  }, [thread, devicePixelRatio]);
   useEffect(() => {
     if (latestOptions.current === options) return;
     latestOptions.current = options;
@@ -66,10 +75,14 @@ function useStageInput(thread: RenderThread, canvas: HTMLCanvasElement | null): 
   useViewFocus(canvas);
   useEffect(() => {
     if (!canvas) return undefined;
-    thread.onStageRequest((request) => answerStageRequest(canvas, request));
-    return forwardStageInput(canvas, thread.input, {
+    const stopAnswering = thread.onStageRequest((request) => answerStageRequest(canvas, request));
+    const stopForwarding = forwardStageInput(canvas, thread.input, {
       isFreelookAvailable: () => thread.status.status().freelook?.isAvailable ?? false,
     });
+    return () => {
+      stopAnswering();
+      stopForwarding();
+    };
   }, [thread, canvas]);
 }
 

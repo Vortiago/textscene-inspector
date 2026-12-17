@@ -11,11 +11,10 @@ import {
   workgroupSizeOf,
 } from './computeProgram.js';
 import { ComputeRefusal } from './computeRefusal.js';
+import { stageLinesOf } from '../template/stages.js';
 
 function stageOf(text: string) {
-  const lines = `#version 450\n${text}`
-    .split('\n')
-    .map((line, index) => ({ text: line, file: 'program.glsl', line: index + 1 }));
+  const lines = stageLinesOf(`#version 450\n${text}`, 'program.glsl');
   return parseTemplateStage('compute', preprocess(lines));
 }
 
