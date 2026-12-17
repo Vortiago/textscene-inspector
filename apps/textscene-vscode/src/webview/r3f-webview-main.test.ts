@@ -239,6 +239,16 @@ describe('mountR3FWebview', () => {
     expect(listenersAtReady).toEqual([messageListeners.length, messageListeners.length]);
   });
 
+  it('asks for the render worker script once a document, with its listener installed', async () => {
+    const listenersAtRequest: number[] = [];
+    const postMessage = vi.fn((message: WebviewToHostMessage) => {
+      if (message.type === 'renderWorkerScriptRequest') listenersAtRequest.push(messageListeners.length);
+    });
+    await mountFresh(undefined, postMessage);
+
+    expect(listenersAtRequest).toEqual([1]);
+  });
+
   it('hands <TscnPreviewShell> a scene without text and a stable vscode- panelId', async () => {
     await mountFresh();
 

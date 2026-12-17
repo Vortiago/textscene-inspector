@@ -2,7 +2,7 @@ import { diffMask, pixelsWhere } from '../vscode/pixels.mjs';
 import { CANVAS_2D_TESTIDS } from '../visual/preview/appContract.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture, shootCanvas } from './openFixture.mjs';
-import { expandAllTreeRows, selectOutlinerNode, SELECT_SETTLE_MS, treeRow } from './outliner.mjs';
+import { awaitInputShown, expandAllTreeRows, selectOutlinerNode, treeRow } from './outliner.mjs';
 import { navigate } from './cameraPreviewScenario.mjs';
 
 export const SWITCH_FIXTURE = 'in-game/unit-mode-switch.tscn';
@@ -68,7 +68,7 @@ export async function runModeSwitchScenario(browser, baseUrl) {
   await viewButton(page, '3D').click();
   await expandAllTreeRows(page);
   await selectOutlinerNode(page, SELECTED_NODE);
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   const opening = await shoot(page);
   // A moved camera, so the return to 3D shows whether the view kept the pose.
   await navigate(page, canvas);

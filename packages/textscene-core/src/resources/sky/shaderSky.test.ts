@@ -275,7 +275,7 @@ describe('buildShaderSkyEnvironment of a shader sky', () => {
     installNodesHandler(renderer, 'linear');
     const environment = shaderSkyEnvironment(renderer, decodeSky({}, shaderMaterial(TINTED_SKY)))!;
 
-    expect([environment.radianceInPlace, environment.setLights]).toEqual([undefined, undefined]);
+    expect(environment.radianceInPlace).toBeUndefined();
     environment.dispose();
   });
 });
@@ -316,7 +316,7 @@ describe('buildShaderSkyEnvironment of a sky material whose shader Godot generat
     installNodesHandler(renderer, 'linear');
     const environment = shaderSkyEnvironment(renderer, builtInSky('PanoramaSkyMaterial'))!;
 
-    expect([environment.radianceInPlace, environment.setLights]).toEqual([undefined, undefined]);
+    expect(environment.radianceInPlace).toBeUndefined();
     environment.dispose();
   });
 });

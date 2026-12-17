@@ -1,7 +1,3 @@
-/**
- * A switch between two non-null scenes fires `clearAll()`, so no selection
- * leaks into the new scene. A mock TscnCanvas spares happy-dom a WebGL context.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -50,9 +46,8 @@ describe('<TextShell> scene-switch (WI-UX-5)', () => {
     expect(anySelected).toBeNull();
   });
 
-  it('does NOT fire clearAll on the initial null → first-scene mount transition', async () => {
-    // A mount-time clearAll would erase a selection made right after mount, so a
-    // selection on the first scene must stick.
+  it('does NOT fire clearSelection on the initial null → first-scene mount transition', async () => {
+    // A mount-time clear would erase a selection made right after mount.
     const { container } = render(<TextShell panelId="p1" content={FIXTURE_A} />);
 
     // Wait for lazy SceneTreeViewer to resolve before querying DOM.

@@ -80,6 +80,8 @@ describe('usePreviewFrameloop', () => {
       awaitedCamera: null,
       isAwaitingYield: false,
       isAwaitingProbes: false,
+      isAwaitingSky: false,
+      isAwaitingRestore: false,
       work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     };
     const facts = { scriptedNodeCount: 0, hasCurrentCamera: false };
@@ -99,6 +101,8 @@ describe('usePreviewFrameloop', () => {
       awaitedCamera: null,
       isAwaitingYield: false,
       isAwaitingProbes: false,
+      isAwaitingSky: false,
+      isAwaitingRestore: false,
       work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
       facts: { scriptedNodeCount: 0, hasCurrentCamera: false },
     });

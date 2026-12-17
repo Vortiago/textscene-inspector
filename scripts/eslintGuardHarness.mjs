@@ -24,3 +24,13 @@ export async function reportedOn(code, file) {
   ];
   return linter.verify(code, config, 'sample.ts').map((message) => message.ruleId);
 }
+
+/** The ids of `rule`'s reports on `code`, with the setting the repo's config resolves for `file`. */
+export async function reportedByRule(rule, code, file) {
+  const config = await eslint.calculateConfigForFile(file);
+  const setting = config.rules?.[rule];
+  if (!setting) return [];
+  const linter = new Linter({ configType: 'flat' });
+  const flat = [{ files: ['**/*.ts'], languageOptions: { parser: tsparser }, rules: { [rule]: setting } }];
+  return linter.verify(code, flat, 'sample.ts').map((message) => message.ruleId);
+}

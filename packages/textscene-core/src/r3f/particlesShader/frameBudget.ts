@@ -4,8 +4,8 @@ const FRAME_BUDGET_MS = 8;
 /** GPU invocations the settles queue in one frame: the fragments of a 1080p screen, drawn each frame. */
 const FRAME_INVOCATIONS = 1920 * 1080;
 
-/** Written only by the frame callback of `nextFrame`. */
-let frameStart = -Infinity;
+/** Cleared by `nextFrame`'s callback, set by the frame's first turn: a draw run between spends no budget. */
+let frameStart: number | null = -Infinity;
 /** Cleared by the frame callback of `nextFrame`, and grown by each turn of that frame. */
 let frameInvocations = 0;
 /** Cleared by the frame callback that resolves it. */
@@ -21,6 +21,7 @@ export async function inFrameTurn<T>(work: () => T, invocations: number): Promis
 
 /** A frame always holds one turn, so a step larger than the GPU share still runs. */
 function hasRoomFor(invocations: number): boolean {
+  frameStart ??= performance.now();
   if (performance.now() - frameStart >= FRAME_BUDGET_MS) return false;
   return frameInvocations === 0 || frameInvocations + invocations <= FRAME_INVOCATIONS;
 }
@@ -28,7 +29,7 @@ function hasRoomFor(invocations: number): boolean {
 function nextFrame(): Promise<void> {
   pendingFrame ??= new Promise((resolve) =>
     requestAnimationFrame(() => {
-      frameStart = performance.now();
+      frameStart = null;
       frameInvocations = 0;
       pendingFrame = null;
       resolve();

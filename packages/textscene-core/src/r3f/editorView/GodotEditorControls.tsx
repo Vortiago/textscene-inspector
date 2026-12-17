@@ -7,10 +7,10 @@ import { EditorControlsHandle } from './EditorControlsHandle.js';
 import { useEditorNavigation } from './useEditorNavigation.js';
 import { useFreelook } from './useFreelook.js';
 import { useViewFocus } from './viewFocus.js';
+import { useStageElement } from '../hooks/useStageElement.js';
 
 // No damping: Godot's `orbit_inertia` and `freelook_inertia` default to 0, so a capture settles at once.
 export function GodotEditorControls() {
-  const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
   const get = useThree((s) => s.get);
   const set = useThree((s) => s.set);
@@ -40,12 +40,13 @@ export function GodotEditorControls() {
     };
   }, [handle, get, set, invalidate]);
 
-  useViewFocus(gl.domElement);
+  const element = useStageElement();
+  useViewFocus(element);
   // Touch has no Godot equivalent, so it follows the 3D-viewer convention: one finger
   // orbits, a one-finger tap selects (by distance travelled), two fingers pan and pinch
   // zooms. Alt+left is Godot's "Emulate 3 Button Mouse", always on, for trackpads.
-  useEditorNavigation(gl, handle, invalidate, get);
-  useFreelook(gl, handle, invalidate, get);
+  useEditorNavigation(element, handle, invalidate, get);
+  useFreelook(element, handle, invalidate, get);
 
   return null;
 }

@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { useViewStatusStore } from './ViewStatusContext.js';
+import { useViewStatusSource } from './ViewStatusContext.js';
 import { EMPTY_VIEW_STATUS, type ViewStatus } from './viewStatus.js';
 import { isSamePendingWork } from '../sceneWork.js';
 
 /** Calls `onStatusChange` on each change, so a host hears a load that starts and ends in one task. */
 export function StatusChangeReporter({ onStatusChange }: { onStatusChange: (status: ViewStatus) => void }) {
-  const store = useViewStatusStore();
+  const store = useViewStatusSource();
   const latest = useRef(onStatusChange);
   latest.current = onStatusChange;
   useEffect(() => {

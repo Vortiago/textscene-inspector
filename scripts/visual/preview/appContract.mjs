@@ -108,6 +108,10 @@ export const TEXTURE_WORK_WAIT_MS = 120000;
  * gives way to the texture work status. The work budget check waits until neither is attached.
  */
 export const SCENE_LOAD_STATUS_TESTID = 'scene-load-status';
+/** The message a render worker sends the page for each frame it draws (`renderThread/renderWorker.tsx`). */
+export const WORKER_FRAME_ASK = 'askFrame';
+/** A render worker canvas until it draws the page's last change (`renderThread/markBusyWhileDrawing.ts`). */
+export const WORKER_DRAWING_SELECTOR = 'canvas[data-render-thread][aria-busy="true"]';
 /** The loading screen over the viewport (`LoadingScreen/LoadingScreen.tsx`) until the first whole frame. */
 export const LOADING_SCREEN_TESTID = 'loading-screen';
 /**

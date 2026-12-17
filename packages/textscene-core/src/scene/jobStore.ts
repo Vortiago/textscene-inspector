@@ -1,7 +1,7 @@
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { perObject } from '@textscene/utils/perObject';
 import type * as THREE from 'three';
-import type { JobRecorder, JobView } from '../r3f/frameProfile/jobRecorder.js';
+import type { JobRecorder, JobReport, JobView } from '../r3f/frameProfile/jobRecorder.js';
 import type { WorkerJobName } from '../workers/jobs.js';
 import type { JobTrace } from '../workers/jobTrace.js';
 import type { Scene } from './openScene.js';
@@ -10,6 +10,25 @@ import type { Scene } from './openScene.js';
 export const jobStoreOf = perObject((_scene: Scene) =>
   createExternalStore<JobRecorder | undefined>(undefined)
 );
+
+/** Written only by `showWorkerJobs`: what a render worker's copy of the scene recorded, or null. */
+const workerJobs = perObject((_scene: Scene): { report: JobReport | null } => ({ report: null }));
+
+/** Shows `report` as the jobs of `scene`, whose views a render worker draws, or none for null. */
+export function showWorkerJobs(scene: Scene, report: JobReport | null): void {
+  workerJobs(scene).report = report;
+}
+
+/** @canonical the jobs a scene's views recorded, on this thread or in a render worker, or null unrecorded */
+export function jobReportOf(scene: Scene, events = false): JobReport | null {
+  const recorder = jobStoreOf(scene).get();
+  if (!recorder) return null;
+  const drawn = workerJobs(scene).report;
+  if (!drawn) return recorder.snapshot(events);
+  if (events) return drawn;
+  const { uploads: _uploads, ...report } = drawn;
+  return report;
+}
 
 let recordings = 0;
 // A shared build may start in a scene with recording off. Keep only the lazy module's free function.

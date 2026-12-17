@@ -1,8 +1,7 @@
 /** The image slice's texture decode, which `processors/createTextureProcessor.ts` calls. */
 
 import * as THREE from 'three';
-import { readImagePixels, type ImagePixels } from './imagePixels';
-import { imageSize, svgRasterDimension } from './imageSize';
+import { readImagePixels, readbackSizeLimit, type ImagePixels } from './imagePixels';
 import { readLargePng } from './readLargePng';
 import { bandRows } from '../../processing/textureBands';
 import { fixAlphaEdges } from '../../processing/fixAlphaEdges';
@@ -15,6 +14,9 @@ import {
   premultiplyAlpha,
 } from '../../processing/importTexelPasses';
 import { copySampling } from '../../textures/copySampling';
+import { drawnAtScale } from './scaledRaster';
+import { imageSize, type ImageSize } from './imageSize';
+import { asDecodedImage, decodedTexelsTexture, workerPageImageDecoder } from './pageImageDecoder';
 import { texelTexture, textureMipChain } from '../../textures/texelTexture';
 import { dropMipChain } from '../../textures/godotTextureFilter';
 import { recordGodotFormat } from '../../textures/sourceColorSpace';
@@ -69,15 +71,19 @@ export async function createTextureFromBuffer(
   imported: ImageImport,
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
-  const decoded = await decodeImage(data, mimeType, manager);
-  const texture = mimeType === SVG_MIME_TYPE ? rasterisedAt(decoded, imported.options.svgScale) : decoded;
+  const large = mimeType === 'image/png' ? await readLargePng(data) : undefined;
+  const texture = large
+    ? asDecodedImage(new THREE.Texture())
+    : mimeType === SVG_MIME_TYPE
+      ? await decodeSvg(data, imported.options.svgScale, manager)
+      : await decodeImage(data, mimeType, manager);
+  // A raster decode's texels are a fresh readback, so the passes write them with no copy.
+  const base = large ?? (mimeType === SVG_MIME_TYPE ? undefined : decodedTexelsOf(texture));
   texture.colorSpace = THREE.SRGBColorSpace;
   // Wrapping stays at three's clamp-to-edge default. One entry is cached
   // per path and shared, and Godot gives it two opposite defaults:
   // `BaseMaterial3D` tiles (`FLAG_USE_TEXTURE_REPEAT`) and a `CanvasItem`
   // clamps. Each consumer states its own at bind time (ADR-0044).
-  const size = mimeType === 'image/png' ? imageSize(texture.image) : undefined;
-  const base = size && size.height > bandRows(size.width) ? await readLargePng(data, size) : undefined;
   return importDecodedImage(texture, imported, base);
 }
 
@@ -139,7 +145,9 @@ function processTexels(texture: THREE.Texture, imported: ImageImport, decoded?: 
   const passes = texelPassesFor(imported);
   const compression = compressionPassesFor(imported.options);
   const { mipmaps } = imported.options;
-  if (!decoded && !mipmaps && !passes.length && !compression.length) return { texture, texels: undefined };
+  if (!decoded && !mipmaps && !passes.length && !compression.length) {
+    return { texture, texels: undefined };
+  }
   const pixels = decoded ?? readImagePixels(texture.image);
   if (!pixels) return { texture, texels: undefined };
 
@@ -168,20 +176,26 @@ function limitChainRoughness(levels: MipLevel[], { source, options, roughnessNor
   limitRoughness(levels, roughnessNormal, { channel: options.roughnessLimit.channel, source });
 }
 
-/**
- * An SVG drawn at `scale` times its own size, rounded, as Godot's SVG loader rasterises it
- * (`modules/svg/image_loader_svg.cpp:91-103`). The browser draws the vector at the canvas size.
- * The decoded image at scale 1, or when no 2D canvas is available.
- */
+/** A render worker's page draws the SVG, as a worker decodes none. */
+async function decodeSvg(
+  data: ArrayBuffer,
+  scale: number,
+  manager?: THREE.LoadingManager
+): Promise<THREE.Texture> {
+  const onPage = workerPageImageDecoder();
+  if (!onPage) return rasterisedAt(await decodeImage(data, SVG_MIME_TYPE, manager), scale);
+  const blobUrl = URL.createObjectURL(new Blob([data], { type: SVG_MIME_TYPE }));
+  try {
+    return decodedTexelsTexture(await onPage(blobUrl, scale));
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+/** The decoded image at scale 1, or when no 2D canvas is available. */
 function rasterisedAt(texture: THREE.Texture, scale: number): THREE.Texture {
-  const size = imageSize(texture.image);
-  if (scale === 1 || !size) return texture;
-  const canvas = globalThis.document?.createElement('canvas');
-  const context = canvas?.getContext('2d');
-  if (!canvas || !context) return texture;
-  canvas.width = svgRasterDimension(size.width, scale);
-  canvas.height = svgRasterDimension(size.height, scale);
-  context.drawImage(texture.image as CanvasImageSource, 0, 0, canvas.width, canvas.height);
+  const canvas = scale === 1 ? null : drawnAtScale(texture.image as CanvasImageSource, scale);
+  if (!canvas) return texture;
   const rasterised = copySampling(new THREE.CanvasTexture(canvas), texture);
   rasterised.flipY = texture.flipY;
   texture.dispose();
@@ -197,20 +211,26 @@ export async function decodeImagePixels(
   mimeType: string,
   manager?: THREE.LoadingManager
 ): Promise<ImagePixels> {
-  const texture = await decodeImage(data, mimeType, manager);
+  // An SVG goes through the page in a worker, which has no image element to draw it.
+  const texture =
+    mimeType === SVG_MIME_TYPE
+      ? await decodeSvg(data, 1, manager)
+      : await decodeImage(data, mimeType, manager);
   const pixels = readImagePixels(texture.image);
   texture.dispose();
   if (!pixels) throw new Error(`Failed to read the pixels of a decoded ${mimeType} image`);
   return pixels;
 }
 
-/** Decodes image bytes through a blob URL, which it revokes. */
+/** A raster image as an unconverted bitmap, and an SVG through an image element where there is one. */
 async function decodeImage(
   data: ArrayBuffer,
   mimeType: string,
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
   const blob = new Blob([data], { type: mimeType });
+  // An image element uploads through the browser's colour conversion, which Godot's importer has none of.
+  if (mimeType !== SVG_MIME_TYPE || !globalThis.HTMLImageElement) return decodeBitmap(blob);
   const blobUrl = URL.createObjectURL(blob);
   try {
     const loader = new THREE.TextureLoader(manager);
@@ -222,6 +242,62 @@ async function decodeImage(
   } finally {
     URL.revokeObjectURL(blobUrl);
   }
+}
+
+/** Unpremultiplied, unconverted texels: WebGL flips no bitmap, and the basic material reads `flipY`. */
+async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
+  const bitmap = await decodedBitmap(blob);
+  const texels = readImagePixels(bitmap) ?? (await readFittedToReadback(blob, imageSize(bitmap)));
+  if (isBitmap(bitmap)) bitmap.close();
+  // A bitmap of its own would upload upside down, as WebGL flips no bitmap.
+  if (!texels)
+    throw new Error(`Failed to decode texture: the readback of a ${blob.type} image gave no texels`);
+  return decodedTexelsTexture(texels);
+}
+
+async function decodedBitmap(blob: Blob, resize: ImageBitmapOptions = {}): Promise<ImageBitmap> {
+  try {
+    // eslint-disable-next-line no-restricted-globals -- the one decode, which reads the bitmap's texels
+    return await createImageBitmap(blob, {
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+      ...resize,
+    });
+  } catch (error) {
+    throw new Error(`Failed to decode texture: ${String(error)}`, { cause: error });
+  }
+}
+
+/** An image over the texture limit, at the size THREE fits it to (`WebGLTextures.js` resizeImage). */
+async function readFittedToReadback(
+  blob: Blob,
+  size: ImageSize | undefined
+): Promise<ImagePixels | undefined> {
+  const limit = readbackSizeLimit();
+  if (!size || limit === undefined) return undefined;
+  const scale = limit / Math.max(size.width, size.height);
+  if (scale >= 1) return undefined;
+  const fitted = await decodedBitmap(blob, {
+    resizeWidth: Math.floor(scale * size.width),
+    resizeHeight: Math.floor(scale * size.height),
+    resizeQuality: 'high',
+  });
+  try {
+    return readImagePixels(fitted);
+  } finally {
+    if (isBitmap(fitted)) fitted.close();
+  }
+}
+
+/** The texels `decodeBitmap` read back, held by nothing else yet. */
+function decodedTexelsOf(texture: THREE.Texture): MipLevel | undefined {
+  if (!(texture as THREE.DataTexture).isDataTexture) return undefined;
+  const { data, width, height } = texture.image as { data: unknown; width: number; height: number };
+  return data instanceof Uint8Array ? { data, width, height } : undefined;
+}
+
+function isBitmap(image: unknown): image is ImageBitmap {
+  return typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;
 }
 
 /**

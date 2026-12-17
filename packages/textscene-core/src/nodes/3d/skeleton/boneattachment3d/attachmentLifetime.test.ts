@@ -56,7 +56,7 @@ it('releases a closed host while another instance of its driven PackedScene rema
     return new WeakRef(tree);
   })();
   const live = play(open);
-  await collectGarbage();
+  await collectGarbage([old]);
   expect(old.deref()).toBeUndefined();
   live.advanceHeld?.(() => {});
   for (const ref of closed) expect(ref.deref()).toBeUndefined();
@@ -83,7 +83,7 @@ remote_path = NodePath("../../../Holder")
   })();
   const open = treeSnapshot(tree);
   const frames = playbackFrames(tree, open);
-  await collectGarbage();
+  await collectGarbage([old]);
   expect(old.deref()).toBeUndefined();
   expect(playbackFrames(tree, open)).toBe(frames);
 });

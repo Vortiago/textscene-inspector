@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
-import { createViewStatusStore, type ViewStatusStore } from './viewStatus.js';
+import { createViewStatusStore, type ViewStatusSource, type ViewStatusStore } from './viewStatus.js';
 
 const ViewStatusContext = createContext<ViewStatusStore | null>(null);
 ViewStatusContext.displayName = 'ViewStatusContext';
@@ -20,6 +20,30 @@ export function ViewStatusScope({ children }: { children: ReactNode }) {
 /** Null with no provider, so a canvas mounted alone in a test still renders. */
 export function useViewStatusStore(): ViewStatusStore | null {
   return useContext(ViewStatusContext);
+}
+
+/** A view a render worker draws: the page reads its status here, with no store of its own. */
+const ViewStatusSourceContext = createContext<ViewStatusSource | null>(null);
+ViewStatusSourceContext.displayName = 'ViewStatusSourceContext';
+
+export function ViewStatusSourceProvider({
+  source,
+  children,
+}: {
+  source: ViewStatusSource;
+  children: ReactNode;
+}) {
+  return <ViewStatusSourceContext.Provider value={source}>{children}</ViewStatusSourceContext.Provider>;
+}
+
+/**
+ * What a reader of the status reads, wherever the view draws. Null with no provider.
+ *
+ * @canonical The view status a reader reads, wherever the view draws
+ */
+export function useViewStatusSource(): ViewStatusSource | null {
+  const store = useViewStatusStore();
+  return useContext(ViewStatusSourceContext) ?? store;
 }
 
 /** `read` of the status, or false with no provider. */

@@ -15,6 +15,7 @@ import {
   FIT_QUIESCENCE_MS,
   settleCanvas,
   settledFrame,
+  viewStillOpening,
 } from '../previewServer.mjs';
 import { pausePlayer, seekPlayer } from './seekAnimation.mjs';
 import { applySceneWrites, selectThroughConsole } from '../sceneWrites.mjs';
@@ -74,6 +75,12 @@ export async function captureScene(pageState, baseUrl, scene) {
     );
   } catch (error) {
     return { buffer: null, reason: withFailedRequests(`scene writes: ${error.message}`, diagnostics) };
+  }
+
+  // The first settle fits the camera (useFrameOnOpen): a gizmo shown before it would widen the fit.
+  if (scene.navigation || scene.collisions || scene.select || scene.consoleSelect) {
+    const opening = await viewStillOpening(page);
+    if (opening) return { buffer: null, reason: withFailedRequests(opening, diagnostics) };
   }
 
   if (scene.navigation) {

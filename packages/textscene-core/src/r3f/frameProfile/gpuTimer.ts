@@ -134,6 +134,7 @@ export class GpuTimer<K> {
     this.pending.length = 0;
     this.pendingQueries = 0;
     this.spare.length = 0;
+    // eslint-disable-next-line no-restricted-syntax -- collect drops a lost context's queries undeleted
     for (const query of this.pool.splice(0)) this.gl.deleteQuery(query);
   }
 
@@ -154,6 +155,7 @@ export class GpuTimer<K> {
   }
 
   private discard(frame: GpuFrame<K>): void {
+    // eslint-disable-next-line no-restricted-syntax -- collect drops a lost context's queries undeleted
     for (const query of frame.queries) this.gl.deleteQuery(query);
     this.release(frame);
   }

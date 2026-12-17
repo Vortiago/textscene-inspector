@@ -91,3 +91,6 @@ export function applyEditorViewKey(event: KeyboardEvent, handle: EditorControlsH
   }
   return true;
 }
+
+// A browser can send the Escape that ended the lock after `pointerlockchange`: it stays freelook's this long.
+export const ESCAPE_ECHO_MS = 100;

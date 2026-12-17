@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isSkyRadianceBehind,
   newSkyRadianceUpdate,
   noteSkyFrame,
   restartSkyClock,
@@ -99,6 +100,30 @@ describe('stepSkyRadiance steps', () => {
       stepSkyRadiance(update, plan, { exposure: 1, brightness: 1 }, isDirtied)
     );
     expect(steps.map((step) => step.kind)).toEqual(['bake', 'none', 'bake']);
+  });
+});
+
+/** Whether the radiance lags its last change after each of `renders` renders of an incremental sky. */
+function behindAcross(renders: number, dirtied: ReadonlySet<number>): boolean[] {
+  const update = newSkyRadianceUpdate();
+  const plan = { mode: 'incremental' as const, layers: 3 };
+  return Array.from({ length: renders }, (_, index) => {
+    stepSkyRadiance(update, plan, { exposure: 1, brightness: 1 }, dirtied.has(index));
+    return isSkyRadianceBehind(update, plan);
+  });
+}
+
+describe('isSkyRadianceBehind', () => {
+  it('lags no change once a first bake has baked every layer', () => {
+    expect(behindAcross(4, new Set())).toEqual([false, false, false, false]);
+  });
+
+  it('lags a change until the layers baked from its layer 0 are filtered', () => {
+    expect(behindAcross(7, new Set([3]))).toEqual([false, false, false, true, true, false, false]);
+  });
+
+  it('lags a change that waits for the layers of an earlier one (edge case)', () => {
+    expect(behindAcross(6, new Set([1]))).toEqual([false, true, true, true, true, false]);
   });
 });
 

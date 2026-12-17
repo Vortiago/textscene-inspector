@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import { error as logError, warn } from '@textscene/utils/logger';
 import type { HostToWebviewMessage, LoadTscnMessage } from './protocol';
 import { VSCodeResourceProvider } from './providers/VSCodeResourceProvider';
-import { buildPanelHtml } from './panelHtml';
+import { buildPanelHtml, webviewScriptUri } from './panelHtml';
 import { dispatchWebviewMessage, type WebviewMessageHandlers } from './webviewDispatch';
 import { jumpToNodeDefinition } from './jumpToNodeDefinition';
 import { relayWebviewLog } from './hostLogRelay';
@@ -128,6 +128,7 @@ export class TscnPreviewPanel {
           this._postMessageToWebview(this._previousLoad);
         }
       },
+      renderWorkerScriptRequest: () => this._postRenderWorkerScript(),
       webviewLoadFailed: (msg) => {
         this._handleFailedLoad(msg.error);
       },
@@ -455,6 +456,22 @@ export class TscnPreviewPanel {
         error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
+  }
+
+  /** The page asks, not the ready: VS Code can reload a webview's document without `_loadDocument`. */
+  private _postRenderWorkerScript(): void {
+    void vscode.workspace.fs.readFile(webviewScriptUri(this._extensionUri)).then(
+      // A plain view, not the Node Buffer readFile gives: VS Code's JSON serialiser calls a Buffer's toJSON.
+      (script) =>
+        this._postMessageToWebview({
+          type: 'renderWorkerScript',
+          script: new Uint8Array(script.buffer, script.byteOffset, script.byteLength),
+        }),
+      (error: unknown) => {
+        warn(`The render worker cannot start, the preview draws on the page: ${String(error)}`);
+        this._postMessageToWebview({ type: 'renderWorkerScript', script: null });
+      }
+    );
   }
 
   private _postMessageToWebview(message: HostToWebviewMessage): void {

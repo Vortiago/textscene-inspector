@@ -1,6 +1,6 @@
 import { Suspense, useSyncExternalStore } from 'react';
 import { useViewShow } from '../viewShow/ViewShowContext.js';
-import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
+import { useViewStatusSource } from '../viewStatus/ViewStatusContext.js';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { PerformancePanel, lazyPerformanceSection } from './PerformancePanel.js';
 
@@ -20,7 +20,7 @@ const RUN_SENDER = (
 );
 
 function MeasuredPanel() {
-  const store = useViewStatusStore();
+  const store = useViewStatusSource();
   const subscribe = store?.subscribe ?? subscribeToNothing;
   const stats = useSyncExternalStore(subscribe, () => store?.status().frame ?? null);
   const loadMs = useSyncExternalStore(subscribe, () => store?.status().loadMs ?? null);

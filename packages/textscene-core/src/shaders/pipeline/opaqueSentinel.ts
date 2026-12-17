@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LastOpaqueStep } from '../../godot/rendering/forwardClustered.js';
 import { NO_RAYCAST } from './noRaycast.js';
+import { ENGINE_DRAW_FLAG } from './engineDraw.js';
 
 // A gizmo Group takes the top group order too, so the mesh's own order breaks the tie.
 const FIRST_OPAQUE_RENDER_ORDER = Number.MIN_SAFE_INTEGER;
@@ -18,6 +19,7 @@ type Reach = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.C
 /** A sentinel mesh's user data: the step a last sentinel runs at, zero for a first sentinel. */
 interface SentinelData {
   readonly tscnFrameExcluded: true;
+  readonly [ENGINE_DRAW_FLAG]: true;
   readonly step: number;
 }
 
@@ -47,7 +49,7 @@ class OpaqueSentinel extends THREE.Group {
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
     mesh.layers.enableAll();
-    mesh.userData = { tscnFrameExcluded: true, step } satisfies SentinelData;
+    mesh.userData = { tscnFrameExcluded: true, [ENGINE_DRAW_FLAG]: true, step } satisfies SentinelData;
     mesh.raycast = NO_RAYCAST;
     mesh.onBeforeRender = reach;
     this.add(mesh);

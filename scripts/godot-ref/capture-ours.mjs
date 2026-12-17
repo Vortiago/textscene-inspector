@@ -232,7 +232,7 @@ export function effectStagesIn(browser, baseUrl, capture) {
       try {
         await globalThis.textscene.profile({ frames: 2 });
       } finally {
-        globalThis.effectStagesRead = endRead();
+        globalThis.effectStagesRead = await endRead();
       }
       return globalThis.effectStagesRead.length;
     });

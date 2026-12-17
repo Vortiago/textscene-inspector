@@ -64,4 +64,20 @@ describe('createResourcePipeline with a provider that watches', () => {
 
     expect(provider.watcherCount()).toBe(1);
   });
+
+  it('watches for a page that only follows the files, and starts no job worker', () => {
+    const provider = new EditableProvider();
+    const createWorker = vi.fn();
+    const pipeline = createResourcePipeline(provider, { createWorker });
+    const stopFollowing = pipeline.follow();
+    expect(provider.watcherCount()).toBe(1);
+
+    const release = pipeline.hold();
+    stopFollowing();
+    expect(provider.watcherCount()).toBe(1);
+
+    release();
+    expect(provider.watcherCount()).toBe(0);
+    expect(createWorker).not.toHaveBeenCalled();
+  });
 });

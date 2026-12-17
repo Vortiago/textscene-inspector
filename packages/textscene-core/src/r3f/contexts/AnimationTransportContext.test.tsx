@@ -6,7 +6,9 @@ import type { ReactNode } from 'react';
 import {
   AnimationTransportProvider,
   AnimationTransportScope,
+  ProvidedAnimationTransport,
   useAnimationTransport,
+  useOuterAnimationTransport,
   type PlayerRegistration,
 } from './AnimationTransportContext';
 import { ScenePlayback } from '../../scene/playback/scenePlayback';
@@ -336,3 +338,37 @@ function OuterProbe({
   onTransport(useAnimationTransport());
   return null;
 }
+
+describe('AnimationTransportContext — outer and provided transport', () => {
+  it('has no outer transport with no provider above', () => {
+    const { result } = renderHook(() => useOuterAnimationTransport());
+    expect(result.current).toBeNull();
+  });
+
+  it('gives the outer transport of a provider above', () => {
+    const { result } = renderHook(
+      () => ({ outer: useOuterAnimationTransport(), own: useAnimationTransport() }),
+      { wrapper: wrap }
+    );
+    expect(result.current.outer).toBe(result.current.own);
+  });
+
+  it('gives its view the transport it is handed, which the view then shares', () => {
+    let handed!: ReturnType<typeof useAnimationTransport>;
+    function Hand({ children }: { children: ReactNode }) {
+      handed = useAnimationTransport();
+      return <ProvidedAnimationTransport transport={handed}>{children}</ProvidedAnimationTransport>;
+    }
+    const { result } = renderHook(() => useOuterAnimationTransport(), {
+      wrapper: ({ children }) => (
+        <AnimationTransportProvider>
+          <Hand>
+            <AnimationTransportScope>{children}</AnimationTransportScope>
+          </Hand>
+        </AnimationTransportProvider>
+      ),
+    });
+    act(() => handed.setActivePath('Root/Player'));
+    expect(result.current?.activePath).toBe('Root/Player');
+  });
+});

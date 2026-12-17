@@ -8,7 +8,17 @@ export const CORE_SOURCE = 'packages/textscene-core/src/';
 export const LAYERS = [
   { name: 'Scene and View', paths: [] },
   { name: 'Editor view', paths: ['r3f/editorView/'] },
-  { name: 'Renderer entry', paths: ['r3f/TscnCanvas.tsx', 'r3f/mountScene.tsx', 'r3f/renderer.ts'] },
+  {
+    name: 'Renderer entry',
+    paths: [
+      'r3f/TscnCanvas.tsx',
+      'r3f/ViewRef.tsx',
+      'r3f/ViewScope.tsx',
+      'r3f/renderThread/',
+      'r3f/mountScene.tsx',
+      'r3f/renderer.ts',
+    ],
+  },
   { name: 'Core entry', paths: ['index.ts', 'r3f/index.ts'] },
 ];
 

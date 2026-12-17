@@ -13,7 +13,8 @@ import { blankSceneText, hideSceneNode } from './sceneText.mjs';
 import { withSurfaceAlbedo } from './meshEdit.mjs';
 import { diffMask, meanColourUnderMask, missingPlaceholderPixels } from './pixels.mjs';
 import { checkInk } from '../e2e/canvasChecks.mjs';
-import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
+import { installTextureWorkProbe, withSharedWorkerJobs } from '../e2e/textureWorkProbe.mjs';
+import { callSource, runFirstInWorkers } from '../e2e/runFirstInWorkers.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/preview/appContract.mjs';
 import {
   GateResults,
@@ -57,7 +58,7 @@ const NOISE_FIXTURE = 'scenes/fixtures/unit-noisetexture2d-tiled.tscn';
  */
 const NOISE_INK_FLOOR = 1000;
 
-/** Reads back, in the noise frame, the workers and replies `installTextureWorkProbe` counted. */
+/** Reads back, in the noise frame, the probe and whether a render worker draws the view. */
 const TEXTURE_WORK_READOUT = path.join(REPO_ROOT, 'scripts/vscode/probes/textureWorkReadout.mjs');
 
 /**
@@ -351,7 +352,10 @@ async function main() {
       label: 'noise',
       scene: noise,
       evalFile: TEXTURE_WORK_READOUT,
-      initScripts: [[installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID]],
+      initScripts: [
+        [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID],
+        [runFirstInWorkers, [callSource([installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID])]],
+      ],
     },
     // The edit run recolours the mesh on disk mid-run. The fresh run, after it, opens
     // the edited scene cold. The two canvases must match exactly: the edit changes no
@@ -425,7 +429,11 @@ async function main() {
 
   // The in-thread fallback draws the same pixels, so only the reply shows the worker ran.
   const noiseReport = reports.noise;
-  const textureWork = noiseReport.evalResult;
+  gate.check(
+    noiseReport.evalResult?.drawsInWorker === true,
+    '[noise] the page draws the view: the render worker did not start in the webview'
+  );
+  const textureWork = noiseReport.evalResult && withSharedWorkerJobs(noiseReport.evalResult.probe);
   const noiseReplies = textureWork?.jobs?.['noise-texture-2d']?.replies;
   gate.check(
     textureWork?.workers > 0 && noiseReplies > 0,

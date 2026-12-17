@@ -3,6 +3,7 @@
  * name (`joinPath(parentPath, node.name)` in `TreeNode.tsx`), so
  * `data-node-path` alone proves the tree's shape and every row's name.
  */
+import { awaitWorkerAnswer } from '../visual/preview/workerFrames.mjs';
 
 /** Expands every collapsed row so nested rows are reachable. */
 export async function expandAllTreeRows(page, { maxRounds = 60 } = {}) {
@@ -28,11 +29,14 @@ export async function readSelectedPaths(page) {
   );
 }
 
-/**
- * How long a selection takes to show. It re-renders synchronously off React state, so a fixed wait
- * suffices, as in `clickNode` in `scripts/showcase/record.mjs`.
- */
+/** How long React takes to show a selection or a view change once its state holds it. */
 export const SELECT_SETTLE_MS = 400;
+
+/** Waits until the view and the panels show an input: the render worker's answer, then React's render. */
+export async function awaitInputShown(page) {
+  await awaitWorkerAnswer(page);
+  await page.waitForTimeout(SELECT_SETTLE_MS);
+}
 
 /** The row of the node at `nodePath`, by its exact path. */
 export function treeRow(page, nodePath) {

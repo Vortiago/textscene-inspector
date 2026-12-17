@@ -20,6 +20,8 @@ function fakeGl(texels: number[], { complete = true, error = 0, staleErrors = 0 
     UNPACK_FLIP_Y_WEBGL: 10,
     UNPACK_PREMULTIPLY_ALPHA_WEBGL: 11,
     UNPACK_COLORSPACE_CONVERSION_WEBGL: 12,
+    MAX_TEXTURE_SIZE: 13,
+    getParameter: (name: number) => (name === 13 ? 4096 : null),
     createTexture: () => 'texture',
     createFramebuffer: () => 'framebuffer',
     bindTexture: () => calls.push('bindTexture'),
@@ -135,5 +137,28 @@ describe('readImagePixels', () => {
 
   it('returns undefined for nothing decoded', () => {
     expect(readImagePixels(null)).toBeUndefined();
+  });
+});
+
+describe('readbackSizeLimit', () => {
+  // A fresh module, as a context an earlier read cached would answer in place of the fake.
+  async function freshLimit(gl: WebGL2RenderingContext | null) {
+    vi.resetModules();
+    const { readbackSizeLimit } = await import('./imagePixels');
+    const canvas = { getContext: () => gl } as unknown as HTMLCanvasElement;
+    const createElement = vi.spyOn(document, 'createElement').mockReturnValue(canvas);
+    try {
+      return readbackSizeLimit();
+    } finally {
+      createElement.mockRestore();
+    }
+  }
+
+  it("is the readback context's largest texture side", async () => {
+    expect(await freshLimit(fakeGl([]).gl)).toBe(4096);
+  });
+
+  it('is undefined where no WebGL2 context exists', async () => {
+    expect(await freshLimit(null)).toBeUndefined();
   });
 });

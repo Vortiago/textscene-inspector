@@ -26,6 +26,7 @@ export const CAPTURE_STATE_OF_MESSAGE = {
  */
 export function installCaptureStateProbe(stateOfMessage) {
   window.__previewCaptureState = null;
+  window.__previewCaptures = new Map();
   let acquireWrapped;
   Object.defineProperty(window, 'acquireVsCodeApi', {
     configurable: true,
@@ -66,6 +67,9 @@ export function installCaptureStateProbe(stateOfMessage) {
               edit.files.requested.add(message.path);
               edit.files.pending.set(message.requestId, message.path);
               if (edit.files.updated.has(message.path)) edit.changedFileRequests++;
+            }
+            if (message?.type === 'previewCaptured' || message?.type === 'previewCaptureError') {
+              window.__previewCaptures.set(message.requestId, message);
             }
             // `hasOwn`, not a bare lookup: a type such as `constructor` names an inherited member.
             if (Object.hasOwn(stateOfMessage, message?.type ?? '')) {

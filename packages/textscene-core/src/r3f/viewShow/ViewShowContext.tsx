@@ -18,9 +18,17 @@ export function useViewQuality(): ViewQuality {
   return useContext(QualityContext);
 }
 
+/** The device's pixel ratio clamped to [1, 2], as R3F's default `dpr` takes it on a page. */
+export function deviceDpr(): number {
+  return Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
+}
+
+export function previewDprOf({ renderScale }: ViewQuality): number {
+  return deviceDpr() * renderScale;
+}
+
 export function usePreviewDpr(): number {
-  const { renderScale } = useViewQuality();
-  return Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1)) * renderScale;
+  return previewDprOf(useViewQuality());
 }
 
 const ViewShowContext = createContext<ViewShow>(DEFAULT_SHOW);

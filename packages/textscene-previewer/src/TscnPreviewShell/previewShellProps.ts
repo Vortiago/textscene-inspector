@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { NodeHandle, Scene, ViewportMode } from '@textscene/renderer';
+import type { NodeHandle, RenderWorkerHandle, Scene, ViewportMode } from '@textscene/renderer';
 import type { PreviewCaptureState } from './previewCaptureState.js';
 
 export interface TscnPreviewShellProps {
@@ -54,4 +54,6 @@ export interface TscnPreviewShellProps {
   onSelect?: (node: NodeHandle | null) => void;
   /** Fired with the node path the Inspector copies, for the host to put on the clipboard. Without it the row has no copy button. */
   onCopyNodePath?: (nodePath: string) => void;
+  /** Starts the worker that draws the view off the page's thread. Without it the page draws the view. */
+  renderWorker?: (() => RenderWorkerHandle) | null;
 }

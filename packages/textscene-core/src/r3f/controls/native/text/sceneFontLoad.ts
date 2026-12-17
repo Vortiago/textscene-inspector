@@ -20,6 +20,7 @@ import { FALLBACK_MARK_TABLE_TAGS, parseSfntScalars, readAxisDefaults, type Sfnt
 import { readSfntUnderline, type SfntUnderline } from './sfntUnderline';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 import * as logger from '@textscene/utils/logger';
+import { scratchCanvas } from '../../../../utils/scratchCanvas';
 
 /**
  * Design units per em for a font `sfntTables.ts` cannot parse; every measurement uses this size.
@@ -50,12 +51,12 @@ let familyCounter = 0;
 async function loadRuntimeFont(bytes: ArrayBuffer, nodePath: string): Promise<RegisteredCanvasFontMetrics> {
   const family = `tscn-scene-font-${++familyCounter}`;
   const sfnt = await openFontContainer(bytes);
-  const doc = await registerFontFace(
+  const isRegistered = await registerFontFace(
     family,
     () => bytes,
     sfnt ? faceDescriptors(readAxisDefaults(sfnt)) : undefined
   );
-  if (!doc) {
+  if (!isRegistered) {
     logger.warn(
       `[SceneFont] Node "${nodePath}": no FontFace/document.fonts in this environment; falling back to the bundled default font.`
     );
@@ -64,8 +65,7 @@ async function loadRuntimeFont(bytes: ArrayBuffer, nodePath: string): Promise<Re
 
   const tableScalars = sfnt && parseSfntScalars(sfnt);
 
-  const measureCanvas = doc.createElement('canvas');
-  const ctx = measureCanvas.getContext('2d');
+  const ctx = scratchCanvas(1, 1)?.getContext('2d') as CanvasRenderingContext2D | null | undefined;
   if (!ctx) {
     // Unreachable in a supported browser, so the fallback warns.
     logger.warn(

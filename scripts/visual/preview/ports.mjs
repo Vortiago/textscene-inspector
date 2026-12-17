@@ -13,6 +13,7 @@ const PREVIEW_PORTS = {
   perf: { port: 4325, envName: 'PERF_PORT' },
   perfRecord: { port: 4351, envName: 'PERF_RECORD_PORT' },
   perfResources: { port: 4355, envName: 'PERF_RESOURCES_PORT' },
+  perfResponsiveness: { port: 4357, envName: 'PERF_RESPONSIVENESS_PORT' },
   d3dWarp: { port: 4353, envName: 'D3D_WARP_PORT' },
   skyLayersGpu: { port: 4327, envName: 'GPU_GATE_PORT' },
   decalGpu: { port: 4337, envName: 'DECAL_GPU_PORT' },

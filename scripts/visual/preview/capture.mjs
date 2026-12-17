@@ -16,10 +16,12 @@ import {
   SETTLE_MAX_ATTEMPTS,
   SETTLE_SIM_SECONDS,
   TEXTURE_WORK_STATUS_TESTID,
+  WORKER_DRAWING_SELECTOR,
 } from './appContract.mjs';
 import { fixtureUrl } from './fixtureUrl.mjs';
 import { findCanvas2DFrame } from './viewportProbes.mjs';
 import { targetShooter } from './targetShot.mjs';
+import { workerFrameGate } from './workerFrames.mjs';
 import { writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 
@@ -78,9 +80,9 @@ export async function openScene(
   page,
   baseUrl,
   fixture,
-  { canvas2D = false, camera, storedDepthRead, onSlow } = {}
+  { canvas2D = false, camera, storedDepthRead, renderThread, onSlow } = {}
 ) {
-  await gotoFixture(page, baseUrl, fixture, onSlow, { camera, storedDepthRead });
+  await gotoFixture(page, baseUrl, fixture, onSlow, { camera, storedDepthRead, renderThread });
   return findCaptureTarget(page, { canvas2D });
 }
 
@@ -105,12 +107,7 @@ export async function settledFrame(page, target, options) {
   return buffer;
 }
 
-/**
- * Screenshots the canvas once two consecutive captures are byte-identical, and never while a
- * loading status is on the page. A scene that never settles returns a reason instead of a frame,
- * so flakiness is rejected here, not absorbed by a tolerance downstream.
- * `waitForTextureWork: false` exists only for the control that proves the texture wait matters.
- */
+/** The canvas once two shots, a worker frame apart and with no loading status, are byte-identical. */
 export async function settleCanvas(
   page,
   canvas,
@@ -127,18 +124,25 @@ export async function settleCanvas(
   // A whole game world under SwiftShader can take longer to rasterise one frame than Playwright's
   // default action timeout. A per-scene raise keeps an ordinary scene's hang quick to report.
   const shooter = targetShooter(canvas, { timeout: screenshotTimeout });
-  const shot = () => shooter.shoot();
-  const statusIds = waitForTextureWork ? LOADING_STATUS_IDS : SCENE_STATUS_IDS;
+  const frames = workerFrameGate(page);
+  const shot = async () => {
+    await frames.awaitFrames();
+    const buffer = await shooter.shoot();
+    await frames.markShot();
+    return buffer;
+  };
+  // `waitForTextureWork: false` exists only for the control that proves the texture wait matters.
+  const statuses = waitForTextureWork ? LOADING_STATUSES : SCENE_STATUSES;
   await page.waitForTimeout(SETTLE_INITIAL_MS);
-  const loading = await statusesStillAttached(page, statusIds);
+  const loading = await statusesStillAttached(page, statuses);
   if (loading) return { buffer: null, reason: loading };
   let prev = await shot();
   for (let attempt = 0; attempt < SETTLE_MAX_ATTEMPTS; attempt++) {
     await page.waitForTimeout(SETTLE_INTERVAL_MS);
     // Work that started since the last shot means that shot is not a candidate: wait it
     // out, then start the comparison again from a fresh frame.
-    if (await anyStatusAttached(page, statusIds)) {
-      const stillLoading = await statusesStillAttached(page, statusIds);
+    if (await anyStatusAttached(page, statuses)) {
+      const stillLoading = await statusesStillAttached(page, statuses);
       if (stillLoading) return { buffer: null, reason: stillLoading };
       prev = await shot();
       continue;
@@ -161,40 +165,56 @@ export async function settleCanvas(
   };
 }
 
-/** The statuses of a scene not yet whole: its fixture fetch and its load. */
-const SCENE_STATUS_IDS = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID];
-/** Those, the texture work that follows them, and the loading screen, which stays until both end. */
-const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID, LOADING_SCREEN_TESTID];
+const byTestId = (id) => `[data-testid="${id}"]`;
+/** The selectors of a scene not yet whole: its fixture fetch and its load. */
+const SCENE_STATUSES = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID].map(byTestId);
+/** Those, the texture work that follows them, the loading screen, and a render worker's undrawn change. */
+const LOADING_STATUSES = [
+  ...SCENE_STATUSES,
+  ...[TEXTURE_WORK_STATUS_TESTID, LOADING_SCREEN_TESTID].map(byTestId),
+  WORKER_DRAWING_SELECTOR,
+];
 
 /**
  * The reason the scene is still loading, or null once it is whole: fetched, drawn, its resources
  * landed and its texture work ended. One check reads every status, since each gives way to the next.
  */
 export function sceneStillLoading(page) {
-  return statusesStillAttached(page, LOADING_STATUS_IDS);
+  return statusesStillAttached(page, LOADING_STATUSES);
 }
 
-/** Waits until no element carries one of `ids`. Answers null then, or the reason it gave up. */
-async function statusesStillAttached(page, ids) {
+/** Why the opened view has not settled by its statuses, or null: its pixels may move until a seek. */
+export async function viewStillOpening(page) {
+  await page.waitForTimeout(SETTLE_INITIAL_MS);
+  return sceneStillLoading(page);
+}
+
+/** The reason a render worker has not drawn the page's last change, or null once it has. */
+export function viewStillDrawing(page) {
+  return statusesStillAttached(page, [WORKER_DRAWING_SELECTOR]);
+}
+
+/** Waits until no element matches one of `selectors`. Answers null then, or the reason it gave up. */
+async function statusesStillAttached(page, selectors) {
   try {
     await page.waitForFunction(
-      (statusIds) => statusIds.every((id) => !document.querySelector(`[data-testid="${id}"]`)),
-      ids,
+      (statuses) => statuses.every((selector) => !document.querySelector(selector)),
+      selectors,
       { timeout: SCENE_LOAD_WAIT_MS }
     );
     return null;
   } catch (error) {
     if (error?.name === 'TimeoutError') {
-      return `scene still loading after ${SCENE_LOAD_WAIT_MS}ms: ${await attachedStatuses(page, ids)}`;
+      return `scene still loading after ${SCENE_LOAD_WAIT_MS}ms: ${await attachedStatuses(page, selectors)}`;
     }
     throw new Error(`waiting for the scene to load: ${error}`, { cause: error });
   }
 }
 
-/** The ids of `ids` an element still carries, for a failure message. */
-async function attachedStatuses(page, ids) {
+/** The selectors of `selectors` an element still matches, for a failure message. */
+async function attachedStatuses(page, selectors) {
   try {
-    const attached = await attachedOf(page, ids);
+    const attached = await attachedOf(page, selectors);
     return attached.join(', ') || 'none';
   } catch {
     // The page may have closed with the wait: the message then names no status.
@@ -202,18 +222,18 @@ async function attachedStatuses(page, ids) {
   }
 }
 
-function attachedOf(page, ids) {
+function attachedOf(page, selectors) {
   return page.evaluate(
-    (statusIds) => statusIds.filter((id) => document.querySelector(`[data-testid="${id}"]`)),
-    ids
+    (statuses) => statuses.filter((selector) => document.querySelector(selector)),
+    selectors
   );
 }
 
-/** True while an element carries one of `ids`. */
-function anyStatusAttached(page, ids) {
+/** True while an element matches one of `selectors`. */
+function anyStatusAttached(page, selectors) {
   return page.evaluate(
-    (statusIds) => statusIds.some((id) => document.querySelector(`[data-testid="${id}"]`)),
-    ids
+    (statuses) => statuses.some((selector) => document.querySelector(selector)),
+    selectors
   );
 }
 

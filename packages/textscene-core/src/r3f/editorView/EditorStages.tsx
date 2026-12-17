@@ -23,8 +23,8 @@ import { GodotEditorControls } from './GodotEditorControls.js';
 import { editorCameraPosition, editorCameraProjection } from './godotEditorCamera.js';
 
 // The 2D stage loads on demand, so a host that never shows it keeps it out of its first chunk.
-const Canvas2DStage = lazy(() =>
-  import('./Canvas2DStage/Canvas2DStage.js').then((m) => ({ default: m.Canvas2DStage }))
+const PageCanvas2DStage = lazy(() =>
+  import('./Canvas2DStage/PageCanvas2DStage.js').then((m) => ({ default: m.PageCanvas2DStage }))
 );
 
 // One array for every render: a new one each render would re-render the memoised world canvas.
@@ -37,7 +37,7 @@ export function Editor2DStage({ className }: { className?: string }) {
   return (
     <StageRoot className={className}>
       <Suspense fallback={null}>
-        <Canvas2DStage
+        <PageCanvas2DStage
           nodes={nodes ?? rootScene?.nodes ?? NO_ENTRIES}
           internalResources={rootScene?.internalResources ?? NO_ENTRIES}
           externalResources={rootScene?.externalResources ?? NO_ENTRIES}
@@ -49,6 +49,11 @@ export function Editor2DStage({ className }: { className?: string }) {
   );
 }
 
+/** Godot's fixed opening orbit, FOV and clip planes. Framing is F there, and a host's call here. */
+export function editorCanvasCamera() {
+  return { position: editorCameraPosition(), ...editorCameraProjection() };
+}
+
 /** The 3D mode's stage: the scene through the editor camera, with Godot's navigation and keys. */
 export function EditorCanvas({ className, camera }: { className?: string; camera?: string | null }) {
   const dpr = usePreviewDpr();
@@ -56,33 +61,39 @@ export function EditorCanvas({ className, camera }: { className?: string; camera
   return (
     <StageRoot className={className}>
       <FreelookProvider>
-        {/* Godot's fixed opening orbit, FOV and clip planes. Framing is F there, and a host's call here. */}
         <Canvas
           {...CANVAS_RENDERER_PROPS}
-          camera={{ position: editorCameraPosition(), ...editorCameraProjection() }}
+          camera={editorCanvasCamera()}
           gl={CANVAS_RENDERER_GL}
           dpr={dpr}
           frameloop={frameloop}
         >
-          <LookThroughProvider>
-            <AwaitedYieldProvider>
-              <SceneCamerasProvider>
-                <TscnSceneContents>
-                  <EditorGround />
-                </TscnSceneContents>
-                <ActiveCameraSwitcher />
-                {camera !== undefined && <ViewCamera camera={camera} />}
-              </SceneCamerasProvider>
-              <FocusShortcuts />
-              <GodotEditorControls />
-              <EditorControlsBridge />
-              <FirstLoadHold />
-              <CanvasViewReport />
-            </AwaitedYieldProvider>
-          </LookThroughProvider>
+          <EditorCanvasContents camera={camera} />
         </Canvas>
         <FreelookSpeedReadout />
       </FreelookProvider>
     </StageRoot>
+  );
+}
+
+/** What the 3D stage's canvas draws, on the page's thread or a render worker's. */
+export function EditorCanvasContents({ camera }: { camera?: string | null }) {
+  return (
+    <LookThroughProvider>
+      <AwaitedYieldProvider>
+        <SceneCamerasProvider>
+          <TscnSceneContents>
+            <EditorGround />
+          </TscnSceneContents>
+          <ActiveCameraSwitcher />
+          {camera !== undefined && <ViewCamera camera={camera} />}
+        </SceneCamerasProvider>
+        <FocusShortcuts />
+        <GodotEditorControls />
+        <EditorControlsBridge />
+        <FirstLoadHold />
+        <CanvasViewReport />
+      </AwaitedYieldProvider>
+    </LookThroughProvider>
   );
 }

@@ -1,10 +1,3 @@
-/**
- * Texture processing helpers. happy-dom fires neither `load` nor `error` on an image, so
- * a partial mock of `three` fakes `TextureLoader`, and the tests pin the contract: the
- * blob's MIME type, sRGB on success, the "Failed to decode texture" rejection, and
- * blob-URL revocation on both paths.
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
@@ -15,7 +8,8 @@ import {
   isTexturePath,
   type ImageImport,
 } from './textureProcessing';
-import { readImagePixels } from './imagePixels';
+import { readImagePixels, readbackSizeLimit } from './imagePixels';
+import { decodeImagesOnPage, type PageImageDecoder } from './pageImageDecoder';
 import * as png from './readLargePng';
 import { sourceColorSpace } from '../../textures/sourceColorSpace.testkit';
 import type { ImageSourceFormat } from '../../../godot/import/imageSourceFormat';
@@ -39,6 +33,7 @@ const fakeLoader = vi.hoisted(() => ({
   image: null as { data: Uint8Array; width: number; height: number } | null,
   lastUrl: undefined as string | undefined,
   lastManager: undefined as unknown,
+  lastBlobType: undefined as string | undefined,
 }));
 
 vi.mock('three', async (importOriginal) => {
@@ -67,9 +62,29 @@ vi.mock('three', async (importOriginal) => {
   return { ...actual, TextureLoader: FakeTextureLoader };
 });
 
+const SVG = 'image/svg+xml';
+
+/** The texels a texture uploads: the decoded bytes themselves while no pass copies them. */
+const texelsOf = (texture: THREE.Texture) => (texture.image as { data: Uint8Array }).data;
+
+/** happy-dom decodes no image: a raster image decodes here, to a fresh copy of the loader's image. */
+async function fakeCreateImageBitmap(blob: Blob): Promise<unknown> {
+  fakeLoader.lastBlobType = blob.type;
+  if (fakeLoader.mode === 'error') throw new Error('decode failed');
+  const image = fakeLoader.image;
+  return image ? { ...image, data: image.data.slice() } : undefined;
+}
+
+beforeEach(() => vi.stubGlobal('createImageBitmap', vi.fn(fakeCreateImageBitmap)));
+afterEach(() => vi.unstubAllGlobals());
+
 vi.mock('./imagePixels', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./imagePixels')>();
-  return { ...actual, readImagePixels: vi.fn(actual.readImagePixels) };
+  return {
+    ...actual,
+    readImagePixels: vi.fn(actual.readImagePixels),
+    readbackSizeLimit: vi.fn(actual.readbackSizeLimit),
+  };
 });
 
 describe('getMimeType', () => {
@@ -130,6 +145,7 @@ describe('createTextureFromBuffer', () => {
 
   beforeEach(() => {
     fakeLoader.mode = 'success';
+    fakeLoader.image = { data: new Uint8Array(4), width: 1, height: 1 };
     fakeLoader.lastUrl = undefined;
     fakeLoader.lastManager = undefined;
     createSpy = vi.spyOn(URL, 'createObjectURL');
@@ -164,13 +180,13 @@ describe('createTextureFromBuffer', () => {
     it('skips a greyscale-with-alpha source, as Godot fixes only RGBA8', async () => {
       fakeLoader.image = softEdge;
       const texture = await createTextureFromBuffer(data, 'image/png', imported('LumAlpha8'));
-      expect(texture.image).toBe(softEdge);
+      expect(texelsOf(texture)).toEqual(softEdge.data);
     });
 
     it('skips a JPEG, which has no alpha to fix', async () => {
       fakeLoader.image = softEdge;
       const texture = await createTextureFromBuffer(data, 'image/jpeg', imported('RGB8'));
-      expect(texture.image).toBe(softEdge);
+      expect(texelsOf(texture)).toEqual(softEdge.data);
     });
 
     /** The PNG texture a decoded image of one row of `[r, g, b, a]` texels yields. */
@@ -265,20 +281,23 @@ describe('createTextureFromBuffer', () => {
     expect(texture.wrapT).toBe(THREE.ClampToEdgeWrapping);
   });
 
-  it('wraps the buffer in a blob with the given MIME type and loads it via blob URL', async () => {
+  it('decodes a raster image from a blob of its bytes, with its MIME type', async () => {
     await createTextureFromBuffer(data, 'image/webp', imported('RGBA8'));
 
-    expect(createSpy).toHaveBeenCalledTimes(1);
-    const blob = createSpy.mock.calls[0]![0] as Blob;
-    expect(blob.type).toBe('image/webp');
-    expect(blob.size).toBe(4);
+    expect(fakeLoader.lastBlobType).toBe('image/webp');
+    expect(createSpy).not.toHaveBeenCalled();
+  });
 
-    const blobUrl = createSpy.mock.results[0]!.value as string;
-    expect(fakeLoader.lastUrl).toBe(blobUrl);
+  it('loads an SVG through a blob URL of its bytes', async () => {
+    await createTextureFromBuffer(data, SVG, imported(null));
+
+    const blob = createSpy.mock.calls[0]![0] as Blob;
+    expect([blob.type, blob.size]).toEqual([SVG, 4]);
+    expect(fakeLoader.lastUrl).toBe(createSpy.mock.results[0]!.value);
   });
 
   it('revokes the blob URL after a successful load', async () => {
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8'));
+    await createTextureFromBuffer(data, SVG, imported(null));
     const blobUrl = createSpy.mock.results[0]!.value as string;
     expect(revokeSpy).toHaveBeenCalledWith(blobUrl);
   });
@@ -292,19 +311,19 @@ describe('createTextureFromBuffer', () => {
 
   it('revokes the blob URL even when decoding fails', async () => {
     fakeLoader.mode = 'error';
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8')).catch(() => undefined);
+    await createTextureFromBuffer(data, SVG, imported(null)).catch(() => undefined);
     const blobUrl = createSpy.mock.results[0]!.value as string;
     expect(revokeSpy).toHaveBeenCalledWith(blobUrl);
   });
 
   it('forwards the optional LoadingManager to the TextureLoader', async () => {
     const manager = new THREE.LoadingManager();
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8'), manager);
+    await createTextureFromBuffer(data, SVG, imported(null), manager);
     expect(fakeLoader.lastManager).toBe(manager);
   });
 
   it('constructs the TextureLoader without a manager when none is given', async () => {
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8'));
+    await createTextureFromBuffer(data, SVG, imported(null));
     expect(fakeLoader.lastManager).toBeUndefined();
   });
 });
@@ -364,7 +383,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
         fixAlphaBorder: false,
       }
     );
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
   it('premultiplies an RGBA8 image after the alpha-border pass', async () => {
@@ -385,7 +404,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
     const { texture, decoded } = await importedRow([[200, 200, 200, 128]], 'LumAlpha8', {
       premultAlpha: true,
     });
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
   it('inverts the green channel of a normal map in any format', async () => {
@@ -408,7 +427,7 @@ describe('createTextureFromBuffer: the import texel passes', () => {
       highQuality: true,
       normalMap: true,
     });
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
   it('keeps the sampling of the texture it replaces', async () => {
@@ -418,17 +437,25 @@ describe('createTextureFromBuffer: the import texel passes', () => {
 
   it('returns the decoded texture when no pass changes a byte', async () => {
     const { texture, decoded } = await importedRow([[1, 2, 3, 255]], 'RGBA8', { premultAlpha: true });
-    expect(texture.image).toBe(decoded);
+    expect(texelsOf(texture)).toEqual(decoded.data);
   });
 
-  it('returns the decoded texture when its pixels cannot be read (edge case)', async () => {
+  it('rejects an image whose pixels cannot be read, as a bitmap would draw upside down (edge case)', async () => {
     fakeLoader.image = null;
+    await expect(createTextureFromBuffer(data, 'image/png', imported('RGBA8'))).rejects.toThrow(
+      'the readback of a image/png image gave no texels'
+    );
+  });
+
+  it('writes the passes into the readback itself, with no copy', async () => {
+    const readback = { data: new Uint8Array([200, 100, 50, 128]), width: 1, height: 1 };
+    vi.mocked(readImagePixels).mockReturnValueOnce(readback);
     const texture = await createTextureFromBuffer(
       data,
       'image/png',
       imported('RGBA8', { premultAlpha: true })
     );
-    expect(texture.image).toBeNull();
+    expect(texelsOf(texture)).toBe(readback.data);
   });
 });
 
@@ -696,7 +723,119 @@ describe('decodeImagePixels', () => {
     await expect(decodeImagePixels(data, 'image/png')).rejects.toThrow('Failed to decode texture');
   });
 
+  it('reads an image over the readback limit again at the size THREE would fit it to', async () => {
+    fakeLoader.image = { data: new Uint8Array(4 * 8 * 2), width: 8, height: 2 };
+    vi.mocked(readbackSizeLimit).mockReturnValueOnce(4);
+    vi.mocked(readImagePixels).mockReturnValueOnce(undefined);
+
+    await decodeImagePixels(data, 'image/png');
+
+    const [, fitted] = vi.mocked(createImageBitmap).mock.calls[1]! as unknown as [Blob, ImageBitmapOptions];
+    expect(fitted).toMatchObject({ resizeWidth: 4, resizeHeight: 1, premultiplyAlpha: 'none' });
+  });
+
   it('rejects an image whose pixels cannot be read (edge case)', async () => {
-    await expect(decodeImagePixels(data, 'image/png')).rejects.toThrow('Failed to read the pixels');
+    await expect(decodeImagePixels(data, 'image/png')).rejects.toThrow('gave no texels');
+  });
+});
+
+describe('createTextureFromBuffer in a render worker', () => {
+  /** A decoded bitmap of raw RGBA8 pixels, which `readImagePixels` reads as it reads a DataTexture's. */
+  class FakeImageBitmap {
+    constructor(
+      readonly data: Uint8Array,
+      readonly width: number,
+      readonly height: number
+    ) {}
+
+    close(): void {}
+  }
+  const bytes = new Uint8Array([1, 2, 3, 255]).buffer;
+
+  beforeEach(() => {
+    vi.stubGlobal('HTMLImageElement', undefined);
+    vi.stubGlobal('ImageBitmap', FakeImageBitmap);
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => new FakeImageBitmap(new Uint8Array([9, 8, 7, 255]), 1, 1))
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('decodes the bytes as a bitmap, unpremultiplied and unconverted, as no image element exists', async () => {
+    await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    const [blob, options] = vi.mocked(createImageBitmap).mock.calls[0]! as unknown as [
+      Blob,
+      ImageBitmapOptions,
+    ];
+    expect(blob.type).toBe('image/png');
+    expect(options).toMatchObject({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  });
+
+  it('decodes a raster image as the same unconverted bitmap on the page', async () => {
+    vi.stubGlobal('HTMLImageElement', class {});
+
+    await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    const [, options] = vi.mocked(createImageBitmap).mock.calls[0]! as unknown as [Blob, ImageBitmapOptions];
+    expect(options).toMatchObject({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  });
+
+  it('reads a large PNG once, through the PNG reader, with no bitmap decode', async () => {
+    const base = { width: 1024, height: 513, data: new Uint8Array(1024 * 513 * 4) };
+    vi.spyOn(png, 'readLargePng').mockResolvedValueOnce(base);
+
+    const texture = await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    expect(createImageBitmap).not.toHaveBeenCalled();
+    expect((texture as THREE.DataTexture).image.data).toBe(base.data);
+    expect(texture.flipY).toBe(true);
+    expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
+  });
+
+  it('uploads a bitmap as its texels, top row first, since the basic material flips no bitmap', async () => {
+    const texture = await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    expect(texture.image).not.toBeInstanceOf(FakeImageBitmap);
+    expect([...(texture.image as { data: Uint8Array }).data]).toEqual([9, 8, 7, 255]);
+    expect(texture.flipY).toBe(true);
+  });
+
+  it('closes the bitmap once it holds its texels', async () => {
+    const close = vi.spyOn(FakeImageBitmap.prototype, 'close');
+
+    await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('has the page draw the pixels of an SVG a layered texture reads, at scale 1', async () => {
+    const onPage = vi.fn<PageImageDecoder>(async () => ({
+      data: new Uint8Array([4, 5, 6, 255]),
+      width: 1,
+      height: 1,
+    }));
+    decodeImagesOnPage(onPage);
+
+    const pixels = await decodeImagePixels(bytes, 'image/svg+xml');
+
+    expect(onPage).toHaveBeenCalledWith(expect.any(String), 1);
+    expect([...pixels.data]).toEqual([4, 5, 6, 255]);
+  });
+
+  it('has the page draw an SVG at its import scale, as a worker decodes none', async () => {
+    const onPage = vi.fn<PageImageDecoder>(async () => ({
+      data: new Uint8Array([4, 5, 6, 255]),
+      width: 1,
+      height: 1,
+    }));
+    decodeImagesOnPage(onPage);
+
+    const texture = await createTextureFromBuffer(bytes, 'image/svg+xml', imported(null, { svgScale: 2 }));
+    decodeImagesOnPage(null);
+
+    expect(onPage).toHaveBeenCalledWith(expect.stringMatching(/^blob:/), 2);
+    expect([...(texture.image as { data: Uint8Array }).data]).toEqual([4, 5, 6, 255]);
   });
 });

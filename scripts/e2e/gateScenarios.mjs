@@ -97,6 +97,16 @@ import {
   measureClickTravel,
   runClickTravelScenario,
 } from './clickTravelScenario.mjs';
+import { checkPixelRatio, runPixelRatioScenario } from './pixelRatioScenario.mjs';
+import { checkContextRestore, runContextRestoreScenario } from './contextRestoreScenario.mjs';
+import {
+  checkSettleTriggers,
+  measureSettleTriggers,
+  runSettleTriggersScenario,
+  SETTLE_TRIGGERS_FIXTURE,
+  TRIGGERS as SETTLE_TRIGGERS,
+} from './settleTriggersScenario.mjs';
+import { checkFramePacing, PAGE_FRAME_MS, runFramePacingScenario } from './framePacingScenario.mjs';
 
 // The 4096x4096 noise field, drawn at 1/8 scale, fills a 512x512 square: most of it is ink.
 const INK_FLOOR_LARGE_TEXTURE = 20000;
@@ -104,22 +114,26 @@ const INK_FLOOR_LARGE_TEXTURE = 20000;
 /** The Long Tasks API reports only tasks over 50 ms, so 0 means it saw none in the window. */
 const longest = (tasks) => Math.max(0, ...(tasks ?? []).map((task) => task.duration));
 
-function checkLongTasks(gate, { withWorker, fromTres, blocked, stalled }) {
+function checkLongTasks(gate, { withWorker, fromTres, inRenderWorker, blocked, stalled }) {
   const largeTexture = { inkOf: inkStats, inkFloor: INK_FLOOR_LARGE_TEXTURE };
   // The status clears only after the banded upload, so a cleared status and a reply prove off-thread work.
   checkWorkerArm(gate, 'long tasks', withWorker, largeTexture);
   checkWorkerArm(gate, 'long tasks, .tres material', fromTres, largeTexture);
+  checkWorkerArm(gate, 'long tasks, render worker', inRenderWorker, largeTexture);
   checkBlockedControl(gate, blocked);
   checkStalledControl(gate, stalled);
   checkDiagnostics(gate, '[long tasks]', withWorker.diagnostics);
   checkDiagnostics(gate, '[long tasks, .tres material]', fromTres.diagnostics);
+  checkDiagnostics(gate, '[long tasks, render worker]', inRenderWorker.diagnostics);
 }
 
-const measureLongTasks = ({ withWorker, fromTres, blocked, stalled }) =>
+const measureLongTasks = ({ withWorker, fromTres, inRenderWorker, blocked, stalled }) =>
   `long tasks in the texture window  worker after the reply: replies=${withWorker.probe.replies} ` +
   `longest=${longest(longTasksAfterFirstReply(withWorker.probe, 0))}ms | ` +
   `.tres material after the reply: replies=${fromTres.probe.replies} ` +
   `longest=${longest(longTasksAfterFirstReply(fromTres.probe, 0))}ms | ` +
+  `render worker after the reply: replies=${inRenderWorker.probe.replies} ` +
+  `longest=${longest(longTasksAfterFirstReply(inRenderWorker.probe, 0))}ms | ` +
   `blocked: longest=${longest(longTasksDuringTextureWork(blocked.probe, 0))}ms | ` +
   `stalled after the reply: longest=${longest(longTasksAfterFirstReply(stalled.probe, 0))}ms`;
 
@@ -280,20 +294,55 @@ export const SCENARIOS = [
   {
     name: 'texture settle',
     title: `texture settle control: ${DELAY_FIXTURE}`,
-    seconds: 16,
+    seconds: 23,
     run: runSettleControl,
     check: checkSettleControl,
-    measure: ({ baseline, delayed, unwaited }) =>
+    measure: ({ baseline, delayed, unwaited, inWorker }) =>
       `texture settle  baseline=${baseline.settledMs}ms delayed=${delayed.settledMs}ms ` +
+      `render worker baseline=${inWorker.baseline.settledMs}ms delayed=${inWorker.delayed.settledMs}ms ` +
       `unwaited=${unwaited.settledMs}ms workers=${delayed.workers} replies=${delayed.replies}`,
   },
   {
     name: 'long tasks',
-    title: `long tasks: ${LARGE_FIXTURE} with the worker, blocked and stalled, and ${LARGE_TRES_FIXTURE}`,
-    seconds: 101,
+    title: `long tasks: ${LARGE_FIXTURE} with the worker, in a render worker, blocked and stalled, and ${LARGE_TRES_FIXTURE}`,
+    seconds: 125,
     run: (_browser, baseUrl) => runLongTaskArms(baseUrl),
     check: checkLongTasks,
     measure: measureLongTasks,
+  },
+  {
+    name: 'pixel ratio',
+    title: `pixel ratio: ${FIXTURE_3D} drawn by the page and by the render worker`,
+    seconds: 12,
+    run: (browser, baseUrl) => runPixelRatioScenario(browser, baseUrl, FIXTURE_3D),
+    check: checkPixelRatio,
+    measure: ({ page, worker }) =>
+      `pixel ratio  page=${page.width}x${page.height} worker=${worker.width}x${worker.height}`,
+  },
+  {
+    name: 'context restore',
+    title: `context restore: ${FIXTURE_3D} drawn by the page and by the render worker`,
+    seconds: 20,
+    run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, FIXTURE_3D),
+    check: checkContextRestore,
+    measure: ({ page, worker }) =>
+      `context restore  changed page=${page.changed} worker=${worker.changed} px`,
+  },
+  {
+    name: 'settle triggers',
+    title: `settle triggers: ${SETTLE_TRIGGERS_FIXTURE} after ${SETTLE_TRIGGERS.map(({ name }) => name).join(', ')}`,
+    seconds: 40,
+    run: runSettleTriggersScenario,
+    check: checkSettleTriggers,
+    measure: measureSettleTriggers,
+  },
+  {
+    name: 'frame pacing',
+    title: `frame pacing: ${FIXTURE_3D} drawn by the render worker while the page draws slowly`,
+    seconds: 10,
+    run: (browser, baseUrl) => runFramePacingScenario(browser, baseUrl, FIXTURE_3D),
+    check: checkFramePacing,
+    measure: ({ workerFrameMs }) => `frame pacing  worker=${workerFrameMs} ms page=${PAGE_FRAME_MS} ms`,
   },
   {
     name: 'phone',

@@ -5,7 +5,7 @@ import type { Scene } from '../scene/openScene.js';
 import type { NodeHandle } from '../scene/nodeHandle.js';
 import { TscnCanvas } from './TscnCanvas.js';
 import type { ViewportMode } from './viewportMode.js';
-import { assertCameraPath } from './viewCamera.js';
+import { assertCameraPath, assertLoadedCamera } from './viewCamera.js';
 import { ViewStatusProvider } from './viewStatus/ViewStatusContext.js';
 import { createViewStatusStore } from './viewStatus/viewStatus.js';
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
@@ -99,6 +99,7 @@ export function mountScene(element: HTMLElement, mounted: Scene, options: ViewOp
       store,
       ending: ending.signal,
       lookedThrough: () => (current.mode === '3D' ? current.camera : null),
+      assertCamera: (path) => assertLoadedCamera(scene, path),
     }),
     cameras,
     () => current.mode

@@ -682,6 +682,14 @@ _Avoid_: "headless view": a browser draws it. "Embed" for the React `<TscnCanvas
 What one view reports of itself now: its settled value or null, the resources, textures and fonts it still waits for, its last window of frame numbers, with the objects and primitives of Godot's editor monitor and, while `show.performance` is on, the timings, each **Undrawn node**, and whether the browser draws its WebGL in software. Each view keeps its own: the view's store is inside the `TscnCanvas`, unless the host gives one, as `mountScene` does. `onStatusChange` tells of each change but the frame numbers. The previewer reads its view only through it.
 _Avoid_: "scene status": the files a scene loads are **Scene file**s, a fact of the scene and not of the view.
 
+**Render worker** (`renderWorker` of `<TscnCanvas>` and the shell, `r3f/renderThread/`, ADR-0122):
+A Web Worker that draws a view's stage on the canvas the page transferred to it, so the page's thread stays free for input and the panels. It opens its own copy of the page's **scene** and applies each **scene command** in the page's order. The page keeps the view's status, the chrome, the 2D stage's pan and zoom and the browser's default actions, and forwards the rest of the input. A worker that fails hands the view to the page.
+_Avoid_: "offscreen view" (the canvas shows on the page). "Background renderer".
+
+**Scene command** (`SceneCommand` in `scene/sceneCommands.ts`, ADR-0122):
+One thing a host did to an open **scene** since its text, as data: a new source, a property set, or a call on a node handle. A **render worker** applies them in order to its own copy of the scene, and its status counts how many it applied, so a status from before the last command settles nothing.
+_Avoid_: "patch", "diff" (a command names the act, not a text change).
+
 **Undrawn node** (`UndrawnNode` in `r3f/viewStatus/undrawnNodes.ts`):
 A node the view holds and does not draw: a mesh of a type no slice draws, or a CSG shape whose brush is empty, which Godot warns of (`csg_shape.cpp:982`). The node's details name each reason. The path is absolute, as a node handle gives it.
 

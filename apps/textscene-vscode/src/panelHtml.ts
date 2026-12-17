@@ -18,10 +18,13 @@ function initialConfig(): WebviewInitialConfig {
   return { viewportMode };
 }
 
+/** The webview's script, which the page loads and each render worker runs. */
+export function webviewScriptUri(extensionUri: vscode.Uri): vscode.Uri {
+  return vscode.Uri.joinPath(extensionUri, 'dist', 'webview', 'webview.js');
+}
+
 export function buildPanelHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
-  const scriptUri = webview
-    .asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview', 'webview.js'))
-    .toString();
+  const scriptUri = webview.asWebviewUri(webviewScriptUri(extensionUri)).toString();
   const cssUri = webview
     .asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview', 'webview.css'))
     .toString();

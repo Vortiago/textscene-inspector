@@ -122,10 +122,8 @@ export function buildShaderSkyEnvironment(
   const environment = octmapSkyEnvironment(octmap.radiance, isDirtiable, {
     background,
     disposeBackground: () => background?.dispose(),
-    setLights: (next) => {
-      background?.setLights(next);
-      octmap.setLights(next);
-    },
+    setBackgroundLights: (next) => background?.setLights(next),
+    setRadianceLights: (next) => octmap.setLights(next),
   });
   return cube ? withRadianceCube(environment, cube) : environment;
 }

@@ -6,7 +6,7 @@
  */
 import { resolve } from 'node:path';
 import { fileBytes } from '@textscene/dev-kit';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { FileEventBus } from '../FileEventBus';
 import { ResourceEventBus } from '../ResourceEventBus';
@@ -34,6 +34,14 @@ vi.mock('three', async (importOriginal) => {
 
   return { ...actual, TextureLoader: FakeTextureLoader };
 });
+
+/** A raster image decodes as a bitmap: the same texels, as the loader gives them. */
+beforeEach(() =>
+  vi.stubGlobal('createImageBitmap', async () =>
+    decoded.image ? { ...decoded.image, data: decoded.image.data.slice() } : undefined
+  )
+);
+afterEach(() => vi.unstubAllGlobals());
 
 const GLTF_PATH = 'res://props/quad.gltf';
 /** Where Godot extracts the embedded image named `albedo` (`gltf_document.cpp:2209-2210`). */

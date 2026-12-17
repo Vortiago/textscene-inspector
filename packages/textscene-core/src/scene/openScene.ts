@@ -1,3 +1,4 @@
+import type { PlaybackSource } from './playback/playbackMirror.js';
 import { absolutePathOf } from './nodePathWalk.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
@@ -18,7 +19,8 @@ import type { PlaybackState } from './playback/scenePlayback.js';
 import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
-import { jobStoreOf, setJobRecorder } from './jobStore.js';
+import { keepSceneCommands, SceneCommandLog } from './sceneCommands.js';
+import { jobReportOf, setJobRecorder } from './jobStore.js';
 import type { JobReport } from '../r3f/frameProfile/jobRecorder.js';
 
 export { DEFAULT_ROOT_SCENE_PATH };
@@ -82,6 +84,8 @@ export interface Scene {
   endPlayback(livePath: string, seeks: number): void;
   /** A running view mounted the player at `livePath`: it plays its `autoplay`, as Godot's ready does. */
   readyPlayback(livePath: string): Promise<void>;
+  /** Players read the playback a view on another thread draws, through `source`. Returns the stop. */
+  mirrorPlayback(source: PlaybackSource): () => void;
 }
 
 /** A section's class and texts, as a class's `_get` reads a resource, with the tables of its file. */
@@ -174,9 +178,11 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     parseSubResourcePath(path).subResourceId === undefined
       ? loadedResourceType(provider, path)
       : (subResource(path)?.type ?? null);
-  const nodes = new SceneNodes({ graph, tree, resourceClass, resource }, properties, (path) =>
-    listeners.written(path)
-  );
+  const commands = new SceneCommandLog(source);
+  const nodes = new SceneNodes({ graph, tree, resourceClass, resource }, properties, {
+    written: (path) => listeners.written(path),
+    commands,
+  });
   const listeners = new SceneListeners((path) => nodes.getNodeOrNull(path)?.path ?? null);
 
   const scene: Scene = {
@@ -187,7 +193,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
       const { JobRecorder } = await import('../r3f/frameProfile/jobRecorder.js');
       if (!isDisposed && request === recordingRequest) setJobRecorder(scene, new JobRecorder(scene.revision));
     },
-    jobs: (events) => jobStoreOf(scene).get()?.snapshot(events) ?? null,
+    jobs: (events) => jobReportOf(scene, events),
     rootScenePath,
     provider,
     parse,
@@ -201,6 +207,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
       parsed = null;
       fileGraph = null;
       nodes.clear();
+      commands.textChanged(next);
       listeners.textChanged();
     },
     subscribe: (listener) => listeners.subscribe(listener),
@@ -232,6 +239,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     isPlaybackTurned: (livePath) => nodes.playback.isTurned(livePath),
     endPlayback: (livePath, seeks) => nodes.playback.ended(livePath, seeks),
     readyPlayback: (livePath) => nodes.readyPlayback(absolutePathOf(livePath)),
+    mirrorPlayback: (source) => nodes.mirrorPlayback(source),
   };
 
   function runtime(): SceneRuntime {
@@ -243,5 +251,6 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     return sceneRuntime;
   }
 
+  keepSceneCommands(scene, commands);
   return scene;
 }

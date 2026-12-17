@@ -1,6 +1,6 @@
 /** The external texture pipeline end to end: ResourceLoader, texture load, THREE Texture. */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import * as THREE from 'three';
 import { ResourceLoader } from '../../ResourceLoader';
 import type { FileEventBus, FileData } from '../../FileEventBus';
@@ -37,6 +37,12 @@ vi.mock('three', async () => {
     TextureLoader: MockTextureLoader,
   };
 });
+
+// A raster image decodes as a bitmap, which happy-dom has no decoder for: one texel reads back.
+beforeEach(() =>
+  vi.stubGlobal('createImageBitmap', async () => ({ data: new Uint8Array(4), width: 1, height: 1 }))
+);
+afterEach(() => vi.unstubAllGlobals());
 
 /** A FileEventBus that answers load requests without touching the file system. */
 function createMockFileEventBus(): {

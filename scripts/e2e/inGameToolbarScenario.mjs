@@ -1,7 +1,7 @@
 import { diffMask } from '../vscode/pixels.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture, shootCanvas } from './openFixture.mjs';
-import { expandAllTreeRows, selectOutlinerNode, SELECT_SETTLE_MS, treeRow } from './outliner.mjs';
+import { awaitInputShown, expandAllTreeRows, selectOutlinerNode, treeRow } from './outliner.mjs';
 
 /* global document */
 // `document` exists only in the browser that runs the `page.evaluate` callback.
@@ -105,14 +105,14 @@ async function selectionPixels(page, view) {
   await page.keyboard.press('Escape');
   // A key press shows the focus ring of the pressed view button, which the shot of the canvas holds.
   await page.evaluate(() => document.activeElement?.blur());
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   const cleared = await shoot(page);
   return { isSelected, pixels: diffMask(selected, cleared).diffPixels };
 }
 
 async function selectBox(page) {
   await selectOutlinerNode(page, SELECTED_NODE);
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
 }
 
 async function runSelection(browser, baseUrl) {
