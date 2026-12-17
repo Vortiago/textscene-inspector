@@ -163,8 +163,8 @@ describe('noteSkyFrame', () => {
     const update = newSkyRadianceUpdate();
     noteSkyFrame(update, reads(true, false), 3, ORIGIN);
     restartSkyClock(update);
-    expect(noteSkyFrame(update, reads(true, false), 0, ORIGIN)).toBe(true);
-    expect(noteSkyFrame(update, reads(true, false), 0, ORIGIN)).toBe(false);
+    expect(noteSkyFrame(update, reads(true, false), 0.75, ORIGIN)).toBe(true);
+    expect(noteSkyFrame(update, reads(true, false), 0.75, ORIGIN)).toBe(false);
   });
 
   it('leaves a sky that reads neither clean', () => {

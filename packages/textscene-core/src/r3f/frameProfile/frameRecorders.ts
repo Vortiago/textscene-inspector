@@ -2,6 +2,7 @@ import type { FrameRecording } from './frameStats.js';
 import type { RecordOptions } from './frameRecording.js';
 import type { Run } from './runIssue/recordRun.js';
 import type { EffectStage } from '../../shaders/effects/effectStages.js';
+import { pinShaderTime } from '../shaderTime/canvasShaderTime.js';
 
 /** A thread that draws views of its own, such as a render worker: it records them there. */
 export interface FrameRecorder {
@@ -10,6 +11,8 @@ export interface FrameRecorder {
   recordRun(): Promise<Run | null>;
   /** Starts a read of each effect stage the thread draws. The answer ends it. */
   readEffectStages(): Promise<() => Promise<EffectStage[]>>;
+  /** Holds the `TIME` of each view the thread draws at `seconds`; null frees it. */
+  pinShaderTime(seconds: number | null): Promise<void>;
 }
 
 /** Written only by `addFrameRecorder` and the removal it returns. */
@@ -33,4 +36,10 @@ export async function readViewEffectStages(): Promise<() => Promise<EffectStage[
   const remote = await Promise.all(frameRecorders().map((recorder) => recorder.readEffectStages()));
   const local = readEffectStages();
   return async () => [...local(), ...(await Promise.all(remote.map((end) => end()))).flat()];
+}
+
+/** `pinShaderTime` over this thread's views and every recorder's, so a capture draws one `TIME`. */
+export async function pinViewShaderTime(seconds: number | null): Promise<void> {
+  pinShaderTime(seconds);
+  await Promise.all(frameRecorders().map((recorder) => recorder.pinShaderTime(seconds)));
 }

@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { recordFrames } from './frameProfile';
 import { recordRun } from './runIssue/recordRun';
-import { addFrameRecorder, frameRecorders, readViewEffectStages, type FrameRecorder } from './frameRecorders';
+import {
+  addFrameRecorder,
+  frameRecorders,
+  pinViewShaderTime,
+  readViewEffectStages,
+  type FrameRecorder,
+} from './frameRecorders';
 import type { FrameRecording } from './frameStats';
 import type { EffectStage } from '../../shaders/effects/effectStages';
 
@@ -63,6 +69,20 @@ describe('recordRun with a render worker’s recorder', () => {
     await expect(recordRun()).rejects.toThrow(
       'expected a view with Performance on in its View menu, got none'
     );
+  });
+});
+
+describe('pinViewShaderTime', () => {
+  afterEach(() => pinViewShaderTime(null));
+
+  it("pins the TIME of each worker's views to the seconds asked", async () => {
+    const pins: (number | null)[] = [];
+    addRecorder({ pinShaderTime: async (seconds) => void pins.push(seconds) });
+    addRecorder({ pinShaderTime: async (seconds) => void pins.push(seconds) });
+
+    await pinViewShaderTime(0.75);
+
+    expect(pins).toEqual([0.75, 0.75]);
   });
 });
 

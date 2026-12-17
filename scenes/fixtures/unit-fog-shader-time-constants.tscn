@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://unit_fog_shader_time_constants"]
 
 ; unit-fog-volume with a fog shader that reads TIME, PI, TAU and E, in place of the FogMaterial.
-; TIME is multiplied by zero, and the selected AnimationPlayer Clock stops it, so the render settles.
+; TIME is multiplied by zero, and the previewer holds it with Play shaders off, so the render settles.
 ; The variable is the density the constants give. No other golden reads them in a fog shader, so a
 ; regression shows nowhere else.
 
@@ -72,5 +72,3 @@ fov = 75.0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -5)
 size = Vector3(3, 3, 3)
 material = SubResource("ShaderMaterial_1")
-
-[node name="Clock" type="AnimationPlayer" parent="."]

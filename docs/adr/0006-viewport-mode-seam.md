@@ -87,8 +87,8 @@ no window. The status belongs to a view, not to the scene.
 ## Amendment: the helpers a view draws are one `show` option
 
 The view reads its editor helpers from one option, `show` (`@textscene/utils/viewShow`): `grid`,
-`gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and
-`performance`. `mountScene`, `view.update` and `<TscnCanvas>` take it, and the view provides it to
+`gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog`,
+`performance` and `playShaders`. `mountScene`, `view.update` and `<TscnCanvas>` take it, and the view provides it to
 every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
 
 - `ViewportModeContext` is the toolbar's state in the shell: the mode, the `show` the toolbar
@@ -96,7 +96,7 @@ every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
 - The names follow Godot's toggle where Godot has one: View Grid, View Gizmos and View Frame Time
   (`node_3d_editor_plugin.cpp:6255-6259`), Visible Collision Shapes and Visible Navigation
   (`debugger_editor_plugin.cpp:71,77`), and the preview sunlight and environment buttons
-  (`node_3d_editor_plugin.cpp:9905,9916`). Godot has no toggle for labels or fog.
+  (`node_3d_editor_plugin.cpp:9905,9916`). Godot has no toggle for labels, fog or shader time (ADR-0083).
 - `performance` draws its panel inside the view, over the canvas, so a host gets the panel with
   the key. The frame profile and the panel share one store per view.
 - Frame on open is not a key of `show`: it changes where the editor camera starts, not what the

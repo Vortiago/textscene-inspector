@@ -86,6 +86,7 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
     ofShow('labels', 'Labels', 'Show Label3D text in the viewport'),
     ofShow('navigation', 'Navigation', 'Show NavigationRegion overlays'),
     ofShow('performance', 'Performance', 'Show the frame rate and the time each render step takes'),
+    ofShow('playShaders', 'Play shaders', 'Move shader TIME, so shaders that read it animate'),
     // The grid, the framing, the fog and the preview lighting mean nothing over the 2D Control overlay.
     ...(state.mode === '2D'
       ? []

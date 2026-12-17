@@ -149,7 +149,7 @@ export function noteSkyFrame(
   return isDirtied;
 }
 
-/** Dirties the next render of a `TIME` sky: our controls stop and seek `TIME`, which Godot never does. */
+/** Dirties the next render of a `TIME` sky: a capture's pin sets `TIME`, which Godot's clock never does. */
 export function restartSkyClock(update: SkyRadianceUpdate): void {
   update.previousTime = Number.NEGATIVE_INFINITY;
 }

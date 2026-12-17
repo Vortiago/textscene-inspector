@@ -68,3 +68,9 @@ export async function selectThroughConsole(page, path) {
   });
   await page.evaluate((nodePath) => window.textscene.select(window.textscene.scene.getNode(nodePath)), path);
 }
+
+/** Holds every view's shader `TIME` at `seconds`, as the scene console pins it. */
+export async function pinShaderTimeThroughConsole(page, seconds) {
+  await page.waitForFunction(() => window.textscene !== undefined);
+  await page.evaluate((pinned) => window.textscene.pinShaderTime(pinned), seconds);
+}

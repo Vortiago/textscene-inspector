@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://unitshaderskytime"]
 
 ; A sky shader that reads TIME, Quality at radiance size 128, under a mirror ball and a rough ball,
-; seeked to 0.75 s. The one variable is TIME in the radiance: the balls show the sky baked again at
-; 0.75 s, not at the first frame. No other golden reads a sky's radiance after TIME moves.
+; with TIME pinned at 0.75 s. The one variable is TIME in the radiance: the balls show the sky baked
+; again at 0.75 s, not at the first frame. No other golden reads a sky's radiance after TIME moves.
 
 [sub_resource type="Shader" id="Shader_sky"]
 code = "shader_type sky;\n\nvoid sky() {\n\tfloat t = TIME;\n\tCOLOR = vec3(0.5 + 0.5 * sin(t * 2.3 + EYEDIR.x * 3.0), 0.5 + 0.5 * cos(t * 1.7 + EYEDIR.y * 4.0), 0.3 + 0.3 * sin(t * 3.1 + EYEDIR.z * 2.0));\n}\n"
@@ -39,15 +39,6 @@ albedo_color = Color(0.9, 0.9, 0.9, 1)
 metallic = 1.0
 roughness = 0.5
 
-[sub_resource type="Animation" id="Animation_clock"]
-resource_name = "clock"
-length = 5.0
-
-[sub_resource type="AnimationLibrary" id="AnimationLibrary_clock"]
-_data = {
-&"clock": SubResource("Animation_clock")
-}
-
 [node name="Root" type="Node3D"]
 
 [node name="MirrorBall" type="MeshInstance3D" parent="."]
@@ -65,12 +56,6 @@ light_energy = 0.0
 
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 4.2)
-
-[node name="Clock" type="AnimationPlayer" parent="."]
-libraries = {
-&"": SubResource("AnimationLibrary_clock")
-}
-
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_stage")
