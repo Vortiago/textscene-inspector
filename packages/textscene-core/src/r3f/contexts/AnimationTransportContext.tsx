@@ -144,10 +144,26 @@ export function ProvidedAnimationTransport({
   );
 }
 
+/** True under a transport the view made for itself, which no host shows as controls. */
+const OwnTransportContext = createContext(false);
+OwnTransportContext.displayName = 'OwnTransportContext';
+
 /** The view's transport: the one a provider above gives, so the previewer's Animation tab drives it. */
 export function AnimationTransportScope({ children }: { children: ReactNode }) {
   const hasOuter = useContext(AnimationTransportContext) !== NO_TRANSPORT;
-  return hasOuter ? children : <AnimationTransportProvider>{children}</AnimationTransportProvider>;
+  if (hasOuter) return children;
+  return (
+    <OwnTransportContext.Provider value={true}>
+      <AnimationTransportProvider>{children}</AnimationTransportProvider>
+    </OwnTransportContext.Provider>
+  );
+}
+
+/** Whether a host, such as the previewer's Animation tab, gives the view playback controls. */
+export function useHasHostControls(): boolean {
+  const transport = useContext(AnimationTransportContext);
+  const isOwnTransport = useContext(OwnTransportContext);
+  return transport !== NO_TRANSPORT && !isOwnTransport;
 }
 
 export function AnimationTransportProvider({ children }: { children: ReactNode }) {

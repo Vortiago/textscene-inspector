@@ -28,12 +28,6 @@ function delta(a, ai, b, bi) {
  * @param {Buffer} buffer PNG bytes
  * @param {number} [threshold] summed RGBA distance above which a pixel is ink
  */
-/** The RGB of a decoded PNG at a pixel. */
-export function rgbAt(png, { x, y }) {
-  const i = (y * png.width + x) * 4;
-  return [png.data[i], png.data[i + 1], png.data[i + 2]];
-}
-
 export function inkStats(buffer, threshold = 24) {
   const png = PNG.sync.read(buffer);
   const histogram = new Map();
@@ -177,4 +171,13 @@ export function meanColourUnderMask(buffer, mask) {
   }
   if (count === 0) return null;
   return { r: sum.r / count, g: sum.g / count, b: sum.b / count };
+}
+
+/**
+ * The RGBA of a decoded PNG at a pixel.
+ * @canonical Read one pixel of a decoded PNG.
+ */
+export function rgbaAt(png, { x, y }) {
+  const at = (y * png.width + x) * 4;
+  return [...png.data.subarray(at, at + 4)];
 }

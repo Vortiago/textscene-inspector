@@ -22,7 +22,7 @@ The previewer shows a scene with playback controls: play, pause, stop and a play
   - With no AnimationPlayer, the playback has no controls, so the clock advances by each step it gets, as Godot's does.
 - Which playback a canvas passes depends on its view (`ShaderTimeFrame`):
   - The In-game view is a running game, so it passes no controls and its clock advances every frame, as Godot's running game does (`renderer_compositor_rd.cpp:111`). The editor's Animation tab does not hold it.
-  - The 2D and 3D editor views pass the controls, and hold the clock where no AnimationPlayer is selected. Godot's editor redraws a `TIME` shader every frame (`renderer_canvas_render_rd.cpp:913`, `render_forward_clustered.cpp:619`), so this is a departure: a shader in the editor moves only while the Animation tab plays.
+  - The 2D and 3D editor views under a host's controls, such as the previewer's Animation tab, pass them, and hold the clock where no AnimationPlayer is selected. A renderer page with no host controls passes none, so its clock advances every frame. Godot's editor redraws a `TIME` shader every frame (`renderer_canvas_render_rd.cpp:913`, `render_forward_clustered.cpp:619`), so this is a departure: a shader in the editor moves only while the Animation tab plays.
 - A plain three.js app calls `ShaderClock` itself and writes its `time` to the material, as `writeSkyBindings` takes it.
 - The port lives in `shaders/time/shaderClock.ts`.
 

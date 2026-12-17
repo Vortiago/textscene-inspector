@@ -1,7 +1,7 @@
 import { PNG } from 'pngjs';
 import { findCanvas, settleCanvas } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
-import { rgbAt } from '../vscode/pixels.mjs';
+import { rgbaAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
 import { openFixture } from './openFixture.mjs';
 
@@ -23,7 +23,7 @@ export function stretchProbes({ width, height }) {
 export function readProbes(buffer) {
   const png = PNG.sync.read(buffer);
   return Object.fromEntries(
-    Object.entries(stretchProbes(png)).map(([name, probe]) => [name, rgbAt(png, probe)])
+    Object.entries(stretchProbes(png)).map(([name, probe]) => [name, rgbaAt(png, probe).slice(0, 3)])
   );
 }
 

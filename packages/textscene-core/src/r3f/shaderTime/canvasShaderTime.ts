@@ -1,9 +1,13 @@
 import type * as THREE from 'three';
-import { useMemo } from 'react';
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { PlaybackShaderTime, ShaderClock, type Playback } from '../../shaders/time/shaderClock.js';
 import { perObject } from '@textscene/utils/perObject';
-import { useAnimationTransport, type AnimationTransport } from '../contexts/AnimationTransportContext.js';
+import {
+  useAnimationTransport,
+  useHasHostControls,
+  type AnimationTransport,
+} from '../contexts/AnimationTransportContext.js';
 import { useIsEditorHint } from '../contexts/EditorHintContext.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectTimeRolloverSeconds } from '../../parser/projectSettingsParser.js';
@@ -43,26 +47,29 @@ export const canvasShaderTime = perObject((_gl: THREE.WebGLRenderer) => new Canv
 export function ShaderTimeFrame(): null {
   const transport = useAnimationTransport();
   const isEditorHint = useIsEditorHint();
+  const hasHostControls = useHasHostControls();
+  const followsControls = isEditorHint && hasHostControls;
   const { settings } = useProjectSettings();
   const rolloverSeconds = projectTimeRolloverSeconds(settings);
-  const playback = useMemo(() => ({ ...NO_CONTROLS }), []);
+  const controls = useRef<Writable<Playback>>({ ...NO_CONTROLS }).current;
   useFrame(({ gl, clock }, step) => {
-    if (isEditorHint) readControls(playback, transport);
-    // Godot's editor redraws a `TIME` shader every frame (renderer_canvas_render_rd.cpp:913): ours holds it.
-    const heldStep = isEditorHint && !transport.hasPlayer ? 0 : step;
+    const playback = followsControls ? readControls(controls, transport) : NO_CONTROLS;
+    // An editor view with no player selected holds `TIME`, a departure (renderer_canvas_render_rd.cpp:913).
+    const heldStep = followsControls && !transport.hasPlayer ? 0 : step;
     canvasShaderTime(gl).advance(clock.elapsedTime, playback, heldStep, rolloverSeconds);
   });
   return null;
 }
 
-/** A running game passes no controls, so its `TIME` never stops, as `ShaderClock` ports it. */
+/** A running game, or a page with no host controls, never stops `TIME`, as `ShaderClock` ports it. */
 const NO_CONTROLS: Playback = { hasPlayer: false, playState: 'stopped', playhead: 0, seeks: 0 };
 
-function readControls(playback: Writable<Playback>, transport: AnimationTransport): void {
-  playback.hasPlayer = transport.hasPlayer;
-  playback.playState = transport.playState;
-  playback.playhead = transport.time;
-  playback.seeks = transport.seeks;
+function readControls(controls: Writable<Playback>, transport: AnimationTransport): Playback {
+  controls.hasPlayer = transport.hasPlayer;
+  controls.playState = transport.playState;
+  controls.playhead = transport.time;
+  controls.seeks = transport.seeks;
+  return controls;
 }
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };

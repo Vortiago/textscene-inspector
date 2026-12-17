@@ -9,6 +9,7 @@ import { RunningGameScope } from '../contexts/EditorHintContext';
 import { ProvidedAnimationTransport, type AnimationTransport } from '../contexts/AnimationTransportContext';
 import { transportWithNoControls } from '../contexts/animationTransport.testkit';
 
+const NO_PLAYER: AnimationTransport = { ...transportWithNoControls() };
 const STOPPED_PLAYER: AnimationTransport = {
   ...transportWithNoControls(),
   hasPlayer: true,
@@ -87,8 +88,16 @@ describe('CanvasRendererScope', () => {
     expect(time).toBeGreaterThan(0);
   });
 
-  it('holds the shader TIME still in an editor view with no Animation controls', async () => {
-    expect(await shaderTimeAfterFrames((scope) => scope)).toBe(0);
+  it('holds the shader TIME still in an editor view whose host controls select no player', async () => {
+    const time = await shaderTimeAfterFrames((scope) => (
+      <ProvidedAnimationTransport transport={NO_PLAYER}>{scope}</ProvidedAnimationTransport>
+    ));
+
+    expect(time).toBe(0);
+  });
+
+  it('advances the shader TIME in an editor view with no host controls, as a renderer page draws it', async () => {
+    expect(await shaderTimeAfterFrames((scope) => scope)).toBeGreaterThan(0);
   });
 
   it('advances the shader TIME in an editor view while the Animation controls play', async () => {

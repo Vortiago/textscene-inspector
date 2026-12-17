@@ -1,8 +1,8 @@
 [gd_scene load_steps=5 format=3]
 
-; The one variable: the view. The 2D editor holds shader `TIME` at 0 while the Animation tab is
-; stopped, a departure from Godot's editor. The In-game view runs it as a running game does
-; (`renderer_compositor_rd.cpp:111`), with the player selected and no autoplay clip.
+; The one variable: the view. The 2D editor holds shader `TIME` at 0 with no player selected (the
+; golden) or with the player stopped (the E2E), a departure from Godot's editor. The In-game view runs
+; it as a running game does (`renderer_compositor_rd.cpp:111`), with the player selected (the E2E).
 ; No other golden: every other `TIME` golden selects or seeks a clock before its capture.
 ; Tests: CanvasRendererScope.test.tsx, inGameShaderTimeScenario.test.mjs.
 
