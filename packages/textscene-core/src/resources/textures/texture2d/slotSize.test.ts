@@ -202,6 +202,15 @@ describe('the size of a texture slot', () => {
     expect(texture2DSlotSize(staticSnapshot({}), reference, CONSUMER, () => null)).toBeNull();
   });
 
+  it('is 0 by 0 for a set-up ViewportTexture that names no viewport', () => {
+    const reference = nodeReference(
+      'SubResource("vt")',
+      sceneTables('[sub_resource type="ViewportTexture" id="vt"]\nviewport_path = NodePath("")')
+    );
+
+    expect(texture2DSlotSize(staticSnapshot({}), reference, CONSUMER, viewportSize)).toEqual({ x: 0, y: 0 });
+  });
+
   it("is an imported image's size, named by a bare path", () => {
     const reference = nodeReference('res://icon.png', sceneTables(''));
 

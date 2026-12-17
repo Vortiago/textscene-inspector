@@ -29,7 +29,6 @@ describe('parseTheoraVideo', () => {
   it('reads a file with no Theora stream as a VideoStreamTheora with no picture size', () => {
     const read = pictureSizeOf('vorbis-only.ogv');
 
-    expect(read.status).toBe('unavailable');
-    expect(read.value).toBeNull();
+    expect(read).toMatchObject({ status: 'unavailable', reason: 'undecodable', value: null });
   });
 });

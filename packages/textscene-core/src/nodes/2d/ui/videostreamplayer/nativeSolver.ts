@@ -19,7 +19,7 @@ const STREAM_KEY = 'stream';
 /** The stream's picture size is the player's texture size (`video_stream_player.cpp:262-322`). */
 export const videoStreamPlayerTextureSlots: TextureSlotsFn = (node: TscnNode) => {
   const { stream } = node.properties as VideoStreamPlayerProperties;
-  return stream ? [{ key: STREAM_KEY, ref: stream, size: VIDEO_STREAM_PICTURE_SIZE }] : [];
+  return stream ? [{ key: STREAM_KEY, ref: stream, sizeKind: VIDEO_STREAM_PICTURE_SIZE }] : [];
 };
 
 export const videoStreamPlayerMinimumSize: MinimumSizeFn = (n) => {

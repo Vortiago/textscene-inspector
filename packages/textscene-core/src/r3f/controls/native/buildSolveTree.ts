@@ -479,13 +479,13 @@ function buildForest(
 
   /** Null until known. `textureSize` and every `textureSlots` entry read it, so they agree on one ref. */
   function resolveSlotSize(
-    { ref, scope, isHeldLocally = true, size }: Omit<TextureSlotRequest, 'key'> & { scope: SceneScope },
+    { ref, scope, isHeldLocally = true, sizeKind }: Omit<TextureSlotRequest, 'key'> & { scope: SceneScope },
     consumerPath: string
   ): Vector2 | null {
     // A node's own slot is held locally: `make_local_resource` sets it up (`packed_scene.cpp:701-704`).
     const reference = referenceHeldBy(ref, scope, isHeldLocally);
     // A slot that names its own kind holds no texture, so it never reads a viewport.
-    if (size) return snapshot.read(reference, size).value;
+    if (sizeKind) return snapshot.read(reference, sizeKind).value;
     return texture2DSlotSize(snapshot, reference, consumerPath, readViewportSize);
   }
 

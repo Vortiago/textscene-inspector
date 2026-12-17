@@ -1,5 +1,6 @@
 import { resolveViewportTexturePath } from '../../../r3f/viewportTexturePath';
 import type { ResourceKind, ResourceSnapshot, ScopedReference } from '../../reading';
+import { VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE } from '../../../godot/scene/viewportTexture';
 import type { Texture2DSize } from '../../texture2DSize';
 import { isSetUp } from '../viewporttexture/localToScene';
 import { VIEWPORT_TEXTURE_TYPE } from '../viewporttexture/types';
@@ -11,7 +12,7 @@ class SetUpViewport {
   constructor(readonly viewportPath: string | null) {}
 }
 
-// A wrapper forwards no size change from a ViewportTexture, so only a direct slot reads the viewport.
+// A wrapper forwards no size change (canvas_item.cpp:1786-1796, atlas_texture.cpp:70-85).
 const SLOT_SIZE: ResourceKind<Texture2DSize | SetUpViewport> = {
   name: 'Texture2D slot size',
   accepts: KNOWN_TEXTURE_2D_SIZE.accepts,
@@ -21,7 +22,7 @@ const SLOT_SIZE: ResourceKind<Texture2DSize | SetUpViewport> = {
       : KNOWN_TEXTURE_2D_SIZE.decode(held, follow),
 };
 
-/** For code with no hooks. Null while a file it needs loads, and for a reference that holds no texture. */
+/** Null while a file loads or a viewport has not published, and for a reference to no texture. */
 export function texture2DSlotSize(
   snapshot: ResourceSnapshot,
   reference: ScopedReference,
@@ -30,5 +31,7 @@ export function texture2DSlotSize(
 ): Texture2DSize | null {
   const size = snapshot.read(reference, SLOT_SIZE).value;
   if (!(size instanceof SetUpViewport)) return size;
-  return size.viewportPath === null ? null : viewportSize(consumerPath, size.viewportPath);
+  return size.viewportPath === null
+    ? VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE
+    : viewportSize(consumerPath, size.viewportPath);
 }

@@ -51,7 +51,9 @@ describe('videoStreamPlayerTextureSlots', () => {
     const requests = videoStreamPlayerTextureSlots(
       controlNode('V', 'VideoStreamPlayer', { stream: 'ExtResource("1")' })
     );
-    expect(requests).toEqual([{ key: 'stream', ref: 'ExtResource("1")', size: VIDEO_STREAM_PICTURE_SIZE }]);
+    expect(requests).toEqual([
+      { key: 'stream', ref: 'ExtResource("1")', sizeKind: VIDEO_STREAM_PICTURE_SIZE },
+    ]);
   });
 
   it('asks for nothing with no stream authored', () => {
