@@ -22,9 +22,11 @@ import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
-import { castVariant, toFloat } from './variantCast.js';
+import { canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
+import type { VariantValue } from './variantValue.js';
+import { hasAssignedDictionaryEntries } from './fileContainers.js';
 import type { Vector2 } from '../math/vector.js';
 
 const WS = '\\s*';
@@ -210,8 +212,17 @@ export function fileBoolArgument(
   if (scalar !== undefined) return scalar;
   const parsed = readVariant(raw, { classExists, ...reading });
   if ('error' in parsed) return fallback;
+  if (!hasAssignedElements(parsed.value, reading)) return false;
   const converted = castVariant(parsed.value, VARIANT_TYPE.BOOL);
   return converted.type === VARIANT_TYPE.BOOL && converted.value;
+}
+
+function hasAssignedElements(value: VariantValue, reading: VariantReading): boolean {
+  if (value.type === VARIANT_TYPE.ARRAY && value.elementType) {
+    return canAssignArrayElements(value);
+  }
+  if (value.type !== VARIANT_TYPE.DICTIONARY || (!value.keyType && !value.valueType)) return true;
+  return hasAssignedDictionaryEntries(value, reading.ridSourceOf);
 }
 
 /** @canonical The Vector2i argument a file's Variant passes to a setter (variant.cpp:1769-1785). */

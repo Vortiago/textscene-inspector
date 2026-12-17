@@ -38,4 +38,10 @@ describe('FileContainers', () => {
     });
     expect(array).toEqual({ type: T.ARRAY, elements: [int(-1)], elementType });
   });
+
+  it('keeps every element of an array an unverified script types', () => {
+    const elementType = { unverifiedScript: { path: 'res://s.gd' } };
+    const value: VariantValue = { type: T.ARRAY, elements: [int(1)], elementType };
+    expect(new FileContainers().array(value)).toBe(value);
+  });
 });

@@ -97,9 +97,12 @@ type TypedArray = Extract<VariantValue, { type: typeof T.ARRAY }>;
 type ElementAssignment = (value: VariantValue, target?: ContainerType) => VariantValue;
 
 /** @canonical The elements a typed file array retains after assignment (`variant_parser.cpp:1407`). */
-export function assignedArray(value: TypedArray, assign: ElementAssignment = assignedElement): TypedArray {
+export function assignedArray(
+  value: VariantValue,
+  assign: ElementAssignment = assignedElement
+): VariantValue {
+  if (value.type !== T.ARRAY || !value.elementType) return value;
   const type = value.elementType;
-  if (!type) return value;
   const elements = canAssignArrayElements(value)
     ? value.elements.map((element) => assign(element, type))
     : [];

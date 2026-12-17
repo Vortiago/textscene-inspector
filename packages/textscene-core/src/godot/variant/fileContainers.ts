@@ -9,6 +9,9 @@ type Dictionary = Extract<VariantValue, { type: typeof T.DICTIONARY }>;
 type TypedArray = Extract<VariantValue, { type: typeof T.ARRAY }>;
 type Entry = [VariantValue, VariantValue];
 
+const isUnverifiedScript = (type: ContainerType | undefined): boolean =>
+  type !== undefined && 'unverifiedScript' in type;
+
 /** The containers of one read, keyed by Godot's Variant equality, with objects told apart by identity. */
 export class FileContainers {
   private readonly signatures = new Map<string, number>();
@@ -124,18 +127,26 @@ export class FileContainers {
     return stored;
   };
 
-  /** `array.assign` (variant_parser.cpp:1407): the elements cast to the element type, or none. */
-  array(value: TypedArray): TypedArray {
-    return assignedArray(value, this.element);
+  /** `array.assign` (variant_parser.cpp:1407); an unverified script keeps all, as its validity decides. */
+  array(value: TypedArray): VariantValue {
+    return isUnverifiedScript(value.elementType) ? value : assignedArray(value, this.element);
   }
 
-  /** `object[key] = v` per entry (variant_parser.cpp:1742), then `dict.assign` (:1324). */
+  /** `object[key] = v` per entry (variant_parser.cpp:1742), then `dict.assign` (:1324) for known types. */
   dictionary(value: Dictionary): Dictionary {
     const source = new Map<number, Entry>();
     for (const [k, v] of value.entries) this.put(source, k, v);
-    if (!value.keyType && !value.valueType) return { type: T.DICTIONARY, entries: [...source.values()] };
+    const deduped = { ...value, entries: [...source.values()] };
+    return isUnverifiedScript(value.keyType) || isUnverifiedScript(value.valueType)
+      ? deduped
+      : this.typed(deduped);
+  }
+
+  /** `dict.assign` (variant_parser.cpp:1324), an unverified script taken as valid: empty on a refusal. */
+  typed(value: Dictionary): Dictionary {
+    if (!value.keyType && !value.valueType) return value;
     const result = new Map<number, Entry>();
-    for (const [k, v] of source.values()) {
+    for (const [k, v] of value.entries) {
       if (!canAssignTypedElement(k, value.keyType) || !canAssignTypedElement(v, value.valueType)) {
         return { ...value, entries: [] };
       }
@@ -143,4 +154,8 @@ export class FileContainers {
     }
     return { ...value, entries: [...result.values()] };
   }
+}
+
+export function hasAssignedDictionaryEntries(value: Dictionary, ridSourceOf?: RidSourceReading): boolean {
+  return new FileContainers(ridSourceOf).typed(value).entries.length > 0;
 }
