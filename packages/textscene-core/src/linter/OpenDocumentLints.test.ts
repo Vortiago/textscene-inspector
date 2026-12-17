@@ -330,6 +330,18 @@ describe('OpenDocumentLints.schedule', () => {
     expect(host.shownFor(OTHER_URI)).toEqual([[]]);
   });
 
+  it('reports a lint that throws after the debounce', async () => {
+    host.open(URI, 'a');
+    vi.spyOn(host, 'toShown').mockImplementation(() => {
+      throw new Error('convert failed');
+    });
+
+    lints.schedule(host.doc(URI));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    expect(host.errors).toEqual([new Error('convert failed')]);
+  });
+
   it('drops the pending lint of a closed document', async () => {
     host.open(URI, 'a');
 

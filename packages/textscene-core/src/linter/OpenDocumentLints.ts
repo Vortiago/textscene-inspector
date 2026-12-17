@@ -134,7 +134,16 @@ export class OpenDocumentLints<Shown, Root, Document extends OpenDocument> {
 
   private scheduleLint(lint: DocumentLint<Shown, Root, Document>): void {
     clearTimeout(lint.timer);
-    lint.timer = setTimeout(() => this.lint(lint), this.debounceMs);
+    lint.timer = setTimeout(() => this.lintFromTimer(lint), this.debounceMs);
+  }
+
+  /** A timer throw reaches no caller, and Node ends the process on it, so the host hears of it instead. */
+  private lintFromTimer(lint: DocumentLint<Shown, Root, Document>): void {
+    try {
+      this.lint(lint);
+    } catch (reason) {
+      this.host.onError(lint.document, reason);
+    }
   }
 
   private lint(lint: DocumentLint<Shown, Root, Document>): void {

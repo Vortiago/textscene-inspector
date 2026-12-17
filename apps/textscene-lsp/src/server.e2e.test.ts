@@ -17,7 +17,7 @@ import {
   type Location,
   type Range,
 } from 'vscode-languageserver/node';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   cursorIn,
   loadAnswers,
@@ -970,6 +970,7 @@ describe('tscn-lsp lints each open scene as its files change', () => {
           await client.waitFor('textDocument/publishDiagnostics', (p) => isRefused(p as Published));
           await client.waitFor('textDocument/publishDiagnostics', (p) => (p as Published).uri === plainUri);
           const plainLists = publishedFor(client, plainUri).length;
+          const sceneLists = publishedFor(client, uri).length;
           cpSync(
             join(repoRoot, 'scenes', 'fixtures', 'meshes', 'unit-cube.glb'),
             join(projectDir, 'instanced-tree.glb')
@@ -978,9 +979,15 @@ describe('tscn-lsp lints each open scene as its files change', () => {
             changes: [{ uri: fileUri(projectDir, 'instanced-tree.glb'), type: FileChangeType.Changed }],
           });
 
-          await client.waitFor(
-            'textDocument/publishDiagnostics',
-            (p) => (p as Published).uri === uri && !isRefused(p as Published)
+          // `client.waitFor` would match the scene's first, file-local list, which also lacks the refusal.
+          await vi.waitFor(
+            () =>
+              expect(
+                publishedFor(client, uri)
+                  .slice(sceneLists)
+                  .some((p) => !isRefused(p))
+              ).toBe(true),
+            { timeout: 5000 }
           );
           expect(publishedFor(client, plainUri)).toHaveLength(plainLists);
         });

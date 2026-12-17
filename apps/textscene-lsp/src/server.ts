@@ -51,8 +51,8 @@ import {
   toLspSymbol,
 } from './lspConvert';
 import { DISK_PATH_CASE, createDiskResRoots } from '@textscene/core/resources/diskProject';
-import { changesListing, type ResRoot, type ResRoots } from '@textscene/core/resources/resRoots';
-import { RES_SCHEME, forwardSlashes, isSamePath } from '@textscene/core/resources/resPath';
+import type { ResRoot, ResRoots } from '@textscene/core/resources/resRoots';
+import { isSamePath } from '@textscene/core/resources/resPath';
 
 /** Wait after the last edit before a lint, so a burst of keystrokes lints once. */
 const LINT_DEBOUNCE_MS = 300;
@@ -200,10 +200,8 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
   });
   if (appearedOrWent.length === 0) return;
   for (const path of appearedOrWent) resRoots.invalidate(path);
-  const rootDirOf = (root: ResRoot) => forwardSlashes(root.pathOf(RES_SCHEME)!);
-  lints.rootsChanged((root) =>
-    appearedOrWent.some((path) => changesListing(rootDirOf(root), forwardSlashes(path), DISK_PATH_CASE))
-  );
+  // Any root may list the path through a linked directory or its real path, which only `resRoots` knows.
+  lints.rootsChanged(() => true);
 });
 
 connection.onExit(() => {
@@ -303,6 +301,8 @@ connection.onDocumentLinks(async (params): Promise<DocumentLink[]> => {
 // also covers a client that watches no files.
 documents.onDidOpen(() => {
   resRoots.invalidateAll();
+  // A lint keeps its document's root until asked again, so the documents already open walk again too.
+  lints.askRootsAgain();
 });
 
 documents.onDidChangeContent((event) => {
