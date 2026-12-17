@@ -1,4 +1,4 @@
-import { readViewEffectStages, recordFrames } from '@textscene/core';
+import { pinViewShaderTime, readViewEffectStages, recordFrames } from '@textscene/core';
 import { variant, type NodeHandle, type Scene } from '@textscene/renderer';
 import { resRelativePath, RES_SCHEME } from '@textscene/core/resources/resPath';
 
@@ -13,6 +13,8 @@ export interface SceneConsole {
   readonly profile: typeof recordFrames;
   /** `const end = await textscene.effectStages()`, frames, `await end()`: the last frame's effect targets. */
   readonly effectStages: typeof readViewEffectStages;
+  /** `await textscene.pinShaderTime(0.75)` holds every view's `TIME` at 0.75 s; null frees it. */
+  readonly pinShaderTime: typeof pinViewShaderTime;
 }
 
 declare global {
@@ -34,6 +36,7 @@ export function exposeScene(
     select,
     profile: recordFrames,
     effectStages: readViewEffectStages,
+    pinShaderTime: pinViewShaderTime,
     uploadResource(path, file) {
       if (window.textscene !== current) throw new Error('The active scene changed');
       const relative = resRelativePath(path);

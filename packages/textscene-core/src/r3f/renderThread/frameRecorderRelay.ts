@@ -4,6 +4,7 @@ import { addFrameRecorder } from '../frameProfile/frameRecorders.js';
 import type { RecordOptions } from '../frameProfile/frameRecording.js';
 import type { EffectStage } from '../../shaders/effects/effectStages.js';
 import type { PortChannel } from './portChannel.js';
+import { pinShaderTime } from '../shaderTime/canvasShaderTime.js';
 
 /** The worker records its own views when the page asks, as the page's console and Record run do. */
 export function serveFrameRecording(channel: PortChannel): void {
@@ -16,6 +17,7 @@ export function serveFrameRecording(channel: PortChannel): void {
     endStages?.();
     endStages = readEffectStages();
   });
+  channel.serve('pinShaderTime', (seconds: number | null) => pinShaderTime(seconds));
   channel.serve(
     'endEffectStages',
     () => {
@@ -37,5 +39,6 @@ export function recordWorkerFrames(channel: PortChannel): () => void {
       await channel.request('readEffectStages', []);
       return () => channel.request('endEffectStages', []);
     },
+    pinShaderTime: (seconds) => channel.request('pinShaderTime', [seconds]),
   });
 }

@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { CanvasRendererScope } from './CanvasRendererScope';
 import { r3fStateProbe } from '../testing/R3FStateProbe';
 import { hasShadowPass } from '../testing/shadowPassMark';
-import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
+import { canvasShaderTime, pinShaderTime } from '../shaderTime/canvasShaderTime';
 import type { ReactNode } from 'react';
 import { RunningGameScope } from '../contexts/EditorHintContext';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
@@ -103,5 +103,24 @@ describe('CanvasRendererScope', () => {
     ));
 
     expect(time).toBe(0);
+  });
+
+  describe('with the shader TIME pinned, as a capture pins it', () => {
+    afterEach(() => pinShaderTime(null));
+
+    it('draws the pinned TIME while Play shaders is off', async () => {
+      pinShaderTime(0.75);
+      const time = await shaderTimeAfterFrames((scope) => (
+        <ViewShowProvider show={{ playShaders: false }}>{scope}</ViewShowProvider>
+      ));
+
+      expect(time).toBe(0.75);
+    });
+
+    it('draws the pinned TIME in a running game', async () => {
+      pinShaderTime(0.75);
+
+      expect(await shaderTimeAfterFrames((scope) => <RunningGameScope>{scope}</RunningGameScope>)).toBe(0.75);
+    });
   });
 });

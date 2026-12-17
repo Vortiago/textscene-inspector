@@ -37,4 +37,10 @@ describe('CanvasShaderTime', () => {
     time.advance(3, 0, 3600);
     expect(time.time).toBe(0.5);
   });
+
+  it("sets its time, wrapped at the project's rollover", () => {
+    const time = canvasShaderTime({} as THREE.WebGLRenderer);
+    time.set(1, 2.5, 2);
+    expect(time.time).toBe(0.5);
+  });
 });
