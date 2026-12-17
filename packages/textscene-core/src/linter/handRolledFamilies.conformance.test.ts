@@ -7,6 +7,10 @@ import * as handRolled from '../godot/classdb/handRolledFamilies.js';
 import * as propertyList from '../godot/classdb/propertyListFamilies.js';
 import { atLeast, linterDir, walk } from './testing/ruleNameScrape.js';
 import './testing/testkit';
+// The node owners' rules, which `pastCountArmsOf` finds only once they register.
+import '../nodes/2d/ui/graphnode/index.linter.js';
+import '../nodes/2d/tiles/tilemap/index.linter.js';
+import '../nodes/physics/3d/softbody3d/index.linter.js';
 
 const srcDir = resolve(linterDir, '..');
 const families: IndexedFamily[] = Object.values(handRolled);
