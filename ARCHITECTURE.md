@@ -119,7 +119,10 @@ a glTF extension that Godot's importer does not support:
 
 `session.lint` returns `now`, from the reads it keeps, and `later`, the full list after new
 reads. `later` is null when no read is necessary, and resolves to null when a newer lint
-overtakes it. `Linter.lintComplete` gives the full list in one answer. The `Linter` keeps
+overtakes it. `Linter.lintComplete` gives the full list in one answer. `OpenDocumentLints`
+(`linter/OpenDocumentLints.ts`) is the one lint loop of the open documents of the VS Code
+extension and the `tscn-lsp` server: one session for each document, the debounce, both publishes,
+and a new lint of each document whose last lint read a changed file. The `Linter` keeps
 each read under the provider's `stamp` (`linter/stampedReads.ts`). `ResRoots`
 (`resources/resRoots.ts`) owns root resolution and caching for the CLI, the `tscn-lsp` server,
 and the VS Code extension, including its preview. The CLI and server use the `node:fs` adapter

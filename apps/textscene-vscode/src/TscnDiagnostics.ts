@@ -1,16 +1,10 @@
-/**
- * Surfaces core Linter diagnostics for open `.tscn` and `.tres` documents, through one lint session per document.
- * A change on disk to a file a document's last lint read re-lints that document. It imports
- * `@textscene/core/linter`, never the root index, to stay renderer-free.
- */
-
 import * as vscode from 'vscode';
 import {
   Linter,
+  OpenDocumentLints,
   diagnosticRange,
   flooredSeverity,
   type Diagnostic as TscnLintDiagnostic,
-  type LintSession,
 } from '@textscene/core/linter';
 import { isGodotTextResourcePath } from '@textscene/core/godot';
 import { error as logError } from '@textscene/utils/logger';
@@ -99,21 +93,6 @@ function isTscnDocument(document: vscode.TextDocument): boolean {
 /** The events of a file watcher, which `TscnDiagnostics` subscribes to and does not own. */
 export type FileEvents = Pick<vscode.FileSystemWatcher, 'onDidChange' | 'onDidCreate' | 'onDidDelete'>;
 
-/** Everything kept for one open document. */
-interface DocumentLint {
-  readonly session: LintSession;
-  /** The pending debounced lint. */
-  timer?: ReturnType<typeof setTimeout>;
-  /** The view of its `res://` root, once the walk has answered: null for a document outside every workspace folder. */
-  root?: WorkspaceResRoot | null;
-  /** Retained until a walk lands so a later invalidation cannot discard a listing change. */
-  listingChanged?: boolean;
-  /** The walk in flight. A newer walk replaces it, and only the newest one lands. */
-  walk?: symbol;
-  /** What the collection shows for the document, so an equal list is not published again. */
-  published?: readonly vscode.Diagnostic[];
-}
-
 function sameFileSystem(a: vscode.Uri, b: vscode.Uri): boolean {
   return a.scheme === b.scheme && a.authority === b.authority;
 }
@@ -148,10 +127,14 @@ export class TscnDiagnostics implements vscode.Disposable {
   private readonly _collection: vscode.DiagnosticCollection;
   private readonly _linter = new Linter();
   private readonly _disposables: vscode.Disposable[] = [];
-  /** Each linted open document, by URI. Written by `_recordOf`, deleted on close, cleared by `_clearAll`. */
-  private readonly _documents = new Map<string, DocumentLint>();
+  /** Each linted open document, by URI. Written by `lintDocument` and `_scheduleLint`, deleted on close. */
+  private readonly _documents = new Map<string, vscode.TextDocument>();
+  private readonly _lints: OpenDocumentLints<
+    readonly vscode.Diagnostic[],
+    WorkspaceResRoot,
+    vscode.TextDocument
+  >;
   private _enabled: boolean;
-  private _debounceMs: number;
 
   /**
    * @param resourceFiles - The events of the extension's resource-file watcher, which the glTF files a lint reads
@@ -168,7 +151,20 @@ export class TscnDiagnostics implements vscode.Disposable {
 
     const config = readDiagnosticsConfig();
     this._enabled = config.enabled;
-    this._debounceMs = config.debounceMs;
+    this._lints = new OpenDocumentLints(
+      () => this._linter.session(),
+      {
+        read: (uri) => this._documents.get(uri),
+        rootOf: (document) => this._roots.rootOf(document.uri),
+        providerOf: (root) => root.root,
+        toShown: (document, diagnostics) =>
+          diagnostics.map((diagnostic) => toVsCodeDiagnostic(diagnostic, document)),
+        isSameShown: isSameList,
+        publish: (document, shown) => this._collection.set(document.uri, shown),
+        onError: (uri, reason) => logError(`[TscnDiagnostics] Lint of ${uri} failed:`, reason),
+      },
+      config.debounceMs
+    );
 
     this._disposables.push(
       vscode.workspace.onDidOpenTextDocument((document) => this.lintDocument(document)),
@@ -184,44 +180,39 @@ export class TscnDiagnostics implements vscode.Disposable {
     this._disposables.push(
       projectFile.onDidChange((uri) => this._onDependencyChanged(uri)),
       this._roots.onDidInvalidate((uri) => this._onRootInvalidated(uri)),
-      vscode.workspace.onDidChangeWorkspaceFolders(() => this._onWorkspaceFoldersChanged())
+      // A workspace folder added or removed can move a document into or out of a project.
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this._lints.rootsChanged(() => false))
     );
 
-    // Lint everything already open at activation, unless diagnostics are off.
-    if (this._enabled) {
-      for (const document of vscode.workspace.textDocuments) {
-        this.lintDocument(document);
-      }
-    }
+    if (this._enabled) this._lintAllOpen();
   }
 
-  /**
-   * Lint a document immediately and publish its diagnostics with the cross-file ones of its last read, then again
-   * with the fresh cross-file ones, unless a newer lint has overtaken this one. A document linted before its project
-   * walk has answered gets the file-local rules, and a full lint once it answers. No-op while disabled.
-   */
+  /** No-op while disabled. */
   public lintDocument(document: vscode.TextDocument): void {
-    if (!isTscnDocument(document) || !this._enabled) {
-      return;
-    }
+    if (!isTscnDocument(document) || !this._enabled) return;
+    this._lints.lintNow(this._track(document));
+  }
 
-    const record = this._recordOf(document);
-    const linted = document.version;
-    const { now, later } = record.session.lint(document.getText(), record.root?.root ?? null);
-    this._publish(document, record, now);
-    later
-      ?.then((complete) => {
-        // An edit since this lint moved the lines `complete` names, and the edit's own lint publishes again.
-        if (
-          complete &&
-          document.version === linted &&
-          this._documents.get(document.uri.toString()) === record
-        ) {
-          this._publish(document, record, complete);
-        }
-      })
-      .catch((reason: unknown) => logError('[TscnDiagnostics] Cross-file lint failed:', reason));
-    if (record.root === undefined && record.walk === undefined) this._walk(document, record);
+  /** Shares stamped reads with the Problems panel even when the scene is closed. */
+  public async lintComplete(uri: vscode.Uri, text: string): Promise<readonly TscnLintDiagnostic[]> {
+    const root = await this._roots.rootOf(uri);
+    return this._linter.lintComplete(text, root?.root ?? null);
+  }
+
+  private _scheduleLint(document: vscode.TextDocument): void {
+    if (!isTscnDocument(document) || !this._enabled) return;
+    this._lints.schedule(this._track(document));
+  }
+
+  /** The document's key, once it is kept for the loop to read. */
+  private _track(document: vscode.TextDocument): string {
+    const key = document.uri.toString();
+    this._documents.set(key, document);
+    return key;
+  }
+
+  private _lintAllOpen(): void {
+    for (const document of vscode.workspace.textDocuments) this.lintDocument(document);
   }
 
   private _subscribe(events: FileEvents, handler: (uri: vscode.Uri) => void): void {
@@ -232,113 +223,20 @@ export class TscnDiagnostics implements vscode.Disposable {
     );
   }
 
-  /** Schedules a lint of each open document whose last lint read `uri`, debounced like an edit. */
   private _onDependencyChanged(uri: vscode.Uri): void {
-    if (!this._enabled) return;
-    for (const document of vscode.workspace.textDocuments) {
-      const record = this._documents.get(document.uri.toString());
-      const root = record?.root;
-      if (!root) continue;
-      const read = record.session.reads.some((path) => {
-        const file = root.uriOf(path);
-        return file !== null && sameFileSystem(file, uri) && isSamePath(file.path, uri.path, HOST_PATH_CASE);
-      });
-      if (read) this._scheduleLint(document);
-    }
+    this._lints.fileChanged((root, path) => {
+      const file = root.uriOf(path);
+      return file !== null && sameFileSystem(file, uri) && isSamePath(file.path, uri.path, HOST_PATH_CASE);
+    });
   }
 
   private _onRootInvalidated(uri: vscode.Uri): void {
-    if (!this._enabled) return;
-    for (const document of vscode.workspace.textDocuments) {
-      const record = this._documents.get(document.uri.toString());
-      if (!record) continue;
-      const rootUri = record.root?.uri;
-      if (
-        rootUri &&
-        record.session.reads.length > 0 &&
-        sameFileSystem(rootUri, uri) &&
-        (isWithinRoot(rootUri.path, uri.path, HOST_PATH_CASE) ||
-          isWithinRoot(uri.path, rootUri.path, HOST_PATH_CASE))
-      ) {
-        // A folder event can stand in for changes to all of its files.
-        record.listingChanged = true;
-      }
-      this._walk(document, record);
-    }
-  }
-
-  /** Walks again for each open document, since a workspace folder added or removed can move it into or out of a project. */
-  private _onWorkspaceFoldersChanged(): void {
-    if (!this._enabled) return;
-    for (const document of vscode.workspace.textDocuments) {
-      const record = this._documents.get(document.uri.toString());
-      if (record) this._walk(document, record);
-    }
-  }
-
-  private _walk(document: vscode.TextDocument, record: DocumentLint): void {
-    const walk = Symbol('walk');
-    record.walk = walk;
-    this._roots
-      .rootOf(document.uri)
-      .then((root) => {
-        if (record.walk !== walk || this._documents.get(document.uri.toString()) !== record) return;
-        const listingChanged = record.listingChanged;
-        record.walk = undefined;
-        record.listingChanged = false;
-        if (record.root !== root) {
-          record.root = root;
-          this.lintDocument(document);
-        } else if (listingChanged) {
-          this._scheduleLint(document);
-        }
-      })
-      .catch((reason: unknown) => {
-        if (record.walk === walk) record.walk = undefined;
-        logError('[TscnDiagnostics] Project lookup failed:', reason);
-      });
-  }
-
-  /** Shares stamped reads with the Problems panel even when the scene is closed. */
-  public async lintComplete(uri: vscode.Uri, text: string): Promise<readonly TscnLintDiagnostic[]> {
-    const root = await this._roots.rootOf(uri);
-    return this._linter.lintComplete(text, root?.root ?? null);
-  }
-
-  private _recordOf(document: vscode.TextDocument): DocumentLint {
-    const key = document.uri.toString();
-    let record = this._documents.get(key);
-    if (!record) {
-      record = { session: this._linter.session() };
-      this._documents.set(key, record);
-    }
-    return record;
-  }
-
-  private _publish(
-    document: vscode.TextDocument,
-    record: DocumentLint,
-    diagnostics: readonly TscnLintDiagnostic[]
-  ): void {
-    const shown = diagnostics.map((diagnostic) => toVsCodeDiagnostic(diagnostic, document));
-    if (record.published && isSameList(record.published, shown)) return;
-    record.published = shown;
-    this._collection.set(document.uri, shown);
-  }
-
-  private _scheduleLint(document: vscode.TextDocument): void {
-    if (!isTscnDocument(document) || !this._enabled) {
-      return;
-    }
-
-    const record = this._recordOf(document);
-    if (record.timer !== undefined) {
-      clearTimeout(record.timer);
-    }
-    record.timer = setTimeout(() => {
-      record.timer = undefined;
-      this.lintDocument(document);
-    }, this._debounceMs);
+    this._lints.rootsChanged(
+      (root) =>
+        sameFileSystem(root.uri, uri) &&
+        (isWithinRoot(root.uri.path, uri.path, HOST_PATH_CASE) ||
+          isWithinRoot(uri.path, root.uri.path, HOST_PATH_CASE))
+    );
   }
 
   /**
@@ -348,40 +246,30 @@ export class TscnDiagnostics implements vscode.Disposable {
    * takes effect on the next scheduled lint.
    */
   private _onConfigurationChanged(event: vscode.ConfigurationChangeEvent): void {
-    if (!event.affectsConfiguration('textscene.diagnostics')) {
-      return;
-    }
+    if (!event.affectsConfiguration('textscene.diagnostics')) return;
 
     const wasEnabled = this._enabled;
     const config = readDiagnosticsConfig();
     this._enabled = config.enabled;
-    this._debounceMs = config.debounceMs;
+    this._lints.debounceMs = config.debounceMs;
 
     if (!this._enabled) {
       this._clearAll();
       this._collection.clear();
-      return;
-    }
-
-    if (!wasEnabled) {
-      for (const document of vscode.workspace.textDocuments) {
-        this.lintDocument(document);
-      }
+    } else if (!wasEnabled) {
+      this._lintAllOpen();
     }
   }
 
   private _clearDocument(document: vscode.TextDocument): void {
     const key = document.uri.toString();
-    const record = this._documents.get(key);
-    if (record?.timer !== undefined) clearTimeout(record.timer);
+    this._lints.close(key);
     this._documents.delete(key);
     this._collection.delete(document.uri);
   }
 
   private _clearAll(): void {
-    for (const record of this._documents.values()) {
-      if (record.timer !== undefined) clearTimeout(record.timer);
-    }
+    this._lints.closeAll();
     this._documents.clear();
   }
 

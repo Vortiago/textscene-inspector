@@ -19,12 +19,13 @@ import {
   type DocumentSymbol,
   type Hover,
   type InitializeParams,
+  type Diagnostic as LspDiagnostic,
   type InitializeResult,
   type Location,
   type Range,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { Linter } from '@textscene/core/linter';
+import { Linter, OpenDocumentLints } from '@textscene/core/linter';
 import {
   COMPLETION_TRIGGER_CHARACTERS,
   codeActions,
@@ -41,6 +42,7 @@ import {
   type LanguageDocument,
 } from '@textscene/core/languageFeatures';
 import {
+  isSameLspList,
   toLspCodeAction,
   toLspCompletion,
   toLspDiagnostic,
@@ -51,7 +53,7 @@ import {
 } from './lspConvert';
 import { DISK_PATH_CASE, createDiskResRoots } from '@textscene/core/resources/diskProject';
 import type { ResRoot, ResRoots } from '@textscene/core/resources/resRoots';
-import { isSamePath } from '@textscene/core/resources/resPath';
+import { RES_SCHEME, forwardSlashes, isSamePath, isWithinRoot } from '@textscene/core/resources/resPath';
 
 /** Wait after the last edit before a lint, so a burst of keystrokes lints once. */
 const LINT_DEBOUNCE_MS = 300;
@@ -77,8 +79,6 @@ let canWatchFiles = false;
  * close. A client sends several requests per edit, and they share one parse.
  */
 const modelByUri = new Map<string, { readonly version: number; readonly model: LanguageDocument }>();
-/** Written by `scheduleLint`, and cleared when the lint starts or the document closes. */
-const lintTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function filePathOf(uri: string): string | null {
   try {
@@ -104,6 +104,28 @@ function workspaceRootOf(params: InitializeParams): string | null {
 function rootForUri(uri: string): Promise<ResRoot | null> {
   const path = filePathOf(uri);
   return path === null ? resRoots.workspaceRoot() : resRoots.rootOf(path);
+}
+
+const lints = new OpenDocumentLints<LspDiagnostic[], ResRoot, TextDocument>(
+  () => linter.session(),
+  {
+    read: (uri) => documents.get(uri),
+    rootOf: (document) => rootForUri(document.uri),
+    providerOf: (root) => root,
+    toShown: (document, diagnostics) =>
+      diagnostics.map((diagnostic) => toLspDiagnostic(diagnostic, document)),
+    isSameShown: isSameLspList,
+    publish: (document, diagnostics) => connection.sendDiagnostics({ uri: document.uri, diagnostics }),
+    onError: (uri, reason) => connection.console.error(`[Lint] ${uri}: ${String(reason)}`),
+  },
+  LINT_DEBOUNCE_MS
+);
+
+/** A file appearing or going at `path` changes the listing of a root above or below it. */
+function isListingAt(root: ResRoot, path: string): boolean {
+  const directory = forwardSlashes(root.pathOf(RES_SCHEME)!);
+  const changed = forwardSlashes(path);
+  return isWithinRoot(directory, changed, DISK_PATH_CASE) || isWithinRoot(changed, directory, DISK_PATH_CASE);
 }
 
 /** The model a request reads, or undefined for a document the client never opened. */
@@ -134,40 +156,6 @@ function openDocumentFiles(): { file: string; document: TextDocument }[] {
   return documents.all().flatMap((document) => {
     const file = filePathOf(document.uri);
     return file === null ? [] : [{ file, document }];
-  });
-}
-
-function scheduleLint(document: TextDocument): void {
-  cancelLint(document.uri);
-  lintTimers.set(
-    document.uri,
-    setTimeout(() => {
-      lintTimers.delete(document.uri);
-      lintDocument(document).catch((error: unknown) => {
-        // Node ends the process on an unhandled rejection, which would end every open document's features.
-        connection.console.error(`[Lint] ${document.uri}: ${String(error)}`);
-      });
-    }, LINT_DEBOUNCE_MS)
-  );
-}
-
-function cancelLint(uri: string): void {
-  const timer = lintTimers.get(uri);
-  if (timer === undefined) return;
-  clearTimeout(timer);
-  lintTimers.delete(uri);
-}
-
-/** Lint the document and push its diagnostics, unless a newer edit landed while the read ran. */
-async function lintDocument(document: TextDocument): Promise<void> {
-  const version = document.version;
-  const root = await rootForUri(document.uri);
-  const diagnostics = await linter.lintComplete(document.getText(), root);
-  const current = documents.get(document.uri);
-  if (current === undefined || current.version !== version) return;
-  connection.sendDiagnostics({
-    uri: document.uri,
-    diagnostics: diagnostics.map((diagnostic) => toLspDiagnostic(diagnostic, current)),
   });
 }
 
@@ -206,12 +194,17 @@ connection.onInitialized(() => {
 
 connection.onDidChangeWatchedFiles(({ changes }) => {
   for (const { uri, type } of changes) {
+    const path = filePathOf(uri);
+    if (path === null) continue;
+    lints.fileChanged((root, resPath) => {
+      const file = root.pathOf(resPath);
+      return file !== null && isSamePath(file, path, DISK_PATH_CASE);
+    });
     // A saved file keeps its place in every root and listing. Only a file that appears or goes changes one.
     if (type === FileChangeType.Changed) continue;
-    const path = filePathOf(uri);
-    if (path !== null) resRoots.invalidate(path);
+    resRoots.invalidate(path);
+    lints.rootsChanged((root) => isListingAt(root, path));
   }
-  for (const document of documents.all()) scheduleLint(document);
 });
 
 connection.onExit(() => {
@@ -314,11 +307,11 @@ documents.onDidOpen(() => {
 });
 
 documents.onDidChangeContent((event) => {
-  scheduleLint(event.document);
+  lints.schedule(event.document.uri);
 });
 
 documents.onDidClose((event) => {
-  cancelLint(event.document.uri);
+  lints.close(event.document.uri);
   modelByUri.delete(event.document.uri);
   connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
 });

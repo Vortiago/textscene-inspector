@@ -56,6 +56,11 @@ export class LspClient {
     child.on('error', (error) => this.failAll(error));
   }
 
+  /** The params of every `method` notification received so far, oldest first. */
+  received(method: string): unknown[] {
+    return this.notifications.filter((notification) => notification.method === method).map((n) => n.params);
+  }
+
   /** Resolves with the next `method` notification, or one already received. */
   waitForNotification(method: string, timeoutMs = 5000): Promise<unknown> {
     return this.waitFor(method, () => true, timeoutMs);
