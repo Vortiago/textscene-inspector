@@ -54,7 +54,7 @@ describe('stringToDouble', () => {
     expect(stringToDouble('1e999')).toBe(Infinity);
   });
 
-  // The exponent saturates to 10^511, which is inf, and 0 times inf is nan (ustring.cpp:2556-2570).
+  // ustring.cpp:2556-2570.
   it('reads a zero mantissa under a saturated exponent as nan', () => {
     expect(stringToDouble('0e999')).toBe(Number.NaN);
   });
