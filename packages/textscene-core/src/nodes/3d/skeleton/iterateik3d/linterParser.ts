@@ -9,11 +9,13 @@
 // ChainIK3D would register only with SplineIK3D loaded, and its bounds would vanish for all three.
 import { chainIkSubclassSettings } from '../chainik3d/linterParser.js';
 import { validatorRegistry, type PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { ITERATE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { accepts, v } from '../../../../linter/validators/v.js';
 import { settingCount } from '../shared/settingCount.js';
 import { ROTATION_AXIS_NAMES, SECONDARY_DIRECTION_NAMES } from '../../../../godot/scene/skeletonModifier.js';
-import { declaredLeafResolver, indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
+import { declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { negativeIndexError } from '../../../../linter/reportedIndices.js';
 
 /**
@@ -50,12 +52,7 @@ const SETTING_LEAVES: Readonly<Record<string, PropertyValidator>> = {
  * The depth-3 `<prefix><int>/<leaf>` level the shared dispatcher parses. It supplies the
  * negative-index branch: `_set` opens with `ERR_FAIL_INDEX_V(which, settings.size(), false)`.
  */
-const settingLeafValidator = indexedFamilyValidator({
-  // `_set` reads the index with a bare `to_int` and no `is_valid_int` gate (iterate_ik_3d.cpp:37),
-  // and `_to_int` skips non-digits (ustring.cpp:2268-2298), so `settings/first/x` lands on setting 0.
-  // Dropping such a key is PropertyListHelper's behaviour, not this class's.
-  indexParse: 'to_int',
-  prefix: 'settings/',
+const settingLeafValidator = familyValidator(ITERATE_IK_3D_SETTINGS, {
   leaves: SETTING_LEAVES,
   unknownCode: 'INVALID_ITERATE_SETTING_KEY',
   describes: 'IterateIK3D setting',
@@ -72,7 +69,7 @@ const settingLeafValidator = indexedFamilyValidator({
  * index inside. Both indices parse under `to_int`, as `_set` reads each with a bare
  * `get_slicec(...).to_int()` and no gate (:37, :44), so a non-digit spelling still lands.
  */
-const JOINT_KEY = indexedKeyRegex('^settings/(#)/joints/#/(.+)$', 'to_int');
+const JOINT_KEY = familyKeyRegex(ITERATE_IK_3D_SETTINGS, '/joints/#/(.+)$');
 /** `prop = get_slicec('/', 4)` (:45), and `limitation` reads `opt` below itself (:51). */
 const resolveJointLeaf = declaredLeafResolver(Object.keys(JOINT_LEAVES));
 /** `what = get_slicec('/', 2)` (:38). */

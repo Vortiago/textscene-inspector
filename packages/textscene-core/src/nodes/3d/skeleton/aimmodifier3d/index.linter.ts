@@ -4,3 +4,4 @@
 
 import './linterParser.js';
 import './linter.js';
+import '../boneconstraint3d/linter.js';

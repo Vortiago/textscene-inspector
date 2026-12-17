@@ -4,6 +4,7 @@ import type { ParsedHeading } from '../../../../parser/utils';
 import { intOr } from '../../../../parser/valueParsers.js';
 import { parseSkeletonModifier3D } from '../skeletonmodifier3d/parser';
 import { boolArgument, floatArgument, applyModifierWrites, stringLeaf } from '../shared/modifierSettings';
+import { LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import type { LimitAngularVelocityModifier3DProperties, VelocityChain } from './types';
 
 export function parseLimitAngularVelocityModifier3D(
@@ -14,7 +15,7 @@ export function parseLimitAngularVelocityModifier3D(
   let count = 0;
   const chains = new Map<number, VelocityChain>();
   applyModifierWrites<VelocityChain>(
-    'LimitAngularVelocityModifier3D',
+    LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS,
     properties,
     {
       root_bone_name(chain, raw) {
@@ -30,7 +31,6 @@ export function parseLimitAngularVelocityModifier3D(
         chain.endBone = fileInt32Argument(raw) ?? chain.endBone;
       },
     },
-    'chains',
     (raw, context) => {
       const next = intOr(raw, count, context);
       if (next < 0) return;

@@ -169,6 +169,3 @@ export const XR_BODY_MODIFIER_BONE_UPDATE_NAMES = relabelEnumNames(
   XR_HAND_MODIFIER_BONE_UPDATE_NAMES,
   (name) => `BONE_UPDATE_${name}`
 );
-
-/** The prefix of the `settings/<i>/<leaf>` property family (`chain_ik_3d.cpp:125`). */
-export const CHAIN_IK_3D_SETTINGS_PREFIX = 'settings/';

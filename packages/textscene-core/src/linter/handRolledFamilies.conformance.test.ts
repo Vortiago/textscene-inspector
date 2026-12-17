@@ -5,6 +5,7 @@ import { pastCountArmsOf } from './testing/pastCountArms.js';
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import * as handRolled from '../godot/classdb/handRolledFamilies.js';
 import * as propertyList from '../godot/classdb/propertyListFamilies.js';
+import * as skeletonModifier from '../godot/classdb/skeletonModifierFamilies.js';
 import { atLeast, linterDir, walk } from './testing/ruleNameScrape.js';
 import './testing/testkit';
 // The node owners' rules, which `pastCountArmsOf` finds only once they register.
@@ -29,9 +30,6 @@ const DROPPED_WITHOUT_RULE: Readonly<Record<string, string>> = {
 const OTHER_OWNERS: Readonly<Record<string, string>> = {
   'resources/tileset/decode.ts occlusion_layer_': "TileData's own polygons (tile_set.cpp:6709)",
 };
-
-/** The SkeletonModifier3D families still build their validators from literals. */
-const UNMOVED_DIR = 'nodes/3d/skeleton/';
 
 const identity = (family: IndexedFamily) => `${family.owner} ${family.prefix}`;
 
@@ -64,7 +62,7 @@ it('names a declared dropped family in each entry of the reasons table', () => {
 });
 
 describe('the family readers', () => {
-  const sources = productionSources().filter(({ path }) => !path.startsWith(UNMOVED_DIR));
+  const sources = productionSources();
 
   it('build no family validator from a literal prefix or index parse', () => {
     const literal = sources
@@ -73,14 +71,17 @@ describe('the family readers', () => {
     expect(literal).toEqual([]);
   });
 
-  it.each([...families, ...Object.values(propertyList)].map(identity))('spell no %s key by hand', (name) => {
-    const prefix = name.split(' ')[1]!;
-    const handSpelled = new RegExp(
-      `(?:indexedKeyRegex\\(\\s*'\\^|(?:visitIndexedKeys|indexedElements)\\(\\s*[^,]+,\\s*')${prefix}`
-    );
-    const offenders = sources
-      .filter(({ path, src }) => !(`${path} ${prefix}` in OTHER_OWNERS) && handSpelled.test(src))
-      .map(({ path }) => path);
-    expect(offenders).toEqual([]);
-  });
+  it.each([...families, ...Object.values(propertyList), ...Object.values(skeletonModifier)].map(identity))(
+    'spell no %s key by hand',
+    (name) => {
+      const prefix = name.split(' ')[1]!;
+      const handSpelled = new RegExp(
+        `(?:indexedKeyRegex\\(\\s*'\\^|(?:visitIndexedKeys|indexedElements)\\(\\s*[^,]+,\\s*')${prefix}`
+      );
+      const offenders = sources
+        .filter(({ path, src }) => !(`${path} ${prefix}` in OTHER_OWNERS) && handSpelled.test(src))
+        .map(({ path }) => path);
+      expect(offenders).toEqual([]);
+    }
+  );
 });

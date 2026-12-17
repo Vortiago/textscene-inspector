@@ -13,7 +13,8 @@ import { validatorRegistry, type PropertyValidator } from '../../../../linter/Va
 import { v } from '../../../../linter/validators/index.js';
 import { AXIS_FLAG_NAMES, COPY_TRANSFORM_FLAG_NAMES } from '../../../../godot/scene/skeletonModifier.js';
 import { settingCount } from '../shared/settingCount.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { COPY_TRANSFORM_MODIFIER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { boneConstraintBaseLeaves } from '../boneconstraint3d/linterParser.js';
 
 /**
@@ -64,8 +65,7 @@ const OWN_LEAVES: Readonly<Record<string, PropertyValidator>> = {
   additive: v.boolean('additive'),
 };
 
-const settingsValidator = indexedFamilyValidator({
-  prefix: 'settings/',
+const settingsValidator = familyValidator(COPY_TRANSFORM_MODIFIER_3D_SETTINGS, {
   // Its own five, plus a router to each of BoneConstraint3D's seven (bone_constraint_3d.cpp:102-108),
   // which the base declares for every sibling constraint. Wildcards are prefix-granular, so this one
   // shadows the base's, and the routers repeat the walk to `findValidator('BoneConstraint3D', …)`.
@@ -75,10 +75,6 @@ const settingsValidator = indexedFamilyValidator({
   // No angle brackets: the sheet generator drops this straight into a Markdown
   // table cell (lintCoverage.mjs:131), where `<i>` would open italics.
   accepts: 'per-setting copy, axes and invert bit masks, plus relative and additive',
-  // `_set` reads the index with a bare `to_int()` and no validity gate
-  // (copy_transform_modifier_3d.cpp:37), and `_to_int` skips non-digits (ustring.cpp:2268-2298), so
-  // `settings/x/relative` lands on setting 0, and a non-numeric index draws nothing.
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'copy_transform_modifier_3d.cpp:39',
     code: 'INVALID_SETTING_INDEX',

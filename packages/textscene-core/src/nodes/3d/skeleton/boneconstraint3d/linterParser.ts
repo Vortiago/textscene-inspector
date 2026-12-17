@@ -7,7 +7,8 @@
 
 import '../skeletonmodifier3d/linterParser.js';
 import { validatorRegistry, type PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { BONE_CONSTRAINT_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { v } from '../../../../linter/validators/index.js';
 import { REFERENCE_TYPE_NAMES } from '../../../../godot/scene/skeletonModifier.js';
 
@@ -43,15 +44,10 @@ const SETTING_LEAVES = {
 };
 
 validatorRegistry.registerAll('BoneConstraint3D', {
-  'settings/#/*': indexedFamilyValidator({
-    prefix: 'settings/',
+  'settings/#/*': familyValidator(BONE_CONSTRAINT_3D_SETTINGS, {
     leaves: SETTING_LEAVES,
     unknownCode: 'INVALID_BONE_CONSTRAINT_SETTING',
     describes: 'BoneConstraint3D setting',
-    // `_set` reads the index with a bare `path.get_slicec('/', 1).to_int()`
-    // (bone_constraint_3d.cpp:37) and gates on nothing, so a non-numeric index
-    // resolves to a setting rather than being refused, and the write lands.
-    indexParse: 'to_int',
     negativeIndex: {
       // Each subclass refuses a negative index in its own `_set`, and the base's
       // accessors do the same through ERR_FAIL_INDEX on `settings.size()`.

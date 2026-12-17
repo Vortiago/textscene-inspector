@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyModifierWrites, nodePathLeaf, readModifierSettings, stringLeaf } from './modifierSettings';
+import {
+  LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS,
+  TWO_BONE_IK_3D_SETTINGS,
+} from '../../../../godot/classdb/skeletonModifierFamilies.js';
 
 describe('stringLeaf', () => {
   it('decodes a quoted name', () => {
@@ -31,7 +35,7 @@ describe('nodePathLeaf', () => {
 
 describe('readModifierSettings', () => {
   const read = (properties: Record<string, string>) =>
-    readModifierSettings('Modifier', properties, () => ({ name: '' }), {
+    readModifierSettings(TWO_BONE_IK_3D_SETTINGS, properties, () => ({ name: '' }), {
       name: (setting, value) => {
         setting.name = stringLeaf(value);
       },
@@ -57,14 +61,13 @@ describe('applyModifierWrites', () => {
     let count = 0;
     const chain = { root: '' };
     applyModifierWrites(
-      'Limit',
+      LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS,
       properties,
       {
         root_bone: (target: typeof chain, value) => {
           target.root = value;
         },
       },
-      'chains',
       (raw) => {
         count = Number(raw);
       },

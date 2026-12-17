@@ -1,28 +1,19 @@
-/**
- * Semantic linter rules for TwoBoneIK3D: the claims that need a sibling property, which no
- * per-property validator in linterParser.ts can make. Godot's own saver writes `setting_count`
- * (`ADD_ARRAY_COUNT`, two_bone_ik_3d.cpp:506) ahead of the leaves `_get_property_list` appends, so
- * an index past the count appears only in a hand-edited scene.
- */
-
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { extractNodePath } from '../../../../linter/linterUtils.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { ruleCount, ruleInt } from '../../../../godot/variant/intSlots.js';
 import { listIndices, listWrittenIndices, unsatisfiedIndices } from '../../../../linter/reportedIndices.js';
-import { indexedElements, indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
+import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
+import { TWO_BONE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
+import { registerPastCountRule } from '../shared/pastCountRule.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { resolveTwoBoneSettingLeaf } from './linterParser.js';
 import { SecondaryDirection } from '../../../../godot/scene/skeletonModifier.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
-  settingIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'twoboneik3d-setting-index-out-of-range',
-    grounding: { kind: 'engine', at: 'two_bone_ik_3d.cpp:39' },
-  },
   poleDirectionVectorIgnored: {
     severity: 'error',
     ruleName: 'twoboneik3d-pole-direction-vector-ignored',
@@ -39,7 +30,7 @@ const arms = {
  * so {@link stringToInt} reads the whole segment. This regex and `indexedElements` share the
  * grammar, so a key it admits is always one its siblings can look up.
  */
-const SETTING_KEY_RE = indexedKeyRegex('^settings/(#)/(.*)$', 'to_int');
+const SETTING_KEY_RE = familyKeyRegex(TWO_BONE_IK_3D_SETTINGS, '/(.*)$');
 
 function checkTwoBoneIK3D(context: RuleContext): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
@@ -55,13 +46,17 @@ function checkTwoBoneIK3D(context: RuleContext): Diagnostic[] {
   if (count === null) return diagnostics;
 
   // Keyed by each index text as the file writes it, to the setting it resolves to.
-  const outOfRange = new Map<string, number>();
   const ignoredVectors = new Map<string, number>();
 
   // Grouped by the setting `_set` resolves each key to, not by its text: the bare `to_int`
   // (two_bone_ik_3d.cpp:37) has no `is_valid_int` gate, so `settings/00/…` and `settings/0/…`
   // address the same setting.
-  const settings = indexedElements(rawProps, 'settings/', 'to_int', resolveTwoBoneSettingLeaf);
+  const settings = indexedElements(
+    rawProps,
+    TWO_BONE_IK_3D_SETTINGS.prefix,
+    TWO_BONE_IK_3D_SETTINGS.indexParse,
+    resolveTwoBoneSettingLeaf
+  );
 
   // Absence is the trigger too, since `target_node` is empty by default (two_bone_ik_3d.h), so
   // every setting in range counts. Derived, not walked: `setting_count` is an INT slot with no
@@ -83,17 +78,8 @@ function checkTwoBoneIK3D(context: RuleContext): Diagnostic[] {
     if (!indexed) continue;
     const indexText = indexed[1]!;
     const index = stringToInt(indexText);
-    // A negative index is the validator's error, against the same ERR_FAIL_INDEX_V, so it is not
-    // reported twice.
-    if (index < 0) continue;
-    // `_set` opens with `ERR_FAIL_INDEX_V(which, (int)settings.size(), false)`
-    // (two_bone_ik_3d.cpp:39), and only `_set_setting_count` (ik_modifier_3d.h:97-114) resizes
-    // `settings`, so every leaf at or past the count is dropped on load.
-    if (index >= count) {
-      outOfRange.set(indexText, index);
-      // The refusal comes first, so a vector here never reaches its own setter.
-      continue;
-    }
+    // `_set` refuses an index outside the settings before any setter (two_bone_ik_3d.cpp:39).
+    if (index < 0 || index >= count) continue;
 
     // The one leaf whose write depends on a sibling: `set_pole_direction_vector`
     // (two_bone_ik_3d.cpp:444-448) returns unless `pole_direction` is `SECONDARY_DIRECTION_CUSTOM`,
@@ -105,19 +91,6 @@ function checkTwoBoneIK3D(context: RuleContext): Diagnostic[] {
     const direction = ruleInt(directionRaw, SecondaryDirection.NONE);
     if (direction === null) continue;
     if (direction !== SecondaryDirection.CUSTOM) ignoredVectors.set(indexText, index);
-  }
-
-  if (outOfRange.size > 0) {
-    const indices = listWrittenIndices(outOfRange);
-    reportArm(
-      diagnostics,
-      arms.settingIndexOutOfRange,
-      node,
-      `TwoBoneIK3D setting index(es) ${indices} fall outside setting_count (${count}). ` +
-        'TwoBoneIK3D::_set opens with ERR_FAIL_INDEX_V(which, settings.size(), false) ' +
-        '(two_bone_ik_3d.cpp:39), so no setter runs and these settings/<i>/… values are ' +
-        'silently dropped on load.'
-    );
   }
 
   if (missingTargets.total > 0) {
@@ -151,7 +124,7 @@ const twoBoneIK3DValidationRule: LintRule = {
   meta: {
     name: 'valid-twoboneik3d-settings',
     description:
-      "Validates TwoBoneIK3D's settings/<i>/… indices against setting_count and its pole direction vector against pole_direction",
+      "Validates TwoBoneIK3D's settings for a missing target node and its pole direction vector against pole_direction",
     category: 'validation',
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, 'TwoBoneIK3D'),
     emits: armEmits(arms),
@@ -160,3 +133,4 @@ const twoBoneIK3DValidationRule: LintRule = {
 };
 
 ruleRegistry.register(twoBoneIK3DValidationRule);
+registerPastCountRule(TWO_BONE_IK_3D_SETTINGS);

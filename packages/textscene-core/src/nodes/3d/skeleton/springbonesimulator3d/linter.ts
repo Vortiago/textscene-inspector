@@ -17,16 +17,14 @@ import {
   indexedElements,
   indexedKeyRegex,
 } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
+import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
+import { registerPastCountRule } from '../shared/pastCountRule.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
 import { armEmits, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
-  settingIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'springbonesimulator3d-setting-index-out-of-range',
-    grounding: { kind: 'engine', at: 'spring_bone_simulator_3d.cpp:44' },
-  },
   sharedConfigIgnored: {
     severity: 'error',
     ruleName: 'springbonesimulator3d-shared-config-ignored',
@@ -50,7 +48,7 @@ const arms = {
  * (spring_bone_simulator_3d.cpp:42, :122, :143, :147), so {@link stringToInt} reads the whole
  * segment as the `int` Godot stores.
  */
-const SETTING_KEY_RE = indexedKeyRegex('^settings/(#)/(.+)$', 'to_int');
+const SETTING_KEY_RE = familyKeyRegex(SPRING_BONE_SIMULATOR_3D_SETTINGS, '/(.+)$');
 /**
  * The segment below a joint index, for the individual-mode check. `prop = get_slicec('/', 4)`
  * (:123) reads that segment alone, so `joints/0/radius/extra` reaches set_joint_radius.
@@ -131,7 +129,6 @@ function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
   if (count === null) return diagnostics;
 
   // Keyed by each index text as the file writes it, to the setting it resolves to.
-  const outOfRange = new Map<string, number>();
   const sharedIgnored = new Map<string, number>();
   const jointIgnored = new Map<string, number>();
   const collisionIgnored = new Map<string, number>();
@@ -139,7 +136,12 @@ function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
 
   // Grouped by the setting `_set` resolves each key to, so `settings/00/…` and `settings/0/…` are
   // one setting and every leaf finds the siblings written beside it under either spelling.
-  const settings = indexedElements(rawProps, 'settings/', 'to_int', resolveSettingLeaf);
+  const settings = indexedElements(
+    rawProps,
+    SPRING_BONE_SIMULATOR_3D_SETTINGS.prefix,
+    SPRING_BONE_SIMULATOR_3D_SETTINGS.indexParse,
+    resolveSettingLeaf
+  );
 
   for (const key of Object.keys(rawProps)) {
     const indexed = SETTING_KEY_RE.exec(key);
@@ -147,17 +149,8 @@ function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
     const indexText = indexed[1]!;
     const leaf = indexed[2]!;
     const index = stringToInt(indexText);
-    // A negative index is the validator's error, against the same ERR_FAIL_INDEX_V, and reporting
-    // it again here would double up on one defect.
-    if (index < 0) continue;
-    // `_set` opens with `ERR_FAIL_INDEX_V(which, (int)settings.size(), false)` (:44), and only
-    // `set_setting_count` (:840) resizes `settings`, so every leaf at or past the count is dropped
-    // on load.
-    if (index >= count) {
-      outOfRange.set(indexText, index);
-      // The refusal comes first, so no leaf here reaches the mode-gated setters below.
-      continue;
-    }
+    // `_set` refuses an index outside the settings before the mode-gated setters (:44).
+    if (index < 0 || index >= count) continue;
 
     const siblings = settings.get(index);
     const individual = readBool(siblings?.get('individual_config'), false);
@@ -186,18 +179,6 @@ function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
     if (!allChildCollisions && EXCLUDE_COLLISION_SEGMENTS.has(what)) {
       excludeIgnored.set(indexText, index);
     }
-  }
-
-  if (outOfRange.size > 0) {
-    reportArm(
-      diagnostics,
-      arms.settingIndexOutOfRange,
-      node,
-      `SpringBoneSimulator3D setting index(es) ${listWrittenIndices(outOfRange)} fall outside ` +
-        `setting_count (${count}). SpringBoneSimulator3D::_set opens with ` +
-        'ERR_FAIL_INDEX_V(which, settings.size(), false) (spring_bone_simulator_3d.cpp:44), ' +
-        'so no setter runs and these settings/<i>/… values are silently dropped on load.'
-    );
   }
 
   if (sharedIgnored.size > 0) {
@@ -259,9 +240,8 @@ const springBoneSimulator3DValidationRule: LintRule = {
   meta: {
     name: 'valid-springbonesimulator3d-settings',
     description:
-      "Validates SpringBoneSimulator3D's settings/<i>/… indices against setting_count, its " +
-      'two config modes against individual_config, and its two collision lists against ' +
-      'enable_all_child_collisions',
+      "Validates SpringBoneSimulator3D's two config modes against individual_config, and its two " +
+      'collision lists against enable_all_child_collisions',
     category: 'validation',
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, 'SpringBoneSimulator3D'),
     emits: armEmits(arms),
@@ -270,3 +250,4 @@ const springBoneSimulator3DValidationRule: LintRule = {
 };
 
 ruleRegistry.register(springBoneSimulator3DValidationRule);
+registerPastCountRule(SPRING_BONE_SIMULATOR_3D_SETTINGS);
