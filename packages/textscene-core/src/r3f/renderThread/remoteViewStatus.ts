@@ -6,6 +6,7 @@ import {
   type ViewSettled,
   type ViewStatus,
   type ViewStatusSource,
+  whenSettledOn,
 } from '../viewStatus/viewStatus.js';
 
 export interface WorkerStatusReport {
@@ -64,26 +65,7 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
   function whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled> {
     // Read at each notice, so a wait follows a scene the page shows after it began.
     const settledFor = () => (shown === undefined || live === shown() ? settled() : null);
-    const now = settledFor();
-    if (now) return Promise.resolve(now);
-    if (signal?.aborted) return Promise.reject(signal.reason);
-    return new Promise((resolve, reject) => {
-      const stopListening = notices.subscribe(() => {
-        const value = settledFor();
-        if (!value) return;
-        stop();
-        resolve(value);
-      });
-      const abandon = () => {
-        stop();
-        reject(signal!.reason);
-      };
-      function stop(): void {
-        stopListening();
-        signal?.removeEventListener('abort', abandon);
-      }
-      signal?.addEventListener('abort', abandon, { once: true });
-    });
+    return whenSettledOn(notices.subscribe, settledFor, signal);
   }
 
   return {

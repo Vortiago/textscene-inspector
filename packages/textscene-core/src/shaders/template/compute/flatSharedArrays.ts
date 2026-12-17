@@ -4,6 +4,7 @@ import { everyExpressionIn, withExpressionsMapped } from '../../language/treeWal
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { asInt, scalar } from './computeCalls.js';
 import { baseTypeOf } from '../glslTypes.js';
+import { isSharedGlobal } from './sharedArrays.js';
 
 /** A shared array of arrays: its name, its element type and its sizes, outermost first. */
 interface NestedArray {
@@ -22,7 +23,7 @@ export function withFlatSharedArrays(stage: TemplateStageNode): TemplateStageNod
 }
 
 function nestedArraysOf(part: TemplateDeclaration): NestedArray[] {
-  if (part.kind !== 'global' || !part.qualifiers.words.includes('shared')) return [];
+  if (!isSharedGlobal(part)) return [];
   const inner = [...part.type.matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1]));
   if (inner.length === 0) return [];
   const elementType = baseTypeOf(part.type);

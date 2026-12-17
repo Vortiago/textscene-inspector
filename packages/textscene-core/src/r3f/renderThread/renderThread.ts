@@ -110,6 +110,8 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   });
   channel.on('failure', (reason: string) => failed(`the render worker failed: ${reason}`));
 
+  let sentSize: StageSize | null = null;
+
   return {
     status: remote.source,
     isDrawn: remote.isDrawn,
@@ -133,10 +135,16 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
         failed(`the page could not transfer the canvas: ${String(error)}`);
         return;
       }
+      sentSize = size;
       channel.send('mount', { view, canvas: offscreen, mode, options, size }, [offscreen]);
     },
     update: (options) => channel.send('options', options),
-    resize: (size) => channel.send('resize', size),
+    resize(size) {
+      // A ResizeObserver's first notice repeats the size the mount sent.
+      if (sentSize && isSameSize(sentSize, size)) return;
+      sentSize = size;
+      channel.send('resize', size);
+    },
     onSelect: (listener) => channel.on('select', listener),
     input: (input) => channel.send('input', input),
     onStageRequest: (listener) => channel.on('stageRequest', listener),
@@ -172,3 +180,6 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     },
   };
 }
+
+const isSameSize = (a: StageSize, b: StageSize) =>
+  a.width === b.width && a.height === b.height && a.devicePixelRatio === b.devicePixelRatio;

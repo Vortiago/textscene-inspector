@@ -77,7 +77,6 @@ export interface RenderWorkerOptions {
 /** What the worker draws now. Written only by the `mount` and `dispose` messages. */
 interface MountedStage {
   view: number;
-  canvas: OffscreenCanvas;
   root: ReconcilerRoot<OffscreenCanvas>;
   store: ViewStatusStore;
   stopReporting: () => void;
@@ -208,7 +207,6 @@ export function serveRenderWorker(
     const root = createRoot(mount.canvas);
     stage = {
       view: mount.view,
-      canvas: mount.canvas,
       root,
       store,
       stopReporting: store.subscribe(report),
