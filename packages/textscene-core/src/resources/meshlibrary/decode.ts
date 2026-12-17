@@ -6,7 +6,8 @@
  */
 
 import { warn } from '@textscene/utils/logger';
-import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../godot/classdb/indexedFamily.js';
+import { MESH_LIBRARY_ITEMS } from '../../godot/classdb/handRolledFamilies.js';
 import { parseSlotInt } from '../../godot/variant/intReader.js';
 import { stringToInt } from '../../godot/string/string.js';
 import type { ParsedResource } from '../../parser/parsedResource';
@@ -23,7 +24,7 @@ import type { EnumValue } from '../../godot/classdb/enumNames.js';
  * {@link stringToInt} decides the number (`+7` is 7, `x` is 0), and anything below the
  * leaf is ignored (ustring.cpp:941-964): `item/7/name/extra` sets item 7's name.
  */
-const ITEM_KEY_RE = indexedKeyRegex('^item/(#)/([^/]+)', 'to_int');
+const ITEM_KEY_RE = familyKeyRegex(MESH_LIBRARY_ITEMS, '/([^/]+)');
 
 /**
  * `mesh_cast_shadow` is serialised as the `RS::ShadowCastingSetting` ordinal.

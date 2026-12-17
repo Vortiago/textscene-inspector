@@ -8,6 +8,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { classBaseChain } from '../../godot/classdb/classBaseTypes.js';
+import * as HAND_ROLLED_FAMILIES from '../../godot/classdb/handRolledFamilies.js';
 import * as PROPERTY_LIST_FAMILIES from '../../godot/classdb/propertyListFamilies.js';
 import type { IndexedFamily } from '../../godot/classdb/indexedFamily.js';
 
@@ -64,6 +65,8 @@ export function findSliceDirs(dir: string): string[] {
   return atLeast(dirs, 50, 'findSliceDirs');
 }
 
+const DECLARED_FAMILIES = { ...PROPERTY_LIST_FAMILIES, ...HAND_ROLLED_FAMILIES };
+
 /** The keys a parser source reads: `properties.X`, `properties['X']`, a family's count key, a prefix. */
 export function scrapeParserProps(src: string, comparesKeys = false): Set<string> {
   const props = new Set<string>();
@@ -80,6 +83,12 @@ export function scrapeParserProps(src: string, comparesKeys = false): Set<string
   // An indexed family it reads through `indexedKeyRegex('^option_(#)/…')` is the validator's `option_#/*`.
   const indexedRe = /\bindexedKeyRegex\('\^([a-z_]+)\(#\)\//g;
   while ((m = indexedRe.exec(src)) !== null) props.add(`${m[1]}#/*`);
+  // A glued prefix only, as above: a `slot/<i>/…` family routes through the `slot/*` key, not `#`.
+  const familyRe = /\bfamilyKeyRegex\(([A-Z][A-Z0-9_]*), '\//g;
+  while ((m = familyRe.exec(src)) !== null) {
+    const { prefix } = declaredFamily(m[1]!);
+    if (/^[a-z_]+$/.test(prefix)) props.add(`${prefix}#/*`);
+  }
   const countKeyRe = /\bproperties\[([A-Z][A-Z0-9_]*)\.countKey\.key\]/g;
   while ((m = countKeyRe.exec(src)) !== null) props.add(familyCountKey(m[1]!));
   // `key.startsWith(PARAMS)` under `const PARAMS = 'params/'` reads the family `params/*`.
@@ -88,11 +97,16 @@ export function scrapeParserProps(src: string, comparesKeys = false): Set<string
   return props;
 }
 
-/** The count key of the family exported as `name`, which a scrape must name or it reads nothing. */
+/** The family exported as `name` from a declarations module, which a scrape must name or it reads nothing. */
+function declaredFamily(name: string): IndexedFamily {
+  const family = (DECLARED_FAMILIES as Record<string, IndexedFamily | undefined>)[name];
+  if (!family) throw new Error(`expected a family declared in godot/classdb, got ${name}`);
+  return family;
+}
+
 function familyCountKey(name: string): string {
-  const family = (PROPERTY_LIST_FAMILIES as Record<string, IndexedFamily | undefined>)[name];
-  const key = family?.countKey.key;
-  if (!key) throw new Error(`expected a family with a count key in propertyListFamilies.ts, got ${name}`);
+  const key = declaredFamily(name).countKey.key;
+  if (!key) throw new Error(`expected a family with a count key, got ${name}`);
   return key;
 }
 

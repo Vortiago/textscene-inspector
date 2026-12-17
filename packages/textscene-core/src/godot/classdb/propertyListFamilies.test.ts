@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defineIndexedFamily } from './indexedFamily.js';
 import * as declarations from './propertyListFamilies.js';
-import { OPTION_BUTTON_ITEMS, TAB_CONTAINER_TABS } from './propertyListFamilies.js';
+import { OPTION_BUTTON_ITEMS, TAB_CONTAINER_TABS, TILE_MAP_LAYERS } from './propertyListFamilies.js';
 
 describe('defineIndexedFamily', () => {
   const complete = {
@@ -44,8 +44,13 @@ describe('the PropertyListHelper families', () => {
     expect(TAB_CONTAINER_TABS.countKey.key).toBeNull();
   });
 
+  it('pins TileMap as assigned, grown by its own _set before the helper reads the index', () => {
+    expect(TILE_MAP_LAYERS.outOfBounds).toEqual({ policy: 'assigned', at: 'tile_map.cpp:701' });
+    expect(TILE_MAP_LAYERS.countKey).toEqual({ key: null, cite: 'tile_map.cpp:1029' });
+  });
+
   it('declares each family once per owner and prefix', () => {
     const identities = Object.values(declarations).map((family) => `${family.owner} ${family.prefix}`);
-    expect(new Set(identities).size).toBe(7);
+    expect(new Set(identities).size).toBe(8);
   });
 });
