@@ -19,7 +19,7 @@ The previewer shows a scene with playback controls: play, pause, stop and a play
   - Pause holds it.
   - A seek sets it to the playhead. The controls count each seek, so a seek to the playhead it is at sets it too.
   - Stop sets it to 0.
-  - A scene with no AnimationPlayer has no controls, so the clock advances every frame, as Godot's does.
+  - With no AnimationPlayer, the playback has no controls, so the clock advances by each step it gets, as Godot's does.
 - Which playback a canvas passes depends on its view (`ShaderTimeFrame`):
   - The In-game view is a running game, so it passes no controls and its clock advances every frame, as Godot's running game does (`renderer_compositor_rd.cpp:111`). The editor's Animation tab does not hold it.
   - The 2D and 3D editor views pass the controls, and hold the clock where no AnimationPlayer is selected. Godot's editor redraws a `TIME` shader every frame (`renderer_canvas_render_rd.cpp:913`, `render_forward_clustered.cpp:619`), so this is a departure: a shader in the editor moves only while the Animation tab plays.

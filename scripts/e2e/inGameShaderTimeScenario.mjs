@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import { findCanvas, sceneStillLoading, settleCanvas, targetShooter } from '../visual/previewServer.mjs';
+import { findCanvas, settleCanvas, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { rgbAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
@@ -32,7 +32,7 @@ export async function runInGameShaderTimeScenario(browser, baseUrl) {
     await selectOutlinerNode(page, PLAYER_PATH);
     const editor = await twoCentres(page);
     await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
-    const reason = await sceneStillLoading(page);
+    const reason = await viewStillOpening(page);
     if (reason) throw new Error(`[in-game shader time] ${SHADER_TIME_FIXTURE}: ${reason}`);
     const game = await twoCentres(page);
     return { editor, game, diagnostics };
