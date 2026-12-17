@@ -9,7 +9,7 @@ import '../../resource/linterValidators.js';
 import { SKELETON_MODIFICATION_2D_EXECUTION_MODE_NAMES } from '../../../godot/scene/skeletonModification2d.js';
 import type { PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import { validatorRegistry } from '../../../linter/ValidatorRegistry.js';
-import { familyValidator } from '../../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../../linter/validators/indexedFamily.js';
 import {
   SKELETON_MODIFICATION_2D_CCDIK_JOINTS,
   SKELETON_MODIFICATION_2D_FABRIK_JOINTS,
@@ -129,7 +129,7 @@ validatorRegistry.registerAll('SkeletonModification2DCCDIK', {
     max: 100,
     hinted: 'skeleton_modification_2d_ccdik.cpp:542',
   }),
-  'joint_data/*': ccdikJoint,
+  [familyRouteKey(SKELETON_MODIFICATION_2D_CCDIK_JOINTS)]: ccdikJoint,
   'editor/draw_gizmo': v.boolean('editor/draw_gizmo'),
 });
 
@@ -159,7 +159,7 @@ validatorRegistry.registerAll('SkeletonModification2DFABRIK', {
     max: 100,
     hinted: 'skeleton_modification_2d_fabrik.cpp:446',
   }),
-  'joint_data/*': fabrikJoint,
+  [familyRouteKey(SKELETON_MODIFICATION_2D_FABRIK_JOINTS)]: fabrikJoint,
 });
 
 validatorRegistry.registerAll('SkeletonModification2DStackHolder', {
@@ -234,7 +234,7 @@ validatorRegistry.registerAll('SkeletonModification2DJiggle', {
     hinted: 'skeleton_modification_2d_jiggle.cpp:113',
     width: 'int32' /* skeleton_modification_2d_jiggle.h:110 */,
   }),
-  'joint_data/*': jiggleJoint,
+  [familyRouteKey(SKELETON_MODIFICATION_2D_JIGGLE_JOINTS)]: jiggleJoint,
 });
 
 const physicalBoneNode = v.nodePath('joint_nodepath');

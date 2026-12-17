@@ -1,5 +1,5 @@
 import { visitIndexedKeys } from '../../../../godot/classdb/indexedKey.js';
-import { TILE_MAP_LAYERS } from '../../../../godot/classdb/handRolledFamilies.js';
+import { TILE_MAP_LAYERS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { serialChildName, validateNodeName } from '../../../../godot/string/nodeName.js';
 import { unquoteString } from '../../../../parser/utils.js';
 import { LAYER_LEAVES } from '../shared/layerVector.js';

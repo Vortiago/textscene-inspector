@@ -9,7 +9,6 @@ import { atLeast, linterDir, walk } from './testing/ruleNameScrape.js';
 import './testing/testkit';
 // The node owners' rules, which `pastCountArmsOf` finds only once they register.
 import '../nodes/2d/ui/graphnode/index.linter.js';
-import '../nodes/2d/tiles/tilemap/index.linter.js';
 import '../nodes/physics/3d/softbody3d/index.linter.js';
 
 const srcDir = resolve(linterDir, '..');
@@ -77,7 +76,7 @@ describe('the family readers', () => {
   it.each([...families, ...Object.values(propertyList)].map(identity))('spell no %s key by hand', (name) => {
     const prefix = name.split(' ')[1]!;
     const handSpelled = new RegExp(
-      `(?:indexedKeyRegex\\(\\s*'\\^|(?:visitIndexedKeys|indexedElements)\\(\\w+, ')${prefix}`
+      `(?:indexedKeyRegex\\(\\s*'\\^|(?:visitIndexedKeys|indexedElements)\\(\\s*[^,]+,\\s*')${prefix}`
     );
     const offenders = sources
       .filter(({ path, src }) => !(`${path} ${prefix}` in OTHER_OWNERS) && handSpelled.test(src))

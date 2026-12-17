@@ -6,7 +6,7 @@
 // Registers Resource, so the inherited keys resolve when this module loads alone.
 import '../resource/linterValidators.js';
 import { validatorRegistry } from '../../linter/ValidatorRegistry.js';
-import { familyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../linter/validators/indexedFamily.js';
 import { SKIN_BINDS } from '../../godot/classdb/handRolledFamilies.js';
 import { v } from '../../linter/validators/index.js';
 
@@ -33,5 +33,5 @@ const bindValidator = familyValidator(SKIN_BINDS, {
 validatorRegistry.registerAll('Skin', {
   // :133, a range hint "0,16384,1,or_greater". set_bind_count refuses a negative count (:34).
   bind_count: v.int('bind_count', { min: 0, enforced: { min: 'skin.cpp:34' } }),
-  'bind/*': bindValidator,
+  [familyRouteKey(SKIN_BINDS)]: bindValidator,
 });

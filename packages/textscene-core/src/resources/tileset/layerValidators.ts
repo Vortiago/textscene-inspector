@@ -5,7 +5,7 @@
  * sees (ADR-0032).
  */
 
-import { familyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../linter/validators/indexedFamily.js';
 import type { IndexedFamily } from '../../godot/classdb/indexedFamily.js';
 import {
   TILE_SET_CUSTOM_DATA_LAYERS,
@@ -115,8 +115,8 @@ const customDataLayer = layerFamily({
 
 /** The four families, as registry keys. All glued-index, single-leaf-segment. */
 export const layerFamilyKeys: Readonly<Record<string, PropertyValidator>> = {
-  'occlusion_layer_#/*': occlusionLayer,
-  'physics_layer_#/*': physicsLayer,
-  'navigation_layer_#/*': navigationLayer,
-  'custom_data_layer_#/*': customDataLayer,
+  [familyRouteKey(TILE_SET_OCCLUSION_LAYERS)]: occlusionLayer,
+  [familyRouteKey(TILE_SET_PHYSICS_LAYERS)]: physicsLayer,
+  [familyRouteKey(TILE_SET_NAVIGATION_LAYERS)]: navigationLayer,
+  [familyRouteKey(TILE_SET_CUSTOM_DATA_LAYERS)]: customDataLayer,
 };

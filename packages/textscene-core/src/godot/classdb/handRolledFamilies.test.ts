@@ -8,7 +8,7 @@ const ENGINE_ROWS: readonly IndexedFamily[] = [
     owner: 'SoftBody3D',
     prefix: 'attachments/',
     indexParse: 'to_int',
-    countKey: { key: null, cite: 'soft_body_3d.cpp:222' },
+    countKey: { key: null, cite: 'soft_body_3d.cpp:178' },
     outOfBounds: { policy: 'dropped', at: 'soft_body_3d.cpp:222' },
   },
   {
@@ -17,13 +17,6 @@ const ENGINE_ROWS: readonly IndexedFamily[] = [
     indexParse: 'to_int',
     countKey: { key: null, cite: 'graph_node.cpp:130' },
     outOfBounds: { policy: 'assigned', at: 'graph_node.cpp:49' },
-  },
-  {
-    owner: 'TileMap',
-    prefix: 'layer_',
-    indexParse: 'is_valid_int',
-    countKey: { key: null, cite: 'tile_map.cpp:1003' },
-    outOfBounds: { policy: 'assigned', at: 'tile_map.cpp:701' },
   },
   {
     owner: 'TileSet',

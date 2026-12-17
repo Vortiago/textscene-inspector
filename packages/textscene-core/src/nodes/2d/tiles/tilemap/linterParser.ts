@@ -7,8 +7,8 @@
 import '../../../base/node2d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import { v } from '../../../../linter/validators/index.js';
-import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
-import { TILE_MAP_LAYERS } from '../../../../godot/classdb/handRolledFamilies.js';
+import { familyRouteKey, familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { TILE_MAP_LAYERS } from '../../../../godot/classdb/propertyListFamilies.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
 import { CANVAS_ITEM_Z_MAX, CANVAS_ITEM_Z_MIN } from '../../../../godot/rendering/rendering.js';
 import { TILE_MAP_VISIBILITY_MODE_NAMES } from '../../../../godot/scene/tileMap.js';
@@ -62,7 +62,7 @@ validatorRegistry.registerAll('TileMap', {
   // tile_map.cpp:747, PROPERTY_HINT_NONE with NO_EDITOR|INTERNAL usage: an
   // internal format-version tag Godot always writes. See tileDataSlots.ts.
   format: formatValidator,
-  'layer_#/*': layerValidator,
+  [familyRouteKey(TILE_MAP_LAYERS)]: layerValidator,
 
   // tile_map.cpp:401-410, bare assignment (also toggles
   // notify_local_transform/physics_process_internal; no value constraint).

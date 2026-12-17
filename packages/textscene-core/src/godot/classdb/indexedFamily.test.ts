@@ -27,8 +27,11 @@ describe('familyKeyRegex', () => {
     expect(familyKeyRegex(GATED, '/(name)$').test('layer_x/name')).toBe(false);
   });
 
-  it('takes the whole segment as the index under to_int, and reads a # in the tail as a nested index', () => {
+  it('takes the whole segment as the index under to_int', () => {
     expect(familyKeyRegex(UNGATED, '/([^/]+)').exec('item/x/name/extra')?.slice(1)).toEqual(['x', 'name']);
+  });
+
+  it('reads a # in the tail as a nested index', () => {
     expect(familyKeyRegex(GATED, '/terrain_(#)/(.+)$').exec('layer_0/terrain_-1/color')?.slice(1)).toEqual([
       '0',
       '-1',

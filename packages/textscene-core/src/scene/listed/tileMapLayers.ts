@@ -1,5 +1,5 @@
 import { maxOf } from '../../godot/math/extremes.js';
-import { TILE_MAP_LAYERS } from '../../godot/classdb/handRolledFamilies.js';
+import { TILE_MAP_LAYERS } from '../../godot/classdb/propertyListFamilies.js';
 import { visitIndexedKeys } from '../../godot/classdb/indexedKey.js';
 import { strToVar } from '../../godot/variant/strToVar.js';
 import { castVariant } from '../../godot/variant/variantCast.js';

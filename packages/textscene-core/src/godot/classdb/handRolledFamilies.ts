@@ -1,15 +1,15 @@
 import { defineIndexedFamily } from './indexedFamily.js';
 
-/** `_set_property_pinned_points_attachment` refuses an index at or past the length of `pinned_points`. */
+/** Parsed at soft_body_3d.cpp:137. The setter refuses an index past the length of `pinned_points`. */
 export const SOFT_BODY_3D_ATTACHMENTS = defineIndexedFamily({
   owner: 'SoftBody3D',
   prefix: 'attachments/',
   indexParse: 'to_int',
-  countKey: { key: null, cite: 'soft_body_3d.cpp:222' },
+  countKey: { key: null, cite: 'soft_body_3d.cpp:178' },
   outOfBounds: { policy: 'dropped', at: 'soft_body_3d.cpp:222' },
 });
 
-/** `slot_table` is a map, so `_set` takes or makes any slot. */
+/** Parsed at graph_node.cpp:45. `slot_table` is a map, so `_set` takes or makes any slot. */
 export const GRAPH_NODE_SLOTS = defineIndexedFamily({
   owner: 'GraphNode',
   prefix: 'slot/',
@@ -18,15 +18,7 @@ export const GRAPH_NODE_SLOTS = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'graph_node.cpp:49' },
 });
 
-/** `_set` adds layers until the index exists. */
-export const TILE_MAP_LAYERS = defineIndexedFamily({
-  owner: 'TileMap',
-  prefix: 'layer_',
-  indexParse: 'is_valid_int',
-  countKey: { key: null, cite: 'tile_map.cpp:1003' },
-  outOfBounds: { policy: 'assigned', at: 'tile_map.cpp:701' },
-});
-
+/** Parsed at tile_set.cpp:3839. */
 export const TILE_SET_OCCLUSION_LAYERS = defineIndexedFamily({
   owner: 'TileSet',
   prefix: 'occlusion_layer_',
@@ -35,6 +27,7 @@ export const TILE_SET_OCCLUSION_LAYERS = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'tile_set.cpp:3845' },
 });
 
+/** Parsed at tile_set.cpp:3859. */
 export const TILE_SET_PHYSICS_LAYERS = defineIndexedFamily({
   owner: 'TileSet',
   prefix: 'physics_layer_',
@@ -43,6 +36,7 @@ export const TILE_SET_PHYSICS_LAYERS = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'tile_set.cpp:3865' },
 });
 
+/** Parsed at tile_set.cpp:3893. */
 export const TILE_SET_TERRAIN_SETS = defineIndexedFamily({
   owner: 'TileSet',
   prefix: 'terrain_set_',
@@ -51,6 +45,7 @@ export const TILE_SET_TERRAIN_SETS = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'tile_set.cpp:3899' },
 });
 
+/** Parsed at tile_set.cpp:3928. */
 export const TILE_SET_NAVIGATION_LAYERS = defineIndexedFamily({
   owner: 'TileSet',
   prefix: 'navigation_layer_',
@@ -59,6 +54,7 @@ export const TILE_SET_NAVIGATION_LAYERS = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'tile_set.cpp:3935' },
 });
 
+/** Parsed at tile_set.cpp:3942. */
 export const TILE_SET_CUSTOM_DATA_LAYERS = defineIndexedFamily({
   owner: 'TileSet',
   prefix: 'custom_data_layer_',
@@ -67,7 +63,7 @@ export const TILE_SET_CUSTOM_DATA_LAYERS = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'tile_set.cpp:3948' },
 });
 
-/** `_set` creates a missing scene tile at the written id. */
+/** Parsed at tile_set.cpp:5873. `_set` creates a missing scene tile at the written id. */
 export const TILE_SET_SCENE_TILES = defineIndexedFamily({
   owner: 'TileSetScenesCollectionSource',
   prefix: 'scenes/',
@@ -76,7 +72,7 @@ export const TILE_SET_SCENE_TILES = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'tile_set.cpp:5879' },
 });
 
-/** `item_map` is a map, so `_set` creates a missing item. */
+/** Parsed at mesh_library.cpp:40. `item_map` is a map, so `_set` creates a missing item. */
 export const MESH_LIBRARY_ITEMS = defineIndexedFamily({
   owner: 'MeshLibrary',
   prefix: 'item/',
@@ -85,7 +81,7 @@ export const MESH_LIBRARY_ITEMS = defineIndexedFamily({
   outOfBounds: { policy: 'assigned', at: 'mesh_library.cpp:42' },
 });
 
-/** Each bind setter opens with `ERR_FAIL_INDEX(p_index, bind_count)`. */
+/** Parsed at skin.cpp:94. Each bind setter opens with `ERR_FAIL_INDEX(p_index, bind_count)`. */
 export const SKIN_BINDS = defineIndexedFamily({
   owner: 'Skin',
   prefix: 'bind/',
@@ -94,7 +90,7 @@ export const SKIN_BINDS = defineIndexedFamily({
   outOfBounds: { policy: 'dropped', at: 'skin.cpp:56' },
 });
 
-/** Each `_set` opens with `ERR_FAIL_INDEX_V(which, <chain>.size(), false)`. */
+/** Parsed at skeleton_modification_2d_ccdik.cpp:38. `_set` refuses an index past the chain. */
 export const SKELETON_MODIFICATION_2D_CCDIK_JOINTS = defineIndexedFamily({
   owner: 'SkeletonModification2DCCDIK',
   prefix: 'joint_data/',
@@ -103,6 +99,7 @@ export const SKELETON_MODIFICATION_2D_CCDIK_JOINTS = defineIndexedFamily({
   outOfBounds: { policy: 'dropped', at: 'skeleton_modification_2d_ccdik.cpp:40' },
 });
 
+/** Parsed at skeleton_modification_2d_fabrik.cpp:38. `_set` refuses an index past the chain. */
 export const SKELETON_MODIFICATION_2D_FABRIK_JOINTS = defineIndexedFamily({
   owner: 'SkeletonModification2DFABRIK',
   prefix: 'joint_data/',
@@ -111,6 +108,7 @@ export const SKELETON_MODIFICATION_2D_FABRIK_JOINTS = defineIndexedFamily({
   outOfBounds: { policy: 'dropped', at: 'skeleton_modification_2d_fabrik.cpp:40' },
 });
 
+/** Parsed at skeleton_modification_2d_jiggle.cpp:40. `_set` refuses an index past the chain. */
 export const SKELETON_MODIFICATION_2D_JIGGLE_JOINTS = defineIndexedFamily({
   owner: 'SkeletonModification2DJiggle',
   prefix: 'joint_data/',

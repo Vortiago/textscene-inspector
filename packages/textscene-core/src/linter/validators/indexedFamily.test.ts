@@ -5,9 +5,14 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { familyValidator, indexedFamilyValidator, propertyListFamilyEntry } from './indexedFamily.js';
-import { SKIN_BINDS, TILE_MAP_LAYERS } from '../../godot/classdb/handRolledFamilies.js';
-import { ITEM_LIST_ITEMS } from '../../godot/classdb/propertyListFamilies.js';
+import {
+  familyRouteKey,
+  familyValidator,
+  indexedFamilyValidator,
+  propertyListFamilyEntry,
+} from './indexedFamily.js';
+import { SKIN_BINDS } from '../../godot/classdb/handRolledFamilies.js';
+import { ITEM_LIST_ITEMS, TILE_MAP_LAYERS } from '../../godot/classdb/propertyListFamilies.js';
 import { v } from './v.js';
 import type { PropertyValidator } from '../ValidatorRegistry.js';
 
@@ -397,5 +402,15 @@ describe('familyValidator', () => {
   it('reads the index with the declared parse', () => {
     expect(familyValidator(SKIN_BINDS, options)('bind/x/name', '&"hip"', 1)).toBeNull();
     expect(familyValidator(TILE_MAP_LAYERS, options)('layer_x/name', '"top"', 1)?.code).toBe('INVALID_KEY');
+  });
+});
+
+describe('familyRouteKey', () => {
+  it('routes a glued prefix through the indexed-leaf key', () => {
+    expect(familyRouteKey(TILE_MAP_LAYERS)).toBe('layer_#/*');
+  });
+
+  it('routes a prefix that ends in a slash through the path key', () => {
+    expect(familyRouteKey(SKIN_BINDS)).toBe('bind/*');
   });
 });

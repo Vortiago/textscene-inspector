@@ -4,7 +4,7 @@
  * engine fills.
  */
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
-import { TILE_MAP_LAYERS } from '../../../../godot/classdb/handRolledFamilies.js';
+import { TILE_MAP_LAYERS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { TILE_MAP_LAYER_LEAF_NAMES } from '../../../../godot/scene/tileMap.js';
 
 /**

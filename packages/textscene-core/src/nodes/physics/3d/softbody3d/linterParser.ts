@@ -8,7 +8,7 @@
 import '../../../3d/meshinstance3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import { accepts, layerBitmask, propertyError, v } from '../../../../linter/validators/index.js';
-import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../../../linter/validators/indexedFamily.js';
 import { SOFT_BODY_3D_ATTACHMENTS } from '../../../../godot/classdb/handRolledFamilies.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
 import { badIntElement } from '../../../../linter/validators/v/packedArrays.js';
@@ -162,5 +162,5 @@ validatorRegistry.registerAll('SoftBody3D', {
   // (_set): see pinnedPointsValidator.
   pinned_points: pinnedPointsValidator,
   // soft_body_3d.cpp:178-183 (_get_property_list): see attachmentsValidator.
-  'attachments/*': attachmentsValidator,
+  [familyRouteKey(SOFT_BODY_3D_ATTACHMENTS)]: attachmentsValidator,
 });

@@ -164,10 +164,17 @@ export function familyValidator(
   return indexedFamilyValidator({ ...options, prefix: family.prefix, indexParse: family.indexParse });
 }
 
-/** A declared family's validator under `<prefix>#/*`, the glued-index key of `findOwnValidator`. */
+/**
+ * @canonical The registry key that routes a declared family's keys: `slot/*` after a `/`, else the glued `item_#/*`
+ */
+export function familyRouteKey(family: IndexedFamily): string {
+  return family.prefix.endsWith('/') ? `${family.prefix}*` : `${family.prefix}#/*`;
+}
+
+/** A declared family's validator under its {@link familyRouteKey}. */
 export function propertyListFamilyEntry(
   family: IndexedFamily,
   options: Omit<IndexedFamilyOptions, 'prefix' | 'indexParse'>
 ): Record<string, PropertyValidator> {
-  return { [`${family.prefix}#/*`]: familyValidator(family, options) };
+  return { [familyRouteKey(family)]: familyValidator(family, options) };
 }

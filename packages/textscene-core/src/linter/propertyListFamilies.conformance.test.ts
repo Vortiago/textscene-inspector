@@ -8,7 +8,7 @@ import { pastCountArmsOf } from './testing/pastCountArms.js';
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import * as declarations from '../godot/classdb/propertyListFamilies.js';
 import { node, scene, lint } from './testing/testkit';
-import { controlRoutes } from './testing/propertyListRoutes/controls.js';
+import { ROWS } from './testing/propertyListRoutes.js';
 import '../nodes/2d/ui/itemlist/index.linter.js';
 import '../nodes/2d/ui/tabbar/index.linter.js';
 import '../nodes/2d/ui/tabcontainer/index.linter.js';
@@ -16,12 +16,13 @@ import '../nodes/2d/ui/menubutton/index.linter.js';
 import '../nodes/2d/ui/optionbutton/index.linter.js';
 import '../nodes/windows/popupmenu/index.linter.js';
 import '../nodes/windows/filedialog/index.linter.js';
+import '../nodes/2d/tiles/tilemap/index.linter.js';
 
 const families: IndexedFamily[] = Object.values(declarations);
 
 describe.each(families)('$owner $prefix', (family) => {
   it('has a route row whose sample key sits in the declared family', () => {
-    const sampleKeys = controlRoutes.filter((row) => row.type === family.owner).map((row) => row.sample);
+    const sampleKeys = ROWS.filter((row) => row.type === family.owner).map((row) => row.sample);
     expect(sampleKeys.some((key) => key.startsWith(`${family.prefix}0/`))).toBe(true);
   });
 

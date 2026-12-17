@@ -8,7 +8,7 @@
 // Registers Resource, so the inherited keys resolve when this module loads alone.
 import '../resource/linterValidators.js';
 import { validatorRegistry, type PropertyValidator } from '../../linter/ValidatorRegistry.js';
-import { familyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../linter/validators/indexedFamily.js';
 import { MESH_LIBRARY_ITEMS } from '../../godot/classdb/handRolledFamilies.js';
 import { arrayLiteralElements, layerBitmask, propertyError, v } from '../../linter/validators/index.js';
 import { dropTrailingComma, splitTopLevel } from '../../godot/string/string.js';
@@ -104,4 +104,4 @@ const itemValidator = familyValidator(MESH_LIBRARY_ITEMS, {
 // matches (`item#/*` addresses `item0/name`). Under `indexParse: 'to_int'` the
 // dispatcher cuts the remainder from the right until a declared leaf appears:
 // `get_slicec('/', 2)` restated (mesh_library.cpp:40-41).
-validatorRegistry.registerAll('MeshLibrary', { 'item/*': itemValidator });
+validatorRegistry.registerAll('MeshLibrary', { [familyRouteKey(MESH_LIBRARY_ITEMS)]: itemValidator });

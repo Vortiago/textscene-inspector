@@ -6,7 +6,7 @@
 
 import '../graphelement/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
-import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../../../linter/validators/indexedFamily.js';
 import { GRAPH_NODE_SLOTS } from '../../../../godot/classdb/handRolledFamilies.js';
 import { v } from '../../../../linter/validators/index.js';
 import { FOCUS_MODE_HINT_NAMES } from '../../../../godot/scene/control.js';
@@ -67,5 +67,5 @@ validatorRegistry.registerAll('GraphNode', {
     enforced: 'graph_node.cpp:1223',
   }),
 
-  'slot/*': slotValidator,
+  [familyRouteKey(GRAPH_NODE_SLOTS)]: slotValidator,
 });
