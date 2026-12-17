@@ -52,7 +52,7 @@ The right dock holds the scene tree above three tabs.
 - **Resources:** the files the scene needs, and which are missing.
 - **Cameras:** view the scene through one of its Camera3D nodes.
 
-A click on a mesh in the viewport also selects it.
+A click on a mesh in the 3D view, or on an item in the 2D view, also selects it. The 2D view draws an orange frame around the selected item, as Godot does.
 Lights, cameras and particle emitters have no geometry, so they show a wireframe gizmo. The **Gizmos** toggle in **Display** shows or hides every gizmo, and it is on by default. As in Godot, some gizmos draw for every node and fade when the node is not selected: an emitter box, a path curve, a spring arm, a vehicle wheel, a camera frustum, a decal box, a visibility notifier, a fog volume and a GPU particles collision or attractor volume. A marker, a 2D path and a light occluder draw at full colour. A gizmo of a node inside an instanced scene is grey, as in Godot, unless the scene file lists the instance with `[editable]`. Lights, audio players, reflection probes and VoxelGI draw their gizmo only for the selected node.
 
 ### Inspect a physical bone joint

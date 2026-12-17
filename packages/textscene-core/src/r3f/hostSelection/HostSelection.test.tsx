@@ -3,11 +3,10 @@ import { act, renderHook } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
-import { HostSelection, type HostSelectionProps } from './HostSelection';
+import { HostSelection, nearestHandle, type HostSelectionProps } from './HostSelection';
 import { useViewportSelection } from '../hooks/useViewportSelection';
 import { clickWith, LEFT, RIGHT } from '../hooks/viewportClicks.testkit';
 import { useSelectedNodePath, useSelection } from '../contexts/SelectionContext';
-import { CanvasWorkspaceProvider, type CanvasWorkspace } from '../contexts/CanvasWorkspaceContext';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { TscnSceneContents } from '../SceneContents';
 import { openScene, type Scene } from '../../scene/openScene';
@@ -32,12 +31,10 @@ mesh = SubResource("BoxMesh_1")
 const openTestScene = () => openScene({ source: SCENE, provider: NO_FILES });
 
 /** The picker and the selection of a view of `scene`, as `TscnCanvas` mounts them. */
-function setup(scene: Scene, host: HostSelectionProps, workspace: CanvasWorkspace = '3d') {
+function setup(scene: Scene, host: HostSelectionProps) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <TscnSceneProvider scene={scene}>
-      <HostSelection {...host}>
-        <CanvasWorkspaceProvider workspace={workspace}>{children}</CanvasWorkspaceProvider>
-      </HostSelection>
+      <HostSelection {...host}>{children}</HostSelection>
     </TscnSceneProvider>
   );
   return renderHook(
@@ -179,15 +176,6 @@ describe('the host’s click picking', () => {
 
     expect(view.result.current.selected).toBeNull();
   });
-
-  it('keeps the selection through a click in the 2D workspace, which picks no node yet', () => {
-    const view = setup(openTestScene(), {}, '2d');
-    click(view, registeredAt(view, 'Root/Cube'));
-
-    clickOnNothing(view);
-
-    expect(view.result.current.selected).toBe('Root/Cube');
-  });
 });
 
 function boxHelperIn(scene: THREE.Object3D): THREE.BoxHelper | null {
@@ -213,5 +201,19 @@ describe('the host’s selected node', () => {
     await vi.waitFor(() =>
       expect(boxHelperIn(renderer.scene.instance as unknown as THREE.Scene)).not.toBeNull()
     );
+  });
+});
+
+describe('nearestHandle', () => {
+  it('answers the node at a path the scene holds', () => {
+    expect(nearestHandle(openTestScene(), 'Root/Cube')?.path).toBe('/root/Root/Cube');
+  });
+
+  it('answers the nearest ancestor the scene holds for a path inside a node', () => {
+    expect(nearestHandle(openTestScene(), 'Root/Cube/Imported/Mesh')?.path).toBe('/root/Root/Cube');
+  });
+
+  it('answers null for a path outside the scene', () => {
+    expect(nearestHandle(openTestScene(), 'Elsewhere/Node')).toBeNull();
   });
 });

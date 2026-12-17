@@ -4,17 +4,14 @@ import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import { useViewportSelection } from './useViewportSelection';
 import { clickWith, MIDDLE, perform, RIGHT, type Click, type Step } from './viewportClicks.testkit';
-import { CanvasWorkspaceProvider, type CanvasWorkspace } from '../contexts/CanvasWorkspaceContext';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 import { SelectionProvider, useSelectedNodePath, useSelection } from '../contexts/SelectionContext';
 
-function setup(workspace: CanvasWorkspace = '3d') {
+function setup() {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <CanvasWorkspaceProvider workspace={workspace}>
-      <HierarchyProvider value={{ sceneGraph: null, panelId: 'p' }}>
-        <SelectionProvider>{children}</SelectionProvider>
-      </HierarchyProvider>
-    </CanvasWorkspaceProvider>
+    <HierarchyProvider value={{ sceneGraph: null, panelId: 'p' }}>
+      <SelectionProvider>{children}</SelectionProvider>
+    </HierarchyProvider>
   );
   return renderHook(
     () => ({ vp: useViewportSelection(), sel: useSelection(), selected: useSelectedNodePath() }),
@@ -85,7 +82,6 @@ interface Row {
   readonly selects: string | null;
   /** Godot's outcome and its line, or the issue that owns where the previewer differs. */
   readonly godot: string;
-  readonly workspace?: CanvasWorkspace;
 }
 
 const KEPT = 'Root/Selected';
@@ -276,18 +272,11 @@ const ROWS: readonly Row[] = [
     selects: KEPT,
     godot: 'the left branch casts its ray, :1978-2107, owned by #2170',
   },
-  {
-    gesture: 'left click on nothing in the 2D workspace',
-    workspace: '2d',
-    steps: [{ press: null }, { release: 0 }],
-    selects: KEPT,
-    godot: 'clears, canvas_item_editor_plugin.cpp:2533-2539, owned by #1819',
-  },
 ];
 
 describe("useViewportSelection against Godot's click gesture", () => {
-  it.each(ROWS)('$gesture: $godot', ({ steps, selects, workspace }) => {
-    const view = setup(workspace);
+  it.each(ROWS)('$gesture: $godot', ({ steps, selects }) => {
+    const view = setup();
     const objects = { A: registerObjectAt(view, A), B: registerObjectAt(view, B) };
     click(view, { on: registerObjectAt(view, KEPT) });
     const resolved = steps.map((step) =>

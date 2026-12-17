@@ -124,8 +124,10 @@ function LiveRoot({ index }: { index: number }) {
 export const NodeDispatcher = memo(function NodeDispatcher({ nodes }: NodeDispatcherProps) {
   useSceneRenderCount();
   const { handlers } = useViewportSelection();
-  // The running game picks no node.
-  const pointerHandlers = useIsEditorHint() ? handlers : null;
+  // The running game picks no node, and the 2D stage picks through its own click (Selection2D).
+  const isEditorHint = useIsEditorHint();
+  const workspace = useCanvasWorkspace();
+  const pointerHandlers = isEditorHint && workspace === '3d' ? handlers : null;
   useCanvasPickListeners(pointerHandlers);
 
   const live = useLiveTreeSelection(nodes ? null : liveDispatch, sameData);

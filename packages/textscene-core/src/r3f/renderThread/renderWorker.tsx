@@ -53,6 +53,7 @@ import { remoteProvider } from './remoteProvider.js';
 import { drawnStatusReport } from './drawnStatusReport.js';
 import { shownFence } from './shownFence.js';
 import { assertLoadedCamera } from '../viewCamera.js';
+import type { StageClick2D } from '../editorView/Canvas2DStage/FocusSelection2D.js';
 import { serveWorkerJobRecording } from './jobRecordingRelay.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
@@ -244,6 +245,7 @@ export function serveRenderWorker(
   channel.on('view2D', (view: StageView) => stage?.world2D.view.set(view));
   channel.serve('rectOf2D', (path: string) => mounted().world2D.stage2D.rectOf.read(path));
   channel.serve('cameraView2D', (path: string) => mounted().world2D.stage2D.cameraViewOf.read(path));
+  channel.serve('selectAt2D', (click: StageClick2D) => mounted().world2D.stage2D.selectAt.read(click));
   channel.serve('assertCamera', (path: string) => assertLoadedCamera(openedScene(), path));
 
   channel.on('dispose', () => {

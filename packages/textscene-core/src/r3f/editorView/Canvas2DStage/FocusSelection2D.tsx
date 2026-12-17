@@ -18,6 +18,14 @@ import { selectionRect } from './selectionFrame2D.js';
 import { useEditorCameras } from '../editorCamera/EditorCamerasContext.js';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { absolutePathOf } from '../../../scene/nodePathWalk.js';
+import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
+import type { SelectionMarker2D } from './selectionMarker2D.js';
+import type { CanvasItemClick } from './canvasItemPick.js';
+
+/** A click on the stage, with Shift for Godot's additive select. */
+export interface StageClick2D extends CanvasItemClick {
+  isAdditive: boolean;
+}
 
 /** What the 2D stage reads of the world it shows, whose Live scene tree places each node. */
 export interface World2DReads {
@@ -25,23 +33,33 @@ export interface World2DReads {
   rectOf(livePath: string): Promise<Rect2 | null>;
   /** What the Camera2D at a live path shows on the project's screen, or null for another node. */
   cameraViewOf(livePath: string): Promise<CameraView2D | null>;
+  /** Selects the item a click hits, as the host sees it, and answers its live path or null for none. */
+  selectAt(click: StageClick2D): Promise<string | null>;
 }
 
 /** The reads the world's canvas fills once R3F mounts its children. */
 export interface Stage2D {
   rectOf: LateReader<string, Rect2 | null>;
   cameraViewOf: LateReader<string, CameraView2D | null>;
+  selectAt: LateReader<StageClick2D, string | null>;
+  /** Written by the world each frame it draws the selection, read by the stage's chrome. */
+  selectionMarker: ExternalStore<SelectionMarker2D | null>;
 }
 
 /**
  * @canonical The reads a 2D stage fills once its world mounts
  */
 export function createStage2D(): Stage2D {
-  return { rectOf: createLateReader(), cameraViewOf: createLateReader() };
+  return {
+    rectOf: createLateReader(),
+    cameraViewOf: createLateReader(),
+    selectAt: createLateReader(),
+    selectionMarker: createExternalStore<SelectionMarker2D | null>(null),
+  };
 }
 
-export function world2DReadsOf({ rectOf, cameraViewOf }: Stage2D): World2DReads {
-  return { rectOf: rectOf.read, cameraViewOf: cameraViewOf.read };
+export function world2DReadsOf({ rectOf, cameraViewOf, selectAt }: Stage2D): World2DReads {
+  return { rectOf: rectOf.read, cameraViewOf: cameraViewOf.read, selectAt: selectAt.read };
 }
 
 /** A camera whose chain this cannot place frames at the origin, as the Cameras panel always has. */
@@ -50,13 +68,18 @@ const ORIGIN = { x: 0, y: 0 };
 const Stage2DContext = createContext<Stage2D | null>(null);
 Stage2DContext.displayName = 'Stage2DContext';
 
+/** The stage whose reads the world fills, or null outside a 2D stage. */
+export function useStage2D(): Stage2D | null {
+  return useContext(Stage2DContext);
+}
+
 export function Stage2DProvider({ stage, children }: { stage: Stage2D; children: ReactNode }) {
   return <Stage2DContext.Provider value={stage}>{children}</Stage2DContext.Provider>;
 }
 
 /** Fills the stage's reads from the world's Live scene tree, inside the world's canvas. */
 export function FocusSelection2D() {
-  const stage2D = useContext(Stage2DContext);
+  const stage2D = useStage2D();
   const rects = useEditRects();
   const loader = useResourceLoader();
   const liveTree = useSharedLiveTree();

@@ -56,8 +56,12 @@ export function HostSelection({ selected, onSelect, children }: HostSelectionPro
   return <HostPickContext.Provider value={pick}>{children}</HostPickContext.Provider>;
 }
 
-// A path the Live scene tree lacks, such as a node inside an imported GLB, reaches the host as its owner.
-function nearestHandle(scene: Scene, path: string): NodeHandle | null {
+/**
+ * The nearest node the scene holds at or above a live path, such as the closed instance a GLB part is in.
+ *
+ * @canonical The scene node a picked live path selects
+ */
+export function nearestHandle(scene: Scene, path: string): NodeHandle | null {
   for (let at: string | null = path; at; at = parentPathOf(at)) {
     const handle = scene.getNodeOrNull(absolutePathOf(at));
     if (handle) return handle;

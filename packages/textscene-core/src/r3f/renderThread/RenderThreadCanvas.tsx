@@ -61,8 +61,8 @@ export function RenderThreadCanvas({
       show,
       quality,
       selected: selected === undefined ? undefined : (selected?.path ?? null),
-      // The In-game mode takes no pointer, and the 2D mode picks no node yet.
-      hasOnSelect: mode === '3D' && !!onSelect,
+      // The In-game mode takes no pointer.
+      hasOnSelect: mode !== 'in-game' && !!onSelect,
     }),
     [visible, camera, show, quality, selected, mode, onSelect]
   );

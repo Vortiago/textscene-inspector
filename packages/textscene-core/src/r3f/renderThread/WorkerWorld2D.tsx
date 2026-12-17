@@ -11,6 +11,7 @@ import {
   type Stage2D,
 } from '../editorView/Canvas2DStage/FocusSelection2D.js';
 import { createEditRects, EditRectsProvider } from '../editRect/editRects.js';
+import { Selection2D } from '../editorView/Canvas2DStage/Selection2D.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useRootScene } from '../hooks/useRootScene.js';
 import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
@@ -49,8 +50,10 @@ export function WorkerWorld2D({ world, channel }: { world: World2D; channel: Por
           view={world.view}
         >
           <FocusSelection2D />
+          <Selection2D />
         </World2DContents>
         <ReportDrawnView view={world.view} channel={channel} />
+        <ReportSelectionMarker stage2D={world.stage2D} channel={channel} />
         <FirstLoadHold />
         <CanvasViewReport />
       </EditRectsProvider>
@@ -67,5 +70,15 @@ function ReportDrawnView({ view, channel }: { view: ExternalStore<StageView>; ch
     reported.current = drawn;
     channel.send('drawnView2D', drawn);
   });
+  return null;
+}
+
+/** Tells the page each selection marker the world writes, so the page's chrome draws it with the frame. */
+function ReportSelectionMarker({ stage2D, channel }: { stage2D: Stage2D; channel: PortChannel }) {
+  const { selectionMarker } = stage2D;
+  useEffect(
+    () => selectionMarker.subscribe(() => channel.send('selectionMarker2D', selectionMarker.get())),
+    [selectionMarker, channel]
+  );
   return null;
 }

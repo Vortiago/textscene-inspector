@@ -78,8 +78,8 @@ function PageThreadCanvas({
     />
   );
   const stage = (
-    // The In-game mode takes no pointer, and the 2D mode picks no node yet.
-    <HostSelection selected={selected} onSelect={mode === '3D' ? onSelect : undefined}>
+    // The In-game mode takes no pointer.
+    <HostSelection selected={selected} onSelect={mode === 'in-game' ? undefined : onSelect}>
       {view}
     </HostSelection>
   );

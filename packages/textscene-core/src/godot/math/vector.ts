@@ -170,6 +170,15 @@ export function vector3IsZero({ x, y, z }: Vector3): boolean {
 }
 
 /**
+ * `Vector2::is_equal_approx` (vector2.cpp:193-195): each stored component by the float `is_equal_approx`.
+ *
+ * @canonical Two Vector2 values equal within Godot's tolerance
+ */
+export function vector2IsEqualApprox(a: Vector2, b: Vector2): boolean {
+  return isEqualApproxStored(a.x, b.x) && isEqualApproxStored(a.y, b.y);
+}
+
+/**
  * `Vector3::is_equal_approx` (vector3.cpp:141): each stored component by the float `is_equal_approx`.
  *
  * @canonical Two Vector3 values equal within Godot's tolerance

@@ -49,6 +49,15 @@
 
 /* The parity-capture frame, with the transform of .canvasFrame. The
    visual-regression harness clips to it. */
+.selectionLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
 .overlayFrame {
   position: absolute;
   top: 0;

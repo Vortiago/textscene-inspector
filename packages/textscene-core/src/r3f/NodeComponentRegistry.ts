@@ -4,6 +4,7 @@
  */
 
 import type { Rect2 } from '../godot/math/rect2';
+import type { Vector2 } from '../godot/math/vector';
 import type React from 'react';
 import type { TscnNode } from '../parser/types';
 import { nodeComponentRegistrations, poseModifierOf } from './nodeComponentRegistrations';
@@ -81,6 +82,8 @@ export interface NodeComponentRegistration {
   poseModifier?: PoseModifierReader;
   /** `_edit_get_rect` of a 2D type that draws nothing, off its properties. Null is `_edit_use_rect` false. */
   editRect?: (raw: Readonly<Record<string, string>>) => Rect2 | null;
+  /** `_edit_is_selected_on_click` of a type that overrides CanvasItem's (canvas_item.cpp:47), local to it. */
+  selectsOnClick?: (node: TscnNode, local: Vector2, tolerance: number) => boolean;
 }
 
 export interface YSortGroupDescription {
@@ -191,6 +194,10 @@ class NodeComponentRegistryImpl {
 
   editRectOf(typeName: string): NodeComponentRegistration['editRect'] {
     return this.registry.get(typeName)?.editRect;
+  }
+
+  selectsOnClickOf(typeName: string): NodeComponentRegistration['selectsOnClick'] {
+    return this.registry.get(typeName)?.selectsOnClick;
   }
 
   getYSortGroup(typeName: string): YSortGroupRegistration | undefined {

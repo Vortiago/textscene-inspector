@@ -26,6 +26,8 @@ const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
   recordJobs: 'none',
   capture: 'none',
   rectOf2D: 'none',
+  // The pick's selection reaches the page, which sends it back as options.
+  selectAt2D: 'none',
   cameraView2D: 'none',
   assertCamera: 'none',
   recordFrames: 'none',

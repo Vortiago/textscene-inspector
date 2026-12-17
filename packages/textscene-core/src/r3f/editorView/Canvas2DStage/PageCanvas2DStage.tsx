@@ -7,9 +7,15 @@ import { createStage2D, FocusSelection2D, Stage2DProvider, world2DReadsOf } from
 import type { StageView } from '../../world2D/stageView.js';
 import type { ExternalStore } from '@textscene/utils/externalStore';
 import { Canvas2DStage } from './Canvas2DStage.js';
+import { Selection2D } from './Selection2D.js';
 
 /** One element for every stage, so a pan leaves the memoised world canvas alone. */
-const EDITOR_PARTS = <FocusSelection2D />;
+const EDITOR_PARTS = (
+  <>
+    <FocusSelection2D />
+    <Selection2D />
+  </>
+);
 
 interface PageCanvas2DStageProps {
   /** The root scene's nodes. The native canvas lays out their Control subtrees. */
@@ -53,5 +59,13 @@ export function PageCanvas2DStage({
     ),
     [stage2D, editRects, nodes, internalResources, externalResources, editableInstances]
   );
-  return <Canvas2DStage viewportSize={viewportSize} scenePath={scenePath} reads={reads} world={world} />;
+  return (
+    <Canvas2DStage
+      viewportSize={viewportSize}
+      scenePath={scenePath}
+      reads={reads}
+      world={world}
+      selectionMarker={stage2D.selectionMarker}
+    />
+  );
 }

@@ -5,8 +5,9 @@ import { sizeEveryElement } from '../../testing/sizeEveryElement';
 import { Canvas2DStage } from './Canvas2DStage';
 import { EditorCamerasScope } from '../editorCamera/EditorCamerasContext';
 import { UNFITTED_VIEW, type StageView } from '../../world2D/stageView';
+import type { SelectionMarker2D } from './selectionMarker2D';
 
-const NO_READS = { rectOf: async () => null, cameraViewOf: async () => null };
+const NO_READS = { rectOf: async () => null, cameraViewOf: async () => null, selectAt: async () => null };
 
 function mountStage(shownView: ReturnType<typeof createExternalStore<StageView>>) {
   sizeEveryElement(800, 600);
@@ -18,6 +19,7 @@ function mountStage(shownView: ReturnType<typeof createExternalStore<StageView>>
         reads={NO_READS}
         world={() => null}
         shownView={shownView}
+        selectionMarker={createExternalStore<SelectionMarker2D | null>(null)}
       />
     </EditorCamerasScope>
   );

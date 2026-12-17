@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useSelection } from '../contexts/SelectionContext.js';
-import { useCanvasWorkspace } from '../contexts/CanvasWorkspaceContext.js';
 import { useHostPick } from '../hostSelection/HostSelection.js';
 import { resolvePathFromObject } from './resolvePathFromObject.js';
 import { NODE_3D_EDITOR_CLICK_TRAVEL_PX } from '../../godot/editors/node3dEditorPlugin.js';
@@ -54,8 +53,6 @@ const isPickPress = (e: PointerEvent) => e.isPrimary && e.button === 0 && !e.alt
 export function useViewportSelection(): UseViewportSelectionResult {
   const { setSelectedNodePath, objectPathMap } = useSelection();
   const host = useHostPick();
-  // The 2D workspace picks no node yet, so a click on a sprite there would read as a click on nothing.
-  const clearsOnNothing = useCanvasWorkspace() === '3d';
 
   /** Written by a primary press on the canvas, and cleared by the release or the cancel of its pointer. */
   const pressRef = useRef<Press | null>(null);
@@ -74,9 +71,9 @@ export function useViewportSelection(): UseViewportSelectionResult {
     (press: Press, hit: PressHit | null) => {
       const path = hit?.event === press.event ? hit.path : null;
       if (path) pick(path);
-      else if (clearsOnNothing && !press.event.shiftKey) pick(null);
+      else if (!press.event.shiftKey) pick(null);
     },
-    [pick, clearsOnNothing]
+    [pick]
   );
 
   const handlers = useMemo<ViewportPointerHandlers>(

@@ -23,6 +23,8 @@ import {
 } from '../pointerGesture.js';
 import { useViewFocus } from '../viewFocus.js';
 import { useFocusSelectionKeys, type World2DReads } from './FocusSelection2D.js';
+import { SelectionMarkerLayer } from './SelectionMarkerLayer.js';
+import type { SelectionMarker2D } from './selectionMarker2D.js';
 import { UNFITTED_VIEW, type StageView } from '../../world2D/stageView.js';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
@@ -31,6 +33,9 @@ import styles from './Canvas2DStage.module.css';
 import { EDITOR_ZOOM_WIDGET_MIN_ZOOM } from '../../../godot/editors/editorZoomWidget.js';
 
 const ZOOM_MAX = 128;
+
+/** canvas_item_editor_plugin.cpp:2570: a press that moves no further than this is a click, not a drag. */
+const CLICK_MAX_TRAVEL = 8;
 const clampZoom = (z: number) => Math.max(EDITOR_ZOOM_WIDGET_MIN_ZOOM, Math.min(ZOOM_MAX, z));
 
 /** editor_zoom_widget.cpp:46-51: whole percents from 1000 %, else tenths, else hundredths below 10 %. */
@@ -70,6 +75,8 @@ interface Canvas2DStageProps {
   world: (view: ExternalStore<StageView>) => ReactNode;
   /** The view a world on another thread last drew, which the chrome shows so the two move together. */
   shownView?: ExternalStore<StageView>;
+  /** The selected item's frame or position icon, in canvas pixels. */
+  selectionMarker: ExternalStore<SelectionMarker2D | null>;
 }
 
 /** The zoom asked for, at once: the readout is not drawn with the world, so it need not wait for it. */
@@ -77,7 +84,14 @@ function ZoomReadout({ view }: { view: ExternalStore<StageView> }) {
   return <span className={styles.zoomVal}>{zoomPercentText(useExternalStoreValue(view).zoom)}</span>;
 }
 
-export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView }: Canvas2DStageProps) {
+export function Canvas2DStage({
+  viewportSize,
+  scenePath,
+  reads,
+  world,
+  shownView,
+  selectionMarker,
+}: Canvas2DStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   // State beside the ref, so the keys bind once the element exists.
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
@@ -318,14 +332,31 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
       if (touchPoints.current.size === 0) touchRect.current = null;
       return;
     }
-    if (!pan2dDrag.current.active) return;
-    pan2dDrag.current.active = false;
+    const drag = pan2dDrag.current;
+    if (!drag.active) return;
+    drag.active = false;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       /* unsupported (test env) */
     }
+    if (
+      e.type === 'pointerup' &&
+      Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= CLICK_MAX_TRAVEL
+    ) {
+      selectAt(e);
+    }
   };
+
+  /** The click's point in canvas pixels, through the view the user sees. */
+  function selectAt(e: ReactPointerEvent<HTMLDivElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const { pan, zoom } = (shownView ?? viewStore).get();
+    const point = { x: (e.clientX - r.left - pan.x) / zoom, y: (e.clientY - r.top - pan.y) / zoom };
+    reads.selectAt({ point, zoom, isAdditive: e.shiftKey }).catch((error: unknown) => {
+      console.error('[Canvas2DStage] select at a click failed:', error);
+    });
+  }
 
   function zoomAroundCentre(factor: number) {
     const el = stageRef.current;
@@ -383,6 +414,8 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
       {/* The CanvasItem world and, as a sibling inside this canvas, the native
           Control layer, in Godot's 2D editor order. */}
       {world(viewStore)}
+
+      <SelectionMarkerLayer marker={selectionMarker} view={{ pan, zoom }} />
 
       {/* The project-viewport rectangle a parity capture clips to, by the testid
           `scripts/visual/previewServer.mjs` uses. Nothing mounts into it. */}

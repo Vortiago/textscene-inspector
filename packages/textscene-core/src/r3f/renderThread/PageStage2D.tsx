@@ -5,6 +5,7 @@ import { Canvas2DStage } from '../editorView/Canvas2DStage/Canvas2DStage.js';
 import { projectViewportSize } from '../../parser/projectSettingsParser.js';
 import { UNFITTED_VIEW, type StageView } from '../world2D/stageView.js';
 import type { RenderThread } from './renderThread.js';
+import type { SelectionMarker2D } from '../editorView/Canvas2DStage/selectionMarker2D.js';
 import type { WorkerViewOptions } from './renderThreadMessages.js';
 import { TransferredCanvas } from './TransferredCanvas.js';
 
@@ -20,6 +21,8 @@ export function PageStage2D({ thread, scenePath, options }: PageStage2DProps) {
   useEffect(() => thread.onViewportSize2D(viewportSizes.set), [thread, viewportSizes]);
   const [shownViews] = useState(() => createExternalStore(UNFITTED_VIEW));
   useEffect(() => thread.onDrawnView2D(shownViews.set), [thread, shownViews]);
+  const [selectionMarkers] = useState(() => createExternalStore<SelectionMarker2D | null>(null));
+  useEffect(() => thread.onSelectionMarker2D(selectionMarkers.set), [thread, selectionMarkers]);
   const viewportSize = useExternalStoreValue(viewportSizes);
   const world = useCallback(
     (view: ExternalStore<StageView>) => <World2DLayer thread={thread} view={view} options={options} />,
@@ -32,6 +35,7 @@ export function PageStage2D({ thread, scenePath, options }: PageStage2DProps) {
       reads={thread.reads2D}
       world={world}
       shownView={shownViews}
+      selectionMarker={selectionMarkers}
     />
   );
 }
