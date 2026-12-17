@@ -105,6 +105,18 @@ describe('the animation transport relay', () => {
     expect(transport.reportTime).toHaveBeenCalledWith(1.5, { immediate: true });
   });
 
+  it("drops a playhead the worker read before the page's latest seek", async () => {
+    const { served, inWorker } = relayed();
+    const transport = pageTransport({ playState: 'paused', seeks: 1 });
+    served.show(transport);
+    await delivered();
+    const beforeSeek = inWorker.get()!;
+    served.show({ ...transport, time: 1, seeks: 2 });
+    beforeSeek.reportTime(0.1, { immediate: true });
+    await delivered();
+    expect(transport.reportTime).not.toHaveBeenCalled();
+  });
+
   it('sends no state, and counts no change, when only the playhead the worker reported moved', async () => {
     const { served, sent } = relayed();
     served.show(pageTransport({ playState: 'playing', time: 0.1 }));

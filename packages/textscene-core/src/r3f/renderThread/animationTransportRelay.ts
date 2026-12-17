@@ -34,13 +34,19 @@ const CALLS = [
   'stop',
   'seek',
   'selectClip',
-  'reportTime',
 ] as const;
 type TransportCall = (typeof CALLS)[number];
 
 interface TransportCallMessage {
   call: TransportCall;
   args: unknown[];
+}
+
+/** A playhead the worker's view drew, and the page's seek count in the state it drew from. */
+interface TransportReport {
+  time: number;
+  options?: ReportOptions;
+  seeks: number;
 }
 
 export interface PageTransport {
@@ -57,6 +63,10 @@ export function servePageTransport(channel: PortChannel): PageTransport {
   const registrations = new Map<number, () => void>();
   channel.on('transportCall', ({ call, args }: TransportCallMessage) => {
     (latest?.[call] as ((...callArgs: unknown[]) => void) | undefined)?.(...args);
+  });
+  // A playhead read before the page's latest seek would undo that seek.
+  channel.on('transportReport', ({ time, options, seeks }: TransportReport) => {
+    if (latest?.seeks === seeks) latest.reportTime(time, options);
   });
   channel.on(
     'transportRegister',
@@ -87,38 +97,43 @@ export function servePageTransport(channel: PortChannel): PageTransport {
 export function workerTransport(channel: PortChannel): ExternalStore<AnimationTransport | null> {
   const store = createExternalStore<AnimationTransport | null>(null);
   const calls = remoteCalls(channel);
+  const report = throttledReport(channel);
   channel.on('transport', (state: TransportState | null) => {
-    store.set(state && { ...state, ...calls });
+    store.set(
+      state && { ...state, ...calls, reportTime: (time, options) => report(time, options, state.seeks) }
+    );
   });
   return store;
 }
 
-function remoteCalls(channel: PortChannel): Omit<AnimationTransport, keyof TransportState> {
+function remoteCalls(channel: PortChannel): Omit<AnimationTransport, keyof TransportState | 'reportTime'> {
   const send =
     (call: TransportCall) =>
     (...args: unknown[]) =>
       channel.send('transportCall', { call, args });
   let nextRegistration = 0;
-  let lastReportAt = -Infinity;
   const calls = Object.fromEntries(CALLS.map((call) => [call, send(call)])) as Pick<
     AnimationTransport,
     TransportCall
   >;
-  const reportTime = calls.reportTime;
   return {
     ...calls,
-    // The page throttles too: this spares a message each frame while a clip plays.
-    reportTime(time: number, options?: ReportOptions) {
-      const now = performance.now();
-      if (!options?.immediate && now - lastReportAt < REPORT_THROTTLE_MS) return;
-      lastReportAt = now;
-      reportTime(time, options);
-    },
     registerPlayer(registration) {
       const id = nextRegistration++;
       channel.send('transportRegister', { id, registration });
       return () => channel.send('transportUnregister', id);
     },
+  };
+}
+
+/** The page throttles too: this spares a message each frame while a clip plays. */
+function throttledReport(channel: PortChannel) {
+  let lastReportAt = -Infinity;
+  return (time: number, options: ReportOptions | undefined, seeks: number) => {
+    const now = performance.now();
+    if (!options?.immediate && now - lastReportAt < REPORT_THROTTLE_MS) return;
+    lastReportAt = now;
+    channel.send('transportReport', { time, options, seeks } satisfies TransportReport);
   };
 }
 

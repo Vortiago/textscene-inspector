@@ -29,11 +29,7 @@ interface StepPlaybackResult {
   command: PlaybackCommand;
   /** A start, a resume, a clip switch or a set playhead: the playhead starts from the transport's time. */
   resume: boolean;
-  /**
-   * True only on the playing → paused edge, where the throttled last report can
-   * be stale: the adapter calls `reportTime(liveTime, { immediate: true })` when
-   * liveTime is non-null. False on the stop edge, since `stop()` resets the playhead.
-   */
+  /** On a playing → paused edge that seeks nowhere, the live time replaces a stale throttled report. */
   flushTime: boolean;
 }
 
@@ -49,11 +45,11 @@ export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
     }
 
     case 'paused': {
-      // Flush only on the playing → paused edge.
-      const flushTime = prevState === 'playing';
       // Seek when the scrub position changed: on a scrub, and on entry from the
       // 'stopped' sentinel 0 to another position.
       const seeked = transportTime !== prevTime || isPlayheadSet;
+      // Flush only on the playing → paused edge, and not over a seek the same step makes.
+      const flushTime = prevState === 'playing' && !isPlayheadSet;
       const command = seeked ? 'seek' : 'hold-paused';
       return { command, resume: false, flushTime };
     }
