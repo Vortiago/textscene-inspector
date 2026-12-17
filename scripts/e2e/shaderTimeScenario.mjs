@@ -5,6 +5,7 @@ import { rgbaAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
 import { openFixture } from './openFixture.mjs';
 import { expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
+import { flipDisplayToggle } from './displayMenu.mjs';
 
 export const SHADER_TIME_FIXTURE = 'in-game/unit-in-game-shader-time.tscn';
 const PLAYER_PATH = 'Main/AnimationPlayer';
@@ -32,9 +33,9 @@ export async function runShaderTimeScenario(browser, baseUrl) {
     await settleCanvas(page, canvas);
     await playFromAnimationTab(page);
     const animationPlaying = await twoCentres(page);
-    await flipPlayShaders(page);
+    await flipDisplayToggle(page, 'Play shaders');
     const shadersPlaying = await twoCentres(page);
-    await flipPlayShaders(page);
+    await flipDisplayToggle(page, 'Play shaders');
     const shadersHeld = await twoCentres(page);
     await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
     const reason = await viewStillOpening(page);
@@ -51,12 +52,6 @@ async function playFromAnimationTab(page) {
   await selectOutlinerNode(page, PLAYER_PATH);
   await page.getByRole('tab', { name: 'Animation', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-}
-
-async function flipPlayShaders(page) {
-  await page.getByTestId('display-menu-button').click();
-  await page.getByTestId('display-toggle-Play shaders').click();
-  await page.getByTestId('display-menu-button').click();
 }
 
 /** The centre of two shots `SHOT_GAP_MS` apart. */

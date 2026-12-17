@@ -2,6 +2,7 @@ import { diffMask } from '../vscode/pixels.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture, shootCanvas } from './openFixture.mjs';
 import { awaitInputShown, expandAllTreeRows, selectOutlinerNode, treeRow } from './outliner.mjs';
+import { toggleDisplayMenu } from './displayMenu.mjs';
 
 /* global document */
 // `document` exists only in the browser that runs the `page.evaluate` callback.
@@ -40,7 +41,7 @@ const shoot = (page) => shootCanvas(page, 'In-game toolbar');
 
 /** Each Display toggle by its label: checked and disabled. */
 async function readToggles(page) {
-  await page.getByTestId('display-menu-button').click();
+  await toggleDisplayMenu(page);
   const toggles = await page
     .getByTestId('display-menu-popover')
     .locator('label')
@@ -50,14 +51,14 @@ async function readToggles(page) {
         return { label: label.textContent, checked: box.checked, disabled: box.disabled };
       })
     );
-  await page.getByTestId('display-menu-button').click();
+  await toggleDisplayMenu(page);
   return toggles;
 }
 
 async function setGrid(page) {
-  await page.getByTestId('display-menu-button').click();
+  await toggleDisplayMenu(page);
   await page.getByTestId('display-toggle-Grid').check();
-  await page.getByTestId('display-menu-button').click();
+  await toggleDisplayMenu(page);
 }
 
 /** The notes In-game, and those the 3D and 2D views show of the same scene. */

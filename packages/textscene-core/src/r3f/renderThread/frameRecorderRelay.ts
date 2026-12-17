@@ -17,7 +17,7 @@ export function serveFrameRecording(channel: PortChannel): void {
     endStages?.();
     endStages = readEffectStages();
   });
-  channel.serve('pinShaderTime', (seconds: number | null) => pinShaderTime(seconds));
+  channel.serve('pinShaderTime', pinShaderTime);
   channel.serve(
     'endEffectStages',
     () => {

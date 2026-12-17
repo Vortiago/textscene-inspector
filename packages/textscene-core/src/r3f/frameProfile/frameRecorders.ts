@@ -11,6 +11,7 @@ export interface FrameRecorder {
   recordRun(): Promise<Run | null>;
   /** Starts a read of each effect stage the thread draws. The answer ends it. */
   readEffectStages(): Promise<() => Promise<EffectStage[]>>;
+  /** Holds the `TIME` of each view the thread draws at `seconds`; null frees it. */
   pinShaderTime(seconds: number | null): Promise<void>;
 }
 

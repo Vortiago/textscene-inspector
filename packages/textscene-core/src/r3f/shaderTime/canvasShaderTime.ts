@@ -18,24 +18,31 @@ class CanvasShaderTime {
 
   /** Moves `TIME` for `frame` by `step` seconds, once per frame. */
   advance(frame: number, step: number, rolloverSeconds: number): void {
-    if (this.startFrame(frame, rolloverSeconds)) this.time = this.clock.advance(step);
+    if (!this.isNewFrame(frame)) return;
+    this.followRollover(rolloverSeconds);
+    this.time = this.clock.advance(step);
   }
 
   /** Sets `TIME` for `frame` to `seconds`, wrapped, once per frame. */
   set(frame: number, seconds: number, rolloverSeconds: number): void {
-    if (this.startFrame(frame, rolloverSeconds)) this.time = this.clock.set(seconds);
+    if (!this.isNewFrame(frame)) return;
+    this.followRollover(rolloverSeconds);
+    this.time = this.clock.set(seconds);
   }
 
-  /** False for a frame that already moved the clock. */
-  private startFrame(frame: number, rolloverSeconds: number): boolean {
+  /** Marks `frame` as moved, false for a frame that already moved the clock. */
+  private isNewFrame(frame: number): boolean {
     if (frame === this.advancedFrame) return false;
     this.advancedFrame = frame;
-    if (rolloverSeconds !== this.rolloverSeconds) {
-      this.rolloverSeconds = rolloverSeconds;
-      this.clock = new ShaderClock(rolloverSeconds);
-      this.clock.set(this.time);
-    }
     return true;
+  }
+
+  /** Keeps the time, wrapped, on a clock at the project's rollover. */
+  private followRollover(rolloverSeconds: number): void {
+    if (rolloverSeconds === this.rolloverSeconds) return;
+    this.rolloverSeconds = rolloverSeconds;
+    this.clock = new ShaderClock(rolloverSeconds);
+    this.clock.set(this.time);
   }
 }
 

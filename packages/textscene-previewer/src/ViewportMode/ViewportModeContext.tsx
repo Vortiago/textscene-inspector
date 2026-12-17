@@ -25,7 +25,7 @@ export const FRAME_ON_OPEN_STORAGE_KEY = 'tsi.frameOnOpen';
 /** Off opens 2D at zoom 1 on the frame's origin, as a Godot render: captureContext.mjs seeds it. */
 export const FIT_ON_OPEN_2D_STORAGE_KEY = 'tsi.fitOnOpen2D';
 /** The previewer opens with shaders held, so a scene holds still to inspect (ADR-0083). */
-export const PREVIEWER_SHOW: ViewShow = { ...DEFAULT_SHOW, playShaders: false };
+const PREVIEWER_SHOW: ViewShow = { ...DEFAULT_SHOW, playShaders: false };
 
 /** The helpers a session keeps. A user who hides the fog for speed keeps it hidden on the next open. */
 export const SHOW_STORAGE_KEYS = {
