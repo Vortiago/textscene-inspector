@@ -53,7 +53,11 @@ class CanvasShaderTime {
 /** Written only by `pinShaderTime`. Null lets each view's clock run. */
 let pinnedSeconds: number | null = null;
 
-/** Holds every view of this thread at `seconds` of `TIME`, for a capture; null frees it. */
+/**
+ * Holds every view of this thread at `seconds` of `TIME`, for a capture; null frees it.
+ *
+ * @canonical Pin the shader TIME of this thread's views
+ */
 export function pinShaderTime(seconds: number | null): void {
   pinnedSeconds = seconds;
 }

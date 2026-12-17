@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
-import { canvasShaderTime } from './canvasShaderTime';
+import { canvasShaderTime, pinnedShaderTime, pinShaderTime } from './canvasShaderTime';
 
 describe('CanvasShaderTime', () => {
   it('advances by the step of each frame', () => {
@@ -56,5 +56,25 @@ describe('CanvasShaderTime', () => {
     time.set(1, 0.75, 3600);
     time.set(2, 0.75, 3600);
     expect(time.jumps).toBe(1);
+  });
+});
+
+describe('pinShaderTime', () => {
+  afterEach(() => pinShaderTime(null));
+
+  it('holds the seconds it pins', () => {
+    pinShaderTime(0.75);
+    expect(pinnedShaderTime()).toBe(0.75);
+  });
+
+  it('frees the pin with null', () => {
+    pinShaderTime(0.75);
+    pinShaderTime(null);
+    expect(pinnedShaderTime()).toBeNull();
+  });
+
+  it('pins at 0, a real TIME, not as no pin', () => {
+    pinShaderTime(0);
+    expect(pinnedShaderTime()).toBe(0);
   });
 });
