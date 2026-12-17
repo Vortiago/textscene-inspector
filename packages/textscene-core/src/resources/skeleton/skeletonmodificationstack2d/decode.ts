@@ -5,6 +5,7 @@
  */
 
 import { declaredLeafResolver, indexedElements } from '../../../godot/classdb/indexedKey.js';
+import type { IndexedFamily } from '../../../godot/classdb/indexedFamily.js';
 import {
   SKELETON_MODIFICATION_2D_CCDIK_JOINTS,
   SKELETON_MODIFICATION_2D_FABRIK_JOINTS,
@@ -208,10 +209,10 @@ const FABRIK_LEAF = declaredLeafResolver([
   'use_target_rotation',
 ]);
 
-/** One joint per chain slot. `_set` drops a joint at or past the length with `ERR_FAIL_INDEX_V`. */
+/** One joint per chain slot. `_set` drops a joint past the length, and a negative length leaves none. */
 function jointsOf<Joint>(
   data: Readonly<Record<string, string>>,
-  family: typeof SKELETON_MODIFICATION_2D_CCDIK_JOINTS | typeof SKELETON_MODIFICATION_2D_FABRIK_JOINTS,
+  family: IndexedFamily & { readonly countKey: { readonly key: string } },
   leafResolver: ReturnType<typeof declaredLeafResolver>,
   jointOf: (leaves: Leaves) => Joint
 ): Joint[] {

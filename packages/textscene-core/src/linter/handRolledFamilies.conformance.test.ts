@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ruleRegistry } from './RuleRegistry.js';
+import { pastCountArmsOf } from './testing/pastCountArms.js';
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import * as handRolled from '../godot/classdb/handRolledFamilies.js';
 import * as propertyList from '../godot/classdb/propertyListFamilies.js';
@@ -11,13 +11,15 @@ import './testing/testkit';
 const srcDir = resolve(linterDir, '..');
 const families: IndexedFamily[] = Object.values(handRolled);
 
+const A_RESOURCE = 'a resource, and pastCountDiagnostic takes a node';
+
 /** A `dropped` family with no past-count rule, and why `pastCountDiagnostic` cannot serve it. */
 const DROPPED_WITHOUT_RULE: Readonly<Record<string, string>> = {
   'SoftBody3D attachments/': 'the bound is the length of an array value, which IndexedFamily cannot name',
-  'Skin bind/': 'a resource, and pastCountDiagnostic takes a node',
-  'SkeletonModification2DCCDIK joint_data/': 'a resource, and pastCountDiagnostic takes a node',
-  'SkeletonModification2DFABRIK joint_data/': 'a resource, and pastCountDiagnostic takes a node',
-  'SkeletonModification2DJiggle joint_data/': 'a resource, and pastCountDiagnostic takes a node',
+  'Skin bind/': A_RESOURCE,
+  'SkeletonModification2DCCDIK joint_data/': A_RESOURCE,
+  'SkeletonModification2DFABRIK joint_data/': A_RESOURCE,
+  'SkeletonModification2DJiggle joint_data/': A_RESOURCE,
 };
 
 /** A file and prefix whose keys belong to another class's family of the same prefix. */
@@ -30,21 +32,15 @@ const UNMOVED_DIR = 'nodes/3d/skeleton/';
 
 const identity = (family: IndexedFamily) => `${family.owner} ${family.prefix}`;
 
-const armsAt = (family: IndexedFamily) =>
-  ruleRegistry
-    .getRulesForNodeType(family.owner)
-    .flatMap((rule) => rule.meta.emits ?? [])
-    .filter((arm) => arm.grounding.kind === 'engine' && arm.grounding.at === family.outOfBounds.at);
-
 describe.each(families)('$owner $prefix', (family) => {
   if (family.outOfBounds.policy === 'assigned') {
     it('has no past-count rule, since the class assigns an index past the length', () => {
-      expect(armsAt(family)).toHaveLength(0);
+      expect(pastCountArmsOf(family)).toHaveLength(0);
     });
     return;
   }
   it('has a past-count rule, or a named reason it has none', () => {
-    const hasRule = armsAt(family).length > 0;
+    const hasRule = pastCountArmsOf(family).length > 0;
     expect(hasRule || identity(family) in DROPPED_WITHOUT_RULE).toBe(true);
   });
 });
@@ -58,6 +54,11 @@ function productionSources(): { path: string; src: string }[] {
     src: readFileSync(file, 'utf8'),
   }));
 }
+
+it('names a declared dropped family in each entry of the reasons table', () => {
+  const dropped = families.filter((family) => family.outOfBounds.policy === 'dropped').map(identity);
+  expect(dropped).toEqual(expect.arrayContaining(Object.keys(DROPPED_WITHOUT_RULE)));
+});
 
 describe('the family readers', () => {
   const sources = productionSources().filter(({ path }) => !path.startsWith(UNMOVED_DIR));

@@ -4,7 +4,7 @@
  * forgets to declare it fails here.
  */
 import { describe, expect, it } from 'vitest';
-import { ruleRegistry } from './RuleRegistry.js';
+import { pastCountArmsOf } from './testing/pastCountArms.js';
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import * as declarations from '../godot/classdb/propertyListFamilies.js';
 import { node, scene, lint } from './testing/testkit';
@@ -16,12 +16,6 @@ import '../nodes/2d/ui/menubutton/index.linter.js';
 import '../nodes/2d/ui/optionbutton/index.linter.js';
 import '../nodes/windows/popupmenu/index.linter.js';
 import '../nodes/windows/filedialog/index.linter.js';
-
-const pastCountArmsOf = (family: IndexedFamily) =>
-  ruleRegistry
-    .getRulesForNodeType(family.owner)
-    .flatMap((rule) => rule.meta.emits ?? [])
-    .filter((arm) => arm.grounding.kind === 'engine' && arm.grounding.at === family.outOfBounds.at);
 
 const families: IndexedFamily[] = Object.values(declarations);
 
