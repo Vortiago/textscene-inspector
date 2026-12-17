@@ -23,14 +23,19 @@ import {
 } from '../pointerGesture.js';
 import { useViewFocus } from '../viewFocus.js';
 import { useFocusSelectionKeys, type World2DReads } from './FocusSelection2D.js';
+import { SelectionMarkerLayer } from './SelectionMarkerLayer.js';
+import type { SelectionMarker2D } from './selectionMarker2D.js';
 import { UNFITTED_VIEW, type StageView } from '../../world2D/stageView.js';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { ExternalStore } from '@textscene/utils/externalStore';
 import styles from './Canvas2DStage.module.css';
 import { EDITOR_ZOOM_WIDGET_MIN_ZOOM } from '../../../godot/editors/editorZoomWidget.js';
+import { CANVAS_ITEM_EDITOR_CLICK_TRAVEL_PX } from '../../../godot/editors/canvasItemEditorPlugin.js';
+import { isClickTravel } from '../../../godot/editors/clickTravel.js';
 
 const ZOOM_MAX = 128;
+
 const clampZoom = (z: number) => Math.max(EDITOR_ZOOM_WIDGET_MIN_ZOOM, Math.min(ZOOM_MAX, z));
 
 /** editor_zoom_widget.cpp:46-51: whole percents from 1000 %, else tenths, else hundredths below 10 %. */
@@ -70,6 +75,8 @@ interface Canvas2DStageProps {
   world: (view: ExternalStore<StageView>) => ReactNode;
   /** The view a world on another thread last drew, which the chrome shows so the two move together. */
   shownView?: ExternalStore<StageView>;
+  /** The selected item's frame or position icon, in canvas pixels. */
+  selectionMarker: ExternalStore<SelectionMarker2D | null>;
 }
 
 /** The zoom asked for, at once: the readout is not drawn with the world, so it need not wait for it. */
@@ -77,7 +84,14 @@ function ZoomReadout({ view }: { view: ExternalStore<StageView> }) {
   return <span className={styles.zoomVal}>{zoomPercentText(useExternalStoreValue(view).zoom)}</span>;
 }
 
-export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView }: Canvas2DStageProps) {
+export function Canvas2DStage({
+  viewportSize,
+  scenePath,
+  reads,
+  world,
+  shownView,
+  selectionMarker,
+}: Canvas2DStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   // State beside the ref, so the keys bind once the element exists.
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
@@ -210,6 +224,8 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
   // Read once per gesture: the stage cannot move under the fingers, and a read
   // per move forces a synchronous layout after the last move's inline styles.
   const touchRect = useRef<DOMRect | null>(null);
+  // A lone finger or pen press that may end as a tap, which selects as a click does.
+  const tapPress = useRef<{ pointerId: number; clientX: number; clientY: number } | null>(null);
 
   // A window blur lifts fingers with no pointerup, and the next single-finger
   // drag would read as a pinch. The cleanup is the unmount reset too.
@@ -219,6 +235,7 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
       touchPoints.current.clear();
       touchOrigin.current = null;
       touchRect.current = null;
+      tapPress.current = null;
     }
     const page = stageElement?.ownerDocument.defaultView;
     page?.addEventListener('blur', resetTouch);
@@ -231,6 +248,8 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
   const onStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (isGesturePointer(e.pointerType)) {
       touchPoints.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const isLone = touchPoints.current.size === 1 && e.isPrimary;
+      tapPress.current = isLone ? { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY } : null;
       // A new finger moves the midpoint in a jump. The next move re-seeds the origin.
       touchOrigin.current = null;
       touchRect.current = e.currentTarget.getBoundingClientRect();
@@ -316,16 +335,33 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
       // The finger left behind re-seeds, so it pans from where it is.
       touchOrigin.current = null;
       if (touchPoints.current.size === 0) touchRect.current = null;
+      const tap = tapPress.current;
+      tapPress.current = null;
+      const isTap = tap?.pointerId === e.pointerId && e.type === 'pointerup';
+      if (isTap && isClickTravel(tap, e, CANVAS_ITEM_EDITOR_CLICK_TRAVEL_PX)) selectAt(e);
       return;
     }
-    if (!pan2dDrag.current.active) return;
-    pan2dDrag.current.active = false;
+    const drag = pan2dDrag.current;
+    if (!drag.active) return;
+    drag.active = false;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       /* unsupported (test env) */
     }
+    const press = { clientX: drag.startX, clientY: drag.startY };
+    if (e.type === 'pointerup' && isClickTravel(press, e, CANVAS_ITEM_EDITOR_CLICK_TRAVEL_PX)) selectAt(e);
   };
+
+  /** The click's point in canvas pixels, through the view the user sees. */
+  function selectAt(e: ReactPointerEvent<HTMLDivElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const { pan, zoom } = (shownView ?? viewStore).get();
+    const point = { x: (e.clientX - r.left - pan.x) / zoom, y: (e.clientY - r.top - pan.y) / zoom };
+    reads.selectAt({ point, zoom, isAdditive: e.shiftKey }).catch((error: unknown) => {
+      console.error('[Canvas2DStage] select at a click failed:', error);
+    });
+  }
 
   function zoomAroundCentre(factor: number) {
     const el = stageRef.current;
@@ -383,6 +419,8 @@ export function Canvas2DStage({ viewportSize, scenePath, reads, world, shownView
       {/* The CanvasItem world and, as a sibling inside this canvas, the native
           Control layer, in Godot's 2D editor order. */}
       {world(viewStore)}
+
+      <SelectionMarkerLayer marker={selectionMarker} view={{ pan, zoom }} />
 
       {/* The project-viewport rectangle a parity capture clips to, by the testid
           `scripts/visual/previewServer.mjs` uses. Nothing mounts into it. */}

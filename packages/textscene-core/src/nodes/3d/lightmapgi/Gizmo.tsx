@@ -20,6 +20,7 @@ import {
 import { probeSphereMesh } from './probeSpheres';
 import { LIGHTMAP_GI_GIZMO_LINE_ALPHA } from '../../../godot/editors/gizmoPlugins.js';
 import { EDITOR_LIGHTMAP_GI_PROBE_SIZE } from '../../../godot/editors/editorSettings.js';
+import { useKeptProgramsRef } from '../../../r3f/keptPrograms/keptPrograms';
 
 /** `editors/3d_gizmos/gizmo_colors/lightmap_lines` (`editor_settings.cpp:891`). */
 const GIZMO_COLOR = Object.freeze({ r: 0.5, g: 0.6, b: 1 });
@@ -67,10 +68,11 @@ function ProbeSpheres({ probes }: { probes: CaptureProbes }) {
     return built;
   }, [probes]);
   useDisposeOnRelease(geometry);
+  const keepPrograms = useKeptProgramsRef();
   return (
     <GizmoGroup>
       <mesh geometry={geometry}>
-        <meshBasicMaterial key={SPHERE_MATERIAL.key} {...SPHERE_MATERIAL.props} />
+        <meshBasicMaterial ref={keepPrograms} key={SPHERE_MATERIAL.key} {...SPHERE_MATERIAL.props} />
       </mesh>
     </GizmoGroup>
   );

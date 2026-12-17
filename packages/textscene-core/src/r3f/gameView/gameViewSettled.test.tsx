@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { act, useSyncExternalStore } from 'react';
 import { GameViewContents } from './GameViewContents';
+import { RunningGameScope } from '../contexts/EditorHintContext';
 import { ViewStatusProvider, useViewStatusStore } from '../viewStatus/ViewStatusContext';
 import type { ViewSettled } from '../viewStatus/viewStatus';
 import { TscnSceneProvider } from '../TscnSceneProvider';
@@ -106,9 +107,11 @@ async function mountGame(source: string, provider = files, views = 1) {
   const renderer = await ReactThreeTestRenderer.create(
     <TscnSceneProvider scene={scene}>
       <ViewStatusProvider>
-        {Array.from({ length: views }, (_, view) => (
-          <GameViewContents key={view} />
-        ))}
+        <RunningGameScope>
+          {Array.from({ length: views }, (_, view) => (
+            <GameViewContents key={view} />
+          ))}
+        </RunningGameScope>
         <Host />
       </ViewStatusProvider>
     </TscnSceneProvider>

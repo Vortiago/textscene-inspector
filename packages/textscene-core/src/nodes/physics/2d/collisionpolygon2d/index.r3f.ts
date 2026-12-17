@@ -5,6 +5,7 @@
 
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
 import { collisionPolygon2DEditRect } from './editRect';
+import { collisionPolygon2DSelectsOnClick } from './selectsOnClick';
 import { Node2D } from '../../../base/node2d/Component';
 
 nodeComponentRegistry.register({
@@ -13,4 +14,5 @@ nodeComponentRegistry.register({
   canvasItem: true,
   renderIntent: 'transform-only',
   editRect: collisionPolygon2DEditRect,
+  selectsOnClick: collisionPolygon2DSelectsOnClick,
 });

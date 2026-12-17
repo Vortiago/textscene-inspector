@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  rect2HasPoint,
   rect2FromCornersInto,
   rect2Grow,
   rect2Intersection,
@@ -11,6 +12,23 @@ import {
 } from './rect2';
 
 const SQUARE = { x: 0, y: 0, w: 10, h: 10 };
+
+describe('rect2HasPoint', () => {
+  const rect = { x: 0, y: 0, w: 10, h: 5 };
+
+  it('holds a point inside', () => {
+    expect(rect2HasPoint(rect, 5, 2)).toBe(true);
+  });
+
+  it('holds a point on the near edges', () => {
+    expect(rect2HasPoint(rect, 0, 0)).toBe(true);
+  });
+
+  it('refuses a point on the far edges', () => {
+    expect(rect2HasPoint(rect, 10, 2)).toBe(false);
+    expect(rect2HasPoint(rect, 5, 5)).toBe(false);
+  });
+});
 
 describe('rect2Intersects', () => {
   it('is true for rects that overlap', () => {

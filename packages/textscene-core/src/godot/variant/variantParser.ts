@@ -16,7 +16,7 @@ import {
   stringLiteralBodies,
   stringToInt,
 } from '../string/string.js';
-import { stringToDouble, stringToFloat } from '../string/strtod.js';
+import { stringToDouble } from '../string/strtod.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
 import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
@@ -193,13 +193,13 @@ export function fileFloatArgument(
   if ('error' in parsed) return undefined;
   const { value } = parsed;
   // `parse_tag_assign_eof` reads the first Variant before the setter casts it to float.
-  if (firstVariant) return Math.fround(toFloat(value, stringToDouble));
+  if (firstVariant) return Math.fround(toFloat(value));
   if (value.type === VARIANT_TYPE.INT || value.type === VARIANT_TYPE.FLOAT) {
     if (!TSCN_FLOAT_RE.test(text)) return undefined;
     // Named infinities and NaN reach the setter as their Variant values (variant_parser.cpp:701-706).
     if (value.type === VARIANT_TYPE.FLOAT && /\d/.test(text)) return stringToDouble(text);
   }
-  return toFloat(value, stringToDouble);
+  return toFloat(value);
 }
 
 /** @canonical The BOOL argument a file's Variant passes to a setter (variant_op.cpp:1114-1122). */
@@ -250,9 +250,9 @@ export function fileInt32Argument(raw: string): number | undefined {
 }
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */
-function stringLiteralToFloat(literal: string): number {
+function stringLiteralToDouble(literal: string): number {
   const token = new Tokens(literal).next();
-  return token.kind === 'string' ? stringToFloat(token.text) : 0;
+  return token.kind === 'string' ? stringToDouble(token.text) : 0;
 }
 
 /** `Variant::operator double` (`variant.h:380-396`): nil, bool, int, float and string convert, any other type is 0. */
@@ -260,7 +260,7 @@ function variantAsDouble(raw: string): number {
   const text = raw.trim();
   if (isNilLiteral(text)) return 0;
   if (JACKETED_STRING_RE.test(text)) {
-    return text.startsWith('"') ? stringLiteralToFloat(text) : stringToFloat(stringContent(text));
+    return text.startsWith('"') ? stringLiteralToDouble(text) : stringToDouble(stringContent(text));
   }
   return scalarSlotValue(text) ?? 0;
 }

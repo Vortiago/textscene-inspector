@@ -6,6 +6,7 @@ import type { EffectStage } from '../../shaders/effects/effectStages.js';
 import type { FrameRecording } from '../frameProfile/frameStats.js';
 import type { Run } from '../frameProfile/runIssue/recordRun.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
+import { pinnedShaderTime, pinShaderTime } from '../shaderTime/canvasShaderTime.js';
 
 export interface FrameRecorderProtocol {
   page: { events: Record<never, never>; serves: Record<never, never> };
@@ -16,6 +17,7 @@ export interface FrameRecorderProtocol {
       recordRun(): Promise<Run> | null;
       readEffectStages(): Promise<void>;
       endEffectStages(): EffectStage[];
+      pinShaderTime(seconds: number | null): void;
     };
   };
 }
@@ -31,6 +33,7 @@ export function serveFrameRecording(channel: WorkerChannel<FrameRecorderProtocol
     endStages?.();
     endStages = readEffectStages();
   });
+  channel.serve('pinShaderTime', pinShaderTime);
   channel.serve(
     'endEffectStages',
     () => {
@@ -45,6 +48,7 @@ export function serveFrameRecording(channel: WorkerChannel<FrameRecorderProtocol
 
 /** The page's recordings take in the worker's views. Returns the removal. */
 export function recordWorkerFrames(channel: PageChannel<FrameRecorderProtocol>): () => void {
+  followPagePin(channel);
   return addFrameRecorder({
     recordFrames: (options) => channel.request('recordFrames', [options]),
     recordRun: () => channel.request('recordRun', []),
@@ -52,5 +56,14 @@ export function recordWorkerFrames(channel: PageChannel<FrameRecorderProtocol>):
       await channel.request('readEffectStages', []);
       return () => channel.request('endEffectStages', []);
     },
+    pinShaderTime: (seconds) => channel.request('pinShaderTime', [seconds]),
   });
+}
+
+/** A worker started after a pin holds its views at the page's pinned `TIME` too. */
+function followPagePin(channel: PageChannel<FrameRecorderProtocol>): void {
+  const pinned = pinnedShaderTime();
+  if (pinned === null) return;
+  // A worker that closes before it answers draws no view, so it has no `TIME` to pin.
+  channel.request('pinShaderTime', [pinned]).catch(() => {});
 }

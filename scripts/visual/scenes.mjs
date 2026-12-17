@@ -33,6 +33,7 @@ const in2dMode = (scenes) => scenes.map((scene) => ({ mode: '2d', ...scene }));
  * @property {string} [consoleSelect] the absolute path of a node to select through the scene console, for a node
  *   the tree does not list
  * @property {number} [animationTime] the seconds to seek the AnimationPlayer `select` names to
+ * @property {number} [shaderTime] the seconds of shader `TIME` every view holds, as Godot's frame at that time
  * @property {'sampled' | 'float' | 'fetched'} [storedDepthRead] force a lit surface's read of the sun's stored depth
  * @property {({ path: string, property: string, text: string }
  *   | { path: string, method: string, args: string[] } | { settle: true })[]} [hostCalls]
@@ -53,6 +54,7 @@ export const SCENE_OPTIONS = [
   'canvas',
   'settleTimeout',
   'animationTime',
+  'shaderTime',
   'storedDepthRead',
   'hostCalls',
 ];

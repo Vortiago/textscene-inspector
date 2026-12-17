@@ -4,9 +4,10 @@
  * `terrain_<m>/name` and `terrain_<m>/color` are out of its reach, so their grammar is built here.
  */
 
-import { indexedFamilyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyKeyRegex } from '../../godot/classdb/indexedFamily.js';
+import { TILE_SET_TERRAIN_SETS } from '../../godot/classdb/handRolledFamilies.js';
 import { accepts, keyShapeError, v } from '../../linter/validators/index.js';
-import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { TERRAIN_MODE_NAMES } from '../../godot/scene/tileSet.js';
 import { negativeIndexError } from '../../linter/reportedIndices.js';
 import { terrainColor } from './terrainColor.js';
@@ -30,10 +31,10 @@ const negativeTerrain = (index: string): string =>
  * `is_valid_int()` past it (tile_set.cpp:3904). A refused spelling falls through to the flat
  * dispatcher, which reports it unknown, as `_set` does.
  */
-const TERRAIN_KEY = indexedKeyRegex('^terrain_set_(#)/terrain_(#)/(.+)$', 'is_valid_int');
+const TERRAIN_KEY = familyKeyRegex(TILE_SET_TERRAIN_SETS, '/terrain_(#)/(.+)$');
 
 /** `terrain_set_<i>/mode` carrying a segment below the leaf, which `_set` ignores. */
-const MODE_TRAILING_RE = indexedKeyRegex('^terrain_set_(#)/mode/', 'is_valid_int');
+const MODE_TRAILING_RE = familyKeyRegex(TILE_SET_TERRAIN_SETS, '/mode/');
 
 const TERRAIN_LEAVES: Readonly<Record<string, PropertyValidator>> = {
   // tile_set.cpp:4193, Variant::STRING; :3907 refuses a non-string.
@@ -45,8 +46,7 @@ const TERRAIN_LEAVES: Readonly<Record<string, PropertyValidator>> = {
  * `terrain_set_<n>/mode`, plus every key shape the nested branch below did not claim: an
  * unrecognised leaf, a refused index or a negative one.
  */
-const terrainSetLeaves = indexedFamilyValidator({
-  prefix: 'terrain_set_',
+const terrainSetLeaves = familyValidator(TILE_SET_TERRAIN_SETS, {
   leaves: {
     // tile_set.cpp:4190, PROPERTY_HINT_ENUM. set_terrain_set_mode (:773) casts
     // the int into the enum and assigns it. Its only guard is on the index.
@@ -55,8 +55,6 @@ const terrainSetLeaves = indexedFamilyValidator({
   unknownCode: 'INVALID_TILESET_TERRAIN_SET_KEY',
   describes: 'TileSet terrain set',
   accepts: 'terrain_set_<i>/mode and terrain_set_<i>/terrain_<j>/<leaf>',
-  // `components[0].trim_prefix("terrain_set_").is_valid_int()` (:3893).
-  indexParse: 'is_valid_int',
   negativeIndex: {
     cite: 'tile_set.cpp:3896',
     code: NEGATIVE_TERRAIN_SET_CODE,

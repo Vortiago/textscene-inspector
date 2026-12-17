@@ -11,6 +11,7 @@ import { materialProgramInputs } from '../materialProgramInputs';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { useGizmoLook } from '../gizmo/useGizmoLook';
 import { GIZMO_RENDER_ORDER, GizmoGroup } from './GizmoGroup';
+import { useKeptProgramsRef } from '../keptPrograms/keptPrograms';
 
 interface GizmoLineProps {
   /** Flat line-segment vertex positions `[x0,y0,z0, x1,y1,z1, …]`. */
@@ -79,6 +80,7 @@ export function GizmoLine({
   }, [positions, colors]);
   useDisposeOnRelease(geometry);
   const hasColors = colors !== undefined;
+  const keepPrograms = useKeptProgramsRef();
   // `vertexColors` is a program input (r187 `WebGLPrograms.js:319`), and a gizmo that
   // gains or loses its colour attribute would otherwise keep the first program.
   const program = useMemo(
@@ -100,7 +102,7 @@ export function GizmoLine({
     <GizmoGroup>
       <lineSegments renderOrder={GIZMO_RENDER_ORDER + order}>
         <primitive object={geometry} attach="geometry" />
-        <lineBasicMaterial key={program.key} {...program.props} />
+        <lineBasicMaterial ref={keepPrograms} key={program.key} {...program.props} />
       </lineSegments>
     </GizmoGroup>
   );

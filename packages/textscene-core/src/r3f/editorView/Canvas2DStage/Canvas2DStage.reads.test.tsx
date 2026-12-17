@@ -8,6 +8,8 @@ import type { World2DReads } from './FocusSelection2D';
 import { EditorCamerasScope } from '../editorCamera/EditorCamerasContext';
 import { SelectedPathScope } from '../../contexts/SelectionContext';
 import type { StageView } from '../../world2D/stageView';
+import { createExternalStore } from '@textscene/utils/externalStore';
+import type { SelectionMarker2D } from './selectionMarker2D';
 
 const STAGE = { width: 800, height: 600 };
 
@@ -27,6 +29,7 @@ async function mountStage(reads: World2DReads) {
           scenePath="res://main.tscn"
           reads={reads}
           world={(view) => <World view={view} />}
+          selectionMarker={createExternalStore<SelectionMarker2D | null>(null)}
         />
       </SelectedPathScope>
     </EditorCamerasScope>
@@ -43,6 +46,7 @@ describe('Canvas2DStage over a world whose reads answer later', () => {
         return { x: 0, y: 0, w: 200, h: 100 };
       },
       cameraViewOf: async () => null,
+      selectAt: async () => null,
     });
 
     act(() => {

@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { CLEAN_LOAD, fakeGate } from './gate.testkit.mjs';
+import { checkShaderTime, TIME_ZERO_RGB } from './shaderTimeScenario.mjs';
+
+const LATER = [64, 102, 191];
+const LATEST = [128, 102, 127];
+const HELD = [TIME_ZERO_RGB, TIME_ZERO_RGB];
+const RUNNING = [LATER, LATEST];
+const PASSING = {
+  animationPlaying: HELD,
+  shadersPlaying: RUNNING,
+  shadersHeld: [LATER, LATER],
+  game: RUNNING,
+};
+
+function failuresOf(result) {
+  const gate = fakeGate();
+  checkShaderTime(gate, { ...result, diagnostics: CLEAN_LOAD });
+  return gate.failures;
+}
+
+describe('checkShaderTime', () => {
+  it('passes TIME held by the Animation tab, run by Play shaders, held when it is off, and run In-game', () => {
+    expect(failuresOf(PASSING)).toEqual([]);
+  });
+
+  it("fails TIME that the Animation tab's play moves", () => {
+    expect(failuresOf({ ...PASSING, animationPlaying: RUNNING })).toEqual([
+      expect.stringContaining("Animation tab's play to leave TIME at 0"),
+    ]);
+  });
+
+  it('fails TIME that stands still under Play shaders', () => {
+    expect(failuresOf({ ...PASSING, shadersPlaying: HELD })).toEqual([
+      expect.stringContaining('Play shaders to run TIME'),
+    ]);
+  });
+
+  it('fails TIME that runs on after Play shaders is off', () => {
+    expect(failuresOf({ ...PASSING, shadersHeld: RUNNING })).toEqual([
+      expect.stringContaining('hold once Play shaders is off'),
+    ]);
+  });
+
+  it('fails a game whose TIME stands still', () => {
+    expect(failuresOf({ ...PASSING, game: HELD })).toEqual([
+      expect.stringContaining('TIME to run in the In-game view'),
+    ]);
+  });
+});

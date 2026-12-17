@@ -52,7 +52,7 @@ The right dock holds the scene tree above three tabs.
 - **Resources:** the files the scene needs, and which are missing.
 - **Cameras:** view the scene through one of its Camera3D nodes.
 
-A click on a mesh in the viewport also selects it.
+A click on a mesh in the 3D view, or on an item in the 2D view, also selects it. The 2D view draws an orange frame around the selected item, as Godot does.
 Lights, cameras and particle emitters have no geometry, so they show a wireframe gizmo. The **Gizmos** toggle in **Display** shows or hides every gizmo, and it is on by default. As in Godot, some gizmos draw for every node and fade when the node is not selected: an emitter box, a path curve, a spring arm, a vehicle wheel, a camera frustum, a decal box, a visibility notifier, a fog volume and a GPU particles collision or attractor volume. A marker, a 2D path and a light occluder draw at full colour. A gizmo of a node inside an instanced scene is grey, as in Godot, unless the scene file lists the instance with `[editable]`. Lights, audio players, reflection probes and VoxelGI draw their gizmo only for the selected node.
 
 ### Inspect a physical bone joint
@@ -102,10 +102,10 @@ A WorldEnvironment whose Sky has a ShaderMaterial draws the shader as Godot does
 - The shader reads the scene's suns through `LIGHT0_*` to `LIGHT3_*`, and draws its half and quarter resolution passes when it sets `use_half_res_pass` or `use_quarter_res_pass`.
 - A pass can write `ALPHA`, and a later pass reads it as `HALF_RES_COLOR.a` or `QUARTER_RES_COLOR.a`, as in Godot. A sky can lay clouds over itself this way. `ALPHA` does not make the background see-through.
 - The background and the half and quarter resolution passes read the sky's own radiance through `RADIANCE`, as in Godot. A bias picks the mip level. In the radiance bake `RADIANCE` reads black, so a shader draws the bake's colour under `AT_CUBEMAP_PASS`.
-- A sky that reads `TIME` or `POSITION` bakes its radiance again when `TIME` moves forward or the camera moves, as Godot does. A stop or a seek bakes it again too. After `TIME` wraps, the radiance waits until `TIME` passes its last value again, as in Godot. The reflections and the ambient light then follow the background. The sky's process mode sets how: Real-Time and Quality bake every layer at once, and Incremental bakes one layer in each frame.
+- A sky that reads `TIME` or `POSITION` bakes its radiance again when `TIME` moves forward or the camera moves, as Godot does. After `TIME` wraps, the radiance waits until `TIME` passes its last value again, as in Godot. The reflections and the ambient light then follow the background. The sky's process mode sets how: Real-Time and Quality bake every layer at once, and Incremental bakes one layer in each frame.
 - A sky that reads the suns bakes its radiance again when a sun moves or changes, as Godot does. This holds for a ProceduralSkyMaterial and a PhysicalSkyMaterial too. The process mode sets how, as for `TIME`. Under Incremental, rough reflections follow a moving sun a few frames late, as in Godot.
 
-`TIME` follows the **Timeline** while it shows an AnimationPlayer. Play advances `TIME`, pause holds it, a seek sets it to the playhead, and stop sets it to 0. With no AnimationPlayer, `TIME` advances every frame, as in a running game. `TIME` wraps at the project setting `rendering/limits/time/time_rollover_secs`, 3600 seconds by default. Drop `project.godot` with the scene to use another value.
+In the 3D and 2D views, `TIME` moves only while **Display → Play shaders** is on. It is off by default, so a shader that reads `TIME` holds still, where Godot's editor moves it. Turn it off again and `TIME` holds the value it reached. The **Timeline** does not move `TIME`, as in Godot: an animation changes a shader only through a key on one of its uniforms. The **In-game** view moves `TIME` every frame, as a running game does. `TIME` wraps at the project setting `rendering/limits/time/time_rollover_secs`, 3600 seconds by default. Drop `project.godot` with the scene to use another value.
 
 ## On a phone
 

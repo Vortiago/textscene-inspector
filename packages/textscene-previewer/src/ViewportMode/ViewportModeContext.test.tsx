@@ -63,6 +63,7 @@ describe('ViewportModeContext', () => {
       grid: 'tsi.showGrid',
       fog: 'tsi.showFog',
       performance: 'tsi.showPerformance',
+      playShaders: 'tsi.playShaders',
     });
   });
 

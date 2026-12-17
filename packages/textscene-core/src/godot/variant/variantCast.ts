@@ -16,7 +16,7 @@ import {
   type VariantValue,
 } from './variantValue.js';
 import { stringToInt64 } from '../string/string.js';
-import { stringToFloat } from '../string/strtod.js';
+import { stringToDouble } from '../string/strtod.js';
 import { colorFromString } from '../math/color.js';
 import { basisFromQuaternion, basisGetQuaternion, type BasisComponents } from '../math/basis.js';
 import { stringify } from './variantStringify.js';
@@ -286,7 +286,7 @@ function truthy(value: VariantValue): boolean {
 }
 
 /** @canonical Cast a decoded Variant to a FLOAT setter argument (variant.h:380-396). */
-export function toFloat(value: VariantValue, readString = stringToFloat): number {
+export function toFloat(value: VariantValue): number {
   switch (value.type) {
     case T.BOOL:
       return value.value ? 1 : 0;
@@ -294,7 +294,7 @@ export function toFloat(value: VariantValue, readString = stringToFloat): number
     case T.FLOAT:
       return value.value;
     case T.STRING:
-      return readString(value.value);
+      return stringToDouble(value.value);
   }
   return 0;
 }

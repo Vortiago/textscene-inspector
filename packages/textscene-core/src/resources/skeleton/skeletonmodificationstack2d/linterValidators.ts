@@ -9,7 +9,12 @@ import '../../resource/linterValidators.js';
 import { SKELETON_MODIFICATION_2D_EXECUTION_MODE_NAMES } from '../../../godot/scene/skeletonModification2d.js';
 import type { PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import { validatorRegistry } from '../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../../linter/validators/indexedFamily.js';
+import {
+  SKELETON_MODIFICATION_2D_CCDIK_JOINTS,
+  SKELETON_MODIFICATION_2D_FABRIK_JOINTS,
+  SKELETON_MODIFICATION_2D_JIGGLE_JOINTS,
+} from '../../../godot/classdb/handRolledFamilies.js';
 import { accepts, keyShapeError, v } from '../../../linter/validators/index.js';
 import { stringToInt } from '../../../godot/string/string.js';
 import { writtenIndex } from '../../../linter/reportedIndices.js';
@@ -91,8 +96,7 @@ validatorRegistry.registerAll('SkeletonModification2DTwoBoneIK', {
   'editor/draw_min_max': v.boolean('editor/draw_min_max'),
 });
 
-const ccdikJoint = indexedFamilyValidator({
-  prefix: 'joint_data/',
+const ccdikJoint = familyValidator(SKELETON_MODIFICATION_2D_CCDIK_JOINTS, {
   leaves: {
     bone_index: boneIndex('bone_index', 'skeleton_modification_2d_ccdik.cpp:385'),
     bone2d_node: v.nodePath('bone2d_node'),
@@ -108,8 +112,6 @@ const ccdikJoint = indexedFamilyValidator({
   describes: 'CCDIK joint',
   accepts:
     'joint_data/(index)/(leaf) — bone_index, bone2d_node, rotate_from_joint, enable_constraint, constraint_angle_min, constraint_angle_max, constraint_angle_invert, constraint_in_localspace, editor_draw_gizmo',
-  // `_set` reads the index with a bare `get_slicec('/', 1).to_int()` (skeleton_modification_2d_ccdik.cpp:38).
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'skeleton_modification_2d_ccdik.cpp:40',
     code: 'INVALID_CCDIK_JOINT_INDEX',
@@ -127,12 +129,11 @@ validatorRegistry.registerAll('SkeletonModification2DCCDIK', {
     max: 100,
     hinted: 'skeleton_modification_2d_ccdik.cpp:542',
   }),
-  'joint_data/*': ccdikJoint,
+  [familyRouteKey(SKELETON_MODIFICATION_2D_CCDIK_JOINTS)]: ccdikJoint,
   'editor/draw_gizmo': v.boolean('editor/draw_gizmo'),
 });
 
-const fabrikJoint = indexedFamilyValidator({
-  prefix: 'joint_data/',
+const fabrikJoint = familyValidator(SKELETON_MODIFICATION_2D_FABRIK_JOINTS, {
   leaves: {
     bone_index: boneIndex('bone_index', 'skeleton_modification_2d_fabrik.cpp:385'),
     bone2d_node: v.nodePath('bone2d_node'),
@@ -142,8 +143,6 @@ const fabrikJoint = indexedFamilyValidator({
   unknownCode: 'INVALID_FABRIK_JOINT_KEY',
   describes: 'FABRIK joint',
   accepts: 'joint_data/(index)/(leaf) — bone_index, bone2d_node, magnet_position, use_target_rotation',
-  // `_set` reads the index with a bare `get_slicec('/', 1).to_int()` (skeleton_modification_2d_fabrik.cpp:38).
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'skeleton_modification_2d_fabrik.cpp:40',
     code: 'INVALID_FABRIK_JOINT_INDEX',
@@ -160,7 +159,7 @@ validatorRegistry.registerAll('SkeletonModification2DFABRIK', {
     max: 100,
     hinted: 'skeleton_modification_2d_fabrik.cpp:446',
   }),
-  'joint_data/*': fabrikJoint,
+  [familyRouteKey(SKELETON_MODIFICATION_2D_FABRIK_JOINTS)]: fabrikJoint,
 });
 
 validatorRegistry.registerAll('SkeletonModification2DStackHolder', {
@@ -169,8 +168,7 @@ validatorRegistry.registerAll('SkeletonModification2DStackHolder', {
   'editor/draw_gizmo': v.boolean('editor/draw_gizmo'),
 });
 
-const jiggleJoint = indexedFamilyValidator({
-  prefix: 'joint_data/',
+const jiggleJoint = familyValidator(SKELETON_MODIFICATION_2D_JIGGLE_JOINTS, {
   leaves: {
     bone_index: boneIndex('bone_index', 'skeleton_modification_2d_jiggle.cpp:421'),
     bone2d_node: v.nodePath('bone2d_node'),
@@ -202,8 +200,6 @@ const jiggleJoint = indexedFamilyValidator({
   describes: 'Jiggle joint',
   accepts:
     'joint_data/(index)/(leaf) — bone_index, bone2d_node, override_defaults, stiffness, mass, damping, use_gravity, gravity',
-  // `_set` reads the index with a bare `get_slicec('/', 1).to_int()` (skeleton_modification_2d_jiggle.cpp:40).
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'skeleton_modification_2d_jiggle.cpp:42',
     code: 'INVALID_JIGGLE_JOINT_INDEX',
@@ -238,7 +234,7 @@ validatorRegistry.registerAll('SkeletonModification2DJiggle', {
     hinted: 'skeleton_modification_2d_jiggle.cpp:113',
     width: 'int32' /* skeleton_modification_2d_jiggle.h:110 */,
   }),
-  'joint_data/*': jiggleJoint,
+  [familyRouteKey(SKELETON_MODIFICATION_2D_JIGGLE_JOINTS)]: jiggleJoint,
 });
 
 const physicalBoneNode = v.nodePath('joint_nodepath');

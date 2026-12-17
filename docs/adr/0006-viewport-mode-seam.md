@@ -27,7 +27,7 @@ The workspaces follow the Godot editor (the `handles()` rules of CanvasItemEdito
 - **The workspace selects itself from the type of the scene root** (`WorkspaceAutoSelect` plus `workspaceForRootType`). A CanvasItem root selects 2D, a Node3D root selects 3D, and a plain `Node` root keeps the current workspace (in Godot no plugin claims it). A manual toggle holds until the next scene switch. This replaces the "no automatic switch" choice: a uniform 3D default surprised users on every 2D scene.
 - The hint predicate asks the scene's nodes for `is_class('CanvasItem')` and stops at a viewport (`holdsClassOutsideViewport`): UI **or** 2D world nodes, instanced sub-scenes included. It shows the `Has 2D content — switch to 2D` hint only in the 3D workspace and only for mixed scenes. Godot has no such affordance. It is a previewer convenience.
 
-Out of scope: viewport picking inside the 2D world canvas (#1819). The drag-to-pan of the stage owns pointer input, with `pointer-events: none` on the world layer.
+The 2D stage owns pointer input, with `pointer-events: none` on the world layer. A press that moves no further than 8 px is a click: the stage asks the world (on the page or in the render worker) for the item under it, and draws the selection frame the world reports.
 
 `Camera2D`-driven framing has **one** consumer. The 2D pass of a **sub-viewport** frames through the current Camera2D in its own subtree (`camera2DAtPath` over the Camera2D the scene holds current, then `orthoFrameForCamera2D`, reusing `camera2DView`). The **stage** frames fit-to-content. There the pan/zoom pose belongs to the user, and a Camera2D must yield to a manual pan, which is a UX decision this ADR has not taken. So `userData.camera2d` is a live contract for the offscreen pass and a deferral for `Canvas2DStage`.
 
@@ -87,8 +87,8 @@ no window. The status belongs to a view, not to the scene.
 ## Amendment: the helpers a view draws are one `show` option
 
 The view reads its editor helpers from one option, `show` (`@textscene/utils/viewShow`): `grid`,
-`gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and
-`performance`. `mountScene`, `view.update` and `<TscnCanvas>` take it, and the view provides it to
+`gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog`,
+`performance` and `playShaders`. `mountScene`, `view.update` and `<TscnCanvas>` take it, and the view provides it to
 every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
 
 - `ViewportModeContext` is the toolbar's state in the shell: the mode, the `show` the toolbar
@@ -96,7 +96,7 @@ every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
 - The names follow Godot's toggle where Godot has one: View Grid, View Gizmos and View Frame Time
   (`node_3d_editor_plugin.cpp:6255-6259`), Visible Collision Shapes and Visible Navigation
   (`debugger_editor_plugin.cpp:71,77`), and the preview sunlight and environment buttons
-  (`node_3d_editor_plugin.cpp:9905,9916`). Godot has no toggle for labels or fog.
+  (`node_3d_editor_plugin.cpp:9905,9916`). Godot has no toggle for labels, fog or shader time (ADR-0083).
 - `performance` draws its panel inside the view, over the canvas, so a host gets the panel with
   the key. The frame profile and the panel share one store per view.
 - Frame on open is not a key of `show`: it changes where the editor camera starts, not what the

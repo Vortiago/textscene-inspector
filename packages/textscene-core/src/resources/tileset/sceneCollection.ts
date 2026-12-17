@@ -5,7 +5,8 @@
  */
 
 import { fileBoolArgument } from '../../godot/variant/variantParser.js';
-import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../godot/classdb/indexedFamily.js';
+import { TILE_SET_SCENE_TILES } from '../../godot/classdb/handRolledFamilies.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { PACKED_SCENE, type SceneFile } from '../formats/packedscene/kind';
@@ -17,7 +18,7 @@ import { TILE_SET_MAX_SCENE_ID } from '../../godot/scene/tileSet.js';
  * `_set` splits the name into at most three parts and gates the id on `is_valid_int()`, which skips
  * one leading sign (`tile_set.cpp:5870-5874`). Any other leaf sets nothing (`:5892`).
  */
-const SCENE_KEY_RE = indexedKeyRegex('^scenes/(#)/(scene|display_placeholder)$', 'is_valid_int');
+const SCENE_KEY_RE = familyKeyRegex(TILE_SET_SCENE_TILES, '/(scene|display_placeholder)$');
 
 /** A `TileSetScenesCollectionSource` from its properties. Each scene resolves in the file that holds the source. */
 export function decodeSceneCollectionSource(

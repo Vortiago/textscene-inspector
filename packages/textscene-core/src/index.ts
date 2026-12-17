@@ -13,4 +13,4 @@ export { parseTscnContent } from './r3f/index';
 export { ResourceLoader } from './resources/ResourceLoader';
 
 export { recordFrames } from './r3f/frameProfile/frameProfile';
-export { readViewEffectStages } from './r3f/frameProfile/frameRecorders';
+export { pinViewShaderTime, readViewEffectStages } from './r3f/frameProfile/frameRecorders';

@@ -6,7 +6,7 @@
  */
 import { XmlNodeType, XmlParser } from '../../../../../godot/project/xmlParser';
 import { stringToInt } from '../../../../../godot/string/string';
-import { stringToFloat } from '../../../../../godot/string/strtod';
+import { stringToDouble } from '../../../../../godot/string/strtod';
 import type { SvgDocument } from './svgTable';
 import { SVG_IN_OT_GLYPH_ID_PREFIX } from '../../../../../godot/text/svgInOpenType';
 
@@ -164,16 +164,16 @@ function readsEmbox(name: string, value: string, embox: Embox): boolean {
     case 'viewBox': {
       const box = value.split(' ');
       if (box.length === 4) {
-        embox.x = stringToFloat(box[2]!);
-        embox.y = stringToFloat(box[3]!);
+        embox.x = stringToDouble(box[2]!);
+        embox.y = stringToDouble(box[3]!);
       }
       return true;
     }
     case 'width':
-      embox.x = stringToFloat(value);
+      embox.x = stringToDouble(value);
       return true;
     case 'height':
-      embox.y = stringToFloat(value);
+      embox.y = stringToDouble(value);
       return true;
     default:
       return false;

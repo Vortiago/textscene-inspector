@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
-import { diffMask, inkStats, meanColourUnderMask, missingPlaceholderPixels } from './pixels.mjs';
+import { diffMask, inkStats, meanColourUnderMask, missingPlaceholderPixels, rgbaAt } from './pixels.mjs';
 
 /** Builds a PNG buffer from a `paint(x, y) -> [r,g,b,a]` callback. */
 function png(width, height, paint) {
@@ -140,5 +140,21 @@ describe('meanColourUnderMask', () => {
         mask
       )
     ).toThrow('expected a 3x2 mask, got 2x2');
+  });
+});
+
+describe('rgbaAt', () => {
+  const decoded = PNG.sync.read(png(3, 2, (x, y) => [x * 10, y * 20, 5, 255]));
+
+  it('reads the pixel at a column and row', () => {
+    expect(rgbaAt(decoded, { x: 2, y: 1 })).toEqual([20, 20, 5, 255]);
+  });
+
+  it('reads the first pixel at the origin', () => {
+    expect(rgbaAt(decoded, { x: 0, y: 0 })).toEqual([0, 0, 5, 255]);
+  });
+
+  it('reads nothing past the last pixel', () => {
+    expect(rgbaAt(decoded, { x: 0, y: 2 })).toEqual([]);
   });
 });

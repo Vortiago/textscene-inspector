@@ -1,6 +1,7 @@
 import { PNG } from 'pngjs';
 import { findCanvas, settleCanvas } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
+import { rgbaAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
 import { openFixture } from './openFixture.mjs';
 
@@ -21,11 +22,9 @@ export function stretchProbes({ width, height }) {
 /** The RGB at each probe of a settled shot. */
 export function readProbes(buffer) {
   const png = PNG.sync.read(buffer);
-  const rgbAt = ({ x, y }) => {
-    const i = (y * png.width + x) * 4;
-    return [png.data[i], png.data[i + 1], png.data[i + 2]];
-  };
-  return Object.fromEntries(Object.entries(stretchProbes(png)).map(([name, probe]) => [name, rgbAt(probe)]));
+  return Object.fromEntries(
+    Object.entries(stretchProbes(png)).map(([name, probe]) => [name, rgbaAt(png, probe).slice(0, 3)])
+  );
 }
 
 export async function runInGameStretchScenario(browser, baseUrl) {

@@ -597,16 +597,17 @@ view.update({ selected: scene.getNode('Player') });
 view.update({ selected: null });
 ```
 
-The view picks a node as the Godot editor's 3D view does. A click on a mesh of an instanced scene
-picks the instance, or the mesh's own node when the instance is editable. A click on nothing gives
-`null` and clears the outline. Only the left button picks, and a drag that moves the camera picks
-nothing. `onSelect: null` stops the calls.
+The view picks a node as the Godot editor's 3D and 2D views do. A click on a mesh of an instanced
+scene picks the instance, or the mesh's own node when the instance is editable. In 2D, a click picks
+the topmost item whose rect, polygon or line it hits, and a Shift click on the selected item
+clears it. A click on nothing gives `null` and clears the outline or the 2D frame. Only the left
+button picks, and a drag that moves the camera or pans the stage picks nothing. `onSelect: null`
+stops the calls.
 
 With no `selected`, a click also outlines the node it picks. Once the page gives `selected`, the
 page owns the outline: a click calls `onSelect` and leaves the outline as it is, as a controlled
-input does. `onSelect` hears no click in the In-game mode, which takes no pointer, or in the 2D
-mode, which picks no node yet. `<TscnCanvas selected={node} onSelect={setNode} />` does the same
-in React.
+input does. `onSelect` hears no click in the In-game mode, which takes no pointer.
+`<TscnCanvas selected={node} onSelect={setNode} />` does the same in React.
 
 ## Turn the editor helpers on and off
 
@@ -630,9 +631,10 @@ view.update({ show: { grid: true, collisions: true } });
 | `previewEnvironment` | `true`  | The editor preview sky, while the scene has no WorldEnvironment               | The preview environment button    |
 | `fog`                | `true`  | The Environment's depth and volumetric fog                                    | none, Godot always draws it       |
 | `performance`        | `false` | A panel over the view with the frame numbers and the time of each render step | View Frame Time                   |
+| `playShaders`        | `true`  | Shader `TIME` moves, so a shader that reads it animates. The previewer holds it. | none, Godot's editor always moves it |
 
 At default quality, In-game draws every Label3D and the scene fog without editor helpers, whatever `show`
-holds. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in
+holds, and shader `TIME` always moves. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in
 React, where a key left out has its default.
 
 `quality` applies in all modes. Set `renderScale` to a fraction above zero through 1 to reduce the
