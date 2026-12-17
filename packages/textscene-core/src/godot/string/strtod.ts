@@ -58,6 +58,11 @@ export function stringToDouble(text: string): number {
   return sign ? -fraction : fraction;
 }
 
+/** `built_in_strtod` narrowed to the `float` a `Vector<float>` or a `real_t` field holds. */
+export function stringToFloat32(text: string): number {
+  return Math.fround(stringToDouble(text));
+}
+
 /** The signed exponent after `e`: 0 with no `e`, undefined with no digit after it (ustring.cpp:2513). */
 function readExponent(text: string, position: number): number | undefined {
   if (text[position] !== 'e' && text[position] !== 'E') return 0;

@@ -12,7 +12,7 @@ import {
 } from '../../../../godot/math/inlineAlignment.js';
 import { htmlColor, namedColor } from '../../../../godot/math/color.js';
 import { stringToInt } from '../../../../godot/string/string';
-import { stringToDouble } from '../../../../godot/string/strtod';
+import { stringToFloat32 } from '../../../../godot/string/strtod';
 import type { Rgba } from '../../../../godot/math/math';
 import {
   RICH_TEXT_LABEL_OBJECT_CHAR,
@@ -469,7 +469,7 @@ function parseImgTag(content: string, path: string): ParsedImgTag {
   if (regionOption !== undefined) {
     const parts = splitUnquoted(regionOption, ',');
     if (parts.length === 4) {
-      const [x, y, w, h] = parts.map((p) => Math.fround(stringToDouble(p)));
+      const [x, y, w, h] = parts.map(stringToFloat32);
       region = { x: x!, y: y!, w: w!, h: h! };
     }
   }

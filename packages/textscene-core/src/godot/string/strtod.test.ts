@@ -37,8 +37,6 @@ describe('stringToDouble', () => {
     ['0'.repeat(18) + '61tail', 0],
     ['61e4294967296', 61],
     ['61e-4294967296', 61],
-    ['0e999', Number.NaN],
-    ['1e999', Infinity],
     ['1e-999', 0],
   ] as const)('reads the numeric prefix of %j', (text, value) => {
     expect(stringToDouble(text)).toBe(value);
@@ -53,6 +51,12 @@ describe('stringToDouble', () => {
   it('keeps an overflow as the infinity built_in_strtod returns', () => {
     expect(stringToDouble('1e400')).toBe(Infinity);
     expect(stringToDouble('-1e400')).toBe(-Infinity);
+    expect(stringToDouble('1e999')).toBe(Infinity);
+  });
+
+  // The exponent saturates to 10^511, which is inf, and 0 times inf is nan (ustring.cpp:2556-2570).
+  it('reads a zero mantissa under a saturated exponent as nan', () => {
+    expect(stringToDouble('0e999')).toBe(Number.NaN);
   });
 
   it('keeps the sign of a text with no digit', () => {

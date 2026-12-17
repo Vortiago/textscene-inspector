@@ -249,7 +249,7 @@ export function fileInt32Argument(raw: string): number | undefined {
 }
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */
-function stringLiteralToFloat(literal: string): number {
+function stringLiteralToDouble(literal: string): number {
   const token = new Tokens(literal).next();
   return token.kind === 'string' ? stringToDouble(token.text) : 0;
 }
@@ -259,7 +259,7 @@ function variantAsDouble(raw: string): number {
   const text = raw.trim();
   if (isNilLiteral(text)) return 0;
   if (JACKETED_STRING_RE.test(text)) {
-    return text.startsWith('"') ? stringLiteralToFloat(text) : stringToDouble(stringContent(text));
+    return text.startsWith('"') ? stringLiteralToDouble(text) : stringToDouble(stringContent(text));
   }
   return scalarSlotValue(text) ?? 0;
 }
