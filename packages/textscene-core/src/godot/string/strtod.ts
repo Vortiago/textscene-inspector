@@ -58,7 +58,11 @@ export function stringToDouble(text: string): number {
   return sign ? -fraction : fraction;
 }
 
-/** `built_in_strtod` narrowed to the `float` a `Vector<float>` or a `real_t` field holds. */
+/**
+ * `built_in_strtod` narrowed to the `float` a `Vector<float>` or a `real_t` field holds.
+ *
+ * @canonical Godot's reading of a decimal float text into a 32-bit float
+ */
 export function stringToFloat32(text: string): number {
   return Math.fround(stringToDouble(text));
 }

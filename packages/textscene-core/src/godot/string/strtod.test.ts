@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stringToDouble } from './strtod.js';
+import { stringToDouble, stringToFloat32 } from './strtod.js';
 
 describe('stringToDouble', () => {
   it('reads an ordinary decimal', () => {
@@ -61,5 +61,19 @@ describe('stringToDouble', () => {
 
   it('keeps the sign of a text with no digit', () => {
     expect(Object.is(stringToDouble('-'), -0)).toBe(true);
+  });
+});
+
+describe('stringToFloat32', () => {
+  it('rounds the double to the nearest float', () => {
+    expect(stringToFloat32('0.1')).toBe(Math.fround(0.1));
+  });
+
+  it('reads a text with no numeric prefix as zero', () => {
+    expect(stringToFloat32('top')).toBe(0);
+  });
+
+  it('keeps a float overflow as infinity', () => {
+    expect(stringToFloat32('1e39')).toBe(Infinity);
   });
 });
