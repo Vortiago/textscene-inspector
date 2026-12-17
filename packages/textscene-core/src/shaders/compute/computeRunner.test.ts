@@ -62,6 +62,13 @@ layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
 void main() { result.values[gl_GlobalInvocationID.x] = 1u; }
 `;
 
+/** `text` with `count` constant declarations of seven tokens each before `main`. */
+const withConstants = (text: string, count: number) =>
+  text.replace(
+    'void main()',
+    `${Array.from({ length: count }, (_, index) => `const float c${index} = 0.0;`).join('\n')}\nvoid main()`
+  );
+
 function programOf(text: string) {
   const { program, refusal } = compileComputeStage({ path: 'shader.glsl', text });
   if (!program) throw new Error(refusal.message);
@@ -174,8 +181,7 @@ describe('ComputeRunner', () => {
       createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
       workers: 4,
     });
-    const constants = Array.from({ length: 30_000 }, (_, index) => `const float c${index} = 0.0;`).join('\n');
-    const program = programOf(LANES.replace('void main()', `${constants}\nvoid main()`));
+    const program = programOf(withConstants(LANES, 3_000));
 
     await runner.dispatch(program, dispatchOf(2048, 2048 * 8 * 4));
 
@@ -206,6 +212,17 @@ describe('ComputeRunner', () => {
     await runner.dispatch(program, dispatchOf(2, 64));
 
     expect(worker.requests.map((request) => request.kind)).toEqual(['program', 'dispatch', 'dispatch']);
+  });
+
+  it('forgets the oldest programs a worker holds once their tokens pass its budget', async () => {
+    const worker = fakeWorker();
+    const runner = new ComputeRunner({ createWorker: () => worker, workers: 1 });
+    const large = () => programOf(withConstants(LANES, 6_000));
+
+    await runner.dispatch(large(), dispatchOf(1, 32));
+    await runner.dispatch(large(), dispatchOf(1, 32));
+
+    expect(worker.requests).toContainEqual({ kind: 'forget', id: expect.any(Number) });
   });
 
   it('stops the workers of an aborted dispatch and rejects it', async () => {

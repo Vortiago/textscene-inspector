@@ -56,11 +56,14 @@ const INVOCATIONS_PER_BATCH_AT_LEAST = 4_096;
 /** The binding bytes the batches of one dispatch copy in all: each batch copies each binding and a mask. */
 const BATCH_BYTES_AT_MOST = 2 ** 26;
 
-/** Each worker keeps its own copy of a program, so one of more tokens than this goes to one worker. */
-const COPIED_PROGRAM_TOKENS_AT_MOST = 2 ** 17;
+/** A clone is about 150 bytes a token, Godot's largest program 2,732 tokens: a larger one gets one worker. */
+const COPIED_PROGRAM_TOKENS_AT_MOST = 2 ** 14;
 
 /** A worker keeps this many programs; an older one is forgotten. */
 const PROGRAMS_PER_WORKER = 8;
+
+/** The tokens of the programs a worker keeps, about 10 MiB of clones: past it, the oldest go. */
+const TOKENS_PER_WORKER = 2 ** 16;
 
 /** An id per program, for as long as the program lives. */
 let nextProgramId = 1;
@@ -73,7 +76,9 @@ interface Pending {
 
 /** One started worker: the programs it holds, newest last, and the job it runs. */
 class WorkerSlot {
-  readonly programs: number[] = [];
+  /** The ids and tokens of the programs the worker holds, newest last. */
+  private readonly programs: { readonly id: number; readonly tokens: number }[] = [];
+  private heldTokens = 0;
   readonly pending = new Map<number, Pending>();
   /** Whether the worker has answered once: an error before that is a worker that failed to load. */
   hasReplied = false;
@@ -108,16 +113,26 @@ class WorkerSlot {
 
   private load(program: ComputeProgram): void {
     const id = programIdOf(program);
-    const known = this.programs.indexOf(id);
+    const known = this.programs.findIndex((held) => held.id === id);
     if (known !== -1) {
-      this.programs.splice(known, 1);
-      this.programs.push(id);
+      this.programs.push(...this.programs.splice(known, 1));
       return;
     }
     this.worker.postMessage({ kind: 'program', id, program });
-    this.programs.push(id);
-    if (this.programs.length > PROGRAMS_PER_WORKER)
-      this.worker.postMessage({ kind: 'forget', id: this.programs.shift()! });
+    const tokens = tokensOf(program);
+    this.programs.push({ id, tokens });
+    this.heldTokens += tokens;
+    while (this.programs.length > 1 && this.isPastBounds()) this.forgetOldest();
+  }
+
+  private isPastBounds(): boolean {
+    return this.programs.length > PROGRAMS_PER_WORKER || this.heldTokens > TOKENS_PER_WORKER;
+  }
+
+  private forgetOldest(): void {
+    const oldest = this.programs.shift()!;
+    this.heldTokens -= oldest.tokens;
+    this.worker.postMessage({ kind: 'forget', id: oldest.id });
   }
 
   private onReply(reply: ComputeReply): void {
