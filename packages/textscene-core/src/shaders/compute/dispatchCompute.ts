@@ -204,7 +204,7 @@ const trimmed = (bytes: ArrayBuffer, byteLength: number) =>
 /** Why a dispatch ran on the CPU in this thread. */
 const IN_THREAD_REASON = 'the host gave no worker, so the CPU dispatch runs in this thread';
 
-/** Runs every workgroup in this thread, for a dispatch `checkDispatch` has passed. */
+/** Runs every workgroup in this thread, for a dispatch `checkedDispatch` gave. */
 export function dispatchChecked(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
   const result = dispatchGroups(program, dispatch, { first: 0, end: groupCountOf(dispatch) });
   return { ...result, path: 'cpu', reason: IN_THREAD_REASON };

@@ -287,7 +287,7 @@ export function checkedDispatch(program: ComputeProgram, given: ComputeDispatch)
 }
 
 /** Throws `ComputeDispatchError` for a bad group count, or a missing, short or mismatched binding. */
-export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
+function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
   const bound = bindingsBySlot(program.slots, dispatch);
   const problems = [
     ...groupProblems(dispatch.groups),

@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  checkDispatch,
-  checkedDispatch,
-  checkSpecialisedBindings,
-  ComputeDispatchError,
-} from './checkDispatch.js';
+import { checkedDispatch, checkSpecialisedBindings, ComputeDispatchError } from './checkDispatch.js';
 import { compileComputeStage } from './compileCompute.js';
 import type { ComputeDispatch } from './dispatchTypes.js';
 
@@ -49,9 +44,9 @@ describe('checkedDispatch', () => {
   });
 });
 
-describe('checkDispatch', () => {
+describe('checkedDispatch', () => {
   it('takes a dispatch that binds what the program declares', () => {
-    expect(() => checkDispatch(programOf(), dispatchOf())).not.toThrow();
+    expect(() => checkedDispatch(programOf(), dispatchOf())).not.toThrow();
   });
 
   it.each([
@@ -60,22 +55,22 @@ describe('checkDispatch', () => {
     [[1, 1, 1.5], 'expected 1 or more Z groups, found 1.5'],
     [[65_536, 1, 1], 'expected at most 65535 X groups, found 65536'],
   ] as const)('refuses the groups %j', (groups, problem) => {
-    expect(() => checkDispatch(programOf(), dispatchOf({ groups }))).toThrow(problem);
+    expect(() => checkedDispatch(programOf(), dispatchOf({ groups }))).toThrow(problem);
   });
 
   it('takes the most groups an axis may hold', () => {
-    expect(() => checkDispatch(programOf(), dispatchOf({ groups: [65_535, 1, 1] }))).not.toThrow();
+    expect(() => checkedDispatch(programOf(), dispatchOf({ groups: [65_535, 1, 1] }))).not.toThrow();
   });
 
   it('refuses a dispatch that binds nothing for a declared buffer', () => {
-    expect(() => checkDispatch(programOf(), dispatchOf({ bindings: [] }))).toThrow(
+    expect(() => checkedDispatch(programOf(), dispatchOf({ bindings: [] }))).toThrow(
       'set 0, binding 0 (result): no storage buffer bound'
     );
   });
 
   it('refuses a buffer smaller than the block needs', () => {
     const bindings = [{ set: 0, binding: 0, buffer: new ArrayBuffer(BUFFER_BYTES - 4) }];
-    expect(() => checkDispatch(programOf(), dispatchOf({ bindings }))).toThrow(
+    expect(() => checkedDispatch(programOf(), dispatchOf({ bindings }))).toThrow(
       'set 0, binding 0 (result): expected at least 16 bytes, found 12'
     );
   });
@@ -83,14 +78,14 @@ describe('checkDispatch', () => {
   it('refuses an image where the program declares a buffer', () => {
     const image = { width: 1, height: 1, format: 'DATA_FORMAT_R8_UNORM', bytes: new ArrayBuffer(1) };
     expect(() =>
-      checkDispatch(programOf(), dispatchOf({ bindings: [{ set: 0, binding: 0, image }] }))
+      checkedDispatch(programOf(), dispatchOf({ bindings: [{ set: 0, binding: 0, image }] }))
     ).toThrow('expected a buffer, found an image');
   });
 
   it('lists every problem it finds in one error', () => {
     const thrown = (() => {
       try {
-        checkDispatch(programOf(), dispatchOf({ groups: [0, 1, 1], bindings: [] }));
+        checkedDispatch(programOf(), dispatchOf({ groups: [0, 1, 1], bindings: [] }));
       } catch (error) {
         return error as ComputeDispatchError;
       }
@@ -101,7 +96,7 @@ describe('checkDispatch', () => {
   it('refuses a specialisation value of the wrong type', () => {
     const text = TEXT.replace('void main', 'layout(constant_id = 3) const bool FLAG = true;\nvoid main');
     const specialization = [{ id: 3, value: 1.5 }];
-    expect(() => checkDispatch(programOf(text), dispatchOf({ specialization }))).toThrow(
+    expect(() => checkedDispatch(programOf(text), dispatchOf({ specialization }))).toThrow(
       'Specialization constant provided for id (3) is of the wrong type.'
     );
   });
@@ -131,7 +126,7 @@ describe('checkSpecialisedBindings', () => {
   });
 });
 
-describe('checkDispatch on sampler settings', () => {
+describe('checkedDispatch on sampler settings', () => {
   const program = () =>
     programOf(`#version 450
 layout(local_size_x = 1) in;
@@ -151,26 +146,26 @@ void main() {}
 
   it('refuses a filter that is not nearest or linear', () => {
     const sampler = { filter: new ArrayBuffer(8), repeat: 'clamp' };
-    expect(() => checkDispatch(program(), dispatchWith(sampler))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchWith(sampler))).toThrow(
       'set 0, binding 0 (nearest): expected a filter of nearest or linear, found [object ArrayBuffer]'
     );
   });
 
   it('refuses a repeat that is not clamp, repeat or mirror', () => {
-    expect(() => checkDispatch(program(), dispatchWith({ filter: 'linear', repeat: 'wrap' }))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchWith({ filter: 'linear', repeat: 'wrap' }))).toThrow(
       'set 0, binding 0 (nearest): expected a repeat of clamp, repeat or mirror, found wrap'
     );
   });
 
   it('refuses the settings an image carries for its own reads', () => {
     const valid = { filter: 'linear', repeat: 'clamp' };
-    expect(() => checkDispatch(program(), dispatchWith(valid, { filter: 'cubic', repeat: 'clamp' }))).toThrow(
-      'set 0, binding 1 (colours): expected a filter of nearest or linear, found cubic'
-    );
+    expect(() =>
+      checkedDispatch(program(), dispatchWith(valid, { filter: 'cubic', repeat: 'clamp' }))
+    ).toThrow('set 0, binding 1 (colours): expected a filter of nearest or linear, found cubic');
   });
 });
 
-describe('checkDispatch on what a worker copies', () => {
+describe('checkedDispatch on what a worker copies', () => {
   const lookAlike = (byteLength: number) =>
     ({ byteLength, stray: new ArrayBuffer(8) }) as unknown as ArrayBuffer;
   const image = { width: 1, height: 1, format: 'DATA_FORMAT_R32_SFLOAT', bytes: new ArrayBuffer(4) };
@@ -183,34 +178,34 @@ void main() {}
 
   it('refuses a buffer that is not an ArrayBuffer', () => {
     const dispatch = dispatchOf({ bindings: [{ set: 0, binding: 0, buffer: lookAlike(BUFFER_BYTES) }] });
-    expect(() => checkDispatch(programOf(), dispatch)).toThrow(
+    expect(() => checkedDispatch(programOf(), dispatch)).toThrow(
       'expected an ArrayBuffer, found [object Object]'
     );
   });
 
   it('refuses texels that are not an ArrayBuffer', () => {
     const bindings = [{ set: 0, binding: 0, image: { ...image, bytes: lookAlike(4) } }];
-    expect(() => checkDispatch(imageProgram(), { groups: [1, 1, 1], bindings })).toThrow(
+    expect(() => checkedDispatch(imageProgram(), { groups: [1, 1, 1], bindings })).toThrow(
       'set 0, binding 0 (colours): expected texels in an ArrayBuffer, found [object Object]'
     );
   });
 
   it('refuses a push constant that is not an ArrayBuffer', () => {
-    expect(() => checkDispatch(programOf(), dispatchOf({ pushConstant: lookAlike(0) }))).toThrow(
+    expect(() => checkedDispatch(programOf(), dispatchOf({ pushConstant: lookAlike(0) }))).toThrow(
       'expected a push constant in an ArrayBuffer, found [object Object]'
     );
   });
 
   it('refuses a traced group that is not three whole counts', () => {
     const group = [0, 0, new ArrayBuffer(8)] as unknown as [number, number, number];
-    expect(() => checkDispatch(programOf(), dispatchOf({ trace: { group, lane: 0 } }))).toThrow(
+    expect(() => checkedDispatch(programOf(), dispatchOf({ trace: { group, lane: 0 } }))).toThrow(
       'expected a traced group of 3 whole numbers, found 0,0,[object ArrayBuffer]'
     );
   });
 
   it('refuses a traced lane that is not a whole number', () => {
     const lane = new ArrayBuffer(8) as unknown as number;
-    expect(() => checkDispatch(programOf(), dispatchOf({ trace: { group: [0, 0, 0], lane } }))).toThrow(
+    expect(() => checkedDispatch(programOf(), dispatchOf({ trace: { group: [0, 0, 0], lane } }))).toThrow(
       'expected a traced lane of a whole number, found [object ArrayBuffer]'
     );
   });
@@ -225,7 +220,7 @@ void main() {}
         { id: 3, value: stray },
       ],
     ])
-      expect(() => checkDispatch(programOf(text), dispatchOf({ specialization }))).toThrow(
+      expect(() => checkedDispatch(programOf(text), dispatchOf({ specialization }))).toThrow(
         'specialisation constant 3: expected a number or a boolean, found [object Object]'
       );
   });

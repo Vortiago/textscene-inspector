@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
-import { checkDispatch, ComputeDispatchError } from './checkDispatch.js';
+import { checkedDispatch, ComputeDispatchError } from './checkDispatch.js';
 import { declaredDispatch } from './computeProgram.js';
 import { StepLimitError } from './cpu/frame.js';
 import {
@@ -30,24 +30,24 @@ const dispatchWith = (pushConstant?: ArrayBuffer) => ({
   pushConstant,
 });
 
-describe('checkDispatch', () => {
+describe('checkedDispatch', () => {
   it('takes a push constant block padded to 16 bytes, as Godot reflects it', () => {
-    expect(() => checkDispatch(program(), dispatchWith(new ArrayBuffer(16)))).not.toThrow();
+    expect(() => checkedDispatch(program(), dispatchWith(new ArrayBuffer(16)))).not.toThrow();
   });
 
   it('refuses a push constant of the block size before its padding, as Godot does', () => {
-    expect(() => checkDispatch(program(), dispatchWith(new ArrayBuffer(8)))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchWith(new ArrayBuffer(8)))).toThrow(
       'This compute pipeline requires (16) bytes of push constant data, supplied: (8)'
     );
   });
 
   it('refuses a dispatch with no push constant for a program that declares one', () => {
-    expect(() => checkDispatch(program(), dispatchWith())).toThrow(ComputeDispatchError);
+    expect(() => checkedDispatch(program(), dispatchWith())).toThrow(ComputeDispatchError);
   });
 
   it('refuses a push constant for a program that declares none, as Godot does', () => {
     const none = compiled('#version 450\nlayout(local_size_x = 1) in;\nvoid main() {}\n');
-    expect(() => checkDispatch(none, dispatchWith(new ArrayBuffer(16)))).toThrow(
+    expect(() => checkedDispatch(none, dispatchWith(new ArrayBuffer(16)))).toThrow(
       'This compute pipeline requires (0) bytes of push constant data, supplied: (16)'
     );
   });
@@ -56,7 +56,7 @@ describe('checkDispatch', () => {
     const groups = new Array(100_000).fill(0) as unknown as readonly [number, number, number];
     const error = (() => {
       try {
-        checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), groups });
+        checkedDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), groups });
       } catch (thrown) {
         return thrown as ComputeDispatchError;
       }
@@ -65,7 +65,7 @@ describe('checkDispatch', () => {
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, 0, -1])('refuses a step limit of %s', (stepLimit) => {
-    expect(() => checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(
+    expect(() => checkedDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(
       `expected a step limit of a finite number above 0, found ${stepLimit}`
     );
   });
@@ -104,28 +104,27 @@ void main() { b0.v = 1.0; }
     const { program: many } = compileComputeStage({ path: 'aliases.glsl', text });
     const shared = new ArrayBuffer(2 ** 20);
     const bindings = Array.from({ length: 300 }, (_, binding) => ({ set: 0, binding, buffer: shared }));
-    expect(() => checkDispatch(many!, { groups: [1, 1, 1] as const, bindings })).toThrow(
+    expect(() => checkedDispatch(many!, { groups: [1, 1, 1] as const, bindings })).toThrow(
       `expected at most ${2 ** 28} bytes bound in a dispatch, found ${300 * 2 ** 20}`
     );
   });
 
-  it('refuses a dispatch whose bindings at no slot pass the bytes it may bind, as a worker copies them too', () => {
+  it('drops a binding at no slot before it counts the bytes bound, so no worker copies it', () => {
     const unused = { set: 9, binding: 0, buffer: new ArrayBuffer(2 ** 28 + 4) };
     const dispatch = { ...dispatchWith(new ArrayBuffer(16)) };
-    expect(() => checkDispatch(program(), { ...dispatch, bindings: [...dispatch.bindings, unused] })).toThrow(
-      `expected at most ${2 ** 28} bytes bound in a dispatch, found ${2 ** 28 + 4}`
-    );
+    const checked = checkedDispatch(program(), { ...dispatch, bindings: [...dispatch.bindings, unused] });
+    expect(checked.bindings).not.toContainEqual(unused);
   });
 
   it('refuses a step limit past the most a run may spend', () => {
     const stepLimit = Number.MAX_VALUE;
-    expect(() => checkDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(
+    expect(() => checkedDispatch(program(), { ...dispatchWith(new ArrayBuffer(16)), stepLimit })).toThrow(
       `expected a step limit of at most ${2 ** 32}, found ${stepLimit}`
     );
   });
 
   it('refuses a push constant over 128 bytes, as Godot does', () => {
-    expect(() => checkDispatch(program(), dispatchWith(new ArrayBuffer(144)))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchWith(new ArrayBuffer(144)))).toThrow(
       "Push constants can't be bigger than 128 bytes to maintain compatibility."
     );
   });
@@ -137,7 +136,7 @@ function compiled(text: string) {
   return program;
 }
 
-describe('checkDispatch on resources', () => {
+describe('checkedDispatch on resources', () => {
   it('takes a buffer that holds no element of its runtime-sized last array, as reflection sizes it', () => {
     const program = compiled(`#version 450
 layout(local_size_x = 1) in;
@@ -148,7 +147,7 @@ void main() {}
       groups: [1, 1, 1] as const,
       bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(4) }],
     };
-    expect(() => checkDispatch(program, dispatch)).not.toThrow();
+    expect(() => checkedDispatch(program, dispatch)).not.toThrow();
   });
 
   it('refuses an image whose bytes are fewer than its texels take', () => {
@@ -164,7 +163,7 @@ void main() {}
       bytes: new ArrayBuffer(16),
     };
     const dispatch = { groups: [1, 1, 1] as const, bindings: [{ set: 0, binding: 0, image }] };
-    expect(() => checkDispatch(program, dispatch)).toThrow('expected 256 bytes of texels, found 16');
+    expect(() => checkedDispatch(program, dispatch)).toThrow('expected 256 bytes of texels, found 16');
   });
 
   it('refuses an image whose bytes are more than its texels take, as Godot does', () => {
@@ -175,11 +174,11 @@ void main() {}
 `);
     const image = { width: 2, height: 2, format: 'DATA_FORMAT_R32_SFLOAT', bytes: new ArrayBuffer(20) };
     const dispatch = { groups: [1, 1, 1] as const, bindings: [{ set: 0, binding: 0, image }] };
-    expect(() => checkDispatch(program, dispatch)).toThrow('expected 16 bytes of texels, found 20');
+    expect(() => checkedDispatch(program, dispatch)).toThrow('expected 16 bytes of texels, found 20');
   });
 });
 
-describe('checkDispatch on image dimensions', () => {
+describe('checkedDispatch on image dimensions', () => {
   const program = () =>
     compiled(`#version 450
 layout(local_size_x = 1) in;
@@ -202,11 +201,11 @@ void main() {}
     ['a zero height', 1, 0, 'expected a height of 1 or more, found 0'],
     ['a fractional width', 1.5, 1, 'expected a width of 1 or more, found 1.5'],
   ])('refuses %s, as Godot does', (_name, width, height, message) => {
-    expect(() => checkDispatch(program(), dispatchOf(width, height))).toThrow(message);
+    expect(() => checkedDispatch(program(), dispatchOf(width, height))).toThrow(message);
   });
 });
 
-describe('checkDispatch on a multisample texture', () => {
+describe('checkedDispatch on a multisample texture', () => {
   const program = () =>
     compiled(`#version 450
 layout(local_size_x = 1) in;
@@ -231,17 +230,17 @@ void main() {}
   });
 
   it('takes the bytes of every sample of every texel', () => {
-    expect(() => checkDispatch(program(), dispatchOf(2 * 2 * 4 * 4, 4))).not.toThrow();
+    expect(() => checkedDispatch(program(), dispatchOf(2 * 2 * 4 * 4, 4))).not.toThrow();
   });
 
   it('refuses the bytes of one sample when the texture holds four', () => {
-    expect(() => checkDispatch(program(), dispatchOf(2 * 2 * 4, 4))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchOf(2 * 2 * 4, 4))).toThrow(
       'expected 64 bytes of texels, found 16'
     );
   });
 
   it('counts one sample when the image gives no sample count', () => {
-    expect(() => checkDispatch(program(), dispatchOf(2 * 2 * 4))).not.toThrow();
+    expect(() => checkedDispatch(program(), dispatchOf(2 * 2 * 4))).not.toThrow();
   });
 
   it('refuses several samples for a texture that is not multisample', () => {
@@ -250,7 +249,7 @@ layout(local_size_x = 1) in;
 layout(set = 0, binding = 0) uniform sampler2D source;
 void main() {}
 `);
-    expect(() => checkDispatch(flat, dispatchOf(1024, 4))).toThrow(
+    expect(() => checkedDispatch(flat, dispatchOf(1024, 4))).toThrow(
       'expected 1 sample for a sampler2D, found 4'
     );
   });
@@ -266,21 +265,21 @@ void main() {}
       { set: 0, binding: 0, image: { ...image, bytes: new ArrayBuffer(byteLength) } },
     ];
     expect(() =>
-      checkDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 3 * 4 * 4) })
+      checkedDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 3 * 4 * 4) })
     ).not.toThrow();
-    expect(() => checkDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 4 * 4) })).toThrow(
+    expect(() => checkedDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 4 * 4) })).toThrow(
       'expected 192 bytes of texels, found 64'
     );
   });
 
   it.each([0, 1.5, 3, 128])('refuses %s samples, which Godot has no sample count for', (samples) => {
-    expect(() => checkDispatch(program(), dispatchOf(1024, samples))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchOf(1024, samples))).toThrow(
       `expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${samples}`
     );
   });
 });
 
-describe('checkDispatch on a cube image', () => {
+describe('checkedDispatch on a cube image', () => {
   const program = () =>
     compiled(`#version 450
 layout(local_size_x = 1) in;
@@ -305,23 +304,23 @@ void main() {}
   });
 
   it('takes six square faces', () => {
-    expect(() => checkDispatch(program(), dispatchOf(2, 2, 6))).not.toThrow();
+    expect(() => checkedDispatch(program(), dispatchOf(2, 2, 6))).not.toThrow();
   });
 
   it('refuses a layer count that is not a multiple of 6, as Godot does', () => {
-    expect(() => checkDispatch(program(), dispatchOf(2, 2, 4))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchOf(2, 2, 4))).toThrow(
       'expected a multiple of 6 layers in a cube, found 4'
     );
   });
 
   it('refuses faces that are not square, as Godot does', () => {
-    expect(() => checkDispatch(program(), dispatchOf(2, 4, 6))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchOf(2, 4, 6))).toThrow(
       'expected square cube faces, found 2 by 4'
     );
   });
 });
 
-describe('checkDispatch on image types Godot binds differently', () => {
+describe('checkedDispatch on image types Godot binds differently', () => {
   const dispatchOf = (width: number, height: number, depth = 1) => ({
     groups: [1, 1, 1] as const,
     bindings: [
@@ -346,7 +345,7 @@ void main() {}
 `);
 
   it('refuses an imageBuffer, which Godot 4.6.3 cannot bind', () => {
-    expect(() => checkDispatch(declaring('imageBuffer'), dispatchOf(4, 1))).toThrow(
+    expect(() => checkedDispatch(declaring('imageBuffer'), dispatchOf(4, 1))).toThrow(
       'expected an image type Godot 4.6.3 binds, found imageBuffer'
     );
   });
@@ -363,7 +362,7 @@ void main() {}
       ...given,
       bindings: [{ ...given.bindings[0]!, image: { ...image, bytes: new ArrayBuffer(texels * 4) } }],
     };
-    expect(() => checkDispatch(program, declaredDispatch(program, dispatch))).not.toThrow();
+    expect(() => checkedDispatch(program, declaredDispatch(program, dispatch))).not.toThrow();
   });
 });
 
@@ -382,22 +381,6 @@ void main() { data.values; }
     };
     expect(() => dispatchGroups(sized, dispatch, { first: 0, end: 1 })).toThrow(
       'set 0, binding 0 (data): expected at least 200000000 bytes, found 4'
-    );
-  });
-});
-
-describe('the bytes a dispatch binds', () => {
-  it('counts an image a buffer binding also carries, as a worker copies it too', () => {
-    const image = {
-      format: 'DATA_FORMAT_R32_SFLOAT',
-      width: 2 ** 14,
-      height: 2 ** 12,
-      bytes: new ArrayBuffer(2 ** 28),
-    };
-    const dispatch = { ...dispatchWith(new ArrayBuffer(16)) };
-    const mixed = { set: 9, binding: 0, buffer: new ArrayBuffer(4), image };
-    expect(() => checkDispatch(program(), { ...dispatch, bindings: [mixed] })).toThrow(
-      `expected at most ${2 ** 28} bytes bound in a dispatch, found ${2 ** 28 + 4}`
     );
   });
 });
@@ -441,7 +424,7 @@ void main() {}
   });
 });
 
-describe('checkDispatch on specialisation constants', () => {
+describe('checkedDispatch on specialisation constants', () => {
   const program = () =>
     compiled(`#version 450
 layout(local_size_x = 1) in;
@@ -462,7 +445,7 @@ void main() {}
     ['a fraction for an int', 1, 1.5],
     ['a bool for a float', 2, false],
   ])('refuses %s, as Godot does', (_name, id, value) => {
-    expect(() => checkDispatch(program(), dispatchOf(id, value))).toThrow(
+    expect(() => checkedDispatch(program(), dispatchOf(id, value))).toThrow(
       `Specialization constant provided for id (${id}) is of the wrong type.`
     );
   });
@@ -473,18 +456,18 @@ void main() {}
     [2, 0.25],
     [2, 2],
   ])('takes a value of the type of constant %s', (id, value) => {
-    expect(() => checkDispatch(program(), dispatchOf(id, value))).not.toThrow();
+    expect(() => checkedDispatch(program(), dispatchOf(id, value))).not.toThrow();
   });
 
   it('refuses a bool for a workgroup size', () => {
     const sized = compiled('#version 450\nlayout(local_size_x_id = 3) in;\nvoid main() {}\n');
-    expect(() => checkDispatch(sized, dispatchOf(3, true))).toThrow(
+    expect(() => checkedDispatch(sized, dispatchOf(3, true))).toThrow(
       'Specialization constant provided for id (3) is of the wrong type.'
     );
   });
 
   it('ignores the type of a value for an id the program does not declare', () => {
-    expect(() => checkDispatch(program(), dispatchOf(9, true))).not.toThrow();
+    expect(() => checkedDispatch(program(), dispatchOf(9, true))).not.toThrow();
   });
 });
 

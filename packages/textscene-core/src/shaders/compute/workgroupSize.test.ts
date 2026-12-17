@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
-import { checkDispatch, ComputeDispatchError } from './checkDispatch.js';
+import { checkedDispatch, ComputeDispatchError } from './checkDispatch.js';
 
 const stageOf = (layout: string) => `#version 450
 layout(${layout}) in;
@@ -45,27 +45,27 @@ describe('the workgroup size a dispatch gives', () => {
   const specialised = programOf('local_size_x_id = 0');
 
   it('refuses a specialised size of 0', () => {
-    expect(() => checkDispatch(specialised, dispatchOf(0))).toThrow(ComputeDispatchError);
+    expect(() => checkedDispatch(specialised, dispatchOf(0))).toThrow(ComputeDispatchError);
   });
 
   it('refuses a specialised size past the device limit', () => {
-    expect(() => checkDispatch(specialised, dispatchOf(1025))).toThrow('expected at most 1024');
+    expect(() => checkedDispatch(specialised, dispatchOf(1025))).toThrow('expected at most 1024');
   });
 
   it('refuses a specialised size that a negative int wraps to a large uint', () => {
-    expect(() => checkDispatch(specialised, dispatchOf(-1))).toThrow(ComputeDispatchError);
+    expect(() => checkedDispatch(specialised, dispatchOf(-1))).toThrow(ComputeDispatchError);
   });
 
   it('refuses a workgroup of more invocations than the device runs', () => {
-    expect(() => checkDispatch(programOf('local_size_x = 64, local_size_y = 32'), dispatchOf())).toThrow(
+    expect(() => checkedDispatch(programOf('local_size_x = 64, local_size_y = 32'), dispatchOf())).toThrow(
       'expected at most 1024 invocations in a workgroup, found 2048'
     );
   });
 
   it('takes a workgroup of the most invocations', () => {
     expect(() =>
-      checkDispatch(programOf('local_size_x = 32, local_size_y = 32'), dispatchOf())
+      checkedDispatch(programOf('local_size_x = 32, local_size_y = 32'), dispatchOf())
     ).not.toThrow();
-    expect(() => checkDispatch(specialised, dispatchOf(1024))).not.toThrow();
+    expect(() => checkedDispatch(specialised, dispatchOf(1024))).not.toThrow();
   });
 });
