@@ -8,6 +8,7 @@ import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation';
 import { holdsResource } from '../../../godot/scene/resourceLiteral';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import { unquoteLiteral } from '../../../parser/utils';
+import { animationAfterFrames } from '../../../resources/textures/spriteframes/heldAnimation';
 import type { SpriteFramesAnimation } from '../../../resources/textures/spriteframes/types';
 
 type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
@@ -19,10 +20,7 @@ class AnimatedSpriteState {
 
   setSpriteFrames(frames: Animations | null): void {
     this.frames = frames;
-    if (!frames) return;
-    const first = frames.keys().next();
-    if (first.done) this.setAnimation('');
-    else if (!frames.has(this.animation)) this.setAnimation(first.value);
+    if (frames) this.setAnimation(animationAfterFrames(frames, this.animation));
   }
 
   setAnimation(name: string): void {

@@ -467,6 +467,10 @@ animations = [{
 `;
 
   async function render(animation: string) {
+    return renderTexts({ sprite_frames: 'ExtResource("4_sf")', animation });
+  }
+
+  async function renderTexts(texts: Record<string, string>) {
     const fake = createFakeResourceLoader();
     const bump = new THREE.Texture();
     (bump as unknown as { image: { width: number; height: number } }).image = { width: 24, height: 24 };
@@ -480,10 +484,7 @@ animations = [{
       name: 'A',
       type: 'AnimatedSprite2D',
       children: [],
-      properties: parseAnimatedSprite2D(heading, {
-        sprite_frames: 'ExtResource("4_sf")',
-        animation,
-      }),
+      properties: parseAnimatedSprite2D(heading, texts),
     };
     return ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
@@ -505,6 +506,21 @@ animations = [{
 
   it('selects another clip from the same .tres', async () => {
     await render('&"bump"');
+    expect(frameWidth()).toBe(24); // bump.png
+  });
+
+  it('draws the first clip for no animation, as set_sprite_frames picks it', async () => {
+    await renderTexts({ sprite_frames: 'ExtResource("4_sf")' });
+    expect(frameWidth()).toBe(24); // bump.png
+  });
+
+  it('draws nothing for an animation the frames lack (animated_sprite_2d.cpp:270)', async () => {
+    await render('&"fly"');
+    expect(mountedSlots()).toHaveLength(0);
+  });
+
+  it('draws the first clip where the animation above sprite_frames was cleared', async () => {
+    await renderTexts({ animation: '&"idle"', sprite_frames: 'ExtResource("4_sf")' });
     expect(frameWidth()).toBe(24); // bump.png
   });
 

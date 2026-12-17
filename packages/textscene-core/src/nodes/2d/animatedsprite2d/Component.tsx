@@ -14,6 +14,8 @@ import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
 import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
 import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
+import { animationAfterFrames } from '../../../resources/textures/spriteframes/heldAnimation';
+import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation';
 import { isBackward } from '../../../scene/playback/playbackTarget';
 import type { SpriteFramesAnimation } from '../../../resources/textures/spriteframes/types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
@@ -50,16 +52,17 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // Animation tab lists them (the authored `animation` pre-selects).
   const { registerPlayer } = transport;
   const { speed_scale: speedScale } = props;
+  const heldName = spriteFrames ? heldAnimation(spriteFrames, props) : null;
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    const autoplay = props.animation || undefined;
+    const autoplay = heldName ?? undefined;
     return registerPlayer({ clips: clipNames, durations, loops, autoplay, speedScale });
-  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, speedScale, registerPlayer]);
+  }, [isActive, spriteFrames, clipNames, durations, loops, heldName, speedScale, registerPlayer]);
 
-  // The clip to display: the transport's selected clip while active, else the
-  // authored `animation` (so an unselected/static sprite shows its own clip).
+  // While selected, the transport's clip wins over the one the node holds.
   const effectiveState = isActive ? transport.playState : 'stopped';
-  const currentAnim = pickAnimation(spriteFrames, isActive ? transport.selectedClip : props.animation);
+  const shownName = isActive ? (transport.selectedClip ?? heldName) : heldName;
+  const currentAnim = shownName === null ? null : (spriteFrames?.get(shownName) ?? null);
 
   // Playback advances `playbackFrame` from the transport playhead while
   // playing/paused. When stopped the authored `props.frame` is shown directly.
@@ -175,12 +178,10 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   );
 }
 
-/** Pick the named animation, falling back to the first declared one. */
-function pickAnimation(
-  map: Map<string, SpriteFramesAnimation> | null,
-  name: string | null | undefined
-): SpriteFramesAnimation | null {
-  if (!map) return null;
-  if (name && map.has(name)) return map.get(name)!;
-  return [...map.values()][0] ?? null;
+/** The animation the node holds once its texts apply: a name the frames lack draws nothing (:270-272). */
+function heldAnimation(
+  animations: ReadonlyMap<string, SpriteFramesAnimation>,
+  { animation, isAnimationCleared }: AnimatedSprite2DProperties
+): string {
+  return animation ?? animationAfterFrames(animations, isAnimationCleared ? '' : DEFAULT_ANIMATION_NAME);
 }
