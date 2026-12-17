@@ -159,7 +159,7 @@ function versionParts(text: string): { name: string; value: string } {
 /** Godot sets no limit, so a file, its includes or defines could grow unbounded. Its largest is 106 KB. */
 const STAGE_CHARACTERS_AT_MOST = 4 * 1024 * 1024;
 
-export function checkStageCharacters(characters: number, what: string, position: SourcePosition): void {
+function checkStageCharacters(characters: number, what: string, position: SourcePosition): void {
   if (characters > STAGE_CHARACTERS_AT_MOST)
     throw new ComputeRefusal(
       'unsupported',
