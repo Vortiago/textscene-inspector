@@ -4,7 +4,7 @@ import { addFrameRecorder } from '../frameProfile/frameRecorders.js';
 import type { RecordOptions } from '../frameProfile/frameRecording.js';
 import type { EffectStage } from '../../shaders/effects/effectStages.js';
 import type { PortChannel } from './portChannel.js';
-import { pinShaderTime } from '../shaderTime/canvasShaderTime.js';
+import { pinnedShaderTime, pinShaderTime } from '../shaderTime/canvasShaderTime.js';
 
 /** The worker records its own views when the page asks, as the page's console and Record run do. */
 export function serveFrameRecording(channel: PortChannel): void {
@@ -32,6 +32,7 @@ export function serveFrameRecording(channel: PortChannel): void {
 
 /** The page's recordings take in the worker's views. Returns the removal. */
 export function recordWorkerFrames(channel: PortChannel): () => void {
+  followPagePin(channel);
   return addFrameRecorder({
     recordFrames: (options) => channel.request('recordFrames', [options]),
     recordRun: () => channel.request('recordRun', []),
@@ -41,4 +42,12 @@ export function recordWorkerFrames(channel: PortChannel): () => void {
     },
     pinShaderTime: (seconds) => channel.request('pinShaderTime', [seconds]),
   });
+}
+
+/** A worker started after a pin holds its views at the page's pinned `TIME` too. */
+function followPagePin(channel: PortChannel): void {
+  const pinned = pinnedShaderTime();
+  if (pinned === null) return;
+  // A worker that closes before it answers draws no view, so it has no `TIME` to pin.
+  channel.request('pinShaderTime', [pinned]).catch(() => {});
 }

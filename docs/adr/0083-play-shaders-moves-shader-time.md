@@ -27,5 +27,5 @@ Godot's editor redraws a `TIME` shader every frame (`renderer_canvas_render_rd.c
 - Play shaders off holds `TIME` at the value it reached, and on carries on from there.
 - A mode switch mounts a new renderer, so `TIME` starts at 0 again. Godot keeps one clock across its editor tabs.
 - The In-game view's `TIME` runs from the moment the view mounts, so a capture of it is not repeatable.
-- `TIME` only advances, holds or wraps, so the sky's radiance follows it with Godot's step check (`sky.cpp:1031`) alone.
+- A capture's pin (`pinShaderTime`) sets `TIME`, which Godot's clock never does. A pin that moves `TIME` bakes a `TIME` sky's radiance again (`restartSkyClock`), even to an earlier `TIME`. Otherwise `TIME` only advances, holds or wraps, and the radiance follows it with Godot's step check (`sky.cpp:1031`).
 - The sky value check compares `TIME` with Godot at 0, at 4/3 s and past the rollover. It runs Godot with `--fixed-fps` and the physics jitter fix off, because the jitter fix shortens some steps to meet the physics ticks. The previewer's steps come from its own frames, so the check feeds both clocks the same steps.

@@ -43,4 +43,18 @@ describe('CanvasShaderTime', () => {
     time.set(1, 2.5, 2);
     expect(time.time).toBe(0.5);
   });
+
+  it('counts a jump for a set that moves its time', () => {
+    const time = canvasShaderTime({} as THREE.WebGLRenderer);
+    time.advance(1, 3, 3600);
+    time.set(2, 0.75, 3600);
+    expect(time.jumps).toBe(1);
+  });
+
+  it('counts no jump for a set that holds its time', () => {
+    const time = canvasShaderTime({} as THREE.WebGLRenderer);
+    time.set(1, 0.75, 3600);
+    time.set(2, 0.75, 3600);
+    expect(time.jumps).toBe(1);
+  });
 });

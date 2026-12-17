@@ -44,6 +44,7 @@ import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import {
   isSkyRadianceBehind,
   noteSkyFrame,
+  restartSkyClock,
   stepSkyRadiance,
   type SkyRadianceUpdate,
   type SkyRender,
@@ -237,12 +238,17 @@ export function SkyLayer({
     const shownBackings = new ShownBackings(changingTextures);
     const isDrawnEachBake = isFrameRead || changingTextures.length > 0;
     const shaderTime = canvasShaderTime(gl);
+    let seenJumps = shaderTime.jumps;
     let wasDirtied = false;
     const stepRadiance = (render: SkyRender, camera?: THREE.Camera) => {
       const read = lightsRead.current!;
       bake.followLights(read);
       const lightData = lightDataAt(read, render.exposure);
       const isLightDirtied = noteSkyLights(gl, lightData.lights, lightData.exposure);
+      if (shaderTime.jumps !== seenJumps) {
+        seenJumps = shaderTime.jumps;
+        restartSkyClock(update);
+      }
       const isFrameDirtied =
         !!camera &&
         isFrameRead &&
