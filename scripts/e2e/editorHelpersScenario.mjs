@@ -3,7 +3,7 @@ import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
 import { paintedOutChromeCss } from '../visual/preview/captureContext.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture, shootCanvas } from './openFixture.mjs';
-import { flip, toggleMenu } from './displayMenu.mjs';
+import { flipDisplayToggle, toggleDisplayMenu } from './displayMenu.mjs';
 
 export const HELPERS_FIXTURE = 'unit-editor-helpers.tscn';
 export const FOG_FIXTURE = 'unit-editor-helpers-fog.tscn';
@@ -46,9 +46,9 @@ const hasPerformancePanel = (page) => page.getByTestId(PERFORMANCE_TESTIDS.overl
 
 /** Whether the panel shows after the Performance toggle turns on, and after it turns off. */
 async function performancePanels(page) {
-  await flip(page, 'Performance');
+  await flipDisplayToggle(page, 'Performance');
   const shownOn = await hasPerformancePanel(page);
-  await flip(page, 'Performance');
+  await flipDisplayToggle(page, 'Performance');
   return { shownOn, shownOff: await hasPerformancePanel(page) };
 }
 
@@ -59,14 +59,14 @@ async function runDrawnToggles(browser, baseUrl, fixture) {
     label: 'Editor helpers',
   });
   // Once, so the first frame shows what the menu's first opening changes, before any flip.
-  await toggleMenu(page);
+  await toggleDisplayMenu(page);
   const yielded = await readYielded(page);
-  await toggleMenu(page);
+  await toggleDisplayMenu(page);
   const quality = fixture === FOG_FIXTURE ? await qualityRoundTrip(page) : undefined;
   let previous = await shoot(page);
   const pixels = {};
   for (const label of DRAWN_TOGGLES[fixture]) {
-    await flip(page, label);
+    await flipDisplayToggle(page, label);
     const flipped = await shoot(page);
     pixels[label] = diffMask(previous, flipped).diffPixels;
     previous = flipped;

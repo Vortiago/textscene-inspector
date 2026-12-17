@@ -710,7 +710,7 @@ Godot's `Engine::is_editor_hint()`: true in the editor's views, false where the 
 _Avoid_: "game flag", a per-node "in game" prop.
 
 **Show** (`ViewShow` in `@textscene/utils/viewShow`, ADR-0006):
-The editor helpers a view draws over the scene, one boolean each: `grid`, `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and `performance`. A host gives it as the `show` option, and the toolbar writes it in the shell.
+The editor helpers a view draws over the scene, one boolean each: `grid`, `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog`, `performance` and `playShaders`. A host gives it as the `show` option, and the toolbar writes it in the shell.
 _Avoid_: "toggles" or "display flags" for the option, a separate option for each helper.
 
 **Scene** (`Scene` from `openScene` in `scene/openScene.ts`, ADR-0086):

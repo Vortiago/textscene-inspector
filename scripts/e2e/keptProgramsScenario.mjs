@@ -2,7 +2,7 @@ import { viewStillDrawing } from '../visual/previewServer.mjs';
 import { PERFORMANCE_TESTIDS, UPDATE_BADGE_TESTID } from '../visual/preview/appContract.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
-import { flip, toggleMenu } from './displayMenu.mjs';
+import { flipDisplayToggle, toggleDisplayMenu } from './displayMenu.mjs';
 
 // Labels unmount scene materials, which free their programs as Godot's do.
 export const KEPT_PROGRAM_TOGGLES = {
@@ -16,9 +16,9 @@ const COUNT_READS_HELD = 3;
 const COUNT_READS_MAX = 40;
 
 async function isOn(page, label) {
-  await toggleMenu(page);
+  await toggleDisplayMenu(page);
   const checked = await page.getByTestId(`display-toggle-${label}`).isChecked();
-  await toggleMenu(page);
+  await toggleDisplayMenu(page);
   return checked;
 }
 
@@ -60,7 +60,7 @@ function watchUpdateBadge(testId) {
 /** Flips `label` and reports whether the update badge showed before the view drew it. */
 async function flipShowingBadge(page, label, badges) {
   await page.evaluate(watchUpdateBadge, UPDATE_BADGE_TESTID);
-  await flip(page, label);
+  await flipDisplayToggle(page, label);
   const count = await settledProgramCount(page);
   badges.push({ label, wasShown: await page.evaluate(() => window.__sawUpdateBadge) });
   return count;
@@ -73,7 +73,7 @@ async function runFixture(browser, baseUrl, fixture) {
     label: 'Kept programs',
   });
   try {
-    await flip(page, 'Performance');
+    await flipDisplayToggle(page, 'Performance');
     const flips = {};
     const badges = [];
     for (const label of KEPT_PROGRAM_TOGGLES[fixture]) {

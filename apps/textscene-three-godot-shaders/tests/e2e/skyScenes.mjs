@@ -113,7 +113,7 @@ void sky() {
 }
 `;
 
-/** The previewer's `TIME` after a seek to the time Godot's frames reach, also past a rollover. */
+/** The previewer's `TIME` after a pin at the time Godot's frames reach, also past a rollover. */
 const SEEK_SCENES = [
   { name: 'sky-time-seek-half', clock: { fixedFps: 8, rolloverSeconds: 3600 } },
   { name: 'sky-time-seek-third', clock: { fixedFps: 3, rolloverSeconds: 3600 } },
@@ -127,7 +127,7 @@ const SEEK_SCENES = [
   lights: [],
   rows: ['sky.global.TIME'],
   ...scene,
-  clock: { ...scene.clock, frames: FRAMES_BEFORE_READ, fromSeek: true },
+  clock: { ...scene.clock, frames: FRAMES_BEFORE_READ, fromPin: true },
 }));
 
 /** A sky of one stage built-in, drawn with `body` as its `sky()` function. */
