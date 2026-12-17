@@ -14,14 +14,26 @@ export const stageGlOf = (mode: ViewportMode) => (mode === '2D' ? GL_OVER_CHROME
 export const stageDprOf = (mode: ViewportMode, quality: ViewQuality): number =>
   mode === 'in-game' ? deviceDpr() : previewDprOf(quality);
 
-/** The In-game mode takes no pointer, and the 2D mode picks no node yet. */
+/**
+ * The In-game mode takes no pointer, and the 2D mode picks no node yet.
+ *
+ * @canonical Whether a view mode picks nodes
+ */
 export const picksNodes = (mode: ViewportMode): boolean => mode === '3D';
 
-/** The running game draws no editor helper, whatever the host shows. */
+/**
+ * The running game draws no editor helper, whatever the host shows.
+ *
+ * @canonical The show a view mode draws
+ */
 export const stageShowOf = (mode: ViewportMode, show: Partial<ViewShow> | undefined) =>
   mode === 'in-game' ? { ...show, ...RUNNING_GAME_SHOW } : show;
 
-/** What `mode`'s canvas follows of its view: the page's `<Canvas>` props, a worker root's settings. */
+/**
+ * What `mode`'s canvas follows of its view: the page's `<Canvas>` props, a worker root's settings.
+ *
+ * @canonical The canvas settings of a view mode
+ */
 export function useStageCanvas(mode: ViewportMode) {
   return { gl: stageGlOf(mode), dpr: stageDprOf(mode, useViewQuality()), frameloop: usePreviewFrameloop() };
 }
