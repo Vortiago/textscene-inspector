@@ -7,8 +7,11 @@ import {
   everyExpression,
   everyExpressionIn,
   everyStatement,
+  fixedArraySizeOf,
+  hasArraySize,
   mappedParts,
   mapScoped,
+  RUNTIME_SIZED,
   someIn,
   variablesRead,
   withExpressionsMapped,
@@ -209,5 +212,40 @@ describe('builtInsNamed', () => {
 
   it('names nothing for a shader with no function', () => {
     expect(builtInsNamed(tree(''))).toEqual(new Set());
+  });
+});
+
+describe('array sizes', () => {
+  const sized = (arraySize: number) => variable('values', 'float', at, arraySize);
+  const arrayConstruct: Expression = {
+    kind: 'array construct',
+    type: 'float',
+    arraySize: 2,
+    elements: [leaf('first'), leaf('second')],
+    position: at,
+  };
+
+  it('reads a sized array variable as an array of its size', () => {
+    expect(hasArraySize(sized(3))).toBe(true);
+    expect(fixedArraySizeOf(sized(3))).toBe(3);
+  });
+
+  it('reads an array construct as an array of its size', () => {
+    expect(hasArraySize(arrayConstruct)).toBe(true);
+    expect(fixedArraySizeOf(arrayConstruct)).toBe(2);
+  });
+
+  it('reads one value as no array', () => {
+    expect(hasArraySize(leaf('one'))).toBe(false);
+    expect(fixedArraySizeOf(leaf('one'))).toBeUndefined();
+  });
+
+  it('reads an array of no size as an array with no fixed size', () => {
+    expect(hasArraySize(sized(RUNTIME_SIZED))).toBe(true);
+    expect(fixedArraySizeOf(sized(RUNTIME_SIZED))).toBeUndefined();
+  });
+
+  it('reads an array of one element as fixed', () => {
+    expect(fixedArraySizeOf(sized(1))).toBe(1);
   });
 });

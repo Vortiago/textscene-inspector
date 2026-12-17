@@ -3,6 +3,7 @@
  * harness's source: it calls a launch from `browser.mjs`. A capture that measures against Godot is
  * any script under godot-ref or compare-docs that opens a preview session.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +40,13 @@ describe('a capture that measures against Godot', () => {
 });
 
 describe('a Chromium launch', () => {
-  const launchers = sourceFiles(SCRIPTS)
+  const appHarnesses = execFileSync('git', ['-C', SCRIPTS, 'ls-files', '../apps/*.mjs', '../apps/*.js'], {
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter((path) => path && !path.includes('/dist/'))
+    .map((path) => resolve(SCRIPTS, path));
+  const launchers = [...sourceFiles(SCRIPTS), ...appHarnesses]
     .filter((path) => /chromium\.launch\(/.test(readFileSync(path, 'utf8')))
     .map((path) => relative(SCRIPTS, path));
 

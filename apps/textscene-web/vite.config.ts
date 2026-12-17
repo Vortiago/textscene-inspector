@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { DEV_SITE_EDITION, PUBLIC_SITE_EDITION, isPublicSiteBuild } from './scripts/siteEdition.mjs';
 import { chunkGraph } from './scripts/chunkGraph.mjs';
 import { fixtureMirror } from './scripts/fixtureMirror.mjs';
-import { textureWorkerSource } from '../../packages/textscene-core/src/workers/bundler/vitePlugin.mjs';
+import { workerSources } from '../../packages/textscene-core/src/workers/bundler/vitePlugin.mjs';
 import { WORKSPACE_RENDERER_ALIAS } from '../../scripts/workspaceRenderer.mjs';
 import { renderWorkerEntry } from './scripts/renderWorkerEntry.mjs';
 
@@ -16,13 +16,13 @@ export default defineConfig({
   plugins: [
     react(),
     fixtureMirror(),
-    textureWorkerSource(),
+    workerSources(),
     renderWorker.plugin,
     chunkGraph(isPublicSite ? PUBLIC_SITE_EDITION : DEV_SITE_EDITION),
   ],
   resolve: { alias: WORKSPACE_RENDERER_ALIAS },
   // The render worker reads the job worker's source too.
-  worker: { format: 'es', plugins: () => [textureWorkerSource()] },
+  worker: { format: 'es', plugins: () => [workerSources()] },
   // Relative asset URLs: GitHub Pages serves the public edition under /<repo>/, not at
   // the root. The dev edition keeps `/`, as its `/fixtures/` fetches are root-absolute too.
   base: isPublicSite ? './' : '/',

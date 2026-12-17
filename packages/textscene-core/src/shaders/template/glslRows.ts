@@ -86,7 +86,8 @@ function float16Row(name: string, row: InstructionRow): InstructionRow | undefin
 /** Section 6.1: the exact match, else the fewest implicit conversions, else nothing. */
 export function resolvedOverload(
   rows: readonly InstructionRow[],
-  args: readonly string[]
+  args: readonly string[],
+  written?: ReadonlySet<number>
 ): InstructionRow | undefined {
   let best: InstructionRow | undefined;
   let fewest = Number.POSITIVE_INFINITY;
@@ -95,8 +96,10 @@ export function resolvedOverload(
     if (params.length !== args.length) continue;
     let conversions = 0;
     for (let index = 0; index < params.length; index++) {
-      const from = args[index]!;
-      const to = params[index]!;
+      // An out argument takes the parameter's value, so the parameter converts to the argument.
+      const [from, to] = written?.has(index)
+        ? [params[index]!, args[index]!]
+        : [args[index]!, params[index]!];
       if (from === to || canonicalType(from) === canonicalType(to)) continue;
       if (!convertsImplicitly(from, to)) continue candidate;
       conversions++;

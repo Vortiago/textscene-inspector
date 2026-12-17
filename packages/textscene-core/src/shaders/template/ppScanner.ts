@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../language/compileWork.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import type { Macro } from './preprocess.js';
 import type { Slot, VariantLine } from './variant.js';
@@ -154,7 +155,9 @@ class Scanner {
   }
 
   private push(line: VariantLine, kind: PpTokenKind, text: string, column: number, space: boolean): void {
-    this.out.push({ kind, text, position: positionOf(line, column), space });
+    const position = positionOf(line, column);
+    spendCompileWork(1, position);
+    this.out.push({ kind, text, position, space });
   }
 }
 

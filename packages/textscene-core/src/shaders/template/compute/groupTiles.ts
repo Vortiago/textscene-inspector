@@ -1,3 +1,4 @@
+import { groupedBy } from './groupedBy.js';
 import { writtenNames } from '../../language/assignment.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import {
@@ -24,6 +25,7 @@ import {
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import { asInt, asTexel, constructed, expressionKey, glslCall, isStore, scalar } from './computeCalls.js';
 import { ENTRY_INDEX, entryFillMain, entryWritersOf } from './entryFills.js';
+import { COMPUTE_GROUP_ROW } from './passNames.js';
 import { writerStores, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
 import {
   beforeBarrier,
@@ -117,6 +119,9 @@ export interface GroupTileMains {
   readonly writerMajor: ReadonlySet<string>;
 }
 
+/** The entries of every phase's writer table together, past which a phase draws a fill per write instead. */
+const WRITER_ENTRIES_AT_MOST = 2 ** 22;
+
 /** `main`, lowered, as a fill main per entry written in each phase, and the storing main. */
 export function groupTileMains(
   main: FunctionNode,
@@ -127,6 +132,7 @@ export function groupTileMains(
   const layout: TileLayout = { arrays, writers: writerTilesByArray(phases, arrays, groupSize), groupSize };
   const fills: { target: TileTarget; main: FunctionNode }[] = [];
   const storing: { phase: number; main: FunctionNode }[] = [];
+  let writerEntries = 0;
   for (const [phase, statements] of phases.entries()) {
     const before = withoutSharedStatements(phases.slice(0, phase).flat(), arrays, statements);
     const names = new FreshNames(main);
@@ -136,9 +142,10 @@ export function groupTileMains(
     const filled = withoutStores({ ...main, body: block(shared, main.position) }).body.statements;
     // Only the writer reads a write after the last barrier, from its own locals.
     if (phase === phases.length - 1) continue;
+    const entriesOf = groupedBy(written.entries, (entry) => entry.array);
     for (const array of arrays) {
-      const entries = written.entries.filter((entry) => entry.array === array);
-      if (entries.length === 0) continue;
+      const entries = entriesOf.get(array);
+      if (!entries) continue;
       const target = { kind: 'tile', array, phase } as const;
       const tiles = layout.writers.get(array.name);
       if (tiles) {
@@ -151,8 +158,12 @@ export function groupTileMains(
         continue;
       }
       const keys = entries.map(({ indexKey }) => indexKey);
-      const writers = entryWritersOf([...before, ...statements], array, keys, groupSize);
+      const hasRoom = writerEntries + array.length <= WRITER_ENTRIES_AT_MOST;
+      const writers = hasRoom
+        ? entryWritersOf([...before, ...statements], array, keys, groupSize)
+        : undefined;
       if (writers) {
+        writerEntries += writers.length;
         const previous = entryAt(array, tileTexel(array, variable(ENTRY_INDEX, 'int', main.position)));
         const fill = entryFillMain(main, filled, { array, entries, previous }, tileSize(array), groupSize);
         const entryFill = { fill: 'entry', layers: entries.length, writers } as const;
@@ -314,7 +325,7 @@ function withTileReads<Part extends Expression | Statement>(
   return mapped as Part;
 }
 
-/** The texel of entry `index` in the tile of the invocation's group, groups laid out x first. */
+/** The texel of entry `index` in the tile of the invocation's group, laid out x first from the batch's. */
 function tileTexel(array: SharedArray, index: Expression): Expression {
   const position = index.position;
   const { width, height } = tileSize(array);
@@ -322,7 +333,7 @@ function tileTexel(array: SharedArray, index: Expression): Expression {
   const lane = (name: string, letter: string) =>
     constructed('int', [member(variable(name, 'uvec3', position), letter)], position);
   const entry = asInt(index);
-  const row = operator(
+  const dispatchRow = operator(
     'OP_ADD',
     [
       lane('gl_WorkGroupID', 'y'),
@@ -330,6 +341,7 @@ function tileTexel(array: SharedArray, index: Expression): Expression {
     ],
     position
   );
+  const row = operator('OP_SUB', [dispatchRow, variable(COMPUTE_GROUP_ROW, 'int', position)], position);
   const x = operator(
     'OP_ADD',
     [
@@ -360,6 +372,7 @@ function withoutSharedStatements(
 ): Statement[] {
   const dropped: Statement[] = [];
   const lost = new Set<string>();
+  const sharedNames = new Set(arrays.map(({ name }) => name));
   const drop = (statement: Statement): Statement[] => {
     dropped.push(statement);
     for (const name of writtenNames(block([statement], statement.position))) lost.add(name);
@@ -372,14 +385,14 @@ function withoutSharedStatements(
     // An earlier phase's store draws in that phase's own pass.
     if (isStore(statement)) return [];
     if (isFedByLost(statement, lost)) return drop(statement);
-    if (statement.kind === 'control flow' && !touchesShared(statement.expressions, arrays))
+    if (statement.kind === 'control flow' && !touchesShared(statement.expressions, sharedNames))
       return [
         {
           ...statement,
           blocks: statement.blocks.map((inner) => ({ ...inner, statements: inner.statements.flatMap(keep) })),
         },
       ];
-    if (touchesShared(statementExpressions(statement), arrays)) return drop(statement);
+    if (touchesShared(statementExpressions(statement), sharedNames)) return drop(statement);
     return [statement];
   };
   const kept = statements.flatMap(keep);
@@ -395,12 +408,9 @@ function isFedByLost(statement: Statement, lost: ReadonlySet<string>): boolean {
   return someIn(everyExpressionIn(whole), (part) => part.kind === 'variable' && lost.has(part.name));
 }
 
-function touchesShared(expressions: readonly Expression[], arrays: readonly SharedArray[]): boolean {
+function touchesShared(expressions: readonly Expression[], sharedNames: ReadonlySet<string>): boolean {
   return expressions.some((expression) =>
-    someIn(
-      everyExpression(expression),
-      (part) => part.kind === 'variable' && arrays.some(({ name }) => name === part.name)
-    )
+    someIn(everyExpression(expression), (part) => part.kind === 'variable' && sharedNames.has(part.name))
   );
 }
 

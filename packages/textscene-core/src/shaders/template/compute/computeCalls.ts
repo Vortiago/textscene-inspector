@@ -1,5 +1,6 @@
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { CallNode, Expression, Statement } from '../../language/shaderTree.js';
+import { printExpression } from '../../language/printer.js';
 import { swizzled } from '../../language/swizzle.js';
 import { isCall } from '../../language/treeWalk.js';
 import { builtInOverloads, constructorRow, resolvedOverload } from '../glslRows.js';
@@ -55,9 +56,8 @@ export function imageOf(store: CallNode): string {
   return image.name;
 }
 
-/** A key two expressions share when they are the same apart from where the text holds them. */
-export const expressionKey = (expression: Expression): string =>
-  JSON.stringify(expression, (key, value) => (key === 'position' || key === 'row' ? undefined : value));
+/** A key two expressions share when they are the same apart from where the text holds them: their GLSL. */
+export const expressionKey = (expression: Expression): string => printExpression(expression);
 
 export function asInt(index: Expression): Expression {
   return index.type === 'int' ? index : constructed('int', [index], index.position);

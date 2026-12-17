@@ -1,0 +1,105 @@
+import { ESLint } from 'eslint';
+import { describe, expect, it } from 'vitest';
+import { findRepoRoot } from '../repoRoot.mjs';
+
+const root = findRepoRoot();
+const eslint = new ESLint({ cwd: root });
+const filePath = `${root}/packages/textscene-core/src/shaders/template/compute/scratch.ts`;
+
+async function reports(code) {
+  const [result] = await eslint.lintText(code, { filePath });
+  return result.messages.filter((message) => message.fatal || message.ruleId === 'work/no-nested-scan');
+}
+
+describe('scans of an outer list inside a loop', () => {
+  it('rejects a scan of an outer list in a for-of loop', async () => {
+    const code = `
+      export function stored(parts: string[], images: string[]) {
+        for (const part of parts) if (images.includes(part)) return part;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan', severity: 2 }]);
+  });
+
+  it('rejects a scan of an outer list in a per-element callback', async () => {
+    const code = `
+      export const slots = (count: number[], resources: { slot: number }[]) =>
+        count.map((_, slot) => resources.some((resource) => resource.slot === slot));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an outer list in a callback over a spread list', async () => {
+    const code = `
+      export const layers = (images: { name: string }[]) =>
+        [...new Set(images.map(({ name }) => name))].flatMap((name) => images.filter((image) => image.name === name));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an outer list in a callback a tree visitor runs per statement', async () => {
+    const code = `
+      import { rewriteFunction } from '../../language/lowering/rewrite.js';
+      export const stores = (main: FunctionNode, images: string[]) =>
+        rewriteFunction(main, (statement) => (images.indexOf(statement.kind) < 0 ? [] : statement));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it("allows a scan of each element's own list", async () => {
+    const code = `
+      export const shared = (globals: { words: string[] }[]) =>
+        globals.filter((global) => global.words.includes('shared'));`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a scan of a list the source text fixes', async () => {
+    const code = `
+      const AXES = ['x', 'y', 'z'];
+      export function axes(names: string[]) {
+        const sizes = [2, 3, 4];
+        for (const name of names) if (AXES.includes(name) || sizes.includes(name.length)) return name;
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a scan of a typed array sized by a constant', async () => {
+    const code = `
+      const WORDS = 4;
+      const slotWords = new Uint32Array(WORDS);
+      export const changed = (places: number[][]) => places.some((place) => slotWords.some((word, at) => word !== place[at]));`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a scan inside a loop over a fixed list', async () => {
+    const code = `
+      export const storage = (words: string[]) => (['uniform', 'buffer'] as const).find((word) => words.includes(word));`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a scan of a value each pass assigns', async () => {
+    const code = `
+      export function marked(next: () => string) {
+        let line = next();
+        while (line !== '') {
+          if (line.includes('#include ')) return line;
+          line = next();
+        }
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a scan that resumes where the last pass stopped', async () => {
+    const code = `
+      export function lines(text: string) {
+        let count = 0;
+        for (let at = text.indexOf('\\n'); at >= 0; at = text.indexOf('\\n', at + 1)) count++;
+        return count;
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a find that takes a name, not a callback', async () => {
+    const code = `
+      export function declared(names: string[], scope: { find(name: string): unknown }) {
+        for (const name of names) if (!scope.find(name)) return name;
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+});

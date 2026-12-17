@@ -10,7 +10,7 @@ import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { BlockWords, SLOT_BYTES, UniformBlockNode, type BlockWordsOf } from '../uniforms/uniformBlock.js';
 import { blockLayout, columnStride, type PlacedMember } from './blockLayout.js';
 import { blockValue } from './blockReader.js';
-import { elementOf, glslShapeOf } from './glslTypes.js';
+import { elementOf, glslShapeOf, isSixteenBit } from './glslTypes.js';
 import { initialValue } from './initialValue.js';
 
 /** A uniform block's packing: WebGL 2 reads a uniform block at std140. */
@@ -128,7 +128,7 @@ export class TemplateBlock {
  */
 function valueWriter(type: string): (words: BlockWords, word: number, value: unknown) => void {
   const shape = glslShapeOf(type);
-  if (!shape || shape.scalar === 'float16')
+  if (!shape || isSixteenBit(shape.scalar))
     throw new Error(`expected a 32-bit value type in a block, got ${type}`);
   const { scalar, columns, rows } = shape;
   const columnWords = columns === 1 ? 0 : columnStride(rows, PACKING) / 4;

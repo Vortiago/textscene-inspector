@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../language/compileWork.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import { evaluateCondition } from './ppCondition.js';
 import { type PpToken, scanLines } from './ppScanner.js';
@@ -57,6 +58,9 @@ interface Conditional {
   sawElse: boolean;
 }
 
+/** Macros that double at each level reach any size from a short text: past this, a read is refused. */
+const EXPANDED_TOKENS_AT_MOST = 2 ** 20;
+
 class Preprocessor {
   // Expansion state belongs to this read. A failed expansion must leave the slot's macros untouched.
   private readonly expanding = new Set<Macro>();
@@ -68,6 +72,8 @@ class Preprocessor {
   private readonly directives: KeptDirective[] = [];
   private readonly branches: BranchRecord[] = [];
   private atLineStart = true;
+  /** The tokens every expansion of this read has placed, which `EXPANDED_TOKENS_AT_MOST` bounds. */
+  private expandedTokens = 0;
 
   constructor(tokens: readonly PpToken[], macros: ReadonlyMap<string, Macro>) {
     this.base = { tokens, index: 0 };
@@ -266,16 +272,32 @@ class Preprocessor {
     const args = this.macroArguments(macro, name, fromText);
     if (!args) return false;
     const expandedArgs = args.map((arg) => this.expandedArgument(arg));
-    const body = macro.body.flatMap((token) => {
-      const index = token.kind === 'identifier' ? macro.parameters!.indexOf(token.text) : -1;
-      return index === -1 ? [token] : expandedArgs[index]!;
-    });
-    this.pushExpansion(macro, body, name);
+    const parameterIndexes = new Map(macro.parameters.map((parameter, index) => [parameter, index]));
+    const argumentOf = (token: PpToken) =>
+      token.kind === 'identifier' ? expandedArgs[parameterIndexes.get(token.text) ?? -1] : undefined;
+    const length = macro.body.reduce((sum, token) => sum + (argumentOf(token)?.length ?? 1), 0);
+    spendCompileWork(macro.body.length + length, name.position);
+    this.checkExpandedTokens(this.expandedTokens + length, name);
+    this.pushExpansion(
+      macro,
+      macro.body.flatMap((token) => argumentOf(token) ?? [token]),
+      name
+    );
     return true;
+  }
+
+  private checkExpandedTokens(count: number, name: PpToken): void {
+    if (count > EXPANDED_TOKENS_AT_MOST)
+      this.fail(
+        `macro expansions: expected at most ${EXPANDED_TOKENS_AT_MOST} tokens, found ${count}`,
+        name.position
+      );
   }
 
   /** Pushes a macro's tokens, each at the place of the name it replaces, as glslang reports them. */
   private pushExpansion(macro: Macro, tokens: readonly PpToken[], name: PpToken): void {
+    this.expandedTokens += tokens.length;
+    this.checkExpandedTokens(this.expandedTokens, name);
     this.expanding.add(macro);
     const placed = tokens.map((token) => ({ ...token, position: name.position }));
     this.inputs.push({ tokens: placed, index: 0, macro });

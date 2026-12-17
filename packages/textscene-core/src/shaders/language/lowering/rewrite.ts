@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../compileWork.js';
 import type { BlockNode, FunctionNode, Statement } from '../shaderTree.js';
 
 /** What a statement becomes, its own blocks already rewritten: one statement, or several in order. */
@@ -7,7 +8,8 @@ export function rewriteFunction(definition: FunctionNode, rewrite: StatementRewr
   return { ...definition, body: rewriteBlock(definition.body, rewrite) };
 }
 
-function rewriteBlock(block: BlockNode, rewrite: StatementRewrite): BlockNode {
+export function rewriteBlock(block: BlockNode, rewrite: StatementRewrite): BlockNode {
+  spendCompileWork(block.statements.length, block.position);
   return {
     ...block,
     statements: block.statements.flatMap((statement) => rewrite(withBlocksRewritten(statement, rewrite))),

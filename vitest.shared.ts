@@ -24,6 +24,9 @@ export const sourceResolve = {
       'virtual:texture-worker-source': fileURLToPath(
         new URL('./packages/textscene-core/src/workers/textureWorkerSource.stub.ts', import.meta.url)
       ),
+      'virtual:compute-worker-source': fileURLToPath(
+        new URL('./packages/textscene-core/src/workers/textureWorkerSource.stub.ts', import.meta.url)
+      ),
     },
   },
   ssr: {

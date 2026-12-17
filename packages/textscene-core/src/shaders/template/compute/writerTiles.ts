@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../../language/compileWork.js';
 import { block, operator, variable } from '../../language/lowering/nodes.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { Expression, Scalar, Statement } from '../../language/shaderTree.js';
@@ -6,7 +7,8 @@ import { writtenNames, writtenTargets } from '../../language/assignment.js';
 import { someIn, everyExpression, everyExpressionIn } from '../../language/treeWalk.js';
 import { asTexel, constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
-import { samplerGlobals, sharedArrayOf, sharedWriteOf, type SharedArray } from './sharedArrays.js';
+import { COMPUTE_GROUP_ROW } from './passNames.js';
+import { samplerGlobals, sharedWriteOf, type SharedArray } from './sharedArrays.js';
 
 /** An array one phase fills a layer per write: entry `j` is write `writers[j] % layers` of its writer. */
 export interface WriterTiles {
@@ -123,6 +125,7 @@ function entriesWritten(
   const known = new Map<string, Scalar>();
   const entries: number[] = [];
   for (const statement of statements) {
+    spendCompileWork(1, statement.position);
     const resolved = withLocalIds(statement, ids, local);
     if (firsts.has(statement)) {
       const entry = valueOf(writeOf(resolved, array)!.index, known);
@@ -159,7 +162,7 @@ function entriesIn(
 const isEntryOf = (expression: Expression, array: SharedArray) =>
   expression.kind === 'array element' &&
   expression.array.kind === 'variable' &&
-  sharedArrayOf(expression.array, [array]) !== undefined;
+  expression.array.name === array.name;
 
 /** The texture a read of `array` finds each entry's writer in: its column and row in the group's tiles. */
 export const writerTableName = (array: string) => `compute_writers_${array}`;
@@ -209,7 +212,15 @@ export function writerTexel(
   const [x, y] = groupSize;
   const group = lane(variable('gl_WorkGroupID', 'uvec3', at), 'xy');
   const size = constructed('ivec2', [scalar('int', x, at), scalar('int', y, at)], at);
-  const origin = operator('OP_MUL', [constructed('ivec2', [group], at), size], at);
+  const batchGroup = operator(
+    'OP_SUB',
+    [
+      constructed('ivec2', [group], at),
+      constructed('ivec2', [scalar('int', 0, at), variable(COMPUTE_GROUP_ROW, 'int', at)], at),
+    ],
+    at
+  );
+  const origin = operator('OP_MUL', [batchGroup, size], at);
   const place = places ? summedPlace(places, index) : tablePlace(array, index);
   const layerOrigin = constructed('ivec3', [origin, scalar('int', 0, at)], at);
   return operator('OP_ADD', [layerOrigin, place], at);

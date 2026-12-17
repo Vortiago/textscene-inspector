@@ -1,5 +1,6 @@
 import { binaryLane, convertedLane, unaryLane } from '../language/glslangArithmetic.js';
 import type { Expression, Scalar } from '../language/shaderTree.js';
+import { swizzleLanes } from '../language/swizzle.js';
 import type { ScalarKind } from '../language/types.js';
 
 /** The lanes of a `const` variable by its name, as the scope knows them. */
@@ -18,6 +19,11 @@ export function constantScalar(expression: Expression, lookup: ConstantLookup): 
     }
     case 'operator':
       return operatorValue(expression.op, expression.operands, expression.type, lookup);
+    case 'member': {
+      const { owner } = expression;
+      if (expression.name.length !== 1 || owner.kind !== 'variable' || !owner.isConst) return undefined;
+      return lookup(owner.name)?.[swizzleLanes(expression)[0]!];
+    }
     default:
       return undefined;
   }

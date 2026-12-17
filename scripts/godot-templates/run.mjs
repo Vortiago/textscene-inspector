@@ -8,7 +8,13 @@ import { godotVersion } from '../godot-shader-language/readSource.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { MODE_TABLE_SOURCES, modeTable } from './modeTables.mjs';
 import { CHECKSUMS_PATH, renderChecksums } from './templateDownload.mjs';
-import { GODOT_LICENCE, renderTemplateFiles, TEMPLATE_FILES_PATH } from './templateFiles.mjs';
+import {
+  FSR_TEMPLATE_FILES_PATH,
+  GODOT_LICENCE,
+  renderFsrTemplateFiles,
+  renderTemplateFiles,
+  TEMPLATE_FILES_PATH,
+} from './templateFiles.mjs';
 
 const OUT_DIR = join(REPO_ROOT, 'packages/textscene-core/src/shaders/template');
 
@@ -39,6 +45,7 @@ function main() {
     [join(OUT_DIR, 'modeTables.generated.ts'), renderModeTables(godotDir, version)],
     [CHECKSUMS_PATH, renderChecksums(godotDir)],
     [TEMPLATE_FILES_PATH, renderTemplateFiles(godotDir)],
+    [FSR_TEMPLATE_FILES_PATH, renderFsrTemplateFiles(godotDir)],
   ];
   const options = { tool: 'godot-templates' };
   if (process.argv.includes('--check')) {

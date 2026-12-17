@@ -9,6 +9,7 @@ import { lifetimePlugin } from './scripts/frameGarbage/memoDispose.mjs';
 import { projectedKeyPlugin } from './scripts/frameGarbage/projectedKey.mjs';
 import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
+import { shaderWorkPlugin } from './scripts/shaderWork/nestedScan.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
 const REACT_AND_THREE_IMPORTS = [
@@ -109,6 +110,37 @@ const BROWSER_AND_NODE_SOURCES = [
   'packages/textscene-utils/src/**/*.{ts,tsx}',
   'packages/textscene-previewer/src/**/*.{ts,tsx}',
 ];
+
+/** The shader module's imports (ADR-0072). */
+const SHADER_MODULE_IMPORTS = {
+  group: [
+    'react',
+    'react/*',
+    'react-dom',
+    'react-dom/*',
+    '@react-three/*',
+    '*.tsx',
+    '**/*.tsx',
+    ...CORE_DIRECTORIES_OUTSIDE_SHADERS.flatMap((directory) => [`**/${directory}`, `**/${directory}/**`]),
+    // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
+    '!three/**',
+    // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
+    '!@textscene/utils',
+    '!@textscene/utils/perObject',
+    '!@textscene/utils/truncate',
+    '!@textscene/utils/logger',
+  ],
+  message:
+    'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+};
+
+/** The CPU evaluator builds or copies a typed value only through meteredValues.ts, which spends its lanes. */
+const UNMETERED_VALUES = {
+  group: ['./values.js', '**/cpu/values.js'],
+  importNames: ['cloned', 'zeroValue'],
+  message:
+    'Build or copy a value with zeroCopierFor or copied (cpu/meteredValues.ts), which spend its lanes as steps. Or add `// eslint-disable-next-line no-restricted-imports -- <what bounds the copy>`.',
+};
 
 /** One `no-restricted-imports` setting: a later block's setting replaces an earlier one, so each block lists every group it needs. */
 function restrictedImports(patterns, paths = []) {
@@ -283,6 +315,59 @@ const EAGER_SHADER_SEARCH = {
   message:
     'Search a shader tree with someIn or a for-of loop. Copying the walk to an array visits every node even when the first matches.',
 };
+
+const LONE_OPERAND = {
+  selector:
+    ":matches(CallExpression[callee.property.name='map'] > ArrowFunctionExpression > " +
+    "CallExpression.body[callee.property.name='expression'], " +
+    "CallExpression[callee.property.name='expression'] > TSNonNullExpression > " +
+    "MemberExpression[object.property.name='operands'], " +
+    "CallExpression[callee.property.name='expression'] > MemberExpression[object.property.name='operands'])",
+  message:
+    'Compile the operands of one node with compiler.operands: it copies an operand that a later one may write. Or add `// eslint-disable-next-line no-restricted-syntax -- <why no later operand writes it>`.',
+};
+
+const HAND_ROLLED_WRITE = {
+  selector: "MemberExpression[property.name='length'] > CallExpression.object[callee.name='writtenTargets']",
+  message:
+    'Ask whether a node writes with writesOrCalls or WriteFinder from template/compute/sideEffects.ts: an atomic or an image store writes through an `in` operand, which writtenTargets does not list.',
+};
+
+const HAND_ROLLED_SCOPE = {
+  selector:
+    ':matches(ClassDeclaration[id.name=/Scope$/], ' +
+    'TSTypeAliasDeclaration[id.name=/Scope$/] > TSTypeReference.typeAnnotation[typeName.name=/Map$/], ' +
+    "NewExpression[callee.name='Map'][arguments.0.name=/^(outer|inner|scope|enclosing|parent)$|Scope$/], " +
+    "NewExpression[callee.name='Map'][arguments.0.property.name=/^(outer|inner|scope|enclosing|parent)$|Scope$|Globals$/])",
+  message:
+    'Keep names in a NameScope and walk blocks with innerScopes from language/nameScope.ts: a copied map per block gave if/else branches and switch labels the wrong scope.',
+};
+
+const JSON_KEY = {
+  selector: "CallExpression[callee.object.name='JSON'][callee.property.name='stringify']",
+  message:
+    'Key a compute cache or comparison with text built from its parts, as printExpression or a join: JSON.stringify follows field order, and writes -0 as 0 and NaN and Infinity as null.',
+};
+
+const UNBOUNDED_MODULE_CACHE = {
+  selector:
+    ':matches(Program, ExportNamedDeclaration) > VariableDeclaration > ' +
+    'VariableDeclarator:not([id.typeAnnotation.typeAnnotation.typeName.name=/^Readonly/]) > ' +
+    'NewExpression.init[callee.name=/^(Map|Set)$/][arguments.length=0]',
+  message:
+    'A module Map or Set that runs fill outlives every program, and user input can grow it: bound it, key it with perObject, or add `// eslint-disable-next-line no-restricted-syntax -- <what bounds it>`.',
+};
+
+/** The guards of every compute pass: the names it scopes, the keys it compares, and the caches it keeps. */
+const PASS_LOCAL_NAME = {
+  selector:
+    "CallExpression[callee.name=/^(variable|declaration)$/][arguments.0.type='Literal']" +
+    ':not([arguments.0.value=/^(compute_|gl_)/])',
+  message:
+    'Name a lowering value with the compute_ prefix, which webgl2Plan keeps out of user programs, or take one from FreshNames: a bare name can shadow a user global.',
+};
+
+const COMPUTE_GUARDS = [HAND_ROLLED_SCOPE, JSON_KEY, UNBOUNDED_MODULE_CACHE, PASS_LOCAL_NAME];
 
 /** A restored context refuses a lost one's object, so an object that may outlive a restore checks first. */
 const RAW_GL_DELETE = {
@@ -507,33 +592,18 @@ export default [
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': restrictedImports(
-        [
-          {
-            group: [
-              'react',
-              'react/*',
-              'react-dom',
-              'react-dom/*',
-              '@react-three/*',
-              '*.tsx',
-              '**/*.tsx',
-              ...CORE_DIRECTORIES_OUTSIDE_SHADERS.flatMap((directory) => [
-                `**/${directory}`,
-                `**/${directory}/**`,
-              ]),
-              // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
-              '!three/**',
-              // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
-              '!@textscene/utils',
-              '!@textscene/utils/perObject',
-              '!@textscene/utils/truncate',
-              '!@textscene/utils/logger',
-            ],
-            message:
-              'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
-          },
-          ...NODE_ONLY_PATTERNS,
-        ],
+        [SHADER_MODULE_IMPORTS, ...NODE_ONLY_PATTERNS],
+        NODE_BUILTIN_PATHS
+      ),
+    },
+  },
+  // A user program sets the sizes of its values, so every build or copy of one spends steps.
+  {
+    files: ['packages/textscene-core/src/shaders/compute/**/*.ts'],
+    ignores: ['**/*.test.ts', 'packages/textscene-core/src/shaders/compute/cpu/meteredValues.ts'],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [SHADER_MODULE_IMPORTS, UNMETERED_VALUES, ...NODE_ONLY_PATTERNS],
         NODE_BUILTIN_PATHS
       ),
     },
@@ -568,6 +638,60 @@ export default [
     rules: {
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
     },
+  },
+  // The GLSL parser and the passes before compute share its scope rules.
+  {
+    files: [
+      'packages/textscene-core/src/shaders/template/**/*.ts',
+      'packages/textscene-core/src/shaders/language/constantReads.ts',
+    ],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BROWSER_AND_NODE_GUARDS,
+        MODULE_EXPRESSION_CACHE,
+        HAND_ROLLED_SCOPE,
+      ],
+    },
+  },
+  {
+    files: [
+      'packages/textscene-core/src/shaders/compute/**/*.ts',
+      'packages/textscene-core/src/shaders/template/compute/**/*.ts',
+    ],
+    ignores: ['**/*.test.ts', '**/template/compute/sideEffects.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BROWSER_AND_NODE_GUARDS,
+        MODULE_EXPRESSION_CACHE,
+        HAND_ROLLED_WRITE,
+        ...COMPUTE_GUARDS,
+      ],
+    },
+  },
+  // An operand evaluated to a value's storage changes if a later operand writes that storage.
+  {
+    files: ['packages/textscene-core/src/shaders/compute/cpu/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BROWSER_AND_NODE_GUARDS,
+        MODULE_EXPRESSION_CACHE,
+        LONE_OPERAND,
+        HAND_ROLLED_WRITE,
+        ...COMPUTE_GUARDS,
+      ],
+    },
+  },
+  // A user program sets the lengths of a loop and of a scan inside it, so the pair costs their product.
+  {
+    files: ['packages/textscene-core/src/shaders/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    plugins: { work: shaderWorkPlugin },
+    rules: { 'work/no-nested-scan': 'error' },
   },
   {
     files: ['packages/textscene-core/src/{resources,r3f/canvasShader,r3f/textureAtlas}/**/*.{ts,tsx}'],

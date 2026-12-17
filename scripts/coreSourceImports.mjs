@@ -110,3 +110,16 @@ export function exportsOf(files) {
   }
   return exports;
 }
+
+/** The relative specifiers of a module's value imports and re-exports, which plain Node loads. */
+export function relativeValueImportsOf(text) {
+  const source = ts.createSourceFile('module.ts', text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  return source.statements.flatMap((statement) => {
+    const isImport = ts.isImportDeclaration(statement) && !statement.importClause?.isTypeOnly;
+    const isReExport = ts.isExportDeclaration(statement) && !statement.isTypeOnly;
+    const specifier = (isImport || isReExport) && statement.moduleSpecifier;
+    return specifier && ts.isStringLiteral(specifier) && specifier.text.startsWith('.')
+      ? [specifier.text]
+      : [];
+  });
+}

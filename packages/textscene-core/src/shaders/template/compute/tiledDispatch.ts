@@ -2,12 +2,21 @@ import * as THREE from 'three';
 import { copyTexels } from '../../pipeline/copyTexels.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { perObject } from '@textscene/utils/perObject';
-import { drawComputeReading, type PassValues } from './drawCompute.js';
+import type { PassValues } from './drawCompute.js';
+import { drawInChunks, type DrawnRegion, type DrawSpend } from './chunkedDraws.js';
+import {
+  batchPointRanges,
+  batchRowsOf,
+  canBatch,
+  type GroupBatch,
+  type TileFootprint,
+} from './groupBatches.js';
+import { COMPUTE_GROUP_ROW } from './passNames.js';
 import type { ComputeTarget, ScatterTarget } from './computePasses.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { tileSize, type TileTarget } from './groupTiles.js';
 import { layeredTarget } from './layeredTargets.js';
-import { TilePairs } from './tilePairs.js';
+import { pairBytes, TilePairs } from './tilePairs.js';
 import { COMPUTE_ATLAS_SIZE, COMPUTE_LAYER, computeOriginName, computeSizeName } from './scatterPasses.js';
 import { sharedTextureName } from './sharedArrays.js';
 import { writerPlaces, writerTableName } from './writerTiles.js';
@@ -32,6 +41,9 @@ const TILE_OPTIONS = {
   magFilter: THREE.NearestFilter,
 } as const;
 
+/** The region's target before a draw names its own. */
+const NO_TARGET = new THREE.WebGLRenderTarget(1, 1);
+
 /** A tile that no phase has written yet holds zeros, as no read of it is defined. */
 const NO_TILE = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
 NO_TILE.needsUpdate = true;
@@ -47,6 +59,15 @@ interface TileVersions {
   next: THREE.WebGLRenderTarget | undefined;
 }
 
+/** Whether a draw binds a resource of GLSL type `type`: a 2D image as a target, a 2D sampler as a texture. */
+export const canDrawResource = (type: string): boolean => /^(image|sampler)2D$/.test(type);
+
+/** Whether `run` reads the target back as a result: a texel image of one layer, a tile or a shared array. */
+export const canReadBackTarget = (target: ComputeTarget): boolean =>
+  target.kind === 'tile' ||
+  target.kind === 'shared' ||
+  (target.kind === 'image' && target.layer === undefined && target.layers === undefined);
+
 /** One compute stage's draws with a tile per group, run as Godot's one dispatch. Written only by `run`. */
 export class TiledDispatch {
   private readonly tiles = new TilePairs();
@@ -61,15 +82,43 @@ export class TiledDispatch {
   private readonly versions = new Map<string, TileVersions>();
   /** Only the arrays written this phase change at its barrier. The slots belong to this dispatch. */
   private readonly written: TileVersions[] = [];
-  /** What each draw binds, in order: the template's values, the shared inputs and the placing. */
-  private readonly sources: PassValues[] = [{}, {}, {}];
-  /** What a draw per layer binds: the template's values, the shared inputs, its placing and its layer. */
-  private readonly layerSources: PassValues[] = [{}, {}, {}, { [COMPUTE_LAYER]: 0 }];
+  /** The first row of groups of the batch a run draws, which its tiles start from. */
+  private readonly batchValues: Record<string, number> = { [COMPUTE_GROUP_ROW]: 0 };
+  /** What each draw binds, in order: the template's values, the shared inputs, the placing and the batch. */
+  private readonly sources: PassValues[] = [{}, {}, {}, this.batchValues];
+  /** What a draw per layer binds: those of a draw, with its layer before the batch. */
+  private readonly layerSources: PassValues[] = [{}, {}, {}, { [COMPUTE_LAYER]: 0 }, this.batchValues];
+  /** Where each draw lands, rewritten by each draw. */
+  private readonly region: DrawnRegion = {
+    target: NO_TARGET,
+    layer: 0,
+    mip: 0,
+    firstRow: 0,
+    rowCount: Infinity,
+  };
+  /** The batch of groups a run draws, or nothing when it draws every group at once. Written only by `run`. */
+  private batch: GroupBatch | undefined;
+  /** The groups whose tiles a run holds: the dispatch's, or a batch's rows of them. */
+  private readonly tileGroups: [number, number, number] = [1, 1, 1];
+  private readonly ranges: number[] = [];
   /** The run `runPhases` draws. Written only by `run`. */
   private runGroups: readonly [number, number, number] | undefined;
   private runImages: StoredImages | undefined;
+  private runSpend: DrawSpend | undefined;
+
+  private readonly isBatchable: boolean;
+  /** The bytes the writer and entry tables take once a run builds them, in JS and again on the GPU. */
+  readonly tableBytes: number;
+  /** The batch rows `batchRows` last found, kept so a dispatch of unchanged size finds no footprint again. */
+  private readonly sizedRows: { groups: number[]; sideAtMost: number; rows: number | undefined } = {
+    groups: [0, 0, 0],
+    sideAtMost: 0,
+    rows: undefined,
+  };
 
   constructor(readonly draws: readonly ComputeDraw[]) {
+    this.isBatchable = draws.every(({ target }) => canBatch(target));
+    this.tableBytes = tableBytesOf(draws);
     for (const { target } of draws) {
       if (target.kind === 'tile' && !this.versions.has(target.array.name))
         this.versions.set(target.array.name, { current: undefined, next: undefined });
@@ -77,27 +126,85 @@ export class TiledDispatch {
   }
 
   /**
-   * Runs the dispatch of `groups` with the template's inputs `values`, storing into `images`.
+   * Runs the dispatch of `groups` with the inputs `values`, storing into `images`; `spend` may stop it.
    * @perFrame
    */
   run(
     gl: THREE.WebGLRenderer,
     groups: readonly [number, number, number],
     values: PassValues,
-    images: StoredImages
+    images: StoredImages,
+    spend?: DrawSpend
   ): void {
     this.runGroups = groups;
+    this.runSpend = spend;
     this.sources[0] = values;
     this.runImages = images;
+    this.tiles.startRun();
     try {
-      // The passes of a phase draw into the same tile, so no draw may clear it.
-      drawOffscreen(gl, this.runPhases, gl);
+      const rows = this.batchRows(groups, gl.capabilities.maxTextureSize);
+      if (rows === undefined) this.runWhole(gl, groups);
+      else this.runBatches(gl, groups, rows);
     } finally {
       this.versions.forEach(resetTile);
+      this.batch = undefined;
+      this.batchValues[COMPUTE_GROUP_ROW] = 0;
       this.runGroups = undefined;
       this.runImages = undefined;
+      this.runSpend = undefined;
       this.sources[0] = EMPTY_VALUES;
       this.layerSources[0] = EMPTY_VALUES;
+    }
+  }
+
+  /**
+   * The rows of groups a batch of `groups` takes, nothing for all at once, or 0 where no batch fits.
+   * @perFrame
+   */
+  batchRows(groups: readonly [number, number, number], sideAtMost: number): number | undefined {
+    if (this.versions.size === 0) return undefined;
+    const sized = this.sizedRows;
+    if (sized.groups[0] === groups[0] && sized.groups[1] === groups[1] && sized.groups[2] === groups[2])
+      if (sized.sideAtMost === sideAtMost) return sized.rows;
+    const rows = batchRowsOf(this.footprintOf, groups, sideAtMost);
+    sized.groups[0] = groups[0];
+    sized.groups[1] = groups[1];
+    sized.groups[2] = groups[2];
+    sized.sideAtMost = sideAtMost;
+    sized.rows = rows === undefined || this.isBatchable ? rows : 0;
+    return sized.rows;
+  }
+
+  /** @perFrame */
+  private runWhole(gl: THREE.WebGLRenderer, groups: readonly [number, number, number]): void {
+    this.tileGroups[0] = groups[0];
+    this.tileGroups[1] = groups[1];
+    this.tileGroups[2] = groups[2];
+    // The passes of a phase draw into the same tile, so no draw may clear it.
+    drawOffscreen(gl, this.runPhases, gl);
+  }
+
+  /**
+   * Each batch of `rows` rows of groups in turn, its tiles empty at its start as a dispatch's are.
+   * @perFrame
+   */
+  private runBatches(gl: THREE.WebGLRenderer, groups: readonly [number, number, number], rows: number): void {
+    if (rows === 0) throw new Error(`expected tiles a row of ${groups[0]} groups fills to fit the device`);
+    const groupsY = groups[1];
+    const batch: GroupBatch = { z: 0, firstRow: 0, rows };
+    this.batch = batch;
+    for (batch.z = 0; batch.z < groups[2]; batch.z++) {
+      for (batch.firstRow = 0; batch.firstRow < groupsY; batch.firstRow += rows) {
+        batch.rows = Math.min(rows, groupsY - batch.firstRow);
+        // A batch's tiles start empty, so an earlier batch's pair of another extent may be freed for its own.
+        this.tiles.startRun();
+        this.batchValues[COMPUTE_GROUP_ROW] = batch.firstRow + batch.z * groupsY;
+        this.tileGroups[0] = groups[0];
+        this.tileGroups[1] = batch.rows;
+        this.tileGroups[2] = 1;
+        drawOffscreen(gl, this.runPhases, gl);
+        this.versions.forEach(resetTile);
+      }
     }
   }
 
@@ -120,7 +227,7 @@ export class TiledDispatch {
         phase = target.phase;
         const tile = versions.get(target.array.name)!;
         if (!tile.next) {
-          tile.next = this.nextTile(gl, draw, groups, tile.current);
+          tile.next = this.nextTile(gl, draw, tile.current);
           written[writeCount++] = tile;
         }
         this.drawTile(gl, draw, groups, tile.next);
@@ -184,11 +291,11 @@ export class TiledDispatch {
   private nextTile(
     gl: THREE.WebGLRenderer,
     draw: ComputeDraw,
-    groups: readonly [number, number, number],
     before: THREE.Texture | undefined
   ): THREE.WebGLRenderTarget {
     const { array } = draw.target as TileTarget;
-    const pair = this.tiles.pairFor(array.name, tileExtent(draw, groups), writerLayersOf(draw), tileTarget);
+    const extent = tileExtent(draw, this.tileGroups);
+    const pair = this.tiles.pairFor(array.name, extent, writerLayersOf(draw), tileTarget);
     const tile = pair[0].texture === before ? pair[1] : pair[0];
     // A writer or entry fill draws every entry, so only a point fill keeps the entries before it.
     if (before && !(draw.target as TileTarget).fill) copyTexels(gl, before, tile);
@@ -206,7 +313,7 @@ export class TiledDispatch {
     const layers = writerLayersOf(draw);
     // A writer fill draws a colour into each layer of its tile.
     const drawn = layers === undefined ? tile : layeredTarget(gl, tile, 0, layerIndices(layers));
-    drawComputeReading(gl, draw, this.sources, drawn);
+    this.drawBatched(gl, draw, this.sources, drawn, 0, 0);
   }
 
   /** @perFrame */
@@ -221,10 +328,10 @@ export class TiledDispatch {
     if (stored?.isEachLayer) return this.drawEachLayer(gl, draw, target, mip);
     if (stored?.layers) {
       const layers = layeredTarget(gl, target, mip, layersFrom(stored.layers, layer));
-      return drawComputeReading(gl, draw, this.sources, layers);
+      return this.drawBatched(gl, draw, this.sources, layers, 0, 0);
     }
     // A pass of one constant layer of an `image2DArray` draws that layer of the image's layers.
-    drawComputeReading(gl, draw, this.sources, target, layer + (stored?.layer ?? 0), mip);
+    this.drawBatched(gl, draw, this.sources, target, layer + (stored?.layer ?? 0), mip);
   }
 
   /**
@@ -281,7 +388,58 @@ export class TiledDispatch {
     const layerValue = sources[3] as Record<string, number>;
     for (let drawn = 0; drawn < count; drawn++) {
       layerValue[COMPUTE_LAYER] = drawn;
-      drawComputeReading(gl, draw, sources, target, first + drawn, mip);
+      this.drawBatched(gl, draw, sources, target, first + drawn, mip);
+    }
+  }
+
+  /**
+   * Draws into `layer` and `mip` of `target` the batch's points or rows, in chunks.
+   * @perFrame
+   */
+  private drawBatched(
+    gl: THREE.WebGLRenderer,
+    draw: ComputeDraw,
+    sources: readonly PassValues[],
+    target: THREE.WebGLRenderTarget,
+    layer: number,
+    mip: number
+  ): void {
+    const { region, batch } = this;
+    region.target = target;
+    region.layer = layer;
+    region.mip = mip;
+    region.firstRow = 0;
+    region.rowCount = Infinity;
+    if (batch && draw.dispatch) return this.drawPointBatch(gl, draw, sources, batch);
+    if (batch && draw.target.kind === 'image') {
+      region.firstRow = batch.firstRow * draw.groupSize[1];
+      region.rowCount = batch.rows * draw.groupSize[1];
+    }
+    drawInChunks(gl, draw, sources, region, this.runSpend);
+  }
+
+  /**
+   * The point ranges of the batch's invocations, each drawn in chunks.
+   * @perFrame
+   */
+  private drawPointBatch(
+    gl: THREE.WebGLRenderer,
+    draw: ComputeDraw,
+    sources: readonly PassValues[],
+    batch: GroupBatch
+  ): void {
+    const geometry = draw.mesh.geometry;
+    const { start, count } = geometry.drawRange;
+    const isPerGroup = draw.target.kind === 'scatter' && draw.target.local !== undefined;
+    const { ranges } = this;
+    const rangeCount = batchPointRanges(batch, this.runGroups!, draw.groupSize, isPerGroup, ranges);
+    try {
+      for (let index = 0; index < rangeCount; index++) {
+        geometry.setDrawRange(ranges[index * 2]!, ranges[index * 2 + 1]!);
+        drawInChunks(gl, draw, sources, this.region, this.runSpend);
+      }
+    } finally {
+      geometry.setDrawRange(start, count);
     }
   }
 
@@ -301,6 +459,32 @@ export class TiledDispatch {
     }
     draw.dispatch(invocationsOf(draw, groups));
     return atlasOf(width, height);
+  }
+
+  /**
+   * What the tile pairs of a dispatch of `groups` hold.
+   * @notPerFrame found once for each size of a dispatch, which `batchRows` keeps
+   */
+  readonly footprintOf = (groups: readonly [number, number, number]): TileFootprint => {
+    const counted = new Set<string>();
+    let bytes = 0;
+    let width = 0;
+    let height = 0;
+    for (const draw of this.draws) {
+      const { target } = draw;
+      if (target.kind !== 'tile' || counted.has(target.array.name)) continue;
+      counted.add(target.array.name);
+      const [columns, rows] = tileExtent(draw, groups);
+      bytes += pairBytes(columns, rows, writerLayersOf(draw));
+      width = Math.max(width, columns);
+      height = Math.max(height, rows);
+    }
+    return { bytes, width, height };
+  };
+
+  /** The bytes the tile targets this keeps between runs take on the GPU. */
+  get tileBytes(): number {
+    return this.tiles.heldBytes;
   }
 
   dispose(): void {
@@ -336,6 +520,24 @@ function tileExtent(draw: ComputeDraw, groups: readonly [number, number, number]
 }
 
 type WriterTarget = TileTarget & { writers: readonly number[]; layers: number };
+
+/** A table's texel holds four floats, and its data stays in JS beside the GPU's copy. */
+const TABLE_ENTRY_BYTES = 16 * 2;
+
+/** Writer tables are one per array, as `updateTable` keys them; entry tables are one per draw. */
+function tableBytesOf(draws: readonly ComputeDraw[]): number {
+  const tabled = new Set<string>();
+  let entries = 0;
+  for (const { target } of draws) {
+    if (target.kind !== 'tile' || !target.writers) continue;
+    if (target.fill === 'writer') {
+      if (tabled.has(target.array.name)) continue;
+      tabled.add(target.array.name);
+    }
+    entries += target.writers.length;
+  }
+  return entries * TABLE_ENTRY_BYTES;
+}
 
 const tableNameOf = perObject((array: TileTarget['array']) => writerTableName(array.name));
 const tileSizeOf = perObject(tileSize);
@@ -423,7 +625,11 @@ function resetTile(tile: TileVersions): void {
   tile.next = undefined;
 }
 
+/** Image counts and layer counts that keep their lists; past it, the one made longest ago goes. */
+const COUNTS_KEPT = 32;
+
 /** Each image count's atlas, made once: the drawn image fills it and the others hold no texel. */
+// eslint-disable-next-line no-restricted-syntax -- COUNTS_KEPT bounds it
 const scatterAtlases = new Map<number, ScatterAtlas>();
 
 interface ScatterAtlas {
@@ -456,6 +662,7 @@ function newScatterAtlas(count: number): ScatterAtlas {
     values[computeSizeName(image)] = imageSize;
   });
   const atlas = { values, size, sizes };
+  keepAtMost(scatterAtlases, COUNTS_KEPT - 1);
   scatterAtlases.set(count, atlas);
   return atlas;
 }
@@ -499,7 +706,13 @@ function newShift(
 
 const disposeTexture = (texture: THREE.Texture) => texture.dispose();
 
+/** Deletes the entries made longest ago until `map` holds at most `size`. */
+function keepAtMost(map: Map<number, unknown>, size: number): void {
+  while (map.size > size) map.delete(map.keys().next().value!);
+}
+
 /** Each layer count's layer indices, made once. */
+// eslint-disable-next-line no-restricted-syntax -- COUNTS_KEPT bounds it
 const layerIndicesBySize = new Map<number, readonly number[]>();
 
 /** @perFrame */
@@ -510,6 +723,7 @@ function layerIndices(layers: number): readonly number[] {
 /** @notPerFrame a layer count gets its indices once */
 function newLayerIndices(layers: number): readonly number[] {
   const indices = Array.from({ length: layers }, (_, layer) => layer);
+  keepAtMost(layerIndicesBySize, COUNTS_KEPT - 1);
   layerIndicesBySize.set(layers, indices);
   return indices;
 }

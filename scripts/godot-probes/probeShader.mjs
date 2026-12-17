@@ -125,7 +125,7 @@ const LANE_OF_BITS = {
 };
 
 /** The shading language that gives the bits of a lane of each scalar kind. */
-const BITS_OF = {
+export const BITS_OF = {
   float: (lane) => `floatBitsToUint(${lane})`,
   int: (lane) => `uint(${lane})`,
   uint: (lane) => lane,
@@ -133,13 +133,14 @@ const BITS_OF = {
 };
 
 /** The lane of the result the pixel writes: a matrix's columns one after the other. */
-function resultLane(type) {
+export function resultLane(type) {
   const { lanes, columns } = PROBE_TYPES[type];
   if (lanes === 1) return 'result';
   return columns === undefined ? 'result[lane]' : `result[lane / ${columns}][lane % ${columns}]`;
 }
 
-function readArgument(type, index) {
+/** The argument of parameter `index` for the current `row`, read from the uniform array `p<index>`. */
+export function readArgument(type, index) {
   const { scalar, lanes: size, columns } = PROBE_TYPES[type];
   const lanes = Array.from({ length: size }, (_, lane) =>
     LANE_OF_BITS[scalar](`p${index}[row * ${size} + ${lane}]`)

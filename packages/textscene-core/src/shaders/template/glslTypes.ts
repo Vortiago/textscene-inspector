@@ -1,4 +1,6 @@
-export type GlslScalar = 'bool' | 'int' | 'uint' | 'float' | 'float16';
+import { matrixName } from '../language/types.js';
+
+export type GlslScalar = 'bool' | 'int' | 'uint' | 'float' | 'float16' | 'int16' | 'uint16';
 
 /** A value type: a scalar, a vector (one column) or a matrix. */
 export interface GlslShape {
@@ -15,6 +17,8 @@ const VECTOR_PREFIX: Readonly<Record<GlslScalar, string>> = {
   uint: 'uvec',
   float: 'vec',
   float16: 'f16vec',
+  int16: 'i16vec',
+  uint16: 'u16vec',
 };
 
 const SCALAR_NAME: Readonly<Record<GlslScalar, string>> = {
@@ -23,22 +27,40 @@ const SCALAR_NAME: Readonly<Record<GlslScalar, string>> = {
   uint: 'uint',
   float: 'float',
   float16: 'float16_t',
+  int16: 'int16_t',
+  uint16: 'uint16_t',
 };
 
-/** The name of a value type: `float`, `uvec3`, `mat3`, `mat3x4`, `f16vec2`. */
+/**
+ * The lanes of a value of `shape`, a matrix's columns one after the other.
+ * @canonical The lanes of a GLSL shape
+ */
+export const laneCountOf = (shape: GlslShape): number => shape.columns * shape.rows;
+
+/**
+ * Whether a value of `shape` is one lane.
+ * @canonical Whether a GLSL shape is one lane
+ */
+export const isScalarShape = (shape: GlslShape): boolean => shape.columns === 1 && shape.rows === 1;
+
+/**
+ * Whether `shape` is a matrix, not a scalar or a vector.
+ * @canonical Whether a GLSL shape is a matrix
+ */
+export const isMatrixShape = (shape: GlslShape): boolean => shape.columns > 1;
+
+/** The name of a value type: `float`, `uvec3`, `mat3`, `mat3x4`, `f16vec2`, `u16vec3`. */
 export function shapeName(shape: GlslShape): string {
   if (shape.columns === 1)
     return shape.rows === 1 ? SCALAR_NAME[shape.scalar] : `${VECTOR_PREFIX[shape.scalar]}${shape.rows}`;
   const prefix = shape.scalar === 'float16' ? 'f16mat' : 'mat';
-  return shape.columns === shape.rows
-    ? `${prefix}${shape.columns}`
-    : `${prefix}${shape.columns}x${shape.rows}`;
+  return matrixName(shape.columns, shape.rows, prefix);
 }
 
 function valueShapes(): Map<string, GlslShape> {
   const shapes = new Map<string, GlslShape>();
   const add = (shape: GlslShape) => shapes.set(shapeName(shape), shape);
-  for (const scalar of ['bool', 'int', 'uint', 'float', 'float16'] as const)
+  for (const scalar of ['bool', 'int', 'uint', 'float', 'float16', 'int16', 'uint16'] as const)
     for (const rows of [1, 2, 3, 4]) add({ scalar, columns: 1, rows });
   for (const scalar of ['float', 'float16'] as const)
     for (const columns of [2, 3, 4]) for (const rows of [2, 3, 4]) add({ scalar, columns, rows });
@@ -106,7 +128,21 @@ const CONVERSIONS: Readonly<Partial<Record<GlslScalar, readonly GlslScalar[]>>> 
   int: ['uint', 'float'],
   uint: ['float'],
   float16: ['float'],
+  // Intermediate.cpp isIntegralPromotion, isIntegralConversion and isFPIntegralConversion.
+  int16: ['uint16', 'int', 'uint', 'float16', 'float'],
+  uint16: ['int', 'uint', 'float16', 'float'],
 };
+
+/** Whether `scalar` is a signed or unsigned integer, 16 or 32 bits wide. */
+export const isIntegerScalar = (scalar: GlslScalar): boolean =>
+  scalar === 'int' || scalar === 'uint' || scalar === 'int16' || scalar === 'uint16';
+
+/**
+ * Whether `scalar` is one of the 16-bit types of `GL_EXT_shader_explicit_arithmetic_types`.
+ * @canonical Whether a GLSL scalar is a 16-bit type
+ */
+export const isSixteenBit = (scalar: GlslScalar): scalar is 'float16' | 'int16' | 'uint16' =>
+  scalar === 'float16' || scalar === 'int16' || scalar === 'uint16';
 
 /** Whether a value of type `from` converts implicitly to type `to` (section 4.1.10). */
 export function convertsImplicitly(from: string, to: string): boolean {
@@ -114,7 +150,7 @@ export function convertsImplicitly(from: string, to: string): boolean {
   const source = SHAPES.get(from);
   const target = SHAPES.get(to);
   if (!source || !target || source.columns !== target.columns || source.rows !== target.rows) return false;
-  if (source.columns > 1 && source.scalar !== 'float16') return false;
+  if (isMatrixShape(source) && source.scalar !== 'float16') return false;
   return CONVERSIONS[source.scalar]?.includes(target.scalar) ?? false;
 }
 
@@ -134,6 +170,10 @@ export interface SizedType {
   readonly type: string;
   readonly arraySize?: number;
 }
+
+/** Whether two types are one: the same element type and the same outermost array size, none for a value. */
+export const isSameType = (a: SizedType, b: SizedType): boolean =>
+  a.type === b.type && (a.arraySize ?? 0) === (b.arraySize ?? 0);
 
 /** Outermost first, inner sizes in the element type: `vec4 a[7][5]` is 7 of `vec4[5]`. */
 export function arrayOf(type: string, sizes: readonly number[]): SizedType {
@@ -161,12 +201,14 @@ export function baseTypeOf(type: string): string {
 export function lengthOf(type: string): number {
   const shape = SHAPES.get(type);
   if (!shape) return 0;
-  return shape.columns > 1 ? shape.columns : shape.rows;
+  return isMatrixShape(shape) ? shape.columns : shape.rows;
 }
 
 /** The type of part `index` of an initialiser list of a vector or a matrix: a scalar or a column. */
 export function initialiserPart(type: string, index: number): SizedType | undefined {
   const shape = SHAPES.get(type);
   if (!shape || index >= lengthOf(type)) return undefined;
-  return { type: shapeName({ scalar: shape.scalar, columns: 1, rows: shape.columns > 1 ? shape.rows : 1 }) };
+  return {
+    type: shapeName({ scalar: shape.scalar, columns: 1, rows: isMatrixShape(shape) ? shape.rows : 1 }),
+  };
 }

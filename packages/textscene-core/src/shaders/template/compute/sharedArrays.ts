@@ -1,6 +1,7 @@
+import { perObject } from '@textscene/utils/perObject';
 import { variable } from '../../language/lowering/nodes.js';
 import { swizzled } from '../../language/swizzle.js';
-import { writtenTargets } from '../../language/assignment.js';
+import { rootName, writtenTargets } from '../../language/assignment.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { BlockNode, Expression, Statement } from '../../language/shaderTree.js';
 import {
@@ -72,9 +73,13 @@ function samplerGlobal(name: string, type: string, position: SourcePosition): Gl
   };
 }
 
+const arraysByName = perObject(
+  (arrays: readonly SharedArray[]) => new Map(arrays.map((array) => [array.name, array]))
+);
+
 /** The shared array `array`, a variable, names, or nothing. */
 export function sharedArrayOf(array: Expression & { kind: 'variable' }, arrays: readonly SharedArray[]) {
-  return arrays.find(({ name }) => name === array.name);
+  return arraysByName(arrays).get(array.name);
 }
 
 /** The shared array an assignment statement writes an element of, or nothing. */
@@ -203,37 +208,63 @@ function readsAny(expression: Expression, names: ReadonlySet<string>): boolean {
 /** The ids that differ from one group to the next, and every local a value or a branch of them reaches. */
 const GROUP_IDS = ['gl_GlobalInvocationID', 'gl_WorkGroupID'];
 
-function groupTainted(body: BlockNode): Set<string> {
-  const tainted = new Set(GROUP_IDS);
-  const reads = (expression: Expression) => readsAny(expression, tainted);
-  const walk = (inner: BlockNode, isTaintedBranch: boolean): boolean => {
-    let changed = false;
-    const mark = (name: string) => {
-      if (!tainted.has(name)) {
-        tainted.add(name);
-        changed = true;
+/** Built once per body: `dependsOnGroup` runs for each shared write of it. */
+const groupTainted = perObject((body: BlockNode) => reachedFrom(GROUP_IDS, new GroupFlows(body).flows));
+
+/** The names `flows` reaches from `starts`, in one walk along its edges. */
+function reachedFrom(starts: readonly string[], flows: ReadonlyMap<string, readonly string[]>): Set<string> {
+  const reached = new Set(starts);
+  const pending = [...starts];
+  while (pending.length)
+    for (const next of flows.get(pending.pop()!) ?? [])
+      if (!reached.has(next)) {
+        reached.add(next);
+        pending.push(next);
       }
-    };
-    for (const statement of inner.statements) {
-      if (statement.kind === 'declaration')
-        for (const { name, value } of statement.declarators)
-          if (isTaintedBranch || (value && reads(value))) mark(name);
-      for (const expression of statementExpressions(statement))
-        for (const target of writtenTargets(expression))
-          if (isTaintedBranch || reads(expression)) mark(rootOf(target));
-      const isBranchTainted =
-        isTaintedBranch || (statement.kind === 'control flow' && statement.expressions.some(reads));
-      for (const nested of statementBlocks(statement)) changed = walk(nested, isBranchTainted) || changed;
-    }
-    return changed;
-  };
-  while (walk(body, false));
-  return tainted;
+  return reached;
 }
 
-function rootOf(target: Expression): string {
-  if (target.kind === 'variable') return target.name;
-  if (target.kind === 'member' || target.kind === 'field') return rootOf(target.owner);
-  if (target.kind === 'array element') return rootOf(target.array);
-  throw new Error(`expected a place to write, got ${target.kind}`);
+/** Each name to the names its values and branches write. A branch node is `#` and a number. */
+class GroupFlows {
+  readonly flows = new Map<string, string[]>();
+  private branches = 0;
+
+  constructor(body: BlockNode) {
+    this.walk(body, undefined);
+  }
+
+  private walk(block: BlockNode, branch: string | undefined): void {
+    for (const statement of block.statements) {
+      if (statement.kind === 'declaration')
+        for (const { name, value } of statement.declarators) this.write(name, value, branch);
+      for (const expression of statementExpressions(statement))
+        for (const target of writtenTargets(expression)) this.write(rootName(target), expression, branch);
+      const inner = this.branchOf(statement, branch);
+      for (const nested of statementBlocks(statement)) this.walk(nested, inner);
+    }
+  }
+
+  private write(name: string, value: Expression | undefined, branch: string | undefined): void {
+    if (branch) this.flow(branch, name);
+    if (value) for (const read of namesRead(value)) this.flow(read, name);
+  }
+
+  private branchOf(statement: Statement, outer: string | undefined): string | undefined {
+    if (statement.kind !== 'control flow' || statement.expressions.length === 0) return outer;
+    const branch = `#${this.branches++}`;
+    if (outer) this.flow(outer, branch);
+    for (const expression of statement.expressions)
+      for (const read of namesRead(expression)) this.flow(read, branch);
+    return branch;
+  }
+
+  private flow(from: string, to: string): void {
+    const targets = this.flows.get(from);
+    if (targets) targets.push(to);
+    else this.flows.set(from, [to]);
+  }
+}
+
+function* namesRead(expression: Expression): Generator<string> {
+  for (const part of everyExpression(expression)) if (part.kind === 'variable') yield part.name;
 }

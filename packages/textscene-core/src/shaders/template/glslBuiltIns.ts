@@ -113,6 +113,167 @@ function subgroupDeclarations(): string[] {
   ];
 }
 
+const ATOMIC_OPERATIONS = ['Add', 'Min', 'Max', 'And', 'Or', 'Xor', 'Exchange'];
+
+/** The atomic that compares: it takes a second value, so its declaration differs from the others. */
+const COMPARING_ATOMIC = 'CompSwap';
+
+/** One atomic function: the operation it makes, on an image or on memory. */
+export interface AtomicOperation {
+  readonly isImage: boolean;
+  /** The name without its prefix: `Add` for `atomicAdd` and `imageAtomicAdd`. */
+  readonly operation: string;
+}
+
+const ATOMIC_FUNCTIONS = new Map<string, AtomicOperation>(
+  [...ATOMIC_OPERATIONS, COMPARING_ATOMIC].flatMap((operation) => [
+    [`atomic${operation}`, { isImage: false, operation }],
+    [`imageAtomic${operation}`, { isImage: true, operation }],
+  ])
+);
+
+/**
+ * The atomic operation a function name is, or nothing for any other name.
+ *
+ * @canonical The operation of an atomic memory or image function name
+ */
+export const atomicOperationOf = (name: string): AtomicOperation | undefined => ATOMIC_FUNCTIONS.get(name);
+/** Section 8.12: each image type, the coordinate its texel takes, a sample index after it, and its size. */
+const IMAGE_SHAPES = [
+  ['image1D', 'int', 'int'],
+  ['image2D', 'ivec2', 'ivec2'],
+  ['image3D', 'ivec3', 'ivec3'],
+  ['image2DRect', 'ivec2', 'ivec2'],
+  ['imageCube', 'ivec3', 'ivec2'],
+  ['imageBuffer', 'int', 'int'],
+  ['image1DArray', 'ivec2', 'ivec2'],
+  ['image2DArray', 'ivec3', 'ivec3'],
+  ['imageCubeArray', 'ivec3', 'ivec3'],
+  ['image2DMS', 'ivec2, int', 'ivec2'],
+  ['image2DMSArray', 'ivec3, int', 'ivec3'],
+] as const;
+
+/** The image load, store, size and sample count functions of every image type. */
+function imageDeclarations(): string[] {
+  return [
+    ...IMAGE_SHAPES.flatMap(([image, coordinate, size]) => [
+      `gvec4 imageLoad(g${image}, ${coordinate})`,
+      `void imageStore(g${image}, ${coordinate}, gvec4)`,
+      `${size} imageSize(g${image})`,
+    ]),
+    'int imageSamples(gimage2DMS)',
+    'int imageSamples(gimage2DMSArray)',
+  ];
+}
+
+/** Sections 8.11 and 8.12: the atomic memory and image functions over `int` and `uint`. */
+function atomicDeclarations(): string[] {
+  return ['int', 'uint'].flatMap((scalar) => {
+    const prefix = scalar[0] === 'u' ? 'u' : 'i';
+    return [
+      ...ATOMIC_OPERATIONS.map((operation) => `${scalar} atomic${operation}(${scalar}, ${scalar})`),
+      `${scalar} atomic${COMPARING_ATOMIC}(${scalar}, ${scalar}, ${scalar})`,
+      ...IMAGE_SHAPES.flatMap(([image, coordinate]) => [
+        ...ATOMIC_OPERATIONS.map(
+          (operation) => `${scalar} imageAtomic${operation}(${prefix}${image}, ${coordinate}, ${scalar})`
+        ),
+        `${scalar} imageAtomic${COMPARING_ATOMIC}(${prefix}${image}, ${coordinate}, ${scalar}, ${scalar})`,
+      ]),
+    ];
+  });
+}
+
+/** Section 8.6: the matrix functions over non-square matrices, which the shading language has not. */
+function nonSquareMatrixDeclarations(): string[] {
+  const sizes = [2, 3, 4];
+  return sizes.flatMap((columns) =>
+    sizes
+      .filter((rows) => rows !== columns)
+      .flatMap((rows) => {
+        const matrix = `mat${columns}x${rows}`;
+        return [
+          `${matrix} outerProduct(vec${rows}, vec${columns})`,
+          `mat${rows}x${columns} transpose(${matrix})`,
+          `${matrix} matrixCompMult(${matrix}, ${matrix})`,
+        ];
+      })
+  );
+}
+
+/** A scalar, then its vectors of two to four lanes: `int16_t`, `i16vec2`, `i16vec3`, `i16vec4`. */
+export const typesOfLanes = (scalar: string, prefix: string): string[] => [
+  scalar,
+  ...[2, 3, 4].map((lanes) => `${prefix}${lanes}`),
+];
+
+const BOOLS = typesOfLanes('bool', 'bvec');
+const HALVES = typesOfLanes('float16_t', 'f16vec');
+const INT16S = typesOfLanes('int16_t', 'i16vec');
+const UINT16S = typesOfLanes('uint16_t', 'u16vec');
+const COMPARISONS = ['lessThan', 'lessThanEqual', 'greaterThan', 'greaterThanEqual', 'equal', 'notEqual'];
+
+/** The functions over one 16-bit integer kind: its scalar, then its vectors (Initialize.cpp:3896). */
+function integerDeclarations(types: string[], isSigned: boolean): string[] {
+  const [scalar, ...vectors] = types as [string, ...string[]];
+  const names = (list: string[], declare: (name: string) => string[]) => list.flatMap(declare);
+  const each = (declare: (type: string, index: number) => string) => types.map(declare);
+  return [
+    ...(isSigned ? names(['abs', 'sign'], (name) => each((t) => `${t} ${name}(${t})`)) : []),
+    ...names(['min', 'max'], (name) => [
+      ...each((t) => `${t} ${name}(${t}, ${t})`),
+      ...vectors.map((t) => `${t} ${name}(${t}, ${scalar})`),
+    ]),
+    ...each((t) => `${t} clamp(${t}, ${t}, ${t})`),
+    ...vectors.map((t) => `${t} clamp(${t}, ${scalar}, ${scalar})`),
+    ...each((t, index) => `${t} mix(${t}, ${t}, ${BOOLS[index]})`),
+    ...each((t) => `${t} bitfieldExtract(${t}, int16_t, int16_t)`),
+    ...each((t) => `${t} bitfieldInsert(${t}, ${t}, int16_t, int16_t)`),
+    ...names(['bitCount', 'findLSB', 'findMSB'], (name) =>
+      each((t, index) => `${INT16S[index]} ${name}(${t})`)
+    ),
+    ...names(COMPARISONS, (name) => vectors.map((t, index) => `${BOOLS[index + 1]} ${name}(${t}, ${t})`)),
+  ];
+}
+
+/** `name` over each lane count of `from` that has a `to`, skipping the lane counts in `missing`. */
+const casts = (name: string, from: string[], to: string[], missing: number[] = []) =>
+  // eslint-disable-next-line work/no-nested-scan -- a fixed table of at most four lane counts
+  from.flatMap((type, index) => (missing.includes(index) ? [] : [`${to[index]} ${name}(${type})`]));
+
+/** `frexp` and `ldexp` on halves, with an exponent of each lane count of `exponents`. */
+const exponentDeclarations = (exponents: string[]) =>
+  HALVES.flatMap((type, index) => [
+    `${type} frexp(${type}, ${exponents[index]})`,
+    `${type} ldexp(${type}, ${exponents[index]})`,
+  ]);
+
+/** The 16-bit integer functions that `GL_EXT_shader_explicit_arithmetic_types` adds (Initialize.cpp:3896). */
+function sixteenBitDeclarations(): string[] {
+  return [
+    ...integerDeclarations(INT16S, true),
+    ...integerDeclarations(UINT16S, false),
+    // Initialize.cpp:3975 spells `halhBitsToInt16` for the three-lane form, so `halfBitsToInt16` lacks it.
+    ...casts('halfBitsToInt16', HALVES, INT16S, [2]),
+    ...casts('float16BitsToInt16', HALVES, INT16S),
+    ...casts('halfBitsToUint16', HALVES, UINT16S),
+    ...casts('float16BitsToUint16', HALVES, UINT16S),
+    ...casts('int16BitsToFloat16', INT16S, HALVES),
+    ...casts('int16BitsToHalf', INT16S, HALVES),
+    ...casts('uint16BitsToFloat16', UINT16S, HALVES),
+    ...casts('uint16BitsToHalf', UINT16S, HALVES),
+    'int packInt2x16(i16vec2)',
+    'uint packUint2x16(u16vec2)',
+    'i16vec2 unpackInt2x16(int)',
+    'u16vec2 unpackUint2x16(uint)',
+    'int pack32(i16vec2)',
+    'uint pack32(u16vec2)',
+    'i16vec2 unpack16(int)',
+    'u16vec2 unpack16(uint)',
+    ...exponentDeclarations(typesOfLanes('int', 'ivec')),
+    ...exponentDeclarations(INT16S),
+  ];
+}
+
 /** `g` before a type is no prefix, `i` or `u`, and `gen` one to four lanes. Each expands to its rows. */
 const DECLARATIONS = [
   // Section 8.8 gives a signed count, which Godot types as the value's type through implicit conversion.
@@ -124,30 +285,8 @@ const DECLARATIONS = [
   'genI mix(genI, genI, genB)',
   'genU mix(genU, genU, genB)',
   'genB mix(genB, genB, genB)',
-  // Section 8.12: image functions, for the image types the templates declare.
-  'gvec4 imageLoad(gimage2D, ivec2)',
-  'gvec4 imageLoad(gimage2DArray, ivec3)',
-  'gvec4 imageLoad(gimage3D, ivec3)',
-  'void imageStore(gimage2D, ivec2, gvec4)',
-  'void imageStore(gimage2DArray, ivec3, gvec4)',
-  'void imageStore(gimage3D, ivec3, gvec4)',
-  'ivec2 imageSize(gimage2D)',
-  'ivec3 imageSize(gimage2DArray)',
-  'ivec3 imageSize(gimage3D)',
-  'uint imageAtomicAdd(uimage2D, ivec2, uint)',
-  'uint imageAtomicAdd(uimage3D, ivec3, uint)',
-  'uint imageAtomicOr(uimage2D, ivec2, uint)',
-  'uint imageAtomicOr(uimage3D, ivec3, uint)',
-  'uint imageAtomicOr(uimage2DArray, ivec3, uint)',
-  // Section 8.11: atomic memory functions.
-  'uint atomicAdd(uint, uint)',
-  'int atomicAdd(int, int)',
-  'uint atomicOr(uint, uint)',
-  'int atomicOr(int, int)',
-  'uint atomicMax(uint, uint)',
-  'int atomicMax(int, int)',
-  'uint atomicMin(uint, uint)',
-  'int atomicMin(int, int)',
+  ...imageDeclarations(),
+  ...atomicDeclarations(),
   // Section 8.16: barriers.
   'void barrier()',
   'void memoryBarrier()',
@@ -156,6 +295,11 @@ const DECLARATIONS = [
   'void memoryBarrierBuffer()',
   'void groupMemoryBarrier()',
   ...subgroupDeclarations(),
+  ...nonSquareMatrixDeclarations(),
+  // GL_EXT_shader_explicit_arithmetic_types_float16: two halves in the bits of a uint.
+  'f16vec2 unpackFloat2x16(uint)',
+  'uint packFloat2x16(f16vec2)',
+  ...sixteenBitDeclarations(),
   // GL_KHR_vulkan_glsl: subpass inputs.
   'vec4 subpassLoad(subpassInput)',
   // Section 8.9.2: the forms over shadow samplers and the offset forms the shading language has not.
@@ -167,16 +311,34 @@ const DECLARATIONS = [
   'float textureProj(sampler2DShadow, vec4, float)',
   'float textureProjLod(sampler2DShadow, vec4, float)',
   'vec4 textureGather(sampler2DShadow, vec2, float)',
+  // Section 8.9: the 1D forms the shading language has not, of the reads the compute port runs.
+  'int textureSize(gsampler1D, int)',
+  'gvec4 texture(gsampler1D, float)',
+  'gvec4 textureLod(gsampler1D, float, float)',
+  'gvec4 textureLodOffset(gsampler1D, float, float, int)',
+  'gvec4 texelFetch(gsampler1D, int, int)',
   'gvec4 textureLodOffset(gsampler2D, vec2, float, ivec2)',
   'gvec4 textureLodOffset(gsampler2DArray, vec3, float, ivec2)',
   'gvec4 textureLodOffset(gsampler3D, vec3, float, ivec3)',
   'gvec4 texelFetch(gsampler2DMS, ivec2, int)',
+  'gvec4 texelFetch(gtexture2DMS, ivec2, int)',
+  'gvec4 texelFetch(gsampler2DMSArray, ivec3, int)',
+  'gvec4 texelFetch(gtexture2DMSArray, ivec3, int)',
   'gvec4 texelFetch(gtexture2D, ivec2, int)',
   'gvec4 texelFetch(gtexture2DArray, ivec3, int)',
   'gvec4 texelFetch(gtexture3D, ivec3, int)',
   'ivec2 textureSize(gsampler2DMS)',
+  'ivec2 textureSize(gtexture2DMS)',
+  'ivec3 textureSize(gsampler2DMSArray)',
+  'ivec3 textureSize(gtexture2DMSArray)',
+  // Initialize.cpp:6518: from version 430, over each multisample sampler and texture.
+  'int textureSamples(gsampler2DMS)',
+  'int textureSamples(gtexture2DMS)',
+  'int textureSamples(gsampler2DMSArray)',
+  'int textureSamples(gtexture2DMSArray)',
   'ivec2 textureSize(gtexture2D, int)',
   'ivec3 textureSize(gtexture3D, int)',
+  'ivec3 textureSize(gsamplerCubeArray, int)',
   'gvec4 textureGather(gsampler2DArray, vec3, int)',
 ];
 

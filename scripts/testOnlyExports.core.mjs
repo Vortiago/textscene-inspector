@@ -53,6 +53,8 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   // The builds and the cache are module state, so each test starts from the one reset that aborts
   // the builds in flight and clears the cache.
   'resources/textures/proceduralBuilds.ts#resetProceduralTextures',
+  // No runtime code lists the built-ins with out arguments, and a test holds them to GLSL's out parameters.
+  'shaders/compute/cpu/builtInFunctions.ts#OUTPUT_BUILT_INS',
   // The round trip test prints each parsed tree back to text, which no transpilation needs.
   'shaders/language/printer.ts#printShader',
   // The tree check proves each parsed tree has Godot's node types and positions, in tests only.
@@ -69,6 +71,8 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   'shaders/sky/radiance/octmapPasses.ts#roughnessValues',
   // The template check prints each parsed template stage back to text, which no draw needs.
   'shaders/template/printTemplate.ts#printTemplateStage',
+  // No runtime code lists the unported names, and a test checks that none has a built-in row.
+  'shaders/template/unportedGlsl.ts#UNPORTED_NAMES',
   // Vitest resolves `virtual:texture-worker-source` here (`vitest.shared.ts`), which no import names.
   'workers/textureWorkerSource.stub.ts#default',
 ];

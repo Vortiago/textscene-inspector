@@ -3,7 +3,7 @@ import { parseTemplateStage } from '../parseTemplate.js';
 import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
 import { variantLines } from '../variant.js';
-import { computePasses } from './computePasses.js';
+import { colorCountOf, computePasses, type ComputeTarget } from './computePasses.js';
 import { withHeldMembers } from './heldMembers.js';
 import { ownTemplateStage } from '../link.js';
 
@@ -25,6 +25,30 @@ function stageOf(main: string, globals = '') {
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;
 
 describe('computePasses', () => {
+  it('plans many stores at a local address in a time that grows with the stores, not their square', () => {
+    const stores = 'imageStore(first, p, vec4(1.0));\n'.repeat(3000);
+    const main = `ivec2 p = ivec2(gl_GlobalInvocationID.xy);\n${stores}`;
+    const [pass] = computePasses(stageOf(main));
+    expect(pass!.target.kind).toBe('image');
+  });
+
+  it("bounds the entries of every phase's writer table together, however large the array", () => {
+    const phase = 'cache[gl_LocalInvocationIndex] = 1.0;\nbarrier();\n';
+    const main = `${phase.repeat(16)}imageStore(first, ivec2(gl_GlobalInvocationID.xy), vec4(cache[0]));`;
+    const passes = computePasses(stageOf(main, 'shared float cache[1000000];'));
+    const entries = passes.reduce(
+      (sum, { target }) => sum + ('writers' in target ? target.writers!.length : 0),
+      0
+    );
+    expect(entries).toBeLessThanOrEqual(2 ** 22);
+  });
+
+  it('takes the last size a workgroup layout gives an axis, as glslang does', () => {
+    const main = 'imageStore(first, ivec2(gl_GlobalInvocationID.xy), vec4(1.0));';
+    const [pass] = computePasses(stageOf(main, 'layout(local_size_x = 1, local_size_x = 2) in;'));
+    expect(pass!.groupSize).toEqual([2, 8, 1]);
+  });
+
   it('uses a direct depth copy only when the pass rules out a vertical flip', () => {
     const stage = ownTemplateStage('effects/copy.glsl', 'compute', '#define MODE_SIMPLE_COPY_DEPTH\n');
     const kind = (flags: number) =>
@@ -128,6 +152,22 @@ describe('computePasses', () => {
       'uniform ivec2 offset;'
     );
     expect(computePasses(stage).map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'first' }]);
+  });
+
+  it('scatters a store moved by a function that reads the invocation, not a direct pass', () => {
+    const stage = stageOf(
+      'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(first, pos + shift(), vec4(1.0));',
+      'ivec2 shift() { return ivec2(int(gl_GlobalInvocationID.x), 0); }'
+    );
+    expect(computePasses(stage)[0]!.target.kind).toBe('scatter');
+  });
+
+  it('scatters a store moved by a global that main writes from the invocation, not a direct pass', () => {
+    const stage = stageOf(
+      'held = ivec2(gl_GlobalInvocationID.xy);\nivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(first, pos + held, vec4(1.0));',
+      'ivec2 held;'
+    );
+    expect(computePasses(stage)[0]!.target.kind).toBe('scatter');
   });
 
   it("gives a moved store's fragment the invocation the offset moved there, and discards one no group runs", () => {
@@ -264,6 +304,16 @@ describe('computePasses', () => {
     ]);
   });
 
+  it('counts the stores of the labels a case falls through into, up to its break', () => {
+    const stage = stageOf(
+      'uint m = gl_GlobalInvocationID.x;\nswitch (m) {\ncase 0u: imageStore(first, ivec2(m, 0), vec4(1.0));\ncase 1u: imageStore(first, ivec2(m, 1), vec4(1.0)); break;\ndefault: imageStore(first, ivec2(m, 2), vec4(1.0));\n}'
+    );
+    expect(computePasses(stage).map((pass) => pass.target)).toEqual([
+      { kind: 'scatter', images: ['first'], ordinal: 0 },
+      { kind: 'scatter', images: ['first'], ordinal: 1 },
+    ]);
+  });
+
   it("keeps a scatter's store in compute_value and its place in the atlas in compute_place", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(second, ivec2(id) * 2, vec4(1.0));'
@@ -388,6 +438,25 @@ describe('computePasses', () => {
       },
       { kind: 'image', name: 'first' },
     ]);
+  });
+
+  it('finds the group in a value it reaches through assignments written in reverse order', () => {
+    const count = 4000;
+    const declared = Array.from({ length: count + 1 }, (_, index) => `float a${index} = 0.0;`);
+    const chain = Array.from({ length: count }, (_, index) => `a${count - index} = a${count - index - 1};`);
+    const stage = stageOf(
+      [
+        'uvec2 id = gl_GlobalInvocationID.xy;',
+        ...declared,
+        ...chain,
+        'a0 = float(id.x);',
+        `cache[gl_LocalInvocationIndex] = vec4(a${count});`,
+        'barrier();',
+        'imageStore(first, ivec2(id), cache[0]);',
+      ].join('\n'),
+      'shared vec4 cache[64];'
+    );
+    expect(computePasses(stage)[0]!.target).toMatchObject({ kind: 'tile', fill: 'writer' });
   });
 
   it('fills a tile in one pass, a fragment per invocation keeping each of its writes in a colour of its own', () => {
@@ -552,5 +621,36 @@ describe('computePasses', () => {
     ]);
     expect(passes.slice(0, 7).every(({ target }) => 'fill' in target && target.fill === 'entry')).toBe(true);
     expect(passes.at(-1)!.target).toMatchObject({ kind: 'scatter', local: 0 });
+  });
+});
+
+describe('colorCountOf', () => {
+  const array = { name: 'cache', elementType: 'float', length: 16 };
+  const tile = (extra: object): ComputeTarget => ({ kind: 'tile', array, phase: 0, ordinal: 0, ...extra });
+
+  it('counts a colour for each layer of a writer fill', () => {
+    expect(colorCountOf(tile({ fill: 'writer', layers: 3 }))).toBe(3);
+  });
+
+  it('counts one colour for an entry fill', () => {
+    expect(colorCountOf(tile({ fill: 'entry', layers: 3 }))).toBe(1);
+  });
+
+  it('counts one colour for a tile drawn as points', () => {
+    expect(colorCountOf(tile({}))).toBe(1);
+  });
+
+  it('counts a colour for each layer of an image drawn together', () => {
+    expect(colorCountOf({ kind: 'image', name: 'first', layers: [0, 1, 2, 3] })).toBe(4);
+  });
+
+  it('counts one colour for an image of one layer', () => {
+    expect(colorCountOf({ kind: 'image', name: 'first', layer: 2 })).toBe(1);
+    expect(colorCountOf({ kind: 'image', name: 'first' })).toBe(1);
+  });
+
+  it('counts one colour for a shared array and for scatter points', () => {
+    expect(colorCountOf({ kind: 'shared', array })).toBe(1);
+    expect(colorCountOf({ kind: 'scatter', images: ['first'], ordinal: 0 })).toBe(1);
   });
 });

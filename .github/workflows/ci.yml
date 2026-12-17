@@ -206,7 +206,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: godot-template-files
-          path: packages/textscene-core/src/shaders/template/templateFiles.generated.ts
+          path: |
+            packages/textscene-core/src/shaders/template/templateFiles.generated.ts
+            apps/textscene-three-godot-shaders/tests/compute/templates/fsrTemplateFiles.generated.mjs
           if-no-files-found: error
 
   shaders:
@@ -281,6 +283,8 @@ jobs:
           path: apps/textscene-three-godot-shaders/tests/.godot-answers/
       - *print-driver
       - run: pnpm test:shaders:gpu
+      # The CPU compute path on the installed package's workers, against the compute answers the repo keeps.
+      - run: pnpm test:shaders:compute
 
   # Godot draws each scene in its own run, so this job needs no recorded answers.
   shader-e2e:

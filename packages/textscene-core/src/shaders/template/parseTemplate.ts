@@ -17,6 +17,9 @@ import type {
   VariableNode,
 } from '../language/shaderTree.js';
 import { arraySizeOf, isCall, withExpressionsMapped } from '../language/treeWalk.js';
+import { NameScope } from '../language/nameScope.js';
+import { MAX_STATEMENT_DEPTH } from '../language/expressionLimits.js';
+import { recursiveCall } from './recursiveCall.js';
 import { isRadianceCall, radianceCall } from './radianceCalls.js';
 import { STAGE_VARIABLES } from './glslBuiltIns.js';
 import {
@@ -34,6 +37,7 @@ import {
   GlslExpressionParser,
   RUNTIME_SIZED,
   type TemplateFunction,
+  type IndexCheck,
   type TemplateScope,
   type TemplateVariable,
 } from './parseGlslExpression.js';
@@ -53,15 +57,17 @@ import type {
   TemplateDeclaration,
   TemplateStageNode,
 } from './templateTree.js';
+import { unportedRefusal } from './unportedGlsl.js';
 
 /** With `material` in the slots, or the slots kept for a template read on its own. */
 export function parseTemplateStage(
   stage: StageName,
   preprocessed: Preprocessed,
-  material?: CompiledMaterial
+  material?: CompiledMaterial,
+  specialisation?: ReadonlyMap<number, Scalar>
 ): TemplateStageNode {
   const tokens = new TemplateCursor(preprocessed.tokens);
-  const declarations = new TemplateParser(stage, tokens, material).declarations();
+  const declarations = new TemplateParser(stage, tokens, material, specialisation).declarations();
   return { kind: 'template stage', stage, directives: preprocessed.directives, declarations };
 }
 
@@ -112,31 +118,39 @@ interface ScopeEntry extends TemplateVariable {
   readonly values?: readonly Scalar[];
 }
 
-class Scope {
-  readonly variables = new Map<string, ScopeEntry>();
-  constructor(readonly parent?: Scope) {}
+const WORKGROUP_AXES: readonly string[] = ['local_size_x', 'local_size_y', 'local_size_z'];
 
-  find(name: string): ScopeEntry | undefined {
-    return this.variables.get(name) ?? this.parent?.find(name);
-  }
-}
+type Scope = NameScope<ScopeEntry>;
+
+const STATEMENT_DEPTH_REFUSAL = `the statements nest deeper than ${MAX_STATEMENT_DEPTH} levels, which the port does not run`;
 
 class TemplateParser implements TemplateScope {
-  private readonly globals = new Scope();
+  private readonly globals: Scope = new NameScope();
   private scope: Scope;
   private readonly structs = new Map<string, readonly StructMember[]>();
   private readonly functions = new Map<string, TemplateFunction[]>();
+  /** Each overload's name by its signature: the name and the type and array size of each parameter. */
+  private readonly overloadNames = new Map<string, string>();
   private readonly expressions: GlslExpressionParser;
+  private readonly indexCheck: IndexCheck;
+  /** The sizes the `in` layouts give so far; nothing once one gives a size that is not a constant. */
+  private workgroupSize: Scalar[] | undefined = [1, 1, 1];
+  private isWorkgroupSpecialised = false;
+  /** The statements open now, one inside another. */
+  private statementNesting = 0;
 
   constructor(
     private readonly stage: StageName,
     private readonly tokens: TemplateCursor,
-    private readonly material?: CompiledMaterial
+    private readonly material?: CompiledMaterial,
+    /** Replaces the default of each `constant_id` constant, by id, before an array size reads it. */
+    private readonly specialisation?: ReadonlyMap<number, Scalar>
   ) {
     for (const [name, variable] of Object.entries(STAGE_VARIABLES[stage]))
-      this.globals.variables.set(name, variable);
-    this.scope = new Scope(this.globals);
-    this.expressions = new GlslExpressionParser(tokens, this);
+      this.globals.declare(name, variable);
+    this.scope = this.globals.child();
+    this.indexCheck = { isOn: !specialisation, specialisedSizes: new WeakSet() };
+    this.expressions = new GlslExpressionParser(tokens, this, this.indexCheck);
   }
 
   variable(name: string): TemplateVariable | undefined {
@@ -151,6 +165,8 @@ class TemplateParser implements TemplateScope {
     return this.functions.get(name) ?? [];
   }
 
+  /** The type the function being parsed returns; written only by functionBody. */
+  private returns: SizedType = { type: 'void' };
   private constantLanes = (name: string) => this.scope.find(name)?.values;
 
   declarations(): TemplateDeclaration[] {
@@ -171,7 +187,40 @@ class TemplateParser implements TemplateScope {
       if (this.tokens.accept(';')) continue;
       declarations.push(...this.declaration());
     }
+    const recursion = recursiveCall(declarations);
+    if (recursion)
+      this.tokens.fail(`Recursion detected: a call of ${recursion.rname} reaches itself`, recursion.position);
     return declarations;
+  }
+
+  /** `gl_WorkGroupSize` folds while the `in` layouts give each size, by literal or specialisation id. */
+  private bindWorkgroupSize({ layout, words }: GlobalQualifiers): void {
+    if (this.stage !== 'compute' || !words.includes('in') || !this.workgroupSize) return;
+    for (const { name, value } of layout) {
+      if (!name.startsWith('local_size_') || name.endsWith('_id')) continue;
+      const axis = WORKGROUP_AXES.indexOf(name);
+      const size = axis === -1 || !value ? undefined : constantScalar(value, this.constantLanes);
+      if (typeof size !== 'number') return this.unbindWorkgroupSize();
+      this.workgroupSize[axis] = size;
+    }
+    for (const { name, value } of layout) {
+      const axis = WORKGROUP_AXES.indexOf(name.replace(/_id$/, ''));
+      if (!name.endsWith('_id') || axis === -1 || value?.kind !== 'constant') continue;
+      this.isWorkgroupSpecialised = true;
+      this.workgroupSize[axis] =
+        this.specialisation?.get(Number(value.values[0])) ?? this.workgroupSize[axis]!;
+    }
+    const variable = STAGE_VARIABLES.compute.gl_WorkGroupSize!;
+    const values = [...this.workgroupSize];
+    this.globals.declare(
+      'gl_WorkGroupSize',
+      this.isWorkgroupSpecialised ? { ...variable, values, isSpecialization: true } : { ...variable, values }
+    );
+  }
+
+  private unbindWorkgroupSize(): void {
+    this.workgroupSize = undefined;
+    this.globals.declare('gl_WorkGroupSize', STAGE_VARIABLES.compute.gl_WorkGroupSize!);
   }
 
   /** One declaration, or a struct and the globals of its type: `struct S { ... } s;`. */
@@ -184,16 +233,20 @@ class TemplateParser implements TemplateScope {
       return [struct, this.global({ layout: [], words: [] }, struct.name, position)];
     }
     const qualifiers = this.qualifiers();
-    if (this.tokens.accept(';')) return [{ kind: 'default layout', qualifiers, position }];
+    if (this.tokens.accept(';')) {
+      this.bindWorkgroupSize(qualifiers);
+      return [{ kind: 'default layout', qualifiers, position }];
+    }
     const next = this.tokens.current();
     if (next.kind === 'identifier' && this.tokens.peekText(1) === '{' && !this.structs.has(next.text))
       return [this.interfaceBlock(qualifiers, position)];
     if (qualifiers.words.includes('invariant') && !this.isTypeStart())
       return [this.invariant(qualifiers, position)];
     const type = this.typeName();
+    const typeSizes = this.expressions.arraySizes();
     if (this.tokens.peek()?.kind === 'identifier' && this.tokens.peekText(1) === '(')
-      return [this.functionDeclaration(type, position)];
-    return [this.global(qualifiers, type, position)];
+      return [this.functionDeclaration(arrayOf(type, typeSizes), position)];
+    return [this.global(qualifiers, type, position, typeSizes)];
   }
 
   /** `invariant gl_Position;`: names declared before, made invariant (section 4.8.1). */
@@ -236,8 +289,9 @@ class TemplateParser implements TemplateScope {
     this.tokens.expect('(');
     const entries: LayoutEntry[] = [];
     for (;;) {
-      const name = this.tokens.identifier().text;
-      if (this.tokens.accept('=')) entries.push({ name, value: this.expressions.constantInteger() });
+      // glslang lower-cases a layout identifier before it reads it (ParseHelper.cpp:5614).
+      const name = this.tokens.identifier().text.toLowerCase();
+      if (this.tokens.accept('=')) entries.push({ name, value: this.expressions.layoutValue() });
       else entries.push({ name });
       if (this.tokens.accept(')')) return entries;
       this.tokens.expect(',');
@@ -249,7 +303,10 @@ class TemplateParser implements TemplateScope {
     const token = this.tokens.identifier();
     if (isTypeKeyword(token.text)) return canonicalType(token.text);
     if (this.structs.has(token.text)) return token.text;
-    return this.tokens.fail(`expected a type, found ${token.text}`, token.position);
+    return this.tokens.fail(
+      unportedRefusal(token.text) ?? `expected a type, found ${token.text}`,
+      token.position
+    );
   }
 
   private isTypeStart(): boolean {
@@ -263,10 +320,11 @@ class TemplateParser implements TemplateScope {
     this.tokens.expect('{');
     const members = this.memberList()
       .filter((member): member is BlockMember => member.kind === 'block member')
-      .map(({ name: member, type, arraySize }) => ({
+      .map(({ name: member, type, arraySize, isSpecialisedSize }) => ({
         name: member,
         type,
         ...(arraySize !== undefined ? { arraySize } : {}),
+        ...(isSpecialisedSize ? { isSpecialisedSize } : {}),
       }));
     this.structs.set(name, members);
     return { kind: 'struct', name, members, position };
@@ -285,10 +343,10 @@ class TemplateParser implements TemplateScope {
       if (this.tokens.accept('}')) return members;
       const qualifiers = this.qualifiers();
       const base = this.typeName();
-      const typeSizes = this.arraySizes();
+      const typeSizes = this.expressions.arraySizes();
       for (;;) {
         const name = this.tokens.identifier();
-        const { type, arraySize } = this.declared(base, typeSizes);
+        const { type, arraySize, isSpecialisedSize } = this.declared(base, typeSizes);
         members.push({
           kind: 'block member',
           name: name.text,
@@ -296,6 +354,7 @@ class TemplateParser implements TemplateScope {
           qualifiers,
           position: name.position,
           ...(arraySize !== undefined ? { arraySize } : {}),
+          ...(isSpecialisedSize ? { isSpecialisedSize } : {}),
           ...(arraySize === RUNTIME_SIZED ? { isRuntimeSized: true } : {}),
         });
         if (this.tokens.accept(';')) break;
@@ -304,23 +363,16 @@ class TemplateParser implements TemplateScope {
     }
   }
 
-  /** The sizes of `[n][m]`, outermost first, with `RUNTIME_SIZED` for `[]`. */
-  private arraySizes(): number[] {
-    const sizes: number[] = [];
-    while (this.tokens.accept('[')) {
-      sizes.push(this.tokens.peekText() === ']' ? RUNTIME_SIZED : this.arraySize());
-      this.tokens.expect(']');
-    }
-    return sizes;
-  }
-
   /** The type of a name of `base` with the sizes after the name, then `typeSizes` after the type. */
-  private declared(base: string, typeSizes: readonly number[] = []): SizedType {
-    return arrayOf(base, [...this.arraySizes(), ...typeSizes]);
-  }
-
-  private arraySize(): number {
-    return this.expressions.arraySize();
+  private declared(
+    base: string,
+    typeSizes: readonly number[] = []
+  ): SizedType & { isSpecialisedSize?: true } {
+    const nameSizes = this.expressions.arraySizes();
+    const { specialisedSizes } = this.indexCheck;
+    const declared = arrayOf(base, [...nameSizes, ...typeSizes]);
+    const isSpecialisedSize = specialisedSizes.has(nameSizes) || specialisedSizes.has(typeSizes);
+    return isSpecialisedSize ? { ...declared, isSpecialisedSize } : declared;
   }
 
   private interfaceBlock(qualifiers: GlobalQualifiers, position: SourcePosition): InterfaceBlockNode {
@@ -334,16 +386,17 @@ class TemplateParser implements TemplateScope {
     this.tokens.expect(';');
     if (instance) {
       this.structs.set(blockName, fields);
-      this.globals.variables.set(instance, {
+      this.globals.declare(instance, {
         type: blockName,
         ...(arraySize !== undefined ? { arraySize } : {}),
         ...(isReadOnlyStorage(qualifiers) ? { isReadOnly: true } : {}),
       });
     } else
       for (const field of fields)
-        this.globals.variables.set(field.name, {
+        this.globals.declare(field.name, {
           type: field.type,
           ...(field.arraySize !== undefined ? { arraySize: field.arraySize } : {}),
+          ...(field.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
           ...(isReadOnlyStorage(qualifiers) || isReadOnlyStorage(field.qualifiers)
             ? { isReadOnly: true }
             : {}),
@@ -359,37 +412,67 @@ class TemplateParser implements TemplateScope {
     };
   }
 
-  private global(qualifiers: GlobalQualifiers, base: string, position: SourcePosition): TemplateDeclaration {
+  private global(
+    qualifiers: GlobalQualifiers,
+    base: string,
+    position: SourcePosition,
+    typeSizes = this.expressions.arraySizes()
+  ): TemplateDeclaration {
     const flags = {
       isConst: qualifiers.words.includes('const'),
       isReadOnly: isReadOnlyStorage(qualifiers),
+      specialised: this.specialisedValue(qualifiers),
+      isSpecialization: qualifiers.layout.some((entry) => entry.name === 'constant_id'),
     };
-    const { type, declarators } = this.declarators(base, this.arraySizes(), flags, this.globals);
+    const { type, declarators } = this.declarators(base, typeSizes, flags, this.globals);
     return { kind: 'global', qualifiers, type, declarators, position };
+  }
+
+  private specialisedValue(qualifiers: GlobalQualifiers): Scalar | undefined {
+    const id = qualifiers.layout.find((entry) => entry.name === 'constant_id')?.value;
+    return id?.kind === 'constant' ? this.specialisation?.get(Number(id.values[0])) : undefined;
   }
 
   /** The names of one declaration of `base` up to its `;`, each set in `scope`. */
   private declarators(
     base: string,
     typeSizes: readonly number[],
-    { isConst, isReadOnly }: { readonly isConst: boolean; readonly isReadOnly: boolean },
+    {
+      isConst,
+      isReadOnly,
+      specialised,
+      isSpecialization,
+    }: {
+      readonly isConst: boolean;
+      readonly isReadOnly: boolean;
+      readonly specialised?: Scalar;
+      readonly isSpecialization?: boolean;
+    },
     scope: Scope
   ): { type: string; declarators: GlobalDeclarator[] } {
     const declarators: GlobalDeclarator[] = [];
     let type: string | undefined;
     for (;;) {
       const name = this.tokens.identifier();
+      if (scope.declaresHere(name.text)) this.tokens.fail(`'${name.text}' : redefinition`, name.position);
       const declared = this.declared(base, typeSizes);
       type = this.sameElementType(type, declared, name);
       const size = declared.arraySize;
       const value = this.tokens.accept('=') ? this.initialiser(declared) : undefined;
       const arraySize = size === RUNTIME_SIZED && value ? arraySizeOf(value) || undefined : size;
-      const values = isConst && value ? constantLanes(value, this.constantLanes) : undefined;
-      scope.variables.set(name.text, {
+      const values =
+        specialised === undefined
+          ? isConst && value
+            ? constantLanes(value, this.constantLanes)
+            : undefined
+          : [specialised];
+      scope.declare(name.text, {
         type,
         ...(arraySize !== undefined ? { arraySize } : {}),
+        ...(declared.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
         ...(isConst ? { isConst } : {}),
         ...(isReadOnly ? { isReadOnly } : {}),
+        ...(isSpecialization ? { isSpecialization } : {}),
         ...(values ? { values } : {}),
       });
       declarators.push({
@@ -436,39 +519,43 @@ class TemplateParser implements TemplateScope {
     return this.expressions.constructed(declared, elements, position);
   }
 
-  private functionDeclaration(returnType: string, position: SourcePosition): TemplateDeclaration {
+  private functionDeclaration(returns: SizedType, position: SourcePosition): TemplateDeclaration {
+    if (returns.arraySize === RUNTIME_SIZED) this.tokens.fail('array size required', position);
     const rname = this.tokens.identifier().text;
     const args = this.parameterList();
-    const overloads = this.functions.get(rname) ?? [];
-    const sameArguments = overloads.find(
-      (overload) =>
-        overload.parameters.length === args.length &&
-        overload.parameters.every(
-          (parameter, index) =>
-            parameter.type === args[index]!.type &&
-            (parameter.arraySize ?? 0) === (args[index]!.arraySize ?? 0)
-        )
-    );
-    const name = sameArguments?.name ?? (overloads.length === 0 ? rname : `${rname}@${overloads.length + 1}`);
-    if (!sameArguments)
-      this.functions.set(rname, [
-        ...overloads,
-        {
-          name,
-          rname,
-          returnType,
-          parameters: args.map(({ type, qualifier, arraySize }) => ({
-            type,
-            qualifier,
-            ...(arraySize !== undefined ? { arraySize } : {}),
-          })),
-        },
-      ]);
-    const header = { name, rname, returnType, arguments: args, position };
+    const signature = `${rname}(${args.map((arg) => `${arg.type}[${arg.arraySize ?? 0}]`).join(',')})`;
+    const name = this.overloadNames.get(signature) ?? this.declaredOverload(rname, returns, args);
+    this.overloadNames.set(signature, name);
+    const header = {
+      name,
+      rname,
+      returnType: returns.type,
+      ...(returns.arraySize !== undefined ? { returnArraySize: returns.arraySize } : {}),
+      arguments: args,
+      position,
+    };
     if (this.tokens.accept(';')) return { kind: 'prototype', function: header, position };
-    const body = this.functionBody(args);
+    const body = this.functionBody(args, returns);
     const definition: FunctionNode = { kind: 'function', ...header, body };
     return definition;
+  }
+
+  /** Adds a new overload of `rname`, named for its place among them. */
+  private declaredOverload(rname: string, returns: SizedType, args: readonly Argument[]): string {
+    const overloads = this.functions.get(rname) ?? [];
+    const name = overloads.length === 0 ? rname : `${rname}@${overloads.length + 1}`;
+    overloads.push({
+      name,
+      rname,
+      returns,
+      parameters: args.map(({ type, qualifier, arraySize }) => ({
+        type,
+        qualifier,
+        ...(arraySize !== undefined ? { arraySize } : {}),
+      })),
+    });
+    this.functions.set(rname, overloads);
+    return name;
   }
 
   private parameterList(): Argument[] {
@@ -483,9 +570,9 @@ class TemplateParser implements TemplateScope {
     for (;;) {
       const qualifiers = this.qualifiers();
       const base = this.typeName();
-      const typeSizes = this.arraySizes();
+      const typeSizes = this.expressions.arraySizes();
       const nameToken = this.tokens.peek()?.kind === 'identifier' ? this.tokens.next() : undefined;
-      const { type, arraySize } = this.declared(base, typeSizes);
+      const { type, arraySize, isSpecialisedSize } = this.declared(base, typeSizes);
       const qualifier: Qualifier =
         (['inout', 'out', 'in'] as const).find((word) => qualifiers.words.includes(word)) ?? 'in';
       const otherWords = qualifiers.words.filter((word) => !['in', 'out', 'inout', 'const'].includes(word));
@@ -496,6 +583,7 @@ class TemplateParser implements TemplateScope {
         position: nameToken?.position ?? this.tokens.position(),
         ...(qualifiers.words.includes('const') ? { isConst: true } : {}),
         ...(arraySize !== undefined ? { arraySize } : {}),
+        ...(isSpecialisedSize ? { isSpecialisedSize } : {}),
         ...(otherWords.length > 0 ? { words: otherWords } : {}),
       });
       if (this.tokens.accept(')')) return args;
@@ -503,14 +591,16 @@ class TemplateParser implements TemplateScope {
     }
   }
 
-  private functionBody(args: readonly Argument[]): BlockNode {
+  private functionBody(args: readonly Argument[], returns: SizedType): BlockNode {
     const outer = this.scope;
-    this.scope = new Scope(this.globals);
+    this.scope = this.globals.child();
+    this.returns = returns;
     for (const argument of args)
       if (argument.name)
-        this.scope.variables.set(argument.name, {
+        this.scope.declare(argument.name, {
           type: argument.type,
           ...(argument.arraySize !== undefined ? { arraySize: argument.arraySize } : {}),
+          ...(argument.isSpecialisedSize ? { isSpecialisedSize: true } : {}),
           ...(argument.isConst ? { isConst: true } : {}),
         });
     try {
@@ -531,7 +621,7 @@ class TemplateParser implements TemplateScope {
 
   /** Each `global` uniform's member, which holds its first slot of the buffer (`shader_compiler.cpp:589`). */
   private declareGlobalIndices(): void {
-    for (const name of this.material!.globalIndices) this.globals.variables.set(name, { type: 'uint' });
+    for (const name of this.material!.globalIndices) this.globals.declare(name, { type: 'uint' });
   }
 
   /** The material's varyings this stage declares, each one in the scope of the stage. */
@@ -540,7 +630,7 @@ class TemplateParser implements TemplateScope {
     const varyings = stage ? this.material!.varyings[stage] : [];
     for (const varying of varyings)
       for (const { name, arraySize } of varying.declarators)
-        this.globals.variables.set(name, { type: varying.type, ...(arraySize ? { arraySize } : {}) });
+        this.globals.declare(name, { type: varying.type, ...(arraySize ? { arraySize } : {}) });
     return [...varyings];
   }
 
@@ -593,7 +683,7 @@ class TemplateParser implements TemplateScope {
         functionsNamed: (name) => this.functionsNamed(name),
       };
       const tokens = this.textTokens(text, call.position, macros);
-      const expression = new GlslExpressionParser(tokens, scope).expression();
+      const expression = new GlslExpressionParser(tokens, scope, this.indexCheck).expression();
       if (!tokens.isAtEnd()) tokens.fail('expected the end of the text of the RADIANCE read');
       if (expression.type !== call.type)
         tokens.fail(
@@ -613,7 +703,7 @@ class TemplateParser implements TemplateScope {
   /** A uniform the global buffer holds, read as Godot's text for it (`shader_compiler.cpp:947-954`). */
   private bufferUniformRead(variable: VariableNode, text: string, macros: SlotMacros): Expression {
     const tokens = this.textTokens(text, variable.position, macros);
-    const expression = new GlslExpressionParser(tokens, this).expression();
+    const expression = new GlslExpressionParser(tokens, this, this.indexCheck).expression();
     if (!tokens.isAtEnd()) tokens.fail(`expected the end of the text of '${variable.name}'`);
     return expression;
   }
@@ -626,7 +716,7 @@ class TemplateParser implements TemplateScope {
     const sampler = this.material!.customSamplers[variable.name];
     const text = sampler ? `${variable.type}(${rename}, ${sampler})` : rename;
     const tokens = this.textTokens(text, variable.position, macros);
-    const parser = new GlslExpressionParser(tokens, this);
+    const parser = new GlslExpressionParser(tokens, this, this.indexCheck);
     const expression = parser.expression();
     if (!tokens.isAtEnd()) tokens.fail(`expected the end of the text of '${variable.name}'`);
     // Godot pastes the text, so GLSL converts it as it converts any value: `int` to `uint` (4.1.10).
@@ -640,7 +730,7 @@ class TemplateParser implements TemplateScope {
 
   private within<T>(read: () => T): T {
     const outer = this.scope;
-    this.scope = new Scope(outer);
+    this.scope = outer.child();
     try {
       return read();
     } finally {
@@ -656,6 +746,16 @@ class TemplateParser implements TemplateScope {
   }
 
   private statement(): Statement {
+    if (this.statementNesting >= MAX_STATEMENT_DEPTH) this.tokens.fail(STATEMENT_DEPTH_REFUSAL);
+    this.statementNesting += 1;
+    try {
+      return this.statementOfKind();
+    } finally {
+      this.statementNesting -= 1;
+    }
+  }
+
+  private statementOfKind(): Statement {
     const token = this.tokens.current();
     if (token.kind === 'slot') {
       this.tokens.next();
@@ -731,7 +831,7 @@ class TemplateParser implements TemplateScope {
     const base = this.typeName();
     const { type, declarators } = this.declarators(
       base,
-      this.arraySizes(),
+      this.expressions.arraySizes(),
       { isConst, isReadOnly: false },
       this.scope
     );
@@ -822,7 +922,7 @@ class TemplateParser implements TemplateScope {
     return flow('FLOW_OP_SWITCH', [value], [block], position, attributes);
   }
 
-  /** `case n:` or `default:` up to the next label, in a scope of its own as the lowering gives it a block. */
+  /** `case n:` or `default:` up to the next label; the labels share the switch's scope (GLSL 4.60, 6.2). */
   private label(selectorType: string): ControlFlowNode {
     const position = this.tokens.position();
     const word = this.tokens.peekText();
@@ -831,11 +931,8 @@ class TemplateParser implements TemplateScope {
     const isCase = word === 'case';
     const expressions = isCase ? [this.caseValue(selectorType)] : [];
     this.tokens.expect(':');
-    const statements = this.within(() => {
-      const read: Statement[] = [];
-      while (!LABEL_ENDS.has(this.tokens.peekText())) read.push(this.statement());
-      return read;
-    });
+    const statements: Statement[] = [];
+    while (!LABEL_ENDS.has(this.tokens.peekText())) statements.push(this.statement());
     if (statements.length === 0 && this.tokens.peekText() === '}')
       this.tokens.fail(`expected a statement after the last label '${word}', found '}'`);
     const body: BlockNode = { kind: 'block', statements, position };
@@ -881,7 +978,9 @@ class TemplateParser implements TemplateScope {
     if (this.tokens.accept(';')) return flow('FLOW_OP_RETURN', [], [], position, []);
     const value = this.expressions.expression();
     this.tokens.expect(';');
-    return flow('FLOW_OP_RETURN', [value], [], position, []);
+    const returned =
+      this.returns.arraySize === undefined ? this.expressions.converted(value, this.returns.type) : value;
+    return flow('FLOW_OP_RETURN', [returned], [], position, []);
   }
 }
 

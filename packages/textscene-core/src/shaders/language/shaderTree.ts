@@ -197,6 +197,8 @@ export interface StructMember {
   readonly name: string;
   readonly type: ValueType;
   readonly arraySize?: number;
+  /** An array sized by a specialisation constant expression, so no constant index is checked against it. */
+  readonly isSpecialisedSize?: true;
 }
 
 /** NODE_TYPE_STRUCT: `struct Pair { float x; vec2 y; };`. */
@@ -218,6 +220,8 @@ export interface Argument {
   /** A `const` parameter: Godot refuses a write to it. */
   readonly isConst?: boolean;
   readonly arraySize?: number;
+  /** An array sized by a specialisation constant expression, so no constant index is checked against it. */
+  readonly isSpecialisedSize?: true;
   /** A template parameter's other qualifier words: `readonly`, `highp`. */
   readonly words?: readonly string[];
   readonly position: SourcePosition;

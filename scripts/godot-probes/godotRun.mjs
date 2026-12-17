@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mapPool } from '../compare-docs/godotLinks/pool.mjs';
 import { godotSpawnPlan } from '../godot-ref/run.mjs';
 import { GODOT_VERSION } from '../godotVersion.mjs';
@@ -50,8 +50,8 @@ script = ExtResource("1")
 `;
 
 /**
- * A run's command-line `arguments` after the project path, and its project `settings`.
- * @typedef {{ arguments?: string[], settings?: string }} RunOptions
+ * Arguments after the project path, project `settings`, and `before`: the arguments of an earlier run.
+ * @typedef {{ arguments?: string[], settings?: string, before?: string[] }} RunOptions
  */
 
 /**
@@ -70,28 +70,48 @@ export async function runGodotScript(mainScript, files, options = {}) {
 }
 
 /** For a run that may end Godot, which prints its crash report and exits with 134. */
-export async function runGodotScriptToExit(mainScript, files, { arguments: extra = [], settings } = {}) {
+export async function runGodotScriptToExit(
+  mainScript,
+  files,
+  { arguments: extra = [], settings, before } = {}
+) {
   const directory = writeProject({ 'main.gd': mainScript, ...files }, settings);
   try {
-    const first = await spawnGodot(directory, extra);
-    const result = failedToStart(first) ? await spawnGodot(directory, extra) : first;
-    if (result.error?.code === 'ENOENT') {
-      throw new Error(
-        `run godot: ${result.error.message}. Godot ${GODOT_VERSION} and xvfb-run must be on the path, as in the CI image`
-      );
+    if (before) {
+      const { status, stdout, stderr } = await runInProject(directory, before);
+      if (status !== 0)
+        throw new Error(
+          `godot ${before.join(' ')} exited with ${status}:\n${stderr.trim() || stdout.slice(-4096)}`
+        );
     }
-    if (result.error) throw new Error(`run godot: ${result.error.message}`);
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+    return await runInProject(directory, extra);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-/** A scratch project directory of one scene with `files` beside it. The caller removes it. */
+/** One run in `directory`, started once more when it did not start. Throws on a spawn error. */
+async function runInProject(directory, extra) {
+  const first = await spawnGodot(directory, extra);
+  const result = failedToStart(first) ? await spawnGodot(directory, extra) : first;
+  if (result.error?.code === 'ENOENT') {
+    throw new Error(
+      `run godot: ${result.error.message}. Godot ${GODOT_VERSION} and xvfb-run must be on the path, as in the CI image`
+    );
+  }
+  if (result.error) throw new Error(`run godot: ${result.error.message}`);
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** A scratch project of one scene with `files` beside it, in folders where a name has any. */
 function writeProject(files, settings) {
   const directory = mkdtempSync(join(tmpdir(), 'godot-project-'));
   const project = { 'project.godot': projectGodot(settings), 'main.tscn': MAIN_SCENE, ...files };
-  for (const [name, text] of Object.entries(project)) writeFileSync(join(directory, name), text);
+  for (const [name, text] of Object.entries(project)) {
+    const path = join(directory, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
   return directory;
 }
 

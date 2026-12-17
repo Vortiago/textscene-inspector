@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { FSR_TEMPLATE_FILES } from '../../apps/textscene-three-godot-shaders/tests/compute/templates/fsrTemplateFiles.generated.mjs';
 import { TEMPLATE_FILES } from '../../packages/textscene-core/src/shaders/template/templateFiles.generated.ts';
 import { CHECKSUMS_PATH } from './templateDownload.mjs';
 import { stripTemplateComments } from './templateFiles.mjs';
@@ -51,10 +52,11 @@ it('detects comments outside quoted paths and escaped strings', () => {
   expect(hasComment(quoted + ' /* comment */')).toBe(true);
 });
 
-it('bundles every checksummed RD and GLES3 template without comments', () => {
+it('writes every checksummed template and FSR include, without comments, to the two modules', () => {
   const { files } = JSON.parse(readFileSync(CHECKSUMS_PATH, 'utf8'));
-  expect(Object.keys(TEMPLATE_FILES)).toHaveLength(Object.keys(files).length - 1);
+  const written = { ...TEMPLATE_FILES, ...FSR_TEMPLATE_FILES };
+  expect(Object.keys(written)).toHaveLength(Object.keys(files).length - 1);
   expect(TEMPLATE_FILES['canvas.glsl']).toContain('#[vertex]');
   expect(TEMPLATE_FILES['gles3/canvas.glsl']).toContain('#[vertex]');
-  for (const [key, text] of Object.entries(TEMPLATE_FILES)) expect(hasComment(text), key).toBe(false);
+  for (const [key, text] of Object.entries(written)) expect(hasComment(text), key).toBe(false);
 });

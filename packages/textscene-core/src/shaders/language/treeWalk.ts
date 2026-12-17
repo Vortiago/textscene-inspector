@@ -1,3 +1,4 @@
+import { spendCompileWork } from './compileWork.js';
 import type {
   BlockNode,
   CallNode,
@@ -36,8 +37,29 @@ export function arraySizeOf(expression: Expression): number {
   return 0;
 }
 
-/** A type as Godot's messages name it: `float`, or `float[3]` for an array. */
-export const typeName = (type: string, arraySize: number) => (arraySize > 0 ? `${type}[${arraySize}]` : type);
+/** The element count of an array of no size: the last member of a `buffer` block. */
+export const RUNTIME_SIZED = Number.POSITIVE_INFINITY;
+
+/** Whether the expression is an array value. */
+export const hasArraySize = (expression: Expression): boolean => arraySizeOf(expression) > 0;
+
+/**
+ * The element count of an array the shader sizes, or nothing for one value and for an array of no size.
+ * @canonical The element count of a GLSL array a shader sizes
+ */
+export function fixedArraySizeOf(expression: Expression): number | undefined {
+  const size = arraySizeOf(expression);
+  return size > 0 && size !== RUNTIME_SIZED ? size : undefined;
+}
+
+/** A type as Godot's messages name it: `float[3]` for 3 floats, `float[3][2]` for 3 of `float[2]`. */
+export function typeName(type: string, arraySize: number): string {
+  if (arraySize <= 0) return type;
+  const bracket = type.indexOf('[');
+  return bracket < 0
+    ? `${type}[${arraySize}]`
+    : `${type.slice(0, bracket)}[${arraySize}]${type.slice(bracket)}`;
+}
 
 const EMPTY: readonly never[] = [];
 
@@ -157,6 +179,7 @@ export function* everyStatement(block: BlockNode): Generator<Statement> {
     const { statements } = current;
     for (let i = start; i < statements.length; i++) {
       const statement = statements[i]!;
+      spendCompileWork(1, statement.position);
       yield statement;
       const inner = statementBlocks(statement);
       if (!inner.length) continue;
@@ -200,6 +223,7 @@ function* expressionsOf(root: Expression, pending: Expression[]): Generator<Expr
   pending.push(root);
   while (pending.length) {
     const expression = pending.pop()!;
+    spendCompileWork(1, expression.position);
     yield expression;
     const parts = subExpressions(expression);
     for (let i = parts.length - 1; i >= 0; i--) pending.push(parts[i]!);

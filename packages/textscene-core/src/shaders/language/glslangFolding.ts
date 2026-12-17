@@ -1,4 +1,4 @@
-import { arraySizeOf, isCall } from './treeWalk.js';
+import { fixedArraySizeOf, isCall } from './treeWalk.js';
 import { binaryLane, convertedLane, unaryLane } from './glslangArithmetic.js';
 import { foldedCall, type Lanes } from './glslangCalls.js';
 import type { CallNode, Expression, OperatorNode, Scalar } from './shaderTree.js';
@@ -35,13 +35,16 @@ export class GlslangFolding {
   }
 
   private fold(expression: Expression): Lanes | undefined {
+    if (!shapeOf(expression.type)) return undefined;
     switch (expression.kind) {
       case 'constant':
         return shapeOf(expression.type)!.scalar === 'float'
           ? expression.values.map((value) => this.readFloat(value as number))
           : expression.values;
-      case 'array length':
-        return [arraySizeOf(expression.array)];
+      case 'array length': {
+        const size = fixedArraySizeOf(expression.array);
+        return size === undefined ? undefined : [size];
+      }
       case 'member': {
         const owner = this.lanesOf(expression.owner);
         return owner && swizzleLanes(expression).map((lane) => owner[lane]!);
@@ -96,7 +99,7 @@ export class GlslangFolding {
 function constructed(type: ValueType, operands: readonly Lanes[], shapes: readonly TypeShape[]) {
   const shape = shapeOf(type)!;
   if (shape.columns !== undefined && shapes.length === 1 && shapes[0]!.columns !== undefined)
-    return matrixOfMatrix(shape.columns, operands[0]!, shapes[0]!.columns);
+    return matrixOfMatrix(shape, operands[0]!, shapes[0]!);
   const lanes = operands.flatMap((operand, index) =>
     operand
       .slice(0, shapes[index]!.lanes)
@@ -108,18 +111,19 @@ function constructed(type: ValueType, operands: readonly Lanes[], shapes: readon
 }
 
 /** Lanes inside the source come from it, and the identity elsewhere (`parseConst.cpp:151`). */
-function matrixOfMatrix(size: number, source: Lanes, sourceSize: number): Lanes {
-  return Array.from({ length: size * size }, (_, at) => {
-    const column = Math.floor(at / size);
-    const row = at % size;
-    if (column < sourceSize && row < sourceSize) return source[column * sourceSize + row]!;
+function matrixOfMatrix(target: TypeShape, source: Lanes, sourceShape: TypeShape): Lanes {
+  return Array.from({ length: target.lanes }, (_, at) => {
+    const column = Math.floor(at / target.rows!);
+    const row = at % target.rows!;
+    if (column < sourceShape.columns! && row < sourceShape.rows!)
+      return source[column * sourceShape.rows! + row]!;
     return column === row ? 1 : 0;
   });
 }
 
 /** `owner[index]` (`foldDereference`): a vector's lane or a matrix's column. */
 function element(owner: Lanes, shape: TypeShape, index: number): Lanes | undefined {
-  const size = shape.columns === undefined ? 1 : shape.columns;
+  const size = shape.rows ?? 1;
   if (index < 0 || (index + 1) * size > owner.length) return undefined;
   return owner.slice(index * size, (index + 1) * size);
 }
@@ -148,7 +152,7 @@ const laneAt = (lanes: Lanes, lane: number) => lanes[lanes.length === 1 ? 0 : la
 
 /** Each lane a sum of products in double precision, from the first term on. */
 function matrixProduct(left: Lanes, leftShape: TypeShape, right: Lanes, rightShape: TypeShape) {
-  const rows = leftShape.columns ?? (rightShape.columns === undefined ? undefined : 1);
+  const rows = leftShape.rows ?? (rightShape.columns === undefined ? undefined : 1);
   const columns = rightShape.columns ?? (leftShape.columns === undefined ? undefined : 1);
   if (rows === undefined || columns === undefined || leftShape.lanes === 1 || rightShape.lanes === 1)
     return undefined;

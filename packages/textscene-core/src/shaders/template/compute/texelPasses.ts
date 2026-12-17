@@ -29,6 +29,8 @@ import {
 } from '../../language/treeWalk.js';
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { constructed, glslCall, scalar } from './computeCalls.js';
+import { atomicOperationOf } from '../glslBuiltIns.js';
+import { hasLayout } from '../layoutEntries.js';
 import {
   COMPUTE_BEFORE,
   COMPUTE_DISPATCH,
@@ -53,7 +55,7 @@ const IMAGE_CALLS: Readonly<Record<string, boolean>> = {
 export function hasTexelImages(main: FunctionNode): boolean {
   return someIn(
     everyExpressionIn(main.body),
-    (part) => isImageCall(part) && part.function.startsWith('imageAtomic')
+    (part) => isImageCall(part) && atomicOperationOf(part.function)?.isImage === true
   );
 }
 
@@ -75,7 +77,8 @@ export function texelPass(
 function laneImages(stage: TemplateStageNode, calls: readonly CallNode[]): string[] {
   const lanes = declaredLanes(stage);
   if (lanes.length > 4) throw new Error(`expected at most four r32ui images, found ${lanes.join(', ')}`);
-  const other = calls.map(imageName).find((image) => !lanes.includes(image));
+  const declared = new Set(lanes);
+  const other = calls.map(imageName).find((image) => !declared.has(image));
   if (other) throw new Error(`expected every image of a texel pass to be r32ui, found ${other}`);
   return lanes;
 }
@@ -83,9 +86,7 @@ function laneImages(stage: TemplateStageNode, calls: readonly CallNode[]): strin
 /** The declared `r32ui` images in name order, the lane each one holds in a texel pass's atlas. */
 export const declaredLanes = (stage: TemplateStageNode): string[] =>
   stage.declarations
-    .filter(
-      (part) => part.kind === 'global' && part.qualifiers.layout.some((entry) => entry.name === 'r32ui')
-    )
+    .filter((part) => part.kind === 'global' && hasLayout(part.qualifiers, 'r32ui'))
     .flatMap((part) => (part.kind === 'global' ? part.declarators.map(({ name }) => name) : []))
     .sort();
 

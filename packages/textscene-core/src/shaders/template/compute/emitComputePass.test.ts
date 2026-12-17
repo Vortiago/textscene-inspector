@@ -5,7 +5,10 @@ import type { Node, TextureNode } from 'three/webgpu';
 import { generatedFragmentShader, generatedMaterialProgram } from '../../generatedShader.testkit.js';
 import { computePasses } from './computePasses.js';
 import { ownTemplateStage } from '../link.js';
-import { emitComputePass } from './emitComputePass.js';
+import { parseTemplateStage } from '../parseTemplate.js';
+import { preprocess } from '../preprocess.js';
+import { variantLines } from '../variant.js';
+import { disposeDraw, emitComputePass, UnemittedCallError } from './emitComputePass.js';
 
 /** The draw of the downsampler's one pass, with its fragment shader built. */
 function downsampler() {
@@ -31,6 +34,19 @@ describe('emitComputePass', () => {
     const draw = emitComputePass(pass!, undefined, {}, new Map([['source_octmap', given]]));
     expect(draw.textures.get('source_octmap')).toBe(given);
     expect((given as unknown as { _flipYUniform: unknown })._flipYUniform).toBe(flip);
+  });
+
+  it('draws every texel of its target until a caller sets the dispatch', () => {
+    const groups = downsampler().draw.uniforms.get('gl_NumWorkGroups') as { value: THREE.Vector3 };
+    expect(groups.value.toArray()).toEqual([65535, 65535, 65535]);
+  });
+
+  it('draws a scatter pass from gl_VertexID, holding no vertex buffer that grows with the dispatch', () => {
+    const stage = ownTemplateStage('effects/copy.glsl', 'compute', '#define MODE_SIMPLE_COPY_DEPTH\n');
+    const draw = emitComputePass(computePasses(stage)[0]!);
+    draw.dispatch!([65535 * 1024, 1, 1]);
+    expect(draw.mesh.geometry.getAttribute('position')).toBeUndefined();
+    expect(draw.mesh.geometry.drawRange.count).toBe(65535 * 1024);
   });
 
   it('discards a fragment whose invocation stores nothing', () => {
@@ -86,5 +102,55 @@ describe('emitComputePass', () => {
     walk.mockRestore();
     expect(walk).not.toHaveBeenCalled();
     expect(sphere?.radius).toBe(Infinity);
+  });
+});
+
+describe('disposeDraw', () => {
+  it("disposes the draw's geometry and material, which hold its GPU buffers and program", () => {
+    const { draw } = downsampler();
+    const geometry = vi.spyOn(draw.mesh.geometry, 'dispose');
+    const material = vi.spyOn(draw.mesh.material, 'dispose');
+
+    disposeDraw(draw);
+
+    expect(geometry).toHaveBeenCalledOnce();
+    expect(material).toHaveBeenCalledOnce();
+  });
+});
+
+describe('UnemittedCallError', () => {
+  const UNEMITTED_STATEMENT = 'int packed = packInt2x16(i16vec2(1));';
+  const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
+
+  /** The pass of a compute stage whose `main` runs `statement` and stores one texel. */
+  function passRunning(statement: string) {
+    const text = [
+      'layout(local_size_x = 8, local_size_y = 8) in;',
+      'layout(rgba16f) uniform restrict writeonly image2D target;',
+      `void main() {\n${statement}\nimageStore(target, ivec2(gl_GlobalInvocationID.xy), vec4(1.0));\n}`,
+    ].join('\n');
+    const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+    return computePasses(parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES))))[0]!;
+  }
+
+  it('is thrown for a built-in call that three has no node for', () => {
+    expect(() => emitComputePass(passRunning(UNEMITTED_STATEMENT))).toThrow(UnemittedCallError);
+  });
+
+  it('names the call and keeps it as a field', () => {
+    let caught: unknown;
+    try {
+      emitComputePass(passRunning(UNEMITTED_STATEMENT));
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({
+      call: 'packInt2x16',
+      message: 'a call to packInt2x16, which the WebGL2 passes do not emit',
+    });
+  });
+
+  it('is not thrown for a pass whose calls all have nodes', () => {
+    expect(() => emitComputePass(passRunning('float x = sin(1.0);'))).not.toThrow();
   });
 });

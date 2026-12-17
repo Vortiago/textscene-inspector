@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { returnedValue as resultOf } from './parsedTree.testkit.js';
 import { asWritten, GlslangFolding } from './glslangFolding.js';
 import { godotConstantDouble } from './godotNumber.js';
+import { instruction } from './instructions.js';
+import type { Expression, OperatorNode } from './shaderTree.js';
+import { shapeOf } from './types.js';
+import { RUNTIME_SIZED } from './treeWalk.js';
 
 const bitsOf = (value: number) => new Uint32Array(new Float32Array([value]).buffer)[0];
 
@@ -100,5 +104,74 @@ describe('GlslangFolding', () => {
     expect(
       new GlslangFolding(godotConstantDouble).lanesOf(resultOf('float f(float a) { return 1.0 + 2.0 + a; }'))
     ).toBeUndefined();
+  });
+
+  describe('of a template value', () => {
+    const position = { file: '', line: 1, column: 1 };
+    const float = (value: number): Expression => ({
+      kind: 'constant',
+      type: 'float',
+      values: [value],
+      position,
+    });
+    const operator = (op: string, type: string, operands: Expression[]): OperatorNode => ({
+      kind: 'operator',
+      type,
+      op,
+      row: instruction(op)!,
+      operands,
+      position,
+    });
+    const arrayLength = (arraySize: number): Expression => ({
+      kind: 'array length',
+      type: 'int',
+      array: { kind: 'variable', type: 'float', name: 'a', arraySize, position },
+      position,
+    });
+    const folded = (expression: Expression) => new GlslangFolding(asWritten).lanesOf(expression);
+
+    it('gives every non-square matrix a shape', () => {
+      expect(shapeOf('mat3x4')).toEqual({ scalar: 'float', lanes: 12, columns: 3, rows: 4 });
+    });
+
+    it('folds the length of an array of fixed size', () => {
+      expect(folded(arrayLength(4))).toEqual([4]);
+    });
+
+    it('leaves the length of an array of no size to the device', () => {
+      expect(folded(arrayLength(RUNTIME_SIZED))).toBeUndefined();
+    });
+
+    it('folds a column of a non-square matrix as its rows', () => {
+      const lanes = Array.from({ length: 12 }, (_, at) => float(at));
+      const matrix = operator('OP_CONSTRUCT', 'mat3x4', lanes);
+      const index: Expression = { kind: 'constant', type: 'int', values: [1], position };
+      expect(folded(operator('OP_INDEX', 'vec4', [matrix, index]))).toEqual([4, 5, 6, 7]);
+    });
+
+    it('folds a scalar into the diagonal of a non-square matrix', () => {
+      expect(folded(operator('OP_CONSTRUCT', 'mat3x4', [float(2)]))).toEqual([
+        2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0,
+      ]);
+    });
+
+    it('folds a matrix of a non-square matrix, the identity filling the rest', () => {
+      const source = operator(
+        'OP_CONSTRUCT',
+        'mat2x3',
+        Array.from({ length: 6 }, (_, at) => float(at + 1))
+      );
+      expect(folded(operator('OP_CONSTRUCT', 'mat3x2', [source]))).toEqual([1, 2, 4, 5, 0, 0]);
+    });
+
+    it('folds a non-square matrix times a vector as sums of products', () => {
+      const matrix = operator(
+        'OP_CONSTRUCT',
+        'mat3x2',
+        Array.from({ length: 6 }, (_, at) => float(at + 1))
+      );
+      const vector = operator('OP_CONSTRUCT', 'vec3', [float(1), float(10), float(100)]);
+      expect(folded(operator('OP_MUL', 'vec2', [matrix, vector]))).toEqual([1 + 30 + 500, 2 + 40 + 600]);
+    });
   });
 });

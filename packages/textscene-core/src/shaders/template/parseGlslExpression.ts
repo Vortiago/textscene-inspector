@@ -1,5 +1,6 @@
+import { spendCompileWork } from '../language/compileWork.js';
 import type { InstructionRow } from '../language/instructionTable.generated.js';
-import type { SourcePosition } from '../language/shadingLanguageError.js';
+import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import type {
   CallNode,
   MemberNode,
@@ -10,8 +11,9 @@ import type {
   Scalar,
   StructMember,
 } from '../language/shaderTree.js';
+import { writtenArguments } from '../language/outArguments.js';
 import { swizzled } from '../language/swizzle.js';
-import { arraySizeOf } from '../language/treeWalk.js';
+import { arraySizeOf, RUNTIME_SIZED, typeName } from '../language/treeWalk.js';
 import {
   glslShapeOf,
   isTypeKeyword,
@@ -20,8 +22,15 @@ import {
   withScalar,
   canonicalType,
   convertsImplicitly,
+  isIntegerScalar,
+  isSixteenBit,
   isOpaqueType,
+  arrayOf,
   elementOf,
+  isSameType,
+  isMatrixShape,
+  isScalarShape,
+  laneCountOf,
   lengthOf,
   type GlslShape,
   type SizedType,
@@ -29,10 +38,12 @@ import {
 import { constantScalar } from './constantValue.js';
 import { builtInOverloads, constructorRow, namedRow, operatorRow, resolvedOverload } from './glslRows.js';
 import type { PpToken } from './ppScanner.js';
+import { unportedRefusal } from './unportedGlsl.js';
 import type { TemplateCursor } from './templateCursor.js';
+import { memberIndexOf } from '../language/memberIndex.js';
+import { expressionDepth, MAX_ARRAY_DIMENSIONS, MAX_EXPRESSION_DEPTH } from '../language/expressionLimits.js';
 
-/** The element count of an array of no size: the last member of a `buffer` block. */
-export const RUNTIME_SIZED = Number.POSITIVE_INFINITY;
+export { RUNTIME_SIZED };
 
 /** What a name stands for: its type, its array size, and whether a write to it is refused. */
 export interface TemplateVariable {
@@ -43,6 +54,10 @@ export interface TemplateVariable {
   readonly isReadOnly?: true;
   /** The constant lanes of a `const` with a value. */
   readonly values?: readonly Scalar[];
+  /** An array sized by a specialisation constant expression, so no constant index is checked against it. */
+  readonly isSpecialisedSize?: true;
+  /** A `constant_id` constant, which glslang folds into no front-end constant. */
+  readonly isSpecialization?: true;
 }
 
 /** A function of the template, as a call resolves it. */
@@ -50,8 +65,7 @@ export interface TemplateFunction {
   /** The name the tree holds: `f`, or `f@2` for the second overload. */
   readonly name: string;
   readonly rname: string;
-  readonly returnType: string;
-  readonly returnArraySize?: number;
+  readonly returns: SizedType;
   readonly parameters: readonly {
     readonly type: string;
     readonly qualifier: Qualifier;
@@ -59,11 +73,63 @@ export interface TemplateFunction {
   }[];
 }
 
+/** What glslang's constant index check reads, shared by every expression parser of one stage. */
+export interface IndexCheck {
+  /** Off in a specialised parse: the default parse checks the same text against the default sizes. */
+  readonly isOn: boolean;
+  /** The sizes `arraySizes` gave with a specialisation constant expression (ParseContextBase.cpp:284). */
+  readonly specialisedSizes: WeakSet<readonly number[]>;
+}
+
 /** What an expression sees: the names in scope, the struct and block types, and the functions. */
 export interface TemplateScope {
   variable(name: string): TemplateVariable | undefined;
   members(type: string): readonly StructMember[] | undefined;
   functionsNamed(name: string): readonly TemplateFunction[];
+}
+
+/** Only a built-in may take a constructed sampler: glslang refuses it as a user call's argument. */
+const isSamplerConstructor = (argument: Expression): boolean =>
+  argument.kind === 'operator' && argument.op === 'OP_CONSTRUCT' && isOpaqueType(argument.type);
+
+/** glslang's error for a call two overloads match equally well, from its selectFunction. */
+const AMBIGUOUS_CALL = 'ambiguous best function under implicit type conversion';
+
+/** Per argument, 0 where `candidate` takes it as is and 1 where it converts; nothing where it cannot. */
+function conversionsOf(candidate: TemplateFunction, args: readonly Expression[]): number[] | undefined {
+  if (candidate.parameters.length !== args.length) return undefined;
+  const conversions: number[] = [];
+  for (const [index, parameter] of candidate.parameters.entries()) {
+    const arg = args[index]!;
+    if ((parameter.arraySize ?? 0) !== arraySizeOf(arg)) return undefined;
+    const isExact = canonicalType(arg.type) === canonicalType(parameter.type);
+    if (!isExact && (parameter.qualifier !== 'in' || !convertsImplicitly(arg.type, parameter.type)))
+      return undefined;
+    conversions.push(isExact ? 0 : 1);
+  }
+  return conversions;
+}
+
+/** Whether `a` converts no argument `b` takes as is, and takes one as is that `b` converts. */
+const isBetter = (a: readonly number[], b: readonly number[]): boolean =>
+  a.every((conversion, index) => conversion <= b[index]!) &&
+  a.some((conversion, index) => conversion < b[index]!);
+
+/** The overload a call of `args` takes: the one no other viable overload matches as well (GLSL 4.60, 6.1). */
+function resolvedUserCall(
+  candidates: readonly TemplateFunction[],
+  args: readonly Expression[]
+): TemplateFunction | typeof AMBIGUOUS_CALL | undefined {
+  const viable = candidates.flatMap((candidate) => {
+    const conversions = conversionsOf(candidate, args);
+    return conversions ? [{ candidate, conversions }] : [];
+  });
+  if (viable.length === 0) return undefined;
+  // One pass finds the only overload that can beat every other, a second checks that it does.
+  let best = viable[0]!;
+  for (const other of viable) if (isBetter(other.conversions, best.conversions)) best = other;
+  const isBest = viable.every((other) => other === best || isBetter(best.conversions, other.conversions));
+  return isBest ? best.candidate : AMBIGUOUS_CALL;
 }
 
 /** The operators of each binary level, lowest precedence first (section 5.1). */
@@ -128,14 +194,44 @@ const UNARY_OPS: Readonly<Record<string, string>> = {
   '--': 'OP_DECREMENT',
 };
 
+/** Each pass over a tree recurses once a level, so a deeper tree would pass the stack's limit. */
+const DEPTH_REFUSAL = `the expression nests deeper than ${MAX_EXPRESSION_DEPTH} levels, which the port does not run`;
+
+const DIMENSION_REFUSAL = `an array of more than ${MAX_ARRAY_DIMENSIONS} dimensions, which the port does not run`;
+
 export class GlslExpressionParser {
+  /** Each call's overload by its name, the overloads declared so far, and its argument types. */
+  private readonly resolvedCalls = new Map<string, TemplateFunction>();
+
+  /** The expressions open now, one inside another. */
+  private nesting = 0;
+
   constructor(
     private readonly tokens: TemplateCursor,
-    private readonly scope: TemplateScope
+    private readonly scope: TemplateScope,
+    private readonly indexCheck: IndexCheck
   ) {}
 
   /** An expression with its assignments: section 5.17's `assignment_expression`. */
   expression(): Expression {
+    return this.withinDepth(() => this.assignmentExpression());
+  }
+
+  /** `parse`'s expression, refused when brackets, assignments or operators nest it too deep. */
+  private withinDepth(parse: () => Expression): Expression {
+    if (this.nesting >= MAX_EXPRESSION_DEPTH) this.tokens.fail(DEPTH_REFUSAL);
+    this.nesting += 1;
+    try {
+      const expression = parse();
+      if (this.nesting === 1 && expressionDepth(expression) > MAX_EXPRESSION_DEPTH)
+        this.tokens.fail(DEPTH_REFUSAL, expression.position);
+      return expression;
+    } finally {
+      this.nesting -= 1;
+    }
+  }
+
+  private assignmentExpression(): Expression {
     const target = this.conditional();
     const op = ASSIGN_OPS[this.tokens.peekText()];
     if (!op || this.tokens.peek()?.kind !== 'punctuator') return target;
@@ -158,11 +254,19 @@ export class GlslExpressionParser {
 
   /** A constant expression: an array size, a `case` label or a layout value. */
   constantInteger(): Expression {
-    return this.conditional();
+    return this.withinDepth(() => this.conditional());
+  }
+
+  /** A layout value: a constant integer expression, folded to its constant where it folds (section 4.4). */
+  layoutValue(): Expression {
+    const expression = this.constantInteger();
+    const value = constantScalar(expression, (name) => this.scope.variable(name)?.values);
+    if (typeof value !== 'number') return expression;
+    return { kind: 'constant', type: expression.type, values: [value], position: expression.position };
   }
 
   /** An array size: a constant integer expression greater than zero (section 4.1.9). */
-  arraySize(): number {
+  private arraySize(): Expression {
     const expression = this.constantInteger();
     const value = constantScalar(expression, (name) => this.scope.variable(name)?.values);
     if (typeof value !== 'number' || value <= 0)
@@ -170,7 +274,14 @@ export class GlslExpressionParser {
         'array size must be a constant integer expression greater than zero',
         expression.position
       );
-    return value;
+    return expression;
+  }
+
+  /** A size glslang checks no index against: an expression, not a name, of a specialisation constant. */
+  private isSpecialisedSize(size: Expression): boolean {
+    return (
+      size.kind !== 'variable' && constantScalar(size, (name) => this.frontEndConstant(name)) === undefined
+    );
   }
 
   private assignment(op: string, target: Expression, value: Expression, operator: PpToken): Expression {
@@ -235,17 +346,18 @@ export class GlslExpressionParser {
     const b = glslShapeOf(right.type);
     if (!a || !b) return fail();
     if (op === 'OP_SHIFT_LEFT' || op === 'OP_SHIFT_RIGHT') {
-      if (!isInteger(a) || !isInteger(b) || a.columns > 1 || (b.rows > 1 && b.rows !== a.rows)) fail();
+      if (
+        !isIntegerScalar(a.scalar) ||
+        !isIntegerScalar(b.scalar) ||
+        isMatrixShape(a) ||
+        (b.rows > 1 && b.rows !== a.rows)
+      )
+        fail();
       return { operands: [left, right], type: left.type };
     }
     const scalar = commonScalar(a.scalar, b.scalar);
     if (!scalar || scalar === 'bool') return fail();
-    if (
-      ['OP_BIT_AND', 'OP_BIT_OR', 'OP_BIT_XOR', 'OP_MOD'].includes(op) &&
-      scalar !== 'int' &&
-      scalar !== 'uint'
-    )
-      fail();
+    if (['OP_BIT_AND', 'OP_BIT_OR', 'OP_BIT_XOR', 'OP_MOD'].includes(op) && !isIntegerScalar(scalar)) fail();
     const operands = [
       this.converted(left, withScalar(a, scalar)),
       this.converted(right, withScalar(b, scalar)),
@@ -270,12 +382,12 @@ export class GlslExpressionParser {
     const token = this.tokens.peek();
     if (token?.kind === 'punctuator' && token.text === '+') {
       this.tokens.next();
-      return this.unary();
+      return this.withinDepth(() => this.unary());
     }
     const op = token?.kind === 'punctuator' ? UNARY_OPS[token.text] : undefined;
     if (!op) return this.postfix(this.primary());
     this.tokens.next();
-    const operand = this.unary();
+    const operand = this.withinDepth(() => this.unary());
     if (op === 'OP_INCREMENT' || op === 'OP_DECREMENT') this.writable(operand, token!);
     this.takenBy(op, operand, token!);
     if (op === 'OP_NEGATE' && operand.kind === 'constant') return negated(operand, token!);
@@ -290,7 +402,7 @@ export class GlslExpressionParser {
       (op === 'OP_NOT'
         ? shape.scalar === 'bool' && shape.rows === 1
         : op === 'OP_BIT_INVERT'
-          ? shape.scalar === 'int' || shape.scalar === 'uint'
+          ? isIntegerScalar(shape.scalar)
           : shape.scalar !== 'bool');
     if (!takes) this.tokens.fail(`wrong operand type for '${token.text}': '${operand.type}'`, token.position);
   }
@@ -326,6 +438,9 @@ export class GlslExpressionParser {
     this.tokens.expect(']');
     if (index.type !== 'int' && index.type !== 'uint')
       this.tokens.fail('integer expression required', open.position);
+    const constantIndex = constantScalar(index, (name) => this.frontEndConstant(name));
+    if (this.indexCheck.isOn && typeof constantIndex === 'number')
+      this.checkIndex(owner, constantIndex | 0, open.position);
     if (arraySizeOf(owner) > 0) {
       const { type, arraySize } = elementOf(owner.type);
       return {
@@ -338,12 +453,10 @@ export class GlslExpressionParser {
       };
     }
     const shape = glslShapeOf(owner.type);
-    if (!shape || (shape.columns === 1 && shape.rows === 1))
-      this.tokens.fail(`'${owner.type}' cannot be indexed`, open.position);
-    const type =
-      shape.columns > 1
-        ? shapeName({ scalar: shape.scalar, columns: 1, rows: shape.rows })
-        : shapeName({ ...shape, rows: 1 });
+    if (!shape || isScalarShape(shape)) this.tokens.fail(`'${owner.type}' cannot be indexed`, open.position);
+    const type = isMatrixShape(shape)
+      ? shapeName({ scalar: shape.scalar, columns: 1, rows: shape.rows })
+      : shapeName({ ...shape, rows: 1 });
     return {
       kind: 'operator',
       type,
@@ -352,6 +465,42 @@ export class GlslExpressionParser {
       operands: [owner, index],
       position: owner.position,
     };
+  }
+
+  private frontEndConstant(name: string): readonly Scalar[] | undefined {
+    const variable = this.scope.variable(name);
+    return variable?.isSpecialization ? undefined : variable?.values;
+  }
+
+  /** glslang's `checkIndex` (ParseContextBase.cpp:282). */
+  private checkIndex(owner: Expression, index: number, position: SourcePosition): void {
+    const fail = (message: string) => {
+      throw new ShadingLanguageError(`'[' :  ${message} '${index}'`, position);
+    };
+    if (index < 0) fail('index out of range');
+    const arraySize = arraySizeOf(owner);
+    if (arraySize > 0) {
+      const isChecked = arraySize !== RUNTIME_SIZED && !this.hasSpecialisedSize(owner);
+      if (isChecked && index >= arraySize) fail('array index out of range');
+      return;
+    }
+    const shape = glslShapeOf(owner.type);
+    if (!shape) return;
+    if (isMatrixShape(shape)) {
+      if (index >= shape.columns) fail('matrix index out of range');
+    } else if (!isScalarShape(shape) && index >= shape.rows) fail('vector index out of range');
+  }
+
+  /** Whether the array `owner` indexes, or one it is an element of, was declared with a specialised size. */
+  private hasSpecialisedSize(owner: Expression): boolean {
+    if (owner.kind === 'variable') return this.scope.variable(owner.name)?.isSpecialisedSize === true;
+    if (owner.kind === 'field') {
+      const members = this.scope.members(owner.owner.type);
+      return members?.[memberIndexOf(members, owner.name)]?.isSpecialisedSize === true;
+    }
+    if (owner.kind === 'operator' && owner.op === 'OP_INDEX')
+      return this.hasSpecialisedSize(owner.operands[0]!);
+    return false;
   }
 
   private member(owner: Expression): Expression {
@@ -365,7 +514,7 @@ export class GlslExpressionParser {
     }
     const members = this.scope.members(owner.type);
     if (members) {
-      const member = members.find((candidate) => candidate.name === name.text);
+      const member = members[memberIndexOf(members, name.text)];
       if (!member) this.tokens.fail(`no such field in structure: ${name.text}`, name.position);
       return {
         kind: 'field',
@@ -380,7 +529,9 @@ export class GlslExpressionParser {
     const shape = glslShapeOf(owner.type);
     if (shape?.columns === 1 && shape.rows === 1) return this.scalarSwizzle(owner, name, shape);
     const swizzle =
-      shape?.scalar === 'float16' ? float16Swizzle(owner, name.text, shape) : swizzled(owner, name.text);
+      shape && isSixteenBit(shape.scalar)
+        ? sixteenBitSwizzle(owner, name.text, shape)
+        : swizzled(owner, name.text);
     if (typeof swizzle === 'string')
       this.tokens.fail(`illegal vector field selection: ${name.text}`, name.position);
     return swizzle;
@@ -419,9 +570,12 @@ export class GlslExpressionParser {
     if (token.text === 'true' || token.text === 'false')
       return { kind: 'constant', type: 'bool', values: [token.text === 'true'], position: token.position };
     if (isTypeKeyword(token.text)) return this.construction(token);
+    if (this.tokens.peekText() === '[' && this.scope.members(token.text))
+      return this.arrayConstruction(token.text, token.position);
     if (this.tokens.peekText() === '(') return this.call(token);
     const found = this.scope.variable(token.text);
-    if (!found) this.tokens.fail(`undeclared identifier: ${token.text}`, token.position);
+    if (!found)
+      this.tokens.fail(unportedRefusal(token.text) ?? `undeclared identifier: ${token.text}`, token.position);
     return {
       kind: 'variable',
       type: found.type,
@@ -435,23 +589,7 @@ export class GlslExpressionParser {
   /** `vec3(a, b)`, `sampler2D(t, s)`, or an array constructor `float[](a, b)` (section 5.4). */
   private construction(typeToken: PpToken): Expression {
     const type = canonicalType(typeToken.text);
-    if (this.tokens.accept('[')) {
-      const size = this.tokens.peekText() === ']' ? undefined : this.arraySize();
-      this.tokens.expect(']');
-      const elements = this.argumentList().map((element) => this.converted(element, type));
-      if (size !== undefined && size !== elements.length)
-        this.tokens.fail(
-          `array constructor of ${type}[${size}] takes ${size} elements, found ${elements.length}`,
-          typeToken.position
-        );
-      return {
-        kind: 'array construct',
-        type,
-        arraySize: elements.length,
-        elements,
-        position: typeToken.position,
-      };
-    }
+    if (this.tokens.peekText() === '[') return this.arrayConstruction(type, typeToken.position);
     const args = this.argumentList();
     if (
       !isOpaqueType(type) &&
@@ -466,6 +604,57 @@ export class GlslExpressionParser {
       args.map((arg) => arg.type)
     );
     return { kind: 'operator', type, op: 'OP_CONSTRUCT', row, operands: args, position: typeToken.position };
+  }
+
+  /** `float[](a, b)`, `S[2](a, b)` or `float[2][3](a, b)`: each element is an array of the later sizes. */
+  private arrayConstruction(base: string, position: SourcePosition): Expression {
+    const [size = RUNTIME_SIZED, ...innerSizes] = this.arraySizes();
+    if (innerSizes.includes(RUNTIME_SIZED)) this.tokens.fail('array size required', position);
+    const element = arrayOf(base, innerSizes);
+    const elements = this.argumentList().map((argument) =>
+      element.arraySize === undefined ? this.converted(argument, base) : this.sameArray(argument, element)
+    );
+    if (size !== RUNTIME_SIZED && size !== elements.length) {
+      const declared = typeName(arrayOf(base, [size, ...innerSizes]).type, size);
+      this.tokens.fail(
+        `array constructor of ${declared} takes ${size} elements, found ${elements.length}`,
+        position
+      );
+    }
+    return {
+      kind: 'array construct',
+      type: arrayOf(base, [elements.length, ...innerSizes]).type,
+      arraySize: elements.length,
+      elements,
+      position,
+    };
+  }
+
+  /** `value`, an array of `element`: an array converts to no other type (GLSL 4.60, 4.1.10). */
+  private sameArray(value: Expression, element: SizedType): Expression {
+    const valueType = { type: value.type, arraySize: arraySizeOf(value) };
+    if (!isSameType(valueType, element))
+      this.tokens.fail(
+        `cannot convert from '${typeName(valueType.type, valueType.arraySize)}' to '${typeName(element.type, element.arraySize ?? 0)}'`,
+        value.position
+      );
+    return value;
+  }
+
+  /** The sizes of `[n][m]`, outermost first, with `RUNTIME_SIZED` for `[]`. */
+  arraySizes(): number[] {
+    const sizes: number[] = [];
+    while (this.tokens.accept('[')) {
+      if (sizes.length === MAX_ARRAY_DIMENSIONS) this.tokens.fail(DIMENSION_REFUSAL);
+      if (this.tokens.peekText() === ']') sizes.push(RUNTIME_SIZED);
+      else {
+        const size = this.arraySize();
+        if (this.isSpecialisedSize(size)) this.indexCheck.specialisedSizes.add(sizes);
+        sizes.push(constantScalar(size, (name) => this.scope.variable(name)?.values) as number);
+      }
+      this.tokens.expect(']');
+    }
+    return sizes;
   }
 
   private argumentList(): Expression[] {
@@ -503,16 +692,21 @@ export class GlslExpressionParser {
     }
     const user = this.scope.functionsNamed(name.text);
     if (user.length > 0) return this.userCall(name, user, args);
+    const written = writtenArguments(name.text);
     const row = resolvedOverload(
       builtInOverloads(name.text),
-      args.map((arg) => arg.type)
+      args.map((arg) => arg.type),
+      written
     );
     if (!row)
       this.tokens.fail(
-        `no matching overloaded function found: ${name.text}(${args.map((arg) => arg.type).join(', ')})`,
+        unportedRefusal(name.text) ??
+          `no matching overloaded function found: ${name.text}(${args.map((arg) => arg.type).join(', ')})`,
         name.position
       );
-    const operands = args.map((arg, index) => this.converted(arg, row.args![index]!));
+    const operands = args.map((arg, index) =>
+      written.has(index) ? arg : this.converted(arg, row.args![index]!)
+    );
     return builtInCall(name.text, row, operands, name.position);
   }
 
@@ -521,19 +715,17 @@ export class GlslExpressionParser {
     candidates: readonly TemplateFunction[],
     args: readonly Expression[]
   ): Expression {
-    const fits = (candidate: TemplateFunction, exact: boolean) =>
-      candidate.parameters.length === args.length &&
-      candidate.parameters.every((parameter, index) => {
-        const arg = args[index]!;
-        if ((parameter.arraySize ?? 0) !== arraySizeOf(arg)) return false;
-        if (exact || parameter.qualifier !== 'in')
-          return canonicalType(arg.type) === canonicalType(parameter.type);
-        return convertsImplicitly(arg.type, parameter.type);
-      });
-    const chosen =
-      candidates.find((candidate) => fits(candidate, true)) ??
-      candidates.find((candidate) => fits(candidate, false));
+    const constructed = args.find(isSamplerConstructor);
+    if (constructed)
+      this.tokens.fail(
+        "'call argument' : sampler constructor must appear at point of use",
+        constructed.position
+      );
+    // The count in the key: a later declaration can give a call an exact match it lacked.
+    const key = `${name.text}#${candidates.length}(${args.map((arg) => `${canonicalType(arg.type)}[${arraySizeOf(arg)}]`).join(',')})`;
+    const chosen = this.resolvedCalls.get(key) ?? this.resolvedCall(candidates, args, name);
     if (!chosen) this.tokens.fail(`no matching overloaded function found: ${name.text}`, name.position);
+    this.resolvedCalls.set(key, chosen);
     const call: CallNode = {
       kind: 'operator',
       op: 'OP_CALL',
@@ -541,12 +733,23 @@ export class GlslExpressionParser {
       function: chosen.name,
       rname: chosen.rname,
       qualifiers: chosen.parameters.map((parameter) => parameter.qualifier),
-      type: chosen.returnType,
-      ...(chosen.returnArraySize ? { arraySize: chosen.returnArraySize } : {}),
+      type: chosen.returns.type,
+      ...(chosen.returns.arraySize !== undefined ? { arraySize: chosen.returns.arraySize } : {}),
       operands: args.map((arg, index) => this.converted(arg, chosen.parameters[index]!.type)),
       position: name.position,
     };
     return call;
+  }
+
+  private resolvedCall(
+    candidates: readonly TemplateFunction[],
+    args: readonly Expression[],
+    name: PpToken
+  ): TemplateFunction | undefined {
+    spendCompileWork(candidates.length, name.position);
+    const chosen = resolvedUserCall(candidates, args);
+    if (chosen === AMBIGUOUS_CALL) this.tokens.fail(`'${name.text}' : ${AMBIGUOUS_CALL}`, name.position);
+    return chosen;
   }
 
   /** The value of an initialiser list of `declared`, from its parts, each of its own type already. */
@@ -622,19 +825,16 @@ function negated(constant: ConstantNode, token: PpToken): ConstantNode {
   return { ...constant, values, position: token.position };
 }
 
-const isInteger = (shape: GlslShape) => shape.scalar === 'int' || shape.scalar === 'uint';
-
 /** The shape of an arithmetic result over operands of one scalar kind, or nothing for none. */
 function resultShape(op: string, a: GlslShape, b: GlslShape): Omit<GlslShape, 'scalar'> | undefined {
-  const isScalar = (shape: GlslShape) => shape.columns === 1 && shape.rows === 1;
-  if (op === 'OP_MUL' && (a.columns > 1 || b.columns > 1) && !isScalar(a) && !isScalar(b)) {
-    if (a.columns > 1 && b.columns > 1)
+  if (op === 'OP_MUL' && (isMatrixShape(a) || isMatrixShape(b)) && !isScalarShape(a) && !isScalarShape(b)) {
+    if (isMatrixShape(a) && isMatrixShape(b))
       return a.columns === b.rows ? { columns: b.columns, rows: a.rows } : undefined;
-    if (a.columns > 1) return a.columns === b.rows ? { columns: 1, rows: a.rows } : undefined;
+    if (isMatrixShape(a)) return a.columns === b.rows ? { columns: 1, rows: a.rows } : undefined;
     return a.rows === b.rows ? { columns: 1, rows: b.columns } : undefined;
   }
-  if (isScalar(a)) return b;
-  if (isScalar(b)) return a;
+  if (isScalarShape(a)) return b;
+  if (isScalarShape(b)) return a;
   return a.columns === b.columns && a.rows === b.rows ? a : undefined;
 }
 
@@ -645,12 +845,12 @@ function constructs(type: string, args: readonly string[]): boolean {
   const shapes = args.map(glslShapeOf);
   if (shapes.some((shape) => !shape) || shapes.length === 0) return false;
   if (shapes.length === 1) return true;
-  const needed = target.columns * target.rows;
+  const needed = laneCountOf(target);
   let total = 0;
   for (const [index, shape] of shapes.entries()) {
     if (total >= needed) return false;
-    if (target.columns > 1 && shape!.columns > 1) return false;
-    total += shape!.columns * shape!.rows;
+    if (isMatrixShape(target) && isMatrixShape(shape!)) return false;
+    total += laneCountOf(shape!);
     if (index === shapes.length - 1) return total >= needed;
   }
   return false;
@@ -714,8 +914,8 @@ const constant = (type: string, value: Scalar, token: PpToken): ConstantNode => 
 });
 
 /** Names the same row as the float vector's swizzle: Godot's language has no 16-bit types. */
-function float16Swizzle(owner: Expression, letters: string, shape: GlslShape): MemberNode | string {
+function sixteenBitSwizzle(owner: Expression, letters: string, shape: GlslShape): MemberNode | string {
   const swizzle = swizzled({ ...owner, type: withScalar(shape, 'float') } as Expression, letters);
   if (typeof swizzle === 'string') return swizzle;
-  return { ...swizzle, owner, type: withScalar({ ...shape, rows: letters.length }, 'float16') };
+  return { ...swizzle, owner, type: withScalar({ ...shape, rows: letters.length }, shape.scalar) };
 }

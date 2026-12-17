@@ -376,10 +376,11 @@ class ShaderParser implements ExpressionScope {
     if (this.struct(name)) this.tokens.fail(`Redefinition of '${name}'.`);
     if (this.tokens.next().type !== 'TK_CURLY_BRACKET_OPEN') this.tokens.fail("Expected a '{'.");
     const members: StructMember[] = [];
+    const names = new Set<string>();
     for (;;) {
       const token = this.tokens.next();
       if (token.type === 'TK_CURLY_BRACKET_CLOSE') break;
-      members.push(...this.memberDeclaration(token, members));
+      members.push(...this.memberDeclaration(token, names));
     }
     if (members.length === 0) this.tokens.fail('Empty structs are not allowed.');
     if (this.tokens.next().type !== 'TK_SEMICOLON') this.tokens.fail("Expected a ';'.");
@@ -387,7 +388,7 @@ class ShaderParser implements ExpressionScope {
   }
 
   /** One line of members, `vec2 a, b[2];`, each name once in the struct. */
-  private memberDeclaration(first: Token, declared: readonly StructMember[]): StructMember[] {
+  private memberDeclaration(first: Token, names: Set<string>): StructMember[] {
     if (first.type === 'TK_STRUCT') this.tokens.fail('Nested structs are not allowed.');
     const typeToken = this.precededType(first, () => this.tokens.fail('Expected data type.'));
     const type =
@@ -408,8 +409,8 @@ class ShaderParser implements ExpressionScope {
       }
       if (token.type !== 'TK_IDENTIFIER') this.tokens.fail('Expected an identifier.');
       const name = token.text!;
-      if ([...declared, ...members].some((member) => member.name === name))
-        this.tokens.fail(`Redefinition of '${name}'.`);
+      if (names.has(name)) this.tokens.fail(`Redefinition of '${name}'.`);
+      names.add(name);
       const arraySize = this.tokens.accept('TK_BRACKET_OPEN') ? this.expressions.arrays.size(true) : typeSize;
       members.push({ name, type, ...(arraySize !== undefined ? { arraySize } : {}) });
       const end = this.tokens.next();

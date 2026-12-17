@@ -7,6 +7,7 @@ import {
   operator,
   variable,
 } from '../../language/lowering/nodes.js';
+import { spendCompileWork } from '../../language/compileWork.js';
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type {
@@ -62,19 +63,18 @@ function mostStoresOf(statement: Statement): number {
   }
 }
 
-/** The most stores a switch runs: from each label, its body and those it falls into, up to a `break`. */
+/** The most stores a switch runs from any label, falling through to a `break`, walked once from the end. */
 function mostStoresOfSwitch(statement: ControlFlowNode): number {
   const labels = statement.blocks[0]!.statements as ControlFlowNode[];
-  const runs = labels.map((_, start) => {
-    let sum = 0;
-    for (const label of labels.slice(start)) {
-      const body = label.blocks[0]!;
-      sum += mostStores(body);
-      if (endsWithBreak(body)) break;
-    }
-    return sum;
-  });
-  return Math.max(0, maxOf(runs));
+  let most = 0;
+  let fallingInto = 0;
+  for (let index = labels.length - 1; index >= 0; index--) {
+    const body = labels[index]!.blocks[0]!;
+    spendCompileWork(1, labels[index]!.position);
+    fallingInto = mostStores(body) + (endsWithBreak(body) ? 0 : fallingInto);
+    most = Math.max(most, fallingInto);
+  }
+  return most;
 }
 
 const endsWithBreak = (body: BlockNode): boolean =>
@@ -91,10 +91,12 @@ export function scatterMain(main: FunctionNode, images: readonly string[], ordin
   const stores = variable(new FreshNames(main).next('stores'), 'uint', position);
   const value = variable(COMPUTE_VALUE, 'vec4', position);
   const place = variable(COMPUTE_PLACE, 'vec4', position);
+  const indexOf = new Map(images.map((name, index) => [name, index]));
   const rewritten = rewriteFunction(main, (statement) => {
     if (!isStore(statement)) return statement;
-    const image = images.indexOf(imageOf(statement));
-    if (image < 0) throw new Error(`expected a store into ${images.join(', ')}, got ${imageOf(statement)}`);
+    const image = indexOf.get(imageOf(statement));
+    if (image === undefined)
+      throw new Error(`expected a store into ${images.join(', ')}, got ${imageOf(statement)}`);
     const [, address, stored] = statement.operands as [Expression, Expression, Expression];
     const at = statement.position;
     const isOrdinal = operator('OP_EQUAL', [stores, uint(ordinal)], at);

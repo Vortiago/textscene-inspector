@@ -44,3 +44,6 @@ export function msaaSampleCount(mode: number): number {
 export function supportedSampleCount(requested: number, supported: readonly number[]): number {
   return Math.max(0, maxOf(supported.filter((count) => count <= requested)));
 }
+
+/** The sample counts a texture takes, `TEXTURE_SAMPLES_1` to `_64` (rendering_device_commons.h:386-392). */
+export const TEXTURE_SAMPLE_COUNTS: readonly number[] = [1, 2, 4, 8, 16, 32, 64];

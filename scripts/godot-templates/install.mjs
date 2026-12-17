@@ -8,16 +8,25 @@ import { foundGodotSourceDir } from '../godotSource.mjs';
 import { sha256 } from '../download.mjs';
 import { CHECKSUMS_PATH, downloadTemplateTree } from './templateDownload.mjs';
 import {
+  FSR_TEMPLATE_FILES_PATH,
+  renderFsrTemplateFiles,
   renderTemplateFiles,
   renderTemplateModule,
   TEMPLATE_DIRS,
   TEMPLATE_FILES_PATH,
+  WAITS_FOR_FSR,
 } from './templateFiles.mjs';
 
 const TOOL = 'godot-template-files';
 
 function writeFrom(godotDir) {
-  writeGenerated([[TEMPLATE_FILES_PATH, renderTemplateFiles(godotDir)]], { tool: TOOL });
+  writeGenerated(
+    [
+      [TEMPLATE_FILES_PATH, renderTemplateFiles(godotDir)],
+      [FSR_TEMPLATE_FILES_PATH, renderFsrTemplateFiles(godotDir)],
+    ],
+    { tool: TOOL }
+  );
 }
 
 // JSON strings in the cached module allow offline regeneration without executing the module.
@@ -29,8 +38,9 @@ export function upgradeTemplateFiles(text, { tag, files }) {
   }
   const entries = [];
   for (const [path, expected] of Object.entries(files)) {
-    if (path === 'version.py') continue;
-    const { dir, prefix } = TEMPLATE_DIRS.find(({ dir }) => path.startsWith(`${dir}/`));
+    const templateDir = TEMPLATE_DIRS.find(({ dir }) => path.startsWith(`${dir}/`));
+    if (!templateDir || WAITS_FOR_FSR.test(path)) continue;
+    const { dir, prefix } = templateDir;
     const key = prefix + path.slice(dir.length + 1);
     const raw = cached.get(key);
     if (raw === undefined || sha256(raw) !== expected) return undefined;
@@ -64,12 +74,14 @@ export async function installTemplateFiles(argv) {
   const source = templateFilesSource({ godotDir, generated });
   if (source === 'source') return writeFrom(godotDir);
   if (source === 'github') return writeFromGitHub();
+  // A tree installed before the FSR module has no FSR file, and the cached module cannot give one.
+  if (!existsSync(FSR_TEMPLATE_FILES_PATH)) return writeFromGitHub();
   if (source === 'upgrade') {
     const upgraded = upgradeTemplateFiles(generated, JSON.parse(readFileSync(CHECKSUMS_PATH, 'utf8')));
     if (!upgraded) return writeFromGitHub();
     return writeGenerated([[TEMPLATE_FILES_PATH, upgraded]], { tool: TOOL });
   }
-  console.log(`[${TOOL}] kept the file a job downloaded, as no Godot source is here.`);
+  console.log(`[${TOOL}] kept the files a job downloaded, as no Godot source is here.`);
 }
 
 // `pathToFileURL`, not a `file://` template: on Windows `process.argv[1]` is a `C:\...` path.

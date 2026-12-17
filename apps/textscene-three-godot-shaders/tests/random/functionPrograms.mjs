@@ -1,5 +1,6 @@
 import { INSTRUCTION_TABLE } from '../../../../packages/textscene-core/src/shaders/language/instructionTable.generated.ts';
 import { READ_PLACES } from '../../../../packages/textscene-core/src/shaders/language/outArguments.ts';
+import { callClassesOf } from './callClasses.mjs';
 import { expressionText, rowsOf } from './programTree.mjs';
 import {
   PRODUCERS,
@@ -106,9 +107,10 @@ const isWritten = (qualifier) => qualifier === 'out' || qualifier === 'inout';
 
 /** A value an argument wrote is in `names` twice, so an expression reads it more often than an input. */
 class Scope {
-  constructor(writer, rows) {
+  constructor(writer, rows, callClasses) {
     this.writer = writer;
     this.rows = rows;
+    this.callClasses = callClasses;
     this.places = [];
     this.localCount = 0;
   }
@@ -134,6 +136,7 @@ class Scope {
     writer.names = this.places.map((place) => place.name);
     const tree = writer.answerableTree(() => writer.expression(type, EXPRESSION_DEPTH));
     for (const id of rowsOf(tree)) this.rows.add(id);
+    for (const callClass of callClassesOf(tree)) this.callClasses.add(callClass);
     return expressionText(tree);
   }
 
@@ -155,6 +158,7 @@ class FunctionProgramWriter {
 
   program(name) {
     this.rows = new Set();
+    this.callClasses = new Set();
     this.struct = this.random.chance(STRUCT_CHANCE) ? this.structShape() : undefined;
     this.helpers = [];
     this.producers = new Map(PRODUCERS);
@@ -170,6 +174,7 @@ class FunctionProgramWriter {
     return {
       name,
       rows: [...this.rows],
+      callClasses: [...this.callClasses],
       source: [...structText, ...helperTexts, text].join('\n'),
       inputs: this.expressions.inputs(parameters),
       returns,
@@ -201,7 +206,7 @@ class FunctionProgramWriter {
   /** A scope over the producers and the functions declared so far. */
   scope() {
     const writer = new ProgramWriter(this.random, this.producers);
-    return new Scope(writer, this.rows);
+    return new Scope(writer, this.rows, this.callClasses);
   }
 
   /** Parameters are `b0` and on, apart from the harness's uniforms `p0` and on. */

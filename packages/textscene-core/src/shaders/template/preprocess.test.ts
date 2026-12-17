@@ -34,6 +34,18 @@ describe('preprocess', () => {
     expect(preprocess(linesOf('ONE(7)'), macros).tokens.map((token) => token.text)).toEqual(['7']);
   });
 
+  it('refuses function-like macros whose expansions double past the budget', () => {
+    const nested = 'DUP('.repeat(24) + 'x' + ')'.repeat(24);
+    expect(() => tokensOf(`#define DUP(x) x x\n${nested}`)).toThrow(/macro expansions: expected at most/);
+  });
+
+  it('refuses object-like macros whose expansions double past the budget', () => {
+    const levels = Array.from({ length: 24 }, (_, level) => `#define M${level + 1} M${level} M${level}`);
+    expect(() => tokensOf(`#define M0 x\n${levels.join('\n')}\nM24`)).toThrow(
+      /macro expansions: expected at most/
+    );
+  });
+
   it('expands no macro inside its own expansion', () => {
     expect(tokensOf('#define A A + 1\nA')).toBe('A + 1');
   });

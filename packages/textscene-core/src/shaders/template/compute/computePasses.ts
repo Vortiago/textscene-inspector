@@ -1,3 +1,4 @@
+import { groupedBy } from './groupedBy.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import { lowerFunction } from '../../language/lowering/lower.js';
 import {
@@ -30,7 +31,7 @@ import {
   lane,
   scalar,
 } from './computeCalls.js';
-import { directStoreOf, movedByOffset } from './directStores.js';
+import { directStoreOf, movedByOffset, stageWritesOf, type StageWrites } from './directStores.js';
 import { withFlatSharedArrays } from './flatSharedArrays.js';
 import { withGroupCallsInlined } from './groupCalls.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
@@ -94,6 +95,15 @@ export interface ScatterTarget {
   readonly isLayered?: boolean;
 }
 
+/**
+ * The colours a pass draws: one per layer of a writer fill or of an image's layers drawn together.
+ * @canonical The colours a compute render pass draws
+ */
+export function colorCountOf(target: ComputeTarget): number {
+  if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
+  return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;
+}
+
 /** A render pass of a compute stage: the fragment at a texel of its target is the invocation storing it. */
 export interface ComputePass {
   readonly target: ComputeTarget;
@@ -153,7 +163,7 @@ function storingPasses(
   const stores = [...everyStatement(main.body)].filter(isStore);
   if (stores.length === 0) throw new Error('expected an imageStore in the compute stage, found none');
   const images = [...new Set(stores.map(imageOf))];
-  const direct = directImages(stores, main);
+  const direct = directImages(stores, main, stageWritesOf(stage));
   return direct
     ? directPasses(stage, main, direct, groupSize)
     : scatterPasses(stage, main, images, groupSize, storeCount());
@@ -166,10 +176,14 @@ interface DirectImage {
 }
 
 /** Each image's direct pass, or each layer's, when every store into it moves by the same offset. */
-function directImages(stores: readonly CallNode[], main: FunctionNode): DirectImage[] | undefined {
+function directImages(
+  stores: readonly CallNode[],
+  main: FunctionNode,
+  writes: StageWrites
+): DirectImage[] | undefined {
   const images = new Map<string, DirectImage>();
   for (const store of stores) {
-    const direct = directStoreOf(store.operands[1]!, main);
+    const direct = directStoreOf(store.operands[1]!, main, writes);
     if (!direct) return undefined;
     const name = imageOf(store);
     const key = `${name}@${direct.layer ?? ''}`;
@@ -192,16 +206,13 @@ function withLayersTogether(
   stores: readonly CallNode[],
   main: FunctionNode
 ): DirectImage[] {
-  return [...new Set(images.map(({ target }) => target.name))].flatMap((name) => {
-    const layers = images.filter(({ target }) => target.name === name);
+  const storesOf = groupedBy(stores, imageOf);
+  return [...groupedBy(images, ({ target }) => target.name)].flatMap(([name, layers]) => {
     const [first] = layers;
     const canDrawTogether =
       layers.length > 1 &&
       layers.every(({ offset }) => isSameOffset(offset, first!.offset)) &&
-      storesRunTogether(
-        stores.filter((store) => imageOf(store) === name),
-        main.body
-      );
+      storesRunTogether(storesOf.get(name) ?? [], main.body);
     if (!canDrawTogether) return layers;
     const together = layers.map(({ target }) => target.layer!);
     return [{ target: { kind: 'image', name, layers: together }, offset: first!.offset }];
@@ -252,7 +263,7 @@ function directPasses(
 ): ComputePass[] {
   return images.map(({ target, offset }) => ({
     target,
-    stage: withMain(stage, storingMovedBy(main, target, offset, groupSize)),
+    stage: withMain(stage, storingMovedBy(main, target, offset, groupSize, stageWritesOf(stage))),
     groupSize,
   }));
 }
@@ -261,10 +272,28 @@ function storingMovedBy(
   main: FunctionNode,
   image: Omit<ImageTarget, 'kind'>,
   offset: Expression | undefined,
-  groupSize: readonly [number, number, number]
+  groupSize: readonly [number, number, number],
+  writes: StageWrites
 ): FunctionNode {
-  const storing = storingInto(main, image);
+  const storing = withinDispatch(storingInto(main, image, writes));
   return offset ? movedByOffset(storing, offset, groupSize) : storing;
+}
+
+/** `main` discarding a fragment past the dispatched invocations: a direct pass draws the whole image. */
+function withinDispatch(main: FunctionNode): FunctionNode {
+  const at = main.position;
+  const dispatched = operator(
+    'OP_MUL',
+    [variable('gl_NumWorkGroups', 'uvec3', at), variable('gl_WorkGroupSize', 'uvec3', at)],
+    at
+  );
+  const outside = glslCall(
+    'any',
+    [glslCall('greaterThanEqual', [variable('gl_GlobalInvocationID', 'uvec3', at), dispatched], at)],
+    at
+  );
+  const discard = ifStatement(outside, [flow('FLOW_OP_DISCARD', [], [], at)], at);
+  return { ...main, body: { ...main.body, statements: [discard, ...main.body.statements] } };
 }
 
 /** A pass for each store an invocation makes, counted on the template's own main, before lowering. */
@@ -337,13 +366,13 @@ function withLevelZeroReads(main: FunctionNode): FunctionNode {
   return { ...main, body };
 }
 
-/** The `local_size_x`, `_y` and `_z` of the stage's `in` layout, 1 where it names none. */
+/** Each `local_size_*` of the stage's `in` layouts, the last one winning, 1 where none names it. */
 function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
   const entries = stage.declarations.flatMap((part) =>
     part.kind === 'default layout' ? part.qualifiers.layout : []
   );
   const size = (name: string) => {
-    const entry = entries.find((candidate) => candidate.name === name);
+    const entry = entries.filter((candidate) => candidate.name === name).at(-1);
     const value = entry?.value && constantScalar(entry.value, () => undefined);
     return typeof value === 'number' ? value : 1;
   };
@@ -353,12 +382,13 @@ function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
 /** `main` keeping a store into `image`'s layer in `compute_color`, discarding where none ran. */
 function storingInto(
   main: FunctionNode,
-  { name, layer, layers, isLayerOfStore }: Omit<ImageTarget, 'kind'>
+  { name, layer, layers, isLayerOfStore }: Omit<ImageTarget, 'kind'>,
+  writes: StageWrites
 ): FunctionNode {
   return storingWhere(main, (statement, keep) => {
     if (!isStore(statement) || imageOf(statement) !== name) return isStore(statement) ? [] : statement;
     if (isLayerOfStore) return keptInDrawnLayer(statement, keep);
-    const stored = directStoreOf(statement.operands[1]!, main)?.layer;
+    const stored = directStoreOf(statement.operands[1]!, main, writes)?.layer;
     if (layers) return keep(statement.operands[2]!, computeColorName(layers.indexOf(stored!)));
     return layer === undefined || stored === layer ? keep(statement.operands[2]!) : [];
   });

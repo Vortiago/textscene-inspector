@@ -7,8 +7,14 @@ import { bareSpecifiers, walkImportClosure, type ImportClosure } from '@textscen
 const shadersDir = dirname(fileURLToPath(import.meta.url));
 const srcRoot = resolve(shadersDir, '..');
 
-/** The bare specifiers a file of the module may import. */
-const ALLOWED_BARE = [/^three$/, /^three\/tsl$/, /^three\/webgpu$/, /^three\/addons\/.+/];
+/** The bare specifiers a file of the module may import: three, and the compute worker the build embeds. */
+const ALLOWED_BARE = [
+  /^three$/,
+  /^three\/tsl$/,
+  /^three\/webgpu$/,
+  /^three\/addons\/.+/,
+  /^virtual:compute-worker-source$/,
+];
 
 /** The directories of core a file of the module may import, besides its own. */
 const ALLOWED_DIRECTORIES = ['shaders', 'godot'].map((name) => join(srcRoot, name) + sep);

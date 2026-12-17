@@ -32,6 +32,7 @@ import { TemplateUniforms } from './templateUniforms.js';
 import { samplerNodeOf } from '../uniforms/samplerNodes.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from './templateTree.js';
+import { hasLayout } from './layoutEntries.js';
 import { perObject } from '@textscene/utils/perObject';
 
 /** Each `in` global, built-in and material uniform a stage reads, and each varying the next stage reads. */
@@ -280,15 +281,17 @@ function uniformGlobals(
   { textures, uniforms }: ProgramResources
 ): void {
   const { words } = global.qualifiers;
+  const isUniform = words.includes('uniform');
+  const isConstant = words.includes('const');
   for (const declarator of global.declarators) {
-    if (words.includes('uniform') && global.type === 'sampler') {
+    if (isUniform && global.type === 'sampler') {
       values.set(declarator.name, int(0) as unknown as Node);
-    } else if (words.includes('uniform') && (isTextureType(global.type) || isSamplerType(global.type))) {
+    } else if (isUniform && (isTextureType(global.type) || isSamplerType(global.type))) {
       values.set(declarator.name, textureValue(global.type, declarator, textures));
-    } else if (words.includes('uniform') && !isImageType(global.type)) {
+    } else if (isUniform && !isImageType(global.type)) {
       // A compute pass turns each image store into a draw, so no stage reads an image as a value.
       values.set(declarator.name, uniforms.plain(declarator.name, global.type, declarator.arraySize));
-    } else if (words.includes('const') && !declarator.arraySize) {
+    } else if (isConstant && !declarator.arraySize) {
       values.set(declarator.name, constantGlobal(global, declarator));
     }
   }
@@ -296,8 +299,7 @@ function uniformGlobals(
 
 /** Godot's pipeline sets each draw's specialisation constants, so a binding writes them. */
 const isSpecialisationConstant = (global: GlobalNode) =>
-  global.qualifiers.words.includes('const') &&
-  global.qualifiers.layout.some(({ name }) => name === 'constant_id');
+  global.qualifiers.words.includes('const') && hasLayout(global.qualifiers, 'constant_id');
 
 /** A `const` array a computed index may read, so `main` holds it in a variable: `halton_map`. */
 const isConstantArray = (global: GlobalNode) =>

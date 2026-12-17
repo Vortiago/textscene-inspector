@@ -281,6 +281,7 @@ class FilePreprocessor {
       this.tokenizer.advance('#');
       const id = this.tokenizer.peekIdentifier();
       if (id === '') break;
+      // eslint-disable-next-line work/no-nested-scan -- at most three directive names
       if (nesting === 0 && directives.includes(id)) {
         this.tokenizer.backtrack('#');
         return;

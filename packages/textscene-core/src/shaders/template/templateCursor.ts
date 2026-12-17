@@ -1,3 +1,4 @@
+import { spendCompileWork } from '../language/compileWork.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import type { PpToken } from './ppScanner.js';
 
@@ -71,6 +72,7 @@ export class TemplateCursor {
     const token = this.tokens[this.index];
     if (!token) this.fail('unexpected end of the text');
     if (token.kind === 'identifier' && RESERVED_WORDS.has(token.text)) this.fail('Reserved word.');
+    spendCompileWork(1, token.position);
     this.index += 1;
     return token;
   }

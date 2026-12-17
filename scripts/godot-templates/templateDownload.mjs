@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { godotVersion } from '../godot-shader-language/readSource.mjs';
 import { fetchBytes, sha256 } from '../download.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { templatePaths } from './templateFiles.mjs';
+import { fsrPaths, templatePaths } from './templateFiles.mjs';
 
 export const CHECKSUMS_PATH = join(REPO_ROOT, 'scripts/godot-templates/templateChecksums.generated.json');
 
@@ -20,9 +20,9 @@ export function templateUrl(tag, path) {
   return `${GODOT_RAW_URL}/${tag}/${path}`;
 }
 
-/** The paths of Godot's tree that the template file reads: `version.py` and each template. */
+/** The paths of Godot's tree that the template files read: `version.py`, each template and FSR's includes. */
 function treePaths(godotDir) {
-  return ['version.py', ...templatePaths(godotDir).map(({ path }) => path)];
+  return ['version.py', ...[...templatePaths(godotDir), ...fsrPaths(godotDir)].map(({ path }) => path)];
 }
 
 /** The checksums file for Godot's tree at `godotDir`: its tag and the sha256 of each path it reads. */

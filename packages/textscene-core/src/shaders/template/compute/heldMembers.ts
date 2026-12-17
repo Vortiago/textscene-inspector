@@ -1,11 +1,11 @@
 import { toInt32, toUint32 } from '../../../godot/variant/intWidth.js';
 import { boolean } from '../../language/lowering/nodes.js';
 import type { BlockNode, Expression, Scalar, Statement } from '../../language/shaderTree.js';
-import { writtenTargets } from '../../language/assignment.js';
 import { someIn, everyExpression, isCall, mapScoped } from '../../language/treeWalk.js';
 import { constantScalar } from '../constantValue.js';
 import type { TemplateStageNode } from '../templateTree.js';
 import { scalar } from './computeCalls.js';
+import { writesOrCalls } from './sideEffects.js';
 
 /** A pass holds no statement that a run with the held values never reaches. */
 export function withHeldMembers(
@@ -70,7 +70,7 @@ function folded(
 }
 
 const hasEffect = (expression: Expression): boolean =>
-  someIn(everyExpression(expression), (part) => isCall(part) || writtenTargets(part).length > 0);
+  someIn(everyExpression(expression), (part) => isCall(part) || writesOrCalls(part));
 
 const isConstant = (expression: Expression): expression is Expression & { kind: 'constant' } =>
   expression.kind === 'constant' && expression.type === 'bool';

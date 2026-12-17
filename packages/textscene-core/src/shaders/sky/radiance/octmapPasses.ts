@@ -179,6 +179,7 @@ export function drawFastFilter(
     [COMPUTE_ATLAS_SIZE]: new THREE.Vector2(atlas.target.width, atlas.target.height),
   };
   sizes.forEach((size, index) => {
+    // eslint-disable-next-line work/no-nested-scan -- one image per mip of the octmap
     const image = target.images.indexOf(`dest_octmap${index}`);
     if (image < 0) throw new Error(`expected dest_octmap${index} among ${target.images.join(', ')}`);
     values[computeOriginName(image)] = atlas.origins[index];

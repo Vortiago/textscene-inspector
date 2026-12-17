@@ -84,14 +84,17 @@ export async function serveDirectory(directory, harness) {
   return { server, url: `http://127.0.0.1:${port}` };
 }
 
-/** Runs `work(page)` on an installed consumer's page `module`, then closes it. A page error fails the run. */
-export async function withConsumerPage({ pageDir, module, harness }, work) {
+/** Runs `work(page)` on an installed consumer's page `module` in the browser `launch` starts. */
+export async function withConsumerPage(
+  { pageDir, module, harness, launch = launchGodotComparisonBrowser },
+  work
+) {
   const directory = installConsumer(pageDir);
   try {
     writeFileSync(join(directory, 'index.html'), pageHtml(module));
     const { server, url } = await serveDirectory(directory, harness);
     try {
-      return await withBrowserPage(`${url}/index.html`, work);
+      return await withBrowserPage(`${url}/index.html`, launch, work);
     } finally {
       await new Promise((resolveClose) => server.close(resolveClose));
     }
@@ -101,8 +104,8 @@ export async function withConsumerPage({ pageDir, module, harness }, work) {
 }
 
 /** Runs `work(page)` on `pageUrl` once the page is ready. An error the page reports fails the run. */
-async function withBrowserPage(pageUrl, work) {
-  const browser = await launchGodotComparisonBrowser();
+async function withBrowserPage(pageUrl, launch, work) {
+  const browser = await launch();
   try {
     const page = await browser.newPage();
     const errors = [];

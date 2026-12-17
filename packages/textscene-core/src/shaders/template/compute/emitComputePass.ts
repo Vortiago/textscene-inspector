@@ -14,7 +14,10 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
+import { canEmitBuiltIn } from '../../language/emitBuiltIn.js';
 import type { Value } from '../../language/emitValue.js';
+import type { FunctionNode } from '../../language/shaderTree.js';
+import { everyExpressionIn, isCall } from '../../language/treeWalk.js';
 import { readAsStored } from '../../language/readAsStored.js';
 import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
 import { templateVolumesOf, type ProgramSamplers } from '../../uniforms/programKey.js';
@@ -31,10 +34,10 @@ import type { Stacked, Vec4 } from '../../tslTypes.js';
 import type { RowBlock } from '../rowBlock.js';
 import type { BuffersApart } from '../templateBuffers.js';
 import type { TemplateUniform } from '../templateUniforms.js';
-import { type ComputePass, type ComputeTarget } from './computePasses.js';
-import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
+import { colorCountOf, type ComputePass, type ComputeTarget } from './computePasses.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY, COMPUTE_GROUP_ROW, computeColorName } from './passNames.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
-import { tileImageName, type TileTarget } from './groupTiles.js';
+import { tileImageName, tileSize, type TileTarget } from './groupTiles.js';
 import {
   COMPUTE_DISPATCH,
   COMPUTE_IMAGE_SIZE,
@@ -76,6 +79,45 @@ export function namedComputeDraw(draw: ComputeDraw, path: string, defines: strin
   return draw;
 }
 
+/** A call the emitter has no node for, which a draw of the program would only fail to link. */
+export class UnemittedCallError extends Error {
+  constructor(readonly call: string) {
+    super(`a call to ${call}, which the WebGL2 passes do not emit`);
+  }
+}
+
+/** Throws `UnemittedCallError` for the first built-in that `main` or a function it reaches calls. */
+function checkCallsEmitted(pass: ComputePass): void {
+  for (const declaration of reachedFunctions(pass))
+    for (const expression of everyExpressionIn(declaration.body))
+      if (
+        isCall(expression) &&
+        expression.row.id !== 'OP_CALL' &&
+        !canEmitBuiltIn(expression.function, expression.row)
+      )
+        throw new UnemittedCallError(expression.function);
+}
+
+/** The functions `main` reaches, every overload of a called name among them: the emitter emits no other. */
+function reachedFunctions(pass: ComputePass): FunctionNode[] {
+  const functions = pass.stage.declarations.filter((declaration) => declaration.kind === 'function');
+  const overloads = new Map<string, FunctionNode[]>();
+  for (const declaration of functions) {
+    const named = overloads.get(declaration.name);
+    if (named) named.push(declaration);
+    else overloads.set(declaration.name, [declaration]);
+  }
+  const reached = new Set(['main']);
+  for (const name of reached)
+    for (const declaration of overloads.get(name) ?? [])
+      for (const expression of everyExpressionIn(declaration.body))
+        if (isCall(expression) && expression.row.id === 'OP_CALL') reached.add(expression.function);
+  return functions.filter((declaration) => reached.has(declaration.name));
+}
+
+/** Vulkan's least maxComputeWorkGroupCount: a pass covers its target until a caller dispatches. */
+const GROUPS_AT_MOST = 65535;
+
 /** A pass's own nodes read every texture: the caller gives none. */
 const NO_TEXTURES: ReadonlyMap<string, TextureNode> = new Map();
 
@@ -86,6 +128,7 @@ export function emitComputePass(
   buffersApart: BuffersApart = {},
   textures: ReadonlyMap<string, TextureNode> = NO_TEXTURES
 ): ComputeDraw {
+  checkCallsEmitted(pass);
   const inputs = 'parameterValues' in bindings ? new Map(bindings.parameterValues) : bindings;
   const parameters = 'parameters' in bindings ? [...bindings.parameters.values()] : undefined;
   const target = pass.target;
@@ -95,16 +138,20 @@ export function emitComputePass(
   const resources = programResources({ buffersApart });
   for (const [name, node] of textures) resources.textures.set(name, node);
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
+  const dispatched = resources.uniforms.byName.get('gl_NumWorkGroups') as { value: unknown };
+  dispatched.value = new THREE.Vector3().setScalar(GROUPS_AT_MOST);
   const colors = writerColors(target);
   const layer = target.kind === 'image' && target.isEachLayer ? uniform(0, 'int') : undefined;
   const invocationLayer = target.kind === 'image' && target.isLayerOfStore ? undefined : layer;
   const layerInput: [string, Node][] = layer ? [[COMPUTE_LAYER, layer as unknown as Node]] : [];
+  const groupRow = resources.uniforms.plain(COMPUTE_GROUP_ROW, 'int') as Node;
   const stage = emitTemplateStage(
     pass.stage,
     new Map([
       ...inputs,
-      ...invocationIds(pass.groupSize, invocationLayer),
+      ...invocationIds(pass.groupSize, invocationLayer, batchRowsOf(target, pass.groupSize, groupRow)),
       ['gl_NumWorkGroups', groups],
+      [COMPUTE_GROUP_ROW, groupRow],
       ...layerInput,
     ]),
     { name: COMPUTE_COLOR, type: 'vec4', beside: colors.map(({ written }) => written) },
@@ -140,11 +187,6 @@ function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: N
   });
 }
 
-function colorCountOf(target: ComputeTarget): number {
-  if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
-  return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;
-}
-
 /** A triangle over the target, its fragment the invocation of its texel. */
 function emitTexelPass(
   pass: ComputePass,
@@ -161,6 +203,7 @@ function emitTexelPass(
     [COMPUTE_DISPATCH, placing(COMPUTE_DISPATCH, 'uvec3')],
     [COMPUTE_IMAGE_SIZE, placing(COMPUTE_IMAGE_SIZE, 'ivec3')],
     [COMPUTE_LAYERS_ACROSS, placing(COMPUTE_LAYERS_ACROSS, 'int')],
+    [COMPUTE_GROUP_ROW, placing(COMPUTE_GROUP_ROW, 'int')],
   ]);
   inputs.set(COMPUTE_OWN_TEXEL, ownTexel(node));
   const stage = emitTemplateStage(
@@ -230,6 +273,7 @@ function emitScatterPass(
   const scatter = new Map<string, TemplateUniform>([
     ...placing,
     ['compute_dispatch', dispatch as UniformNode<unknown>],
+    [COMPUTE_GROUP_ROW, uniform(0, 'int') as unknown as UniformNode<unknown>],
     [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
     [COMPUTE_LAYER, uniform(0, 'int') as unknown as UniformNode<unknown>],
   ]);
@@ -252,7 +296,7 @@ function emitScatterPass(
   const perPoint = soleLocalOf(pass) === undefined ? 1 : pass.groupSize.reduce((a, b) => a * b);
   const dispatchTo = ([x, y, z]: readonly [number, number, number]) => {
     (dispatch.value as THREE.Vector3).set(x, y, z);
-    pointsFor(mesh.geometry, (x * y * z) / perPoint);
+    mesh.geometry.setDrawRange(0, (x * y * z) / perPoint);
   };
   return {
     mesh,
@@ -308,17 +352,7 @@ function dispatchId(dispatch: UniformNode<THREE.Vector3>): Node {
   return uvec3(across, down, index.div(extent.x.mul(extent.y))) as unknown as Node;
 }
 
-/** Sets `count` points to draw, growing the attribute three counts them by only past its length. */
-function pointsFor(geometry: THREE.BufferGeometry, count: number): void {
-  const held = geometry.getAttribute('position');
-  if (!held || held.count < count) {
-    geometry.dispose();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-  }
-  geometry.setDrawRange(0, count);
-}
-
-/** Points the dispatch sizes, each at `place` with the colour `value`. */
+/** Points the dispatch sizes, placed from gl_VertexID alone: no vertex buffer grows with the dispatch. */
 function pointsOf(
   place: Node,
   value: Node,
@@ -337,10 +371,28 @@ function pointsOf(
   return points as unknown as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 }
 
+/** The rows of a tile fill's target before its batch: the fill draws the batch's tiles only. */
+function batchRowsOf(
+  target: ComputeTarget,
+  [, groupRows]: readonly [number, number, number],
+  groupRow: Node
+): Node | undefined {
+  if (target.kind !== 'tile' || !target.fill) return undefined;
+  const rowsPerGroup = target.fill === 'writer' ? groupRows : tileSize(target.array).height;
+  return int(groupRow as unknown as ReturnType<typeof int>).mul(rowsPerGroup) as unknown as Node;
+}
+
 /** The texel's invocation ids, rows from a target's first as Godot counts them, `z` the layer drawn. */
-function invocationIds(groupSize: readonly [number, number, number], layer?: Node): Map<string, Node> {
+function invocationIds(
+  groupSize: readonly [number, number, number],
+  layer?: Node,
+  batchRows?: Node
+): Map<string, Node> {
   const column = uint(glFragCoord.x);
-  const row = uint(glFragCoord.y);
+  const fragmentRow = uint(glFragCoord.y);
+  const row = batchRows
+    ? fragmentRow.add(uint(batchRows as unknown as ReturnType<typeof uint>))
+    : fragmentRow;
   const z = layer ? uint(layer as unknown as ReturnType<typeof uint>) : uint(0);
   const ids = invocationIdsOf(uvec3(column, row, z) as unknown as Node, groupSize);
   ids.set(COMPUTE_ENTRY, int(column) as unknown as Node);
@@ -380,6 +432,12 @@ export function passMesh(
 }
 
 const FULL_SCREEN_TRIANGLE = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
+
+/** Frees what a draw owns: three keeps its buffers and compiled program until each is disposed. */
+export function disposeDraw({ mesh }: ComputeDraw): void {
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+}
 
 /** Places the corners of `mesh` from its geometry, for a caller that swaps in a geometry of tiles. */
 export function placeByGeometry(mesh: THREE.Mesh): void {

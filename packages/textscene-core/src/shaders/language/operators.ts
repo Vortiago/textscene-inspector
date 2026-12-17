@@ -102,6 +102,20 @@ export const OPERATOR_RULES: ReadonlyMap<string, OperatorRule> = new Map([
   ...ASSIGN_OPERATORS.map((op): [string, OperatorRule] => [op, rule(16)]),
 ]);
 
+/** The operators whose result is a value a place or an operand holds. */
+const SHARING_OPERATORS: ReadonlySet<string> = new Set([
+  'OP_INDEX',
+  'OP_SELECT_IF',
+  ...ASSIGN_OPERATORS,
+  'OP_INCREMENT',
+  'OP_DECREMENT',
+  'OP_POST_INCREMENT',
+  'OP_POST_DECREMENT',
+]);
+
+/** Whether the operator builds a new value on each evaluation, so nothing else holds its result. */
+export const producesFreshValue = (op: string): boolean => !SHARING_OPERATORS.has(op);
+
 /** `_is_operator_assign` (`shader_language.cpp:5386`). */
 export const isAssignOperator = (op: string): boolean => ASSIGN_OPERATORS.includes(op);
 
