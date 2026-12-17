@@ -54,15 +54,16 @@ function isSameShownDiagnostic(a: ShownDiagnostic, b: ShownDiagnostic): boolean 
 }
 
 interface DocumentLint<Shown, Root, Document> {
-  readonly session: LintSession;
+  /** Replaced when the root moves, so no diagnostic read under the old root is shown. */
+  session: LintSession;
   /** The newest object the host handed in, so a lint reads the current text and version. */
   document: Document;
   timer?: ReturnType<typeof setTimeout>;
   /** Undefined until the first root answer lands. */
   root?: Root | null;
   /** The root question in flight. A newer one replaces it, and only the newest answer lands. */
-  walk?: symbol;
-  /** Kept until a walk lands, so a newer walk cannot lose a listing change. */
+  rootQuestion?: symbol;
+  /** Kept until an answer lands, so a newer question cannot lose a listing change. */
   listingChanged?: boolean;
   /** The last list published, so an equal one is not published again. */
   published?: Shown;
@@ -106,7 +107,7 @@ export class OpenDocumentLints<Shown, Root, Document extends OpenDocument> {
 
   /** Lints at once each document whose root moved. */
   askRootsAgain(): void {
-    for (const lint of this.lints.values()) this.walk(lint);
+    for (const lint of this.lints.values()) this.askRoot(lint);
   }
 
   /** Forgets the document: its timer, its session and its published list. */
@@ -164,7 +165,7 @@ export class OpenDocumentLints<Shown, Root, Document extends OpenDocument> {
         }
       })
       .catch((reason: unknown) => this.host.onError(document, reason));
-    if (lint.root === undefined && lint.walk === undefined) this.walk(lint);
+    if (lint.root === undefined && lint.rootQuestion === undefined) this.askRoot(lint);
   }
 
   private isOpen(lint: DocumentLint<Shown, Root, Document>): boolean {
@@ -178,23 +179,27 @@ export class OpenDocumentLints<Shown, Root, Document extends OpenDocument> {
     this.host.publish(lint.document, shown);
   }
 
-  private walk(lint: DocumentLint<Shown, Root, Document>): void {
-    const walk = Symbol('walk');
-    lint.walk = walk;
+  private askRoot(lint: DocumentLint<Shown, Root, Document>): void {
+    const question = Symbol('root question');
+    lint.rootQuestion = question;
     this.host
       .rootOf(lint.document)
       .then((root) => {
-        if (lint.walk !== walk || !this.isOpen(lint)) return;
+        if (lint.rootQuestion !== question || !this.isOpen(lint)) return;
         const listingChanged = lint.listingChanged;
         const linted = lint.root ?? null;
-        lint.walk = undefined;
+        lint.rootQuestion = undefined;
         lint.listingChanged = false;
         lint.root = root;
-        if (linted !== root) this.lint(lint);
-        else if (listingChanged) this.scheduleLint(lint);
+        if (linted !== root) {
+          if (linted !== null) lint.session = this.newSession();
+          this.lint(lint);
+        } else if (listingChanged) {
+          this.scheduleLint(lint);
+        }
       })
       .catch((reason: unknown) => {
-        if (lint.walk === walk) lint.walk = undefined;
+        if (lint.rootQuestion === question) lint.rootQuestion = undefined;
         this.host.onError(lint.document, reason);
       });
   }

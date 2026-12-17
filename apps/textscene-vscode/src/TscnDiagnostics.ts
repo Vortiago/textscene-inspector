@@ -10,7 +10,6 @@ import {
 import { isGodotTextResourcePath } from '@textscene/core/godot';
 import { error as logError } from '@textscene/utils/logger';
 import { isSamePath } from '@textscene/core/resources/resPath';
-import { changesListing } from '@textscene/core/resources/resRoots';
 import { HOST_PATH_CASE } from './hostPathCase';
 import { toVscodeRange } from './languageFeatureRanges';
 import type { WorkspaceResRoot, WorkspaceResRoots } from './resRoots/workspaceResRoots';
@@ -154,7 +153,9 @@ export class TscnDiagnostics implements vscode.Disposable {
     this._subscribe(extensionList, (uri) => this._onDependencyChanged(uri));
     this._disposables.push(
       projectFile.onDidChange((uri) => this._onDependencyChanged(uri)),
-      this._roots.onDidInvalidate((uri) => this._onRootInvalidated(uri)),
+      this._roots.onDidInvalidate(({ changedListings }) =>
+        this._lints.rootsChanged((root) => changedListings.has(root.root))
+      ),
       // A workspace folder added or removed can move a document into or out of a project.
       vscode.workspace.onDidChangeWorkspaceFolders(() => this._lints.askRootsAgain())
     );
@@ -196,12 +197,6 @@ export class TscnDiagnostics implements vscode.Disposable {
       const file = root.uriOf(path);
       return file !== null && sameFileSystem(file, uri) && isSamePath(file.path, uri.path, HOST_PATH_CASE);
     });
-  }
-
-  private _onRootInvalidated(uri: vscode.Uri): void {
-    this._lints.rootsChanged(
-      (root) => sameFileSystem(root.uri, uri) && changesListing(root.uri.path, uri.path, HOST_PATH_CASE)
-    );
   }
 
   /**

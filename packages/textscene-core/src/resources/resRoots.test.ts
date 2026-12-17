@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { inPathOrder } from './resPath';
 import { rootDirOf } from './testing/rootDirOf';
-import { changesListing, createResRoots, type ResRoot, type ResRoots, type ResRootsPort } from './resRoots';
+import { createResRoots, type ResRoot, type ResRoots, type ResRootsPort } from './resRoots';
 
 /** The in-memory port's files by absolute path, forward slashes: a test adds or removes one to change the disk. */
 type MemoryFiles = Map<string, string>;
@@ -570,23 +570,5 @@ describe('listDirectory', () => {
     expect(await root.listDirectory('res://nope')).toBeNull();
     expect(await root.listDirectory('res://a.tscn')).toBeNull();
     expect(await root.listDirectory('res://../other')).toBeNull();
-  });
-});
-
-describe('changesListing', () => {
-  it('holds a file under the root a listing change', () => {
-    expect(changesListing('/w/game', '/w/game/art/tree.glb', 'sensitive')).toBe(true);
-  });
-
-  it('holds a directory above the root a listing change', () => {
-    expect(changesListing('/w/game', '/w', 'sensitive')).toBe(true);
-  });
-
-  it('leaves out a file under a dot-named directory, which the scan never enters', () => {
-    expect(changesListing('/w/game', '/w/game/.godot/imported/tree.glb', 'sensitive')).toBe(false);
-  });
-
-  it('leaves out a file beside the root', () => {
-    expect(changesListing('/w/game', '/w/game-other/tree.glb', 'sensitive')).toBe(false);
   });
 });

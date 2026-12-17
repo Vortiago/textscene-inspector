@@ -12,11 +12,17 @@ export interface WorkspaceResRoot {
   existingFile(resPath: string): Promise<vscode.Uri | null>;
 }
 
+/** A created or deleted path, and the roots whose listings it changed. */
+export interface RootInvalidation {
+  readonly uri: vscode.Uri;
+  readonly changedListings: ReadonlySet<ResRoot>;
+}
+
 export interface WorkspaceResRoots extends vscode.Disposable {
   /** The document's root, or null outside every workspace folder. */
   rootOf(document: vscode.Uri): Promise<WorkspaceResRoot | null>;
   /** Fires after the answers affected by a created or deleted path are dropped. */
-  readonly onDidInvalidate: vscode.Event<vscode.Uri>;
+  readonly onDidInvalidate: vscode.Event<RootInvalidation>;
 }
 
 function wrapRoot(folder: vscode.Uri, root: ResRoot): WorkspaceResRoot {
@@ -32,17 +38,18 @@ function wrapRoot(folder: vscode.Uri, root: ResRoot): WorkspaceResRoot {
 export function createWorkspaceResRoots(): WorkspaceResRoots {
   const byFolder = new Map<string, { uri: vscode.Uri; roots: ResRoots }>();
   const wrappers = new WeakMap<ResRoot, WorkspaceResRoot>();
-  const changes = new vscode.EventEmitter<vscode.Uri>();
+  const changes = new vscode.EventEmitter<RootInvalidation>();
   const watcher = vscode.workspace.createFileSystemWatcher(ANY_PATH_PATTERN, false, true, false);
 
   const invalidate = (uri: vscode.Uri) => {
+    const changedListings = new Set<ResRoot>();
     // Sibling workspace folders can both use the Godot project above them.
     for (const entry of byFolder.values()) {
       if (entry.uri.scheme === uri.scheme && entry.uri.authority === uri.authority) {
-        entry.roots.invalidate(uri.path);
+        for (const root of entry.roots.invalidate(uri.path)) changedListings.add(root);
       }
     }
-    changes.fire(uri);
+    changes.fire({ uri, changedListings });
   };
 
   const disposables = [

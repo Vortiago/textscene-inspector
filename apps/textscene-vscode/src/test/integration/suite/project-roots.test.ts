@@ -296,7 +296,7 @@ suite('Project roots', () => {
       getExtensionUri(),
       vscode.Uri.file(scenePath)
     );
-    const projectEvents = roots.onDidInvalidate((uri) => {
+    const projectEvents = roots.onDidInvalidate(({ uri }) => {
       if (uri.fsPath === projectFile) void panel.handleDependencyChange(uri, 'created-or-deleted');
     });
     const requestTexture = async (requestId: string) => {

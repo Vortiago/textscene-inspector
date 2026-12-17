@@ -283,12 +283,12 @@ describe('OpenDocumentLints.lintNow', () => {
 
   it('reports a rejected root answer and lints no further', async () => {
     host.open(URI, 'a');
-    host.rootAnswers.push(Promise.reject(new Error('walk failed')));
+    host.rootAnswers.push(Promise.reject(new Error('root lookup failed')));
 
     lints.lintNow(host.doc(URI));
     await settle();
 
-    expect(host.errors).toEqual([new Error('walk failed')]);
+    expect(host.errors).toEqual([new Error('root lookup failed')]);
     expect(host.providersLinted).toEqual([null]);
   });
 });
@@ -390,19 +390,80 @@ describe('OpenDocumentLints.fileChanged', () => {
   });
 });
 
-describe('OpenDocumentLints.rootsChanged', () => {
+describe('OpenDocumentLints.askRootsAgain', () => {
   it('lints at once a document whose root moved', async () => {
-    await openWithRoot(URI, 'a', { local: [], crossFile: ['gltf'] });
+    await openWithRoot(URI, 'a', { local: [] });
     const moved = rootNamed('moved');
     host.rootAnswers.push(Promise.resolve(moved));
     host.providersLinted.length = 0;
 
-    lints.rootsChanged(() => false);
+    lints.askRootsAgain();
     await settle();
 
     expect(host.providersLinted).toEqual([moved.provider]);
   });
 
+  it('lints nothing for a document whose root stayed', async () => {
+    const { root } = await openWithRoot(URI, 'a', { local: [] });
+    host.rootAnswers.push(Promise.resolve(root));
+    host.providersLinted.length = 0;
+
+    lints.askRootsAgain();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    expect(host.providersLinted).toEqual([]);
+  });
+
+  it("shows none of the old root's cross-file diagnostics once the root moves", async () => {
+    await openWithRoot(URI, 'a', { local: [], crossFile: ['old root'] });
+    host.rootAnswers.push(Promise.resolve(rootNamed('moved')));
+    host.published.length = 0;
+
+    lints.askRootsAgain();
+    await settle();
+
+    expect(host.shownFor(URI)).toEqual([[]]);
+  });
+
+  it('reports a rejected answer and keeps the root it had', async () => {
+    const { root } = await openWithRoot(URI, 'a', { local: [] });
+    host.rootAnswers.push(Promise.reject(new Error('root lookup failed')));
+    host.providersLinted.length = 0;
+
+    lints.askRootsAgain();
+    await settle();
+    lints.lintNow(host.doc(URI));
+
+    expect(host.errors).toEqual([new Error('root lookup failed')]);
+    expect(host.providersLinted).toEqual([root.provider]);
+  });
+});
+
+describe('OpenDocumentLints.close', () => {
+  it('drops the root answer that lands after the close', async () => {
+    host.open(URI, 'a');
+    host.rootAnswers.push(Promise.resolve(rootNamed('game')));
+    lints.lintNow(host.doc(URI));
+
+    lints.close(host.doc(URI));
+    await settle();
+
+    expect(host.providersLinted).toEqual([null]);
+  });
+
+  it('leaves the other documents open', async () => {
+    host.open(URI, 'a');
+    host.open(OTHER_URI, 'b');
+    lints.schedule(host.doc(OTHER_URI));
+
+    lints.close(host.doc(URI));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    expect(host.shownFor(OTHER_URI)).toEqual([[]]);
+  });
+});
+
+describe('OpenDocumentLints.rootsChanged', () => {
   it('lints again, after the debounce, a document that read from a root whose listing changed', async () => {
     const { root } = await openWithRoot(URI, 'a', {
       local: [],
@@ -431,7 +492,7 @@ describe('OpenDocumentLints.rootsChanged', () => {
     expect(host.providersLinted).toEqual([]);
   });
 
-  it('keeps a listing change across a newer walk that overtakes its own', async () => {
+  it('keeps a listing change across a newer root question that overtakes its own', async () => {
     const { root } = await openWithRoot(URI, 'a', {
       local: [],
       crossFile: ['gltf'],

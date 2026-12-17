@@ -144,7 +144,7 @@ export function activate(context: vscode.ExtensionContext) {
     resourceWatcher.onDidCreate((uri) => handleResourceChange(uri, 'created')),
     resourceWatcher.onDidDelete((uri) => handleResourceChange(uri, 'deleted')),
     projectFileWatcher.onDidChange(handleResourceChange),
-    roots.onDidInvalidate((uri) => {
+    roots.onDidInvalidate(({ uri }) => {
       if (isProjectFile(uri)) void handleResourceChange(uri, 'created-or-deleted');
     })
   );

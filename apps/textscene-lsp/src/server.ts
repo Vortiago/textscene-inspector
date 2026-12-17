@@ -5,6 +5,7 @@
  * host process provides. It imports no React and no THREE: the bundle runs in plain Node.
  */
 
+import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createConnection,
@@ -88,6 +89,16 @@ function filePathOf(uri: string): string | null {
   }
 }
 
+/** A watcher can name a file through a link, and a root through the spelling it was found by. */
+function realPathOf(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    // A deleted file has no real path, so it keeps the spelling the watcher gave.
+    return path;
+  }
+}
+
 function workspaceRootOf(params: InitializeParams): string | null {
   const uri =
     params.rootUri ??
@@ -105,6 +116,7 @@ function rootForUri(uri: string): Promise<ResRoot | null> {
   return path === null ? resRoots.workspaceRoot() : resRoots.rootOf(path);
 }
 
+/** Each open document's lint: written by the content, watched-file and open handlers, cleared on close. */
 const lints = new OpenDocumentLints<LspDiagnostic[], ResRoot, TextDocument>(
   () => linter.session(),
   {
@@ -194,14 +206,16 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
     // A saved file keeps its place in every root and listing. Only a file that appears or goes changes one.
     if (type !== FileChangeType.Changed) appearedOrWent.push(path);
   }
+  const changedRealPaths = changed.map(realPathOf);
   lints.fileChanged((root, resPath) => {
     const file = root.pathOf(resPath);
-    return file !== null && changed.some((path) => isSamePath(file, path, DISK_PATH_CASE));
+    if (file === null) return false;
+    const real = realPathOf(file);
+    return changedRealPaths.some((path) => isSamePath(real, path, DISK_PATH_CASE));
   });
   if (appearedOrWent.length === 0) return;
-  for (const path of appearedOrWent) resRoots.invalidate(path);
-  // Any root may list the path through a linked directory or its real path, which only `resRoots` knows.
-  lints.rootsChanged(() => true);
+  const changedListings = new Set(appearedOrWent.flatMap((path) => [...resRoots.invalidate(path)]));
+  lints.rootsChanged((root) => changedListings.has(root));
 });
 
 connection.onExit(() => {

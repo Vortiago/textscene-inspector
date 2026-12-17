@@ -79,8 +79,10 @@ export interface ResRoots {
   /**
    * Drops every answer a change at `changedPath` can affect, a created or deleted `project.godot` moving the root of
    * each scene below it, so the next request reads the filesystem again.
+   *
+   * @returns The roots whose listings it forgot
    */
-  invalidate(changedPath: string): void;
+  invalidate(changedPath: string): ReadonlySet<ResRoot>;
   /** Drops every answer, for a host that learns of no change. */
   invalidateAll(): void;
 }
@@ -118,12 +120,8 @@ function directoryReader(port: ResRootsPort, root: string, linkedDirectories: Se
   };
 }
 
-/**
- * Whether a file appearing or going at `changedPath` can edit the listing of the root at `rootDir`.
- *
- * @canonical a file event that changes a root's listing
- */
-export function changesListing(rootDir: string, changedPath: string, pathCase: PathCase): boolean {
+/** Whether a file appearing or going at `changedPath` can edit the listing of the root at `rootDir`. */
+function changesListing(rootDir: string, changedPath: string, pathCase: PathCase): boolean {
   // A removed directory above the root empties it.
   if (isWithinRoot(changedPath, rootDir, pathCase)) return true;
   if (!isWithinRoot(rootDir, changedPath, pathCase)) return false;
@@ -229,7 +227,8 @@ class PortResRoots implements ResRoots {
     return this.workspaceDir === null ? Promise.resolve(null) : this.rootFrom(this.workspaceDir, () => false);
   }
 
-  invalidate(changedPath: string): void {
+  invalidate(changedPath: string): ReadonlySet<ResRoot> {
+    const forgotten = new Set<ResRoot>();
     const affected = this.directoryAffectedBy(changedPath);
     this.dropWithin(this.hasProjectFileByDir, affected);
     this.dropWithin(this.rootBySpelling, affected);
@@ -238,8 +237,10 @@ class PortResRoots implements ResRoots {
       const directories = [entry.path, realPath, ...entry.linkedDirectories];
       if (directories.some((directory) => changesListing(directory, changedPath, this.port.pathCase))) {
         entry.forgetListings();
+        forgotten.add(entry.root);
       }
     }
+    return forgotten;
   }
 
   invalidateAll(): void {
