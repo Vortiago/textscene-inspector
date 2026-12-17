@@ -80,8 +80,7 @@ function defaultClip(reg: PlayerRegistration): string | null {
   return reg.clips.find((c) => c !== RESET_CLIP) ?? reg.clips[0] ?? null;
 }
 
-/** The transport of a view with no Animation controls above it. */
-export const NO_TRANSPORT: AnimationTransport = {
+const NO_TRANSPORT: AnimationTransport = {
   activePath: null,
   setActivePath: () => {},
   clips: [],

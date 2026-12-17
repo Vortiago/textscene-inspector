@@ -55,7 +55,7 @@ export function ShaderTimeFrame(): null {
   return null;
 }
 
-/** A running game passes no controls, so its `TIME` never stops (`renderer_compositor_rd.cpp:111`). */
+/** A running game passes no controls, so its `TIME` never stops, as `ShaderClock` ports it. */
 const NO_CONTROLS: Playback = { hasPlayer: false, playState: 'stopped', playhead: 0, seeks: 0 };
 
 function readControls(playback: Writable<Playback>, transport: AnimationTransport): void {

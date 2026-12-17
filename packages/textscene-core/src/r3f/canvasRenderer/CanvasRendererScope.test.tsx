@@ -6,14 +6,19 @@ import { hasShadowPass } from '../testing/shadowPassMark';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import type { ReactNode } from 'react';
 import { RunningGameScope } from '../contexts/EditorHintContext';
-import {
-  NO_TRANSPORT,
-  ProvidedAnimationTransport,
-  type AnimationTransport,
-} from '../contexts/AnimationTransportContext';
+import { ProvidedAnimationTransport, type AnimationTransport } from '../contexts/AnimationTransportContext';
+import { transportWithNoControls } from '../contexts/animationTransport.testkit';
 
-const STOPPED_PLAYER: AnimationTransport = { ...NO_TRANSPORT, hasPlayer: true, playState: 'stopped' };
-const PLAYING_PLAYER: AnimationTransport = { ...NO_TRANSPORT, hasPlayer: true, playState: 'playing' };
+const STOPPED_PLAYER: AnimationTransport = {
+  ...transportWithNoControls(),
+  hasPlayer: true,
+  playState: 'stopped',
+};
+const PLAYING_PLAYER: AnimationTransport = {
+  ...transportWithNoControls(),
+  hasPlayer: true,
+  playState: 'playing',
+};
 
 /** The renderer's `TIME` after three half-second frames of a scope mounted inside `wrap`. */
 async function shaderTimeAfterFrames(wrap: (scope: ReactNode) => ReactNode): Promise<number> {
