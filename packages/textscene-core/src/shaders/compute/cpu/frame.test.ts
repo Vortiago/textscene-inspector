@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkReadLanes,
   invalidAccess,
   record,
   traceBytesOf,
@@ -143,5 +144,19 @@ describe('invalidAccess', () => {
     invalidAccess(frame, OTHER_POSITION);
     expect(frame.run.invalidAccesses).toBe(2);
     expect(frame.run.firstInvalidAccess).toBe(POSITION);
+  });
+});
+
+describe('checkReadLanes', () => {
+  const position = { file: 'shader.glsl', line: 3, column: 1 };
+
+  it('lets a read build a value of the most lanes an invocation holds', () => {
+    expect(() => checkReadLanes(2 ** 20, position)).not.toThrow();
+  });
+
+  it('refuses a read of one lane more, at its line', () => {
+    expect(() => checkReadLanes(2 ** 20 + 1, position)).toThrow(
+      'shader.glsl:3: the read builds a value of 1048577 lanes, more than the 1048576 an invocation holds'
+    );
   });
 });

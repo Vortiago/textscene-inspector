@@ -170,3 +170,24 @@ void main() {
     expect(run).toThrow(StepLimitError);
   });
 });
+
+describe('a read of a whole value larger than an invocation holds', () => {
+  const deepChain = (depth: number) =>
+    Array.from({ length: depth }, (_, level) =>
+      level === 0 ? 'struct S0 { uint value; };' : `struct S${level} { S${level - 1} inner; };`
+    ).join('\n');
+
+  it('is refused before it builds the value, however few steps it costs', () => {
+    const elements = 20_000;
+    const { program } = compileComputeStage({
+      path: 'shader.glsl',
+      text: `#version 450\nlayout(local_size_x = 1) in;\n${deepChain(200)}
+layout(set = 0, binding = 0) buffer Data { S199 values[]; } data;
+void main() { data.values; }`,
+    });
+    const bindings = [{ set: 0, binding: 0, buffer: new ArrayBuffer(elements * 4) }];
+    const run = () =>
+      dispatchGroups(program!, { groups: [1, 1, 1], bindings, stepLimit: 2 ** 32 }, { first: 0, end: 1 });
+    expect(run).toThrow(/the read builds a value of \d+ lanes, more than the 1048576 an invocation holds/);
+  });
+});

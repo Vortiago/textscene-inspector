@@ -50,6 +50,8 @@ A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataForma
 - gives a push constant of the wrong size;
 - gives a specialisation constant a value of another type. A whole number passes for a `float`, because a JavaScript number does not say whether it is an integer type.
 
+A read that builds a whole value of more than 1,048,576 lanes, each array counted as 4, stops the dispatch with an error before it builds the value, as an invocation's private values hold no more.
+
 A message names a value the caller gave by its kind and length, such as `Uint8Array of 12 elements`, and shows a string only up to 64 characters.
 
 The result holds:

@@ -1,7 +1,7 @@
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { BoundImage, SamplerSettings } from './images.js';
 import type { Value } from './lanes.js';
-import { ARRAY_LANES } from './valueBudget.js';
+import { ARRAY_LANES, PRIVATE_LANES_AT_MOST } from './valueBudget.js';
 // eslint-disable-next-line no-restricted-imports -- a trace copy is bounded by TRACE_LANES_AT_MOST, not steps
 import { cloned } from './values.js';
 import type { BoundMemory } from './memory.js';
@@ -60,6 +60,21 @@ export interface Frame {
   readonly shared: Value[];
   readonly run: RunState;
   returned?: Value;
+}
+
+/** Thrown before a read builds a value larger than an invocation's private values may hold. */
+class ValueLimitError extends Error {
+  constructor(lanes: number, position: SourcePosition) {
+    super(
+      `${position.file}:${position.line}: the read builds a value of ${lanes} lanes, more than the ${PRIVATE_LANES_AT_MOST} an invocation holds`
+    );
+    this.name = 'ValueLimitError';
+  }
+}
+
+/** Throws before a read builds a value of more than `PRIVATE_LANES_AT_MOST` lanes, arrays counted. */
+export function checkReadLanes(lanes: number, position: SourcePosition): void {
+  if (lanes > PRIVATE_LANES_AT_MOST) throw new ValueLimitError(lanes, position);
 }
 
 /** Thrown when a dispatch runs more steps than its budget allows. */

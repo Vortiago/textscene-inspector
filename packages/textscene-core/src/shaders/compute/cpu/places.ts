@@ -4,7 +4,7 @@ import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { arraySizeOf, fixedArraySizeOf, hasArraySize, RUNTIME_SIZED } from '../../language/treeWalk.js';
 import { glslShapeOf, isMatrixShape, type GlslShape } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
-import { invalidAccess, spendSteps, type Frame } from './frame.js';
+import { checkReadLanes, invalidAccess, spendSteps, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
 import {
   byteSize,
@@ -634,6 +634,8 @@ function wholeAccess(
         return zero(frame.run);
       }
       const spent = stepsAt(memory, address);
+      // A walk's steps are the lanes and arrays the read builds.
+      checkReadLanes(spent, position);
       if (spent !== 0) spendSteps(frame.run, spent, position);
       return read(memory, address);
     },
