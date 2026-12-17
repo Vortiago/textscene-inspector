@@ -6,7 +6,7 @@ import {
   frameAndProgressAt,
   timeOfFrame,
 } from '../../resources/textures/spriteframes/playback.js';
-import { LoadingSprite } from '../../resources/textures/spriteframes/loadingSprite.js';
+import { animationAfterFrames, LoadingSprite } from '../../resources/textures/spriteframes/loadingSprite.js';
 import type { SpriteFramesAnimation } from '../../resources/textures/spriteframes/types.js';
 import { sceneValueOf, valueOfSceneValue } from '../variant.js';
 import {
@@ -34,10 +34,13 @@ async function animationsAt(target: MethodTarget, path: string | undefined): Pro
   return resource ? (decodeSpriteFrames(resource.properties)?.animations ?? new Map()) : null;
 }
 
-async function framesOf(target: MethodTarget): Promise<Animations | null> {
+async function framesPathOf(target: MethodTarget): Promise<string | undefined> {
   const frames = await target.readStored('sprite_frames');
-  const read = typeof frames === 'object' && frames !== null ? valueOfSceneValue(frames) : null;
-  return animationsAt(target, resourcePathOf(read));
+  return resourcePathOf(typeof frames === 'object' && frames !== null ? valueOfSceneValue(frames) : null);
+}
+
+async function framesOf(target: MethodTarget): Promise<Animations | null> {
+  return animationsAt(target, await framesPathOf(target));
 }
 
 /** The sprite the node's texts and the calls' writes leave, each SpriteFrames loaded from its own path. */
@@ -277,6 +280,24 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     minArguments: 0,
     maxArguments: 0,
     run: async (target) => sceneValueOf({ type: T.STRING_NAME, value: (await stateOf(target)).animation }),
+  },
+  // animated_sprite_2d.cpp:305-331: an unchanged resource returns before the stop.
+  set_sprite_frames: {
+    accessor: { role: 'setter', property: 'sprite_frames' },
+    minArguments: 1,
+    maxArguments: 1,
+    run: async (target, args, methodName) => {
+      const [frames] = valueArguments(args, methodName);
+      const path = nodePath(target);
+      const before = target.playback().of(path);
+      const isChanged = resourcePathOf(valueOfSceneValue(frames!)) !== (await framesPathOf(target));
+      await target.writeStored('sprite_frames', frames!);
+      if (!before || !isChanged) return null;
+      const animations = await framesOf(target);
+      const animation = animations ? animationAfterFrames(animations, before.animation) : before.animation;
+      target.playback().seek(path, stopped({ ...before, animation }));
+      return null;
+    },
   },
   set_animation: {
     accessor: { role: 'setter', property: 'animation' },

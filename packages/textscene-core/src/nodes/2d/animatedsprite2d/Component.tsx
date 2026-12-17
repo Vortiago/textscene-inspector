@@ -47,8 +47,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const transport = usePlayerTransport(nodePath);
   const isActive = useIsActivePath(nodePath);
 
-  // Register this sprite's clips with the transport while selected, so the
-  // Animation tab lists them (the authored `animation` pre-selects).
+  // The animation the node holds pre-selects the Animation tab's clip.
   const { registerPlayer } = transport;
   const { speed_scale: speedScale } = props;
   const loaded = useMemo(
@@ -57,14 +56,13 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   );
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    const autoplay = props.animation || undefined;
+    const autoplay = loaded?.animation || undefined;
     return registerPlayer({ clips: clipNames, durations, loops, autoplay, speedScale });
-  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, speedScale, registerPlayer]);
+  }, [isActive, spriteFrames, clipNames, durations, loops, loaded, speedScale, registerPlayer]);
 
-  // A stopped transport shows what the node holds. A clip the frames lack then draws nothing, as in Godot.
+  // Unselected, the node's own clip shows, and nothing where the frames lack it.
   const effectiveState = isActive ? transport.playState : 'stopped';
-  const currentAnim =
-    (effectiveState === 'stopped' ? loaded?.clip() : spriteFrames?.get(transport.selectedClip ?? '')) ?? null;
+  const currentAnim = (isActive ? spriteFrames?.get(transport.selectedClip ?? '') : loaded?.clip()) ?? null;
 
   // Playing or paused, `playbackFrame` follows the transport playhead. Stopped shows the loaded frame.
   const [playbackFrame, setPlaybackFrame] = useFrameState(0);

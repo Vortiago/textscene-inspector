@@ -422,6 +422,23 @@ describe('AnimatedSprite2D writes in the order its setters run', () => {
     expect(textOf(await sprite.get('animation'))).toBe('&"jump"');
   });
 
+  it('stops a playing sprite on the first animation of a SpriteFrames a call writes', async () => {
+    const scene = openWrites();
+    const sprite = scene.getNode('FrameBelow');
+    await sprite.call('play', 'walk');
+    await sprite.set('sprite_frames', await scene.load('res://jump.tres'));
+    expect(await sprite.call('is_playing')).toBe(false);
+    expect(textOf(await sprite.get('animation'))).toBe('&"jump"');
+  });
+
+  it('plays on where a call writes the SpriteFrames the sprite holds', async () => {
+    const scene = openWrites();
+    const sprite = scene.getNode('FrameBelow');
+    await sprite.call('play', 'walk');
+    await sprite.set('sprite_frames', (await sprite.get('sprite_frames'))!);
+    expect(await sprite.call('is_playing')).toBe(true);
+  });
+
   it('writes the frame a call sets after a call set the animation of an unmoved sprite', async () => {
     const scene = openWrites();
     const sprite = scene.getNode('FrameBelow');

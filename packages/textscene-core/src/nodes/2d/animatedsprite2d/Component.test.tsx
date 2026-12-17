@@ -153,7 +153,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
   async function mount(
     frame = '0',
     frameProperties: Record<string, string> = { animations: FRAMES_2 },
-    animation = '&"right"'
+    animation: string | null = '&"right"'
   ) {
     const fake = createFakeResourceLoader();
     const tex0 = new THREE.Texture();
@@ -162,7 +162,8 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     (tex1 as unknown as { image: { width: number; height: number } }).image = { width: 64, height: 16 };
     fake.textures.seed('res://f0.png', tex0);
     fake.textures.seed('res://f1.png', tex1);
-    const node = spriteOf({ sprite_frames: 'SubResource("sf")', animation, frame });
+    const texts = { sprite_frames: 'SubResource("sf")', ...(animation ? { animation } : {}), frame };
+    const node = spriteOf(texts);
     return ReactThreeTestRenderer.create(
       <SceneStack
         loader={fake.loader}
@@ -211,10 +212,14 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     expect(frameWidth()).toBe(64); // selecting alone keeps the static authored frame
   });
 
-  it('draws nothing on select for an animation the frames lack, as while unselected', async () => {
-    await mount('0', { animations: FRAMES_2 }, '&"fly"');
+  it('pre-selects the default animation the node holds over the first', async () => {
+    const withDefault = FRAMES_2.replace(
+      /]$/,
+      ', {"frames": [{"duration": 1.0, "texture": ExtResource("3")}], "loop": true, "name": &"default", "speed": 5.0}]'
+    );
+    await mount('0', { animations: withDefault }, null);
     await select(SPRITE_PATH);
-    expect(mountedSlots()).toHaveLength(0);
+    expect(transport.selectedClip).toBe('default');
   });
 
   it('advances the frame while playing', async () => {

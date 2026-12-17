@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadedSprite, LoadingSprite } from './loadingSprite';
+import { animationAfterFrames, loadedSprite, LoadingSprite } from './loadingSprite';
 import type { SpriteFramesAnimation } from './types';
 
 function clip(name: string, frameCount: number): SpriteFramesAnimation {
@@ -14,6 +14,20 @@ const FRAMES = new Map([
   ['empty', clip('empty', 0)],
 ]);
 const FRAMES_TEXT = ['sprite_frames', 'SubResource("frames")'] as const;
+
+describe('animationAfterFrames', () => {
+  it('keeps a name the frames hold', () => {
+    expect(animationAfterFrames(FRAMES, 'idle')).toBe('idle');
+  });
+
+  it('picks the first animation for a name the frames lack', () => {
+    expect(animationAfterFrames(FRAMES, 'fly')).toBe('run');
+  });
+
+  it('gives no name for frames with no animation', () => {
+    expect(animationAfterFrames(new Map(), 'idle')).toBe('');
+  });
+});
 
 describe('loadedSprite', () => {
   it.each([
