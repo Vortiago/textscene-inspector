@@ -5,11 +5,10 @@
  * of `lineStrip.ts` draws them.
  */
 
-import { CMP_EPSILON, isEqualApprox } from '../../../godot/math/math';
+import { segmentIntersection } from '../../../godot/math/geometry2d';
 import { storedReal as f } from '../../../godot/math/real';
 import {
   vector2Add,
-  vector2Cross,
   vector2Dot,
   vector2LengthSquared,
   vector2Scaled,
@@ -121,31 +120,4 @@ function exceedsSharpLimit(input: JointInput, cornerOut: Vector2): boolean {
   const widthFactorSq = f(input.widthFactor * input.widthFactor);
   const miterSq = vector2LengthSquared(vector2Sub(cornerOut, input.pos1));
   return f(miterSq / f(input.baseHalfWidthSq * widthFactorSq)) > input.sharpLimitSq;
-}
-
-/**
- * `Geometry2D::segment_intersects_segment` (`core/math/geometry_2d.h:188-225`): where segment A
- * crosses segment B, or null for segments that miss, run parallel or have a zero-length A.
- */
-function segmentIntersection(fromA: Vector2, toA: Vector2, fromB: Vector2, toB: Vector2): Vector2 | null {
-  const b = vector2Sub(toA, fromA);
-  const lengthSq = vector2Dot(b, b);
-  if (lengthSq <= 0) return null;
-
-  const unit = { x: f(b.x / lengthSq), y: f(b.y / lengthSq) };
-  const c = inSegmentFrame(vector2Sub(fromB, fromA), unit);
-  const d = inSegmentFrame(vector2Sub(toB, fromA), unit);
-
-  // B misses A when both its ends lie on one side of A's line.
-  if ((c.y < -CMP_EPSILON && d.y < -CMP_EPSILON) || (c.y > CMP_EPSILON && d.y > CMP_EPSILON)) return null;
-  if (isEqualApprox(c.y, d.y)) return null;
-
-  const position = f(d.x + f(f(f(c.x - d.x) * d.y) / f(d.y - c.y)));
-  if (position < 0 || position > 1) return null;
-  return vector2Add(fromA, vector2Scaled(b, position));
-}
-
-/** `point` with A's direction as the X axis and A's length as the unit. */
-function inSegmentFrame(point: Vector2, unit: Vector2): Vector2 {
-  return { x: vector2Dot(point, unit), y: vector2Cross(unit, point) };
 }

@@ -86,6 +86,8 @@ import { CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer'
 import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
 import { boundSamplerTextures, type SamplerValue } from '../../shaders/uniforms/samplerUniform';
+import { keepProgramsCompiled } from '../keptPrograms/keptPrograms';
+import { CANVAS_GROUP, CLIP_CHILDREN, DEFAULT_SHADER } from './defaultShaders';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
@@ -126,6 +128,11 @@ export function sameCanvasSamplers(a: Samplers, b: Samplers): boolean {
   );
 }
 
+const BUILT_IN_SHADERS = new Set([DEFAULT_SHADER, CANVAS_GROUP, CLIP_CHILDREN].map(({ code }) => code));
+
+/** Written only by `canvasShaderOf`: items of Godot's own canvas shaders, whose programs stay. */
+const builtInItems = new WeakSet<TranspiledCanvasItem>();
+
 /** The material of `shader` for an item of a previewer 2D frame, whose GL row 0 is Godot's top row. */
 export function canvasShaderOf(
   shader: Pick<ShaderText, 'code' | 'file'>,
@@ -133,6 +140,7 @@ export function canvasShaderOf(
 ): CanvasShader {
   const compile = compileCanvas(shader.code, { ...options, file: shader.file, rows: 'godot' });
   if ('item' in compile) {
+    if (BUILT_IN_SHADERS.has(shader.code)) builtInItems.add(compile.item);
     releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
     return { ...compile, dispose: () => disposeCanvasShader(compile.item) };
   }
@@ -314,6 +322,7 @@ export function canvasShaderDraw(
     const draw = isUntextured ? item.untexturedDraw(variant) : item.draw(variant);
     const held = byDraw.get(draw);
     if (held) return held;
+    if (builtInItems.has(item)) keepProgramsCompiled(gl, draw.material);
     const binding = new CanvasTextureBinding(listedDraw(item, draw), bound.sampling);
     const made: BoundVariant = { draw, binding, isUntextured, texelSize: undefined };
     made.texelSize = binding.bind(undefined, bound.textureState, mapsOf(made));

@@ -1,5 +1,6 @@
 import { compareImages, formatDelta } from '../visual/imageDelta.mjs';
 import { PNG } from 'pngjs';
+import { rgbaAt } from '../vscode/pixels.mjs';
 
 /** A scene with no script and a current camera. */
 const SETTLED = { scriptedNodeCount: 0, hasCurrentCamera: true };
@@ -13,11 +14,6 @@ const TRANSPARENT_PIXELS = {
   clear: { x: 170, y: 10, rgba: [0, 0, 0, 0] },
   square: { x: 320, y: 120, rgba: [255, 0, 0, 255] },
 };
-
-function rgbaAt(png, { x, y }) {
-  const at = (y * png.width + x) * 4;
-  return [...png.data.subarray(at, at + 4)];
-}
 
 export function equalityFailure(name, expected, actual) {
   const [want, got] = [JSON.stringify(expected), JSON.stringify(actual)];

@@ -77,6 +77,8 @@ export function canConvertStrict(from: number, to: number): boolean {
   return STRICT_SOURCES[to]?.includes(from) ?? false;
 }
 
+export type ArrayValue = Extract<VariantValue, { type: typeof T.ARRAY }>;
+
 // array.cpp:232-266 and dictionary.cpp:466-494 validate every element before committing an assignment.
 export function canAssignTypedElement(value: VariantValue, target: ContainerType | undefined): boolean {
   if (!target) return true;
@@ -89,7 +91,7 @@ export function canAssignTypedElement(value: VariantValue, target: ContainerType
 }
 
 /** @canonical Whether a file array can take all of its elements (`array.cpp:253-266`). */
-export function canAssignArrayElements(value: Extract<VariantValue, { type: typeof T.ARRAY }>): boolean {
+export function canAssignArrayElements(value: ArrayValue): boolean {
   return value.elements.every((element) => canAssignTypedElement(element, value.elementType));
 }
 
@@ -105,7 +107,7 @@ export function assignedArray(
   const elements = canAssignArrayElements(value)
     ? value.elements.map((element) => assign(element, type))
     : [];
-  return { type: T.ARRAY, elements };
+  return { ...value, elements };
 }
 
 // array.cpp:232-266 preserves nil and object references when it validates a class constraint.
@@ -300,18 +302,16 @@ export function toFloat(value: VariantValue): number {
 /** The int64 a file argument becomes under Variant::_to_int (variant.h:361-377). */
 function intArgument(value: VariantValue): Extract<VariantValue, { type: typeof T.INT }> {
   if (value.type === T.INT) return value;
-  if (value.type === T.STRING) {
-    const exact = stringToInt64(value.value);
-    const n = Number(exact);
-    return Number.isSafeInteger(n)
-      ? { type: T.INT, value: n }
-      : { type: T.INT, value: n, exactInteger: String(exact) };
-  }
-  return {
-    type: T.INT,
-    value:
-      value.type === T.FLOAT ? narrowFloatToInt64(value.value) : Number(value.type === T.BOOL && value.value),
-  };
+  if (value.type === T.STRING) return int64Value(stringToInt64(value.value));
+  if (value.type === T.FLOAT) return int64Value(BigInt(narrowFloatToInt64(value.value)));
+  return { type: T.INT, value: Number(value.type === T.BOOL && value.value) };
+}
+
+function int64Value(exact: bigint): Extract<VariantValue, { type: typeof T.INT }> {
+  const n = Number(exact);
+  return Number.isSafeInteger(n)
+    ? { type: T.INT, value: n }
+    : { type: T.INT, value: n, exactInteger: String(exact) };
 }
 
 function elementsOf(value: VariantValue): readonly VariantValue[] | undefined {

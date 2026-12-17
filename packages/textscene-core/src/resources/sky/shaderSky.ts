@@ -21,6 +21,8 @@ import { setMaterialParameters } from '../../shaders/uniforms/materialParameters
 import type { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
 import { ShaderSkyBackground } from '../../r3f/sky/shaderSkyBackground';
+import { keepProgramsCompiled } from '../../r3f/keptPrograms/keptPrograms';
+import { isSkyMaterialShader } from '../../shaders/sky/materials/skyMaterialShader';
 import { octmapRadianceOf, type SkyOctmapRadiance } from '../../shaders/sky/radiance/bakeSkyRadiance';
 import { cappedBake } from '../../shaders/sky/radiance/radianceBake';
 import { octmapSkyEnvironment } from './octmapSkyEnvironment';
@@ -84,7 +86,11 @@ export function buildShaderSkyEnvironment(
   const { material } = sky;
   const parameters = globals && globalParametersOf(gl.getContext() as WebGL2RenderingContext, globals);
   const transpiled = (pass: SkyPass) =>
-    transpiledShaderSky(material, { textures, shaderOptions, sampling, globals: parameters }, pass);
+    keptIfBuiltIn(
+      gl,
+      material,
+      transpiledShaderSky(material, { textures, shaderOptions, sampling, globals: parameters }, pass)
+    );
   let background: ShaderSkyBackground | null = null;
   let octmap: SkyOctmapRadiance;
   let cube: CubeRadiance | null = null;
@@ -126,6 +132,12 @@ export function buildShaderSkyEnvironment(
     setRadianceLights: (next) => octmap.setLights(next),
   });
   return cube ? withRadianceCube(environment, cube) : environment;
+}
+
+function keptIfBuiltIn(gl: THREE.WebGLRenderer, material: ShaderSkyText, sky: TranspiledSky): TranspiledSky {
+  if (!isSkyMaterialShader(material.code)) return sky;
+  for (const { mesh } of skyDraws(sky)) keepProgramsCompiled(gl, mesh.material);
+  return sky;
 }
 
 function refused(error: unknown, background: ShaderSkyBackground | null): null {

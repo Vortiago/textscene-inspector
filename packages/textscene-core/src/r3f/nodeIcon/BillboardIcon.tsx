@@ -19,6 +19,7 @@ import { editorIconTexture } from './editorIconTexture';
 import { iconAppearance } from './iconAppearance';
 import { iconWorldMatrix } from './iconWorldMatrix';
 import { NODE_3D_EDITOR_ICON_ALPHA_SCISSOR } from '../../godot/editors/gizmoPlugins.js';
+import { useKeptProgramsRef } from '../keptPrograms/keptPrograms';
 
 const ICON_HALF_SIZE = 0.05;
 
@@ -61,6 +62,7 @@ export function BillboardIcon({ node, registration }: BillboardIconProps) {
     [icon, color, opacity]
   );
   const userData = useMemo(nodeIconUserData, []);
+  const keepPrograms = useKeptProgramsRef();
 
   // The icon writes its own world matrix, as a whole-node billboard does (`nodeBillboard.ts`).
   useFrame(({ camera }) => {
@@ -81,7 +83,7 @@ export function BillboardIcon({ node, registration }: BillboardIconProps) {
         matrixWorldAutoUpdate={false}
         userData={userData}
       >
-        <meshBasicMaterial key={material.key} {...material.props} />
+        <meshBasicMaterial ref={keepPrograms} key={material.key} {...material.props} />
       </mesh>
     </GizmoGroup>
   );

@@ -67,6 +67,7 @@ export const CANVAS_2D_TESTIDS = {
   zoom: 'canvas-2d-zoom',
   originAxisX: 'origin-axis-x',
   originAxisY: 'origin-axis-y',
+  selection: 'canvas-2d-selection',
 };
 
 /**
@@ -114,6 +115,8 @@ export const WORKER_FRAME_ASK = 'askFrame';
 export const WORKER_DRAWING_SELECTOR = 'canvas[data-render-thread][aria-busy="true"]';
 /** The loading screen over the viewport (`LoadingScreen/LoadingScreen.tsx`) until the first whole frame. */
 export const LOADING_SCREEN_TESTID = 'loading-screen';
+/** The "Updating preview…" corner badge while the view draws an edit or a Display change. */
+export const UPDATE_BADGE_TESTID = 'update-badge';
 /**
  * The web previewer's "Loading scene…" status while it fetches the fixture
  * (`apps/textscene-web/src/fixtureLoadingTestId.ts`). Until the fetch ends the shell has no scene,

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { act } from 'react';
 import { GameViewContents } from './GameViewContents';
+import { RunningGameScope } from '../contexts/EditorHintContext';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import { ROOT_VIEWPORT_PATH } from '../contexts/EnclosingViewportContext';
@@ -117,7 +118,9 @@ async function mountGameOf({
   const renderer = await ReactThreeTestRenderer.create(
     <TscnSceneProvider scene={scene}>
       {selectedPath && <SelectInTree path={selectedPath} />}
-      <GameViewContents />
+      <RunningGameScope>
+        <GameViewContents />
+      </RunningGameScope>
     </TscnSceneProvider>,
     pane
   );

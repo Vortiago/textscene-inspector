@@ -44,13 +44,9 @@ const RENDERER_JSX = JSX_SOURCES.filter(({ file }) => repoPath(file).startsWith(
 /** Any R3F material element: `meshBasicMaterial`, `shaderMaterial`, `pointsMaterial` and so on. */
 const MATERIAL_TAG = /<[a-z][A-Za-z0-9]*Material(?![A-Za-z0-9])/;
 
-/**
- * The one legal spelling, `<xMaterial key={p.key} {...p.props} />`, with no
- * per-line opt-out. The tag is the unit, since a spread names nothing. Both
- * identifiers must be equal: a key from another bag describes no real material.
- */
+// `<xMaterial ref={r} key={p.key} {...p.props} />`: a ref holds no program input, one bag gives both.
 const FACTORY_TAG =
-  /^<[a-z][A-Za-z0-9]*Material key=\{([A-Za-z0-9_$.]+)\.key\} \{\.\.\.([A-Za-z0-9_$.]+)\.props\} \/>$/;
+  /^<[a-z][A-Za-z0-9]*Material (?:ref=\{[A-Za-z0-9_$.]+\} )?key=\{([A-Za-z0-9_$.]+)\.key\} \{\.\.\.([A-Za-z0-9_$.]+)\.props\} \/>$/;
 
 /** Files allowed a raw material element, each with the reason it carries no program input. */
 const RAW_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
@@ -552,6 +548,9 @@ describe('Material factory conformance', () => {
 
   it('would catch a raw material element — the check is not vacuous', () => {
     expect(rawMaterialTagLines('  <meshBasicMaterial key={program.key} {...program.props} />')).toEqual([]);
+    expect(
+      rawMaterialTagLines('  <meshBasicMaterial ref={keep} key={program.key} {...program.props} />')
+    ).toEqual([]);
     expect(rawMaterialTagLines('  return <meshStandardMaterial key={p.key} {...p.props} />;')).toEqual([]);
     expect(
       rawMaterialTagLines('  <lineBasicMaterial\n    key={NAV_EDGES.key}\n    {...NAV_EDGES.props}\n  />')

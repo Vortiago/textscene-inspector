@@ -21,6 +21,7 @@ import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitS
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
 import { checkParseError, measureParseError, runParseErrorScenario } from './parseErrorScenario.mjs';
 import { checkDragPan2D, measureDragPan2D, runDragPan2DScenario } from './dragPan2DScenario.mjs';
+import { checkSelect2D, measureSelect2D, runSelect2DScenario } from './select2DScenario.mjs';
 import {
   checkPanLightEdge2D,
   measurePanLightEdge2D,
@@ -51,6 +52,7 @@ import {
 } from './cameraPreviewScenario.mjs';
 import { checkInGame, IN_GAME_FIXTURE, runInGameScenario } from './inGameScenario.mjs';
 import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from './inGameStretchScenario.mjs';
+import { checkShaderTime, runShaderTimeScenario, SHADER_TIME_FIXTURE } from './shaderTimeScenario.mjs';
 import {
   CASES as CAMERA_BUTTON_CASES,
   checkCameraButtons,
@@ -73,6 +75,7 @@ import {
   measureEditorHelpers,
   runEditorHelpersScenario,
 } from './editorHelpersScenario.mjs';
+import { checkKeptPrograms, measureKeptPrograms, runKeptProgramsScenario } from './keptProgramsScenario.mjs';
 import {
   check2D,
   check3D,
@@ -210,6 +213,14 @@ export const SCENARIOS = [
     run: runDragPan2DScenario,
     check: checkDragPan2D,
     measure: measureDragPan2D,
+  },
+  {
+    name: 'select 2D',
+    title: `select 2D: a click picks the item and a tree row draws its frame, on the page and worker paths`,
+    seconds: 20,
+    run: runSelect2DScenario,
+    check: checkSelect2D,
+    measure: measureSelect2D,
   },
   {
     name: 'pan light edge 2D',
@@ -384,6 +395,15 @@ export const SCENARIOS = [
       `in-game  opened-in=${openedIn} pressed=${isPressed} canvas=${dims.width}x${dims.height} ink=${ink?.inkPixels}`,
   },
   {
+    name: 'Shader time',
+    title: `Shader TIME and Play shaders: ${SHADER_TIME_FIXTURE}`,
+    seconds: 12,
+    run: runShaderTimeScenario,
+    check: checkShaderTime,
+    measure: ({ animationPlaying, shadersPlaying, shadersHeld, game }) =>
+      `shader time  animation=${JSON.stringify(animationPlaying)} playing=${JSON.stringify(shadersPlaying)} held=${JSON.stringify(shadersHeld)} game=${JSON.stringify(game)}`,
+  },
+  {
     name: 'In-game stretch',
     title: `In-game window stretch: ${STRETCH_FIXTURE}`,
     seconds: 12,
@@ -425,6 +445,15 @@ export const SCENARIOS = [
     run: runEditorHelpersScenario,
     check: checkEditorHelpers,
     measure: measureEditorHelpers,
+  },
+  {
+    name: 'kept programs',
+    title:
+      'kept programs: a Display toggle off and on frees and compiles no program, and shows the update badge',
+    seconds: 100,
+    run: runKeptProgramsScenario,
+    check: checkKeptPrograms,
+    measure: measureKeptPrograms,
   },
 ];
 

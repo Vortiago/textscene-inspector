@@ -5,6 +5,7 @@ import { CanvasRendererScope } from '../canvasRenderer/CanvasRendererScope.js';
 import { StageRoot } from '../StageRoot.js';
 import { GameViewContents } from './GameViewContents.js';
 import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
+import { RunningGameScope } from '../contexts/EditorHintContext.js';
 
 export function GameView({ className }: { className?: string }) {
   const stage = useStageCanvas('in-game');
@@ -22,9 +23,11 @@ export function GameCanvasContents() {
   return (
     <>
       <FirstLoadHold />
-      <CanvasRendererScope>
-        <GameViewContents />
-      </CanvasRendererScope>
+      <RunningGameScope>
+        <CanvasRendererScope>
+          <GameViewContents />
+        </CanvasRendererScope>
+      </RunningGameScope>
     </>
   );
 }

@@ -33,6 +33,15 @@ export function rect2Touches(a: Rect2, b: Rect2): boolean {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
 
+/**
+ * `Rect2::has_point` (`rect2.h:206-223`): the far edges are outside.
+ *
+ * @canonical Whether a Rect2 holds a point
+ */
+export function rect2HasPoint(r: Rect2, x: number, y: number): boolean {
+  return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+}
+
 /** `Rect2::intersection` (`rect2.h:148-163`): the overlap, or the all-zero `Rect2()` for none. */
 export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
   if (!rect2Intersects(a, b)) return { x: 0, y: 0, w: 0, h: 0 };

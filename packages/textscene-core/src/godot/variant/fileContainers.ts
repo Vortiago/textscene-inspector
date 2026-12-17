@@ -1,6 +1,6 @@
 import { ridOwner, type RidSourceReading } from './resourceRid.js';
 import { fmix32, murmur3One32 } from '../math/hashFuncs.js';
-import { assignedArray, assignedElement, canAssignTypedElement } from './variantCast.js';
+import { assignedArray, assignedElement, canAssignTypedElement, type ArrayValue } from './variantCast.js';
 import { variantKeyHash } from './variantKeyHash.js';
 import { VARIANT_TYPE as T } from './variantType.js';
 import type { ContainerType, VariantValue } from './variantValue.js';
@@ -8,11 +8,20 @@ import type { ContainerType, VariantValue } from './variantValue.js';
 type Dictionary = Extract<VariantValue, { type: typeof T.DICTIONARY }>;
 type Entry = [VariantValue, VariantValue];
 
-class FileDictionary {
+const isUnverifiedScript = (type: ContainerType | undefined): boolean =>
+  type !== undefined && 'unverifiedScript' in type;
+
+// Only its validity decides an unverified script, so the reader leaves that side untyped.
+const knownType = (type: ContainerType | undefined): ContainerType | undefined =>
+  isUnverifiedScript(type) ? undefined : type;
+
+/** The containers of one read, keyed by Godot's Variant equality, with objects told apart by identity. */
+export class FileContainers {
   private readonly signatures = new Map<string, number>();
   private readonly instances = new WeakMap<VariantValue, number>();
   private readonly hashes = new WeakMap<VariantValue, number>();
-  private readonly resourceRids = new WeakMap<VariantValue, number>();
+  private readonly ridObjects = new WeakMap<VariantValue, Extract<VariantValue, { type: typeof T.OBJECT }>>();
+  private readonly resourceRids = new WeakMap<VariantValue, number | null>();
   private nextId = 0;
 
   constructor(private readonly ridSourceOf?: RidSourceReading) {}
@@ -40,7 +49,7 @@ class FileDictionary {
   }
 
   private hash(value: VariantValue): number {
-    let hash = this.hashes.get(value) ?? this.resourceRids.get(value);
+    let hash = this.hashes.get(value) ?? this.resourceRid(value);
     if (hash === undefined) {
       switch (value.type) {
         case T.OBJECT:
@@ -73,7 +82,7 @@ class FileDictionary {
   }
 
   private content(value: VariantValue, asKey = false): number {
-    const rid = this.resourceRids.get(value);
+    const rid = this.resourceRid(value);
     if (rid !== undefined) return this.id(['resource-rid', rid]);
     switch (value.type) {
       case T.ARRAY:
@@ -115,36 +124,60 @@ class FileDictionary {
 
   private readonly element = (value: VariantValue, target?: ContainerType): VariantValue => {
     const stored = assignedElement(value, target);
-    if (stored.type === T.RID && value.type === T.OBJECT) {
-      const owner = ridOwner(value, this.ridSourceOf);
-      if (owner) this.resourceRids.set(stored, -this.id(['rid-hash', this.instance(owner)]));
-    }
+    if (stored.type === T.RID && value.type === T.OBJECT) this.ridObjects.set(stored, value);
     return stored;
   };
 
-  private assigned(value: VariantValue): VariantValue {
-    if (value.type === T.DICTIONARY) return this.dictionary(value);
-    if (value.type !== T.ARRAY) return value;
-    const elements = value.elements.map((item) => this.assigned(item));
-    return assignedArray({ ...value, elements }, this.element);
+  // Resolved on first hash: the owner read waits on the RID source, which only a key needs.
+  private resourceRid(value: VariantValue): number | undefined {
+    const object = this.ridObjects.get(value);
+    if (!object) return undefined;
+    let rid = this.resourceRids.get(value);
+    if (rid === undefined) {
+      const owner = ridOwner(object, this.ridSourceOf);
+      rid = owner ? -this.id(['rid-hash', this.instance(owner)]) : null;
+      this.resourceRids.set(value, rid);
+    }
+    return rid ?? undefined;
   }
 
+  /** variant_parser.cpp:1407. An array typed by an unverified script keeps every element. */
+  array(value: ArrayValue): VariantValue {
+    return isUnverifiedScript(value.elementType) ? value : assignedArray(value, this.element);
+  }
+
+  /** variant_parser.cpp:1742 and variant_parser.cpp:1324, with an unverified script side left untyped. */
   dictionary(value: Dictionary): Dictionary {
+    if (value.entries.length < 2 && !value.keyType && !value.valueType) return value;
     const source = new Map<number, Entry>();
-    for (const [k, v] of value.entries) this.put(source, this.assigned(k), this.assigned(v));
-    if (!value.keyType && !value.valueType) return { type: T.DICTIONARY, entries: [...source.values()] };
+    for (const [k, v] of value.entries) this.put(source, k, v);
+    const entries = [...source.values()];
+    return {
+      ...value,
+      entries: this.assigned(entries, knownType(value.keyType), knownType(value.valueType)),
+    };
+  }
+
+  /** variant_parser.cpp:1324 on a deduplicated dictionary. It takes an unverified script as valid. */
+  typed(value: Dictionary): Dictionary {
+    return { ...value, entries: this.assigned(value.entries, value.keyType, value.valueType) };
+  }
+
+  private assigned(
+    entries: Dictionary['entries'],
+    keyType?: ContainerType,
+    valueType?: ContainerType
+  ): Dictionary['entries'] {
+    if (!keyType && !valueType) return entries;
     const result = new Map<number, Entry>();
-    for (const [k, v] of source.values()) {
-      if (!canAssignTypedElement(k, value.keyType) || !canAssignTypedElement(v, value.valueType)) {
-        return { type: T.DICTIONARY, entries: [] };
-      }
-      this.put(result, this.element(k, value.keyType), this.element(v, value.valueType));
+    for (const [k, v] of entries) {
+      if (!canAssignTypedElement(k, keyType) || !canAssignTypedElement(v, valueType)) return [];
+      this.put(result, this.element(k, keyType), this.element(v, valueType));
     }
-    return { type: T.DICTIONARY, entries: [...result.values()] };
+    return [...result.values()];
   }
 }
 
-// variant_parser.cpp:1234-1239 assigns the parsed source dictionary to its declared types.
 export function hasAssignedDictionaryEntries(value: Dictionary, ridSourceOf?: RidSourceReading): boolean {
-  return new FileDictionary(ridSourceOf).dictionary(value).entries.length > 0;
+  return new FileContainers(ridSourceOf).typed(value).entries.length > 0;
 }

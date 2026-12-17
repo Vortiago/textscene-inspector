@@ -104,6 +104,7 @@ export interface ViewProtocol {
     serves: {
       rectOf2D: World2DReads['rectOf'];
       cameraView2D: World2DReads['cameraViewOf'];
+      selectAt2D: World2DReads['selectAt'];
       assertCamera(path: string): void | Promise<void>;
     };
   };

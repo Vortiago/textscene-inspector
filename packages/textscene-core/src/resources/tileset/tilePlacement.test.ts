@@ -4,9 +4,9 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
-import { mapToLocalPx } from './tilePlacement';
+import { localToMapCell, mapToLocalPx } from './tilePlacement';
 import type { TileGrid } from './types';
-import { TileShape } from '../../godot/scene/tileSet';
+import { TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -169,4 +169,47 @@ describe('mapToLocalPx — unknown shapes fall back to square (resolver warns on
     expect(mapToLocalPx(odd, { x: 1, y: 1 })).toEqual({ x: 24, y: 24 });
     expect(warnSpy).not.toHaveBeenCalled(); // per-cell warns would flood; the resolver warns
   });
+});
+
+describe('localToMapCell', () => {
+  it.each([
+    ['square, a negative position floors', squareGrid, { x: -1, y: -1 }, { x: -1, y: -1 }],
+    ['square, on a cell edge, the bias keeps the cell', squareGrid, { x: 16, y: 32 }, { x: 1, y: 2 }],
+    [
+      'isometric stacked, the corner falls in the top-left triangle',
+      isoGrid(0),
+      { x: 0, y: 0 },
+      { x: -1, y: -1 },
+    ],
+    ['isometric stacked, a cell centre', isoGrid(0), { x: 64, y: 32 }, { x: 0, y: 0 }],
+    [
+      'isometric, an unknown layout keeps the smart floor, truncated',
+      { ...isoGrid(0), layout: 7 as TileGrid['layout'] },
+      { x: 64, y: 96 },
+      { x: 0, y: 3 },
+    ],
+  ])('%s', (_case, grid, local, cell) => {
+    expect(localToMapCell(grid, local)).toEqual(cell);
+  });
+
+  const shapes = [
+    TileShape.TILE_SHAPE_ISOMETRIC,
+    TileShape.TILE_SHAPE_HALF_OFFSET_SQUARE,
+    TileShape.TILE_SHAPE_HEXAGON,
+  ];
+  const layouts = Object.values(TileLayout);
+  const offsetAxes = Object.values(TileOffsetAxis);
+  const cells = Array.from({ length: 49 }, (_, i) => ({ x: (i % 7) - 3, y: Math.floor(i / 7) - 3 }));
+
+  it.each(
+    shapes.flatMap((shape) =>
+      layouts.flatMap((layout) => offsetAxes.map((axis) => [shape, layout, axis] as const))
+    )
+  )(
+    'shape %i, layout %i, offset axis %i maps each cell centre back to its cell',
+    (shape, layout, offsetAxis) => {
+      const grid: TileGrid = { shape, layout, offsetAxis, tileSize: { x: 110, y: 94 } };
+      expect(cells.map((cell) => localToMapCell(grid, mapToLocalPx(grid, cell)))).toEqual(cells);
+    }
+  );
 });

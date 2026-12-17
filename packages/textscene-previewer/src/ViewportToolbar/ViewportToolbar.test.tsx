@@ -110,6 +110,19 @@ describe('ViewportToolbar', () => {
     expect(screen.queryByRole('checkbox', { name: 'Fog' })).toBeNull();
   });
 
+  it.each(['3D', '2D'] as const)(
+    'play shaders checkbox is unchecked by default in %s and persists a click',
+    (mode) => {
+      renderToolbar(mode);
+      openDisplayMenu();
+      const checkbox = screen.getByRole('checkbox', { name: 'Play shaders' }) as HTMLInputElement;
+      expect(checkbox.checked).toBe(false);
+      fireEvent.click(checkbox);
+      expect(checkbox.checked).toBe(true);
+      expect(window.localStorage.getItem(SHOW_STORAGE_KEYS.playShaders)).toBe('true');
+    }
+  );
+
   it('performance checkbox is unchecked by default and persists a click', () => {
     renderToolbar('3D');
     openDisplayMenu();

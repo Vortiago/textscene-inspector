@@ -2,6 +2,9 @@
 
 import { enumNamesByValue } from '../classdb/enumNames.js';
 
+/** `TileSet::INVALID_SOURCE` (`tile_set.cpp`): the source id of a cell that holds no tile. */
+export const INVALID_SOURCE = -1;
+
 /** `TileSet::TileShape` (`scene/resources/2d/tile_set.h:244-249`). */
 export const TileShape = {
   TILE_SHAPE_SQUARE: 0,
