@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
+import { fakeDisplay } from '../viewShow/fakeDisplay.testkit';
 import { TransferredCanvas } from './TransferredCanvas';
 import { stubRenderThread } from './stubRenderThread.testkit';
 import type { WorkerViewOptions } from './renderThreadMessages';
@@ -46,6 +47,15 @@ describe('TransferredCanvas', () => {
     StubResizeObserver.instances[0]!.callback();
 
     expect(thread.resize).toHaveBeenCalledOnce();
+  });
+
+  it('sends the worker the size again when the window’s pixel ratio changes', () => {
+    const display = fakeDisplay(1);
+    const { thread } = mount();
+
+    act(() => display.moveTo(2));
+
+    expect(thread.resize).toHaveBeenLastCalledWith(expect.objectContaining({ devicePixelRatio: 2 }));
   });
 
   it('sends the worker new options, and none while they stay the same object', () => {

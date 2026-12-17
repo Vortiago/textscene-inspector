@@ -5,11 +5,11 @@ import {
   type ReportOptions,
 } from '../contexts/AnimationTransportContext.js';
 import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
-import type { PortChannel } from './portChannel.js';
+import type { PageChannel, WorkerChannel } from './portChannel.js';
 import { sameElements } from '../../utils/sameElements.js';
 
 /** What the worker's view reads of the page's transport. Its calls cross back as messages. */
-type TransportState = Pick<
+export type TransportState = Pick<
   AnimationTransport,
   | 'activePath'
   | 'clips'
@@ -37,16 +37,32 @@ const CALLS = [
 ] as const;
 type TransportCall = (typeof CALLS)[number];
 
-interface TransportCallMessage {
+export interface TransportCallMessage {
   call: TransportCall;
   args: unknown[];
 }
 
 /** A playhead the worker's view drew, and the page's seek count in the state it drew from. */
-interface TransportReport {
+export interface TransportReport {
   time: number;
   options?: ReportOptions;
   seeks: number;
+}
+
+export interface AnimationTransportProtocol {
+  page: {
+    events: { transport: TransportState | null };
+    serves: Record<never, never>;
+  };
+  worker: {
+    events: {
+      transportCall: TransportCallMessage;
+      transportReport: TransportReport;
+      transportRegister: { id: number; registration: PlayerRegistration };
+      transportUnregister: number;
+    };
+    serves: Record<never, never>;
+  };
 }
 
 export interface PageTransport {
@@ -57,24 +73,21 @@ export interface PageTransport {
 }
 
 /** The page's half: sends the worker each new state of the page's transport. */
-export function servePageTransport(channel: PortChannel): PageTransport {
+export function servePageTransport(channel: PageChannel<AnimationTransportProtocol>): PageTransport {
   let latest: AnimationTransport | null = null;
   let sent: TransportState | null | undefined;
   const registrations = new Map<number, () => void>();
-  channel.on('transportCall', ({ call, args }: TransportCallMessage) => {
+  channel.on('transportCall', ({ call, args }) => {
     (latest?.[call] as ((...callArgs: unknown[]) => void) | undefined)?.(...args);
   });
   // A playhead read before the page's latest seek would undo that seek.
-  channel.on('transportReport', ({ time, options, seeks }: TransportReport) => {
+  channel.on('transportReport', ({ time, options, seeks }) => {
     if (latest?.seeks === seeks) latest.reportTime(time, options);
   });
-  channel.on(
-    'transportRegister',
-    ({ id, registration }: { id: number; registration: PlayerRegistration }) => {
-      if (latest) registrations.set(id, latest.registerPlayer(registration));
-    }
-  );
-  channel.on('transportUnregister', (id: number) => {
+  channel.on('transportRegister', ({ id, registration }) => {
+    if (latest) registrations.set(id, latest.registerPlayer(registration));
+  });
+  channel.on('transportUnregister', (id) => {
     registrations.get(id)?.();
     registrations.delete(id);
   });
@@ -94,11 +107,13 @@ export function servePageTransport(channel: PortChannel): PageTransport {
 }
 
 /** The worker's half: the page's transport for its view, null while the page has none. */
-export function workerTransport(channel: PortChannel): ExternalStore<AnimationTransport | null> {
+export function workerTransport(
+  channel: WorkerChannel<AnimationTransportProtocol>
+): ExternalStore<AnimationTransport | null> {
   const store = createExternalStore<AnimationTransport | null>(null);
   const calls = remoteCalls(channel);
   const report = throttledReport(channel);
-  channel.on('transport', (state: TransportState | null) => {
+  channel.on('transport', (state) => {
     store.set(
       state && { ...state, ...calls, reportTime: (time, options) => report(time, options, state.seeks) }
     );
@@ -106,7 +121,9 @@ export function workerTransport(channel: PortChannel): ExternalStore<AnimationTr
   return store;
 }
 
-function remoteCalls(channel: PortChannel): Omit<AnimationTransport, keyof TransportState | 'reportTime'> {
+function remoteCalls(
+  channel: WorkerChannel<AnimationTransportProtocol>
+): Omit<AnimationTransport, keyof TransportState | 'reportTime'> {
   const send =
     (call: TransportCall) =>
     (...args: unknown[]) =>
@@ -127,7 +144,7 @@ function remoteCalls(channel: PortChannel): Omit<AnimationTransport, keyof Trans
 }
 
 /** The page throttles too: this spares a message each frame while a clip plays. */
-function throttledReport(channel: PortChannel) {
+function throttledReport(channel: WorkerChannel<AnimationTransportProtocol>) {
   let lastReportAt = -Infinity;
   return (time: number, options: ReportOptions | undefined, seeks: number) => {
     const now = performance.now();

@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseTemplateStage } from '../parseTemplate.js';
-import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
-import { variantLines } from '../variant.js';
 import { withHeldMembers } from './heldMembers.js';
-
-const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
+import { computeStageOf } from './computeStage.testkit.js';
 const HELD = new Map([['params.held', false]]);
 
 /** The printed `main` of a stage with the push constant `params.held`, after the fold. */
@@ -18,8 +13,7 @@ function heldMain(main: string, held: ReadonlyMap<string, number | boolean> = HE
     'layout(set = 0, binding = 0, std430) restrict buffer Counter {\n\tuint count;\n} counter;',
     `void main() {\n${main}\n}`,
   ].join('\n');
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-  const stage = parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
+  const stage = computeStageOf(text);
   return printTemplateStage(withHeldMembers(stage, held)).split('void main()')[1]!.replace(/\s+/g, ' ');
 }
 

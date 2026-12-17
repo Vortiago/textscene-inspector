@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { RUNNING_GAME_SHOW, type ViewQuality, type ViewShow } from '@textscene/utils/viewShow';
+import type { ViewQuality, ViewShow } from '@textscene/utils/viewShow';
+import { stageShowOf } from './viewStage/viewStage.js';
 import { PreviewVisibilityProvider } from './contexts/PreviewVisibilityContext.js';
 import { ViewShowProvider } from './viewShow/ViewShowContext.js';
 import { ViewStatusScope } from './viewStatus/ViewStatusContext.js';
@@ -19,10 +20,7 @@ export interface ViewScopeProps {
 export function ViewScope({ visible, show, quality, mode, children }: ViewScopeProps) {
   return (
     <PreviewVisibilityProvider isVisible={visible}>
-      <ViewShowProvider
-        show={mode === 'in-game' ? { ...show, ...RUNNING_GAME_SHOW } : show}
-        quality={quality}
-      >
+      <ViewShowProvider show={stageShowOf(mode, show)} quality={quality}>
         <ViewStatusScope>
           <EditorCamerasScope>
             <ViewportActionsProvider>{children}</ViewportActionsProvider>

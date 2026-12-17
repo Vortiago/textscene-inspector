@@ -1,9 +1,8 @@
-import { usePreviewDpr } from '../viewShow/ViewShowContext.js';
 import { Canvas } from '@react-three/fiber';
 import { lazy, Suspense } from 'react';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
-import { usePreviewFrameloop } from '../contexts/PreviewVisibilityContext.js';
-import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
+import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
+import { useStageCanvas } from '../viewStage/viewStage.js';
 import { DEFAULT_ROOT_SCENE_PATH } from '../../scene/openScene.js';
 import { StageRoot } from '../StageRoot.js';
 import { SceneCamerasProvider } from '../sceneCameras.js';
@@ -56,18 +55,11 @@ export function editorCanvasCamera() {
 
 /** The 3D mode's stage: the scene through the editor camera, with Godot's navigation and keys. */
 export function EditorCanvas({ className, camera }: { className?: string; camera?: string | null }) {
-  const dpr = usePreviewDpr();
-  const frameloop = usePreviewFrameloop();
+  const stage = useStageCanvas('3D');
   return (
     <StageRoot className={className}>
       <FreelookProvider>
-        <Canvas
-          {...CANVAS_RENDERER_PROPS}
-          camera={editorCanvasCamera()}
-          gl={CANVAS_RENDERER_GL}
-          dpr={dpr}
-          frameloop={frameloop}
-        >
+        <Canvas {...CANVAS_RENDERER_PROPS} {...stage} camera={editorCanvasCamera()}>
           <EditorCanvasContents camera={camera} />
         </Canvas>
         <FreelookSpeedReadout />

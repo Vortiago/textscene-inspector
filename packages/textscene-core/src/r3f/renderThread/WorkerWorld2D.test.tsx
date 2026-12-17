@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { createWorld2D, WorkerWorld2D } from './WorkerWorld2D';
+import { createWorld2D, WorkerWorld2D, type World2DProtocol } from './WorkerWorld2D';
 import { UNFITTED_VIEW, type StageView } from '../world2D/stageView';
-import type { PortChannel } from './portChannel';
+import type { WorkerChannel } from './portChannel';
 
 const frames: (() => void)[] = [];
 
@@ -30,7 +30,7 @@ function mount() {
   frames.length = 0;
   const send = vi.fn();
   const world = createWorld2D();
-  render(<WorkerWorld2D world={world} channel={{ send } as unknown as PortChannel} />);
+  render(<WorkerWorld2D world={world} channel={{ send } as unknown as WorkerChannel<World2DProtocol>} />);
   const drawFrame = () => frames.forEach((frame) => frame());
   return { send, world, drawFrame };
 }

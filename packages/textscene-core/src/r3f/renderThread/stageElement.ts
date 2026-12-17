@@ -7,6 +7,8 @@ interface Registration {
   isCapture: boolean;
 }
 
+const NO_LISTENERS: readonly Registration[] = [];
+
 /** A target with listeners and no tree: the stage element builds the path an event takes. */
 class ListenerTarget {
   readonly #listeners = new Map<string, Registration[]>();
@@ -40,7 +42,8 @@ class ListenerTarget {
   /** Calls this target's capture or bubble listeners, until one stops the event at once. */
   deliver(event: ForwardedEvent, isCapture: boolean): void {
     // Each change replaces the array, so a listener added or removed here acts from the next event.
-    for (const { listener, isCapture: isListenerCapture } of this.#listeners.get(event.type) ?? []) {
+    for (const { listener, isCapture: isListenerCapture } of this.#listeners.get(event.type) ??
+      NO_LISTENERS) {
       if (isListenerCapture !== isCapture) continue;
       event.currentTarget = this;
       if (typeof listener === 'function') listener.call(this, event as unknown as Event);
@@ -191,8 +194,8 @@ export function createStageElement(request: (request: StageRequest) => void): St
       target.deliver(event, true);
       if (event.isStopped) return;
     }
-    for (const target of [...path].reverse()) {
-      target.deliver(event, false);
+    for (let index = path.length - 1; index >= 0; index--) {
+      path[index]!.deliver(event, false);
       if (event.isStopped) return;
     }
   }

@@ -3,17 +3,28 @@ import type { Scene } from '../../scene/openScene.js';
 import { jobStoreOf, showWorkerJobs } from '../../scene/jobStore.js';
 import { configureJobWorkers, pageJobPolicy, type JobWidth } from '../../workers/jobPolicy.js';
 import type { JobReport } from '../frameProfile/jobRecorder.js';
-import type { PortChannel } from './portChannel.js';
+import type { PageChannel, WorkerChannel } from './portChannel.js';
 
-interface JobRecordingMessage {
+export interface JobRecordingMessage {
   isRecording: boolean;
   width: JobWidth;
 }
 
 /** A report counts the scenes shown before it, so one of a scene the page has left shows nowhere. */
-interface WorkerJobsMessage {
+export interface WorkerJobsMessage {
   scene: number;
   report: JobReport;
+}
+
+export interface JobRecordingProtocol {
+  page: {
+    events: { recordJobs: JobRecordingMessage };
+    serves: Record<never, never>;
+  };
+  worker: {
+    events: { jobs: WorkerJobsMessage };
+    serves: Record<never, never>;
+  };
 }
 
 export interface PageJobRecording {
@@ -22,11 +33,11 @@ export interface PageJobRecording {
   dispose(): void;
 }
 
-export function servePageJobRecording(channel: PortChannel): PageJobRecording {
+export function servePageJobRecording(channel: PageChannel<JobRecordingProtocol>): PageJobRecording {
   let shown: Scene | null = null;
   let shownCount = 0;
   let stopWatching = () => {};
-  channel.on('jobs', ({ scene, report }: WorkerJobsMessage) => {
+  channel.on('jobs', ({ scene, report }) => {
     if (shown && scene === shownCount) showWorkerJobs(shown, report);
   });
   function leave(): void {
@@ -60,12 +71,12 @@ export interface WorkerJobRecording {
 
 /** `inOrder` runs a task after the commands before it, so a recording sent before a text traces its jobs. */
 export function serveWorkerJobRecording(
-  channel: PortChannel,
+  channel: WorkerChannel<JobRecordingProtocol>,
   inOrder: (task: () => Promise<void>) => void
 ): WorkerJobRecording {
   let scene: Scene | null = null;
   let opened = 0;
-  channel.on('recordJobs', ({ isRecording, width }: JobRecordingMessage) => {
+  channel.on('recordJobs', ({ isRecording, width }) => {
     const target = scene;
     followPageWidth(width);
     inOrder(async () => {

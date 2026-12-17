@@ -1,21 +1,11 @@
 import { withCompileWork } from '../../language/compileWork.js';
 import { describe, expect, it } from 'vitest';
-import { parseTemplateStage } from '../parseTemplate.js';
-import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
-import { variantLines } from '../variant.js';
 import { withGroupCallsInlined } from './groupCalls.js';
+import { computeStageOf } from './computeStage.testkit.js';
 
 /** The steps a compile may take, as `compileWork.ts` sets them. */
 const STEPS_AT_MOST = 1_048_576;
-
-const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
-function stageOf(text: string) {
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-  return parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
-}
-
 const IMAGE = 'layout(r16f) uniform restrict writeonly image2D dest;\nshared float cache[4];\n';
 
 /** Helpers that write `n` themselves or through a callee, `hits` by an atomic, or their `inout` operand. */
@@ -31,7 +21,7 @@ const TOUCHES = [
 ].join('\n');
 
 const mainText = (text: string) =>
-  printTemplateStage(withGroupCallsInlined(stageOf(IMAGE + text))).split('void main()')[1]!;
+  printTemplateStage(withGroupCallsInlined(computeStageOf(IMAGE + text))).split('void main()')[1]!;
 
 /** A sum of `read` calls from `first` to `end`, bracketed in halves so its tree stays shallow. */
 function balancedSum(first: number, end: number): string {

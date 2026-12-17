@@ -6,12 +6,13 @@ import { withSquareMatrices } from './squareMatrices.js';
 import type { GlobalNode } from './templateTree.js';
 import { variantLines } from './variant.js';
 import type { Expression } from '../language/shaderTree.js';
+import { stageLinesOf } from './stages.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 
 /** The printed lines of `text` after the rewrite, without the defines Godot adds to every variant. */
 function squared(text: string): string {
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+  const lines = stageLinesOf(text, 't.glsl');
   const stage = parseTemplateStage('fragment', preprocess(variantLines(lines, NO_DEFINES)));
   return printTemplateStage(withSquareMatrices(stage))
     .split('\n')
