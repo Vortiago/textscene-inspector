@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { checkDispatch, checkSpecialisedBindings, ComputeDispatchError } from './checkDispatch.js';
+import {
+  checkDispatch,
+  checkedDispatch,
+  checkSpecialisedBindings,
+  ComputeDispatchError,
+} from './checkDispatch.js';
 import { compileComputeStage } from './compileCompute.js';
 import type { ComputeDispatch } from './dispatchTypes.js';
 
@@ -30,6 +35,17 @@ describe('ComputeDispatchError', () => {
     expect(error.name).toBe('ComputeDispatchError');
     expect(error.problems).toEqual(['first', 'second']);
     expect(error.message).toBe('expected a dispatch the program can run, found: first; second');
+  });
+});
+
+describe('checkedDispatch', () => {
+  it('gives the dispatch with only the fields the program declares', () => {
+    const given = { ...dispatchOf(), stray: new ArrayBuffer(8) } as ComputeDispatch;
+    expect(checkedDispatch(programOf(), given)).not.toHaveProperty('stray');
+  });
+
+  it('refuses a dispatch the program cannot run', () => {
+    expect(() => checkedDispatch(programOf(), dispatchOf({ bindings: [] }))).toThrow(ComputeDispatchError);
   });
 });
 

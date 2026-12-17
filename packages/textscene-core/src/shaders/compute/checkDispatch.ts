@@ -6,7 +6,12 @@ import {
 } from '../../godot/rendering/vulkanDriver.js';
 import { isMultisampleType, opaqueTypeInfo } from '../language/types.js';
 import { bindingBytesOf, bindingsBySlot } from './bindingSlots.js';
-import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from './computeProgram.js';
+import {
+  declaredDispatch,
+  workgroupSizeOf,
+  type ComputeProgram,
+  type ComputeResource,
+} from './computeProgram.js';
 import { CUBE_FACES, formatOfName, type SamplerSettings } from './cpu/images.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from './dispatchTypes.js';
 
@@ -272,6 +277,15 @@ function traceProblems(trace: ComputeDispatch['trace']): string[] {
   ];
 }
 
+/** `given` as the program reads it, checked: a program of too many images is refused before a read. */
+export function checkedDispatch(program: ComputeProgram, given: ComputeDispatch): ComputeDispatch {
+  const imageProblems = imageCountProblems(program);
+  if (imageProblems.length > 0) throw new ComputeDispatchError(imageProblems);
+  const dispatch = declaredDispatch(program, given);
+  checkDispatch(program, dispatch);
+  return dispatch;
+}
+
 /** Throws `ComputeDispatchError` for a bad group count, or a missing, short or mismatched binding. */
 export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
   const bound = bindingsBySlot(program.slots, dispatch);
@@ -282,7 +296,6 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
     ...workgroupSizeProblems(program, dispatch),
     ...pushConstantProblems(program, dispatch.pushConstant),
     ...specializationProblems(program, dispatch.specialization),
-    ...imageCountProblems(program),
     ...boundBytesProblems(dispatch.bindings),
     ...bindingProblems(program.resources, bound),
   ];

@@ -153,10 +153,28 @@ describe('a path longer than a worker copies cheaply', () => {
     );
   });
 
-  it('refuses the path of an include', () => {
-    const text = `#[compute]\n#version 450\n#include "${long.slice('res://'.length)}"\n`;
+  it('refuses the path of an include as written, before it is simplified', () => {
+    const written = `a${'/'.repeat(300)}b.glsl`;
+    const text = `#[compute]\n#version 450\n#include "${written}"\n`;
     expect(() => computeStageLines({ path: 'res://main.glsl', text, readInclude: () => '' })).toThrow(
-      `expected a path of at most 260 characters, found ${long.length}`
+      `expected a path of at most 260 characters, found ${written.length}`
+    );
+  });
+
+  it('refuses the path of an include', () => {
+    const written = long.slice('res://'.length);
+    const text = `#[compute]\n#version 450\n#include "${written}"\n`;
+    expect(() => computeStageLines({ path: 'res://main.glsl', text, readInclude: () => '' })).toThrow(
+      `expected a path of at most 260 characters, found ${written.length}`
+    );
+  });
+
+  it('refuses the path an include resolves to', () => {
+    const written = 'a'.repeat(250);
+    const text = `#[compute]\n#version 450\n#include "${written}"\n`;
+    const path = `res://${'d'.repeat(20)}/main.glsl`;
+    expect(() => computeStageLines({ path, text, readInclude: () => '' })).toThrow(
+      `expected a path of at most 260 characters, found ${`res://${'d'.repeat(20)}/${written}`.length}`
     );
   });
 });

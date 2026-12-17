@@ -2,8 +2,8 @@ import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { roundUp } from '../template/blockLayout.js';
 import { bindingsBySlot } from './bindingSlots.js';
-import { checkDispatch, checkSpecialisedBindings } from './checkDispatch.js';
-import { declaredDispatch, type ComputeProgram } from './computeProgram.js';
+import { checkedDispatch, checkSpecialisedBindings } from './checkDispatch.js';
+import type { ComputeProgram } from './computeProgram.js';
 import type { ComputeTraceEntry, RunState } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from './cpu/images.js';
 import { BoundMemory } from './cpu/memory.js';
@@ -212,7 +212,5 @@ export function dispatchChecked(program: ComputeProgram, dispatch: ComputeDispat
 
 /** Runs every workgroup on the CPU in this thread; throws `ComputeDispatchError` for a binding problem. */
 export function dispatchCompute(program: ComputeProgram, given: ComputeDispatch): ComputeResult {
-  const dispatch = declaredDispatch(program, given);
-  checkDispatch(program, dispatch);
-  return dispatchChecked(program, dispatch);
+  return dispatchChecked(program, checkedDispatch(program, given));
 }

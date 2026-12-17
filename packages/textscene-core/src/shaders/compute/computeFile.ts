@@ -199,6 +199,7 @@ function includedText(stripped: string, source: ComputeSource, line: number): In
       position
     );
   const path = quoted.slice(1, -1).trim();
+  checkSourcePath(path, position);
   const builtIn = BUILT_IN_SHADER_INCLUDES[path];
   const file = builtIn ? path : includePath(source.path, path);
   checkSourcePath(file, position);
