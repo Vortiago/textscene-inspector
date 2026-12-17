@@ -41,7 +41,7 @@ import type { PpToken } from './ppScanner.js';
 import { unportedRefusal } from './unportedGlsl.js';
 import type { TemplateCursor } from './templateCursor.js';
 import { memberIndexOf } from '../language/memberIndex.js';
-import { expressionDepth, MAX_EXPRESSION_DEPTH } from '../language/expressionLimits.js';
+import { expressionDepth, MAX_ARRAY_DIMENSIONS, MAX_EXPRESSION_DEPTH } from '../language/expressionLimits.js';
 
 export { RUNTIME_SIZED };
 
@@ -196,6 +196,8 @@ const UNARY_OPS: Readonly<Record<string, string>> = {
 
 /** Each pass over a tree recurses once a level, so a deeper tree would pass the stack's limit. */
 const DEPTH_REFUSAL = `the expression nests deeper than ${MAX_EXPRESSION_DEPTH} levels, which the port does not run`;
+
+const DIMENSION_REFUSAL = `an array of more than ${MAX_ARRAY_DIMENSIONS} dimensions, which the port does not run`;
 
 export class GlslExpressionParser {
   /** Each call's overload by its name, the overloads declared so far, and its argument types. */
@@ -643,6 +645,7 @@ export class GlslExpressionParser {
   arraySizes(): number[] {
     const sizes: number[] = [];
     while (this.tokens.accept('[')) {
+      if (sizes.length === MAX_ARRAY_DIMENSIONS) this.tokens.fail(DIMENSION_REFUSAL);
       if (this.tokens.peekText() === ']') sizes.push(RUNTIME_SIZED);
       else {
         const size = this.arraySize();

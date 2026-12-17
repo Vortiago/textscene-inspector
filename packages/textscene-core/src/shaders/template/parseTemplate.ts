@@ -18,6 +18,8 @@ import type {
 } from '../language/shaderTree.js';
 import { arraySizeOf, isCall, withExpressionsMapped } from '../language/treeWalk.js';
 import { NameScope } from '../language/nameScope.js';
+import { MAX_STATEMENT_DEPTH } from '../language/expressionLimits.js';
+import { recursiveCall } from './recursiveCall.js';
 import { isRadianceCall, radianceCall } from './radianceCalls.js';
 import { STAGE_VARIABLES } from './glslBuiltIns.js';
 import {
@@ -120,6 +122,8 @@ const WORKGROUP_AXES: readonly string[] = ['local_size_x', 'local_size_y', 'loca
 
 type Scope = NameScope<ScopeEntry>;
 
+const STATEMENT_DEPTH_REFUSAL = `the statements nest deeper than ${MAX_STATEMENT_DEPTH} levels, which the port does not run`;
+
 class TemplateParser implements TemplateScope {
   private readonly globals: Scope = new NameScope();
   private scope: Scope;
@@ -132,6 +136,8 @@ class TemplateParser implements TemplateScope {
   /** The sizes the `in` layouts give so far; nothing once one gives a size that is not a constant. */
   private workgroupSize: Scalar[] | undefined = [1, 1, 1];
   private isWorkgroupSpecialised = false;
+  /** The statements open now, one inside another. */
+  private statementNesting = 0;
 
   constructor(
     private readonly stage: StageName,
@@ -181,6 +187,9 @@ class TemplateParser implements TemplateScope {
       if (this.tokens.accept(';')) continue;
       declarations.push(...this.declaration());
     }
+    const recursion = recursiveCall(declarations);
+    if (recursion)
+      this.tokens.fail(`Recursion detected: a call of ${recursion.rname} reaches itself`, recursion.position);
     return declarations;
   }
 
@@ -737,6 +746,16 @@ class TemplateParser implements TemplateScope {
   }
 
   private statement(): Statement {
+    if (this.statementNesting >= MAX_STATEMENT_DEPTH) this.tokens.fail(STATEMENT_DEPTH_REFUSAL);
+    this.statementNesting += 1;
+    try {
+      return this.statementOfKind();
+    } finally {
+      this.statementNesting -= 1;
+    }
+  }
+
+  private statementOfKind(): Statement {
     const token = this.tokens.current();
     if (token.kind === 'slot') {
       this.tokens.next();

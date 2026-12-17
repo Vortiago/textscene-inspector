@@ -6,6 +6,7 @@ import type { StageLine } from '../template/stages.js';
 import { LINE_STEPS, lineCountOf, spendCompileWork, spendLinesOf } from '../language/compileWork.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { ComputeRefusal } from './computeRefusal.js';
+import { shownValue } from './shownValue.js';
 
 /** A user's compute file: its path, its text, and how it reads a file it includes. */
 export interface ComputeSource {
@@ -49,7 +50,7 @@ export function computeStageLines(source: ComputeSource): StageLine[] {
   if (defines === undefined)
     throw new ComputeRefusal(
       'file error',
-      `expected a version named "${version}", found ${[...versions.keys()].join(', ')}`,
+      `expected a version named ${shownValue(version)}, found ${[...versions.keys()].join(', ')}`,
       at(source.path, 1)
     );
   return withVersionDefines(stageLines.get('compute')!, defines);
@@ -64,7 +65,8 @@ function fileParts(source: ComputeSource): FileParts {
   let isReadingVersions = false;
   let stageCharacters = 0;
   checkSourcePath(source.path, at(String(source.path).slice(0, PATH_CHARACTERS_AT_MOST), 1));
-  checkStageCharacters(source.text.length, 'this file', at(source.path, 1));
+  checkSourceText(source.text, 'this file', at(source.path, 1));
+  spendLinesOf(source.text, at(source.path, 1));
   const lines = source.text.split('\n');
   for (const [index, line] of lines.entries()) {
     const position = at(source.path, index + 1);
@@ -166,6 +168,21 @@ export function checkStageCharacters(characters: number, what: string, position:
     );
 }
 
+/** Refuses text that is not a string, or that is longer than a stage may hold, before it is read. */
+export function checkSourceText(
+  text: unknown,
+  what: string,
+  position: SourcePosition
+): asserts text is string {
+  if (typeof text !== 'string')
+    throw new ComputeRefusal(
+      'unsupported',
+      `${what}: expected text that is a string, found ${shownValue(text)}`,
+      position
+    );
+  checkStageCharacters(text.length, what, position);
+}
+
 /** Windows' MAX_PATH: a worker gets a copy of the path at each source position, so length multiplies. */
 const PATH_CHARACTERS_AT_MOST = 260;
 
@@ -205,6 +222,7 @@ function includedText(stripped: string, source: ComputeSource, line: number): In
   checkSourcePath(file, position);
   const text = builtIn ? TEMPLATE_FILES[builtIn] : source.readInclude?.(file);
   if (!text) throw new ComputeRefusal('file error', `#include failed for file '${path}'.`, position);
+  checkSourceText(text, `the include ${file}`, position);
   return { text, file };
 }
 

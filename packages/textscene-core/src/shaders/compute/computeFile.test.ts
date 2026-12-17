@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkSourcePath, checkStageCharacters, computeStageLines } from './computeFile.js';
+import { checkSourcePath, checkSourceText, checkStageCharacters, computeStageLines } from './computeFile.js';
 
 const textOf = (source: Parameters<typeof computeStageLines>[0]) =>
   computeStageLines(source)
@@ -15,6 +15,16 @@ a = "x\\\\ny\\nz";
 VERSION_DEFINES
 `;
     expect(textOf({ path: 'res://shader.glsl', text, version: 'a' })).toContain('x\\\ny\nz');
+  });
+});
+
+describe('a version name', () => {
+  it('is named by its length in the refusal when it is long', () => {
+    const text = '#[versions]\na = "";\n#[compute]\n#version 450\nVERSION_DEFINES\n';
+    const version = 'x'.repeat(2 ** 20);
+    expect(() => computeStageLines({ path: 'res://a.glsl', text, version })).toThrow(
+      'expected a version named a string of 1048576 characters, found a'
+    );
   });
 });
 
@@ -188,5 +198,19 @@ describe('checkSourcePath', () => {
 
   it('refuses a path of 261 characters', () => {
     expect(() => checkSourcePath('a'.repeat(261), position)).toThrow('found 261');
+  });
+});
+
+describe('checkSourceText', () => {
+  const position = { file: 'res://a.glsl', line: 1, column: 1 };
+
+  it('refuses text that is not a string, naming what it found', () => {
+    expect(() => checkSourceText(42, 'the stage', position)).toThrow(
+      'the stage: expected text that is a string, found 42'
+    );
+  });
+
+  it('passes a string', () => {
+    expect(() => checkSourceText('void main() {}', 'the stage', position)).not.toThrow();
   });
 });
