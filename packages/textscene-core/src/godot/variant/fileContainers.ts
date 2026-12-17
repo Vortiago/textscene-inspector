@@ -141,12 +141,12 @@ export class FileContainers {
     return rid ?? undefined;
   }
 
-  /** `array.assign` (variant_parser.cpp:1407); an unverified script keeps all, as its validity decides. */
+  /** variant_parser.cpp:1407. An array typed by an unverified script keeps every element. */
   array(value: ArrayValue): VariantValue {
     return isUnverifiedScript(value.elementType) ? value : assignedArray(value, this.element);
   }
 
-  /** `object[key] = v` per entry (variant_parser.cpp:1742), then `dict.assign` (:1324) for known types. */
+  /** variant_parser.cpp:1742 and variant_parser.cpp:1324, with an unverified script side left untyped. */
   dictionary(value: Dictionary): Dictionary {
     if (value.entries.length < 2 && !value.keyType && !value.valueType) return value;
     const source = new Map<number, Entry>();
@@ -158,7 +158,7 @@ export class FileContainers {
     };
   }
 
-  /** `dict.assign` (variant_parser.cpp:1324) of a deduplicated dictionary, an unverified script as valid. */
+  /** variant_parser.cpp:1324 on a deduplicated dictionary. It takes an unverified script as valid. */
   typed(value: Dictionary): Dictionary {
     return { ...value, entries: this.assigned(value.entries, value.keyType, value.valueType) };
   }

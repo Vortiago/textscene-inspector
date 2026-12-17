@@ -66,6 +66,11 @@ describe('FileContainers.typed', () => {
     expect(dictionary.entries).toEqual([[int(1), int(2)]]);
   });
 
+  it('returns the entries of an untyped dictionary as they are', () => {
+    const entries: [VariantValue, VariantValue][] = [[float(1), int(2)]];
+    expect(new FileContainers().typed({ type: T.DICTIONARY, entries }).entries).toBe(entries);
+  });
+
   it('takes an unverified script as valid, so it refuses a non-object entry', () => {
     const dictionary = new FileContainers().typed({
       type: T.DICTIONARY,
@@ -77,10 +82,18 @@ describe('FileContainers.typed', () => {
 });
 
 describe('hasAssignedDictionaryEntries', () => {
-  it('answers whether a typed dictionary keeps an entry', () => {
-    const entries: [VariantValue, VariantValue][] = [[int(1), int(2)]];
+  const entries: [VariantValue, VariantValue][] = [[int(1), int(2)]];
+
+  it('answers true for a typed dictionary that keeps an entry', () => {
     expect(hasAssignedDictionaryEntries({ type: T.DICTIONARY, entries, keyType: INT_TYPE })).toBe(true);
+  });
+
+  it('answers false for a typed dictionary that refuses its entry', () => {
     expect(hasAssignedDictionaryEntries({ type: T.DICTIONARY, entries, valueType: SCRIPT_TYPE })).toBe(false);
+  });
+
+  it('answers false for an empty typed dictionary', () => {
+    expect(hasAssignedDictionaryEntries({ type: T.DICTIONARY, entries: [], keyType: INT_TYPE })).toBe(false);
   });
 });
 
