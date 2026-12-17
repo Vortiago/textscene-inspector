@@ -2,13 +2,15 @@ import * as vscode from 'vscode';
 import {
   Linter,
   OpenDocumentLints,
+  isSameShownList,
   diagnosticRange,
   flooredSeverity,
   type Diagnostic as TscnLintDiagnostic,
 } from '@textscene/core/linter';
 import { isGodotTextResourcePath } from '@textscene/core/godot';
 import { error as logError } from '@textscene/utils/logger';
-import { isSamePath, isWithinRoot } from '@textscene/core/resources/resPath';
+import { isSamePath } from '@textscene/core/resources/resPath';
+import { changesListing } from '@textscene/core/resources/resRoots';
 import { HOST_PATH_CASE } from './hostPathCase';
 import { toVscodeRange } from './languageFeatureRanges';
 import type { WorkspaceResRoot, WorkspaceResRoots } from './resRoots/workspaceResRoots';
@@ -97,38 +99,10 @@ function sameFileSystem(a: vscode.Uri, b: vscode.Uri): boolean {
   return a.scheme === b.scheme && a.authority === b.authority;
 }
 
-function isSameRange(a: vscode.Range, b: vscode.Range): boolean {
-  return (
-    a.start.line === b.start.line &&
-    a.start.character === b.start.character &&
-    a.end.line === b.end.line &&
-    a.end.character === b.end.character
-  );
-}
-
-/**
- * Whether two lists show the same entries: code, severity, range and message, in order. The range, not the core line:
- * it ends at its line's current length, so an edit to a flagged line moves it while the core list stays equal.
- */
-function isSameList(a: readonly vscode.Diagnostic[], b: readonly vscode.Diagnostic[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (d, i) =>
-        d.code === b[i]!.code &&
-        d.severity === b[i]!.severity &&
-        isSameRange(d.range, b[i]!.range) &&
-        d.message === b[i]!.message
-    )
-  );
-}
-
 export class TscnDiagnostics implements vscode.Disposable {
   private readonly _collection: vscode.DiagnosticCollection;
   private readonly _linter = new Linter();
   private readonly _disposables: vscode.Disposable[] = [];
-  /** Each linted open document, by URI. Written by `lintDocument` and `_scheduleLint`, deleted on close. */
-  private readonly _documents = new Map<string, vscode.TextDocument>();
   private readonly _lints: OpenDocumentLints<
     readonly vscode.Diagnostic[],
     WorkspaceResRoot,
@@ -151,17 +125,18 @@ export class TscnDiagnostics implements vscode.Disposable {
 
     const config = readDiagnosticsConfig();
     this._enabled = config.enabled;
-    this._lints = new OpenDocumentLints(
+    this._lints = new OpenDocumentLints<readonly vscode.Diagnostic[], WorkspaceResRoot, vscode.TextDocument>(
       () => this._linter.session(),
       {
-        read: (uri) => this._documents.get(uri),
+        keyOf: (document) => document.uri.toString(),
         rootOf: (document) => this._roots.rootOf(document.uri),
         providerOf: (root) => root.root,
         toShown: (document, diagnostics) =>
           diagnostics.map((diagnostic) => toVsCodeDiagnostic(diagnostic, document)),
-        isSameShown: isSameList,
+        isSameShown: isSameShownList,
         publish: (document, shown) => this._collection.set(document.uri, shown),
-        onError: (uri, reason) => logError(`[TscnDiagnostics] Lint of ${uri} failed:`, reason),
+        onError: (document, reason) =>
+          logError(`[TscnDiagnostics] Lint of ${document.uri.toString()} failed:`, reason),
       },
       config.debounceMs
     );
@@ -181,7 +156,7 @@ export class TscnDiagnostics implements vscode.Disposable {
       projectFile.onDidChange((uri) => this._onDependencyChanged(uri)),
       this._roots.onDidInvalidate((uri) => this._onRootInvalidated(uri)),
       // A workspace folder added or removed can move a document into or out of a project.
-      vscode.workspace.onDidChangeWorkspaceFolders(() => this._lints.rootsChanged(() => false))
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this._lints.askRootsAgain())
     );
 
     if (this._enabled) this._lintAllOpen();
@@ -190,7 +165,7 @@ export class TscnDiagnostics implements vscode.Disposable {
   /** No-op while disabled. */
   public lintDocument(document: vscode.TextDocument): void {
     if (!isTscnDocument(document) || !this._enabled) return;
-    this._lints.lintNow(this._track(document));
+    this._lints.lintNow(document);
   }
 
   /** Shares stamped reads with the Problems panel even when the scene is closed. */
@@ -201,14 +176,7 @@ export class TscnDiagnostics implements vscode.Disposable {
 
   private _scheduleLint(document: vscode.TextDocument): void {
     if (!isTscnDocument(document) || !this._enabled) return;
-    this._lints.schedule(this._track(document));
-  }
-
-  /** The document's key, once it is kept for the loop to read. */
-  private _track(document: vscode.TextDocument): string {
-    const key = document.uri.toString();
-    this._documents.set(key, document);
-    return key;
+    this._lints.schedule(document);
   }
 
   private _lintAllOpen(): void {
@@ -232,10 +200,7 @@ export class TscnDiagnostics implements vscode.Disposable {
 
   private _onRootInvalidated(uri: vscode.Uri): void {
     this._lints.rootsChanged(
-      (root) =>
-        sameFileSystem(root.uri, uri) &&
-        (isWithinRoot(root.uri.path, uri.path, HOST_PATH_CASE) ||
-          isWithinRoot(uri.path, root.uri.path, HOST_PATH_CASE))
+      (root) => sameFileSystem(root.uri, uri) && changesListing(root.uri.path, uri.path, HOST_PATH_CASE)
     );
   }
 
@@ -254,7 +219,7 @@ export class TscnDiagnostics implements vscode.Disposable {
     this._lints.debounceMs = config.debounceMs;
 
     if (!this._enabled) {
-      this._clearAll();
+      this._lints.closeAll();
       this._collection.clear();
     } else if (!wasEnabled) {
       this._lintAllOpen();
@@ -262,19 +227,12 @@ export class TscnDiagnostics implements vscode.Disposable {
   }
 
   private _clearDocument(document: vscode.TextDocument): void {
-    const key = document.uri.toString();
-    this._lints.close(key);
-    this._documents.delete(key);
+    this._lints.close(document);
     this._collection.delete(document.uri);
   }
 
-  private _clearAll(): void {
-    this._lints.closeAll();
-    this._documents.clear();
-  }
-
   public dispose(): void {
-    this._clearAll();
+    this._lints.closeAll();
 
     while (this._disposables.length) {
       this._disposables.pop()?.dispose();

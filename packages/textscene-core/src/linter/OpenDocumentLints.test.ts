@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResourceProvider } from '../resources/ResourceProvider.js';
 import { LintSession, type ProjectLint } from './LintSession.js';
-import { OpenDocumentLints, type OpenDocumentHost } from './OpenDocumentLints.js';
+import {
+  OpenDocumentLints,
+  isSameShownList,
+  type OpenDocumentHost,
+  type ShownDiagnostic,
+} from './OpenDocumentLints.js';
 import type { Diagnostic } from './types.js';
 
 const URI = 'file:///game/main.tscn';
@@ -77,8 +82,12 @@ class FakeHost implements OpenDocumentHost<string[], Root, Document> {
     this.reads.shift()!.resolve((this.findings.get(text)!.crossFile ?? []).map(diagnostic));
   }
 
-  read(uri: string): Document | undefined {
-    return this.documents.get(uri);
+  doc(uri: string): Document {
+    return this.documents.get(uri)!;
+  }
+
+  keyOf(document: Document): string {
+    return document.uri;
   }
 
   rootOf(): Promise<Root | null> {
@@ -101,7 +110,7 @@ class FakeHost implements OpenDocumentHost<string[], Root, Document> {
     this.published.push({ uri: document.uri, shown });
   }
 
-  onError(_uri: string, reason: unknown): void {
+  onError(_document: Document, reason: unknown): void {
     this.errors.push(reason);
   }
 
@@ -134,7 +143,7 @@ async function openWithRoot(uri: string, text: string, finding: Finding, root = 
   host.findings.set(text, finding);
   const document = host.open(uri, text);
   host.rootAnswers.push(Promise.resolve(root));
-  lints.lintNow(uri);
+  lints.lintNow(host.doc(uri));
   await settle();
   if (finding.crossFile !== undefined) host.finishRead(text);
   await settle();
@@ -146,27 +155,31 @@ describe('OpenDocumentLints.lintNow', () => {
     host.open(URI, 'a');
     host.open(OTHER_URI, 'b');
 
-    lints.lintNow(URI);
-    lints.lintNow(URI);
-    lints.lintNow(OTHER_URI);
+    lints.lintNow(host.doc(URI));
+    lints.lintNow(host.doc(URI));
+    lints.lintNow(host.doc(OTHER_URI));
 
     expect(host.sessionsMade).toBe(2);
+  });
+
+  it('lints the newest object the host hands in for a document', () => {
+    host.findings.set('b', { local: ['newer'] });
+    host.open(URI, 'a');
+    lints.schedule(host.doc(URI));
+
+    lints.lintNow(new Document(URI, 'b'));
+
+    expect(host.shownFor(URI)).toEqual([['newer']]);
   });
 
   it('makes a new session for a document closed and opened again', () => {
     host.open(URI, 'a');
-    lints.lintNow(URI);
-    lints.close(URI);
+    lints.lintNow(host.doc(URI));
+    lints.close(host.doc(URI));
 
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
 
     expect(host.sessionsMade).toBe(2);
-  });
-
-  it('lints nothing for a document that is not open', () => {
-    lints.lintNow(URI);
-
-    expect(host.published).toEqual([]);
   });
 
   it('publishes the file-local list now, then the full list once the read lands', async () => {
@@ -174,7 +187,7 @@ describe('OpenDocumentLints.lintNow', () => {
     host.open(URI, 'a');
     host.rootAnswers.push(Promise.resolve(rootNamed('game')));
 
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
     await settle();
     expect(host.shownFor(URI)).toEqual([['local']]);
     host.finishRead('a');
@@ -188,7 +201,7 @@ describe('OpenDocumentLints.lintNow', () => {
     host.published.length = 0;
     host.findings.set('a', { local: [], crossFile: ['newer'] });
 
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
     document.version = 2;
     host.finishRead('a');
     await settle();
@@ -201,9 +214,9 @@ describe('OpenDocumentLints.lintNow', () => {
     host.published.length = 0;
     host.findings.set('a', { local: [], crossFile: ['stale'] });
 
-    lints.lintNow(URI);
-    lints.close(URI);
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
+    lints.close(host.doc(URI));
+    lints.lintNow(host.doc(URI));
     host.finishRead('a');
     await settle();
 
@@ -214,10 +227,10 @@ describe('OpenDocumentLints.lintNow', () => {
     host.findings.set('a', { local: ['local'] });
     host.open(URI, 'a');
 
-    lints.lintNow(URI);
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
+    lints.lintNow(host.doc(URI));
     await settle();
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
 
     expect(host.shownFor(URI)).toEqual([['local']]);
   });
@@ -227,20 +240,30 @@ describe('OpenDocumentLints.lintNow', () => {
     host.open(URI, 'a');
     host.rootAnswers.push(Promise.resolve(root));
 
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
     await settle();
 
     expect(host.providersLinted).toEqual([null, root.provider]);
+  });
+
+  it('lints once for a document whose root answer is null', async () => {
+    host.open(URI, 'a');
+    host.rootAnswers.push(Promise.resolve(null));
+
+    lints.lintNow(host.doc(URI));
+    await settle();
+
+    expect(host.providersLinted).toEqual([null]);
   });
 
   it('asks for the root once while an answer is pending', async () => {
     host.open(URI, 'a');
     const rootOf = vi.spyOn(host, 'rootOf');
 
-    lints.lintNow(URI);
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
+    lints.lintNow(host.doc(URI));
     await settle();
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
 
     expect(rootOf).toHaveBeenCalledTimes(1);
   });
@@ -250,7 +273,7 @@ describe('OpenDocumentLints.lintNow', () => {
     host.published.length = 0;
     host.findings.set('a', { local: [], crossFile: ['other'] });
 
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
     host.reads.shift()!.reject(new Error('read failed'));
     await settle();
 
@@ -262,7 +285,7 @@ describe('OpenDocumentLints.lintNow', () => {
     host.open(URI, 'a');
     host.rootAnswers.push(Promise.reject(new Error('walk failed')));
 
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
     await settle();
 
     expect(host.errors).toEqual([new Error('walk failed')]);
@@ -274,22 +297,22 @@ describe('OpenDocumentLints.schedule', () => {
   it('lints once after the debounce, however many times it is called', async () => {
     host.open(URI, 'a');
 
-    lints.schedule(URI);
+    lints.schedule(host.doc(URI));
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 1);
-    lints.schedule(URI);
+    lints.schedule(host.doc(URI));
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 1);
     expect(host.sessionsMade).toBe(1);
     expect(host.providersLinted).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(host.providersLinted).toEqual([null, null]);
+    expect(host.providersLinted).toEqual([null]);
   });
 
   it('uses a debounce set after construction', async () => {
     host.open(URI, 'a');
     lints.debounceMs = 50;
 
-    lints.schedule(URI);
+    lints.schedule(host.doc(URI));
     await vi.advanceTimersByTimeAsync(50);
 
     expect(host.providersLinted).toContain(null);
@@ -299,8 +322,8 @@ describe('OpenDocumentLints.schedule', () => {
     host.open(URI, 'a');
     host.open(OTHER_URI, 'b');
 
-    lints.schedule(URI);
-    lints.schedule(OTHER_URI);
+    lints.schedule(host.doc(URI));
+    lints.schedule(host.doc(OTHER_URI));
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
 
     expect(host.shownFor(URI)).toEqual([[]]);
@@ -310,8 +333,8 @@ describe('OpenDocumentLints.schedule', () => {
   it('drops the pending lint of a closed document', async () => {
     host.open(URI, 'a');
 
-    lints.schedule(URI);
-    lints.close(URI);
+    lints.schedule(host.doc(URI));
+    lints.close(host.doc(URI));
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
 
     expect(vi.getTimerCount()).toBe(0);
@@ -322,8 +345,8 @@ describe('OpenDocumentLints.schedule', () => {
     host.open(URI, 'a');
     host.open(OTHER_URI, 'b');
 
-    lints.schedule(URI);
-    lints.schedule(OTHER_URI);
+    lints.schedule(host.doc(URI));
+    lints.schedule(host.doc(OTHER_URI));
     lints.closeAll();
 
     expect(vi.getTimerCount()).toBe(0);
@@ -347,7 +370,7 @@ describe('OpenDocumentLints.fileChanged', () => {
     host.findings.set('a', { local: [], crossFile: ['gltf'], reads: ['res://tree.glb'] });
     host.open(URI, 'a');
     host.rootAnswers.push(new Promise(() => {}));
-    lints.lintNow(URI);
+    lints.lintNow(host.doc(URI));
 
     lints.fileChanged(() => true);
 
@@ -410,5 +433,30 @@ describe('OpenDocumentLints.rootsChanged', () => {
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
 
     expect(host.providersLinted).toEqual([root.provider]);
+  });
+});
+
+describe('isSameShownList', () => {
+  function shown(overrides: Partial<ShownDiagnostic> = {}): ShownDiagnostic[] {
+    const range = { start: { line: 1, character: 0 }, end: { line: 1, character: 5 } };
+    return [{ code: 'a-rule', severity: 1, message: 'a finding', range, ...overrides }];
+  }
+
+  it('holds two lists of equal entries the same', () => {
+    expect(isSameShownList(shown(), shown())).toBe(true);
+  });
+
+  it.each<[string, Partial<ShownDiagnostic>]>([
+    ['message', { message: 'another finding' }],
+    ['severity', { severity: 2 }],
+    ['code', { code: 'another-rule' }],
+    ['line', { range: { start: { line: 2, character: 0 }, end: { line: 2, character: 5 } } }],
+    ['line end', { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 9 } } }],
+  ])('tells apart two lists whose entry differs in its %s', (_field, overrides) => {
+    expect(isSameShownList(shown(), shown(overrides))).toBe(false);
+  });
+
+  it('tells apart two lists of different lengths', () => {
+    expect(isSameShownList(shown(), [])).toBe(false);
   });
 });

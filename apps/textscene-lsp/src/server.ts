@@ -25,7 +25,7 @@ import {
   type Range,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { Linter, OpenDocumentLints } from '@textscene/core/linter';
+import { Linter, OpenDocumentLints, isSameShownList } from '@textscene/core/linter';
 import {
   COMPLETION_TRIGGER_CHARACTERS,
   codeActions,
@@ -42,7 +42,6 @@ import {
   type LanguageDocument,
 } from '@textscene/core/languageFeatures';
 import {
-  isSameLspList,
   toLspCodeAction,
   toLspCompletion,
   toLspDiagnostic,
@@ -52,8 +51,8 @@ import {
   toLspSymbol,
 } from './lspConvert';
 import { DISK_PATH_CASE, createDiskResRoots } from '@textscene/core/resources/diskProject';
-import type { ResRoot, ResRoots } from '@textscene/core/resources/resRoots';
-import { RES_SCHEME, forwardSlashes, isSamePath, isWithinRoot } from '@textscene/core/resources/resPath';
+import { changesListing, type ResRoot, type ResRoots } from '@textscene/core/resources/resRoots';
+import { RES_SCHEME, forwardSlashes, isSamePath } from '@textscene/core/resources/resPath';
 
 /** Wait after the last edit before a lint, so a burst of keystrokes lints once. */
 const LINT_DEBOUNCE_MS = 300;
@@ -109,24 +108,17 @@ function rootForUri(uri: string): Promise<ResRoot | null> {
 const lints = new OpenDocumentLints<LspDiagnostic[], ResRoot, TextDocument>(
   () => linter.session(),
   {
-    read: (uri) => documents.get(uri),
+    keyOf: (document) => document.uri,
     rootOf: (document) => rootForUri(document.uri),
     providerOf: (root) => root,
     toShown: (document, diagnostics) =>
       diagnostics.map((diagnostic) => toLspDiagnostic(diagnostic, document)),
-    isSameShown: isSameLspList,
+    isSameShown: isSameShownList,
     publish: (document, diagnostics) => connection.sendDiagnostics({ uri: document.uri, diagnostics }),
-    onError: (uri, reason) => connection.console.error(`[Lint] ${uri}: ${String(reason)}`),
+    onError: (document, reason) => connection.console.error(`[Lint] ${document.uri}: ${String(reason)}`),
   },
   LINT_DEBOUNCE_MS
 );
-
-/** A file appearing or going at `path` changes the listing of a root above or below it. */
-function isListingAt(root: ResRoot, path: string): boolean {
-  const directory = forwardSlashes(root.pathOf(RES_SCHEME)!);
-  const changed = forwardSlashes(path);
-  return isWithinRoot(directory, changed, DISK_PATH_CASE) || isWithinRoot(changed, directory, DISK_PATH_CASE);
-}
 
 /** The model a request reads, or undefined for a document the client never opened. */
 function modelOf(uri: string): LanguageDocument | undefined {
@@ -193,18 +185,25 @@ connection.onInitialized(() => {
 });
 
 connection.onDidChangeWatchedFiles(({ changes }) => {
+  const changed: string[] = [];
+  const appearedOrWent: string[] = [];
   for (const { uri, type } of changes) {
     const path = filePathOf(uri);
     if (path === null) continue;
-    lints.fileChanged((root, resPath) => {
-      const file = root.pathOf(resPath);
-      return file !== null && isSamePath(file, path, DISK_PATH_CASE);
-    });
+    changed.push(path);
     // A saved file keeps its place in every root and listing. Only a file that appears or goes changes one.
-    if (type === FileChangeType.Changed) continue;
-    resRoots.invalidate(path);
-    lints.rootsChanged((root) => isListingAt(root, path));
+    if (type !== FileChangeType.Changed) appearedOrWent.push(path);
   }
+  lints.fileChanged((root, resPath) => {
+    const file = root.pathOf(resPath);
+    return file !== null && changed.some((path) => isSamePath(file, path, DISK_PATH_CASE));
+  });
+  if (appearedOrWent.length === 0) return;
+  for (const path of appearedOrWent) resRoots.invalidate(path);
+  const rootDirOf = (root: ResRoot) => forwardSlashes(root.pathOf(RES_SCHEME)!);
+  lints.rootsChanged((root) =>
+    appearedOrWent.some((path) => changesListing(rootDirOf(root), forwardSlashes(path), DISK_PATH_CASE))
+  );
 });
 
 connection.onExit(() => {
@@ -307,11 +306,11 @@ documents.onDidOpen(() => {
 });
 
 documents.onDidChangeContent((event) => {
-  lints.schedule(event.document.uri);
+  lints.schedule(event.document);
 });
 
 documents.onDidClose((event) => {
-  lints.close(event.document.uri);
+  lints.close(event.document);
   modelByUri.delete(event.document.uri);
   connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
 });

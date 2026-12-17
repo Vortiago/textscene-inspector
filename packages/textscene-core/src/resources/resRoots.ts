@@ -118,6 +118,20 @@ function directoryReader(port: ResRootsPort, root: string, linkedDirectories: Se
   };
 }
 
+/**
+ * Whether a file appearing or going at `changedPath` can edit the listing of the root at `rootDir`.
+ *
+ * @canonical a file event that changes a root's listing
+ */
+export function changesListing(rootDir: string, changedPath: string, pathCase: PathCase): boolean {
+  // A removed directory above the root empties it.
+  if (isWithinRoot(changedPath, rootDir, pathCase)) return true;
+  if (!isWithinRoot(rootDir, changedPath, pathCase)) return false;
+  // The scan never enters a dot-named directory, so a change under `.git` or `.godot` edits no listing.
+  const relative = forwardSlashes(changedPath).slice(forwardSlashes(rootDir).length).replace(/^\//, '');
+  return relative.split('/').slice(0, -1).every(isScannedDirectoryName);
+}
+
 /** One root, the directories outside it that its listings walked, and the call that drops those listings. */
 interface RootEntry {
   /** The root's directory, with forward slashes. */
@@ -222,7 +236,7 @@ class PortResRoots implements ResRoots {
     for (const [realPath, entry] of this.rootByRealPath) {
       // A watcher may spell the change through either name of the root, or inside a directory a link leads to.
       const directories = [entry.path, realPath, ...entry.linkedDirectories];
-      if (directories.some((directory) => this.changesListing(directory, changedPath))) {
+      if (directories.some((directory) => changesListing(directory, changedPath, this.port.pathCase))) {
         entry.forgetListings();
       }
     }
@@ -246,17 +260,6 @@ class PortResRoots implements ResRoots {
       return memo(this.rootByRealPath, realPath, () => createRoot(this.port, dir));
     });
     return entry.root;
-  }
-
-  /** Whether a change at `changedPath` can edit the listing of the root at `rootDir`. */
-  private changesListing(rootDir: string, changedPath: string): boolean {
-    const { pathCase } = this.port;
-    // A removed directory above the root empties it.
-    if (isWithinRoot(changedPath, rootDir, pathCase)) return true;
-    if (!isWithinRoot(rootDir, changedPath, pathCase)) return false;
-    // The scan never enters a dot-named directory, so a change under `.git` or `.godot` edits no listing.
-    const relative = forwardSlashes(changedPath).slice(forwardSlashes(rootDir).length).replace(/^\//, '');
-    return relative.split('/').slice(0, -1).every(isScannedDirectoryName);
   }
 
   /** Deletes each answer of `answers`, keyed by a directory, that lies at or under `directory`. */

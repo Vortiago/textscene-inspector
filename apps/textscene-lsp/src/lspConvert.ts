@@ -129,26 +129,3 @@ export function toLspDiagnostic(diagnostic: Diagnostic, document: TextDocument):
     message: diagnostic.message,
   };
 }
-
-function isSameRange(a: LspDiagnostic['range'], b: LspDiagnostic['range']): boolean {
-  return (
-    a.start.line === b.start.line &&
-    a.start.character === b.start.character &&
-    a.end.line === b.end.line &&
-    a.end.character === b.end.character
-  );
-}
-
-/** Compares ranges, not core lines: a range ends at its line's length, which an edit can move. */
-export function isSameLspList(a: readonly LspDiagnostic[], b: readonly LspDiagnostic[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (d, i) =>
-        d.code === b[i]!.code &&
-        d.severity === b[i]!.severity &&
-        isSameRange(d.range, b[i]!.range) &&
-        d.message === b[i]!.message
-    )
-  );
-}

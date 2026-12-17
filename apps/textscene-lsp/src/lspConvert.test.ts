@@ -14,7 +14,6 @@ import { completionsAt, createLanguageDocument } from '@textscene/core/languageF
 import type { CodeAction, DocumentSymbol, Hover, Range } from '@textscene/core/languageFeatures';
 import type { Diagnostic } from '@textscene/core/linter';
 import {
-  isSameLspList,
   toLspCodeAction,
   toLspCompletion,
   toLspDiagnostic,
@@ -240,36 +239,5 @@ describe('toLspDiagnostic', () => {
 
     expect(result.range.start.line).toBe(document.lineCount - 1);
     expect(result.range.start.character).toBe(0);
-  });
-});
-
-describe('isSameLspList', () => {
-  const shown = (overrides: Partial<Diagnostic> = {}, on = document) => [
-    toLspDiagnostic(diagnostic(overrides), on),
-  ];
-
-  it('holds two lists of equal entries the same', () => {
-    expect(isSameLspList(shown(), shown())).toBe(true);
-  });
-
-  it.each<[string, Partial<Diagnostic>]>([
-    ['message', { message: 'another finding' }],
-    ['severity', { severity: 'error' }],
-    ['rule', { ruleName: 'another-rule' }],
-    ['line', { location: { line: 2 } }],
-  ])('tells apart two lists whose entry differs in its %s', (_name, overrides) => {
-    expect(isSameLspList(shown(), shown(overrides))).toBe(false);
-  });
-
-  it('tells apart two lists whose flagged line has a new length', () => {
-    const longer = TextDocument.create('file:///scene.tscn', 'tscn', 2, `alpha beta\nsecond line\n`);
-
-    expect(isSameLspList(shown({ location: { line: 1 } }), shown({ location: { line: 1 } }, longer))).toBe(
-      false
-    );
-  });
-
-  it('tells apart two lists of different lengths', () => {
-    expect(isSameLspList(shown(), [])).toBe(false);
   });
 });
