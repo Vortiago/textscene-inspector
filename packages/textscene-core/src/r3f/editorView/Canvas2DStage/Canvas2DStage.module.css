@@ -47,8 +47,6 @@
   background: rgba(135, 214, 3, 0.5);
 }
 
-/* The parity-capture frame, with the transform of .canvasFrame. The
-   visual-regression harness clips to it. */
 .selectionLayer {
   position: absolute;
   inset: 0;
@@ -58,6 +56,8 @@
   pointer-events: none;
 }
 
+/* The parity-capture frame, with the transform of .canvasFrame. The
+   visual-regression harness clips to it. */
 .overlayFrame {
   position: absolute;
   top: 0;

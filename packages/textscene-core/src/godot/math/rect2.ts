@@ -33,7 +33,11 @@ export function rect2Touches(a: Rect2, b: Rect2): boolean {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
 
-/** `Rect2::has_point` (`rect2.h:206-223`): the far edges are outside. */
+/**
+ * `Rect2::has_point` (`rect2.h:206-223`): the far edges are outside.
+ *
+ * @canonical Whether a Rect2 holds a point
+ */
 export function rect2HasPoint(r: Rect2, x: number, y: number): boolean {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }

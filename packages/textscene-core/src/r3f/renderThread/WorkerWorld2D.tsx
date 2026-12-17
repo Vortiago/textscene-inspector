@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
 import { World2DContents } from '../world2D/World2DContents.js';
@@ -11,10 +11,12 @@ import {
   type Stage2D,
 } from '../editorView/Canvas2DStage/FocusSelection2D.js';
 import { createEditRects, EditRectsProvider } from '../editRect/editRects.js';
+import { createWindowFrames, WindowFramesProvider } from '../editRect/windowFrames.js';
 import { Selection2D } from '../editorView/Canvas2DStage/Selection2D.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useRootScene } from '../hooks/useRootScene.js';
 import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
+import { useSentStore } from './mirroredStore.js';
 import { CanvasViewReport } from '../viewStatus/CanvasViewReport.js';
 import type { ProjectViewportSize } from '../../parser/projectSettingsParser.js';
 import type { WorkerChannel } from './portChannel.js';
@@ -58,24 +60,27 @@ export function WorkerWorld2D({
   const { rootScene, nodes } = useRootScene();
   const { viewportSize } = useProjectSettings();
   const [editRects] = useState(createEditRects);
+  const [windowFrames] = useState(createWindowFrames);
   useEffect(() => channel.send('viewportSize2D', viewportSize), [channel, viewportSize]);
   return (
     <Stage2DProvider stage={world.stage2D}>
       <EditRectsProvider rects={editRects}>
-        <World2DContents
-          nodes={nodes ?? rootScene?.nodes ?? NO_ENTRIES}
-          internalResources={rootScene?.internalResources ?? NO_ENTRIES}
-          externalResources={rootScene?.externalResources ?? NO_ENTRIES}
-          editableInstances={rootScene?.editableInstances}
-          view={world.view}
-        >
-          <FocusSelection2D />
-          <Selection2D />
-        </World2DContents>
-        <ReportDrawnView view={world.view} channel={channel} />
-        <ReportSelectionMarker stage2D={world.stage2D} channel={channel} />
-        <FirstLoadHold />
-        <CanvasViewReport />
+        <WindowFramesProvider frames={windowFrames}>
+          <World2DContents
+            nodes={nodes ?? rootScene?.nodes ?? NO_ENTRIES}
+            internalResources={rootScene?.internalResources ?? NO_ENTRIES}
+            externalResources={rootScene?.externalResources ?? NO_ENTRIES}
+            editableInstances={rootScene?.editableInstances}
+            view={world.view}
+          >
+            <FocusSelection2D />
+            <Selection2D />
+          </World2DContents>
+          <ReportDrawnView view={world.view} channel={channel} />
+          <ReportSelectionMarker stage2D={world.stage2D} channel={channel} />
+          <FirstLoadHold />
+          <CanvasViewReport />
+        </WindowFramesProvider>
       </EditRectsProvider>
     </Stage2DProvider>
   );
@@ -107,12 +112,10 @@ function ReportSelectionMarker({
   stage2D: Stage2D;
   channel: WorkerChannel<World2DProtocol>;
 }) {
-  const { selectionMarker } = stage2D;
-  useEffect(() => {
-    const send = () => channel.send('selectionMarker2D', selectionMarker.get());
-    // The world's own effects run first, so a marker written as it mounts predates the subscription.
-    send();
-    return selectionMarker.subscribe(send);
-  }, [selectionMarker, channel]);
+  const send = useCallback(
+    (marker: SelectionMarker2D | null) => channel.send('selectionMarker2D', marker),
+    [channel]
+  );
+  useSentStore(stage2D.selectionMarker, send);
   return null;
 }

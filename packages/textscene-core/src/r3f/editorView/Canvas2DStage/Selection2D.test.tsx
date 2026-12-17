@@ -2,11 +2,31 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { sizeEveryElement } from '../../testing/sizeEveryElement';
 
-// The frame loop needs a real R3F root. A selection change publishes the marker without it.
-vi.mock('@react-three/fiber', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@react-three/fiber')>()),
-  useFrame: () => {},
-}));
+const frames = vi.hoisted(() => ({ callbacks: new Set<() => void>(), markersBuilt: 0 }));
+
+// The frame loop needs a real R3F root, so the test runs each frame callback itself.
+vi.mock('@react-three/fiber', async (importOriginal) => {
+  const { useEffect } = await import('react');
+  return {
+    ...(await importOriginal<typeof import('@react-three/fiber')>()),
+    useFrame: (callback: () => void) =>
+      useEffect(() => {
+        frames.callbacks.add(callback);
+        return () => void frames.callbacks.delete(callback);
+      }, [callback]),
+  };
+});
+
+vi.mock('./selectionMarker2D', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./selectionMarker2D')>();
+  return {
+    ...actual,
+    selectionMarkerOf: (...args: Parameters<typeof actual.selectionMarkerOf>) => {
+      frames.markersBuilt++;
+      return actual.selectionMarkerOf(...args);
+    },
+  };
+});
 
 // The world canvas needs WebGL. The stub mounts the pick and one item that publishes its edit rect.
 vi.mock('../../world2D/World2DCanvas', async () => {
@@ -116,5 +136,15 @@ describe('Selection2D', () => {
     await mountStage('Main/Sprite');
 
     await waitFor(() => expect(frame()).not.toBeNull());
+  });
+
+  it('builds no marker on a frame where nothing moved', async () => {
+    await mountStage('Main/Sprite');
+    await waitFor(() => expect(frame()).not.toBeNull());
+    const built = frames.markersBuilt;
+
+    act(() => frames.callbacks.forEach((callback) => callback()));
+
+    expect(frames.markersBuilt).toBe(built);
   });
 });

@@ -87,4 +87,27 @@ describe('Canvas2DStage click to select', () => {
 
     expect(clicks).toEqual([]);
   });
+
+  it.each(['touch', 'pen'])('selects on a %s tap', (pointerType) => {
+    const { stage, clicks } = mountStage();
+    const at = { pointerType, pointerId: 5, isPrimary: true, clientX: 140, clientY: 90 };
+
+    fireEvent.pointerDown(stage, at);
+    fireEvent.pointerUp(stage, { ...at, clientX: 146 });
+
+    expect(clicks).toEqual([{ point: { x: 23, y: 20 }, zoom: 2, isAdditive: false }]);
+  });
+
+  it('selects nothing at the end of a two-finger gesture', () => {
+    const { stage, clicks } = mountStage();
+    const first = { pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: 140, clientY: 90 };
+    const second = { pointerType: 'touch', pointerId: 6, isPrimary: false, clientX: 200, clientY: 90 };
+
+    fireEvent.pointerDown(stage, first);
+    fireEvent.pointerDown(stage, second);
+    fireEvent.pointerUp(stage, second);
+    fireEvent.pointerUp(stage, first);
+
+    expect(clicks).toEqual([]);
+  });
 });

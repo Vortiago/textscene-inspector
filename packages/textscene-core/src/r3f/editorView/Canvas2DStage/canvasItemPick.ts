@@ -1,5 +1,5 @@
-import type { TscnNode } from '../../../parser/types';
-import { rect2HasPoint, type Rect2 } from '../../../godot/math/rect2';
+import type { SceneScope, TscnNode } from '../../../parser/types';
+import { rect2HasPoint } from '../../../godot/math/rect2';
 import { vector2Length, type Vector2 } from '../../../godot/math/vector';
 import {
   affineInverseTransform2D,
@@ -9,20 +9,22 @@ import {
 import { EDITOR_POINT_GRAB_RADIUS } from '../../../godot/editors/editorSettings';
 import type { LiveTree } from '../../liveSceneTree';
 import { patchedNode, type PatchLookup } from '../../nodePatch';
-import { node2dWorldTransform } from '../../node2dWorldTransform';
 import { isCanvasItem } from '../../canvasItemClass';
 import { isShownCanvasNode } from '../../canvasScopes';
 import { isViewportBoundary } from '../../viewportRender/viewportBoundary';
 import { nodeComponentRegistry } from '../../NodeComponentRegistry';
 import { parentPathOf } from '../../../utils/nodePath';
 import { boolSlotValue } from '../../../godot/variant/variantBool';
+import type { ResourceSnapshot } from '../../../resources/reading';
+import { clickedItemOf } from '../../editRect/clickedItem';
+import { stageTransformOf, viewportFrameOf, type StageReads } from './stageTransform';
 
 /** What a pick reads beside the live tree, each by live path. */
-export interface PickReads {
-  /** The item's `_edit_get_rect`, undefined where `_edit_use_rect` is false. */
-  editRectOf(path: string): Rect2 | undefined;
+export interface PickReads extends StageReads {
   /** The node the host selects for a hit, or null for none (`get_deepest_editable_node`). */
   editableOf(path: string): string | null;
+  /** The resources the items name, for the hit tests that read them. */
+  resources: ResourceSnapshot;
 }
 
 /** A click on the 2D stage, in canvas pixels, at the stage's zoom. */
@@ -49,11 +51,14 @@ export function canvasItemAt(
 function canvasItemsAt(tree: LiveTree, placed: PatchLookup, reads: PickReads, click: CanvasItemClick) {
   const hits = tree.fold<boolean, string[]>(false, ({ step, path }, isHidden, descend) => {
     const node = patchedNode(step.node, placed.get(path));
-    // A SubViewport's items sit in a viewport of their own, which the stage does not pick into.
-    if (isViewportBoundary(node.type)) return [];
+    if (isViewportBoundary(node.type) && !isClickInViewport(tree, placed, reads, click, path)) return [];
     const isHere = isHidden || !isShownCanvasNode(node);
     const below = descend(isHere).reverse().flat();
-    if (isHere || !isCanvasItem(node) || !isSelectedOnClick(tree, placed, reads, click, node, path)) {
+    if (
+      isHere ||
+      !isCanvasItem(node) ||
+      !isSelectedOnClick(tree, placed, reads, click, step.scope, node, path)
+    ) {
       return below;
     }
     return [...below, path];
@@ -61,23 +66,41 @@ function canvasItemsAt(tree: LiveTree, placed: PatchLookup, reads: PickReads, cl
   return hits.reverse().flat();
 }
 
+/** canvas_item_editor_plugin.cpp:645-651: a viewport the stage shows, whose visible rect holds the click. */
+function isClickInViewport(
+  tree: LiveTree,
+  placed: PatchLookup,
+  reads: PickReads,
+  { point }: CanvasItemClick,
+  path: string
+): boolean {
+  const frame = viewportFrameOf(tree, placed, reads, path);
+  if (!frame) return false;
+  const local = transform2DXform(affineInverseTransform2D(frame.transform), point);
+  return rect2HasPoint({ x: 0, y: 0, w: frame.visibleSize.x, h: frame.visibleSize.y }, local.x, local.y);
+}
+
 function isSelectedOnClick(
   tree: LiveTree,
   placed: PatchLookup,
   reads: PickReads,
   { point, zoom }: CanvasItemClick,
+  scope: SceneScope,
   node: TscnNode,
   path: string
 ): boolean {
-  const global = node2dWorldTransform(tree.roots, tree.ctx, path, placed);
-  if (!global) return false;
-  const inverse = affineInverseTransform2D(global);
+  const screen = stageTransformOf(tree, placed, reads, path);
+  if (!screen) return false;
+  const inverse = affineInverseTransform2D(screen);
   const local = transform2DXform(inverse, point);
   const tolerance =
     vector2Length(transform2DBasisXform(inverse, { x: EDITOR_POINT_GRAB_RADIUS, y: 0 })) / zoom;
-  const override = nodeComponentRegistry.selectsOnClickOf(node.type);
-  if (override) return override(node, local, tolerance);
   const rect = reads.editRectOf(path);
+  const override = nodeComponentRegistry.selectsOnClickOf(node.type);
+  if (override) {
+    const item = clickedItemOf({ tree, placed, resources: reads.resources }, path, node, scope, rect);
+    return override(item, local, tolerance);
+  }
   return rect ? rect2HasPoint(rect, local.x, local.y) : vector2Length(local) < tolerance;
 }
 
@@ -102,5 +125,4 @@ function outermostGroupOf(tree: LiveTree, path: string): string | null {
 const hasMeta = (node: TscnNode, name: string) => `metadata/${name}` in node.rawProperties;
 
 /** `_is_node_locked` (canvas_item_editor_plugin.cpp:270-272) reads the meta with a false default. */
-export const isLocked = (node: TscnNode) =>
-  boolSlotValue(node.rawProperties['metadata/_edit_lock_']) === true;
+const isLocked = (node: TscnNode) => boolSlotValue(node.rawProperties['metadata/_edit_lock_']) === true;

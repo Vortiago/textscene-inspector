@@ -36,7 +36,15 @@ describe('SelectionMarkerLayer', () => {
     );
 
     const box = screen.getByTestId('canvas-2d-selection').querySelector('[data-kind="box"]')!;
-    expect(box.getAttribute('points')).toBe('100,50 120,50 120,60 100,60');
+    const lines = [...box.querySelectorAll('line')].map((line) =>
+      ['x1', 'y1', 'x2', 'y2'].map((name) => Number(line.getAttribute(name)))
+    );
+    expect(lines).toEqual([
+      [100, 50, 120, 50],
+      [120, 50, 120, 60],
+      [120, 60, 100, 60],
+      [100, 60, 100, 50],
+    ]);
     expect(box.getAttribute('stroke')).toBe('rgba(255, 153, 102, 0.7)');
   });
 

@@ -117,12 +117,13 @@ async function readSelection(page) {
   const frame = await page
     .getByTestId(CANVAS_2D_TESTIDS.selection)
     .locator('[data-kind="box"]')
-    .evaluateAll((boxes) => boxes.map((box) => box.getAttribute('points')));
+    .evaluateAll((boxes) =>
+      boxes.map((box) =>
+        [...box.querySelectorAll('line')].map((line) => [line.x1.baseVal.value, line.y1.baseVal.value])
+      )
+    );
   const stage = await page.getByTestId(CANVAS_2D_TESTIDS.stage).boundingBox();
-  const corners = frame[0]
-    ?.split(' ')
-    .map((pair) => pair.split(',').map(Number))
-    .map(([x, y]) => ({ x: stage.x + x, y: stage.y + y }));
+  const corners = frame[0]?.map(([x, y]) => ({ x: stage.x + x, y: stage.y + y }));
   return { rows, frames: frame.length, corners: corners ?? null };
 }
 

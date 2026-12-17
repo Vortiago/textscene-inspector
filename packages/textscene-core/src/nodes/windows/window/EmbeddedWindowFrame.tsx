@@ -35,6 +35,8 @@ import { requiredThemeItem } from '../../../r3f/controls/native/themeItems';
 import { windowContentScale } from './contentScale';
 import { WindowTitle } from './WindowTitle';
 import type { WindowProperties } from './types';
+import { windowFrameOf } from './windowFrame';
+import { usePublishWindowFrame } from '../../../r3f/editRect/windowFrames';
 
 interface EmbeddedWindowFrameProps {
   solveNode: SolveNode;
@@ -92,10 +94,16 @@ export function EmbeddedWindowFrame({
   });
   const slots = canvasSubOrders(wholeKeySlot(key), ['title', 'close', 'bars', 'content'] as const);
   const { texture } = useViewportTargetSlot(path, null, 'plain');
-  const { drawRect } = useMemo(
+  const scale = useMemo(
     () => windowContentScale({ x: rect.w, y: rect.h }, props.content_scale),
     [rect.w, rect.h, props.content_scale]
   );
+  const { drawRect } = scale;
+  const frame = useMemo(
+    () => windowFrameOf({ x: rect.x, y: rect.y, w: rect.w, h: rect.h }, scale),
+    [rect.x, rect.y, rect.w, rect.h, scale]
+  );
+  usePublishWindowFrame(path, frame);
   // `vr != r`: the target leaves part of the window, which `Color()` fills opaque black (`viewport.cpp:397-399`).
   const hasBars = drawRect.x !== 0 || drawRect.y !== 0 || drawRect.w !== rect.w || drawRect.h !== rect.h;
 

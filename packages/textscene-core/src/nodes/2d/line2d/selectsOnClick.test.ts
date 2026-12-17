@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import './index';
-import { liveNodeOfText } from '../../../r3f/liveSceneTree.testkit';
+import { clickedItemOfText } from '../../../r3f/editRect/selectsOnClick.testkit';
 import { line2DSelectsOnClick } from './selectsOnClick';
 
 const TOLERANCE = 8;
@@ -33,6 +33,6 @@ describe('line2DSelectsOnClick', () => {
     ],
     ['no segment for a single point', 'points = PackedVector2Array(0, 0)', { x: 0, y: 0 }, false],
   ] as const)('%s', (_case, props, point, selects) => {
-    expect(line2DSelectsOnClick(liveNodeOfText('Line2D', props), point, TOLERANCE)).toBe(selects);
+    expect(line2DSelectsOnClick(clickedItemOfText('Line2D', props), point, TOLERANCE)).toBe(selects);
   });
 });

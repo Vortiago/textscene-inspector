@@ -88,7 +88,11 @@ export function isPointInPolygon(point: Vector2, polygon: readonly Vector2[]): b
   return (crossings & 1) === 1;
 }
 
-/** Whether `point` lies within `distance` of the segment from `a` to `b` (`line_2d.cpp:61-62`). */
+/**
+ * Whether `point` lies within `distance` of the segment from `a` to `b` (`line_2d.cpp:61-62`).
+ *
+ * @canonical Whether a point is within a distance of a segment, the bound included
+ */
 export function isNearSegment(point: Vector2, a: Vector2, b: Vector2, distance: number): boolean {
   return vector2DistanceTo(point, closestPointToSegment(point, a, b)) <= distance;
 }

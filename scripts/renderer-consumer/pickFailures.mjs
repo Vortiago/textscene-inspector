@@ -2,6 +2,7 @@
 export const OUTLINE_FLOOR = 100;
 
 const CUBE_PATH = '/root/Root/Cube';
+const PANEL_PATH = '/root/Root/Hud/Panel';
 
 const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -16,7 +17,7 @@ function outlineFailure(label, outline, isOutlined) {
   return [`${label}: expected ${expected} outline pixels, got ${outline}`];
 }
 
-/** One line per click whose pick or outline differs from the 3D editor's, or none. */
+/** One line per click whose pick or outline differs from the editor's in its mode, or none. */
 export function pickFailures({ results, errors }) {
   const { unselected, onCube, onNothing, hostSelected, onNothingHostOwned, on2D, onInGame } = results;
   return [
@@ -28,7 +29,7 @@ export function pickFailures({ results, errors }) {
     ...outlineFailure('the host’s selected cube', hostSelected, true),
     ...picksFailure('a click on nothing beside the host’s selected cube', onNothingHostOwned, [null]),
     ...outlineFailure('a click on nothing beside the host’s selected cube', onNothingHostOwned.outline, true),
-    ...picksFailure('a click in the 2D mode', on2D, []),
+    ...picksFailure('a click in the 2D mode', on2D, [PANEL_PATH]),
     ...picksFailure('a click In-game', onInGame, []),
     ...errors.map((message) => `page error: ${message}`),
   ].map((failure) => `pick: ${failure}`);

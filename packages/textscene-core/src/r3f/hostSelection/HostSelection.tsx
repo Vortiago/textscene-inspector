@@ -1,4 +1,12 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import type { NodeHandle } from '../../scene/nodeHandle.js';
 import { absolutePathOf, liveNodePathOf } from '../../scene/nodePathWalk.js';
 import type { Scene } from '../../scene/openScene.js';
@@ -71,4 +79,21 @@ export function nearestHandle(scene: Scene, path: string): NodeHandle | null {
 
 export function useHostPick(): HostPick {
   return useContext(HostPickContext);
+}
+
+/**
+ * The host hears what a view's click picked, and the view's own selection follows unless the host owns it.
+ *
+ * @canonical The selection a view click picks
+ */
+export function useSelectPicked(): (path: string | null) => void {
+  const host = useHostPick();
+  const setSelectedNodePath = useOptionalSelection()?.setSelectedNodePath;
+  return useCallback(
+    (path: string | null) => {
+      host.picked(path);
+      if (!host.ownsSelection) setSelectedNodePath?.(path);
+    },
+    [host, setSelectedNodePath]
+  );
 }

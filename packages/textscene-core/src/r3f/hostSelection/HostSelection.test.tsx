@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
-import { HostSelection, nearestHandle, type HostSelectionProps } from './HostSelection';
+import { HostSelection, nearestHandle, useSelectPicked, type HostSelectionProps } from './HostSelection';
 import { useViewportSelection } from '../hooks/useViewportSelection';
 import { clickWith, LEFT, RIGHT } from '../hooks/viewportClicks.testkit';
 import { useSelectedNodePath, useSelection } from '../contexts/SelectionContext';
@@ -215,5 +215,32 @@ describe('nearestHandle', () => {
 
   it('answers null for a path outside the scene', () => {
     expect(nearestHandle(openTestScene(), 'Elsewhere/Node')).toBeNull();
+  });
+});
+
+describe('useSelectPicked', () => {
+  function pickWith(scene: Scene, host: HostSelectionProps) {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <TscnSceneProvider scene={scene}>
+        <HostSelection {...host}>{children}</HostSelection>
+      </TscnSceneProvider>
+    );
+    return renderHook(() => ({ select: useSelectPicked(), selected: useSelectedNodePath() }), { wrapper });
+  }
+
+  it('tells the host and selects the path in the view', async () => {
+    const scene = await openTestScene();
+    const onSelect = vi.fn();
+    const { result } = pickWith(scene, { onSelect });
+    act(() => result.current.select('Root/Cube'));
+    expect(onSelect).toHaveBeenCalledWith(scene.getNode('Cube'));
+    expect(result.current.selected).toBe('Root/Cube');
+  });
+
+  it('leaves the view’s selection to a host that owns it', async () => {
+    const scene = await openTestScene();
+    const { result } = pickWith(scene, { selected: null, onSelect: vi.fn() });
+    act(() => result.current.select('Root/Cube'));
+    expect(result.current.selected).toBeNull();
   });
 });

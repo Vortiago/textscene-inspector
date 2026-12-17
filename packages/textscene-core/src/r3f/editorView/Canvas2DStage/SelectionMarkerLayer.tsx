@@ -51,15 +51,20 @@ function onStage({ pan, zoom }: StageView, point: Vector2): Vector2 {
   return { x: pan.x + point.x * zoom, y: pan.y + point.y * zoom };
 }
 
+/** Four separate butt-ended lines, not a joined outline (canvas_item_editor_plugin.cpp:3806-3808). */
 function SelectionBox({ corners, isLocked }: { corners: readonly Vector2[]; isLocked: boolean }) {
   return (
-    <polygon
-      points={corners.map(({ x, y }) => `${x},${y}`).join(' ')}
-      fill="none"
+    <g
       stroke={isLocked ? LOCKED_STROKE : SELECTION_STROKE}
       strokeWidth={CANVAS_ITEM_EDITOR_SELECTION_WIDTH}
+      strokeLinecap="butt"
       data-kind="box"
-    />
+    >
+      {corners.map((from, i) => {
+        const to = corners[(i + 1) % corners.length]!;
+        return <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+      })}
+    </g>
   );
 }
 

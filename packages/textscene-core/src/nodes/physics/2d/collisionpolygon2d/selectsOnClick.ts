@@ -1,4 +1,4 @@
-import type { TscnNode } from '../../../../parser/types';
+import type { ClickedItem } from '../../../../r3f/editRect/selectsOnClick';
 import { isPointInPolygon } from '../../../../godot/math/geometry2d';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { packedOr } from '../../../../parser/valueParsers';
@@ -9,7 +9,7 @@ import {
 } from '../../../../resources/shapes/packedArray';
 
 /** collision_polygon_2d.cpp:227-229. */
-export function collisionPolygon2DSelectsOnClick(node: TscnNode, local: Vector2): boolean {
+export function collisionPolygon2DSelectsOnClick({ node }: ClickedItem, local: Vector2): boolean {
   const polygon = packedOr(
     node.rawProperties.polygon,
     parsePackedVector2Array,

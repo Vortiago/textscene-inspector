@@ -224,6 +224,8 @@ export function Canvas2DStage({
   // Read once per gesture: the stage cannot move under the fingers, and a read
   // per move forces a synchronous layout after the last move's inline styles.
   const touchRect = useRef<DOMRect | null>(null);
+  // A lone finger or pen press that may end as a tap, which selects as a click does.
+  const tapPress = useRef<{ pointerId: number; clientX: number; clientY: number } | null>(null);
 
   // A window blur lifts fingers with no pointerup, and the next single-finger
   // drag would read as a pinch. The cleanup is the unmount reset too.
@@ -233,6 +235,7 @@ export function Canvas2DStage({
       touchPoints.current.clear();
       touchOrigin.current = null;
       touchRect.current = null;
+      tapPress.current = null;
     }
     const page = stageElement?.ownerDocument.defaultView;
     page?.addEventListener('blur', resetTouch);
@@ -245,6 +248,8 @@ export function Canvas2DStage({
   const onStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (isGesturePointer(e.pointerType)) {
       touchPoints.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const isLone = touchPoints.current.size === 1 && e.isPrimary;
+      tapPress.current = isLone ? { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY } : null;
       // A new finger moves the midpoint in a jump. The next move re-seeds the origin.
       touchOrigin.current = null;
       touchRect.current = e.currentTarget.getBoundingClientRect();
@@ -330,6 +335,10 @@ export function Canvas2DStage({
       // The finger left behind re-seeds, so it pans from where it is.
       touchOrigin.current = null;
       if (touchPoints.current.size === 0) touchRect.current = null;
+      const tap = tapPress.current;
+      tapPress.current = null;
+      const isTap = tap?.pointerId === e.pointerId && e.type === 'pointerup';
+      if (isTap && isClickTravel(tap, e, CANVAS_ITEM_EDITOR_CLICK_TRAVEL_PX)) selectAt(e);
       return;
     }
     const drag = pan2dDrag.current;

@@ -3,6 +3,7 @@ import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../..
 import { World2DCanvas } from '../../world2D/World2DCanvas.js';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext.js';
 import { createEditRects, EditRectsProvider } from '../../editRect/editRects.js';
+import { createWindowFrames, WindowFramesProvider } from '../../editRect/windowFrames.js';
 import { createStage2D, FocusSelection2D, Stage2DProvider, world2DReadsOf } from './FocusSelection2D.js';
 import type { StageView } from '../../world2D/stageView.js';
 import type { ExternalStore } from '@textscene/utils/externalStore';
@@ -41,23 +42,26 @@ export function PageCanvas2DStage({
   const [stage2D] = useState(createStage2D);
   const [reads] = useState(() => world2DReadsOf(stage2D));
   const [editRects] = useState(createEditRects);
+  const [windowFrames] = useState(createWindowFrames);
   const world = useCallback(
     (view: ExternalStore<StageView>) => (
       <Stage2DProvider stage={stage2D}>
         <EditRectsProvider rects={editRects}>
-          <World2DCanvas
-            nodes={nodes}
-            internalResources={internalResources}
-            externalResources={externalResources}
-            editableInstances={editableInstances}
-            view={view}
-          >
-            {EDITOR_PARTS}
-          </World2DCanvas>
+          <WindowFramesProvider frames={windowFrames}>
+            <World2DCanvas
+              nodes={nodes}
+              internalResources={internalResources}
+              externalResources={externalResources}
+              editableInstances={editableInstances}
+              view={view}
+            >
+              {EDITOR_PARTS}
+            </World2DCanvas>
+          </WindowFramesProvider>
         </EditRectsProvider>
       </Stage2DProvider>
     ),
-    [stage2D, editRects, nodes, internalResources, externalResources, editableInstances]
+    [stage2D, editRects, windowFrames, nodes, internalResources, externalResources, editableInstances]
   );
   return (
     <Canvas2DStage

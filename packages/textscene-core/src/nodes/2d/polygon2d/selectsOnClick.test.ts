@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import './index';
-import { liveNodeOfText } from '../../../r3f/liveSceneTree.testkit';
+import { clickedItemOfText } from '../../../r3f/editRect/selectsOnClick.testkit';
 import { polygon2DSelectsOnClick } from './selectsOnClick';
 
 describe('polygon2DSelectsOnClick', () => {
@@ -26,6 +26,6 @@ describe('polygon2DSelectsOnClick', () => {
     ],
     ['no polygon', '', { x: 0, y: 0 }, false],
   ] as const)('%s', (_case, props, point, selects) => {
-    expect(polygon2DSelectsOnClick(liveNodeOfText('Polygon2D', props), point)).toBe(selects);
+    expect(polygon2DSelectsOnClick(clickedItemOfText('Polygon2D', props), point)).toBe(selects);
   });
 });

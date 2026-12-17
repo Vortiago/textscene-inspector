@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useSelection } from '../contexts/SelectionContext.js';
-import { useHostPick } from '../hostSelection/HostSelection.js';
+import { useSelectPicked } from '../hostSelection/HostSelection.js';
 import { resolvePathFromObject } from './resolvePathFromObject.js';
 import { NODE_3D_EDITOR_CLICK_TRAVEL_PX } from '../../godot/editors/node3dEditorPlugin.js';
 import { isClickTravel } from '../../godot/editors/clickTravel.js';
@@ -51,20 +51,13 @@ const pressOf = (press: Press | null, e: PointerEvent) =>
 const isPickPress = (e: PointerEvent) => e.isPrimary && e.button === 0 && !e.altKey;
 
 export function useViewportSelection(): UseViewportSelectionResult {
-  const { setSelectedNodePath, objectPathMap } = useSelection();
-  const host = useHostPick();
+  const { objectPathMap } = useSelection();
 
   /** Written by a primary press on the canvas, and cleared by the release or the cancel of its pointer. */
   const pressRef = useRef<Press | null>(null);
   /** Written by R3F's report of a press on a node. Read only for the press whose event it carries. */
   const hitRef = useRef<PressHit | null>(null);
-  const pick = useCallback(
-    (nodePath: string | null) => {
-      host.picked(nodePath);
-      if (!host.ownsSelection) setSelectedNodePath(nodePath);
-    },
-    [host, setSelectedNodePath]
-  );
+  const pick = useSelectPicked();
 
   /** A click on nothing is a region select of no size: it clears, unless Shift appends (`:998-1003`). */
   const release = useCallback(
