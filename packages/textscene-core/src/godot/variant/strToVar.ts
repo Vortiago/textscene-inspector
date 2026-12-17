@@ -156,14 +156,18 @@ const SCRIPT_TYPE_CALLS = new Set(['Resource', 'SubResource', 'ExtResource']);
 
 export class ValueReader {
   private readonly classExists: (className: string) => boolean;
-  private readonly containers: FileContainers;
+  private fileContainers: FileContainers | undefined;
 
   constructor(
     private readonly tokens: Tokens,
     private readonly reading: VariantReading
   ) {
     this.classExists = reading.classExists ?? (() => true);
-    this.containers = new FileContainers(reading.ridSourceOf);
+  }
+
+  // Lazy: most values hold no container, and the containers keep four maps.
+  private get containers(): FileContainers {
+    return (this.fileContainers ??= new FileContainers(this.reading.ridSourceOf));
   }
 
   private expect(kind: Token['kind'], message: string): Token {

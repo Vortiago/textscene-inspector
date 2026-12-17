@@ -1,12 +1,11 @@
 import { ridOwner, type RidSourceReading } from './resourceRid.js';
 import { fmix32, murmur3One32 } from '../math/hashFuncs.js';
-import { assignedArray, assignedElement, canAssignTypedElement } from './variantCast.js';
+import { assignedArray, assignedElement, canAssignTypedElement, type TypedArray } from './variantCast.js';
 import { variantKeyHash } from './variantKeyHash.js';
 import { VARIANT_TYPE as T } from './variantType.js';
 import type { ContainerType, VariantValue } from './variantValue.js';
 
 type Dictionary = Extract<VariantValue, { type: typeof T.DICTIONARY }>;
-type TypedArray = Extract<VariantValue, { type: typeof T.ARRAY }>;
 type Entry = [VariantValue, VariantValue];
 
 const isUnverifiedScript = (type: ContainerType | undefined): boolean =>
@@ -134,6 +133,7 @@ export class FileContainers {
 
   /** `object[key] = v` per entry (variant_parser.cpp:1742), then `dict.assign` (:1324) for known types. */
   dictionary(value: Dictionary): Dictionary {
+    if (value.entries.length < 2 && !value.keyType && !value.valueType) return value;
     const source = new Map<number, Entry>();
     for (const [k, v] of value.entries) this.put(source, k, v);
     const deduped = { ...value, entries: [...source.values()] };

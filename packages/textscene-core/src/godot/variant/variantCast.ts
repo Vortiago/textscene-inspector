@@ -77,6 +77,8 @@ export function canConvertStrict(from: number, to: number): boolean {
   return STRICT_SOURCES[to]?.includes(from) ?? false;
 }
 
+export type TypedArray = Extract<VariantValue, { type: typeof T.ARRAY }>;
+
 // array.cpp:232-266 and dictionary.cpp:466-494 validate every element before committing an assignment.
 export function canAssignTypedElement(value: VariantValue, target: ContainerType | undefined): boolean {
   if (!target) return true;
@@ -93,7 +95,6 @@ export function canAssignArrayElements(value: TypedArray): boolean {
   return value.elements.every((element) => canAssignTypedElement(element, value.elementType));
 }
 
-type TypedArray = Extract<VariantValue, { type: typeof T.ARRAY }>;
 type ElementAssignment = (value: VariantValue, target?: ContainerType) => VariantValue;
 
 /** @canonical The elements a typed file array retains after assignment (`variant_parser.cpp:1407`). */
