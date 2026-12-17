@@ -6,6 +6,7 @@ import { printTemplateStage } from '../../template/printTemplate.js';
 import { variantLines } from '../../template/variant.js';
 import { FreshNames } from './freshNames.js';
 import { lowerSwitches } from './lowerSwitches.js';
+import { stageLinesOf } from '../../template/stages.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 
@@ -80,7 +81,7 @@ describe('lowerSwitches', () => {
 
 /** A template's `main` with its switches lowered: GLSL, not Godot's text, may continue from a label. */
 function templateLowered(text: string): string {
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+  const lines = stageLinesOf(text, 't.glsl');
   const stage = parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
   const declarations = stage.declarations.map((part) =>
     part.kind === 'function' ? lowerSwitches(part, new FreshNames(part)) : part

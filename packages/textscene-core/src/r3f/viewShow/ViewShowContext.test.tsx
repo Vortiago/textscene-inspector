@@ -4,13 +4,13 @@ import { memo, useState, type ReactNode } from 'react';
 import { RunningGameScope } from '../contexts/EditorHintContext';
 import {
   deviceDpr,
-  previewDprOf,
+  useDeviceDpr,
   ViewShowProvider,
   useViewQuality,
   useShowGizmos,
   useViewShow,
 } from './ViewShowContext';
-import { DEFAULT_QUALITY, type ViewShow } from '@textscene/utils/viewShow';
+import type { ViewShow } from '@textscene/utils/viewShow';
 
 /** Every helper on, and labels and fog off. */
 const EVERY_HELPER: ViewShow = {
@@ -165,7 +165,7 @@ describe('view quality', () => {
   });
 });
 
-describe('deviceDpr and previewDprOf', () => {
+describe('deviceDpr and useDeviceDpr', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('takes the device pixel ratio as it is between 1 and 2', () => {
@@ -188,9 +188,12 @@ describe('deviceDpr and previewDprOf', () => {
     expect(deviceDpr()).toBe(1);
   });
 
-  it('scales the device ratio by the render scale of the quality', () => {
-    vi.stubGlobal('devicePixelRatio', 2);
+  it('reads the ratio once where there is no window to watch, as in a worker', () => {
+    vi.stubGlobal('devicePixelRatio', 1.25);
+    vi.stubGlobal('matchMedia', undefined);
 
-    expect(previewDprOf({ ...DEFAULT_QUALITY, renderScale: 0.5 })).toBe(1);
+    const { result } = renderHook(() => useDeviceDpr());
+
+    expect(result.current).toBe(1.25);
   });
 });

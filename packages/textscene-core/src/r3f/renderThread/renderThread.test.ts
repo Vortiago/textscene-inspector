@@ -89,6 +89,41 @@ describe('createRenderThread', () => {
     expect(reasons).toEqual(['the page could not transfer the canvas: Error: the canvas has a context']);
   });
 
+  describe('a resize of the stage', () => {
+    const SIZE = { width: 300, height: 200, devicePixelRatio: 2 };
+    const transferable = { transferControlToOffscreen: () => ({}) } as unknown as HTMLCanvasElement;
+    const resizes = (posted: unknown[]) =>
+      posted.filter((message) => (message as { name?: string }).name === 'resize');
+
+    function mounted() {
+      const worker = fakeRenderWorker();
+      const thread = createRenderThread(worker);
+      thread.mountStage(transferable, '3D', { hasOnSelect: false }, SIZE);
+      return { worker, thread };
+    }
+
+    it('sends nothing for the size the mount sent', () => {
+      const { worker, thread } = mounted();
+      thread.resize({ ...SIZE });
+      expect(resizes(worker.posted)).toEqual([]);
+    });
+
+    it('sends each new width, height or pixel ratio', () => {
+      const { worker, thread } = mounted();
+      thread.resize({ ...SIZE, width: 301 });
+      thread.resize({ ...SIZE, width: 301, height: 201 });
+      thread.resize({ ...SIZE, width: 301, height: 201, devicePixelRatio: 1 });
+      expect(resizes(worker.posted)).toHaveLength(3);
+    });
+
+    it('sends nothing for a repeat of the last size it sent', () => {
+      const { worker, thread } = mounted();
+      thread.resize({ ...SIZE, width: 301 });
+      thread.resize({ ...SIZE, width: 301 });
+      expect(resizes(worker.posted)).toHaveLength(1);
+    });
+  });
+
   describe('a change to what the view draws', () => {
     const settledAt = (commands: number) => ({
       kind: 'event',

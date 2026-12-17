@@ -193,7 +193,7 @@ export class ComputeRunner {
 
   /** Stops every worker and frees what the GPU path keeps; a later dispatch starts them again. */
   release(): void {
-    this.slots.forEach((_, index) => this.stop(index, abortError()));
+    this.stopSlots(this.slots.length, abortError());
     this.gpu?.release?.();
   }
 
@@ -229,7 +229,7 @@ export class ComputeRunner {
   ): Promise<ComputeResult> {
     if (this.isInThread) return dispatchChecked(program, dispatch);
     const ranges = this.rangesOf(program, dispatch);
-    const onAbort = () => ranges.forEach((_, index) => this.stop(index, abortError()));
+    const onAbort = () => this.stopSlots(ranges.length, abortError());
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const parts = await this.batchesOf(program, dispatch, ranges, signal);
@@ -241,7 +241,7 @@ export class ComputeRunner {
         reason: reasonOf(program, parts.length),
       };
     } catch (error) {
-      ranges.forEach((_, index) => this.stop(index, error as Error));
+      this.stopSlots(ranges.length, error as Error);
       throw error;
     } finally {
       signal?.removeEventListener('abort', onAbort);
@@ -265,7 +265,7 @@ export class ComputeRunner {
       );
     } catch (error) {
       if (!(error instanceof StepLimitError)) throw error;
-      ranges.forEach((_, index) => this.stop(index, error));
+      this.stopSlots(ranges.length, error);
       // The abort fired while the step limit stopped the batches, so its listener ended no whole run.
       if (signal?.aborted) throw abortError();
       const whole = { first: 0, end: ranges.at(-1)!.end };
@@ -305,6 +305,10 @@ export class ComputeRunner {
     const index = this.slots.indexOf(slot);
     if (index === -1) return;
     this.stop(index, slot.hasReplied ? new Error(message) : unavailableWorker(message));
+  }
+
+  private stopSlots(count: number, reason: Error): void {
+    for (let index = 0; index < count; index++) this.stop(index, reason);
   }
 
   private stop(index: number, reason: Error): void {

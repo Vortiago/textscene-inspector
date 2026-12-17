@@ -3,11 +3,27 @@ import { recordRun } from '../frameProfile/runIssue/recordRun.js';
 import { addFrameRecorder } from '../frameProfile/frameRecorders.js';
 import type { RecordOptions } from '../frameProfile/frameRecording.js';
 import type { EffectStage } from '../../shaders/effects/effectStages.js';
-import type { PortChannel } from './portChannel.js';
+import type { FrameRecording } from '../frameProfile/frameStats.js';
+import type { Run } from '../frameProfile/runIssue/recordRun.js';
+import type { PageChannel, WorkerChannel } from './portChannel.js';
 import { pinnedShaderTime, pinShaderTime } from '../shaderTime/canvasShaderTime.js';
 
+export interface FrameRecorderProtocol {
+  page: { events: Record<never, never>; serves: Record<never, never> };
+  worker: {
+    events: Record<never, never>;
+    serves: {
+      recordFrames(options: RecordOptions): FrameRecording[] | Promise<FrameRecording[]>;
+      recordRun(): Promise<Run> | null;
+      readEffectStages(): Promise<void>;
+      endEffectStages(): EffectStage[];
+      pinShaderTime(seconds: number | null): void;
+    };
+  };
+}
+
 /** The worker records its own views when the page asks, as the page's console and Record run do. */
-export function serveFrameRecording(channel: PortChannel): void {
+export function serveFrameRecording(channel: WorkerChannel<FrameRecorderProtocol>): void {
   let endStages: (() => EffectStage[]) | null = null;
   // A worker with no view timed answers none, so the page still records the views that are.
   channel.serve('recordFrames', (options: RecordOptions) => (hasTimedViews() ? recordFrames(options) : []));
@@ -31,7 +47,7 @@ export function serveFrameRecording(channel: PortChannel): void {
 }
 
 /** The page's recordings take in the worker's views. Returns the removal. */
-export function recordWorkerFrames(channel: PortChannel): () => void {
+export function recordWorkerFrames(channel: PageChannel<FrameRecorderProtocol>): () => void {
   followPagePin(channel);
   return addFrameRecorder({
     recordFrames: (options) => channel.request('recordFrames', [options]),
@@ -45,7 +61,7 @@ export function recordWorkerFrames(channel: PortChannel): () => void {
 }
 
 /** A worker started after a pin holds its views at the page's pinned `TIME` too. */
-function followPagePin(channel: PortChannel): void {
+function followPagePin(channel: PageChannel<FrameRecorderProtocol>): void {
   const pinned = pinnedShaderTime();
   if (pinned === null) return;
   // A worker that closes before it answers draws no view, so it has no `TIME` to pin.

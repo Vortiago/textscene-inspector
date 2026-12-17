@@ -1,9 +1,7 @@
 import { isMatrixShape, laneCountOf, type GlslShape } from '../../template/glslTypes.js';
-import { convertedLane, type Lane, type Value } from './lanes.js';
+import { convertedLane, lanesOf, type Lane, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
-
-const lanesOf = (value: Value): Lane[] => (Array.isArray(value) ? (value as Lane[]) : [value]);
 
 /** A matrix from a matrix: the shared lanes kept, the rest from the identity (GLSL 4.60, 5.4.2). */
 function resizedMatrix(from: GlslShape, to: GlslShape, value: Value): Value {
@@ -26,6 +24,7 @@ function constructor(type: string, operandTypes: readonly string[]): (operands: 
   if (sources.length === 1) {
     const source = sources[0]!;
     const isOneLane = laneCountOf(source) === 1;
+    if (count === 1) return ([value]) => convert(lanesOf(value!)[0]!, source);
     if (isMatrixShape(target) && isMatrixShape(source))
       return ([value]) => resizedMatrix(source, target, value!);
     if (isMatrixShape(target) && isOneLane)
@@ -63,6 +62,10 @@ export function construction(
     });
   if (!isDirect) {
     const build = constructor(type, operandTypes);
+    if (parts.length === 1) {
+      const [only] = parts;
+      return (frame) => build([only!(frame)]);
+    }
     return (frame) => build(parts.map((part) => part(frame)));
   }
   const [a, b, c, d] = parts;
