@@ -1,10 +1,3 @@
-/**
- * Semantic linter rules for SpringBoneSimulator3D: the claims that need a sibling property, which
- * no per-property validator in linterParser.ts can make. Godot's own saver writes the count ahead
- * of the leaves, and `_validate_dynamic_prop` (spring_bone_simulator_3d.cpp :348) strips the inert
- * half of each pair, so each rule fires only on a hand-edited or converted scene.
- */
-
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { listWrittenIndices } from '../../../../linter/reportedIndices.js';

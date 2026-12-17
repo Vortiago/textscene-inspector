@@ -25,7 +25,9 @@ function familiesReached(type: string, prefix: string): IndexedFamily[] {
   const reached = families.filter(
     (family) => family.prefix === prefix && descendsFromClass(type, family.owner)
   );
-  return reached.sort((a, b) => (descendsFromClass(a.owner, b.owner) ? 1 : -1));
+  return reached.sort((a, b) =>
+    descendsFromClass(b.owner, a.owner) ? -1 : descendsFromClass(a.owner, b.owner) ? 1 : 0
+  );
 }
 
 // A parent's `_set` runs before its subclass's (object.h:430), so the most basal owner refuses first.

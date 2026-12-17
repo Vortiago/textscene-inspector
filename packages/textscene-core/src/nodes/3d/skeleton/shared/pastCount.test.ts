@@ -37,6 +37,15 @@ it('names each spelling of a past index', () => {
   expect(diagnostic?.message).toContain('index(es) 0, 00 fall outside');
 });
 
+// A key with no leaf sets no value even in range, and the unknown-leaf validator reports it.
+it('reports no past-count write for a key with no leaf', () => {
+  const diagnostics = reported('AimModifier3D', 'boneconstraint3d-setting-index-out-of-range', {
+    setting_count: 1,
+    'settings/5/': 1,
+  });
+  expect(diagnostics).toEqual([]);
+});
+
 it('refuses a family with no count key', () => {
   const family = {
     owner: 'SoftBody3D',

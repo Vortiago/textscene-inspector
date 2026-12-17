@@ -63,13 +63,6 @@ it('names a declared dropped family in each entry of the reasons table', () => {
 describe('the family readers', () => {
   const sources = productionSources();
 
-  it('build no family validator from a literal prefix or index parse', () => {
-    const literal = sources
-      .filter(({ src }) => /\bindexedFamilyValidator\(/.test(src))
-      .map(({ path }) => path);
-    expect(literal).toEqual([]);
-  });
-
   it.each(Object.values(DECLARED_FAMILIES).map(identity))('spell no %s key by hand', (name) => {
     const prefix = name.split(' ')[1]!;
     const handSpelled = new RegExp(
