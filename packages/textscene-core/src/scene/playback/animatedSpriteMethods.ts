@@ -6,7 +6,12 @@ import {
   frameAndProgressAt,
   timeOfFrame,
 } from '../../resources/textures/spriteframes/playback.js';
-import { animationAfterFrames, LoadingSprite } from '../../resources/textures/spriteframes/loadingSprite.js';
+import {
+  animationAfterFrames,
+  replayedSprite,
+  type LoadingSprite,
+  type SpriteWriteReading,
+} from '../../resources/textures/spriteframes/loadingSprite.js';
 import type { SpriteFramesAnimation } from '../../resources/textures/spriteframes/types.js';
 import { sceneValueOf, valueOfSceneValue } from '../variant.js';
 import {
@@ -43,19 +48,22 @@ async function framesOf(target: MethodTarget): Promise<Animations | null> {
   return animationsAt(target, await framesPathOf(target));
 }
 
+const VARIANT_READING: SpriteWriteReading<VariantValue> = {
+  resourceRef: resourcePathOf,
+  name: nameOfVariant,
+  number: (value, fallback) => numberOf(sceneValueOf(value), fallback),
+};
+
 /** The sprite the node's texts and the calls' writes leave, each SpriteFrames loaded from its own path. */
 async function loadedSpriteOf(target: MethodTarget): Promise<LoadingSprite> {
-  const sprite = new LoadingSprite();
-  for (const [property, value] of (await target.ownTexts()).texts) {
-    if (property === 'sprite_frames') {
-      const path = resourcePathOf(value);
-      sprite.setSpriteFrames(path, await animationsAt(target, path));
-    } else if (property === 'animation') sprite.setAnimation(nameOfVariant(value));
-    else if (property === 'frame') sprite.setFrame(numberOf(sceneValueOf(value), sprite.frame));
-    else if (property === 'frame_progress')
-      sprite.setFrameProgress(numberOf(sceneValueOf(value), sprite.progress));
+  const { texts } = await target.ownTexts();
+  const framesByPath = new Map<string, Animations | null>();
+  for (const [property, value] of texts) {
+    const path = property === 'sprite_frames' ? resourcePathOf(value) : undefined;
+    if (path !== undefined && !framesByPath.has(path))
+      framesByPath.set(path, await animationsAt(target, path));
   }
-  return sprite;
+  return replayedSprite(texts, VARIANT_READING, (path) => framesByPath.get(path) ?? null);
 }
 
 /** A running scene plays `autoplay` on ready where the frames hold it (`animated_sprite_2d.cpp:186-190`). */

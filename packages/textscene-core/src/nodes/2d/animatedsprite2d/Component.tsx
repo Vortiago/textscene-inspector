@@ -62,7 +62,9 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
 
   // Unselected, the node's own clip shows, and nothing where the frames lack it.
   const effectiveState = isActive ? transport.playState : 'stopped';
-  const currentAnim = (isActive ? spriteFrames?.get(transport.selectedClip ?? '') : loaded?.clip()) ?? null;
+  const currentAnim =
+    (isActive ? spriteFrames?.get(transport.selectedClip ?? loaded?.animation ?? '') : loaded?.clip()) ??
+    null;
 
   // Playing or paused, `playbackFrame` follows the transport playhead. Stopped shows the loaded frame.
   const [playbackFrame, setPlaybackFrame] = useFrameState(0);

@@ -1,6 +1,6 @@
 import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation.js';
 import { heldResource } from '../../../godot/scene/resourceLiteral.js';
-import { parseOptionalFloat, parseOptionalInt } from '../../../parser/valueParsers.js';
+import { parseOptionalFloat } from '../../../parser/valueParsers.js';
 import { unquoteLiteral } from '../../../parser/utils.js';
 import type { SpriteFramesAnimation } from './types.js';
 
@@ -32,23 +32,23 @@ export class LoadingSprite {
     if (this.frames) this.setAnimation(animationAfterFrames(this.frames, this.animation));
   }
 
-  /** Loading plays nothing, so every branch that keeps frames resets to the first (`:553-581`). */
+  /** Loading plays nothing, so every branch resets to the first frame (animated_sprite_2d.cpp:553-581). */
   setAnimation(name: string): void {
     if (name === this.animation) return;
     this.animation = this.frames ? name : '';
     this.stop();
   }
 
-  /** `set_frame` at no playing speed (:343-345). */
+  /** `set_frame` at no playing speed (animated_sprite_2d.cpp:343-345). */
   setFrame(frame: number): void {
-    this.setFrameAndProgress(frame, 0);
+    this.setFrameAndProgress(Math.trunc(frame), 0);
   }
 
   setFrameProgress(progress: number): void {
     this.progress = progress;
   }
 
-  /** `set_frame_and_progress` (:359-376). */
+  /** `set_frame_and_progress` (animated_sprite_2d.cpp:359-376). */
   setFrameAndProgress(frame: number, progress: number): void {
     if (!this.frames) return;
     const current = this.frames.get(this.animation);
@@ -59,7 +59,7 @@ export class LoadingSprite {
     this.progress = progress;
   }
 
-  /** `_stop_internal(true)` (:524-532). */
+  /** `_stop_internal(true)` (animated_sprite_2d.cpp:524-532). */
   private stop(): void {
     this.setFrameAndProgress(0, 0);
   }
@@ -70,6 +70,41 @@ export class LoadingSprite {
   }
 }
 
+/** How a replay reads one write's value: a file's text, or a call's Variant. */
+export interface SpriteWriteReading<Value> {
+  /** The SpriteFrames a `sprite_frames` value names, undefined for null. */
+  resourceRef(value: Value): string | undefined;
+  name(value: Value): string;
+  number(value: Value, fallback: number): number;
+}
+
+/**
+ * The sprite the writes leave, in the order the setters run, each SpriteFrames from `framesAt`.
+ * @canonical Replay the sprite_frames, animation and frame writes of an animated sprite
+ */
+export function replayedSprite<Value>(
+  writes: Iterable<readonly [property: string, value: Value]>,
+  reading: SpriteWriteReading<Value>,
+  framesAt: (ref: string) => Animations | null
+): LoadingSprite {
+  const sprite = new LoadingSprite();
+  for (const [property, value] of writes) {
+    if (property === 'sprite_frames') {
+      const ref = reading.resourceRef(value);
+      sprite.setSpriteFrames(ref, ref === undefined ? null : framesAt(ref));
+    } else if (property === 'animation') sprite.setAnimation(reading.name(value));
+    else if (property === 'frame') sprite.setFrame(reading.number(value, sprite.frame));
+    else if (property === 'frame_progress') sprite.setFrameProgress(reading.number(value, sprite.progress));
+  }
+  return sprite;
+}
+
+const TEXT_READING: SpriteWriteReading<string> = {
+  resourceRef: heldResource,
+  name: unquoteLiteral,
+  number: (text, fallback) => parseOptionalFloat(text) ?? fallback,
+};
+
 /**
  * The sprite the texts leave, each held SpriteFrames resolved to `animations`.
  * @canonical Replay the sprite_frames, animation and frame texts of an animated sprite
@@ -78,13 +113,5 @@ export function loadedSprite(
   texts: Iterable<readonly [property: string, text: string]>,
   animations: Animations | null
 ): LoadingSprite {
-  const sprite = new LoadingSprite();
-  for (const [property, text] of texts) {
-    if (property === 'sprite_frames') sprite.setSpriteFrames(heldResource(text), animations);
-    else if (property === 'animation') sprite.setAnimation(unquoteLiteral(text));
-    else if (property === 'frame') sprite.setFrame(parseOptionalInt(text) ?? sprite.frame);
-    else if (property === 'frame_progress')
-      sprite.setFrameProgress(parseOptionalFloat(text) ?? sprite.progress);
-  }
-  return sprite;
+  return replayedSprite(texts, TEXT_READING, () => animations);
 }

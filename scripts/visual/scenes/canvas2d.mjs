@@ -237,8 +237,7 @@ export const CANVAS_2D_SCENES = [
   // The one scene with an AnimatedSprite2D that has no sprite_frames. Godot's draw returns early for
   // both an unset and a null one (animated_sprite_2d.cpp:270), so neither shows a placeholder.
   { name: 'animatedsprite2d-untextured', file: 'unit-animatedsprite2d-untextured.tscn' },
-  // The variables: the default animation kept, the first animation picked where the frames lack it, and an
-  // authored name the frames lack, which draws nothing. Godot 4.6.3 `--mode 2d`: 0 px over 2/255.
+  // The variables: the default animation kept, the first one picked, and an absent name drawing nothing.
   { name: 'animatedsprite2d-held-animation', file: 'unit-animatedsprite2d-held-animation.tscn' },
   // A Sprite2D samples a ViewportTexture minified over 1 px stripes. Godot 4.6.3 `--mode 2d`:
   // rgb(128,51,0), the byte average.

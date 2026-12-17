@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { animationAfterFrames, loadedSprite, LoadingSprite } from './loadingSprite';
+import {
+  animationAfterFrames,
+  loadedSprite,
+  LoadingSprite,
+  replayedSprite,
+  type SpriteWriteReading,
+} from './loadingSprite';
 import type { SpriteFramesAnimation } from './types';
 
 function clip(name: string, frameCount: number): SpriteFramesAnimation {
@@ -26,6 +32,39 @@ describe('animationAfterFrames', () => {
 
   it('gives no name for frames with no animation', () => {
     expect(animationAfterFrames(new Map(), 'idle')).toBe('');
+  });
+});
+
+/** A write whose value is the value itself: a ref, a name or a number. */
+const PLAIN: SpriteWriteReading<string | number | undefined> = {
+  resourceRef: (value) => (typeof value === 'string' ? value : undefined),
+  name: (value) => String(value),
+  number: (value, fallback) => (typeof value === 'number' ? value : fallback),
+};
+const JUMP = new Map([['jump', clip('jump', 2)]]);
+
+describe('replayedSprite', () => {
+  it('picks from each SpriteFrames by its own ref', () => {
+    const framesAt = (ref: string) => (ref === 'jump' ? JUMP : FRAMES);
+    const writes = [
+      ['sprite_frames', 'run'],
+      ['animation', 'idle'],
+      ['sprite_frames', 'jump'],
+    ] as const;
+    expect(replayedSprite(writes, PLAIN, framesAt).animation).toBe('jump');
+  });
+
+  it('holds no frames for a null SpriteFrames', () => {
+    const writes = [['sprite_frames', undefined]] as const;
+    expect(replayedSprite(writes, PLAIN, () => FRAMES).clip()).toBeUndefined();
+  });
+
+  it('truncates a fractional frame as set_frame takes an int', () => {
+    const writes = [
+      ['sprite_frames', 'run'],
+      ['frame', 1.7],
+    ] as const;
+    expect(replayedSprite(writes, PLAIN, () => FRAMES).frame).toBe(1);
   });
 });
 
