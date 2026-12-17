@@ -1,4 +1,5 @@
 import type { RidSourceReading } from './resourceRid.js';
+import { FileContainers } from './fileContainers.js';
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
 import {
   COMPONENT_COUNTS,
@@ -155,12 +156,18 @@ const SCRIPT_TYPE_CALLS = new Set(['Resource', 'SubResource', 'ExtResource']);
 
 export class ValueReader {
   private readonly classExists: (className: string) => boolean;
+  private fileContainers: FileContainers | undefined;
 
   constructor(
     private readonly tokens: Tokens,
     private readonly reading: VariantReading
   ) {
     this.classExists = reading.classExists ?? (() => true);
+  }
+
+  // Lazy: most values hold no container, and the containers keep several maps.
+  private get containers(): FileContainers {
+    return (this.fileContainers ??= new FileContainers(this.reading.ridSourceOf));
   }
 
   private expect(kind: Token['kind'], message: string): Token {
@@ -172,7 +179,7 @@ export class ValueReader {
   value(token: Token): VariantValue {
     switch (token.kind) {
       case 'curlyOpen':
-        return { type: T.DICTIONARY, entries: this.dictionaryBody() };
+        return this.containers.dictionary({ type: T.DICTIONARY, entries: this.dictionaryBody() });
       case 'bracketOpen':
         return { type: T.ARRAY, elements: this.arrayBody() };
       case 'identifier':
@@ -433,7 +440,9 @@ export class ValueReader {
     this.expect('bracketOpen', EXPECTED_TAG_OPEN);
     const elements = this.arrayBody();
     this.expect('parenClose', "Expected ')'");
-    return elementType ? { type: T.ARRAY, elements, elementType } : { type: T.ARRAY, elements };
+    return elementType
+      ? this.containers.array({ type: T.ARRAY, elements, elementType })
+      : { type: T.ARRAY, elements };
   }
 
   private typedDictionary(): VariantValue {
@@ -446,12 +455,12 @@ export class ValueReader {
     this.expect('curlyOpen', "Expected '{'");
     const entries = this.dictionaryBody();
     this.expect('parenClose', "Expected ')'");
-    return {
+    return this.containers.dictionary({
       type: T.DICTIONARY,
       entries,
       ...(keyType ? { keyType } : {}),
       ...(valueType ? { valueType } : {}),
-    };
+    });
   }
 
   private arrayBody(): VariantValue[] {
@@ -469,7 +478,7 @@ export class ValueReader {
     }
   }
 
-  /** The entries in source order, a repeated key kept as written: the reader of the entries settles it. */
+  /** The entries in source order, a repeated key kept as written: `containers.dictionary` settles it. */
   private dictionaryBody(): [VariantValue, VariantValue][] {
     const entries: [VariantValue, VariantValue][] = [];
     for (let needsComma = false; ;) {

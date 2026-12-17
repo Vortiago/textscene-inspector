@@ -3,6 +3,7 @@ import { readVariant, strToVar, ValueReader, variantEnd } from './strToVar';
 import { isEscapedNewline, Tokens } from './tokens';
 import { ParseError } from './parseError';
 import { varToStr } from './varToStr';
+import { stringify } from './variantStringify';
 import { VARIANT_TYPE as T } from './variantType';
 
 // Each expected text is what Godot 4.6.3 prints for `var_to_str(str_to_var(input))`.
@@ -232,5 +233,36 @@ describe('ValueReader', () => {
     const tokens = new Tokens('[1] x');
     new ValueReader(tokens, {}).value(tokens.next());
     expect(tokens.next()).toEqual({ kind: 'identifier', text: 'x' });
+  });
+
+  // Each expected text is what Godot 4.6.3 prints for `str()` of the value loaded from a .tres.
+  it.each([
+    ['{"a": 1, "a": 2}', '{ "a": 2 }'],
+    ['{1: "x", 2: "y", 1: "z"}', '{ 1: "z", 2: "y" }'],
+    ['{"a": 1, &"a": 2}', '{ "a": 2 }'],
+    ['{1: 1, 1.0: 2}', '{ 1: 1, 1.0: 2 }'],
+    ['{1: 1, true: 2}', '{ 1: 1, true: 2 }'],
+    ['{0.0: 1, -0.0: 2}', '{ 0.0: 2 }'],
+    ['{nan: 1, nan: 2, inf: 3, inf: 4}', '{ nan: 2, inf: 4 }'],
+    ['{[1]: 1, [1]: 2}', '{ [1]: 2 }'],
+    ['{{"k": 1}: 1, {"k": 1}: 2}', '{ { "k": 1 }: 2 }'],
+    ['{"b": {"a": 1, "a": 2}}', '{ "b": { "a": 2 } }'],
+    ['Array[int]([1.2])', '[1]'],
+    ['Array[int]([1.7, -1.7, 2])', '[1, -1, 2]'],
+    ['Array[int]([true])', '[1]'],
+    ['Array[int]([nan, 1e300])', '[-9223372036854775808, -9223372036854775808]'],
+    ['Array[int]([4611686018427387904.0])', '[4611686018427387904]'],
+    ['Array[int](["x"])', '[]'],
+    ['Array[float]([1, 2])', '[1.0, 2.0]'],
+    ['Array[String]([&"a"])', '["a"]'],
+    ['Array[Array]([[1]])', '[[1]]'],
+    ['[Array[int]([1.5])]', '[[1]]'],
+    ['Dictionary[int, String]({1: "a", 1.0: "b"})', '{ 1: "b" }'],
+    ['Dictionary[int, int]({1.5: 2.5})', '{ 1: 2 }'],
+    ['Vector2i(9007199254740993, 0)', '(1, 0)'],
+    ['PackedByteArray(9007199254740993)', '[1]'],
+    ['PackedInt64Array(9223372036854775807)', '[9223372036854775807]'],
+  ])('stores %s as the loader assigns it', (input, printed) => {
+    expect(stringify(strToVar(input))).toBe(printed);
   });
 });

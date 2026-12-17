@@ -26,7 +26,7 @@ import { canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
 import type { VariantValue } from './variantValue.js';
-import { hasAssignedDictionaryEntries } from './assignedDictionary.js';
+import { hasAssignedDictionaryEntries } from './fileContainers.js';
 import type { Vector2 } from '../math/vector.js';
 
 const WS = '\\s*';
@@ -217,6 +217,7 @@ export function fileBoolArgument(
   return converted.type === VARIANT_TYPE.BOOL && converted.value;
 }
 
+// The reader leaves only an unverified script side unassigned. This takes the script as valid.
 function hasAssignedElements(value: VariantValue, reading: VariantReading): boolean {
   if (value.type === VARIANT_TYPE.ARRAY && value.elementType) {
     return canAssignArrayElements(value);
