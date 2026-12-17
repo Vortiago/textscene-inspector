@@ -157,6 +157,21 @@ describe('ComputeSession', () => {
     await expect(session.run(revisionOf(1, dispatches))).rejects.toThrow(/results to hold at most/);
   });
 
+  it('counts each empty binding a result holds in the bytes a revision keeps', async () => {
+    const empty = Array.from({ length: 1024 }, (_, binding) => ({
+      set: 0,
+      binding,
+      buffer: new ArrayBuffer(0),
+    }));
+    const runner = {
+      dispatch: async () => ({ bindings: empty }),
+      release: () => {},
+    } as unknown as ComputeRunner;
+    const session = new ComputeSession(runner);
+    const dispatches = Array.from({ length: 4096 }, (_, frame) => frameDispatch(frame));
+    await expect(session.run(revisionOf(1, dispatches))).rejects.toThrow(/results to hold at most/);
+  });
+
   it("keeps only the resources at the newest program's slots, so each edit's buffers do not pile up", async () => {
     const session = new ComputeSession(new ComputeRunner());
     await session.run(revisionOf(1, [{ ...frameDispatch(0), bindings: [countsBinding([0, 0, 0, 0])] }]));

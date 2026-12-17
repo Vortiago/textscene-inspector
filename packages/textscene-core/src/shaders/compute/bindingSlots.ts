@@ -46,6 +46,16 @@ export function bindingsBySlot(
   return bound;
 }
 
+/** V8 holds an empty `ArrayBuffer` and the object that binds it in about 385 bytes, measured. */
+const HELD_OBJECT_BYTES = 512;
+
+/** The bytes `bindings` keep alive: their buffers and images, and each binding and image object. */
+export function heldBytesOf(bindings: readonly ComputeBinding[]): number {
+  let objects = 0;
+  for (const { image, images } of bindings) objects += 1 + (image ? 1 : 0) + (images?.length ?? 0);
+  return bindingBytesOf(bindings) + objects * HELD_OBJECT_BYTES;
+}
+
 /** The bytes `bindings` hold in buffers and images, every field counted: a worker clones each. */
 export function bindingBytesOf(bindings: readonly ComputeBinding[]): number {
   let bytes = 0;

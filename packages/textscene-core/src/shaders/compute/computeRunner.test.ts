@@ -325,6 +325,13 @@ describe('ComputeRunner', () => {
       );
   });
 
+  it('names a worker count a caller gives by its kind and length, not its contents', () => {
+    const workers = 'x'.repeat(2 ** 20) as unknown as number;
+    expect(() => new ComputeRunner({ workers })).toThrow(
+      'expected a whole number of workers of at least 1, found a string of 1048576 characters'
+    );
+  });
+
   it('splits by the workgroup size the specialisation gives', async () => {
     const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 4 });
     const program = programOf(SPECIALISED);

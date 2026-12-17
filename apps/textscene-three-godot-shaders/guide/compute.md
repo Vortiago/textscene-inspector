@@ -12,7 +12,7 @@ The package runs no project script. A Godot project binds its buffers and dispat
 - `#include` paths relative to the including file, and Godot's built-in includes;
 - the `#[compute]` stage, with its preprocessor, its layout and its resources.
 
-The answer holds a `program` or a `refusal`. A refusal is a `ComputeDiagnostic`: its kind, Godot's or glslang's message, its place in the file, and its line in the stage text, as glslang counts it. A stage of more than 4 MiB of text, or whose macros place more than 1,048,576 tokens, is refused before it compiles. A compile that takes more than 1,048,576 steps, about 19 times the largest of Godot's own compute templates, is refused with the kind `unsupported`. Each line costs 16 steps before it is split, so a file of more than 65,536 lines is refused before its lines are built. An expression that nests deeper than 256 levels is refused too, because each pass over its tree recurses once a level. `compileComputeStage({ path, text })` compiles a raw stage, as `RDShaderSource.source_compute` takes it.
+The answer holds a `program` or a `refusal`. A refusal is a `ComputeDiagnostic`: its kind, Godot's or glslang's message, its place in the file, and its line in the stage text, as glslang counts it. A stage of more than 4 MiB of text, or whose macros place more than 1,048,576 tokens, is refused before it compiles. A compile that takes more than 1,048,576 steps, about 19 times the largest of Godot's own compute templates, is refused with the kind `unsupported`. Each line costs 16 steps before it is split, so a file of more than 65,536 lines is refused before its lines are built. An expression or a statement that nests deeper than 256 levels is refused too, because each pass over its tree recurses once a level. So is an array of more than 8 dimensions. A function that reaches itself through its calls is refused as glslang refuses it, with `Recursion detected`. Text or include text that is not a string is refused with the kind `unsupported`. `compileComputeStage({ path, text })` compiles a raw stage, as `RDShaderSource.source_compute` takes it.
 
 A program lists what it needs:
 
@@ -38,6 +38,7 @@ const result = await runner.dispatch(program, {
 
 A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataFormat` name and its bytes), `images` for an array of images, or a `sampler`. `depth` holds the layers of a layered image: a cube's 6 faces, a cube array's faces of each cube in turn, or a 1D array's rows. As Godot does, the runner reads a 1D image as one row and an image of no layers as one layer, whatever `height` and `depth` say. A dispatch throws `ComputeDispatchError` with Godot's message, and runs nothing, as Godot's debug build does (`rendering_device.cpp:5509`), when it:
 
+- is not an object, or gives bindings that are not an array of objects;
 - gives other than 3 group counts, a group count outside 1 to 65,535, or a workgroup size no Vulkan device must run;
 - gives a step limit that is not a finite number above 0, or above 4,294,967,296;
 - declares more than 16,384 images, textures and sampled textures in all, counting each array element;
@@ -48,6 +49,8 @@ A binding holds a `buffer`, an `image` (width, height, depth, Godot's `DataForma
 - binds an `imageBuffer`, which Godot 4.6.3 cannot bind (`rendering_device_driver_vulkan.cpp:4351`);
 - gives a push constant of the wrong size;
 - gives a specialisation constant a value of another type. A whole number passes for a `float`, because a JavaScript number does not say whether it is an integer type.
+
+A message names a value the caller gave by its kind and length, such as `Uint8Array of 12 elements`, and shows a string only up to 64 characters.
 
 The result holds:
 
@@ -91,7 +94,7 @@ const outcome = await session.run({ source, dispatches: [first, second] });
 
 - A revision runs its dispatches in order. Each dispatch binds only what it replaces, and reads what the dispatch before it wrote.
 - The resources at the newest program's slots persist from one revision to the next, as a `RenderingDevice` keeps its buffers. A resource at no such slot is dropped.
-- A revision runs at most 4,096 dispatches, and its results hold at most 268,435,456 bytes, a trace counted at 8 bytes a lane. A longer or larger revision throws `ComputeDispatchError`.
+- A revision runs at most 4,096 dispatches, and its results hold at most 268,435,456 bytes, a trace counted at 8 bytes a lane and each binding and image object at 512 bytes. A longer or larger revision throws `ComputeDispatchError`.
 - A new revision stops the running one. The older revision answers `undefined`, and its late result never becomes `session.latest`.
 - A source or include edit compiles again. The same text and includes reuse the compiled program.
 - A refused revision answers its `refusal` and leaves `session.latest` as it was.

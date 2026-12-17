@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingBytesOf, bindingsBySlot, keyOf, numberedResources } from './bindingSlots.js';
+import { bindingBytesOf, bindingsBySlot, heldBytesOf, keyOf, numberedResources } from './bindingSlots.js';
 
 const SLOTS = [
   { set: 0, binding: 1 },
@@ -93,5 +93,23 @@ describe('bindingBytesOf', () => {
         { set: 0, binding: 0, sampler: { filter: 'nearest' as const, repeat: 'clamp' as const } },
       ])
     ).toBe(0);
+  });
+});
+
+describe('heldBytesOf', () => {
+  const emptyImage = { width: 1, height: 1, format: 'DATA_FORMAT_R8_UNORM', bytes: new ArrayBuffer(0) };
+
+  it('charges an empty binding more than nothing', () => {
+    expect(heldBytesOf([{ set: 0, binding: 0, buffer: new ArrayBuffer(0) }])).toBeGreaterThan(0);
+  });
+
+  it('charges each image of an array as its own object', () => {
+    const one = heldBytesOf([{ set: 0, binding: 0, images: [emptyImage] }]);
+    expect(heldBytesOf([{ set: 0, binding: 0, images: [emptyImage, emptyImage] }])).toBeGreaterThan(one);
+  });
+
+  it('adds the bytes the buffers hold', () => {
+    const empty = heldBytesOf([{ set: 0, binding: 0, buffer: new ArrayBuffer(0) }]);
+    expect(heldBytesOf([{ set: 0, binding: 0, buffer: new ArrayBuffer(64) }])).toBe(empty + 64);
   });
 });

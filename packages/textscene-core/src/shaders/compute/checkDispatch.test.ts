@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkedDispatch, checkSpecialisedBindings, ComputeDispatchError } from './checkDispatch.js';
 import { compileComputeStage } from './compileCompute.js';
 import type { ComputeDispatch } from './dispatchTypes.js';
@@ -147,7 +147,7 @@ void main() {}
   it('refuses a filter that is not nearest or linear', () => {
     const sampler = { filter: new ArrayBuffer(8), repeat: 'clamp' };
     expect(() => checkedDispatch(program(), dispatchWith(sampler))).toThrow(
-      'set 0, binding 0 (nearest): expected a filter of nearest or linear, found [object ArrayBuffer]'
+      'set 0, binding 0 (nearest): expected a filter of nearest or linear, found ArrayBuffer'
     );
   });
 
@@ -178,35 +178,33 @@ void main() {}
 
   it('refuses a buffer that is not an ArrayBuffer', () => {
     const dispatch = dispatchOf({ bindings: [{ set: 0, binding: 0, buffer: lookAlike(BUFFER_BYTES) }] });
-    expect(() => checkedDispatch(programOf(), dispatch)).toThrow(
-      'expected an ArrayBuffer, found [object Object]'
-    );
+    expect(() => checkedDispatch(programOf(), dispatch)).toThrow('expected an ArrayBuffer, found Object');
   });
 
   it('refuses texels that are not an ArrayBuffer', () => {
     const bindings = [{ set: 0, binding: 0, image: { ...image, bytes: lookAlike(4) } }];
     expect(() => checkedDispatch(imageProgram(), { groups: [1, 1, 1], bindings })).toThrow(
-      'set 0, binding 0 (colours): expected texels in an ArrayBuffer, found [object Object]'
+      'set 0, binding 0 (colours): expected texels in an ArrayBuffer, found Object'
     );
   });
 
   it('refuses a push constant that is not an ArrayBuffer', () => {
     expect(() => checkedDispatch(programOf(), dispatchOf({ pushConstant: lookAlike(0) }))).toThrow(
-      'expected a push constant in an ArrayBuffer, found [object Object]'
+      'expected a push constant in an ArrayBuffer, found Object'
     );
   });
 
   it('refuses a traced group that is not three whole counts', () => {
     const group = [0, 0, new ArrayBuffer(8)] as unknown as [number, number, number];
     expect(() => checkedDispatch(programOf(), dispatchOf({ trace: { group, lane: 0 } }))).toThrow(
-      'expected a traced group of 3 whole numbers, found 0,0,[object ArrayBuffer]'
+      'expected a traced group of 3 whole numbers, found Array of 3 elements'
     );
   });
 
   it('refuses a traced lane that is not a whole number', () => {
     const lane = new ArrayBuffer(8) as unknown as number;
     expect(() => checkedDispatch(programOf(), dispatchOf({ trace: { group: [0, 0, 0], lane } }))).toThrow(
-      'expected a traced lane of a whole number, found [object ArrayBuffer]'
+      'expected a traced lane of a whole number, found ArrayBuffer'
     );
   });
 
@@ -221,7 +219,102 @@ void main() {}
       ],
     ])
       expect(() => checkedDispatch(programOf(text), dispatchOf({ specialization }))).toThrow(
-        'specialisation constant 3: expected a number or a boolean, found [object Object]'
+        'specialisation constant 3: expected a number or a boolean, found Object'
       );
+  });
+});
+
+describe('a refusal message', () => {
+  /** Large enough that a message which prints it is plainly too long. */
+  const huge = new Uint8Array(2 ** 20);
+  const hugeText = 'x'.repeat(2 ** 20);
+  const image = { width: 1, height: 1, format: 'DATA_FORMAT_R32_SFLOAT', bytes: new ArrayBuffer(4) };
+  const IMAGE_TEXT = `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform texture2D colours;
+layout(set = 0, binding = 1) uniform sampler nearest;
+layout(constant_id = 3) const float SCALE = 1.0;
+void main() {}
+`;
+  const imageDispatch = (overrides: object = {}, imageOverrides: object = {}, sampler: object = {}) =>
+    ({
+      groups: [1, 1, 1],
+      bindings: [
+        { set: 0, binding: 0, image: { ...image, ...imageOverrides } },
+        { set: 0, binding: 1, sampler: { filter: 'linear', repeat: 'clamp', ...sampler } },
+      ],
+      ...overrides,
+    }) as unknown as ComputeDispatch;
+
+  it.each([
+    ['a buffer', programOf, () => dispatchOf({ bindings: [{ set: 0, binding: 0, buffer: huge as never }] })],
+    ['texels', () => programOf(IMAGE_TEXT), () => imageDispatch({}, { bytes: huge })],
+    ['an image format', () => programOf(IMAGE_TEXT), () => imageDispatch({}, { format: hugeText })],
+    ['an image width', () => programOf(IMAGE_TEXT), () => imageDispatch({}, { width: hugeText })],
+    ['an image sample count', () => programOf(IMAGE_TEXT), () => imageDispatch({}, { samples: huge })],
+    ['a filter', () => programOf(IMAGE_TEXT), () => imageDispatch({}, {}, { filter: hugeText })],
+    ['a repeat', () => programOf(IMAGE_TEXT), () => imageDispatch({}, {}, { repeat: huge })],
+    ['a group count', programOf, () => dispatchOf({ groups: [hugeText, 1, 1] as never })],
+    ['a step limit', programOf, () => dispatchOf({ stepLimit: hugeText as never })],
+    ['a push constant', programOf, () => dispatchOf({ pushConstant: huge as never })],
+    ['a traced group', programOf, () => dispatchOf({ trace: { group: [0, 0, hugeText] as never, lane: 0 } })],
+    ['a traced lane', programOf, () => dispatchOf({ trace: { group: [0, 0, 0], lane: huge as never } })],
+    [
+      'a specialisation value',
+      () => programOf(IMAGE_TEXT),
+      () => imageDispatch({ specialization: [{ id: 3, value: hugeText }] }),
+    ],
+  ])('names %s a caller gives by its kind and length, not its contents', (_, program, dispatch) => {
+    let message = '';
+    try {
+      checkedDispatch(program(), dispatch());
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('expected');
+    expect(message.length).toBeLessThan(1000);
+  });
+});
+
+describe('a dispatch of the wrong shape', () => {
+  const ARRAY_TEXT = `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2D colours[2];
+layout(set = 0, binding = 1) uniform sampler nearest;
+layout(set = 0, binding = 2) uniform texture2D single;
+void main() {}
+`;
+  const image = { width: 1, height: 1, format: 'DATA_FORMAT_R32_SFLOAT', bytes: new ArrayBuffer(4) };
+  const bindings = (overrides: Record<number, object>) =>
+    [
+      { set: 0, binding: 0, images: [image, image] },
+      { set: 0, binding: 1, sampler: { filter: 'linear', repeat: 'clamp' } },
+      { set: 0, binding: 2, image },
+    ].map((binding, index) => ({ ...binding, ...overrides[index] }));
+
+  it.each([
+    ['an image array element that is not an image', { bindings: bindings({ 0: { images: [null, image] } }) }],
+    ['an image array of the wrong count', { bindings: bindings({ 0: { images: [null] } }) }],
+    ['sampler settings that are not an object', { bindings: bindings({ 1: { sampler: 7 } }) }],
+    ['an image that is not an object', { bindings: bindings({ 2: { image: 'texels' } }) }],
+    ['a binding that is not an object', { bindings: [...bindings({}), null] }],
+    ['bindings that are not an array', { bindings: 'none' }],
+    ['groups that are not an array', { bindings: bindings({}), groups: 'many' }],
+  ])('refuses %s as a dispatch error', (_, overrides) => {
+    const dispatch = { groups: [1, 1, 1], ...overrides } as unknown as ComputeDispatch;
+    expect(() => checkedDispatch(programOf(ARRAY_TEXT), dispatch)).toThrow(ComputeDispatchError);
+  });
+
+  it('checks the count of an image array before it counts the bytes of its elements', () => {
+    const counted = vi.fn(() => new ArrayBuffer(4));
+    const element = Object.defineProperty({ ...image }, 'bytes', { get: counted });
+    const dispatch = {
+      groups: [1, 1, 1],
+      bindings: bindings({ 0: { images: new Array(1000).fill(element) } }),
+    };
+    expect(() => checkedDispatch(programOf(ARRAY_TEXT), dispatch as unknown as ComputeDispatch)).toThrow(
+      'expected 2 images, found 1000'
+    );
+    expect(counted).not.toHaveBeenCalled();
   });
 });

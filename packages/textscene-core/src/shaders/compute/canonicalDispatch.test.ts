@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalBinding, canonicalDispatch, specializationOf, type Payload } from './canonicalDispatch.js';
+import {
+  canonicalBinding,
+  canonicalDispatch,
+  isObject,
+  specializationOf,
+  type Payload,
+} from './canonicalDispatch.js';
 import { compileComputeStage } from './compileCompute.js';
 import { declaredDispatch } from './computeProgram.js';
 import type { ComputeDispatch } from './dispatchTypes.js';
@@ -99,5 +105,17 @@ void main() { data.value = 1.0; }
     const buffer = new ArrayBuffer(4);
     const dispatch = { groups: [1, 1, 1] as const, bindings: [withStray({ set: 0, binding: 0, buffer })] };
     expect(declaredDispatch(program!, dispatch).bindings).toEqual([{ set: 0, binding: 0, buffer }]);
+  });
+});
+
+describe('isObject', () => {
+  it.each([
+    [{}, true],
+    [[], true],
+    [null, false],
+    [7, false],
+    ['text', false],
+  ])('answers %j with %s', (value, expected) => {
+    expect(isObject(value)).toBe(expected);
   });
 });

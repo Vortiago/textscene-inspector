@@ -14,6 +14,8 @@ import {
 } from './computeProgram.js';
 import { CUBE_FACES, formatOfName, type SamplerSettings } from './cpu/images.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from './dispatchTypes.js';
+import { shownValue } from './shownValue.js';
+import { isObject } from './canonicalDispatch.js';
 
 /** A dispatch that cannot start: a bad group count, or a binding missing, too small or of another kind. */
 export class ComputeDispatchError extends Error {
@@ -28,9 +30,9 @@ const REPEATS: readonly unknown[] = ['clamp', 'repeat', 'mirror'] satisfies Samp
 
 function samplerProblem(where: string, { filter, repeat }: SamplerSettings): string | undefined {
   if (!FILTERS.includes(filter))
-    return `${where}: expected a filter of nearest or linear, found ${String(filter)}`;
+    return `${where}: expected a filter of nearest or linear, found ${shownValue(filter)}`;
   if (!REPEATS.includes(repeat))
-    return `${where}: expected a repeat of clamp, repeat or mirror, found ${String(repeat)}`;
+    return `${where}: expected a repeat of clamp, repeat or mirror, found ${shownValue(repeat)}`;
   return undefined;
 }
 
@@ -55,7 +57,7 @@ function bindingProblem(resource: ComputeResource, binding: ComputeBinding | und
   const isBuffer = resource.kind === 'storage buffer' || resource.kind === 'uniform buffer';
   if (isBuffer && !binding.buffer) return `${where}: expected a buffer, found an image`;
   if (isBuffer && !isArrayBuffer(binding.buffer))
-    return `${where}: expected an ArrayBuffer, found ${binding.buffer}`;
+    return `${where}: expected an ArrayBuffer, found ${shownValue(binding.buffer)}`;
   if (isBuffer && binding.buffer!.byteLength < resource.minimumBytes!)
     return `${where}: expected at least ${resource.minimumBytes} bytes, found ${binding.buffer!.byteLength}`;
   if (isBuffer) return undefined;
@@ -70,8 +72,8 @@ function imagesProblem(
   where: string,
   images: readonly ComputeImage[] | undefined
 ): string | undefined {
-  if (!images || images.length !== resource.count)
-    return `${where}: expected ${resource.count} images, found ${images?.length ?? 'none'}`;
+  if (!Array.isArray(images) || images.length !== resource.count)
+    return `${where}: expected ${resource.count} images, found ${images ? shownValue(images.length) : 'none'}`;
   for (const image of images) {
     const problem = imageProblem(resource, where, image);
     if (problem) return problem;
@@ -81,7 +83,7 @@ function imagesProblem(
 
 function sampleCountProblem(resource: ComputeResource, where: string, samples: number): string | undefined {
   if (!TEXTURE_SAMPLE_COUNTS.includes(samples))
-    return `${where}: expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${samples}`;
+    return `${where}: expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${shownValue(samples)}`;
   if (samples > 1 && !isMultisampleType(resource.type ?? ''))
     return `${where}: expected 1 sample for a ${resource.type}, found ${samples}`;
   return undefined;
@@ -92,7 +94,7 @@ function imageSizeProblem(where: string, image: ComputeImage): string | undefine
   const axes = { width: image.width, height: image.height, depth: image.depth ?? 1 };
   for (const [axis, size] of Object.entries(axes))
     if (!Number.isInteger(size) || size < 1)
-      return `${where}: expected a ${axis} of 1 or more, found ${size}`;
+      return `${where}: expected a ${axis} of 1 or more, found ${shownValue(size)}`;
   return undefined;
 }
 
@@ -101,9 +103,9 @@ function cubeProblem(resource: ComputeResource, where: string, image: ComputeIma
   if (opaqueTypeInfo(resource.type ?? '')?.texture !== 'Cube') return undefined;
   const layers = image.depth ?? 1;
   if (layers % CUBE_FACES !== 0)
-    return `${where}: expected a multiple of ${CUBE_FACES} layers in a cube, found ${layers}`;
+    return `${where}: expected a multiple of ${CUBE_FACES} layers in a cube, found ${shownValue(layers)}`;
   if (image.width !== image.height)
-    return `${where}: expected square cube faces, found ${image.width} by ${image.height}`;
+    return `${where}: expected square cube faces, found ${shownValue(image.width)} by ${shownValue(image.height)}`;
   return undefined;
 }
 
@@ -116,11 +118,13 @@ function imageTypeProblem(resource: ComputeResource, where: string): string | un
 }
 
 function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
-  if (!isArrayBuffer(image.bytes)) return `${where}: expected texels in an ArrayBuffer, found ${image.bytes}`;
+  if (!isObject(image)) return `${where}: expected an image, found ${shownValue(image)}`;
+  if (!isArrayBuffer(image.bytes))
+    return `${where}: expected texels in an ArrayBuffer, found ${shownValue(image.bytes)}`;
   const format = formatOfName(image.format);
-  if (!format) return `${where}: expected an image format this port reads, found ${image.format}`;
+  if (!format) return `${where}: expected an image format this port reads, found ${shownValue(image.format)}`;
   if (resource.kind === 'image' && resource.format && image.format !== resource.format)
-    return `${where}: expected ${resource.format}, found ${image.format}`;
+    return `${where}: expected ${resource.format}, found ${shownValue(image.format)}`;
   const settingsProblem =
     (image.sampler && samplerProblem(where, image.sampler)) ??
     imageTypeProblem(resource, where) ??
@@ -143,12 +147,13 @@ const GROUPS_PER_AXIS_AT_MOST = 65_535;
 
 /** Godot refuses a zero or an over-limit count of groups (rendering_device.cpp:5530). */
 function groupProblems(groups: ComputeDispatch['groups']): string[] {
-  if (groups.length !== 3) return [`expected 3 group counts, found ${groups.length}`];
+  if (groups.length !== 3) return [`expected 3 group counts, found ${shownValue(groups.length)}`];
   return groups.flatMap((count, axis) => {
     const name = 'XYZ'[axis];
-    if (!Number.isInteger(count) || count < 1) return [`expected 1 or more ${name} groups, found ${count}`];
+    if (!Number.isInteger(count) || count < 1)
+      return [`expected 1 or more ${name} groups, found ${shownValue(count)}`];
     if (count > GROUPS_PER_AXIS_AT_MOST)
-      return [`expected at most ${GROUPS_PER_AXIS_AT_MOST} ${name} groups, found ${count}`];
+      return [`expected at most ${GROUPS_PER_AXIS_AT_MOST} ${name} groups, found ${shownValue(count)}`];
     return [];
   });
 }
@@ -160,7 +165,7 @@ const STEP_LIMIT_AT_MOST = 2 ** 32;
 function stepLimitProblems(stepLimit: number | undefined): string[] {
   if (stepLimit === undefined) return [];
   if (!Number.isFinite(stepLimit) || stepLimit <= 0)
-    return [`expected a step limit of a finite number above 0, found ${stepLimit}`];
+    return [`expected a step limit of a finite number above 0, found ${shownValue(stepLimit)}`];
   if (stepLimit > STEP_LIMIT_AT_MOST)
     return [`expected a step limit of at most ${STEP_LIMIT_AT_MOST}, found ${stepLimit}`];
   return [];
@@ -195,7 +200,7 @@ function pushConstantProblems(program: ComputeProgram, pushConstant: ArrayBuffer
           "The shader in this pipeline requires a push constant to be set before drawing, but it's not present.",
         ];
   if (!isArrayBuffer(pushConstant))
-    return [`expected a push constant in an ArrayBuffer, found ${pushConstant}`];
+    return [`expected a push constant in an ArrayBuffer, found ${shownValue(pushConstant)}`];
   // rendering_device.cpp:5505, then :5509.
   if (pushConstant.byteLength > PUSH_CONSTANT_BYTES_AT_MOST)
     return [
@@ -233,7 +238,7 @@ function specializationProblems(program: ComputeProgram, given: ComputeDispatch[
   const problems = (given ?? []).flatMap(({ id, value }) =>
     typeof value === 'number' || typeof value === 'boolean'
       ? []
-      : [`specialisation constant ${id}: expected a number or a boolean, found ${String(value)}`]
+      : [`specialisation constant ${id}: expected a number or a boolean, found ${shownValue(value)}`]
   );
   for (const [id, type] of types) {
     const value = firstValues.get(id);
@@ -272,15 +277,25 @@ function traceProblems(trace: ComputeDispatch['trace']): string[] {
   return [
     ...(Array.isArray(group) && group.length === 3 && group.every(isWholeNumber)
       ? []
-      : [`expected a traced group of 3 whole numbers, found ${group}`]),
-    ...(isWholeNumber(lane) ? [] : [`expected a traced lane of a whole number, found ${lane}`]),
+      : [`expected a traced group of 3 whole numbers, found ${shownValue(group)}`]),
+    ...(isWholeNumber(lane) ? [] : [`expected a traced lane of a whole number, found ${shownValue(lane)}`]),
   ];
+}
+
+/** The fields every later check reads without a guard: an object with an array of binding objects. */
+function shapeProblems(given: ComputeDispatch): string[] {
+  if (!isObject(given)) return [`expected a dispatch object, found ${shownValue(given)}`];
+  if (!Array.isArray(given.bindings))
+    return [`expected an array of bindings, found ${shownValue(given.bindings)}`];
+  const stray = given.bindings.findIndex((binding) => !isObject(binding));
+  if (stray === -1) return [];
+  return [`expected binding ${stray} to be an object, found ${shownValue(given.bindings[stray])}`];
 }
 
 /** `given` as the program reads it, checked: a program of too many images is refused before a read. */
 export function checkedDispatch(program: ComputeProgram, given: ComputeDispatch): ComputeDispatch {
-  const imageProblems = imageCountProblems(program);
-  if (imageProblems.length > 0) throw new ComputeDispatchError(imageProblems);
+  const programProblems = [...shapeProblems(given), ...imageCountProblems(program)];
+  if (programProblems.length > 0) throw new ComputeDispatchError(programProblems);
   const dispatch = declaredDispatch(program, given);
   checkDispatch(program, dispatch);
   return dispatch;
@@ -296,10 +311,19 @@ function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void
     ...workgroupSizeProblems(program, dispatch),
     ...pushConstantProblems(program, dispatch.pushConstant),
     ...specializationProblems(program, dispatch.specialization),
-    ...boundBytesProblems(dispatch.bindings),
-    ...bindingProblems(program.resources, bound),
+    ...bindingAndByteProblems(program.resources, bound, dispatch.bindings),
   ];
   if (problems.length > 0) throw new ComputeDispatchError(problems);
+}
+
+/** Bytes are counted only once every binding has its declared shape, so no miscounted array is walked. */
+function bindingAndByteProblems(
+  resources: readonly ComputeResource[],
+  bound: readonly (ComputeBinding | undefined)[],
+  bindings: readonly ComputeBinding[]
+): string[] {
+  const problems = bindingProblems(resources, bound);
+  return problems.length > 0 ? problems : boundBytesProblems(bindings);
 }
 
 function bindingProblems(

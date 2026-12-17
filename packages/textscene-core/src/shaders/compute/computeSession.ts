@@ -2,7 +2,7 @@ import { compileCompute, type ComputeDiagnostic } from './compileCompute.js';
 import type { ComputeSource } from './computeFile.js';
 import type { ComputeProgram } from './computeProgram.js';
 import type { ComputeRunner } from './computeRunner.js';
-import { bindingBytesOf, bindingsBySlot, keyOf } from './bindingSlots.js';
+import { bindingsBySlot, heldBytesOf, keyOf } from './bindingSlots.js';
 import { ComputeDispatchError } from './checkDispatch.js';
 import { traceBytesOf } from './cpu/frame.js';
 import type { ComputeResult } from './dispatchCompute.js';
@@ -81,7 +81,7 @@ export class ComputeSession {
         const bound = { ...dispatch, bindings: boundOf(program, resources) };
         const result = await this.runner.dispatch(program, bound, { signal: running.signal });
         if (running.signal.aborted) return undefined;
-        resultBytes += bindingBytesOf(result.bindings) + (result.trace ? traceBytesOf(result.trace) : 0);
+        resultBytes += heldBytesOf(result.bindings) + (result.trace ? traceBytesOf(result.trace) : 0);
         if (resultBytes > REVISION_RESULT_BYTES_AT_MOST)
           throw new ComputeDispatchError([
             `expected a revision's results to hold at most ${REVISION_RESULT_BYTES_AT_MOST} bytes, found ${resultBytes}`,

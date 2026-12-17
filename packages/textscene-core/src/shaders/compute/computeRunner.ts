@@ -2,6 +2,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { groupBatches, mergedBytes } from './batches.js';
 import { bindingBytesOf, bindingsBySlot } from './bindingSlots.js';
 import { checkedDispatch } from './checkDispatch.js';
+import { shownValue } from './shownValue.js';
 import { workgroupSizeOf, type ComputeProgram } from './computeProgram.js';
 import type { GroupRange } from './cpu/runDispatch.js';
 import type { SpecialisableProgram } from './cpu/specialisedStage.js';
@@ -155,7 +156,7 @@ const abortError = () => new DOMException('The compute dispatch was aborted', 'A
 /** `workers` as a count, as a fraction would split the groups into more batches than it asks for. */
 function checkedWorkerCount(workers: number): number {
   if (!Number.isInteger(workers) || workers < 1)
-    throw new RangeError(`expected a whole number of workers of at least 1, found ${workers}`);
+    throw new RangeError(`expected a whole number of workers of at least 1, found ${shownValue(workers)}`);
   return workers;
 }
 

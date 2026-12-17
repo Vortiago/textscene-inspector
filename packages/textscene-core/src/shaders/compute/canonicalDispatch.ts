@@ -1,8 +1,12 @@
 import type { SamplerSettings } from './cpu/images.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage, SpecializationValue } from './dispatchTypes.js';
 
+/** Whether `value` has fields to read: anything else stays as given, for the check to refuse. */
+export const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+
 /** `source` with only the `keys` it sets: a worker clones every field, counted or not. */
 function picked<T extends object, K extends keyof T>(source: T, keys: readonly K[]): Pick<T, K> {
+  if (!isObject(source)) return source;
   const kept = {} as Pick<T, K>;
   for (const key of keys) if (source[key] !== undefined) kept[key] = source[key];
   return kept;
@@ -19,6 +23,7 @@ export const specializationOf = (entry: SpecializationValue): SpecializationValu
 const samplerOf = (sampler: SamplerSettings): SamplerSettings => picked(sampler, ['filter', 'repeat']);
 
 function imageOf(image: ComputeImage): ComputeImage {
+  if (!isObject(image)) return image;
   const kept = picked(image, ['width', 'height', 'depth', 'format', 'bytes', 'samples']);
   return image.sampler ? { ...kept, sampler: samplerOf(image.sampler) } : kept;
 }
@@ -33,7 +38,7 @@ export function canonicalBinding(
   count: number | undefined
 ): ComputeBinding {
   const { buffer, image, images, sampler } = binding;
-  const isCounted = images?.length === (count ?? 1);
+  const isCounted = Array.isArray(images) && images.length === (count ?? 1);
   return {
     set: binding.set,
     binding: binding.binding,
