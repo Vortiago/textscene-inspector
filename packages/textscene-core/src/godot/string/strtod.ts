@@ -58,10 +58,13 @@ export function stringToDouble(text: string): number {
   return sign ? -fraction : fraction;
 }
 
-/** `String::to_float` (ustring.cpp:2680), with the renderer's zero fallback on a nonfinite result. */
-export function stringToFloat(text: string): number {
-  const result = stringToDouble(text);
-  return Number.isFinite(result) ? result : 0;
+/**
+ * `built_in_strtod` narrowed to the `float` a `Vector<float>` or a `real_t` field holds.
+ *
+ * @canonical Godot's reading of a decimal float text into a 32-bit float
+ */
+export function stringToFloat32(text: string): number {
+  return Math.fround(stringToDouble(text));
 }
 
 /** The signed exponent after `e`: 0 with no `e`, undefined with no digit after it (ustring.cpp:2513). */

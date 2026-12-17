@@ -199,6 +199,14 @@ describe('paragraphTabStopsPx, `_find_tab_stops` (`:3477-3490`)', () => {
     expect(stopsOf('[p tab_stops="12.5;7,3"]x[/p]')).toEqual([12.5, 7, 3]);
   });
 
+  it('keeps each stop as the float `split_floats_mk` returns (`ustring.cpp:1224`)', () => {
+    expect(stopsOf('[p tab_stops=0.1]x[/p]')).toEqual([Math.fround(0.1)]);
+  });
+
+  it('reads an overflowing stop as the infinity of its sign (`ustring.cpp:1245`)', () => {
+    expect(stopsOf('[p tab_stops="1e400;-1e400"]x[/p]')).toEqual([Infinity, -Infinity]);
+  });
+
   it('keeps an empty piece as 0, as `split_floats_mk` allows empty (`ustring.cpp:1243`)', () => {
     expect(stopsOf('[p tab_stops="4,,9"]x[/p]')).toEqual([4, 0, 9]);
     expect(stopsOf('[p tab_stops=""]x[/p]')).toEqual([]);
