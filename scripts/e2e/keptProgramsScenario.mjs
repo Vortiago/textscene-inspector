@@ -2,6 +2,7 @@ import { viewStillDrawing } from '../visual/previewServer.mjs';
 import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
+import { flip, toggleMenu } from './displayMenu.mjs';
 
 // Labels and the previews unmount scene materials, which free their programs as Godot's do.
 export const KEPT_PROGRAM_TOGGLES = {
@@ -13,16 +14,6 @@ export const KEPT_PROGRAM_TOGGLES = {
 const COUNT_READ_INTERVAL_MS = 500;
 const COUNT_READS_HELD = 3;
 const COUNT_READS_MAX = 40;
-
-async function toggleMenu(page) {
-  await page.getByTestId('display-menu-button').click();
-}
-
-async function flip(page, label) {
-  await toggleMenu(page);
-  await page.getByTestId(`display-toggle-${label}`).click();
-  await toggleMenu(page);
-}
 
 async function isOn(page, label) {
   await toggleMenu(page);

@@ -3,6 +3,7 @@ import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
 import { paintedOutChromeCss } from '../visual/preview/captureContext.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture, shootCanvas } from './openFixture.mjs';
+import { flip, toggleMenu } from './displayMenu.mjs';
 
 export const HELPERS_FIXTURE = 'unit-editor-helpers.tscn';
 export const FOG_FIXTURE = 'unit-editor-helpers-fog.tscn';
@@ -30,16 +31,6 @@ async function shoot(page) {
   } finally {
     await chrome.evaluate((style) => style.remove());
   }
-}
-
-async function flip(page, label) {
-  await toggleMenu(page);
-  await page.getByTestId(`display-toggle-${label}`).click();
-  await toggleMenu(page);
-}
-
-async function toggleMenu(page) {
-  await page.getByTestId('display-menu-button').click();
 }
 
 /** The labels of the preview toggles that are disabled, read while the menu is open. */

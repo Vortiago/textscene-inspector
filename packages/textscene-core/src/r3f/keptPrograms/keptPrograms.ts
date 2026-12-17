@@ -8,7 +8,7 @@ interface CountedProgram {
   usedTimes: number;
 }
 
-/** Written only by `keepOnDispose`: the programs each renderer holds for its life. */
+/** Written only by `keepOnDispose`; it goes with its renderer, which holds these programs for its life. */
 const keptBy = perObject((_renderer: THREE.WebGLRenderer) => new WeakSet<CountedProgram>());
 
 /** One listener per renderer, so a material asked twice is kept once. */
