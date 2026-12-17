@@ -120,6 +120,18 @@ function fakeWorker(): FakeWorker {
   return worker;
 }
 
+/** A worker that aborts `abort` right after the runner reads a reply whose `ok` is `isOk`. */
+function abortingAfterReply(abort: AbortController, isOk: boolean): ComputeWorker {
+  const worker = fakeWorker();
+  const listen = worker.addEventListener;
+  worker.addEventListener = (type, listener) =>
+    listen(type, (event: { data?: unknown; message?: string }) => {
+      listener(event);
+      if ((event.data as ComputeReply | undefined)?.ok === isOk) abort.abort();
+    });
+  return worker;
+}
+
 const words = (buffer: ArrayBuffer | undefined) => [...new Uint32Array(buffer!)];
 
 describe('ComputeRunner', () => {
@@ -266,16 +278,9 @@ describe('ComputeRunner', () => {
   it('starts no whole run for a dispatch aborted as a batch passes its share', async () => {
     const abort = new AbortController();
     let started = 0;
-    const abortingAtStepLimit = (): ComputeWorker => {
+    const abortingAtStepLimit = () => {
       started++;
-      const worker = fakeWorker();
-      const listen = worker.addEventListener;
-      worker.addEventListener = (type, listener) =>
-        listen(type, (event: { data?: unknown; message?: string }) => {
-          listener(event);
-          if ((event.data as ComputeReply | undefined)?.ok === false) abort.abort();
-        });
-      return worker;
+      return abortingAfterReply(abort, false);
     };
     const runner = new ComputeRunner({ createWorker: abortingAtStepLimit, workers: 4 });
     const program = programOf(FIRST_GROUP_LOOPS);
@@ -285,6 +290,15 @@ describe('ComputeRunner', () => {
 
     await expect(run).rejects.toMatchObject({ name: 'AbortError' });
     expect(started).toBe(4);
+  });
+
+  it('rejects a dispatch aborted as its workers answer', async () => {
+    const abort = new AbortController();
+    const runner = new ComputeRunner({ createWorker: () => abortingAfterReply(abort, true), workers: 1 });
+
+    const run = runner.dispatch(programOf(LANES), dispatchOf(4, 128), { signal: abort.signal });
+
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('refuses a worker count that is not a whole number of at least one', () => {

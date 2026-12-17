@@ -1,8 +1,9 @@
 import { perObject } from '@textscene/utils/perObject';
 import { rootName } from '../language/assignment.js';
-import { everyExpressionIn, isCall, someIn } from '../language/treeWalk.js';
+import { isCall, someIn } from '../language/treeWalk.js';
 import { atomicOperationOf } from '../template/glslBuiltIns.js';
 import type { ComputeProgram } from './computeProgram.js';
+import { declarationExpressions } from './declarationExpressions.js';
 
 /** Whether an atomic can return another group's write: an image atomic, or one on no shared variable. */
 const hasCrossGroupAtomicsIn = (program: ComputeProgram): boolean => {
@@ -13,15 +14,13 @@ const hasCrossGroupAtomicsIn = (program: ComputeProgram): boolean => {
         : []
     )
   );
-  return program.stage.declarations.some(
-    (declaration) =>
-      declaration.kind === 'function' &&
-      someIn(everyExpressionIn(declaration.body), (node) => {
-        if (!isCall(node)) return false;
-        const atomic = atomicOperationOf(node.function);
-        if (!atomic) return false;
-        return atomic.isImage || !shared.has(rootName(node.operands[0]!));
-      })
+  return program.stage.declarations.some((declaration) =>
+    someIn(declarationExpressions(declaration), (node) => {
+      if (!isCall(node)) return false;
+      const atomic = atomicOperationOf(node.function);
+      if (!atomic) return false;
+      return atomic.isImage || !shared.has(rootName(node.operands[0]!));
+    })
   );
 };
 

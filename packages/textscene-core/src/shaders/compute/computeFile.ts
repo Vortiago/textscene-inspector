@@ -126,10 +126,7 @@ function readVersion(text: string, versions: Map<string, string>, position: Retu
     throw new ComputeRefusal('file error', `Missing \`=\` in '${text}'. ${syntax}`, position);
   if (!text.includes(';'))
     throw new ComputeRefusal('file error', `Missing \`;\` in '${text}'. ${syntax}`, position);
-  const [name = '', value = ''] = text
-    .split(';')[0]!
-    .split('=')
-    .map((part) => part.trim());
+  const { name, value } = versionParts(text);
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
     throw new ComputeRefusal(
       'file error',
@@ -143,6 +140,18 @@ function readVersion(text: string, versions: Map<string, string>, position: Retu
       position
     );
   versions.set(name, `\n${cUnescape(value.slice(1, -1))}\n\n`);
+}
+
+/** The first two `=` slices before the first `;`, found without a part for each separator. */
+function versionParts(text: string): { name: string; value: string } {
+  const head = text.slice(0, text.indexOf(';'));
+  const equals = head.indexOf('=');
+  if (equals === -1) return { name: head.trim(), value: '' };
+  const next = head.indexOf('=', equals + 1);
+  return {
+    name: head.slice(0, equals).trim(),
+    value: head.slice(equals + 1, next === -1 ? undefined : next).trim(),
+  };
 }
 
 /** Godot sets no limit, so a file, its includes or defines could grow unbounded. Its largest is 106 KB. */

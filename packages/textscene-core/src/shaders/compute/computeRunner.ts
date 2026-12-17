@@ -218,6 +218,8 @@ export class ComputeRunner {
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const parts = await this.batchesOf(program, dispatch, ranges, signal);
+      // An abort after the last answer stops no worker, so nothing else rejects the dispatch.
+      if (signal?.aborted) throw abortError();
       return {
         ...mergedResult(program, dispatch, parts),
         path: 'cpu workers',

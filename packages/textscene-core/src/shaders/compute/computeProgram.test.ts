@@ -104,6 +104,12 @@ void main() {}`);
     );
   });
 
+  it("refuses a derivative in a global's initialiser", () => {
+    expect(() => programOf('float d = dFdx(1.0);\nvoid main() {}')).toThrow(
+      'GL_NV_compute_shader_derivatives'
+    );
+  });
+
   it('refuses an array of samplers', () => {
     expect(() => programOf('layout(binding = 0) uniform sampler s[2];\nvoid main() {}')).toThrow(
       'expected one sampler, found an array of them'

@@ -33,6 +33,13 @@ describe('hasCrossGroupAtomics', () => {
     expect(hasCrossGroupAtomics(program)).toBe(true);
   });
 
+  it("finds an atomic on a buffer in a global's initialiser", () => {
+    const program = programOf(
+      'uint ticket = atomicAdd(result.values[0], 1u);\nvoid main() { result.values[1] = ticket; }\n'
+    );
+    expect(hasCrossGroupAtomics(program)).toBe(true);
+  });
+
   it('finds an atomic on an image parameter named as a shared variable', () => {
     const program = programOf(
       'uint next(uimage2D total) { return imageAtomicAdd(total, ivec2(0), 1u); }\n' +

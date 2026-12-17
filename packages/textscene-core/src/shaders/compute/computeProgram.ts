@@ -8,7 +8,7 @@ import { asWritten, GlslangFolding, type Lanes } from '../language/glslangFoldin
 import { FRAGMENT_ONLY_FUNCTIONS } from '../language/instructionTable.generated.js';
 import type { Expression, Scalar, StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
-import { everyExpressionIn, isCall } from '../language/treeWalk.js';
+import { isCall } from '../language/treeWalk.js';
 import { isImageType, isSamplerType, isTextureType, opaqueTypeInfo } from '../language/types.js';
 import { roundUp, type StructOf } from '../template/blockLayout.js';
 import type {
@@ -22,6 +22,7 @@ import type {
 import { bindingsBySlot, numberedResources, type BindingSlot } from './bindingSlots.js';
 import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
+import { declarationExpressions } from './declarationExpressions.js';
 import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
 import { withGodotExtent, type SlotType } from './imageExtent.js';
 import { hasLayout } from '../template/layoutEntries.js';
@@ -120,8 +121,7 @@ const DERIVATIVES: readonly string[] = FRAGMENT_ONLY_FUNCTIONS;
 
 /** glslang refuses a derivative in any function, called or not. */
 function checkDerivatives(declaration: TemplateDeclaration): void {
-  if (declaration.kind !== 'function') return;
-  for (const node of everyExpressionIn(declaration.body))
+  for (const node of declarationExpressions(declaration))
     if (isCall(node) && DERIVATIVES.includes(node.function))
       throw new ComputeRefusal(
         'compile error',
@@ -132,8 +132,7 @@ function checkDerivatives(declaration: TemplateDeclaration): void {
 
 /** A constructed sampler of a type no declared sampler may take: `sampler2DShadow(tex, smp)`. */
 function checkConstructedSamplers(declaration: TemplateDeclaration): void {
-  if (declaration.kind !== 'function') return;
-  for (const node of everyExpressionIn(declaration.body))
+  for (const node of declarationExpressions(declaration))
     if (node.type !== 'sampler' && isSamplerType(node.type) && !isSampledTextureSupported(node.type))
       throw unsupportedSampledType(node.type, node.position);
 }

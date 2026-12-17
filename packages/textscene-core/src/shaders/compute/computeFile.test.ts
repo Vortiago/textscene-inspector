@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkSourcePath, checkStageCharacters, computeStageLines } from './computeFile.js';
 
 const textOf = (source: Parameters<typeof computeStageLines>[0]) =>
@@ -15,6 +15,33 @@ a = "x\\\\ny\\nz";
 VERSION_DEFINES
 `;
     expect(textOf({ path: 'res://shader.glsl', text, version: 'a' })).toContain('x\\\ny\nz');
+  });
+});
+
+describe('a version line', () => {
+  const stageOf = (line: string) => `#[versions]\n${line}\n#[compute]\n#version 450\nVERSION_DEFINES\n`;
+
+  it('takes its text up to a second `=`, as Godot takes the second slice', () => {
+    expect(
+      textOf({ path: 'res://a.glsl', text: stageOf('a = "#define X" = ignored;'), version: 'a' })
+    ).toContain('#define X');
+  });
+
+  it('reads no `=` after its `;` as the separator', () => {
+    expect(() =>
+      computeStageLines({ path: 'res://a.glsl', text: stageOf('a; = "x"'), version: 'a' })
+    ).toThrow('Version text must be quoted using "", instead found \'\'.');
+  });
+
+  it('makes no part for each separator of a line that holds many', () => {
+    const split = vi.spyOn(String.prototype, 'split');
+    const many = `a = "x"${'='.repeat(10_000)};`;
+    computeStageLines({ path: 'res://a.glsl', text: stageOf(many), version: 'a' });
+    const bySeparator = split.mock.calls.filter(
+      ([separator]) => String(separator) === '=' || String(separator) === ';'
+    );
+    split.mockRestore();
+    expect(bySeparator).toEqual([]);
   });
 });
 
