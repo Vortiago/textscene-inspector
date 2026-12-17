@@ -3,6 +3,7 @@ import { parseTemplateStage } from '../template/parseTemplate.js';
 import { preprocess } from '../template/preprocess.js';
 import { compileComputeStage } from './compileCompute.js';
 import { checkLayoutIdentifiers } from './layoutIdentifiers.js';
+import { stageLinesOf } from '../template/stages.js';
 
 const UNRECOGNISED = 'unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4)';
 const NO_VALUE = 'there is no such layout identifier for this stage taking an assigned value';
@@ -134,9 +135,7 @@ describe('a layout on a block', () => {
 
 describe('checkLayoutIdentifiers', () => {
   function declarationsOf(text: string) {
-    const lines = `#version 450\n${text}`
-      .split('\n')
-      .map((line, index) => ({ text: line, file: 'layout.glsl', line: index + 1 }));
+    const lines = stageLinesOf(`#version 450\n${text}`, 'layout.glsl');
     return parseTemplateStage('compute', preprocess(lines)).declarations;
   }
 

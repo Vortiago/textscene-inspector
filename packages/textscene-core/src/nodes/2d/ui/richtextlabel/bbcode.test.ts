@@ -243,6 +243,14 @@ describe('the [img] tag options', () => {
     expect(imageOf('img').color).toEqual(WHITE);
   });
 
+  it('keeps each region value as the float a Rect2 holds (`:6041-6044`)', () => {
+    expect(imageOf('img region=0.1,0,1,1').region?.x).toBe(Math.fround(0.1));
+  });
+
+  it('reads an overflowing region value as the infinity of its sign (`:6041-6044`)', () => {
+    expect(imageOf('img region=1e400,-1e400,3,4').region).toEqual({ x: Infinity, y: -Infinity, w: 3, h: 4 });
+  });
+
   it('a malformed region (not exactly 4 comma-separated values) is dropped', () => {
     expect(imageOf('img region=1,2,3').region).toBeUndefined();
   });

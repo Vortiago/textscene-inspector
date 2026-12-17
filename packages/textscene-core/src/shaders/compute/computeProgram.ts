@@ -22,7 +22,7 @@ import type {
 import { bindingsBySlot, numberedResources, type BindingSlot } from './bindingSlots.js';
 import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
-import { declarationExpressions } from './declarationExpressions.js';
+import { declarationExpressions } from '../template/declarationExpressions.js';
 import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
 import { withGodotExtent, type SlotType } from './imageExtent.js';
 import { hasLayout } from '../template/layoutEntries.js';

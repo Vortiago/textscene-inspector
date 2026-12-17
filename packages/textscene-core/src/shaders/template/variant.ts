@@ -1,4 +1,4 @@
-import type { StageLine } from './stages.js';
+import { stageLinesOf, type StageLine } from './stages.js';
 
 /** Where Godot puts a material's compiled code: its globals, its uniforms or one stage function. */
 export type SlotKind = 'GLOBALS' | 'MATERIAL_UNIFORMS' | 'CODE';
@@ -117,8 +117,5 @@ function definesLines(defines: VariantDefines): VariantLine[] {
 }
 
 function textLines(text: string): VariantLine[] {
-  return text
-    .slice(0, -1)
-    .split('\n')
-    .map((line, index) => ({ text: line, file: DEFINES_FILE, line: index + 1 }));
+  return stageLinesOf(text.slice(0, -1), DEFINES_FILE);
 }

@@ -1,7 +1,6 @@
 import { CMP_EPSILON } from '../math/math.js';
 import { XmlParser } from '../project/xmlParser.js';
 import { rstrip } from '../string/rstrip.js';
-import { stringToDouble } from '../string/strtod.js';
 import { toFloat } from '../variant/variantCast.js';
 import { stringify } from '../variant/variantStringify.js';
 import type { VariantValue } from '../variant/variantValue.js';
@@ -20,7 +19,7 @@ export function dpiTextureInput(
   for (const [name, value] of writes) {
     if (name === '_source') source = value && stringify(value);
     if (name === 'base_scale' && value) {
-      const next = Math.fround(toFloat(value, stringToDouble));
+      const next = Math.fround(toFloat(value));
       if (!(next <= 0)) scale = next;
     }
   }

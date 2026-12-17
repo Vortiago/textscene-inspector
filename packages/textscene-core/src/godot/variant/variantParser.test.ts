@@ -339,6 +339,13 @@ describe('dictNumberEntries', () => {
     ]);
   });
 
+  it('reads an overflowing string value as the infinity of its sign (ustring.cpp:2680)', () => {
+    expect(dictNumberEntries('{ "a": "1e400", &"b": "-1e400" }')).toEqual([
+      ['a', Infinity],
+      ['b', -Infinity],
+    ]);
+  });
+
   it('reads a value of another type as 0 and skips an entry with another kind of key (edge case)', () => {
     expect(dictNumberEntries('{ "a": [1, 2], 1.5: 3, "b": { 4: 5 }, 7: 8 }')).toEqual([
       ['a', 0],

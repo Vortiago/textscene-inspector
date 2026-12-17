@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitStages, type StageLine } from './stages.js';
+import { splitStages, stageLinesOf, type StageLine } from './stages.js';
 
 const files = (entries: Record<string, string>) => (path: string) => entries[path];
 const texts = (lines: readonly StageLine[] | undefined) => lines?.map((line) => line.text);
@@ -59,5 +59,18 @@ describe('splitStages', () => {
     expect(() => splitStages('a.glsl', read)).toThrow(
       'In file "a.glsl": #include "missing.glsl" could not be found!'
     );
+  });
+});
+
+describe('stageLinesOf', () => {
+  it('numbers each line of a text from 1 in its file', () => {
+    expect(stageLinesOf('a();\nb();', 'x.glsl')).toEqual([
+      { text: 'a();', file: 'x.glsl', line: 1 },
+      { text: 'b();', file: 'x.glsl', line: 2 },
+    ]);
+  });
+
+  it('keeps a trailing empty line', () => {
+    expect(stageLinesOf('a();\n', 'x.glsl').map(({ text }) => text)).toEqual(['a();', '']);
   });
 });

@@ -4,7 +4,7 @@ import { halfToFloat, roundToHalf } from '../../../godot/math/halfFloat.js';
 import { toInt16, toUint16 } from '../../../godot/variant/intWidth.js';
 import { degToRad, radToDeg } from '../../../godot/math/math.js';
 import { roundEven } from '../../language/glslangCalls.js';
-import { isSignedInteger, laneBits, laneStorer, type Lane, type Value } from './lanes.js';
+import { isSignedInteger, laneBits, lanesOf, laneStorer, type Lane, type Value } from './lanes.js';
 import { mapLanePairs, mapLanes, shapeOf } from './operators.js';
 
 /** A built-in on its evaluated arguments, one parameter each. It returns a new value, never an argument. */
@@ -108,11 +108,9 @@ const RELATIONAL: Readonly<Record<string, (a: Lane, b: Lane) => boolean>> = {
   notEqual: (a, b) => a !== b,
 };
 
-const lanesOf = (value: Value) => (Array.isArray(value) ? (value as number[]) : [value as number]);
-
 function dot(a: Value, b: Value): number {
-  const left = lanesOf(a);
-  const right = lanesOf(b);
+  const left = lanesOf<number>(a);
+  const right = lanesOf<number>(b);
   let sum = 0;
   for (let index = 0; index < left.length; index++)
     sum = Math.fround(sum + Math.fround(left[index]! * right[index]!));

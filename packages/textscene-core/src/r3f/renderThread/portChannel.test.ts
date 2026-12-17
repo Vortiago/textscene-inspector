@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPortChannel, type MessageEndpoint } from './portChannel';
+import { createPortChannel, type LooseProtocol, type MessageEndpoint } from './portChannel';
 import { channelPair, NO_COUNT } from './portChannel.testkit';
 
 function pair() {
@@ -31,8 +31,8 @@ describe('createPortChannel', () => {
     const { near, far } = pair();
     const heard: number[] = [];
     const done = new Promise<void>((resolve) =>
-      far.on('tick', (n: number) => {
-        heard.push(n);
+      far.on('tick', (n) => {
+        heard.push(n as number);
         if (n === 3) resolve();
       })
     );
@@ -67,6 +67,44 @@ describe('createPortChannel', () => {
     near.send('event', null);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(served).not.toHaveBeenCalled();
+  });
+});
+
+describe('a port channel listener', () => {
+  it('refuses a second listener for one event name, naming it', () => {
+    const { far } = pair();
+    far.on('tick', () => {});
+    expect(() => far.on('tick', () => {})).toThrow('expected one listener for "tick", got a second');
+  });
+
+  it('takes a new listener once the first stops listening', async () => {
+    const { near, far } = pair();
+    const stop = far.on('tick', () => {});
+    stop();
+    const heard = new Promise((resolve) => far.on('tick', resolve));
+    near.send('tick', 7);
+    expect(await heard).toBe(7);
+  });
+});
+
+interface Typed {
+  page: { events: { tick: number }; serves: { add(a: number, b: number): number } };
+  worker: { events: { tock: string }; serves: Record<never, never> };
+}
+
+describe('a typed port channel', () => {
+  it('checks each message name and payload against its protocol', async () => {
+    const { page, worker } = channelPair<Typed>();
+    page.serve('add', (a, b) => a + b);
+    worker.on('tick', (n: number) => void n);
+    // @ts-expect-error A payload of the wrong type.
+    page.send('tick', 'one');
+    // @ts-expect-error A name the protocol does not hold.
+    page.send('tock', 'one');
+    // @ts-expect-error The worker does not serve `add`.
+    worker.serve('add', () => 0);
+    const sum: number = await worker.request('add', [2, 3]);
+    expect(sum).toBe(5);
   });
 });
 
@@ -152,7 +190,7 @@ describe('createPortChannel on a bare endpoint', () => {
 
   it('numbers each request so a reply settles its own', async () => {
     const { endpoint, posted, deliver } = bareEndpoint();
-    const channel = createPortChannel(endpoint, NO_COUNT);
+    const channel = createPortChannel<LooseProtocol['page'], LooseProtocol['worker']>(endpoint, NO_COUNT);
 
     const first = channel.request('a', []);
     const second = channel.request('b', []);

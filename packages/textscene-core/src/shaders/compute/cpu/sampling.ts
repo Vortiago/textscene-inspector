@@ -1,6 +1,6 @@
 import { roundEven } from '../../language/glslangCalls.js';
 import type { BoundImage } from './images.js';
-import type { Value } from './lanes.js';
+import { lanesOf, type Value } from './lanes.js';
 
 /** A texel index wrapped into `[0, size)` by the sampler's repeat mode (Vulkan 1.3, 16.9.1). */
 function wrapped(index: number, size: number, repeat: BoundImage['sampler']['repeat']): number {
@@ -15,9 +15,6 @@ function wrapped(index: number, size: number, repeat: BoundImage['sampler']['rep
 
 /** The channels of the texel a read is loading, which `loadInto` fills in place of a new array. */
 const TEXEL: number[] = [0, 0, 0, 0];
-
-const lanesOf = (coordinate: Value): readonly number[] =>
-  Array.isArray(coordinate) ? (coordinate as number[]) : [coordinate as number];
 
 /** The layer an array texture's last lane picks, unnormalised and rounded to even (Vulkan 1.3, 16.6.2). */
 const layerOf = (image: BoundImage, lanes: readonly number[], isLayered: boolean): number =>
@@ -35,8 +32,8 @@ export function sampled(
   offset: Value = 0
 ): number[] {
   if (image.width === 0) return [0, 0, 0, 0];
-  const lanes = lanesOf(coordinate);
-  const shift = lanesOf(offset);
+  const lanes = lanesOf<number>(coordinate);
+  const shift = lanesOf<number>(offset);
   const layer = layerOf(image, lanes, isLayered);
   const axes = axesOf(lanes, isLayered);
   const { width, height, depth } = image;
@@ -91,7 +88,7 @@ export function gathered(
   component: number
 ): number[] {
   if (image.width === 0) return [0, 0, 0, 0];
-  const lanes = lanesOf(coordinate);
+  const lanes = lanesOf<number>(coordinate);
   const layer = layerOf(image, lanes, isLayered);
   const { repeat } = image.sampler;
   const i0 = Math.floor(lanes[0]! * image.width - 0.5);
