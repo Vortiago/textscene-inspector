@@ -15,6 +15,10 @@ const CORE_SRC = resolve(findRepoRoot(), 'packages/textscene-core/src');
 /** The readers of a live node that lay no patch over it, each with why its reads need none. */
 const NEEDS_NO_OVERLAY = new Map([
   [
+    'nodes/2d/pathfollow2d/followPlacements.ts',
+    'Reads the follower and parent curve before entry signals write transforms.',
+  ],
+  [
     'nodes/paths/pathfollow3d/followPlacements.ts',
     'Reads the follower and parent curve before entry signals write transforms.',
   ],

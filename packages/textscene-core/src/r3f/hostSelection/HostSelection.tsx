@@ -77,7 +77,7 @@ export function nearestHandle(scene: Scene, path: string): NodeHandle | null {
   return null;
 }
 
-export function useHostPick(): HostPick {
+function useHostPick(): HostPick {
   return useContext(HostPickContext);
 }
 
