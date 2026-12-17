@@ -2,17 +2,27 @@ import type { ExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { radToDeg } from '../../../godot/math/math.js';
+import {
+  CANVAS_ITEM_EDITOR_LOCKED_SELECTION_COLOR,
+  CANVAS_ITEM_EDITOR_SELECTION_COLOR,
+  CANVAS_ITEM_EDITOR_SELECTION_WIDTH,
+  EDITOR_POSITION_ICON_SIZE,
+} from '../../../godot/editors/canvasItemEditorPlugin.js';
+import { scaledIconSize } from '../../controls/native/scaledSvgIcon.js';
 import type { StageView } from '../../world2D/stageView.js';
 import type { SelectionMarker2D } from './selectionMarker2D.js';
 import styles from './Canvas2DStage.module.css';
 
-/** canvas_item_editor_plugin.cpp:3800-3803: the frame's colour, and a locked item's. */
-const SELECTION_STROKE = 'rgba(255, 153, 102, 0.7)';
-const LOCKED_STROKE = 'rgba(179, 179, 179, 0.7)';
-/** canvas_item_editor_plugin.cpp:3807: `Math::round(2 * EDSCALE)` at an editor scale of 1. */
-const SELECTION_WIDTH = 2;
-/** EditorPosition.svg's size, drawn at the item's origin. */
-const POSITION_ICON_SIZE = 16;
+// The page draws in CSS pixels, which already carry the display's scale, so the editor scale is 1.
+const EDITOR_SCALE = 1;
+const POSITION_ICON_SIDE = scaledIconSize(EDITOR_POSITION_ICON_SIZE, EDITOR_SCALE);
+
+function cssColor({ r, g, b, a }: { r: number; g: number; b: number; a: number }): string {
+  return `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
+}
+
+const SELECTION_STROKE = cssColor(CANVAS_ITEM_EDITOR_SELECTION_COLOR);
+const LOCKED_STROKE = cssColor(CANVAS_ITEM_EDITOR_LOCKED_SELECTION_COLOR);
 
 interface SelectionMarkerLayerProps {
   marker: ExternalStore<SelectionMarker2D | null>;
@@ -47,14 +57,14 @@ function SelectionBox({ corners, isLocked }: { corners: readonly Vector2[]; isLo
       points={corners.map(({ x, y }) => `${x},${y}`).join(' ')}
       fill="none"
       stroke={isLocked ? LOCKED_STROKE : SELECTION_STROKE}
-      strokeWidth={SELECTION_WIDTH}
+      strokeWidth={CANVAS_ITEM_EDITOR_SELECTION_WIDTH}
       data-kind="box"
     />
   );
 }
 
 function PositionIcon({ at, angle }: { at: Vector2; angle: number }) {
-  const half = POSITION_ICON_SIZE / 2;
+  const half = POSITION_ICON_SIDE / 2;
   return (
     <g
       transform={`translate(${at.x} ${at.y}) rotate(${radToDeg(angle)}) translate(${-half} ${-half})`}

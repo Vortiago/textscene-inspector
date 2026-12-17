@@ -31,11 +31,11 @@ import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { ExternalStore } from '@textscene/utils/externalStore';
 import styles from './Canvas2DStage.module.css';
 import { EDITOR_ZOOM_WIDGET_MIN_ZOOM } from '../../../godot/editors/editorZoomWidget.js';
+import { CANVAS_ITEM_EDITOR_CLICK_TRAVEL_PX } from '../../../godot/editors/canvasItemEditorPlugin.js';
+import { isClickTravel } from '../../../godot/editors/clickTravel.js';
 
 const ZOOM_MAX = 128;
 
-/** canvas_item_editor_plugin.cpp:2570: a press that moves no further than this is a click, not a drag. */
-const CLICK_MAX_TRAVEL = 8;
 const clampZoom = (z: number) => Math.max(EDITOR_ZOOM_WIDGET_MIN_ZOOM, Math.min(ZOOM_MAX, z));
 
 /** editor_zoom_widget.cpp:46-51: whole percents from 1000 %, else tenths, else hundredths below 10 %. */
@@ -340,12 +340,8 @@ export function Canvas2DStage({
     } catch {
       /* unsupported (test env) */
     }
-    if (
-      e.type === 'pointerup' &&
-      Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= CLICK_MAX_TRAVEL
-    ) {
-      selectAt(e);
-    }
+    const press = { clientX: drag.startX, clientY: drag.startY };
+    if (e.type === 'pointerup' && isClickTravel(press, e, CANVAS_ITEM_EDITOR_CLICK_TRAVEL_PX)) selectAt(e);
   };
 
   /** The click's point in canvas pixels, through the view the user sees. */

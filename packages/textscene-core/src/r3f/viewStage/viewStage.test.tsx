@@ -34,8 +34,8 @@ describe('stageDprOf', () => {
 });
 
 describe('picksNodes', () => {
-  it('picks a node in the 3D mode alone', () => {
-    expect([picksNodes('3D'), picksNodes('2D'), picksNodes('in-game')]).toEqual([true, false, false]);
+  it('picks a node in the 3D and 2D modes, and none in the In-game mode', () => {
+    expect([picksNodes('3D'), picksNodes('2D'), picksNodes('in-game')]).toEqual([true, true, false]);
   });
 });
 

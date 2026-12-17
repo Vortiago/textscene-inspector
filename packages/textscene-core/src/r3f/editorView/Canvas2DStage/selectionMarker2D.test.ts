@@ -49,6 +49,12 @@ describe('selectionMarkerOf', () => {
     expect(marker(body, { 'Main/H/A': BOX }, 'Main/H/A')).toBeNull();
   });
 
+  it('draws nothing for an item in a SubViewport', () => {
+    const body =
+      '[node name="V" type="SubViewport" parent="."]\n\n[node name="A" type="Node2D" parent="V"]\n';
+    expect(marker(body, { 'Main/V/A': BOX }, 'Main/V/A')).toBeNull();
+  });
+
   it('draws nothing for a node that is no canvas item', () => {
     const body = '[node name="N" type="Node" parent="."]\n';
     expect(marker(body, {}, 'Main/N')).toBeNull();

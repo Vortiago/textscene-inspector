@@ -108,9 +108,11 @@ function ReportSelectionMarker({
   channel: WorkerChannel<World2DProtocol>;
 }) {
   const { selectionMarker } = stage2D;
-  useEffect(
-    () => selectionMarker.subscribe(() => channel.send('selectionMarker2D', selectionMarker.get())),
-    [selectionMarker, channel]
-  );
+  useEffect(() => {
+    const send = () => channel.send('selectionMarker2D', selectionMarker.get());
+    // The world's own effects run first, so a marker written as it mounts predates the subscription.
+    send();
+    return selectionMarker.subscribe(send);
+  }, [selectionMarker, channel]);
   return null;
 }

@@ -109,6 +109,15 @@ describe('canvasItemAt', () => {
     expect(pick(body, { 'Main/A': BOX }, { x: 100, y: 100 }, { editableOf })).toBe('Main');
   });
 
+  it('skips a hit whose editable node is no canvas item for the one under it', () => {
+    const body =
+      '[node name="A" type="Node2D" parent="."]\nposition = Vector2(100, 100)\n\n' +
+      '[node name="N" type="Node" parent="."]\n\n' +
+      '[node name="B" type="Node2D" parent="N"]\nposition = Vector2(100, 100)\n';
+    const editableOf = (path: string) => (path === 'Main/N/B' ? 'Main/N' : path);
+    expect(pick(body, { 'Main/A': BOX, 'Main/N/B': BOX }, { x: 100, y: 100 }, { editableOf })).toBe('Main/A');
+  });
+
   // One row per `_edit_is_selected_on_click` override the pick reads off the node.
   it.each([
     [

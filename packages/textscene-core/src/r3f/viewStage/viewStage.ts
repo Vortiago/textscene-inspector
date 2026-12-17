@@ -15,11 +15,11 @@ export const stageDprOf = (mode: ViewportMode, quality: ViewQuality, device = de
   mode === 'in-game' ? device : device * quality.renderScale;
 
 /**
- * The In-game mode takes no pointer, and the 2D mode picks no node yet.
+ * The 3D and 2D modes pick a node on a click. The In-game mode takes no pointer.
  *
  * @canonical Whether a view mode picks nodes
  */
-export const picksNodes = (mode: ViewportMode): boolean => mode === '3D';
+export const picksNodes = (mode: ViewportMode): boolean => mode !== 'in-game';
 
 /**
  * The running game draws no editor helper, whatever the host shows.

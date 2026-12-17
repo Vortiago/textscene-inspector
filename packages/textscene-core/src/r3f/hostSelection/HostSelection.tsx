@@ -9,7 +9,7 @@ import { useOptionalSelection } from '../contexts/SelectionContext.js';
 export interface HostSelectionProps {
   /** The node the view outlines, or null for none. Given, a click leaves it to the host. */
   selected?: NodeHandle | null;
-  /** The node a click in the 3D mode picks, or null for a click on nothing. Null hears no click. */
+  /** The node a click in the 3D or 2D mode picks, or null for a click on nothing. Null hears no click. */
   onSelect?: ((node: NodeHandle | null) => void) | null;
   children?: ReactNode;
 }

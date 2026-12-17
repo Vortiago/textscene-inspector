@@ -11,6 +11,7 @@ import { patchedNode, type PatchLookup } from '../../nodePatch';
 import { node2dWorldTransform } from '../../node2dWorldTransform';
 import { isCanvasItem } from '../../canvasItemClass';
 import { isShownCanvasNode } from '../../canvasScopes';
+import { isViewportBoundary } from '../../viewportRender/viewportBoundary';
 import { parentPathOf } from '../../../utils/nodePath';
 import { isLocked } from './canvasItemPick';
 
@@ -19,7 +20,7 @@ export type SelectionMarker2D =
   | { kind: 'box'; corners: readonly Vector2[]; isLocked: boolean }
   | { kind: 'position'; origin: Vector2; angle: number };
 
-/** The marker of the item at `path`, or null for a hidden item or a node that is no canvas item. */
+/** The marker of the item at `path`, or null for a hidden item, a non-canvas node or one in a SubViewport. */
 export function selectionMarkerOf(
   tree: LiveTree,
   placed: PatchLookup,
@@ -27,7 +28,9 @@ export function selectionMarkerOf(
   path: string
 ): SelectionMarker2D | null {
   const node = tree.at(path)?.step.node;
-  if (!node || !isCanvasItem(node) || !isVisibleInTree(tree, placed, path)) return null;
+  if (!node || !isCanvasItem(node) || isInSubViewport(tree, path) || !isVisibleInTree(tree, placed, path)) {
+    return null;
+  }
   const global = node2dWorldTransform(tree.roots, tree.ctx, path, placed);
   if (!global) return null;
   const rect = editRectOf(path);
@@ -47,6 +50,14 @@ export function sameMarker(a: SelectionMarker2D | null, b: SelectionMarker2D | n
     if (a.corners[i]!.x !== b.corners[i]!.x || a.corners[i]!.y !== b.corners[i]!.y) return false;
   }
   return true;
+}
+
+function isInSubViewport(tree: LiveTree, path: string): boolean {
+  for (let at = parentPathOf(path); at; at = parentPathOf(at)) {
+    const node = tree.at(at)?.step.node;
+    if (node && isViewportBoundary(node.type)) return true;
+  }
+  return false;
 }
 
 function isVisibleInTree(tree: LiveTree, placed: PatchLookup, path: string): boolean {

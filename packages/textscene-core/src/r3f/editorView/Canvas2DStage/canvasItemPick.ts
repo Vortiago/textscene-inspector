@@ -15,6 +15,7 @@ import { isShownCanvasNode } from '../../canvasScopes';
 import { isViewportBoundary } from '../../viewportRender/viewportBoundary';
 import { nodeComponentRegistry } from '../../NodeComponentRegistry';
 import { parentPathOf } from '../../../utils/nodePath';
+import { boolSlotValue } from '../../../godot/variant/variantBool';
 
 /** What a pick reads beside the live tree, each by live path. */
 export interface PickReads {
@@ -80,13 +81,13 @@ function isSelectedOnClick(
   return rect ? rect2HasPoint(rect, local.x, local.y) : vector2Length(local) < tolerance;
 }
 
-/** canvas_item_editor_plugin.cpp:690-727: the editable node, then its outermost group, unless locked. */
+/** canvas_item_editor_plugin.cpp:690-727: the editable canvas item or its outermost group, if unlocked. */
 function selectableOf(tree: LiveTree, reads: PickReads, hit: string): string | null {
   const editable = reads.editableOf(hit);
   if (!editable) return null;
   const selected = outermostGroupOf(tree, editable) ?? editable;
   const node = tree.at(selected)?.step.node;
-  return node && !isLocked(node) ? selected : null;
+  return node && isCanvasItem(node) && !isLocked(node) ? selected : null;
 }
 
 function outermostGroupOf(tree: LiveTree, path: string): string | null {
@@ -101,4 +102,5 @@ function outermostGroupOf(tree: LiveTree, path: string): string | null {
 const hasMeta = (node: TscnNode, name: string) => `metadata/${name}` in node.rawProperties;
 
 /** `_is_node_locked` (canvas_item_editor_plugin.cpp:270-272) reads the meta with a false default. */
-export const isLocked = (node: TscnNode) => node.rawProperties['metadata/_edit_lock_'] === 'true';
+export const isLocked = (node: TscnNode) =>
+  boolSlotValue(node.rawProperties['metadata/_edit_lock_']) === true;
