@@ -181,12 +181,19 @@ function smartFloorVertical(position: Vector2, grid: TileGrid): Vector2 {
   return at(Math.floor(position.x), f(Math.floor(f(position.y + 0.5)) - 0.5));
 }
 
+/** An unknown layout keeps the smart floor, which `Vector2i(ret)` truncates (tile_set.cpp:1779). */
+function truncatedCell(floored: Vector2): Vector2 {
+  return at(Math.trunc(floored.x), Math.trunc(floored.y));
+}
+
 function staggeredHorizontalCell(position: Vector2, grid: TileGrid, ratio: number): Vector2 {
   const floored = smartFloorHorizontal(position, grid);
   const inTile = at(f(position.x - floored.x), f(position.y - floored.y));
   const fromTop = at(f(inTile.x - 0.5), inTile.y);
   const slope = f(f(1 / ratio) - 1);
-  const rule = HORIZONTAL_RULES[grid.layout]!(floored);
+  const ruleOf = HORIZONTAL_RULES[grid.layout];
+  if (!ruleOf) return truncatedCell(floored);
+  const rule = ruleOf(floored);
   if (vector2Cross(fromTop, at(-0.5, slope)) <= 0) return vector2Add(rule.cell, rule.firstTriangle);
   if (vector2Cross(fromTop, at(0.5, slope)) > 0) return vector2Add(rule.cell, rule.secondTriangle);
   return rule.cell;
@@ -197,7 +204,9 @@ function staggeredVerticalCell(position: Vector2, grid: TileGrid, ratio: number)
   const inTile = at(f(position.x - floored.x), f(position.y - floored.y));
   const fromLeft = at(inTile.x, f(inTile.y - 0.5));
   const slope = f(f(1 / ratio) - 1);
-  const rule = VERTICAL_RULES[grid.layout]!(floored);
+  const ruleOf = VERTICAL_RULES[grid.layout];
+  if (!ruleOf) return truncatedCell(floored);
+  const rule = ruleOf(floored);
   if (vector2Cross(fromLeft, at(slope, -0.5)) > 0) return vector2Add(rule.cell, rule.firstTriangle);
   if (vector2Cross(fromLeft, at(slope, 0.5)) <= 0) return vector2Add(rule.cell, rule.secondTriangle);
   return rule.cell;

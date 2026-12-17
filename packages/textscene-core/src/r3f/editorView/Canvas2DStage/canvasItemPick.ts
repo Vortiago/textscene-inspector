@@ -4,6 +4,7 @@ import { vector2Length, type Vector2 } from '../../../godot/math/vector';
 import {
   affineInverseTransform2D,
   transform2DBasisXform,
+  transform2DDeterminant,
   transform2DXform,
 } from '../../../godot/math/transform2d';
 import { EDITOR_POINT_GRAB_RADIUS } from '../../../godot/editors/editorSettings';
@@ -90,7 +91,8 @@ function isSelectedOnClick(
   path: string
 ): boolean {
   const screen = stageTransformOf(tree, placed, reads, path);
-  if (!screen) return false;
+  // Godot inverts a singular transform to NaN, which no test holds. The identity would place it at 0.
+  if (!screen || transform2DDeterminant(screen) === 0) return false;
   const inverse = affineInverseTransform2D(screen);
   const local = transform2DXform(inverse, point);
   const tolerance =

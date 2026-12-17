@@ -182,6 +182,12 @@ describe('localToMapCell', () => {
       { x: -1, y: -1 },
     ],
     ['isometric stacked, a cell centre', isoGrid(0), { x: 64, y: 32 }, { x: 0, y: 0 }],
+    [
+      'isometric, an unknown layout keeps the smart floor, truncated',
+      { ...isoGrid(0), layout: 7 as TileGrid['layout'] },
+      { x: 64, y: 96 },
+      { x: 0, y: 3 },
+    ],
   ])('%s', (_case, grid, local, cell) => {
     expect(localToMapCell(grid, local)).toEqual(cell);
   });

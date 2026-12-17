@@ -2,6 +2,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { alphaBitmapBit, createAlphaBitmap, type AlphaBitmap } from '../../../godot/scene/alphaBitmap.js';
 import { ABSENT_ATLAS_EXTENT } from '../../../godot/scene/atlasTexture.js';
 import { clamp } from '../../../godot/math/math.js';
+import { byteOf } from '../../../godot/project/image.js';
 import type { ImageSize } from '../../formats/image/imageSize';
 import { readImagePixels } from '../../formats/image/imagePixels';
 import { atlasTextureSize } from '../atlastexture/decode';
@@ -85,7 +86,7 @@ const alphaBitmapOf = perObject((image: SavedImage): AlphaBitmap | null => {
 /** The alpha byte `Image::convert` to LA8 keeps: a float format holds alpha as 0 to 1. */
 function alphaByteOf(data: Uint8Array | Float32Array): (texel: number) => number {
   return data instanceof Float32Array
-    ? (texel) => Math.round(clamp(data[texel * 4 + 3]!, 0, 1) * 255)
+    ? (texel) => byteOf(data[texel * 4 + 3]!)
     : (texel) => data[texel * 4 + 3]!;
 }
 
@@ -95,6 +96,10 @@ function atlasOpacity(
   sheetRead: Read<Texture2D>,
   fileImageOf: FileImageOf
 ): PixelOpacity {
+  // A sheet still loading has no size yet, unlike an absent one, which Godot reports as 1.
+  if (sheetRead.status === 'pending') {
+    return { size: atlasTextureSize(atlas, null), isOpaque: OPAQUE_EVERYWHERE };
+  }
   if (sheetRead.status !== 'loaded') {
     return { size: atlasTextureSize(atlas, ABSENT_ATLAS_SIZE), isOpaque: OPAQUE_EVERYWHERE };
   }
@@ -113,5 +118,6 @@ function atlasOpacity(
 
 /** A CanvasTexture answers its diffuse texture's size and opacity (canvas_item.cpp:1880-1901). */
 function canvasOpacity(diffuse: Read<Texture2D>, fileImageOf: FileImageOf): PixelOpacity {
+  if (diffuse.status === 'pending') return UNSIZED;
   return diffuse.status === 'loaded' ? pixelOpacityOf(diffuse.value, fileImageOf) : BLANK;
 }

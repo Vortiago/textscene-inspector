@@ -107,6 +107,12 @@ describe('canvasItemAt', () => {
     expect(pick(body, {}, { x: 107, y: 100 })).toBe('Main/A');
   });
 
+  it('refuses an item scaled to zero, which no point of the canvas holds', () => {
+    const body =
+      '[node name="A" type="Node2D" parent="."]\nposition = Vector2(500, 500)\nscale = Vector2(0, 0)\n';
+    expect(pick(body, { 'Main/A': BOX }, { x: 9, y: 0 })).toBeNull();
+  });
+
   it('places the rect through the item rotation', () => {
     const body =
       '[node name="A" type="Node2D" parent="."]\nposition = Vector2(100, 100)\nrotation = 1.5707964\n';
