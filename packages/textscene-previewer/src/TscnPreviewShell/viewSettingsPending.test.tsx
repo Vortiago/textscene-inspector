@@ -87,4 +87,23 @@ describe('useViewSettingsPending', () => {
 
     expect(result.current.isPending).toBe(false);
   });
+
+  it('is not pending for a Performance flip, which the view does not draw', () => {
+    const { result, rerender } = renderPending(settled());
+
+    act(() => result.current.mode.setShow({ performance: true }));
+    rerender({ settle: PENDING });
+
+    expect(result.current.isPending).toBe(false);
+  });
+
+  it('is not pending for a mode switch after a Display change the view never drew', () => {
+    const { result, rerender } = renderPending(settled());
+    act(() => result.current.mode.setShow({ grid: true }));
+
+    act(() => result.current.mode.setMode('2D'));
+    rerender({ settle: PENDING });
+
+    expect(result.current.isPending).toBe(false);
+  });
 });

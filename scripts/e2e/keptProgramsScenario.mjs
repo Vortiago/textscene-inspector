@@ -38,6 +38,7 @@ async function settledProgramCount(page) {
     held = next === count ? held + 1 : 0;
     count = next;
   }
+  if (held < COUNT_READS_HELD) throw new Error(`[Kept programs] the program count never held: last ${count}`);
   return count;
 }
 
@@ -117,10 +118,12 @@ export function checkKeptPrograms(gate, runs) {
 
 /** One line of what the scenario measured, pass or fail. */
 export function measureKeptPrograms(runs) {
-  const flips = Object.values(runs).flatMap(({ flips }) => Object.entries(flips));
+  const flips = Object.entries(runs).flatMap(([fixture, { flips }]) =>
+    Object.entries(flips).map(
+      ([label, { freed, compiled }]) => `${fixture} ${label} freed=${freed} compiled=${compiled}`
+    )
+  );
   const badges = Object.values(runs).flatMap(({ badges }) => badges);
   const shown = badges.filter(({ wasShown }) => wasShown).length;
-  return `kept programs  ${flips
-    .map(([label, { freed, compiled }]) => `${label} freed=${freed} compiled=${compiled}`)
-    .join(' ')}  badge shown on ${shown}/${badges.length} flips`;
+  return `kept programs  ${flips.join(' ')}  badge shown on ${shown}/${badges.length} flips`;
 }

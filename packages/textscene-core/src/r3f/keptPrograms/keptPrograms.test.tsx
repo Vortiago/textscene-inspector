@@ -19,7 +19,10 @@ function compileOn(renderer: THREE.WebGLRenderer, program: FakeProgram) {
   return (material: THREE.Material) => {
     propertiesOf(material).programs = new Map([['basic', program]]);
     program.usedTimes++;
-    material.addEventListener('dispose', () => program.usedTimes--);
+    material.addEventListener('dispose', () => {
+      program.usedTimes--;
+      delete propertiesOf(material).programs;
+    });
   };
 }
 
@@ -53,6 +56,28 @@ describe('keepProgramsCompiled', () => {
     materials.forEach((material) => material.dispose());
 
     expect(program.usedTimes).toBe(1);
+  });
+
+  it('keeps nothing when asked after the first draw, as three frees the programs first', () => {
+    const program = { usedTimes: 0 };
+    const renderer = newRenderer();
+    const compile = compileOn(renderer, program);
+    const material = new THREE.MeshBasicMaterial();
+
+    compile(material);
+    keepProgramsCompiled(renderer, material);
+    material.dispose();
+
+    expect(program.usedTimes).toBe(0);
+  });
+
+  it('keeps nothing for a material disposed before its first draw', () => {
+    const renderer = newRenderer();
+    compileOn(renderer, { usedTimes: 0 });
+    const material = new THREE.MeshBasicMaterial();
+    keepProgramsCompiled(renderer, material);
+
+    expect(() => material.dispose()).not.toThrow();
   });
 });
 

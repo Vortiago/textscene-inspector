@@ -13,8 +13,8 @@ interface Seen {
 /** Whether the view still draws a Display or quality change made since it last settled. */
 export function useViewSettingsPending(settle: ViewSettle): boolean {
   const { mode, show, quality } = useViewportMode();
-  // By value: a mode switch hands the view a new `show` object of the same keys.
-  const settings = JSON.stringify([show, quality]);
+  // By value, as a mode switch makes a new `show`, and without Performance, a panel over the view.
+  const settings = JSON.stringify([{ ...show, performance: false }, quality]);
   const [seen, setSeen] = useState<Seen>({ settle, settings, mode, hasUndrawnChange: false });
   if (settle !== seen.settle || settings !== seen.settings || mode !== seen.mode)
     setSeen({ settle, settings, mode, hasUndrawnChange: hasUndrawnChange(seen, settle, settings, mode) });
@@ -23,8 +23,8 @@ export function useViewSettingsPending(settle: ViewSettle): boolean {
 
 /** A settle seen now drew the settings of the last render: the view hears this render's in its effects. */
 function hasUndrawnChange(seen: Seen, settle: ViewSettle, settings: string, mode: string): boolean {
+  // A mode switch redraws the whole view, and decides the fog of an unchosen quality: no Display change.
+  if (mode !== seen.mode) return false;
   const hasEnded = settle !== seen.settle && settle.status !== 'pending';
-  // A mode switch decides the fog of an unchosen quality, which is no Display change.
-  const isSettingChange = settings !== seen.settings && mode === seen.mode;
-  return (seen.hasUndrawnChange && !hasEnded) || isSettingChange;
+  return (seen.hasUndrawnChange && !hasEnded) || settings !== seen.settings;
 }
