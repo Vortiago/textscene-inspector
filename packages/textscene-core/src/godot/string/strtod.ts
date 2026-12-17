@@ -58,12 +58,6 @@ export function stringToDouble(text: string): number {
   return sign ? -fraction : fraction;
 }
 
-/** `String::to_float` (ustring.cpp:2680), with the renderer's zero fallback on a nonfinite result. */
-export function stringToFloat(text: string): number {
-  const result = stringToDouble(text);
-  return Number.isFinite(result) ? result : 0;
-}
-
 /** The signed exponent after `e`: 0 with no `e`, undefined with no digit after it (ustring.cpp:2513). */
 function readExponent(text: string, position: number): number | undefined {
   if (text[position] !== 'e' && text[position] !== 'E') return 0;

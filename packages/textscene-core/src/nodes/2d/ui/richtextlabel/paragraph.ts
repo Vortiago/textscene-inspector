@@ -10,7 +10,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { splitUnquoted, unquoteMatchedPair, type OpenBBCodeTag } from './bbcode';
-import { stringToFloat } from '../../../../godot/string/strtod';
+import { stringToDouble } from '../../../../godot/string/strtod';
 import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import {
   DEFAULT_JUSTIFICATION_FLAGS,
@@ -125,7 +125,7 @@ function isParagraphTag(tag: OpenBBCodeTag): boolean {
  */
 function splitTabStops(value: string): number[] {
   if (value === '') return [];
-  return value.split(/[,;]/).map(stringToFloat);
+  return value.split(/[,;]/).map((stop) => Math.fround(stringToDouble(stop)));
 }
 
 /** The last-opened tag that `matches`, as each `_find_*` walks outward from the item. */
