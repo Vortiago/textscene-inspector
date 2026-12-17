@@ -16,7 +16,8 @@ export class FileContainers {
   private readonly signatures = new Map<string, number>();
   private readonly instances = new WeakMap<VariantValue, number>();
   private readonly hashes = new WeakMap<VariantValue, number>();
-  private readonly resourceRids = new WeakMap<VariantValue, number>();
+  private readonly ridObjects = new WeakMap<VariantValue, Extract<VariantValue, { type: typeof T.OBJECT }>>();
+  private readonly resourceRids = new WeakMap<VariantValue, number | null>();
   private nextId = 0;
 
   constructor(private readonly ridSourceOf?: RidSourceReading) {}
@@ -44,7 +45,7 @@ export class FileContainers {
   }
 
   private hash(value: VariantValue): number {
-    let hash = this.hashes.get(value) ?? this.resourceRids.get(value);
+    let hash = this.hashes.get(value) ?? this.resourceRid(value);
     if (hash === undefined) {
       switch (value.type) {
         case T.OBJECT:
@@ -77,7 +78,7 @@ export class FileContainers {
   }
 
   private content(value: VariantValue, asKey = false): number {
-    const rid = this.resourceRids.get(value);
+    const rid = this.resourceRid(value);
     if (rid !== undefined) return this.id(['resource-rid', rid]);
     switch (value.type) {
       case T.ARRAY:
@@ -119,12 +120,22 @@ export class FileContainers {
 
   private readonly element = (value: VariantValue, target?: ContainerType): VariantValue => {
     const stored = assignedElement(value, target);
-    if (stored.type === T.RID && value.type === T.OBJECT) {
-      const owner = ridOwner(value, this.ridSourceOf);
-      if (owner) this.resourceRids.set(stored, -this.id(['rid-hash', this.instance(owner)]));
-    }
+    if (stored.type === T.RID && value.type === T.OBJECT) this.ridObjects.set(stored, value);
     return stored;
   };
+
+  // Resolved on first hash: the owner read waits on the RID source, which only a key needs.
+  private resourceRid(value: VariantValue): number | undefined {
+    const object = this.ridObjects.get(value);
+    if (!object) return undefined;
+    let rid = this.resourceRids.get(value);
+    if (rid === undefined) {
+      const owner = ridOwner(object, this.ridSourceOf);
+      rid = owner ? -this.id(['rid-hash', this.instance(owner)]) : null;
+      this.resourceRids.set(value, rid);
+    }
+    return rid ?? undefined;
+  }
 
   /** `array.assign` (variant_parser.cpp:1407); an unverified script keeps all, as its validity decides. */
   array(value: TypedArray): VariantValue {
