@@ -1,6 +1,7 @@
 import { PNG } from 'pngjs';
 import { findCanvas, sceneStillLoading, settleCanvas, targetShooter } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
+import { rgbAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
 import { openFixture } from './openFixture.mjs';
 import { expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
@@ -17,8 +18,7 @@ const SHOT_GAP_MS = 500;
 /** The RGB at the canvas's centre, which the shaded polygon covers in both views. */
 export function readCentre(buffer) {
   const png = PNG.sync.read(buffer);
-  const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
-  return [png.data[i], png.data[i + 1], png.data[i + 2]];
+  return rgbAt(png, { x: Math.floor(png.width / 2), y: Math.floor(png.height / 2) });
 }
 
 export async function runInGameShaderTimeScenario(browser, baseUrl) {

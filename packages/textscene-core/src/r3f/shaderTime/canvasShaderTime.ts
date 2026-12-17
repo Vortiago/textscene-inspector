@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { PlaybackShaderTime, ShaderClock, type Playback } from '../../shaders/time/shaderClock.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -44,22 +45,24 @@ export function ShaderTimeFrame(): null {
   const isEditorHint = useIsEditorHint();
   const { settings } = useProjectSettings();
   const rolloverSeconds = projectTimeRolloverSeconds(settings);
+  const playback = useMemo(() => ({ ...NO_CONTROLS }), []);
   useFrame(({ gl, clock }, step) => {
-    const playback = isEditorHint ? editorPlayback(transport) : RUNNING_GAME_PLAYBACK;
-    canvasShaderTime(gl).advance(clock.elapsedTime, playback, step, rolloverSeconds);
+    if (isEditorHint) readControls(playback, transport);
+    // Godot's editor redraws a `TIME` shader every frame (renderer_canvas_render_rd.cpp:913): ours holds it.
+    const heldStep = isEditorHint && !transport.hasPlayer ? 0 : step;
+    canvasShaderTime(gl).advance(clock.elapsedTime, playback, heldStep, rolloverSeconds);
   });
   return null;
 }
 
-/** A running game's `TIME` never stops (`renderer_compositor_rd.cpp:111`), whatever the controls hold. */
-const RUNNING_GAME_PLAYBACK: Playback = { hasPlayer: false, playState: 'playing', playhead: 0, seeks: 0 };
+/** A running game passes no controls, so its `TIME` never stops (`renderer_compositor_rd.cpp:111`). */
+const NO_CONTROLS: Playback = { hasPlayer: false, playState: 'stopped', playhead: 0, seeks: 0 };
 
-/** The editor's `TIME` moves only with the Animation controls, where Godot's editor keeps redrawing it. */
-function editorPlayback(transport: AnimationTransport): Playback {
-  return {
-    hasPlayer: true,
-    playState: transport.hasPlayer ? transport.playState : 'paused',
-    playhead: transport.time,
-    seeks: transport.seeks,
-  };
+function readControls(playback: Writable<Playback>, transport: AnimationTransport): void {
+  playback.hasPlayer = transport.hasPlayer;
+  playback.playState = transport.playState;
+  playback.playhead = transport.time;
+  playback.seeks = transport.seeks;
 }
+
+type Writable<T> = { -readonly [K in keyof T]: T[K] };
