@@ -14,8 +14,7 @@ import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
 import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
 import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
-import { loadedSprite } from '../../../resources/textures/spriteframes/loadingSprite';
-import { propertyWrites } from '../../../parser/overridePropertyWrites';
+import { useLoadedSprite } from '../../../resources/textures/spriteframes/useLoadedSprite';
 import { isBackward } from '../../../scene/playback/playbackTarget';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { animatedSprite2DEditRect } from './editRect';
@@ -50,10 +49,8 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // The animation the node holds pre-selects the Animation tab's clip.
   const { registerPlayer } = transport;
   const { speed_scale: speedScale } = props;
-  const loaded = useMemo(
-    () => (spriteFrames ? loadedSprite(propertyWrites(node.rawProperties), spriteFrames) : null),
-    [node.rawProperties, spriteFrames]
-  );
+  const writtenSprite = useLoadedSprite(node.rawProperties);
+  const loaded = spriteFrames ? writtenSprite : null;
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
     const autoplay = loaded?.animation || undefined;

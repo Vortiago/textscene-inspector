@@ -10,6 +10,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseAnimatedSprite2D } from './parser';
 import { AnimatedSprite2D } from './Component';
 import { parseTresFile } from '../../../parser/parsedResource';
+import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -460,6 +461,13 @@ animations = [{
 }]
 `;
 
+  /** A SpriteFrames that holds only `idle`. */
+  const IDLE_TRES = `[gd_resource type="SpriteFrames" format=3]
+
+[resource]
+animations = [{"frames": [], "loop": false, "name": &"idle", "speed": 5.0}]
+`;
+
   async function render(animation: string) {
     return renderTexts({ sprite_frames: 'ExtResource("4_sf")', animation });
   }
@@ -473,12 +481,16 @@ animations = [{
     fake.textures.seed('res://bump.png', bump);
     fake.textures.seed('res://idle.png', idle);
     fake.resources.seed('res://anim_player.tres', parseTresFile(TRES));
+    fake.resources.seed('res://idle_only.tres', parseTresFile(IDLE_TRES));
     const node = spriteOf(texts);
     return ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
           internalResources={[]}
-          externalResources={[{ id: '4_sf', type: 'SpriteFrames', path: 'res://anim_player.tres' }]}
+          externalResources={[
+            { id: '4_sf', type: 'SpriteFrames', path: 'res://anim_player.tres' },
+            { id: '5_idle', type: 'SpriteFrames', path: 'res://idle_only.tres' },
+          ]}
         >
           <AnimatedSprite2D node={node} />
         </SceneResourcesProvider>
@@ -495,6 +507,16 @@ animations = [{
   it('selects another clip from the same .tres', async () => {
     await render('&"bump"');
     expect(frameWidth()).toBe(24); // bump.png
+  });
+
+  it('keeps the animation an earlier SpriteFrames picked (animated_sprite_2d.cpp:318-326)', async () => {
+    const texts = overlayPropertyWrites(
+      { sprite_frames: 'ExtResource("5_idle")' },
+      { sprite_frames: 'ExtResource("4_sf")' }
+    );
+    await renderTexts(texts);
+    await ReactThreeTestRenderer.act(async () => {});
+    expect(frameWidth()).toBe(48); // idle.png, not the first clip of the later frames
   });
 
   it('draws the first clip for no animation, as set_sprite_frames picks it', async () => {

@@ -4,7 +4,7 @@ import { parseOptionalFloat } from '../../../parser/valueParsers.js';
 import { unquoteLiteral } from '../../../parser/utils.js';
 import type { SpriteFramesAnimation } from './types.js';
 
-type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
+export type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
 
 /**
  * The name `set_sprite_frames` leaves on a sprite that held `name` (animated_sprite_2d.cpp:318-326).
@@ -106,12 +106,12 @@ const TEXT_READING: SpriteWriteReading<string> = {
 };
 
 /**
- * The sprite the texts leave, each held SpriteFrames resolved to `animations`.
+ * The sprite the texts leave, each SpriteFrames from `framesAt` by its reference text.
  * @canonical Replay the sprite_frames, animation and frame texts of an animated sprite
  */
 export function loadedSprite(
   texts: Iterable<readonly [property: string, text: string]>,
-  animations: Animations | null
+  framesAt: (ref: string) => Animations | null
 ): LoadingSprite {
-  return replayedSprite(texts, TEXT_READING, () => animations);
+  return replayedSprite(texts, TEXT_READING, framesAt);
 }

@@ -104,27 +104,27 @@ describe('loadedSprite', () => {
       0,
     ],
   ] as const)('holds %s', (_case, texts, animation, frame) => {
-    const sprite = loadedSprite(texts, FRAMES);
+    const sprite = loadedSprite(texts, () => FRAMES);
     expect([sprite.animation, sprite.frame]).toEqual([animation, frame]);
   });
 
   it('keeps the default animation where the frames hold it', () => {
     const frames = new Map([...FRAMES, ['default', clip('default', 1)]]);
-    expect(loadedSprite([FRAMES_TEXT], frames).animation).toBe('default');
+    expect(loadedSprite([FRAMES_TEXT], () => frames).animation).toBe('default');
   });
 
   it('holds no name for frames with no animation', () => {
-    expect(loadedSprite([FRAMES_TEXT], new Map()).animation).toBe('');
+    expect(loadedSprite([FRAMES_TEXT], () => new Map()).animation).toBe('');
   });
 
   it('keeps the frame of an unchanged SpriteFrames written again', () => {
-    const sprite = loadedSprite([FRAMES_TEXT, ['frame', '2'], FRAMES_TEXT], FRAMES);
+    const sprite = loadedSprite([FRAMES_TEXT, ['frame', '2'], FRAMES_TEXT], () => FRAMES);
     expect(sprite.frame).toBe(2);
   });
 
   it('reads frame_progress at any point', () => {
-    expect(loadedSprite([['frame_progress', '0.5'], FRAMES_TEXT], FRAMES).progress).toBe(0);
-    expect(loadedSprite([FRAMES_TEXT, ['frame_progress', '0.5']], FRAMES).progress).toBe(0.5);
+    expect(loadedSprite([['frame_progress', '0.5'], FRAMES_TEXT], () => FRAMES).progress).toBe(0);
+    expect(loadedSprite([FRAMES_TEXT, ['frame_progress', '0.5']], () => FRAMES).progress).toBe(0.5);
   });
 });
 
