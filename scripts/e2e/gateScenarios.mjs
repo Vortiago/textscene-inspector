@@ -52,6 +52,11 @@ import {
 import { checkInGame, IN_GAME_FIXTURE, runInGameScenario } from './inGameScenario.mjs';
 import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from './inGameStretchScenario.mjs';
 import {
+  checkInGameShaderTime,
+  runInGameShaderTimeScenario,
+  SHADER_TIME_FIXTURE,
+} from './inGameShaderTimeScenario.mjs';
+import {
   CASES as CAMERA_BUTTON_CASES,
   checkCameraButtons,
   runCameraButtonsCase,
@@ -383,6 +388,15 @@ export const SCENARIOS = [
     check: checkInGame,
     measure: ({ openedIn, isPressed, dims, ink }) =>
       `in-game  opened-in=${openedIn} pressed=${isPressed} canvas=${dims.width}x${dims.height} ink=${ink?.inkPixels}`,
+  },
+  {
+    name: 'In-game shader time',
+    title: `In-game shader TIME: ${SHADER_TIME_FIXTURE}`,
+    seconds: 8,
+    run: runInGameShaderTimeScenario,
+    check: checkInGameShaderTime,
+    measure: ({ editor, game }) =>
+      `in-game shader time  editor=${JSON.stringify(editor)} game=${JSON.stringify(game)}`,
   },
   {
     name: 'In-game stretch',

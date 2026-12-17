@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { GameViewContents } from './GameViewContents';
+import { RunningGameScope } from '../contexts/EditorHintContext';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import { ViewportPassOrchestrator } from '../contexts/ViewportPassRegistryContext';
@@ -133,7 +134,9 @@ async function drawsOf(source: string): Promise<Draw[]> {
   const captured: { current: THREE.WebGLRenderer | null } = { current: null };
   const renderer = await ReactThreeTestRenderer.create(
     <TscnSceneProvider scene={openScene({ source, provider })}>
-      <GameViewContents />
+      <RunningGameScope>
+        <GameViewContents />
+      </RunningGameScope>
       <CaptureRenderer captured={captured} />
       <ViewportPassOrchestrator />
     </TscnSceneProvider>

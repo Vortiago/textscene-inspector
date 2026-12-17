@@ -1,0 +1,52 @@
+[gd_scene load_steps=5 format=3]
+
+; The one variable: the view. The 2D editor holds shader `TIME` at 0 with no player selected (the
+; golden) or with the player stopped (the E2E), a departure from Godot's editor. The In-game view runs
+; it as a running game does (`renderer_compositor_rd.cpp:111`), with the player selected (the E2E).
+; No other golden: every other `TIME` golden selects or seeks a clock before its capture.
+; Tests: CanvasRendererScope.test.tsx, inGameShaderTimeScenario.test.mjs.
+
+[sub_resource type="Shader" id="Shader_time"]
+code = "shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(fract(TIME * 0.5), 0.4, 1.0 - fract(TIME * 0.5), 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_time"]
+shader = SubResource("Shader_time")
+
+[sub_resource type="Animation" id="Animation_slide"]
+resource_name = "slide"
+length = 2.0
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/path = NodePath("Marker:position")
+tracks/0/interp = 1
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 2),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector2(0, 150), Vector2(290, 150)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_main"]
+_data = {
+&"slide": SubResource("Animation_slide")
+}
+
+[node name="Main" type="Node2D"]
+
+[node name="Pulse" type="Polygon2D" parent="."]
+material = SubResource("ShaderMaterial_time")
+polygon = PackedVector2Array(0, 0, 320, 0, 320, 140, 0, 140)
+
+[node name="Marker" type="Polygon2D" parent="."]
+position = Vector2(0, 150)
+polygon = PackedVector2Array(0, 0, 30, 0, 30, 30, 0, 30)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("AnimationLibrary_main")
+}

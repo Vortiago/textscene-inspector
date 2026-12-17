@@ -1,16 +1,17 @@
 import { Canvas } from '@react-three/fiber';
-import { usePreviewFrameloop } from '../contexts/PreviewVisibilityContext.js';
-import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
+import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
+import { useStageCanvas } from '../viewStage/viewStage.js';
 import { CanvasRendererScope } from '../canvasRenderer/CanvasRendererScope.js';
 import { StageRoot } from '../StageRoot.js';
 import { GameViewContents } from './GameViewContents.js';
 import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
+import { RunningGameScope } from '../contexts/EditorHintContext.js';
 
 export function GameView({ className }: { className?: string }) {
-  const frameloop = usePreviewFrameloop();
+  const stage = useStageCanvas('in-game');
   return (
     <StageRoot className={className}>
-      <Canvas {...CANVAS_RENDERER_PROPS} gl={CANVAS_RENDERER_GL} frameloop={frameloop}>
+      <Canvas {...CANVAS_RENDERER_PROPS} {...stage}>
         <GameCanvasContents />
       </Canvas>
     </StageRoot>
@@ -22,9 +23,11 @@ export function GameCanvasContents() {
   return (
     <>
       <FirstLoadHold />
-      <CanvasRendererScope>
-        <GameViewContents />
-      </CanvasRendererScope>
+      <RunningGameScope>
+        <CanvasRendererScope>
+          <GameViewContents />
+        </CanvasRendererScope>
+      </RunningGameScope>
     </>
   );
 }

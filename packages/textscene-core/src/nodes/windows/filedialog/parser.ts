@@ -19,7 +19,8 @@ import {
   type FileDialogLocation,
 } from './location';
 import { stringToInt } from '../../../godot/string/string.js';
-import { indexedKeyRegex } from '../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../godot/classdb/indexedFamily.js';
+import { FILE_DIALOG_OPTIONS } from '../../../godot/classdb/propertyListFamilies.js';
 import { boolOr, intOr } from '../../../parser/valueParsers';
 import { MAX_WALKED_ELEMENTS } from '../../2d/ui/shared/countWalk';
 import { viewportParseContext } from '../../viewport/shared/parser';
@@ -63,8 +64,7 @@ export interface FileDialogProperties extends ConfirmationDialogProperties, File
   selected_row: number | null;
 }
 
-/** `PropertyListHelper` reads the index with `is_valid_int`, a sign included (`property_list_helper.cpp:50-58`). */
-const OPTION_KEY = indexedKeyRegex('^option_(#)/(name|values|default)$', 'is_valid_int');
+const OPTION_KEY = familyKeyRegex(FILE_DIALOG_OPTIONS, '/(name|values|default)$');
 
 /** A negative index never reaches the setter, so `option_-1/name` is not set (`property_list_helper.cpp:58-59`, measured in Godot 4.6.3). */
 function optionIndex(raw: string, count: number): number | undefined {

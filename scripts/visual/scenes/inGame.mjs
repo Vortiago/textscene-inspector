@@ -10,6 +10,8 @@ export const IN_GAME_SCENES = [
     mode: 'in-game',
     canvas: GAME_WINDOW,
   },
+  // The one variable: the view. The 2D editor holds shader TIME at 0, where the In-game view runs it.
+  { name: 'in-game-shader-time-editor-hold', file: 'in-game/unit-in-game-shader-time.tscn', mode: '2d' },
   // The Camera2D's offset moves the view, and a CanvasLayer bar stays at the top of the window.
   { name: 'in-game-camera2d', file: 'in-game/unit-in-game-camera2d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
   // A CanvasLayer's ColorRect over the 3D world of the root viewport.

@@ -172,3 +172,12 @@ export function meanColourUnderMask(buffer, mask) {
   if (count === 0) return null;
   return { r: sum.r / count, g: sum.g / count, b: sum.b / count };
 }
+
+/**
+ * The RGBA of a decoded PNG at a pixel.
+ * @canonical Read one pixel of a decoded PNG.
+ */
+export function rgbaAt(png, { x, y }) {
+  const at = (y * png.width + x) * 4;
+  return [...png.data.subarray(at, at + 4)];
+}
