@@ -24,12 +24,16 @@ export const VIEWPORT_MODE_STORAGE_KEY = 'tsi.viewportMode';
 export const FRAME_ON_OPEN_STORAGE_KEY = 'tsi.frameOnOpen';
 /** Off opens 2D at zoom 1 on the frame's origin, as a Godot render: captureContext.mjs seeds it. */
 export const FIT_ON_OPEN_2D_STORAGE_KEY = 'tsi.fitOnOpen2D';
+/** The previewer opens with shaders held, so a scene holds still to inspect (ADR-0083). */
+export const PREVIEWER_SHOW: ViewShow = { ...DEFAULT_SHOW, playShaders: false };
+
 /** The helpers a session keeps. A user who hides the fog for speed keeps it hidden on the next open. */
 export const SHOW_STORAGE_KEYS = {
   gizmos: 'tsi.showGizmos',
   grid: 'tsi.showGrid',
   fog: 'tsi.showFog',
   performance: 'tsi.showPerformance',
+  playShaders: 'tsi.playShaders',
 } as const satisfies Partial<Record<keyof ViewShow, string>>;
 
 export type PersistedShowKey = keyof typeof SHOW_STORAGE_KEYS;
@@ -54,7 +58,7 @@ function isViewportMode(value: unknown): value is ViewportMode {
 /** The preferences of a session that persisted none: 3D, the default helpers, Godot's fixed orbit. */
 const DEFAULT_VIEWPORT: PersistedViewport = {
   mode: '3D',
-  show: DEFAULT_SHOW,
+  show: PREVIEWER_SHOW,
   frameOnOpen: false,
   fitOnOpen2D: true,
 };
@@ -71,7 +75,7 @@ export function readPersistedViewport(): PersistedViewport {
     show: Object.fromEntries(
       Object.entries(SHOW_STORAGE_KEYS).map(([key, storageKey]) => [
         key,
-        readPersisted(storageKey, DEFAULT_SHOW[key as PersistedShowKey], isBoolean),
+        readPersisted(storageKey, PREVIEWER_SHOW[key as PersistedShowKey], isBoolean),
       ])
     ),
     frameOnOpen: readPersisted(FRAME_ON_OPEN_STORAGE_KEY, DEFAULT_VIEWPORT.frameOnOpen, isBoolean),
@@ -95,9 +99,9 @@ interface ViewportModeValue {
 
 const DEFAULT_VALUE: ViewportModeValue = {
   mode: DEFAULT_VIEWPORT.mode,
-  show: DEFAULT_SHOW,
+  show: PREVIEWER_SHOW,
   frameOnOpen: DEFAULT_VIEWPORT.frameOnOpen,
-  quality: legacyQuality(DEFAULT_SHOW.fog),
+  quality: legacyQuality(PREVIEWER_SHOW.fog),
   setQuality: () => {},
   setMode: () => {},
   setShow: () => {},
@@ -124,7 +128,7 @@ export function ViewportModeProvider({
   initialFrameOnOpen = DEFAULT_VIEWPORT.frameOnOpen,
 }: ViewportModeProviderProps) {
   const [mode, setMode] = useState<ViewportMode>(initialMode);
-  const [show, setWholeShow] = useState(() => withShown(DEFAULT_SHOW, initialShow));
+  const [show, setWholeShow] = useState(() => withShown(PREVIEWER_SHOW, initialShow));
   const [choice, setQuality] = useState(initialQuality);
   // The old Display preference hid fog in the editor alone, until the first explicit quality choice.
   const quality = choice ?? legacyQuality(mode === 'in-game' || show.fog);

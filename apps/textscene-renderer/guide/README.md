@@ -630,9 +630,10 @@ view.update({ show: { grid: true, collisions: true } });
 | `previewEnvironment` | `true`  | The editor preview sky, while the scene has no WorldEnvironment               | The preview environment button    |
 | `fog`                | `true`  | The Environment's depth and volumetric fog                                    | none, Godot always draws it       |
 | `performance`        | `false` | A panel over the view with the frame numbers and the time of each render step | View Frame Time                   |
+| `playShaders`        | `true`  | Shader `TIME` moves, so a shader that reads it animates. The previewer holds it. | none, Godot's editor always moves it |
 
 At default quality, In-game draws every Label3D and the scene fog without editor helpers, whatever `show`
-holds. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in
+holds, and shader `TIME` always moves. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in
 React, where a key left out has its default.
 
 `quality` applies in all modes. Set `renderScale` to a fraction above zero through 1 to reduce the

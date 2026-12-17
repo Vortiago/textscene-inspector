@@ -23,6 +23,7 @@ const EVERY_HELPER: ViewShow = {
   previewEnvironment: true,
   fog: false,
   performance: true,
+  playShaders: false,
 };
 
 function Editor({ children }: { children: ReactNode }) {
@@ -49,6 +50,7 @@ describe('useViewShow', () => {
       previewEnvironment: true,
       fog: true,
       performance: false,
+      playShaders: true,
     });
   });
 
@@ -80,6 +82,10 @@ describe('useViewShow', () => {
       fog: true,
       performance: true,
     });
+  });
+
+  it('plays shaders where the game runs, whatever the show holds', () => {
+    expect(renderHook(() => useViewShow(), { wrapper: RunningGame }).result.current.playShaders).toBe(true);
   });
 });
 

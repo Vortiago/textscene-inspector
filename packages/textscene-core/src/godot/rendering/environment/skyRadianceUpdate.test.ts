@@ -3,7 +3,6 @@ import {
   isSkyRadianceBehind,
   newSkyRadianceUpdate,
   noteSkyFrame,
-  restartSkyClock,
   stepSkyRadiance,
   type SkyUpdateMode,
 } from './skyRadianceUpdate';
@@ -157,14 +156,6 @@ describe('noteSkyFrame', () => {
     expect(noteSkyFrame(update, reads(false, true), 0, ORIGIN)).toBe(false);
     expect(noteSkyFrame(update, reads(false, true), 0, { x: 0, y: 2, z: 0 })).toBe(true);
     expect(noteSkyFrame(update, reads(false, true), 0, { x: 0, y: 2.000001, z: 0 })).toBe(false);
-  });
-
-  it('dirties a sky that reads TIME after a restart, even at an earlier TIME', () => {
-    const update = newSkyRadianceUpdate();
-    noteSkyFrame(update, reads(true, false), 3, ORIGIN);
-    restartSkyClock(update);
-    expect(noteSkyFrame(update, reads(true, false), 0, ORIGIN)).toBe(true);
-    expect(noteSkyFrame(update, reads(true, false), 0, ORIGIN)).toBe(false);
   });
 
   it('leaves a sky that reads neither clean', () => {

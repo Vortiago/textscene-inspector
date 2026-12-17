@@ -6,15 +6,10 @@ import { hasShadowPass } from '../testing/shadowPassMark';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import type { ReactNode } from 'react';
 import { RunningGameScope } from '../contexts/EditorHintContext';
+import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { ProvidedAnimationTransport, type AnimationTransport } from '../contexts/AnimationTransportContext';
 import { transportWithNoControls } from '../contexts/animationTransport.testkit';
 
-const NO_PLAYER: AnimationTransport = { ...transportWithNoControls() };
-const STOPPED_PLAYER: AnimationTransport = {
-  ...transportWithNoControls(),
-  hasPlayer: true,
-  playState: 'stopped',
-};
 const PLAYING_PLAYER: AnimationTransport = {
   ...transportWithNoControls(),
   hasPlayer: true,
@@ -78,33 +73,35 @@ describe('CanvasRendererScope', () => {
     expect(rendered.scene.findAllByProps({ name: 'drawn' })).toHaveLength(1);
   });
 
-  it('advances the shader TIME in a running game while the Animation controls stand stopped', async () => {
+  it('advances the shader TIME in a running game while Play shaders is off', async () => {
     const time = await shaderTimeAfterFrames((scope) => (
       <RunningGameScope>
-        <ProvidedAnimationTransport transport={STOPPED_PLAYER}>{scope}</ProvidedAnimationTransport>
+        <ViewShowProvider show={{ playShaders: false }}>{scope}</ViewShowProvider>
       </RunningGameScope>
     ));
 
     expect(time).toBeGreaterThan(0);
   });
 
-  it('holds the shader TIME still in an editor view whose host controls select no player', async () => {
+  it('advances the shader TIME by default, as a renderer page with no Display menu draws it', async () => {
+    expect(await shaderTimeAfterFrames((scope) => scope)).toBeGreaterThan(0);
+  });
+
+  it('holds the shader TIME at 0 in an editor view while Play shaders is off', async () => {
     const time = await shaderTimeAfterFrames((scope) => (
-      <ProvidedAnimationTransport transport={NO_PLAYER}>{scope}</ProvidedAnimationTransport>
+      <ViewShowProvider show={{ playShaders: false }}>{scope}</ViewShowProvider>
     ));
 
     expect(time).toBe(0);
   });
 
-  it('advances the shader TIME in an editor view with no host controls, as a renderer page draws it', async () => {
-    expect(await shaderTimeAfterFrames((scope) => scope)).toBeGreaterThan(0);
-  });
-
-  it('advances the shader TIME in an editor view while the Animation controls play', async () => {
+  it('holds the shader TIME in an editor view while the Animation controls play', async () => {
     const time = await shaderTimeAfterFrames((scope) => (
-      <ProvidedAnimationTransport transport={PLAYING_PLAYER}>{scope}</ProvidedAnimationTransport>
+      <ViewShowProvider show={{ playShaders: false }}>
+        <ProvidedAnimationTransport transport={PLAYING_PLAYER}>{scope}</ProvidedAnimationTransport>
+      </ViewShowProvider>
     ));
 
-    expect(time).toBeGreaterThan(0);
+    expect(time).toBe(0);
   });
 });
