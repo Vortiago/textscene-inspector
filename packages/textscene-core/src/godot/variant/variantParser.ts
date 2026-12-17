@@ -217,6 +217,7 @@ export function fileBoolArgument(
   return converted.type === VARIANT_TYPE.BOOL && converted.value;
 }
 
+// The reader leaves a container typed by an unverified script unassigned: this takes the script as valid.
 function hasAssignedElements(value: VariantValue, reading: VariantReading): boolean {
   if (value.type === VARIANT_TYPE.ARRAY && value.elementType) {
     return canAssignArrayElements(value);

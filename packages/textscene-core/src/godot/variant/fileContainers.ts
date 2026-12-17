@@ -1,6 +1,6 @@
 import { ridOwner, type RidSourceReading } from './resourceRid.js';
 import { fmix32, murmur3One32 } from '../math/hashFuncs.js';
-import { assignedArray, assignedElement, canAssignTypedElement, type TypedArray } from './variantCast.js';
+import { assignedArray, assignedElement, canAssignTypedElement, type ArrayValue } from './variantCast.js';
 import { variantKeyHash } from './variantKeyHash.js';
 import { VARIANT_TYPE as T } from './variantType.js';
 import type { ContainerType, VariantValue } from './variantValue.js';
@@ -10,6 +10,10 @@ type Entry = [VariantValue, VariantValue];
 
 const isUnverifiedScript = (type: ContainerType | undefined): boolean =>
   type !== undefined && 'unverifiedScript' in type;
+
+// Only its validity decides an unverified script, so the reader leaves that side untyped.
+const knownType = (type: ContainerType | undefined): ContainerType | undefined =>
+  isUnverifiedScript(type) ? undefined : type;
 
 /** The containers of one read, keyed by Godot's Variant equality, with objects told apart by identity. */
 export class FileContainers {
@@ -138,7 +142,7 @@ export class FileContainers {
   }
 
   /** `array.assign` (variant_parser.cpp:1407); an unverified script keeps all, as its validity decides. */
-  array(value: TypedArray): VariantValue {
+  array(value: ArrayValue): VariantValue {
     return isUnverifiedScript(value.elementType) ? value : assignedArray(value, this.element);
   }
 
@@ -147,23 +151,30 @@ export class FileContainers {
     if (value.entries.length < 2 && !value.keyType && !value.valueType) return value;
     const source = new Map<number, Entry>();
     for (const [k, v] of value.entries) this.put(source, k, v);
-    const deduped = { ...value, entries: [...source.values()] };
-    return isUnverifiedScript(value.keyType) || isUnverifiedScript(value.valueType)
-      ? deduped
-      : this.typed(deduped);
+    const entries = [...source.values()];
+    return {
+      ...value,
+      entries: this.assigned(entries, knownType(value.keyType), knownType(value.valueType)),
+    };
   }
 
-  /** `dict.assign` (variant_parser.cpp:1324), an unverified script taken as valid: empty on a refusal. */
+  /** `dict.assign` (variant_parser.cpp:1324) of a deduplicated dictionary, an unverified script as valid. */
   typed(value: Dictionary): Dictionary {
-    if (!value.keyType && !value.valueType) return value;
+    return { ...value, entries: this.assigned(value.entries, value.keyType, value.valueType) };
+  }
+
+  private assigned(
+    entries: Dictionary['entries'],
+    keyType?: ContainerType,
+    valueType?: ContainerType
+  ): Dictionary['entries'] {
+    if (!keyType && !valueType) return entries;
     const result = new Map<number, Entry>();
-    for (const [k, v] of value.entries) {
-      if (!canAssignTypedElement(k, value.keyType) || !canAssignTypedElement(v, value.valueType)) {
-        return { ...value, entries: [] };
-      }
-      this.put(result, this.element(k, value.keyType), this.element(v, value.valueType));
+    for (const [k, v] of entries) {
+      if (!canAssignTypedElement(k, keyType) || !canAssignTypedElement(v, valueType)) return [];
+      this.put(result, this.element(k, keyType), this.element(v, valueType));
     }
-    return { ...value, entries: [...result.values()] };
+    return [...result.values()];
   }
 }
 

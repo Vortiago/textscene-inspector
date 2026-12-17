@@ -165,7 +165,7 @@ export class ValueReader {
     this.classExists = reading.classExists ?? (() => true);
   }
 
-  // Lazy: most values hold no container, and the containers keep four maps.
+  // Lazy: most values hold no container, and the containers keep several maps.
   private get containers(): FileContainers {
     return (this.fileContainers ??= new FileContainers(this.reading.ridSourceOf));
   }
