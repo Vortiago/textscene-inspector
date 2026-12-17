@@ -10,7 +10,11 @@ export interface StageLine {
   readonly line: number;
 }
 
-/** Each line of `text` as a stage line of `file`. */
+/**
+ * Each line of `text` as a stage line of `file`.
+ *
+ * @canonical The stage lines of a source text
+ */
 export const stageLinesOf = (text: string, file: string): StageLine[] =>
   text.split('\n').map((line, index) => ({ text: line, file, line: index + 1 }));
 

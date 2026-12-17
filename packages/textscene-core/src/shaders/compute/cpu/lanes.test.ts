@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arithmeticLane, convertedLane, isSignedInteger, laneBits, laneStorer } from './lanes.js';
+import { arithmeticLane, convertedLane, isSignedInteger, laneBits, lanesOf, laneStorer } from './lanes.js';
 
 describe('a 16-bit integer lane', () => {
   it('wraps a number to the low 16 bits, signed for int16', () => {
@@ -70,5 +70,16 @@ describe('laneBits', () => {
   it('keeps a 32-bit lane whole', () => {
     expect(laneBits('int', -1)).toBe(-1);
     expect(laneBits('uint', 0xffffffff)).toBe(0xffffffff);
+  });
+});
+
+describe('lanesOf', () => {
+  it('gives a scalar as one lane', () => {
+    expect(lanesOf(3)).toEqual([3]);
+  });
+
+  it('gives a vector as its own lanes', () => {
+    const vector = [1, 2, 3];
+    expect(lanesOf(vector)).toBe(vector);
   });
 });

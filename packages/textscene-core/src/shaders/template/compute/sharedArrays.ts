@@ -26,7 +26,11 @@ export interface SharedArray {
 export const isSharedGlobal = (part: TemplateDeclaration): part is GlobalNode =>
   part.kind === 'global' && part.qualifiers.words.includes('shared');
 
-/** The names of every `shared` variable of `stage`. */
+/**
+ * The names of every `shared` variable of `stage`.
+ *
+ * @canonical The shared variables of a compute stage
+ */
 export const sharedNamesOf = (stage: TemplateStageNode): Set<string> =>
   new Set(
     stage.declarations.filter(isSharedGlobal).flatMap((part) => part.declarators.map(({ name }) => name))
