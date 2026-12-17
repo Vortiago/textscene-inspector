@@ -12,6 +12,7 @@ import { materialProgramInputs } from '../materialProgramInputs';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { useGizmoLook } from '../gizmo/useGizmoLook';
 import { GIZMO_RENDER_ORDER, GizmoGroup } from './GizmoGroup';
+import { useKeptProgramsRef } from '../keptPrograms/keptPrograms';
 
 interface GizmoMeshProps {
   /** Null draws nothing. */
@@ -43,12 +44,13 @@ export function GizmoMesh({ geometry, color: ownColor, alpha: ownAlpha, order = 
       }),
     [color, opacity, hasVertexColors]
   );
+  const keepPrograms = useKeptProgramsRef();
   if (!geometry) return null;
 
   return (
     <GizmoGroup>
       <mesh renderOrder={GIZMO_RENDER_ORDER + order} geometry={geometry}>
-        <meshBasicMaterial key={program.key} {...program.props} />
+        <meshBasicMaterial ref={keepPrograms} key={program.key} {...program.props} />
       </mesh>
     </GizmoGroup>
   );

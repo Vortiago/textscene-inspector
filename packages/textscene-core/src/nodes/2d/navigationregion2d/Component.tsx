@@ -21,6 +21,7 @@ import {
 } from '../../../r3f/navigationOverlay';
 import type { NavigationRegion2DProperties } from './types';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
+import { useKeptProgramsRef } from '../../../r3f/keptPrograms/keptPrograms';
 
 /** Literal-only, so the key is constant and the overlay never remounts. */
 const NAV_FACES_MATERIAL = materialProgramInputs({
@@ -48,6 +49,7 @@ export function NavigationRegion2D({ node, children }: NodeComponentProps) {
   // component, so dispose them on rebuild and unmount.
   useDisposeOnRelease(overlay?.faces);
   useDisposeOnRelease(overlay?.edges);
+  const keepPrograms = useKeptProgramsRef();
 
   return (
     <Node2D node={node}>
@@ -55,11 +57,19 @@ export function NavigationRegion2D({ node, children }: NodeComponentProps) {
         <>
           <mesh renderOrder={1}>
             <primitive object={overlay.faces} attach="geometry" />
-            <meshBasicMaterial key={NAV_FACES_MATERIAL.key} {...NAV_FACES_MATERIAL.props} />
+            <meshBasicMaterial
+              ref={keepPrograms}
+              key={NAV_FACES_MATERIAL.key}
+              {...NAV_FACES_MATERIAL.props}
+            />
           </mesh>
           <lineSegments renderOrder={2}>
             <primitive object={overlay.edges} attach="geometry" />
-            <lineBasicMaterial key={NAV_EDGES_MATERIAL.key} {...NAV_EDGES_MATERIAL.props} />
+            <lineBasicMaterial
+              ref={keepPrograms}
+              key={NAV_EDGES_MATERIAL.key}
+              {...NAV_EDGES_MATERIAL.props}
+            />
           </lineSegments>
         </>
       )}
