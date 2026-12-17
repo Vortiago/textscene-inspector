@@ -49,9 +49,7 @@ validatorRegistry.registerAll('BoneConstraint3D', {
     unknownCode: 'INVALID_BONE_CONSTRAINT_SETTING',
     describes: 'BoneConstraint3D setting',
     negativeIndex: {
-      // Each subclass refuses a negative index in its own `_set`, and the base's
-      // accessors do the same through ERR_FAIL_INDEX on `settings.size()`.
-      cite: 'bone_constraint_3d.cpp:165',
+      cite: 'bone_constraint_3d.cpp:39',
       message: (index) => `Setting index ${index} is negative, so Godot drops the write`,
       code: 'INVALID_BONE_CONSTRAINT_SETTING_INDEX',
     },

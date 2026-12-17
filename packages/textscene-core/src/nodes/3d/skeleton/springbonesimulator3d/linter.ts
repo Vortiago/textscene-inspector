@@ -19,12 +19,16 @@ import {
 } from '../../../../godot/classdb/indexedKey.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { registerPastCountRule } from '../shared/pastCountRule.js';
+import { pastCountArm, pastCountReport } from '../shared/pastCount.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
 import { armEmits, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
+  settingIndexOutOfRange: pastCountArm(
+    SPRING_BONE_SIMULATOR_3D_SETTINGS,
+    'springbonesimulator3d-setting-index-out-of-range'
+  ),
   sharedConfigIgnored: {
     severity: 'error',
     ruleName: 'springbonesimulator3d-shared-config-ignored',
@@ -116,8 +120,8 @@ function readBool(raw: string | undefined, fallback: boolean): boolean {
 }
 
 function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
   const { node } = context;
+  const diagnostics = pastCountReport(node, SPRING_BONE_SIMULATOR_3D_SETTINGS, arms.settingIndexOutOfRange);
   const rawProps = node.rawProperties;
 
   // Absent means zero: `LocalVector<SpringBone3DSetting *> settings`
@@ -240,8 +244,9 @@ const springBoneSimulator3DValidationRule: LintRule = {
   meta: {
     name: 'valid-springbonesimulator3d-settings',
     description:
-      "Validates SpringBoneSimulator3D's two config modes against individual_config, and its two " +
-      'collision lists against enable_all_child_collisions',
+      "Validates SpringBoneSimulator3D's settings/<i>/… indices against setting_count, its " +
+      'two config modes against individual_config, and its two collision lists against ' +
+      'enable_all_child_collisions',
     category: 'validation',
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, 'SpringBoneSimulator3D'),
     emits: armEmits(arms),
@@ -250,4 +255,3 @@ const springBoneSimulator3DValidationRule: LintRule = {
 };
 
 ruleRegistry.register(springBoneSimulator3DValidationRule);
-registerPastCountRule(SPRING_BONE_SIMULATOR_3D_SETTINGS);

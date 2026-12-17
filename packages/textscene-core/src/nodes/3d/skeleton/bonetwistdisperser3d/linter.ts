@@ -5,11 +5,15 @@ import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { ruleCount } from '../../../../godot/variant/intSlots.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { BONE_TWIST_DISPERSER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { registerPastCountRule } from '../shared/pastCountRule.js';
+import { pastCountArm, pastCountReport } from '../shared/pastCount.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { armEmits, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
+  settingIndexOutOfRange: pastCountArm(
+    BONE_TWIST_DISPERSER_3D_SETTINGS,
+    'bonetwistdisperser3d-setting-index-out-of-range'
+  ),
   jointIndexOutOfRange: {
     severity: 'error',
     ruleName: 'bonetwistdisperser3d-joint-index-out-of-range',
@@ -63,8 +67,8 @@ function resolveJointCounts(properties: Record<string, string>): Map<number, num
 }
 
 function checkBoneTwistDisperser3D(context: RuleContext): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
   const { node } = context;
+  const diagnostics = pastCountReport(node, BONE_TWIST_DISPERSER_3D_SETTINGS, arms.settingIndexOutOfRange);
   const rawProps = node.rawProperties;
 
   // Absent means zero: `LocalVector<BoneTwistDisperser3DSetting *> settings`
@@ -128,7 +132,8 @@ function checkBoneTwistDisperser3D(context: RuleContext): Diagnostic[] {
 const boneTwistDisperser3DValidationRule: LintRule = {
   meta: {
     name: 'valid-bonetwistdisperser3d-settings',
-    description: "Validates BoneTwistDisperser3D's joint twist amounts against each setting's joint_count",
+    description:
+      "Validates BoneTwistDisperser3D's settings/<i>/… indices against setting_count and its joint twist amounts against each setting's joint_count",
     category: 'validation',
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, 'BoneTwistDisperser3D'),
     emits: armEmits(arms),
@@ -137,4 +142,3 @@ const boneTwistDisperser3DValidationRule: LintRule = {
 };
 
 ruleRegistry.register(boneTwistDisperser3DValidationRule);
-registerPastCountRule(BONE_TWIST_DISPERSER_3D_SETTINGS);

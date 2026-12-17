@@ -26,9 +26,9 @@ Strict parsing format-checks these `TwoBoneIK3D` properties, plus 1 inherited fr
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
-| `valid-twoboneik3d-settings` (type-family match) | `twoboneik3d-pole-direction-vector-ignored` | error |
+| `valid-twoboneik3d-settings` (type-family match) | `twoboneik3d-setting-index-out-of-range` | error |
+|  | `twoboneik3d-pole-direction-vector-ignored` | error |
 |  | `twoboneik3d-setting-missing-target-node` | warning |
-| `valid-twoboneik3d-setting-indices` (type-family match) | `twoboneik3d-setting-index-out-of-range` | error |
 <!-- lint:end -->
 
 The parser ignores writes outside `setting_count` and preserves values beyond the inspector hints. A `pole_direction_vector` written before the custom direction is selected leaves the default zero vector. A bone name takes precedence over an index. A missing target, pole or joint leaves the pose unchanged.

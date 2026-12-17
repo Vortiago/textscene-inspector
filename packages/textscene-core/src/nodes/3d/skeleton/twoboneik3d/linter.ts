@@ -7,13 +7,14 @@ import { listIndices, listWrittenIndices, unsatisfiedIndices } from '../../../..
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { TWO_BONE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { registerPastCountRule } from '../shared/pastCountRule.js';
+import { pastCountArm, pastCountReport } from '../shared/pastCount.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { resolveTwoBoneSettingLeaf } from './linterParser.js';
 import { SecondaryDirection } from '../../../../godot/scene/skeletonModifier.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
+  settingIndexOutOfRange: pastCountArm(TWO_BONE_IK_3D_SETTINGS, 'twoboneik3d-setting-index-out-of-range'),
   poleDirectionVectorIgnored: {
     severity: 'error',
     ruleName: 'twoboneik3d-pole-direction-vector-ignored',
@@ -33,8 +34,8 @@ const arms = {
 const SETTING_KEY_RE = familyKeyRegex(TWO_BONE_IK_3D_SETTINGS, '/(.*)$');
 
 function checkTwoBoneIK3D(context: RuleContext): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
   const { node } = context;
+  const diagnostics = pastCountReport(node, TWO_BONE_IK_3D_SETTINGS, arms.settingIndexOutOfRange);
   const rawProps = node.rawProperties;
 
   // Absent means zero: `LocalVector<IKModifier3DSetting *> settings`
@@ -124,7 +125,7 @@ const twoBoneIK3DValidationRule: LintRule = {
   meta: {
     name: 'valid-twoboneik3d-settings',
     description:
-      "Validates TwoBoneIK3D's settings for a missing target node and its pole direction vector against pole_direction",
+      "Validates TwoBoneIK3D's settings/<i>/… indices against setting_count and its pole direction vector against pole_direction",
     category: 'validation',
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, 'TwoBoneIK3D'),
     emits: armEmits(arms),
@@ -133,4 +134,3 @@ const twoBoneIK3DValidationRule: LintRule = {
 };
 
 ruleRegistry.register(twoBoneIK3DValidationRule);
-registerPastCountRule(TWO_BONE_IK_3D_SETTINGS);
