@@ -61,12 +61,13 @@ const pastCountRuleNames = new Set(
   families.flatMap((family) => pastCountArmsOf(family).map((arm) => arm.ruleName))
 );
 
-const concreteCases = Object.keys(CLASSDB_CLASSES).flatMap((type) =>
-  families
-    .filter((family) => firstRefusal(family) === family && descendsFromClass(type, family.owner))
-    .filter(() => canInstantiate(type))
-    .map((family) => ({ type, family }))
-);
+const concreteCases = Object.keys(CLASSDB_CLASSES)
+  .filter(canInstantiate)
+  .flatMap((type) =>
+    families
+      .filter((family) => firstRefusal(family) === family && descendsFromClass(type, family.owner))
+      .map((family) => ({ type, family }))
+  );
 
 describe.each(concreteCases)('a $type node', ({ type, family }) => {
   it(`reports an index at ${family.countKey.key} once, through ${family.owner}'s rule`, () => {

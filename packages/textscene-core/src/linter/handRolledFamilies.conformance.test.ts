@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { pastCountArmsOf } from './testing/pastCountArms.js';
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import * as handRolled from '../godot/classdb/handRolledFamilies.js';
-import * as propertyList from '../godot/classdb/propertyListFamilies.js';
-import * as skeletonModifier from '../godot/classdb/skeletonModifierFamilies.js';
+import { DECLARED_FAMILIES } from './testing/declaredFamilies.js';
 import { atLeast, linterDir, walk } from './testing/ruleNameScrape.js';
 import './testing/testkit';
 // The node owners' rules, which `pastCountArmsOf` finds only once they register.
@@ -71,17 +70,14 @@ describe('the family readers', () => {
     expect(literal).toEqual([]);
   });
 
-  it.each([...families, ...Object.values(propertyList), ...Object.values(skeletonModifier)].map(identity))(
-    'spell no %s key by hand',
-    (name) => {
-      const prefix = name.split(' ')[1]!;
-      const handSpelled = new RegExp(
-        `(?:indexedKeyRegex\\(\\s*'\\^|(?:visitIndexedKeys|indexedElements)\\(\\s*[^,]+,\\s*')${prefix}`
-      );
-      const offenders = sources
-        .filter(({ path, src }) => !(`${path} ${prefix}` in OTHER_OWNERS) && handSpelled.test(src))
-        .map(({ path }) => path);
-      expect(offenders).toEqual([]);
-    }
-  );
+  it.each(Object.values(DECLARED_FAMILIES).map(identity))('spell no %s key by hand', (name) => {
+    const prefix = name.split(' ')[1]!;
+    const handSpelled = new RegExp(
+      `(?:indexedKeyRegex\\(\\s*'\\^|(?:visitIndexedKeys|indexedElements)\\(\\s*[^,]+,\\s*')${prefix}`
+    );
+    const offenders = sources
+      .filter(({ path, src }) => !(`${path} ${prefix}` in OTHER_OWNERS) && handSpelled.test(src))
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
 });

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { lint, node, scene } from '../../../../linter/testing/testkit';
-import { pastCountArm, pastCountReport } from './pastCount.js';
+import { pastCountReport } from './pastCount.js';
+import { pastCountArm } from '../../../../linter/ruleArms.js';
 import '../aimmodifier3d/index.linter.js';
 import '../limitangularvelocitymodifier3d/index.linter.js';
 

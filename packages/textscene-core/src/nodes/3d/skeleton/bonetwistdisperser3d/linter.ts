@@ -5,9 +5,9 @@ import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { ruleCount } from '../../../../godot/variant/intSlots.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { BONE_TWIST_DISPERSER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountArm, pastCountReport } from '../shared/pastCount.js';
+import { pastCountReport } from '../shared/pastCount.js';
 import { stringToInt } from '../../../../godot/string/string.js';
-import { armEmits, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
+import { armEmits, pastCountArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
   settingIndexOutOfRange: pastCountArm(

@@ -9,7 +9,7 @@ import { pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
 import { TAB_BAR_TABS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { ruleCount, ruleInt } from '../../../../godot/variant/intSlots.js';
-import { armDiagnostic, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
+import { pastCountArm, armDiagnostic, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
   currentTabOutOfRange: {
@@ -17,11 +17,7 @@ const arms = {
     ruleName: 'tabbar-current-tab-out-of-range',
     grounding: { kind: 'engine', at: 'tab_bar.cpp:802' },
   },
-  tabIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'tabbar-tab-index-out-of-range',
-    grounding: { kind: 'engine', at: TAB_BAR_TABS.outOfBounds.at },
-  },
+  tabIndexOutOfRange: pastCountArm(TAB_BAR_TABS, 'tabbar-tab-index-out-of-range'),
 } as const satisfies RuleArms<string>;
 
 function checkCurrentTab({ node }: RuleContext): Diagnostic[] {

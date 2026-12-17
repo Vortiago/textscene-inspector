@@ -8,7 +8,7 @@
 import type { Diagnostic, LintRule, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { ruleCount, ruleInt } from '../../../../godot/variant/intSlots.js';
-import { armDiagnostic, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
+import { pastCountArm, armDiagnostic, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
 import { droppedByPopup, pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
 import { OPTION_BUTTON_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
 
@@ -18,11 +18,7 @@ const arms = {
     ruleName: 'optionbutton-selected-out-of-range',
     grounding: { kind: 'engine', at: 'option_button.cpp:436' },
   },
-  itemIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'optionbutton-item-index-out-of-range',
-    grounding: { kind: 'engine', at: OPTION_BUTTON_ITEMS.outOfBounds.at },
-  },
+  itemIndexOutOfRange: pastCountArm(OPTION_BUTTON_ITEMS, 'optionbutton-item-index-out-of-range'),
 } as const satisfies RuleArms<string>;
 
 /**

@@ -3,11 +3,6 @@ import type { RawNode } from '../../../../parser/types.js';
 import { pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
 import type { IndexedFamily } from '../../../../godot/classdb/indexedFamily.js';
 
-/** @canonical The rule arm that reports a SkeletonModifier3D family's writes at or past its count */
-export function pastCountArm(family: IndexedFamily, ruleName: string): RuleArm {
-  return { severity: 'error', ruleName, grounding: { kind: 'engine', at: family.outOfBounds.at } };
-}
-
 /**
  * @canonical Report a SkeletonModifier3D family's writes at or past its count, from the class whose `_set` refuses first
  */

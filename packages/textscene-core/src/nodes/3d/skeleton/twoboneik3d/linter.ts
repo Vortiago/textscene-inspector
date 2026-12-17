@@ -7,11 +7,17 @@ import { listIndices, listWrittenIndices, unsatisfiedIndices } from '../../../..
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { TWO_BONE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountArm, pastCountReport } from '../shared/pastCount.js';
+import { pastCountReport } from '../shared/pastCount.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { resolveTwoBoneSettingLeaf } from './linterParser.js';
 import { SecondaryDirection } from '../../../../godot/scene/skeletonModifier.js';
-import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
+import {
+  armEmits,
+  pastCountArm,
+  groundedArm,
+  reportArm,
+  type RuleArms,
+} from '../../../../linter/ruleArms.js';
 
 const arms = {
   settingIndexOutOfRange: pastCountArm(TWO_BONE_IK_3D_SETTINGS, 'twoboneik3d-setting-index-out-of-range'),

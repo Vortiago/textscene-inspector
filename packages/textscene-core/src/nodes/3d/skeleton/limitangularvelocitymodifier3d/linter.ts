@@ -1,9 +1,9 @@
 import type { LintRule } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
-import { armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
+import { armEmits, pastCountArm, type RuleArms } from '../../../../linter/ruleArms.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountArm, pastCountReport } from '../shared/pastCount.js';
+import { pastCountReport } from '../shared/pastCount.js';
 
 const arms = {
   chainIndexOutOfRange: pastCountArm(

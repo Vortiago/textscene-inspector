@@ -19,10 +19,10 @@ import {
 } from '../../../../godot/classdb/indexedKey.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountArm, pastCountReport } from '../shared/pastCount.js';
+import { pastCountReport } from '../shared/pastCount.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
-import { armEmits, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
+import { armEmits, pastCountArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
   settingIndexOutOfRange: pastCountArm(

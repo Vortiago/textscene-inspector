@@ -11,10 +11,7 @@ import { allSourceFiles, declaredRuleNames, srcLabel } from './testing/ruleNameS
 import { ruleRegistry } from './RuleRegistry.js';
 import { validatorRegistry } from './ValidatorRegistry.js';
 import { NODE_BASE_TYPES } from '../godot/classdb/nodeBaseTypes.js';
-import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
-import * as propertyListFamilies from '../godot/classdb/propertyListFamilies.js';
-import * as handRolledFamilies from '../godot/classdb/handRolledFamilies.js';
-import * as skeletonModifierFamilies from '../godot/classdb/skeletonModifierFamilies.js';
+import { DECLARED_FAMILIES } from './testing/declaredFamilies.js';
 import './index.js'; // side-effect: every slice registers its rules and validators
 
 type Reader = 'ruleInt' | 'ruleCount';
@@ -66,12 +63,6 @@ function concreteKey(shape: string): string | null {
     .replaceAll('#', '0');
   return /^[\w/]+$/.test(key) ? key : null;
 }
-
-const DECLARED_FAMILIES: Readonly<Record<string, IndexedFamily>> = {
-  ...propertyListFamilies,
-  ...handRolledFamilies,
-  ...skeletonModifierFamilies,
-};
 
 /** The shape an `indexedKeyRegex` or `familyKeyRegex` initialiser builds, or null. */
 function keyShape(initialiser: string): string | null {
