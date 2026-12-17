@@ -198,4 +198,19 @@ void main() {}
       'expected a traced lane of a whole number, found [object ArrayBuffer]'
     );
   });
+
+  it('refuses a specialisation value that is neither a number nor a boolean, first or later', () => {
+    const text = TEXT.replace('void main', 'layout(constant_id = 3) const float SCALE = 1.0;\nvoid main');
+    const stray = { extra: new ArrayBuffer(8) } as unknown as number;
+    for (const specialization of [
+      [{ id: 3, value: stray }],
+      [
+        { id: 3, value: 2 },
+        { id: 3, value: stray },
+      ],
+    ])
+      expect(() => checkDispatch(programOf(text), dispatchOf({ specialization }))).toThrow(
+        'specialisation constant 3: expected a number or a boolean, found [object Object]'
+      );
+  });
 });

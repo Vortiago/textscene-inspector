@@ -224,7 +224,12 @@ function specializationProblems(program: ComputeProgram, given: ComputeDispatch[
   const firstValues = new Map<number, number | boolean>();
   for (const { id, value } of given ?? [])
     if (types.has(id) && !firstValues.has(id)) firstValues.set(id, value);
-  const problems: string[] = [];
+  // Every entry, not only the first Godot checks: a worker clones each value the dispatch keeps.
+  const problems = (given ?? []).flatMap(({ id, value }) =>
+    typeof value === 'number' || typeof value === 'boolean'
+      ? []
+      : [`specialisation constant ${id}: expected a number or a boolean, found ${String(value)}`]
+  );
   for (const [id, type] of types) {
     const value = firstValues.get(id);
     if (value !== undefined && !isOfType(value, type))
