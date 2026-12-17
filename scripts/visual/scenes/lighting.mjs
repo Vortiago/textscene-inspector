@@ -120,7 +120,7 @@ export const LIGHTING_SCENES = [
   { name: 'fog-shader-uvw-size', file: 'unit-fog-shader-uvw-size.tscn' },
   { name: 'fog-shader-sdf', file: 'unit-fog-shader-sdf.tscn' },
   { name: 'fog-shader-positions', file: 'unit-fog-shader-positions.tscn' },
-  { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn', select: 'Root/Clock' },
+  { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn' },
   // The one variable: the weight of each jitter in a still view's history, at amount 0.5.
   { name: 'volumetric-fog-reprojection-amount', file: 'unit-volumetric-fog-reprojection-amount.tscn' },
   // The one variable: where the half-float history of a still view stops, at amount 0.99.
