@@ -479,16 +479,14 @@ function buildForest(
 
   /** Null until known. `textureSize` and every `textureSlots` entry read it, so they agree on one ref. */
   function resolveSlotSize(
-    { ref, scope, isHeldLocally = true, size }: Omit<TextureSlotRequest, 'key'>,
-    ownScope: SceneScope,
+    { ref, scope, isHeldLocally = true, size }: Omit<TextureSlotRequest, 'key'> & { scope: SceneScope },
     consumerPath: string
   ): Vector2 | null {
     // A node's own slot is held locally: `make_local_resource` sets it up (`packed_scene.cpp:701-704`).
-    const reference = referenceHeldBy(ref, scope ?? ownScope, isHeldLocally);
+    const reference = referenceHeldBy(ref, scope, isHeldLocally);
+    // A slot that names its own kind holds no texture, so it never reads a viewport.
     if (size) return snapshot.read(reference, size).value;
-    return texture2DSlotSize(snapshot, reference, (viewportPath) =>
-      readViewportSize(consumerPath, viewportPath)
-    );
+    return texture2DSlotSize(snapshot, reference, consumerPath, readViewportSize);
   }
 
   /** The theme icons of a Control built inside a node with this scope and theme chain. */
@@ -517,7 +515,9 @@ function buildForest(
       const requests = slotsFn(node, themedIcons, builtIconsOf(ownScope, themeChain));
       const slots: Record<string, Vector2 | null> = {};
       for (const request of requests)
-        slots[request.key] = request.ref ? resolveSlotSize(request, ownScope, path) : null;
+        slots[request.key] = request.ref
+          ? resolveSlotSize({ ...request, scope: request.scope ?? ownScope }, path)
+          : null;
       // The first request stands in for `textureSize`, Godot's first-priority
       // slot for every registering type (`TextureButton`'s `texture_normal`).
       const primaryKey = requests[0]?.key;
@@ -528,7 +528,8 @@ function buildForest(
     // type carries at most one of.
     const props = node.properties as Record<string, unknown>;
     const ref = props.texture ?? props.icon;
-    const size = typeof ref === 'string' && ref !== '' ? resolveSlotSize({ ref }, ownScope, path) : null;
+    const size =
+      typeof ref === 'string' && ref !== '' ? resolveSlotSize({ ref, scope: ownScope }, path) : null;
     return { size, slots: EMPTY_TEXTURE_SLOTS };
   }
 

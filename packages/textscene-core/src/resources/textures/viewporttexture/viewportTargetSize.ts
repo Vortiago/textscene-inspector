@@ -7,9 +7,9 @@ import type { Vector2 } from '../../../godot/math/vector';
 import type { ViewportTextureEntry } from '../../../r3f/contexts/ViewportTextureContext';
 import type { SharedLiveTree } from '../../../r3f/useLiveSceneTree';
 import { localSceneAt } from '../../../r3f/useUniqueNames';
-import { resolveViewportTexturePath, viewportTextureRegistryKey } from '../../../r3f/viewportTexturePath';
+import { viewportTextureRegistryKey } from '../../../r3f/viewportTexturePath';
 
-/** The size of the target a `viewport_path` names for the node at `consumerPath`, null until it publishes. */
+/** The size of the target a resolved `viewport_path` names for `consumerPath`, null until it publishes. */
 export type ViewportTargetSize = (consumerPath: string, viewportPath: string) => Vector2 | null;
 
 /** Keys a `viewport_path` as the slot hook does, from the consumer's local scene. */
@@ -18,10 +18,8 @@ export function viewportTargetSizes(
   live: SharedLiveTree | null
 ): ViewportTargetSize {
   return (consumerPath, viewportPath) => {
-    const nodePath = resolveViewportTexturePath(viewportPath);
-    if (nodePath === null) return null;
     const scene = localSceneAt(consumerPath, live);
-    const key = viewportTextureRegistryKey(scene.path, nodePath, scene.uniquePaths);
+    const key = viewportTextureRegistryKey(scene.path, viewportPath, scene.uniquePaths);
     return key === null ? null : (targets.get(key)?.size ?? null);
   };
 }

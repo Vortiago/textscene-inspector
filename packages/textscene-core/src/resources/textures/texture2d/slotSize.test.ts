@@ -138,8 +138,9 @@ const CASES: readonly SlotCase[] = [
 ];
 
 /** The viewport size a set-up ViewportTexture slot reports, for a viewport path the scene names. */
-const viewportSize = (viewportPath: string) =>
-  viewportPath === 'NodePath("SubViewport")' ? VIEWPORT_SIZE : null;
+const viewportSize = (_consumerPath: string, viewportPath: string) =>
+  viewportPath === 'SubViewport' ? VIEWPORT_SIZE : null;
+const CONSUMER = 'Root/Shown';
 
 function sizeIn(
   slot: SlotCase,
@@ -148,7 +149,7 @@ function sizeIn(
   files: Record<string, string> = {}
 ): Texture2DSize | null {
   const snapshot = staticSnapshot(files, slot.loaded);
-  return texture2DSlotSize(snapshot, nodeReference(ref, sceneTables(scene)), viewportSize);
+  return texture2DSlotSize(snapshot, nodeReference(ref, sceneTables(scene)), CONSUMER, viewportSize);
 }
 
 describe.each(CASES)('the size of the slot that holds $name', (slot) => {
@@ -192,19 +193,19 @@ describe('the size of a texture slot', () => {
   it('is 0 by 0 for a ViewportTexture whose holder leaves it unset up', () => {
     const held = referenceHeldBy('SubResource("vt")', resources, false);
 
-    expect(texture2DSlotSize(staticSnapshot({}), held, viewportSize)).toEqual({ x: 0, y: 0 });
+    expect(texture2DSlotSize(staticSnapshot({}), held, CONSUMER, viewportSize)).toEqual({ x: 0, y: 0 });
   });
 
   it('is unknown while the viewport a set-up ViewportTexture names has not published', () => {
     const reference = nodeReference('SubResource("vt")', resources);
 
-    expect(texture2DSlotSize(staticSnapshot({}), reference, () => null)).toBeNull();
+    expect(texture2DSlotSize(staticSnapshot({}), reference, CONSUMER, () => null)).toBeNull();
   });
 
   it("is an imported image's size, named by a bare path", () => {
     const reference = nodeReference('res://icon.png', sceneTables(''));
 
-    expect(texture2DSlotSize(staticSnapshot({}, ICON_LOADED), reference, viewportSize)).toEqual({
+    expect(texture2DSlotSize(staticSnapshot({}, ICON_LOADED), reference, CONSUMER, viewportSize)).toEqual({
       x: 40,
       y: 20,
     });
@@ -214,7 +215,12 @@ describe('the size of a texture slot', () => {
     const tables = sceneTables('[sub_resource type="StyleBoxFlat" id="box"]');
 
     expect(
-      texture2DSlotSize(staticSnapshot({}), nodeReference('SubResource("box")', tables), viewportSize)
+      texture2DSlotSize(
+        staticSnapshot({}),
+        nodeReference('SubResource("box")', tables),
+        CONSUMER,
+        viewportSize
+      )
     ).toBeNull();
   });
 
@@ -223,6 +229,6 @@ describe('the size of a texture slot', () => {
     const tables = sceneTables('[ext_resource type="Texture2D" path="res://gone.tres" id="gone"]');
 
     for (const ref of ['ExtResource("gone")', 'SubResource("nope")', undefined])
-      expect(texture2DSlotSize(snapshot, nodeReference(ref, tables), viewportSize)).toBeNull();
+      expect(texture2DSlotSize(snapshot, nodeReference(ref, tables), CONSUMER, viewportSize)).toBeNull();
   });
 });

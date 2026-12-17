@@ -6,6 +6,7 @@
  */
 
 import type { TscnInternalResource } from '../../../parser/types.js';
+import type { HeldResource } from '../../reading';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { VIEWPORT_TEXTURE_TYPE } from './types.js';
 
@@ -15,4 +16,9 @@ import { VIEWPORT_TEXTURE_TYPE } from './types.js';
  */
 export function isLocalToScene(resource: TscnInternalResource): boolean {
   return boolSlotValue(resource.data.resource_local_to_scene) ?? resource.type === VIEWPORT_TEXTURE_TYPE;
+}
+
+/** Whether Godot sets a held ViewportTexture up: it and every holder on the way are local to scene. */
+export function isSetUp({ isHeldLocally, isLocalToScene }: HeldResource): boolean {
+  return isHeldLocally && isLocalToScene;
 }
