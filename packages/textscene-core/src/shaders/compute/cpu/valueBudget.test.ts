@@ -231,6 +231,18 @@ describe('LaneBudget', () => {
     expect(budget.arrays).toBe(2);
   });
 
+  it('counts the arrays of an inner budget in its outer one too', () => {
+    const outer = new LaneBudget(100, 'every function');
+    add(new LaneBudget(100, 'f', 0, outer), 'a', 'vec2', 3);
+    expect(outer.arrays).toBe(4);
+  });
+
+  it('holds its lanes and an array header for each array', () => {
+    const budget = new LaneBudget(100, 'main');
+    add(budget, 'a', 'vec2', 3);
+    expect(budget.heldLanes).toBe(6 + 4 * 4);
+  });
+
   it('allows a declaration that reaches the limit', () => {
     const budget = new LaneBudget(8, 'main');
     add(budget, 'a', 'vec4');

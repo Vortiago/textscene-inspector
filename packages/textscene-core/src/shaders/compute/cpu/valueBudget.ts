@@ -113,7 +113,17 @@ export class LaneBudget {
     this.count(name, type, arraySize, structOf, position);
     const arrays = partsOf(type, arraySize, structOf);
     spendCompileWork(arrays, position);
+    this.countArrays(arrays);
+  }
+
+  private countArrays(arrays: number): void {
     this.arrays += arrays;
+    this.outer?.countArrays(arrays);
+  }
+
+  /** The lanes the counted declarations hold, each array they build as `ARRAY_LANES`. */
+  get heldLanes(): number {
+    return this.total + this.arrays * ARRAY_LANES;
   }
 
   private count(

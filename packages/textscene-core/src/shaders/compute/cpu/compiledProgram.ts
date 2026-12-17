@@ -185,6 +185,11 @@ export class CompiledProgram implements ProgramContext {
     };
   }
 
+  /** The lanes of the zero values this compilation keeps to copy its globals, shared values and locals. */
+  get keptLanes(): number {
+    return this.globalLanes.heldLanes + this.sharedLanes.heldLanes + this.keptLocalLanes.heldLanes;
+  }
+
   /** Throws when the invocations of one workgroup that waits, or is traced, would hold too many lanes. */
   checkWorkgroupLanes(): void {
     const invocations = this.workgroupSize.reduce((product, size) => product * size, 1);
