@@ -8,7 +8,8 @@
 import '../../../3d/meshinstance3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import { accepts, layerBitmask, propertyError, v } from '../../../../linter/validators/index.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { SOFT_BODY_3D_ATTACHMENTS } from '../../../../godot/classdb/handRolledFamilies.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
 import { badIntElement } from '../../../../linter/validators/v/packedArrays.js';
 import { markIntSlot } from '../../../../linter/validators/intSlot.js';
@@ -76,15 +77,11 @@ const ATTACHMENT_LEAVES: Readonly<Record<string, PropertyValidator>> = {
   offset: v.vector3('offset'),
 };
 
-const attachmentsValidator = indexedFamilyValidator({
-  prefix: 'attachments/',
+// No negativeIndex: the setter's only guard (soft_body_3d.cpp:222) lets a negative index through.
+const attachmentsValidator = familyValidator(SOFT_BODY_3D_ATTACHMENTS, {
   leaves: ATTACHMENT_LEAVES,
   unknownCode: 'INVALID_ATTACHMENT_KEY',
   describes: 'attachment',
-  // soft_body_3d.cpp:137: a bare `to_int()` with no is_valid_int gate. No
-  // negativeIndex: the setter's only guard, `pinned_points.size() <= p_item`
-  // (:222-224), does not catch a negative index, so no engine refusal exists.
-  indexParse: 'to_int',
 });
 
 validatorRegistry.registerAll('SoftBody3D', {

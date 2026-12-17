@@ -5,7 +5,14 @@
  * sees (ADR-0032).
  */
 
-import { indexedFamilyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../linter/validators/indexedFamily.js';
+import type { IndexedFamily } from '../../godot/classdb/indexedFamily.js';
+import {
+  TILE_SET_CUSTOM_DATA_LAYERS,
+  TILE_SET_NAVIGATION_LAYERS,
+  TILE_SET_OCCLUSION_LAYERS,
+  TILE_SET_PHYSICS_LAYERS,
+} from '../../godot/classdb/handRolledFamilies.js';
 import { layerBitmask, v } from '../../linter/validators/index.js';
 import type { PropertyValidator } from '../../linter/ValidatorRegistry.js';
 
@@ -15,25 +22,19 @@ const droppedNegative = (noun: string, cite: string) => (index: string) =>
   `ERR_FAIL_COND_V(index < 0, false) (${cite}) before the layer is reached, so the ` +
   'write never lands';
 
-/**
- * A flat `<prefix><i>/<leaf>` family. `_set` gates on `trim_prefix(...).is_valid_int()`
- * (tile_set.cpp:3839, :3859, :3928, :3942), so `occlusion_layer_x/light_mask` names
- * no layer and the write drops. Each branch then refuses a negative index.
- */
+/** A flat `<prefix><i>/<leaf>` family. Each branch of `_set` refuses a negative index. */
 function layerFamily(opts: {
-  prefix: string;
+  family: IndexedFamily;
   noun: string;
   leaves: Readonly<Record<string, PropertyValidator>>;
   negativeCite: string;
   code: string;
 }): PropertyValidator {
-  return indexedFamilyValidator({
-    prefix: opts.prefix,
+  return familyValidator(opts.family, {
     leaves: opts.leaves,
     unknownCode: `INVALID_TILESET_${opts.code}_KEY`,
     describes: `TileSet ${opts.noun} layer`,
-    accepts: `${opts.prefix}<i>/<leaf>`,
-    indexParse: 'is_valid_int',
+    accepts: `${opts.family.prefix}<i>/<leaf>`,
     negativeIndex: {
       cite: opts.negativeCite,
       code: `INVALID_TILESET_${opts.code}_INDEX`,
@@ -43,7 +44,7 @@ function layerFamily(opts: {
 }
 
 const occlusionLayer = layerFamily({
-  prefix: 'occlusion_layer_',
+  family: TILE_SET_OCCLUSION_LAYERS,
   noun: 'Occlusion',
   negativeCite: 'tile_set.cpp:3842',
   code: 'OCCLUSION_LAYER',
@@ -57,7 +58,7 @@ const occlusionLayer = layerFamily({
 });
 
 const physicsLayer = layerFamily({
-  prefix: 'physics_layer_',
+  family: TILE_SET_PHYSICS_LAYERS,
   noun: 'Physics',
   negativeCite: 'tile_set.cpp:3862',
   code: 'PHYSICS_LAYER',
@@ -83,7 +84,7 @@ const physicsLayer = layerFamily({
 });
 
 const navigationLayer = layerFamily({
-  prefix: 'navigation_layer_',
+  family: TILE_SET_NAVIGATION_LAYERS,
   noun: 'Navigation',
   negativeCite: 'tile_set.cpp:3932',
   code: 'NAVIGATION_LAYER',
@@ -95,7 +96,7 @@ const navigationLayer = layerFamily({
 });
 
 const customDataLayer = layerFamily({
-  prefix: 'custom_data_layer_',
+  family: TILE_SET_CUSTOM_DATA_LAYERS,
   noun: 'Custom data',
   negativeCite: 'tile_set.cpp:3945',
   code: 'CUSTOM_DATA_LAYER',

@@ -6,6 +6,7 @@
  */
 
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
+import { TILE_MAP_LAYERS } from '../../../../godot/classdb/handRolledFamilies.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { resourceSlotIsEmpty } from '../../../../linter/resourceChecker.js';
 import { decodeLegacyTileData } from '../shared/tileData.js';
@@ -53,10 +54,15 @@ interface TileDataWrite {
  */
 function tileDataWrites(rawProps: Record<string, string>): TileDataWrite[] {
   const writes: TileDataWrite[] = [];
-  visitIndexedKeys(rawProps, 'layer_', 'is_valid_int', (key, _indexText, layer, leaf, value) => {
-    if (leaf !== 'tile_data') return;
-    writes.push({ key, value, layer, format: formatWhenApplied(rawProps, key) });
-  });
+  visitIndexedKeys(
+    rawProps,
+    TILE_MAP_LAYERS.prefix,
+    TILE_MAP_LAYERS.indexParse,
+    (key, _indexText, layer, leaf, value) => {
+      if (leaf !== 'tile_data') return;
+      writes.push({ key, value, layer, format: formatWhenApplied(rawProps, key) });
+    }
+  );
   return writes;
 }
 

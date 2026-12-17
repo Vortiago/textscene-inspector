@@ -155,18 +155,19 @@ export function indexedFamilyValidator(opts: IndexedFamilyOptions): PropertyVali
 }
 
 /**
- * The registry entry of a declared family: its validator under the key that routes
- * `<prefix><i>/<leaf>` to it. `#` selects the glued-index matcher of
- * `ValidatorRegistry.findOwnValidator`. The prefix and index parse come from the declaration.
+ * @canonical The validator of an indexed family that `godot/classdb` declares
  */
+export function familyValidator(
+  family: IndexedFamily,
+  options: Omit<IndexedFamilyOptions, 'prefix' | 'indexParse'>
+): PropertyValidator {
+  return indexedFamilyValidator({ ...options, prefix: family.prefix, indexParse: family.indexParse });
+}
+
+/** A declared family's validator under `<prefix>#/*`, the glued-index key of `findOwnValidator`. */
 export function propertyListFamilyEntry(
   family: IndexedFamily,
   options: Omit<IndexedFamilyOptions, 'prefix' | 'indexParse'>
 ): Record<string, PropertyValidator> {
-  const validator = indexedFamilyValidator({
-    ...options,
-    prefix: family.prefix,
-    indexParse: family.indexParse,
-  });
-  return { [`${family.prefix}#/*`]: validator };
+  return { [`${family.prefix}#/*`]: familyValidator(family, options) };
 }

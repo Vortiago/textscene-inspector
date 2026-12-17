@@ -4,7 +4,7 @@
  * The leaves are the keys of the validator table, which is their one list.
  */
 
-import type { IndexParse } from './indexedKey.js';
+import { indexedKeyRegex, type IndexParse } from './indexedKey.js';
 
 /**
  * Where the family's length lives. `key` is the `ADD_ARRAY_COUNT` property. A class that serialises
@@ -37,4 +37,11 @@ export interface IndexedFamily {
  */
 export function defineIndexedFamily<const F extends IndexedFamily>(family: F): F {
   return family;
+}
+
+/**
+ * @canonical The key grammar of a declared indexed family: {@link indexedKeyRegex} of `<prefix>(#)<tail>`
+ */
+export function familyKeyRegex(family: IndexedFamily, tail: string): RegExp {
+  return indexedKeyRegex(`^${family.prefix}(#)${tail}`, family.indexParse);
 }

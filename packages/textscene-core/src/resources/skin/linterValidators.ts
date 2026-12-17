@@ -6,11 +6,11 @@
 // Registers Resource, so the inherited keys resolve when this module loads alone.
 import '../resource/linterValidators.js';
 import { validatorRegistry } from '../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../linter/validators/indexedFamily.js';
+import { SKIN_BINDS } from '../../godot/classdb/handRolledFamilies.js';
 import { v } from '../../linter/validators/index.js';
 
-const bindValidator = indexedFamilyValidator({
-  prefix: 'bind/',
+const bindValidator = familyValidator(SKIN_BINDS, {
   leaves: {
     // skin.cpp:136, Variant::STRING_NAME. set_bind_name (:55-63) assigns.
     name: v.stringName('name'),
@@ -22,8 +22,6 @@ const bindValidator = indexedFamilyValidator({
   unknownCode: 'INVALID_SKIN_BIND_KEY',
   describes: 'bind',
   accepts: 'bind/(index)/(leaf) — name, bone, pose',
-  // `_set` reads the index with a bare `get_slicec('/', 1).to_int()` (skin.cpp:94).
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'skin.cpp:56',
     code: 'INVALID_SKIN_BIND_INDEX',

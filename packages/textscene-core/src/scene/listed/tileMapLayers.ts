@@ -1,4 +1,5 @@
 import { maxOf } from '../../godot/math/extremes.js';
+import { TILE_MAP_LAYERS } from '../../godot/classdb/handRolledFamilies.js';
 import { visitIndexedKeys } from '../../godot/classdb/indexedKey.js';
 import { strToVar } from '../../godot/variant/strToVar.js';
 import { castVariant } from '../../godot/variant/variantCast.js';
@@ -32,9 +33,14 @@ const LAYER_LEAVES: Readonly<Record<string, LayerLeaf>> = {
 /** The layer and leaf a name asks for, as `is_property_valid` reads it, or null for another name. */
 function layerKeyOf(property: string): { index: number; leaf: string } | null {
   let key: { index: number; leaf: string } | null = null;
-  visitIndexedKeys({ [property]: '' }, 'layer_', 'is_valid_int', (_key, _text, index, leaf) => {
-    key = { index, leaf };
-  });
+  visitIndexedKeys(
+    { [property]: '' },
+    TILE_MAP_LAYERS.prefix,
+    TILE_MAP_LAYERS.indexParse,
+    (_key, _text, index, leaf) => {
+      key = { index, leaf };
+    }
+  );
   return key;
 }
 

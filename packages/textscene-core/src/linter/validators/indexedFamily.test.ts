@@ -5,7 +5,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { indexedFamilyValidator, propertyListFamilyEntry } from './indexedFamily.js';
+import { familyValidator, indexedFamilyValidator, propertyListFamilyEntry } from './indexedFamily.js';
+import { SKIN_BINDS, TILE_MAP_LAYERS } from '../../godot/classdb/handRolledFamilies.js';
 import { ITEM_LIST_ITEMS } from '../../godot/classdb/propertyListFamilies.js';
 import { v } from './v.js';
 import type { PropertyValidator } from '../ValidatorRegistry.js';
@@ -379,5 +380,22 @@ describe('propertyListFamilyEntry', () => {
     const validator = entry['item_#/*']!;
     expect(validator('item_0/text', '"hi"', 1)).toBeNull();
     expect(validator('item_0/nope', '1', 2)?.code).toBe('INVALID_ITEM_KEY');
+  });
+});
+
+describe('familyValidator', () => {
+  const options = { leaves: { name: probe() }, unknownCode: 'INVALID_KEY', describes: 'entry' };
+
+  it('routes a key under the declared prefix to its leaf', () => {
+    expect(familyValidator(SKIN_BINDS, options)('bind/0/name', '&"hip"', 1)).toBeNull();
+  });
+
+  it('rejects a key under another prefix', () => {
+    expect(familyValidator(SKIN_BINDS, options)('bone/0/name', '&"hip"', 1)?.code).toBe('INVALID_KEY');
+  });
+
+  it('reads the index with the declared parse', () => {
+    expect(familyValidator(SKIN_BINDS, options)('bind/x/name', '&"hip"', 1)).toBeNull();
+    expect(familyValidator(TILE_MAP_LAYERS, options)('layer_x/name', '"top"', 1)?.code).toBe('INVALID_KEY');
   });
 });

@@ -5,6 +5,10 @@
  */
 
 import { declaredLeafResolver, indexedElements } from '../../../godot/classdb/indexedKey.js';
+import {
+  SKELETON_MODIFICATION_2D_CCDIK_JOINTS,
+  SKELETON_MODIFICATION_2D_FABRIK_JOINTS,
+} from '../../../godot/classdb/handRolledFamilies.js';
 import { degToRadf, TAU } from '../../../godot/math/math.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { stringToInt } from '../../../godot/string/string.js';
@@ -148,14 +152,14 @@ function modificationOf(
         type,
         target: pathOf(data.target_nodepath),
         tip: pathOf(data.tip_nodepath),
-        joints: jointsOf(data, 'ccdik_data_chain_length', CCDIK_LEAF, ccdikJointOf),
+        joints: jointsOf(data, SKELETON_MODIFICATION_2D_CCDIK_JOINTS, CCDIK_LEAF, ccdikJointOf),
       };
     case 'SkeletonModification2DFABRIK':
       return {
         ...base,
         type,
         target: pathOf(data.target_nodepath),
-        joints: jointsOf(data, 'fabrik_data_chain_length', FABRIK_LEAF, fabrikJointOf),
+        joints: jointsOf(data, SKELETON_MODIFICATION_2D_FABRIK_JOINTS, FABRIK_LEAF, fabrikJointOf),
       };
     case 'SkeletonModification2DStackHolder':
       return {
@@ -204,18 +208,15 @@ const FABRIK_LEAF = declaredLeafResolver([
   'use_target_rotation',
 ]);
 
-/**
- * One joint for each of the chain length at `lengthKey`. A joint at or past the length is dropped,
- * as `_set` fails `ERR_FAIL_INDEX_V` for it, and a negative length leaves no joint.
- */
+/** One joint per chain slot. `_set` drops a joint at or past the length with `ERR_FAIL_INDEX_V`. */
 function jointsOf<Joint>(
   data: Readonly<Record<string, string>>,
-  lengthKey: string,
+  family: typeof SKELETON_MODIFICATION_2D_CCDIK_JOINTS | typeof SKELETON_MODIFICATION_2D_FABRIK_JOINTS,
   leafResolver: ReturnType<typeof declaredLeafResolver>,
   jointOf: (leaves: Leaves) => Joint
 ): Joint[] {
-  const written = indexedElements(data, 'joint_data/', 'to_int', leafResolver);
-  const slots = filledSlots(slotCount(data[lengthKey]) ?? 0, written.keys());
+  const written = indexedElements(data, family.prefix, family.indexParse, leafResolver);
+  const slots = filledSlots(slotCount(data[family.countKey.key]) ?? 0, written.keys());
   return slots.map((index) =>
     jointOf((leaf) => (index === null ? undefined : written.get(index)?.get(leaf)))
   );

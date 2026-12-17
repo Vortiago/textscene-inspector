@@ -6,7 +6,8 @@
 
 import '../graphelement/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { GRAPH_NODE_SLOTS } from '../../../../godot/classdb/handRolledFamilies.js';
 import { v } from '../../../../linter/validators/index.js';
 import { FOCUS_MODE_HINT_NAMES } from '../../../../godot/scene/control.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
@@ -39,15 +40,10 @@ const SLOT_LEAVES: Readonly<Record<string, PropertyValidator>> = {
 
 /** `slot/<index>/<leaf>`, for example `slot/0/left_enabled`. The text may hold a
  * negative index; the leaf is whatever follows the second slash. */
-const slotValidator = indexedFamilyValidator({
-  prefix: 'slot/',
+const slotValidator = familyValidator(GRAPH_NODE_SLOTS, {
   leaves: SLOT_LEAVES,
   unknownCode: 'INVALID_SLOT_KEY',
   describes: 'slot',
-  // `_set` (list declared at `graph_node.cpp:130`) reads the index with a bare
-  // `str.get_slicec('/', 1).to_int()` (`:45`) and no `is_valid_int` gate, so
-  // `slot/x/left_enabled` writes slot 0. Stated, since a default cannot show the check.
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'graph_node.cpp:706',
     code: 'INVALID_SLOT_INDEX',

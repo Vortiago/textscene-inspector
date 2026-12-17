@@ -8,7 +8,8 @@
 // Registers Resource, so the inherited keys resolve when this module loads alone.
 import '../resource/linterValidators.js';
 import { validatorRegistry, type PropertyValidator } from '../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../linter/validators/indexedFamily.js';
+import { MESH_LIBRARY_ITEMS } from '../../godot/classdb/handRolledFamilies.js';
 import { arrayLiteralElements, layerBitmask, propertyError, v } from '../../linter/validators/index.js';
 import { dropTrailingComma, splitTopLevel } from '../../godot/string/string.js';
 import { SHADOW_CASTING_SETTING_NAMES } from '../../godot/rendering/rendering.js';
@@ -83,8 +84,7 @@ const ITEM_LEAVES: Readonly<Record<string, PropertyValidator>> = {
   navmesh_transform: v.transform3d('navmesh_transform'),
 };
 
-const itemValidator = indexedFamilyValidator({
-  prefix: 'item/',
+const itemValidator = familyValidator(MESH_LIBRARY_ITEMS, {
   leaves: ITEM_LEAVES,
   unknownCode: 'INVALID_MESHLIBRARY_ITEM_KEY',
   describes: 'item',
@@ -92,10 +92,6 @@ const itemValidator = indexedFamilyValidator({
   // table cell (lintCoverage.mjs:131).
   accepts:
     'item/(index)/(leaf) — name, mesh, mesh_transform, mesh_cast_shadow, shapes, navigation_mesh, navigation_mesh_transform, navigation_layers, preview',
-  // `_set` reads the index with a bare `get_slicec('/', 1).to_int()` and no
-  // validity gate (mesh_library.cpp:40), so `item/x/name` names item 0. The leaf
-  // cut resolves `item/0/name/extra` to `name` and keeps `item/0/bogus/extra` whole.
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'mesh_library.cpp:159',
     code: 'INVALID_MESHLIBRARY_ITEM_INDEX',

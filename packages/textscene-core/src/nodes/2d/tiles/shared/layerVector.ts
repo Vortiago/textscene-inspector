@@ -4,6 +4,7 @@
  * engine fills.
  */
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { TILE_MAP_LAYERS } from '../../../../godot/classdb/handRolledFamilies.js';
 import { TILE_MAP_LAYER_LEAF_NAMES } from '../../../../godot/scene/tileMap.js';
 
 /**
@@ -32,7 +33,7 @@ const LAYER_FILL_CEILING = 64;
 export function tileMapLayerVector(
   properties: Readonly<Record<string, string>>
 ): Array<[number, ReadonlyMap<string, string>]> {
-  const declared = indexedElements(properties, 'layer_', 'is_valid_int');
+  const declared = indexedElements(properties, TILE_MAP_LAYERS.prefix, TILE_MAP_LAYERS.indexParse);
   const written = [...declared.entries()].filter(([, leaves]) =>
     [...leaves.keys()].some((leaf) => LAYER_LEAVES.has(leaf))
   );
