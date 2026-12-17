@@ -120,7 +120,7 @@ export const LIGHTING_SCENES = [
   { name: 'fog-shader-uvw-size', file: 'unit-fog-shader-uvw-size.tscn' },
   { name: 'fog-shader-sdf', file: 'unit-fog-shader-sdf.tscn' },
   { name: 'fog-shader-positions', file: 'unit-fog-shader-positions.tscn' },
-  { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn', select: 'Root/Clock' },
+  { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn' },
   // The one variable: the weight of each jitter in a still view's history, at amount 0.5.
   { name: 'volumetric-fog-reprojection-amount', file: 'unit-volumetric-fog-reprojection-amount.tscn' },
   // The one variable: where the half-float history of a still view stops, at amount 0.99.
@@ -329,14 +329,8 @@ export const LIGHTING_SCENES = [
     file: 'sky-fast-filter-high-quality/unit-shader-sky-realtime-high-quality.tscn',
     camera: 'Root/Camera3D',
   },
-  // The balls reflect the sky baked again at 0.75 s, within 1/255 of Godot 4.6.3 at frame 75.
-  {
-    name: 'shader-sky-time',
-    file: 'unit-shader-sky-time.tscn',
-    camera: 'Root/Camera3D',
-    select: 'Root/Clock',
-    animationTime: 0.75,
-  },
+  // The balls reflect the sky baked again at TIME 0.75 s, within 1/255 of Godot 4.6.3 at frame 75.
+  { name: 'shader-sky-time', file: 'unit-shader-sky-time.tscn', camera: 'Root/Camera3D', shaderTime: 0.75 },
   // The balls reflect the sun the clip turned at 0.3 s, baked again in place at the 1.0 s seek.
   {
     name: 'sky-light-step',

@@ -5,8 +5,10 @@ import { recordWorkerFrames, serveFrameRecording } from './frameRecorderRelay';
 import * as frameProfile from '../frameProfile/frameProfile';
 import { frameRecorders } from '../frameProfile/frameRecorders';
 import type { FrameRecording } from '../frameProfile/frameStats';
+import { pinShaderTime } from '../shaderTime/canvasShaderTime';
 
 afterEach(() => vi.restoreAllMocks());
+afterEach(() => pinShaderTime(null));
 
 describe('the worker’s frame recording', () => {
   it('records the worker’s views when the page records frames', async () => {
@@ -42,6 +44,16 @@ describe('the worker’s frame recording', () => {
     stop();
 
     expect(frameRecorders()).toEqual([]);
+  });
+
+  it('pins a worker that starts after a pin to the page’s pinned TIME', async () => {
+    pinShaderTime(0.75);
+    const { page, worker } = channelPair<FrameRecorderProtocol>();
+    const pinned = new Promise((resolve) => worker.serve('pinShaderTime', resolve));
+    const stop = recordWorkerFrames(page);
+
+    expect(await pinned).toBe(0.75);
+    stop();
   });
 
   it('refuses to end a read of effect stages it never started', async () => {

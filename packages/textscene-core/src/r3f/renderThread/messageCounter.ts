@@ -34,6 +34,8 @@ const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
   recordRun: 'none',
   readEffectStages: 'none',
   endEffectStages: 'none',
+  // The pinned `TIME` shows from the next frame, which a capture settles on.
+  pinShaderTime: 'view',
   playbackOf: 'none',
 };
 

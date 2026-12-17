@@ -17,6 +17,8 @@ export interface ViewShow {
   fog: boolean;
   /** The frame time panel over the view, as View Frame Time (`node_3d_editor_plugin.cpp:6259`). */
   performance: boolean;
+  /** Advances shader `TIME`. Godot's editor always does (`renderer_canvas_render_rd.cpp:913`), ADR-0083. */
+  playShaders: boolean;
 }
 
 /** The grid is off, unlike Godot's (`node_3d_editor_plugin.cpp:6268`), or it lands in every golden. */
@@ -30,9 +32,10 @@ export const DEFAULT_SHOW: ViewShow = {
   previewEnvironment: true,
   fog: true,
   performance: false,
+  playShaders: true,
 };
 
-/** The game draws no editor helper, and every Label3D and fog (`scene/main/scene_tree.h:142-144`). */
+/** The game draws no editor helper, each Label3D and fog (`scene_tree.h:142-144`), and moves `TIME`. */
 export const RUNNING_GAME_SHOW = {
   grid: false,
   gizmos: false,
@@ -42,6 +45,7 @@ export const RUNNING_GAME_SHOW = {
   previewSun: false,
   previewEnvironment: false,
   fog: true,
+  playShaders: true,
 } as const satisfies Partial<ViewShow>;
 
 /** `show` over `base`, key by key. A key set to `undefined` keeps its value, as if `show` left it out. */
