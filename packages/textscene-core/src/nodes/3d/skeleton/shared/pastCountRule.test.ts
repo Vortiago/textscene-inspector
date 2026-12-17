@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lint, node, scene } from '../../../../linter/testing/testkit';
 import { errorsOf } from '../../../../linter/testing/tierLists.js';
+import { registerPastCountRule } from './pastCountRule.js';
 import '../boneconstraint3d/linterParser.js';
 import '../aimmodifier3d/index.linter.js';
 import '../fabrik3d/index.linter.js';
@@ -77,4 +78,15 @@ it('states the engine refusal in the message', () => {
       'opens with ERR_FAIL_INDEX_V(which, settings.size(), false) (bone_constraint_3d.cpp:39), so no ' +
       'setter runs and these settings/<i>/… values are silently dropped on load.'
   );
+});
+
+it('refuses a family with no count key', () => {
+  const family = {
+    owner: 'SoftBody3D',
+    prefix: 'attachments/',
+    indexParse: 'to_int',
+    countKey: { key: null, cite: 'soft_body_3d.cpp:178' },
+    outOfBounds: { policy: 'dropped', at: 'soft_body_3d.cpp:222' },
+  } as const;
+  expect(() => registerPastCountRule(family)).toThrow('expected a count key on SoftBody3D attachments/');
 });

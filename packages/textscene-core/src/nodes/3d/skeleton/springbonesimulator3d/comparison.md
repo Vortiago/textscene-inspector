@@ -29,10 +29,10 @@ Strict parsing format-checks these `SpringBoneSimulator3D` properties, plus 2 in
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
-| `valid-springbonesimulator3d-settings` (type-family match) | `springbonesimulator3d-setting-index-out-of-range` | error |
-|  | `springbonesimulator3d-shared-config-ignored` | error |
+| `valid-springbonesimulator3d-settings` (type-family match) | `springbonesimulator3d-shared-config-ignored` | error |
 |  | `springbonesimulator3d-joint-config-ignored` | error |
 |  | `springbonesimulator3d-collision-list-ignored` | error |
+| `valid-springbonesimulator3d-setting-indices` (type-family match) | `springbonesimulator3d-setting-index-out-of-range` | error |
 <!-- lint:end -->
 
 The lenient parser reuses `parseNode3D` and keeps only the transform, so every `settings/<i>/` key stays as a raw string in the property bag. Where strict rejects `settings/0/gravity/direction = Vector3(0, 0, 0)` or an index past `setting_count`, the lenient side falls back to nothing and draws the same empty group.

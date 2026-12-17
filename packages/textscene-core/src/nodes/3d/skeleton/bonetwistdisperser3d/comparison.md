@@ -28,8 +28,8 @@ Strict parsing format-checks these `BoneTwistDisperser3D` properties, plus 2 inh
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
-| `valid-bonetwistdisperser3d-settings` (type-family match) | `bonetwistdisperser3d-setting-index-out-of-range` | error |
-|  | `bonetwistdisperser3d-joint-index-out-of-range` | error |
+| `valid-bonetwistdisperser3d-settings` (type-family match) | `bonetwistdisperser3d-joint-index-out-of-range` | error |
+| `valid-bonetwistdisperser3d-setting-indices` (type-family match) | `bonetwistdisperser3d-setting-index-out-of-range` | error |
 <!-- lint:end -->
 
 The lenient parser reuses `parseNode3D`, so `setting_count` and every `settings/<i>/` value is dropped rather than substituted, with no fallback to name. Strict warns on a `disperse_mode`, `end_bone_direction` or `weight_position` outside its hint, and refuses the read-only `reference_bone_name` and `joints/<j>/bone` keys outright.
