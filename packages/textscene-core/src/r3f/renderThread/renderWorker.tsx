@@ -236,6 +236,7 @@ export function serveRenderWorker(
   channel.on('view2D', (view) => stage?.world2D.view.set(view));
   channel.serve('rectOf2D', (path) => mounted().world2D.stage2D.rectOf.read(path));
   channel.serve('cameraView2D', (path) => mounted().world2D.stage2D.cameraViewOf.read(path));
+  channel.serve('selectAt2D', (click) => mounted().world2D.stage2D.selectAt.read(click));
   channel.serve('assertCamera', (path) => assertLoadedCamera(openedScene(), path));
 
   channel.on('dispose', () => {

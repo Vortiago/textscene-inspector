@@ -11,14 +11,14 @@ import { Node2D } from '../../base/node2d/Component';
 import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useParentPath2DCurve } from '../../../r3f/contexts/Path2DCurveContext';
-import { node2dGroupProps, type Node2DGroupProps } from '../../../r3f/node2dTransform';
+import { node2dGroupProps } from '../../../r3f/node2dTransform';
 import { Node2DGroup } from '../../../r3f/node2dGroup';
 import { node2dZStep, useCanvasKeyOfNode } from '../../../r3f/canvasItemState';
 import { CanvasParentProvider, useDrawnCanvasItem } from '../../../r3f/canvasItemPass/inheritedCanvasState';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
-import type { Curve2DSample, Curve2DSampler } from '../../../resources/curves/curve2d';
 import type { PathFollow2DProperties } from './types';
+import { followPose } from './followPose';
 
 /** Godot editor path-follow handle color (orange). */
 const FOLLOW_COLOR = 0xffa733;
@@ -36,7 +36,10 @@ export function PathFollow2D({ node, children }: NodeComponentProps) {
   const path = useNodePath();
   const { handedDown } = useDrawnCanvasItem(node, path, useSceneResources());
 
-  const followTransform = useMemo(() => computeFollowTransform(sampler, props), [sampler, props]);
+  const followTransform = useMemo(() => {
+    const pose = followPose(sampler, props);
+    return pose && node2dGroupProps({ ...pose, scale: props.scale, skew: props.skew });
+  }, [sampler, props]);
 
   const dot = gizmoVisible ? <FollowDot /> : null;
   const renderOrder = useCanvasKeyOfNode(node, node2dZStep(props));
@@ -65,42 +68,6 @@ export function PathFollow2D({ node, children }: NodeComponentProps) {
       <CanvasParentProvider value={handedDown}>{children}</CanvasParentProvider>
     </Node2DGroup>
   );
-}
-
-/** The group transform at the sampled curve point, in Path2D-local Godot pixels, or null with no curve. */
-function computeFollowTransform(
-  sampler: Curve2DSampler | null,
-  props: PathFollow2DProperties
-): Node2DGroupProps | null {
-  if (!sampler || sampler.length <= 0) return null;
-
-  // `progress` alone, unwrapped, whatever `loop` says. Properties apply before
-  // parenting (packed_scene.cpp:492 sets, :541 parents), so `set_progress_ratio`
-  // refuses every ratio (path_2d.cpp:472) and `set_progress` skips its wrap. The
-  // sampler's clamp (curve.cpp:1079) is all that is left.
-  const sample = sampler.sampleAt(props.progress ?? 0);
-  return node2dGroupProps({
-    ...(props.rotates ? turnedToTangent(sample, props) : offsetOnAxes(sample, props)),
-    scale: props.scale,
-    skew: props.skew,
-  });
-}
-
-/** The branch of `_update_transform` that turns to the tangent and offsets along it (path_2d.cpp:321-325). */
-function turnedToTangent(sample: Curve2DSample, props: PathFollow2DProperties) {
-  const cos = Math.cos(sample.angle);
-  const sin = Math.sin(sample.angle);
-  const x = sample.x + cos * props.h_offset - sin * props.v_offset;
-  const y = sample.y + sin * props.h_offset + cos * props.v_offset;
-  return { position: { x, y }, rotation: sample.angle };
-}
-
-/** The branch that keeps the rotation and offsets on the axes (path_2d.cpp:326-330). */
-function offsetOnAxes(sample: Curve2DSample, props: PathFollow2DProperties) {
-  return {
-    position: { x: sample.x + props.h_offset, y: sample.y + props.v_offset },
-    rotation: props.rotation,
-  };
 }
 
 function FollowDot() {

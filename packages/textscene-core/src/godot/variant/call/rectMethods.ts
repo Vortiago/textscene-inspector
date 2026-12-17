@@ -86,6 +86,7 @@ function rectMethods(arithmetic: RectArithmetic): Readonly<Record<string, Method
       side === Side.BOTTOM ? amount : 0
     );
 
+  // The end in the rect's own arithmetic, not `rect2HasPoint`: a float32 end rounds and an int32 end wraps.
   const hasPoint = (r: Rect2, [px, py]: Components) =>
     !(px! < r.x || py! < r.y || px! >= endX(r) || py! >= endY(r));
 

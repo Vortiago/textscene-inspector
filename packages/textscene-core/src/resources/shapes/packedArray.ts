@@ -123,6 +123,15 @@ export const parsePackedColorArray = float32Reader(packedTupleType('PackedColorA
  */
 export const NO_FLOATS = new Float32Array(0);
 
+const PACKED_VECTOR2_CALLS = packedArrayCallAnywhere('PackedVector2Array');
+
+/** Each `PackedVector2Array(...)` of an array of them, as Godot writes a typed array, as flat components. */
+export function parsePackedVector2Arrays(value: string): Float32Array[] {
+  return PACKED_VECTOR2_CALLS.all(value).map((body) =>
+    parsePackedVector2Array(`PackedVector2Array(${body})`)
+  );
+}
+
 /** One `[...]` group nested inside an outer array, its body captured. */
 const BARE_INNER_ARRAY_RE = /\[([^[\]]*)\]/g;
 

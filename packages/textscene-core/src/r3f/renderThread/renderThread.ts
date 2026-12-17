@@ -26,6 +26,7 @@ import { browserSvgDraw } from '../controls/native/text/svg/browserSvgPicture.js
 import { pageEnvironment } from '../../utils/pageEnvironment.js';
 import type { StageView } from '../world2D/stageView.js';
 import type { World2DReads } from '../editorView/Canvas2DStage/FocusSelection2D.js';
+import type { SelectionMarker2D } from '../editorView/Canvas2DStage/selectionMarker2D.js';
 import type { ProjectViewportSize } from '../../parser/projectSettingsParser.js';
 
 /** The part of a `Worker` the page uses. */
@@ -64,6 +65,8 @@ export interface RenderThread {
   showView2D(view: StageView): void;
   /** Each 2D view the worker drew, which the page's chrome shows so the two move together. */
   onDrawnView2D(listener: (view: StageView) => void): () => void;
+  /** Each marker the worker's 2D world draws for the selection, or null for none. */
+  onSelectionMarker2D(listener: (marker: SelectionMarker2D | null) => void): () => void;
   /** The project's viewport size, as the worker's 2D world resolves it. */
   onViewportSize2D(listener: (size: ProjectViewportSize) => void): () => void;
   /** Where the worker's 2D world places each node, for the page's focus keys. */
@@ -157,9 +160,11 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     assertCamera: (path) => channel.request('assertCamera', [path]),
     onDrawnView2D: (listener) => channel.on('drawnView2D', listener),
     onViewportSize2D: (listener) => channel.on('viewportSize2D', listener),
+    onSelectionMarker2D: (listener) => channel.on('selectionMarker2D', listener),
     reads2D: {
       rectOf: (livePath) => channel.request('rectOf2D', [livePath]),
       cameraViewOf: (livePath) => channel.request('cameraView2D', [livePath]),
+      selectAt: (click) => channel.request('selectAt2D', [click]),
     },
     onFailure(listener) {
       failed = listener;

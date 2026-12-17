@@ -5,6 +5,8 @@ import type { TscnNode } from '../../../parser/types';
 
 const worldProps = vi.hoisted(() => ({ latest: null as null | Record<string, unknown> }));
 
+// Its frame loop needs a real R3F root.
+vi.mock('./Selection2D', () => ({ Selection2D: () => null }));
 // The world canvas needs WebGL. The stub keeps its props and the editor parts it is given as children.
 vi.mock('../../world2D/World2DCanvas', () => ({
   World2DCanvas: ({ children, ...props }: { children: ReactNode } & Record<string, unknown>) => {

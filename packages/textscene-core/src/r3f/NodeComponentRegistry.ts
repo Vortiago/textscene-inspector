@@ -16,6 +16,7 @@ import { isInvisibleBase } from './invisibleBase';
 import { TWO_D_UI_TYPES } from './controls/has2DUIContent';
 import type { EditorIconRegistration } from './nodeIcon/editorIconRegistration';
 import type { PoseModifierReader } from '../nodes/3d/skeleton3d/poseModifier';
+import type { SelectsOnClick } from './editRect/selectsOnClick';
 
 export interface NodeComponentProps {
   node: TscnNode;
@@ -81,6 +82,7 @@ export interface NodeComponentRegistration {
   poseModifier?: PoseModifierReader;
   /** `_edit_get_rect` of a 2D type that draws nothing, off its properties. Null is `_edit_use_rect` false. */
   editRect?: (raw: Readonly<Record<string, string>>) => Rect2 | null;
+  selectsOnClick?: SelectsOnClick;
 }
 
 export interface YSortGroupDescription {
@@ -191,6 +193,10 @@ class NodeComponentRegistryImpl {
 
   editRectOf(typeName: string): NodeComponentRegistration['editRect'] {
     return this.registry.get(typeName)?.editRect;
+  }
+
+  selectsOnClickOf(typeName: string): NodeComponentRegistration['selectsOnClick'] {
+    return this.registry.get(typeName)?.selectsOnClick;
   }
 
   getYSortGroup(typeName: string): YSortGroupRegistration | undefined {

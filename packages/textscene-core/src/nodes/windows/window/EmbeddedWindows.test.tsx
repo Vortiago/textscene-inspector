@@ -15,6 +15,7 @@ import { ViewportTexturePublisher, viewportEntry } from '../../../r3f/testing/Vi
 import { heading } from '../../../parser/testing/parserKit';
 import { parseWindow } from './parser';
 import { EmbeddedWindows } from './EmbeddedWindows';
+import { createWindowFrames, WindowFramesProvider } from '../../../r3f/editRect/windowFrames';
 
 const THEME = nativeTheme(1);
 const EMBEDDER = { x: 1152, y: 648 };
@@ -27,15 +28,18 @@ function windowNode(path: string, type: string, properties: Record<string, strin
 
 async function draw(windows: SolveNode[], published: string[], forestPath = '') {
   const textures = new Map(published.map((path) => [path, new THREE.Texture()]));
+  const frames = createWindowFrames();
   const renderer = await ReactThreeTestRenderer.create(
-    <ViewportTextureProvider>
-      {[...textures].map(([path, texture]) => (
-        <ViewportTexturePublisher key={path} path={path} entry={viewportEntry(texture, { x: 1, y: 1 })} />
-      ))}
-      <EmbeddedWindows windows={windows} embedderSize={EMBEDDER} forestPath={forestPath} theme={THEME} />
-    </ViewportTextureProvider>
+    <WindowFramesProvider frames={frames}>
+      <ViewportTextureProvider>
+        {[...textures].map(([path, texture]) => (
+          <ViewportTexturePublisher key={path} path={path} entry={viewportEntry(texture, { x: 1, y: 1 })} />
+        ))}
+        <EmbeddedWindows windows={windows} embedderSize={EMBEDDER} forestPath={forestPath} theme={THEME} />
+      </ViewportTextureProvider>
+    </WindowFramesProvider>
   );
-  return { renderer, textures };
+  return { renderer, textures, frames };
 }
 
 /** The world position of a quad's top-left corner, in Godot pixels (+Y down). */
@@ -60,6 +64,19 @@ describe('<EmbeddedWindows>', () => {
 
     expect(content).toBeDefined();
     expect(topLeft(content!)).toEqual({ x: 100, y: 120 });
+  });
+
+  it('publishes the frame it draws the window’s canvas in, for the 2D pick', async () => {
+    const window = windowNode('Dialog', 'Window', {
+      position: 'Vector2i(100, 120)',
+      size: 'Vector2i(300, 200)',
+    });
+    const { frames } = await draw([window], ['Root/View/Dialog'], 'Root/View');
+
+    expect(frames.get('Root/View/Dialog')).toEqual({
+      transform: { a: 1, b: 0, c: 0, d: 1, tx: 100, ty: 120 },
+      visibleSize: { x: 300, y: 200 },
+    });
   });
 
   it('samples the target at the window’s live path below the forest’s viewport', async () => {

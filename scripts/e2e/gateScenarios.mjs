@@ -21,6 +21,7 @@ import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitS
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
 import { checkParseError, measureParseError, runParseErrorScenario } from './parseErrorScenario.mjs';
 import { checkDragPan2D, measureDragPan2D, runDragPan2DScenario } from './dragPan2DScenario.mjs';
+import { checkSelect2D, measureSelect2D, runSelect2DScenario } from './select2DScenario.mjs';
 import {
   checkPanLightEdge2D,
   measurePanLightEdge2D,
@@ -212,6 +213,14 @@ export const SCENARIOS = [
     run: runDragPan2DScenario,
     check: checkDragPan2D,
     measure: measureDragPan2D,
+  },
+  {
+    name: 'select 2D',
+    title: `select 2D: a click picks the item and a tree row draws its frame, on the page and worker paths`,
+    seconds: 20,
+    run: runSelect2DScenario,
+    check: checkSelect2D,
+    measure: measureSelect2D,
   },
   {
     name: 'pan light edge 2D',

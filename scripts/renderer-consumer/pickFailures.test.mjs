@@ -7,14 +7,14 @@ const PASSING = {
   onNothing: { picks: [null], outline: 0 },
   hostSelected: 400,
   onNothingHostOwned: { picks: [null], outline: 400 },
-  on2D: { picks: [], outline: 0 },
+  on2D: { picks: ['/root/Root/Hud/Panel'], outline: 0 },
   onInGame: { picks: [], outline: 0 },
 };
 
 const failuresOf = (results) => pickFailures({ results: { ...PASSING, ...results }, errors: [] });
 
 describe('pickFailures', () => {
-  it('passes a view that picked the cube, nothing, and took no click outside the 3D mode', () => {
+  it('passes a view that picked the cube, nothing, the panel in 2D, and took no click In-game', () => {
     expect(failuresOf({})).toEqual([]);
   });
 
@@ -30,9 +30,9 @@ describe('pickFailures', () => {
     ]);
   });
 
-  it('fails a click in the 2D mode that the host heard', () => {
+  it('fails a click in the 2D mode that missed the panel under it', () => {
     expect(failuresOf({ on2D: { picks: [null], outline: 0 } })).toEqual([
-      'pick: a click in the 2D mode: expected onSelect to hear [], got [null]',
+      'pick: a click in the 2D mode: expected onSelect to hear ["/root/Root/Hud/Panel"], got [null]',
     ]);
   });
 });

@@ -6,3 +6,6 @@ export const EDITOR_LIGHTMAP_GI_PROBE_SIZE = 0.4;
 
 /** `gizmo_colors/instantiated`: a node the edited scene does not own (`editor_settings.cpp:879`). */
 export const EDITOR_GIZMO_INSTANTIATED_COLOR = { r: 0.7, g: 0.7, b: 0.7, a: 0.6 };
+
+/** `editors/polygon_editor/point_grab_radius` without a touchscreen (`editor_settings.cpp:1009`). */
+export const EDITOR_POINT_GRAB_RADIUS = 8;
