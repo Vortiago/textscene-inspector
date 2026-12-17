@@ -29,7 +29,7 @@ const SOURCE_COPYRIGHTS = copyrightPairs(NOTICE_SOURCES.filter(({ isInstalled })
 
 /** Trees that can contain derived source, generated files included. Installs and build output excluded. */
 const SEARCH_ROOTS = ['packages', 'scripts', 'apps'];
-// A downloaded VS Code test install holds 78 MB of JavaScript: reading it outlasted the 5 s test limit.
+// A downloaded VS Code test install holds 78 MB of JavaScript, and a test workspace holds no source.
 const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
@@ -38,7 +38,9 @@ const SKIP_DIRS = new Set([
   'baselines',
   'public',
   '.vscode-test',
+  '.vscode-test-web',
   '.test-workspace',
+  '.test-workspace-web',
 ]);
 const SOURCE_EXT = /\.(ts|tsx|mjs|js)$/;
 
@@ -46,19 +48,20 @@ function walk(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const full = join(dir, entry.name);
+    // A symlinked directory is not followed: the tree has none, and a link loop would never end.
     if (entry.isDirectory()) walk(full, out);
     else if (SOURCE_EXT.test(entry.name)) out.push(full);
   }
   return out;
 }
 
-/** Read once for every copyright and test, not once per test. */
+/** Written only by `sourceFiles`, on its first call. It never clears: the tree is read once per run. */
 let sources;
 
 /** Every source file under the search roots, as repo-relative POSIX paths with their text. */
 function sourceFiles() {
   sources ??= SEARCH_ROOTS.flatMap((root) => walk(join(REPO_ROOT, root)))
-    // The notices test itself contains the pattern; it is not derived source.
+    // The notices test itself holds the pattern, but it is not derived source.
     .filter((file) => file !== resolve(import.meta.filename))
     .map((file) => ({
       path: relative(REPO_ROOT, file).split(sep).join('/'),
