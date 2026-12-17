@@ -20,11 +20,15 @@ The previewer shows a scene with playback controls: play, pause, stop and a play
   - A seek sets it to the playhead. The controls count each seek, so a seek to the playhead it is at sets it too.
   - Stop sets it to 0.
   - A scene with no AnimationPlayer has no controls, so the clock advances every frame, as Godot's does.
+- Which playback a canvas passes depends on its view (`ShaderTimeFrame`):
+  - The In-game view is a running game, so it passes no controls and its clock advances every frame, as Godot's running game does (`renderer_compositor_rd.cpp:111`). The editor's Animation tab does not hold it.
+  - The 2D and 3D editor views pass the controls, and hold the clock where no AnimationPlayer is selected. Godot's editor redraws a `TIME` shader every frame (`renderer_canvas_render_rd.cpp:913`, `render_forward_clustered.cpp:619`), so this is a departure: a shader in the editor moves only while the Animation tab plays.
 - A plain three.js app calls `ShaderClock` itself and writes its `time` to the material, as `writeSkyBindings` takes it.
 - The port lives in `shaders/time/shaderClock.ts`.
 
 ## Consequences
 
 - In a scene with an AnimationPlayer, `TIME` differs from Godot's while the animation is paused, stopped or sought. During play it advances as Godot's does, from the value it had.
-- A paused frame stays still, so a screenshot of the previewer is repeatable.
+- A paused frame stays still, so a screenshot of the previewer is repeatable. An editor view with no AnimationPlayer selected holds `TIME`, at 0 from the moment it opens.
+- The In-game view's `TIME` runs from the moment the view mounts, so a capture of it is not repeatable.
 - The sky value check compares `TIME` with Godot at 0, at 4/3 s and past the rollover. It runs Godot with `--fixed-fps` and the physics jitter fix off, because the jitter fix shortens some steps to meet the physics ticks. The previewer's steps come from its own frames, so the check feeds both clocks the same steps.

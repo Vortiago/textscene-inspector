@@ -12,7 +12,6 @@ import { gameViewportDescription } from '../viewportRender/viewportDescription.j
 import { rootViewportNode } from './rootViewportNode.js';
 import { RootViewportPresenter } from './RootViewportPresenter.js';
 import { useDrawnRootWindow, useProjectRootWindow } from './useDrawnRootWindow.js';
-import { RunningGameScope } from '../contexts/EditorHintContext.js';
 import { RuntimePlaybackScope } from '../animation/runtimeTransport.js';
 import { useViewReport } from '../viewStatus/useViewReport.js';
 import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
@@ -22,11 +21,9 @@ import type { RootWindow } from './rootWindow.js';
 /** The root viewport and its presenter, as the game view's `<Canvas>` holds them. */
 export function GameViewContents() {
   return (
-    <RunningGameScope>
-      <RuntimePlaybackScope>
-        <RootViewport />
-      </RuntimePlaybackScope>
-    </RunningGameScope>
+    <RuntimePlaybackScope>
+      <RootViewport />
+    </RuntimePlaybackScope>
   );
 }
 
