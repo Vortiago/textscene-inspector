@@ -145,6 +145,18 @@ describe('ComputeSession', () => {
     );
   });
 
+  it("counts a dispatch's trace in the bytes a revision keeps", async () => {
+    const position = { file: 'counter.glsl', line: 1, column: 1 };
+    const trace = Array.from({ length: 2 ** 21 }, () => ({ position }));
+    const runner = {
+      dispatch: async () => ({ bindings: [], trace }),
+      release: () => {},
+    } as unknown as ComputeRunner;
+    const session = new ComputeSession(runner);
+    const dispatches = Array.from({ length: 5 }, (_, frame) => frameDispatch(frame));
+    await expect(session.run(revisionOf(1, dispatches))).rejects.toThrow(/results to hold at most/);
+  });
+
   it("keeps only the resources at the newest program's slots, so each edit's buffers do not pile up", async () => {
     const session = new ComputeSession(new ComputeRunner());
     await session.run(revisionOf(1, [{ ...frameDispatch(0), bindings: [countsBinding([0, 0, 0, 0])] }]));

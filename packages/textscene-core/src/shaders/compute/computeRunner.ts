@@ -137,6 +137,13 @@ const unavailableWorker = (cause: string) => new Error(`expected the compute wor
 
 const abortError = () => new DOMException('The compute dispatch was aborted', 'AbortError');
 
+/** `workers` as a count, as a fraction would split the groups into more batches than it asks for. */
+function checkedWorkerCount(workers: number): number {
+  if (!Number.isInteger(workers) || workers < 1)
+    throw new RangeError(`expected a whole number of workers of at least 1, found ${workers}`);
+  return workers;
+}
+
 /** Runs CPU dispatches in turn over a pool of workers, split by workgroup unless an atomic orders groups. */
 export class ComputeRunner {
   private readonly createWorker: CreateComputeWorker | undefined;
@@ -153,7 +160,7 @@ export class ComputeRunner {
   constructor(options: ComputeRunnerOptions = {}) {
     this.createWorker = options.createWorker;
     this.gpu = options.gpu;
-    this.workerCount = Math.max(1, options.workers ?? DEFAULT_WORKERS);
+    this.workerCount = checkedWorkerCount(options.workers ?? DEFAULT_WORKERS);
     this.isInThread = !options.createWorker;
   }
 
@@ -210,7 +217,7 @@ export class ComputeRunner {
     const onAbort = () => ranges.forEach((_, index) => this.stop(index, abortError()));
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
-      const parts = await this.batchesOf(program, dispatch, ranges);
+      const parts = await this.batchesOf(program, dispatch, ranges, signal);
       return {
         ...mergedResult(program, dispatch, parts),
         path: 'cpu workers',
@@ -228,7 +235,8 @@ export class ComputeRunner {
   private async batchesOf(
     program: ComputeProgram,
     dispatch: ComputeDispatch,
-    ranges: readonly GroupRange[]
+    ranges: readonly GroupRange[],
+    signal: AbortSignal | undefined
   ): Promise<GroupsResult[]> {
     if (ranges.length === 1)
       return [await this.slotAt(0).run(program, dispatch, ranges[0]!, this.nextJob++, false)];
@@ -241,6 +249,8 @@ export class ComputeRunner {
     } catch (error) {
       if (!(error instanceof StepLimitError)) throw error;
       ranges.forEach((_, index) => this.stop(index, error));
+      // The abort fired while the step limit stopped the batches, so its listener ended no whole run.
+      if (signal?.aborted) throw abortError();
       const whole = { first: 0, end: ranges.at(-1)!.end };
       return [await this.slotAt(0).run(program, dispatch, whole, this.nextJob++, false)];
     }

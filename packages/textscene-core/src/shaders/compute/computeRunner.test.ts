@@ -263,6 +263,37 @@ describe('ComputeRunner', () => {
     expect(result.statistics.steps).toBe(steps);
   });
 
+  it('starts no whole run for a dispatch aborted as a batch passes its share', async () => {
+    const abort = new AbortController();
+    let started = 0;
+    const abortingAtStepLimit = (): ComputeWorker => {
+      started++;
+      const worker = fakeWorker();
+      const listen = worker.addEventListener;
+      worker.addEventListener = (type, listener) =>
+        listen(type, (event: { data?: unknown; message?: string }) => {
+          listener(event);
+          if ((event.data as ComputeReply | undefined)?.ok === false) abort.abort();
+        });
+      return worker;
+    };
+    const runner = new ComputeRunner({ createWorker: abortingAtStepLimit, workers: 4 });
+    const program = programOf(FIRST_GROUP_LOOPS);
+    const { steps } = dispatchCompute(program, dispatchOf(2048, 4)).statistics;
+
+    const run = runner.dispatch(program, dispatchOf(2048, 4, steps), { signal: abort.signal });
+
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    expect(started).toBe(4);
+  });
+
+  it('refuses a worker count that is not a whole number of at least one', () => {
+    for (const workers of [1.5, 0, Number.NaN])
+      expect(() => new ComputeRunner({ workers })).toThrow(
+        `expected a whole number of workers of at least 1, found ${workers}`
+      );
+  });
+
   it('splits by the workgroup size the specialisation gives', async () => {
     const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 4 });
     const program = programOf(SPECIALISED);

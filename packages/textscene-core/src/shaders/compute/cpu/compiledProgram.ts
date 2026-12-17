@@ -198,8 +198,10 @@ export class CompiledProgram implements ProgramContext {
 
   /** Each invocation's private globals, their initialisers run in the invocation (GLSL 4.60, 4.3). */
   initialGlobals(frame: Frame): void {
-    for (const { index, value, zero } of this.globalInits)
-      frame.invocation.globals[index] = value ? value(frame) : zero(frame.run);
+    // Zeros first: an initialiser may call a function that reads a global initialised after it.
+    for (const { index, zero } of this.globalInits) frame.invocation.globals[index] = zero(frame.run);
+    for (const { index, value } of this.globalInits)
+      if (value) frame.invocation.globals[index] = value(frame);
   }
 
   /** The shared variables of a new workgroup. */
@@ -208,22 +210,24 @@ export class CompiledProgram implements ProgramContext {
   }
 
   private declareStage(): void {
+    for (const declaration of this.stage.declarations)
+      if (declaration.kind === 'function') this.functionNodes.set(declaration.name, declaration);
     const compiler = new ExpressionCompiler(this, this.scope, { count: 0, budget: this.globalLanes });
+    const initialisers: (() => void)[] = [];
     for (const declaration of this.stage.declarations) {
       switch (declaration.kind) {
-        case 'function':
-          this.functionNodes.set(declaration.name, declaration);
-          break;
         case 'interface block':
           this.declareBlock(declaration);
           break;
         case 'global':
-          this.declareGlobal(declaration, compiler);
+          this.declareGlobal(declaration, compiler, initialisers);
           break;
         default:
           break;
       }
     }
+    // After every declaration: a called function's body may read a global its initialiser precedes.
+    for (const compile of initialisers) compile();
   }
 
   /** The index of the program's resource that the declaration `name` makes. */
@@ -247,7 +251,11 @@ export class CompiledProgram implements ProgramContext {
       this.scope.declare(member.name, { kind: 'memory', resource, offset: member.offset, type: member.type });
   }
 
-  private declareGlobal(global: GlobalNode, compiler: ExpressionCompiler): void {
+  private declareGlobal(
+    global: GlobalNode,
+    compiler: ExpressionCompiler,
+    initialisers: (() => void)[]
+  ): void {
     const { words } = global.qualifiers;
     const isUniform = words.includes('uniform');
     const isShared = words.includes('shared');
@@ -272,11 +280,13 @@ export class CompiledProgram implements ProgramContext {
       } else {
         this.globalLanes.add(name, global.type, arraySize, this.structOf, declarator.position);
         const index = this.globalCount++;
-        this.globalInits.push({
+        const init = {
           index,
-          value: value && compiler.owned(value),
+          value: undefined as Evaluate | undefined,
           zero: this.zeroCopierOf(global.type, arraySize, declarator.position),
-        });
+        };
+        this.globalInits.push(init);
+        if (value) initialisers.push(() => (init.value = compiler.owned(value)));
         this.scope.declare(name, { kind: 'global', slot: index });
       }
     }

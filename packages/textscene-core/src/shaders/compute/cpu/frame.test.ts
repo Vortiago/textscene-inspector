@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   invalidAccess,
   record,
+  traceBytesOf,
   spendSteps,
   step,
   StepLimitError,
@@ -124,6 +125,14 @@ describe('record', () => {
     const frame = frameOf(10, []);
     frame.run.traceLanes = TRACE_LANES_AT_MOST - ENTRY_LANES + 1;
     expect(() => record(frame, POSITION)).toThrow('the trace would hold more than 1048576 values');
+  });
+});
+
+describe('traceBytesOf', () => {
+  it('counts each entry as its object header and its value, 8 bytes a lane', () => {
+    const ARRAY_HEADER_LANES = 4;
+    const trace: ComputeTraceEntry[] = [{ position: POSITION }, { position: POSITION, value: [1, 2] }];
+    expect(traceBytesOf(trace)).toBe(8 * (ENTRY_LANES + ENTRY_LANES + ARRAY_HEADER_LANES + 2));
   });
 });
 

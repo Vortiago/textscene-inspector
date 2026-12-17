@@ -107,6 +107,16 @@ function heldLanes(value: Value): number {
   return lanes;
 }
 
+/** The bytes a lane takes on the heap: a V8 double or pointer. */
+const HEAP_LANE_BYTES = 8;
+
+/** The heap bytes `trace` holds, as a session counts what a revision keeps. */
+export function traceBytesOf(trace: readonly ComputeTraceEntry[]): number {
+  let lanes = 0;
+  for (const entry of trace) lanes += ENTRY_LANES + (entry.value === undefined ? 0 : heldLanes(entry.value));
+  return lanes * HEAP_LANE_BYTES;
+}
+
 /** Records one statement the traced invocation ran, with a copy of its value, within the trace's budget. */
 export function record(frame: Frame, position: SourcePosition, value?: Value): void {
   const trace = frame.invocation.trace;

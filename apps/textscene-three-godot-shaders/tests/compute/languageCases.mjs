@@ -515,6 +515,33 @@ void main() {
     { resources: outWords(16) }
   ),
   programCase(
+    'a global initialiser calls a function declared before it and defined after it',
+    `layout(local_size_x = 1) in;
+${RESULTS}
+uint seven();
+uint n = seven();
+uint seven() { return 7u; }
+void main() { result.values[0] = n; }
+`,
+    { resources: outWords(1) }
+  ),
+  programCase(
+    'a global initialiser calls a function that reads globals declared before and after it',
+    `layout(local_size_x = 1) in;
+${RESULTS}
+uint first = 2u;
+uint offset();
+uint n = offset();
+uint later = 3u;
+uint offset() { return first * 10u + later; }
+void main() {
+  result.values[0] = n;
+  result.values[1] = offset();
+}
+`,
+    { resources: outWords(2) }
+  ),
+  programCase(
     'a write to a readonly buffer',
     `layout(local_size_x = 1) in;\nlayout(set = 0, binding = 0, std430) readonly buffer Results { uint values[]; } result;\nvoid main() { result.values[0] = 1u; }\n`,
     { resources: [] }
