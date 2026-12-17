@@ -10,9 +10,7 @@ import {
   resolveExtResourcePath,
   resolveInstancePath,
   resolveSubResourceRef,
-  resolveTexture2DPath,
   parsedResourcePath,
-  unwrapCanvasTextureRef,
 } from './SubResourceResolver';
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types';
 import { countedTable } from './testing/countedTable';
@@ -125,54 +123,6 @@ describe('resolveSubResourceRef', () => {
   });
 });
 
-describe('unwrapCanvasTextureRef', () => {
-  const internals: readonly TscnInternalResource[] = [
-    {
-      id: 'CanvasTexture_outer',
-      type: 'CanvasTexture',
-      data: { diffuse_texture: 'SubResource("CanvasTexture_middle")' },
-    },
-    {
-      id: 'CanvasTexture_middle',
-      type: 'CanvasTexture',
-      data: { diffuse_texture: 'SubResource("CanvasTexture_inner")' },
-    },
-    {
-      id: 'CanvasTexture_inner',
-      type: 'CanvasTexture',
-      data: { diffuse_texture: 'ExtResource("5")' },
-    },
-    { id: 'CanvasTexture_empty', type: 'CanvasTexture', data: {} },
-    {
-      id: 'CanvasTexture_self',
-      type: 'CanvasTexture',
-      data: { diffuse_texture: 'SubResource("CanvasTexture_self")' },
-    },
-    { id: 'Gradient_1', type: 'GradientTexture2D', data: { width: '160', height: '96' } },
-  ];
-
-  it('passes a reference that is not a wrapper straight through', () => {
-    expect(unwrapCanvasTextureRef('res://icon.png', internals)).toBe('res://icon.png');
-    expect(unwrapCanvasTextureRef('SubResource("Gradient_1")', internals)).toBe('SubResource("Gradient_1")');
-  });
-
-  it('peels a chain of wrappers to the first reference that is not one', () => {
-    // Three levels: only a third distinguishes a fixed point from a count of two.
-    expect(unwrapCanvasTextureRef('SubResource("CanvasTexture_outer")', internals)).toBe('ExtResource("5")');
-  });
-
-  it('is idempotent, so a caller can apply it to an already-peeled reference', () => {
-    const once = unwrapCanvasTextureRef('SubResource("CanvasTexture_outer")', internals);
-    expect(unwrapCanvasTextureRef(once, internals)).toBe(once);
-  });
-
-  it('names nothing to draw for an empty wrapper or one that leads back to itself', () => {
-    expect(unwrapCanvasTextureRef('SubResource("CanvasTexture_empty")', internals)).toBeUndefined();
-    expect(unwrapCanvasTextureRef('SubResource("CanvasTexture_self")', internals)).toBeUndefined();
-    expect(unwrapCanvasTextureRef(undefined, internals)).toBeUndefined();
-  });
-});
-
 describe("resolveExtResourceFilePath — the declared type is the SLOT's", () => {
   /**
    * Godot writes an `[ext_resource]`'s `type=` from the property slot, not the
@@ -211,60 +161,6 @@ describe('resolveExtResourceFilePath', () => {
     expect(resolveExtResourceFilePath('ExtResource("404")', externals)).toBeNull();
     expect(resolveExtResourceFilePath('not a reference', externals)).toBeNull();
     expect(resolveExtResourceFilePath(undefined, externals)).toBeNull();
-  });
-});
-
-describe('resolveTexture2DPath', () => {
-  const externals: readonly TscnExternalResource[] = [
-    { id: '5', path: 'res://godot.png', type: 'Texture2D' },
-    { id: '6', path: 'res://godot_normal.png', type: 'Texture2D' },
-    { id: '7', path: 'res://icons/keyboard_arrow_left.tres', type: 'AtlasTexture' },
-  ];
-  const internals: readonly TscnInternalResource[] = [
-    {
-      id: 'CanvasTexture_hlulo',
-      type: 'CanvasTexture',
-      data: {
-        diffuse_texture: 'ExtResource("5")',
-        normal_texture: 'ExtResource("6")',
-        specular_shininess: '0.5',
-      },
-    },
-    { id: 'Plain_1', type: 'PlaceholderTexture2D', data: {} },
-    {
-      id: 'CanvasTexture_atlas',
-      type: 'CanvasTexture',
-      data: { diffuse_texture: 'ExtResource("7")' },
-    },
-  ];
-
-  it('passes a raw res:// path through', () => {
-    expect(resolveTexture2DPath('res://icon.png', externals, internals)).toBe('res://icon.png');
-  });
-
-  it('resolves an ExtResource reference', () => {
-    expect(resolveTexture2DPath('ExtResource("5")', externals, internals)).toBe('res://godot.png');
-  });
-
-  it('unwraps a CanvasTexture SubResource to its diffuse_texture', () => {
-    expect(resolveTexture2DPath('SubResource("CanvasTexture_hlulo")', externals, internals)).toBe(
-      'res://godot.png'
-    );
-  });
-
-  it('returns null for a SubResource that carries no diffuse texture', () => {
-    expect(resolveTexture2DPath('SubResource("Plain_1")', externals, internals)).toBeNull();
-  });
-
-  it('returns null for an unknown id, a malformed ref, and an absent value', () => {
-    expect(resolveTexture2DPath('SubResource("nope")', externals, internals)).toBeNull();
-    expect(resolveTexture2DPath('not a reference', externals, internals)).toBeNull();
-    expect(resolveTexture2DPath(undefined, externals, internals)).toBeNull();
-  });
-
-  it('declines an ExtResource AtlasTexture .tres, directly or through a CanvasTexture — its size is the region, never the sheet', () => {
-    expect(resolveTexture2DPath('ExtResource("7")', externals, internals)).toBeNull();
-    expect(resolveTexture2DPath('SubResource("CanvasTexture_atlas")', externals, internals)).toBeNull();
   });
 });
 

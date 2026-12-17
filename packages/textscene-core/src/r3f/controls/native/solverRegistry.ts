@@ -14,7 +14,7 @@ import type { FontMetrics } from './text/fontMetrics';
 import type { SealedHandoff } from './solveHandoff';
 import type { SolvedControl } from './controlRectSolver';
 import type { Vector2 } from '../../../godot/math/vector';
-import type { ParsedResource } from '../../../parser/parsedResource';
+import type { ResourceKind } from '../../../resources/reading';
 import type { DirectoryListings } from '../../../resources/directoryListing';
 
 /**
@@ -138,11 +138,8 @@ export interface TextureSlotRequest {
   scope?: SolveNode['resources'];
   /** Whether every resource between the node and `ref` is local to scene, true when omitted. A themed icon sets its Theme's. */
   isHeldLocally?: boolean;
-  /**
-   * How the slot reads a size out of the resource file `ref` names, for a slot whose file is not a
-   * texture. A `VideoStreamPlayer`'s stream reports its picture size. Omitted, the file is a texture resource.
-   */
-  sizeOfFile?: (parsed: ParsedResource) => Vector2 | null;
+  /** The kind that reads the size of a slot that holds no texture, such as a `VideoStreamPlayer`'s stream. */
+  size?: ResourceKind<Vector2>;
 }
 
 /**
