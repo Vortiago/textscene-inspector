@@ -1,6 +1,7 @@
 import type { ExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { Vector2 } from '../../../godot/math/vector.js';
+import { radToDeg } from '../../../godot/math/math.js';
 import type { StageView } from '../../world2D/stageView.js';
 import type { SelectionMarker2D } from './selectionMarker2D.js';
 import styles from './Canvas2DStage.module.css';
@@ -54,10 +55,9 @@ function SelectionBox({ corners, isLocked }: { corners: readonly Vector2[]; isLo
 
 function PositionIcon({ at, angle }: { at: Vector2; angle: number }) {
   const half = POSITION_ICON_SIZE / 2;
-  const degrees = (angle * 180) / Math.PI;
   return (
     <g
-      transform={`translate(${at.x} ${at.y}) rotate(${degrees}) translate(${-half} ${-half})`}
+      transform={`translate(${at.x} ${at.y}) rotate(${radToDeg(angle)}) translate(${-half} ${-half})`}
       data-kind="position"
     >
       <path

@@ -9,11 +9,10 @@ import { livePlacements } from '../../node2dWorldTransform.js';
 import { liveTreeOf } from '../../liveSceneTree.js';
 import { useEditRects } from '../../editRect/editRects.js';
 import { liveNodePathOf } from '../../../scene/nodePathWalk.js';
-import { sameData } from '../../../utils/sameData.js';
 import type { ResourceLoader } from '../../../resources/ResourceLoader.js';
 import type { EditRects } from '../../editRect/editRects.js';
 import { canvasItemAt, type PickReads } from './canvasItemPick.js';
-import { selectionMarkerOf } from './selectionMarker2D.js';
+import { sameMarker, selectionMarkerOf } from './selectionMarker2D.js';
 import { useStage2D, type Stage2D, type StageClick2D } from './FocusSelection2D.js';
 
 /** Inside the world's canvas: picks the item a stage click hits, and draws the selection's marker. */
@@ -80,7 +79,7 @@ function usePublishSelectionMarker(
             )
           : null;
       const { selectionMarker } = stage2D;
-      if (!sameData(marker, selectionMarker.get())) selectionMarker.set(marker);
+      if (!sameMarker(marker, selectionMarker.get())) selectionMarker.set(marker);
     };
   }, [stage2D, selected, liveTree, loader, rects]);
   useEffect(() => {

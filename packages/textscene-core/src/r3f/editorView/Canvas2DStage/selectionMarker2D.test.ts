@@ -4,7 +4,7 @@ import '../../../nodes/base/node2d/index.r3f';
 import { liveTreeOfText } from '../../liveSceneTree.testkit';
 import { NO_PATCHES } from '../../nodePatch';
 import type { Rect2 } from '../../../godot/math/rect2';
-import { selectionMarkerOf } from './selectionMarker2D';
+import { sameMarker, selectionMarkerOf, type SelectionMarker2D } from './selectionMarker2D';
 
 const HEADER = '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n';
 
@@ -56,5 +56,46 @@ describe('selectionMarkerOf', () => {
 
   it('draws nothing for a path the tree lacks', () => {
     expect(marker('', {}, 'Main/Missing')).toBeNull();
+  });
+});
+
+describe('sameMarker', () => {
+  const box = (x: number, isLocked = false): SelectionMarker2D => ({
+    kind: 'box',
+    corners: [
+      { x, y: 0 },
+      { x: x + 1, y: 0 },
+    ],
+    isLocked,
+  });
+  const position = (angle: number): SelectionMarker2D => ({
+    kind: 'position',
+    origin: { x: 1, y: 2 },
+    angle,
+  });
+
+  it('holds two boxes with the same corners the same', () => {
+    expect(sameMarker(box(0), box(0))).toBe(true);
+  });
+
+  it('tells a moved corner apart', () => {
+    expect(sameMarker(box(0), box(1))).toBe(false);
+  });
+
+  it('tells a locked box apart', () => {
+    expect(sameMarker(box(0), box(0, true))).toBe(false);
+  });
+
+  it('tells a turned position icon apart', () => {
+    expect(sameMarker(position(0), position(1))).toBe(false);
+  });
+
+  it('holds null the same only as null', () => {
+    expect(sameMarker(null, null)).toBe(true);
+    expect(sameMarker(null, box(0))).toBe(false);
+  });
+
+  it('tells a box from a position icon', () => {
+    expect(sameMarker(box(0), position(0))).toBe(false);
   });
 });

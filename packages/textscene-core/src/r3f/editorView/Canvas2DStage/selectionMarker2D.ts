@@ -36,6 +36,19 @@ export function selectionMarkerOf(
   return { kind: 'position', origin: transform2DOrigin(global), angle: transform2DGetRotation(global) };
 }
 
+/** Whether two markers draw the same, compared field by field so a frame's check allocates nothing. */
+export function sameMarker(a: SelectionMarker2D | null, b: SelectionMarker2D | null): boolean {
+  if (a === null || b === null || a.kind !== b.kind) return a === b;
+  if (a.kind === 'position' && b.kind === 'position') {
+    return a.angle === b.angle && a.origin.x === b.origin.x && a.origin.y === b.origin.y;
+  }
+  if (a.kind !== 'box' || b.kind !== 'box' || a.isLocked !== b.isLocked) return false;
+  for (let i = 0; i < a.corners.length; i++) {
+    if (a.corners[i]!.x !== b.corners[i]!.x || a.corners[i]!.y !== b.corners[i]!.y) return false;
+  }
+  return true;
+}
+
 function isVisibleInTree(tree: LiveTree, placed: PatchLookup, path: string): boolean {
   for (let at: string | null = path; at; at = parentPathOf(at)) {
     const node = tree.at(at)?.step.node;

@@ -1,10 +1,10 @@
-import { PNG } from 'pngjs';
 import { CANVAS_2D_TESTIDS, settleCanvas } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 import { awaitInputShown, expandAllTreeRows, readSelectedPaths, selectOutlinerNode } from './outliner.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D } from './editorViewScenarios.mjs';
 import { frameViewOf } from './stage2D.mjs';
+import { pixelsWhere } from '../vscode/pixels.mjs';
 
 /** The 96x96 marker sprite at World (576, 324) plus (140, 0), so its rect spans these canvas pixels. */
 export const CLICKED = 'World/Right';
@@ -108,11 +108,7 @@ async function clickAt(page, { x, y }) {
 }
 
 async function countOrange(page, clip) {
-  const { data } = PNG.sync.read(await page.screenshot({ clip }));
-  let count = 0;
-  for (let i = 0; i < data.length; i += 4)
-    if (isSelectionOrange(data[i], data[i + 1], data[i + 2])) count += 1;
-  return count;
+  return pixelsWhere(await page.screenshot({ clip }), isSelectionOrange);
 }
 
 /** The selected rows, and the frame the stage draws, as page points. */

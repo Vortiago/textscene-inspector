@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import './index';
-import { liveTreeOfText } from '../../../r3f/liveSceneTree.testkit';
+import { liveNodeOfText } from '../../../r3f/liveSceneTree.testkit';
 import { polygon2DSelectsOnClick } from './selectsOnClick';
-
-function nodeOf(properties: string) {
-  const text = `[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n\n[node name="X" type="Polygon2D" parent="."]\n${properties}\n`;
-  return liveTreeOfText(text).at('Main/X')!.step.node;
-}
 
 describe('polygon2DSelectsOnClick', () => {
   it.each([
@@ -31,6 +26,6 @@ describe('polygon2DSelectsOnClick', () => {
     ],
     ['no polygon', '', { x: 0, y: 0 }, false],
   ] as const)('%s', (_case, props, point, selects) => {
-    expect(polygon2DSelectsOnClick(nodeOf(props), point)).toBe(selects);
+    expect(polygon2DSelectsOnClick(liveNodeOfText('Polygon2D', props), point)).toBe(selects);
   });
 });

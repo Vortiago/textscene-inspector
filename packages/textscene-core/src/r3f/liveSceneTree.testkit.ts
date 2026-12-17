@@ -1,4 +1,5 @@
 /** Builds and reads the live scene tree, for tests over a main scene and the scenes it instances. */
+import type { LiveNode } from '../resources/liveNode';
 import type * as THREE from 'three';
 import { LOAD_OUTCOMES } from '../resources/fileKinds.js';
 import { TscnParser } from '../parser/TscnParser';
@@ -144,6 +145,12 @@ export function liveTreeOfText(
     Object.entries(resources).map(([path, text]) => [path, parseTresFile(text)])
   );
   return liveTreeOf(main.nodes, contextOver(main, loaded, undefined, files));
+}
+
+/** The live node of one `type` with `properties`, under a Node2D root named `Main`. */
+export function liveNodeOfText(type: string, properties: string): LiveNode {
+  const text = `[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n\n[node name="X" type="${type}" parent="."]\n${properties}\n`;
+  return liveTreeOfText(text).at('Main/X')!.step.node;
 }
 
 /** A scene file with two parentless headings, which Godot refuses to instantiate (`packed_scene.cpp:207`). */

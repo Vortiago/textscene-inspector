@@ -1,5 +1,5 @@
 import type { TscnNode } from '../../../parser/types';
-import type { Rect2 } from '../../../godot/math/rect2';
+import { rect2HasPoint, type Rect2 } from '../../../godot/math/rect2';
 import { vector2Length, type Vector2 } from '../../../godot/math/vector';
 import {
   affineInverseTransform2D,
@@ -77,12 +77,7 @@ function isSelectedOnClick(
   const override = nodeComponentRegistry.selectsOnClickOf(node.type);
   if (override) return override(node, local, tolerance);
   const rect = reads.editRectOf(path);
-  return rect ? hasPoint(rect, local) : vector2Length(local) < tolerance;
-}
-
-/** `Rect2::has_point` (rect2.h:206-223): the far edges are outside. */
-function hasPoint(rect: Rect2, { x, y }: Vector2): boolean {
-  return x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
+  return rect ? rect2HasPoint(rect, local.x, local.y) : vector2Length(local) < tolerance;
 }
 
 /** canvas_item_editor_plugin.cpp:690-727: the editable node, then its outermost group, unless locked. */

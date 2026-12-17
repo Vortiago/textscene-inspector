@@ -109,34 +109,6 @@ describe('canvasItemAt', () => {
     expect(pick(body, { 'Main/A': BOX }, { x: 100, y: 100 }, { editableOf })).toBe('Main');
   });
 
-  it('refuses a point in a Polygon2D rect but outside its polygon', () => {
-    const body =
-      '[node name="P" type="Polygon2D" parent="."]\n' +
-      'polygon = PackedVector2Array(0, 0, 100, 0, 0, 100)\n';
-    expect(pick(body, { 'Main/P': { x: 0, y: 0, w: 100, h: 100 } }, { x: 80, y: 80 })).toBeNull();
-  });
-
-  it('picks a point inside a Polygon2D polygon', () => {
-    const body =
-      '[node name="P" type="Polygon2D" parent="."]\n' +
-      'polygon = PackedVector2Array(0, 0, 100, 0, 0, 100)\n';
-    expect(pick(body, { 'Main/P': { x: 0, y: 0, w: 100, h: 100 } }, { x: 20, y: 20 })).toBe('Main/P');
-  });
-
-  it('picks a Line2D within half its width and the grab distance', () => {
-    const body =
-      '[node name="L" type="Line2D" parent="."]\n' +
-      'points = PackedVector2Array(0, 0, 100, 0)\nwidth = 10.0\n';
-    expect(pick(body, { 'Main/L': { x: -10, y: -10, w: 120, h: 20 } }, { x: 50, y: 13 })).toBe('Main/L');
-  });
-
-  it('refuses a Line2D point past half its width and the grab distance', () => {
-    const body =
-      '[node name="L" type="Line2D" parent="."]\n' +
-      'points = PackedVector2Array(0, 0, 100, 0)\nwidth = 10.0\n';
-    expect(pick(body, { 'Main/L': { x: -10, y: -10, w: 120, h: 20 } }, { x: 50, y: 13.5 })).toBeNull();
-  });
-
   // One row per `_edit_is_selected_on_click` override the pick reads off the node.
   it.each([
     [

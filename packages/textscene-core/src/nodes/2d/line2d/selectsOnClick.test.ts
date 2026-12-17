@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import './index';
-import { liveTreeOfText } from '../../../r3f/liveSceneTree.testkit';
+import { liveNodeOfText } from '../../../r3f/liveSceneTree.testkit';
 import { line2DSelectsOnClick } from './selectsOnClick';
 
 const TOLERANCE = 8;
-
-function nodeOf(properties: string) {
-  const text = `[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n\n[node name="X" type="Line2D" parent="."]\n${properties}\n`;
-  return liveTreeOfText(text).at('Main/X')!.step.node;
-}
 
 describe('line2DSelectsOnClick', () => {
   it.each([
@@ -38,6 +33,6 @@ describe('line2DSelectsOnClick', () => {
     ],
     ['no segment for a single point', 'points = PackedVector2Array(0, 0)', { x: 0, y: 0 }, false],
   ] as const)('%s', (_case, props, point, selects) => {
-    expect(line2DSelectsOnClick(nodeOf(props), point, TOLERANCE)).toBe(selects);
+    expect(line2DSelectsOnClick(liveNodeOfText('Line2D', props), point, TOLERANCE)).toBe(selects);
   });
 });
