@@ -27,7 +27,10 @@ const keeperOf = perObject(
     }
 );
 
-/** Call before the first draw: three adds its own dispose listener then, which frees the programs. */
+/**
+ * Call before the first draw: three adds its own dispose listener then, which frees the programs.
+ * @canonical Keep the programs of a material outside React compiled for the renderer's life
+ */
 export function keepProgramsCompiled(renderer: THREE.WebGLRenderer, material: THREE.Material): void {
   material.addEventListener('dispose', keeperOf(renderer));
 }

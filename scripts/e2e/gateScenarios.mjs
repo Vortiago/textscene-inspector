@@ -429,8 +429,9 @@ export const SCENARIOS = [
   },
   {
     name: 'kept programs',
-    title: 'kept programs: a helper Display toggle off and on frees and compiles no program',
-    seconds: 40,
+    title:
+      'kept programs: a Display toggle off and on frees and compiles no program, and shows the update badge',
+    seconds: 100,
     run: runKeptProgramsScenario,
     check: checkKeptPrograms,
     measure: measureKeptPrograms,

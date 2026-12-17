@@ -4,13 +4,14 @@ import { checkKeptPrograms, KEPT_PROGRAM_TOGGLES } from './keptProgramsScenario.
 
 const KEPT = { freed: 0, compiled: 0 };
 
-/** A run where every flip keeps its programs, with `flips` over it. */
-function runOf(flips = {}) {
+/** A run where every flip keeps its programs and shows the badge, with `flips` and `badges` over it. */
+function runOf(flips = {}, badges = {}) {
   return Object.fromEntries(
     Object.entries(KEPT_PROGRAM_TOGGLES).map(([fixture, labels]) => [
       fixture,
       {
         flips: { ...Object.fromEntries(labels.map((label) => [label, KEPT])), ...flips[fixture] },
+        badges: badges[fixture] ?? labels.map((label) => ({ label, wasShown: true })),
         diagnostics: CLEAN_LOAD,
       },
     ])
@@ -41,6 +42,14 @@ describe('checkKeptPrograms', () => {
 
     expect(failuresOf(run)).toEqual([
       '[Kept programs] Collisions on again on unit-collision-shapes-2d.tscn compiled 2 programs, expected 0',
+    ]);
+  });
+
+  it('fails a flip the view draws with no update badge', () => {
+    const run = runOf({}, { 'unit-collision-shapes-2d.tscn': [{ label: 'Collisions', wasShown: false }] });
+
+    expect(failuresOf(run)).toEqual([
+      '[Kept programs] Collisions on unit-collision-shapes-2d.tscn drew with no "Updating preview" badge',
     ]);
   });
 });

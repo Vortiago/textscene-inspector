@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BootSplash, Scene, ViewStatus } from '@textscene/renderer';
-import { LOADING_SCREEN_TESTID } from '../TscnPreviewShell/statusTestIds.js';
+import { LOADING_SCREEN_TESTID, UPDATE_BADGE_TESTID } from '../TscnPreviewShell/statusTestIds.js';
 import { LoadingIndicator } from './LoadingIndicator.js';
 import styles from './LoadingScreen.module.css';
 
@@ -37,7 +37,7 @@ export function LoadingScreen({
   if (status && !status.loading) {
     // The header already announces pending work to screen readers.
     return updating ? (
-      <div className={styles.updateCorner} aria-hidden="true">
+      <div className={styles.updateCorner} aria-hidden="true" data-testid={UPDATE_BADGE_TESTID}>
         <span className={styles.updateBadge}>
           Updating preview…
           <span className={styles.activity} />

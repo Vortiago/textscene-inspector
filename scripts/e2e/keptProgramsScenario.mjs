@@ -1,12 +1,12 @@
 import { viewStillDrawing } from '../visual/previewServer.mjs';
-import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
+import { PERFORMANCE_TESTIDS, UPDATE_BADGE_TESTID } from '../visual/preview/appContract.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
 import { flip, toggleMenu } from './displayMenu.mjs';
 
-// Labels and the previews unmount scene materials, which free their programs as Godot's do.
+// Labels unmount scene materials, which free their programs as Godot's do.
 export const KEPT_PROGRAM_TOGGLES = {
-  'unit-editor-helpers.tscn': ['Gizmos', 'Collisions', 'Navigation', 'Grid'],
+  'unit-editor-helpers.tscn': ['Gizmos', 'Collisions', 'Navigation', 'Grid', 'Preview Sun', 'Preview Sky'],
   'unit-collision-shapes-2d.tscn': ['Collisions'],
 };
 
@@ -41,7 +41,31 @@ async function settledProgramCount(page) {
   return count;
 }
 
-/** The programs each flip off frees and each flip back on compiles, with the helper drawn first. */
+/* global document, MutationObserver, window */
+// These exist only in the browser that runs the `page.evaluate` callbacks.
+
+/** Records whether the update badge shows at any moment from now: a fast draw shows it for one commit. */
+function watchUpdateBadge(testId) {
+  window.__sawUpdateBadge = false;
+  const selector = `[data-testid="${testId}"]`;
+  const observer = new MutationObserver(() => {
+    if (!document.querySelector(selector)) return;
+    window.__sawUpdateBadge = true;
+    observer.disconnect();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+/** Flips `label` and reports whether the update badge showed before the view drew it. */
+async function flipShowingBadge(page, label, badges) {
+  await page.evaluate(watchUpdateBadge, UPDATE_BADGE_TESTID);
+  await flip(page, label);
+  const count = await settledProgramCount(page);
+  badges.push({ label, wasShown: await page.evaluate(() => window.__sawUpdateBadge) });
+  return count;
+}
+
+/** What a flip off frees and a flip back on compiles, once both states drew: only the first compiles. */
 async function runFixture(browser, baseUrl, fixture) {
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture,
@@ -50,15 +74,16 @@ async function runFixture(browser, baseUrl, fixture) {
   try {
     await flip(page, 'Performance');
     const flips = {};
+    const badges = [];
     for (const label of KEPT_PROGRAM_TOGGLES[fixture]) {
-      if (!(await isOn(page, label))) await flip(page, label);
-      const shown = await settledProgramCount(page);
-      await flip(page, label);
-      const hidden = await settledProgramCount(page);
-      await flip(page, label);
-      flips[label] = { freed: shown - hidden, compiled: (await settledProgramCount(page)) - hidden };
+      if (!(await isOn(page, label))) await flipShowingBadge(page, label, badges);
+      await flipShowingBadge(page, label, badges);
+      const shown = await flipShowingBadge(page, label, badges);
+      const hidden = await flipShowingBadge(page, label, badges);
+      const compiled = (await flipShowingBadge(page, label, badges)) - hidden;
+      flips[label] = { freed: shown - hidden, compiled };
     }
-    return { flips, diagnostics };
+    return { flips, badges, diagnostics };
   } finally {
     await context.close();
   }
@@ -73,7 +98,9 @@ export async function runKeptProgramsScenario(browser, baseUrl) {
 
 /** Records the scenario's claims on `gate`. */
 export function checkKeptPrograms(gate, runs) {
-  for (const [fixture, { flips, diagnostics }] of Object.entries(runs)) {
+  for (const [fixture, { flips, badges, diagnostics }] of Object.entries(runs)) {
+    for (const { label, wasShown } of badges)
+      gate.check(wasShown, `[Kept programs] ${label} on ${fixture} drew with no "Updating preview" badge`);
     for (const [label, { freed, compiled }] of Object.entries(flips)) {
       gate.check(
         freed === 0,
@@ -89,8 +116,11 @@ export function checkKeptPrograms(gate, runs) {
 }
 
 /** One line of what the scenario measured, pass or fail. */
-export const measureKeptPrograms = (runs) =>
-  `kept programs  ${Object.values(runs)
-    .flatMap(({ flips }) => Object.entries(flips))
+export function measureKeptPrograms(runs) {
+  const flips = Object.values(runs).flatMap(({ flips }) => Object.entries(flips));
+  const badges = Object.values(runs).flatMap(({ badges }) => badges);
+  const shown = badges.filter(({ wasShown }) => wasShown).length;
+  return `kept programs  ${flips
     .map(([label, { freed, compiled }]) => `${label} freed=${freed} compiled=${compiled}`)
-    .join(' ')}`;
+    .join(' ')}  badge shown on ${shown}/${badges.length} flips`;
+}
