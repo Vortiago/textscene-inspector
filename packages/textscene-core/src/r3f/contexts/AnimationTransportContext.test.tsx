@@ -8,7 +8,6 @@ import {
   AnimationTransportScope,
   ProvidedAnimationTransport,
   useAnimationTransport,
-  useHasHostControls,
   useOuterAnimationTransport,
   type PlayerRegistration,
 } from './AnimationTransportContext';
@@ -371,27 +370,5 @@ describe('AnimationTransportContext — outer and provided transport', () => {
     });
     act(() => handed.setActivePath('Root/Player'));
     expect(result.current?.activePath).toBe('Root/Player');
-  });
-});
-
-describe('useHasHostControls', () => {
-  it('is true under a transport a host provides', () => {
-    const host = ({ children }: { children: ReactNode }) => (
-      <AnimationTransportProvider>
-        <AnimationTransportScope>{children}</AnimationTransportScope>
-      </AnimationTransportProvider>
-    );
-    expect(renderHook(useHasHostControls, { wrapper: host }).result.current).toBe(true);
-  });
-
-  it('is false under the transport a view makes for itself', () => {
-    const own = ({ children }: { children: ReactNode }) => (
-      <AnimationTransportScope>{children}</AnimationTransportScope>
-    );
-    expect(renderHook(useHasHostControls, { wrapper: own }).result.current).toBe(false);
-  });
-
-  it('is false with no transport above', () => {
-    expect(renderHook(useHasHostControls).result.current).toBe(false);
   });
 });
