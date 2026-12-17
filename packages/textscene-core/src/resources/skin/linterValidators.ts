@@ -6,11 +6,11 @@
 // Registers Resource, so the inherited keys resolve when this module loads alone.
 import '../resource/linterValidators.js';
 import { validatorRegistry } from '../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../linter/validators/indexedFamily.js';
+import { familyRouteKey, familyValidator } from '../../linter/validators/indexedFamily.js';
+import { SKIN_BINDS } from '../../godot/classdb/handRolledFamilies.js';
 import { v } from '../../linter/validators/index.js';
 
-const bindValidator = indexedFamilyValidator({
-  prefix: 'bind/',
+const bindValidator = familyValidator(SKIN_BINDS, {
   leaves: {
     // skin.cpp:136, Variant::STRING_NAME. set_bind_name (:55-63) assigns.
     name: v.stringName('name'),
@@ -22,8 +22,6 @@ const bindValidator = indexedFamilyValidator({
   unknownCode: 'INVALID_SKIN_BIND_KEY',
   describes: 'bind',
   accepts: 'bind/(index)/(leaf) — name, bone, pose',
-  // `_set` reads the index with a bare `get_slicec('/', 1).to_int()` (skin.cpp:94).
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'skin.cpp:56',
     code: 'INVALID_SKIN_BIND_INDEX',
@@ -35,5 +33,5 @@ const bindValidator = indexedFamilyValidator({
 validatorRegistry.registerAll('Skin', {
   // :133, a range hint "0,16384,1,or_greater". set_bind_count refuses a negative count (:34).
   bind_count: v.int('bind_count', { min: 0, enforced: { min: 'skin.cpp:34' } }),
-  'bind/*': bindValidator,
+  [familyRouteKey(SKIN_BINDS)]: bindValidator,
 });

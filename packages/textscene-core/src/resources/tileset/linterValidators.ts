@@ -9,6 +9,8 @@
 import '../resource/linterValidators.js';
 import { validatorRegistry } from '../../linter/ValidatorRegistry.js';
 import { v } from '../../linter/validators/index.js';
+import { familyRouteKey } from '../../linter/validators/indexedFamily.js';
+import { TILE_SET_SCENE_TILES, TILE_SET_TERRAIN_SETS } from '../../godot/classdb/handRolledFamilies.js';
 import { layerFamilyKeys } from './layerValidators.js';
 import { TILE_LAYOUT_NAMES, TILE_OFFSET_AXIS_NAMES, TILE_SHAPE_NAMES } from '../../godot/scene/tileSet.js';
 import { terrainSetValidator } from './terrainValidators.js';
@@ -41,7 +43,7 @@ validatorRegistry.registerAll(
     // beside `terrain_set_0/terrain_1/name`): the `#/**` routing shape. The `mode`
     // branch of `_set` (:3897-3902) falls to `return false` (:4007), but the write
     // lands, so nothing is reported.
-    'terrain_set_#/**': terrainSetValidator,
+    [`${TILE_SET_TERRAIN_SETS.prefix}#/**`]: terrainSetValidator,
     // `sources/<id>` is a `/`-separated prefix whose index ends the key, so the
     // plain path wildcard routes it and the validator reads the index itself.
     'sources/*': sourceValidator,
@@ -53,4 +55,9 @@ validatorRegistry.registerAll(
 
 // `TileSetScenesCollectionSource` has no ADD_PROPERTY: its keys are `scenes/<id>/<leaf>`
 // (tile_set.cpp:5906-5917), so the plain path wildcard routes them to one validator.
-validatorRegistry.registerAll('TileSetScenesCollectionSource', {}, {}, { 'scenes/*': sceneTileValidator });
+validatorRegistry.registerAll(
+  'TileSetScenesCollectionSource',
+  {},
+  {},
+  { [familyRouteKey(TILE_SET_SCENE_TILES)]: sceneTileValidator }
+);

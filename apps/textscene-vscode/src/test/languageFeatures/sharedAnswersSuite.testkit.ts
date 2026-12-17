@@ -73,6 +73,18 @@ function lintCodes(uri: vscode.Uri): string[] {
     .sort();
 }
 
+/** Puts `text` back into `document` and saves it, so the other tests read the project file as committed. */
+async function restoreText(document: vscode.TextDocument, text: string): Promise<void> {
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(
+    document.uri,
+    new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)),
+    text
+  );
+  await vscode.workspace.applyEdit(edit);
+  await document.save();
+}
+
 /**
  * Defines the suite against a copy of the fixture project at `projectDir`, which must lie
  * inside the window's workspace folder so `res://` resolves against it.
@@ -270,13 +282,8 @@ export function defineSharedAnswersSuite(projectDir: string): void {
 
     for (const answer of answers.quickFix) {
       test(`quick fix: ${answer.name}`, async () => {
-        const committed = await documentOf(answer.at.file);
-        // An untitled copy, so applying an edit leaves the project file as the other tests read it.
-        const document = await vscode.workspace.openTextDocument({
-          language: 'tscn',
-          content: committed.getText(),
-        });
-        const position = cursorIn(document, answer.at);
+        // The project file, since the first untitled tscn of a window can answer no quick fixes.
+        const { document, position } = await openAt(answer.at);
         const actions = await quickFixesAt(document.uri, new vscode.Range(position, position));
 
         assert.deepStrictEqual(
@@ -287,8 +294,13 @@ export function defineSharedAnswersSuite(projectDir: string): void {
         if (answer.fixedLine === undefined) return;
         const fix = actions[0]!;
         assert.ok(fix.edit, `"${fix.title}" carries an edit`);
-        assert.ok(await vscode.workspace.applyEdit(fix.edit), 'VS Code applies the edit');
-        assert.strictEqual(document.lineAt(position.line).text, answer.fixedLine);
+        const committed = document.getText();
+        try {
+          assert.ok(await vscode.workspace.applyEdit(fix.edit), 'VS Code applies the edit');
+          assert.strictEqual(document.lineAt(position.line).text, answer.fixedLine);
+        } finally {
+          await restoreText(document, committed);
+        }
       });
     }
 

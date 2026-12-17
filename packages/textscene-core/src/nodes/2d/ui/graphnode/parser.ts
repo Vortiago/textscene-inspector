@@ -11,11 +11,12 @@
  */
 
 import { rgbaEquals } from '../../../../godot/math/math';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
+import { GRAPH_NODE_SLOTS } from '../../../../godot/classdb/handRolledFamilies.js';
 import { heldResource } from '../../../../godot/scene/resourceLiteral';
 import { type ParsedHeading, unquoteString } from '../../../../parser/utils';
 import { parseOptionalBool, parseOptionalInt } from '../../../../parser/valueParsers';
 import { parseColorOrUndefined } from '../../../../utils/colorParser';
-import { indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import type { GraphNodeProperties, GraphNodeSlot } from './types';
 import { parseGraphElement } from '../graphelement/parser';
@@ -24,7 +25,7 @@ import { parseGraphElement } from '../graphelement/parser';
  * `graph_node.cpp:45-46`: a bare `str.get_slicec('/', 1).to_int()`, no validity gate, then
  * `get_slicec('/', 2)` as the property name, so a tail below it never reaches the comparison.
  */
-const SLOT_KEY_RE = indexedKeyRegex('^slot/(#)/([^/]*)', 'to_int');
+const SLOT_KEY_RE = familyKeyRegex(GRAPH_NODE_SLOTS, '/([^/]*)');
 
 /**
  * `Slot`'s own class defaults (`graph_node.h:41-52`): also what
