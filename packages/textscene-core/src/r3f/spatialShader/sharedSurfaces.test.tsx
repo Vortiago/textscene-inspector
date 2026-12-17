@@ -33,6 +33,7 @@ function inputs(isShareable: boolean): SurfaceBuildInputs {
       quality: { decalsUseMipmaps: true, projectorsUseMipmaps: true, usesLightmapBicubicFilter: true },
       projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
     },
+    materialValues: undefined,
     isShareable,
   };
 }

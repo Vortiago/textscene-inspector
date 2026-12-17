@@ -58,6 +58,8 @@ interface SpatialShaderSlotProps {
   skinned?: boolean;
   /** The surface holds blend shapes, which its draw's weights mix in. */
   blendShapes?: boolean;
+  /** Parameters the material resource holds beside its properties, such as an imported glTF's textures. */
+  materialValues?: Readonly<Record<string, ParameterValue>>;
   /** Parameters the node sets on its own material at draw time, over the material's (`label_3d.cpp:397`). */
   values?: Readonly<Record<string, ParameterValue>>;
 }
@@ -73,6 +75,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     multiMesh,
     skinned = false,
     blendShapes = false,
+    materialValues,
     values,
   } = props;
   const gl = useThree((state) => state.gl);
@@ -121,6 +124,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     shader,
     resource: physical && shader ? shader : material,
     options: surfaceOptions,
+    materialValues,
     // Each draw writes its own instance uniform row (`forwardTemplate.ts`), so instances share a material.
     isShareable: values === undefined && lightmap === null,
   });
@@ -140,6 +144,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     if (!isGenerated) clearUnboundSamplers(spatial.parameters, slotStates.byKey);
     module!.setParameterValues(spatial.parameters, {
       ...shader.parametersWith(textures, slotStates.byKey),
+      ...materialValues,
       ...values,
     });
     invalidate();
@@ -148,7 +153,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     // Three writes no taps for a nearest magnification, and a viewport sets its own level.
     const releases = bound.map((t) => holdViewportAnisotropy(gl, t));
     return () => releases.forEach((release) => release());
-  }, [module, spatial, shader, textures, slotStates, isGenerated, invalidate, gl, values]);
+  }, [module, spatial, shader, textures, slotStates, isGenerated, invalidate, gl, materialValues, values]);
   const isUploaded = useTiledUploads(sampled);
 
   useLayoutEffect(() => {
