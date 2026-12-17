@@ -22,6 +22,7 @@ export const NO_EFFECT_IN_GAME = [
   'Collisions',
   'Labels',
   'Navigation',
+  'Play shaders',
   'Frame on open',
   'Grid',
   'Preview Sun',
