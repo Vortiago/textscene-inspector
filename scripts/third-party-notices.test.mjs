@@ -6,7 +6,7 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { GODOT_LICENCE, TEMPLATE_FILES_PATH } from './godot-templates/templateFiles.mjs';
@@ -27,34 +27,52 @@ const COPYRIGHTS = copyrightPairs(NOTICE_SOURCES);
 /** The third parties whose code the repository's own sources carry, not an installed package's. */
 const SOURCE_COPYRIGHTS = copyrightPairs(NOTICE_SOURCES.filter(({ isInstalled }) => !isInstalled));
 
-/** Trees that can contain derived source. `node_modules` and build output excluded. */
+/** Trees that can contain derived source, generated files included. Installs and build output excluded. */
 const SEARCH_ROOTS = ['packages', 'scripts', 'apps'];
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', '.git', 'baselines', 'public']);
+// A downloaded VS Code test install holds 78 MB of JavaScript: reading it outlasted the 5 s test limit.
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out',
+  '.git',
+  'baselines',
+  'public',
+  '.vscode-test',
+  '.test-workspace',
+]);
 const SOURCE_EXT = /\.(ts|tsx|mjs|js)$/;
 
 function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (SKIP_DIRS.has(entry)) continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (SOURCE_EXT.test(entry)) out.push(full);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(entry.name)) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (SOURCE_EXT.test(entry.name)) out.push(full);
   }
   return out;
 }
 
+/** Read once for every copyright and test, not once per test. */
+let sources;
+
+/** Every source file under the search roots, as repo-relative POSIX paths with their text. */
+function sourceFiles() {
+  sources ??= SEARCH_ROOTS.flatMap((root) => walk(join(REPO_ROOT, root)))
+    // The notices test itself contains the pattern; it is not derived source.
+    .filter((file) => file !== resolve(import.meta.filename))
+    .map((file) => ({
+      path: relative(REPO_ROOT, file).split(sep).join('/'),
+      text: readFileSync(file, 'utf8'),
+    }));
+  return sources;
+}
+
 /** Every source file carrying `copyright`, as repo-relative POSIX paths. */
 function derivedFiles(copyright) {
-  const found = [];
-  for (const root of SEARCH_ROOTS) {
-    for (const file of walk(join(REPO_ROOT, root))) {
-      // The notices test itself contains the pattern; it is not derived source.
-      if (file === resolve(import.meta.filename)) continue;
-      if (copyright.test(readFileSync(file, 'utf8'))) {
-        found.push(relative(REPO_ROOT, file).split(sep).join('/'));
-      }
-    }
-  }
-  return found.sort();
+  return sourceFiles()
+    .filter(({ text }) => copyright.test(text))
+    .map(({ path }) => path)
+    .sort();
 }
 
 describe('THIRD-PARTY-NOTICES.md', () => {
@@ -91,7 +109,7 @@ describe('THIRD-PARTY-NOTICES.md', () => {
   it.each(SOURCE_COPYRIGHTS)(
     'finds %s-derived files at all (the scan is not silently matching nothing)',
     (_name, copyright) => {
-      // Without this, a broken walk would make the listing assertion vacuously pass.
+      // Without this, a broken file list would make the listing assertion vacuously pass.
       expect(derivedFiles(copyright).length).toBeGreaterThan(0);
     }
   );
