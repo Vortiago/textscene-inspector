@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_QUALITY, RUNNING_GAME_SHOW } from '@textscene/utils/viewShow';
 import { CANVAS_RENDERER_GL } from '../canvasRenderer/canvasRendererProps';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
+import { fakeDisplay } from '../viewShow/fakeDisplay.testkit';
 import { picksNodes, stageDprOf, stageGlOf, stageShowOf, useStageCanvas } from './viewStage';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -62,8 +63,18 @@ describe('useStageCanvas', () => {
     expect(result.current).toMatchObject({ gl: stageGlOf('2D'), dpr: 1, frameloop: 'always' });
   });
 
-  it('gives the In-game mode R3F’s range, so its ratio follows the window’s', () => {
+  it('follows the window’s ratio after a zoom or a move to another display', () => {
+    const display = fakeDisplay(1);
+    const { result } = renderHook(() => useStageCanvas('3D'));
+    expect(result.current.dpr).toBe(1);
+    act(() => display.moveTo(2));
+    expect(result.current.dpr).toBe(2);
+  });
+
+  it('follows the window’s ratio in the In-game mode too', () => {
+    const display = fakeDisplay(1);
     const { result } = renderHook(() => useStageCanvas('in-game'));
-    expect(result.current.dpr).toEqual([1, 2]);
+    act(() => display.moveTo(1.5));
+    expect(result.current.dpr).toBe(1.5);
   });
 });

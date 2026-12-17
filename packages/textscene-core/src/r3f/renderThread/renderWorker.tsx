@@ -17,7 +17,6 @@ import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { stageDprOf, stageGlOf, useStageCanvas } from '../viewStage/viewStage.js';
 import { DEFAULT_QUALITY, withQuality } from '@textscene/utils/viewShow';
-import { useViewQuality } from '../viewShow/ViewShowContext.js';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
 import { ViewScope } from '../ViewScope.js';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext.js';
@@ -384,8 +383,7 @@ function eventsOn(element: HTMLElement) {
 
 /** The root follows the view's visibility and pixel ratio, as a stage's `<Canvas>` props do. */
 function LoopFollower({ mode }: { mode: StageMount['mode'] }) {
-  const { frameloop } = useStageCanvas(mode);
-  const dpr = stageDprOf(mode, useViewQuality());
+  const { frameloop, dpr } = useStageCanvas(mode);
   const { setFrameloop, setDpr } = useThree();
   useLayoutEffect(() => setFrameloop(frameloop), [frameloop, setFrameloop]);
   useLayoutEffect(() => setDpr(dpr), [dpr, setDpr]);
