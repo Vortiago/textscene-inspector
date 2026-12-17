@@ -37,7 +37,7 @@ export interface FunctionSampling {
 /** Starts the browser's sampling profiler. */
 export function startFunctionSampling(): FunctionSampling {
   const Profiler = (globalThis as { Profiler?: BrowserProfilerConstructor }).Profiler;
-  if (!Profiler) return unavailable('this browser has no JS Self-Profiling API (Chrome and Edge have it)');
+  if (!Profiler) return unavailable(noProfilerReason());
   let profiler: BrowserProfiler;
   try {
     profiler = new Profiler({ sampleInterval: SAMPLE_INTERVAL_MS, maxBufferSize: MAX_SAMPLES });
@@ -69,6 +69,12 @@ async function timesOfStopped(profiler: BrowserProfiler, recorded: RecordedFrame
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function noProfilerReason(): string {
+  if (globalThis.document === undefined)
+    return 'a render worker draws the view, and Chrome gives a worker no JS Self-Profiling API';
+  return 'this browser has no JS Self-Profiling API (Chrome and Edge have it)';
 }
 
 function unavailable(unavailableReason: string): FunctionSampling {

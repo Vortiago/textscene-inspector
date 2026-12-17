@@ -31,6 +31,7 @@ import { SkyBackdrop } from './skyBackground';
 import { noteLiveTargetDrawn } from '../liveTargets';
 import { publishedCanvasTarget } from '../liveTargets.testkit';
 import { fakeTiledUploads } from '../tiledUpload/fakeTiledUploads.testkit';
+import { skiesBehindChange } from '../viewStatus/awaitedWork';
 
 const bakes = vi.hoisted((): SkyEnvironmentInput[] => []);
 /** What the next bake returns on its renderer: null, as a headless renderer gives, unless a test sets it. */
@@ -1145,6 +1146,44 @@ describe('SkyLayer under a change of its lights', () => {
     for (let render = 0; render < renders; render += 1) fireSceneRender(scene, camera);
     return recorded;
   }
+
+  /** Whether a sky holds its view back after each of `renders` renders that follow a move of the sun. */
+  async function behindAfterSunMoves(renders: number) {
+    built.next = recordedEnvironment().build;
+    const mounted = await mount(<LitSky sky={proceduralSky} sun={[1, 2, 3]} />);
+    for (let render = 0; render < 10; render += 1) fireSceneRender(mounted.scene, camera);
+    await mounted.update(<LitSky sky={proceduralSky} sun={[3, 2, 1]} />);
+    await mounted.advanceFrames(1);
+    const behind = Array.from({ length: renders }, () => {
+      fireSceneRender(mounted.scene, camera);
+      return skiesBehindChange.isAwaiting(mounted.gl);
+    });
+    return { ...mounted, behind };
+  }
+
+  it('holds the view while an Incremental sky filters the layers of a moved sun', async () => {
+    const { behind } = await behindAfterSunMoves(12);
+
+    expect([behind[0], behind.at(-1)]).toEqual([true, false]);
+  });
+
+  it('holds no view while each render dirties the sky, as two views at two exposures do', async () => {
+    built.next = recordedEnvironment().build;
+    const { scene, gl } = await mount(exposed(2, <LitSky sky={proceduralSky} sun={[1, 2, 3]} />));
+    for (let render = 0; render < 10; render += 1) {
+      drawAtExposure(scene, render % 2 === 0 ? 2 : 4, () => fireSceneRender(scene, camera));
+    }
+
+    expect(skiesBehindChange.isAwaiting(gl)).toBe(false);
+  });
+
+  it('holds no view once the sky leaves (edge case)', async () => {
+    const { gl, update } = await behindAfterSunMoves(1);
+
+    await update(null);
+
+    expect(skiesBehindChange.isAwaiting(gl)).toBe(false);
+  });
 
   it('bakes layer 0 of an Incremental sky, then filters one more layer in each render', async () => {
     const { steps } = await stepsAfterSunMoves(proceduralSky, 3);

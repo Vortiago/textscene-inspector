@@ -1,13 +1,13 @@
 import { PNG } from 'pngjs';
 import { settleCanvas } from '../visual/previewServer.mjs';
 import {
+  awaitInputShown,
   checkNodePaths,
   expandAllTreeRows,
   readOutlinerPaths,
   readSelectedPaths,
-  SELECT_SETTLE_MS,
 } from './outliner.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 
 export const INSTANCE_CLICK_FIXTURE = 'unit-instanced-click.tscn';
@@ -64,7 +64,7 @@ function centreOf(points) {
 
 async function selectedAfterClickAt(page, canvas, position) {
   await canvas.click({ position });
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   return readSelectedPaths(page);
 }
 
@@ -76,7 +76,7 @@ export async function runInstanceClickScenario(browser, baseUrl) {
   await settleCanvas(page, canvas);
   await expandAllTreeRows(page);
   const rows = await readOutlinerPaths(page);
-  const centres = redBoxCentres(await canvas.screenshot());
+  const centres = redBoxCentres(await shootStill(page, canvas));
   const onLocked = centres ? await selectedAfterClickAt(page, canvas, centres.left) : null;
   const onOpen = centres ? await selectedAfterClickAt(page, canvas, centres.right) : null;
   await context.close();

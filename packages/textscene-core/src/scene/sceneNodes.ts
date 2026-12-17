@@ -29,6 +29,8 @@ import {
 import { memoisedImport } from '../resources/memoisedImport.js';
 import { ViewportCameras } from './viewportCameras.js';
 import { ScenePlayback } from './playback/scenePlayback.js';
+import type { PlaybackSource } from './playback/playbackMirror.js';
+import type { SceneCommandLog } from './sceneCommands.js';
 import type { PropertyMethod } from '../godot/classdb/propertyMethod.js';
 
 /** The setter and getter names of every class are tens of kB, so they load on the first use. */
@@ -52,6 +54,12 @@ export interface SceneNodesSource {
   resource(path: string): Promise<LoadedResource | null>;
 }
 
+/** What the nodes tell their scene: each path a write changed, and each write and call a handle makes. */
+export interface SceneNodesListeners {
+  written(path: string): void;
+  commands: Pick<SceneCommandLog, 'set' | 'callStarted'>;
+}
+
 /** The nodes of one text of the scene, each named by its absolute path. */
 export class SceneNodes implements HandleHost {
   /** Written only by `handleAt` and `clear`: one handle for each node, so two lookups give one. */
@@ -60,23 +68,40 @@ export class SceneNodes implements HandleHost {
   private generation = 0;
   /** Written only by `inWriteOrder`: the class read of the latest `set`, which the next one waits on. */
   private latestClassRead: Promise<unknown> = Promise.resolve();
+  /** Moved by each stored write and each move of the playback. The cameras count their own moves. */
+  private changeCount = 0;
+  /** Written only by `mirrorPlayback`: the views that draw the playback, the latest one read. */
+  private readonly playbackSources: PlaybackSource[] = [];
   readonly cameras: ViewportCameras;
   readonly playback: ScenePlayback;
+
+  /** What a handle calls: these nodes, with each `set` and `call` logged first for a mirror to replay. */
+  private readonly handleHost: HandleHost;
 
   constructor(
     private readonly source: SceneNodesSource,
     private readonly properties: ScenePropertyState,
-    private readonly onWritten: (path: string) => void
+    private readonly listeners: SceneNodesListeners
   ) {
+    this.handleHost = commandedHost(
+      this,
+      listeners.commands,
+      () => this.changeCount + this.cameras.moveCount
+    );
     this.cameras = new ViewportCameras(
       {
         cameras: () => this.source.tree()?.cameras() ?? null,
         enabledText: ({ path, rawProperties }) =>
           this.properties.current?.writes().get(path)?.enabled ?? rawProperties.enabled,
       },
-      (livePaths) => livePaths.forEach((livePath) => this.onWritten(absolutePathOf(livePath)))
+      (livePaths) => livePaths.forEach((livePath) => this.listeners.written(absolutePathOf(livePath)))
     );
-    this.playback = new ScenePlayback((livePath) => this.onWritten(absolutePathOf(livePath)));
+    this.playback = new ScenePlayback((livePath) => this.moved(livePath));
+  }
+
+  private moved(livePath: string): void {
+    this.changeCount++;
+    this.listeners.written(absolutePathOf(livePath));
   }
 
   /** A new text frees every node. */
@@ -144,7 +169,7 @@ export class SceneNodes implements HandleHost {
     const type = this.typeOf(path);
     if (type === null) throw new Error(`expected a node at ${path}, found none in the loaded tree`);
     if (!handle || handle.type !== type) {
-      handle = new SceneNodeHandle(this, path, type);
+      handle = new SceneNodeHandle(this.handleHost, path, type);
       this.handles.set(path, handle);
     }
     return handle;
@@ -153,8 +178,9 @@ export class SceneNodes implements HandleHost {
   /** `Object::get`: a getter this release ports as a method runs it. */
   async get(path: string, property: string): Promise<SceneValue | null> {
     const generation = this.generation;
-    const { findPortedAccessor, runPortedMethod } = await loadPortedMethods();
+    const { findPortedAccessor, findReadyPlayback, runPortedMethod } = await loadPortedMethods();
     this.assertSameText(generation, path);
+    await this.mirrored(path, generation, !!findReadyPlayback(this.typeOfNode(path)));
     const accessor = findPortedAccessor(this.typeOfNode(path), 'getter', property);
     if (!accessor && path === ROOT_WINDOW_PATH) return this.rootWindowProperty(property);
     if (!accessor) return this.getStored(path, property);
@@ -183,8 +209,9 @@ export class SceneNodes implements HandleHost {
   async set(path: string, property: string, written: SceneValue): Promise<boolean> {
     const generation = this.generation;
     const value = await this.inWriteOrder(this.withResourceClass(written));
-    const { findPortedAccessor, runPortedMethod } = await loadPortedMethods();
+    const { findPortedAccessor, findReadyPlayback, runPortedMethod } = await loadPortedMethods();
     this.assertSameText(generation, path);
+    await this.mirrored(path, generation, !!findReadyPlayback(this.typeOfNode(path)));
     const accessor = findPortedAccessor(this.typeOfNode(path), 'setter', property);
     if (!accessor) return this.setStored(path, property, value);
     // `Object::set` casts as `VariantCaster` does, and reports the call valid only for a strict cast.
@@ -216,9 +243,11 @@ export class SceneNodes implements HandleHost {
   /** `Object::callv`: a ported method, else the property a setter or a getter reaches. */
   async call(path: string, method: string, args: readonly CallArgument[]): Promise<CallResult> {
     const generation = this.generation;
-    const { findPortedMethod, runPortedMethod, PORTED_METHOD_NAMES } = await loadPortedMethods();
+    const { findPortedMethod, findReadyPlayback, runPortedMethod, PORTED_METHOD_NAMES } =
+      await loadPortedMethods();
     this.assertSameText(generation, path);
     const type = this.typeOfNode(path);
+    await this.mirrored(path, generation, !!findReadyPlayback(type));
     const ported = findPortedMethod(type, method);
     const name = `${type}::${method}`;
     if (ported) return runPortedMethod(ported, name, this.methodTarget(path, generation), args);
@@ -231,6 +260,26 @@ export class SceneNodes implements HandleHost {
       );
     }
     return this.callPropertyMethod(path, name, reached, args);
+  }
+
+  mirrorPlayback(source: PlaybackSource): () => void {
+    this.playbackSources.push(source);
+    return () => {
+      const index = this.playbackSources.indexOf(source);
+      if (index >= 0) this.playbackSources.splice(index, 1);
+    };
+  }
+
+  /** Takes the drawing scene's playback for the player at `path`, unless a call here moved it meanwhile. */
+  private async mirrored(path: string, generation: number, hasPlayback: boolean): Promise<void> {
+    const source = this.playbackSources.at(-1);
+    if (!source || !hasPlayback) return;
+    const before = this.changeCount;
+    const livePath = livePathOf(path);
+    // A drawing scene that closed answers nothing, so the call reads the playback held here.
+    const mirrored = await source(livePath).catch(() => null);
+    this.assertSameText(generation, path);
+    if (mirrored && this.changeCount === before) this.playback.mirror(livePath, mirrored);
   }
 
   /** The ready of a running scene for the player at `path`, which starts its autoplay animation. */
@@ -273,6 +322,7 @@ export class SceneNodes implements HandleHost {
   }
 
   private async setStored(path: string, property: string, value: SceneValue): Promise<boolean> {
+    this.changeCount++;
     if (SHAPE_PROPERTIES.has(property)) {
       throw new Error(
         `expected a property that keeps the tree's shape, got "${property}": a write of it is not in this release`
@@ -295,7 +345,7 @@ export class SceneNodes implements HandleHost {
     const before = properties.writes();
     const isValid = properties.set(access, targetPath, node, property, value, previous);
     for (const livePath of changedPaths(before, properties.writes()))
-      this.onWritten(absolutePathOf(livePath));
+      this.listeners.written(absolutePathOf(livePath));
     return isValid;
   }
 
@@ -420,4 +470,28 @@ function plainTargetOf(from: string, path: string): string | null {
   const isPlain = path.split('/').every((name) => name !== '.' && name !== '..' && !name.startsWith('%'));
   if (!isPlain) return null;
   return path.startsWith('/') ? path : `${from}/${path}`;
+}
+
+/** `nodes` as a handle reaches them: each write and each changing call told to `commands` in order. */
+function commandedHost(
+  nodes: SceneNodes,
+  commands: SceneNodesListeners['commands'],
+  changeCount: () => number
+): HandleHost {
+  return {
+    find: (from, path) => nodes.find(from, path),
+    typeOf: (path) => nodes.typeOf(path),
+    childPaths: (path) => nodes.childPaths(path),
+    handleAt: (path) => nodes.handleAt(path),
+    get: (path, property) => nodes.get(path, property),
+    set(path, property, value) {
+      commands.set(path, property, value);
+      return nodes.set(path, property, value);
+    },
+    call(path, method, args) {
+      const before = changeCount();
+      const settle = commands.callStarted(path, method, args);
+      return nodes.call(path, method, args).finally(() => settle(changeCount() !== before));
+    },
+  };
 }

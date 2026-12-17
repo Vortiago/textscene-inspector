@@ -3,6 +3,7 @@ import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
 import {
   TscnCanvas,
   type CanvasView,
+  type RenderWorkerHandle,
   type Scene,
   type ViewStatus,
   type ViewportMode,
@@ -24,6 +25,7 @@ interface ViewportAreaProps {
   /** Hears each view's answers as it mounts, and null as it leaves. */
   viewRef: Ref<CanvasView>;
   onStatusChange: (status: ViewStatus) => void;
+  renderWorker?: (() => RenderWorkerHandle) | null;
 }
 
 // A memo: the shell re-renders on each status its view reports, and the canvas would rebuild its tree.
@@ -33,6 +35,7 @@ export const ViewportArea = memo(function ViewportArea({
   controlsHelp,
   viewRef,
   onStatusChange,
+  renderWorker,
 }: ViewportAreaProps) {
   const { mode, show, quality } = useViewportMode();
   const camera = useViewCamera();
@@ -52,6 +55,7 @@ export const ViewportArea = memo(function ViewportArea({
         onSelect={selection?.select}
         onStatusChange={onStatusChange}
         ref={viewRef}
+        renderWorker={renderWorker}
       />
       <ViewportChrome mode={mode} scene={scene} controlsHelp={controlsHelp} />
     </>

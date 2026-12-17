@@ -14,7 +14,8 @@ import { CanvasViewReport } from './viewStatus/CanvasViewReport';
 import { ViewStatusProvider } from './viewStatus/ViewStatusContext';
 import { createViewStatusStore } from './viewStatus/viewStatus';
 import { r3fStateProbe } from './testing/R3FStateProbe';
-import { settleLoads } from './testing/settleLoads';
+import { settlePendingLoads } from './testing/settleLoads';
+import { createPendingProbe } from '../resources/testing/pendingProbe';
 import { openScene } from '../scene/openScene';
 import './nodes';
 
@@ -35,6 +36,7 @@ async function mountedThrough(camera: string | null, { isSwitching = true } = {}
   const status = createViewStatusStore();
   const scene = openScene({ source: SCENE, provider: { loadResource: async () => null } });
   const { Probe, state } = r3fStateProbe();
+  const loads = createPendingProbe();
   await ReactThreeTestRenderer.create(
     <TscnSceneProvider scene={scene}>
       <ViewStatusProvider store={status}>
@@ -49,12 +51,13 @@ async function mountedThrough(camera: string | null, { isSwitching = true } = {}
             <EditorControlsBridge />
             <CanvasViewReport />
             <Probe />
+            <loads.Probe />
           </LookThroughProvider>
         </ViewportActionsProvider>
       </ViewStatusProvider>
     </TscnSceneProvider>
   );
-  await settleLoads();
+  await settlePendingLoads(loads);
   await drawFrames(state, FRAMES_TO_SETTLE);
   return { status, state };
 }

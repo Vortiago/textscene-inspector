@@ -15,7 +15,7 @@ import { mountR3F, R3FApp } from './r3f-main';
 
 describe('mountR3F', () => {
   it('mounts the app under StrictMode', () => {
-    mountR3F(document.createElement('div'));
+    mountR3F(document.createElement('div'), null);
 
     expect(rendered.map((element) => element.type)).toEqual([StrictMode]);
     expect((rendered[0]?.props as { children: ReactElement }).children.type).toBe(R3FApp);
@@ -25,7 +25,7 @@ describe('mountR3F', () => {
     const container = document.createElement('div');
     container.innerHTML = '<p>Loading</p>';
 
-    mountR3F(container);
+    mountR3F(container, null);
 
     expect(container.childElementCount).toBe(0);
   });

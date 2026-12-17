@@ -20,7 +20,8 @@ const pipelineOfProvider = perObject((provider: ResourceProvider): ResourcePipel
 /** The loader that serves `scene`. The scene itself imports no three.js. */
 export function resourcePipelineOf(scene: Scene): ResourcePipeline {
   const testLoader = adopted.get(scene);
-  if (testLoader) return { provider: scene.provider, loader: testLoader, hold: NOTHING_HELD };
+  if (testLoader)
+    return { provider: scene.provider, loader: testLoader, hold: NOTHING_HELD, follow: NOTHING_HELD };
   return pipelineOfProvider(scene.provider);
 }
 
@@ -29,6 +30,12 @@ export function useSceneLoader(scene: Scene): ResourceLoader {
   const pipeline = resourcePipelineOf(scene);
   useLayoutEffect(() => pipeline.hold(), [pipeline]);
   return pipeline.loader;
+}
+
+/** Keeps the page's loader in step with the files while a render worker draws `scene`, for its file rows. */
+export function useFollowedSceneFiles(scene: Scene): void {
+  const pipeline = resourcePipelineOf(scene);
+  useLayoutEffect(() => pipeline.follow(), [pipeline]);
 }
 
 /** Lets `loader`, which a test built, serve `scene`. Call it before any view reads the scene. */

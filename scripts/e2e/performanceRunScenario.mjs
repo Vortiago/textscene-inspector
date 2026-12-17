@@ -21,6 +21,8 @@ const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
 export const runPerformanceRunScenario = (browser, baseUrl) =>
   recordPerformanceRun(browser, baseUrl, {
     fixture: PERFORMANCE_RUN_FIXTURE,
+    // Chrome gives a render worker no sampling profiler, so only the page fills the function table.
+    params: { renderThread: 'page' },
     viewport: GATE_VIEWPORT,
     expandResources: true,
   });

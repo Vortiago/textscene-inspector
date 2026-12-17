@@ -28,6 +28,11 @@ import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from './importedLoopMode';
 import { importLightEnergies } from './importedLights';
 import { addTargetTangents } from './targetTangents';
+import {
+  decodedTexelsTexture,
+  workerPageImageDecoder,
+  type PageImageDecoder,
+} from '../image/pageImageDecoder';
 
 type GLTFLoaderClass = (typeof import('three/addons/loaders/GLTFLoader.js'))['GLTFLoader'];
 
@@ -91,8 +96,31 @@ export function disposeClonedMaterials(object: THREE.Object3D): void {
  * refuses, so every glTF image failed there. Plugins run after the parser exists.
  */
 function decodeImagesInImageElements(parser: GLTFParser): GLTFLoaderPlugin {
-  parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+  const onPage = workerPageImageDecoder();
+  const { manager } = parser.options;
+  parser.textureLoader = onPage ? pageDecodedImages(onPage, manager) : new THREE.TextureLoader(manager);
   return { name: 'textscene_image_element_textures' };
+}
+
+/** Gives the parser textures as a texture loader does. It sets `flipY = false` on each, as glTF asks. */
+function pageDecodedImages(
+  onPage: PageImageDecoder,
+  manager: THREE.LoadingManager
+): GLTFParser['textureLoader'] {
+  const loader = {
+    load(
+      url: string,
+      onLoad: (texture: THREE.Texture) => void,
+      _onProgress: unknown,
+      onError: (error: unknown) => void
+    ) {
+      // The manager's URL rule runs first, as a texture loader's does, so a refused URI reaches no page.
+      Promise.resolve()
+        .then(() => onPage(manager.resolveURL(url), 1))
+        .then((pixels) => onLoad(decodedTexelsTexture(pixels)), onError);
+    },
+  };
+  return loader as unknown as GLTFParser['textureLoader'];
 }
 
 /** The URLs the glTF loader makes from bytes it already holds: an image's `blob:` and a `data:` URI. */

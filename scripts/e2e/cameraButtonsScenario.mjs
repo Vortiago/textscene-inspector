@@ -214,7 +214,9 @@ async function runStep(page, step) {
   if (step.call) {
     return page.evaluate(([path, method]) => window.textscene.scene.getNode(path).call(method), step.call);
   }
-  return viewButtons(page).getByText(step.view, { exact: true }).click();
+  await viewButtons(page).getByText(step.view, { exact: true }).click();
+  // Each view's toolbar differs, so a pointer left on it would hover another button in the shot.
+  await page.mouse.move(0, 0);
 }
 
 /** The step an expected step compares its drawing with, beside the start. */

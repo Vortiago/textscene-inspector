@@ -4,7 +4,7 @@
  * visible canvas.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 
@@ -37,17 +37,11 @@ import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 import { gradientIcon, iconUploads } from '../../../r3f/controls/native/testing/ownIcon';
 
-// happy-dom never settles a real image load, so the decode hands back a bare
-// texture. Everything after it is the real `createTextureFromBuffer`.
-vi.mock('three', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('three')>();
-  class FakeTextureLoader {
-    load(_url: string, onLoad: (texture: InstanceType<typeof actual.Texture>) => void): void {
-      onLoad(new actual.Texture());
-    }
-  }
-  return { ...actual, TextureLoader: FakeTextureLoader };
-});
+// happy-dom decodes no image, so the decode gives a one-texel bitmap to the real `createTextureFromBuffer`.
+beforeEach(() =>
+  vi.stubGlobal('createImageBitmap', async () => ({ data: new Uint8Array(4), width: 1, height: 1 }))
+);
+afterEach(() => vi.unstubAllGlobals());
 
 const nodeHeading = { type: 'node' as const, attributes: { type: 'PointLight2D', name: 'Light' } };
 

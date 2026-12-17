@@ -1,14 +1,11 @@
-/* global window, document, WebGL2RenderingContext */
-// These globals exist only in the browser this function is serialised into.
+/* global WebGL2RenderingContext */
 
-/**
- * Installed with `context.addInitScript(installViewMatrixProbe)` before the
- * app's scripts run. Self-contained, since no closure over this module survives
- * `Function.prototype.toString` serialisation.
- */
+/** Self-contained, as it runs serialised: an init script on the page, and a worker script in a worker. */
 export function installViewMatrixProbe() {
+  const scope = globalThis.window ?? globalThis;
   const byCanvas = new WeakMap();
-  window.__tscnCameraProbe = { byCanvas };
+  let lastSeen = null;
+  scope.__tscnCameraProbe = { byCanvas };
 
   // `SceneData` opens with two mat4s, then the camera's world transform as three rows (scene_data_inc.glsl).
   const INV_PROJECTION = 16;
@@ -62,6 +59,7 @@ export function installViewMatrixProbe() {
     entry.matrix = viewMatrixOf(floats);
     entry.updates += 1;
     byCanvas.set(canvas, entry);
+    lastSeen = canvas;
   }
 
   /** Mirror each bound block. Navigation can write just the world rows, leaving the projection intact. */
@@ -96,12 +94,12 @@ export function installViewMatrixProbe() {
 
   patch(typeof WebGL2RenderingContext !== 'undefined' ? WebGL2RenderingContext.prototype : undefined);
 
-  // The viewport's GL canvas is the largest on the page: offscreen passes mount
-  // small ones. The same heuristic as `readCanvasDataUrl` in
-  // `scripts/vscode/driveScene.mjs`.
-  window.__tscnReadViewMatrix = function tscnReadViewMatrix() {
+  // The page's largest canvas is the view's, and a render worker draws only its stage.
+  scope.__tscnReadViewMatrix = function tscnReadViewMatrix() {
+    const canvases = globalThis.document ? globalThis.document.querySelectorAll('canvas') : [lastSeen];
     let best = null;
-    for (const canvas of document.querySelectorAll('canvas')) {
+    for (const canvas of canvases) {
+      if (!canvas) continue;
       const entry = byCanvas.get(canvas);
       if (!entry) continue;
       const area = canvas.width * canvas.height;
@@ -140,7 +138,15 @@ export function formatMatrix(matrix) {
   return `[${matrix.map((value) => value.toFixed(6)).join(', ')}]`;
 }
 
-/** What the probe last captured on the viewport's canvas, or null before any upload. */
-export function readViewProbe(page) {
-  return page.evaluate(() => window.__tscnReadViewMatrix());
+/** What the probe last captured on the viewport's canvas, on the page or in a render worker, or null. */
+export async function readViewProbe(page) {
+  const onPage = await page.evaluate(() => globalThis.__tscnReadViewMatrix?.() ?? null);
+  if (onPage) return onPage;
+  for (const worker of page.workers()) {
+    const inWorker = await worker
+      .evaluate(() => globalThis.__tscnReadViewMatrix?.() ?? null)
+      .catch(() => null);
+    if (inWorker) return inWorker;
+  }
+  return null;
 }

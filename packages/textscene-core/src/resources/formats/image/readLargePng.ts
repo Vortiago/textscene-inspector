@@ -2,14 +2,18 @@ import { bandRows } from '../../processing/textureBands';
 import { RGBA_BYTES, type MipLevel } from '../../processing/mipChain';
 import type { ImageSize } from './imageSize';
 
-/** PNG signature, IHDR length and type, width and height (PNG specification 11.2.2). */
+/** IHDR's width, height and bit depth, after the signature and the chunk's length and type (PNG 11.2.2). */
+const WIDTH_OFFSET = 16;
+const HEIGHT_OFFSET = 20;
 const DEPTH_OFFSET = 24;
 
-/** An explicit format conversion can round away the RGB under zero alpha. */
-export async function readLargePng(data: ArrayBuffer, size: ImageSize): Promise<MipLevel | undefined> {
+/** Undefined for the image path. No format conversion: one can round away the RGB under zero alpha. */
+export async function readLargePng(data: ArrayBuffer): Promise<MipLevel | undefined> {
+  if (data.byteLength <= DEPTH_OFFSET || !globalThis.ImageDecoder) return undefined;
+  const header = new DataView(data);
+  const size = { width: header.getUint32(WIDTH_OFFSET), height: header.getUint32(HEIGHT_OFFSET) };
   const rows = bandRows(size.width);
-  if (size.height <= rows || new Uint8Array(data)[DEPTH_OFFSET] !== 8 || !globalThis.ImageDecoder)
-    return undefined;
+  if (size.height <= rows || header.getUint8(DEPTH_OFFSET) !== 8) return undefined;
   let decoder: ImageDecoder | undefined;
   let frame: VideoFrame | undefined;
   try {

@@ -8,13 +8,14 @@ import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { isViewKeyEvent } from './viewFocus.js';
 import { isFocusOriginKey, isFocusSelectionKey } from './editorKeyBindings.js';
 import { absolutePathOf } from '../../scene/nodePathWalk.js';
+import { useStageElement } from '../hooks/useStageElement.js';
 
 /** Godot's F and O (node_3d_editor_plugin.cpp:2655-2659). F frames bounds, not a point (ADR-0029). */
 export function FocusShortcuts() {
   const selectedPath = useSelectedNodePathStore();
   const camera = useEditorCameras()?.slot('Camera3D').node ?? null;
   const get = useThree((s) => s.get);
-  const element = useThree((s) => s.gl.domElement);
+  const element = useStageElement();
 
   useEffect(() => {
     function focusSelection(): void {

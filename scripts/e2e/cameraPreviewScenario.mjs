@@ -10,9 +10,6 @@ import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
 import { appearsWithin } from './waits.mjs';
 
-/* global window */
-// `window` exists only in the browser that runs the `page.waitForFunction` callback.
-
 export const CAMERA_PREVIEW_FIXTURE = 'unit-multi-camera.tscn';
 const PREVIEWED_CAMERA = 'TopCamera';
 const EDITOR_CAMERA_ROW = 'Editor camera';
@@ -27,17 +24,16 @@ async function readViewMatrix(page) {
   return (await readViewProbe(page))?.matrix ?? null;
 }
 
+// A read of the probe in the page and in its render worker.
+const SWITCH_POLL_MS = 50;
+
 /** Runs `step`, then waits until the GPU receives a view matrix other than the one before it. */
 async function switchView(page, step) {
-  const before = await readViewMatrix(page);
+  const before = JSON.stringify(await readViewMatrix(page));
   await step();
-  await page
-    .waitForFunction(
-      (previous) => JSON.stringify(window.__tscnReadViewMatrix()?.matrix) !== JSON.stringify(previous),
-      before,
-      { timeout: SWITCH_TIMEOUT_MS }
-    )
-    .catch(() => {});
+  const deadline = Date.now() + SWITCH_TIMEOUT_MS;
+  while (Date.now() < deadline && JSON.stringify(await readViewMatrix(page)) === before)
+    await page.waitForTimeout(SWITCH_POLL_MS);
   return readViewMatrix(page);
 }
 
@@ -65,6 +61,7 @@ export async function runCameraPreviewScenario(browser, baseUrl) {
     fixture: CAMERA_PREVIEW_FIXTURE,
     label: 'camera preview',
     initScripts: [[installViewMatrixProbe, undefined]],
+    workerScripts: [[installViewMatrixProbe, undefined]],
   });
   await settleCanvas(page, canvas);
   const editor = await readViewMatrix(page);

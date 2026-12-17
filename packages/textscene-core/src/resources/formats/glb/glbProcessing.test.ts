@@ -14,6 +14,7 @@ import * as processingShim from '../../processing/glbProcessing';
 import { importedProperties } from './importedMaterials';
 import { glbOfChunks, jsonChunk, triangleGlb } from './testing/triangleGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
+import { decodeImagesOnPage } from '../image/pageImageDecoder';
 import { nodesGlb } from './testing/nodesGlb';
 import { castsFrom } from '../../../r3f/testing/threePasses';
 import { blendShapesGlb } from './testing/blendShapesGlb';
@@ -212,6 +213,24 @@ describe('createGLBMesh with a URI the GLB names', () => {
     ]);
   }
 
+  function texturedTriangle(imageUri: string): ArrayBuffer {
+    return glbOfChunks([
+      jsonChunk({
+        asset: { version: '2.0' },
+        scenes: [{ nodes: [0] }],
+        scene: 0,
+        nodes: [{ mesh: 0 }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+        materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+        textures: [{ source: 0 }],
+        images: [{ uri: imageUri }],
+        accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+        bufferViews: [{ buffer: 0, byteLength: 36 }],
+        buffers: [{ uri: positionsDataUri(), byteLength: 36 }],
+      }),
+    ]);
+  }
+
   const positionsDataUri = () =>
     `data:application/octet-stream;base64,${Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer).toString('base64')}`;
 
@@ -233,6 +252,19 @@ describe('createGLBMesh with a URI the GLB names', () => {
       createGLBMesh(triangleNaming('https://attacker.example/beacon.bin'), NO_SIDECAR)
     ).rejects.toThrow('refuses https://attacker.example/beacon.bin');
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('asks the page to decode no image URI a glTF does not carry, in a render worker', async () => {
+    const onPage = vi.fn(() => Promise.reject(new Error('expected no page decode')));
+    decodeImagesOnPage(onPage);
+    try {
+      await createGLBMesh(texturedTriangle('https://attacker.example/beacon.png'), NO_SIDECAR).catch(
+        () => {}
+      );
+    } finally {
+      decodeImagesOnPage(null);
+    }
+    expect(onPage).not.toHaveBeenCalled();
   });
 
   it('refuses a relative URI, which would resolve against the page', async () => {

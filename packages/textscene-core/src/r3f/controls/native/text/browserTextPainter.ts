@@ -11,6 +11,7 @@ import type { GlyphPainter, GlyphReach, PlacedGlyph, RasterFrame } from './glyph
 import { isCanvasFontMetrics, type RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
 import type { CanvasTextCanvasLayout } from './canvasTextPainter';
 import type { GlyphPlacement } from './textLayout';
+import { scratchCanvas } from '../../../../utils/scratchCanvas';
 
 /** The painter that draws each glyph of `face` as text in the family of its `FontFace`. */
 // Each glyph draws at the pen `x` `textLayout.ts` computed, so a whole-string `fillText` cannot
@@ -84,10 +85,10 @@ function textContext(
   cssFontFamily: string,
   fontSizePx: number
 ): CanvasRenderingContext2D | null {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvasWidthPx;
-  canvas.height = canvasHeightPx;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const canvas = scratchCanvas(canvasWidthPx, canvasHeightPx);
+  // One 2D context type for both canvases: their drawing members are the same.
+  const ctx = canvas?.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | null | undefined;
   if (!ctx) return null;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';

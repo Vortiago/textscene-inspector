@@ -25,11 +25,20 @@ vi.mock('../../world2D/World2DContents', async () => {
     return <div data-testid="world-view" data-pan={`${pan.x},${pan.y}`} data-zoom={zoom} />;
   }
   return {
-    World2DContents: ({ view, nodes }: { view: Source; nodes: readonly unknown[] }) => {
+    World2DContents: ({
+      view,
+      nodes,
+      children,
+    }: {
+      view: Source;
+      nodes: readonly unknown[];
+      children: ReactNode;
+    }) => {
       worldRenders.count += 1;
       return (
         <div data-testid="world-canvas-stub" data-node-count={nodes.length}>
           <ViewReader view={view} />
+          {children}
         </div>
       );
     },
@@ -54,7 +63,7 @@ vi.mock('../../contexts/ProjectSettingsContext', async (importOriginal) => {
   };
 });
 
-import { Canvas2DStage } from './Canvas2DStage';
+import { PageCanvas2DStage } from './PageCanvas2DStage';
 import { createEditorCameras, type EditorCameras } from '../editorCamera/editorCameras';
 import { EditorCamerasProvider } from '../editorCamera/EditorCamerasContext';
 import { variant } from '../../../scene/variant';
@@ -74,7 +83,7 @@ function makeNode(name: string): TscnNode {
 
 function renderStage(nodes: TscnNode[] = []) {
   const utils = render(
-    <Canvas2DStage nodes={nodes} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+    <PageCanvas2DStage nodes={nodes} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
   );
   const stage = screen.getByLabelText('2D canvas');
   // The frame is the dimension badge's parent: module-class hashing makes a
@@ -438,7 +447,7 @@ describe('<Canvas2DStage>', () => {
   it('centres the editor camera’s position at its zoom on a write of both', async () => {
     render(
       <ViewCameras>
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+        <PageCanvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
     const stage = screen.getByLabelText('2D canvas');
@@ -458,7 +467,7 @@ describe('<Canvas2DStage>', () => {
     // Sized after the mount, so the view stays unfitted at zoom 1 on the origin.
     render(
       <ViewCameras>
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+        <PageCanvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
     sizeEveryElement(800, 600);
@@ -475,7 +484,7 @@ describe('<Canvas2DStage>', () => {
     sizeEveryElement(800, 600);
     render(
       <ViewCameras>
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+        <PageCanvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
     const fitted = screen.getByTestId('canvas-2d-frame').style.transform;
@@ -490,7 +499,7 @@ describe('<Canvas2DStage>', () => {
   it('centres the origin for a node the stage cannot place, as Godot does for no CanvasItem', async () => {
     render(
       <ViewCameras>
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+        <PageCanvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
     sizeEveryElement(800, 600);
@@ -503,7 +512,7 @@ describe('<Canvas2DStage>', () => {
   it('tells an observer of the 2D camera node when a drag pans the view', async () => {
     render(
       <ViewCameras>
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+        <PageCanvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
     let moves = 0;
@@ -519,7 +528,7 @@ describe('<Canvas2DStage>', () => {
   it('refuses a method the 2D editor camera lacks', async () => {
     render(
       <ViewCameras>
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+        <PageCanvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
 
@@ -532,7 +541,7 @@ describe('<Canvas2DStage>', () => {
     sizeEveryElement(800, 600);
     render(
       <ViewCameras>
-        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+        <PageCanvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
 
@@ -575,7 +584,7 @@ describe('<Canvas2DStage>', () => {
 
   it('renders the capture frame regardless of scene content — the parity-capture contract', () => {
     render(
-      <Canvas2DStage
+      <PageCanvas2DStage
         nodes={[makeNode('A')]}
         internalResources={[]}
         externalResources={[]}
@@ -606,7 +615,12 @@ describe('<Canvas2DStage> fit on open: load time', () => {
   function stageAt(scenePath: string, nodes: TscnNode[] = []) {
     return (
       <ViewCameras>
-        <Canvas2DStage nodes={nodes} internalResources={[]} externalResources={[]} scenePath={scenePath} />
+        <PageCanvas2DStage
+          nodes={nodes}
+          internalResources={[]}
+          externalResources={[]}
+          scenePath={scenePath}
+        />
       </ViewCameras>
     );
   }
@@ -629,7 +643,12 @@ describe('<Canvas2DStage> fit on open: load time', () => {
           look through
         </button>
         {is2D && (
-          <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+          <PageCanvas2DStage
+            nodes={[]}
+            internalResources={[]}
+            externalResources={[]}
+            scenePath={SCENE_PATH}
+          />
         )}
       </>
     );

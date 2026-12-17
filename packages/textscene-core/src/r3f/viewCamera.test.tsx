@@ -47,7 +47,7 @@ const RIG_FILE: ResourceProvider = {
 
 /** The editor's 3D canvas as `<TscnCanvas>` fills it, with the `camera` option set to `camera`. */
 async function mountedWith(camera: string | null, source = SCENE) {
-  const scene = openScene({ source, provider: RIG_FILE });
+  let scene = openScene({ source, provider: RIG_FILE });
   const { Probe, state } = r3fStateProbe();
   const tree = (option: string | null) => (
     <TscnSceneProvider scene={scene}>
@@ -74,7 +74,12 @@ async function mountedWith(camera: string | null, source = SCENE) {
     await settleLoads();
     await act(async () => renderer.advanceFrames(1, 16));
   };
-  return { state, update, setSource };
+  const openAnother = async (option: string | null) => {
+    scene = openScene({ source: null, provider: RIG_FILE });
+    await update(option);
+    await setSource(source);
+  };
+  return { state, update, setSource, openAnother };
 }
 
 const SCENE_WITHOUT_SIDE = SCENE.replace('[node name="Side" type="Camera3D" parent="."]\n', '');
@@ -125,6 +130,14 @@ describe('the camera option of the 3D view', () => {
     await setSource(SCENE);
 
     expect(state().camera.userData).not.toHaveProperty('tscnPath');
+  });
+
+  it('keeps the preview through a camera at the same path once the view opens another scene', async () => {
+    const { state, openAnother } = await mountedWith('Side');
+
+    await openAnother('Side');
+
+    expect(state().camera.userData).toMatchObject({ tscnPath: 'Main/Side' });
   });
 
   it('draws through the editor camera at the pose it had before the preview, for null', async () => {

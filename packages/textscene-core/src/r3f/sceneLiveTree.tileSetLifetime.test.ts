@@ -19,7 +19,7 @@ tile_set = SubResource("tiles")`);
   };
   const old = Array.from({ length: 16 }, (_, index) => edit(index + 1));
   const current = edit(32);
-  await collectGarbage();
+  await collectGarbage(old);
   expect(old.filter((tables) => tables.deref()).length).toBe(0);
   expect(current.deref()).toBe(scene.parse().sceneGraph!.scenes.get(scene.rootScenePath)!.internalResources);
   scene.dispose();

@@ -1,8 +1,3 @@
-/**
- * Stable `THREE.Texture` handles for the vendored `data:` SVG icons of `themeIcons.ts`. A vendored
- * icon cannot fail to resolve, and `TextureLoader.load` returns a blank texture at once, so no
- * caller gates rendering on the load.
- */
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useWindowedCanvas2DTexture } from '../../canvas2DTextureDecode';
@@ -28,6 +23,7 @@ import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext';
 import { themeIconSource } from './themeIconSource';
+import { urlTexture } from '../../../resources/formats/image/urlTexture';
 import type { SolveNode } from './solveTree';
 import { useRectTexture } from './rectTexture';
 
@@ -42,10 +38,7 @@ export function useOptionalIconTexture(dataUrl: string | null, repeat?: number):
   const texture = useMemo(() => {
     if (dataUrl === null) return null;
     // The loader bypasses `res://`, so the canvas sampler and its colour space go on here.
-    return applyViewSampler(
-      new THREE.TextureLoader().load(themeIconSource(dataUrl, themeScale)),
-      viewSampler
-    );
+    return applyViewSampler(urlTexture(themeIconSource(dataUrl, themeScale)), viewSampler);
   }, [dataUrl, themeScale, viewSampler]);
   useDisposeOnRelease(texture);
   useViewportAnisotropy(texture);

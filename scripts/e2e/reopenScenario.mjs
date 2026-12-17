@@ -36,6 +36,7 @@ export async function runReopenScenario(browser, baseUrl) {
     fixture: FIXTURE_3D,
     label: 'reopen',
     initScripts: [[installViewMatrixProbe, undefined]],
+    workerScripts: [[installViewMatrixProbe, undefined]],
   });
   await settleCanvas(page, canvas);
   const opened3D = await viewMatrixOf(page);

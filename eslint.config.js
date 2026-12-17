@@ -61,6 +61,8 @@ export const RENDERER_ENTRY_NAMES = [
   'EditorCameraNode',
   'JobWidth',
   'NodeHandle',
+  'RenderWorkerHandle',
+  'RenderWorkerOptions',
   'ResourceProvider',
   'Scene',
   'SceneFailure',
@@ -83,6 +85,7 @@ export const RENDERER_ENTRY_NAMES = [
   'configureJobWorkers',
   'mountScene',
   'openScene',
+  'serveRenderWorker',
   'variant',
 ];
 const RENDERER_ENTRY_MESSAGE =
@@ -223,6 +226,40 @@ const IN_UPPER_CASE_TABLE = {
     'Use Object.hasOwn(TABLE, key): `in` also matches the prototype keys of an object. Or add `// eslint-disable-next-line no-restricted-syntax -- <why the key is never user text>`.',
 };
 
+/** three's image loaders make an `img` element, which a render worker has no document to make (ADR-0122). */
+const THREE_DOM_LOADER = {
+  selector:
+    "NewExpression[callee.object.name='THREE'][callee.property.name=/^(TextureLoader|ImageLoader|CubeTextureLoader)$/]",
+  message:
+    'Load an image with urlTexture or decodeImage (resources/formats/image), which decode in a render worker too. Or add `// eslint-disable-next-line no-restricted-syntax -- <why this runs only on the page>`.',
+};
+
+/** A render worker has no DOM: a bare reference to one of these throws there (ADR-0122). */
+const DOM_GLOBALS = [
+  'window',
+  'document',
+  'navigator',
+  'location',
+  'Image',
+  'DOMParser',
+  'XMLSerializer',
+  'localStorage',
+  'sessionStorage',
+  'HTMLElement',
+  'HTMLCanvasElement',
+  'HTMLImageElement',
+  'HTMLVideoElement',
+].map((name) => ({
+  name,
+  message: `A render worker has no ${name} (ADR-0122). Read globalThis.${name} where it may be missing, read the page through utils/pageEnvironment, or reach the stage through useStageElement.`,
+}));
+/** WebGL flips no ImageBitmap on upload, so a bitmap texture draws upside down in a basic material. */
+const IMAGE_BITMAP_GLOBAL = {
+  name: 'createImageBitmap',
+  message:
+    'Decode an image through resources/formats/image/textureProcessing: a texture of a bitmap draws upside down in a material that reads flipY.',
+};
+
 const SHADER_WALK = 'CallExpression[callee.name=/^(everyExpression(In)?|everyStatement)$/]';
 const ARRAY_SEARCH =
   'CallExpression[callee.property.name=/^(some|every|find|findIndex|indexOf|includes)$/] > MemberExpression.callee > ';
@@ -247,8 +284,16 @@ const EAGER_SHADER_SEARCH = {
     'Search a shader tree with someIn or a for-of loop. Copying the walk to an array visits every node even when the first matches.',
 };
 
+/** A restored context refuses a lost one's object, so an object that may outlive a restore checks first. */
+const RAW_GL_DELETE = {
+  selector:
+    'CallExpression[callee.property.name=/^delete(Buffer|Framebuffer|Query|Renderbuffer|Sampler|Texture|VertexArray)$/]',
+  message:
+    'Delete a WebGL object through deletionOf (shaders/contextRestores), which skips an object of a lost context. Or add `// eslint-disable-next-line no-restricted-syntax -- <why no restore comes between the make and the delete>`.',
+};
+
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
-const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
+const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE, RAW_GL_DELETE];
 const BROWSER_AND_NODE_GUARDS = [
   EAGER_SHADER_SEARCH,
   REGISTER_ALL_SPREAD,
@@ -500,8 +545,15 @@ export default [
     files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, ...SOURCE_GUARDS],
+      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, THREE_DOM_LOADER, ...SOURCE_GUARDS],
     },
+  },
+
+  // The view's code runs in a render worker as well as on the page (ADR-0122). A test runs on the page.
+  {
+    files: ['packages/textscene-core/src/**/*.{ts,tsx}', 'packages/textscene-utils/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    rules: { 'no-restricted-globals': ['error', ...DOM_GLOBALS, IMAGE_BITMAP_GLOBAL] },
   },
   {
     files: BROWSER_AND_NODE_SOURCES,
@@ -655,6 +707,27 @@ export default [
     },
   },
 
+  // The port channel counts each page message, and the page loads a worker's path before it resolves it.
+  {
+    files: ['packages/textscene-core/src/r3f/renderThread/**/*.{ts,tsx}'],
+    ignores: ['**/portChannel.ts', '**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          property: 'postMessage',
+          message:
+            'Send through the port channel (portChannel.ts), whose counter counts each change the worker draws. A raw post skips the count, so the view settles before the worker draws it.',
+        },
+        ...['getNode', 'getNodeOrNull'].map((property) => ({
+          property,
+          message:
+            "Resolve a path the worker found with whenNodeLoads (scene/whenNodeLoads.ts). The page's scene loads an instance only when asked, so a lookup misses a node the worker draws.",
+        })),
+      ],
+    },
+  },
+
   // React may replay a cleanup while the next effect still uses the same material or draw.
   {
     files: ['packages/textscene-core/src/r3f/**/*.{ts,tsx}'],
@@ -705,6 +778,23 @@ export default [
       globals: {
         ...globals.node,
       },
+    },
+  },
+
+  // A render worker answers a click or a key after its frame, which a fixed wait outlasts only on a fast GPU.
+  {
+    files: ['scripts/e2e/**/*.mjs'],
+    ignores: ['scripts/e2e/outliner.mjs'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name='waitForTimeout'][arguments.0.name='SELECT_SETTLE_MS']",
+          message:
+            'Wait with awaitInputShown (scripts/e2e/outliner.mjs), which waits for the render worker too.',
+        },
+      ],
     },
   },
 

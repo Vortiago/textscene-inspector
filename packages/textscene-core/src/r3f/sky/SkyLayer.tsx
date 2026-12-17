@@ -42,6 +42,7 @@ import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environm
 import type { CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
 import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import {
+  isSkyRadianceBehind,
   noteSkyFrame,
   restartSkyClock,
   stepSkyRadiance,
@@ -71,6 +72,7 @@ import { useShaderSkyErrorReport } from './shaderSkyError';
 import { useReadSky } from './readSky';
 import { useSkyTranslator } from './skyTranspiler';
 import { useShaderErrorReport } from '../viewStatus/shaderErrorReport';
+import { skiesBehindChange } from '../viewStatus/awaitedWork';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { projectFastFilterQuality, projectSampling } from '../../parser/projectSettingsParser';
 import { isLiveTarget, liveTargetDrawCount } from '../liveTargets';
@@ -237,6 +239,7 @@ export function SkyLayer({
     const isDrawnEachBake = isFrameRead || changingTextures.length > 0;
     const shaderTime = canvasShaderTime(gl);
     let seenJumps = shaderTime.jumps;
+    let wasDirtied = false;
     const stepRadiance = (render: SkyRender, camera?: THREE.Camera) => {
       const read = lightsRead.current!;
       bake.followLights(read);
@@ -251,16 +254,17 @@ export function SkyLayer({
         isFrameRead &&
         noteSkyFrame(update, frameReads, shaderTime.time, camera.getWorldPosition(cameraOrigin));
       const isBackingDirtied = shownBackings.noteChange();
-      const step = stepSkyRadiance(
-        update,
-        plan,
-        render,
-        isLightDirtied || isFrameDirtied || isBackingDirtied
-      );
+      const isDirtied = isLightDirtied || isFrameDirtied || isBackingDirtied;
+      const isDirtiedEachRender = isDirtied && wasDirtied;
+      wasDirtied = isDirtied;
+      const step = stepSkyRadiance(update, plan, render, isDirtied);
       const position = update.previousPosition;
       const draw = { position, isDrawnEachBake, lightData: lightDataKey(lightData) };
       let isDrawn = false;
       withFrameStep(gl, 'Sky radiance', () => (isDrawn = bake.step(render, step, draw)));
+      // A sky dirtied in each render, as a TIME sky or two views at two exposures, never catches up.
+      const isConverging = !isDrawnEachBake && !isDirtiedEachRender;
+      skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
       if (!isDrawn || isFrameRead || lightData.lights === notedLights) return;
@@ -312,6 +316,7 @@ export function SkyLayer({
 
     return () => {
       stopRegistering();
+      skiesBehindChange.note(gl, update, false);
       release();
     };
   }, [

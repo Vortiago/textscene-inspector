@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { releasedOnUnmount } from '../sharedTexture';
 import { editorIconDataUrl, type EditorIconName } from './editorIcons';
+import { urlTexture } from '../../resources/formats/image/urlTexture';
 
 /** Written only by `editorIconTexture`, and never cleared. A canvas that unmounts frees each texture. */
 const textures = new Map<EditorIconName, THREE.Texture>();
@@ -15,7 +16,7 @@ export function editorIconTexture(name: EditorIconName): THREE.Texture {
   const cached = textures.get(name);
   if (cached) return cached;
 
-  const texture = new THREE.TextureLoader().load(editorIconDataUrl(name));
+  const texture = urlTexture(editorIconDataUrl(name));
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.generateMipmaps = false;
   texture.minFilter = THREE.LinearFilter;

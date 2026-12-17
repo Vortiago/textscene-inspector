@@ -9,12 +9,13 @@ import { TscnSceneContents } from './SceneContents';
 import { TscnSceneProvider } from './TscnSceneProvider';
 
 describe('the renderer entry', () => {
-  it('exports the public renderer surface', () => {
+  it('exports the values of the surface', () => {
     expect(Object.keys(renderer).sort()).toEqual([
       'TscnCanvas',
       'configureJobWorkers',
       'mountScene',
       'openScene',
+      'serveRenderWorker',
       'variant',
     ]);
   });

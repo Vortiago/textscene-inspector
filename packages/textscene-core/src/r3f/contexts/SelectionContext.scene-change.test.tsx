@@ -12,8 +12,8 @@ function useSelectionAndPath() {
   return { selection: useSelection(), selectedNodePath: useSelectedNodePath() };
 }
 
-describe('SelectionContext.clearAll (WI-UX-5)', () => {
-  it('clears the outlined path and empties the ref-map in one call', () => {
+describe('SelectionContext.clearSelection', () => {
+  it('clears the outlined path and keeps the objects of the nodes still mounted', () => {
     const { result } = renderHook(useSelectionAndPath, { wrapper: wrap });
     const fakeObject = new THREE.Object3D();
 
@@ -26,19 +26,19 @@ describe('SelectionContext.clearAll (WI-UX-5)', () => {
     expect(result.current.selection.nodeObjectMap.has('Root/Mesh')).toBe(true);
 
     act(() => {
-      result.current.selection.clearAll();
+      result.current.selection.clearSelection();
     });
 
     expect(result.current.selectedNodePath).toBeNull();
-    expect(result.current.selection.nodeObjectMap.size).toBe(0);
+    expect(result.current.selection.nodeObjectMap.get('Root/Mesh')).toBe(fakeObject);
   });
 
   it('clears an already empty state without a throw', () => {
     const { result } = renderHook(useSelectionAndPath, { wrapper: wrap });
 
     act(() => {
-      result.current.selection.clearAll();
-      result.current.selection.clearAll();
+      result.current.selection.clearSelection();
+      result.current.selection.clearSelection();
     });
 
     expect(result.current.selectedNodePath).toBeNull();

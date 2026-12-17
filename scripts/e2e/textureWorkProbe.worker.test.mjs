@@ -20,22 +20,46 @@ function install({ stall = false } = {}) {
   }
   let time = 100;
   const now = vi.fn(() => ++time);
-  const window = { Worker: NativeWorker };
   const context = {
-    window,
+    Worker: NativeWorker,
     performance: { now },
     PerformanceObserver: class {
       observe() {}
     },
     document: { addEventListener() {} },
+    BroadcastChannel: class {},
   };
   runInNewContext(`(${installTextureWorkProbe})('texture-work-status')`, context);
   if (stall) runInNewContext(`(${installReplyStall})(3)`, context);
-  return { Worker: window.Worker, probe: window.__textureWorkProbe, send, stop, now };
+  return { Worker: context.Worker, probe: context.__textureWorkProbe, send, stop, now };
 }
 
 const success = (id, output) => ({ id, ok: true, output });
 const failure = (id) => ({ id, ok: false, error: { name: 'RangeError', message: 'invalid size' } });
+
+describe('the serialised texture worker probe in a render worker', () => {
+  it('sends each count to the page, where the gate reads it', () => {
+    const sent = [];
+    class NativeWorker extends EventTarget {
+      postMessage() {}
+    }
+    const context = {
+      Worker: NativeWorker,
+      performance: { now: () => 1 },
+      PerformanceObserver: class {},
+      crypto: { randomUUID: () => 'render-worker' },
+      BroadcastChannel: class {
+        postMessage(message) {
+          sent.push(structuredClone(message));
+        }
+      },
+    };
+    runInNewContext(`(${installTextureWorkProbe})('texture-work-status')`, context);
+    new context.Worker().postMessage({ id: 1, job: 'noise-texture-2d', input: {} });
+    expect(sent.at(-1)).toMatchObject({ id: 'render-worker', probe: { workers: 1 } });
+    expect(sent.at(-1).probe.jobs['noise-texture-2d'].sent).toBe(1);
+  });
+});
 
 describe('the serialised texture worker probe', () => {
   it('covers the job registry and matches out-of-order replies by worker and id', () => {
@@ -69,9 +93,10 @@ describe('the serialised texture worker probe', () => {
     worker.reply(failure(1));
     worker.postMessage({ id: 2, job: 'padded-atlas', input: {} });
     worker.reply(success(2, {}));
-    const window = { __textureWorkProbe: probe };
-    const readout = runInNewContext(`(${textureWorkReadout})()`, { window });
-    expect(readout).toMatchObject({
+    const document = { querySelector: () => ({}) };
+    const readout = runInNewContext(`(${textureWorkReadout})()`, { __textureWorkProbe: probe, document });
+    expect(readout.drawsInWorker).toBe(true);
+    expect(readout.probe).toMatchObject({
       workers: 1,
       replies: 1,
       jobs: {

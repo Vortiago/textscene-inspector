@@ -3,6 +3,7 @@ import { add, div, int, mod, mul } from 'three/tsl';
 import { intNode, tsl } from '../language/compositeParts.js';
 import { Node, NodeUpdateType, UniformArrayNode, type NodeBuilder, type NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
+import { deletionOf, restoresOf } from '../contextRestores.js';
 
 /** A uniform block's words, which a GL buffer holds until they change. */
 export class BlockWords {
@@ -176,7 +177,7 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     if (words.slots !== this.slots)
       throw new Error(`expected ${this.slots} slots for the block, got ${words.slots}`);
     const held = uploaded(gl, context, words);
-    if (frame.material) keepWhileBound(gl, context, words, held, frame.material);
+    if (frame.material) keepWhileBound(context, words, held, frame.material);
     const { buffer } = held;
     for (let index = 0; index < points.length; index++) {
       const point = points[index]!;
@@ -306,13 +307,6 @@ export interface ContextBlocks {
   readonly bound: (WebGLBuffer | undefined)[];
 }
 
-/** How often the context of `gl` was restored: a restore keeps `gl` and drops every buffer it held. */
-export const restoresOf = perObject((gl: WebGL2RenderingContext) => {
-  const restores = { count: 0 };
-  gl.canvas.addEventListener('webglcontextrestored', () => (restores.count += 1));
-  return restores;
-});
-
 const contextBlocksOf = perObject(
   (gl: WebGL2RenderingContext): ContextBlocks => ({
     topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
@@ -329,6 +323,7 @@ const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>()
 /** A block's buffer on one context, and the materials whose draws bind it. */
 interface HeldBuffer {
   readonly buffer: WebGLBuffer;
+  readonly remove: () => void;
   version: number;
   readonly materials: Set<THREE.Material>;
 }
@@ -361,8 +356,10 @@ function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: Bloc
 
 /** @notPerFrame a block allocates its buffer once on each context */
 function holdBuffer(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): HeldBuffer {
+  const buffer = allocated(gl, words.words.byteLength);
   const held: HeldBuffer = {
-    buffer: allocated(gl, words.words.byteLength),
+    buffer,
+    remove: deletionOf(gl, 'deleteBuffer', buffer),
     version: Number.NaN,
     materials: new Set(),
   };
@@ -375,7 +372,6 @@ function holdBuffer(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: Bl
  * @perFrame
  */
 function keepWhileBound(
-  gl: WebGL2RenderingContext,
   blocks: ContextBlocks,
   words: BlockWords,
   held: HeldBuffer,
@@ -383,7 +379,7 @@ function keepWhileBound(
 ): void {
   if (held.materials.has(material)) return;
   held.materials.add(material);
-  releaseOnDispose(gl, blocks, words, held, material);
+  releaseOnDispose(blocks, words, held, material);
 }
 
 /**
@@ -391,7 +387,6 @@ function keepWhileBound(
  * @notPerFrame a material registers its release once
  */
 function releaseOnDispose(
-  gl: WebGL2RenderingContext,
   blocks: ContextBlocks,
   words: BlockWords,
   held: HeldBuffer,
@@ -400,9 +395,8 @@ function releaseOnDispose(
   const release = () => {
     material.removeEventListener('dispose', release);
     held.materials.delete(material);
-    // A restored context made another buffer: the held one went with the lost context.
-    if (held.materials.size > 0 || blocks.buffers.get(words) !== held) return;
-    gl.deleteBuffer(held.buffer);
+    if (held.materials.size > 0) return;
+    held.remove();
     blocks.buffers.delete(words);
     blocks.bound.forEach((buffer, point) => {
       if (buffer === held.buffer) blocks.bound[point] = undefined;

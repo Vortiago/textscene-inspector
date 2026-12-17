@@ -1,5 +1,4 @@
-import { recordFrames } from '@textscene/core';
-import type { readEffectStages } from '@textscene/core/effectStages';
+import { readViewEffectStages, recordFrames } from '@textscene/core';
 import { variant, type NodeHandle, type Scene } from '@textscene/renderer';
 import { resRelativePath, RES_SCHEME } from '@textscene/core/resources/resPath';
 
@@ -12,8 +11,8 @@ export interface SceneConsole {
   readonly select: (node: NodeHandle | null) => void;
   /** `await textscene.profile({ frames: 240, saturate: true })` draws extra frames for GPU timing. */
   readonly profile: typeof recordFrames;
-  /** `const end = await textscene.effectStages()`, frames, `end()`: the last frame's effect targets. */
-  readonly effectStages: () => Promise<ReturnType<typeof readEffectStages>>;
+  /** `const end = await textscene.effectStages()`, frames, `await end()`: the last frame's effect targets. */
+  readonly effectStages: typeof readViewEffectStages;
 }
 
 declare global {
@@ -34,7 +33,7 @@ export function exposeScene(
     variant,
     select,
     profile: recordFrames,
-    effectStages,
+    effectStages: readViewEffectStages,
     uploadResource(path, file) {
       if (window.textscene !== current) throw new Error('The active scene changed');
       const relative = resRelativePath(path);
@@ -48,10 +47,4 @@ export function exposeScene(
   return () => {
     if (window.textscene === current) delete window.textscene;
   };
-}
-
-/** Loaded on the first call, so the first paint carries no debug read. */
-async function effectStages() {
-  const { readEffectStages } = await import('@textscene/core/effectStages');
-  return readEffectStages();
 }

@@ -6,7 +6,7 @@
 import { useFrame, type RootState } from '@react-three/fiber';
 import { useEffect } from 'react';
 import type { EditorControlsHandle } from './EditorControlsHandle.js';
-import { isFreelookToggleKey } from './editorKeyBindings.js';
+import { ESCAPE_ECHO_MS, isFreelookToggleKey } from './editorKeyBindings.js';
 import type { Freelook, FreelookControl } from './freelook.js';
 import { freelookCursor } from './godotEditorCursor.js';
 import { isTypingTarget } from '@textscene/utils/isTypingTarget';
@@ -17,50 +17,52 @@ function isAltKey(code: string): boolean {
   return code === 'AltLeft' || code === 'AltRight';
 }
 
-// A browser that ends the lock on Escape can send that keydown after `pointerlockchange`, when
-// freelook is already off. The key still belongs to freelook for this long, so it clears no
-// selection. No person presses Escape twice in this time.
-const ESCAPE_ECHO_MS = 100;
-
 /** Starts the toggle of a canvas's freelook, or ends it. It does nothing where Godot has no freelook. */
-function toggleFreelook(handle: EditorControlsHandle, get: RootState['get']): void {
-  const state = get();
-  const element = state.gl.domElement;
+function toggleFreelook(handle: EditorControlsHandle, get: RootState['get'], element: HTMLElement): void {
   if (handle.freelook.isToggled) {
     exitPointerLock(element);
     return;
   }
-  if (!handle.canFreelook(state.camera)) return;
+  if (!handle.canFreelook(get().camera)) return;
   // Focus leaves the control that started the toggle: Space would press a focused button.
   element.focus({ preventScroll: true });
   requestPointerLock(element);
 }
 
 /** What the shell outside the `<Canvas>` holds of a canvas's freelook. */
-export function freelookControlOf(handle: EditorControlsHandle, get: RootState['get']): FreelookControl {
+export function freelookControlOf(
+  handle: EditorControlsHandle,
+  get: RootState['get'],
+  element: HTMLElement
+): FreelookControl {
   return {
-    toggle: () => toggleFreelook(handle, get),
+    toggle: () => toggleFreelook(handle, get, element),
     getState: handle.freelook.getState,
     subscribe: handle.freelook.subscribe,
   };
 }
 
-function handleKeyDown(event: KeyboardEvent, handle: EditorControlsHandle, get: RootState['get']): void {
+function handleKeyDown(
+  event: KeyboardEvent,
+  handle: EditorControlsHandle,
+  get: RootState['get'],
+  element: HTMLElement
+): void {
   if (isTypingTarget(event.target)) return;
   const freelook = handle.freelook;
   // Godot accepts every key event while freelook is on (`node_3d_editor_plugin.cpp:2768-2772`),
   // so no other shortcut of the page hears a key.
   if (freelook.isActive) event.stopImmediatePropagation();
   if (isFreelookToggleKey(event)) {
-    if (!(event.target instanceof Node) || !get().gl.domElement.contains(event.target)) return;
+    if (!element.contains(event.target as Node | null)) return;
     event.preventDefault();
-    if (!event.repeat) toggleFreelook(handle, get);
+    if (!event.repeat) toggleFreelook(handle, get, element);
     return;
   }
   if (!freelook.isActive) return;
   freelook.readModifiers(event);
   if (event.code === 'Escape') {
-    exitPointerLock(get().gl.domElement);
+    exitPointerLock(element);
     return;
   }
   // A flight key under Ctrl or Meta is a chord of the page or the browser. macOS sends no keyup
@@ -77,14 +79,14 @@ function handleKeyUp(event: KeyboardEvent, freelook: Freelook): void {
 }
 
 export function useFreelook(
-  gl: RootState['gl'],
+  element: HTMLElement,
   handle: EditorControlsHandle,
   invalidate: RootState['invalidate'],
   get: RootState['get']
 ): void {
   useEffect(() => {
-    const element = gl.domElement;
     const lockDocument = element.ownerDocument;
+    const window = lockDocument.defaultView!;
     const freelook = handle.freelook;
 
     /** When the toggle last ended, on the clock of `performance.now()`. Written only by `setToggled`. */
@@ -118,7 +120,7 @@ export function useFreelook(
     function onKeyDown(event: KeyboardEvent): void {
       const isEscapeEcho = event.code === 'Escape' && performance.now() - toggleEndedAt < ESCAPE_ECHO_MS;
       if (isEscapeEcho) event.stopImmediatePropagation();
-      else handleKeyDown(event, handle, get);
+      else handleKeyDown(event, handle, get, element);
     }
     const onKeyUp = (event: KeyboardEvent): void => handleKeyUp(event, freelook);
 
@@ -140,7 +142,7 @@ export function useFreelook(
       exitPointerLock(element);
       setToggled(false);
     };
-  }, [gl, handle, invalidate, get]);
+  }, [element, handle, invalidate, get]);
 
   // Flight is continuous while a key is held, so it advances by the frame's own delta, not by
   // keydown repeats.
@@ -149,7 +151,7 @@ export function useFreelook(
     if (!freelook.isActive) return;
     // A camera preview that starts mid-flight ends the toggle.
     if (!handle.canFreelook(get().camera)) {
-      exitPointerLock(gl.domElement);
+      exitPointerLock(element);
       return;
     }
     if (freelook.isFlying) handle.applyCursor(freelook.fly(handle.cursor(), delta));

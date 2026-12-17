@@ -16,6 +16,7 @@ const MINIMAL_TSCN = '[gd_scene format=3]\n[node name="Root" type="Node3D"]';
 function makeHandlers() {
   return {
     webviewReady: vi.fn(),
+    renderWorkerScriptRequest: vi.fn(),
     webviewLoadFailed: vi.fn(),
     jumpToNode: vi.fn(),
     copyNodePath: vi.fn(),
@@ -34,6 +35,7 @@ function makeHandlers() {
 describe('dispatchWebviewMessage', () => {
   const ROUTING_CASES: WebviewToHostMessage[] = [
     { type: 'webviewReady' },
+    { type: 'renderWorkerScriptRequest' },
     { type: 'webviewLoadFailed', error: 'SyntaxError: Unexpected end of input' },
     { type: 'jumpToNode', nodeName: 'Leaf', path: 'Root/Leaf' },
     { type: 'copyNodePath', nodePath: 'Player/Camera3D' },

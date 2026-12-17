@@ -90,7 +90,7 @@ describe('installViewMatrixProbe', () => {
     return new Uint32Array(floats.buffer);
   }
 
-  function installed() {
+  function installed({ hasDocument = true } = {}) {
     const prototype = {
       UNIFORM_BUFFER: 0x8a11,
       UNIFORM_BUFFER_BINDING: 0x8a28,
@@ -101,8 +101,8 @@ describe('installViewMatrixProbe', () => {
       },
     };
     vi.stubGlobal('WebGL2RenderingContext', { prototype });
-    vi.stubGlobal('document', { querySelectorAll: () => [CANVAS] });
-    vi.stubGlobal('window', {});
+    vi.stubGlobal('document', hasDocument ? { querySelectorAll: () => [CANVAS] } : undefined);
+    vi.stubGlobal('window', hasDocument ? {} : undefined);
     installViewMatrixProbe();
     const context = Object.assign(Object.create(prototype), { canvas: CANVAS, bound: {} });
     const allocate = (bytes) => context.bufferData(prototype.UNIFORM_BUFFER, bytes, 0x88e8);
@@ -120,6 +120,11 @@ describe('installViewMatrixProbe', () => {
   it("reads the camera's view matrix from the main pass's scene data", () => {
     installed().upload(sceneData([CANVAS.width, CANVAS.height]));
     expect(globalThis.window.__tscnReadViewMatrix()).toMatchObject({ matrix: VIEW, updates: 1 });
+  });
+
+  it("reads a render worker's view from the canvas it saw last, as a worker lists no canvas", () => {
+    installed({ hasDocument: false }).upload(sceneData([CANVAS.width, CANVAS.height]));
+    expect(globalThis.__tscnReadViewMatrix()).toMatchObject({ matrix: VIEW, updates: 1 });
   });
 
   it('ignores the scene data of a pass whose viewport is not the canvas', () => {

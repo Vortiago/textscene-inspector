@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { thorvgContentBox } from './contentBox';
+import { svgTree } from './svgTree';
 
 const box = (body: string) =>
   thorvgContentBox(
-    new DOMParser().parseFromString(
-      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${body}</svg>`,
-      'image/svg+xml'
-    ).documentElement
+    svgTree(
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${body}</svg>`
+    )!
   );
 
 describe('thorvgContentBox', () => {

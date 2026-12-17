@@ -7,22 +7,24 @@ import type { SkyEnvironment, SkyLight } from './build';
 interface SkyEnvironmentParts {
   background: SkyBackdrop | null;
   disposeBackground: () => void;
-  setLights: (lights: readonly SkyLight[]) => void;
+  setBackgroundLights: (lights: readonly SkyLight[]) => void;
+  setRadianceLights: (lights: readonly SkyLight[]) => void;
 }
 
 /** The environment of `radiance`. A sky no render dirties after its build keeps only its layers. */
 export function octmapSkyEnvironment(
   radiance: OctmapRadiance,
   isDirtiable: boolean,
-  { background, disposeBackground, setLights }: SkyEnvironmentParts
+  { background, disposeBackground, setBackgroundLights, setRadianceLights }: SkyEnvironmentParts
 ): SkyEnvironment {
+  // The background's fog reads the lights each frame (sky.cpp:1074-1098), whether or not the radiance does.
   if (!isDirtiable) {
     const layers = radiance.releaseLayers();
     const dispose = () => {
       disposeBackground();
       disposeSkyLayers(layers);
     };
-    return { background, layers, dispose };
+    return { background, layers, setLights: setBackgroundLights, dispose };
   }
   const dispose = () => {
     disposeBackground();
@@ -32,7 +34,10 @@ export function octmapSkyEnvironment(
     background,
     layers: radiance.layers,
     radianceInPlace: radiance,
-    setLights,
+    setLights: (lights) => {
+      setBackgroundLights(lights);
+      setRadianceLights(lights);
+    },
     dispose,
   };
 }

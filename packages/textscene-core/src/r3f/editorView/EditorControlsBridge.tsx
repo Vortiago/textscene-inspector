@@ -10,12 +10,17 @@ import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
 import type { FreelookControl } from './freelook.js';
 import { exitPointerLock } from './pointerLock.js';
 import { freelookControlOf } from './useFreelook.js';
+import { useStageElement } from '../hooks/useStageElement.js';
 
 export function EditorControlsBridge() {
   const get = useThree((s) => s.get);
   const published = useThree((s) => s.controls);
   const controls = published instanceof EditorControlsHandle ? published : null;
-  const freelook = useMemo(() => controls && freelookControlOf(controls, get), [controls, get]);
+  const element = useStageElement();
+  const freelook = useMemo(
+    () => controls && freelookControlOf(controls, get, element),
+    [controls, get, element]
+  );
   return (
     <>
       {freelook && <FreelookReport freelook={freelook} />}
@@ -71,8 +76,8 @@ function FreelookReport({ freelook }: { freelook: FreelookControl }) {
 
 // A flight would fight a host's frame of a new scene. A reload keeps the root path, so keeps the toggle.
 function SceneChangeEndsFreelook() {
-  const get = useThree((s) => s.get);
+  const element = useStageElement();
   const rootScene = useOptionalHierarchy()?.sceneGraph?.rootScene;
-  useEffect(() => () => exitPointerLock(get().gl.domElement), [rootScene, get]);
+  useEffect(() => () => exitPointerLock(element), [rootScene, element]);
   return null;
 }

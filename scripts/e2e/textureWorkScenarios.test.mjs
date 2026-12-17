@@ -59,13 +59,18 @@ describe('checkWorkerArm', () => {
   });
 });
 
-/** A settle control with overrides for the two captures that hold back the worker. */
-function settleControl(delayed, unwaited = {}) {
+/** A settle control with overrides for the captures that hold back the worker. */
+function settleControl(delayed, unwaited = {}, delayedInWorker = {}) {
   const frame = Buffer.from('frame');
+  const workerFrame = Buffer.from('composited differently');
   return {
     baseline: { buffer: frame },
     delayed: { buffer: frame, workers: 1, replies: 1, ...delayed },
     unwaited: { buffer: Buffer.from('placeholder'), workers: 1, replies: 0, ...unwaited },
+    inWorker: {
+      baseline: { buffer: workerFrame },
+      delayed: { buffer: workerFrame, workers: 1, replies: 1, ...delayedInWorker },
+    },
   };
 }
 
@@ -103,6 +108,21 @@ describe('checkSettleControl', () => {
       ]);
     }
   );
+
+  it('fails a render worker capture that settled before its held build replied (error case)', () => {
+    const gate = fakeGate();
+    checkSettleControl(gate, settleControl({}, {}, { replies: 0 }));
+    expect(gate.failures).toEqual([
+      '[texture settle, render worker] the capture settled before the held build replied',
+    ]);
+  });
+
+  it('fails a render worker capture without the texture its own baseline drew (error case)', () => {
+    const gate = fakeGate();
+    checkSettleControl(gate, settleControl({}, {}, { buffer: Buffer.from('no texture') }));
+    expect(gate.failures).toHaveLength(1);
+    expect(gate.failures[0]).toContain('[texture settle, render worker] the delayed capture differs');
+  });
 
   it('still rejects a control image identical to the fully loaded scene (error case)', () => {
     const gate = fakeGate();

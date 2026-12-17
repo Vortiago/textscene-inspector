@@ -4,6 +4,8 @@ import { compareImages } from '../visual/imageDelta.mjs';
 import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import { openLiveView } from '../visual/freshFrame/liveView.mjs';
+import { frameViewOf } from './stage2D.mjs';
+import { grabbedWorkerFrames, installWorkerFrameGrab, setWorkerFrameGrab } from './workerFrameGrab.mjs';
 
 export const PAN_LIGHT_EDGE_FIXTURE = 'unit-pointlight2d-pan-light-edge.tscn';
 
@@ -20,15 +22,33 @@ export async function runPanLightEdge2DScenario(browser, baseUrl) {
   const view = await openLiveView(browser, baseUrl, scene, CANVAS_CAPTURE);
   try {
     await view.capture();
-    const shots = await view.page.evaluate(sweepEachFrame, {
+    const [renderWorker] = view.page.workers();
+    const sweep = {
       stageTestId: CANVAS_2D_TESTIDS.stage,
+      frameTestId: CANVAS_2D_TESTIDS.frame,
       step: STEP_PX,
       steps: STEPS_EACH_WAY,
-    });
-    return { shots: shots.map(({ offset, url }) => ({ offset, png: pngOf(url) })) };
+    };
+    if (!renderWorker) {
+      const shots = await view.page.evaluate(sweepEachFrame, { ...sweep, isGrabbing: true });
+      return { shots: shots.map(({ offset, url }) => ({ offset, png: pngOf(url) })) };
+    }
+    return { shots: await sweepInWorker(view.page, renderWorker, sweep) };
   } finally {
     await view.close();
   }
+}
+
+/** The sweep with each frame grabbed in the render worker that draws it, by the pan it drew. */
+async function sweepInWorker(page, worker, sweep) {
+  await worker.evaluate(installWorkerFrameGrab);
+  // The frame shows the view the worker drew last.
+  const startPanX = (await frameViewOf(page)).x;
+  await worker.evaluate(setWorkerFrameGrab, true);
+  await page.evaluate(sweepEachFrame, { ...sweep, isGrabbing: false });
+  await worker.evaluate(setWorkerFrameGrab, false);
+  const frames = await worker.evaluate(grabbedWorkerFrames);
+  return frames.map(({ panX, url }) => ({ offset: Math.round(panX - startPanX), png: pngOf(url) }));
 }
 
 function pngOf(dataUrl) {
@@ -36,8 +56,20 @@ function pngOf(dataUrl) {
 }
 
 /** Runs in the page: a frame a step, then the canvas as it stands at the end of that frame. */
-async function sweepEachFrame({ stageTestId, step, steps }) {
+async function sweepEachFrame({ stageTestId, frameTestId, step, steps, isGrabbing }) {
   const canvas = document.querySelector('canvas');
+  const chromeFrame = document.querySelector(`[data-testid="${frameTestId}"]`);
+  // A worker under a software GPU draws slower than the page: each move waits up to 10 s for its frame.
+  const MAX_DRAW_FRAMES = 600;
+  const drawnFrame = (next) => {
+    const before = chromeFrame.style.transform;
+    let frames = 0;
+    const wait = () =>
+      chromeFrame.style.transform !== before || ++frames > MAX_DRAW_FRAMES
+        ? next()
+        : requestAnimationFrame(wait);
+    requestAnimationFrame(wait);
+  };
   const stage = document.querySelector(`[data-testid="${stageTestId}"]`);
   const { left, top, width, height } = stage.getBoundingClientRect();
   const startX = left + width / 2;
@@ -67,7 +99,7 @@ async function sweepEachFrame({ stageTestId, step, steps }) {
   await new Promise((done) => {
     let index = -1;
     const frame = () => {
-      if (index >= 0) {
+      if (index >= 0 && isGrabbing) {
         grabContext.drawImage(canvas, 0, 0);
         shots.push({ offset: Math.round(x - startX), url: grab.toDataURL() });
       }
@@ -75,7 +107,8 @@ async function sweepEachFrame({ stageTestId, step, steps }) {
       if (index >= moves.length) return done();
       x += moves[index];
       pointer('pointermove', x, moves[index]);
-      requestAnimationFrame(frame);
+      if (isGrabbing) requestAnimationFrame(frame);
+      else drawnFrame(frame);
     };
     // Two frames first: the press settles before the first move.
     requestAnimationFrame(() => requestAnimationFrame(frame));

@@ -73,6 +73,14 @@ describe('stepPlayback — playing → paused', () => {
     expect(result.command).toBe('hold-paused');
     expect(result.flushTime).toBe(true);
   });
+
+  it('seeks with no flush when the same step sets the playhead, so the live time never replaces the seek', () => {
+    const result = stepPlayback(
+      input({ prevState: 'playing', state: 'paused', liveTime: 0.1, transportTime: 1, isPlayheadSet: true })
+    );
+    expect(result.command).toBe('seek');
+    expect(result.flushTime).toBe(false);
+  });
 });
 
 describe('stepPlayback — stopped → paused', () => {

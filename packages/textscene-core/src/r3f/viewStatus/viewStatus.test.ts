@@ -17,6 +17,8 @@ function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): Dr
     awaitedCamera: null,
     isAwaitingYield: false,
     isAwaitingProbes: false,
+    isAwaitingSky: false,
+    isAwaitingRestore: false,
     work,
     facts: FACTS,
   };
@@ -321,6 +323,22 @@ describe('the capture of a view', () => {
     status.frameDrawn({ ...frameOf(1), isAwaitingProbes: true });
     await expect(status.captureImage()).rejects.toThrow(
       'expected a settled view, got a reflection probe that has not captured yet'
+    );
+  });
+
+  it('rejects on a frame drawn while a sky bakes a change in steps', async () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isAwaitingSky: true });
+    await expect(status.captureImage()).rejects.toThrow(
+      'expected a settled view, got a sky whose radiance has not baked its last change'
+    );
+  });
+
+  it('rejects on a frame drawn before a lost context is restored and its work redone', async () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isAwaitingRestore: true });
+    await expect(status.captureImage()).rejects.toThrow(
+      'expected a settled view, got a lost WebGL context, or work its restore has not redone'
     );
   });
 

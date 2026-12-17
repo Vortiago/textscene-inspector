@@ -114,6 +114,7 @@ export function TscnPreviewShell({
   onCopyNodePath,
   selected,
   onSelect,
+  renderWorker,
 }: TscnPreviewShellProps) {
   const { sceneGraph, error } = useSyncExternalStore(scene.subscribe, scene.parse);
   const hasScene = sceneGraph !== null;
@@ -225,6 +226,7 @@ export function TscnPreviewShell({
                               controlsHelp={view?.controlsHelp ?? null}
                               viewRef={setView}
                               onStatusChange={heard.onStatusChange}
+                              renderWorker={renderWorker}
                             />
                           )}
                         </PreviewErrorBoundary>

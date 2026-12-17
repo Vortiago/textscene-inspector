@@ -2,7 +2,7 @@
  * Reads the preview's viewport canvas back over CDP, and waits for it to settle or
  * to change. `driveScene.mjs` uses these on the webview frame.
  */
-/* global document, HTMLCanvasElement */
+/* global document, window, HTMLCanvasElement */
 // Those globals appear only inside `evaluate` callbacks and init scripts, which are
 // serialised and run in the browser, never in this Node process.
 import { writeFileSync } from 'node:fs';
@@ -12,15 +12,25 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 
-/** Reads the viewport canvas back as a PNG data URL, or an `error:`/`null` marker. */
+/** The viewport canvas as a PNG data URL, or an `error:`/`null` marker. A worker canvas reads by capture. */
 export function readCanvasDataUrl(frame) {
-  return frame.evaluate(() => {
+  return frame.evaluate(async () => {
     // The viewport canvas is the biggest one: offscreen passes mount their
     // own small canvases in the same document.
     const canvas = [...document.querySelectorAll('canvas')].sort(
       (a, b) => b.width * b.height - a.width * a.height
     )[0];
     if (!canvas) return null;
+    if (canvas.hasAttribute('data-render-thread')) {
+      const requestId = `gate-${performance.now()}`;
+      window.postMessage({ type: 'capturePreview', requestId }, '*');
+      for (let waitedMs = 0; waitedMs < 30_000; waitedMs += 50) {
+        const answer = window.__previewCaptures?.get(requestId);
+        if (answer) return answer.dataUrl ?? `error:${answer.error}`;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return 'error:the preview answered no capture';
+    }
     try {
       return canvas.toDataURL('image/png');
     } catch (error) {

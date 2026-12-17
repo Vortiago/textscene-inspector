@@ -243,6 +243,18 @@ describe('UniformBlockNode', () => {
     expect([gl.createBuffer, gl.bindBufferBase].map((call) => call.mock.calls.length)).toEqual([2, 2]);
   });
 
+  it('deletes no buffer of a lost context, which the restored context does not own', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+
+    draw(node, rendererOf(gl, material, program), material);
+    gl.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    material.dispatchEvent({ type: 'dispose' });
+
+    expect(gl.deleteBuffer).not.toHaveBeenCalled();
+  });
+
   it('deletes its buffer when the last material that binds it is disposed', () => {
     const gl = contextOf();
     const program = {} as WebGLProgram;

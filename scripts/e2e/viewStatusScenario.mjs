@@ -2,7 +2,7 @@ import { settleCanvas } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { readInspectorPanel } from './inspector.mjs';
 import { openFixture } from './openFixture.mjs';
-import { expandAllTreeRows, selectOutlinerNode, SELECT_SETTLE_MS } from './outliner.mjs';
+import { awaitInputShown, expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
 
 export const VIEW_STATUS_FIXTURE = 'unit-csg-mesh-open-brush.tscn';
 const EMPTY_SHAPE = 'CsgMeshOpenBrushRoot/OpenQuad';
@@ -30,7 +30,7 @@ function rendersInSoftware(page) {
 /** The section titles the inspector shows for the node at `path`. */
 async function sectionTitlesOf(page, path) {
   await selectOutlinerNode(page, path);
-  await page.waitForTimeout(SELECT_SETTLE_MS);
+  await awaitInputShown(page);
   return (await readInspectorPanel(page))?.sections.map((section) => section.title) ?? [];
 }
 

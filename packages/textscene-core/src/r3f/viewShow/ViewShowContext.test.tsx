@@ -1,9 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
 import { memo, useState, type ReactNode } from 'react';
 import { RunningGameScope } from '../contexts/EditorHintContext';
-import { ViewShowProvider, useViewQuality, useShowGizmos, useViewShow } from './ViewShowContext';
-import type { ViewShow } from '@textscene/utils/viewShow';
+import {
+  deviceDpr,
+  previewDprOf,
+  ViewShowProvider,
+  useViewQuality,
+  useShowGizmos,
+  useViewShow,
+} from './ViewShowContext';
+import { DEFAULT_QUALITY, type ViewShow } from '@textscene/utils/viewShow';
 
 /** Every helper on, and labels and fog off. */
 const EVERY_HELPER: ViewShow = {
@@ -149,5 +156,35 @@ describe('view quality', () => {
     });
     expect(result.current[0]).toMatchObject({ renderScale: 0.5, fog: false, shadows: true });
     expect(result.current[1]).toMatchObject({ grid: false, gizmos: false, fog: true });
+  });
+});
+
+describe('deviceDpr and previewDprOf', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('takes the device pixel ratio as it is between 1 and 2', () => {
+    vi.stubGlobal('devicePixelRatio', 1.5);
+
+    expect(deviceDpr()).toBe(1.5);
+  });
+
+  it('clamps a ratio below 1 up and a ratio above 2 down', () => {
+    vi.stubGlobal('devicePixelRatio', 0.5);
+    expect(deviceDpr()).toBe(1);
+
+    vi.stubGlobal('devicePixelRatio', 3);
+    expect(deviceDpr()).toBe(2);
+  });
+
+  it('reads a missing ratio as 1', () => {
+    vi.stubGlobal('devicePixelRatio', undefined);
+
+    expect(deviceDpr()).toBe(1);
+  });
+
+  it('scales the device ratio by the render scale of the quality', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+
+    expect(previewDprOf({ ...DEFAULT_QUALITY, renderScale: 0.5 })).toBe(1);
   });
 });

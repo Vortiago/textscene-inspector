@@ -131,7 +131,19 @@ async function mountEditor(source: string, extra?: ReactNode) {
   await act(settleLazyImports);
   const settle = () => drawFrames(state, FRAMES_TO_SETTLE);
   const drawFrame = () => drawFrames(state, 1);
-  return { renderer, scene, status, gl: gl.current!, frames, settle, drawFrame, work: view.work };
+  // Outside `act`, so React has not committed what the frame's events set.
+  const drawFrameOutsideAct = () => state().advance(state().clock.elapsedTime + 1 / 60);
+  return {
+    renderer,
+    scene,
+    status,
+    gl: gl.current!,
+    frames,
+    settle,
+    drawFrame,
+    drawFrameOutsideAct,
+    work: view.work,
+  };
 }
 
 /** Whole frames, the render and its after effects included, which `advanceFrames` does not run. */
@@ -306,6 +318,47 @@ describe('the settled signal of an editor view', () => {
 
     await act(async () => answer(previewYield.NOTHING_YIELDED));
     await settle();
+    expect(status.settled()).not.toBeNull();
+  });
+
+  it('is pending once the context is lost, before any frame draws', async () => {
+    const { status, gl, settle } = await mountEditor(NO_CAMERA);
+    await settle();
+
+    gl.domElement.dispatchEvent(new Event('webglcontextlost'));
+
+    expect(status.settled()).toBeNull();
+  });
+
+  it('stays pending through frames drawn while the context is lost', async () => {
+    const { status, gl, settle } = await mountEditor(NO_CAMERA);
+    await settle();
+
+    await act(async () => void gl.domElement.dispatchEvent(new Event('webglcontextlost')));
+    await settle();
+
+    expect(status.settled()).toBeNull();
+  });
+
+  it('is pending on a frame drawn after the restore, before the work it undid commits', async () => {
+    const { status, gl, settle, drawFrameOutsideAct } = await mountEditor(NO_CAMERA);
+    await settle();
+    await act(async () => void gl.domElement.dispatchEvent(new Event('webglcontextlost')));
+
+    gl.domElement.dispatchEvent(new Event('webglcontextrestored'));
+    drawFrameOutsideAct();
+
+    expect(status.settled()).toBeNull();
+  });
+
+  it('settles on a frame drawn once the restore commits', async () => {
+    const { status, gl, settle } = await mountEditor(NO_CAMERA);
+    await settle();
+    await act(async () => void gl.domElement.dispatchEvent(new Event('webglcontextlost')));
+
+    await act(async () => void gl.domElement.dispatchEvent(new Event('webglcontextrestored')));
+    await settle();
+
     expect(status.settled()).not.toBeNull();
   });
 

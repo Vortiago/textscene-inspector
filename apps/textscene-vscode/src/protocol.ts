@@ -74,7 +74,14 @@ export type PreviewVisibilityMessage = {
   isVisible: boolean;
 };
 
+/** The webview's own script, which each render worker runs. Null when the host cannot read it. */
+export type RenderWorkerScriptMessage = {
+  type: 'renderWorkerScript';
+  script: Uint8Array | null;
+};
+
 export type HostToWebviewMessage =
+  | RenderWorkerScriptMessage
   | LoadTscnMessage
   | ResourceLoadedMessage
   | ResourceLoadErrorMessage
@@ -98,6 +105,11 @@ export function isHostToWebviewMessage(data: unknown): data is HostToWebviewMess
 /** Handshake: the React tree installed its `message` listener. */
 export type WebviewReadyMessage = {
   type: 'webviewReady';
+};
+
+/** The page holds no render worker script yet: each new document asks once, before React mounts. */
+export type RenderWorkerScriptRequestMessage = {
+  type: 'renderWorkerScriptRequest';
 };
 
 /**
@@ -190,6 +202,7 @@ export type CapturePongMessage = {
 
 export type WebviewToHostMessage =
   | WebviewReadyMessage
+  | RenderWorkerScriptRequestMessage
   | WebviewLoadFailedMessage
   | JumpToNodeMessage
   | CopyNodePathMessage

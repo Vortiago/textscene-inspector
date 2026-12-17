@@ -5,6 +5,8 @@ import {
   longTasksDuringTextureWork,
   runAgainIfStalled,
   waitForTextureWorkToClear,
+  withSharedWorkerJobs,
+  withWorkerJobs,
 } from './textureWorkProbe.mjs';
 
 describe('the texture work window', () => {
@@ -98,6 +100,52 @@ describe('longTasksAfterFirstReply', () => {
 
   it('is null when there is no window to measure', () => {
     expect(longTasksAfterFirstReply({ ...probe, statusDetached: [] }, 50)).toBeNull();
+  });
+});
+
+describe('withWorkerJobs', () => {
+  const counts = (replies) => ({ sent: replies, sendFailures: 0, replies, errorReplies: 0 });
+  const jobsWith = (replies) => ({
+    'noise-texture-2d': counts(replies),
+    'noise-texture-3d': counts(0),
+    'padded-atlas': counts(0),
+  });
+  const pageProbe = {
+    timeOrigin: 1000,
+    longTasks: [{ startTime: 10, duration: 60 }],
+    statusAttached: [5],
+    statusDetached: [90],
+    workers: 1,
+    replies: 0,
+    replyTimes: [],
+    jobs: jobsWith(0),
+  };
+  const renderWorkerProbe = { timeOrigin: 1040, workers: 2, replies: 3, replyTimes: [20], jobs: jobsWith(3) };
+  const jobWorkerProbe = { timeOrigin: 1050, workers: 0, replies: 0, replyTimes: [], jobs: jobsWith(0) };
+
+  it("counts the workers' jobs, not the page's one render worker", () => {
+    const merged = withWorkerJobs(pageProbe, [renderWorkerProbe, jobWorkerProbe]);
+    expect(merged).toMatchObject({ workers: 2, replies: 3 });
+    expect(merged.jobs['noise-texture-2d']).toEqual(counts(3));
+  });
+
+  it("moves each reply time onto the page's clock", () => {
+    expect(withWorkerJobs(pageProbe, [renderWorkerProbe]).replyTimes).toEqual([60]);
+  });
+
+  it('reads the counts the render worker shared, and the page alone where none did', () => {
+    const heard = { ...pageProbe, inWorkers: { a: renderWorkerProbe } };
+    expect(withSharedWorkerJobs(heard)).toMatchObject({ workers: 2, replies: 3 });
+    expect(withSharedWorkerJobs({ ...pageProbe, inWorkers: {} })).toMatchObject({ workers: 1, replies: 0 });
+  });
+
+  it("keeps the page's long tasks and status times", () => {
+    const merged = withWorkerJobs(pageProbe, [renderWorkerProbe]);
+    expect(merged).toMatchObject({
+      longTasks: pageProbe.longTasks,
+      statusAttached: [5],
+      statusDetached: [90],
+    });
   });
 });
 

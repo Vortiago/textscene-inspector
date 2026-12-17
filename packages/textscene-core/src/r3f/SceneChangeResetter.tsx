@@ -8,16 +8,16 @@ interface SceneChangeResetterProps {
 
 /** A new scene clears the selection, or the highlight draws a removed node. The first clears nothing. */
 export function SceneChangeResetter({ sceneGraph }: SceneChangeResetterProps) {
-  const { clearAll } = useSelection();
+  const { clearSelection } = useSelection();
   const prevSceneGraphRef = useRef<SceneGraph | null>(sceneGraph);
 
   useEffect(() => {
     const prev = prevSceneGraphRef.current;
     if (prev !== null && sceneGraph !== null && prev !== sceneGraph) {
-      clearAll();
+      clearSelection();
     }
     prevSceneGraphRef.current = sceneGraph;
-  }, [sceneGraph, clearAll]);
+  }, [sceneGraph, clearSelection]);
 
   return null;
 }

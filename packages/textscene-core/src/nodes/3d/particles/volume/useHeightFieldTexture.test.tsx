@@ -7,6 +7,7 @@ import { heading } from '../../../../parser/testing/parserKit';
 import type { HeightFieldProperties } from './types';
 import { useHeightFieldTexture } from './useHeightFieldTexture';
 import '../../../../parser/TscnParser';
+import { createFirstOpaqueSentinel } from '../../../../shaders/pipeline/opaqueSentinel';
 
 const TYPE = 'GPUParticlesCollisionHeightField3D';
 const TRANSFORM = identityTransform3D();
@@ -50,6 +51,21 @@ describe('useHeightFieldTexture', () => {
       <Probe properties={heightField()} textures={textures} />
     );
     await advance(renderer, 4);
+
+    expect(textures).toHaveLength(1);
+  });
+
+  it('keeps its texture when a pass of the renderer joins the scene, which is no object of Godot', async () => {
+    const textures: THREE.Texture[] = [];
+    const renderer = await ReactThreeTestRenderer.create(
+      <Probe properties={heightField()} textures={textures} />
+    );
+    await advance(renderer, 2);
+
+    await ReactThreeTestRenderer.act(async () => {
+      renderer.scene.instance.add(createFirstOpaqueSentinel('Pass', () => {}));
+    });
+    await advance(renderer, 2);
 
     expect(textures).toHaveLength(1);
   });

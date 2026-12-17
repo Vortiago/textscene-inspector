@@ -11,11 +11,20 @@ export function GameView({ className }: { className?: string }) {
   return (
     <StageRoot className={className}>
       <Canvas {...CANVAS_RENDERER_PROPS} gl={CANVAS_RENDERER_GL} frameloop={frameloop}>
-        <FirstLoadHold />
-        <CanvasRendererScope>
-          <GameViewContents />
-        </CanvasRendererScope>
+        <GameCanvasContents />
       </Canvas>
     </StageRoot>
+  );
+}
+
+/** What the game view's canvas holds, on the page's thread or in a render worker. */
+export function GameCanvasContents() {
+  return (
+    <>
+      <FirstLoadHold />
+      <CanvasRendererScope>
+        <GameViewContents />
+      </CanvasRendererScope>
+    </>
   );
 }

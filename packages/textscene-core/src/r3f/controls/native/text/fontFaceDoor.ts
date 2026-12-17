@@ -13,15 +13,19 @@ export async function registerFontFace(
   family: string,
   bytes: () => ArrayBuffer,
   descriptors?: FontFaceDescriptors
-): Promise<Document | undefined> {
+): Promise<boolean> {
   // Read lazily: a non-DOM environment answers `undefined`, and a late `document.fonts` is still seen.
-  const { FontFace: FontFaceCtor, document: doc } = globalThis as {
-    FontFace?: typeof FontFace;
-    document?: Document;
-  };
-  if (!FontFaceCtor || !doc?.fonts) return undefined;
+  const { FontFace: FontFaceCtor } = globalThis as { FontFace?: typeof FontFace };
+  const fonts = fontFaceSet();
+  if (!FontFaceCtor || !fonts) return false;
   const face = new FontFaceCtor(family, bytes(), descriptors);
   await face.load();
-  doc.fonts.add(face);
-  return doc;
+  fonts.add(face);
+  return true;
+}
+
+/** The page's fonts, or a render worker's own, which its `OffscreenCanvas` draws with. */
+function fontFaceSet(): FontFaceSet | undefined {
+  const scope = globalThis as { document?: Document; fonts?: FontFaceSet };
+  return scope.document?.fonts ?? scope.fonts;
 }

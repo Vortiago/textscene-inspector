@@ -21,4 +21,6 @@ export type { ViewportMode } from './viewportMode.js';
 export type { ViewShow, ViewQuality } from '@textscene/utils/viewShow';
 export { TscnCanvas, type CanvasView } from './TscnCanvas.js';
 export type { ResourceProvider } from '../resources/ResourceProvider.js';
+export { serveRenderWorker, type RenderWorkerOptions } from './renderThread/renderWorker.js';
+export type { RenderWorkerHandle } from './renderThread/renderThread.js';
 export { configureJobWorkers, type JobWidth } from '../workers/jobPolicy.js';

@@ -21,7 +21,7 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectFastFilterQuality } from '../../parser/projectSettingsParser.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
-import { noteProbesAwaitingCapture } from './probesAwaitingCapture.js';
+import { probesAwaitingCapture } from '../viewStatus/awaitedWork.js';
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
@@ -78,7 +78,7 @@ export function useSceneProbes(): void {
     const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
     if (probes.update(pending, frame.current)) invalidate();
     // A failed bake never captures, so it holds no view pending.
-    noteProbesAwaitingCapture(gl, scene, loadFailure === null && probes.hasUncapturedProbe());
+    probesAwaitingCapture.note(gl, scene, loadFailure === null && probes.hasUncapturedProbe());
   });
-  useEffect(() => () => noteProbesAwaitingCapture(gl, scene, false), [gl, scene]);
+  useEffect(() => () => probesAwaitingCapture.note(gl, scene, false), [gl, scene]);
 }

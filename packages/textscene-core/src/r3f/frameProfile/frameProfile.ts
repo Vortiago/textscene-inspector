@@ -12,6 +12,7 @@ import { GpuTimer } from './gpuTimer.js';
 import { checkSaturation, framesForGpuTime } from './saturation.js';
 import { RenderResources } from './resources/renderResources.js';
 import { pageDrawsWithout } from './drawnWithout.js';
+import { frameRecorders } from './frameRecorders.js';
 import {
   RENDER_STEPS,
   type DrawSource,
@@ -169,7 +170,20 @@ export interface FrameProfile {
 
 /** The overlay's numbers over `options.frames` frames, per view with Performance on. Rejects with none on. */
 export async function recordFrames(options: RecordOptions = {}): Promise<FrameRecording[]> {
-  return recordViews(timedProfiles(), options);
+  const remote = frameRecorders().map((recorder) => recorder.recordFrames(options));
+  const local = remote.length > 0 && !hasTimedViews() ? [] : recordViews(timedProfiles(), options);
+  const views = (await Promise.all([local, ...remote])).flat();
+  if (views.length === 0) throw noTimedView();
+  return views;
+}
+
+/**
+ * Whether a view this thread draws has Performance on.
+ *
+ * @canonical Whether a view this thread draws has Performance on
+ */
+export function hasTimedViews(): boolean {
+  return [...profiles.values()].some((profile) => profile.isTimed);
 }
 
 /** Check every view before any starts. A failed view also stops its peers spending extra frames. */
@@ -221,9 +235,13 @@ export async function recordFramesThenDraws<T>(
   };
 }
 
+export function noTimedView(): Error {
+  return new Error('expected a view with Performance on in its View menu, got none');
+}
+
 function timedProfiles(): Profile[] {
   const timed = [...profiles.values()].filter((profile) => profile.isTimed);
-  if (timed.length === 0) throw new Error('expected a view with Performance on in its View menu, got none');
+  if (timed.length === 0) throw noTimedView();
   return timed;
 }
 

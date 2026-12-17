@@ -14,6 +14,8 @@ export interface ResourcePipeline<P extends ResourceProvider = ResourceProvider>
   loader: ResourceLoader;
   /** The first hold watches the provider and the last gives up its worker lease. */
   hold(): () => void;
+  /** Keeps the loader's files in step with the provider's, with no job worker: a render worker draws. */
+  follow(): () => void;
 }
 
 export function createResourcePipeline<P extends ResourceProvider>(
@@ -24,24 +26,36 @@ export function createResourcePipeline<P extends ResourceProvider>(
   const loader = new ResourceLoader(bus, options);
   loader.setProvider(provider);
   loader.jobRunner.release();
-  let holders = 0;
+  let followers = 0;
   let unwatch: (() => void) | undefined;
+  let holders = 0;
+  const follow = () => {
+    if (followers++ === 0) unwatch = provider.watch?.((path) => loader.provideFile(path));
+    return once(() => {
+      if (--followers === 0) unwatch?.();
+    });
+  };
   return {
     provider,
     loader,
+    follow,
     hold() {
-      if (holders++ === 0) {
-        unwatch = provider.watch?.((path) => loader.provideFile(path));
-        loader.jobRunner.retain();
-      }
-      let isHeld = true;
-      return () => {
-        if (!isHeld) return;
-        isHeld = false;
-        if (--holders > 0) return;
-        unwatch?.();
-        loader.jobRunner.release();
-      };
+      const stopFollowing = follow();
+      if (holders++ === 0) loader.jobRunner.retain();
+      return once(() => {
+        stopFollowing();
+        if (--holders === 0) loader.jobRunner.release();
+      });
     },
+  };
+}
+
+/** A release that runs at most once, as a StrictMode cleanup can run twice. */
+function once(release: () => void): () => void {
+  let isHeld = true;
+  return () => {
+    if (!isHeld) return;
+    isHeld = false;
+    release();
   };
 }

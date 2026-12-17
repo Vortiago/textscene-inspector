@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { channelToByte } from '../../../utils/colorSpace';
 import { imageSize, type ImageSize } from './imageSize';
+import { scratchCanvas } from '../../../utils/scratchCanvas';
 
 export { imageSize, type ImageSize } from './imageSize';
 
@@ -30,6 +31,12 @@ export function readImagePixels(image: unknown): ImagePixels | undefined {
   return gl ? readPixelsThroughGl(gl, image) : undefined;
 }
 
+/** The largest side a decoded image can have for `readImagePixels`, undefined where no context exists. */
+export function readbackSizeLimit(): number | undefined {
+  const gl = readbackContext();
+  return gl ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : undefined;
+}
+
 /** The target's stored RGBA8 bytes, bottom row first. An sRGB target gives its encoded bytes. */
 export function readRenderTargetPixels(
   renderer: THREE.WebGLRenderer,
@@ -50,8 +57,8 @@ let sharedReadbackContext: WebGL2RenderingContext | null = null;
 
 function readbackContext(): WebGL2RenderingContext | null {
   if (sharedReadbackContext && !sharedReadbackContext.isContextLost()) return sharedReadbackContext;
-  const canvas = globalThis.document?.createElement('canvas');
-  sharedReadbackContext = canvas?.getContext('webgl2') ?? null;
+  sharedReadbackContext =
+    (scratchCanvas(1, 1)?.getContext('webgl2') as WebGL2RenderingContext | null) ?? null;
   return sharedReadbackContext;
 }
 
@@ -86,7 +93,9 @@ function readPixelsThroughGl(gl: WebGL2RenderingContext, image: unknown): ImageP
     return undefined;
   } finally {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // eslint-disable-next-line no-restricted-syntax -- made in this call, which no restore splits
     gl.deleteFramebuffer(framebuffer);
+    // eslint-disable-next-line no-restricted-syntax -- made in this call, which no restore splits
     gl.deleteTexture(texture);
   }
 }

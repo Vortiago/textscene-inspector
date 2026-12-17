@@ -1,13 +1,19 @@
 import { Session } from 'node:inspector/promises';
 import { setImmediate } from 'node:timers/promises';
 
-/** Collects weakly held objects after the creating JavaScript job ends. */
-export async function collectGarbage() {
+/** One collection can miss an object no path retains, a snapshot showed. A real leak survives each round. */
+const MAX_ROUNDS = 4;
+
+/** Collects weakly held objects after the creating JavaScript job ends, until each of `refs` clears. */
+export async function collectGarbage(refs: readonly WeakRef<object>[] = []) {
   const inspector = new Session();
   inspector.connect();
   try {
-    await setImmediate();
-    await inspector.post('HeapProfiler.collectGarbage');
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      await setImmediate();
+      await inspector.post('HeapProfiler.collectGarbage');
+      if (refs.every((ref) => ref.deref() === undefined)) return;
+    }
   } finally {
     inspector.disconnect();
   }
