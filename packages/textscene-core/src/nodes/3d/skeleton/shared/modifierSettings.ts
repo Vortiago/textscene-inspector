@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import { declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
 import { familyKeyRegex, type IndexedFamily } from '../../../../godot/classdb/indexedFamily.js';
 import { stringToInt } from '../../../../godot/string/string.js';
@@ -74,7 +75,7 @@ export function applyModifierWrites<Setting>(
   at: (index: number) => Setting | undefined
 ): void {
   const { owner, countKey } = family;
-  const pattern = familyKeyRegex(family, '/(.+)$');
+  const pattern = settingKeyPattern(family);
   const resolve = declaredLeafResolver(Object.keys(leafSetters));
   for (const [key, value] of propertyWrites(properties)) {
     if (key === countKey.key) {
@@ -90,6 +91,8 @@ export function applyModifierWrites<Setting>(
     if (setting) setter(setting, value, `${owner} ${key}`);
   }
 }
+
+const settingKeyPattern = perObject((family: IndexedFamily) => familyKeyRegex(family, '/(.+)$'));
 
 // Bound allocation for untrusted setting counts.
 const MAX_SETTING_COUNT = 10_000;
