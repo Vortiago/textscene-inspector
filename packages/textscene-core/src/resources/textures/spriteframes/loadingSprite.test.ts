@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { animationAfterFrames, loadedSprite, LoadingSprite } from './loadingSprite';
+import { loadedSprite, LoadingSprite } from './loadingSprite';
 import type { SpriteFramesAnimation } from './types';
-
-const names = (...keys: string[]) => new Map(keys.map((name) => [name, null]));
 
 function clip(name: string, frameCount: number): SpriteFramesAnimation {
   const frames = Array.from({ length: frameCount }, () => null);
@@ -16,17 +14,6 @@ const FRAMES = new Map([
   ['empty', clip('empty', 0)],
 ]);
 const FRAMES_TEXT = ['sprite_frames', 'SubResource("frames")'] as const;
-
-describe('animationAfterFrames', () => {
-  it.each([
-    ['keeps a name the frames hold', names('run', 'default'), 'default', 'default'],
-    ['picks the first animation for a name the frames lack', names('run', 'idle'), 'default', 'run'],
-    ['picks the first animation for a cleared name', names('run', 'idle'), '', 'run'],
-    ['clears the name for frames with no animation', names(), 'default', ''],
-  ])('%s', (_case, animations, name, held) => {
-    expect(animationAfterFrames(animations, name)).toBe(held);
-  });
-});
 
 describe('loadedSprite', () => {
   it.each([
@@ -66,6 +53,15 @@ describe('loadedSprite', () => {
   ] as const)('holds %s', (_case, texts, animation, frame) => {
     const sprite = loadedSprite(texts, FRAMES);
     expect([sprite.animation, sprite.frame]).toEqual([animation, frame]);
+  });
+
+  it('keeps the default animation where the frames hold it', () => {
+    const frames = new Map([...FRAMES, ['default', clip('default', 1)]]);
+    expect(loadedSprite([FRAMES_TEXT], frames).animation).toBe('default');
+  });
+
+  it('holds no name for frames with no animation', () => {
+    expect(loadedSprite([FRAMES_TEXT], new Map()).animation).toBe('');
   });
 
   it('keeps the frame of an unchanged SpriteFrames written again', () => {
