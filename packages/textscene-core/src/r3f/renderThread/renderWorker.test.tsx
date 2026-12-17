@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageChannel } from 'node:worker_threads';
 import { createPortChannel, type MessageEndpoint } from './portChannel';
+import type { RenderProtocol } from './renderThreadMessages';
 import type { AnimationFrames } from './pageFramePacing';
 import { NO_COUNT } from './portChannel.testkit';
 import { serveRenderWorker } from './renderWorker';
@@ -13,7 +14,10 @@ function servedWorkerWith(scope: Partial<AnimationFrames>) {
   const { port1, port2 } = new MessageChannel();
   const worker = Object.assign(port2, scope) as unknown as MessageEndpoint & Partial<AnimationFrames>;
   serveRenderWorker(worker);
-  const page = createPortChannel(port1 as unknown as MessagePort, NO_COUNT);
+  const page = createPortChannel<RenderProtocol['page'], RenderProtocol['worker']>(
+    port1 as unknown as MessagePort,
+    NO_COUNT
+  );
   opened.push(page, port1, port2);
   return { page, worker };
 }
@@ -35,7 +39,7 @@ describe('serveRenderWorker', () => {
 
   it('checks a camera against the scene it opened, which loads its own instances', async () => {
     const page = servedWorker();
-    page.serve('loadResource', () => null);
+    page.serve('loadResource', async () => null);
     const reach = { canStamp: false, canListFiles: false, canListDirectory: false, canWatch: false };
     page.send('scene', {
       rootScenePath: 'res://main.tscn',
@@ -55,7 +59,7 @@ describe('serveRenderWorker', () => {
 
     page.send('mount', {
       view: 1,
-      canvas: {},
+      canvas: {} as OffscreenCanvas,
       mode: '3D',
       options: { hasOnSelect: false },
       size: { width: 64, height: 64, devicePixelRatio: 1 },

@@ -5,6 +5,7 @@ import type { TscnCanvasProps } from '../TscnCanvas.js';
 import { ViewRef } from '../ViewRef.js';
 import { StageRoot } from '../StageRoot.js';
 import { ViewShowProvider } from '../viewShow/ViewShowContext.js';
+import { picksNodes, stageShowOf } from '../viewStage/viewStage.js';
 import { EditorCamerasScope, useEditorCameras } from '../editorView/editorCamera/EditorCamerasContext.js';
 import { FreelookProvider, useRegisterFreelook } from '../editorView/FreelookContext.js';
 import { FreelookSpeedReadout } from '../editorView/FreelookSpeedReadout/FreelookSpeedReadout.js';
@@ -61,8 +62,7 @@ export function RenderThreadCanvas({
       show,
       quality,
       selected: selected === undefined ? undefined : (selected?.path ?? null),
-      // The In-game mode takes no pointer, and the 2D mode picks no node yet.
-      hasOnSelect: mode === '3D' && !!onSelect,
+      hasOnSelect: picksNodes(mode) && !!onSelect,
     }),
     [visible, camera, show, quality, selected, mode, onSelect]
   );
@@ -76,7 +76,7 @@ export function RenderThreadCanvas({
     );
   return (
     <ViewStatusSourceProvider source={thread.status}>
-      <ViewShowProvider show={show} quality={quality}>
+      <ViewShowProvider show={stageShowOf(mode, show)} quality={quality}>
         <EditorCamerasScope>
           <WorkerCameras thread={thread} />
           <StageRoot className={className} scene={scene}>
@@ -159,7 +159,7 @@ function useSelectionFrom(
   useEffect(() => {
     if (!thread) return undefined;
     let pick = new AbortController();
-    thread.onSelect((path) => {
+    const stopListening = thread.onSelect((path) => {
       pick.abort(new Error('expected the pick to resolve, got a newer one'));
       pick = new AbortController();
       const { scene: picked, onSelect: select } = latest.current;
@@ -171,7 +171,10 @@ function useSelectionFrom(
         () => {}
       );
     });
-    return () => pick.abort(new Error('expected the pick to resolve, got an unmounted view'));
+    return () => {
+      stopListening();
+      pick.abort(new Error('expected the pick to resolve, got an unmounted view'));
+    };
   }, [thread]);
 }
 

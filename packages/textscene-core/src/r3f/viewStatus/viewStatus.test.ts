@@ -545,4 +545,24 @@ describe('whenSettledOn', () => {
     disposal.abort(new Error('disposed'));
     await expect(wait).rejects.toThrow('disposed');
   });
+
+  it('rejects at once for a signal aborted before the wait, and subscribes to nothing', async () => {
+    const subscribe = vi.fn(() => () => {});
+    const wait = whenSettledOn(subscribe, () => null, AbortSignal.abort(new Error('gone')));
+    await expect(wait).rejects.toThrow('gone');
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it('stops listening once the wait settles', async () => {
+    const notices = createExternalStore(0);
+    let settled: ViewSettled | null = null;
+    const listening = vi.fn();
+    const subscribe = (listener: () => void) => notices.subscribe(() => (listening(), listener()));
+    const wait = whenSettledOn(subscribe, () => settled);
+    settled = FACTS;
+    notices.set(1);
+    await wait;
+    notices.set(2);
+    expect(listening).toHaveBeenCalledTimes(1);
+  });
 });

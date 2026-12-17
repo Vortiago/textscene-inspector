@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseTemplateStage } from '../parseTemplate.js';
-import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
-import { variantLines } from '../variant.js';
 import { computePasses } from './computePasses.js';
-
-const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
+import { computeStageOf } from './computeStage.testkit.js';
 /** A compute stage over two `r32ui` 3D images and a float one, addressed from `params.corner`. */
 function stageOf(main: string) {
   const text = [
@@ -17,8 +12,7 @@ function stageOf(main: string) {
     'layout(rgba16f) uniform restrict writeonly image3D medium;',
     `void main() {\nivec3 pos = ivec3(gl_GlobalInvocationID.xyz) + params.corner;\n${main}\n}`,
   ].join('\n');
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-  return parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
+  return computeStageOf(text);
 }
 
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;

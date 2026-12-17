@@ -66,10 +66,14 @@ function useStageInput(thread: RenderThread, canvas: HTMLCanvasElement | null): 
   useViewFocus(canvas);
   useEffect(() => {
     if (!canvas) return undefined;
-    thread.onStageRequest((request) => answerStageRequest(canvas, request));
-    return forwardStageInput(canvas, thread.input, {
+    const stopAnswering = thread.onStageRequest((request) => answerStageRequest(canvas, request));
+    const stopForwarding = forwardStageInput(canvas, thread.input, {
       isFreelookAvailable: () => thread.status.status().freelook?.isAvailable ?? false,
     });
+    return () => {
+      stopAnswering();
+      stopForwarding();
+    };
   }, [thread, canvas]);
 }
 

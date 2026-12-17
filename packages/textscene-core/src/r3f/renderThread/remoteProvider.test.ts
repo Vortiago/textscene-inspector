@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { channelPair } from './portChannel.testkit';
+import type { RemoteProviderProtocol } from './remoteProvider';
 import { pageMessageCounter, workerMessageCounter } from './messageCounter';
 import { providerReach, remoteProvider, serveProvider } from './remoteProvider';
 
 /** `hosted` served on one end of a channel, and the provider the other end reads it through. */
 function across(hosted: ResourceProvider) {
-  const { page: host, worker } = channelPair();
+  const { page: host, worker } = channelPair<RemoteProviderProtocol>();
   const stopServing = serveProvider(host, hosted);
   return { provider: remoteProvider(worker, providerReach(hosted)), stopServing };
 }
@@ -90,7 +91,7 @@ describe('remoteProvider', () => {
   });
 
   it('resolves a declared path with the worker’s resolver where the page’s provider resolves one', () => {
-    const { page: host, worker } = channelPair();
+    const { page: host, worker } = channelPair<RemoteProviderProtocol>();
     const hosted: ResourceProvider = { loadResource: async () => null, resolveDeclaredPath: () => 'page' };
     serveProvider(host, hosted);
 
@@ -106,7 +107,7 @@ describe('remoteProvider', () => {
   });
 
   it('refuses a page provider that resolves declared paths when the worker has no resolver', () => {
-    const { worker } = channelPair();
+    const { worker } = channelPair<RemoteProviderProtocol>();
     const reach = providerReach({ loadResource: async () => null, resolveDeclaredPath: () => '' });
 
     expect(() => remoteProvider(worker, reach)).toThrow(
@@ -117,7 +118,7 @@ describe('remoteProvider', () => {
   it('counts each file change the page forwards, after the worker’s watchers heard it', async () => {
     let notify: (path: string) => void = () => {};
     const order: string[] = [];
-    const { page: host, worker } = channelPair({
+    const { page: host, worker } = channelPair<RemoteProviderProtocol>({
       page: pageMessageCounter({ commandSent: () => order.push('page counts'), viewChangeSent: () => {} }),
       worker: workerMessageCounter(() => order.push('worker counts')),
     });

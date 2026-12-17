@@ -13,6 +13,7 @@ import type { RenderWorkerHandle } from './renderThread/renderThread.js';
 import { Editor2DStage, EditorCanvas } from './editorView/EditorStages.js';
 
 import { ViewRef, type CanvasView } from './ViewRef.js';
+import { picksNodes } from './viewStage/viewStage.js';
 import { assertLoadedCamera } from './viewCamera.js';
 
 export type { CanvasView };
@@ -78,8 +79,7 @@ function PageThreadCanvas({
     />
   );
   const stage = (
-    // The In-game mode takes no pointer, and the 2D mode picks no node yet.
-    <HostSelection selected={selected} onSelect={mode === '3D' ? onSelect : undefined}>
+    <HostSelection selected={selected} onSelect={picksNodes(mode) ? onSelect : undefined}>
       {view}
     </HostSelection>
   );

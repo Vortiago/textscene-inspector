@@ -82,4 +82,8 @@ describe('lanesOf', () => {
     const vector = [1, 2, 3];
     expect(lanesOf(vector)).toBe(vector);
   });
+
+  it('gives a boolean as one lane', () => {
+    expect(lanesOf(false)).toEqual([false]);
+  });
 });

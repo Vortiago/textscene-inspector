@@ -1,5 +1,6 @@
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
-import type { PortChannel } from './portChannel.js';
+import type { DirectoryEntry } from '../../resources/projectListing.js';
+import type { PageChannel, WorkerChannel } from './portChannel.js';
 
 /** Which optional reads the page's provider has: a worker's provider has the same ones. */
 export interface ProviderReach {
@@ -9,6 +10,19 @@ export interface ProviderReach {
   canWatch: boolean;
   /** The worker resolves a declared path itself, with the resolver it started with. */
   resolvesDeclaredPaths: boolean;
+}
+
+export interface RemoteProviderProtocol {
+  page: {
+    events: { fileChanged: string };
+    serves: {
+      loadResource: ResourceProvider['loadResource'];
+      stamp(path: string): Promise<string | null> | null;
+      listFiles(extension: string): Promise<readonly string[] | null> | null;
+      listDirectory(folder: string): Promise<readonly DirectoryEntry[] | null> | null;
+    };
+  };
+  worker: { events: Record<never, never>; serves: Record<never, never> };
 }
 
 export function providerReach(provider: ResourceProvider): ProviderReach {
@@ -22,7 +36,10 @@ export function providerReach(provider: ResourceProvider): ProviderReach {
 }
 
 /** Answers the worker's reads, and sends it each file change. Returns the end of both. */
-export function serveProvider(channel: PortChannel, provider: ResourceProvider): () => void {
+export function serveProvider(
+  channel: PageChannel<RemoteProviderProtocol>,
+  provider: ResourceProvider
+): () => void {
   channel.serve('loadResource', (path: string, type?: string, maxBytes?: number) =>
     provider.loadResource(path, type, maxBytes)
   );
@@ -34,27 +51,23 @@ export function serveProvider(channel: PortChannel, provider: ResourceProvider):
 
 /** The worker brings its own sync `resolveDeclaredPath`. */
 export function remoteProvider(
-  channel: PortChannel,
+  channel: WorkerChannel<RemoteProviderProtocol>,
   reach: ProviderReach,
   resolveDeclaredPath?: ResourceProvider['resolveDeclaredPath']
 ): ResourceProvider {
   const watchers = new Set<(path: string) => void>();
-  channel.on('fileChanged', (path: string) => watchers.forEach((watcher) => watcher(path)));
+  channel.on('fileChanged', (path) => watchers.forEach((watcher) => watcher(path)));
   if (reach.resolvesDeclaredPaths && !resolveDeclaredPath)
     throw new Error('expected the worker to resolve declared paths as the page does, got no resolver');
   return {
     ...(reach.resolvesDeclaredPaths && { resolveDeclaredPath }),
     loadResource: (path, type, maxBytes) => channel.request('loadResource', [path, type, maxBytes]),
-    ...(reach.canStamp && { stamp: (path: string) => channel.request<string | null>('stamp', [path]) }),
+    ...(reach.canStamp && { stamp: (path: string) => channel.request('stamp', [path]) }),
     ...(reach.canListFiles && {
-      listFiles: (extension: string) => channel.request<readonly string[] | null>('listFiles', [extension]),
+      listFiles: (extension: string) => channel.request('listFiles', [extension]),
     }),
     ...(reach.canListDirectory && {
-      listDirectory: (folder: string) =>
-        channel.request<Awaited<ReturnType<NonNullable<ResourceProvider['listDirectory']>>>>(
-          'listDirectory',
-          [folder]
-        ),
+      listDirectory: (folder: string) => channel.request('listDirectory', [folder]),
     }),
     ...(reach.canWatch && {
       watch(listener: (path: string) => void) {

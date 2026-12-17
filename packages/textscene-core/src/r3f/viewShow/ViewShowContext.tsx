@@ -27,10 +27,6 @@ export function previewDprOf({ renderScale }: ViewQuality): number {
   return deviceDpr() * renderScale;
 }
 
-export function usePreviewDpr(): number {
-  return previewDprOf(useViewQuality());
-}
-
 const ViewShowContext = createContext<ViewShow>(DEFAULT_SHOW);
 ViewShowContext.displayName = 'ViewShowContext';
 

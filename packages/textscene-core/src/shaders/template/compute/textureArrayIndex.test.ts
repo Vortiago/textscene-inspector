@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FunctionNode } from '../../language/shaderTree.js';
-import { parseTemplateStage } from '../parseTemplate.js';
-import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
-import { variantLines } from '../variant.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
-
-const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
+import { computeStageOf } from './computeStage.testkit.js';
 /** The `main` of a stage over two arrays of two textures, after the indices turn constant. */
 function constantMain(main: string): string {
   const text = [
@@ -18,8 +13,7 @@ function constantMain(main: string): string {
     'vec4 both(texture2D x, texture2D y) {\n\treturn texture(sampler2D(x, s), vec2(0.5)) + texture(sampler2D(y, s), vec2(0.5));\n}',
     `void main() {\n${main}\n}`,
   ].join('\n');
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-  const stage = parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
+  const stage = computeStageOf(text);
   const main_ = stage.declarations.find(
     (part): part is FunctionNode => part.kind === 'function' && part.name === 'main'
   )!;

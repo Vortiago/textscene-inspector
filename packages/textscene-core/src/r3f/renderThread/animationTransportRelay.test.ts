@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AnimationTransport } from '../contexts/AnimationTransportContext.js';
 import { channelPair } from './portChannel.testkit';
+import type { AnimationTransportProtocol } from './animationTransportRelay';
 import { pageMessageCounter, workerMessageCounter } from './messageCounter';
 import { servePageTransport, workerTransport } from './animationTransportRelay.js';
 
@@ -36,7 +37,7 @@ const delivered = () => new Promise((resolve) => setTimeout(resolve, 10));
 function relayed() {
   const sent = vi.fn();
   const received = vi.fn();
-  const { page, worker } = channelPair({
+  const { page, worker } = channelPair<AnimationTransportProtocol>({
     page: pageMessageCounter({ commandSent: sent, viewChangeSent: sent }),
     worker: workerMessageCounter(received),
   });
