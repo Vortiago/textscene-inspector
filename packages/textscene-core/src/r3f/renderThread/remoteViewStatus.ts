@@ -2,6 +2,7 @@ import { createExternalStore } from '@textscene/utils/externalStore';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import {
   EMPTY_VIEW_STATUS,
+  type LiveScene,
   type ViewSettled,
   type ViewStatus,
   type ViewStatusSource,
@@ -23,6 +24,8 @@ export interface RemoteViewStatus {
   viewChangeSent(): void;
   /** Whether the worker has drawn everything the page sent, a moved view included. */
   isDrawn(): boolean;
+  /** The page sent the worker `scene`, counted as a command: a wait for that scene settles on it. */
+  sceneShown(scene: LiveScene): void;
   /** A new stage or scene replaces the view. Returns its number, which its reports carry. */
   viewReplaced(): number;
   reported(report: WorkerStatusReport): void;
@@ -36,6 +39,8 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
   /** `sent` as the last scene command left it. */
   let sceneSent = 0;
   let latest: WorkerStatusReport | null = null;
+  /** Written only by `sceneShown`. */
+  let live: LiveScene | null = null;
   /** Written only by `status`, and cleared by each report: one object while nothing changes. */
   let shown: ViewStatus | null = null;
 
@@ -56,13 +61,15 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
     notices.set(notices.get() + 1);
   }
 
-  function whenSettled(signal?: AbortSignal): Promise<ViewSettled> {
-    const now = settled();
+  function whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled> {
+    // Read at each notice, so a wait follows a scene the page shows after it began.
+    const settledFor = () => (shown === undefined || live === shown() ? settled() : null);
+    const now = settledFor();
     if (now) return Promise.resolve(now);
     if (signal?.aborted) return Promise.reject(signal.reason);
     return new Promise((resolve, reject) => {
       const stopListening = notices.subscribe(() => {
-        const value = settled();
+        const value = settledFor();
         if (!value) return;
         stop();
         resolve(value);
@@ -100,6 +107,10 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
       changed();
     },
     isDrawn,
+    sceneShown(scene) {
+      live = scene;
+      changed();
+    },
     viewReplaced() {
       view++;
       changed();

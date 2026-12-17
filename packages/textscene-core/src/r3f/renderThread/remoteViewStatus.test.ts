@@ -6,6 +6,8 @@ const FACTS = { scriptedNodeCount: 0, hasCurrentCamera: true };
 const settledStatus: ViewStatus = { ...EMPTY_VIEW_STATUS, settled: FACTS, loading: null, loadMs: 120 };
 const IMAGE = { width: 1, height: 1, data: new Uint8Array(4) };
 
+const liveScene = () => ({ revision: () => 0, subscribe: () => () => {} });
+
 function remote() {
   return createRemoteViewStatus({ capture: async () => IMAGE });
 }
@@ -48,6 +50,26 @@ describe('createRemoteViewStatus', () => {
     status.reported({ view, commands: 0, status: settledStatus });
     status.reported({ view, commands: 1, status: settledStatus });
     await expect(settled).resolves.toEqual(FACTS);
+  });
+
+  it('waits on a scene the page shows the worker after the wait began, past a report of the old one', async () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    const [old, shown] = [liveScene(), liveScene()];
+    status.commandSent();
+    status.sceneShown(old);
+    status.reported({ view, commands: 1, status: settledStatus });
+    let isSettled = false;
+    const settled = status.source.whenSettled(undefined, () => shown).then(() => (isSettled = true));
+
+    status.commandSent();
+    status.sceneShown(shown);
+    status.reported({ view, commands: 1, status: settledStatus });
+    await Promise.resolve();
+    expect(isSettled).toBe(false);
+
+    status.reported({ view, commands: 2, status: settledStatus });
+    await settled;
   });
 
   it('rejects a wait once its signal aborts', async () => {

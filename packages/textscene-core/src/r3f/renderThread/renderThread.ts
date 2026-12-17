@@ -118,6 +118,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       stopServing();
       stopMirroring();
       channel.send('scene', { rootScenePath: scene.rootScenePath, reach: providerReach(scene.provider) });
+      remote.sceneShown(scene);
       jobs.show(scene);
       stopServing = serveProvider(channel, scene.provider);
       stopCommands = watchSceneCommands(scene, (command) => channel.send('command', command));

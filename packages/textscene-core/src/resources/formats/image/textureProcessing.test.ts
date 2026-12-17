@@ -8,7 +8,7 @@ import {
   isTexturePath,
   type ImageImport,
 } from './textureProcessing';
-import { readImagePixels } from './imagePixels';
+import { readImagePixels, readbackSizeLimit } from './imagePixels';
 import { decodeImagesOnPage, type PageImageDecoder } from './pageImageDecoder';
 import * as png from './readLargePng';
 import { sourceColorSpace } from '../../textures/sourceColorSpace.testkit';
@@ -80,7 +80,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 vi.mock('./imagePixels', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./imagePixels')>();
-  return { ...actual, readImagePixels: vi.fn(actual.readImagePixels) };
+  return {
+    ...actual,
+    readImagePixels: vi.fn(actual.readImagePixels),
+    readbackSizeLimit: vi.fn(actual.readbackSizeLimit),
+  };
 });
 
 describe('getMimeType', () => {
@@ -717,6 +721,17 @@ describe('decodeImagePixels', () => {
   it('rejects with the decode-failure message on loader error', async () => {
     fakeLoader.mode = 'error';
     await expect(decodeImagePixels(data, 'image/png')).rejects.toThrow('Failed to decode texture');
+  });
+
+  it('reads an image over the readback limit again at the size THREE would fit it to', async () => {
+    fakeLoader.image = { data: new Uint8Array(4 * 8 * 2), width: 8, height: 2 };
+    vi.mocked(readbackSizeLimit).mockReturnValueOnce(4);
+    vi.mocked(readImagePixels).mockReturnValueOnce(undefined);
+
+    await decodeImagePixels(data, 'image/png');
+
+    const [, fitted] = vi.mocked(createImageBitmap).mock.calls[1]! as unknown as [Blob, ImageBitmapOptions];
+    expect(fitted).toMatchObject({ resizeWidth: 4, resizeHeight: 1, premultiplyAlpha: 'none' });
   });
 
   it('rejects an image whose pixels cannot be read (edge case)', async () => {

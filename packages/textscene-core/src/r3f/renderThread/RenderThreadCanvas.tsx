@@ -22,6 +22,8 @@ import { useFollowedSceneFiles } from '../sceneResourcePipeline.js';
 import { SelectedPathScope } from '../contexts/SelectionContext.js';
 import { liveNodePathOf } from '../../scene/nodePathWalk.js';
 import { whenNodeLoads } from '../../scene/whenNodeLoads.js';
+import { useByValue } from '../hooks/useByValue.js';
+import { sameData } from '../../utils/sameData.js';
 
 export interface RenderThreadCanvasProps extends TscnCanvasProps {
   renderWorker: () => RenderWorkerHandle;
@@ -52,7 +54,7 @@ export function RenderThreadCanvas({
   useFollowedSceneFiles(scene);
   const transport = useOuterAnimationTransport();
   useEffect(() => thread?.showTransport(transport), [thread, transport]);
-  const options = useMemo<WorkerViewOptions>(
+  const built = useMemo<WorkerViewOptions>(
     () => ({
       visible,
       camera,
@@ -64,6 +66,8 @@ export function RenderThreadCanvas({
     }),
     [visible, camera, show, quality, selected, mode, onSelect]
   );
+  // Each sent update counts as a change, so an inline `show` or `onSelect` would keep the view pending.
+  const options = useByValue(built, sameData);
   if (!thread)
     return (
       <StageRoot className={className} scene={scene}>

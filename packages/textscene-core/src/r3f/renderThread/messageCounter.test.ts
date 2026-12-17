@@ -13,6 +13,12 @@ describe('pageMessageCounter', () => {
     expect([status.commandSent.mock.calls.length, status.viewChangeSent.mock.calls.length]).toEqual([1, 0]);
   });
 
+  it('counts a new scene as a change to the scene, so a report from before it never settles it', () => {
+    const { status, counter } = pageCounts();
+    counter.sent('scene');
+    expect([status.commandSent.mock.calls.length, status.viewChangeSent.mock.calls.length]).toEqual([1, 0]);
+  });
+
   it('counts a camera read as a move of the view, as a fit on settle reads before it focuses', () => {
     const { status, counter } = pageCounts();
     counter.sent('cameraGet');

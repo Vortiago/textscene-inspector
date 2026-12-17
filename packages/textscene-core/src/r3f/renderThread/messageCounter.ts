@@ -7,6 +7,8 @@ const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
   options: 'scene',
   fileChanged: 'scene',
   transport: 'scene',
+  // A report the worker took before the new scene would settle it.
+  scene: 'scene',
   resize: 'view',
   view2D: 'view',
   cameraSetPose: 'view',
@@ -18,8 +20,7 @@ const PAGE_MESSAGE_EFFECTS: Readonly<Record<string, DrawnEffect>> = {
   input: 'none',
   environment: 'none',
   pageFrame: 'none',
-  // The mount numbers a new view and the scene opens a new revision, which the status waits on.
-  scene: 'none',
+  // The mount numbers a new view, which the status waits on.
   mount: 'none',
   dispose: 'none',
   recordJobs: 'none',

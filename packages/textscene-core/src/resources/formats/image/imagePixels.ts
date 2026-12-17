@@ -31,6 +31,12 @@ export function readImagePixels(image: unknown): ImagePixels | undefined {
   return gl ? readPixelsThroughGl(gl, image) : undefined;
 }
 
+/** The largest side a decoded image can have for `readImagePixels`, undefined where no context exists. */
+export function readbackSizeLimit(): number | undefined {
+  const gl = readbackContext();
+  return gl ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : undefined;
+}
+
 /** The target's stored RGBA8 bytes, bottom row first. An sRGB target gives its encoded bytes. */
 export function readRenderTargetPixels(
   renderer: THREE.WebGLRenderer,

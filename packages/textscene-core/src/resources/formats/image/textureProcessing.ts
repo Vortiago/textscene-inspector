@@ -1,7 +1,7 @@
 /** The image slice's texture decode, which `processors/createTextureProcessor.ts` calls. */
 
 import * as THREE from 'three';
-import { readImagePixels, type ImagePixels } from './imagePixels';
+import { readImagePixels, readbackSizeLimit, type ImagePixels } from './imagePixels';
 import { readLargePng } from './readLargePng';
 import { bandRows } from '../../processing/textureBands';
 import { fixAlphaEdges } from '../../processing/fixAlphaEdges';
@@ -15,6 +15,7 @@ import {
 } from '../../processing/importTexelPasses';
 import { copySampling } from '../../textures/copySampling';
 import { drawnAtScale } from './scaledRaster';
+import { imageSize, type ImageSize } from './imageSize';
 import { asDecodedImage, decodedTexelsTexture, workerPageImageDecoder } from './pageImageDecoder';
 import { texelTexture, textureMipChain } from '../../textures/texelTexture';
 import { dropMipChain } from '../../textures/godotTextureFilter';
@@ -245,19 +246,47 @@ async function decodeImage(
 
 /** Unpremultiplied, unconverted texels: WebGL flips no bitmap, and the basic material reads `flipY`. */
 async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
-  let bitmap: ImageBitmap;
-  try {
-    // eslint-disable-next-line no-restricted-globals -- the one decode, which reads the bitmap's texels
-    bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  } catch (error) {
-    throw new Error(`Failed to decode texture: ${String(error)}`, { cause: error });
-  }
-  const texels = readImagePixels(bitmap);
+  const bitmap = await decodedBitmap(blob);
+  const texels = readImagePixels(bitmap) ?? (await readFittedToReadback(blob, imageSize(bitmap)));
   if (isBitmap(bitmap)) bitmap.close();
   // A bitmap of its own would upload upside down, as WebGL flips no bitmap.
   if (!texels)
     throw new Error(`Failed to decode texture: the readback of a ${blob.type} image gave no texels`);
   return decodedTexelsTexture(texels);
+}
+
+async function decodedBitmap(blob: Blob, resize: ImageBitmapOptions = {}): Promise<ImageBitmap> {
+  try {
+    // eslint-disable-next-line no-restricted-globals -- the one decode, which reads the bitmap's texels
+    return await createImageBitmap(blob, {
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+      ...resize,
+    });
+  } catch (error) {
+    throw new Error(`Failed to decode texture: ${String(error)}`, { cause: error });
+  }
+}
+
+/** An image over the texture limit, at the size THREE fits it to (`WebGLTextures.js` resizeImage). */
+async function readFittedToReadback(
+  blob: Blob,
+  size: ImageSize | undefined
+): Promise<ImagePixels | undefined> {
+  const limit = readbackSizeLimit();
+  if (!size || limit === undefined) return undefined;
+  const scale = limit / Math.max(size.width, size.height);
+  if (scale >= 1) return undefined;
+  const fitted = await decodedBitmap(blob, {
+    resizeWidth: Math.floor(scale * size.width),
+    resizeHeight: Math.floor(scale * size.height),
+    resizeQuality: 'high',
+  });
+  try {
+    return readImagePixels(fitted);
+  } finally {
+    if (isBitmap(fitted)) fitted.close();
+  }
 }
 
 /** The texels `decodeBitmap` read back, held by nothing else yet. */

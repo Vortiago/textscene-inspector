@@ -128,6 +128,17 @@ describe('RenderThreadCanvas', () => {
     expect(onSelect.mock.calls.map(([node]) => node?.path ?? null)).toEqual(['/root/Root/Child']);
   });
 
+  it('sends no options again for a render that rebuilds equal ones', () => {
+    const { worker, rerender, props } = mount({ show: { grid: false }, onSelect: () => {} });
+    const sentOptions = () =>
+      worker.posted.filter((message) => (message as { name?: string }).name === 'options');
+    const before = sentOptions().length;
+
+    rerender(<RenderThreadCanvas {...props} show={{ grid: false }} onSelect={() => {}} />);
+
+    expect(sentOptions()).toHaveLength(before);
+  });
+
   it('ends the worker once unmounted', () => {
     const { worker, unmount } = mount();
 
