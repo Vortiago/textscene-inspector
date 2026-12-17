@@ -86,7 +86,7 @@ export function relayEditorCameras(
   return { ...cameras, slot: (type) => slots.get(type)! };
 }
 
-/** The page's half: binds page cameras to the worker's. Returns the unbinding of each. */
+/** The page's half: binds page cameras to the worker's. Returns the stop, which unbinds each. */
 export function followWorkerCameras(
   channel: PageChannel<EditorCameraProtocol>,
   cameras: EditorCameras
@@ -94,20 +94,23 @@ export function followWorkerCameras(
   const unbinds = new Map<EditorCameraType, () => void>();
   const followers = new Map<EditorCameraType, (snapshot: CameraSnapshot) => void>();
 
-  channel.on('cameraBound', (snapshot) => {
-    unbinds.get(snapshot.type)?.();
-    const { backing, follow } = workerCamera(channel, snapshot);
-    followers.set(snapshot.type, follow);
-    unbinds.set(snapshot.type, cameras.slot(snapshot.type).bind(backing));
-  });
-  channel.on('cameraPose', (snapshot) => followers.get(snapshot.type)?.(snapshot));
-  channel.on('cameraUnbound', (type) => {
-    unbinds.get(type)?.();
-    unbinds.delete(type);
-    followers.delete(type);
-  });
+  const stopListening = [
+    channel.on('cameraBound', (snapshot) => {
+      unbinds.get(snapshot.type)?.();
+      const { backing, follow } = workerCamera(channel, snapshot);
+      followers.set(snapshot.type, follow);
+      unbinds.set(snapshot.type, cameras.slot(snapshot.type).bind(backing));
+    }),
+    channel.on('cameraPose', (snapshot) => followers.get(snapshot.type)?.(snapshot)),
+    channel.on('cameraUnbound', (type) => {
+      unbinds.get(type)?.();
+      unbinds.delete(type);
+      followers.delete(type);
+    }),
+  ];
   // A terminated worker sends no `cameraUnbound`.
   return () => {
+    stopListening.forEach((stop) => stop());
     unbinds.forEach((unbind) => unbind());
     unbinds.clear();
     followers.clear();

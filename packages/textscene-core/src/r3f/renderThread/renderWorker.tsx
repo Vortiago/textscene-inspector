@@ -17,6 +17,7 @@ import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { stageDprOf, stageGlOf, useStageCanvas } from '../viewStage/viewStage.js';
 import { DEFAULT_QUALITY, withQuality } from '@textscene/utils/viewShow';
+import { useViewQuality } from '../viewShow/ViewShowContext.js';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
 import { ViewScope } from '../ViewScope.js';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext.js';
@@ -142,6 +143,7 @@ export function serveRenderWorker(
   decodeImagesOnPage((url, scale) => channel.request('decodeImage', [url, scale]));
   drawSvgGlyphsOnPage((xml, box, placement) => channel.request('drawSvgGlyph', [xml, box, placement]));
   let scene: Scene | null = null;
+  let stopFileChanges = () => {};
   let stage: MountedStage | null = null;
   let applied = 0;
   /** Each command waits on the one before, so a scene's writes land in the page's order. */
@@ -167,11 +169,10 @@ export function serveRenderWorker(
   channel.on('scene', ({ rootScenePath, reach }) => {
     newText();
     scene?.dispose();
-    scene = openScene({
-      source: null,
-      rootScenePath,
-      provider: remoteProvider(channel, reach, resolveDeclaredPath),
-    });
+    stopFileChanges();
+    const remote = remoteProvider(channel, reach, resolveDeclaredPath);
+    stopFileChanges = remote.stop;
+    scene = openScene({ source: null, rootScenePath, provider: remote.provider });
     jobs.sceneOpened(scene);
     // At once, as the page commits a new scene before its text: a first text that fails then keeps the view.
     flushSync(render);
@@ -383,7 +384,8 @@ function eventsOn(element: HTMLElement) {
 
 /** The root follows the view's visibility and pixel ratio, as a stage's `<Canvas>` props do. */
 function LoopFollower({ mode }: { mode: StageMount['mode'] }) {
-  const { frameloop, dpr } = useStageCanvas(mode);
+  const { frameloop } = useStageCanvas(mode);
+  const dpr = stageDprOf(mode, useViewQuality());
   const { setFrameloop, setDpr } = useThree();
   useLayoutEffect(() => setFrameloop(frameloop), [frameloop, setFrameloop]);
   useLayoutEffect(() => setDpr(dpr), [dpr, setDpr]);

@@ -10,9 +10,15 @@ const GL_OVER_CHROME = { ...CANVAS_RENDERER_GL, alpha: true } as const;
 /** The renderer options of `mode`'s canvas. */
 export const stageGlOf = (mode: ViewportMode) => (mode === '2D' ? GL_OVER_CHROME : CANVAS_RENDERER_GL);
 
-/** The game takes R3F's default, the device's ratio in [1, 2]; the editor modes the preview's. */
+// R3F's default, a range: R3F reads the window's ratio again after a zoom or a move to another display.
+const WINDOW_DPR: [number, number] = [1, 2];
+
+/** A worker root's ratio. A worker has no window for R3F to read, so the game's is the page's, clamped. */
 export const stageDprOf = (mode: ViewportMode, quality: ViewQuality): number =>
   mode === 'in-game' ? deviceDpr() : previewDprOf(quality);
+
+const pageDprOf = (mode: ViewportMode, quality: ViewQuality): number | [number, number] =>
+  mode === 'in-game' ? WINDOW_DPR : previewDprOf(quality);
 
 /**
  * The In-game mode takes no pointer, and the 2D mode picks no node yet.
@@ -30,10 +36,10 @@ export const stageShowOf = (mode: ViewportMode, show: Partial<ViewShow> | undefi
   mode === 'in-game' ? { ...show, ...RUNNING_GAME_SHOW } : show;
 
 /**
- * What `mode`'s canvas follows of its view: the page's `<Canvas>` props, a worker root's settings.
+ * What the page's `<Canvas>` of `mode` follows of its view.
  *
  * @canonical The canvas settings of a view mode
  */
 export function useStageCanvas(mode: ViewportMode) {
-  return { gl: stageGlOf(mode), dpr: stageDprOf(mode, useViewQuality()), frameloop: usePreviewFrameloop() };
+  return { gl: stageGlOf(mode), dpr: pageDprOf(mode, useViewQuality()), frameloop: usePreviewFrameloop() };
 }

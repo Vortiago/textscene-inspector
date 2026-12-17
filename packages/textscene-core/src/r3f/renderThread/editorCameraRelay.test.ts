@@ -119,6 +119,17 @@ describe('the editor camera relay', () => {
     expect(node.isInsideTree()).toBe(false);
   });
 
+  it('binds the cameras of a second follow once the first stops', async () => {
+    const { page, workerCameras, stopFollowing } = relayed();
+    stopFollowing();
+    const nextCameras = createEditorCameras();
+    followWorkerCameras(page, nextCameras);
+
+    workerCameras.slot('Camera3D').bind(stageCamera().backing);
+
+    await expect(nextCameras.slot('Camera3D').node.treeEntered()).resolves.toBeUndefined();
+  });
+
   it.each(['cameraGet', 'cameraSet', 'cameraCall'] as const)(
     'refuses a %s that arrives once no stage binds the camera, so the view does not wait for it',
     async (method) => {

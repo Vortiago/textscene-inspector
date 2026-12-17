@@ -61,4 +61,9 @@ describe('useStageCanvas', () => {
     });
     expect(result.current).toMatchObject({ gl: stageGlOf('2D'), dpr: 1, frameloop: 'always' });
   });
+
+  it('gives the In-game mode R3F’s range, so its ratio follows the window’s', () => {
+    const { result } = renderHook(() => useStageCanvas('in-game'));
+    expect(result.current.dpr).toEqual([1, 2]);
+  });
 });

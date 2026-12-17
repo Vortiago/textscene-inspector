@@ -49,16 +49,32 @@ export function serveProvider(
   return provider.watch?.((path) => channel.send('fileChanged', path)) ?? (() => {});
 }
 
+/** The page's provider as the worker reads it, and the stop of its file changes. */
+export interface RemoteProvider {
+  provider: ResourceProvider;
+  /** The channel takes one listener for file changes, so the next scene's provider waits for this. */
+  stop(): void;
+}
+
 /** The worker brings its own sync `resolveDeclaredPath`. */
 export function remoteProvider(
   channel: WorkerChannel<RemoteProviderProtocol>,
   reach: ProviderReach,
   resolveDeclaredPath?: ResourceProvider['resolveDeclaredPath']
-): ResourceProvider {
-  const watchers = new Set<(path: string) => void>();
-  channel.on('fileChanged', (path) => watchers.forEach((watcher) => watcher(path)));
+): RemoteProvider {
   if (reach.resolvesDeclaredPaths && !resolveDeclaredPath)
     throw new Error('expected the worker to resolve declared paths as the page does, got no resolver');
+  const watchers = new Set<(path: string) => void>();
+  const stop = channel.on('fileChanged', (path) => watchers.forEach((watcher) => watcher(path)));
+  return { provider: providerOver(channel, reach, watchers, resolveDeclaredPath), stop };
+}
+
+function providerOver(
+  channel: WorkerChannel<RemoteProviderProtocol>,
+  reach: ProviderReach,
+  watchers: Set<(path: string) => void>,
+  resolveDeclaredPath: ResourceProvider['resolveDeclaredPath']
+): ResourceProvider {
   return {
     ...(reach.resolvesDeclaredPaths && { resolveDeclaredPath }),
     loadResource: (path, type, maxBytes) => channel.request('loadResource', [path, type, maxBytes]),
