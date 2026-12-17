@@ -21,7 +21,6 @@ describe('parseAnimatedSprite2D', () => {
 
   it('decodes the escapes of an animation name, as the SpriteFrames decoder does', () => {
     const p = parseAnimatedSprite2D(heading('AnimatedSprite2D', { name: 'Anim' }), {
-      sprite_frames: 'SubResource("1")',
       animation: '&"Say \\"hi\\""',
     });
     expect(p.animation).toBe('Say "hi"');
@@ -29,37 +28,9 @@ describe('parseAnimatedSprite2D', () => {
 
   it('keeps an animation value that is no whole string literal as written', () => {
     const p = parseAnimatedSprite2D(heading('AnimatedSprite2D', { name: 'Anim' }), {
-      sprite_frames: 'SubResource("1")',
       animation: '&"unclosed\\"',
     });
     expect(p.animation).toBe('&"unclosed\\"');
-  });
-
-  it('clears an animation written above sprite_frames (animated_sprite_2d.cpp:562-565)', () => {
-    const p = parseAnimatedSprite2D(heading('AnimatedSprite2D', { name: 'Anim' }), {
-      animation: '&"right"',
-      sprite_frames: 'SubResource("1")',
-    });
-    expect(p.animation).toBeUndefined();
-    expect(p.isAnimationCleared).toBe(true);
-  });
-
-  it('keeps the default name written above sprite_frames (animated_sprite_2d.cpp:554-556)', () => {
-    const p = parseAnimatedSprite2D(heading('AnimatedSprite2D', { name: 'Anim' }), {
-      animation: '&"default"',
-      sprite_frames: 'SubResource("1")',
-    });
-    expect(p.animation).toBeUndefined();
-    expect(p.isAnimationCleared).toBeUndefined();
-  });
-
-  it('clears an animation with no sprite_frames held', () => {
-    const p = parseAnimatedSprite2D(heading('AnimatedSprite2D', { name: 'Anim' }), {
-      sprite_frames: 'null',
-      animation: '&"right"',
-    });
-    expect(p.animation).toBeUndefined();
-    expect(p.isAnimationCleared).toBe(true);
   });
 
   it('defaults (centered true, frame 0, no animation)', () => {

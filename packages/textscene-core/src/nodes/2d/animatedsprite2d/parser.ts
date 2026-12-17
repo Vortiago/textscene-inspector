@@ -8,9 +8,7 @@ import { unquoteLiteral, type ParsedHeading } from '../../../parser/utils';
 import { parseNode2D } from '../../base/node2d/parser';
 import { boolOr, floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { holdsResource } from '../../../godot/scene/resourceLiteral.js';
-import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation.js';
 import type { AnimatedSprite2DProperties } from './types';
-import { spriteFramesWhenApplied } from './spriteFramesWhenApplied';
 
 export function parseAnimatedSprite2D(
   heading: ParsedHeading,
@@ -27,10 +25,7 @@ export function parseAnimatedSprite2D(
     flip_v: boolOr(properties.flip_v, false),
   };
   if (holdsResource(properties.sprite_frames)) result.sprite_frames = properties.sprite_frames;
-  if (properties.animation === undefined) return result;
-  const animation = unquoteLiteral(properties.animation);
-  if (spriteFramesWhenApplied(properties, 'animation') !== undefined) result.animation = animation;
-  // `set_animation` keeps a name the sprite already holds (animated_sprite_2d.cpp:554-556).
-  else if (animation !== DEFAULT_ANIMATION_NAME) result.isAnimationCleared = true;
+  // `animation = &"right"` → "right", read as the SpriteFrames decoder reads the name it matches.
+  if (properties.animation) result.animation = unquoteLiteral(properties.animation);
   return result;
 }

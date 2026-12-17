@@ -344,6 +344,95 @@ animation = &"idle"
   });
 });
 
+/** `walk` has one frame, `default` three, so a frame the setters keep reads apart from one they drop. */
+const WRITES = `[gd_scene format=3]
+
+[sub_resource type="SpriteFrames" id="frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": null
+}],
+"loop": true,
+"name": &"walk",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": null
+}, {
+"duration": 1.0,
+"texture": null
+}, {
+"duration": 1.0,
+"texture": null
+}],
+"loop": true,
+"name": &"default",
+"speed": 5.0
+}]
+
+[node name="Main" type="Node"]
+
+[node name="FrameBelow" type="AnimatedSprite2D" parent="."]
+sprite_frames = SubResource("frames")
+frame = 2
+
+[node name="FrameAbove" type="AnimatedSprite2D" parent="."]
+frame = 2
+sprite_frames = SubResource("frames")
+`;
+
+/** A SpriteFrames file that holds `jump` alone. */
+const JUMP_FRAMES = `[gd_resource type="SpriteFrames" format=3]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": null
+}],
+"loop": true,
+"name": &"jump",
+"speed": 5.0
+}]
+`;
+
+function openWrites(): Scene {
+  return openScene({
+    source: WRITES,
+    rootScenePath: 'res://writes.tscn',
+    provider: { loadResource: async (path) => (path === 'res://jump.tres' ? JUMP_FRAMES : null) },
+  });
+}
+
+describe('AnimatedSprite2D writes in the order its setters run', () => {
+  it('keeps a frame written below the SpriteFrames', async () => {
+    expect(await openWrites().getNode('FrameBelow').get('frame')).toBe(2);
+  });
+
+  it('drops a frame written above the SpriteFrames (animated_sprite_2d.cpp:360-362)', async () => {
+    expect(await openWrites().getNode('FrameAbove').get('frame')).toBe(0);
+  });
+
+  it('picks the first animation of a SpriteFrames a call writes that lacks the held one', async () => {
+    const scene = openWrites();
+    const sprite = scene.getNode('FrameBelow');
+    await sprite.set('sprite_frames', await scene.load('res://jump.tres'));
+    expect(textOf(await sprite.get('animation'))).toBe('&"jump"');
+  });
+
+  it('writes the frame a call sets after a call set the animation of an unmoved sprite', async () => {
+    const scene = openWrites();
+    const sprite = scene.getNode('FrameBelow');
+    await sprite.set('animation', 'walk');
+    await sprite.set('animation', 'default');
+    await sprite.set('frame', 1);
+    expect(playbackOf(scene, 'FrameBelow')).toBeNull();
+    expect(await sprite.get('frame')).toBe(1);
+  });
+});
+
 describe('the ready of a running view', () => {
   it("plays an AnimatedSprite2D's autoplay animation and assigns it", async () => {
     const scene = openPlayers();

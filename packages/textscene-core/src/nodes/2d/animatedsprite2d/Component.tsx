@@ -14,10 +14,9 @@ import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
 import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
 import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
-import { animationAfterFrames } from '../../../resources/textures/spriteframes/heldAnimation';
-import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation';
+import { loadedSprite } from '../../../resources/textures/spriteframes/loadingSprite';
+import { propertyWrites } from '../../../parser/overridePropertyWrites';
 import { isBackward } from '../../../scene/playback/playbackTarget';
-import type { SpriteFramesAnimation } from '../../../resources/textures/spriteframes/types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { animatedSprite2DEditRect } from './editRect';
 import type { AnimatedSprite2DProperties } from './types';
@@ -52,20 +51,22 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // Animation tab lists them (the authored `animation` pre-selects).
   const { registerPlayer } = transport;
   const { speed_scale: speedScale } = props;
-  const heldName = spriteFrames ? heldAnimation(spriteFrames, props) : null;
+  const loaded = useMemo(
+    () => (spriteFrames ? loadedSprite(propertyWrites(node.rawProperties), spriteFrames) : null),
+    [node.rawProperties, spriteFrames]
+  );
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    const autoplay = heldName ?? undefined;
+    const autoplay = props.animation || undefined;
     return registerPlayer({ clips: clipNames, durations, loops, autoplay, speedScale });
-  }, [isActive, spriteFrames, clipNames, durations, loops, heldName, speedScale, registerPlayer]);
+  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, speedScale, registerPlayer]);
 
-  // While selected, the transport's clip wins over the one the node holds.
+  // A stopped transport shows what the node holds. A clip the frames lack then draws nothing, as in Godot.
   const effectiveState = isActive ? transport.playState : 'stopped';
-  const shownName = isActive ? (transport.selectedClip ?? heldName) : heldName;
-  const currentAnim = shownName === null ? null : (spriteFrames?.get(shownName) ?? null);
+  const currentAnim =
+    (effectiveState === 'stopped' ? loaded?.clip() : spriteFrames?.get(transport.selectedClip ?? '')) ?? null;
 
-  // Playback advances `playbackFrame` from the transport playhead while
-  // playing/paused. When stopped the authored `props.frame` is shown directly.
+  // Playing or paused, `playbackFrame` follows the transport playhead. Stopped shows the loaded frame.
   const [playbackFrame, setPlaybackFrame] = useFrameState(0);
   const { time: transportTime, reportTime } = transport;
   // AnimatedSprite2D has no THREE action to read the live playhead from, so it
@@ -126,7 +127,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       }
       case 'stop-and-restore':
       case 'none': {
-        // Stopped: the authored props.frame shows below, so nothing drives here.
+        // Stopped: the loaded frame shows below, so nothing drives here.
         break;
       }
     }
@@ -137,7 +138,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   });
 
   const frameCount = currentAnim?.frames.length ?? 0;
-  const rawFrame = effectiveState === 'stopped' ? props.frame : playbackFrame;
+  const rawFrame = effectiveState === 'stopped' ? (loaded?.frame ?? 0) : playbackFrame;
   // Godot clamps an out-of-range frame to the last rather than blanking.
   const frame = frameCount > 0 ? Math.min(Math.max(rawFrame, 0), frameCount - 1) : 0;
   const frameRef = currentAnim?.frames[frame] ?? null;
@@ -176,12 +177,4 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       {children}
     </CanvasMeshBody>
   );
-}
-
-/** The animation the node holds once its texts apply: a name the frames lack draws nothing (:270-272). */
-function heldAnimation(
-  animations: ReadonlyMap<string, SpriteFramesAnimation>,
-  { animation, isAnimationCleared }: AnimatedSprite2DProperties
-): string {
-  return animation ?? animationAfterFrames(animations, isAnimationCleared ? '' : DEFAULT_ANIMATION_NAME);
 }

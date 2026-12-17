@@ -1,13 +1,12 @@
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
-import { DEFAULT_ANIMATION_NAME } from '../../godot/scene/animation.js';
 import { decodeSpriteFrames } from '../../resources/textures/spriteframes/decode.js';
 import {
   clipDuration,
   frameAndProgressAt,
   timeOfFrame,
 } from '../../resources/textures/spriteframes/playback.js';
-import { animationAfterFrames } from '../../resources/textures/spriteframes/heldAnimation.js';
+import { LoadingSprite } from '../../resources/textures/spriteframes/loadingSprite.js';
 import type { SpriteFramesAnimation } from '../../resources/textures/spriteframes/types.js';
 import { sceneValueOf, valueOfSceneValue } from '../variant.js';
 import {
@@ -41,22 +40,19 @@ async function framesOf(target: MethodTarget): Promise<Animations | null> {
   return animationsAt(target, resourcePathOf(read));
 }
 
-/** The `animation` that `set_sprite_frames` (:305-331) and `set_animation` (:553-565) leave, text by text. */
-async function loadedAnimation(target: MethodTarget): Promise<string> {
-  let animation = DEFAULT_ANIMATION_NAME;
-  let frames: Animations | null = null;
-  let framesPath: string | undefined;
+/** The sprite the node's texts and the calls' writes leave, each SpriteFrames loaded from its own path. */
+async function loadedSpriteOf(target: MethodTarget): Promise<LoadingSprite> {
+  const sprite = new LoadingSprite();
   for (const [property, value] of (await target.ownTexts()).texts) {
-    if (property === 'sprite_frames' && resourcePathOf(value) !== framesPath) {
-      framesPath = resourcePathOf(value);
-      frames = await animationsAt(target, framesPath);
-      if (frames) animation = animationAfterFrames(frames, animation);
-    } else if (property === 'animation') {
-      const name = nameOfVariant(value);
-      if (name !== animation) animation = frames ? name : '';
-    }
+    if (property === 'sprite_frames') {
+      const path = resourcePathOf(value);
+      sprite.setSpriteFrames(path, await animationsAt(target, path));
+    } else if (property === 'animation') sprite.setAnimation(nameOfVariant(value));
+    else if (property === 'frame') sprite.setFrame(numberOf(sceneValueOf(value), sprite.frame));
+    else if (property === 'frame_progress')
+      sprite.setFrameProgress(numberOf(sceneValueOf(value), sprite.progress));
   }
-  return animation;
+  return sprite;
 }
 
 /** A running scene plays `autoplay` on ready where the frames hold it (`animated_sprite_2d.cpp:186-190`). */
@@ -64,26 +60,18 @@ function startedAnimation(frames: ReadonlyMap<string, SpriteFramesAnimation> | n
   return (frames?.get(autoplay)?.frames.length ?? 0) > 0 ? autoplay : '';
 }
 
-/** What the node stores of its playback position: `frame` and `frame_progress`. */
-async function storedFrame(target: MethodTarget) {
-  return {
-    frame: numberOf(await target.readStored('frame'), 0),
-    progress: numberOf(await target.readStored('frame_progress'), 0),
-  };
-}
-
 /** The node's playback: the calls', else the one a running scene's ready starts on the stored frame. */
 async function stateOf(target: MethodTarget): Promise<PlaybackState> {
   const state = target.playback().of(nodePath(target));
   if (state) return state;
   const frames = await framesOf(target);
-  const held = await loadedAnimation(target);
+  const loaded = await loadedSpriteOf(target);
   const started = startedAnimation(frames, nameOf(await target.readStored('autoplay')));
-  const animation = started || held;
+  const animation = started || loaded.animation;
   const clip = frames?.get(animation);
   // `play(autoplay)` keeps the frame of the animation it already shows (:494-513).
-  const stored = clip && animation === held ? await storedFrame(target) : null;
-  const playhead = clip && stored ? timeOfFrame(clip, stored.frame, stored.progress) : 0;
+  const isLoadedClip = clip && animation === loaded.animation;
+  const playhead = isLoadedClip ? timeOfFrame(clip, loaded.frame, loaded.progress) : 0;
   return {
     animation,
     isPlaying: started !== '',
@@ -109,7 +97,10 @@ async function frameAndProgress(target: MethodTarget): Promise<{ frame: number; 
   const state = await stateOf(target);
   const clip = (await framesOf(target))?.get(state.animation);
   const isMoved = target.playback().of(nodePath(target)) !== null || state.isPlaying;
-  if (!clip || !isMoved) return storedFrame(target);
+  if (!clip || !isMoved) {
+    const { frame, progress } = await loadedSpriteOf(target);
+    return { frame, progress };
+  }
   const isMovingBack = isBackward(await playingSpeed(target, state));
   return frameAndProgressAt(clip, positionOf(target, state), isMovingBack);
 }
@@ -184,13 +175,9 @@ async function setAnimation(target: MethodTarget, name: string, methodName: stri
   }
   const backward = isBackward(await playingSpeed(target, before));
   const playhead = backward ? clipDuration(clip) : 0;
-  if (target.playback().of(path) || before.isPlaying) {
+  if (target.playback().of(path) || before.isPlaying)
     target.playback().seek(path, { ...before, animation: name, playhead });
-    return;
-  }
-  await setFrameAndProgress(target, 0, 0);
-  // A call's write is not one of the file's texts, so the stopped playback carries the name.
-  target.playback().seek(path, stopped({ ...before, animation: name }));
+  else await setFrameAndProgress(target, 0, 0);
 }
 
 export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMethod>> = {
