@@ -1091,11 +1091,11 @@ A compute shader that adds into `r32ui` images, lowered to a fragment pass whose
 _Avoid_: "compute pass" alone, which also names a point pass.
 
 **Compute runner** (`shaders/compute/computeRunner.ts`):
-What runs one dispatch of a user's compute file: as WebGL2 draws where they run the whole program, or else on the CPU in workers, split by workgroup (ADR-0122).
+What runs one dispatch of a user's compute file: as WebGL2 draws where they run the whole program, or else on the CPU in workers, split by workgroup (ADR-0123).
 _Avoid_: "compute engine", "executor".
 
 **Compute session** (`shaders/compute/computeSession.ts`):
-A compute file under edit. Each revision is its source and its dispatches. A newer revision stops the one before, and resources persist between revisions (ADR-0122).
+A compute file under edit. Each revision is its source and its dispatches. A newer revision stops the one before, and resources persist between revisions (ADR-0123).
 _Avoid_: "live compute", "compute job".
 
 **Group tile** (`shaders/template/compute/groupTiles.ts`):
