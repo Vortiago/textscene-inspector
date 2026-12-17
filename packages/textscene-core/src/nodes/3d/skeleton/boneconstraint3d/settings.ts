@@ -9,6 +9,7 @@ import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
 import { storedReal } from '../../../../godot/math/real.js';
 import { fileFloatArgument, fileInt32Argument } from '../../../../godot/variant/variantParser.js';
 import type { BoneConstraintSetting } from './types.js';
+import { BONE_CONSTRAINT_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 /** A setting as `memnew(BoneConstraint3DSetting)` makes it (`bone_constraint_3d.h:44-57`). */
 export function newConstraintSetting(): BoneConstraintSetting {
   return {
@@ -56,7 +57,7 @@ export function readConstraintSettings<Setting extends BoneConstraintSetting>(
   create: () => Setting,
   ownLeaves: Readonly<Record<string, SettingLeafSetter<Setting>>>
 ): Setting[] {
-  return readModifierSettings<Setting>('BoneConstraint3D', properties, create, {
+  return readModifierSettings<Setting>(BONE_CONSTRAINT_3D_SETTINGS, properties, create, {
     ...BASE_LEAF_SETTERS,
     ...ownLeaves,
   });

@@ -12,6 +12,7 @@ import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { ruleCount } from '../../../../godot/variant/intSlots.js';
 import { listIndices, unsatisfiedIndices } from '../../../../linter/reportedIndices.js';
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { ITERATE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { resolveIterateSettingLeaf } from './linterParser.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
@@ -36,7 +37,12 @@ function checkIterateIK3D(context: RuleContext): Diagnostic[] {
   // Grouped by the setting `_set` resolves each key to: it reads the index with a bare
   // `path.get_slicec('/', 1).to_int()` and no validity gate (iterate_ik_3d.cpp:37), so
   // `settings/x0/target_node` sets setting 0's target.
-  const settings = indexedElements(rawProps, 'settings/', 'to_int', resolveIterateSettingLeaf);
+  const settings = indexedElements(
+    rawProps,
+    ITERATE_IK_3D_SETTINGS.prefix,
+    ITERATE_IK_3D_SETTINGS.indexParse,
+    resolveIterateSettingLeaf
+  );
 
   // The walk is bounded as well as the message: `setting_count` is an INT slot
   // with no ceiling, so `0..count` can be two billion iterations. See

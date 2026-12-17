@@ -26,6 +26,7 @@ Strict parsing format-checks these `BoneConstraint3D` properties, plus 2 inherit
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
+| `valid-boneconstraint3d-setting-indices` (type-family match) | `boneconstraint3d-setting-index-out-of-range` | error |
 <!-- lint:end -->
 
 The parser reads `active`, `influence`, `setting_count` and the base `settings/<i>/` leaves: `amount`, the apply bone, and the reference bone or node. A bone name wins over a bone index, as `_validate_bone_names` reads them.

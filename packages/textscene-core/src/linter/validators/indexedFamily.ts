@@ -77,7 +77,7 @@ export interface IndexedFamilyOptions {
  * recurses past it: a tag on the dispatcher says nothing about the bounds behind
  * it.
  */
-export function indexedFamilyValidator(opts: IndexedFamilyOptions): PropertyValidator {
+function indexedFamilyValidator(opts: IndexedFamilyOptions): PropertyValidator {
   const { prefix, leaves, unknownCode, describes, negativeIndex } = opts;
   const gatesOnValidInt = opts.indexParse === 'is_valid_int';
 

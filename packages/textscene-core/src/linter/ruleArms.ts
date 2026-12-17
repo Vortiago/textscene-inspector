@@ -13,6 +13,7 @@ import {
   type RuleMeta,
 } from './types.js';
 import type { RawNode } from '../parser/types.js';
+import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 
 export type { RuleArm } from './types.js';
 
@@ -31,6 +32,11 @@ type FixedGrounding = Exclude<EmitGrounding, { kind: 'engine' }>;
  */
 export function groundedArm(ruleName: string, grounding: FixedGrounding): RuleArm {
   return { severity: severityFixedBy(grounding)!, ruleName, grounding };
+}
+
+/** @canonical The error arm of a declared indexed family's writes at or past its count, grounded where `_set` drops them */
+export function pastCountArm(family: IndexedFamily, ruleName: string): RuleArm {
+  return { severity: 'error', ruleName, grounding: { kind: 'engine', at: family.outOfBounds.at } };
 }
 
 /** The `emits` list these arms declare: every arm this instance has. */

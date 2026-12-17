@@ -10,7 +10,8 @@
 // SkeletonModifier3D itself.
 import { boneConstraintBaseLeaves } from '../boneconstraint3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { AIM_MODIFIER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { v } from '../../../../linter/validators/index.js';
 import { settingCount } from '../shared/settingCount.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
@@ -51,15 +52,10 @@ const SETTING_LEAVES = { ...AIM_LEAVES, ...boneConstraintBaseLeaves() };
 /** For the rule: `what = path.get_slicec('/', 2)` (aim_modifier_3d.cpp:39). */
 export const resolveAimSettingLeaf = declaredLeafResolver(Object.keys(SETTING_LEAVES));
 
-const settingValidator = indexedFamilyValidator({
-  prefix: 'settings/',
+const settingValidator = familyValidator(AIM_MODIFIER_3D_SETTINGS, {
   leaves: SETTING_LEAVES,
   unknownCode: 'INVALID_SETTING_KEY',
   describes: 'setting',
-  // `_set` reads the index with a bare `path.get_slicec('/', 1).to_int()`
-  // (aim_modifier_3d.cpp:38) and gates on nothing, so a non-numeric index
-  // resolves to a setting and the write lands.
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'aim_modifier_3d.cpp:40',
     code: 'INVALID_SETTING_INDEX',

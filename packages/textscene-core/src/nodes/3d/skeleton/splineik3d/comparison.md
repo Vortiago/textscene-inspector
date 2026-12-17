@@ -28,6 +28,7 @@ Strict parsing format-checks these `SplineIK3D` properties, plus 1 inherited fro
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
 | `valid-splineik3d-path-3d` (type-family match) | `splineik3d-setting-without-path-3d` | warning |
+| `valid-chainik3d-setting-indices` (type-family match) | `chainik3d-setting-index-out-of-range` | error |
 <!-- lint:end -->
 
 The lenient parser reuses `parseNode3D`, so `setting_count` and every `settings/<i>/` key is dropped with no fallback. Strict rejects `setting_count = -1` and warns on a setting with no `path_3d`, which Godot abandons at solve time while the node looks configured.

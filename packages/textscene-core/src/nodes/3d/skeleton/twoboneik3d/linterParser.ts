@@ -10,7 +10,8 @@
 import '../shared/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { TWO_BONE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { v } from '../../../../linter/validators/index.js';
 import { settingCount } from '../shared/settingCount.js';
 import { declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
@@ -88,12 +89,7 @@ const SETTING_LEAVES: Readonly<Record<string, PropertyValidator>> = {
 export const resolveTwoBoneSettingLeaf = declaredLeafResolver(Object.keys(SETTING_LEAVES));
 
 /** The whole `settings/<i>/…` family, flat and nested leaves alike. */
-const settingValidator = indexedFamilyValidator({
-  // `_set` reads the index with a bare `to_int` and no `is_valid_int` gate (two_bone_ik_3d.cpp:37),
-  // and `_to_int` skips non-digits (ustring.cpp:2268-2298), so `settings/first/x` lands on setting
-  // 0. `PropertyListHelper` behaves otherwise.
-  indexParse: 'to_int',
-  prefix: 'settings/',
+const settingValidator = familyValidator(TWO_BONE_IK_3D_SETTINGS, {
   leaves: SETTING_LEAVES,
   unknownCode: UNKNOWN_SETTING_CODE,
   describes: 'setting',
@@ -113,9 +109,6 @@ validatorRegistry.registerAll('TwoBoneIK3D', {
   // `_set_setting_count<T>`.
   setting_count: settingCount('IKModifier3D'),
 
-  // A plain wildcard, not `settings/#/*`: the registry's glued-index matcher routes a single leaf
-  // segment only, and two of the 14 leaves take two segments (two_bone_ik_3d.cpp:152-153).
-  // `indexedFamilyValidator` ends the index at the first `/` past the prefix, so it reads both
-  // shapes.
+  // Not `settings/#/*`: that routes one leaf segment, and two leaves take two (two_bone_ik_3d.cpp:152-153).
   'settings/*': settingValidator,
 });

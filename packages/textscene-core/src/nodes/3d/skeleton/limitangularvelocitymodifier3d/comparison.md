@@ -31,6 +31,7 @@ Strict parsing format-checks these `LimitAngularVelocityModifier3D` properties, 
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
+| `valid-limitangularvelocitymodifier3d-chain-indices` (type-family match) | `limitangularvelocitymodifier3d-chain-index-out-of-range` | error |
 <!-- lint:end -->
 
 The lenient parser ignores a negative `chain_count`, keeps a negative `max_angular_velocity` and ignores writes to the derived `joints/<i>/` keys.

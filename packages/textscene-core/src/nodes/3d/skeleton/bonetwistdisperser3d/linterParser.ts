@@ -8,11 +8,12 @@
 import '../skeletonmodifier3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { BONE_TWIST_DISPERSER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { accepts, keyShapeError, v } from '../../../../linter/validators/index.js';
 import { settingCount } from '../shared/settingCount.js';
 import { BONE_DIRECTION_NAMES, DISPERSE_MODE_NAMES } from '../../../../godot/scene/skeletonModifier.js';
-import { indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { negativeIndexError } from '../../../../linter/reportedIndices.js';
 
 /** Error code for a `settings/…` key whose shape or leaf name is unrecognised. */
@@ -149,12 +150,7 @@ const JOINT_LEAVES: Readonly<Record<string, PropertyValidator>> = {
 };
 
 /** Every `settings/<i>/<leaf>` key whose leaf is a single segment. */
-const flatFamily = indexedFamilyValidator({
-  // `_set` reads the index with a bare `to_int` and no `is_valid_int` gate (bone_twist_disperser_3d.cpp:37),
-  // and `_to_int` skips non-digits (ustring.cpp:2268-2298), so `settings/x/root_bone` lands on setting
-  // 0. Gating is PropertyListHelper's behaviour, not this class's.
-  indexParse: 'to_int',
-  prefix: 'settings/',
+const flatFamily = familyValidator(BONE_TWIST_DISPERSER_3D_SETTINGS, {
   leaves: SETTING_LEAVES,
   unknownCode: UNKNOWN_SETTING_CODE,
   describes: 'setting',
@@ -171,7 +167,7 @@ const flatFamily = indexedFamilyValidator({
  * `flatFamily` as an unknown leaf. The leaf is one segment, since `_set` reads a fixed
  * `get_slicec('/', 4)` (:67), so `settings/0/joints/0/twist_amount/extra` reaches the setter too.
  */
-const JOINT_KEY_RE = indexedKeyRegex('^settings/(#)/joints/(#)/([^/]+)(?:/.*)?$', 'to_int');
+const JOINT_KEY_RE = familyKeyRegex(BONE_TWIST_DISPERSER_3D_SETTINGS, '/joints/(#)/([^/]+)(?:/.*)?$');
 
 /**
  * The whole `settings/` family. The nested `joints/<j>/<leaf>` shape is handled here, and everything

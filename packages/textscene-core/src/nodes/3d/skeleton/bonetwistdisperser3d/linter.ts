@@ -1,25 +1,19 @@
-/**
- * BoneTwistDisperser3D's two rules that need a sibling property: an index past the count that sizes
- * its container, which Godot refuses, at two depths. Godot's saver cannot trip either: `setting_count`
- * is ClassDB-bound (`ADD_ARRAY_COUNT`, :561), so `Object::get_property_list` puts it ahead of the
- * leaves, and both counts are read off the live vectors at save time.
- */
-
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { listWrittenIndices } from '../../../../linter/reportedIndices.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { ruleCount } from '../../../../godot/variant/intSlots.js';
-import { indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
+import { BONE_TWIST_DISPERSER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
+import { pastCountReport } from '../shared/pastCount.js';
 import { stringToInt } from '../../../../godot/string/string.js';
-import { armEmits, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
+import { armEmits, pastCountArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
-  settingIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'bonetwistdisperser3d-setting-index-out-of-range',
-    grounding: { kind: 'engine', at: 'bone_twist_disperser_3d.cpp:39' },
-  },
+  settingIndexOutOfRange: pastCountArm(
+    BONE_TWIST_DISPERSER_3D_SETTINGS,
+    'bonetwistdisperser3d-setting-index-out-of-range'
+  ),
   jointIndexOutOfRange: {
     severity: 'error',
     ruleName: 'bonetwistdisperser3d-joint-index-out-of-range',
@@ -33,17 +27,20 @@ const arms = {
  * (bone_twist_disperser_3d.cpp:37, :66), so the grammar is the whole segment, and
  * {@link stringToInt} reads the number Godot stores.
  */
-const SETTING_KEY_RE = indexedKeyRegex('^settings/(#)/', 'to_int');
+const SETTING_KEY_RE = familyKeyRegex(BONE_TWIST_DISPERSER_3D_SETTINGS, '/');
 /**
  * The one nested leaf a scene can write, with both index texts captured. `prop =
  * path.get_slicec('/', 4)` (:67) reads that segment alone, so a tail below it reaches the setter.
  */
-const JOINT_AMOUNT_KEY_RE = indexedKeyRegex('^settings/(#)/joints/(#)/twist_amount(?:/|$)', 'to_int');
+const JOINT_AMOUNT_KEY_RE = familyKeyRegex(
+  BONE_TWIST_DISPERSER_3D_SETTINGS,
+  '/joints/(#)/twist_amount(?:/|$)'
+);
 /**
  * The per-setting joint array size, which every joint index is measured against. `what` is one
  * segment (:38, :63), so `joint_count/extra` sizes the array too.
  */
-const JOINT_COUNT_KEY_RE = indexedKeyRegex('^settings/(#)/joint_count(?:/|$)', 'to_int');
+const JOINT_COUNT_KEY_RE = familyKeyRegex(BONE_TWIST_DISPERSER_3D_SETTINGS, '/joint_count(?:/|$)');
 
 /**
  * Which setting each `joint_count` key sizes, keyed by the resolved index, not the text: `_set` uses
@@ -70,8 +67,8 @@ function resolveJointCounts(properties: Record<string, string>): Map<number, num
 }
 
 function checkBoneTwistDisperser3D(context: RuleContext): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
   const { node } = context;
+  const diagnostics = pastCountReport(node, BONE_TWIST_DISPERSER_3D_SETTINGS, arms.settingIndexOutOfRange);
   const rawProps = node.rawProperties;
 
   // Absent means zero: `LocalVector<BoneTwistDisperser3DSetting *> settings`
@@ -86,8 +83,6 @@ function checkBoneTwistDisperser3D(context: RuleContext): Diagnostic[] {
   if (settingCount === null) return diagnostics;
 
   const jointCounts = resolveJointCounts(rawProps);
-  /** Each out-of-range setting index as the file writes it, to the setting it resolves to. */
-  const outOfRangeSettings = new Map<string, number>();
   /** `<setting>/<joint>` as the file writes both, to the pair they resolve to. */
   const outOfRangeJoints = new Map<string, [number, number]>();
 
@@ -96,17 +91,8 @@ function checkBoneTwistDisperser3D(context: RuleContext): Diagnostic[] {
     if (!indexed) continue;
     const settingText = indexed[1]!;
     const settingIndex = stringToInt(settingText);
-    // A negative index is the validator's error, against the same ERR_FAIL_INDEX_V, and reporting
-    // it again here would double up on one defect.
-    if (settingIndex < 0) continue;
-    // `_set` opens with `ERR_FAIL_INDEX_V(which, (int)settings.size(), false)`
-    // (bone_twist_disperser_3d.cpp:39), and only `set_setting_count` (:649-666) resizes `settings`,
-    // so every leaf of an index at or past the count is dropped on load.
-    if (settingIndex >= settingCount) {
-      outOfRangeSettings.set(settingText, settingIndex);
-      // The whole setting is refused, so its joints never get their own turn.
-      continue;
-    }
+    // `_set` refuses the whole setting outside the array first (bone_twist_disperser_3d.cpp:39).
+    if (settingIndex < 0 || settingIndex >= settingCount) continue;
 
     const joint = JOINT_AMOUNT_KEY_RE.exec(key);
     if (!joint) continue;
@@ -121,19 +107,6 @@ function checkBoneTwistDisperser3D(context: RuleContext): Diagnostic[] {
     if (jointIndex >= jointCount) {
       outOfRangeJoints.set(`${settingText}/${jointText}`, [settingIndex, jointIndex]);
     }
-  }
-
-  if (outOfRangeSettings.size > 0) {
-    const indices = listWrittenIndices(outOfRangeSettings);
-    reportArm(
-      diagnostics,
-      arms.settingIndexOutOfRange,
-      node,
-      `BoneTwistDisperser3D setting index(es) ${indices} fall outside setting_count ` +
-        `(${settingCount}). BoneTwistDisperser3D::_set opens with ERR_FAIL_INDEX_V(which, ` +
-        'settings.size(), false) (bone_twist_disperser_3d.cpp:39), so no setter runs and ' +
-        'these settings/<i>/… values are silently dropped on load.'
-    );
   }
 
   if (outOfRangeJoints.size > 0) {

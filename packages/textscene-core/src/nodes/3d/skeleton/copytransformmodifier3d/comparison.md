@@ -26,6 +26,7 @@ Strict parsing format-checks these `CopyTransformModifier3D` properties, plus 2 
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
+| `valid-boneconstraint3d-setting-indices` (type-family match) | `boneconstraint3d-setting-index-out-of-range` | error |
 <!-- lint:end -->
 
 The parser reads `active`, `influence`, `setting_count` and every `settings/<i>/` leaf. A `copy`, `axes` or `invert` bit outside the three-bit flag list is a warning strict reports and lenient keeps, as Godot keeps the integer.

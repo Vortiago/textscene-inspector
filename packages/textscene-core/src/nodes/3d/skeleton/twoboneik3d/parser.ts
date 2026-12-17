@@ -15,6 +15,7 @@ import {
   vector3Leaf,
   type SettingLeafSetter,
 } from '../shared/modifierSettings';
+import { TWO_BONE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import type { TwoBoneSetting, TwoBoneIK3DProperties } from './types';
 
 // two_bone_ik_3d.h:39-65
@@ -95,6 +96,6 @@ export function parseTwoBoneIK3D(
     ...parseSkeletonModifier3D(heading, properties),
     // ik_modifier_3d.h:43
     mutableBoneAxes: boolOr(properties.mutable_bone_axes, true, 'TwoBoneIK3D mutable_bone_axes'),
-    settings: readModifierSettings('TwoBoneIK3D', properties, newSetting, LEAVES),
+    settings: readModifierSettings(TWO_BONE_IK_3D_SETTINGS, properties, newSetting, LEAVES),
   };
 }
