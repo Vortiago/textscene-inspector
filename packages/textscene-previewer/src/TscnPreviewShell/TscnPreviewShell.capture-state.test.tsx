@@ -53,15 +53,18 @@ vi.mock('@textscene/renderer', async (importOriginal) => ({
 interface StubProps {
   scene: Scene;
   mode?: string;
+  show?: unknown;
+  quality?: unknown;
   onStatusChange?: (status: ViewStatus) => void;
   ref?: Ref<CanvasView>;
 }
 
-function StubCanvas({ scene, mode = '3D', onStatusChange, ref }: StubProps) {
+function StubCanvas({ scene, mode = '3D', show, quality, onStatusChange, ref }: StubProps) {
   const stub = useMemo(() => createStubView(mode), [mode]);
   stub.onStatusChange = onStatusChange;
-  // A scene change leaves the view unsettled until its next frame, as the real view reports.
+  // A scene or setting change leaves the view unsettled until its next frame, as the real view reports.
   useEffect(() => scene.subscribe(stub.leaveSettled), [scene, stub]);
+  useEffect(() => stub.leaveSettled(), [show, quality, stub]);
   useImperativeHandle(ref, () => stub.answers, [stub]);
   if (renderError) throw renderError;
   return <div data-testid="canvas-stub" />;
@@ -324,6 +327,29 @@ describe('<TextShell> scene load status', () => {
     expect(screen.getByTestId('canvas-stub')).toBe(canvas);
 
     await settleLatestView();
+    expect(updateBadge()).toBeNull();
+  });
+
+  it('shows the corner indicator until a Display change draws', async () => {
+    arrangeViews();
+    renderShell();
+    await settleLatestView();
+
+    await userEvent.click(screen.getByTestId('display-menu-button'));
+    await userEvent.click(screen.getByTestId('display-toggle-Collisions'));
+
+    expect(updateBadge()).not.toBeNull();
+    await settleLatestView();
+    expect(updateBadge()).toBeNull();
+  });
+
+  it('shows no corner indicator while the view settles with the Display settings it last drew', async () => {
+    arrangeViews();
+    renderShell();
+    await settleLatestView();
+
+    act(() => drawFrame({ textures: 1 }));
+
     expect(updateBadge()).toBeNull();
   });
 

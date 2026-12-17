@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCENARIOS, scenariosOf } from './gateScenarios.mjs';
 
 const namesOf = (scenarios) => scenarios.map(({ name }) => name);
-const SHARDS = [1, 2, 3, 4, 5, 6];
+const SHARDS = [1, 2, 3, 4, 5, 6, 7];
 const shardOfCi = (index) => scenariosOf({ index, count: SHARDS.length });
 const secondsOf = (scenarios) => scenarios.reduce((sum, { seconds }) => sum + seconds, 0);
 

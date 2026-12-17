@@ -37,6 +37,7 @@ import { PreviewCameraProvider } from './previewCamera.js';
 import { HoverReleasesViewFocus, PreviewSelectionProvider } from './previewSelection.js';
 import { ExpandedRowsProvider } from './expandedRows.js';
 import { useViewSettle } from './viewSettle.js';
+import { useViewSettingsPending } from './viewSettingsPending.js';
 import { SceneOpening } from '../SceneOpening/SceneOpening.js';
 import { LoadingScreen } from '../LoadingScreen/LoadingScreen.js';
 import { PreviewViewProvider } from './previewView.js';
@@ -235,7 +236,8 @@ export function TscnPreviewShell({
                             heard={heard}
                             scene={scene}
                             file={sceneFile}
-                            updating={settle.status === 'pending' && !!settle.updating && !error}
+                            settle={settle}
+                            hasParseError={error !== null}
                           />
                         )}
                       </main>
@@ -318,14 +320,19 @@ function HeardLoadingScreen({
   heard,
   scene,
   file,
-  updating,
+  settle,
+  hasParseError,
 }: {
   heard: HeardStatusStore;
   scene: Scene;
   file?: string;
-  updating: boolean;
+  settle: ViewSettle;
+  hasParseError: boolean;
 }) {
   const status = useHeardSelection(heard, (report) => report);
+  const isSettingPending = useViewSettingsPending(settle);
+  const isEditPending = settle.status === 'pending' && !!settle.updating;
+  const updating = (isEditPending || isSettingPending) && !hasParseError;
   return <LoadingScreen status={status} scene={scene} file={file} updating={updating} />;
 }
 

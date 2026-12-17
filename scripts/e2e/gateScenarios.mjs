@@ -75,6 +75,7 @@ import {
   measureEditorHelpers,
   runEditorHelpersScenario,
 } from './editorHelpersScenario.mjs';
+import { checkKeptPrograms, measureKeptPrograms, runKeptProgramsScenario } from './keptProgramsScenario.mjs';
 import {
   check2D,
   check3D,
@@ -444,6 +445,15 @@ export const SCENARIOS = [
     run: runEditorHelpersScenario,
     check: checkEditorHelpers,
     measure: measureEditorHelpers,
+  },
+  {
+    name: 'kept programs',
+    title:
+      'kept programs: a Display toggle off and on frees and compiles no program, and shows the update badge',
+    seconds: 100,
+    run: runKeptProgramsScenario,
+    check: checkKeptPrograms,
+    measure: measureKeptPrograms,
   },
 ];
 

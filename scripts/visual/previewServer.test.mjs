@@ -25,6 +25,7 @@ import {
   SHOW_GIZMOS_STORAGE_KEY,
   SHOW_PERFORMANCE_STORAGE_KEY,
   TEXTURE_WORK_STATUS_TESTID,
+  UPDATE_BADGE_TESTID,
   WORKER_DRAWING_SELECTOR,
 } from './preview/appContract.mjs';
 import { isUniformImage, sceneStillLoading, settleCanvas, writeCaptureImage } from './preview/capture.mjs';
@@ -263,7 +264,12 @@ describe('sceneStillLoading', () => {
 describe('the app ids and keys a harness copies match the app', () => {
   it('match the ids the shell renders', async () => {
     const shell = await import('../../packages/textscene-previewer/src/TscnPreviewShell/statusTestIds.ts');
-    expect({ SCENE_LOAD_STATUS_TESTID, LOADING_SCREEN_TESTID, TEXTURE_WORK_STATUS_TESTID }).toEqual({
+    expect({
+      SCENE_LOAD_STATUS_TESTID,
+      LOADING_SCREEN_TESTID,
+      TEXTURE_WORK_STATUS_TESTID,
+      UPDATE_BADGE_TESTID,
+    }).toEqual({
       ...shell,
     });
   });
