@@ -7,12 +7,13 @@ import { preprocess } from './preprocess.js';
 import type { InterfaceBlockNode } from './templateTree.js';
 import { DrawHooks, TemplateUniforms } from './templateUniforms.js';
 import { variantLines } from './variant.js';
+import { stageLinesOf } from './stages.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 
 /** The uniforms of the first block of `text`, with the structs the text declares. */
 function uniformsOf(text: string): TemplateUniforms {
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+  const lines = stageLinesOf(text, 't.glsl');
   const stage = parseTemplateStage('fragment', preprocess(variantLines(lines, NO_DEFINES)));
   const structs = new Map<string, StructNode>();
   for (const declaration of stage.declarations)

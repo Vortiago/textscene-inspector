@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { useIsEditorHint } from '../contexts/EditorHintContext.js';
 import { useByValue } from '../hooks/useByValue.js';
 import { sameData } from '../../utils/sameData.js';
@@ -23,12 +23,31 @@ export function deviceDpr(): number {
   return Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
 }
 
-export function previewDprOf({ renderScale }: ViewQuality): number {
-  return deviceDpr() * renderScale;
+/** Tells `onChange` of each new window ratio: a query matches one ratio, so each change asks anew. */
+function subscribeToDeviceDpr(onChange: () => void): () => void {
+  // A worker has no window: the page sends its ratio with each resize.
+  if (typeof globalThis.matchMedia !== 'function') return () => {};
+  let query = listen();
+  function listen(): MediaQueryList {
+    const next = globalThis.matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`);
+    next.addEventListener('change', changed);
+    return next;
+  }
+  function changed(): void {
+    query.removeEventListener('change', changed);
+    query = listen();
+    onChange();
+  }
+  return () => query.removeEventListener('change', changed);
 }
 
-export function usePreviewDpr(): number {
-  return previewDprOf(useViewQuality());
+/**
+ * `deviceDpr`, again after each browser zoom or move to another display.
+ *
+ * @canonical The device pixel ratio a page canvas follows
+ */
+export function useDeviceDpr(): number {
+  return useSyncExternalStore(subscribeToDeviceDpr, deviceDpr, deviceDpr);
 }
 
 const ViewShowContext = createContext<ViewShow>(DEFAULT_SHOW);

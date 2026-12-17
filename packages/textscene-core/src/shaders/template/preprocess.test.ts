@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { preprocess } from './preprocess.js';
 import type { VariantLine } from './variant.js';
+import { stageLinesOf } from './stages.js';
 
-const linesOf = (text: string): VariantLine[] =>
-  text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+const linesOf = (text: string): VariantLine[] => stageLinesOf(text, 't.glsl');
 const tokensOf = (text: string) =>
   preprocess(linesOf(text))
     .tokens.map((token) => token.text)

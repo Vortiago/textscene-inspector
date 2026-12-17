@@ -18,6 +18,7 @@ import { rootName, writtenNames, writtenTargets } from '../../language/assignmen
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { BARRIER_CALLS, isStore } from './computeCalls.js';
 import { writesMemory, writesOrCalls } from './sideEffects.js';
+import { sharedNamesOf } from './sharedArrays.js';
 
 /** The invocation ids a pass may redeclare in `main`, which a call reads only once spliced there. */
 /** The fresh name each local of a spliced function takes, by its own name. */
@@ -57,13 +58,7 @@ function groupFunctions(
   stage: TemplateStageNode,
   functions: readonly FunctionNode[]
 ): Map<string, FunctionNode> {
-  const shared = new Set(
-    stage.declarations.flatMap((part) =>
-      part.kind === 'global' && part.qualifiers.words.includes('shared')
-        ? part.declarators.map(({ name }) => name)
-        : []
-    )
-  );
+  const shared = sharedNamesOf(stage);
   const byName = new Map(functions.map((definition) => [definition.name, definition]));
   const callers = new Map<string, string[]>();
   const pending: string[] = [];

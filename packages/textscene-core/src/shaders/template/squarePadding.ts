@@ -1,5 +1,6 @@
 import type { CallNode, Expression, FunctionNode, VariableNode } from '../language/shaderTree.js';
-import { everyExpression, everyExpressionIn, isCall } from '../language/treeWalk.js';
+import { isCall } from '../language/treeWalk.js';
+import { declarationExpressions } from './declarationExpressions.js';
 import { namedRow } from './glslRows.js';
 import type { GlslShape } from './glslTypes.js';
 import { columnOf, lanesOf, matrixOf, padded, vectorOf, zero } from './squareBuilders.js';
@@ -30,18 +31,11 @@ export function zeroPadded(matrix: Expression, shape: GlslShape): CallNode {
 /** `declarations` after the padding function of each shape they call, so each call finds its function. */
 export function withPaddingFunctions(declarations: readonly TemplateDeclaration[]): TemplateDeclaration[] {
   const shapes = new Map<string, GlslShape>();
-  for (const expression of declaredExpressions(declarations))
-    if (isCall(expression) && expression.function.startsWith(PREFIX))
-      shapes.set(expression.function, shapeOfName(expression.function));
+  for (const declaration of declarations)
+    for (const expression of declarationExpressions(declaration))
+      if (isCall(expression) && expression.function.startsWith(PREFIX))
+        shapes.set(expression.function, shapeOfName(expression.function));
   return [...[...shapes.values()].map(paddingFunction), ...declarations];
-}
-
-function* declaredExpressions(declarations: readonly TemplateDeclaration[]): Generator<Expression> {
-  for (const declaration of declarations) {
-    if (declaration.kind === 'function') yield* everyExpressionIn(declaration.body);
-    if (declaration.kind !== 'global') continue;
-    for (const { value } of declaration.declarators) if (value) yield* everyExpression(value);
-  }
 }
 
 function shapeOfName(name: string): GlslShape {

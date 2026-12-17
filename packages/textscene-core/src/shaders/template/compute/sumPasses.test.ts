@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseTemplateStage } from '../parseTemplate.js';
-import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
-import { variantLines } from '../variant.js';
 import { ownTemplateStage } from '../link.js';
 import { computePasses } from './computePasses.js';
 import { emitComputePass } from './emitComputePass.js';
-
-const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
+import { computeStageOf } from './computeStage.testkit.js';
 /** A compute stage that stores at its own texel and adds into `counter.sum` on every third column. */
 function stageOf(main: string) {
   const text = [
@@ -17,8 +12,7 @@ function stageOf(main: string) {
     'layout(set = 2, binding = 0, std430) buffer Counter { uint sum; } counter;',
     `void main() {\nivec2 ssC = ivec2(gl_GlobalInvocationID.xy);\n${main}\n}`,
   ].join('\n');
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-  return parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
+  return computeStageOf(text);
 }
 
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;

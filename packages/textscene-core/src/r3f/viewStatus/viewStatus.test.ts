@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createViewStatusStore, type DrawnFrame, type ViewSettled, type LiveScene } from './viewStatus';
+import {
+  createViewStatusStore,
+  whenSettledOn,
+  type DrawnFrame,
+  type ViewSettled,
+  type LiveScene,
+} from './viewStatus';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import type { PendingSceneWork } from '../sceneWork';
 import type { FrameStats } from '../frameProfile/frameStats';
 import { projectBootSplash } from '../../parser/projectBootSplash';
@@ -512,5 +519,50 @@ describe('the status a view reports', () => {
     expect(status.status().frame).toBe(stats);
     status.frameMeasured(null);
     expect(status.status().frame).toBeNull();
+  });
+});
+
+describe('whenSettledOn', () => {
+  it('resolves at once with a settle it already reads', async () => {
+    const notices = createExternalStore(0);
+    await expect(whenSettledOn(notices.subscribe, () => FACTS)).resolves.toBe(FACTS);
+  });
+
+  it('resolves at the first notice that reads a settle', async () => {
+    const notices = createExternalStore(0);
+    let settled: ViewSettled | null = null;
+    const wait = whenSettledOn(notices.subscribe, () => settled);
+    notices.set(1);
+    settled = FACTS;
+    notices.set(2);
+    await expect(wait).resolves.toBe(FACTS);
+  });
+
+  it('rejects with the reason of an abort before a settle', async () => {
+    const notices = createExternalStore(0);
+    const disposal = new AbortController();
+    const wait = whenSettledOn(notices.subscribe, () => null, disposal.signal);
+    disposal.abort(new Error('disposed'));
+    await expect(wait).rejects.toThrow('disposed');
+  });
+
+  it('rejects at once for a signal aborted before the wait, and subscribes to nothing', async () => {
+    const subscribe = vi.fn(() => () => {});
+    const wait = whenSettledOn(subscribe, () => null, AbortSignal.abort(new Error('gone')));
+    await expect(wait).rejects.toThrow('gone');
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it('stops listening once the wait settles', async () => {
+    const notices = createExternalStore(0);
+    let settled: ViewSettled | null = null;
+    const listening = vi.fn();
+    const subscribe = (listener: () => void) => notices.subscribe(() => (listening(), listener()));
+    const wait = whenSettledOn(subscribe, () => settled);
+    settled = FACTS;
+    notices.set(1);
+    await wait;
+    notices.set(2);
+    expect(listening).toHaveBeenCalledTimes(1);
   });
 });

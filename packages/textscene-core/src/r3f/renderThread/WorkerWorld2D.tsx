@@ -15,7 +15,16 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useRootScene } from '../hooks/useRootScene.js';
 import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
 import { CanvasViewReport } from '../viewStatus/CanvasViewReport.js';
-import type { PortChannel } from './portChannel.js';
+import type { ProjectViewportSize } from '../../parser/projectSettingsParser.js';
+import type { WorkerChannel } from './portChannel.js';
+
+export interface World2DProtocol {
+  page: { events: Record<never, never>; serves: Record<never, never> };
+  worker: {
+    events: { viewportSize2D: ProjectViewportSize; drawnView2D: StageView };
+    serves: Record<never, never>;
+  };
+}
 
 /** What the worker keeps of a 2D stage between renders: the page's view and the world's reads. */
 export interface World2D {
@@ -33,7 +42,13 @@ export function createWorld2D(): World2D {
 const NO_ENTRIES: readonly never[] = [];
 
 /** As `Canvas2DStage`'s world, with the project's viewport size sent to the page's chrome. */
-export function WorkerWorld2D({ world, channel }: { world: World2D; channel: PortChannel }) {
+export function WorkerWorld2D({
+  world,
+  channel,
+}: {
+  world: World2D;
+  channel: WorkerChannel<World2DProtocol>;
+}) {
   const { rootScene, nodes } = useRootScene();
   const { viewportSize } = useProjectSettings();
   const [editRects] = useState(createEditRects);
@@ -59,7 +74,13 @@ export function WorkerWorld2D({ world, channel }: { world: World2D; channel: Por
 }
 
 /** Tells the page each view a frame draws, in that frame, so its chrome moves with the world. */
-function ReportDrawnView({ view, channel }: { view: ExternalStore<StageView>; channel: PortChannel }) {
+function ReportDrawnView({
+  view,
+  channel,
+}: {
+  view: ExternalStore<StageView>;
+  channel: WorkerChannel<World2DProtocol>;
+}) {
   const reported = useRef<StageView | null>(null);
   useFrame(() => {
     const drawn = view.get();

@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess } from './preprocess.js';
 import { printTemplateStage } from './printTemplate.js';
-import type { StageName } from './stages.js';
 import type { TemplateStageNode } from './templateTree.js';
 import { variantLines } from './variant.js';
+import { stageLinesOf, type StageName } from './stages.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 
 function parsed(text: string, stage: StageName = 'compute'): TemplateStageNode {
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+  const lines = stageLinesOf(text, 't.glsl');
   return parseTemplateStage(stage, preprocess(variantLines(lines, NO_DEFINES)));
 }
 

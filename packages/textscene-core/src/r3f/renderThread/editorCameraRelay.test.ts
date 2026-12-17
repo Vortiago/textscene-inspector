@@ -6,6 +6,7 @@ import {
 } from '../editorView/editorCamera/editorCameras.js';
 import { variant } from '../../scene/variant.js';
 import { channelPair } from './portChannel.testkit';
+import type { EditorCameraProtocol } from './editorCameraRelay';
 import { pageMessageCounter, workerMessageCounter } from './messageCounter';
 import { followWorkerCameras, relayEditorCameras } from './editorCameraRelay.js';
 
@@ -41,7 +42,7 @@ function stageCamera(scene = 'res://main.tscn') {
 function relayed() {
   const poseSet = vi.fn();
   const poseSent = vi.fn();
-  const { page, worker } = channelPair({
+  const { page, worker } = channelPair<EditorCameraProtocol>({
     page: pageMessageCounter({ commandSent: poseSent, viewChangeSent: poseSent }),
     worker: workerMessageCounter(poseSet),
   });
@@ -118,7 +119,18 @@ describe('the editor camera relay', () => {
     expect(node.isInsideTree()).toBe(false);
   });
 
-  it.each(['cameraGet', 'cameraSet', 'cameraCall'])(
+  it('binds the cameras of a second follow once the first stops', async () => {
+    const { page, workerCameras, stopFollowing } = relayed();
+    stopFollowing();
+    const nextCameras = createEditorCameras();
+    followWorkerCameras(page, nextCameras);
+
+    workerCameras.slot('Camera3D').bind(stageCamera().backing);
+
+    await expect(nextCameras.slot('Camera3D').node.treeEntered()).resolves.toBeUndefined();
+  });
+
+  it.each(['cameraGet', 'cameraSet', 'cameraCall'] as const)(
     'refuses a %s that arrives once no stage binds the camera, so the view does not wait for it',
     async (method) => {
       const { page } = relayed();
