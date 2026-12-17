@@ -18,7 +18,7 @@ import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import type { RootWindow } from './rootWindow.js';
 
-/** The root viewport and its presenter, as the game view's `<Canvas>` holds them. */
+/** The root viewport and its presenter, as the game view's `<Canvas>` holds them under a running game. */
 export function GameViewContents() {
   return (
     <RuntimePlaybackScope>
