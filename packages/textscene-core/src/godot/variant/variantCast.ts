@@ -89,23 +89,21 @@ export function canAssignTypedElement(value: VariantValue, target: ContainerType
 }
 
 /** @canonical Whether a file array can take all of its elements (`array.cpp:253-266`). */
-export function canAssignArrayElements(value: Extract<VariantValue, { type: typeof T.ARRAY }>): boolean {
+export function canAssignArrayElements(value: TypedArray): boolean {
   return value.elements.every((element) => canAssignTypedElement(element, value.elementType));
 }
 
+type TypedArray = Extract<VariantValue, { type: typeof T.ARRAY }>;
 type ElementAssignment = (value: VariantValue, target?: ContainerType) => VariantValue;
 
 /** @canonical The elements a typed file array retains after assignment (`variant_parser.cpp:1407`). */
-export function assignedArray(
-  value: VariantValue,
-  assign: ElementAssignment = assignedElement
-): VariantValue {
-  if (value.type !== T.ARRAY || !value.elementType) return value;
+export function assignedArray(value: TypedArray, assign: ElementAssignment = assignedElement): TypedArray {
   const type = value.elementType;
+  if (!type) return value;
   const elements = canAssignArrayElements(value)
     ? value.elements.map((element) => assign(element, type))
     : [];
-  return { type: T.ARRAY, elements };
+  return { ...value, elements };
 }
 
 // array.cpp:232-266 preserves nil and object references when it validates a class constraint.

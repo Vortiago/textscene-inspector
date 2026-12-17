@@ -6,9 +6,11 @@ import { VARIANT_TYPE as T } from './variantType.js';
 import type { ContainerType, VariantValue } from './variantValue.js';
 
 type Dictionary = Extract<VariantValue, { type: typeof T.DICTIONARY }>;
+type TypedArray = Extract<VariantValue, { type: typeof T.ARRAY }>;
 type Entry = [VariantValue, VariantValue];
 
-class FileDictionary {
+/** The containers of one read, keyed by Godot's Variant equality, with objects told apart by identity. */
+export class FileContainers {
   private readonly signatures = new Map<string, number>();
   private readonly instances = new WeakMap<VariantValue, number>();
   private readonly hashes = new WeakMap<VariantValue, number>();
@@ -122,29 +124,23 @@ class FileDictionary {
     return stored;
   };
 
-  private assigned(value: VariantValue): VariantValue {
-    if (value.type === T.DICTIONARY) return this.dictionary(value);
-    if (value.type !== T.ARRAY) return value;
-    const elements = value.elements.map((item) => this.assigned(item));
-    return assignedArray({ ...value, elements }, this.element);
+  /** `array.assign` (variant_parser.cpp:1407): the elements cast to the element type, or none. */
+  array(value: TypedArray): TypedArray {
+    return assignedArray(value, this.element);
   }
 
+  /** `object[key] = v` per entry (variant_parser.cpp:1742), then `dict.assign` (:1324). */
   dictionary(value: Dictionary): Dictionary {
     const source = new Map<number, Entry>();
-    for (const [k, v] of value.entries) this.put(source, this.assigned(k), this.assigned(v));
+    for (const [k, v] of value.entries) this.put(source, k, v);
     if (!value.keyType && !value.valueType) return { type: T.DICTIONARY, entries: [...source.values()] };
     const result = new Map<number, Entry>();
     for (const [k, v] of source.values()) {
       if (!canAssignTypedElement(k, value.keyType) || !canAssignTypedElement(v, value.valueType)) {
-        return { type: T.DICTIONARY, entries: [] };
+        return { ...value, entries: [] };
       }
       this.put(result, this.element(k, value.keyType), this.element(v, value.valueType));
     }
-    return { type: T.DICTIONARY, entries: [...result.values()] };
+    return { ...value, entries: [...result.values()] };
   }
-}
-
-// variant_parser.cpp:1234-1239 assigns the parsed source dictionary to its declared types.
-export function hasAssignedDictionaryEntries(value: Dictionary, ridSourceOf?: RidSourceReading): boolean {
-  return new FileDictionary(ridSourceOf).dictionary(value).entries.length > 0;
 }
