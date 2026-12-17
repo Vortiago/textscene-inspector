@@ -14,6 +14,8 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
 }));
 vi.mock('../../viewStatus/CanvasViewReport', () => ({ CanvasViewReport: () => null }));
 vi.mock('../../firstLoad/FirstLoadHold', () => ({ FirstLoadHold: () => null }));
+// Its frame loop needs a real R3F root.
+vi.mock('./Selection2D', () => ({ Selection2D: () => null }));
 vi.mock('../../world2D/World2DContents', async () => {
   const { useSyncExternalStore } = await import('react');
   type Source = import('@textscene/utils/externalStore').ExternalStore<

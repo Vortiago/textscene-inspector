@@ -8,6 +8,7 @@ import {
   parsePackedVector2Array,
   parsePackedVector3Array,
   parsePackedInt32Arrays,
+  parsePackedVector2Arrays,
   parsePackedFloat32Array,
   fanTriangulate,
 } from './packedArray';
@@ -188,5 +189,19 @@ describe('parsePackedInt32Arrays — the bare inner-array spelling', () => {
 
   it('refuses a bare element the tokenizer cannot read', () => {
     expect(() => parsePackedInt32Arrays('[[0, oops, 2]]')).toThrow();
+  });
+});
+
+describe('parsePackedVector2Arrays', () => {
+  it('reads each array of a typed array', () => {
+    const value = 'Array[PackedVector2Array]([PackedVector2Array(0, 0, 1, 2), PackedVector2Array(3, 4)])';
+    expect(parsePackedVector2Arrays(value).map((flat) => [...flat])).toEqual([
+      [0, 0, 1, 2],
+      [3, 4],
+    ]);
+  });
+
+  it('reads an empty array as no arrays', () => {
+    expect(parsePackedVector2Arrays('Array[PackedVector2Array]([])')).toEqual([]);
   });
 });

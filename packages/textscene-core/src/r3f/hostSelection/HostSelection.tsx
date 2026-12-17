@@ -1,4 +1,12 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import type { NodeHandle } from '../../scene/nodeHandle.js';
 import { absolutePathOf, liveNodePathOf } from '../../scene/nodePathWalk.js';
 import type { Scene } from '../../scene/openScene.js';
@@ -9,7 +17,7 @@ import { useOptionalSelection } from '../contexts/SelectionContext.js';
 export interface HostSelectionProps {
   /** The node the view outlines, or null for none. Given, a click leaves it to the host. */
   selected?: NodeHandle | null;
-  /** The node a click in the 3D mode picks, or null for a click on nothing. Null hears no click. */
+  /** The node a click in the 3D or 2D mode picks, or null for a click on nothing. Null hears no click. */
   onSelect?: ((node: NodeHandle | null) => void) | null;
   children?: ReactNode;
 }
@@ -56,8 +64,12 @@ export function HostSelection({ selected, onSelect, children }: HostSelectionPro
   return <HostPickContext.Provider value={pick}>{children}</HostPickContext.Provider>;
 }
 
-// A path the Live scene tree lacks, such as a node inside an imported GLB, reaches the host as its owner.
-function nearestHandle(scene: Scene, path: string): NodeHandle | null {
+/**
+ * The nearest node the scene holds at or above a live path, such as the closed instance a GLB part is in.
+ *
+ * @canonical The scene node a picked live path selects
+ */
+export function nearestHandle(scene: Scene, path: string): NodeHandle | null {
   for (let at: string | null = path; at; at = parentPathOf(at)) {
     const handle = scene.getNodeOrNull(absolutePathOf(at));
     if (handle) return handle;
@@ -65,6 +77,23 @@ function nearestHandle(scene: Scene, path: string): NodeHandle | null {
   return null;
 }
 
-export function useHostPick(): HostPick {
+function useHostPick(): HostPick {
   return useContext(HostPickContext);
+}
+
+/**
+ * The host hears what a view's click picked, and the view's own selection follows unless the host owns it.
+ *
+ * @canonical The selection a view click picks
+ */
+export function useSelectPicked(): (path: string | null) => void {
+  const host = useHostPick();
+  const setSelectedNodePath = useOptionalSelection()?.setSelectedNodePath;
+  return useCallback(
+    (path: string | null) => {
+      host.picked(path);
+      if (!host.ownsSelection) setSelectedNodePath?.(path);
+    },
+    [host, setSelectedNodePath]
+  );
 }

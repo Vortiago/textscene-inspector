@@ -24,6 +24,7 @@ import {
 import { parentMoveCarries } from '../nodes/shared/remotetransform/relayTree.js';
 import { modifierNodesOf, resolveModifierTarget } from '../nodes/3d/skeleton3d/sceneModifiers.js';
 import { followPlacements } from '../nodes/paths/pathfollow3d/followPlacements.js';
+import { followPlacements2D } from '../nodes/2d/pathfollow2d/followPlacements.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
 import { joinPath, parentPathOf } from '../utils/nodePath.js';
@@ -138,6 +139,16 @@ function withDisplayPaths(tree: LiveTree, patches: NodePatches): NodePatches {
   return both ?? patches;
 }
 
+/** The pose of every path follower of `tree` on its parent's curve, 3D and 2D. */
+function followersOf(inventory: ReturnType<typeof relayInventory>, snapshot: ResourceSnapshot): NodePatches {
+  const followers3D = inventory.followers ? followPlacements(inventory.followers, snapshot) : NO_PATCHES;
+  const followers2D = inventory.followers2D
+    ? followPlacements2D(inventory.followers2D, snapshot)
+    : NO_PATCHES;
+  if (followers2D.size === 0) return followers3D;
+  return followers3D.size === 0 ? followers2D : new Map([...followers3D, ...followers2D]);
+}
+
 /** The RemoteTransform pass over `tree`, run once for both passes below, over the bones the stacks solve. */
 const relayPoses: LiveTreeDerivation<
   RelayPoses & { targets?: Set<string>; attachments(): ReturnType<typeof attachmentBindings> }
@@ -150,7 +161,7 @@ const relayPoses: LiveTreeDerivation<
   const solved = () =>
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
   const inventory = relayInventory(tree);
-  const followers = inventory.followers ? followPlacements(inventory.followers, snapshot) : NO_PATCHES;
+  const followers = followersOf(inventory, snapshot);
   const mixed = sharesAttachmentTransforms(tree)
     ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)
     : undefined;

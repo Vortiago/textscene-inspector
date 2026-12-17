@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  INVALID_SOURCE,
   TERRAIN_MODE_NAMES,
   TILE_LAYOUT_NAMES,
   TILE_OFFSET_AXIS_NAMES,
@@ -43,5 +44,11 @@ describe('TERRAIN_MODE_NAMES', () => {
       1: 'TERRAIN_MODE_MATCH_CORNERS',
       2: 'TERRAIN_MODE_MATCH_SIDES',
     });
+  });
+});
+
+describe('INVALID_SOURCE', () => {
+  it('is -1, the source id of an empty cell', () => {
+    expect(INVALID_SOURCE).toBe(-1);
   });
 });

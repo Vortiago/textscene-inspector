@@ -92,6 +92,13 @@ export function viewportLayoutSize(node: TscnNode, forced: ViewportRect | null):
   return visibleSize(setSizeArguments(node, forced));
 }
 
+/** The scale of `get_stretch_transform()` (viewport.cpp:1101-1105): size over the stretched 2D override. */
+export function viewportStretchScale(node: TscnNode, forced: ViewportRect | null): Vector2 {
+  const args = setSizeArguments(node, forced);
+  const view = stretchedView(args);
+  return { x: args.size.x / view.x, y: args.size.y / view.y };
+}
+
 /** The smaller axis of the stretch transform, which the windows it embeds render at (`window.cpp:1363`). */
 export function embedderStretch(node: TscnNode, forced: ViewportRect | null): number {
   const args = setSizeArguments(node, forced);

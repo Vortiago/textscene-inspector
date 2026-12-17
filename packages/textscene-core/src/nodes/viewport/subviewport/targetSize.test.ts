@@ -10,7 +10,13 @@ import type { Vector2 } from '../../../godot/math/vector';
 import type { ViewportRect } from '../../../r3f/contexts/ViewportRectContext';
 import { heading } from '../../../parser/testing/parserKit';
 import { parseWindow } from '../../windows/window/parser';
-import { embedderStretch, viewportPassSizes, viewportSize, warnOfCappedTarget } from './targetSize';
+import {
+  embedderStretch,
+  viewportPassSizes,
+  viewportSize,
+  viewportStretchScale,
+  warnOfCappedTarget,
+} from './targetSize';
 import { MAX_TEXTURE_EXTENT } from '../../../r3f/webglLimits.js';
 
 function targetOf(size: Vector2, forced: ViewportRect | null): Vector2 {
@@ -152,6 +158,20 @@ describe('embedderStretch', () => {
 
   it("is a window's own stretch, from its size over its 2D override, not its embedder's", () => {
     expect(embedderStretch(windowNode({ content_scale_factor: '2.0' }), null)).toBe(2);
+  });
+});
+
+describe('viewportStretchScale', () => {
+  it('is the size over a stretched 2D override, per axis', () => {
+    expect(viewportStretchScale(subViewportNode({ x: 100, y: 90 }, { x: 50, y: 30 }, true), null)).toEqual({
+      x: 2,
+      y: 3,
+    });
+  });
+
+  it('is 1 for an override that does not stretch', () => {
+    const node = subViewportNode({ x: 100, y: 90 }, { x: 50, y: 30 }, false);
+    expect(viewportStretchScale(node, null)).toEqual({ x: 1, y: 1 });
   });
 });
 

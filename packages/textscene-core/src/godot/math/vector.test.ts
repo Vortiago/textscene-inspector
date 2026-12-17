@@ -13,6 +13,7 @@ import {
   vector3DotOf,
   vector3CrossOf,
   vector3IsEqualApprox,
+  vector2IsEqualApprox,
   vector3Div,
   vector3Mul,
   vector3Sub,
@@ -187,6 +188,20 @@ describe('vector3CrossInto', () => {
 
     vector3CrossInto(a, a, { x: 4, y: 5, z: 6 });
     expect([a.x, a.y, a.z]).toEqual(vector3Cross([1, 2, 3], [4, 5, 6]));
+  });
+});
+
+describe('vector2IsEqualApprox', () => {
+  it('holds two vectors within Godot’s relative tolerance', () => {
+    expect(vector2IsEqualApprox({ x: 1, y: 2 }, { x: 1.000001, y: 2.000001 })).toBe(true);
+  });
+
+  it('refuses a vector one component apart', () => {
+    expect(vector2IsEqualApprox({ x: 1, y: 2 }, { x: 1, y: 2.01 })).toBe(false);
+  });
+
+  it('holds zero only to the absolute tolerance', () => {
+    expect(vector2IsEqualApprox({ x: 0, y: 0 }, { x: 0.000009999999747378752, y: 0 })).toBe(false);
   });
 });
 

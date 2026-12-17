@@ -67,6 +67,7 @@ export const CANVAS_2D_TESTIDS = {
   zoom: 'canvas-2d-zoom',
   originAxisX: 'origin-axis-x',
   originAxisY: 'origin-axis-y',
+  selection: 'canvas-2d-selection',
 };
 
 /**

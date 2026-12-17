@@ -8,7 +8,7 @@ const item = vi.hoisted(() => ({ path: 'Main/Sprite', rect: null as Rect2 | null
 
 // The world canvas needs WebGL. The stub mounts the keys and one item that publishes its edit rect.
 vi.mock('../../world2D/World2DCanvas', async () => {
-  const { FocusSelection2D } = await import('./FocusSelection2D');
+  const { FocusSelection2D, useStage2D } = await import('./FocusSelection2D');
   const { useSyncExternalStore } = await import('react');
   type Source = import('@textscene/utils/externalStore').ExternalStore<
     import('../../world2D/stageView').StageView
@@ -19,6 +19,9 @@ vi.mock('../../world2D/World2DCanvas', async () => {
     usePublishEditRect(item.rect);
     return null;
   }
+  function StageProbe() {
+    return <span data-testid="has-stage" data-has-stage={useStage2D() !== null} />;
+  }
   return {
     World2DCanvas: function World({ view }: { view: Source }) {
       const { pan, zoom } = useSyncExternalStore(view.subscribe, view.get);
@@ -28,6 +31,7 @@ vi.mock('../../world2D/World2DCanvas', async () => {
             <Item />
           </NodePathProvider>
           <FocusSelection2D />
+          <StageProbe />
         </div>
       );
     },
@@ -130,5 +134,13 @@ describe('F in the 2D view', () => {
     press(document.body, { code: 'KeyF', key: 'f' });
 
     expect(world().dataset.pan).toBe(before);
+  });
+});
+
+describe('useStage2D', () => {
+  it('gives the stage to the parts inside the world', async () => {
+    await mountStage(null);
+
+    expect(screen.getByTestId('has-stage').dataset.hasStage).toBe('true');
   });
 });

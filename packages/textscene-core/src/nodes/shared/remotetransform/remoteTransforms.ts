@@ -283,12 +283,13 @@ export const relayInventory = perObject((tree: LiveTree) => {
   // Include relays without a valid target. A live remote_path write can give them one.
   const spatialSources: LiveLink[] = [];
   let followers: Map<LiveLink, LiveLink[]> | undefined;
+  let followers2D: Map<LiveLink, LiveLink[]> | undefined;
   tree.fold<LiveLink | undefined, void>(undefined, (link, parent, descend) => {
-    if (link.step.node.type === 'PathFollow3D' && parent?.step.node.type === 'Path3D') {
-      followers ??= new Map();
-      const children = followers.get(parent);
-      if (children) children.push(link);
-      else followers.set(parent, [link]);
+    if (parent && isFollowerOf(link, parent, 'PathFollow3D', 'Path3D')) {
+      followers = withFollower(followers, parent, link);
+    }
+    if (parent && isFollowerOf(link, parent, 'PathFollow2D', 'Path2D')) {
+      followers2D = withFollower(followers2D, parent, link);
     }
     if (link.step.node.type === 'BoneAttachment3D') {
       hasAttachment = true;
@@ -309,8 +310,25 @@ export const relayInventory = perObject((tree: LiveTree) => {
     }
     descend(link);
   });
-  return { relays, spatialSources, hasDriver, hasAttachment, followers };
+  return { relays, spatialSources, hasDriver, hasAttachment, followers, followers2D };
 });
+
+/** A follower binds to a direct parent of its path type only (path_2d.cpp:347, path_3d.cpp:385). */
+function isFollowerOf(link: LiveLink, parent: LiveLink, follower: string, path: string): boolean {
+  return link.step.node.type === follower && parent.step.node.type === path;
+}
+
+function withFollower(
+  followers: Map<LiveLink, LiveLink[]> | undefined,
+  parent: LiveLink,
+  link: LiveLink
+): Map<LiveLink, LiveLink[]> {
+  const byParent = followers ?? new Map<LiveLink, LiveLink[]>();
+  const children = byParent.get(parent);
+  if (children) children.push(link);
+  else byParent.set(parent, [link]);
+  return byParent;
+}
 
 /**
  * The entries that entering the tree puts on the transform-change list, in tree order: every
