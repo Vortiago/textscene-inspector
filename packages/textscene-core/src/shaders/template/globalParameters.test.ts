@@ -3,15 +3,15 @@ import type { FunctionNode } from '../language/shaderTree.js';
 import { withGlobalParameters } from './globalParameters.js';
 import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess } from './preprocess.js';
-import type { StageName } from './stages.js';
 import type { TemplateStageNode } from './templateTree.js';
 import { variantLines } from './variant.js';
+import { stageLinesOf, type StageName } from './stages.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 const COLOR = { name: 'color', type: 'vec4' };
 
 function stageOf(text: string, stage: StageName = 'fragment'): TemplateStageNode {
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+  const lines = stageLinesOf(text, 't.glsl');
   return parseTemplateStage(stage, preprocess(variantLines(lines, NO_DEFINES)));
 }
 

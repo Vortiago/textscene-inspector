@@ -6,6 +6,8 @@
  */
 
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../godot/classdb/indexedFamily.js';
+import { TILE_SET_OCCLUSION_LAYERS } from '../../godot/classdb/handRolledFamilies.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { warn } from '@textscene/utils/logger';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
@@ -55,10 +57,7 @@ export const TILE_SET: ResourceKind<TileSetModel> = {
   }),
 };
 
-const OCCLUSION_LAYER_KEY_RE = indexedKeyRegex(
-  '^occlusion_layer_(#)/(light_mask|sdf_collision)$',
-  'is_valid_int'
-);
+const OCCLUSION_LAYER_KEY_RE = familyKeyRegex(TILE_SET_OCCLUSION_LAYERS, '/(light_mask|sdf_collision)$');
 
 /** Each `occlusion_layer_N`, made by its first write, as in `TileSet::_set` (`tile_set.cpp:3839-3858`). */
 function decodeOcclusionLayers(properties: Readonly<Record<string, string>>): TileOcclusionLayer[] {

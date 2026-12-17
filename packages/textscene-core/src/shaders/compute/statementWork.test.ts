@@ -3,10 +3,11 @@ import type { DeclarationNode, FunctionNode } from '../language/shaderTree.js';
 import { parseTemplateStage } from '../template/parseTemplate.js';
 import { preprocess } from '../template/preprocess.js';
 import { expressionsWork, statementWork } from './statementWork.js';
+import { stageLinesOf } from '../template/stages.js';
 
 function statementsOf(body: string) {
   const text = `#version 450\nvoid main() {\n${body}\n}\n`;
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 'work.glsl', line: index + 1 }));
+  const lines = stageLinesOf(text, 'work.glsl');
   const stage = parseTemplateStage('compute', preprocess(lines));
   const main = stage.declarations.find((part): part is FunctionNode => part.kind === 'function')!;
   return main.body.statements;

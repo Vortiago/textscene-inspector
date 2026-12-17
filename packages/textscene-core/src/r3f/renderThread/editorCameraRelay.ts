@@ -7,19 +7,41 @@ import type {
   EditorCameraSlot,
   EditorCameraType,
 } from '../editorView/editorCamera/editorCameras.js';
-import type { PortChannel } from './portChannel.js';
+import type { PageChannel, WorkerChannel } from './portChannel.js';
 
 /** A bound camera's pose, and the scene it belongs to, as the page's camera keeps them. */
-interface CameraSnapshot {
+export interface CameraSnapshot {
   type: EditorCameraType;
   scene: string;
   pose: unknown;
 }
 
+export interface EditorCameraProtocol {
+  page: {
+    events: { cameraSetPose: CameraSnapshot };
+    serves: Record<never, never>;
+  };
+  worker: {
+    events: {
+      cameraBound: CameraSnapshot;
+      cameraPose: CameraSnapshot;
+      cameraUnbound: EditorCameraType;
+    };
+    serves: {
+      cameraGet(type: EditorCameraType, property: string): Promise<CommandValue | null>;
+      cameraSet(type: EditorCameraType, property: string, value: CommandValue): boolean | Promise<boolean>;
+      cameraCall(type: EditorCameraType, method: string, args: CommandValue[]): Promise<CommandValue | null>;
+    };
+  };
+}
+
 const CAMERA_TYPES: readonly EditorCameraType[] = ['Camera3D', 'Camera2D'];
 
 /** The worker's half: serves `cameras` to the page. */
-export function relayEditorCameras(channel: PortChannel, cameras: EditorCameras): EditorCameras {
+export function relayEditorCameras(
+  channel: WorkerChannel<EditorCameraProtocol>,
+  cameras: EditorCameras
+): EditorCameras {
   const bound = new Map<EditorCameraType, EditorCameraBacking>();
   const slots = new Map(CAMERA_TYPES.map((type) => [type, relaySlot(type)]));
 
@@ -59,30 +81,36 @@ export function relayEditorCameras(channel: PortChannel, cameras: EditorCameras)
     const result = await nodeOf(type).call(method, ...args.map(sceneValueOf));
     return isSceneValue(result) ? commandValue(result) : null;
   });
-  channel.on('cameraSetPose', ({ type, pose }: CameraSnapshot) => bound.get(type)?.setPose(pose));
+  channel.on('cameraSetPose', ({ type, pose }) => bound.get(type)?.setPose(pose));
 
   return { ...cameras, slot: (type) => slots.get(type)! };
 }
 
-/** The page's half: binds page cameras to the worker's. Returns the unbinding of each. */
-export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras): () => void {
+/** The page's half: binds page cameras to the worker's. Returns the stop, which unbinds each. */
+export function followWorkerCameras(
+  channel: PageChannel<EditorCameraProtocol>,
+  cameras: EditorCameras
+): () => void {
   const unbinds = new Map<EditorCameraType, () => void>();
   const followers = new Map<EditorCameraType, (snapshot: CameraSnapshot) => void>();
 
-  channel.on('cameraBound', (snapshot: CameraSnapshot) => {
-    unbinds.get(snapshot.type)?.();
-    const { backing, follow } = workerCamera(channel, snapshot);
-    followers.set(snapshot.type, follow);
-    unbinds.set(snapshot.type, cameras.slot(snapshot.type).bind(backing));
-  });
-  channel.on('cameraPose', (snapshot: CameraSnapshot) => followers.get(snapshot.type)?.(snapshot));
-  channel.on('cameraUnbound', (type: EditorCameraType) => {
-    unbinds.get(type)?.();
-    unbinds.delete(type);
-    followers.delete(type);
-  });
+  const stopListening = [
+    channel.on('cameraBound', (snapshot) => {
+      unbinds.get(snapshot.type)?.();
+      const { backing, follow } = workerCamera(channel, snapshot);
+      followers.set(snapshot.type, follow);
+      unbinds.set(snapshot.type, cameras.slot(snapshot.type).bind(backing));
+    }),
+    channel.on('cameraPose', (snapshot) => followers.get(snapshot.type)?.(snapshot)),
+    channel.on('cameraUnbound', (type) => {
+      unbinds.get(type)?.();
+      unbinds.delete(type);
+      followers.delete(type);
+    }),
+  ];
   // A terminated worker sends no `cameraUnbound`.
   return () => {
+    stopListening.forEach((stop) => stop());
     unbinds.forEach((unbind) => unbind());
     unbinds.clear();
     followers.clear();
@@ -90,22 +118,18 @@ export function followWorkerCameras(channel: PortChannel, cameras: EditorCameras
 }
 
 /** A camera the worker holds, as the page binds it. Its pose is the last the worker reported. */
-function workerCamera(channel: PortChannel, bound: CameraSnapshot) {
+function workerCamera(channel: PageChannel<EditorCameraProtocol>, bound: CameraSnapshot) {
   const { type } = bound;
   let latest = bound;
   const observers = new Set<() => void>();
   const backing: EditorCameraBacking = {
     get: async (property) => {
-      const value = await channel.request<CommandValue | null>('cameraGet', [type, property]);
+      const value = await channel.request('cameraGet', [type, property]);
       return value === null ? null : sceneValueOf(value);
     },
-    set: (property, value) => channel.request<boolean>('cameraSet', [type, property, commandValue(value)]),
+    set: (property, value) => channel.request('cameraSet', [type, property, commandValue(value)]),
     call: async (method, args) => {
-      const result = await channel.request<CommandValue | null>('cameraCall', [
-        type,
-        method,
-        args.map(commandValue),
-      ]);
+      const result = await channel.request('cameraCall', [type, method, args.map(commandValue)]);
       return result === null ? null : sceneValueOf(result);
     },
     pose: () => latest.pose,

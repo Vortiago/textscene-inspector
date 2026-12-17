@@ -12,7 +12,7 @@ import {
   statementExpressions,
   withSubExpressions,
 } from '../../language/treeWalk.js';
-import type { GlobalNode, TemplateStageNode } from '../templateTree.js';
+import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { BARRIER_CALLS, constructed, glslCall, scalar } from './computeCalls.js';
 
 /** A `shared` array of a compute stage, which a pass of its own fills as a texture one texel an entry. */
@@ -21,6 +21,20 @@ export interface SharedArray {
   readonly elementType: string;
   readonly length: number;
 }
+
+/** Whether `part` declares variables a work group shares. */
+export const isSharedGlobal = (part: TemplateDeclaration): part is GlobalNode =>
+  part.kind === 'global' && part.qualifiers.words.includes('shared');
+
+/**
+ * The names of every `shared` variable of `stage`.
+ *
+ * @canonical The shared variables of a compute stage
+ */
+export const sharedNamesOf = (stage: TemplateStageNode): Set<string> =>
+  new Set(
+    stage.declarations.filter(isSharedGlobal).flatMap((part) => part.declarators.map(({ name }) => name))
+  );
 
 /** The texture a pass after the fill reads a shared array from. */
 export const sharedTextureName = (name: string) => `compute_shared_${name}`;
@@ -36,7 +50,7 @@ const FLOAT_LANES: ReadonlyMap<string, string> = new Map([
 /** Each `shared` array of `stage`, or a refusal for one a texel cannot hold. */
 export function sharedArraysOf(stage: TemplateStageNode): SharedArray[] {
   return stage.declarations.flatMap((part) => {
-    if (part.kind !== 'global' || !part.qualifiers.words.includes('shared')) return [];
+    if (!isSharedGlobal(part)) return [];
     return part.declarators.map(({ name, arraySize }) => {
       if (!arraySize)
         throw new Error(`expected an array for the shared variable ${name}, found one ${part.type}`);

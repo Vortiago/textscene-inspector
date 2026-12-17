@@ -76,3 +76,12 @@ export const OPTION_BUTTON_ITEMS = defineIndexedFamily({
   countKey: { key: 'item_count' },
   outOfBounds: DROPPED_PAST_LENGTH,
 });
+
+/** No count property: the length is `get_layers_count`, and `_set` adds layers up to the index. */
+export const TILE_MAP_LAYERS = defineIndexedFamily({
+  owner: 'TileMap',
+  prefix: 'layer_',
+  indexParse: 'is_valid_int',
+  countKey: { key: null, cite: 'tile_map.cpp:1029' },
+  outOfBounds: { policy: 'assigned', at: 'tile_map.cpp:701' },
+});

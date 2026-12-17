@@ -1,4 +1,5 @@
 import { visitIndexedKeys } from '../../../../godot/classdb/indexedKey.js';
+import { TILE_MAP_LAYERS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { serialChildName, validateNodeName } from '../../../../godot/string/nodeName.js';
 import { unquoteString } from '../../../../parser/utils.js';
 import { LAYER_LEAVES } from '../shared/layerVector.js';
@@ -10,11 +11,16 @@ const NAME_FILL_CEILING = 1 << 16;
 export function tileMapLayerNames(properties: Readonly<Record<string, string>>): Map<number, string> {
   // `TileMap()` builds and names the first layer (:1014-1018).
   const names = new Map([[0, 'Layer0']]);
-  visitIndexedKeys(properties, 'layer_', 'is_valid_int', (_key, _indexText, index, leaf, value) => {
-    if (!LAYER_LEAVES.has(leaf)) return;
-    buildLayersTo(names, index);
-    if (leaf === 'name') rename(names, index, unquoteString(value));
-  });
+  visitIndexedKeys(
+    properties,
+    TILE_MAP_LAYERS.prefix,
+    TILE_MAP_LAYERS.indexParse,
+    (_key, _indexText, index, leaf, value) => {
+      if (!LAYER_LEAVES.has(leaf)) return;
+      buildLayersTo(names, index);
+      if (leaf === 'name') rename(names, index, unquoteString(value));
+    }
+  );
   return names;
 }
 

@@ -3,6 +3,7 @@ import type { Scene } from '../../scene/openScene.js';
 import { jobReportOf, setJobRecorder } from '../../scene/jobStore.js';
 import { JobRecorder, type JobReport } from '../frameProfile/jobRecorder.js';
 import { channelPair } from './portChannel.testkit';
+import type { JobRecordingProtocol } from './jobRecordingRelay';
 import { servePageJobRecording, serveWorkerJobRecording } from './jobRecordingRelay.js';
 import { configureJobWorkers, pageJobPolicy } from '../../workers/jobPolicy.js';
 
@@ -23,7 +24,7 @@ function workerReport(revision: number): JobReport {
 }
 
 function relayed() {
-  const { page, worker } = channelPair();
+  const { page, worker } = channelPair<JobRecordingProtocol>();
   return {
     page: servePageJobRecording(page),
     worker: serveWorkerJobRecording(worker, (task) => void task()),

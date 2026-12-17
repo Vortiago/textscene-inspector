@@ -3,17 +3,12 @@ import { rootName } from '../language/assignment.js';
 import { isCall, someIn } from '../language/treeWalk.js';
 import { atomicOperationOf } from '../template/glslBuiltIns.js';
 import type { ComputeProgram } from './computeProgram.js';
-import { declarationExpressions } from './declarationExpressions.js';
+import { declarationExpressions } from '../template/declarationExpressions.js';
+import { sharedNamesOf } from '../template/compute/sharedArrays.js';
 
 /** Whether an atomic can return another group's write: an image atomic, or one on no shared variable. */
 const hasCrossGroupAtomicsIn = (program: ComputeProgram): boolean => {
-  const shared = new Set(
-    program.stage.declarations.flatMap((declaration) =>
-      declaration.kind === 'global' && declaration.qualifiers.words.includes('shared')
-        ? declaration.declarators.map((declarator) => declarator.name)
-        : []
-    )
-  );
+  const shared = sharedNamesOf(program.stage);
   return program.stage.declarations.some((declaration) =>
     someIn(declarationExpressions(declaration), (node) => {
       if (!isCall(node)) return false;

@@ -103,6 +103,16 @@ describe('<RichTextLabel> (isolated painter contract)', () => {
     expect(meshesOf(renderer)).toHaveLength(1);
   });
 
+  it('draws the text before a tab stop that reads as nan', async () => {
+    const renderer = await render({ text: '[p tab_stops=0e999]a\tb[/p]', bbcodeEnabled: true });
+    await vi.waitFor(() => expect(meshesOf(renderer).length).toBeGreaterThanOrEqual(1));
+  });
+
+  it('draws the label around an image whose region overflows to infinity', async () => {
+    const renderer = await render({ text: 'a[img region=0,0,1e400,1e400]a.png[/img]', bbcodeEnabled: true });
+    await vi.waitFor(() => expect(meshesOf(renderer).length).toBeGreaterThanOrEqual(1));
+  });
+
   it('draws no mesh for empty text', async () => {
     const renderer = await render({ text: '' });
     expect(meshesOf(renderer)).toHaveLength(0);

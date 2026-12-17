@@ -4,6 +4,7 @@
  */
 
 import { warn } from '@textscene/utils/logger';
+import { SKIN_BINDS } from '../../godot/classdb/handRolledFamilies.js';
 import { declaredLeafResolver, indexedElements } from '../../godot/classdb/indexedKey.js';
 import { identityTransform3D } from '../../godot/math/transform3d.js';
 import { slotCount, slotInt } from '../../godot/variant/intSlots.js';
@@ -24,8 +25,8 @@ const BIND_LEAF = declaredLeafResolver(['bone', 'name', 'pose']);
  * and a negative `bind_count` leaves no binds (`:34`).
  */
 export function decodeSkin(properties: Record<string, string>): SkinBind[] {
-  const count = slotCount(properties.bind_count) ?? 0;
-  const written = indexedElements(properties, 'bind/', 'to_int', BIND_LEAF);
+  const count = slotCount(properties[SKIN_BINDS.countKey.key]) ?? 0;
+  const written = indexedElements(properties, SKIN_BINDS.prefix, SKIN_BINDS.indexParse, BIND_LEAF);
   return Array.from({ length: count }, (_unused, index) => bindOf(written.get(index)));
 }
 

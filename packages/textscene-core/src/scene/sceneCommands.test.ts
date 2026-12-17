@@ -53,6 +53,7 @@ async function loadedHudHost(): Promise<Scene> {
 
 /** The entries a log holds, read past its privacy: no public read shows a dropped entry. */
 const heldEntries = (log: SceneCommandLog) => (log as unknown as { entries: unknown[] }).entries.length;
+const replaysAll = () => true;
 
 describe('watchSceneCommands', () => {
   it('gives a scene opened later the text the host holds', async () => {
@@ -83,7 +84,7 @@ describe('watchSceneCommands', () => {
   it('names a node argument of a call by its path', () => {
     const log = new SceneCommandLog(SOURCE);
     const commands: SceneCommand[] = [];
-    log.watch((command) => commands.push(command));
+    log.watch((command) => commands.push(command), replaysAll);
     const host = openScene({ source: SOURCE, provider });
     log.callStarted('/root/Root', 'is_editable_instance', [host.getNode('Child')])(true);
     expect(commands.at(-1)).toEqual({
@@ -199,7 +200,7 @@ describe('SceneCommandLog', () => {
   it('keeps a running call ahead of a later write until it settles', () => {
     const log = new SceneCommandLog(SOURCE);
     const told: SceneCommand[] = [];
-    log.watch((command) => told.push(command));
+    log.watch((command) => told.push(command), replaysAll);
     const settle = log.callStarted('Child', 'set_z_index', [3]);
     log.set('Child', 'z_index', 5);
     expect(told.map(({ kind }) => kind)).toEqual(['source']);

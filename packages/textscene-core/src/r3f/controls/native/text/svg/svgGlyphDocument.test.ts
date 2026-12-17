@@ -38,6 +38,15 @@ describe('svgGlyphDocumentReader', () => {
     expect(read).toEqual({ xml: '<svg xmlns="ns"><g id="glyph1"/></svg>', embox: { x: 50, y: 300 } });
   });
 
+  it('reads an overflowing em box size as infinity (thorvg_svg_in_ot.cpp:86-92)', () => {
+    const read = svgGlyphDocumentReader()(
+      documentOf('<svg viewBox="0 0 1e400 5" height="1e400"><g id="glyph1"/></svg> '),
+      1,
+      UNITS_PER_EM
+    );
+    expect(read.embox).toEqual({ x: Infinity, y: Infinity });
+  });
+
   it('takes the em box of the face where the svg element gives none', () => {
     const read = svgGlyphDocumentReader()(documentOf('<svg><g id="glyph1"/></svg> '), 1, UNITS_PER_EM);
     expect([read.embox.x, read.embox.y]).toEqual([UNITS_PER_EM, UNITS_PER_EM]);
