@@ -686,6 +686,14 @@ _Avoid_: "scene status": the files a scene loads are **Scene file**s, a fact of 
 A Web Worker that draws a view's stage on the canvas the page transferred to it, so the page's thread stays free for input and the panels. It opens its own copy of the page's **scene** and applies each **scene command** in the page's order. The page keeps the view's status, the chrome, the 2D stage's pan and zoom and the browser's default actions, and forwards the rest of the input. A worker that fails hands the view to the page.
 _Avoid_: "offscreen view" (the canvas shows on the page). "Background renderer".
 
+**View stage** (`r3f/viewStage/viewStage.ts`):
+What a view mode's canvas is: its renderer options, its pixel ratio, its frame loop, whether it picks nodes and what it shows. The page's `<Canvas>` and a **render worker**'s root both read it, so a mode's rules are stated once.
+_Avoid_: "canvas config", "stage options".
+
+**Render channel protocol** (`ViewProtocol` and each relay's protocol, `r3f/renderThread/`):
+The names and payloads of the messages one part of the page and its **render worker** send, and the requests each serves, as a type map. Both ends of a **render worker**'s channel take their types from it.
+_Avoid_: "message schema".
+
 **Scene command** (`SceneCommand` in `scene/sceneCommands.ts`, ADR-0122):
 One thing a host did to an open **scene** since its text, as data: a new source, a property set, or a call on a node handle. A **render worker** applies them in order to its own copy of the scene, and its status counts how many it applied, so a status from before the last command settles nothing.
 _Avoid_: "patch", "diff" (a command names the act, not a text change).

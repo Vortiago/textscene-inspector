@@ -125,6 +125,34 @@ interface PendingCapture {
   reject(error: Error): void;
 }
 
+/** The first settle `settledFor` reads, now or at a later notice of `subscribe`, until `signal` aborts. */
+export function whenSettledOn(
+  subscribe: (listener: () => void) => () => void,
+  settledFor: () => ViewSettled | null,
+  signal?: AbortSignal
+): Promise<ViewSettled> {
+  const now = settledFor();
+  if (now) return Promise.resolve(now);
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const stopListening = subscribe(() => {
+      const value = settledFor();
+      if (!value) return;
+      stop();
+      resolve(value);
+    });
+    const abandon = () => {
+      stop();
+      reject(signal!.reason);
+    };
+    function stop(): void {
+      stopListening();
+      signal?.removeEventListener('abort', abandon);
+    }
+    signal?.addEventListener('abort', abandon, { once: true });
+  });
+}
+
 export function createViewStatusStore(): ViewStatusStore {
   // A count of announcements, so the store notifies on each one.
   const announcements = createExternalStore(0);
@@ -230,26 +258,7 @@ export function createViewStatusStore(): ViewStatusStore {
   function whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled> {
     // Read at each announcement, so a wait follows every scene switch after it.
     const settledFor = () => (shown === undefined || live === shown() ? settled() : null);
-    const now = settledFor();
-    if (now) return Promise.resolve(now);
-    if (signal?.aborted) return Promise.reject(signal.reason);
-    return new Promise((resolve, reject) => {
-      const stopListening = announcements.subscribe(() => {
-        const value = settledFor();
-        if (!value) return;
-        stop();
-        resolve(value);
-      });
-      const abandon = () => {
-        stop();
-        reject(signal!.reason);
-      };
-      function stop(): void {
-        stopListening();
-        signal?.removeEventListener('abort', abandon);
-      }
-      signal?.addEventListener('abort', abandon, { once: true });
-    });
+    return whenSettledOn(announcements.subscribe, settledFor, signal);
   }
 
   function captureImage(): Promise<RgbaImage> {

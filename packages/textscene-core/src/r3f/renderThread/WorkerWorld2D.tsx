@@ -16,7 +16,21 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useRootScene } from '../hooks/useRootScene.js';
 import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
 import { CanvasViewReport } from '../viewStatus/CanvasViewReport.js';
-import type { PortChannel } from './portChannel.js';
+import type { ProjectViewportSize } from '../../parser/projectSettingsParser.js';
+import type { WorkerChannel } from './portChannel.js';
+import type { SelectionMarker2D } from '../editorView/Canvas2DStage/selectionMarker2D.js';
+
+export interface World2DProtocol {
+  page: { events: Record<never, never>; serves: Record<never, never> };
+  worker: {
+    events: {
+      viewportSize2D: ProjectViewportSize;
+      drawnView2D: StageView;
+      selectionMarker2D: SelectionMarker2D | null;
+    };
+    serves: Record<never, never>;
+  };
+}
 
 /** What the worker keeps of a 2D stage between renders: the page's view and the world's reads. */
 export interface World2D {
@@ -34,7 +48,13 @@ export function createWorld2D(): World2D {
 const NO_ENTRIES: readonly never[] = [];
 
 /** As `Canvas2DStage`'s world, with the project's viewport size sent to the page's chrome. */
-export function WorkerWorld2D({ world, channel }: { world: World2D; channel: PortChannel }) {
+export function WorkerWorld2D({
+  world,
+  channel,
+}: {
+  world: World2D;
+  channel: WorkerChannel<World2DProtocol>;
+}) {
   const { rootScene, nodes } = useRootScene();
   const { viewportSize } = useProjectSettings();
   const [editRects] = useState(createEditRects);
@@ -62,7 +82,13 @@ export function WorkerWorld2D({ world, channel }: { world: World2D; channel: Por
 }
 
 /** Tells the page each view a frame draws, in that frame, so its chrome moves with the world. */
-function ReportDrawnView({ view, channel }: { view: ExternalStore<StageView>; channel: PortChannel }) {
+function ReportDrawnView({
+  view,
+  channel,
+}: {
+  view: ExternalStore<StageView>;
+  channel: WorkerChannel<World2DProtocol>;
+}) {
   const reported = useRef<StageView | null>(null);
   useFrame(() => {
     const drawn = view.get();
@@ -74,7 +100,13 @@ function ReportDrawnView({ view, channel }: { view: ExternalStore<StageView>; ch
 }
 
 /** Tells the page each selection marker the world writes, so the page's chrome draws it with the frame. */
-function ReportSelectionMarker({ stage2D, channel }: { stage2D: Stage2D; channel: PortChannel }) {
+function ReportSelectionMarker({
+  stage2D,
+  channel,
+}: {
+  stage2D: Stage2D;
+  channel: WorkerChannel<World2DProtocol>;
+}) {
   const { selectionMarker } = stage2D;
   useEffect(
     () => selectionMarker.subscribe(() => channel.send('selectionMarker2D', selectionMarker.get())),

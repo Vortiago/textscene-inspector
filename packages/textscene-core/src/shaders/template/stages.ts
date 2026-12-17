@@ -10,6 +10,14 @@ export interface StageLine {
   readonly line: number;
 }
 
+/**
+ * Each line of `text` as a stage line of `file`.
+ *
+ * @canonical The stage lines of a source text
+ */
+export const stageLinesOf = (text: string, file: string): StageLine[] =>
+  text.split('\n').map((line, index) => ({ text: line, file, line: index + 1 }));
+
 export type TemplateStages = Partial<Record<StageName, readonly StageLine[]>>;
 
 /** The text of a file of Godot's shaders by its path, as `environment/sky.glsl`, or nothing. */

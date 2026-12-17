@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseTemplateStage } from '../parseTemplate.js';
-import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
-import { variantLines } from '../variant.js';
 import { computePasses } from './computePasses.js';
-
-const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
+import { computeStageOf } from './computeStage.testkit.js';
 /** The compute stage of `main`, over a buffer of items of two texels after a header of one. */
 function stageOf(main: string) {
   const text = [
@@ -15,8 +10,7 @@ function stageOf(main: string) {
     'layout(set = 0, binding = 0, std430) restrict buffer Items {\n\tuint count;\n\tItem data[];\n} items;',
     `void main() {\n${main}\n}`,
   ].join('\n');
-  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-  return parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
+  return computeStageOf(text);
 }
 
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;

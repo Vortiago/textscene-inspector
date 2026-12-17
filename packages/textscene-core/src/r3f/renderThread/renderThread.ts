@@ -3,18 +3,19 @@ import { servePageTransport } from './animationTransportRelay.js';
 import type { Scene } from '../../scene/openScene.js';
 import { watchSceneCommands } from '../../scene/sceneCommands.js';
 import { servePageJobRecording } from './jobRecordingRelay.js';
-import type { RgbaImage } from '../../utils/encodePng.js';
 import type { ViewportMode } from '../viewportMode.js';
 import { createPortChannel } from './portChannel.js';
 import { pageMessageCounter } from './messageCounter.js';
 import { servePageFrames } from './pageFramePacing.js';
 import { providerReach, serveProvider } from './remoteProvider.js';
-import {
-  createRemoteViewStatus,
-  type RemoteViewStatus,
-  type WorkerStatusReport,
-} from './remoteViewStatus.js';
-import type { StageInput, StageRequest, StageSize, WorkerViewOptions } from './renderThreadMessages.js';
+import { createRemoteViewStatus, type RemoteViewStatus } from './remoteViewStatus.js';
+import type {
+  RenderProtocol,
+  StageInput,
+  StageRequest,
+  StageSize,
+  WorkerViewOptions,
+} from './renderThreadMessages.js';
 import type { EditorCameras } from '../editorView/editorCamera/editorCameras.js';
 import type { FreelookState } from '../editorView/freelook.js';
 import { mirrorWorkerPlayback } from './playbackRelay.js';
@@ -22,9 +23,6 @@ import { followWorkerCameras } from './editorCameraRelay.js';
 import { recordWorkerFrames } from './frameRecorderRelay.js';
 import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
 import { browserSvgDraw } from '../controls/native/text/svg/browserSvgPicture.js';
-import type { ContentBox } from '../controls/native/text/svg/contentBox/contentBox.js';
-import type { SvgGlyphPlacement } from '../controls/native/text/svg/svgGlyphPlacement.js';
-import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { pageEnvironment } from '../../utils/pageEnvironment.js';
 import type { StageView } from '../world2D/stageView.js';
 import type { World2DReads } from '../editorView/Canvas2DStage/FocusSelection2D.js';
@@ -55,22 +53,22 @@ export interface RenderThread {
   update(options: WorkerViewOptions): void;
   resize(size: StageSize): void;
   /** The path a click in the worker's stage picked, or null for a click on nothing. */
-  onSelect(listener: (path: string | null) => void): void;
+  onSelect(listener: (path: string | null) => void): () => void;
   input(input: StageInput): void;
   /** What the worker's stand-in asks of the stage's canvas. */
-  onStageRequest(listener: (request: StageRequest) => void): void;
+  onStageRequest(listener: (request: StageRequest) => void): () => void;
   /** Binds the page's editor cameras to the worker's while its stages bind them. */
   followCameras(cameras: EditorCameras): void;
   /** The freelook of the worker's 3D stage, or null once it has none. */
-  onFreelook(listener: (state: FreelookState | null) => void): void;
+  onFreelook(listener: (state: FreelookState | null) => void): () => void;
   /** The 2D world's view, which the page's chrome pans and zooms. */
   showView2D(view: StageView): void;
   /** Each 2D view the worker drew, which the page's chrome shows so the two move together. */
-  onDrawnView2D(listener: (view: StageView) => void): void;
+  onDrawnView2D(listener: (view: StageView) => void): () => void;
   /** Each marker the worker's 2D world draws for the selection, or null for none. */
-  onSelectionMarker2D(listener: (marker: SelectionMarker2D | null) => void): void;
+  onSelectionMarker2D(listener: (marker: SelectionMarker2D | null) => void): () => void;
   /** The project's viewport size, as the worker's 2D world resolves it. */
-  onViewportSize2D(listener: (size: ProjectViewportSize) => void): void;
+  onViewportSize2D(listener: (size: ProjectViewportSize) => void): () => void;
   /** Where the worker's 2D world places each node, for the page's focus keys. */
   reads2D: World2DReads;
   /** The page's animation transport, which drives the worker's players, or null with none. */
@@ -83,8 +81,11 @@ export interface RenderThread {
 }
 
 export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
-  const remote = createRemoteViewStatus({ capture: () => channel.request<RgbaImage>('capture', []) });
-  const channel = createPortChannel(worker, pageMessageCounter(remote));
+  const remote = createRemoteViewStatus({ capture: () => channel.request('capture', []) });
+  const channel = createPortChannel<RenderProtocol['page'], RenderProtocol['worker']>(
+    worker,
+    pageMessageCounter(remote)
+  );
   let stopServing = () => {};
   let stopCommands = () => {};
   let stopFollowing = () => {};
@@ -96,22 +97,22 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   channel.on('askFrame', pageFrames.ask);
   const transport = servePageTransport(channel);
   const jobs = servePageJobRecording(channel);
-  channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
-  channel.serve('decodeImage', decodeOnPage, (pixels) => [
-    (pixels as ImagePixels).data.buffer as ArrayBuffer,
-  ]);
+  channel.on('status', (report) => remote.reported(report));
+  channel.serve('decodeImage', decodeOnPage, (pixels) => [pixels.data.buffer as ArrayBuffer]);
   const svgDraw = browserSvgDraw();
   channel.serve(
     'drawSvgGlyph',
-    (xml: string, box: ContentBox, placement: SvgGlyphPlacement) => svgDraw?.(xml, box, placement) ?? null,
-    (texels) => (texels ? [(texels as Uint8ClampedArray).buffer as ArrayBuffer] : [])
+    async (xml, box, placement) => (await svgDraw?.(xml, box, placement)) ?? null,
+    (texels) => (texels ? [texels.buffer as ArrayBuffer] : [])
   );
   worker.addEventListener('error', (event) => {
     // The page handles it: the browser reports no uncaught error for it then.
     event.preventDefault();
     failed(`the render worker failed: ${event.message}`);
   });
-  channel.on('failure', (reason: string) => failed(`the render worker failed: ${reason}`));
+  channel.on('failure', (reason) => failed(`the render worker failed: ${reason}`));
+
+  let sentSize: StageSize | null = null;
 
   return {
     status: remote.source,
@@ -136,10 +137,16 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
         failed(`the page could not transfer the canvas: ${String(error)}`);
         return;
       }
+      sentSize = size;
       channel.send('mount', { view, canvas: offscreen, mode, options, size }, [offscreen]);
     },
     update: (options) => channel.send('options', options),
-    resize: (size) => channel.send('resize', size),
+    resize(size) {
+      // A ResizeObserver's first notice repeats the size the mount sent.
+      if (sentSize && isSameSize(sentSize, size)) return;
+      sentSize = size;
+      channel.send('resize', size);
+    },
     onSelect: (listener) => channel.on('select', listener),
     input: (input) => channel.send('input', input),
     onStageRequest: (listener) => channel.on('stageRequest', listener),
@@ -177,3 +184,6 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     },
   };
 }
+
+const isSameSize = (a: StageSize, b: StageSize) =>
+  a.width === b.width && a.height === b.height && a.devicePixelRatio === b.devicePixelRatio;

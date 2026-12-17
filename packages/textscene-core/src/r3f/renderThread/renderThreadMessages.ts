@@ -1,6 +1,22 @@
 import type { ViewQuality, ViewShow } from '@textscene/utils/viewShow';
 import type { ViewportMode } from '../viewportMode.js';
-import type { ProviderReach } from './remoteProvider.js';
+import type { SceneCommand } from '../../scene/sceneCommands.js';
+import type { PageEnvironment } from '../../utils/pageEnvironment.js';
+import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
+import type { ContentBox } from '../controls/native/text/svg/contentBox/contentBox.js';
+import type { SvgGlyphPlacement } from '../controls/native/text/svg/svgGlyphPlacement.js';
+import type { World2DReads } from '../editorView/Canvas2DStage/FocusSelection2D.js';
+import type { FreelookState } from '../editorView/freelook.js';
+import type { StageView } from '../world2D/stageView.js';
+import type { AnimationTransportProtocol } from './animationTransportRelay.js';
+import type { CaptureProtocol } from './captureRelay.js';
+import type { EditorCameraProtocol } from './editorCameraRelay.js';
+import type { FrameRecorderProtocol } from './frameRecorderRelay.js';
+import type { JobRecordingProtocol } from './jobRecordingRelay.js';
+import type { PlaybackProtocol } from './playbackRelay.js';
+import type { ProviderReach, RemoteProviderProtocol } from './remoteProvider.js';
+import type { WorkerStatusReport } from './remoteViewStatus.js';
+import type { World2DProtocol } from './WorkerWorld2D.js';
 
 /** The page opened, or switched to, a scene: the worker opens its own copy, and its commands follow. */
 export interface WorkerSceneOpen {
@@ -51,3 +67,56 @@ export interface StageInput {
 export type StageRequest =
   | { kind: 'pointerCapture'; pointerId: number; isCaptured: boolean }
   | { kind: 'pointerLock'; isLocked: boolean };
+
+/** The messages of the view itself: the stage, its scene and its input. */
+export interface ViewProtocol {
+  page: {
+    events: {
+      environment: PageEnvironment;
+      pageFrame: null;
+      scene: WorkerSceneOpen;
+      command: SceneCommand;
+      mount: StageMount;
+      options: WorkerViewOptions;
+      resize: StageSize;
+      input: StageInput;
+      view2D: StageView;
+      dispose: null;
+    };
+    serves: {
+      decodeImage(url: string, scale: number): Promise<ImagePixels>;
+      drawSvgGlyph(
+        xml: string,
+        box: ContentBox,
+        placement: SvgGlyphPlacement
+      ): Promise<Uint8ClampedArray | null>;
+    };
+  };
+  worker: {
+    events: {
+      askFrame: null;
+      status: WorkerStatusReport;
+      failure: string;
+      select: string | null;
+      stageRequest: StageRequest;
+      freelook: FreelookState | null;
+    };
+    serves: {
+      rectOf2D: World2DReads['rectOf'];
+      cameraView2D: World2DReads['cameraViewOf'];
+      selectAt2D: World2DReads['selectAt'];
+      assertCamera(path: string): void | Promise<void>;
+    };
+  };
+}
+
+/** Every message of the render channel: the view's, and each relay's. */
+export type RenderProtocol = ViewProtocol &
+  AnimationTransportProtocol &
+  CaptureProtocol &
+  EditorCameraProtocol &
+  FrameRecorderProtocol &
+  JobRecordingProtocol &
+  PlaybackProtocol &
+  RemoteProviderProtocol &
+  World2DProtocol;

@@ -5,10 +5,8 @@ import type { Node, TextureNode } from 'three/webgpu';
 import { generatedFragmentShader, generatedMaterialProgram } from '../../generatedShader.testkit.js';
 import { computePasses } from './computePasses.js';
 import { ownTemplateStage } from '../link.js';
-import { parseTemplateStage } from '../parseTemplate.js';
-import { preprocess } from '../preprocess.js';
-import { variantLines } from '../variant.js';
 import { disposeDraw, emitComputePass, UnemittedCallError } from './emitComputePass.js';
+import { computeStageOf } from './computeStage.testkit.js';
 
 /** The draw of the downsampler's one pass, with its fragment shader built. */
 function downsampler() {
@@ -120,8 +118,6 @@ describe('disposeDraw', () => {
 
 describe('UnemittedCallError', () => {
   const UNEMITTED_STATEMENT = 'int packed = packInt2x16(i16vec2(1));';
-  const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
-
   /** The pass of a compute stage whose `main` runs `statement` and stores one texel. */
   function passRunning(statement: string) {
     const text = [
@@ -129,8 +125,7 @@ describe('UnemittedCallError', () => {
       'layout(rgba16f) uniform restrict writeonly image2D target;',
       `void main() {\n${statement}\nimageStore(target, ivec2(gl_GlobalInvocationID.xy), vec4(1.0));\n}`,
     ].join('\n');
-    const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
-    return computePasses(parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES))))[0]!;
+    return computePasses(computeStageOf(text))[0]!;
   }
 
   it('is thrown for a built-in call that three has no node for', () => {

@@ -267,6 +267,13 @@ export class ExpressionCompiler implements PlaceContext {
     const target = this.place(targetNode!);
     const value = this.expression(valueNode!);
     // The target is read after the value runs, as Godot's GPU loads it after the right side.
+    if (!hasDynamicIndex(targetNode!))
+      return (frame) => {
+        const right = value(frame);
+        const result = binary(target.read(frame), right);
+        target.write(frame, result);
+        return result;
+      };
     return (frame) => {
       const bound = target.bind(frame);
       const right = value(frame);
@@ -280,6 +287,13 @@ export class ExpressionCompiler implements PlaceContext {
     const next = stepped(node.type, node.op.endsWith('INCREMENT') ? 1 : -1);
     const target = this.place(node.operands[0]!);
     const givesOld = node.op.startsWith('OP_POST_');
+    if (!hasDynamicIndex(node.operands[0]!))
+      return (frame) => {
+        const old = target.read(frame);
+        const result = next(old);
+        target.write(frame, result);
+        return givesOld ? old : result;
+      };
     return (frame) => {
       const bound = target.bind(frame);
       const old = bound.read();

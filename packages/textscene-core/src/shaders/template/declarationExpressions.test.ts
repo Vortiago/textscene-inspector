@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compileComputeStage } from './compileCompute.js';
+import { compileComputeStage } from '../compute/compileCompute.js';
 import { declarationExpressions } from './declarationExpressions.js';
 
 function declarationsOf(body: string) {
