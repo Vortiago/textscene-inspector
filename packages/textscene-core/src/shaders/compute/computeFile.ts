@@ -3,7 +3,7 @@ import { getBaseDir, isAbsolutePath, pathJoin, simplifyPath } from '../../godot/
 import { BUILT_IN_SHADER_INCLUDES } from '../../godot/rendering/shaderIncludes.js';
 import { TEMPLATE_FILES } from '../template/templateFiles.generated.js';
 import type { StageLine } from '../template/stages.js';
-import { lineCountOf, spendCompileWork, spendLinesOf } from '../language/compileWork.js';
+import { LINE_STEPS, lineCountOf, spendCompileWork, spendLinesOf } from '../language/compileWork.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { ComputeRefusal } from './computeRefusal.js';
 
@@ -234,7 +234,7 @@ function withVersionDefines(lines: readonly StageLine[], defines: string): Stage
   if (!lines.length) return [];
   const position = at(lines[0]!.file, 1);
   checkStageCharacters(characters, 'the version defines of this stage', position);
-  spendCompileWork(replaced * lineCountOf(defines), position);
+  spendCompileWork(replaced * lineCountOf(defines) * LINE_STEPS, position);
   return lines.flatMap((line) =>
     line.text.includes(VERSION_DEFINES)
       ? line.text

@@ -49,6 +49,9 @@ export function lineCountOf(text: string): number {
   return lines;
 }
 
+/** The steps a line costs: a split builds a string and a stage line for each, so a file holds 65,536. */
+export const LINE_STEPS = 16;
+
 /** Counts the lines of `text` against the running budget, before a caller splits it. */
 export const spendLinesOf = (text: string, position: SourcePosition): void =>
-  spendCompileWork(lineCountOf(text), position);
+  spendCompileWork(lineCountOf(text) * LINE_STEPS, position);

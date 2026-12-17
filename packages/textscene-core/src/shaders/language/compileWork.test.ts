@@ -55,10 +55,10 @@ describe('lineCountOf', () => {
 });
 
 describe('spendLinesOf', () => {
-  it('spends one step for each line', () => {
+  it('spends 16 steps for each line, as a split builds a string and a stage line for each', () => {
     const spend = (text: string) =>
       withCompileWork(() => {
-        spendCompileWork(STEPS_AT_MOST - 2, AT);
+        spendCompileWork(STEPS_AT_MOST - 2 * 16, AT);
         spendLinesOf(text, AT);
       });
     expect(() => spend('a\nb')).not.toThrow();

@@ -65,6 +65,19 @@ describe('compileCompute', () => {
     expect(refusal).toMatchObject({ position: { line: 5 }, stageLine: 4 });
   });
 
+  it('refuses a file of more lines than the compile work budget splits', () => {
+    const { refusal } = compileCompute({
+      path: 'res://file.glsl',
+      text: `#[compute]\n${'\n'.repeat(100_000)}${STAGE}`,
+    });
+    expect(refusal?.message).toContain('compile work: expected at most 1048576 steps');
+  });
+
+  it('refuses a stage of more lines than the compile work budget splits', () => {
+    const { refusal } = compileComputeStage({ path: 'stage.glsl', text: `${'\n'.repeat(100_000)}${STAGE}` });
+    expect(refusal?.message).toContain('compile work: expected at most 1048576 steps');
+  });
+
   it('compiles the version the caller names, with its defines', () => {
     const text = `#[versions]\nwide = "#define SIZE 8";\n#[compute]\n#version 450\nVERSION_DEFINES\nlayout(local_size_x = SIZE) in;\nvoid main() {}\n`;
     const { program } = compileCompute({ path: 'res://file.glsl', text, version: 'wide' });
