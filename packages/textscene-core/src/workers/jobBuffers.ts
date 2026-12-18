@@ -26,6 +26,10 @@ export const jobBuffers: JobBuffers = {
     input: ({ surface }) => arrayBytes(Object.values(surface)),
     output: (lods) => lods.map(({ indices }) => indices.buffer),
   },
+  'occluder-bvh': {
+    input: ({ vertices, indices, transform }) => arrayBytes([vertices, indices, transform]),
+    output: ({ corners, bounds, links }) => [corners.buffer, bounds.buffer, links.buffer],
+  },
   'padded-atlas': {
     input: ({ pixels }) => pixels.data.buffer.byteLength,
     output: ({ data }) => [data.buffer],

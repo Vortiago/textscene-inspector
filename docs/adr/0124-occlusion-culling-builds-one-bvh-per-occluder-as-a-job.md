@@ -1,4 +1,4 @@
-# Occlusion culling casts one BVH per occluder on the page thread
+# Occlusion culling builds one BVH per occluder as a job
 
 - Status: Accepted.
 - Related: ADR-0075 (any Godot project), ADR-0122 (the render worker).
@@ -9,10 +9,10 @@ Godot culls a geometry instance that its occluders hide wholly from the camera (
 
 ## Decision
 
-**Each OccluderInstance3D keeps its own BVH, built by binned surface-area splits on the page thread. The occlusion buffer, its jitter, its mips and its test are Godot's.**
+**Each OccluderInstance3D keeps its own BVH, built by binned surface-area splits in a worker job. The occlusion buffer, its jitter, its mips and its test are Godot's.**
 
 - One BVH per occluder, not Embree's one per scenario, so moving or hiding one occluder rebuilds no other. A hit counts on either face of a triangle, as Embree's does.
-- The BVH builds in the frame that first needs it, not in a thread for the next frame. A culled frame never uses an occluder older than its node.
+- The BVH builds as an `occluder-bvh` worker job, as Godot builds the scenario in a thread. Until it lands, the cast passes that occluder, and after a move it casts against the last BVH that landed. A landed build asks for a frame.
 - The buffer counts `navigator.hardwareConcurrency` as Godot's thread count (`os.h:335`), and casts all its rays in one thread.
 - Each camera keeps its own buffer. The jitter and the occlusion timeouts count casts, one count for every camera, where Godot counts drawn frames.
 - Only the colour pass of a geometry instance reads the result. A light, a decal and a reflection probe are not culled by occlusion (#2625).
@@ -20,5 +20,6 @@ Godot culls a geometry instance that its occluders hide wholly from the camera (
 ## Consequences
 
 - The culled instances match Godot's at every value the value check tried: occluder shapes, sizes, rotations, an orthographic camera and jitter on and off.
-- The first frame after an occluder loads or moves pays for its build: about 640 ms on four cores for the demo's 191,000 triangles. Each frame then casts in about 2.5 ms. The frame profile shows both under its Occlusion culling step.
+- No frame waits for a build: the demo's 191,000 triangles take about 640 ms in the job, and the Jobs panel shows it. Each frame then casts in about 2.5 ms, under the frame profile's Occlusion culling step.
+- For the frames a build runs, the view draws what the last landed BVH hides, or every instance before the first one lands.
 - A light, decal or probe hidden behind an occluder still costs its draw. It lights nothing a camera sees, so no pixel differs.

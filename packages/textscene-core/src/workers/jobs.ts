@@ -7,6 +7,7 @@
 import { noiseTexture2DLevels, type NoiseTexture2DInput } from '../resources/textures/noisetexture2d/pixels';
 import type { MipLevel } from '../resources/processing/mipChain';
 import { noiseTexture3DTexels, type NoiseTexture3DInput } from '../resources/textures/noisetexture3d/texels';
+import { buildOccluderBvh, type OccluderBvhArrays } from '../godot/rendering/occlusion/occluderBvh';
 import {
   paddedAtlasPixels,
   type AtlasPixels,
@@ -27,6 +28,13 @@ interface TexelsOutput {
   texels: Uint8Array;
 }
 
+export interface OccluderBvhInput {
+  vertices: Float32Array;
+  indices: Uint32Array;
+  /** The occluder's world matrix, column-major. */
+  transform: Float64Array;
+}
+
 interface PaddedAtlasInput {
   pixels: AtlasPixels;
   layout: PaddedAtlasLayout;
@@ -40,6 +48,15 @@ export const WORKER_JOBS = {
   'noise-texture-3d': {
     run: (input: NoiseTexture3DInput): TexelsOutput => ({ texels: noiseTexture3DTexels(input) }),
     transfer: (output: TexelsOutput) => [output.texels.buffer],
+  },
+  'occluder-bvh': {
+    run: ({ vertices, indices, transform }: OccluderBvhInput): OccluderBvhArrays =>
+      buildOccluderBvh(vertices, indices, transform),
+    transfer: (output: OccluderBvhArrays) => [
+      output.corners.buffer,
+      output.bounds.buffer,
+      output.links.buffer,
+    ],
   },
   'padded-atlas': {
     run: ({ pixels, layout }: PaddedAtlasInput): AtlasPixels => paddedAtlasPixels(pixels, layout),

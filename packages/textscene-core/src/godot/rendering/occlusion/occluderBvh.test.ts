@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OccluderBvh } from './occluderBvh';
+import { buildOccluderBvh, OccluderBvh } from './occluderBvh';
 
 /** A square of side 2 at depth `z`, facing +z, as two triangles. */
 function square(z: number, centreX = 0): number[] {
@@ -7,10 +7,11 @@ function square(z: number, centreX = 0): number[] {
 }
 
 function bvhOf(vertices: number[], indices: number[]): OccluderBvh {
-  return new OccluderBvh(Float32Array.from(vertices), Uint32Array.from(indices));
+  return new OccluderBvh(buildOccluderBvh(Float32Array.from(vertices), Uint32Array.from(indices), IDENTITY));
 }
 
 const FORWARD = [0, 0, -1] as const;
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 describe('the occluder ray cast that stands in for Embree (raycast_occlusion_cull.cpp:500-509)', () => {
   it('gives the distance to the triangle a ray hits', () => {
@@ -63,5 +64,13 @@ describe('the occluder ray cast that stands in for Embree (raycast_occlusion_cul
       const nearest = Math.min(...alone.map((one) => one.closestHit(origin, unit, 0, 100)));
       expect(bvh.closestHit(origin, unit, 0, 100)).toBeCloseTo(nearest, 5);
     }
+  });
+
+  it('places the triangles by the transform', () => {
+    const shifted = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -3, 1];
+    const bvh = new OccluderBvh(
+      buildOccluderBvh(Float32Array.from(square(-5)), Uint32Array.from([0, 1, 2, 0, 2, 3]), shifted)
+    );
+    expect(bvh.closestHit([0.2, 0.3, 0], FORWARD, 0, 100)).toBeCloseTo(8, 6);
   });
 });

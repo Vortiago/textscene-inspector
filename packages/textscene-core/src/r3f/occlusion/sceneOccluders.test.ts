@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { occluderMesh } from '../../godot/scene/occluder';
-import { registerOccluder, SceneOccluders, sceneOccluders } from './sceneOccluders';
+import { SceneOccluders, sceneOccluders } from './sceneOccluders';
+import { registerSettlingOccluder, settleBuilds } from './sceneOccluders.testkit';
 
 /** A 4x4 quad occluder on a group placed at `z`, facing the camera at the origin. */
 function quadAt(scene: THREE.Scene, z: number): THREE.Group {
@@ -23,56 +24,111 @@ describe('the occluders of a scene', () => {
 
   it('has its occluders once one registers', () => {
     const scene = new THREE.Scene();
-    registerOccluder(scene, {
-      mesh: occluderMesh({ kind: 'quad', size: { x: 2, y: 2 } }),
-      object: new THREE.Group(),
-    });
+    registerSettlingOccluder(scene, QUAD, new THREE.Group());
     expect(sceneOccluders(scene)).toBeInstanceOf(SceneOccluders);
   });
 
-  it('stops a ray at a registered occluder, placed by its node', () => {
+  it('stops a ray at a registered occluder, placed by its node', async () => {
     const scene = new THREE.Scene();
-    registerOccluder(scene, { mesh: QUAD, object: quadAt(scene, -5) });
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -5));
     const occluders = sceneOccluders(scene)!;
     occluders.update();
+    await settleBuilds();
     expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(5, 5);
   });
 
-  it('follows the node when it moves', () => {
+  it('follows the node when it moves', async () => {
     const scene = new THREE.Scene();
     const group = quadAt(scene, -5);
-    registerOccluder(scene, { mesh: QUAD, object: group });
+    registerSettlingOccluder(scene, QUAD, group);
     const occluders = sceneOccluders(scene)!;
     occluders.update();
+    await settleBuilds();
     group.position.z = -8;
     scene.updateMatrixWorld();
     occluders.update();
+    await settleBuilds();
     expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(8, 5);
   });
 
-  it('lets a ray pass an occluder hidden in the tree (renderer_scene_cull.cpp:1078)', () => {
+  it('lets a ray pass an occluder hidden in the tree (renderer_scene_cull.cpp:1078)', async () => {
     const scene = new THREE.Scene();
     const group = quadAt(scene, -5);
-    registerOccluder(scene, { mesh: QUAD, object: group });
+    registerSettlingOccluder(scene, QUAD, group);
     group.visible = false;
     const occluders = sceneOccluders(scene)!;
     occluders.update();
+    await settleBuilds();
     expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBe(100);
   });
 
-  it('gives the nearest of several occluders', () => {
+  it('gives the nearest of several occluders', async () => {
     const scene = new THREE.Scene();
-    registerOccluder(scene, { mesh: QUAD, object: quadAt(scene, -9) });
-    registerOccluder(scene, { mesh: QUAD, object: quadAt(scene, -3) });
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -9));
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -3));
     const occluders = sceneOccluders(scene)!;
     occluders.update();
+    await settleBuilds();
     expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(3, 5);
   });
 
   it('forgets an occluder that leaves', () => {
     const scene = new THREE.Scene();
-    const leave = registerOccluder(scene, { mesh: QUAD, object: quadAt(scene, -5) });
+    const leave = registerSettlingOccluder(scene, QUAD, quadAt(scene, -5));
     leave();
     expect(sceneOccluders(scene)).toBeNull();
+  });
+
+  it('lets every ray pass until the BVH arrives, as Godot casts against its last committed scene', () => {
+    const scene = new THREE.Scene();
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -5));
+    const occluders = sceneOccluders(scene)!;
+    occluders.update();
+    expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBe(100);
+  });
+
+  it('asks for a frame when the BVH arrives', async () => {
+    const scene = new THREE.Scene();
+    let frames = 0;
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -5), () => (frames += 1));
+    sceneOccluders(scene)!.update();
+    await settleBuilds();
+    expect(frames).toBe(1);
+  });
+
+  it('casts against the old pose while the build for a new one runs', async () => {
+    const scene = new THREE.Scene();
+    const group = quadAt(scene, -5);
+    registerSettlingOccluder(scene, QUAD, group);
+    const occluders = sceneOccluders(scene)!;
+    occluders.update();
+    await settleBuilds();
+    group.position.z = -8;
+    scene.updateMatrixWorld();
+    occluders.update();
+    expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(5, 5);
+  });
+
+  it('builds once for a pose that does not change', async () => {
+    const scene = new THREE.Scene();
+    let frames = 0;
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -5), () => (frames += 1));
+    const occluders = sceneOccluders(scene)!;
+    occluders.update();
+    occluders.update();
+    await settleBuilds();
+    occluders.update();
+    await settleBuilds();
+    expect(frames).toBe(1);
+  });
+
+  it('drops the build of an occluder that leaves before it lands', async () => {
+    const scene = new THREE.Scene();
+    let frames = 0;
+    const leave = registerSettlingOccluder(scene, QUAD, quadAt(scene, -5), () => (frames += 1));
+    sceneOccluders(scene)!.update();
+    leave();
+    await settleBuilds();
+    expect(frames).toBe(0);
   });
 });

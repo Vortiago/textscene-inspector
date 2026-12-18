@@ -15,6 +15,7 @@ import { useResourceLoader } from '../../resources/ResourceLoaderContext';
 import { vector2Equals } from '../../godot/math/vector';
 import { perObject } from '@textscene/utils/perObject';
 import { inThreadJobRunner, type ResourceJobs } from '../../workers/resourceJobs';
+import { isAbortError } from '../../workers/localJob';
 import { usePaddedAtlasStandIn } from '../paddedAtlasStandIn';
 import { holdUntilReleased, isHeld, useDisposeOnRelease } from '../useDisposeOnRelease';
 import { holdOwnFormatImage, ownFormatInput, type OwnFormatInput } from '../textureAtlas/godotImage';
@@ -134,7 +135,7 @@ function usePaddedCopy(slot: AtlasSlot | null, source: AtlasSourceModel): AtlasD
       },
       (error: unknown) => {
         if (!current) return;
-        if (isAbort(error)) rejoin();
+        if (isAbortError(error)) rejoin();
         else setFailure({ error, input, source });
       }
     );
@@ -183,10 +184,6 @@ function placesCellsAlike(copy: PaddedCopy, input: OwnFormatInput, source: Atlas
   const padded = paddedAtlasSize(source, input);
   const size = imageSize(copy.built.image);
   return size?.width === padded.width && size?.height === padded.height;
-}
-
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
 }
 
 function joinPaddedCopy(

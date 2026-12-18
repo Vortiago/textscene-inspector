@@ -3,7 +3,7 @@
  * (`occluder_instance_3d.cpp:427-432`). The values are measured in Godot 4.6.3,
  * from `get_vertices` of each occluder shape.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
 import { sceneOccluders } from '../../../r3f/occlusion/sceneOccluders';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -86,8 +86,10 @@ describe('<OccluderInstance3D> occlusion', () => {
   it('stops a ray at its occluder (occluder_instance_3d.cpp:446)', async () => {
     const renderer = await render('QuadOccluder3D', 'size = Vector2(4, 4)');
     const occluders = sceneOccluders(renderer.scene.instance as THREE.Scene)!;
-    occluders.update();
-    expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(3, 5);
+    await vi.waitFor(() => {
+      occluders.update();
+      expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(3, 5);
+    });
   });
 
   it('adds no occluder to the scene with no occluder resource', async () => {

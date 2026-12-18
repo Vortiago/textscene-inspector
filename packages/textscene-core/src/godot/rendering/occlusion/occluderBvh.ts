@@ -16,35 +16,61 @@ const ray = new Float64Array(6);
 /** One over each component of the direction. */
 const inverse = new Float64Array(3);
 
-export class OccluderBvh {
+/** A built BVH: plain arrays, so a worker job can build it and hand the buffers over. */
+export interface OccluderBvhArrays {
   /** In leaf order. */
-  private readonly corners: Float32Array;
+  readonly corners: Float32Array;
   /** Per node: the box's minimum then its maximum. */
-  private readonly bounds: Float32Array;
+  readonly bounds: Float32Array;
   /** Per node: a leaf's first triangle and count, or an inner node's right child and 0. */
+  readonly links: Uint32Array;
+}
+
+/**
+ * The BVH of the triangles `indices` draws from `vertices`, placed by the column-major `transform`.
+ * @notPerFrame it runs only when an occluder loads or moves
+ */
+export function buildOccluderBvh(
+  vertices: Float32Array,
+  indices: Uint32Array,
+  transform: ArrayLike<number>
+): OccluderBvhArrays {
+  const count = Math.floor(indices.length / 3);
+  const corners = new Float32Array(count * TRIANGLE_FLOATS);
+  const t = transform;
+  for (let corner = 0; corner < count * 3; corner++) {
+    const from = indices[corner]! * 3;
+    const x = vertices[from]!;
+    const y = vertices[from + 1]!;
+    const z = vertices[from + 2]!;
+    corners[corner * 3] = t[0]! * x + t[4]! * y + t[8]! * z + t[12]!;
+    corners[corner * 3 + 1] = t[1]! * x + t[5]! * y + t[9]! * z + t[13]!;
+    corners[corner * 3 + 2] = t[2]! * x + t[6]! * y + t[10]! * z + t[14]!;
+  }
+  const order = new Uint32Array(count);
+  for (let i = 0; i < count; i++) order[i] = i;
+  const nodeCapacity = Math.max(1, 2 * count);
+  const bounds = new Float32Array(nodeCapacity * BOX_FLOATS);
+  const links = new Uint32Array(nodeCapacity * 2);
+  new Builder(corners, order, bounds, links).build(count);
+  const sorted = new Float32Array(count * TRIANGLE_FLOATS);
+  for (let i = 0; i < count; i++)
+    sorted.set(
+      corners.subarray(order[i]! * TRIANGLE_FLOATS, (order[i]! + 1) * TRIANGLE_FLOATS),
+      i * TRIANGLE_FLOATS
+    );
+  return { corners: sorted, bounds, links };
+}
+
+export class OccluderBvh {
+  private readonly corners: Float32Array;
+  private readonly bounds: Float32Array;
   private readonly links: Uint32Array;
 
-  constructor(vertices: Float32Array, indices: Uint32Array) {
-    const count = Math.floor(indices.length / 3);
-    const corners = new Float32Array(count * TRIANGLE_FLOATS);
-    for (let t = 0; t < count * 3; t++) {
-      const from = indices[t]! * 3;
-      corners[t * 3] = vertices[from]!;
-      corners[t * 3 + 1] = vertices[from + 1]!;
-      corners[t * 3 + 2] = vertices[from + 2]!;
-    }
-    const order = new Uint32Array(count);
-    for (let t = 0; t < count; t++) order[t] = t;
-    const nodeCapacity = Math.max(1, 2 * count);
-    this.bounds = new Float32Array(nodeCapacity * BOX_FLOATS);
-    this.links = new Uint32Array(nodeCapacity * 2);
-    new Builder(corners, order, this.bounds, this.links).build(count);
-    this.corners = new Float32Array(count * TRIANGLE_FLOATS);
-    for (let t = 0; t < count; t++)
-      this.corners.set(
-        corners.subarray(order[t]! * TRIANGLE_FLOATS, (order[t]! + 1) * TRIANGLE_FLOATS),
-        t * TRIANGLE_FLOATS
-      );
+  constructor(built: OccluderBvhArrays) {
+    this.corners = built.corners;
+    this.bounds = built.bounds;
+    this.links = built.links;
   }
 
   /**

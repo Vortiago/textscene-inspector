@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { HzBuffer } from './hzBuffer';
-import { OccluderBvh } from './occluderBvh';
+import { buildOccluderBvh, OccluderBvh } from './occluderBvh';
 import { castOcclusionBuffer, occlusionBufferSize, occlusionJitter } from './raycastBuffer';
 
 describe('the occlusion buffer size (renderer_viewport.cpp:302-313)', () => {
@@ -44,7 +44,9 @@ function camera(): THREE.PerspectiveCamera {
 /** A square of side 40 at depth `z`, facing +z. */
 function wallAt(z: number): OccluderBvh {
   const vertices = Float32Array.of(-20, -20, z, 20, -20, z, 20, 20, z, -20, 20, z);
-  return new OccluderBvh(vertices, Uint32Array.of(0, 1, 2, 0, 2, 3));
+  return new OccluderBvh(
+    buildOccluderBvh(vertices, Uint32Array.of(0, 1, 2, 0, 2, 3), new THREE.Matrix4().elements)
+  );
 }
 
 function cast(bvh: OccluderBvh | null, view: THREE.Camera = camera()): HzBuffer {

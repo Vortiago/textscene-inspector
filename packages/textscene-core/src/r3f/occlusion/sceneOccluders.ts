@@ -1,29 +1,41 @@
 import * as THREE from 'three';
+import { warn } from '@textscene/utils/logger';
 import { OccluderBvh } from '../../godot/rendering/occlusion/occluderBvh';
 import type { RayTarget } from '../../godot/rendering/occlusion/raycastBuffer';
 import type { OccluderMesh } from '../../godot/scene/occluder';
+import type { JobRunner } from '../../resources/textures/proceduralBuilds';
+import { isAbortError } from '../../workers/localJob';
+import { traceSharedJob } from '../../scene/jobStore';
 import { visibleInTree } from '../visibleInTree';
 
 /** An OccluderInstance3D: its occluder's mesh, under its node's object. */
 export interface SceneOccluder {
   readonly mesh: OccluderMesh;
   readonly object: THREE.Object3D;
+  /** Builds the BVH off the frame. */
+  readonly jobs: JobRunner;
+  /** Called when a BVH arrives, so the next frame casts against it. */
+  readonly onBuilt: () => void;
 }
 
-/** One occluder's triangles in world space, as of the pose they were built at. */
+/** One occluder's triangles in world space, as of the pose its last build asked for. */
 interface PlacedOccluder {
   readonly occluder: SceneOccluder;
+  /** The last BVH that arrived, which the cast uses until a newer one arrives. */
   bvh: OccluderBvh | null;
-  readonly builtAt: THREE.Matrix4;
+  readonly requestedAt: THREE.Matrix4;
+  isRequested: boolean;
+  /** Aborts the build under way, written only by `startBuild`. */
+  build: AbortController | null;
   isEnabled: boolean;
 }
 
-/** One BVH per occluder, not Embree's one per scenario: moving or hiding one rebuilds no other. */
+/** One BVH per occluder, built as a job, where Godot builds one per scenario in a thread (ADR-0124). */
 export class SceneOccluders implements RayTarget {
   readonly placed: PlacedOccluder[] = [];
 
   /**
-   * Rebuilds each occluder that moved, and takes each one's visibility (renderer_scene_cull.cpp:1078).
+   * Builds each occluder that moved, and takes each one's visibility (renderer_scene_cull.cpp:1078).
    * @perFrame
    */
   update(): void {
@@ -46,19 +58,35 @@ function placeOccluder(placed: PlacedOccluder): void {
   const { mesh, object } = placed.occluder;
   placed.isEnabled = visibleInTree(object);
   if (!placed.isEnabled || mesh.indices.length < 3) return;
-  if (placed.bvh && placed.builtAt.equals(object.matrixWorld)) return;
-  placed.builtAt.copy(object.matrixWorld);
-  placed.bvh = new OccluderBvh(worldVertices(mesh.vertices, object.matrixWorld), mesh.indices);
+  if (placed.isRequested && placed.requestedAt.equals(object.matrixWorld)) return;
+  startBuild(placed);
 }
 
-/** @notPerFrame it runs only when an occluder moves */
-function worldVertices(local: Float32Array, matrixWorld: THREE.Matrix4): Float32Array {
-  const world = new Float32Array(local.length);
-  const vertex = new THREE.Vector3();
-  for (let at = 0; at < local.length; at += 3) {
-    vertex.fromArray(local, at).applyMatrix4(matrixWorld).toArray(world, at);
-  }
-  return world;
+/** @notPerFrame it runs only when an occluder loads or moves */
+function startBuild(placed: PlacedOccluder): void {
+  const { mesh, object, jobs, onBuilt } = placed.occluder;
+  placed.requestedAt.copy(object.matrixWorld);
+  placed.isRequested = true;
+  placed.build?.abort();
+  const build = new AbortController();
+  placed.build = build;
+  const input = {
+    vertices: mesh.vertices,
+    indices: mesh.indices,
+    transform: Float64Array.from(object.matrixWorld.elements),
+  };
+  const trace = traceSharedJob(undefined, 'occluder-bvh', input);
+  jobs.run('occluder-bvh', input, build.signal, trace).then(
+    (built) => {
+      if (build.signal.aborted) return;
+      placed.build = null;
+      placed.bvh = new OccluderBvh(built);
+      onBuilt();
+    },
+    (error: unknown) => {
+      if (!isAbortError(error)) warn('[Occlusion] Unable to build an occluder BVH', error);
+    }
+  );
 }
 
 /** Written only by `registerOccluder`. A scene leaves it with its last occluder. */
@@ -77,9 +105,17 @@ export function sceneOccluders(scene: THREE.Scene): SceneOccluders | null {
 export function registerOccluder(scene: THREE.Scene, occluder: SceneOccluder): () => void {
   const occluders = scenes.get(scene) ?? new SceneOccluders();
   scenes.set(scene, occluders);
-  const placed: PlacedOccluder = { occluder, bvh: null, builtAt: new THREE.Matrix4(), isEnabled: false };
+  const placed: PlacedOccluder = {
+    occluder,
+    bvh: null,
+    requestedAt: new THREE.Matrix4(),
+    isRequested: false,
+    build: null,
+    isEnabled: false,
+  };
   occluders.placed.push(placed);
   return () => {
+    placed.build?.abort();
     occluders.placed.splice(occluders.placed.indexOf(placed), 1);
     if (occluders.placed.length === 0) scenes.delete(scene);
   };
