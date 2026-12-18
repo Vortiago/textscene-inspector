@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { occluderMesh } from '../../godot/scene/occluder';
-import { registerOccluder, sceneOccluders } from './sceneOccluders';
+import { registerOccluder, SceneOccluders, sceneOccluders } from './sceneOccluders';
 
 /** A 4x4 quad occluder on a group placed at `z`, facing the camera at the origin. */
 function quadAt(scene: THREE.Scene, z: number): THREE.Group {
@@ -19,6 +19,15 @@ const FORWARD = [0, 0, -1];
 describe('the occluders of a scene', () => {
   it('has none until an occluder registers', () => {
     expect(sceneOccluders(new THREE.Scene())).toBeNull();
+  });
+
+  it('has its occluders once one registers', () => {
+    const scene = new THREE.Scene();
+    registerOccluder(scene, {
+      mesh: occluderMesh({ kind: 'quad', size: { x: 2, y: 2 } }),
+      object: new THREE.Group(),
+    });
+    expect(sceneOccluders(scene)).toBeInstanceOf(SceneOccluders);
   });
 
   it('stops a ray at a registered occluder, placed by its node', () => {

@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import {
   parsePackedVector2Array,
   parsePackedVector3Array,
+  parsePackedInt32Array,
   parsePackedInt32Arrays,
   parsePackedVector2Arrays,
   parsePackedFloat32Array,
@@ -92,6 +93,20 @@ describe('packed FLOAT element grammar', () => {
         'Invalid number in PackedVector2Array'
       );
     }
+  });
+});
+
+describe('parsePackedInt32Array', () => {
+  it('parses a comma-separated index run', () => {
+    expect(parsePackedInt32Array('PackedInt32Array(0, 1, 2)')).toEqual([0, 1, 2]);
+  });
+
+  it('returns an empty array for an empty literal', () => {
+    expect(parsePackedInt32Array('PackedInt32Array()')).toEqual([]);
+  });
+
+  it('throws on a non-matching wrapper', () => {
+    expect(() => parsePackedInt32Array('PackedFloat32Array(0, 1)')).toThrow(/expected a PackedInt32Array/);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { countDrawnSurfaces, type DrawnSurfaces } from './drawnSurfaces';
+import { countDrawnSurfaces, primitivesOf, type DrawnSurfaces } from './drawnSurfaces';
 import { ENGINE_DRAW_FLAG } from '../../shaders/pipeline/engineDraw';
 
 /** A render list whose opaque part holds `objects` of one scene, each drawn whole, as three pushes them. */
@@ -108,5 +108,23 @@ describe('countDrawnSurfaces', () => {
     const sky = box();
     sky.userData[ENGINE_DRAW_FLAG] = true;
     expect(counted(listOf(sky))).toEqual({ objects: 0, primitives: 0 });
+  });
+});
+
+describe('primitivesOf (rasterizer_scene_gles3.cpp _indices_to_primitives)', () => {
+  it('counts a triangle per three vertices of a mesh, dropping a partial one', () => {
+    expect(primitivesOf(new THREE.Mesh(), 7)).toBe(2);
+  });
+
+  it('counts a segment per two vertices of line segments', () => {
+    expect(primitivesOf(new THREE.LineSegments(), 6)).toBe(3);
+  });
+
+  it('counts one fewer segment than vertices of a line strip', () => {
+    expect(primitivesOf(new THREE.Line(), 6)).toBe(5);
+  });
+
+  it('counts a point per vertex', () => {
+    expect(primitivesOf(new THREE.Points(), 6)).toBe(6);
   });
 });
