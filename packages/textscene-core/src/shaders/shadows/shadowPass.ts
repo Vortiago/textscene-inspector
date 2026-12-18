@@ -184,7 +184,7 @@ class WrappedShadowPass {
    * @perFrame
    */
   private readonly drawThreePass: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
-    startShadowViews();
+    startShadowViews(lights);
     if (this.isReading) {
       this.drawCasters(lights, scene, camera);
       return;

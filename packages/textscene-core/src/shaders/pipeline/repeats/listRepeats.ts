@@ -74,17 +74,36 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
   const sort = list.sort.bind(list);
   list.sort = (opaqueSort, transparentSort) => {
     const { view, camera } = state;
-    if (camera && view.scene) {
+    if (camera && drawsOwnMaterials(view.scene)) {
       view.width = renderer.domElement.width;
       view.lookThrough(camera);
       fillRepeats(list.opaque, view);
       fillRepeats(list.transparent, view);
+    } else {
+      leaveUnrepeated(list.opaque);
+      leaveUnrepeated(list.transparent);
     }
     sort(opaqueSort, transparentSort);
     state.repeated.reset();
     mergeRepeats(list.opaque, state.repeated);
     mergeRepeats(list.transparent, state.repeated);
   };
+}
+
+/**
+ * An override material reads the drawn object's matrix alone, so a member would draw at the first's place.
+ * @perFrame
+ */
+function drawsOwnMaterials(scene: THREE.Scene | null): scene is THREE.Scene {
+  return scene !== null && !scene.overrideMaterial;
+}
+
+/**
+ * Clears the repeat fields a reused item kept from an earlier render.
+ * @perFrame
+ */
+function leaveUnrepeated(draws: readonly RepeatableDraw[]): void {
+  for (let index = 0; index < draws.length; index++) draws[index]!.repeat = null;
 }
 
 /** @perFrame */

@@ -74,6 +74,19 @@ describe('installListRepeats', () => {
     expect(list.transparent).toHaveLength(1);
   });
 
+  it("draws each surface alone under the scene's override material", () => {
+    const renderer = rendererWithLists();
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    const scene = new THREE.Scene();
+    scene.overrideMaterial = new THREE.MeshDepthMaterial();
+
+    const list = sortedList(renderer, scene, [instanceAt(0, material), instanceAt(0.1, material)]);
+
+    expect(list.opaque).toHaveLength(2);
+    expect(repeatedDrawOf(list.opaque[0]!.geometry)).toBeUndefined();
+  });
+
   it('lists the same surfaces again on the next render', () => {
     const renderer = rendererWithLists();
     const material = new THREE.MeshBasicMaterial();

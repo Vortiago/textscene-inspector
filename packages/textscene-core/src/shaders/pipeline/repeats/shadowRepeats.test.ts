@@ -83,6 +83,25 @@ describe('drawsInShadowRun', () => {
     expect(drawsInShadowRun(fakeRenderer(), caster, camera, camera, DEPTH, material, null)).toBe(false);
   });
 
+  it("leaves a run to three's own draws until three's pass reaches its geometry", () => {
+    setPassCast(CAST);
+    startShadowViews();
+    const drawn: THREE.BufferGeometry[] = [];
+    const material = castingMaterial();
+    const scene = new THREE.Scene();
+    const first = casterAt(0, material, []);
+    const unseen = new THREE.BoxGeometry();
+    const casters = [0.1, 0.2].map((x) => casterAt(x, material, drawn));
+    for (const caster of casters) caster.geometry = unseen;
+    scene.add(first, ...casters);
+    scene.updateMatrixWorld();
+    const camera = shadowCamera();
+
+    drawsInShadowRun(fakeRenderer(), first, camera, camera, DEPTH, material, null);
+
+    expect(drawn).toHaveLength(0);
+  });
+
   it('walks again for a new view', () => {
     setPassCast(CAST);
     startShadowViews();
@@ -127,6 +146,30 @@ describe('drawsInShadowRun', () => {
 
     expect(drawn[0]).not.toBe(drawn[1]);
     expect(drawn.slice(2)).toEqual(drawn.slice(0, 2));
+  });
+});
+
+describe('startShadowViews', () => {
+  it("culls each view with the frustum three's pass reads from the light's shadow", () => {
+    setPassCast(CAST);
+    const light = new THREE.DirectionalLight();
+    light.castShadow = true;
+    // A frustum behind every caster: three's pass draws none of them in this view.
+    const behind = new THREE.Frustum(new THREE.Plane(new THREE.Vector3(0, 0, 1), -100));
+    light.shadow.getFrustum = () => behind;
+    startShadowViews([light]);
+    const drawn: THREE.BufferGeometry[] = [];
+    const material = castingMaterial();
+    const scene = new THREE.Scene();
+    const casters = [0, 0.1].map((x) => casterAt(x, material, drawn));
+    scene.add(...casters);
+    scene.updateMatrixWorld();
+    const camera = shadowCamera();
+
+    light.shadow.getFrustum();
+    const inRun = drawsInShadowRun(fakeRenderer(), casters[0]!, camera, camera, DEPTH, material, null);
+
+    expect([inRun, drawn]).toEqual([false, []]);
   });
 });
 
