@@ -10,6 +10,12 @@ interface ImportSteps {
 }
 
 export type ImportStepName = keyof ImportSteps;
+
+const IMPORT_STEP_NAMES: Record<ImportStepName, true> = { 'mesh-lods': true };
+
+export function isImportStepName(name: string): name is ImportStepName {
+  return Object.hasOwn(IMPORT_STEP_NAMES, name);
+}
 export type ImportStepInput<Name extends ImportStepName> = ImportSteps[Name]['input'];
 export type ImportStepOutput<Name extends ImportStepName> = ImportSteps[Name]['output'];
 
