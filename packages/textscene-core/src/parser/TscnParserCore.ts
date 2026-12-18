@@ -299,13 +299,9 @@ export class TscnParserCore {
       const heading = currentHeading!;
       // The main resource refuses it (resource_format_text.cpp:838), and the lenient scan keeps one body.
       if (headings.read(heading.type, godotLine)) return;
-      const line = currentHeadingLine;
-      const columns = currentHeadingColumns;
       finalizeSection();
       currentHeading = heading;
-      currentHeadingLine = line;
-      currentHeadingColumns = columns;
-      observer?.onSectionStart?.(heading, currentSection, line, columns);
+      observer?.onSectionStart?.(heading, currentSection, currentHeadingLine, currentHeadingColumns);
     };
 
     const finishEmptyAssignment = (godotLine: number, at: { line: number; column: number }) => {

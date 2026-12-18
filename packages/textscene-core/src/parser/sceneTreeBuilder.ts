@@ -82,6 +82,8 @@ export interface SceneSeating<N extends RawNode> extends SeatedPaths<N> {
   readonly overrideParents: ReadonlyMap<N, N>;
   /** The root-relative path of each seated copy with a name, a copy a later sibling of its name replaced included. */
   readonly pathOf: ReadonlyMap<N, string>;
+  /** Each seated copy a later sibling of its name replaced, which is in no tree of `roots`. */
+  readonly displaced: ReadonlySet<N>;
 }
 
 export const MISSING = { status: 'missing' } as const;
@@ -150,6 +152,7 @@ function noScene<N extends RawNode>(): SeatingWithFallbacks<N> {
     seated: new Map(),
     overrideParents: new Map(),
     pathOf: new Map(),
+    displaced: new Set(),
     resolve: () => MISSING,
     ownership: emptyOwnership(),
     headings: [],
@@ -209,6 +212,7 @@ function seatHeadings<N extends SceneNode<N>>(
   return {
     roots: [tables.root],
     seated: tables.seated,
+    displaced: tables.displaced,
     overrideParents: tables.overrideParents,
     pathOf: dropContentSeatPaths(tables),
     resolve: seatedResolver(tables),
@@ -293,11 +297,21 @@ function seatBelowParent<N extends SceneNode<N>>(
 /** The game keeps only the later of two same-named siblings in its child table (node.cpp:1656). */
 function dropSiblingNamed<N extends SceneNode<N>>(tables: SeatingTables<N>, parent: N, path: string): void {
   const earlier = tables.byPath.get(path);
-  const index = earlier === undefined || earlier === parent ? -1 : parent.children.indexOf(earlier);
+  if (earlier === undefined || earlier === parent) return;
+  const index = parent.children.indexOf(earlier);
   if (index < 0) return;
   parent.children.splice(index, 1);
-  const below = `${path}/`;
-  for (const key of tables.byPath.keys()) if (key.startsWith(below)) tables.byPath.delete(key);
+  tables.displaced.add(earlier);
+  forgetPaths(tables, earlier.children);
+}
+
+/** Drops from `byPath` each node below a displaced one, so no later `parent=` walk finds it. */
+function forgetPaths<N extends SceneNode<N>>(tables: SeatingTables<N>, nodes: readonly N[]): void {
+  for (const node of nodes) {
+    const path = tables.pathOf.get(node);
+    if (path !== undefined && tables.byPath.get(path) === node) tables.byPath.delete(path);
+    forgetPaths(tables, node.children);
+  }
 }
 
 /**
@@ -501,6 +515,8 @@ interface SeatingTables<N> {
   readonly root: N;
   /** Written only by `seatCopy`: each heading's node to its copy. */
   readonly seated: Map<N, N>;
+  /** Written only by `dropSiblingNamed`. */
+  readonly displaced: Set<N>;
   readonly overrideParents: Map<N, N>;
   /** The headings whose `owner=` walk a reader that sees the instance found a node for, or undefined in a parse. */
   readonly ownersFound: ReadonlySet<RawNode> | undefined;
@@ -548,6 +564,7 @@ function newTables<N extends SceneNode<N>>(
   return {
     root,
     seated: new Map([[rootNode, root]]),
+    displaced: new Set(),
     overrideParents: new Map(),
     ownersFound,
     rootFallbacks: [],
