@@ -86,4 +86,12 @@ describe('RaycastOcclusionCull::buffer_update (raycast_occlusion_cull.cpp:595-61
     const buffer = cast(wallAt(-5));
     expect(buffer.mips[2]![0]).toBeCloseTo(Math.hypot(0.75, 0.75, 1) * 5, 4);
   });
+
+  it('casts nothing into the empty buffer of a viewport under 4 pixels', () => {
+    const buffer = new HzBuffer();
+    buffer.resize(...occlusionBufferSize(1, 1, 512, 8));
+    const view = camera();
+    castOcclusionBuffer(buffer, wallAt(-5), view.matrixWorld.elements, view.projectionMatrix.elements, 0);
+    expect(buffer.isEmpty).toBe(true);
+  });
 });

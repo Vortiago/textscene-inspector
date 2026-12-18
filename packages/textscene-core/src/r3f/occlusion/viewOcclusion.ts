@@ -10,6 +10,7 @@ import { renderUnderWay } from '../viewportRender/worldRender';
 import { sceneOccluders, type SceneOccluders } from './sceneOccluders';
 import type { OcclusionCullingSettings } from '../../parser/projectSettingsParser';
 import { withFrameStep } from '../frameProfile/frameProfile';
+import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 
 /** What the occlusion cull reads and writes of a geometry instance. */
 export interface OccludedInstance extends OcclusionTimeout {
@@ -17,15 +18,16 @@ export interface OccludedInstance extends OcclusionTimeout {
   readonly ignoresOcclusionCulling: boolean;
   /** Written by the cull before each render; the colour pass draws no occluded instance. */
   isOccluded: boolean;
+  /** The visibility cull's result for the render, which runs first. */
+  readonly isVisible: boolean;
   readonly isPlaced: boolean;
   readonly isIndexed: boolean;
   worldBox(target: THREE.Box3): void;
 }
 
-/** A viewport's depth buffer, and the frames it has cast, which the jitter and the timeouts count. */
+/** A viewport's depth buffer. */
 interface ViewBuffer {
   readonly buffer: HzBuffer;
-  frame: number;
   /** The viewport size and ray budget the buffer was sized for (renderer_viewport.cpp:303). */
   sizedFor: [width: number, height: number, raysPerThread: number];
 }
@@ -33,6 +35,9 @@ interface ViewBuffer {
 /** Written only by `castViewBuffer`. One buffer per camera, as Godot keeps one per viewport. */
 // eslint-disable-next-line no-restricted-syntax -- a camera drops its buffer when it is collected
 const viewBuffers = new WeakMap<THREE.Camera, ViewBuffer>();
+
+/** Written only by `castViewBuffer`. One count for all cameras, as each instance holds one timeout. */
+let castFrame = 0;
 
 /** Scratch of one cull: three renders one view at a time. */
 const view = {
@@ -44,6 +49,7 @@ const view = {
 } satisfies OcclusionView;
 const box = new THREE.Box3();
 const bounds = new Float64Array(6);
+const frustum = new THREE.Frustum();
 let castBuffer: HzBuffer | null = null;
 
 /** Scratch of one cull's arguments, so the profile step takes no closure. Cleared after each cull. */
@@ -93,14 +99,18 @@ function runCull(args: typeof cull): void {
   view.projection = camera.projectionMatrix.elements;
   view.near = projectionZNear(view.projection);
   view.isOrthogonal = isOrthogonalProjection(view.projection);
+  cameraFrustum(camera, frustum);
   args.instances!.forEach(occludeInstance);
 }
 
 /** @perFrame */
 function occludeInstance(_state: unknown, instance: OccludedInstance): void {
   instance.isOccluded = false;
-  if (!castBuffer || instance.ignoresOcclusionCulling || !instance.isPlaced || !instance.isIndexed) return;
+  if (!castBuffer || !instance.isVisible || instance.ignoresOcclusionCulling) return;
+  if (!instance.isPlaced || !instance.isIndexed) return;
   instance.worldBox(box);
+  // Past the frustum test, so a box out of view keeps its timeout (renderer_scene_cull.cpp:2853).
+  if (!frustum.intersectsBox(box)) return;
   box.min.toArray(bounds, 0);
   box.max.toArray(bounds, 3);
   instance.isOccluded = castBuffer.isOccludedAfterTimeout(bounds, view, instance);
@@ -129,7 +139,7 @@ function castViewBuffer(
     occluders,
     camera.matrixWorld.elements,
     camera.projectionMatrix.elements,
-    ++viewBuffer.frame
+    ++castFrame
   );
   return buffer;
 }
@@ -162,7 +172,7 @@ function sizeViewBuffer(viewBuffer: ViewBuffer, width: number, height: number, r
 
 /** @notPerFrame a camera builds its buffer once */
 function newViewBuffer(camera: THREE.Camera): ViewBuffer {
-  const viewBuffer: ViewBuffer = { buffer: new HzBuffer(), frame: 0, sizedFor: [0, 0, 0] };
+  const viewBuffer: ViewBuffer = { buffer: new HzBuffer(), sizedFor: [0, 0, 0] };
   viewBuffers.set(camera, viewBuffer);
   return viewBuffer;
 }

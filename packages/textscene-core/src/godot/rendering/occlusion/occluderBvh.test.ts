@@ -38,6 +38,11 @@ describe('the occluder ray cast that stands in for Embree (raycast_occlusion_cul
     expect(bvh.closestHit([0, 0, 0], FORWARD, 6, 100)).toBeCloseTo(9, 6);
   });
 
+  it('hits a triangle edge from a ray in the plane of its box face', () => {
+    const bvh = bvhOf([0, -1, -5, 2, -1, -5, 0, 1, -5], [0, 1, 2]);
+    expect(bvh.closestHit([0, 0, 0], FORWARD, 0, 100)).toBeCloseTo(5, 6);
+  });
+
   it('finds the same hits as testing every triangle alone', () => {
     let seed = 7;
     const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 20 - 10;

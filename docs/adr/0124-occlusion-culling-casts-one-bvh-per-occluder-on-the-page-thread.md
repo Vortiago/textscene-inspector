@@ -14,7 +14,7 @@ Godot culls a geometry instance that its occluders hide wholly from the camera (
 - One BVH per occluder, not Embree's one per scenario, so moving or hiding one occluder rebuilds no other. A hit counts on either face of a triangle, as Embree's does.
 - The BVH builds in the frame that first needs it, not in a thread for the next frame. A culled frame never uses an occluder older than its node.
 - The buffer counts `navigator.hardwareConcurrency` as Godot's thread count (`os.h:335`), and casts all its rays in one thread.
-- Each camera keeps its own buffer and frame counter, where Godot keeps one counter for every viewport. The jitter and the occlusion timeouts count the frames of that camera.
+- Each camera keeps its own buffer. The jitter and the occlusion timeouts count casts, one count for every camera, where Godot counts drawn frames.
 - Only the colour pass of a geometry instance reads the result. A light, a decal and a reflection probe are not culled by occlusion (#2625).
 
 ## Consequences

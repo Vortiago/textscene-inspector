@@ -79,6 +79,7 @@ function instanceAt(
     isPlaced: true,
     isIndexed: true,
     isOccluded: false,
+    isVisible: true,
     occlusionTimeout: 0,
     ignoresOcclusionCulling: false,
     last: null,

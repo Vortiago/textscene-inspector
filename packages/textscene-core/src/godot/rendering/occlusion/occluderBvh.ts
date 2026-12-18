@@ -105,9 +105,20 @@ function enterBox(bounds: Float32Array, node: number, near: number, far: number)
   const ty1 = (bounds[b + 4]! - ray[1]!) * inverse[1]!;
   const tz0 = (bounds[b + 2]! - ray[2]!) * inverse[2]!;
   const tz1 = (bounds[b + 5]! - ray[2]!) * inverse[2]!;
-  const enter = Math.max(Math.min(tx0, tx1), Math.min(ty0, ty1), Math.min(tz0, tz1), near);
-  const exit = Math.min(Math.max(tx0, tx1), Math.max(ty0, ty1), Math.max(tz0, tz1), far);
+  const enter = Math.max(slabEnter(tx0, tx1), slabEnter(ty0, ty1), slabEnter(tz0, tz1), near);
+  const exit = Math.min(slabExit(tx0, tx1), slabExit(ty0, ty1), slabExit(tz0, tz1), far);
   return enter <= exit ? enter : Infinity;
+}
+
+// NaN is 0 times an infinite inverse: a ray parallel to a slab, in the plane of its face, stays inside it.
+/** @perFrame */
+function slabEnter(t0: number, t1: number): number {
+  return Number.isNaN(t0) || Number.isNaN(t1) ? -Infinity : Math.min(t0, t1);
+}
+
+/** @perFrame */
+function slabExit(t0: number, t1: number): number {
+  return Number.isNaN(t0) || Number.isNaN(t1) ? Infinity : Math.max(t0, t1);
 }
 
 /**

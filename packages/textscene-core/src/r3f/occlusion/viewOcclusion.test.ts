@@ -13,6 +13,8 @@ import { cpuOnlyRenderer, profiledWindow, stepCpuMs } from '../frameProfile/fram
 
 const CULLING = rootViewportDescription(null);
 CULLING.occlusionCulling = { isEnabled: true, raysPerThread: 512, isJittered: false };
+const JITTERED = rootViewportDescription(null);
+JITTERED.occlusionCulling = { isEnabled: true, raysPerThread: 512, isJittered: true };
 
 /** A scene with a 20x20 wall at z = 0 between the camera on +z and the space behind it. */
 function walledScene(): THREE.Scene {
@@ -24,14 +26,23 @@ function walledScene(): THREE.Scene {
   return scene;
 }
 
+interface OccludedFlags {
+  ignoresOcclusionCulling: boolean;
+  isVisible: boolean;
+}
+
 /** An instance whose world AABB is a unit cube at `z` on the axis. */
-function cubeAt(z: number, ignoresOcclusionCulling = false): VisibilityInstance {
+function cubeAt(
+  z: number,
+  { ignoresOcclusionCulling = false, isVisible = true }: Partial<OccludedFlags> = {}
+): VisibilityInstance {
   return {
     links: { path: null, parentPath: null, order: [], hasRange: false },
     range: NO_VISIBILITY_RANGE,
     isPlaced: true,
     isIndexed: true,
     isOccluded: false,
+    isVisible,
     occlusionTimeout: 0,
     ignoresOcclusionCulling,
     worldBox(target) {
@@ -68,7 +79,7 @@ describe('the occlusion cull of a render (renderer_scene_cull.cpp:2850)', () => 
 
   it('shows an instance that ignores occlusion culling', () => {
     const scene = walledScene();
-    const ignoring = cubeAt(-5, true);
+    const ignoring = cubeAt(-5, { ignoresOcclusionCulling: true });
     registerVisibilityInstance(scene, ignoring);
     render(scene);
     expect(ignoring.isOccluded).toBe(false);
@@ -89,6 +100,32 @@ describe('the occlusion cull of a render (renderer_scene_cull.cpp:2850)', () => 
     registerVisibilityInstance(scene, behind);
     render(scene, probeCaptureDescription(CULLING));
     expect(behind.isOccluded).toBe(false);
+  });
+
+  it('leaves the timeout of an instance out of view alone (renderer_scene_cull.cpp:2853)', () => {
+    const scene = walledScene();
+    const behindCamera = cubeAt(20);
+    registerVisibilityInstance(scene, behindCamera);
+    render(scene, JITTERED);
+    expect(behindCamera.occlusionTimeout).toBe(0);
+  });
+
+  it('leaves the timeout of an instance the visibility cull hides alone', () => {
+    const scene = walledScene();
+    const hidden = cubeAt(5, { isVisible: false });
+    registerVisibilityInstance(scene, hidden);
+    render(scene, JITTERED);
+    expect(hidden.occlusionTimeout).toBe(0);
+  });
+
+  it('counts one timeout frame for every camera', () => {
+    const scene = walledScene();
+    const shown = cubeAt(5);
+    registerVisibilityInstance(scene, shown);
+    render(scene, JITTERED);
+    const seenByFirstCamera = shown.occlusionTimeout;
+    render(scene, JITTERED);
+    expect(shown.occlusionTimeout).toBe(seenByFirstCamera + 1);
   });
 });
 

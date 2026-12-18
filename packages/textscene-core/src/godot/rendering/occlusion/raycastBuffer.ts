@@ -90,6 +90,8 @@ export function castOcclusionBuffer(
   projection: Projection,
   frame: number
 ): void {
+  // A viewport under 4 pixels sizes no buffer (raycast_occlusion_cull.cpp:601).
+  if (buffer.isEmpty) return;
   const width = buffer.sizes[0]![0];
   const height = buffer.sizes[0]![1];
   writeNearPlaneRect(projection);
