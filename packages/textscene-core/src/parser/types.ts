@@ -236,6 +236,8 @@ export interface HeadingFacts {
   reRootedNames: ReadonlyMap<NodeOrigin<RawNode>, string>;
   /** The orphans the builder gave a seat in the tree, re-rooted or landed, so Phase 2 ran their rules. */
   seatedOrphans: ReadonlySet<NodeOrigin<RawNode>>;
+  /** The seats a later sibling of their name replaced: in no tree, but the loader parses their bodies. */
+  displacedNodes: ReadonlySet<RawNode>;
   /**
    * The root heading, when it declares a `parent=`, which Godot refuses
    * (`packed_scene.cpp:218-219`), or undefined.

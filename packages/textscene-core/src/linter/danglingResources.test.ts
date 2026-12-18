@@ -32,6 +32,17 @@ describe('dangling-resource-reference', () => {
     expect(diagnostics[0]!.message).toContain('SubResource("nope")');
   });
 
+  it('reports a reference in the body of a node that a later sibling of its name replaced', () => {
+    const content = [
+      '[gd_scene format=3]',
+      '[node name="Root" type="Node2D"]',
+      '[node name="A" type="Sprite2D" parent="."]',
+      'texture = SubResource("nope")',
+      '[node name="A" type="Sprite2D" parent="."]',
+    ].join('\n');
+    expect(dangling(content)).toMatchObject([{ location: { line: 4 } }]);
+  });
+
   it('reports the ExtResource twin the same way', () => {
     const diagnostics = lint(scene(node('CSGBox3D', { material: 'ExtResource("nope")' })));
     expect(diagnostics).toHaveLength(1);

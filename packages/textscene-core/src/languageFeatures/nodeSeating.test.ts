@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { LanguageDocument } from './document';
-import { nodeSectionOfPath, seatedNodeTree } from './nodeSeating';
+import { nodeSectionOfPath, seatedNodePaths, seatedNodeTree } from './nodeSeating';
 import { INSTANCED_TREE, NODE_TREE_HEAD, OVERRIDE_TREE } from './fixtures.testkit';
 
 const NESTED = new LanguageDocument(NODE_TREE_HEAD.join('\n'));
@@ -19,6 +19,19 @@ describe('nodeSectionOfPath', () => {
   it('finds a heading seated inside an instance at the path its parent= spells', () => {
     const document = new LanguageDocument(INSTANCED_TREE);
     expect(nodeSectionOfPath(document, 'Inst/Sub/X/Y')?.attributes.name).toBe('Y');
+  });
+});
+
+describe('seatedNodePaths', () => {
+  it('gives no path to a child of a node that a later sibling of its name displaced', () => {
+    const source = [
+      '[node name="Root" type="Node2D"]',
+      '[node name="A" type="Node2D" parent="."]',
+      '[node name="C" type="Node2D" parent="A"]',
+      '[node name="A" type="Node2D" parent="."]',
+    ].join('\n');
+    const paths = [...seatedNodePaths(new LanguageDocument(source)).values()];
+    expect(paths).toEqual(['', 'A', 'A']);
   });
 });
 

@@ -55,6 +55,10 @@ describe('resource rules', () => {
     ]);
   });
 
+  it('checks only the first body of a sub-resource that an empty key repeats, the one Godot loads', () => {
+    expect(lintRule(sceneWith('TestMarked', '= 1\nmarked = true'), 'test-marked')).toEqual([]);
+  });
+
   it('reports on the body of a .tres of that class', () => {
     const tres = '[gd_resource type="TestMarked" format=3]\n\n[resource]\nmarked = true\n';
     expect(lintRule(tres, 'test-marked')).toMatchObject([{ location: { line: 4 } }]);

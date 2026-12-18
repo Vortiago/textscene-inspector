@@ -42,6 +42,7 @@ describe('placementFacts', () => {
       orphanedNodes: [],
       reRootedNames: new Map(),
       seatedOrphans: new Set(),
+      displacedNodes: new Set(),
       rootWithParent: undefined,
       emptyParentHeadings: [],
       idRecoveries: new Map(),

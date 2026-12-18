@@ -40,6 +40,31 @@ function headingOf(section: DocumentSection): ParsedHeading {
   return { type: section.tag, attributes: { ...section.attributes } };
 }
 
+/** Each node below a displaced one: no walk reaches it, though `pathOf` keeps its path. */
+function strandedBelowDisplaced(seating: SceneSeating<RawNode>): ReadonlySet<RawNode> {
+  const stranded = new Set<RawNode>();
+  const strand = (nodes: readonly RawNode[]): void => {
+    for (const node of nodes) {
+      stranded.add(node);
+      strand(node.children);
+    }
+  };
+  for (const displaced of seating.displaced) strand(displaced.children);
+  return stranded;
+}
+
+function sectionPaths(
+  seating: SceneSeating<RawNode>,
+  sectionByNode: ReadonlyMap<RawNode, DocumentSection>
+): ReadonlyMap<DocumentSection, string> {
+  const stranded = strandedBelowDisplaced(seating);
+  return new Map(
+    [...seating.pathOf]
+      .filter(([node]) => !stranded.has(node))
+      .map(([node, path]) => [sectionByNode.get(node)!, path])
+  );
+}
+
 function seat(document: LanguageDocument): DocumentSeating {
   const headings = document.sections
     .filter(({ kind }) => kind === 'node')
@@ -68,8 +93,7 @@ function seat(document: LanguageDocument): DocumentSeating {
     resolveConnectionEnd: connectionEndResolver(headings, seating),
     sectionByNode,
     tree: [...seating.roots, ...unseated].map(seated),
-    paths: () =>
-      (paths ??= new Map([...seating.pathOf].map(([node, path]) => [sectionByNode.get(node)!, path]))),
+    paths: () => (paths ??= sectionPaths(seating, sectionByNode)),
     parents: () =>
       (parents ??= new Map(
         [...seatedParents(seating.roots), ...seating.overrideParents].map(([child, parent]) => [

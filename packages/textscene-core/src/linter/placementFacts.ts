@@ -19,6 +19,7 @@ type PlacementFacts = Pick<
   | 'orphanedNodes'
   | 'reRootedNames'
   | 'seatedOrphans'
+  | 'displacedNodes'
   | 'rootWithParent'
   | 'emptyParentHeadings'
   | 'idRecoveries'
@@ -38,6 +39,7 @@ export function placementFacts(
     orphanedNodes: orphans,
     reRootedNames: reRootedNames(orphans, seating),
     seatedOrphans: new Set(orphans.filter(({ node }) => seating.seated.has(node))),
+    displacedNodes: seating.displaced,
     rootWithParent: rootDeclaringParent(origins),
     emptyParentHeadings: emptyParentHeadings(origins),
     idRecoveries: idRecoveries(origins, seating),
