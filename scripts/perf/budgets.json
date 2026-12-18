@@ -1,19 +1,19 @@
 {
   "depth-fog": {
-    "drawCalls": 16,
+    "drawCalls": 10,
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 8,
+        "drawCalls": 6,
         "runs": 1
       },
       "Fog": {
@@ -32,20 +32,20 @@
     "reactCommits": 0
   },
   "fog-volume": {
-    "drawCalls": 16,
+    "drawCalls": 10,
     "sceneRenders": 0,
     "programs": 12,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 8,
+        "drawCalls": 6,
         "runs": 1
       },
       "Fog": {
@@ -64,20 +64,20 @@
     "reactCommits": 0
   },
   "sun-soft-shadow": {
-    "drawCalls": 71,
+    "drawCalls": 21,
     "sceneRenders": 0,
-    "programs": 8,
+    "programs": 9,
     "steps": {
       "Scene draw": {
-        "drawCalls": 11,
+        "drawCalls": 4,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 10,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 49,
+        "drawCalls": 13,
         "runs": 1
       },
       "Compositor": {
@@ -92,20 +92,20 @@
     "reactCommits": 0
   },
   "sun-soft-shadow-hard-twin": {
-    "drawCalls": 71,
+    "drawCalls": 21,
     "sceneRenders": 0,
-    "programs": 8,
+    "programs": 9,
     "steps": {
       "Scene draw": {
-        "drawCalls": 11,
+        "drawCalls": 4,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 10,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 49,
+        "drawCalls": 13,
         "runs": 1
       },
       "Compositor": {
@@ -120,7 +120,7 @@
     "reactCommits": 0
   },
   "compatibility-sun-shadows": {
-    "drawCalls": 198,
+    "drawCalls": 180,
     "sceneRenders": 0,
     "programs": 6,
     "steps": {
@@ -133,7 +133,7 @@
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 144,
+        "drawCalls": 126,
         "runs": 1
       },
       "Compositor": {
@@ -210,7 +210,7 @@
   "reflection-probe": {
     "drawCalls": 10,
     "sceneRenders": 0,
-    "programs": 14,
+    "programs": 13,
     "steps": {
       "Sky radiance": {
         "drawCalls": 0,
@@ -350,7 +350,8 @@
     "steps": {
       "Scene draw": {
         "drawCalls": 11,
-        "runs": 1
+        "runs": 1,
+        "points": 0
       },
       "Depth prepass": {
         "drawCalls": 4,
@@ -382,7 +383,7 @@
   "ssr": {
     "drawCalls": 50,
     "sceneRenders": 0,
-    "programs": 22,
+    "programs": 21,
     "steps": {
       "Scene draw": {
         "drawCalls": 6,
@@ -398,7 +399,8 @@
       },
       "Back buffer copy": {
         "drawCalls": 9,
-        "runs": 1
+        "runs": 1,
+        "points": 0
       },
       "Screen-space reflection": {
         "drawCalls": 30,
@@ -416,24 +418,24 @@
     "reactCommits": 0
   },
   "omni-spot-lights": {
-    "drawCalls": 266,
+    "drawCalls": 121,
     "sceneRenders": 0,
-    "programs": 18,
+    "programs": 19,
     "steps": {
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 26,
+        "drawCalls": 3,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 25,
+        "drawCalls": 2,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 206,
+        "drawCalls": 107,
         "runs": 1
       },
       "Compositor": {
@@ -448,16 +450,16 @@
     "reactCommits": 0
   },
   "spatial-shader-unshaded": {
-    "drawCalls": 8,
+    "drawCalls": 6,
     "sceneRenders": 0,
-    "programs": 8,
+    "programs": 7,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 3,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 2,
         "runs": 1
       },
       "Compositor": {
@@ -544,20 +546,20 @@
     "reactCommits": 0
   },
   "demo-3d-platformer": {
-    "drawCalls": 643,
+    "drawCalls": 465,
     "sceneRenders": 0,
-    "programs": 32,
+    "programs": 31,
     "steps": {
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 298,
+        "drawCalls": 225,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 214,
+        "drawCalls": 141,
         "runs": 1
       },
       "Back buffer copy": {
@@ -566,7 +568,7 @@
         "points": 0
       },
       "Shadows": {
-        "drawCalls": 129,
+        "drawCalls": 97,
         "runs": 1
       },
       "Fog": {
@@ -585,20 +587,20 @@
     "reactCommits": 0
   },
   "demo-3d-platformer-write-each-frame": {
-    "drawCalls": 643,
+    "drawCalls": 465,
     "sceneRenders": 0,
-    "programs": 32,
+    "programs": 31,
     "steps": {
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 298,
+        "drawCalls": 225,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 214,
+        "drawCalls": 141,
         "runs": 1
       },
       "Back buffer copy": {
@@ -607,7 +609,7 @@
         "points": 0
       },
       "Shadows": {
-        "drawCalls": 129,
+        "drawCalls": 97,
         "runs": 1
       },
       "Fog": {
@@ -623,7 +625,7 @@
         "runs": 1
       }
     },
-    "reactCommits": 1
+    "reactCommits": 0
   },
   "canvas-item-instances": {
     "drawCalls": 8,
@@ -788,7 +790,7 @@
   "dungeon": {
     "drawCalls": 312,
     "sceneRenders": 0,
-    "programs": 11,
+    "programs": 7,
     "steps": {
       "Canvas records": {
         "drawCalls": 0,
@@ -812,7 +814,7 @@
   "dungeon-write-each-frame": {
     "drawCalls": 312,
     "sceneRenders": 0,
-    "programs": 11,
+    "programs": 7,
     "steps": {
       "Canvas records": {
         "drawCalls": 0,
@@ -831,12 +833,12 @@
         "runs": 1
       }
     },
-    "reactCommits": 2
+    "reactCommits": 0
   },
   "dungeon-pan": {
     "drawCalls": 600,
     "sceneRenders": 0,
-    "programs": 11,
+    "programs": 7,
     "steps": {
       "2D shadow atlas": {
         "drawCalls": 288,
@@ -868,7 +870,7 @@
   "dungeon-zoom": {
     "drawCalls": 600,
     "sceneRenders": 0,
-    "programs": 11,
+    "programs": 7,
     "steps": {
       "2D shadow atlas": {
         "drawCalls": 288,
@@ -894,16 +896,16 @@
     "reactCommits": 0
   },
   "dungeon-zoomed-in": {
-    "drawCalls": 104,
+    "drawCalls": 99,
     "sceneRenders": 0,
-    "programs": 11,
+    "programs": 7,
     "steps": {
       "Canvas records": {
         "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 103,
+        "drawCalls": 98,
         "runs": 1
       },
       "Canvas copy": {
@@ -918,9 +920,9 @@
     "reactCommits": 0
   },
   "dungeon-zoomed-in-pan": {
-    "drawCalls": 272,
+    "drawCalls": 267,
     "sceneRenders": 0,
-    "programs": 11,
+    "programs": 7,
     "steps": {
       "2D shadow atlas": {
         "drawCalls": 168,
@@ -931,7 +933,7 @@
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 103,
+        "drawCalls": 98,
         "runs": 1
       },
       "Canvas copy": {
@@ -946,20 +948,20 @@
     "reactCommits": 0
   },
   "depth-fog-orbit": {
-    "drawCalls": 16,
+    "drawCalls": 10,
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 8,
+        "drawCalls": 6,
         "runs": 1
       },
       "Fog": {
@@ -978,20 +980,20 @@
     "reactCommits": 0
   },
   "fog-volume-orbit": {
-    "drawCalls": 401,
+    "drawCalls": 395,
     "sceneRenders": 0,
     "programs": 12,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 8,
+        "drawCalls": 6,
         "runs": 1
       },
       "Fog": {
@@ -1010,20 +1012,20 @@
     "reactCommits": 0
   },
   "depth-fog-pan": {
-    "drawCalls": 16,
+    "drawCalls": 10,
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 8,
+        "drawCalls": 6,
         "runs": 1
       },
       "Fog": {
@@ -1042,20 +1044,20 @@
     "reactCommits": 0
   },
   "depth-fog-zoom": {
-    "drawCalls": 16,
+    "drawCalls": 10,
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 8,
+        "drawCalls": 6,
         "runs": 1
       },
       "Fog": {
@@ -1074,20 +1076,20 @@
     "reactCommits": 0
   },
   "depth-fog-freelook": {
-    "drawCalls": 16,
+    "drawCalls": 10,
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
       "Scene draw": {
-        "drawCalls": 4,
+        "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 3,
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 8,
+        "drawCalls": 6,
         "runs": 1
       },
       "Fog": {
