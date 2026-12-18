@@ -73,6 +73,12 @@ export const BUDGET_SCENES = [
     file: 'in-game/unit-in-game-camera3d.tscn',
     inGameFrame: { width: 320, height: 180 },
   },
+  // TIME moves in the In-game view, so every particle emitter steps and reads its pose back each frame.
+  {
+    name: 'in-game-particles',
+    file: 'in-game/unit-in-game-particles-play.tscn',
+    inGameFrame: { width: 320, height: 180 },
+  },
   {
     name: 'in-game-hud-over-world',
     file: 'in-game/unit-in-game-hud-over-world.tscn',

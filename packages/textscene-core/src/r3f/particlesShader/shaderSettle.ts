@@ -30,6 +30,7 @@ import {
 } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
+import { withFrameStep } from '../frameProfile/frameProfile';
 import { inFrameTurn } from './frameBudget';
 import { particleFrame, particlesOfWords } from './particleWords';
 
@@ -244,7 +245,12 @@ export class ShaderParticles {
         process.setEmissionLimits(emissionLimits(rounds, emitter.amount, subEmitterAmount));
       if (isLast) emissions = appendedEmissions(rounds, subEmitterAmount);
     }
-    await inFrameTurn(() => signal.aborted || process.step(renderer, frames, stepPush), this.invocations);
+    await inFrameTurn(
+      () =>
+        signal.aborted ||
+        withFrameStep(renderer, 'Particles', () => process.step(renderer, frames, stepPush)),
+      this.invocations
+    );
     return signal.aborted ? undefined : emissions;
   }
 
