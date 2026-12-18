@@ -10,6 +10,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseAnimatedSprite2D } from './parser';
 import { AnimatedSprite2D } from './Component';
 import { parseTresFile } from '../../../parser/parsedResource';
+import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -45,13 +46,14 @@ const ABSENT_TEX = 'res://absent.png';
 const ANIMATIONS =
   '[{"frames": [{"duration": 1.0, "texture": ExtResource("2")}, {"duration": 1.0, "texture": ExtResource("3")}], "loop": true, "name": &"right", "speed": 5.0}]';
 
-function makeNode(raw: Record<string, string> = {}, children: TscnNode[] = []): TscnNode {
+/** A sprite node whose raw texts are the ones its properties parse from. */
+function spriteOf(texts: Record<string, string>, children: TscnNode[] = []): TscnNode {
   return {
-    rawProperties: {},
+    rawProperties: texts,
     name: 'A',
     type: 'AnimatedSprite2D',
     children,
-    properties: parseAnimatedSprite2D(heading, raw),
+    properties: parseAnimatedSprite2D(heading, texts),
   };
 }
 
@@ -86,7 +88,7 @@ async function render(rootNode: TscnNode) {
 describe('AnimatedSprite2D render', () => {
   it('draws the current frame texture as a quad with the modulate tint applied', async () => {
     await render(
-      makeNode({
+      spriteOf({
         sprite_frames: 'SubResource("sf")',
         animation: '&"right"',
         frame: '1',
@@ -99,22 +101,22 @@ describe('AnimatedSprite2D render', () => {
   });
 
   it('draws nothing when sprite_frames is unset (animated_sprite_2d.cpp:270)', async () => {
-    await render(makeNode({}));
+    await render(spriteOf({}));
     expect(mountedSlots()).toHaveLength(0);
   });
 
   it('draws nothing when sprite_frames is null (animated_sprite_2d.cpp:270)', async () => {
-    await render(makeNode({ sprite_frames: 'null' }));
+    await render(spriteOf({ sprite_frames: 'null' }));
     expect(mountedSlots()).toHaveLength(0);
   });
 
   it('draws nothing for a frame texture that fails to load (animated_sprite_2d.cpp:275)', async () => {
-    await render(makeNode({ sprite_frames: 'SubResource("sf")', animation: '&"right"', frame: '0' }));
+    await render(spriteOf({ sprite_frames: 'SubResource("sf")', animation: '&"right"', frame: '0' }));
     expect(mountedSlots()).toHaveLength(0);
   });
 
   it('draws nothing when sprite_frames is set but does not resolve', async () => {
-    await render(makeNode({ sprite_frames: 'SubResource("absent")' }));
+    await render(spriteOf({ sprite_frames: 'SubResource("absent")' }));
     expect(mountedSlots()).toHaveLength(0);
   });
 });
@@ -127,12 +129,12 @@ describe('AnimatedSprite2D texture sampler', () => {
   };
 
   it('samples nearest where texture_filter is Nearest', async () => {
-    await render(makeNode({ ...FRAMED, texture_filter: '1' }));
+    await render(spriteOf({ ...FRAMED, texture_filter: '1' }));
     expect(onlySlot().sampler.filter).toBe(CanvasItemTextureFilter.NEAREST);
   });
 
   it('repeats where texture_repeat is Enabled', async () => {
-    await render(makeNode({ ...FRAMED, texture_repeat: '2' }));
+    await render(spriteOf({ ...FRAMED, texture_repeat: '2' }));
     expect(onlySlot().sampler.repeat).toBe(CanvasItemTextureRepeat.ENABLED);
   });
 });
@@ -149,7 +151,11 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     return null;
   }
 
-  async function mount(frame = '0', frameProperties: Record<string, string> = { animations: FRAMES_2 }) {
+  async function mount(
+    frame = '0',
+    frameProperties: Record<string, string> = { animations: FRAMES_2 },
+    animation: string | null = '&"right"'
+  ) {
     const fake = createFakeResourceLoader();
     const tex0 = new THREE.Texture();
     (tex0 as unknown as { image: { width: number; height: number } }).image = { width: 32, height: 16 };
@@ -157,28 +163,16 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     (tex1 as unknown as { image: { width: number; height: number } }).image = { width: 64, height: 16 };
     fake.textures.seed('res://f0.png', tex0);
     fake.textures.seed('res://f1.png', tex1);
-    const node: TscnNode = {
-      rawProperties: {},
-      name: 'A',
-      type: 'AnimatedSprite2D',
-      children: [],
-      properties: parseAnimatedSprite2D(heading, {
-        sprite_frames: 'SubResource("sf")',
-        animation: '&"right"',
-        frame,
-      }),
+    const texts = { sprite_frames: 'SubResource("sf")', ...(animation ? { animation } : {}), frame };
+    const scene = {
+      internalResources: [{ id: 'sf', type: 'SpriteFrames', data: { id: 'sf', ...frameProperties } }],
+      externalResources: [
+        { id: '2', type: 'Texture2D', path: 'res://f0.png' },
+        { id: '3', type: 'Texture2D', path: 'res://f1.png' },
+      ],
     };
-    return ReactThreeTestRenderer.create(
-      <SceneStack
-        loader={fake.loader}
-        scene={{
-          internalResources: [{ id: 'sf', type: 'SpriteFrames', data: { id: 'sf', ...frameProperties } }],
-          externalResources: [
-            { id: '2', type: 'Texture2D', path: 'res://f0.png' },
-            { id: '3', type: 'Texture2D', path: 'res://f1.png' },
-          ],
-        }}
-      >
+    const tree = (node: TscnNode) => (
+      <SceneStack loader={fake.loader} scene={scene}>
         <AnimationTransportProvider>
           <Capture />
           <NodePathProvider path={SPRITE_PATH}>
@@ -187,6 +181,11 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
         </AnimationTransportProvider>
       </SceneStack>
     );
+    const renderer = await ReactThreeTestRenderer.create(tree(spriteOf(texts)));
+    /** Renders the node again with `written` over its texts, as a host write does. */
+    const write = (written: Record<string, string>) =>
+      ReactThreeTestRenderer.act(async () => renderer.update(tree(spriteOf({ ...texts, ...written }))));
+    return Object.assign(renderer, { write });
   }
 
   const settle = () => ReactThreeTestRenderer.act(async () => {});
@@ -214,6 +213,24 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     expect(frameWidth()).toBe(64);
     await select(SPRITE_PATH);
     expect(frameWidth()).toBe(64); // selecting alone keeps the static authored frame
+  });
+
+  it('pre-selects the default animation the node holds over the first', async () => {
+    const withDefault = FRAMES_2.replace(
+      /]$/,
+      ', {"frames": [{"duration": 1.0, "texture": ExtResource("3")}], "loop": true, "name": &"default", "speed": 5.0}]'
+    );
+    await mount('0', { animations: withDefault }, null);
+    await select(SPRITE_PATH);
+    expect(transport.selectedClip).toBe('default');
+  });
+
+  it('keeps the Animation tab playing through a write to another property', async () => {
+    const r = await mount('0');
+    await select(SPRITE_PATH);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.write({ position: 'Vector2(4, 0)' });
+    expect(transport.playState).toBe('playing');
   });
 
   it('advances the frame while playing', async () => {
@@ -327,17 +344,11 @@ describe('AnimatedSprite2D authored-frame reactivity', () => {
   }
 
   function tree(fake: ReturnType<typeof createFakeResourceLoader>, frame: string) {
-    const node: TscnNode = {
-      rawProperties: {},
-      name: 'A',
-      type: 'AnimatedSprite2D',
-      children: [],
-      properties: parseAnimatedSprite2D(heading, {
-        sprite_frames: 'SubResource("sf")',
-        animation: '&"pose"',
-        frame,
-      }),
-    };
+    const node = spriteOf({
+      sprite_frames: 'SubResource("sf")',
+      animation: '&"pose"',
+      frame,
+    });
     return (
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
@@ -385,17 +396,11 @@ describe('AnimatedSprite2D AtlasTexture frames (sprite-sheet packing)', () => {
   async function render(frame: string) {
     const fake = createFakeResourceLoader();
     fake.textures.seed('res://atlas.png', coordinateSheet());
-    const node: TscnNode = {
-      rawProperties: {},
-      name: 'A',
-      type: 'AnimatedSprite2D',
-      children: [],
-      properties: parseAnimatedSprite2D(heading, {
-        sprite_frames: 'SubResource("sf")',
-        animation: '&"spin"',
-        frame,
-      }),
-    };
+    const node = spriteOf({
+      sprite_frames: 'SubResource("sf")',
+      animation: '&"spin"',
+      frame,
+    });
     return ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
@@ -466,7 +471,18 @@ animations = [{
 }]
 `;
 
+  /** A SpriteFrames that holds only `idle`. */
+  const IDLE_TRES = `[gd_resource type="SpriteFrames" format=3]
+
+[resource]
+animations = [{"frames": [], "loop": false, "name": &"idle", "speed": 5.0}]
+`;
+
   async function render(animation: string) {
+    return renderTexts({ sprite_frames: 'ExtResource("4_sf")', animation });
+  }
+
+  async function renderTexts(texts: Record<string, string>) {
     const fake = createFakeResourceLoader();
     const bump = new THREE.Texture();
     (bump as unknown as { image: { width: number; height: number } }).image = { width: 24, height: 24 };
@@ -475,21 +491,16 @@ animations = [{
     fake.textures.seed('res://bump.png', bump);
     fake.textures.seed('res://idle.png', idle);
     fake.resources.seed('res://anim_player.tres', parseTresFile(TRES));
-    const node: TscnNode = {
-      rawProperties: {},
-      name: 'A',
-      type: 'AnimatedSprite2D',
-      children: [],
-      properties: parseAnimatedSprite2D(heading, {
-        sprite_frames: 'ExtResource("4_sf")',
-        animation,
-      }),
-    };
+    fake.resources.seed('res://idle_only.tres', parseTresFile(IDLE_TRES));
+    const node = spriteOf(texts);
     return ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
           internalResources={[]}
-          externalResources={[{ id: '4_sf', type: 'SpriteFrames', path: 'res://anim_player.tres' }]}
+          externalResources={[
+            { id: '4_sf', type: 'SpriteFrames', path: 'res://anim_player.tres' },
+            { id: '5_idle', type: 'SpriteFrames', path: 'res://idle_only.tres' },
+          ]}
         >
           <AnimatedSprite2D node={node} />
         </SceneResourcesProvider>
@@ -505,6 +516,31 @@ animations = [{
 
   it('selects another clip from the same .tres', async () => {
     await render('&"bump"');
+    expect(frameWidth()).toBe(24); // bump.png
+  });
+
+  it('keeps the animation an earlier SpriteFrames picked (animated_sprite_2d.cpp:318-326)', async () => {
+    const texts = overlayPropertyWrites(
+      { sprite_frames: 'ExtResource("5_idle")' },
+      { sprite_frames: 'ExtResource("4_sf")' }
+    );
+    await renderTexts(texts);
+    await ReactThreeTestRenderer.act(async () => {});
+    expect(frameWidth()).toBe(48); // idle.png, not the first clip of the later frames
+  });
+
+  it('draws the first clip for no animation, as set_sprite_frames picks it', async () => {
+    await renderTexts({ sprite_frames: 'ExtResource("4_sf")' });
+    expect(frameWidth()).toBe(24); // bump.png
+  });
+
+  it('draws nothing for an animation the frames lack (animated_sprite_2d.cpp:270)', async () => {
+    await render('&"fly"');
+    expect(mountedSlots()).toHaveLength(0);
+  });
+
+  it('draws the first clip where the animation above sprite_frames was cleared', async () => {
+    await renderTexts({ animation: '&"idle"', sprite_frames: 'ExtResource("4_sf")' });
     expect(frameWidth()).toBe(24); // bump.png
   });
 
@@ -534,16 +570,10 @@ animations = [{
     const fake = createFakeResourceLoader();
     fake.textures.seed('res://sheet.png', coordinateSheet());
     fake.resources.seed('res://anim_player.tres', parseTresFile(ATLAS_TRES));
-    const node: TscnNode = {
-      rawProperties: {},
-      name: 'A',
-      type: 'AnimatedSprite2D',
-      children: [],
-      properties: parseAnimatedSprite2D(heading, {
-        sprite_frames: 'ExtResource("4_sf")',
-        animation: '&"cell"',
-      }),
-    };
+    const node = spriteOf({
+      sprite_frames: 'ExtResource("4_sf")',
+      animation: '&"cell"',
+    });
     await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
@@ -564,16 +594,10 @@ animations = [{
     // No resource seeded, so useResource('Resource') stays pending. A valid,
     // loading .tres must not flash the magenta missing-resource placeholder.
     const fake = createFakeResourceLoader();
-    const node: TscnNode = {
-      rawProperties: {},
-      name: 'A',
-      type: 'AnimatedSprite2D',
-      children: [],
-      properties: parseAnimatedSprite2D(heading, {
-        sprite_frames: 'ExtResource("4_sf")',
-        animation: '&"walk"',
-      }),
-    };
+    const node = spriteOf({
+      sprite_frames: 'ExtResource("4_sf")',
+      animation: '&"walk"',
+    });
     await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider

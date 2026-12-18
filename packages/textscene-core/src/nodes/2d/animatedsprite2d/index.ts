@@ -6,6 +6,7 @@ import { parseAnimatedSprite2D } from './parser';
 const animatedSprite2DRegistration: NodeTypeRegistration = {
   typeName: 'AnimatedSprite2D',
   parser: parseAnimatedSprite2D,
+  readsRepeatedWrites: true,
 };
 
 nodeRegistry.register(animatedSprite2DRegistration);

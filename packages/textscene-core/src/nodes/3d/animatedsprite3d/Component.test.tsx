@@ -3,6 +3,7 @@ import ReactThreeTestRenderer, { act } from '@react-three/test-renderer';
 import { describe, expect, it } from 'vitest';
 import { degToRad } from '../../../godot/math/math';
 import { parseTresFile } from '../../../parser/parsedResource';
+import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
 import { heading } from '../../../parser/testing/parserKit';
 import { subResource } from '../../../testing/subResource';
 import type { TscnNode } from '../../../parser/types';
@@ -157,6 +158,30 @@ animations = [{"frames": [{"duration": 1.0, "texture": ExtResource("coin")}], "l
     const { geometry } = findMesh(renderer.scene);
     geometry.computeBoundingBox();
     expect(geometry.boundingBox!.getSize(new THREE.Vector3()).x).toBeCloseTo(0.64);
+  });
+
+  it('keeps the animation an earlier SpriteFrames picked (sprite_3d.cpp:1208-1234)', async () => {
+    const resource = parseTresFile(`[gd_resource type="SpriteFrames" format=3]
+[ext_resource type="Texture2D" path="res://other-coin.png" id="wide"]
+[ext_resource type="Texture2D" path="res://coin.png" id="coin"]
+[resource]
+animations = [{"frames": [{"duration": 1.0, "texture": ExtResource("wide")}], "loop": true, "name": &"run", "speed": 5.0}, {"frames": [{"duration": 1.0, "texture": ExtResource("coin")}], "loop": true, "name": &"coin", "speed": 5.0}]
+`);
+    const early = subResource('SpriteFrames', 'early', {
+      animations: '[{"frames": [], "loop": true, "name": &"coin", "speed": 5.0}]',
+    });
+    const fake = loadFrame();
+    fake.resources.seed(FRAMES_PATH, resource);
+    fake.textures.seed('res://other-coin.png', new THREE.Texture({ width: 64, height: 32 }));
+    const raw = overlayPropertyWrites(
+      { sprite_frames: 'SubResource("early")' },
+      { sprite_frames: 'ExtResource("walk")' }
+    );
+    const renderer = await renderSprite(raw, fake, [early]);
+
+    const { geometry } = findMesh(renderer.scene);
+    geometry.computeBoundingBox();
+    expect(geometry.boundingBox!.getSize(new THREE.Vector3()).x).toBeCloseTo(0.32);
   });
 
   it('mirrors the U coordinates with flip_h', async () => {

@@ -18,6 +18,7 @@ import { sceneValueOf, valueOfSceneValue, variantOf, type SceneValue } from './v
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import { strToVar } from '../godot/variant/strToVar.js';
 import { projectViewportSize } from '../parser/projectSettingsParser.js';
+import { propertyWrites } from '../parser/overridePropertyWrites.js';
 import {
   argumentCountError,
   intArgument,
@@ -384,12 +385,13 @@ export class SceneNodes implements HandleHost {
           : false;
       },
       ownTexts: async () => {
-        const { node } = await this.propertyTarget(path);
+        const { access, node } = await this.propertyTarget(path);
         this.assertSameText(generation, path);
         const reading = { classExists, resourceOf: node.resourceOf.bind(node) };
-        const texts = Object.entries(node.rawProperties).map(
-          ([key, text]) => [key, strToVar(text, reading)] as const
-        );
+        const texts = [
+          ...propertyWrites(node.rawProperties).map(([key, text]) => [key, strToVar(text, reading)] as const),
+          ...this.properties.forAccess(access).writtenTexts(livePathOf(path)),
+        ];
         return { texts, resourceClass: (resourcePath) => this.source.resourceClass(resourcePath) };
       },
       resource: (resourcePath) => this.source.resource(resourcePath),
