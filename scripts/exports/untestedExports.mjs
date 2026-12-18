@@ -5,7 +5,7 @@ import { sourceFileOf } from '../comments/commentBlocks.mjs';
 const withoutExtension = (path) => path.replace(/\.[cm]?[jt]sx?$/, '');
 
 /** Whether `specifier`, written in `testPath`, names the module at `path`. */
-function namesModule(testPath, specifier, path) {
+export function namesModule(testPath, specifier, path) {
   if (!specifier.startsWith('.')) return false;
   const target = posix.normalize(posix.join(posix.dirname(testPath), specifier));
   return withoutExtension(target) === withoutExtension(path);

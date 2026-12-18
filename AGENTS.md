@@ -265,7 +265,7 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
   and materials, or `.source` identity where a consumer clones to retag the colour space.
 - Write a happy, an error and an edge test per public method, co-located. Prefix an unused
   parameter with `_`. `pnpm exports:check` fails a new function or class export under a package's
-  `src/` that no test beside it imports. List an export that a package test covers through its entry
+  `src/` that fewer than three test cases beside it call. List an export that a package test covers through its entry
   point in `scripts/exports/exportsTestedElsewhere.mjs`, with the reason.
 - Assert a diagnostic's tier with `toBeAtTier` or a `tierLists.ts` helper, never
   `expect(d.severity)`.
