@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * `pnpm pr:state [--base <ref>] [--pr <number>] [--out <file>]`: prints the state of the checked-out
- * branch for a report of its pull request, and with `--out` writes it to a file too. It reads git, the
- * test-only export scan and, with `--pr`, GitHub. It fails when the body of that pull request gives
- * an added limit line no owner, and when a scope cut of the body, of an added document line or of an
- * issue the pull request closes names no owner.
- */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -21,7 +14,10 @@ import { coreTestOnlyExports, KEPT_TEST_ONLY_EXPORTS } from '../testOnlyExports.
 import {
   closedIssueNumbers,
   EXEMPTION_TABLES,
+  hasPassedReview,
   parseCheckRuns,
+  parseClaudeReview,
+  parseCodexReview,
   parsePullRequest,
   parseStartupFailures,
   prStateReport,
@@ -39,11 +35,19 @@ const CHECK_RUN_LINES = '.check_runs[] | [.name, .conclusion // .status, .starte
 function readPullRequest(number) {
   if (!/^\d+$/.test(number)) throw new Error(`expected a pull request number for --pr, got "${number}"`);
   const pullRequest = parsePullRequest(readGitHub(`repos/{owner}/{repo}/pulls/${number}`));
-  const checkRuns = `repos/{owner}/{repo}/commits/${pullRequest.headSha}/check-runs`;
+  const checkRuns = readGitHub(
+    `repos/{owner}/{repo}/commits/${pullRequest.headSha}/check-runs`,
+    '--paginate',
+    '--jq',
+    CHECK_RUN_LINES
+  );
+  const comments = readGitHub(`repos/{owner}/{repo}/issues/${number}/comments`, '--paginate', '--slurp');
   return {
     ...pullRequest,
     startupFailures: readStartupFailures(pullRequest.headSha),
-    checks: parseCheckRuns(readGitHub(checkRuns, '--paginate', '--jq', CHECK_RUN_LINES)),
+    checks: parseCheckRuns(checkRuns),
+    claudeReview: parseClaudeReview(checkRuns),
+    codexReview: parseCodexReview(comments),
     closedIssues: closedIssueNumbers(pullRequest.body).flatMap(readIssue),
   };
 }
@@ -116,6 +120,10 @@ const change = {
 const report = prStateReport(change);
 process.stdout.write(report);
 if (values.out !== undefined) writeReport(report, values.out);
+if (change.pullRequest && !hasPassedReview(change.pullRequest)) {
+  console.error('No review passed on the head: add the `claude-review` label, or comment `@codex review`.');
+  process.exitCode = 1;
+}
 if (change.pullRequest && unownedLimitLines(change).length > 0) {
   console.error('A limit line has no owner: name its file beside an issue number or "no issue" in the body.');
   process.exitCode = 1;

@@ -3,10 +3,15 @@
  * prints and reads the section of the report it decides.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  CLAUDE_REVIEW_CHECK,
   closedIssueNumbers,
+  hasPassedReview,
   parseCheckRuns,
+  parseClaudeReview,
+  parseCodexReview,
   parsePullRequest,
   parseStartupFailures,
   prStateReport,
@@ -43,6 +48,8 @@ function pullRequestWith(fields = {}) {
     checks: [],
     startupFailures: [],
     closedIssues: [],
+    claudeReview: null,
+    codexReview: null,
     ...fields,
   };
 }
@@ -320,6 +327,30 @@ describe('prStateReport', () => {
     expect(report).toContain('`Labeler` on `other` failed to start (1 run)');
   });
 
+  it('gives the result of each review on the head', () => {
+    const codexReview = { commitSha: HEAD.sha, status: 'failed' };
+    const report = reportOf({ pullRequest: pullRequestWith({ claudeReview: 'success', codexReview }) });
+    expect(report).toContain(
+      ['## Reviews on its head', '', '- Claude review: success', '- Codex review: failed'].join('\n')
+    );
+    expect(report).not.toContain('not ready');
+  });
+
+  it('says the pull request is not ready when no review passed on its head (error path)', () => {
+    const codexReview = { commitSha: 'fc7d2f5a', status: 'completed' };
+    const report = reportOf({ pullRequest: pullRequestWith({ codexReview }) });
+    expect(report).toContain('- Claude review: not run. Add the `claude-review` label to start it.');
+    expect(report).toContain(
+      '- Codex review: completed on `fc7d2f5a`, not on the head. Comment `@codex review`.'
+    );
+    expect(report).toContain('No review has passed on the head, so the pull request is not ready.');
+  });
+
+  it('says when Codex never reviewed the pull request (edge case)', () => {
+    const report = reportOf({ pullRequest: pullRequestWith({ claudeReview: 'success' }) });
+    expect(report).toContain('- Codex review: not run. Comment `@codex review`.');
+  });
+
   it('lists a limit line whose file the pull request body gives no owner (error path)', () => {
     const report = reportOf({
       diff: additions(SHEET, 12, ['- Known limitation: a Control-only viewport stays in scene order.']),
@@ -555,6 +586,85 @@ describe('parseCheckRuns', () => {
 
   it('reads no check from an empty answer (edge case)', () => {
     expect(parseCheckRuns('')).toEqual([]);
+  });
+});
+
+describe('parseClaudeReview', () => {
+  it('takes a passed review over a later skipped run, which another label starts', () => {
+    const tsv = [
+      'Review\tsuccess\t2026-12-18T16:20:00Z',
+      'Review\tskipped\t2026-12-18T16:30:00Z',
+      'Unit tests (1/4)\tfailure\t2026-12-18T16:20:00Z',
+    ].join('\n');
+    expect(parseClaudeReview(tsv)).toBe('success');
+  });
+
+  it('gives the latest run that was not skipped while no review has passed', () => {
+    const tsv = [
+      'Review\tfailure\t2026-12-18T16:00:00Z',
+      'Review\tin_progress\t2026-12-18T16:20:00Z',
+      'Review\tskipped\t2026-12-18T16:30:00Z',
+    ].join('\n');
+    expect(parseClaudeReview(tsv)).toBe('in_progress');
+  });
+
+  it('gives null when only skipped runs of the review are on the head (edge case)', () => {
+    const tsv = ['Review\tskipped\t2026-12-18T16:30:00Z', 'CI passed\tsuccess\t2026-12-18T16:30:00Z'].join(
+      '\n'
+    );
+    expect(parseClaudeReview(tsv)).toBeNull();
+  });
+
+  it('names the job of the Claude review workflow', () => {
+    const workflow = readFileSync(
+      new URL('../../.github/workflows/claude-review.yml', import.meta.url),
+      'utf8'
+    );
+    expect(workflow).toMatch(new RegExp(`^ {4}name: ${CLAUDE_REVIEW_CHECK}$`, 'm'));
+  });
+});
+
+describe('parseCodexReview', () => {
+  const summary = (state) =>
+    `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ${JSON.stringify(state)} -->\n\nCodex Review Summary`;
+  const codexComment = (body) => ({ user: { login: 'chatgpt-codex-connector[bot]' }, body });
+
+  it('reads the commit and the status of the latest Codex summary across all pages', () => {
+    const text = JSON.stringify([
+      [codexComment(summary({ code_review: { commit_sha: 'aaa', status: 'completed' } }))],
+      [
+        { user: { login: 'Vortiago' }, body: '@codex review' },
+        codexComment(summary({ code_review: { commit_sha: 'bbb', status: 'failed' } })),
+        codexComment('You have reached your Codex usage limits for code reviews.'),
+      ],
+    ]);
+    expect(parseCodexReview(text)).toEqual({ commitSha: 'bbb', status: 'failed' });
+  });
+
+  it('gives null for a pull request that Codex never reviewed (edge case)', () => {
+    const text = JSON.stringify([[{ user: { login: 'Vortiago' }, body: summary({}) }]]);
+    expect(parseCodexReview(text)).toBeNull();
+  });
+});
+
+describe('hasPassedReview', () => {
+  it('takes a Claude review that passed on the head', () => {
+    expect(hasPassedReview(pullRequestWith({ claudeReview: 'success' }))).toBe(true);
+  });
+
+  it('takes a Codex review that completed on the head', () => {
+    const codexReview = { commitSha: HEAD.sha, status: 'completed' };
+    expect(hasPassedReview(pullRequestWith({ codexReview }))).toBe(true);
+  });
+
+  it('takes no Codex review of an older commit (error path)', () => {
+    const codexReview = { commitSha: BASE.sha, status: 'completed' };
+    expect(hasPassedReview(pullRequestWith({ codexReview }))).toBe(false);
+  });
+
+  it('takes no review that is still running or that failed (error path)', () => {
+    const codexReview = { commitSha: HEAD.sha, status: 'failed' };
+    expect(hasPassedReview(pullRequestWith({ claudeReview: 'in_progress', codexReview }))).toBe(false);
   });
 });
 
