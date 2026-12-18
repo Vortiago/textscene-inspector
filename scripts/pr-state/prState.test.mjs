@@ -10,7 +10,6 @@ import {
   closedIssueNumbers,
   hasPassedReview,
   parseCheckRuns,
-  parseClaudeReview,
   parseCodexReview,
   parsePullRequest,
   parseStartupFailures,
@@ -48,11 +47,12 @@ function pullRequestWith(fields = {}) {
     checks: [],
     startupFailures: [],
     closedIssues: [],
-    claudeReview: null,
     codexReview: null,
     ...fields,
   };
 }
+
+const CLAUDE_PASSED = { name: 'Review', result: 'success' };
 
 /** A `git diff -U0` section that adds `lines` to `path` from `firstLine` on. */
 function additions(path, firstLine, lines) {
@@ -329,7 +329,7 @@ describe('prStateReport', () => {
 
   it('gives the result of each review on the head', () => {
     const codexReview = { commitSha: HEAD.sha, status: 'failed' };
-    const report = reportOf({ pullRequest: pullRequestWith({ claudeReview: 'success', codexReview }) });
+    const report = reportOf({ pullRequest: pullRequestWith({ checks: [CLAUDE_PASSED], codexReview }) });
     expect(report).toContain(
       ['## Reviews on its head', '', '- Claude review: success', '- Codex review: failed'].join('\n')
     );
@@ -347,7 +347,7 @@ describe('prStateReport', () => {
   });
 
   it('says when Codex never reviewed the pull request (edge case)', () => {
-    const report = reportOf({ pullRequest: pullRequestWith({ claudeReview: 'success' }) });
+    const report = reportOf({ pullRequest: pullRequestWith({ checks: [CLAUDE_PASSED] }) });
     expect(report).toContain('- Codex review: not run. Comment `@codex review`.');
   });
 
@@ -584,37 +584,17 @@ describe('parseCheckRuns', () => {
     ]);
   });
 
+  it('keeps a run that did work over a later skipped run, which another label starts', () => {
+    const tsv = ['Review\tsuccess\t2026-12-18T16:20:00Z', 'Review\tskipped\t2026-12-18T16:30:00Z'].join('\n');
+    expect(parseCheckRuns(tsv)).toEqual([{ name: 'Review', result: 'success' }]);
+  });
+
   it('reads no check from an empty answer (edge case)', () => {
     expect(parseCheckRuns('')).toEqual([]);
   });
 });
 
-describe('parseClaudeReview', () => {
-  it('takes a passed review over a later skipped run, which another label starts', () => {
-    const tsv = [
-      'Review\tsuccess\t2026-12-18T16:20:00Z',
-      'Review\tskipped\t2026-12-18T16:30:00Z',
-      'Unit tests (1/4)\tfailure\t2026-12-18T16:20:00Z',
-    ].join('\n');
-    expect(parseClaudeReview(tsv)).toBe('success');
-  });
-
-  it('gives the latest run that was not skipped while no review has passed', () => {
-    const tsv = [
-      'Review\tfailure\t2026-12-18T16:00:00Z',
-      'Review\tin_progress\t2026-12-18T16:20:00Z',
-      'Review\tskipped\t2026-12-18T16:30:00Z',
-    ].join('\n');
-    expect(parseClaudeReview(tsv)).toBe('in_progress');
-  });
-
-  it('gives null when only skipped runs of the review are on the head (edge case)', () => {
-    const tsv = ['Review\tskipped\t2026-12-18T16:30:00Z', 'CI passed\tsuccess\t2026-12-18T16:30:00Z'].join(
-      '\n'
-    );
-    expect(parseClaudeReview(tsv)).toBeNull();
-  });
-
+describe('CLAUDE_REVIEW_CHECK', () => {
   it('names the job of the Claude review workflow', () => {
     const workflow = readFileSync(
       new URL('../../.github/workflows/claude-review.yml', import.meta.url),
@@ -649,7 +629,7 @@ describe('parseCodexReview', () => {
 
 describe('hasPassedReview', () => {
   it('takes a Claude review that passed on the head', () => {
-    expect(hasPassedReview(pullRequestWith({ claudeReview: 'success' }))).toBe(true);
+    expect(hasPassedReview(pullRequestWith({ checks: [CLAUDE_PASSED] }))).toBe(true);
   });
 
   it('takes a Codex review that completed on the head', () => {
@@ -664,7 +644,9 @@ describe('hasPassedReview', () => {
 
   it('takes no review that is still running or that failed (error path)', () => {
     const codexReview = { commitSha: HEAD.sha, status: 'failed' };
-    expect(hasPassedReview(pullRequestWith({ claudeReview: 'in_progress', codexReview }))).toBe(false);
+    expect(
+      hasPassedReview(pullRequestWith({ checks: [{ name: 'Review', result: 'in_progress' }], codexReview }))
+    ).toBe(false);
   });
 });
 

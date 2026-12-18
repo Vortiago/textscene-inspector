@@ -16,7 +16,6 @@ import {
   EXEMPTION_TABLES,
   hasPassedReview,
   parseCheckRuns,
-  parseClaudeReview,
   parseCodexReview,
   parsePullRequest,
   parseStartupFailures,
@@ -35,19 +34,13 @@ const CHECK_RUN_LINES = '.check_runs[] | [.name, .conclusion // .status, .starte
 function readPullRequest(number) {
   if (!/^\d+$/.test(number)) throw new Error(`expected a pull request number for --pr, got "${number}"`);
   const pullRequest = parsePullRequest(readGitHub(`repos/{owner}/{repo}/pulls/${number}`));
-  const checkRuns = readGitHub(
-    `repos/{owner}/{repo}/commits/${pullRequest.headSha}/check-runs`,
-    '--paginate',
-    '--jq',
-    CHECK_RUN_LINES
-  );
-  const comments = readGitHub(`repos/{owner}/{repo}/issues/${number}/comments`, '--paginate', '--slurp');
+  const checkRuns = `repos/{owner}/{repo}/commits/${pullRequest.headSha}/check-runs`;
+  const comments = `repos/{owner}/{repo}/issues/${number}/comments?per_page=100`;
   return {
     ...pullRequest,
     startupFailures: readStartupFailures(pullRequest.headSha),
-    checks: parseCheckRuns(checkRuns),
-    claudeReview: parseClaudeReview(checkRuns),
-    codexReview: parseCodexReview(comments),
+    checks: parseCheckRuns(readGitHub(checkRuns, '--paginate', '--jq', CHECK_RUN_LINES)),
+    codexReview: parseCodexReview(readGitHub(comments, '--paginate', '--slurp')),
     closedIssues: closedIssueNumbers(pullRequest.body).flatMap(readIssue),
   };
 }
@@ -100,6 +93,21 @@ function readBranchChange(baseRef) {
   };
 }
 
+function fail(message) {
+  console.error(message);
+  process.exitCode = 1;
+}
+
+function failOnPullRequestGaps(change) {
+  if (!hasPassedReview(change.pullRequest)) {
+    fail('No review passed on the head: add the `claude-review` label, or comment `@codex review`.');
+  }
+  if (unownedLimitLines(change).length > 0) {
+    fail('A limit line has no owner: name its file beside an issue number or "no issue" in the body.');
+  }
+  if (unownedScopeCutsOf(change).length > 0) fail(UNOWNED_CUT_HINT);
+}
+
 function unkeptTestOnlyExports() {
   return coreTestOnlyExports().filter((id) => !KEPT_TEST_ONLY_EXPORTS.includes(id));
 }
@@ -120,15 +128,4 @@ const change = {
 const report = prStateReport(change);
 process.stdout.write(report);
 if (values.out !== undefined) writeReport(report, values.out);
-if (change.pullRequest && !hasPassedReview(change.pullRequest)) {
-  console.error('No review passed on the head: add the `claude-review` label, or comment `@codex review`.');
-  process.exitCode = 1;
-}
-if (change.pullRequest && unownedLimitLines(change).length > 0) {
-  console.error('A limit line has no owner: name its file beside an issue number or "no issue" in the body.');
-  process.exitCode = 1;
-}
-if (change.pullRequest && unownedScopeCutsOf(change).length > 0) {
-  console.error(UNOWNED_CUT_HINT);
-  process.exitCode = 1;
-}
+if (change.pullRequest) failOnPullRequestGaps(change);
