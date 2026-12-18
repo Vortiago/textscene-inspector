@@ -18,8 +18,6 @@ export class RepeatedDraw {
     geometry.groups = source.groups;
     geometry.userData = source.userData;
     drawsByGeometry.set(geometry, this);
-    // three's dispose of a geometry deletes its attributes' buffers, so this one goes only with the source.
-    source.addEventListener('dispose', () => geometry.dispose());
   }
 
   /**
@@ -40,6 +38,40 @@ export class RepeatedDraw {
     this.members.push(member);
     this.geometry.instanceCount = this.members.length;
   }
+}
+
+/** The fields three reads to draw a geometry instanced (r187 `WebGLRenderer.js:1345-1350`). */
+interface InstancedFields {
+  isInstancedBufferGeometry?: boolean;
+  instanceCount?: number;
+}
+
+/** Written only by `drawRepeatsThroughSources`: each renderer that draws runs through their sources. */
+const drawingRenderers = new WeakSet<THREE.WebGLRenderer>();
+
+/**
+ * Draws each run as its source, instanced: three keeps no binding state for a geometry it never registered.
+ * @canonical Draw a renderer's repeated draws
+ * @notPerFrame a renderer installs it once, before any other draw wrapper, so those see the run's geometry
+ */
+export function drawRepeatsThroughSources(renderer: THREE.WebGLRenderer): void {
+  if (drawingRenderers.has(renderer)) return;
+  drawingRenderers.add(renderer);
+  const draw = renderer.renderBufferDirect.bind(renderer);
+  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+    const run = drawsByGeometry.get(geometry);
+    if (!run) return draw(camera, scene, geometry, material, object, group);
+    const source = run.source as InstancedFields & THREE.BufferGeometry;
+    const { isInstancedBufferGeometry, instanceCount } = source;
+    source.isInstancedBufferGeometry = true;
+    source.instanceCount = run.members.length;
+    try {
+      draw(camera, scene, source, material, object, group);
+    } finally {
+      source.isInstancedBufferGeometry = isInstancedBufferGeometry;
+      source.instanceCount = instanceCount;
+    }
+  };
 }
 
 /** Written only by `noteDrawnGeometry`: the repeated draw the node material's draw under way draws. */

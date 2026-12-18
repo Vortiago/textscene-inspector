@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { truncate } from '@textscene/utils/truncate';
 import {
   drawnRepeatOf,
+  drawRepeatsThroughSources,
   noteDrawnGeometry,
   RepeatedDraw,
   repeatedDrawOf,
@@ -32,16 +34,41 @@ describe('RepeatedDraw', () => {
 
     expect([draw.members, draw.geometry.instanceCount]).toEqual([[next], 1]);
   });
+});
 
-  it('goes with its source when the source is disposed', () => {
+describe('drawRepeatsThroughSources', () => {
+  type Drawn = [THREE.BufferGeometry, boolean | undefined, number | undefined];
+  const drawn: Drawn[] = [];
+  const renderer = {
+    renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
+      const instanced = geometry as Partial<THREE.InstancedBufferGeometry>;
+      drawn.push([geometry, instanced.isInstancedBufferGeometry, instanced.instanceCount]);
+    },
+  } as unknown as THREE.WebGLRenderer;
+  drawRepeatsThroughSources(renderer);
+  const drawOf = (geometry: THREE.BufferGeometry) =>
+    renderer.renderBufferDirect(null!, null!, geometry, null!, new THREE.Mesh(), null);
+
+  it('draws a run through its source, instanced once for each member', () => {
     const source = new THREE.BoxGeometry();
     const draw = new RepeatedDraw(source);
-    let disposed = false;
-    draw.geometry.addEventListener('dispose', () => (disposed = true));
+    draw.start(new THREE.Object3D());
+    draw.add(new THREE.Object3D());
+    truncate(drawn, 0);
 
-    source.dispose();
+    drawOf(draw.geometry);
 
-    expect(disposed).toBe(true);
+    expect(drawn).toEqual([[source, true, 2]]);
+    expect((source as Partial<THREE.InstancedBufferGeometry>).isInstancedBufferGeometry).toBeFalsy();
+  });
+
+  it('passes any other draw through unchanged', () => {
+    const geometry = new THREE.BoxGeometry();
+    truncate(drawn, 0);
+
+    drawOf(geometry);
+
+    expect(drawn).toEqual([[geometry, undefined, undefined]]);
   });
 });
 
