@@ -122,8 +122,9 @@ export class ParticleProcess {
   /** The emissions a sub-emitter's next steps take, as its parent appended them. */
   takeEmissions(emissions: ParticleEmissions): void {
     this.sourceWords = sourceBufferWords(emissions);
-    const { draw } = this.particles;
-    if (lastBound.get(draw) === this) draw.buffers.get('src_particles')?.write(this.sourceWords);
+    // The capture replays the step, so an emitter that is also a parent reads the same sources there.
+    for (const draw of this.draws())
+      if (lastBound.get(draw) === this) draw.buffers.get('src_particles')?.write(this.sourceWords);
   }
 
   /** Links every draw's program before the first step, so no step waits on the driver. */

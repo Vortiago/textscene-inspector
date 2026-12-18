@@ -167,7 +167,7 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
         setDone({ job, settled: settle.pose });
         stepper.current = new FrameStepper(settle.run, {
           onPose: ({ pose, emissions }) => {
-            if (emissions) claim.pushFrame(emissions);
+            if (emissions && job.subEmitterAmount !== null) claim.pushFrame(emissions, job.subEmitterAmount);
             setDone({ job, settled: pose });
           },
           onFailure: (failure) => setDone({ job, failure }),

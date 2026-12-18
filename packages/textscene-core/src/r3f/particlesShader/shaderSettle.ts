@@ -107,6 +107,8 @@ export class ShaderParticles {
   private frame = 0;
   /** `frame_remainder`: the seconds a fixed-rate emitter has not stepped yet. */
   private remainder = 0;
+  /** Written only by `read` and `movedOn`: the pose drawn last, which `interpolate` moves on. */
+  private lastPose: SettledGpuParticles | null = null;
 
   constructor(
     private readonly particles: TranspiledParticles,
@@ -157,17 +159,16 @@ export class ShaderParticles {
     return this.read(renderer, signal, emissions);
   }
 
-  /** One frame of `particles_storage.cpp:1565-1584`; `taken` is null when a sub-emitter's parent held. */
+  /** The frames of `particles_storage.cpp:1565-1584`; `taken` is null when a sub-emitter's parent held. */
   async advance(
     renderer: THREE.WebGLRenderer,
-    delta: number,
+    deltas: readonly number[],
     time: number,
     taken: ParticleEmissions | null,
     signal: AbortSignal
   ): Promise<ShaderSettle | null> {
-    const { steps, remainder } = gpuFrameSteps(this.emitter, this.isTrailed, this.remainder, delta);
-    this.remainder = remainder;
-    if (steps.length === 0) return null;
+    const steps = this.frameSteps(deltas);
+    if (steps.length === 0) return this.movedOn();
     if (taken) this.process.takeEmissions(taken);
     let emissions: ParticleEmissions | null = null;
     for (const [index, stepTime] of steps.entries()) {
@@ -191,6 +192,24 @@ export class ShaderParticles {
 
   private get isTrailed(): boolean {
     return this.input.trail !== null;
+  }
+
+  /** The steps of each frame in turn: each frame clamps its own delta (`particles_storage.cpp:1565-1584`). */
+  private frameSteps(deltas: readonly number[]): number[] {
+    const steps: number[] = [];
+    for (const delta of deltas) {
+      const frame = gpuFrameSteps(this.emitter, this.isTrailed, this.remainder, delta);
+      steps.push(...frame.steps);
+      this.remainder = frame.remainder;
+    }
+    return steps;
+  }
+
+  /** The last pose at the remainder a frame grew without a step, or null when `interpolate` is off. */
+  private movedOn(): ShaderSettle | null {
+    if (!this.emitter.interpolate || !this.lastPose) return null;
+    this.lastPose = { ...this.lastPose, frameRemainder: this.remainder };
+    return { pose: this.lastPose, emissions: null };
   }
 
   /** One `_particles_process`; undefined once `signal` aborts, else the emissions of a last step. */
@@ -246,6 +265,7 @@ export class ShaderParticles {
       },
       frameRemainder: this.emitter.interpolate ? this.remainder : 0,
     });
+    this.lastPose = pose;
     return { pose, emissions };
   }
 }

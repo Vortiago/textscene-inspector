@@ -79,30 +79,42 @@ async function settled(emitter: GpuEmitter, takenEmissions: ParticleEmissions | 
 describe('ShaderParticles.advance', () => {
   it('runs the fixed steps a frame holds, none of them clearing', async () => {
     const run = await settled(EMITTER);
-    await run.advance(RENDERER, 0.07, 1, null, new AbortController().signal);
+    await run.advance(RENDERER, [0.07], 1, null, new AbortController().signal);
     expect(recorded.pushes.map((push) => push.clear)).toEqual([false, false]);
   });
 
   it('keeps the part of a step the frame passed as the pose remainder', async () => {
     const run = await settled(EMITTER);
-    const settle = await run.advance(RENDERER, 0.05, 1, null, new AbortController().signal);
+    const settle = await run.advance(RENDERER, [0.05], 1, null, new AbortController().signal);
     expect(settle!.pose.frameRemainder).toBeCloseTo(0.05 - 1 / 30, 6);
   });
 
   it('draws no remainder with interpolate off', async () => {
     const run = await settled({ ...EMITTER, interpolate: false });
-    const settle = await run.advance(RENDERER, 0.05, 1, null, new AbortController().signal);
+    const settle = await run.advance(RENDERER, [0.05], 1, null, new AbortController().signal);
     expect(settle!.pose.frameRemainder).toBe(0);
   });
 
-  it('gives no pose for a frame shorter than a fixed step (edge case)', async () => {
+  it('moves the last pose on by a frame shorter than a fixed step, with no step', async () => {
     const run = await settled(EMITTER);
-    expect(await run.advance(RENDERER, 0.01, 1, null, new AbortController().signal)).toBeNull();
+    const settle = await run.advance(RENDERER, [0.01], 1, null, new AbortController().signal);
+    expect([recorded.pushes.length, settle!.pose.frameRemainder]).toEqual([0, 0.01]);
+  });
+
+  it('gives no pose for a frame shorter than a fixed step with interpolate off (edge case)', async () => {
+    const run = await settled({ ...EMITTER, interpolate: false });
+    expect(await run.advance(RENDERER, [0.01], 1, null, new AbortController().signal)).toBeNull();
+  });
+
+  it('clamps each frame of an advance on its own', async () => {
+    const run = await settled({ ...EMITTER, fixedFps: 20 });
+    await run.advance(RENDERER, [0.12, 0.12], 1, null, new AbortController().signal);
+    expect(recorded.pushes.length).toBe(4);
   });
 
   it("takes the parent's emissions in sub-emitter mode on the first step only", async () => {
     const run = await settled(EMITTER, TAKEN);
-    await run.advance(RENDERER, 0.07, 1, TAKEN, new AbortController().signal);
+    await run.advance(RENDERER, [0.07], 1, TAKEN, new AbortController().signal);
     expect([recorded.taken, recorded.pushes.map((push) => push.sub_emitter_mode)]).toEqual([
       [TAKEN],
       [true, false],
@@ -113,6 +125,6 @@ describe('ShaderParticles.advance', () => {
     const run = await settled(EMITTER);
     const controller = new AbortController();
     controller.abort();
-    expect(await run.advance(RENDERER, 0.07, 1, null, controller.signal)).toBeNull();
+    expect(await run.advance(RENDERER, [0.07], 1, null, controller.signal)).toBeNull();
   });
 });

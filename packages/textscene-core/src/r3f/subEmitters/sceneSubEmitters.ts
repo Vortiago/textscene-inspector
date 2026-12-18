@@ -33,7 +33,7 @@ function claimTaken(claims: readonly Claim[], subOrder: TreeOrder): Claim {
 class SceneSubEmitters {
   private readonly claims: ExternalStore<ClaimsByPath> = createExternalStore(new Map());
   /** Each owner's frames since its sub-emitter last took them, outside the store: a frame renders nothing. */
-  private readonly frames = new WeakMap<object, ParticleEmissions[]>();
+  private readonly frames = new WeakMap<object, ParticleEmissions>();
 
   readonly subscribe = this.claims.subscribe;
 
@@ -59,10 +59,10 @@ class SceneSubEmitters {
     this.updateClaim(path, owner, (claim) => ({ ...claim, emissions }));
   }
 
-  pushFrame(owner: object, emissions: ParticleEmissions): void {
+  /** Keeps at most `max`, so frames that no sub-emitter takes, as in a cycle, hold no more than one take. */
+  pushFrame(owner: object, emissions: ParticleEmissions, max: number): void {
     const queued = this.frames.get(owner);
-    if (queued) queued.push(emissions);
-    else this.frames.set(owner, [emissions]);
+    this.frames.set(owner, concatenatedEmissions(queued ? [queued, emissions] : [emissions], max));
   }
 
   /** The claimant's frames since the last take, at most `max` emissions; null when it stepped no frame. */
@@ -74,7 +74,7 @@ class SceneSubEmitters {
     const queued = this.frames.get(claimant.owner);
     if (!queued) return null;
     this.frames.delete(claimant.owner);
-    return concatenatedEmissions(queued, max);
+    return concatenatedEmissions([queued], max);
   }
 
   /** Undefined when no parent emits into `path`, null while the claimant it takes from settles. */
@@ -135,7 +135,8 @@ export function useTakenEmissions(path: string | null): ParticleEmissions | null
 /** What a parent hands its sub-emitter: the emissions of its settle, then those of each frame. */
 export interface SubEmitterClaim {
   readonly publish: (emissions: ParticleEmissions) => void;
-  readonly pushFrame: (emissions: ParticleEmissions) => void;
+  /** `max` is the sub-emitter's amount. */
+  readonly pushFrame: (emissions: ParticleEmissions, max: number) => void;
 }
 
 /** Claims before any settle starts, so a parent's emissions reach the sub-emitter. */
@@ -160,8 +161,8 @@ export function useSubEmitterClaim(path: string | null): SubEmitterClaim {
       publish: (emissions: ParticleEmissions) => {
         if (path !== null) subEmitters.publish(path, owner, emissions);
       },
-      pushFrame: (emissions: ParticleEmissions) => {
-        if (path !== null) subEmitters.pushFrame(owner, emissions);
+      pushFrame: (emissions: ParticleEmissions, max: number) => {
+        if (path !== null) subEmitters.pushFrame(owner, emissions, max);
       },
     }),
     [subEmitters, path, owner]

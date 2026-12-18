@@ -27,7 +27,7 @@ describe('FrameStepper', () => {
   it('advances the run by a frame delta at TIME', () => {
     const { run } = heldRun();
     new FrameStepper(run, { onPose: vi.fn(), onFailure: vi.fn() }).frame(RENDERER, 0.016, 3, noFrames);
-    expect(run.advance).toHaveBeenCalledWith(RENDERER, 0.016, 3, null, expect.any(AbortSignal));
+    expect(run.advance).toHaveBeenCalledWith(RENDERER, [0.016], 3, null, expect.any(AbortSignal));
   });
 
   it('hands the pose of each advance on', async () => {
@@ -39,7 +39,7 @@ describe('FrameStepper', () => {
     expect(onPose).toHaveBeenCalledWith(SETTLE);
   });
 
-  it('runs one advance at a time, and adds the frames between into the next', async () => {
+  it('runs one advance at a time, and hands it each frame passed since the last', async () => {
     const { run, finish } = heldRun();
     const stepper = new FrameStepper(run, { onPose: vi.fn(), onFailure: vi.fn() });
     stepper.frame(RENDERER, 0.25, 0, noFrames);
@@ -48,7 +48,7 @@ describe('FrameStepper', () => {
     finish();
     await flush();
     stepper.frame(RENDERER, 0.5, 0, noFrames);
-    expect(run.advance.mock.calls.map((call) => call[1])).toEqual([0.25, 0.75]);
+    expect(run.advance.mock.calls.map((call) => call[1])).toEqual([[0.25], [0.125, 0.125, 0.5]]);
   });
 
   it("takes the parent's frames only when an advance starts", () => {

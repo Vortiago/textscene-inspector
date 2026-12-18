@@ -196,28 +196,35 @@ const numbered = (first: number, count: number): ParticleEmissions => ({
 describe('frame emissions', () => {
   it("hands a sub-emitter the emissions of its parent's frames since it last took them", async () => {
     const { pushFrame, take } = await frameChannel();
-    pushFrame(numbered(1, 1));
-    pushFrame(numbered(2, 2));
+    pushFrame(numbered(1, 1), 10);
+    pushFrame(numbered(2, 2), 10);
     expect(take(10)).toEqual(numbered(1, 3));
   });
 
   it('hands each frame over once', async () => {
     const { pushFrame, take } = await frameChannel();
-    pushFrame(numbered(1, 1));
+    pushFrame(numbered(1, 1), 10);
     take(10);
     expect(take(10)).toBeNull();
   });
 
   it("keeps no more than the sub-emitter's amount, first in first kept (edge case)", async () => {
     const { pushFrame, take } = await frameChannel();
-    pushFrame(numbered(1, 3));
+    pushFrame(numbered(1, 3), 10);
     expect(take(2)).toEqual(numbered(1, 2));
   });
 
   it('hands over empty emissions from a frame that emitted none', async () => {
     const { pushFrame, take } = await frameChannel();
-    pushFrame(NO_EMISSIONS);
+    pushFrame(NO_EMISSIONS, 10);
     expect(take(10)).toEqual(NO_EMISSIONS);
+  });
+
+  it("holds no more than the sub-emitter's amount while no take comes (edge case)", async () => {
+    const { pushFrame, take } = await frameChannel();
+    pushFrame(numbered(1, 2), 3);
+    pushFrame(numbered(3, 2), 3);
+    expect(take(10)).toEqual(numbered(1, 3));
   });
 
   it('hands nothing to a path that no parent claims (error case)', async () => {

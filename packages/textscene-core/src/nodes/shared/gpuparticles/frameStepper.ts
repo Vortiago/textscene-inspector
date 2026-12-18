@@ -12,8 +12,8 @@ export interface StepperListener {
 
 /** Frames that pass while an advance reads its pose back add up into the next advance. */
 export class FrameStepper {
-  /** Seconds of frames that no advance has taken yet. */
-  private pending = 0;
+  /** The deltas of the frames that no advance has taken yet, kept apart as each frame clamps its own. */
+  private pending: number[] = [];
   /** Set by `frame`, cleared when that advance settles. */
   private inFlight: Promise<void> | null = null;
   private readonly controller = new AbortController();
@@ -31,12 +31,12 @@ export class FrameStepper {
     take: (max: number) => ParticleEmissions | null
   ): void {
     const { signal } = this.controller;
-    this.pending += delta;
+    this.pending.push(delta);
     if (this.inFlight || signal.aborted) return;
-    const seconds = this.pending;
-    this.pending = 0;
+    const deltas = this.pending;
+    this.pending = [];
     this.inFlight = this.run
-      .advance(renderer, seconds, time, take(this.run.amount), signal)
+      .advance(renderer, deltas, time, take(this.run.amount), signal)
       .then(
         (settle) => {
           if (settle && !signal.aborted) this.listener.onPose(settle);
