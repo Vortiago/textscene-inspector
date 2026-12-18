@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { summarizeJobs } from '../../packages/textscene-core/src/r3f/frameProfile/jobSummary.ts';
 import { jobPolicy } from '../../packages/textscene-core/src/workers/jobPolicy.ts';
 import { jobBufferBytes, jobBuffers } from '../../packages/textscene-core/src/workers/jobBuffers.ts';
+import { WORKER_JOBS } from '../../packages/textscene-core/src/workers/jobs.ts';
 
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const ms = (n) => Number.isFinite(n) && n >= 0;
@@ -761,7 +762,7 @@ function validateProbe({ textureWork: probe, uploads }, jobs, atMs, assertField)
   let replies = 0;
   const successful = [];
   assertField(count(probe.workers), 'textureWork.workers');
-  for (const kind of Object.keys(jobBuffers)) {
+  for (const kind of Object.keys(WORKER_JOBS)) {
     const counts = probe.jobs?.[kind];
     for (const key of ['replies', 'sent', 'sendFailures', 'errorReplies'])
       assertField(count(counts?.[key]), `textureWork.jobs.${kind}.${key}`);

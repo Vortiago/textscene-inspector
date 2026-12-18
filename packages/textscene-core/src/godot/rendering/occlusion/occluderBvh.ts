@@ -167,20 +167,20 @@ function triangleHit(c: Float32Array, at: number): number {
   const px = dy * e2z - dz * e2y;
   const py = dz * e2x - dx * e2z;
   const pz = dx * e2y - dy * e2x;
-  const determinant = e1x * px + e1y * py + e1z * pz;
-  if (determinant === 0) return -1;
-  const inverse = 1 / determinant;
+  const tripleProduct = e1x * px + e1y * py + e1z * pz;
+  if (tripleProduct === 0) return -1;
+  const inverseTriple = 1 / tripleProduct;
   const sx = ray[0]! - ax;
   const sy = ray[1]! - ay;
   const sz = ray[2]! - az;
-  const u = (sx * px + sy * py + sz * pz) * inverse;
+  const u = (sx * px + sy * py + sz * pz) * inverseTriple;
   if (u < 0 || u > 1) return -1;
   const qx = sy * e1z - sz * e1y;
   const qy = sz * e1x - sx * e1z;
   const qz = sx * e1y - sy * e1x;
-  const v = (dx * qx + dy * qy + dz * qz) * inverse;
+  const v = (dx * qx + dy * qy + dz * qz) * inverseTriple;
   if (v < 0 || u + v > 1) return -1;
-  return (e2x * qx + e2y * qy + e2z * qz) * inverse;
+  return (e2x * qx + e2y * qy + e2z * qz) * inverseTriple;
 }
 
 /** Binned surface-area splits, not Embree's builder: the hits are the same, and the build is short. */

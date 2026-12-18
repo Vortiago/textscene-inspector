@@ -108,6 +108,7 @@ describe('withWorkerJobs', () => {
   const jobsWith = (replies) => ({
     'noise-texture-2d': counts(replies),
     'noise-texture-3d': counts(0),
+    'occluder-bvh': counts(0),
     'padded-atlas': counts(0),
   });
   const pageProbe = {

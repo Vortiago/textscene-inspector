@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { occluderMesh } from '../../godot/scene/occluder';
-import { SceneOccluders, sceneOccluders } from './sceneOccluders';
+import type { JobRunner } from '../../resources/textures/proceduralBuilds';
+import { registerOccluder, SceneOccluders, sceneOccluders } from './sceneOccluders';
 import { registerSettlingOccluder, settleBuilds } from './sceneOccluders.testkit';
 
 /** A 4x4 quad occluder on a group placed at `z`, facing the camera at the origin. */
@@ -130,5 +131,21 @@ describe('the occluders of a scene', () => {
     leave();
     await settleBuilds();
     expect(frames).toBe(0);
+  });
+
+  it('aborts the running build and forgets the scene when its last occluder leaves', () => {
+    const scene = new THREE.Scene();
+    const signals: AbortSignal[] = [];
+    const jobs = {
+      run: (_name: string, _input: unknown, signal: AbortSignal) => {
+        signals.push(signal);
+        return new Promise(() => {});
+      },
+    } as unknown as JobRunner;
+    const leave = registerOccluder(scene, { mesh: QUAD, object: quadAt(scene, -5), jobs, onBuilt: () => {} });
+    sceneOccluders(scene)!.update();
+    leave();
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+    expect(sceneOccluders(scene)).toBeNull();
   });
 });

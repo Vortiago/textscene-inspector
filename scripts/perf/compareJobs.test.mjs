@@ -69,6 +69,7 @@ function opening(mode = 'events', empty = false) {
     jobs: {
       'noise-texture-2d': { ...probe, sent: replies, replies },
       'noise-texture-3d': probe,
+      'occluder-bvh': probe,
       'padded-atlas': probe,
     },
   };

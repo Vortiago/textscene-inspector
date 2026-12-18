@@ -30,6 +30,7 @@ export function installTextureWorkProbe(statusTestId) {
     jobs: {
       'noise-texture-2d': counts(),
       'noise-texture-3d': counts(),
+      'occluder-bvh': counts(),
       'padded-atlas': counts(),
     },
   };

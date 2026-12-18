@@ -82,7 +82,7 @@ describe('texture upload comparison', () => {
     const none = { sent: 0, sendFailures: 0, replies: 0, errorReplies: 0 };
     Object.assign(current.textureWork, status, {
       replyTimes: [20, 120],
-      jobs: { 'noise-texture-2d': one, 'noise-texture-3d': none, 'padded-atlas': one },
+      jobs: { 'noise-texture-2d': one, 'noise-texture-3d': none, 'occluder-bvh': none, 'padded-atlas': one },
     });
     const same = compareReports([current, current]);
     expect(same.results.find((r) => r.metric === 'afterReplyMs')).toMatchObject({ before: 160, after: 160 });
