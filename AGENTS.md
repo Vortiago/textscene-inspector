@@ -91,6 +91,9 @@ CI job fails, fix the cause.
   `docs/comparison/index.html` are untracked. Never commit them. `pnpm generate:fixtures` and
   `pnpm docs:gallery` write them.
 - Never list a file that the harness or the web build reads in `scripts/ci/visualScope.mjs`.
+- `pnpm ci-like <gate command>` runs a visual or E2E gate as CI does: on one core, without the cloud
+  container's fast SwiftShader. Run the touched goldens and scenarios through it before the first push
+  of a render-path change, for example `pnpm ci-like pnpm test:visual --scene <name>`.
 - `TEXTSCENE_LOAD_TIMING=1` before a harness command prints how each page loads: the canvas insert, each
   GL program's first draw, each main-thread task, and one summary line for each scene. It works on every
   page that `createCaptureContext`, `openFixture`, `runPhoneScenario`, `recordShowcase` and `driveScene`
