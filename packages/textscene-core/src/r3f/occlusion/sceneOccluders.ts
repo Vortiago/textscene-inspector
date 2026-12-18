@@ -28,7 +28,7 @@ interface PlacedOccluder {
   bvh: OccluderBvh | null;
   readonly requestedAt: THREE.Matrix4;
   isRequested: boolean;
-  /** Aborts the build under way, written only by `startBuild`. */
+  /** The build under way, which a newer pose waits for (raycast_occlusion_cull.cpp:410-416). */
   build: AbortController | null;
   /** Ends the view's count of the build under way, written only by `startBuild`. */
   endWork: () => void;
@@ -62,7 +62,7 @@ export class SceneOccluders implements RayTarget {
 function placeOccluder(placed: PlacedOccluder): void {
   const { mesh, object } = placed.occluder;
   placed.isEnabled = visibleInTree(object);
-  if (!placed.isEnabled || mesh.indices.length < 3) return;
+  if (!placed.isEnabled || mesh.indices.length < 3 || placed.build) return;
   if (placed.isRequested && placed.requestedAt.equals(object.matrixWorld)) return;
   startBuild(placed);
 }
@@ -72,7 +72,6 @@ function startBuild(placed: PlacedOccluder): void {
   const { mesh, object, jobs, onBuilt, work } = placed.occluder;
   placed.requestedAt.copy(object.matrixWorld);
   placed.isRequested = true;
-  stopBuild(placed);
   const build = new AbortController();
   placed.build = build;
   const endWork = work?.begin() ?? noWork;
@@ -93,12 +92,13 @@ function startBuild(placed: PlacedOccluder): void {
     },
     (error: unknown) => {
       endWork();
+      placed.build = null;
       if (!isAbortError(error)) warn('[Occlusion] Unable to build an occluder BVH', error);
     }
   );
 }
 
-/** @notPerFrame it runs only when an occluder moves or leaves */
+/** @notPerFrame it runs only when an occluder leaves */
 function stopBuild(placed: PlacedOccluder): void {
   placed.build?.abort();
   placed.endWork();

@@ -149,6 +149,18 @@ describe('the occluders of a scene', () => {
     expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(5, 5);
   });
 
+  it('lands its first BVH while its node moves every frame (raycast_occlusion_cull.cpp:410-416)', async () => {
+    const scene = new THREE.Scene();
+    const group = quadAt(scene, -5);
+    registerSettlingOccluder(scene, QUAD, group);
+    const occluders = sceneOccluders(scene)!;
+    group.position.z = -6;
+    scene.updateMatrixWorld();
+    occluders.update();
+    await settleBuilds();
+    expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(5, 5);
+  });
+
   it('builds once for a pose that does not change', async () => {
     const scene = new THREE.Scene();
     let frames = 0;
