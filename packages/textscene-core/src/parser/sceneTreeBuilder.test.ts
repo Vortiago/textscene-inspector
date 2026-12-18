@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   orphanedNodes,
+  replacingSiblings,
   reseatedRoots,
   sceneSeating,
   seatedParents,
@@ -674,6 +675,33 @@ describe('seatScene', () => {
       expect(result[0]!.type).toBe('Node3D');
       expect(result[0]!.children[0]!.type).toBe('MeshInstance3D');
     });
+  });
+});
+
+describe('replacingSiblings', () => {
+  const positionOf = ({ rawProperties }: TscnNode) => rawProperties.position;
+  const at = (name: string, parent: string, x: number): TscnNode =>
+    node(name, parent, { rawProperties: { position: String(x) } });
+
+  it('maps each node out of the tree to the sibling that took it out first', () => {
+    const seating = seatScene(
+      originsOf([node('Root'), at('A', '.', 1), at('C', 'A', 2), at('C', 'A', 3), at('A', '.', 4)])
+    );
+    const replaced = [...replacingSiblings(seating)].map(([earlier, later]) => [
+      positionOf(earlier),
+      positionOf(later),
+    ]);
+    expect(replaced.sort()).toEqual([
+      ['1', '4'],
+      ['2', '3'],
+      ['3', '4'],
+    ]);
+  });
+
+  it('maps nothing where every sibling name is its own', () => {
+    expect(replacingSiblings(seatScene(originsOf([node('Root'), at('A', '.', 1), at('B', '.', 2)])))).toEqual(
+      new Map()
+    );
   });
 });
 

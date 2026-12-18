@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { RawNode } from '../parser/types.js';
-import { firstNodeOfType, nodesDescendingFrom } from './linterUtils.js';
+import { firstNodeOfType, loadedNodes, nodesDescendingFrom, type SceneWithReplaced } from './linterUtils.js';
 
 function node(
   name: string,
@@ -76,5 +76,26 @@ describe('nodesDescendingFrom', () => {
   it('hands back a frozen list, as nodesOfType does', () => {
     const roots = [node('Root', 'Node', [node('Player', 'AnimationPlayer')])];
     expect(Object.isFrozen(nodesDescendingFrom(roots, 'AnimationMixer'))).toBe(true);
+  });
+});
+
+describe('loadedNodes', () => {
+  const scene = (nodes: RawNode[], displacedNodes?: ReadonlySet<RawNode>): SceneWithReplaced => ({
+    nodes,
+    externalResources: [],
+    internalResources: [],
+    refusesToInstantiate: false,
+    ...(displacedNodes ? { displacedNodes } : {}),
+  });
+
+  it('lists the tree depth-first, then each replaced sibling with the nodes below it', () => {
+    const tree = node('Root', 'Node', [node('A', 'Node', [node('B', 'Node')])]);
+    const replaced = node('A', 'Node', [node('C', 'Node')]);
+    const names = loadedNodes(scene([tree], new Set([replaced]))).map(({ name }) => name);
+    expect(names).toEqual(['Root', 'A', 'B', 'A', 'C']);
+  });
+
+  it('lists only the tree where no sibling was replaced', () => {
+    expect(loadedNodes(scene([node('Root', 'Node')])).map(({ name }) => name)).toEqual(['Root']);
   });
 });

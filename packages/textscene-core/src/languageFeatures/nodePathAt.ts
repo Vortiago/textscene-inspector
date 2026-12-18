@@ -1,7 +1,7 @@
 /** The path Godot's "Copy Node Path" writes for the node under the cursor of a `.tscn`. */
 
 import { spelledNodePath } from '../utils/nodePath.js';
-import { seatedNodePaths } from './nodeSeating.js';
+import { replacedNodeSections, seatedNodePaths } from './nodeSeating.js';
 import type { LanguageDocument } from './document.js';
 import type { Position } from './types.js';
 
@@ -11,7 +11,7 @@ import type { Position } from './types.js';
  */
 export function nodePathAt(document: LanguageDocument, position: Position): string | undefined {
   const section = document.sectionAt(position.line + 1, position.character);
-  if (section?.kind !== 'node') return undefined;
+  if (section?.kind !== 'node' || replacedNodeSections(document).has(section)) return undefined;
   const path = seatedNodePaths(document).get(section);
   return path === undefined ? undefined : spelledNodePath(path);
 }

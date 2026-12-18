@@ -127,6 +127,24 @@ down" = false`);
     expect(labels).toEqual(['.', 'Body', 'Body/Arm']);
   });
 
+  it.each([
+    ['below a node whose replacing sibling comes later', 3, ['.', 'A', 'A/C']],
+    ['after the sibling that replaced the node holding it', 5, ['.', 'A']],
+  ])('offers parent= a child %s as Godot resolves it (node.cpp:1656)', async (_what, line, expected) => {
+    const document = new LanguageDocument(
+      [
+        '[node name="Root" type="Node3D"]',
+        '[node name="A" type="Node3D" parent="."]',
+        '[node name="C" type="Node3D" parent="A"]',
+        '[node name="D" type="Node3D" parent=""]',
+        '[node name="A" type="Node3D" parent="."]',
+        '[node name="E" type="Node3D" parent=""]',
+      ].join('\n')
+    );
+    const heading = document.lines[line]!;
+    expect(await labelsAt(document, line + 1, heading.length - 2)).toEqual(expected);
+  });
+
   it('offers parent= only the root for the first child', async () => {
     const document = new LanguageDocument(
       ['[node name="Root" type="Node3D"]', '[node name="Body" type="Node3D" parent=""]'].join('\n')

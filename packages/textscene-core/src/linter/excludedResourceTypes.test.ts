@@ -46,6 +46,18 @@ describe('resource-type-excluded-by-hint', () => {
     ).toEqual([]);
   });
 
+  it('warns on the body of a node a later sibling of its name replaced, as Godot still sets it', () => {
+    const reports = excluded(
+      scene(
+        subResource('AtlasTexture', {}, 'atlas_1'),
+        node('Node3D', {}, { name: 'Root' }),
+        node('OmniLight3D', { light_projector: 'SubResource("atlas_1")' }, { name: 'L', parent: '.' }),
+        node('OmniLight3D', {}, { name: 'L', parent: '.' })
+      )
+    );
+    expect(reports.map((d) => d.nodeName)).toEqual(['L']);
+  });
+
   it('puts the warning on the line of the property', () => {
     const reports = excluded(
       scene(

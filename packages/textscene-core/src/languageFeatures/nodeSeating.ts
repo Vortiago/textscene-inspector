@@ -6,7 +6,12 @@
 
 import { connectionEndResolver, type ConnectionEndResolver } from '../parser/connectionEnd.js';
 import { createRawNode, nodeOrigin } from '../parser/rawNode.js';
-import { seatedParents, seatScene, type SceneSeating } from '../parser/sceneTreeBuilder.js';
+import {
+  replacingSiblings,
+  seatedParents,
+  seatScene,
+  type SceneSeating,
+} from '../parser/sceneTreeBuilder.js';
 import type { NodePathResolution, RawNode } from '../parser/types.js';
 import type { ParsedHeading } from '../parser/utils.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -27,6 +32,7 @@ interface DocumentSeating {
   readonly tree: readonly SeatedSection[];
   /** The root-relative path of each seated heading with a name. Built on the first read: the outline never reads it. */
   paths(): ReadonlyMap<DocumentSection, string>;
+  replaced(): ReadonlyMap<DocumentSection, DocumentSection>;
   /** The outline needs only the tree, so parent references are built on the first navigation request. */
   parents(): ReadonlyMap<DocumentSection, DocumentSection>;
 }
@@ -40,28 +46,16 @@ function headingOf(section: DocumentSection): ParsedHeading {
   return { type: section.tag, attributes: { ...section.attributes } };
 }
 
-/** Each node below a displaced one: no walk reaches it, though `pathOf` keeps its path. */
-function strandedBelowDisplaced(seating: SceneSeating<RawNode>): ReadonlySet<RawNode> {
-  const stranded = new Set<RawNode>();
-  const strand = (nodes: readonly RawNode[]): void => {
-    for (const node of nodes) {
-      stranded.add(node);
-      strand(node.children);
-    }
-  };
-  for (const displaced of seating.displaced) strand(displaced.children);
-  return stranded;
-}
-
-function sectionPaths(
+/** Each section out of the tree to the later sibling heading that took it out. */
+function sectionsReplaced(
   seating: SceneSeating<RawNode>,
   sectionByNode: ReadonlyMap<RawNode, DocumentSection>
-): ReadonlyMap<DocumentSection, string> {
-  const stranded = strandedBelowDisplaced(seating);
+): ReadonlyMap<DocumentSection, DocumentSection> {
   return new Map(
-    [...seating.pathOf]
-      .filter(([node]) => !stranded.has(node))
-      .map(([node, path]) => [sectionByNode.get(node)!, path])
+    [...replacingSiblings(seating)].map(([node, later]) => [
+      sectionByNode.get(node)!,
+      sectionByNode.get(later)!,
+    ])
   );
 }
 
@@ -87,13 +81,16 @@ function seat(document: LanguageDocument): DocumentSeating {
     return seating.displaced.has(seat) ? [seat] : [];
   });
   let paths: ReadonlyMap<DocumentSection, string> | undefined;
+  let replaced: ReadonlyMap<DocumentSection, DocumentSection> | undefined;
   let parents: ReadonlyMap<DocumentSection, DocumentSection> | undefined;
   return {
     seating,
     resolveConnectionEnd: connectionEndResolver(headings, seating),
     sectionByNode,
     tree: [...seating.roots, ...unseated].map(seated),
-    paths: () => (paths ??= sectionPaths(seating, sectionByNode)),
+    paths: () =>
+      (paths ??= new Map([...seating.pathOf].map(([node, path]) => [sectionByNode.get(node)!, path]))),
+    replaced: () => (replaced ??= sectionsReplaced(seating, sectionByNode)),
     parents: () =>
       (parents ??= new Map(
         [...seatedParents(seating.roots), ...seating.overrideParents].map(([child, parent]) => [
@@ -112,9 +109,16 @@ export function seatedNodeTree(document: LanguageDocument): readonly SeatedSecti
   return seatingOf(document).tree;
 }
 
-/** The root-relative path of each seated `[node]` heading with a name, the root at the empty path. */
+/** The root-relative path of each seated `[node]` heading with a name, a replaced one's included. */
 export function seatedNodePaths(document: LanguageDocument): ReadonlyMap<DocumentSection, string> {
   return seatingOf(document).paths();
+}
+
+/** Each `[node]` heading out of the tree to the later sibling heading that took it out. */
+export function replacedNodeSections(
+  document: LanguageDocument
+): ReadonlyMap<DocumentSection, DocumentSection> {
+  return seatingOf(document).replaced();
 }
 
 /** The `[node]` heading a root-relative node path names, or undefined where no heading is seated there. */

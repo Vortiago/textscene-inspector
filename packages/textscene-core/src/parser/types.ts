@@ -238,6 +238,8 @@ export interface HeadingFacts {
   seatedOrphans: ReadonlySet<NodeOrigin<RawNode>>;
   /** The seats a later sibling of their name replaced: in no tree, but the loader parses their bodies. */
   displacedNodes: ReadonlySet<RawNode>;
+  /** Each heading whose node a later sibling of its name replaced, to that sibling's heading. */
+  replacedSiblings: ReadonlyMap<NodeOrigin<RawNode>, NodeOrigin<RawNode>>;
   /**
    * The root heading, when it declares a `parent=`, which Godot refuses
    * (`packed_scene.cpp:218-219`), or undefined.
