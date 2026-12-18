@@ -14,6 +14,8 @@ import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
 import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
+import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
+import { casterLookupNow, drawsInShadowRun } from '../shaders/pipeline/repeats/shadowRepeats';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -108,9 +110,16 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     },
     onAfterRender: restoreDraw,
     /** @perFrame */
-    onBeforeShadow(renderer, object, _camera, shadowCamera, geometry, depthMaterial, group) {
+    onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
       if (!material) return;
+      // three passes the object itself here, typed as the scene, and the geometry group, typed as a `Group`.
+      const drawn = object as unknown as THREE.Object3D;
+      const drawnGroup = group as unknown as THREE.GeometryGroup;
+      if (drawsInShadowRun(renderer, drawn, camera, shadowCamera, depthMaterial, material, drawnGroup)) {
+        skipDraw(renderer, geometry);
+        return;
+      }
       rule.shadowSide(depthMaterial, material);
       // three gives only a DirectionalLight's shadow an orthographic camera.
       if (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera) {
@@ -122,15 +131,20 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         skipDraw(renderer, geometry);
         return;
       }
-      // three passes the geometry group, or null for one material, typed as a `Group`.
-      const drawnGroup = group as unknown as THREE.GeometryGroup;
       const lods = drawnSurfaceLods(geometry, drawnGroup);
       const lod = lods ? instance.pickShadowLod(lods, renderer.domElement.width) : null;
       if (lod) drawLod(geometry, drawnGroup, lod);
-      // three passes the object itself here, typed as the scene.
-      const drawn = object as unknown as THREE.Object3D;
       if (
-        drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
+        drawTranspiledCaster(
+          renderer,
+          shadowCamera,
+          geometry,
+          depthMaterial,
+          material,
+          drawn,
+          drawnGroup,
+          casterLookupNow()
+        )
       ) {
         skipDraw(renderer, geometry);
         return;
@@ -139,5 +153,23 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onAfterShadow: restoreDraw,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
+  setRepeatInstance(hooks.onBeforeRender, repeatOf(rule, instance));
   return hooks;
+}
+
+/** The draws `hooks` skips, and the LOD each draws, as the repeat rule reads them. */
+function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
+  return {
+    isDrawn: (pass, isOrthographic) =>
+      pass === 'colour'
+        ? rule.drawsColour && instance.isVisible && !instance.isOccluded
+        : instance.isVisible || !isOrthographic,
+    lodIndex(pass, geometry, group, width) {
+      const lods = drawnSurfaceLods(geometry, group);
+      if (!lods) return 0;
+      const lod =
+        pass === 'colour' ? instance.pickColourLod(lods, width) : instance.pickShadowLod(lods, width);
+      return lod ? lods.indexOf(lod) + 1 : 0;
+    },
+  };
 }

@@ -25,6 +25,15 @@ export interface DrawnInstance {
 
 const UNIT_AABB_SIZE = [1, 1, 1, 0];
 
+/** `InstanceData` in std430 bytes (`scene_forward_clustered_inc.glsl:338-353`). */
+const INSTANCE_BYTES = 176;
+
+/** WebGL 2's least `MAX_UNIFORM_BLOCK_SIZE`, so one draw's instances fit a block on every device. */
+const LEAST_UNIFORM_BLOCK_BYTES = 16384;
+
+/** The instances one draw reads: Godot repeats up to `MAX_REPEATS`, where a uniform block holds this many. */
+export const INSTANCES_PER_DRAW = Math.floor(LEAST_UNIFORM_BLOCK_BYTES / INSTANCE_BYTES);
+
 /** Words and the floats over the same bytes, as a uniform block's `BlockWords` holds them. */
 export interface InstanceWords {
   readonly words: Uint32Array;

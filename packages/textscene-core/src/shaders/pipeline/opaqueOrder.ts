@@ -3,6 +3,8 @@ import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { compareOpaqueDraws, type OpaqueDrawKey } from '../../godot/rendering/drawSort.js';
 import { drawOrderOf } from './drawOrder.js';
 import { isOpaqueSentinelOrder, sentinelStepOrder } from './opaqueSentinel.js';
+import { compareSurfaceKeys } from '../../godot/rendering/surfaceRepeats.js';
+import type { RepeatableDraw } from './repeats/repeatRuns.js';
 
 /** An opaque draw with a stencil state, which Godot's opaque pass draws last (`FLAG_USES_STENCIL`). */
 const usesStencil = (item: RenderItem): boolean => item.material.stencilWrite;
@@ -43,8 +45,20 @@ function godotOpaqueOrder(a: RenderItem, b: RenderItem): number {
   }
   if (a.material.id !== b.material.id) return a.material.id - b.material.id;
   if (a.materialVariant !== b.materialVariant) return a.materialVariant - b.materialVariant;
+  const byRepeat = compareRepeats(a, b);
+  if (byRepeat !== 0) return byRepeat;
   if (a.z !== b.z) return a.z - b.z;
   return a.id - b.id;
+}
+
+/**
+ * The mesh, surface, depth layer and LOD of two draws of one material, as Godot's `sort_key1` orders them.
+ * @perFrame
+ */
+function compareRepeats(a: RenderItem, b: RenderItem): number {
+  const before = (a as RepeatableDraw).repeat;
+  const after = (b as RepeatableDraw).repeat;
+  return before && after ? compareSurfaceKeys(before.key, after.key) : 0;
 }
 
 /** Replaces any opaque sort, also a host's, and moves any `stencilWrite` material. Prepass order is moot. */

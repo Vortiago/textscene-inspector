@@ -60,7 +60,7 @@ const casterScreen = new THREE.Vector2();
  * The viewport three last set on a renderer, kept by its wrapped `state.viewport`: three gives no getter.
  * @perFrame
  */
-const viewportOf = perObject((renderer: THREE.WebGLRenderer): THREE.Vector4 => {
+export const viewportOf = perObject((renderer: THREE.WebGLRenderer): THREE.Vector4 => {
   const gl = renderer.getContext();
   const viewport = new THREE.Vector4().fromArray(gl.getParameter(gl.VIEWPORT) as Int32Array);
   const setViewport = renderer.state.viewport;

@@ -1,0 +1,105 @@
+import * as THREE from 'three';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setPassCast, setShadowCaster, type ShadowCast } from '../shadowCasters';
+import { repeatedDrawOf } from './repeatedDraw';
+import { setRepeatInstance, setRepeatMaterial } from './repeatSources';
+import { drawsInShadowRun, startShadowViews, takeMembersPastFirst } from './shadowRepeats';
+
+const GEOMETRY = new THREE.BoxGeometry();
+const CAST: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 0, usesPancake: false };
+const DEPTH = new THREE.MeshDepthMaterial();
+
+/** What the walk reads of a renderer: its canvas, target, cube face and viewport. */
+function fakeRenderer(): THREE.WebGLRenderer {
+  const gl = { VIEWPORT: 0x0ba2, getParameter: () => new Int32Array([0, 0, 512, 512]) };
+  return {
+    domElement: { width: 800 },
+    getContext: () => gl,
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    state: { viewport: () => {} },
+  } as unknown as THREE.WebGLRenderer;
+}
+
+function castingMaterial(): THREE.Material {
+  const material = new THREE.MeshBasicMaterial();
+  setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+  setShadowCaster(material, { casterOf: () => new THREE.MeshBasicMaterial(), drawsOwnDepth: false });
+  return material;
+}
+
+/** A caster whose hook notes the geometry each draw of it reads. */
+function casterAt(x: number, material: THREE.Material, drawn: THREE.BufferGeometry[]): THREE.Mesh {
+  const mesh = new THREE.Mesh(GEOMETRY, material);
+  mesh.castShadow = true;
+  mesh.onBeforeRender = () => {};
+  setRepeatInstance(mesh.onBeforeRender, { isDrawn: () => true, lodIndex: () => 0 });
+  mesh.onBeforeShadow = (_r, _o, _c, _s, geometry) => drawn.push(geometry);
+  mesh.position.set(x, 0, -5);
+  return mesh;
+}
+
+function shadowCamera(): THREE.OrthographicCamera {
+  const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+afterEach(() => setPassCast(null));
+
+describe('drawsInShadowRun', () => {
+  it("draws a view's equal casters once, through the first, at the view's first hook", () => {
+    setPassCast(CAST);
+    startShadowViews();
+    const drawn: THREE.BufferGeometry[] = [];
+    const material = castingMaterial();
+    const scene = new THREE.Scene();
+    const casters = [0, 0.1, 0.2].map((x) => casterAt(x, material, drawn));
+    scene.add(...casters);
+    scene.updateMatrixWorld();
+    const renderer = fakeRenderer();
+    const camera = shadowCamera();
+
+    const inRun = casters.map((caster) =>
+      drawsInShadowRun(renderer, caster, camera, camera, DEPTH, material, null)
+    );
+
+    expect(inRun).toEqual([true, true, true]);
+    expect(drawn).toHaveLength(1);
+    expect(repeatedDrawOf(drawn[0]!)?.members).toEqual(casters);
+    expect(takeMembersPastFirst()).toBe(2);
+  });
+
+  it('leaves a caster with no partner to its own draw', () => {
+    setPassCast(CAST);
+    startShadowViews();
+    const material = castingMaterial();
+    const scene = new THREE.Scene();
+    const caster = casterAt(0, material, []);
+    scene.add(caster, casterAt(0.1, castingMaterial(), []));
+    scene.updateMatrixWorld();
+    const camera = shadowCamera();
+
+    expect(drawsInShadowRun(fakeRenderer(), caster, camera, camera, DEPTH, material, null)).toBe(false);
+  });
+
+  it('walks again for a new view', () => {
+    setPassCast(CAST);
+    startShadowViews();
+    const drawn: THREE.BufferGeometry[] = [];
+    const material = castingMaterial();
+    const scene = new THREE.Scene();
+    const casters = [0, 0.1].map((x) => casterAt(x, material, drawn));
+    scene.add(...casters);
+    scene.updateMatrixWorld();
+    const renderer = fakeRenderer();
+    const camera = shadowCamera();
+    drawsInShadowRun(renderer, casters[0]!, camera, camera, DEPTH, material, null);
+
+    camera.position.x = 1;
+    camera.updateMatrixWorld();
+    drawsInShadowRun(renderer, casters[0]!, camera, camera, DEPTH, material, null);
+
+    expect(drawn).toHaveLength(2);
+  });
+});

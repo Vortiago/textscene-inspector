@@ -1,0 +1,289 @@
+import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import { truncate } from '@textscene/utils/truncate';
+import { compareSurfaceKeys } from '../../../godot/rendering/surfaceRepeats.js';
+import { castsShadowOf } from '../castsShadow.js';
+import { cameraFrustum } from '../cameraFrustum.js';
+import { shadowCasterOf, surfaceCasterOf, viewportOf } from '../shadowCasters.js';
+import { transpiledCasterOf, type CasterLookup } from '../../shadows/transpiledCaster.js';
+import { repeatedDrawOf, RepeatedDraws } from './repeatedDraw.js';
+import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
+import { repeatMaterialOf, type RepeatFlags } from './repeatSources.js';
+import { fillSurfaceRepeat, SurfaceRepeat, type RepeatView } from './surfaceRepeat.js';
+
+/** A caster surface of the view's walk, kept from view to view by its place in the walk. */
+interface CasterDraw extends RepeatableDraw {
+  object: THREE.Object3D;
+  material: THREE.Material;
+  group: THREE.GeometryGroup | null;
+  geometry: THREE.BufferGeometry;
+  readonly ownRepeat: SurfaceRepeat;
+  /** The material's flags for the object, which no view changes. */
+  flags: RepeatFlags;
+}
+
+/** The view the last walk drew. Written only by `startsNewView`; `startShadowViews` forgets it. */
+const walkedView = {
+  camera: null as THREE.Camera | null,
+  target: null as THREE.WebGLRenderTarget | null,
+  face: 0,
+  viewport: new THREE.Vector4(),
+  projection: new THREE.Matrix4(),
+  inverse: new THREE.Matrix4(),
+  stamp: 0,
+};
+
+/** Written only by `collectCandidates`, once a pass: the surfaces that may repeat, before a view culls. */
+const candidatePool: CasterDraw[] = [];
+const candidates: CasterDraw[] = [];
+let candidatesRoot: THREE.Object3D | null = null;
+
+/** Written only by `walkView`, which fills it for one view at a time. */
+const casters: CasterDraw[] = [];
+const repeated = new RepeatedDraws();
+const view: RepeatView = {
+  scene: null as unknown as THREE.Scene,
+  camera: null as unknown as THREE.Camera,
+  pass: 'shadow',
+  width: 0,
+};
+const frustum = new THREE.Frustum();
+
+/** True while a walk draws its runs through their first members' hooks. */
+let isWalking = false;
+
+/** Written only by `drawRun`: the members past each run's first, which three's draw count leaves out. */
+let membersPastFirst = 0;
+
+/** The surfaces of each object that the walk of view `stamp` drew in a run. */
+const runSurfacesOf = perObject((_object: THREE.Object3D) => ({
+  stamp: -1,
+  groups: [] as (THREE.GeometryGroup | null)[],
+}));
+
+/**
+ * A run draws the surface's own depth variant: it reads each member, and draws the shared one's depth.
+ * @perFrame
+ */
+export function casterLookupNow(): CasterLookup {
+  return isWalking ? surfaceCasterOf : shadowCasterOf;
+}
+
+/**
+ * Forgets the last view: a new pass of three's may draw the same view of a scene that has moved.
+ * @perFrame
+ */
+export function startShadowViews(): void {
+  walkedView.camera = null;
+  candidatesRoot = null;
+}
+
+/**
+ * The members past the first of each run drawn since the last take: Godot's monitor counts each member.
+ * @perFrame
+ */
+export function takeMembersPastFirst(): number {
+  const members = membersPastFirst;
+  membersPastFirst = 0;
+  return members;
+}
+
+/**
+ * three calls one hook a caster, so a view's first hook draws its runs (render_forward_clustered.cpp:2799).
+ * @perFrame
+ */
+export function drawsInShadowRun(
+  renderer: THREE.WebGLRenderer,
+  object: THREE.Object3D,
+  camera: THREE.Camera,
+  shadowCamera: THREE.Camera,
+  depthMaterial: THREE.Material,
+  material: THREE.Material,
+  group: THREE.GeometryGroup | null
+): boolean {
+  if (isWalking || !repeatMaterialOf(material)) return false;
+  if (startsNewView(renderer, shadowCamera)) walkView(renderer, object, camera, shadowCamera, depthMaterial);
+  const surfaces = runSurfacesOf(object);
+  return surfaces.stamp === walkedView.stamp && surfaces.groups.includes(group);
+}
+
+/** @perFrame */
+function startsNewView(renderer: THREE.WebGLRenderer, camera: THREE.Camera): boolean {
+  const target = renderer.getRenderTarget();
+  const face = renderer.getActiveCubeFace();
+  const viewport = viewportOf(renderer);
+  const seen = walkedView;
+  if (
+    seen.camera === camera &&
+    seen.target === target &&
+    seen.face === face &&
+    seen.viewport.equals(viewport) &&
+    seen.projection.equals(camera.projectionMatrix) &&
+    seen.inverse.equals(camera.matrixWorldInverse)
+  )
+    return false;
+  seen.camera = camera;
+  seen.target = target;
+  seen.face = face;
+  seen.viewport.copy(viewport);
+  seen.projection.copy(camera.projectionMatrix);
+  seen.inverse.copy(camera.matrixWorldInverse);
+  seen.stamp++;
+  return true;
+}
+
+/**
+ * Collects the casters as three's walk tests them (r187 WebGLShadowMap.js:520-528).
+ * @perFrame
+ */
+function walkView(
+  renderer: THREE.WebGLRenderer,
+  object: THREE.Object3D,
+  camera: THREE.Camera,
+  shadowCamera: THREE.Camera,
+  depthMaterial: THREE.Material
+): void {
+  let root = object;
+  while (root.parent) root = root.parent;
+  if (candidatesRoot !== root) collectCandidates(root);
+  const layers = (shadowCamera.layers.mask & 0xfffffffe) !== 0 ? shadowCamera.layers : camera.layers;
+  // three's pass walks from the scene it renders, the root of every caster.
+  view.scene = root as THREE.Scene;
+  view.camera = shadowCamera;
+  view.width = renderer.domElement.width;
+  cameraFrustum(shadowCamera, frustum);
+  truncate(casters, 0);
+  for (let index = 0; index < candidates.length; index++) {
+    const candidate = candidates[index]!;
+    if (castsInView(renderer, candidate, layers, depthMaterial)) casters.push(candidate);
+  }
+  view.scene = null as unknown as THREE.Scene;
+  casters.sort(byCasterKey);
+  repeated.reset();
+  mergeRepeats(casters, repeated);
+  const side = depthMaterial.side;
+  isWalking = true;
+  try {
+    for (let index = 0; index < casters.length; index++) {
+      const caster = casters[index]!;
+      if (repeatedDrawOf(caster.geometry)) drawRun(renderer, caster, camera, shadowCamera, depthMaterial);
+    }
+  } finally {
+    isWalking = false;
+    depthMaterial.side = side;
+  }
+}
+
+/**
+ * The casters three's walk can reach (r187 WebGLShadowMap.js:520-528), before each view culls them.
+ * @perFrame
+ */
+function collectCandidates(root: THREE.Object3D): void {
+  candidatesRoot = root;
+  truncate(candidates, 0);
+  root.traverseVisible(collectCandidate);
+}
+
+/** @perFrame */
+function collectCandidate(child: THREE.Object3D): void {
+  const { geometry, material } = child as Partial<THREE.Mesh>;
+  if (!geometry || !material || !child.castShadow) return;
+  if (!Array.isArray(material)) {
+    addCandidate(child, material, null, geometry);
+    return;
+  }
+  const { groups } = geometry;
+  for (let index = 0; index < groups.length; index++) {
+    const group = groups[index]!;
+    const surface = material[group.materialIndex ?? 0];
+    if (surface) addCandidate(child, surface, group, geometry);
+  }
+}
+
+/** @perFrame */
+function addCandidate(
+  object: THREE.Object3D,
+  material: THREE.Material,
+  group: THREE.GeometryGroup | null,
+  geometry: THREE.BufferGeometry
+): void {
+  if (!material.visible || !castsShadowOf(material) || !repeatMaterialOf(material)) return;
+  const candidate = (candidatePool[candidates.length] ??= {
+    object,
+    material,
+    group,
+    geometry,
+    ownRepeat: new SurfaceRepeat(),
+    repeat: null,
+    flags: 0,
+  });
+  candidate.object = object;
+  candidate.material = material;
+  candidate.group = group;
+  candidate.geometry = geometry;
+  candidate.flags = repeatMaterialOf(material)!.flagsOf(object, candidatesRoot as THREE.Scene);
+  candidates.push(candidate);
+}
+
+/**
+ * Whether the view draws `caster` with a transpiled caster: only such a draw reads each member's instance.
+ * @perFrame
+ */
+function castsInView(
+  renderer: THREE.WebGLRenderer,
+  caster: CasterDraw,
+  layers: THREE.Layers,
+  depthMaterial: THREE.Material
+): boolean {
+  const { object, material } = caster;
+  if (!object.layers.test(layers) || (object.frustumCulled && !object.intersectsFrustum(frustum)))
+    return false;
+  if (!transpiledCasterOf(renderer, material, depthMaterial, surfaceCasterOf)) return false;
+  // A merge leaves a run's geometry on its first caster: each view starts from the source.
+  caster.geometry = (object as THREE.Mesh).geometry;
+  caster.repeat = fillSurfaceRepeat(caster.ownRepeat, caster, caster.geometry, view, caster.flags)
+    ? caster.ownRepeat
+    : null;
+  return caster.repeat !== null;
+}
+
+/**
+ * Draws a run through its first member's hook, and marks each member's surface as drawn.
+ * @perFrame
+ */
+function drawRun(
+  renderer: THREE.WebGLRenderer,
+  first: CasterDraw,
+  camera: THREE.Camera,
+  shadowCamera: THREE.Camera,
+  depthMaterial: THREE.Material
+): void {
+  const { object, geometry, group } = first;
+  const { members } = repeatedDrawOf(geometry)!;
+  // three passes the object as the second argument and the geometry group as the last (r187 `:548`).
+  const hookGroup = group as unknown as THREE.Group;
+  const hookObject = object as unknown as THREE.Scene;
+  object.onBeforeShadow(renderer, hookObject, camera, shadowCamera, geometry, depthMaterial, hookGroup);
+  object.onAfterShadow(renderer, hookObject, camera, shadowCamera, geometry, depthMaterial, hookGroup);
+  for (let index = 0; index < members.length; index++) markRunSurface(members[index]!, group);
+  membersPastFirst += members.length - 1;
+}
+
+/** @perFrame */
+function markRunSurface(member: THREE.Object3D, group: THREE.GeometryGroup | null): void {
+  const surfaces = runSurfacesOf(member);
+  if (surfaces.stamp !== walkedView.stamp) {
+    surfaces.stamp = walkedView.stamp;
+    truncate(surfaces.groups, 0);
+  }
+  surfaces.groups.push(group);
+}
+
+/**
+ * The material first, as Godot's `sort_key2` holds it (`render_forward_clustered.h:516-519`).
+ * @perFrame
+ */
+function byCasterKey(a: CasterDraw, b: CasterDraw): number {
+  if (a.material.id !== b.material.id) return a.material.id - b.material.id;
+  return compareSurfaceKeys(a.ownRepeat.key, b.ownRepeat.key);
+}

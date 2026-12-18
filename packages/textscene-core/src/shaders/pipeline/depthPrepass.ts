@@ -13,6 +13,7 @@ import {
 import { rendererOf, type Renderer, type RenderingMethod } from '../preprocessor/renderingMethod.js';
 import { glRendererName } from './glRendererName.js';
 import { perObject } from '@textscene/utils/perObject';
+import { PrepassRepeats } from './repeats/prepassRepeats.js';
 
 /** How the prepass draws one surface material. */
 export interface PrepassDraw {
@@ -198,6 +199,7 @@ interface PrepassState {
   readonly draws: Map<THREE.Material, PrepassDraw | null>;
   /** The draw `timed` runs: it reads the pass in progress below. */
   readonly drawSurfaces: () => void;
+  readonly repeats: PrepassRepeats;
   webgl: THREE.WebGLRenderer | null;
   scene: THREE.Scene | null;
   camera: THREE.Camera | null;
@@ -231,6 +233,7 @@ export function createDepthPrepass({
     changed: [],
     draws: new Map(),
     drawSurfaces: () => drawPrepassSurfaces(state),
+    repeats: new PrepassRepeats(),
     webgl: null,
     scene: null,
     camera: null,
@@ -274,6 +277,7 @@ function drawPrepassOf(
   const isDrawn = projectDrawsPrepass(state.renderer, webgl, state);
   if (!isDrawn && visibleSurfaces(scene, camera, forcesPrepass, state).length === 0) return;
   const surfaces = visibleSurfaces(scene, camera, hasPrepassDraw, state);
+  state.repeats.merge(surfaces, webgl, scene, camera);
   state.webgl = webgl;
   state.scene = scene;
   state.camera = camera;

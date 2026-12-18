@@ -19,6 +19,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { shadowPassHooks, type ShadowPassStep } from './shadowPassHooks.js';
 import { isEngineDraw } from '../pipeline/engineDraw.js';
 import { readsLight } from '../pipeline/unlitMaterials.js';
+import { startShadowViews } from '../pipeline/repeats/shadowRepeats.js';
 
 /** A reader may render, and its renders run the pass again for their own objects. */
 type ShadowMapReader = (camera: THREE.Camera) => void;
@@ -183,6 +184,7 @@ class WrappedShadowPass {
    * @perFrame
    */
   private readonly drawThreePass: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
+    startShadowViews();
     if (this.isReading) {
       this.drawCasters(lights, scene, camera);
       return;

@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { cameraFrustum } from './cameraFrustum.js';
 import { setNodeObject } from './nodeObject.js';
+import type { SurfaceRepeat } from './repeats/surfaceRepeat.js';
 
 /** An object three draws through a material: a mesh, points or lines. */
 export type DrawnObject = THREE.Mesh | THREE.Points | THREE.Line;
 
-/** One draw of an object: its material, and its draw group, null for an object of one material. */
+/** One draw of an object. A run's first surface draws the run's instanced geometry. */
 export interface Surface {
   readonly object: DrawnObject;
   readonly material: THREE.Material;
   readonly group: THREE.GeometryGroup | null;
+  geometry: THREE.BufferGeometry;
+  repeat?: SurfaceRepeat | null;
 }
 
 /** Scratch for one walk: three renders one scene at a time. */
@@ -64,14 +67,14 @@ function collectSurfaces(child: THREE.Object3D): void {
 function collectObjectSurfaces(object: DrawnObject): void {
   const { geometry, material } = object;
   if (!Array.isArray(material)) {
-    if (isShown(material)) walk.surfaces.push({ object, material, group: null });
+    if (isShown(material)) walk.surfaces.push({ object, material, group: null, geometry });
     return;
   }
   const { groups } = geometry;
   for (let index = 0; index < groups.length; index++) {
     const group = groups[index]!;
     const surface = material[group.materialIndex ?? 0];
-    if (surface && isShown(surface)) walk.surfaces.push({ object, material: surface, group });
+    if (surface && isShown(surface)) walk.surfaces.push({ object, material: surface, group, geometry });
   }
 }
 
@@ -104,19 +107,19 @@ export function drawSurface(
   surface: Surface,
   drawn: THREE.Material
 ): void {
-  const { object, material, group } = surface;
+  const { object, material, group, geometry } = surface;
   // three's hooks and draw take a null group for an object of one material, typed as a group.
   const hookGroup = group as unknown as THREE.Group;
   setNodeObject(renderer, object, drawn);
   isOutsideListHook = true;
   try {
-    object.onBeforeRender(renderer, scene, camera, object.geometry, material, hookGroup);
+    object.onBeforeRender(renderer, scene, camera, geometry, material, hookGroup);
   } finally {
     isOutsideListHook = false;
   }
   object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
   object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
-  drawn.onBeforeRender(renderer, scene, camera, object.geometry, object, hookGroup);
-  renderer.renderBufferDirect(camera, scene, object.geometry, drawn, object, group as THREE.GeometryGroup);
-  object.onAfterRender(renderer, scene, camera, object.geometry, material, hookGroup);
+  drawn.onBeforeRender(renderer, scene, camera, geometry, object, hookGroup);
+  renderer.renderBufferDirect(camera, scene, geometry, drawn, object, group as THREE.GeometryGroup);
+  object.onAfterRender(renderer, scene, camera, geometry, material, hookGroup);
 }

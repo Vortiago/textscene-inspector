@@ -1,0 +1,94 @@
+import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
+
+/** Written only by `RepeatedDraw`'s constructor: each draw by the geometry it draws. */
+// eslint-disable-next-line no-restricted-syntax -- the constructor writes it, so no read builds a value and perObject does not fit.
+const drawsByGeometry = new WeakMap<THREE.BufferGeometry, RepeatedDraw>();
+
+/** A run's draw (render_forward_clustered.cpp:596): the source's buffers, one instance a member. */
+export class RepeatedDraw {
+  readonly geometry = new THREE.InstancedBufferGeometry();
+  /** The instances in draw order: the first is the object three draws, the others leave the list. */
+  readonly members: THREE.Object3D[] = [];
+
+  constructor(readonly source: THREE.BufferGeometry) {
+    const { geometry } = this;
+    // One object, so an attribute the source gains later draws here too.
+    geometry.attributes = source.attributes;
+    geometry.groups = source.groups;
+    geometry.userData = source.userData;
+    drawsByGeometry.set(geometry, this);
+    // three's dispose of a geometry deletes its attributes' buffers, so this one goes only with the source.
+    source.addEventListener('dispose', () => geometry.dispose());
+  }
+
+  /**
+   * Starts a new run of `first`, drawing the source's range as it stands.
+   * @perFrame
+   */
+  start(first: THREE.Object3D): void {
+    truncate(this.members, 0);
+    this.members.push(first);
+    this.geometry.index = this.source.index;
+    this.geometry.drawRange.start = this.source.drawRange.start;
+    this.geometry.drawRange.count = this.source.drawRange.count;
+    this.geometry.instanceCount = 1;
+  }
+
+  /** @perFrame */
+  add(member: THREE.Object3D): void {
+    this.members.push(member);
+    this.geometry.instanceCount = this.members.length;
+  }
+}
+
+/** Written only by `noteDrawnGeometry`: the repeated draw the node material's draw under way draws. */
+let drawnNow: RepeatedDraw | undefined;
+
+/**
+ * Notes the geometry of the draw under way, before its nodes update (`WebGLNodesHandler.js:315`).
+ * @perFrame
+ */
+export function noteDrawnGeometry(geometry: THREE.BufferGeometry): void {
+  drawnNow = drawsByGeometry.get(geometry);
+}
+
+/**
+ * The members of the repeated draw `object` draws now, in draw order, or null for a draw of `object` alone.
+ * @perFrame
+ */
+export function drawnRepeatOf(object: THREE.Object3D): readonly THREE.Object3D[] | null {
+  return drawnNow?.members[0] === object ? drawnNow.members : null;
+}
+
+/**
+ * The repeated draw `geometry` belongs to, or none for a draw of one instance.
+ * @perFrame
+ */
+export function repeatedDrawOf(geometry: THREE.BufferGeometry | null): RepeatedDraw | undefined {
+  return geometry ? drawsByGeometry.get(geometry) : undefined;
+}
+
+/** The repeated draws of one list, kept from frame to frame so each keeps its geometry's GL state. */
+export class RepeatedDraws {
+  /** Written only by `take`: the draws of each source, and how many this list took since `reset`. */
+  private readonly bySource = new WeakMap<THREE.BufferGeometry, RepeatedDraw[]>();
+  private readonly taken = new Map<THREE.BufferGeometry, number>();
+
+  /** @perFrame */
+  reset(): void {
+    this.taken.clear();
+  }
+
+  /**
+   * A draw of `source` that no run of this list holds since `reset`.
+   * @perFrame
+   */
+  take(source: THREE.BufferGeometry): RepeatedDraw {
+    const index = this.taken.get(source) ?? 0;
+    this.taken.set(source, index + 1);
+    let draws = this.bySource.get(source);
+    if (!draws) this.bySource.set(source, (draws = []));
+    return (draws[index] ??= new RepeatedDraw(source));
+  }
+}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMirrored } from '../pipeline/mirrored.js';
 import {
   attribute,
   bool,
@@ -449,10 +450,10 @@ function pointExpansion(points: DevicePoints, resources: ProgramResources): Clip
 
 /** Godot reverses a mirrored cull (`render_forward_clustered.cpp:411`). three turns a mesh's winding. */
 function godotFrontFacing(): Node {
-  const isMirrored = uniform(0).onObjectUpdate(({ object }) =>
-    (object as THREE.Mesh).isMesh === true && object!.matrixWorld.determinantAffine() < 0 ? 1 : 0
+  const mirrors = uniform(0).onObjectUpdate(({ object }) =>
+    (object as THREE.Mesh).isMesh === true && isMirrored(object!) ? 1 : 0
   );
-  return select(isMirrored.equal(1), frontFacing.not(), frontFacing) as unknown as Node;
+  return select(mirrors.equal(1), frontFacing.not(), frontFacing) as unknown as Node;
 }
 
 /** `gl_FragDepth`, which starts at Godot's depth: GL's depth is 1 minus it, as `glClipPosition` turns it. */
