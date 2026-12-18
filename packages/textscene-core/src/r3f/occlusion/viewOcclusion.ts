@@ -7,7 +7,9 @@ import {
 import { castOcclusionBuffer, occlusionBufferSize } from '../../godot/rendering/occlusion/raycastBuffer';
 import { isOrthogonalProjection, projectionZNear } from '../../godot/rendering/cameraProjection';
 import { renderUnderWay } from '../viewportRender/worldRender';
-import { sceneOccluders } from './sceneOccluders';
+import { sceneOccluders, type SceneOccluders } from './sceneOccluders';
+import type { OcclusionCullingSettings } from '../../parser/projectSettingsParser';
+import { withFrameStep } from '../frameProfile/frameProfile';
 
 /** What the occlusion cull reads and writes of a geometry instance. */
 export interface OccludedInstance extends OcclusionTimeout {
@@ -44,8 +46,18 @@ const box = new THREE.Box3();
 const bounds = new Float64Array(6);
 let castBuffer: HzBuffer | null = null;
 
+/** Scratch of one cull's arguments, so the profile step takes no closure. Cleared after each cull. */
+const cull = {
+  occluders: null as SceneOccluders | null,
+  settings: null as OcclusionCullingSettings | null,
+  instances: null as Map<OccludedInstance, unknown> | null,
+  camera: null as THREE.Camera | null,
+  target: null as THREE.WebGLRenderTarget | null,
+  renderer: null as THREE.WebGLRenderer | null,
+};
+
 /**
- * Writes `isOccluded` of each instance for the render of `scene` through `camera` under way.
+ * A viewport without occlusion culling, a probe capture, or a scene with no occluder occludes nothing.
  * @perFrame
  */
 export function occludeInstances(
@@ -55,15 +67,33 @@ export function occludeInstances(
   target: THREE.WebGLRenderTarget | null,
   renderer: THREE.WebGLRenderer
 ): void {
-  castBuffer = castViewBuffer(scene, camera, target, renderer);
-  if (castBuffer) {
-    view.position.setFromMatrixPosition(camera.matrixWorld);
-    view.inverseTransform = camera.matrixWorldInverse.elements;
-    view.projection = camera.projectionMatrix.elements;
-    view.near = projectionZNear(view.projection);
-    view.isOrthogonal = isOrthogonalProjection(view.projection);
+  const settings = renderUnderWay()?.viewport.occlusionCulling;
+  const occluders = sceneOccluders(scene);
+  if (!settings?.isEnabled || !occluders) {
+    castBuffer = null;
+    instances.forEach(occludeInstance);
+    return;
   }
-  instances.forEach(occludeInstance);
+  cull.occluders = occluders;
+  cull.settings = settings;
+  cull.instances = instances;
+  cull.camera = camera;
+  cull.target = target;
+  cull.renderer = renderer;
+  withFrameStep(renderer, 'Occlusion culling', runCull, cull);
+  cull.occluders = cull.settings = cull.instances = cull.camera = cull.target = cull.renderer = null;
+}
+
+/** @perFrame */
+function runCull(args: typeof cull): void {
+  const camera = args.camera!;
+  castBuffer = castViewBuffer(args.occluders!, args.settings!, camera, args.target, args.renderer!);
+  view.position.setFromMatrixPosition(camera.matrixWorld);
+  view.inverseTransform = camera.matrixWorldInverse.elements;
+  view.projection = camera.projectionMatrix.elements;
+  view.near = projectionZNear(view.projection);
+  view.isOrthogonal = isOrthogonalProjection(view.projection);
+  args.instances!.forEach(occludeInstance);
 }
 
 /** @perFrame */
@@ -76,19 +106,14 @@ function occludeInstance(_state: unknown, instance: OccludedInstance): void {
   instance.isOccluded = castBuffer.isOccludedAfterTimeout(bounds, view, instance);
 }
 
-/**
- * Null for a viewport without occlusion culling, a probe capture, or a scene with no occluder.
- * @perFrame
- */
+/** @perFrame */
 function castViewBuffer(
-  scene: THREE.Scene,
+  occluders: SceneOccluders,
+  settings: OcclusionCullingSettings,
   camera: THREE.Camera,
   target: THREE.WebGLRenderTarget | null,
   renderer: THREE.WebGLRenderer
-): HzBuffer | null {
-  const settings = renderUnderWay()?.viewport.occlusionCulling;
-  const occluders = sceneOccluders(scene);
-  if (!settings?.isEnabled || !occluders) return null;
+): HzBuffer {
   const viewBuffer = viewBuffers.get(camera) ?? newViewBuffer(camera);
   const { buffer } = viewBuffer;
   resizeViewBuffer(

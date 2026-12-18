@@ -8,6 +8,8 @@ import { drawWorld } from '../viewportRender/worldRender';
 import { NO_VISIBILITY_RANGE } from '../../godot/rendering/visibilityRange';
 import { registerVisibilityInstance, type VisibilityInstance } from '../visibilityRange/visibilityScene';
 import { registerOccluder } from './sceneOccluders';
+import { occludeInstances } from './viewOcclusion';
+import { cpuOnlyRenderer, profiledWindow, stepCpuMs } from '../frameProfile/frameProfile.testkit';
 
 const CULLING = rootViewportDescription(null);
 CULLING.occlusionCulling = { isEnabled: true, raysPerThread: 512, isJittered: false };
@@ -87,5 +89,26 @@ describe('the occlusion cull of a render (renderer_scene_cull.cpp:2850)', () => 
     registerVisibilityInstance(scene, behind);
     render(scene, probeCaptureDescription(CULLING));
     expect(behind.isOccluded).toBe(false);
+  });
+});
+
+describe('the occlusion cull in a frame profile', () => {
+  it('times the cast and the cull as the Occlusion culling step', () => {
+    const scene = walledScene();
+    const renderer = cpuOnlyRenderer();
+    const camera = manualCameraAt({ x: 0, y: 0, z: 10 });
+    const target = new THREE.WebGLRenderTarget(256, 144);
+    const instances = new Map([[cubeAt(-5), null]]);
+
+    const stats = profiledWindow(
+      renderer,
+      () => 0,
+      () =>
+        drawWorld({ viewport: CULLING, shadowAtlas: null, canvasView: null }, () =>
+          occludeInstances(scene, instances, camera, target, renderer)
+        )
+    );
+
+    expect(stepCpuMs(stats).map(([step]) => step)).toContain('Occlusion culling');
   });
 });

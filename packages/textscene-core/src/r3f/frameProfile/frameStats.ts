@@ -14,6 +14,7 @@ export const RENDER_STEPS = [
   '2D shadow atlas',
   '2D SDF',
   'Canvas records',
+  'Occlusion culling',
   'Scene draw',
   'Depth prepass',
   'Normal-roughness prepass',
