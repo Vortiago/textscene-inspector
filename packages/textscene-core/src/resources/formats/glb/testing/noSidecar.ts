@@ -9,6 +9,7 @@ export const NO_SIDECAR: GlbLoadOptions = {
   naming: { ...importGltfNaming(null), fileName: '' },
   imageImport: async () => null,
   ensuresTangents: true,
+  generatesLods: true,
 };
 
 export const AS_BONES = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, importAsSkeletonBones: true } };

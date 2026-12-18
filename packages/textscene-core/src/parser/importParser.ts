@@ -262,6 +262,11 @@ export function importGltfNaming(parsed: ParsedImportFile | null): Omit<GltfNami
   };
 }
 
+/** The sidecar's `meshes/generate_lods`, on unless it says off (`resource_importer_scene.cpp:2525`). */
+export function importGeneratesLods(parsed: ParsedImportFile | null): boolean {
+  return boolSlotValue(parsed?.params['meshes/generate_lods']) !== false;
+}
+
 /** The sidecar's `meshes/ensure_tangents`, on unless it says off (`resource_importer_scene.cpp:2524`). */
 export function importEnsuresTangents(parsed: ParsedImportFile | null): boolean {
   return boolSlotValue(parsed?.params['meshes/ensure_tangents']) !== false;
