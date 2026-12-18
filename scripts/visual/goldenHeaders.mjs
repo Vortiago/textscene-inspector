@@ -65,12 +65,21 @@ export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) 
 }
 
 /** The first line of the comment block above the line at `index`, past an entry's lone `{`. */
-function commentAbove(lines, index) {
+function commentLinesAbove(lines, index) {
   let end = index;
   if (lines[end - 1]?.trim() === '{') end -= 1;
   let start = end;
   while (start > 0 && lines[start - 1].trim().startsWith('//')) start -= 1;
-  return start < end ? lines[start].trim() : undefined;
+  return lines.slice(start, end).map((line) => line.trim());
+}
+
+const commentAbove = (lines, index) => commentLinesAbove(lines, index)[0];
+
+/** An entry filed away from the goldens its first word names says why on a `// Chapter: …` line. */
+function hasChapterNote(text, name) {
+  const lines = text.split('\n');
+  const index = lines.findIndex((line) => line.includes(`name: '${name}'`));
+  return commentLinesAbove(lines, index).some((line) => line.startsWith('// Chapter:'));
 }
 
 /** Each new entry, by `names`, in the chapter texts by path that does not open with its variables. */
@@ -107,9 +116,13 @@ export function chapterPrefixErrors(names, chapters) {
     const path = chapterOf.get(name);
     const kin = kinOf.get(firstWord(name)) ?? [];
     const kinChapters = new Set(kin.map((other) => chapterOf.get(other)));
-    if (!path || kin.length === 0 || kinChapters.has(path)) return [];
+    if (!path || kin.length === 0 || kinChapters.has(path) || hasChapterNote(chapters.get(path), name))
+      return [];
     const chapterList = [...kinChapters].join(' or ');
-    return [`${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, 3).join(', ')}`];
+    return [
+      `${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, 3).join(', ')}, ` +
+        'or says why its chapter holds it on a "// Chapter: …" line',
+    ];
   });
 }
 

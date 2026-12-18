@@ -142,8 +142,18 @@ describe('chapterPrefixErrors', () => {
     const scenes = chapters(['omni-light-3d', 'omni-light-3d-selected'], ['omni-light-3d-unselected']);
     expect(chapterPrefixErrors(['omni-light-3d-unselected'], scenes)).toEqual([
       `omni-light-3d-unselected: its entry in ${GEOMETRY} belongs in ${GIZMOS}, ` +
-        'beside omni-light-3d, omni-light-3d-selected',
+        'beside omni-light-3d, omni-light-3d-selected, or says why its chapter holds it on a "// Chapter: …" line',
     ]);
+  });
+
+  it('accepts a new golden whose entry says why its chapter holds it', () => {
+    const geometry =
+      "  // Chapter: a light's shadow, not its gizmo.\n  { name: 'omni-light-shadow', file: 'x.tscn' },";
+    const scenes = new Map([
+      [GIZMOS, entries('omni-light-3d')],
+      [GEOMETRY, geometry],
+    ]);
+    expect(chapterPrefixErrors(['omni-light-shadow'], scenes)).toEqual([]);
   });
 
   it('accepts a new golden whose first word no other golden has', () => {
