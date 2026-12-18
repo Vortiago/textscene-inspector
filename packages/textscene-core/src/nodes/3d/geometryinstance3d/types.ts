@@ -19,6 +19,8 @@ export interface GeometryInstance3DProperties extends VisualInstance3DProperties
   extraCullMargin: number;
   /** `lod_bias`: scales each mesh LOD's error, so a larger bias keeps detail farther away. */
   lodBias: number;
+  /** `ignore_occlusion_culling`: occluders never hide the instance. */
+  ignoresOcclusionCulling: boolean;
   /** The raw `material_override` reference, which draws every surface in place of its own material. */
   materialOverride: string | undefined;
   /** The raw `material_overlay` reference, which draws every surface a second time. */
@@ -40,6 +42,7 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
     | 'customAabb'
     | 'extraCullMargin'
     | 'lodBias'
+    | 'ignoresOcclusionCulling'
     | 'materialOverride'
     | 'materialOverlay'
     | 'instanceShaderParameters'
@@ -53,6 +56,7 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
   customAabb: null,
   extraCullMargin: 0,
   lodBias: 1,
+  ignoresOcclusionCulling: false,
   materialOverride: undefined,
   materialOverlay: undefined,
   instanceShaderParameters: {},

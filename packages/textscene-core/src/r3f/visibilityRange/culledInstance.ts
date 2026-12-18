@@ -25,7 +25,12 @@ import type { SurfaceLod } from '../../resources/meshes/surfaceLods';
 /** What the cull and the LOD pick read of the node. */
 type CulledProperties = Pick<
   GeometryInstance3DProperties,
-  'visibilityRange' | 'transparency' | 'customAabb' | 'extraCullMargin' | 'lodBias'
+  | 'visibilityRange'
+  | 'transparency'
+  | 'customAabb'
+  | 'extraCullMargin'
+  | 'lodBias'
+  | 'ignoresOcclusionCulling'
 >;
 
 /** Scratch for one `isPlaced`, `worldBox` or `isIndexed` call: the cull measures one instance at a time. */
@@ -40,6 +45,9 @@ const ownSize = new THREE.Vector3();
  */
 export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedSurfaces {
   isVisible = true;
+  isOccluded = false;
+  occlusionTimeout = 0;
+  ignoresOcclusionCulling = false;
   links: VisibilityLinks = { path: null, parentPath: null, order: [], hasRange: false };
   range: VisibilityRange = NO_VISIBILITY_RANGE;
   /** The geometry base from the node properties and class rules, geometryBase.ts. */
@@ -66,6 +74,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     this.customAabb = properties.customAabb;
     this.extraCullMargin = properties.extraCullMargin;
     this.lod.bias = properties.lodBias;
+    this.ignoresOcclusionCulling = properties.ignoresOcclusionCulling;
   }
 
   /**

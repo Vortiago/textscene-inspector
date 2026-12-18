@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
+import { sceneOccluders } from '../../../r3f/occlusion/sceneOccluders';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../../parser/TscnParser';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -75,5 +76,29 @@ describe('<OccluderInstance3D> selection box', () => {
     expect(box.min.x).toBeCloseTo(-1.801938, 5);
     expect(box.max.y).toBeCloseTo(2, 5);
     expect(box.max.z).toBeCloseTo(1.949856, 5);
+  });
+});
+
+describe('<OccluderInstance3D> occlusion', () => {
+  const ORIGIN = [0, 0, 3];
+  const FORWARD = [0, 0, -1];
+
+  it('stops a ray at its occluder (occluder_instance_3d.cpp:446)', async () => {
+    const renderer = await render('QuadOccluder3D', 'size = Vector2(4, 4)');
+    const occluders = sceneOccluders(renderer.scene.instance as THREE.Scene)!;
+    occluders.update();
+    expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(3, 5);
+  });
+
+  it('adds no occluder to the scene with no occluder resource', async () => {
+    const renderer = await render(null);
+    expect(sceneOccluders(renderer.scene.instance as THREE.Scene)).toBeNull();
+  });
+
+  it('leaves the scene with its node', async () => {
+    const renderer = await render('QuadOccluder3D', 'size = Vector2(4, 4)');
+    const scene = renderer.scene.instance as THREE.Scene;
+    await renderer.unmount();
+    expect(sceneOccluders(scene)).toBeNull();
   });
 });

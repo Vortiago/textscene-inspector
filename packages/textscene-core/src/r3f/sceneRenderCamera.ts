@@ -11,7 +11,11 @@ import * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
 
 /** `target` is the render target the render draws into, null for the canvas. */
-type SceneCameraObserver = (camera: THREE.Camera, target: THREE.WebGLRenderTarget | null) => void;
+type SceneCameraObserver = (
+  camera: THREE.Camera,
+  target: THREE.WebGLRenderTarget | null,
+  renderer: THREE.WebGLRenderer
+) => void;
 
 /**
  * Typed as `Object3D`'s hook, where the field lives. The arguments pass through
@@ -121,15 +125,16 @@ function restorePosers(posers: ReadonlySet<ScenePoser>): void {
 interface RenderArgs {
   camera: THREE.Camera;
   target: THREE.WebGLRenderTarget | null;
+  renderer: THREE.WebGLRenderer;
 }
 
 /** Written only by `chainedOnBeforeRender`: an observer may render another scene, so one entry a depth. */
 const renderArgs: RenderArgs[] = [];
 let renderDepth = 0;
 
-/** Calls `observer` with the camera and target of the render `this` holds. */
+/** Calls `observer` with the camera, target and renderer of the render `this` holds. */
 function callObserver(this: RenderArgs, observer: SceneCameraObserver): void {
-  observer(this.camera, this.target);
+  observer(this.camera, this.target, this.renderer);
 }
 
 const callFinisher = (finisher: () => void) => finisher();
@@ -193,8 +198,9 @@ function installHook(scene: THREE.Scene): SceneHook {
   const chained: BeforeRender = function chainedOnBeforeRender(this: THREE.Object3D, ...args) {
     hook.previous.apply(this, args);
     // `WebGLRenderer.render` passes the target where `Object3D`'s signature names a geometry.
-    const render = (renderArgs[renderDepth++] ??= { camera: args[2], target: null });
+    const render = (renderArgs[renderDepth++] ??= { camera: args[2], target: null, renderer: args[0] });
     render.camera = args[2];
+    render.renderer = args[0];
     render.target = (args[3] as unknown as THREE.WebGLRenderTarget | null) ?? null;
     try {
       if (!hook.isPoseHeld) hook.posers.forEach(writePose);

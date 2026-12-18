@@ -17,6 +17,7 @@ import type { InstanceLod } from '../meshLod/instanceLod';
 import { sceneSplitsHold } from '../../shaders/shadows/directional/fitSceneDirectionalShadows';
 import { compareTreeOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
+import { occludeInstances, type OccludedInstance } from '../occlusion/viewOcclusion';
 import { truncate } from '@textscene/utils/truncate';
 
 /** Where an instance's node sits in the scene tree, and which node it names as visibility parent. */
@@ -35,7 +36,7 @@ export interface VisibilityLinks extends NodePlace {
 }
 
 /** A GeometryInstance3D as the scene cull sees it. */
-export interface VisibilityInstance {
+export interface VisibilityInstance extends OccludedInstance {
   /** A new object whenever a field changes, so the cull rebuilds its topology only then. */
   readonly links: VisibilityLinks;
   readonly range: VisibilityRange;
@@ -108,9 +109,10 @@ function createRegistry(scene: THREE.Scene): SceneInstances {
     lodViews: new SceneLodViews(),
     stopObserving: () => {},
   };
-  const stopCulling = observeSceneCull(scene, (camera, target) => {
+  const stopCulling = observeSceneCull(scene, (camera, target, renderer) => {
     registry.lodViews.open(camera, target);
     cullScene(scene, registry, camera);
+    occludeInstances(scene, registry.instances, camera, target, renderer);
   });
   const stopClosing = observeSceneRenderEnd(scene, () => registry.lodViews.close());
   registry.stopObserving = () => {

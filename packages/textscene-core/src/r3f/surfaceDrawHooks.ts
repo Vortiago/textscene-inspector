@@ -37,6 +37,8 @@ export interface DrawnInstance extends CasterBounds {
    * cull writes it before each render.
    */
   readonly isVisible: boolean;
+  /** Whether an occluder hides it from the render in progress, which skips its colour pass alone. */
+  readonly isOccluded: boolean;
   /**
    * Writes the node's world transform as Godot holds it, which a billboard or `fixed_size` on the
    * node never moves. False where the object's own pose is the node's.
@@ -51,6 +53,7 @@ export interface DrawnInstance extends CasterBounds {
 /** An instance with no visibility range, posed by its object alone. */
 export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   isVisible: true,
+  isOccluded: false,
   nodeMatrixWorld: () => false,
   pickColourLod: () => null,
   pickShadowLod: () => null,
@@ -95,7 +98,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
   const hooks: SurfaceDrawHooks = {
     /** three calls it on the drawn object (r187 `WebGLRenderer.js:2171`). */
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
-      if (!instance.isVisible) {
+      if (!instance.isVisible || instance.isOccluded) {
         skipDraw(renderer, geometry);
         return;
       }

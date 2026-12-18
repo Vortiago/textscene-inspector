@@ -78,6 +78,9 @@ function instanceAt(
     range: fullRange,
     isPlaced: true,
     isIndexed: true,
+    isOccluded: false,
+    occlusionTimeout: 0,
+    ignoresOcclusionCulling: false,
     last: null,
     worldBox(target) {
       target.setFromCenterAndSize(centre, new THREE.Vector3(1, 1, 1));

@@ -137,3 +137,19 @@ describe('surfaceDrawHooks — mesh LOD', () => {
     expect(endLodSavings()).toBe(1);
   });
 });
+
+describe('surfaceDrawHooks — occlusion culling', () => {
+  function occludedMesh(): THREE.Mesh {
+    const mesh = surfacesMesh();
+    const occluded = { ...UNRANGED_INSTANCE, isOccluded: true };
+    return Object.assign(mesh, surfaceDrawHooks({ colourDraw: drawColour, shadowSide: () => {} }, occluded));
+  }
+
+  it('draws no colour for an occluded instance (renderer_scene_cull.cpp:2853)', () => {
+    expect(drawsColour(occludedMesh(), CASTING)).toBe(false);
+  });
+
+  it('still casts the shadow of an occluded instance, whose shadow cull reads no occlusion (:3139)', () => {
+    expect(castsFrom(occludedMesh(), CASTING)).toBe(true);
+  });
+});
