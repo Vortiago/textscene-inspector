@@ -11,6 +11,12 @@ describeKindFromEveryOrigin([
     body: 'size = Vector3(2, 3, 4)',
     expected: { kind: 'box', size: { x: 2, y: 3, z: 4 } },
   },
+  {
+    kind: OCCLUDER_3D,
+    className: 'ArrayOccluder3D',
+    body: 'vertices = PackedVector3Array(0, 0, 0, 1, 0, 0, 0, 1, 0)\nindices = PackedInt32Array(0, 2, 1)',
+    expected: { kind: 'array', vertices: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: [0, 2, 1] },
+  },
 ]);
 
 describe('the OCCLUDER_3D kind', () => {

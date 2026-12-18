@@ -10,6 +10,7 @@ import { warn } from '@textscene/utils/logger';
 import { parseGodotFloat } from '../../../godot/variant/number.js';
 import { dictCallField, dictNumberField, dictStringField } from '../../../godot/variant/variantParser.js';
 import { parseGodotInt } from '../../../godot/variant/intReader.js';
+import type { GodotLod } from '../surfaceLods.js';
 import { parsePackedByteArrayBody } from '../../../godot/variant/packedBytes.js';
 import { unquoteString } from '../../../parser/utils.js';
 
@@ -89,6 +90,33 @@ export function readName(block: string): string | undefined {
 /** A surface's raw `"material"` value, whichever reference form it holds. */
 export function readMaterialRef(block: string): string | undefined {
   return /"material"\s*:\s*([^,\n}]+)/.exec(block)?.[1]?.trim();
+}
+
+const LODS_RE = /"lods"\s*:\s*\[([^\]]*)\]/;
+const LOD_ENTRY_RE = /([^,\s][^,]*?)\s*,\s*PackedByteArray\(([^)]*)\)/g;
+
+/** `edge_length` and index bytes (mesh.cpp:1626), 16-bit to 65536 vertices (rendering_server.cpp:1346). */
+export function readLods(block: string, vertexCount: number): GodotLod[] {
+  const body = LODS_RE.exec(block)?.[1];
+  if (body === undefined) return [];
+  const width = vertexCount <= 65536 ? 2 : 4;
+  const lods: GodotLod[] = [];
+  for (const [, length, bytesBody] of body.matchAll(LOD_ENTRY_RE)) {
+    const edgeLength = parseGodotFloat(length!);
+    const bytes = parsePackedByteArrayBody(bytesBody!);
+    if (edgeLength === null || !bytes) {
+      warn('[ArrayMesh] a surface LOD is not an edge length and a PackedByteArray, so it is ignored');
+      continue;
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // Only whole triangles: a draw drops a trailing partial one, and the corner reorder needs triangles.
+    const corners = Math.floor(bytes.byteLength / width / 3) * 3;
+    const indices = Uint32Array.from({ length: corners }, (_, at) =>
+      width === 2 ? view.getUint16(at * 2, true) : view.getUint32(at * 4, true)
+    );
+    lods.push({ edgeLength: Math.fround(edgeLength), indices });
+  }
+  return lods;
 }
 
 /** Written only by `byteArrayField`. Never cleared: a mesh reads a fixed handful of keys. */

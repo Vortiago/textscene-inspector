@@ -20,6 +20,7 @@ import { parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
 import {
   DEFAULT_LIGHT_BAKE_MODE,
   DEFAULT_LIGHTMAP_TEXEL_SIZE,
+  DEFAULT_NORMAL_MERGE_ANGLE,
   LightBakeMode,
   MeshOverride,
   unwrapTexelSize,
@@ -262,6 +263,30 @@ export function importGltfNaming(parsed: ParsedImportFile | null): Omit<GltfNami
   };
 }
 
+/** Which meshes of an asset Godot's importer gives LODs, and how it welds their normals. */
+export interface LodGeneration {
+  /** The `lods/normal_merge_angle` of the mesh of this import id, or null when it gets no LODs. */
+  normalMergeAngle(meshId: string): number | null;
+}
+
+/** Null when no mesh gets LODs; `generate/lods` overrides per mesh (resource_importer_scene.cpp:2658). */
+export function importLodGeneration(parsed: ParsedImportFile | null): LodGeneration | null {
+  const meshes = meshSettings(parsed);
+  const generatesAll = boolSlotValue(parsed?.params['meshes/generate_lods']) !== false;
+  const lodOverride = (meshId: string) => meshes.get(meshId)?.['generate/lods'];
+  if (!generatesAll && ![...meshes.keys()].some((meshId) => lodOverride(meshId) === MeshOverride.Enable))
+    return null;
+  return {
+    normalMergeAngle: (meshId) => {
+      const override = lodOverride(meshId);
+      if (override === MeshOverride.Disable || (!generatesAll && override !== MeshOverride.Enable))
+        return null;
+      const angle = meshes.get(meshId)?.['lods/normal_merge_angle'];
+      return typeof angle === 'number' ? angle : DEFAULT_NORMAL_MERGE_ANGLE;
+    },
+  };
+}
+
 /** The sidecar's `meshes/ensure_tangents`, on unless it says off (`resource_importer_scene.cpp:2524`). */
 export function importEnsuresTangents(parsed: ParsedImportFile | null): boolean {
   return boolSlotValue(parsed?.params['meshes/ensure_tangents']) !== false;
@@ -370,12 +395,21 @@ export function importLightmapUnwrap(parsed: ParsedImportFile | null): LightmapU
 /** Each mesh's `generate/lightmap_uv`, by import id. */
 function meshLightmapOverrides(parsed: ParsedImportFile): ReadonlyMap<string, number> {
   const overrides = new Map<string, number>();
-  for (const [meshId, settings] of Object.entries(subResourceCategory(parsed, 'meshes') ?? {})) {
-    if (typeof settings !== 'object' || settings === null) continue;
-    const override = (settings as Record<string, unknown>)['generate/lightmap_uv'];
+  for (const [meshId, settings] of meshSettings(parsed)) {
+    const override = settings['generate/lightmap_uv'];
     if (typeof override === 'number') overrides.set(meshId, override);
   }
   return overrides;
+}
+
+/** Each mesh's `_subresources` settings, by import id. */
+function meshSettings(parsed: ParsedImportFile | null): ReadonlyMap<string, Record<string, unknown>> {
+  const settingsById = new Map<string, Record<string, unknown>>();
+  for (const [meshId, settings] of Object.entries(subResourceCategory(parsed, 'meshes') ?? {})) {
+    if (typeof settings === 'object' && settings !== null)
+      settingsById.set(meshId, settings as Record<string, unknown>);
+  }
+  return settingsById;
 }
 
 /**

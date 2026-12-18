@@ -124,7 +124,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [GPUParticlesCollisionHeightField3D](../../packages/textscene-core/src/nodes/3d/particles/collisions/gpuparticlescollisionheightfield3d/comparison.md): a collider for the particles
 - [GPUParticlesCollisionSDF3D](../../packages/textscene-core/src/nodes/3d/particles/collisions/gpuparticlescollisionsdf3d/comparison.md): a collider for the particles
 - [GPUParticlesCollisionSphere3D](../../packages/textscene-core/src/nodes/3d/particles/collisions/gpuparticlescollisionsphere3d/comparison.md): a collider for the particles
-- [GridMap](../../packages/textscene-core/src/nodes/3d/gridmap/comparison.md): a THREE.InstancedMesh per MeshLibrary item surface, one THREE.Points per points surface, one THREE.LineSegments per lines surface
+- [GridMap](../../packages/textscene-core/src/nodes/3d/gridmap/comparison.md): a THREE.InstancedMesh per MeshLibrary item surface in each octant, one THREE.Points per points surface, one THREE.LineSegments per lines surface
 - [HingeJoint3D](../../packages/textscene-core/src/nodes/physics/3d/hingejoint3d/comparison.md): a transform group with the hinge axis and a circle for each body for every node
 - [ImporterMeshInstance3D](../../packages/textscene-core/src/nodes/3d/importermeshinstance3d/comparison.md): nothing (a transform-only group)
 - [JacobianIK3D](../../packages/textscene-core/src/nodes/3d/skeleton/jacobianik3d/comparison.md): nothing yet, Godot converges its chain onto the target each frame, the previewer does not
@@ -142,7 +142,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [NavigationObstacle3D](../../packages/textscene-core/src/nodes/3d/navigationobstacle3d/comparison.md): a transform-only group (no runtime visual)
 - [NavigationRegion3D](../../packages/textscene-core/src/nodes/3d/navigationregion3d/comparison.md): a translucent green navmesh overlay
 - [Node3D](../../packages/textscene-core/src/nodes/base/node3d/comparison.md): an invisible transform group
-- [OccluderInstance3D](../../packages/textscene-core/src/nodes/3d/occluderinstance3d/comparison.md): nothing (a transform-only group)
+- [OccluderInstance3D](../../packages/textscene-core/src/nodes/3d/occluderinstance3d/comparison.md): nothing of its own, a culler of the meshes wholly behind its occluder
 - [OmniLight3D](../../packages/textscene-core/src/nodes/3d/lights/omnilight3d/comparison.md): a THREE.PointLight
 - [OpenXRCompositionLayerCylinder](../../packages/textscene-core/src/nodes/3d/xr/openxrcompositionlayercylinder/comparison.md): nothing yet, outside an OpenXR session Godot draws a curved cylinder section, the previewer does not
 - [OpenXRCompositionLayerEquirect](../../packages/textscene-core/src/nodes/3d/xr/openxrcompositionlayerequirect/comparison.md): nothing yet, outside an OpenXR session Godot draws an equirectangular sphere section, the previewer does not

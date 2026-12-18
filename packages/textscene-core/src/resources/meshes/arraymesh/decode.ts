@@ -9,6 +9,7 @@ import {
   readAabb,
   readInt,
   readMaterialRef,
+  readLods,
   readName,
   readPackedBytes,
   readUvScale,
@@ -177,6 +178,7 @@ function decodeSurfaces(
       continue;
     }
     const indices = drawn.listIndices(stored);
+    const lods = primitive === MeshPrimitiveType.TRIANGLES ? readLods(block, vertexCount) : [];
 
     surfaces.push({
       surfaceIndex,
@@ -194,6 +196,7 @@ function decodeSurfaces(
       ...(skin && { bones: skin.bones }),
       ...(skin?.vertexStageBones && { vertexStageBones: skin.vertexStageBones }),
       indices,
+      ...(lods.length > 0 && { lods }),
       ...(drawn.primitive && { primitive: drawn.primitive }),
       ...(primitive === MeshPrimitiveType.TRIANGLE_STRIP && { isTriangleStrip: true }),
       ...readMaterial(block),

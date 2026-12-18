@@ -3,6 +3,7 @@ import { perObject } from '@textscene/utils/perObject';
 import type * as THREE from 'three';
 import type { JobRecorder, JobReport, JobView } from '../r3f/frameProfile/jobRecorder.js';
 import type { WorkerJobName } from '../workers/jobs.js';
+import type { ImportStepInput, ImportStepName, ImportStepOutput } from '../workers/importSteps.js';
 import type { JobTrace } from '../workers/jobTrace.js';
 import type { Scene } from './openScene.js';
 
@@ -34,11 +35,19 @@ let recordings = 0;
 // A shared build may start in a scene with recording off. Keep only the lazy module's free function.
 let sharedTrace: JobRecorder['trace'] | undefined;
 
+/** Written only by `setJobRecorder`: each recording in progress, the newest last. */
+const activeRecorders = new Set<JobRecorder>();
+
 export function setJobRecorder(scene: Scene, recorder?: JobRecorder): void {
   const store = jobStoreOf(scene);
-  if (store.get()) recordings--;
+  const previous = store.get();
+  if (previous) {
+    recordings--;
+    activeRecorders.delete(previous);
+  }
   if (recorder) {
     recordings++;
+    activeRecorders.add(recorder);
     sharedTrace = recorder.trace;
   } else if (!recordings) sharedTrace = undefined;
   store.set(recorder);
@@ -52,4 +61,33 @@ export function traceSharedJob(
   source?: THREE.Texture
 ): JobTrace | undefined {
   return (view?.recorder.trace ?? sharedTrace)?.(kind, input, source, view?.recorder.clock);
+}
+
+/** The newest recording in progress: an import belongs to no one scene. */
+function newestRecorder(): JobRecorder | undefined {
+  let newest: JobRecorder | undefined;
+  for (const recorder of activeRecorders) newest = recorder;
+  return newest;
+}
+
+/**
+ * Runs `step` on this thread, traced as a job of `kind` in the newest recording.
+ * @canonical Trace an import step that runs on the loading thread
+ */
+export function runImportStep<Name extends ImportStepName>(
+  kind: Name,
+  input: ImportStepInput<Name>,
+  step: (input: ImportStepInput<Name>) => ImportStepOutput<Name>
+): ImportStepOutput<Name> {
+  const trace = newestRecorder()?.create(kind, input);
+  trace?.start('sync', 0);
+  trace?.execute();
+  try {
+    const output = step(input);
+    trace?.finish('success', output);
+    return output;
+  } catch (error) {
+    trace?.finish('failed');
+    throw error;
+  }
 }

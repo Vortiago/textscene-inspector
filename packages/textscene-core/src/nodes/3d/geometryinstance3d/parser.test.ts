@@ -35,6 +35,16 @@ describe('parseGeometryInstance3D', () => {
     expect(parseGeometryInstance3D(HEADING, { extra_cull_margin: text }).extraCullMargin).toBe(expected);
   });
 
+  it.each([
+    ['0.5', 0.5],
+    ['0', 0],
+    ['-1', 1],
+    ['abc', 1],
+    ['200.0', 200],
+  ])('reads lod_bias %s as Godot does', (text, expected) => {
+    expect(parseGeometryInstance3D(HEADING, { lod_bias: text }).lodBias).toBe(expected);
+  });
+
   it('reads transparency', () => {
     expect(parseGeometryInstance3D(HEADING, { transparency: '0.25' }).transparency).toBe(0.25);
   });

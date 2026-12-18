@@ -1,4 +1,4 @@
-import type { WorkerJobName } from './jobs';
+import type { TracedJobName } from './importSteps';
 import type { WorkerMeasurement } from './protocol';
 import { jobBuffers } from './jobBuffers';
 
@@ -42,7 +42,7 @@ export interface JobDelivery {
 
 export interface JobRecord {
   id: number;
-  kind: WorkerJobName;
+  kind: TracedJobName;
   queuedMs: number;
   queueDepth: number | null;
   schedule?: { bytes: number; inFlightBytes: number; active: number; cold: boolean };
@@ -72,7 +72,7 @@ export class JobTrace {
 
   constructor(
     id: number,
-    kind: WorkerJobName,
+    kind: TracedJobName,
     input: unknown,
     readonly clock: JobClock
   ) {

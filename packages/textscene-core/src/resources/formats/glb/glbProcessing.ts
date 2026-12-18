@@ -16,6 +16,7 @@ import {
 } from '../../../godot/import/gltfImportNames';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
+import type { LodGeneration } from '../../../parser/importParser';
 import { usesGodotSingleRoot } from '../../../godot/import/gltf';
 import { gltfBlendShapeTables } from '../../../godot/import/gltfBlendShapes';
 import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv';
@@ -154,6 +155,8 @@ export interface GlbLoadOptions {
   imageImport: GltfImageImport;
   /** The sidecar's `meshes/ensure_tangents`: generate the tangents a surface lacks. */
   ensuresTangents: boolean;
+  /** Which meshes get LODs, null when none does. */
+  lodGeneration: LodGeneration | null;
 }
 
 /**
@@ -169,6 +172,7 @@ export async function createGLBMesh(
     lightmapUv,
     imageImport,
     ensuresTangents,
+    lodGeneration,
   }: GlbLoadOptions
 ): Promise<THREE.Object3D> {
   const GLTFLoader = await loadGLTFLoader();
@@ -191,6 +195,9 @@ export async function createGLBMesh(
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
   root = groupFrames(root);
+  // After the lightmap unwrap (`resource_importer_scene.cpp:2680-2717`), and once the skeletons have frames.
+  if (lodGeneration)
+    (await import('./importLods')).addImportLods(root, gltf.parser.associations, names.meshes, lodGeneration);
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
   startBlendShapesAtZero(root);

@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { isEngineDraw } from '../../shaders/pipeline/engineDraw.js';
 
 /** A geometry group: three's typings name it a `Group` (r187 `WebGLRenderLists.d.ts`). */
-interface DrawGroup {
+export interface DrawGroup {
   start: number;
   count: number;
 }
@@ -28,7 +28,7 @@ function countItems(items: readonly THREE.RenderItem[], counts: DrawnSurfaces): 
   for (let index = 0; index < items.length; index++) {
     const { object, geometry, group } = items[index]!;
     if (!geometry || isEngineDraw(object)) continue;
-    const vertices = drawnVertices(geometry, group as DrawGroup | null);
+    const vertices = drawnCount(geometry, group as DrawGroup | null);
     if (vertices <= 0) continue;
     counts.objects += 1;
     counts.primitives += primitivesOf(object, vertices) * instancesOf(object, geometry);
@@ -39,7 +39,7 @@ function countItems(items: readonly THREE.RenderItem[], counts: DrawnSurfaces): 
  * The vertices a draw of `geometry` reads, cut to `group` (r187 `WebGLRenderer.js` `renderBufferDirect`).
  * @perFrame
  */
-function drawnVertices(geometry: THREE.BufferGeometry, group: DrawGroup | null): number {
+export function drawnCount(geometry: THREE.BufferGeometry, group: DrawGroup | null): number {
   const available = geometry.index?.count ?? geometry.attributes.position?.count ?? 0;
   let start = Math.max(geometry.drawRange.start, 0);
   let end = Math.min(geometry.drawRange.start + geometry.drawRange.count, available);
@@ -50,15 +50,19 @@ function drawnVertices(geometry: THREE.BufferGeometry, group: DrawGroup | null):
   return end - start;
 }
 
-/** Godot's `_indices_to_primitives` (rasterizer_scene_gles3.cpp) for the primitive `object` draws. */
-function primitivesOf(object: THREE.Object3D, vertices: number): number {
+/**
+ * Godot's `_indices_to_primitives` (rasterizer_scene_gles3.cpp) for the primitive `object` draws.
+ * @perFrame
+ */
+export function primitivesOf(object: THREE.Object3D, vertices: number): number {
   const line = object as THREE.Line;
   if (line.isLine) return (object as THREE.LineSegments).isLineSegments ? vertices / 2 : vertices - 1;
   if ((object as THREE.Points).isPoints) return vertices;
   return Math.floor(vertices / 3);
 }
 
-function instancesOf(object: THREE.Object3D, geometry: THREE.BufferGeometry): number {
+/** @perFrame */
+export function instancesOf(object: THREE.Object3D, geometry: THREE.BufferGeometry): number {
   if ((object as THREE.InstancedMesh).isInstancedMesh) return (object as THREE.InstancedMesh).count;
   const instanced = geometry as THREE.InstancedBufferGeometry & { _maxInstanceCount?: number };
   if (!instanced.isInstancedBufferGeometry) return 1;

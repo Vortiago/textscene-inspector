@@ -1,0 +1,34 @@
+; The one variable: distance, so each GridMap octant picks its own mesh LOD (grid_map.cpp:771-796,
+; Component.octants.test.tsx). Spheres run 128 m from the camera in four octants of 8 cells. At a
+; threshold of 24 px (project.godot), far octants drop to coarse LODs and near ones stay full.
+; No other golden: no other GridMap golden uses a mesh with LODs.
+
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="MeshLibrary" path="res://unit-gridmap-octant-lod-lib.tres" id="1_lib"]
+
+[sub_resource type="Environment" id="Environment_sky"]
+background_mode = 1
+background_color = Color(0.3, 0.35, 0.45, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.4, 0.4, 0.45, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sky")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.7071068, 0.7071068, 0, -0.7071068, 0.7071068, 0, 10, 0)
+
+[node name="GridMap" type="GridMap" parent="."]
+mesh_library = ExtResource("1_lib")
+cell_size = Vector3(4, 4, 4)
+cell_octant_size = 8
+data = {
+"cells": PackedInt32Array(65535, 0, 0, 65535, 65535, 0, 65535, 65534, 0, 65535, 65533, 0, 65535, 65532, 0, 65535, 65531, 0, 65535, 65530, 0, 65535, 65529, 0, 65535, 65528, 0, 65535, 65527, 0, 65535, 65526, 0, 65535, 65525, 0, 65535, 65524, 0, 65535, 65523, 0, 65535, 65522, 0, 65535, 65521, 0, 65535, 65520, 0, 65535, 65519, 0, 65535, 65518, 0, 65535, 65517, 0, 65535, 65516, 0, 65535, 65515, 0, 65535, 65514, 0, 65535, 65513, 0, 65535, 65512, 0, 65535, 65511, 0, 65535, 65510, 0, 65535, 65509, 0, 65535, 65508, 0, 65535, 65507, 0, 65535, 65506, 0, 65535, 65505, 0, 0, 0, 0, 0, 65535, 0, 0, 65534, 0, 0, 65533, 0, 0, 65532, 0, 0, 65531, 0, 0, 65530, 0, 0, 65529, 0, 0, 65528, 0, 0, 65527, 0, 0, 65526, 0, 0, 65525, 0, 0, 65524, 0, 0, 65523, 0, 0, 65522, 0, 0, 65521, 0, 0, 65520, 0, 0, 65519, 0, 0, 65518, 0, 0, 65517, 0, 0, 65516, 0, 0, 65515, 0, 0, 65514, 0, 0, 65513, 0, 0, 65512, 0, 0, 65511, 0, 0, 65510, 0, 0, 65509, 0, 0, 65508, 0, 0, 65507, 0, 0, 65506, 0, 0, 65505, 0, 1, 0, 0, 1, 65535, 0, 1, 65534, 0, 1, 65533, 0, 1, 65532, 0, 1, 65531, 0, 1, 65530, 0, 1, 65529, 0, 1, 65528, 0, 1, 65527, 0, 1, 65526, 0, 1, 65525, 0, 1, 65524, 0, 1, 65523, 0, 1, 65522, 0, 1, 65521, 0, 1, 65520, 0, 1, 65519, 0, 1, 65518, 0, 1, 65517, 0, 1, 65516, 0, 1, 65515, 0, 1, 65514, 0, 1, 65513, 0, 1, 65512, 0, 1, 65511, 0, 1, 65510, 0, 1, 65509, 0, 1, 65508, 0, 1, 65507, 0, 1, 65506, 0, 1, 65505, 0)
+}
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9659, 0.2588, 0, -0.2588, 0.9659, 0, 7, 8)
+current = true

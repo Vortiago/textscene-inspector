@@ -19,6 +19,7 @@ const ROOT_PROPERTY_SETTINGS: Readonly<Record<string, string>> = {
   snap_2d_transforms_to_pixel: 'rendering/2d/snap/snap_2d_transforms_to_pixel',
   sdf_oversize: 'rendering/2d/sdf/oversize',
   sdf_scale: 'rendering/2d/sdf/scale',
+  mesh_lod_threshold: 'rendering/mesh_lod/lod_change/threshold_pixels',
 };
 
 /** The root viewport over `sceneRoots`, sized as `window` stretches it and set as `settings` give it. */

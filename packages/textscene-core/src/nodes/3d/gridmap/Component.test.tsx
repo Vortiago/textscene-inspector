@@ -1,7 +1,3 @@
-/**
- * <GridMap> rendering: nothing while a tile loads, and cell-sized wireframe boxes in one draw per
- * item when no MeshLibrary resolves.
- */
 import { describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -94,7 +90,7 @@ describe('<GridMap>', () => {
     expect(placeholderDraws(renderer)).toHaveLength(1);
   });
 
-  it('culls a moved wireframe box by where it now sits', async () => {
+  it('culls a wireframe box moved inside its octant by where it now sits', async () => {
     const loader = loaderServing();
     const renderer = await ReactThreeTestRenderer.create(
       gridMapTree(loader, gridMapNode({ data: '{"cells": PackedInt32Array(0, 0, 0)}' }))
@@ -102,11 +98,9 @@ describe('<GridMap>', () => {
     const [batch] = placeholderDraws(renderer);
     cullingSphere(batch!);
 
-    await renderer.update(
-      gridMapTree(loader, gridMapNode({ data: '{"cells": PackedInt32Array(10, 0, 0)}' }))
-    );
+    await renderer.update(gridMapTree(loader, gridMapNode({ data: '{"cells": PackedInt32Array(5, 0, 0)}' })));
 
-    expect(cullingSphere(batch!).containsPoint(new THREE.Vector3(21, 1, 1))).toBe(true);
+    expect(cullingSphere(batch!).containsPoint(new THREE.Vector3(11, 1, 1))).toBe(true);
   });
 
   it('draws nothing while the mesh library loads', async () => {

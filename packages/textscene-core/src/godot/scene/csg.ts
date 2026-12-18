@@ -5,9 +5,7 @@
  */
 
 import { enumNamesByValue } from '../classdb/enumNames.js';
-
-/** `FLT_EPSILON`, the gap between 1 and the next single-precision float. */
-const FLT_EPSILON = 2 ** -23;
+import { FLT_EPSILON } from '../math/math.js';
 
 /** `mesh.tolerance = 2 * FLT_EPSILON` (`csg_shape.cpp:425`), an absolute distance. */
 export const CSG_MERGE_TOLERANCE = 2 * FLT_EPSILON;

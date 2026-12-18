@@ -9,6 +9,11 @@ export function abortError(): DOMException {
   return new DOMException('The worker job was aborted', 'AbortError');
 }
 
+/** @canonical tell a cancelled job's rejection from a failure */
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
 /** @canonical cancellable execution of a procedural job on the calling thread after the current render */
 export function startLocalJob<Name extends WorkerJobName>(
   name: Name,

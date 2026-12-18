@@ -7,6 +7,7 @@ import {
   vertexStageBones,
 } from '../../../../shaders/spatial/meshAttributes';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
+import { fullIndexCount } from '../../../../resources/meshes/surfaceLods';
 
 /** The attributes the skin rewrites. The rest copy to every particle as they are. */
 const SKINNED = new Set([
@@ -44,7 +45,7 @@ export class TrailSkin {
       if (!SKINNED.has(name))
         geometry.setAttribute(name, repeated(attribute as THREE.BufferAttribute, particles));
     }
-    geometry.setIndex(repeatedIndex(source.getIndex(), vertexCount, particles));
+    geometry.setIndex(repeatedIndex(source, vertexCount, particles));
   }
 
   /**
@@ -160,13 +161,14 @@ function repeated(attribute: THREE.BufferAttribute, times: number): THREE.Buffer
   return new THREE.BufferAttribute(array, attribute.itemSize, attribute.normalized);
 }
 
-/** The index of `times` copies, a typed array wide enough for every merged vertex. */
+/** The index of `times` copies of the full surfaces, a typed array wide enough for every merged vertex. */
 function repeatedIndex(
-  index: THREE.BufferAttribute | null,
+  source: THREE.BufferGeometry,
   vertexCount: number,
   times: number
 ): THREE.BufferAttribute {
-  const length = index ? index.count : vertexCount;
+  const index = source.getIndex();
+  const length = index ? fullIndexCount(source) : vertexCount;
   const merged = new (times * vertexCount > 65535 ? Uint32Array : Uint16Array)(times * length);
   for (let time = 0; time < times; time++) {
     for (let i = 0; i < length; i++) {

@@ -16,6 +16,9 @@ function posedScene(nodeMatrix: THREE.Matrix4 | null) {
   const release = drawAtNodePose(extra, {
     instance: {
       isVisible: true,
+      isOccluded: false,
+      pickColourLod: () => null,
+      pickShadowLod: () => null,
       nodeMatrixWorld: (target) => {
         if (nodeMatrix) target.copy(nodeMatrix);
         return nodeMatrix !== null;

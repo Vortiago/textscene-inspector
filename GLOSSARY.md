@@ -1177,6 +1177,22 @@ _Avoid_: "drawn", which says what the previewer draws, not what Godot holds.
 The camera distances between which a **geometry instance** draws, measured to the centre of its world AABB. Fade mode SELF blends it in across the margins.
 _Avoid_: "LOD", which names mesh level of detail.
 
+**Mesh LOD** (`resources/meshes/surfaceLods.ts`, `r3f/meshLod/`):
+A coarser index list of one **Godot surface**, with the edge length it costs. Godot generates them when a glTF imports, and an ArrayMesh stores them. Each draw picks the coarsest one whose edge length, scaled by the instance's scale and `lod_bias` and divided by its distance, stays under the viewport's `mesh_lod_threshold` pixels. The indices follow the surface's own in one index buffer.
+_Avoid_: "LOD" alone for a **visibility range**, and "mip" for a mesh LOD.
+
+**LOD view** (`r3f/meshLod/sceneLodViews.ts`):
+The camera one render picks mesh LODs from: its position, projection and threshold. A shadow pass picks from the main camera's view, as Godot does.
+_Avoid_: "LOD camera".
+
+**Occluder** (`SceneOccluders` in `r3f/occlusion/sceneOccluders.ts`):
+The triangles of one OccluderInstance3D's Occluder3D, in world space. It draws nothing. Each one keeps its own BVH, built again only when its node moves (ADR-0124).
+_Avoid_: "occluder mesh" for a drawn mesh, and "LightOccluder2D", which casts 2D shadows.
+
+**Occlusion buffer** (`HzBuffer` in `godot/rendering/occlusion/hzBuffer.ts`):
+One camera's depth of the **occluders**, cast as one ray per pixel at a few thousand pixels, with a mip chain of the farthest depth. A render with occlusion culling on hides each **geometry instance** whose world AABB lies wholly behind it, from the colour pass alone (ADR-0124).
+_Avoid_: "depth buffer", which is the GPU's, and "HZB" alone.
+
 **Visibility parent**:
 The **geometry instance** whose **visibility range** decides whether another draws. A dependant draws only while the camera is short of its parent's begin, or inside a DEPENDENCIES margin, where it fades in. A Node3D without its own `visibility_parent` takes its Node3D parent's. A parent the scene cull does not index, with no **geometry base** or a flat AABB, is no parent.
 _Avoid_: "LOD parent", "HLOD parent".

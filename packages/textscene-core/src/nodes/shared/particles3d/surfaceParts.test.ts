@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { surfaceParts } from './surfaceParts';
 import { sharedInstances } from '../../../r3f/meshes/sharedInstances';
+import { appendSurfaceLods, surfaceLods } from '../../../resources/meshes/surfaceLods';
 
 const FIRST = { path: 'res://a.tres' } as never;
 const SECOND = { path: 'res://b.tres' } as never;
@@ -15,6 +16,17 @@ function twoSurfaces(): THREE.BufferGeometry {
 }
 
 describe('surfaceParts', () => {
+  it("gives each surface's part that surface's LODs alone", () => {
+    const geometry = twoSurfaces();
+    geometry.setIndex([0, 1, 2, 3, 4, 5]);
+    const lod = (edgeLength: number) => ({ edgeLength, indices: [0, 1, 2] });
+    appendSurfaceLods(geometry, [[lod(1)], [lod(2)]], [0, 3]);
+
+    const parts = surfaceParts({ geometry, materials: [FIRST, SECOND] });
+
+    expect(parts.map((part) => surfaceLods(part.geometry)?.[0]?.[0]?.edgeLength)).toEqual([1, 2]);
+  });
+
   it('keeps a part of one surface as it is', () => {
     const part = { geometry: new THREE.BufferGeometry(), materials: [FIRST] };
 

@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { copyDrawnPrimitive } from '../../resources/meshes/godotSurface';
+import { fullIndexCount } from '../../resources/meshes/surfaceLods';
 
 /** The attributes the canvas reads beside the position. */
 const CANVAS_ATTRIBUTES = ['uv', 'color'] as const;
@@ -43,7 +44,11 @@ export function canvasMeshGeometry(geometry: THREE.BufferGeometry): THREE.Buffer
     if (attribute) canvas.setAttribute(name, attribute);
   }
   const index = geometry.getIndex();
-  if (index) canvas.setIndex(index);
+  if (index) {
+    canvas.setIndex(index);
+    // The canvas draws no mesh LOD, and the shared index holds them after the full surfaces.
+    canvas.setDrawRange(0, fullIndexCount(geometry));
+  }
   copyDrawnPrimitive(geometry, canvas);
   return canvas;
 }

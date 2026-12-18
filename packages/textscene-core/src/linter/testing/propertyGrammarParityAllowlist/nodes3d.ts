@@ -15,17 +15,15 @@ function perAxis(keys: readonly string[]): string[] {
 export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   GridMap: {
     linterOnly: [
-      // Physics and navigation built from the cells, plus the octree
-      // partitioning size. None of them decide what is drawn where.
+      // Physics and navigation built from the cells. None of them decide what is drawn where.
       'bake_navigation',
-      'cell_octant_size',
       'collision_layer',
       'collision_mask',
       'collision_priority',
       'physics_material',
     ],
     reason:
-      'data is a packed cell dictionary decoded by a bespoke helper (extractCells), and baked_meshes draw in place of the cells (grid_map.cpp:688). The physics/navigation/octant keys never reach a frame.',
+      'data is a packed cell dictionary decoded by a bespoke helper (extractCells), and baked_meshes draw in place of the cells (grid_map.cpp:688). The physics and navigation keys never reach a frame.',
   },
 
   Skeleton3D: {
@@ -334,13 +332,7 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   // material_overlay included, so one entry covers every leaf. The rest tune
   // baking, culling and draw order.
   GeometryInstance3D: {
-    linterOnly: [
-      'gi_lightmap_texel_scale',
-      'lod_bias',
-      'ignore_occlusion_culling',
-      'sorting_offset',
-      'sorting_use_aabb_center',
-    ],
+    linterOnly: ['gi_lightmap_texel_scale', 'sorting_offset', 'sorting_use_aabb_center'],
     reason:
       'The geometry base parser leaves the bake, culling and draw-order settings above to the validator.',
   },

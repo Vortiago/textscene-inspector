@@ -9,6 +9,7 @@ import {
   importExternalMaterials,
   importGltfNaming,
   importLightmapUnwrap,
+  importLodGeneration,
   importNodeLayers,
   importRootScale,
   importCubemap,
@@ -435,6 +436,33 @@ describe('importLightmapUnwrap', () => {
     const unwrap = importLightmapUnwrap(sidecar('meshes/light_baking=2\nmeshes/lightmap_texel_size=0'));
 
     expect(unwrap?.texelSize).toBe(Math.fround(0.001));
+  });
+});
+
+describe('importLodGeneration', () => {
+  const sidecar = (params: string) => parseImportFile(`[params]\n\n${params}\n`);
+  const meshSetting = (settings: string) =>
+    `_subresources={\n"meshes": {\n"Scene_Rock": {\n${settings}\n}\n}\n}`;
+
+  it.each([
+    { sidecar: '', rock: 20, tree: 20 },
+    { sidecar: 'meshes/generate_lods=false', rock: null, tree: null },
+    { sidecar: meshSetting('"generate/lods": 2'), rock: null, tree: 20 },
+    { sidecar: `meshes/generate_lods=false\n${meshSetting('"generate/lods": 1')}`, rock: 20, tree: null },
+    { sidecar: meshSetting('"generate/lods": 0,\n"lods/normal_merge_angle": 45.0'), rock: 45, tree: 20 },
+  ])('gives Scene_Rock $rock and Scene_Tree $tree for "$sidecar"', ({ sidecar: params, rock, tree }) => {
+    const generation = importLodGeneration(sidecar(params));
+
+    expect(generation?.normalMergeAngle('Scene_Rock') ?? null).toBe(rock);
+    expect(generation?.normalMergeAngle('Scene_Tree') ?? null).toBe(tree);
+  });
+
+  it('gives every mesh LODs without a sidecar, as Godot defaults', () => {
+    expect(importLodGeneration(null)?.normalMergeAngle('Scene_Rock')).toBe(20);
+  });
+
+  it('gives no generation when no mesh gets LODs', () => {
+    expect(importLodGeneration(sidecar('meshes/generate_lods=false'))).toBeNull();
   });
 });
 

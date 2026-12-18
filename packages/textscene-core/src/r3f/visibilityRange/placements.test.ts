@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { partsPlacement } from './placements';
+import { measuredPlacement, partsPlacement } from './placements';
 
 const geometryAt = (x: number) =>
   new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0, 0), new THREE.Vector3(x + 1, 1, 1)]);
@@ -20,5 +20,30 @@ describe('partsPlacement', () => {
 
   it('measures no box before a part has vertices (edge case)', () => {
     expect(partsPlacement(nodeRef, [new THREE.BufferGeometry()]).ownAabb(new THREE.Box3())).toBe(false);
+  });
+});
+
+describe('measuredPlacement', () => {
+  it('gives the box its drawer measured', () => {
+    const measured = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(2, 1, 3));
+    const box = new THREE.Box3();
+
+    expect(measuredPlacement(nodeRef, measured).ownAabb(box)).toBe(true);
+    expect(box.equals(measured)).toBe(true);
+  });
+
+  it('measures no box while the drawer has measured none (edge case)', () => {
+    expect(measuredPlacement(nodeRef, new THREE.Box3()).ownAabb(new THREE.Box3())).toBe(false);
+  });
+
+  it("takes the node's live pose", () => {
+    const node = new THREE.Group();
+    node.position.set(4, 0, 0);
+    node.updateMatrixWorld();
+    const pose = new THREE.Matrix4();
+
+    measuredPlacement({ current: node }, new THREE.Box3()).nodeMatrixWorld(pose);
+
+    expect(pose.elements[12]).toBe(4);
   });
 });

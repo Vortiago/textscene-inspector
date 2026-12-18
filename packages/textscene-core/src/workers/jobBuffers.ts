@@ -1,9 +1,9 @@
-import type { WorkerJobInput, WorkerJobName, WorkerJobOutput } from './jobs';
+import type { TracedJobInput, TracedJobName, TracedJobOutput } from './importSteps';
 
 type JobBuffers = {
-  [Name in WorkerJobName]: {
-    input(input: WorkerJobInput<Name>): number;
-    output(output: WorkerJobOutput<Name>): ArrayBufferLike[];
+  [Name in TracedJobName]: {
+    input(input: TracedJobInput<Name>): number;
+    output(output: TracedJobOutput<Name>): ArrayBufferLike[];
   };
 };
 
@@ -22,8 +22,23 @@ export const jobBuffers: JobBuffers = {
     input: () => 0,
     output: ({ texels }) => [texels.buffer],
   },
+  'mesh-lods': {
+    input: ({ surface }) => arrayBytes(Object.values(surface)),
+    output: (lods) => lods.map(({ indices }) => indices.buffer),
+  },
+  'occluder-bvh': {
+    input: ({ vertices, indices, transform }) => arrayBytes([vertices, indices, transform]),
+    output: ({ corners, bounds, links }) => [corners.buffer, bounds.buffer, links.buffer],
+  },
   'padded-atlas': {
     input: ({ pixels }) => pixels.data.buffer.byteLength,
     output: ({ data }) => [data.buffer],
   },
 };
+
+/** The bytes of the typed arrays among `values`. */
+function arrayBytes(values: readonly unknown[]): number {
+  let bytes = 0;
+  for (const value of values) if (ArrayBuffer.isView(value)) bytes += value.byteLength;
+  return bytes;
+}

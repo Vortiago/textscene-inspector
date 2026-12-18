@@ -18,6 +18,8 @@ export interface ReflectionProbeProperties extends Node3DProperties {
   intensity: number;
   blendDistance: number;
   maxDistance: number;
+  /** The screen error in pixels a mesh LOD may show in the capture. */
+  meshLodThreshold: number;
   /** The full size of the box in local units. */
   size: Vector3;
   /** The capture's origin in the box, as Godot holds it after its setters clamp it. */

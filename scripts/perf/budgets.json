@@ -544,7 +544,7 @@
     "reactCommits": 0
   },
   "demo-3d-platformer": {
-    "drawCalls": 370,
+    "drawCalls": 643,
     "sceneRenders": 0,
     "programs": 32,
     "steps": {
@@ -553,19 +553,20 @@
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 190,
+        "drawCalls": 298,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 106,
+        "drawCalls": 214,
         "runs": 1
       },
       "Back buffer copy": {
         "drawCalls": 1,
-        "runs": 1
+        "runs": 1,
+        "points": 0
       },
       "Shadows": {
-        "drawCalls": 72,
+        "drawCalls": 129,
         "runs": 1
       },
       "Fog": {
@@ -584,7 +585,7 @@
     "reactCommits": 0
   },
   "demo-3d-platformer-write-each-frame": {
-    "drawCalls": 369,
+    "drawCalls": 643,
     "sceneRenders": 0,
     "programs": 32,
     "steps": {
@@ -593,19 +594,20 @@
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 190,
+        "drawCalls": 298,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 106,
+        "drawCalls": 214,
         "runs": 1
       },
       "Back buffer copy": {
         "drawCalls": 1,
-        "runs": 1
+        "runs": 1,
+        "points": 0
       },
       "Shadows": {
-        "drawCalls": 71,
+        "drawCalls": 129,
         "runs": 1
       },
       "Fog": {

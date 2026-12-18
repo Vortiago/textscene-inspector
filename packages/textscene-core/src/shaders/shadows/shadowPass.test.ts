@@ -26,6 +26,7 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
   const threePass = vi.fn();
   const target = new THREE.WebGLRenderTarget(64, 48);
   const renderer = {
+    ...profiledRendererMembers(),
     shadowMap: {
       enabled: true,
       autoUpdate: true,
@@ -39,7 +40,6 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
     setRenderTarget: vi.fn(),
     initRenderTarget: vi.fn(),
     getDrawingBufferSize: (size: THREE.Vector2) => size.set(955, 756),
-    ...profiledRendererMembers(),
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, threePass };
 }

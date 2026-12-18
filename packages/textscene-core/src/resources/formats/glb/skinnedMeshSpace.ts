@@ -19,7 +19,7 @@ const frameInverse = new THREE.Matrix4();
 const parentInverse = new THREE.Matrix4();
 
 /* A joint may have more bones above it than those the skin names (skin_tool.cpp:642-646). */
-function skeletonFrame(mesh: THREE.SkinnedMesh): THREE.Object3D | null {
+export function skeletonFrame(mesh: THREE.SkinnedMesh): THREE.Object3D | null {
   const bone = nearestBone(mesh.skeleton.bones);
   if (!bone) return null;
   const path = godotJoint(bone)?.skeleton;

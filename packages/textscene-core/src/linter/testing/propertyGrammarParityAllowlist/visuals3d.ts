@@ -7,16 +7,6 @@ import { PARTICLE_PARAM_KEYS } from './particleParamKeys.js';
 import type { AsymmetryEntry } from './types.js';
 
 export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
-  ReflectionProbe: {
-    linterOnly: [
-      // reflection_probe.cpp:90-92: the LOD threshold of the meshes the capture draws. The
-      // previewer draws no mesh LODs, as with GeometryInstance3D.lod_bias.
-      'mesh_lod_threshold',
-    ],
-    reason:
-      'mesh_lod_threshold picks the mesh LOD a capture draws, and the previewer draws every mesh at full detail.',
-  },
-
   VoxelGI: {
     linterOnly: [
       // voxel_gi.cpp:525-531: the exposure the bake runs at. The previewer runs no bake.

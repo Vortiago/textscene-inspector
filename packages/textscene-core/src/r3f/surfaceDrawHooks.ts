@@ -11,6 +11,9 @@ import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
 import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
+import type { SurfaceLod } from '../resources/meshes/surfaceLods';
+import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
+import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -22,8 +25,8 @@ export interface SurfaceDrawHooks {
 
 /** What one `cast_shadow` value changes in a draw (`shadowCasting.ts` holds the four). */
 export interface CastRule {
-  /** One colour-pass draw: `drawColour` or `skipColourDraw`. */
-  colourDraw: (renderer: THREE.WebGLRenderer, geometry: THREE.BufferGeometry) => void;
+  /** False for SHADOWS_ONLY, which Godot lists in no colour pass (renderer_scene_cull.cpp:2907). */
+  drawsColour: boolean;
   /** Sets three's shared depth material's side for the surface `material` draws. */
   shadowSide: (depthMaterial: THREE.Material, material: THREE.Material) => void;
 }
@@ -35,17 +38,26 @@ export interface DrawnInstance extends CasterBounds {
    * cull writes it before each render.
    */
   readonly isVisible: boolean;
+  /** Whether an occluder hides it from the render in progress, which skips its colour pass alone. */
+  readonly isOccluded: boolean;
   /**
    * Writes the node's world transform as Godot holds it, which a billboard or `fixed_size` on the
    * node never moves. False where the object's own pose is the node's.
    */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
+  /** The LOD of `lods` this render's colour pass draws, or null for the full surface. */
+  pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
+  /** The LOD of `lods` this render's shadow passes draw, or null for the full surface. */
+  pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
 }
 
 /** An instance with no visibility range, posed by its object alone. */
 export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   isVisible: true,
+  isOccluded: false,
   nodeMatrixWorld: () => false,
+  pickColourLod: () => null,
+  pickShadowLod: () => null,
 });
 
 /**
@@ -63,13 +75,11 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
   return material[(group as ShadowHookGroup)?.materialIndex ?? 0];
 }
 
-/** A drawing colour pass: the translated surface poses itself. */
-export const drawColour: CastRule['colourDraw'] = () => {};
-
-/** SHADOWS_ONLY's colour pass: the surface draws nothing, and still casts. */
-export const skipColourDraw: CastRule['colourDraw'] = (renderer, geometry) => {
-  skipDraw(renderer, geometry);
-};
+/** The skip first: it holds the range the LOD set. */
+function restoreDraw(): void {
+  restoreSkippedDraw();
+  restoreLodDraw();
+}
 
 /**
  * The hooks for one `cast_shadow` rule of one instance. A culled instance draws no colour and
@@ -79,14 +89,24 @@ export const skipColourDraw: CastRule['colourDraw'] = (renderer, geometry) => {
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
   const hooks: SurfaceDrawHooks = {
-    onBeforeRender(renderer, _scene, _camera, geometry) {
-      if (!instance.isVisible) {
+    /** three calls it on the drawn object (r187 `WebGLRenderer.js:2171`). */
+    onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
+      // three passes the geometry group, or null for one material, typed as a `Group`.
+      const drawnGroup = group as unknown as THREE.GeometryGroup | null;
+      if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) {
+        noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
         skipDraw(renderer, geometry);
         return;
       }
-      rule.colourDraw(renderer, geometry);
+      const lods = drawnSurfaceLods(geometry, drawnGroup);
+      const lod = lods ? instance.pickColourLod(lods, renderer.domElement.width) : null;
+      // The saving reads the full range, so it comes before the LOD swaps it.
+      if (lod) {
+        noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
+        drawLod(geometry, drawnGroup, lod);
+      }
     },
-    onAfterRender: restoreSkippedDraw,
+    onAfterRender: restoreDraw,
     /** @perFrame */
     onBeforeShadow(renderer, object, _camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
@@ -102,10 +122,13 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         skipDraw(renderer, geometry);
         return;
       }
-      // three passes the object itself here, typed as the scene.
-      const drawn = object as unknown as THREE.Object3D;
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
+      const lods = drawnSurfaceLods(geometry, drawnGroup);
+      const lod = lods ? instance.pickShadowLod(lods, renderer.domElement.width) : null;
+      if (lod) drawLod(geometry, drawnGroup, lod);
+      // three passes the object itself here, typed as the scene.
+      const drawn = object as unknown as THREE.Object3D;
       if (
         drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
       ) {
@@ -113,7 +136,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         return;
       }
     },
-    onAfterShadow: restoreSkippedDraw,
+    onAfterShadow: restoreDraw,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
   return hooks;

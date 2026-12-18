@@ -1,0 +1,47 @@
+; The one variable: the project's occlusion culling, behind an occluder that draws nothing
+; (viewOcclusion.test.ts, hzBuffer.test.ts, raycastBuffer.test.ts). The sphere wholly behind the wall is
+; culled. The sphere that ignores occlusion culling and the box that reaches past the wall's edge draw.
+; No other golden: no other scene turns occlusion culling on, so no other one culls an instance by it.
+[gd_scene format=3]
+
+[sub_resource type="BoxOccluder3D" id="BoxOccluder3D_wall"]
+size = Vector3(3, 3, 0.2)
+
+[sub_resource type="SphereMesh" id="SphereMesh_1"]
+radius = 0.6
+height = 1.2
+
+[sub_resource type="BoxMesh" id="BoxMesh_1"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wide"]
+size = Vector3(4, 0.6, 0.6)
+
+[node name="Root" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.8660254, 0.5, 0, -0.5, 0.8660254, 0, 3, 0)
+
+[node name="Wall" type="OccluderInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+occluder = SubResource("BoxOccluder3D_wall")
+
+[node name="Front" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, -1, 1)
+mesh = SubResource("BoxMesh_1")
+
+[node name="Hidden" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.5, -3)
+mesh = SubResource("SphereMesh_1")
+
+[node name="Ignoring" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, -0.5, -3)
+ignore_occlusion_culling = true
+mesh = SubResource("SphereMesh_1")
+
+[node name="PastTheEdge" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.2, -2)
+mesh = SubResource("BoxMesh_wide")

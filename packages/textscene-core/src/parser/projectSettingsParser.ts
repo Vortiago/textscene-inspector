@@ -4,6 +4,8 @@
  * scene names it, so it claims no type name and no bus slot.
  */
 import { STRING_ARRAY_FORMS, packedArrayBody } from '../godot/variant/variantParser.js';
+import { DEFAULT_MESH_LOD_THRESHOLD } from '../godot/rendering/meshLod.js';
+import { OCCLUSION_RAYS_PER_THREAD_DEFAULT } from '../godot/rendering/occlusion/raycastBuffer.js';
 import {
   STRING_LITERAL_RE,
   STRING_LITERAL_SOURCE,
@@ -636,6 +638,42 @@ export const projectDecalFilter = (settings: ProjectSettings | null): number =>
 /** `rendering/textures/light_projectors/filter` (`renderer_scene_render_rd.cpp:1731`). */
 export const projectLightProjectorFilter = (settings: ProjectSettings | null): number =>
   projectAtlasFilter(settings, 'rendering/textures/light_projectors/filter');
+
+/** The root's `mesh_lod_threshold` (scene_tree.cpp:2103). */
+export function projectMeshLodThreshold(settings: ProjectSettings | null): number {
+  return (
+    parseOptionalFloat(settings?.['rendering/mesh_lod/lod_change/threshold_pixels']) ??
+    DEFAULT_MESH_LOD_THRESHOLD
+  );
+}
+
+/** The root's switch, and the ray budget and jitter every viewport shares. */
+export interface OcclusionCullingSettings {
+  isEnabled: boolean;
+  raysPerThread: number;
+  isJittered: boolean;
+}
+
+/**
+ * scene_tree.cpp:2100, rendering_server.cpp:3807, project_settings.cpp:1795
+ * @canonical the project's occlusion culling settings
+ */
+export function projectOcclusionCulling(settings: ProjectSettings | null): OcclusionCullingSettings {
+  return {
+    isEnabled: boolSlotValue(settings?.['rendering/occlusion_culling/use_occlusion_culling']) === true,
+    raysPerThread:
+      parseOptionalInt(settings?.['rendering/occlusion_culling/occlusion_rays_per_thread']) ??
+      OCCLUSION_RAYS_PER_THREAD_DEFAULT,
+    isJittered: boolSlotValue(settings?.['rendering/occlusion_culling/jitter_projection']) ?? true,
+  };
+}
+
+/** `rendering/scaling_3d/scale`, which divides the LOD multiplier (renderer_scene_render_rd.cpp:1372). */
+export function projectLodScaling3dScale(settings: ProjectSettings | null): number {
+  // The Compatibility pick reads the projection alone (rasterizer_scene_gles3.cpp:2345).
+  if (projectRenderingMethod(settings) === 'gl_compatibility') return 1;
+  return parseOptionalFloat(settings?.['rendering/scaling_3d/scale']) ?? 1;
+}
 
 /**
  * `rendering/textures/default_filters/texture_mipmap_bias`, which every viewport takes at

@@ -39,6 +39,13 @@ function fieldCost({ tex, colorRamp }: WorkerJobInput<'noise-texture-2d' | 'nois
 export const jobCost: JobCosts = {
   'noise-texture-2d': fieldCost,
   'noise-texture-3d': fieldCost,
+  'occluder-bvh': (input) => {
+    const triangles = Math.floor(input.indices.length / 3);
+    // The sorted corners, two node slots per triangle, and the build's own corners, boxes and centres.
+    const output = triangles * (2 * 9 * 4 + 2 * (6 * 4 + 2 * 4) + (6 + 3) * 4 + 4);
+    const bytes = jobBufferBytes(jobBuffers['occluder-bvh'].input(input), output);
+    return { texels: triangles, bytes };
+  },
   'padded-atlas': (input) => {
     const { width, height } = paddedAtlasSize(input.layout, input.pixels);
     const texels = width * height;

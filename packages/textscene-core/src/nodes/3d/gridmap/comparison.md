@@ -4,12 +4,12 @@ category: 3D
 status: limitation
 fixture: unit-grid-map.tscn
 image: unit-grid-map
-renders_as: a THREE.InstancedMesh per MeshLibrary item surface, one THREE.Points per points surface, one THREE.LineSegments per lines surface
+renders_as: a THREE.InstancedMesh per MeshLibrary item surface in each octant, one THREE.Points per points surface, one THREE.LineSegments per lines surface
 ---
 
 # GridMap
 
-Instances each populated cell's `MeshLibrary` item mesh, batching the cells of each item into one `THREE.InstancedMesh`. Each surface of the item draws with its own material. The item mesh is an ArrayMesh or a PrimitiveMesh, embedded in the library or in its own `.tres`. A surface whose material billboards draws in that same draw, and its program turns each cell about its own origin as Godot's does. The fixture's nine flat tiles read as one grey surface receding to the upper right in both images.
+Instances each populated cell's `MeshLibrary` item mesh. The cells of one item in one octant, `cell_octant_size` cells a side, share one `THREE.InstancedMesh`, as Godot gives each octant its own MultiMesh instance (`grid_map.cpp:771-792`). Each octant picks its mesh LODs from its own box, at a `lod_bias` of 1. Each surface of the item draws with its own material. The item mesh is an ArrayMesh or a PrimitiveMesh, embedded in the library or in its own `.tres`. A surface whose material billboards draws in that same draw, and its program turns each cell about its own origin as Godot's does. The fixture's nine flat tiles read as one grey surface receding to the upper right in both images.
 
 Each mesh scales by `cell_scale` round its cell's place. A cell whose item has no mesh draws nothing.
 

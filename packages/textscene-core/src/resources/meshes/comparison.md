@@ -58,9 +58,14 @@ A CPUParticles3D whose mesh has a LINES surface draws its segments at each parti
 
 An ArrayMesh strip stores four bone weights for each vertex in its `skin_data`. It bends along the posed bones of the MeshInstance3D's Skeleton3D, where the third bone turns 60 degrees about Z.
 
+## Stored LODs
+
+A surface's `lods` array, `[edge length, PackedByteArray(...)]` for each LOD (`mesh.cpp:1538`), decodes into
+the LODs the instance draws. Each draw picks one as Godot does: see the GeometryInstance3D sheet.
+
 ## Known limitations
 
-- **Approximated** Blend shapes and LODs are ignored.
+- **Approximated** Blend shapes are ignored.
 - **Approximated** A surface with eight bone weights for each vertex skins with its four largest weights, renormalised.
 - **Approximated** A compressed surface with a normal but no tangent is decoded by symmetry and is not measured against Godot.
 - **Approximated** A `.tres` whose every surface is undecodable is listed in the missing-resources panel even though the file is present.

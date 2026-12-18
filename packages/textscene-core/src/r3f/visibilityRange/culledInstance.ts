@@ -19,6 +19,19 @@ import type { FadedSurface, FadedSurfaces } from '../materials/swappedMaterials'
 import type { NodePlace, VisibilityInstance, VisibilityLinks } from './visibilityScene';
 import { compareTreeOrder } from '../contexts/TreeOrderContext';
 import { copyAabb, UNPLACED } from './placements';
+import { InstanceLod } from '../meshLod/instanceLod';
+import type { SurfaceLod } from '../../resources/meshes/surfaceLods';
+
+/** What the cull and the LOD pick read of the node. */
+type CulledProperties = Pick<
+  GeometryInstance3DProperties,
+  | 'visibilityRange'
+  | 'transparency'
+  | 'customAabb'
+  | 'extraCullMargin'
+  | 'lodBias'
+  | 'ignoresOcclusionCulling'
+>;
 
 /** Scratch for one `isPlaced`, `worldBox` or `isIndexed` call: the cull measures one instance at a time. */
 const nodeMatrix = new THREE.Matrix4();
@@ -32,6 +45,9 @@ const ownSize = new THREE.Vector3();
  */
 export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedSurfaces {
   isVisible = true;
+  isOccluded = false;
+  occlusionTimeout = 0;
+  ignoresOcclusionCulling = false;
   links: VisibilityLinks = { path: null, parentPath: null, order: [], hasRange: false };
   range: VisibilityRange = NO_VISIBILITY_RANGE;
   /** The geometry base from the node properties and class rules, geometryBase.ts. */
@@ -42,6 +58,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   customAabb: Aabb | null = null;
   private extraCullMargin = 0;
   placement = UNPLACED;
+  readonly lod = new InstanceLod(this);
   private readonly surfaces = new Set<FadedSurface>();
 
   private get hasGeometryBase(): boolean {
@@ -49,13 +66,15 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   }
 
   /** Takes the node's data. A change of links hands the cull a new links object. */
-  update(place: NodePlace, properties: GeometryInstance3DProperties): void {
+  update(place: NodePlace, properties: CulledProperties): void {
     const hasRange = hasVisibilityRange(properties.visibilityRange);
     if (!hasSameLinks(this.links, place, hasRange)) this.links = { ...place, hasRange };
     this.range = properties.visibilityRange;
     this.transparency = properties.transparency;
     this.customAabb = properties.customAabb;
     this.extraCullMargin = properties.extraCullMargin;
+    this.lod.bias = properties.lodBias;
+    this.ignoresOcclusionCulling = properties.ignoresOcclusionCulling;
   }
 
   /**
@@ -93,6 +112,14 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {
     return this.placement.nodeMatrixWorld(target);
+  }
+
+  pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {
+    return this.lod.pickColourLod(lods, canvasWidth);
+  }
+
+  pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {
+    return this.lod.pickShadowLod(lods, canvasWidth);
   }
 
   apply(isVisible: boolean, rangeFade: number): void {

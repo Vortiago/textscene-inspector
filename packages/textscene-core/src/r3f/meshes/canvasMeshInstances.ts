@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { copyDrawnPrimitive } from '../../resources/meshes/godotSurface';
+import { fullIndexCount } from '../../resources/meshes/surfaceLods';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
 import { cellU, cellV, cellX, cellY, flipbookCell, type ParticlesFlipbook } from '../particlesFlipbook';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../../nodes/shared/particles3d/particleBuffer';
@@ -173,7 +174,7 @@ function setInstancesIndex(
   vertexCount: number
 ): void {
   const index = source.getIndex();
-  const ranges = surfaceRanges(source, index ? index.count : vertexCount);
+  const ranges = surfaceRanges(source, index ? fullIndexCount(source) : vertexCount);
   // A single unindexed surface over every vertex needs no index: its vertices already run in instance order.
   const isWholeUnindexedSurface =
     !index && ranges.length === 1 && ranges[0]!.start === 0 && ranges[0]!.count === vertexCount;

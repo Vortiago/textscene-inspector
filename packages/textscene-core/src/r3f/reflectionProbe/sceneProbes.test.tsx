@@ -395,7 +395,7 @@ describe('SceneProbes rendering', () => {
     const { scene, facesDrawn, settle } = await sceneWith(probeObject());
     settle();
     facesDrawn();
-    drawAsProbeCapture({ isInterior: false, hasShadows: true, isRealTime: false }, () =>
+    drawAsProbeCapture({ isInterior: false, hasShadows: true, isRealTime: false, meshLodThreshold: 1 }, () =>
       fireSceneRender(scene, new THREE.PerspectiveCamera())
     );
 
@@ -455,11 +455,14 @@ describe('SceneProbes rendering', () => {
     const camera = new THREE.PerspectiveCamera();
     let during: number | null = null;
 
-    drawAsProbeCapture({ isInterior: false, hasShadows: false, isRealTime: false }, () => {
-      fireSceneRender(scene, camera);
-      during = light.shadow.intensity;
-      fireSceneRenderEnd(scene, camera);
-    });
+    drawAsProbeCapture(
+      { isInterior: false, hasShadows: false, isRealTime: false, meshLodThreshold: 1 },
+      () => {
+        fireSceneRender(scene, camera);
+        during = light.shadow.intensity;
+        fireSceneRenderEnd(scene, camera);
+      }
+    );
 
     expect([during, light.shadow.intensity]).toEqual([0, 0.8]);
   });

@@ -1,4 +1,5 @@
 import type { SurfaceBones } from '../godotSurface.js';
+import type { GodotLod } from '../surfaceLods.js';
 
 /**
  * One decoded mesh surface: a TRIANGLES primitive, a TRIANGLE_STRIP that `indices` already lists as
@@ -42,6 +43,8 @@ export interface ArrayMeshSurface {
    * `godotSurfacesGeometry` copies them into the width the merged mesh needs.
    */
   indices: Uint32Array;
+  /** A triangle surface's stored LODs, finest first, or undefined for none. */
+  lods?: readonly GodotLod[];
   /**
    * `'points'` for Godot's `PRIMITIVE_POINTS`, one point per index. `'lines'` for `PRIMITIVE_LINES` or
    * `PRIMITIVE_LINE_STRIP`, two indices per segment. Absent for a triangle surface.
