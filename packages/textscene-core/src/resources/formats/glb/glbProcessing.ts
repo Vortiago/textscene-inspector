@@ -22,7 +22,7 @@ import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv'
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
 import { forEachSurfaceMaterial } from './surfaceMaterials';
-import { importGltfMaterials } from './importedMaterials';
+import { cloneImportedMaterial, importGltfMaterials } from './importedMaterials';
 import { markTopDownUv } from '../../meshes/topDownUv';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from './importedLoopMode';
@@ -260,9 +260,8 @@ export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
   const cloned = skeletonClone(mesh);
   shareBoneTables(mesh, cloned);
 
-  // SkeletonUtils shares material references, so clone every slot the sidecar writer
-  // can reach, and a per-instance material change stays in its instance.
-  forEachSurfaceMaterial(cloned, (material, assign) => assign(material.clone()));
+  // Each instance owns its slots, and draws each one's import through its shared template.
+  forEachSurfaceMaterial(cloned, (material, assign) => assign(cloneImportedMaterial(material)));
 
   cloned.traverse((node) => {
     if (isUnderGodotSkeleton(node)) placeSkinnedMeshInSkeletonSpace(node);

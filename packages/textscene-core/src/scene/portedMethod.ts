@@ -36,7 +36,7 @@ export interface MethodTarget {
   ownerPath(): string | null;
   /** The flag an `[editable]` of any enclosing file sets on `node`, false for a node of another scene. */
   isEditableInstance(node: NodeHandle): boolean;
-  /** Each text the node's files set, in the order `_set` applies them, and the class of a resource. */
+  /** The node's file texts, then the calls' writes, in `_set` order, and the class of a resource. */
   ownTexts(): Promise<LibraryTexts>;
   /** The same texts as the files spell them, by property name. */
   fileTexts(): Promise<Readonly<Record<string, string>>>;
@@ -108,6 +108,14 @@ export function sceneValueArgument(arg: CallArgument, name: string, position: nu
   if (isNodeHandle(arg))
     throw new Error(`${name}: expected a value for argument ${position}, got the node at ${arg.path}`);
   return arg;
+}
+
+/** A bound `Ref<Resource>` takes a resource or null, and refuses a value of any other type. */
+export function resourceArgument(arg: CallArgument, name: string, position: number): SceneValue {
+  const { type } = valueArgument(arg, name, position, 'Object');
+  if (type !== T.OBJECT && type !== T.NIL)
+    throw cannotConvert(name, position, variantTypeName(type) ?? 'Nil', 'Object');
+  return arg as SceneValue;
 }
 
 /** @perFrame */

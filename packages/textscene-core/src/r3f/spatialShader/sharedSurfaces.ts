@@ -18,11 +18,14 @@ export interface SurfaceBuildInputs {
   /** The material resource the shader comes from: equal resources share a build. */
   readonly resource: object;
   readonly options: Omit<SurfaceOptions, keyof ProjectShaderOptions | 'sampling' | 'globals'>;
+  /** The parameters the material resource holds beside its properties: equal objects share a build. */
+  readonly materialValues: object | undefined;
   /** False for a surface that binds its own instance's values to its material, which builds its own. */
   readonly isShareable: boolean;
 }
 
 const NO_GLOBALS = {};
+const NO_VALUES = {};
 
 /** Written only through `useSpatialSurface`: each translator module's shared builds. */
 const buildsOf = perObject(
@@ -34,11 +37,13 @@ const buildsOf = perObject(
 
 /** The surface `inputs` build, shared with every surface of the same resource and options while it mounts. */
 export function useSpatialSurface(inputs: SurfaceBuildInputs): SpatialSurface | null {
-  const { gl, translator, shader, resource, options, isShareable } = inputs;
+  const { gl, translator, shader, resource, options, materialValues, isShareable } = inputs;
   const surface = useMemo(() => {
     if (!translator || !shader) return null;
     // Each include revision owns new options. JSON cannot distinguish two include readers.
-    const owners = isShareable ? [gl, resource, translator.options, translator.globals ?? NO_GLOBALS] : null;
+    const owners = isShareable
+      ? [gl, resource, materialValues ?? NO_VALUES, translator.options, translator.globals ?? NO_GLOBALS]
+      : null;
     const text = owners ? JSON.stringify([translator.sampling, options]) : '';
     const build = () =>
       translator.module.spatialSurfaceOf(gl, shader, {
@@ -48,7 +53,7 @@ export function useSpatialSurface(inputs: SurfaceBuildInputs): SpatialSurface | 
         ...options,
       });
     return buildsOf(translator.module).get(owners, text, build);
-  }, [gl, translator, shader, options, resource, isShareable]);
+  }, [gl, translator, shader, options, resource, materialValues, isShareable]);
   // Disposal detaches the material's specialisation readers, so an effect replay must keep the build.
   useDisposeOnRelease(surface);
   return surface?.built ?? null;

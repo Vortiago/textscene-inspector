@@ -1,0 +1,64 @@
+; The variables: an unnamed sprite whose frames hold the default animation, one whose frames lack it,
+; and an authored name the frames lack. Component.test.tsx and animatedSpriteCalls.test.ts check each.
+; No other golden: every other AnimatedSprite2D golden names an animation its frames hold.
+
+[gd_scene format=3 uid="uid://unit_animatedsprite2d_held"]
+
+[ext_resource type="Texture2D" path="res://textures/dodge-walk1.png" id="1_walk1"]
+[ext_resource type="Texture2D" path="res://textures/dodge-up1.png" id="2_up1"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_default_second"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_walk1")
+}],
+"loop": true,
+"name": &"walk",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_up1")
+}],
+"loop": true,
+"name": &"default",
+"speed": 4.0
+}]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_no_default"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_up1")
+}],
+"loop": true,
+"name": &"up",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_walk1")
+}],
+"loop": true,
+"name": &"walk",
+"speed": 4.0
+}]
+
+[node name="HeldAnimation" type="Node2D"]
+
+[node name="KeepsDefault" type="AnimatedSprite2D" parent="."]
+position = Vector2(288, 324)
+scale = Vector2(3, 3)
+sprite_frames = SubResource("SpriteFrames_default_second")
+
+[node name="PicksFirst" type="AnimatedSprite2D" parent="."]
+position = Vector2(576, 324)
+scale = Vector2(3, 3)
+sprite_frames = SubResource("SpriteFrames_no_default")
+
+[node name="KeepsAbsentName" type="AnimatedSprite2D" parent="."]
+position = Vector2(864, 324)
+scale = Vector2(3, 3)
+sprite_frames = SubResource("SpriteFrames_no_default")
+animation = &"fly"

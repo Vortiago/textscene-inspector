@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { importMaterialPath } from '../../../resources/formats/glb/glbProcessing';
-import { importedProperties, importedTextures } from '../../../resources/formats/glb/importedMaterials';
+import {
+  importTemplateOf,
+  importedProperties,
+  importedTextures,
+} from '../../../resources/formats/glb/importedMaterials';
 import type { MeshSurface } from '../../../resources/formats/glb/meshInstances';
 import { geometryPrimitive } from '../../../resources/meshes/godotSurface';
 import type { ScopedReference } from '../../../resources/reading';
@@ -62,24 +66,25 @@ function ImportedMaterial({
   isSkinned: boolean;
   blendShapes: boolean;
 }) {
+  const template = importTemplateOf(material);
   return (
     <BaseMaterialSlot
-      material={importedMaterialOf(material)}
-      values={importedTextureValuesOf(material)}
+      material={importedMaterialOf(template)}
+      materialValues={importedTextureValuesOf(template)}
       skinned={isSkinned}
       blendShapes={blendShapes}
     />
   );
 }
 
-/** One import a glTF material, so the surfaces that share it share its build, as Godot imports one. */
+/** One import for each glTF material, so the surfaces of every instance that share it share its build. */
 const importedMaterialOf = perObject((material: THREE.Material): BaseMaterialProperties => {
   const properties = importedProperties(material);
   if (!properties) throw new Error(`expected a glTF import on material ${material.name}, got none`);
   return { materialClass: 'StandardMaterial3D', address: null, properties, resources: {} };
 });
 
-/** None for a material with no texture: a surface with values builds a material of its own. */
+/** One set of texture values for each glTF material, so its surfaces share a build. None untextured. */
 const importedTextureValuesOf = perObject(
   (material: THREE.Material): Record<string, ParameterValue> | undefined => {
     const textures = importedTextures(material);

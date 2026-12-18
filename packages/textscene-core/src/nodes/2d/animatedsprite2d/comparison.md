@@ -15,6 +15,8 @@ In-game mode, it plays its `autoplay` animation on load (ADR-0100). A host's cal
 `frame_progress` and `animation`. In the editor modes, its transport plays the clip while the node
 is selected (ADR-0012). With no
 `sprite_frames`, no animation or no frame texture, it draws nothing (`animated_sprite_2d.cpp:270-278`).
+With no `animation`, it shows `default` where the SpriteFrames holds it, else the SpriteFrames' first
+animation (`animated_sprite_2d.cpp:318-326`). An `animation` the SpriteFrames lacks draws nothing.
 A `sprite_frames` or frame texture that is set but fails to load draws nothing, as Godot does (`animated_sprite_2d.cpp:270-278`). Godot's loader leaves a property that names a missing file null (`resource_format_text.cpp:146-154`, `:288-289`).
 
 ## Normal map
