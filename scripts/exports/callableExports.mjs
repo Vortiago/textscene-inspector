@@ -5,11 +5,20 @@ import { hasModifier } from '../testOnlyExports.mjs';
 const isCallableExpression = (node) =>
   !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
 
+// A named call around a function, as `perObject(…)`, returns behaviour. A method such as `map` builds data.
+const wrapsFunction = (node) =>
+  !!node &&
+  ts.isCallExpression(node) &&
+  ts.isIdentifier(node.expression) &&
+  node.arguments.some(isCallableExpression);
+
 /** The function and class names a statement declares: a constant holds no behaviour a test runs. */
 function callableNames(statement) {
   if (ts.isVariableStatement(statement)) {
     return statement.declarationList.declarations.flatMap((d) =>
-      ts.isIdentifier(d.name) && isCallableExpression(d.initializer) ? [d.name.text] : []
+      ts.isIdentifier(d.name) && (isCallableExpression(d.initializer) || wrapsFunction(d.initializer))
+        ? [d.name.text]
+        : []
     );
   }
   const isCallable = ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement);

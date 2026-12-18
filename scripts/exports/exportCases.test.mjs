@@ -65,6 +65,29 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(1);
   });
 
+  it('leaves out a property that shares its name with the export', () => {
+    const text = `import { parse } from './paint';
+      it('reads json', () => expect(JSON.parse('1')).toBe(1));
+      it('reads a key', () => expect({ parse: 1 }.parse).toBe(1));
+      it('parses', () => expect(parse('1')).toBe(1));`;
+    expect(count(text, 'parse')).toBe(1);
+  });
+
+  it('keeps apart two helpers of one name in two describe blocks', () => {
+    const text = `import { mix, blend } from './paint';
+      describe('mixing', () => { const run = () => mix(1, 2); it('mixes', () => expect(run()).toBe(3)); });
+      describe('blending', () => { const run = () => blend(1, 2); it('blends', () => expect(run()).toBe(3)); });`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts no skipped or todo case', () => {
+    const text = `import { mix } from './paint';
+      it.skip('mixes', () => expect(mix(1, 2)).toBe(3));
+      it.todo('blends', () => expect(mix(1, 2)).toBe(3));
+      it('keeps zero', () => expect(mix(0, 0)).toBe(0));`;
+    expect(count(text)).toBe(1);
+  });
+
   it('counts no case for a test of another module', () => {
     const text = `import { mix } from '../other/paint';
       it('mixes', () => expect(mix(1, 2)).toBe(3));`;

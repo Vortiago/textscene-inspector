@@ -56,6 +56,14 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toEqual([]);
   });
 
+  it('rejects a scan of an entry keyed by an imported name, the same entry every pass', async () => {
+    const code = `
+      import { KIND } from './kinds.js';
+      export const kinds = (calls: string[], lists: Map<string, string[]>) =>
+        calls.filter((call) => lists.get(KIND)!.includes(call));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
   it('allows a scan of a list the source text fixes', async () => {
     const code = `
       const AXES = ['x', 'y', 'z'];
@@ -81,6 +89,14 @@ describe('scans of an outer list inside a loop', () => {
         for (let round = 0; round < MAX_ROUNDS; round++) if (known.includes(next())) return round;
       }`;
     expect(await reports(code)).toEqual([]);
+  });
+
+  it('rejects a scan in a counted loop inside a loop over a user list', async () => {
+    const code = `
+      export function lanes(calls: string[], images: string[]) {
+        for (const call of calls) for (let lane = 0; lane < 4; lane++) if (images.includes(call + lane)) return call;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
   it('allows a scan inside a loop over a fixed list', async () => {

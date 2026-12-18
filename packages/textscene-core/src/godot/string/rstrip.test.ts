@@ -14,6 +14,10 @@ describe('rstrip', () => {
     expect(rstrip('   ', ' ')).toBe('');
   });
 
+  it('drops a trailing character outside the basic plane', () => {
+    expect(rstrip('a😀', '😀')).toBe('a');
+  });
+
   it('takes linear time on a long run that does not end the text', () => {
     const text = `${'/'.repeat(200_000)}x`;
     expect(rstrip(text, '/')).toBe(text);

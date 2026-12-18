@@ -3,6 +3,7 @@ import { sourceFileOf } from '../comments/commentBlocks.mjs';
 import { dynamicImportSpecifier, namesModule } from './untestedExports.mjs';
 
 const CASE_CALLS = new Set(['it', 'test']);
+const SKIPPED_CASES = new Set(['skip', 'todo']);
 
 /** For each export of the module at `path`, the local names a test binds it to, and its namespaces. */
 function bindingsOf(sourceFile, isModule) {
@@ -38,9 +39,14 @@ function bindDynamicImport(name, { locals, namespaces }) {
       locals.set(element.name.text, (element.propertyName ?? element.name).text);
 }
 
+/** A property's own name, as `parse` in `JSON.parse` or `{ parse: 1 }`, reads no binding. */
+const isPropertyName = (node) =>
+  (ts.isPropertyAccessExpression(node.parent) || ts.isPropertyAssignment(node.parent)) &&
+  node.parent.name === node;
+
 /** The export a node names: a bound local, or a property read of a namespace import. */
 function exportNamed(node, { locals, namespaces }) {
-  if (ts.isIdentifier(node)) return locals.get(node.text);
+  if (ts.isIdentifier(node)) return isPropertyName(node) ? undefined : locals.get(node.text);
   if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression))
     return namespaces.has(node.expression.text) ? node.name.text : undefined;
   return undefined;
@@ -50,16 +56,31 @@ function exportNamed(node, { locals, namespaces }) {
 function exportsReached(node, bindings, helpers, found = new Set()) {
   const named = exportNamed(node, bindings);
   if (named) found.add(named);
-  if (ts.isIdentifier(node)) for (const name of helpers.get(node.text) ?? []) found.add(name);
+  if (ts.isIdentifier(node) && !isPropertyName(node))
+    for (const name of helperNamed(node, helpers)?.reached ?? []) found.add(name);
   ts.forEachChild(node, (child) => {
     exportsReached(child, bindings, helpers, found);
   });
   return found;
 }
 
+const isWithin = (node, outer) => node.pos >= outer.pos && node.end <= outer.end;
+
+/** The innermost helper `identifier` can see by its name: two describe blocks may each declare one. */
+function helperNamed(identifier, helpers) {
+  let innermost;
+  for (const helper of helpers.get(identifier.text) ?? []) {
+    if (isWithin(identifier, helper.scope) && (!innermost || isWithin(helper.scope, innermost.scope)))
+      innermost = helper;
+  }
+  return innermost;
+}
+
+const scopeOf = (node) => (ts.isBlock(node) || ts.isSourceFile(node) ? node : scopeOf(node.parent));
+
 /** Each function or constant the test file declares outside its cases, with the exports it reaches. */
 function helpersOf(sourceFile, bindings) {
-  const declared = [];
+  const helpers = new Map();
   const visit = (node) => {
     // A case's own locals count through its body: shared, one name would carry its export to every case.
     if (ts.isCallExpression(node) && caseCount(node) > 0) return;
@@ -67,18 +88,21 @@ function helpersOf(sourceFile, bindings) {
       (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) &&
       node.name &&
       ts.isIdentifier(node.name)
-    )
-      declared.push(node);
+    ) {
+      const named = helpers.get(node.name.text) ?? [];
+      named.push({ node, scope: scopeOf(node.parent), reached: new Set() });
+      helpers.set(node.name.text, named);
+    }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  const helpers = new Map();
   for (let isGrowing = true; isGrowing;) {
     isGrowing = false;
-    for (const node of declared) {
+    for (const helper of [...helpers.values()].flat()) {
+      const { node } = helper;
       const reached = exportsReached(node.body ?? node.initializer ?? node, bindings, helpers);
-      if (reached.size > (helpers.get(node.name.text)?.size ?? 0)) {
-        helpers.set(node.name.text, reached);
+      if (reached.size > helper.reached.size) {
+        helper.reached = reached;
         isGrowing = true;
       }
     }
@@ -96,6 +120,7 @@ const calleeName = (callee) =>
 /** How many cases a call to `it` or `test` declares: each row of a literal `.each` table, else one. */
 function caseCount(call) {
   const { expression } = call;
+  if (ts.isPropertyAccessExpression(expression) && SKIPPED_CASES.has(expression.name.text)) return 0;
   if (ts.isTaggedTemplateExpression(expression))
     return CASE_CALLS.has(calleeName(expression.tag)) ? templateTableRows(expression.template) : 0;
   if (!ts.isCallExpression(expression)) return CASE_CALLS.has(calleeName(expression)) ? 1 : 0;

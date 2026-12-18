@@ -11,10 +11,10 @@ import { perObject } from '@textscene/utils/perObject';
 import {
   DEFAULT_FEATURES,
   featureSubstitutionAt,
-  firstScriptByTag,
   type FeatureSubstitution,
   languageFeatures,
   type LayoutTable,
+  scriptWithTag,
 } from './openTypeLayout';
 
 /** HarfBuzz's feature of the default shaper before `rvrn`'s pause (`hb-ot-shape.cc:329-376`). */
@@ -58,9 +58,8 @@ export function findScript(
   table: LayoutTable,
   scriptTags: readonly string[]
 ): LayoutTable['scripts'][number] | undefined {
-  const firstOfTag = firstScriptByTag(table);
   for (const tag of [...scriptTags, ...FALLBACK_SCRIPT_TAGS]) {
-    const found = firstOfTag.get(tag);
+    const found = scriptWithTag(table.scripts, tag);
     if (found) return found;
   }
   return undefined;

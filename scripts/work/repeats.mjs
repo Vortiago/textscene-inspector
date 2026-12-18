@@ -130,16 +130,16 @@ const isTreeVisitorCallback = (fn) =>
   fn.parent.callee.type === 'Identifier' &&
   TREE_VISITORS.has(fn.parent.callee.name);
 
-/** The loop or per-element call that runs the node once per pass, if it repeats over a user list. */
+/** The loop or per-element call that runs the node once per pass over a user list, past fixed repeats. */
 export function enclosingRepeat(node, scope) {
   let child = node;
   for (let parent = node.parent; parent; child = parent, parent = parent.parent) {
     const runsEachPass = child !== parent.init && child !== parent.right;
-    if (LOOPS.has(parent.type) && runsEachPass) return passesOverUserList(parent, scope) ? parent : undefined;
+    if (LOOPS.has(parent.type) && runsEachPass && passesOverUserList(parent, scope)) return parent;
     if (!isFunction(parent)) continue;
     if (isTreeVisitorCallback(parent)) return parent.parent;
     if (!isPerElementCallback(parent)) return undefined;
-    return hasFixedLength(parent.parent.callee.object, scope) ? undefined : parent.parent;
+    if (!hasFixedLength(parent.parent.callee.object, scope)) return parent.parent;
   }
   return undefined;
 }
@@ -161,30 +161,41 @@ function namesRead(target, found = []) {
   return found;
 }
 
-/** A name the repeat declares or assigns holds a value of this pass, not a list from outside. */
-function isPassLocal(name, repeat, scope) {
+/** A name the repeat declares or assigns holds a value of this pass. */
+function isSetEachPass(name, repeat, scope) {
   if (name.type === 'ThisExpression') return false;
   const variable = variableOf(name, scope);
   const definition = variable?.defs[0];
-  if (!definition || definition.type === 'FunctionName' || definition.type === 'ImportBinding') return true;
+  if (!definition) return false;
   if (isWithin(definition.name, repeat)) return true;
   return variable.references.some(
     (reference) => reference.isWrite() && isWithin(reference.identifier, repeat)
   );
 }
 
+/** A name set each pass, a function, an import or a global is no list from outside. */
+function isPassLocal(name, repeat, scope) {
+  if (name.type === 'ThisExpression') return false;
+  const definition = variableOf(name, scope)?.defs[0];
+  if (!definition || definition.type === 'FunctionName' || definition.type === 'ImportBinding') return true;
+  return isSetEachPass(name, repeat, scope);
+}
+
 export const readsPassLocal = (target, repeat, scope) =>
   namesRead(target).some((name) => isPassLocal(name, repeat, scope));
+
+const readsSetEachPass = (target, repeat, scope) =>
+  namesRead(target).some((name) => isSetEachPass(name, repeat, scope));
 
 /** An entry a pass looks up by its own key, as `lists[index]` or `lists.get(name)`, is that pass's list. */
 function isKeyedByPass(target, repeat, scope) {
   const bare = unwrapped(target);
   if (bare.type === 'MemberExpression' && bare.computed)
-    return readsPassLocal(bare.property, repeat, scope) || isKeyedByPass(bare.object, repeat, scope);
+    return readsSetEachPass(bare.property, repeat, scope) || isKeyedByPass(bare.object, repeat, scope);
   if (methodNameOf(bare) !== 'get') return false;
   const { object } = bare.callee;
   return (
-    bare.arguments.some((argument) => readsPassLocal(argument, repeat, scope)) ||
+    bare.arguments.some((argument) => readsSetEachPass(argument, repeat, scope)) ||
     isKeyedByPass(object, repeat, scope)
   );
 }
