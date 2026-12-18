@@ -4,7 +4,8 @@ import { renderHook } from '@testing-library/react';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../particles3d/particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import type { LiveRows } from '../particles3d/liveRows';
-import { liveCanvasCommands, LiveCanvasInstances, useLiveCanvasSurfaces } from './liveCanvasParticles';
+import type { CanvasInstances } from '../../../shaders/canvas/canvasMultiMesh';
+import { liveCanvasCommands, useLiveCanvasSurfaces } from './liveCanvasParticles';
 
 const TRANSFORM = [1, 0, 0, 7, 0, 1, 0, 9];
 const COLOR = [1, 0.5, 0.25, 0.75];
@@ -25,23 +26,26 @@ function liveRows(count: number, x = 7): LiveRows {
 
 const floatsOf = (words: Uint32Array) => [...new Float32Array(words.buffer)];
 
-describe('LiveCanvasInstances', () => {
+/** The instances the multimesh command of `live` draws. */
+function instancesOf(live: LiveRows, rowsPerParticle: number): CanvasInstances {
+  const [command] = liveCanvasCommands(new THREE.PlaneGeometry(1, 1), live, rowsPerParticle);
+  if (command?.kind !== 'multimesh') throw new Error(`expected a multimesh command, got ${command?.kind}`);
+  return command.instances;
+}
+
+describe('the instances of liveCanvasCommands', () => {
   it('packs each row as its transform, then its colour, then its custom data', () => {
-    expect(floatsOf(new LiveCanvasInstances(liveRows(1), 1).words)).toEqual([
-      ...TRANSFORM,
-      ...COLOR,
-      ...CUSTOM,
-    ]);
+    expect(floatsOf(instancesOf(liveRows(1), 1).words)).toEqual([...TRANSFORM, ...COLOR, ...CUSTOM]);
   });
 
   it('draws one instance a particle, each `trailSize` rows long (`renderer_canvas_render_rd.cpp:2815-2818`)', () => {
-    const instances = new LiveCanvasInstances(liveRows(6), 3);
+    const instances = instancesOf(liveRows(6), 3);
     expect([instances.count, instances.trailSize, floatsOf(instances.words).length]).toEqual([2, 3, 6 * 16]);
   });
 
   it('packs the rows again once they have moved in place', () => {
     const live = liveRows(1);
-    const instances = new LiveCanvasInstances(live, 1);
+    const instances = instancesOf(live, 1);
     expect(floatsOf(instances.words)[3]).toBe(7);
     live.rows[3] = 8;
     live.version++;

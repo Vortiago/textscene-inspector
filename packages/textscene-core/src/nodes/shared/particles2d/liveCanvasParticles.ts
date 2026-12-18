@@ -14,7 +14,7 @@ import type { Transform2DColumns } from '../../../godot/math/transform2d';
 const CANVAS_INSTANCE_FLOATS = MULTIMESH_TRANSFORM_2D_FLOATS + 2 * VECTOR_FLOATS;
 
 /** The canvas instances of a 2D emitter's live rows, packed again on a read after the rows move. */
-export class LiveCanvasInstances implements CanvasInstances {
+class LiveCanvasInstances implements CanvasInstances {
   readonly count: number;
   readonly usesColors = true;
   readonly usesCustomData = true;

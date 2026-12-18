@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { rectangularLines } from '../../shaders/canvas/rectangularLines';
-import { LineDraw, useLineDraw, writeLineViewport } from './rectangularLineDraw';
+import { useLineDraw } from './rectangularLineDraw';
 
 /** One segment, (0,0)-(4,0). */
 function oneSegment(): THREE.BufferGeometry {
@@ -11,23 +11,37 @@ function oneSegment(): THREE.BufferGeometry {
   return geometry;
 }
 
-const RENDERER = { getCurrentViewport: () => {} } as unknown as THREE.WebGLRenderer;
-const cornerX = (quads: THREE.BufferGeometry) => quads.getAttribute('position').getX(0);
-const positionOf = (quads: THREE.BufferGeometry) => quads.getAttribute('position') as THREE.BufferAttribute;
+const renderer = () => ({ getCurrentViewport: vi.fn() }) as unknown as THREE.WebGLRenderer;
+const positionOf = (geometry: THREE.BufferGeometry) =>
+  geometry.getAttribute('position') as THREE.BufferAttribute;
 
-describe('LineDraw', () => {
+function lineDraw(lines: THREE.BufferGeometry, quads: THREE.BufferGeometry, beforeDraw?: () => void) {
+  return renderHook(() => useLineDraw(lines, quads, beforeDraw)).result.current;
+}
+
+describe('useLineDraw of lines that no hook moves', () => {
+  it('writes the viewport of the target', () => {
+    const lines = oneSegment();
+    const target = renderer();
+
+    lineDraw(lines, rectangularLines(lines))(target);
+
+    expect(target.getCurrentViewport).toHaveBeenCalledOnce();
+  });
+});
+
+describe('useLineDraw of moving lines', () => {
   it('rewrites the quads once the hook before the draw moved the lines', () => {
     const lines = oneSegment();
     const quads = rectangularLines(lines);
     const position = positionOf(lines);
-    const draw = new LineDraw(lines, quads, () => {
+
+    lineDraw(lines, quads, () => {
       position.setX(0, 2);
       position.needsUpdate = true;
-    }).draw;
+    })(renderer());
 
-    draw(RENDERER);
-
-    expect(cornerX(quads)).toBe(2);
+    expect(positionOf(quads).getX(0)).toBe(2);
   });
 
   it('leaves the quads alone while the lines stay', () => {
@@ -35,7 +49,7 @@ describe('LineDraw', () => {
     const quads = rectangularLines(lines);
     const before = positionOf(quads).version;
 
-    new LineDraw(lines, quads, () => {}).draw(RENDERER);
+    lineDraw(lines, quads, () => {})(renderer());
 
     expect(positionOf(quads).version).toBe(before);
   });
@@ -45,28 +59,8 @@ describe('LineDraw', () => {
     lines.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     const quads = rectangularLines(lines);
 
-    new LineDraw(lines, quads, () => {});
+    lineDraw(lines, quads, () => {});
 
     expect(quads.boundingSphere?.radius).toBe(Infinity);
-  });
-});
-
-describe('useLineDraw', () => {
-  it('writes the viewport alone for lines that no hook moves', () => {
-    const lines = oneSegment();
-    const { result } = renderHook(() => useLineDraw(lines, rectangularLines(lines), undefined));
-
-    expect(result.current).toBe(writeLineViewport);
-  });
-
-  it('runs the hook before each draw of moving lines', () => {
-    const lines = oneSegment();
-    const beforeDraw = vi.fn();
-    const quads = rectangularLines(lines);
-    const { result } = renderHook(() => useLineDraw(lines, quads, beforeDraw));
-
-    result.current(RENDERER);
-
-    expect(beforeDraw).toHaveBeenCalledOnce();
   });
 });

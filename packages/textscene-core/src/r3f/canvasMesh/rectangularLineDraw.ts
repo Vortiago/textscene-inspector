@@ -60,7 +60,7 @@ export const RECTANGULAR_LINES: ProgramInjection = {
  * Writes the viewport of the target the line draws into.
  * @perFrame
  */
-export function writeLineViewport(renderer: THREE.WebGLRenderer): void {
+function writeLineViewport(renderer: THREE.WebGLRenderer): void {
   renderer.getCurrentViewport(lineViewport.value);
 }
 
@@ -74,7 +74,7 @@ export function useRectangularLines(lines: THREE.BufferGeometry): THREE.BufferGe
 type DrawHook = (renderer: THREE.WebGLRenderer) => void;
 
 /** The draw hook of line quads over `lines`, which `beforeDraw` may move in place before each draw. */
-export class LineDraw {
+class LineDraw {
   private writtenVersion: number;
 
   constructor(
