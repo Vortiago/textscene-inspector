@@ -79,7 +79,10 @@ export function settleSeconds({ preprocess, lifetime, oneShot }: SettleTiming): 
   return oneShot ? lifetime * 0.5 : lifetime;
 }
 
-/** The step the settle spends its seconds in: `1.0 / fixed_fps`, else `1.0 / 30.0` (`:672-676`). */
+/**
+ * The step the settle spends its seconds in: `1.0 / fixed_fps`, else `1.0 / 30.0` (`:672-676`).
+ * @perFrame
+ */
 export function settleFrameTime({ fixedFps }: SettleTiming): number {
   return fixedFps > 0 ? 1.0 / fixedFps : 1.0 / 30.0;
 }
@@ -161,6 +164,7 @@ function restartTime(clock: RestartClock, i: number): number {
  * (`cpu_particles_3d.cpp:776-801`). With `fract_delta` (default true) a particle born mid-step gets
  * only the remainder after its restart instant, so same-step births spread into a bar instead of
  * one displacement. The caller still restarts a particle that outlived its lifetime (`:803-805`).
+ * @perFrame
  */
 export function restartStep(clock: RestartClock, i: number, out: RestartStep): void {
   const { prevTime, time, lifetime, delta, fractDelta } = clock;
@@ -263,6 +267,7 @@ export interface TintedParticle {
  * Writes `p.color`: `base` hue-rotated by `hueAngle` radians, then `p.color *= p.base_color *
  * p.start_color_rand` (`cpu_particles_3d.cpp:1145-1156`), where the right side multiplies first.
  * `base` is `color`, times the `color_ramp` sample at the particle's age where there is a ramp.
+ * @perFrame
  */
 export function tintParticle(p: TintedParticle, base: Rgba, hueAngle: number): void {
   const { color } = p;
@@ -276,7 +281,10 @@ const birthTint: Rgba = { r: 0, g: 0, b: 0, a: 0 };
 /** Each parameter's curve, by `CPUParticlesParameter`, null for none. */
 export type ParticleCurves = ReadonlyArray<Curve | null>;
 
-/** `curve_parameters[param]->sample(tv)` in float, or 1 for a parameter with no curve. */
+/**
+ * `curve_parameters[param]->sample(tv)` in float, or 1 for a parameter with no curve.
+ * @perFrame
+ */
 export function sampleParam(
   curves: ParticleCurves,
   param: EnumValue<typeof CPUParticlesParameter>,
@@ -286,7 +294,10 @@ export function sampleParam(
   return curve ? f(sampleCurve(curve, tv)) : 1.0;
 }
 
-/** `Math::lerp(parameters_min[p], parameters_max[p], rand_from_seed(seed))`. */
+/**
+ * `Math::lerp(parameters_min[p], parameters_max[p], rand_from_seed(seed))`.
+ * @perFrame
+ */
 export function lerpParam(
   params: readonly ParticleParam[],
   param: EnumValue<typeof CPUParticlesParameter>,

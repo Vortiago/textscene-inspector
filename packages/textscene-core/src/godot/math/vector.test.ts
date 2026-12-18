@@ -18,6 +18,7 @@ import {
   vector3Mul,
   vector3Sub,
   normalizedVector2,
+  normalizeVector2Into,
   normalizedVector3,
   vector3NormalizeInto,
   vector3Cross,
@@ -37,6 +38,18 @@ describe('normalizedVector2', () => {
 
   it('leaves a zero vector zero, as Vector2::normalize does (edge case)', () => {
     expect(normalizedVector2({ x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('normalizeVector2Into', () => {
+  it('writes the unit vector into the target it returns', () => {
+    const out = { x: 9, y: 9 };
+    expect(normalizeVector2Into(out, 3, -4)).toBe(out);
+    expect(out).toEqual({ x: Math.fround(0.6), y: Math.fround(-0.8) });
+  });
+
+  it('writes a zero vector as it is (edge case)', () => {
+    expect(normalizeVector2Into({ x: 9, y: 9 }, 0, 0)).toEqual({ x: 0, y: 0 });
   });
 });
 

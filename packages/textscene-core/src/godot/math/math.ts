@@ -24,6 +24,7 @@ const UNIT_EPSILON_FLOAT = f(UNIT_EPSILON);
  * `Math::is_equal_approx(value, 1, (real_t)UNIT_EPSILON)` (math_funcs.h:520) in float.
  *
  * @canonical A float value within UNIT_EPSILON of 1
+ * @perFrame
  */
 export function isUnitWithinEpsilon(value: number): boolean {
   return value === 1 || Math.abs(f(value - 1)) < UNIT_EPSILON_FLOAT;
@@ -147,7 +148,10 @@ export function lerpColor(from: Rgba, to: Rgba, weight: number): Rgba {
   };
 }
 
-/** The float overload of `Math::lerp` (`core/math/math_funcs.h:339-341`). */
+/**
+ * The float overload of `Math::lerp` (`core/math/math_funcs.h:339-341`).
+ * @perFrame
+ */
 export function lerpf(from: number, to: number, weight: number): number {
   return f(from + f(f(to - from) * weight));
 }
@@ -181,6 +185,7 @@ const DEG_TO_RAD_FLOAT = f(f(Math.PI) / 180);
  * The float overload of `Math::deg_to_rad` (`core/math/math_funcs.h:325-327`).
  *
  * @canonical Angles in float32
+ * @perFrame
  */
 export function degToRadf(degrees: number): number {
   return f(f(degrees) * DEG_TO_RAD_FLOAT);
@@ -217,6 +222,7 @@ export function remapf(
  * The float overload of `Math::cubic_interpolate` (`core/math/math_funcs.h:350-356`), a
  * Catmull-Rom from `from` to `to` with the neighbours as tangents, rounded as each float
  * operation rounds.
+ * @perFrame
  */
 export function cubicInterpolatef(
   from: number,
@@ -355,6 +361,7 @@ export function smoothstep(from: number, to: number, x: number): number {
  * `Vector2` and `Vector3` pick: one component of the cubic Bézier through `start`, the two control
  * values and `end`, at `t` in [0, 1]. The terms keep the engine's order and each operation rounds to
  * single precision.
+ * @perFrame
  */
 export function bezierInterpolatef(
   start: number,

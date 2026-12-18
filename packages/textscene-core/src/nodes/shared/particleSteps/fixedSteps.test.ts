@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixedFrameSeconds, fixedSteps } from './fixedSteps';
+import { fixedFrameSeconds, fixedSteps, noFrameSteps, oneStep } from './fixedSteps';
 
 describe('fixedFrameSeconds', () => {
   it('keeps a frame delta between the limits', () => {
@@ -17,15 +17,21 @@ describe('fixedFrameSeconds', () => {
 
 describe('fixedSteps', () => {
   it('steps the frame time while the seconds hold one, and keeps the rest', () => {
-    const { steps, remainder } = fixedSteps(0.625, 0.25, 1);
-    expect([steps, remainder]).toEqual([[0.25, 0.25], 0.125]);
+    expect(fixedSteps(0.625, 0.25, 1, noFrameSteps())).toEqual({ count: 2, seconds: 0.25, remainder: 0.125 });
   });
 
   it('scales each step', () => {
-    expect(fixedSteps(0.5, 0.25, 2).steps).toEqual([0.5, 0.5]);
+    expect(fixedSteps(0.5, 0.25, 2, noFrameSteps())).toMatchObject({ count: 2, seconds: 0.5 });
   });
 
   it('runs no step for less than one frame time (edge case)', () => {
-    expect(fixedSteps(0.125, 0.25, 1)).toEqual({ steps: [], remainder: 0.125 });
+    expect(fixedSteps(0.125, 0.25, 1, noFrameSteps())).toMatchObject({ count: 0, remainder: 0.125 });
+  });
+});
+
+describe('oneStep', () => {
+  it('writes one step over the steps a target held', () => {
+    const into = fixedSteps(0.5, 0.25, 1, noFrameSteps());
+    expect(oneStep(0.016, 0.1, into)).toEqual({ count: 1, seconds: 0.016, remainder: 0.1 });
   });
 });

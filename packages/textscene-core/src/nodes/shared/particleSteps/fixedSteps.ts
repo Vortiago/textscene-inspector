@@ -1,15 +1,22 @@
 import { ParticlesFixedFrameDelta } from '../../../godot/rendering/particlesFrameParams';
 
-/** The steps of one frame and the remainder a fixed-rate emitter keeps for the next. */
+/** The steps of one frame, each of `seconds`, and the remainder a fixed-rate emitter keeps for the next. */
 export interface FrameSteps {
-  steps: number[];
+  count: number;
+  seconds: number;
   remainder: number;
+}
+
+/** No step yet: a kept target for the step functions to write. */
+export function noFrameSteps(): FrameSteps {
+  return { count: 0, seconds: 0, remainder: 0 };
 }
 
 /**
  * The frame delta a `fixed_fps` emitter fills its steps from, for CPU and GPU emitters alike.
  *
  * @canonical the clamped frame delta of a fixed-rate particle emitter
+ * @perFrame
  */
 export function fixedFrameSeconds(delta: number): number {
   if (delta > ParticlesFixedFrameDelta.MAX) return ParticlesFixedFrameDelta.MAX;
@@ -17,13 +24,25 @@ export function fixedFrameSeconds(delta: number): number {
 }
 
 /**
- * The `frameTime` steps that `todo` seconds hold, each scaled by `stepScale`, and the seconds left.
+ * Writes the `frameTime` steps in `todo` seconds, each scaled by `stepScale`, and the rest into `into`.
  *
  * @canonical the fixed-rate steps of one particle frame
+ * @perFrame
  */
-export function fixedSteps(todo: number, frameTime: number, stepScale: number): FrameSteps {
-  const steps: number[] = [];
+export function fixedSteps(todo: number, frameTime: number, stepScale: number, into: FrameSteps): FrameSteps {
+  let count = 0;
   let left = todo;
-  for (; left >= frameTime; left -= frameTime) steps.push(frameTime * stepScale);
-  return { steps, remainder: left };
+  for (; left >= frameTime; left -= frameTime) count++;
+  into.count = count;
+  into.seconds = frameTime * stepScale;
+  into.remainder = left;
+  return into;
+}
+
+/** Writes one step of `seconds` into `into`, with `remainder` kept. @perFrame */
+export function oneStep(seconds: number, remainder: number, into: FrameSteps): FrameSteps {
+  into.count = 1;
+  into.seconds = seconds;
+  into.remainder = remainder;
+  return into;
 }

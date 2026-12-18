@@ -42,6 +42,7 @@ export function transform3DFromTransform2D({ a, b, c, d, tx, ty }: Transform2DCo
 /**
  * A fresh `Transform3D()`: the identity rows `Basis` initialises (`core/math/basis.h:41-45`) and a
  * zero origin (`transform_3d.h:44`). Fresh, so a caller may mutate it.
+ * @perFrame
  */
 export function identityTransform3D(): Transform3D {
   return {
@@ -76,6 +77,7 @@ export function transform3DOf(n: BasisComponents, origin: Vector3): Transform3D 
 /**
  * `Transform3D::xform` (`transform_3d.h:177-182`) of a point in `real_t` float: each basis row
  * dotted with it, plus the origin.
+ * @perFrame
  */
 export function transform3DXform(transform: Transform3D, point: Vector3): Vector3 {
   return {

@@ -4,6 +4,7 @@ import type { Transform3D } from '../../godot/math/transform3d';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import { advanceClock, startClock, type SystemClock } from '../../nodes/shared/gpuparticles/frames';
 import { gpuFrameSteps } from '../../nodes/shared/gpuparticles/frameSteps';
+import { noFrameSteps } from '../../nodes/shared/particleSteps/fixedSteps';
 import { poseOfElements } from '../../nodes/shared/gpuparticles/pose';
 import {
   gpuFrameTime,
@@ -108,6 +109,8 @@ export class ShaderParticles {
   private frame = 0;
   /** `frame_remainder`: the seconds a fixed-rate emitter has not stepped yet. */
   private remainder = 0;
+  /** Written by `frameSteps` for each frame it reads. */
+  private readonly frameTally = noFrameSteps();
   /** Written only by `read` and `movedOn`: the pose drawn last, which `interpolate` moves on. */
   private lastPose: SettledGpuParticles | null = null;
 
@@ -199,8 +202,8 @@ export class ShaderParticles {
   private frameSteps(deltas: readonly number[]): number[] {
     const steps: number[] = [];
     for (const delta of deltas) {
-      const frame = gpuFrameSteps(this.emitter, this.isTrailed, this.remainder, delta);
-      steps.push(...frame.steps);
+      const frame = gpuFrameSteps(this.emitter, this.isTrailed, this.remainder, delta, this.frameTally);
+      for (let step = 0; step < frame.count; step++) steps.push(frame.seconds);
       this.remainder = frame.remainder;
     }
     return steps;
