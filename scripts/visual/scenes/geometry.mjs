@@ -258,6 +258,12 @@ export const GEOMETRY_SCENES = [
   { name: 'camera-frustum', file: 'unit-camera-frustum.tscn', camera: 'Root/Camera3D' },
   // The one variable: `lod_bias` on six imported spheres at one distance, full detail to the coarsest LOD.
   { name: 'mesh-lod', file: 'unit-mesh-lod.tscn', camera: 'Root/Camera3D' },
+  // The one variable: the project's occlusion culling, which culls the sphere behind an undrawn wall.
+  {
+    name: 'occlusion-culling',
+    file: 'occlusion-culling/unit-occlusion-culling.tscn',
+    camera: 'Root/Camera3D',
+  },
   // The one variable: the frustum of CameraAttributesPhysical on the scene camera.
   { name: 'camera3d-physical-frustum', file: 'unit-camera3d-physical-frustum.tscn', camera: 'Root/Camera3D' },
 ];

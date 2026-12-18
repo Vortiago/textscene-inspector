@@ -1,0 +1,14 @@
+; A res:// root of its own: occlusion culling is a PROJECT setting, which no .tscn can carry. Kept in
+; a subdirectory, so it applies to no other fixture.
+
+config_version=5
+
+[application]
+
+config/name="Occlusion culling"
+run/main_scene="res://unit-occlusion-culling.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+occlusion_culling/use_occlusion_culling=true
