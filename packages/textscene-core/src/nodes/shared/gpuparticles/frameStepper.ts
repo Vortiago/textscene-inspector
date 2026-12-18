@@ -1,8 +1,9 @@
+import { truncate } from '@textscene/utils/truncate';
 import type * as THREE from 'three';
 import type { ShaderParticles, ShaderSettle } from '../../../r3f/particlesShader/shaderSettle';
 import type { ParticleEmissions } from '../../../shaders/particles/particleEmissions';
 
-/** What the stepper reads of a settled run. */
+/** What the stepper reads of a settled run. `advance` reads its deltas before it returns. */
 export type SteppedRun = Pick<ShaderParticles, 'advance' | 'dispose' | 'amount'>;
 
 export interface StepperListener {
@@ -14,6 +15,8 @@ export interface StepperListener {
 export class FrameStepper {
   /** The deltas of the frames that no advance has taken yet, kept apart as each frame clamps its own. */
   private pending: number[] = [];
+  /** The deltas the advance in flight took, emptied when it settles and then swapped with `pending`. */
+  private taken: number[] = [];
   /** Set by `frame`, cleared when that advance settles. */
   private inFlight: Promise<void> | null = null;
   private readonly controller = new AbortController();
@@ -34,20 +37,12 @@ export class FrameStepper {
     this.pending.push(delta);
     if (this.inFlight || signal.aborted) return;
     const deltas = this.pending;
-    this.pending = [];
+    this.pending = this.taken;
+    this.taken = deltas;
     this.inFlight = this.run
       .advance(renderer, deltas, time, take(this.run.amount), signal)
-      .then(
-        (settle) => {
-          if (settle && !signal.aborted) this.listener.onPose(settle);
-        },
-        (failure: unknown) => {
-          if (!signal.aborted) this.listener.onFailure(failure);
-        }
-      )
-      .finally(() => {
-        this.inFlight = null;
-      });
+      .then(this.settled, this.failed)
+      .finally(this.finished);
   }
 
   /** Stops the advances; the run's targets go once the advance in flight has finished with them. */
@@ -56,4 +51,18 @@ export class FrameStepper {
     if (this.inFlight) void this.inFlight.then(() => this.run.dispose());
     else this.run.dispose();
   }
+
+  // Kept handlers, not closures in `frame`: no function a frame.
+  private readonly settled = (settle: ShaderSettle | null): void => {
+    if (settle && !this.controller.signal.aborted) this.listener.onPose(settle);
+  };
+
+  private readonly failed = (failure: unknown): void => {
+    if (!this.controller.signal.aborted) this.listener.onFailure(failure);
+  };
+
+  private readonly finished = (): void => {
+    truncate(this.taken, 0);
+    this.inFlight = null;
+  };
 }

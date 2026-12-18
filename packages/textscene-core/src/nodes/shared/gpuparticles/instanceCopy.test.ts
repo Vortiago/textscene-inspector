@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D, transform3DOf } from '../../../godot/math/transform3d';
 import { GpuDrawOrder, GpuTransformAlign } from '../../../godot/scene/particles3d';
-import { copyInstances, type InstanceCopy } from './instanceCopy';
+import { copyInstances, prepareCopy, type InstanceCopy } from './instanceCopy';
 import type { SettledGpuParticles, TrailLayout } from './settle';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
@@ -45,6 +45,13 @@ function settled(
     phase,
     frameRemainder,
   };
+}
+
+/** The rows `settled` draws in, copied once into a buffer of its live rows. */
+function copiedRows(particles: SettledGpuParticles, copy: InstanceCopy): Float32Array {
+  const into = new Float32Array(particles.buffer.length);
+  copyInstances(particles, prepareCopy(copy), into);
+  return into;
 }
 
 const FRONT_VIEW = { axis: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } };
@@ -94,19 +101,17 @@ describe('copyInstances by lifetime', () => {
     ['REVERSE_LIFETIME at phase 0', GpuDrawOrder.REVERSE_LIFETIME, 0, [0, 7, 6, 5, 4, 3, 2, 1]],
     ['REVERSE_LIFETIME at phase 0.3', GpuDrawOrder.REVERSE_LIFETIME, 0.3, [2, 1, 0, 7, 6, 5, 4, 3]],
   ])('draws %s oldest first as the copy shader reads the slots', (_name, drawOrder, phase, expected) => {
-    expect(drawnIndices(copyInstances(settled(EIGHT, phase), request({ drawOrder })))).toEqual(expected);
+    expect(drawnIndices(copiedRows(settled(EIGHT, phase), request({ drawOrder })))).toEqual(expected);
   });
 
   it('draws the one particle of an amount of 1', () => {
-    const one = copyInstances(settled([{}], 0.5), request({ amount: 1, drawOrder: GpuDrawOrder.LIFETIME }));
+    const one = copiedRows(settled([{}], 0.5), request({ amount: 1, drawOrder: GpuDrawOrder.LIFETIME }));
     expect(drawnIndices(one)).toEqual([0]);
   });
 
   it('orders only the live particles when others have not been born', () => {
     const live = settled([{}, {}, {}], 0.3, [1, 4, 6]);
-    expect(drawnIndices(copyInstances(live, request({ drawOrder: GpuDrawOrder.LIFETIME })))).toEqual([
-      4, 6, 1,
-    ]);
+    expect(drawnIndices(copiedRows(live, request({ drawOrder: GpuDrawOrder.LIFETIME })))).toEqual([4, 6, 1]);
   });
 });
 
@@ -114,13 +119,13 @@ describe('copyInstances by view depth', () => {
   const ALONG_Z = [{ origin: [0, 0, 2] }, { origin: [0, 0, -1] }, { origin: [0, 0, 1] }] as HandParticle[];
 
   it('draws the far particle first, ascending along the view axis', () => {
-    const copied = copyInstances(settled(ALONG_Z), request({ drawOrder: GpuDrawOrder.VIEW_DEPTH }));
+    const copied = copiedRows(settled(ALONG_Z), request({ drawOrder: GpuDrawOrder.VIEW_DEPTH }));
     expect(drawnIndices(copied)).toEqual([1, 2, 0]);
   });
 
   it('keeps the index order of particles at one depth', () => {
     const level = [{ origin: [1, 0, 0] }, { origin: [-1, 0, 0] }, { origin: [0, 5, 0] }] as HandParticle[];
-    const copied = copyInstances(settled(level), request({ drawOrder: GpuDrawOrder.VIEW_DEPTH }));
+    const copied = copiedRows(settled(level), request({ drawOrder: GpuDrawOrder.VIEW_DEPTH }));
     expect(drawnIndices(copied)).toEqual([0, 1, 2]);
   });
 
@@ -128,7 +133,7 @@ describe('copyInstances by view depth', () => {
     // The node turns 90° about Y, so world +Z is the node's -X, and a non-local sort would tie.
     const turned = transform3DOf([0, 0, 1, 0, 1, 0, -1, 0, 0], { x: 0, y: 0, z: 0 });
     const alongX = [{ origin: [-1, 0, 0] }, { origin: [2, 0, 0] }] as HandParticle[];
-    const copied = copyInstances(
+    const copied = copiedRows(
       settled(alongX),
       request({ drawOrder: GpuDrawOrder.VIEW_DEPTH, localCoords: true, emissionTransform: turned })
     );
@@ -136,10 +141,7 @@ describe('copyInstances by view depth', () => {
   });
 
   it('keeps the index order when the camera is not known yet', () => {
-    const copied = copyInstances(
-      settled(ALONG_Z),
-      request({ drawOrder: GpuDrawOrder.VIEW_DEPTH, view: null })
-    );
+    const copied = copiedRows(settled(ALONG_Z), request({ drawOrder: GpuDrawOrder.VIEW_DEPTH, view: null }));
     expect(drawnIndices(copied)).toEqual([0, 1, 2]);
   });
 });
@@ -148,7 +150,7 @@ describe('copyInstances alignment', () => {
   // A camera turned 90° about Y: it looks along world -X, so its +Z axis is world +X and its up stays +Y.
   const SIDE_VIEW = { axis: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } };
   const align = (transformAlign: number, particle: HandParticle, overrides: Partial<InstanceCopy> = {}) =>
-    copyInstances(settled([particle]), request({ transformAlign, ...overrides }));
+    copiedRows(settled([particle]), request({ transformAlign, ...overrides }));
 
   it('keeps the basis for DISABLED', () => {
     const copied = align(GpuTransformAlign.DISABLED, {
@@ -248,10 +250,18 @@ describe('copyInstances alignment', () => {
   });
 });
 
-describe('copyInstances with nothing to copy', () => {
-  it('hands back the settled buffer for INDEX and DISABLED', () => {
+describe('copyInstances into a buffer of the whole amount', () => {
+  it('copies the rows unchanged for INDEX and DISABLED', () => {
     const particles = settled(EIGHT);
-    expect(copyInstances(particles, request({}))).toBe(particles.buffer);
+    expect(copiedRows(particles, request({}))).toEqual(particles.buffer);
+  });
+
+  it('hides each slot past the live particles, as Godot draws the whole amount', () => {
+    const into = new Float32Array(3 * PARTICLE_INSTANCE_FLOATS).fill(5);
+    copyInstances(settled([{}]), prepareCopy(request({ amount: 3 })), into);
+    const hidden = into.subarray(PARTICLE_INSTANCE_FLOATS, 2 * PARTICLE_INSTANCE_FLOATS);
+    expect([hidden[3], hidden[7], hidden[11]]).toEqual([-Infinity, -Infinity, -Infinity]);
+    expect(Array.from(hidden.subarray(12))).toEqual(new Array(8).fill(0));
   });
 });
 
@@ -260,12 +270,12 @@ describe('copyInstances in the node', () => {
   const origin = (buffer: Float32Array) => [buffer[3]!, buffer[7]!, buffer[11]!];
 
   it('draws a world-space particle through the inverse emission transform', () => {
-    const copied = copyInstances(settled([{ origin: [6, 0, 0] }]), request({ emissionTransform: moved }));
+    const copied = copiedRows(settled([{ origin: [6, 0, 0] }]), request({ emissionTransform: moved }));
     expect(origin(copied)).toEqual([1, 0, 0]);
   });
 
   it('draws a local-coordinate particle where it simulates', () => {
-    const copied = copyInstances(
+    const copied = copiedRows(
       settled([{ origin: [6, 0, 0] }]),
       request({ emissionTransform: moved, localCoords: true })
     );
@@ -283,7 +293,7 @@ describe('copyInstances in the node', () => {
         ],
       },
     ]);
-    const copied = copyInstances(hidden, request({ emissionTransform: moved }));
+    const copied = copiedRows(hidden, request({ emissionTransform: moved }));
     expect(origin(copied)).toEqual([-Infinity, -Infinity, -Infinity]);
   });
 });
@@ -309,7 +319,7 @@ describe('copyInstances of a trail', () => {
       undefined,
       SIX_SECTIONS
     );
-    const copied = copyInstances(particles, request({ amount: 1 }));
+    const copied = copiedRows(particles, request({ amount: 1 }));
     // k * H / S is 0, 1.5, 3, 4.5 and 7.5 for sections 0, 1, 2, 3 and 5: half a step of 1/30 s at 2 units a second.
     expect(column(copied, 0)[1]).toBeCloseTo(2, 5);
     expect(column(copied, 1)[1]).toBeCloseTo(2 - 0.5 * (1 / 30) * 2, 5);
@@ -324,7 +334,7 @@ describe('copyInstances of a trail', () => {
       undefined,
       SIX_SECTIONS
     );
-    const copied = copyInstances(particles, request({ amount: 1, bindPoses }));
+    const copied = copiedRows(particles, request({ amount: 1, bindPoses }));
     [0, 1, 2, 3, 4, 5].forEach((row) => expect(column(copied, row)[1]).toBeCloseTo(2 - 0.5 + 0.2 * row, 5));
   });
 
@@ -340,7 +350,7 @@ describe('copyInstances of a trail', () => {
       undefined,
       SIX_SECTIONS
     );
-    const copied = copyInstances(particles, request({ amount: 1, bindPoses }));
+    const copied = copiedRows(particles, request({ amount: 1, bindPoses }));
     // The basis maps the bind pose's +Y translation onto -X.
     expect(column(copied, 5)[0]).toBeCloseTo(-0.5, 5);
   });
@@ -350,7 +360,7 @@ describe('copyInstances of a trail', () => {
       ...Array.from({ length: 6 }, () => section(0)),
       ...Array.from({ length: 6 }, () => section(5)),
     ];
-    const copied = copyInstances(
+    const copied = copiedRows(
       settled(rows, 0, undefined, SIX_SECTIONS),
       request({ amount: 2, drawOrder: GpuDrawOrder.VIEW_DEPTH })
     );
@@ -364,7 +374,7 @@ describe('copyInstances of a trail', () => {
       ...Array.from({ length: 6 }, (_, k) => section(k === 3 ? 9 : 0)),
       ...Array.from({ length: 6 }, (_, k) => section(k === 3 ? 1 : 5)),
     ];
-    const copied = copyInstances(
+    const copied = copiedRows(
       settled(rows, 0, undefined, SIX_SECTIONS),
       request({ amount: 2, drawOrder: GpuDrawOrder.VIEW_DEPTH })
     );
@@ -376,13 +386,13 @@ describe('copyInstances of a trail', () => {
 describe('copyInstances interpolate', () => {
   it('moves each particle on by its velocity times the frame remainder (particles_copy.glsl:199)', () => {
     const moving = settled([{ origin: [1, 2, 3], velocity: [2, 0, -4] }], 0, undefined, null, 0.25);
-    const row = copyInstances(moving, request({}));
+    const row = copiedRows(moving, request({}));
     expect([row[3], row[7], row[11]]).toEqual([1.5, 2, 2]);
   });
 
   it('leaves a particle where it is at no remainder', () => {
     const still = settled([{ origin: [1, 2, 3], velocity: [2, 0, -4] }]);
-    const row = copyInstances(still, request({}));
+    const row = copiedRows(still, request({}));
     expect([row[3], row[7], row[11]]).toEqual([1, 2, 3]);
   });
 
@@ -394,7 +404,7 @@ describe('copyInstances interpolate', () => {
       null,
       0.5
     );
-    const row = copyInstances(hidden, request({}));
+    const row = copiedRows(hidden, request({}));
     expect(row[3]).toBe(-Infinity);
   });
 });

@@ -25,6 +25,7 @@ const RENDERER = {} as THREE.WebGLRenderer;
 const PARTICLES = {
   element: { texels: 7 },
   readsEmitResult: false,
+  frameWords: (_frame: unknown, into = new Uint32Array(1)) => into,
   particleLayout: {
     stride: 1,
     offsets: new Map(['xform', 'velocity', 'flags', 'color', 'custom'].map((member) => [member, 0])),

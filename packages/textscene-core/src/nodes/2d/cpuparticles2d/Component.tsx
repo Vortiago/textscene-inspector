@@ -12,22 +12,26 @@ import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
 import { CanvasItemGroup } from '../../../r3f/components/CanvasItemGroup';
 import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
-import { multiMeshCommands, type CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
+import type { CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
 import type { ImageSize } from '../../../resources/formats/image/imagePixels';
-import { canvasInstancesGeometry } from '../../../r3f/meshes/canvasMeshInstances';
+import { MergedCanvasInstances } from '../../../r3f/meshes/canvasMeshInstances';
 import { particlesFlipbook } from '../../../r3f/particlesFlipbook';
 import { useEmissionTransform } from '../../shared/particles2d/emissionTransform';
-import { poseInstances } from './poseInstances';
+import { writePoseRows } from './poseRows';
 import { particleQuad, particleQuadSize } from '../../shared/particles2d/particleQuad';
 import {
   useParticleResources,
   type ParticleResourceReferences,
 } from '../../shared/cpuparticles/useParticleResources';
-import { loadSimulate } from './simulateModule';
-import type { RenderedParticle } from './simulate';
-import { useSteppedPose } from '../../../r3f/shaderTime/useSteppedPose';
+import { loadSimulate, type SimulateModule } from './simulateModule';
+import type { SettledParticles } from './simulate';
+import { useFrame } from '@react-three/fiber';
+import { canvasShaderTime } from '../../../r3f/shaderTime/canvasShaderTime';
+import { withFrameStep } from '../../../r3f/frameProfile/frameProfile';
+import type { LiveRows } from '../../shared/particles3d/liveRows';
+import { liveCanvasCommands, useLiveCanvasSurfaces } from '../../shared/particles2d/liveCanvasParticles';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import type { CPUParticles2DProperties } from './types';
-import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import { moduleOf, useLazyModuleState } from '../../../resources/useLazyModule';
 
 const NO_RESOURCES: ParticleResourceReferences = {
@@ -36,12 +40,10 @@ const NO_RESOURCES: ParticleResourceReferences = {
   colorInitialRamp: undefined,
 };
 
-/** The pose, and where it draws inside the emitter: through the inverse of its emission transform. */
+/** The emitter's rows, which each stepped frame writes again, and where they draw inside the emitter. */
 interface PlacedPose {
   /** Every slot in draw order, as the multimesh holds them. */
-  readonly slots: readonly RenderedParticle[];
-  /** The active slots, which the classic draw copies the quad for. */
-  readonly particles: readonly RenderedParticle[];
+  readonly live: LiveRows;
   readonly placement: Transform2DColumns;
 }
 
@@ -121,36 +123,54 @@ function useParticlePose(
     () => transform2DFromThreeMatrix(threeMatrixFromTransform2D(emissionTransform).invert()),
     [emissionTransform]
   );
-  const settledPose = useMemo(
-    () => (simulate && settled ? placedPose(simulate.particleSlots(settled), placement) : null),
+  const stepped = useMemo(
+    () => (simulate && settled ? steppedPose(simulate, settled, placement) : null),
     [simulate, settled, placement]
   );
-  return useSteppedPose(
-    settledPose,
-    simulate && settled
-      ? (delta) =>
-          simulate.advanceParticles(settled, delta)
-            ? placedPose(simulate.particleSlots(settled), placement)
-            : null
-      : null
-  );
+  useFrame(({ gl }) => {
+    const { step } = canvasShaderTime(gl);
+    if (!stepped || step <= 0) return;
+    stepped.delta = step;
+    withFrameStep(gl, 'Particles', stepPose, stepped);
+  });
+  return stepped?.pose ?? null;
 }
 
-function placedPose(slots: RenderedParticle[], placement: Transform2DColumns): PlacedPose {
-  return { slots, particles: slots.filter(({ active }) => active), placement };
+/** The pose and what each frame steps it with. */
+interface SteppedPose {
+  readonly pose: PlacedPose;
+  readonly simulate: SimulateModule;
+  readonly settled: SettledParticles;
+  delta: number;
+}
+
+function steppedPose(
+  simulate: SimulateModule,
+  settled: SettledParticles,
+  placement: Transform2DColumns
+): SteppedPose {
+  const live = { rows: new Float32Array(settled.input.props.amount * PARTICLE_INSTANCE_FLOATS), version: 0 };
+  writePoseRows(simulate.particleSlots(settled), live.rows);
+  return { pose: { live, placement }, simulate, settled, delta: 0 };
+}
+
+/**
+ * Steps the emitter through the frame (`cpu_particles_2d.cpp:651-681`) and writes its rows again.
+ * @perFrame
+ */
+function stepPose({ pose, simulate, settled, delta }: SteppedPose): void {
+  if (!simulate.advanceParticles(settled, delta)) return;
+  writePoseRows(simulate.particleSlots(settled), pose.live.rows);
+  pose.live.version++;
 }
 
 /** `canvas_item_add_multimesh` of the pose, a particle an instance (`cpu_particles_2d.cpp:1293`). */
 function particleCommands({ pose, size }: ParticleInput): CanvasShaderCommand[] {
   if (!pose) return [];
-  return multiMeshCommands(
-    [particleQuad(...particleQuadSize(size))],
-    poseInstances(pose.slots),
-    pose.placement
-  );
+  return liveCanvasCommands(particleQuad(...particleQuadSize(size)), pose.live, 1, pose.placement);
 }
 
-/** The texture quad copied for each particle in pose order, or null until the pose exists and for none. */
+/** The texture quad copied for each particle slot in pose order, or null until the pose exists. */
 function useParticleSurfaces(
   { pose, size }: ParticleInput,
   material: CanvasItemMaterialProperties | null
@@ -160,23 +180,21 @@ function useParticleSurfaces(
   const canvasPlacement = useMemo(() => pose && threeMatrixFromTransform2D(pose.placement), [pose]);
   // An unset ViewportTexture reports size 0, so its quads have no area (`viewport.cpp:156-160`).
   const [width, height] = particleQuadSize(size);
-  const geometry = useMemo(
+  const live = pose?.live ?? NO_ROWS;
+  const drawn = useMemo(
     () =>
-      pose && pose.particles.length > 0
-        ? canvasInstancesGeometry(particleQuad(width, height), poseInstances(pose.particles), flipbook)
-        : null,
-    [pose, width, height, flipbook]
+      new MergedCanvasInstances(
+        particleQuad(width, height),
+        live.rows.length / PARTICLE_INSTANCE_FLOATS,
+        true,
+        flipbook
+      ),
+    [live, width, height, flipbook]
   );
-  useDisposeOnRelease(geometry);
-
-  // Each particle has its own colour and alpha, and each quad is wound by its own transform's
-  // determinant. The canvas-item facing draws the mesh once, in index order, so a mirrored particle
-  // composites in emission order.
-  return useMemo(
-    () =>
-      geometry && canvasPlacement
-        ? [{ geometry, vertexColors: 'instance' as const, matrix: canvasPlacement }]
-        : null,
-    [geometry, canvasPlacement]
-  );
+  // One mesh in index order, so a mirrored particle composites in emission order like Godot's.
+  const surfaces = useLiveCanvasSurfaces(live, drawn, canvasPlacement ?? undefined);
+  return pose ? surfaces : null;
 }
+
+/** The rows of no pose, which draw nothing. */
+const NO_ROWS: LiveRows = { rows: new Float32Array(0), version: 0 };

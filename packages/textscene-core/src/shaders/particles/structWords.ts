@@ -19,8 +19,11 @@ export function structLayout(stage: TemplateStageNode, name: string): Layout {
   return blockLayout(struct.members, 'std430', structOf);
 }
 
-/** Zero for a member or an array element that `values` does not give. */
-export function structWords(stage: TemplateStageNode, name: string): (values: MemberValues) => Uint32Array {
+/** Writes `values` into `into` when given, else into new words, with zero for each member they leave out. */
+export type StructWords = (values: MemberValues, into?: Uint32Array) => Uint32Array;
+
+/** The words of Godot's struct `name` as the template lays it out. */
+export function structWords(stage: TemplateStageNode, name: string): StructWords {
   const structOf = structLookup(stage);
   const layout = structLayout(stage, name);
   const layouts = new Map<string, Layout | undefined>();
@@ -31,9 +34,9 @@ export function structWords(stage: TemplateStageNode, name: string): (values: Me
     }
     return layouts.get(type);
   };
-  return (values) => {
-    const words = new Uint32Array(layout.size / 4);
-    writeStruct(words, new Float32Array(words.buffer), nestedLayout, layout, values, 0);
+  return (values, into) => {
+    const words = into?.fill(0) ?? new Uint32Array(layout.size / 4);
+    writeStruct(words, nestedLayout, layout, values, 0);
     return words;
   };
 }
@@ -44,7 +47,6 @@ export function structWords(stage: TemplateStageNode, name: string): (values: Me
  */
 function writeStruct(
   words: Uint32Array,
-  floats: Float32Array,
   nestedLayout: (type: string) => Layout | undefined,
   layout: Layout,
   values: MemberValues,
@@ -62,7 +64,7 @@ function writeStruct(
       if (elements.length > member.arraySize)
         throw new Error(`expected at most ${member.arraySize} ${member.name}, got ${elements.length}`);
       for (let index = 0; index < elements.length; index++)
-        writeStruct(words, floats, nestedLayout, nested, elements[index]!, at + index * member.stride);
+        writeStruct(words, nestedLayout, nested, elements[index]!, at + index * member.stride);
       continue;
     }
     const shape = glslShapeOf(member.type);
@@ -71,25 +73,27 @@ function writeStruct(
         `expected a scalar, vector, matrix or array of struct member, got ${member.type} ${member.name}`
       );
     const isFloat = shape.scalar === 'float';
-    if (typeof value !== 'object') writeLane(words, floats, at / 4, Number(value), isFloat);
+    if (typeof value !== 'object') writeLane(words, at / 4, Number(value), isFloat);
     else {
       const lanes = value as readonly number[];
       for (let index = 0; index < lanes.length; index++)
-        writeLane(words, floats, at / 4 + index, lanes[index]!, isFloat);
+        writeLane(words, at / 4 + index, lanes[index]!, isFloat);
     }
   }
 }
 
+/** Written only by `writeLane`: a float's bits, with no float view of each struct's words. */
+const FLOAT_LANE = new Float32Array(1);
+const FLOAT_LANE_BITS = new Uint32Array(FLOAT_LANE.buffer);
+
 /** @perFrame */
-function writeLane(
-  words: Uint32Array,
-  floats: Float32Array,
-  word: number,
-  lane: number,
-  isFloat: boolean
-): void {
-  if (isFloat) floats[word] = lane;
-  else words[word] = lane >>> 0;
+function writeLane(words: Uint32Array, word: number, lane: number, isFloat: boolean): void {
+  if (!isFloat) {
+    words[word] = lane >>> 0;
+    return;
+  }
+  FLOAT_LANE[0] = lane;
+  words[word] = FLOAT_LANE_BITS[0]!;
 }
 
 /** Where each member of `layout` starts, in words. */

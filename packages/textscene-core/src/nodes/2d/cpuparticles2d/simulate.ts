@@ -55,6 +55,7 @@ import {
 } from '../../shared/cpuparticles/process';
 import { frameSteps } from '../../shared/cpuparticles/frameSteps';
 import { noFrameSteps } from '../../shared/particleSteps/fixedSteps';
+import { orderScratch, sortRowsByKey, type OrderScratch } from '../../shared/gpuparticles/instanceOrder';
 import { colorAt, colorCount, vector2At, vector2Count } from '../../../resources/shapes/packedElements';
 import { degToRad, degToRadf, lerpf, multiplyColor, TAU } from '../../../godot/math/math.js';
 import { storedColor, storedReal as f, storedTransform2D, storedVector2 } from '../../../godot/math/real.js';
@@ -102,7 +103,7 @@ export interface RenderedParticle {
   /** Godot's `p.color`: sRGB, alpha included, curve, ramp and hue applied. */
   color: Rgba;
   /** Godot's `p.custom`, read as `INSTANCE_CUSTOM`: y the phase, z the flipbook frame, w the life ratio. */
-  custom: readonly [number, number, number, number];
+  custom: [number, number, number, number];
   /** `p.time`, in seconds. The `draw_order = Lifetime` sort key. */
   age: number;
   /** The particle's index in the emitter, which is its `draw_order = Index` order. */
@@ -171,6 +172,8 @@ export function settleParticles(authored: ParticleSimInput): SettledParticles | 
     emissionXform,
     velocityXform: { ...emissionXform, tx: 0, ty: 0 },
     frameRemainder: 0,
+    slots: Array.from({ length: pcount }, newSlot),
+    order: orderScratch(pcount),
   };
 
   const emitter: SettledEmitter = {
@@ -199,8 +202,11 @@ export function advanceParticles({ input, emitter, state }: SettledParticles, de
 /** Written by `advanceParticles` for each frame it steps. */
 const frame = noFrameSteps();
 
-/** Every particle slot in draw order, inactive ones too. */
-export function particleSlots({ input, state }: SettledParticles): RenderedParticle[] {
+/**
+ * Every particle slot in draw order, inactive ones too, valid until the next call.
+ * @perFrame
+ */
+export function particleSlots({ input, state }: SettledParticles): readonly RenderedParticle[] {
   return collectPose(state, input.props);
 }
 
@@ -259,6 +265,9 @@ interface SimState {
   velocityXform: Transform2DColumns;
   /** `frame_remainder`: the seconds a `fixed_fps` emitter has not stepped yet. */
   frameRemainder: number;
+  /** Every slot in draw order, which `particleSlots` writes again in place. */
+  slots: RenderedParticle[];
+  order: OrderScratch;
 }
 
 function newParticle(): Particle {
@@ -721,25 +730,43 @@ function sampledScale(input: ParticleSimInput, tv: number): Vector2 {
 /** Written by `sampledScale` on each call. */
 const scaleOfAge: Vector2 = { x: 1, y: 1 };
 
-/** Global coords stay in canvas space: `inv_emission_transform` is never set (`cpu_particles_2d.h:142`). */
-function collectPose(state: SimState, props: CPUParticles2DProperties): RenderedParticle[] {
-  const order = state.particles.map((_, index) => index);
-  if (props.draw_order === CPUParticles2DDrawOrder.LIFETIME) {
-    // SortLifetime compares `time > time`, so oldest first.
-    order.sort((a, b) => state.particles[b]!.time - state.particles[a]!.time);
+/**
+ * Global coords stay in canvas space: `inv_emission_transform` is never set (`cpu_particles_2d.h:142`).
+ * @perFrame
+ */
+function collectPose(state: SimState, props: CPUParticles2DProperties): readonly RenderedParticle[] {
+  const { particles, slots, order } = state;
+  const isByLifetime = props.draw_order === CPUParticles2DDrawOrder.LIFETIME;
+  // SortLifetime compares `time > time`, so oldest first: the key is the negated age.
+  if (isByLifetime) {
+    for (let index = 0; index < particles.length; index++) order.keys[index] = -particles[index]!.time;
+    sortRowsByKey(order, particles.length);
   }
+  for (let slot = 0; slot < particles.length; slot++) {
+    const index = isByLifetime ? order.rows[slot]! : slot;
+    writeSlot(slots[slot]!, particles[index]!, index);
+  }
+  return slots;
+}
 
-  const pose: RenderedParticle[] = [];
-  for (const index of order) {
-    const p = state.particles[index]!;
-    pose.push({
-      transform: p.transform,
-      color: p.color,
-      custom: [p.custom[0], p.custom[1], p.custom[2], p.custom[3]],
-      age: p.time,
-      index,
-      active: p.active,
-    });
-  }
-  return pose;
+/** @notPerFrame runs once for each slot of a settle */
+function newSlot(): RenderedParticle {
+  return {
+    transform: TRANSFORM2D_IDENTITY,
+    color: { r: 1, g: 1, b: 1, a: 1 },
+    custom: [0, 0, 0, 0],
+    age: 0,
+    index: 0,
+    active: false,
+  };
+}
+
+/** @perFrame */
+function writeSlot(slot: RenderedParticle, p: Particle, index: number): void {
+  slot.transform = p.transform;
+  slot.color = p.color;
+  for (let lane = 0; lane < 4; lane++) slot.custom[lane] = p.custom[lane]!;
+  slot.age = p.time;
+  slot.index = index;
+  slot.active = p.active;
 }

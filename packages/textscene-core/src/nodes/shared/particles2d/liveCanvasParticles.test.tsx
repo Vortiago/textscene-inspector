@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { renderHook } from '@testing-library/react';
+import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../particles3d/particleBuffer';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
+import type { LiveRows } from '../particles3d/liveRows';
+import { liveCanvasCommands, LiveCanvasInstances, useLiveCanvasSurfaces } from './liveCanvasParticles';
+
+const TRANSFORM = [1, 0, 0, 7, 0, 1, 0, 9];
+const COLOR = [1, 0.5, 0.25, 0.75];
+const CUSTOM = [0, 0, 0.5, 0];
+
+/** `count` particle rows, each at `x` in its origin. */
+function liveRows(count: number, x = 7): LiveRows {
+  const rows = new Float32Array(count * PARTICLE_INSTANCE_FLOATS);
+  for (let row = 0; row < count; row++) {
+    const at = row * PARTICLE_INSTANCE_FLOATS;
+    rows.set(TRANSFORM, at);
+    rows[at + 3] = x;
+    rows.set(COLOR, at + PARTICLE_COLOR_OFFSET);
+    rows.set(CUSTOM, at + PARTICLE_CUSTOM_OFFSET);
+  }
+  return { rows, version: 0 };
+}
+
+const floatsOf = (words: Uint32Array) => [...new Float32Array(words.buffer)];
+
+describe('LiveCanvasInstances', () => {
+  it('packs each row as its transform, then its colour, then its custom data', () => {
+    expect(floatsOf(new LiveCanvasInstances(liveRows(1), 1).words)).toEqual([
+      ...TRANSFORM,
+      ...COLOR,
+      ...CUSTOM,
+    ]);
+  });
+
+  it('draws one instance a particle, each `trailSize` rows long (`renderer_canvas_render_rd.cpp:2815-2818`)', () => {
+    const instances = new LiveCanvasInstances(liveRows(6), 3);
+    expect([instances.count, instances.trailSize, floatsOf(instances.words).length]).toEqual([2, 3, 6 * 16]);
+  });
+
+  it('packs the rows again once they have moved in place', () => {
+    const live = liveRows(1);
+    const instances = new LiveCanvasInstances(live, 1);
+    expect(floatsOf(instances.words)[3]).toBe(7);
+    live.rows[3] = 8;
+    live.version++;
+    expect([floatsOf(instances.words)[3], instances.version]).toEqual([8, 1]);
+  });
+});
+
+describe('liveCanvasCommands', () => {
+  const quad = () => new THREE.PlaneGeometry(1, 1);
+
+  it('gives one multimesh command over the live rows, placed by the transform', () => {
+    const live = liveRows(2);
+    const transform = [1, 0, 0, 1, 5, 6] as const;
+    const [command, ...rest] = liveCanvasCommands(quad(), live, 1, transform);
+
+    expect(rest).toEqual([]);
+    expect(command).toMatchObject({ kind: 'multimesh', transform });
+    expect(command!.kind === 'multimesh' && command!.instances.count).toBe(2);
+  });
+
+  it('gives no command while no row lives', () => {
+    expect(liveCanvasCommands(quad(), liveRows(0), 1)).toEqual([]);
+  });
+});
+
+describe('useLiveCanvasSurfaces', () => {
+  /** A geometry that records the x of each write's first row. */
+  function recorder() {
+    const writes: number[] = [];
+    const drawn = {
+      geometry: new THREE.BufferGeometry(),
+      write: (rows: Float32Array) => writes.push(rows[3]!),
+    };
+    drawn.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+    return { drawn, writes };
+  }
+
+  it('writes the rows at once, so the first draw has them', () => {
+    const { drawn, writes } = recorder();
+    renderHook(() => useLiveCanvasSurfaces(liveRows(1), drawn));
+    expect(writes).toEqual([7]);
+  });
+
+  it('writes the rows again before a draw once they have moved, with no React render', () => {
+    const live = liveRows(1);
+    const { drawn, writes } = recorder();
+    const { result } = renderHook(() => useLiveCanvasSurfaces(live, drawn));
+    const [surface] = result.current;
+    surface!.beforeDraw!();
+    live.rows[3] = 8;
+    live.version++;
+    surface!.beforeDraw!();
+    expect(writes).toEqual([7, 8]);
+  });
+});

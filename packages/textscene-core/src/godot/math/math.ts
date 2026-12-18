@@ -435,7 +435,10 @@ export function snapped(value: number, step: number): number {
   return step !== 0 ? Math.floor(value / step + 0.5) * step : value;
 }
 
-/** `Math::posmod` (`core/math/math_funcs.h:313-320`): the remainder, folded to the divisor's sign. */
+/**
+ * `Math::posmod` (`core/math/math_funcs.h:313-320`): the remainder, folded to the divisor's sign.
+ * @perFrame
+ */
 export function posmod(x: number, y: number): number {
   const value = x % y;
   return (value < 0 && y > 0) || (value > 0 && y < 0) ? value + y : value;

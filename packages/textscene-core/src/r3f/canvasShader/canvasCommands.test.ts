@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { withGodotAttributes } from '../../shaders/spatial/meshAttributes';
-import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';
+import { canvasInstances, type CanvasInstances } from '../../shaders/canvas/canvasMultiMesh';
 import { mutableCanvasRect } from '../../shaders/canvas/canvasRect';
 import { emulatedPointGeometry } from '../../shaders/template/emulatedPoints';
 import {
@@ -15,7 +15,7 @@ import {
   boundByItem,
   meshCommands,
   multiMeshCommands,
-  particleCommands,
+  instancedCommands,
   sameCommandLayout,
   surfaceCommands,
   writeRectRun,
@@ -216,19 +216,21 @@ describe('multiMeshCommands', () => {
   });
 });
 
-describe('particleCommands', () => {
-  const ROW = {
-    transform: new Float32Array([1, 0, 0, 7, 0, 1, 0, 9]),
-    color: new Float32Array([1, 1, 1, 1]),
-    customData: new Float32Array([0, 0, 0, 0]),
-  };
+describe('instancedCommands', () => {
+  /** Instances of `count` particles, `trailSize` rows each. */
+  const instances = (count: number, trailSize: number): CanvasInstances => ({
+    count,
+    words: new Uint32Array(count * trailSize * 16),
+    usesColors: true,
+    usesCustomData: true,
+    trailSize,
+  });
 
-  it('draws one instance a particle, `trailSize` rows each', () => {
-    const [command] = particleCommands(canvasSurfaceGeometry(TRIANGLE), [ROW, ROW, ROW, ROW], 2);
+  it('draws the instances it is given, a command a geometry', () => {
+    const drawn = instances(2, 2);
+    const [command] = instancedCommands([canvasSurfaceGeometry(TRIANGLE)], drawn);
 
-    expect(command?.kind === 'multimesh' && [command.instances.count, command.instances.trailSize]).toEqual([
-      2, 2,
-    ]);
+    expect(command?.kind === 'multimesh' && command.instances).toBe(drawn);
   });
 
   it('reads the bones and weights a trail ribbon binds its rows with', () => {
@@ -241,7 +243,7 @@ describe('particleCommands', () => {
       VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
       new THREE.Float32BufferAttribute([1, 0, 0, 0, 0.5, 0.5, 0, 0, 1, 0, 0, 0], 4)
     );
-    const [command] = particleCommands(geometry, [ROW, ROW, ROW], 3);
+    const [command] = instancedCommands([geometry], instances(1, 3));
 
     expect(command?.kind === 'multimesh' && [...command.arrays.skin!.bones]).toEqual([
       0, 1, 0, 0, 1, 2, 0, 0, 2, 2, 0, 0,
@@ -249,7 +251,7 @@ describe('particleCommands', () => {
   });
 
   it('gives no command for no particle', () => {
-    expect(particleCommands(canvasSurfaceGeometry(TRIANGLE), [], 1)).toEqual([]);
+    expect(instancedCommands([canvasSurfaceGeometry(TRIANGLE)], instances(0, 1))).toEqual([]);
   });
 });
 

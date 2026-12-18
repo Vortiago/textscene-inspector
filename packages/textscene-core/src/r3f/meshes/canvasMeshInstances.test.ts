@@ -6,7 +6,8 @@ import {
   type GodotSurface,
 } from '../../resources/meshes/godotSurface';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
-import { canvasInstancesGeometry } from './canvasMeshInstances';
+import { canvasInstancesGeometry, MergedCanvasInstances } from './canvasMeshInstances';
+import { PARTICLE_INSTANCE_FLOATS } from '../../godot/scene/cpuParticles.js';
 import { sRGBChannelToLinear } from '../../utils/colorSpace';
 
 /** A 10 by 10 quad at the origin, with UVs, as `godotSurfacesGeometry` builds it. */
@@ -149,5 +150,39 @@ describe('canvasInstancesGeometry', () => {
 
     expect(geometry.getAttribute('position').count).toBe(6);
     expect(geometry.getIndex()).toBeNull();
+  });
+});
+
+describe('MergedCanvasInstances', () => {
+  /** Particle rows of the 2D transforms, white, with no custom data. */
+  function rows(...transforms: number[][]): Float32Array {
+    const written = new Float32Array(transforms.length * PARTICLE_INSTANCE_FLOATS);
+    transforms.forEach((transform, index) => {
+      written.set(transform, index * PARTICLE_INSTANCE_FLOATS);
+      written.fill(1, index * PARTICLE_INSTANCE_FLOATS + 8, index * PARTICLE_INSTANCE_FLOATS + 12);
+    });
+    return written;
+  }
+
+  it('places the copies again in the same attribute for new rows', () => {
+    const merged = new MergedCanvasInstances(quad(), 1, false, null);
+    merged.write(rows(AT_ORIGIN));
+    const position = merged.geometry.getAttribute('position');
+    const version = position.version;
+
+    merged.write(rows([1, 0, 0, 5, 0, 1, 0, 0]));
+
+    expect(merged.geometry.getAttribute('position')).toBe(position);
+    expect(position.version).toBeGreaterThan(version);
+    expect(Array.from(position.array).slice(0, 6)).toEqual([5, -0, 0, 15, -0, 0]);
+  });
+
+  it('gives a copy with a zero transform no area', () => {
+    const merged = new MergedCanvasInstances(quad(), 2, false, null);
+    merged.write(rows(AT_ORIGIN, [0, 0, 0, 0, 0, 0, 0, 0]));
+
+    expect(new Set(Array.from(merged.geometry.getAttribute('position').array).slice(12))).toEqual(
+      new Set([0])
+    );
   });
 });

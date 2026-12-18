@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
@@ -87,16 +88,18 @@ function settledRow(count: number, sections: number) {
     flying(Math.trunc(row / sections), count)
   );
   const layout = sections > 1 ? { sections, depth: sections, frameDelta: 1 / 30 } : null;
-  return poseOfElements(elements, { phase: 0, layout, frameRemainder: 0 });
+  return poseOfElements(elements, { phase: 0, layout, frameRemainder: 0 }, null);
 }
 
 /** The draw the emitter makes over `count` settled particles, with the trail its properties ask for. */
 function Draws({ properties, count }: { properties: GPUParticles3DProperties; count: number }) {
   const bindPoses = useParticleTrailPoses(properties);
+  const sections = bindPoses?.length ?? 1;
+  const live = useMemo(() => ({ pose: settledRow(count, sections), version: 0 }), [count, sections]);
   return (
     <ParticleDraws
       properties={properties}
-      settled={settledRow(count, bindPoses?.length ?? 1)}
+      live={live}
       emissionTransform={identityTransform3D()}
       bindPoses={bindPoses}
     />
@@ -171,8 +174,31 @@ describe('<ParticleDraws>', () => {
     expect(await instancedOf({ material_overlay: 'SubResource("Overlay")' })).toHaveLength(2);
   });
 
-  it('draws nothing for no live particle', async () => {
-    expect(await meshesOf(draws({}, PLAIN_RESOURCES, 0))).toHaveLength(0);
+  it('hides every slot of the amount while no particle lives, as Godot draws the whole amount', async () => {
+    const [drawn] = await meshesOf(draws({}, PLAIN_RESOURCES, 0));
+    expect([instanceCountOf(drawn!), xOf(drawn!, 0)]).toEqual([4, -Infinity]);
+  });
+});
+
+describe('<ParticleDraws> of a live pose', () => {
+  it('draws a new pose in the next frame, with no React render', async () => {
+    const live = { pose: settledRow(4, 1), version: 0 };
+    const properties = emitterNode(ROW_OF_FOUR).properties as GPUParticles3DProperties;
+    const Scoped = withGeometryInstance(() => (
+      <ParticleDraws properties={properties} live={live} emissionTransform={identityTransform3D()} />
+    ));
+    const renderer = await ReactThreeTestRenderer.create(
+      <ResourceLoaderProvider loader={createFakeResourceLoader().loader}>
+        <SceneResourcesProvider internalResources={PLAIN_RESOURCES} externalResources={[]}>
+          <Scoped node={emitterNode(ROW_OF_FOUR)} />
+        </SceneResourcesProvider>
+      </ResourceLoaderProvider>
+    );
+    live.pose = settledRow(2, 1);
+    live.version++;
+    await renderer.advanceFrames(1, 0.016);
+    const drawn = renderer.scene.findAll((node) => node.type === 'Mesh')[0]!.instance as THREE.Mesh;
+    expect([xOf(drawn, 0), xOf(drawn, 2)]).toEqual([Math.fround(0.6), -Infinity]);
   });
 });
 
@@ -199,9 +225,10 @@ describe('<ParticleDraws> under a turning camera', () => {
       async turnQuarter() {
         camera.rotation.y = Math.PI / 2;
         camera.updateMatrixWorld(true);
-        // The frame reads the camera, and the settle of its state draws the instances in a later act.
+        // One frame reads the camera and the next one copies the rows with it.
         await renderer.advanceFrames(1, 0.016);
         await ReactThreeTestRenderer.act(async () => undefined);
+        await renderer.advanceFrames(1, 0.016);
       },
     };
   }

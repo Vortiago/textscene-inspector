@@ -19,43 +19,50 @@ const SKINNED = new Set([
   'color',
 ]);
 
-/**
- * `source` once for each particle of `copies`, each vertex skinned by the section rows of its
- * particle. `copies` holds `sections` rows for each particle in the layout of the particle buffer,
- * the bind pose already multiplied in. The vertex colour is multiplied by the weighted colour of the
- * sections, and is always written, white where the mesh has none.
- */
-export function skinTrailGeometry(
-  source: THREE.BufferGeometry,
-  copies: Float32Array,
-  sections: number
-): THREE.BufferGeometry {
-  const particles = copies.length / (sections * PARTICLE_INSTANCE_FLOATS);
-  const skin = skinOf(source);
-  const vertexCount = skin.positions.count;
-  const positions = new Float32Array(particles * vertexCount * 3);
-  const normals = skin.normals ? new Float32Array(particles * vertexCount * 3) : null;
-  const colours = new Float32Array(particles * vertexCount * 4);
-  for (let particle = 0; particle < particles; particle++) {
-    for (let vertex = 0; vertex < vertexCount; vertex++) {
-      skinVertex(skin, vertex, copies, particle * sections, particle * vertexCount + vertex, {
-        positions,
-        normals,
-        colours,
-      });
+/** `source` once a particle, skinned in place by each write from its section rows with the bind pose. */
+export class TrailSkin {
+  readonly geometry = new THREE.BufferGeometry();
+  private readonly skin: Skin;
+  private readonly skinned: Skinned;
+
+  constructor(
+    source: THREE.BufferGeometry,
+    private readonly particles: number
+  ) {
+    this.skin = skinOf(source);
+    const vertexCount = this.skin.positions.count;
+    this.skinned = {
+      positions: new Float32Array(particles * vertexCount * 3),
+      normals: this.skin.normals ? new Float32Array(particles * vertexCount * 3) : null,
+      colours: new Float32Array(particles * vertexCount * 4),
+    };
+    const { geometry, skinned } = this;
+    geometry.setAttribute('position', new THREE.BufferAttribute(skinned.positions, 3));
+    if (skinned.normals) geometry.setAttribute('normal', new THREE.BufferAttribute(skinned.normals, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(skinned.colours, 4));
+    for (const [name, attribute] of Object.entries(source.attributes)) {
+      if (!SKINNED.has(name))
+        geometry.setAttribute(name, repeated(attribute as THREE.BufferAttribute, particles));
     }
+    geometry.setIndex(repeatedIndex(source.getIndex(), vertexCount, particles));
   }
 
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  if (normals) merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  merged.setAttribute('color', new THREE.BufferAttribute(colours, 4));
-  for (const [name, attribute] of Object.entries(source.attributes)) {
-    if (!SKINNED.has(name))
-      merged.setAttribute(name, repeated(attribute as THREE.BufferAttribute, particles));
+  /**
+   * Skins each copy by the `sections` rows of its particle in `copies`.
+   * @perFrame
+   */
+  write(copies: Float32Array, sections: number): void {
+    const { skin, skinned } = this;
+    const vertexCount = skin.positions.count;
+    skinned.colours.fill(0);
+    for (let particle = 0; particle < this.particles; particle++) {
+      for (let vertex = 0; vertex < vertexCount; vertex++)
+        skinVertex(skin, vertex, copies, particle * sections, particle * vertexCount + vertex, skinned);
+    }
+    this.geometry.getAttribute('position').needsUpdate = true;
+    this.geometry.getAttribute('color').needsUpdate = true;
+    if (skinned.normals) this.geometry.getAttribute('normal').needsUpdate = true;
   }
-  merged.setIndex(repeatedIndex(source.getIndex(), vertexCount, particles));
-  return merged;
 }
 
 interface Skin {
@@ -92,6 +99,7 @@ function skinOf(source: THREE.BufferGeometry): Skin {
  * One vertex of one particle, written at `out`: `Σ weight * (M * position)`, `normalize(Σ weight *
  * (mat3(M) * normal))` and the vertex colour times `Σ weight * colour[bone]`, over the bone slots
  * that count.
+ * @perFrame
  */
 function skinVertex(
   skin: Skin,

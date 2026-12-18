@@ -96,7 +96,6 @@ export class ParticleProcess {
   private readonly element: ElementTarget;
   private sourceWords: Uint32Array;
   private limits: Uint32Array;
-  private readonly frameWords = new WeakMap<ParticleFrame, Uint32Array>();
   /** Written by `historyWords` for a trail's frames, at the length they fill. */
   private history: Uint32Array | null = null;
   /** Written by each read: a playing view reads every frame. */
@@ -146,7 +145,7 @@ export class ParticleProcess {
   }
 
   /** A trail runs the heads, then the sections that read them (`particles_storage.cpp:1202-1212`). */
-  step(renderer: THREE.WebGLRenderer, frames: readonly ParticleFrame[], push: ParticlePush): void {
+  step(renderer: THREE.WebGLRenderer, frames: readonly Uint32Array[], push: ParticlePush): void {
     const { draw } = this.particles;
     this.writeFrames(draw, frames);
     this.setParams(draw, push, false);
@@ -174,7 +173,7 @@ export class ParticleProcess {
   /** Captures each particle's next call per round, until one is empty, `max` are in or `signal` aborts. */
   async captureRounds(
     renderer: THREE.WebGLRenderer,
-    frames: readonly ParticleFrame[],
+    frames: readonly Uint32Array[],
     push: ParticlePush,
     max: number,
     signal: AbortSignal
@@ -197,29 +196,22 @@ export class ParticleProcess {
     return rounds;
   }
 
-  private writeFrames(draw: ComputeDraw, frames: readonly ParticleFrame[]): void {
+  /** `frames` holds the words of each section's `FrameParams`, newest first. */
+  private writeFrames(draw: ComputeDraw, frames: readonly Uint32Array[]): void {
     draw.buffers.get('frame_history')?.write(this.historyWords(frames));
   }
 
   /** Each frame's words in turn, in one kept buffer: a trail replays the same frames each step. */
-  private historyWords(frames: readonly ParticleFrame[]): Uint32Array {
-    if (frames.length === 1) return this.wordsOf(frames[0]!);
+  private historyWords(frames: readonly Uint32Array[]): Uint32Array {
+    if (frames.length === 1) return frames[0]!;
     let length = 0;
-    for (let index = 0; index < frames.length; index++) length += this.wordsOf(frames[index]!).length;
+    for (let index = 0; index < frames.length; index++) length += frames[index]!.length;
     if (this.history?.length !== length) this.history = new Uint32Array(length);
     for (let index = 0, offset = 0; index < frames.length; index++) {
-      const words = this.wordsOf(frames[index]!);
-      this.history.set(words, offset);
-      offset += words.length;
+      this.history.set(frames[index]!, offset);
+      offset += frames[index]!.length;
     }
     return this.history;
-  }
-
-  // A trail's frame steps `sections` times, and its words never change.
-  private wordsOf(frame: ParticleFrame): Uint32Array {
-    let words = this.frameWords.get(frame);
-    if (!words) this.frameWords.set(frame, (words = this.particles.frameWords(frame)));
-    return words;
   }
 
   /** Draws `draw` over a copy of the current rows into the next ones. */

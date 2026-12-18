@@ -53,6 +53,8 @@ export function particlesOfWords(words: Uint32Array, layout: ParticleLayout): Wo
 
 /** `at` refills one particle in place, so a playing view decodes every frame without a particle each. */
 export interface WordParticles {
+  /** The words it reads, which a later read may rewrite in place. */
+  readonly words: Uint32Array;
   readonly length: number;
   /** The particle at `index`, valid until the next call. */
   at(index: number): GpuParticle;
@@ -82,7 +84,7 @@ class WordParticleReader implements WordParticles {
   };
 
   constructor(
-    private readonly words: Uint32Array,
+    readonly words: Uint32Array,
     private readonly layout: ParticleLayout
   ) {
     this.floats = new Float32Array(words.buffer, words.byteOffset, words.length);

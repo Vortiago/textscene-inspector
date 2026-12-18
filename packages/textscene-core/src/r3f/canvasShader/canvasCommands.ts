@@ -21,11 +21,7 @@ import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
 import type { AtlasCellRects } from '../../resources/useTexture2D';
 import type { CanvasVertexArrays, CanvasVertexSkin } from '../../shaders/canvas/canvasAttributes';
-import {
-  canvasInstances,
-  particleInstances,
-  type CanvasInstances,
-} from '../../shaders/canvas/canvasMultiMesh';
+import { canvasInstances, type CanvasInstances } from '../../shaders/canvas/canvasMultiMesh';
 import { vertexStageBones } from '../../shaders/spatial/meshAttributes';
 import {
   textureRectRegion,
@@ -268,29 +264,22 @@ export function multiMeshCommands(
   transform?: Transform2DColumns
 ): CanvasShaderCommand[] {
   if (instances.length === 0) return [];
-  const drawn = canvasInstances(instances);
+  return instancedCommands(geometries, canvasInstances(instances), transform);
+}
+
+/** A multimesh command a surface over `instances`, which may move (renderer_canvas_render_rd.cpp:2802). */
+export function instancedCommands(
+  geometries: readonly THREE.BufferGeometry[],
+  instances: CanvasInstances,
+  transform?: Transform2DColumns
+): CanvasShaderCommand[] {
+  if (instances.count === 0) return [];
   return geometries.map((geometry) => ({
     kind: 'multimesh',
     arrays: vertexArraysOf(geometry, undefined, GODOT_FRAME_Y),
-    instances: drawn,
+    instances,
     ...(transform && { transform }),
   }));
-}
-
-/** `trailSize` copied rows a particle (`renderer_canvas_render_rd.cpp:2802-2818`). */
-export function particleCommands(
-  geometry: THREE.BufferGeometry,
-  rows: readonly MultiMeshInstance[],
-  trailSize: number
-): CanvasShaderCommand[] {
-  if (rows.length === 0) return [];
-  return [
-    {
-      kind: 'multimesh',
-      arrays: vertexArraysOf(geometry, undefined, GODOT_FRAME_Y),
-      instances: particleInstances(rows, trailSize),
-    },
-  ];
 }
 
 /** The sign that turns a geometry's y into Godot's, which runs down: three's runs up. */

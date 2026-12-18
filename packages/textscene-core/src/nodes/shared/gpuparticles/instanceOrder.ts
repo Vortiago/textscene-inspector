@@ -30,61 +30,104 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { GpuDrawOrder } from '../../../godot/scene/particles3d';
-
 /** What the order reads of the settled particles. */
 export interface OrderInput {
   /** The system phase after the last step. */
-  phase: number;
+  readonly phase: number;
   /** The particle index of each live particle. */
-  indices: Int32Array;
-  /** The particle count of the emitter, dead slots included. */
-  amount: number;
+  readonly indices: Int32Array;
+}
+
+/** The storage an order reuses, a place for each particle of the emitter. */
+export interface OrderScratch {
+  /** The live rows in draw order, once an order has written them. */
+  readonly rows: Int32Array;
+  /** Each live row's sort key. */
+  readonly keys: Float64Array;
+  /** The other half of each merge. */
+  readonly spare: Int32Array;
 }
 
 /**
- * The live rows in draw order, or null for the index order. `depthOf` gives the position of a row
- * along the view axis, and is null before the camera is known.
+ * @canonical The storage a particle draw order reuses
+ * @notPerFrame runs once for each emitter amount
  */
-export function rowsInDrawOrder(
-  drawOrder: number,
-  input: OrderInput,
-  depthOf: ((row: number) => number) | null
-): Int32Array | null {
-  const { indices } = input;
-  switch (drawOrder) {
-    case GpuDrawOrder.LIFETIME: {
-      const slotOf = lifetimeSlot(input);
-      return rowsSortedBy(indices.length, (row) => slotOf(indices[row]!));
-    }
-    case GpuDrawOrder.REVERSE_LIFETIME: {
-      const slotOf = lifetimeSlot(input);
-      return rowsSortedBy(indices.length, (row) => input.amount - 1 - slotOf(indices[row]!));
-    }
-    case GpuDrawOrder.VIEW_DEPTH:
-      return depthOf ? rowsSortedBy(indices.length, depthOf) : null;
-    default:
-      return null;
-  }
+export function orderScratch(amount: number): OrderScratch {
+  return { rows: new Int32Array(amount), keys: new Float64Array(amount), spare: new Int32Array(amount) };
 }
 
 /**
- * The slot a particle is drawn at. The shader reads slot `s` from particle `src(s)`: it starts
- * `split` in and wraps at `limit`. This is the inverse.
+ * The live rows oldest first, as the shader reads the slots of `amount` particles.
+ * @perFrame
  */
-function lifetimeSlot({ phase, amount }: OrderInput): (particle: number) => number {
-  const split = (Math.min(Math.trunc(amount * phase), amount - 1) + 1) % amount;
-  const limit = amount - split;
-  return (particle) => (particle >= split ? particle - split : particle + limit);
+export function orderByLifetime(input: OrderInput, amount: number, scratch: OrderScratch): void {
+  const split = lifetimeSplit(input.phase, amount);
+  for (let row = 0; row < input.indices.length; row++)
+    scratch.keys[row] = lifetimeSlot(input.indices[row]!, split, amount);
+  sortRowsByKey(scratch, input.indices.length);
 }
 
-/** The rows by ascending key. `sort` is stable, so equal keys keep the index order. */
-function rowsSortedBy(count: number, keyOf: (row: number) => number): Int32Array {
-  const keys = new Float64Array(count);
-  const rows = new Int32Array(count);
-  for (let row = 0; row < count; row++) {
-    keys[row] = keyOf(row);
-    rows[row] = row;
+/**
+ * The live rows newest first.
+ * @perFrame
+ */
+export function orderByReverseLifetime(input: OrderInput, amount: number, scratch: OrderScratch): void {
+  const split = lifetimeSplit(input.phase, amount);
+  for (let row = 0; row < input.indices.length; row++)
+    scratch.keys[row] = amount - 1 - lifetimeSlot(input.indices[row]!, split, amount);
+  sortRowsByKey(scratch, input.indices.length);
+}
+
+/**
+ * The slot the shader starts reading from at `phase`.
+ * @perFrame
+ */
+function lifetimeSplit(phase: number, amount: number): number {
+  return (Math.min(Math.trunc(amount * phase), amount - 1) + 1) % amount;
+}
+
+/**
+ * The slot a particle is drawn at: the inverse of the shader's read, which starts `split` in and wraps.
+ * @perFrame
+ */
+function lifetimeSlot(particle: number, split: number, amount: number): number {
+  return particle >= split ? particle - split : particle + amount - split;
+}
+
+/**
+ * Sorts the first `count` rows by `scratch.keys`, stable, as a merge sort in the scratch's own storage.
+ * @canonical A stable particle sort with no garbage
+ * @perFrame
+ */
+export function sortRowsByKey(scratch: OrderScratch, count: number): void {
+  const { keys } = scratch;
+  let from = scratch.rows;
+  let to = scratch.spare;
+  for (let row = 0; row < count; row++) from[row] = row;
+  for (let width = 1; width < count; width *= 2) {
+    for (let start = 0; start < count; start += 2 * width)
+      mergeRuns(from, to, keys, start, Math.min(start + width, count), Math.min(start + 2 * width, count));
+    const merged = to;
+    to = from;
+    from = merged;
   }
-  return rows.sort((a, b) => keys[a]! - keys[b]!);
+  // A loop, not `set` of a `subarray`: no view object each frame.
+  if (from !== scratch.rows) for (let row = 0; row < count; row++) scratch.rows[row] = from[row]!;
+}
+
+/** @perFrame */
+function mergeRuns(
+  from: Int32Array,
+  to: Int32Array,
+  keys: Float64Array,
+  start: number,
+  middle: number,
+  end: number
+): void {
+  let left = start;
+  let right = middle;
+  for (let at = start; at < end; at++) {
+    const takesLeft = right >= end || (left < middle && keys[from[left]!]! <= keys[from[right]!]!);
+    to[at] = takesLeft ? from[left++]! : from[right++]!;
+  }
 }

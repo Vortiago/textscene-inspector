@@ -1,5 +1,6 @@
 import { truncate } from '@textscene/utils/truncate';
 import type { ParticleFrame } from './particleProcess';
+import type { StructWords } from './structWords';
 
 /** A zeroed `ParticlesFrameParams` whose frame no step reaches (`particles_storage.cpp:1490-1495`). */
 const UNSET_FRAME: ParticleFrame = {
@@ -19,28 +20,39 @@ const UNSET_FRAME: ParticleFrame = {
   interp_to_end: 0,
 };
 
-/** `frame_history`: the frames of the last `depth` steps, newest first, which a trail's sections replay. */
+/** `frame_history`: the words of the last `depth` steps' frames, which a trail's sections replay. */
 export class FrameHistory {
-  private readonly frames: ParticleFrame[];
-  /** Written by `trailFrames` on each call. */
-  private readonly trail: ParticleFrame[] = [];
+  /** A ring of words: each push writes over the oldest frame's. */
+  private readonly frames: Uint32Array[];
+  private newest = 0;
+  /** Written by `trailWords` on each call. */
+  private readonly trail: Uint32Array[] = [];
 
-  constructor(depth: number) {
-    this.frames = new Array<ParticleFrame>(depth).fill(UNSET_FRAME);
+  constructor(
+    depth: number,
+    private readonly encode: StructWords
+  ) {
+    this.frames = Array.from({ length: depth }, () => encode(UNSET_FRAME));
   }
 
-  /** `particles_storage.cpp:826-830`. */
+  /**
+   * `particles_storage.cpp:826-830`.
+   * @perFrame
+   */
   push(frame: ParticleFrame): void {
-    this.frames.pop();
-    this.frames.unshift(frame);
+    this.newest = (this.newest + this.frames.length - 1) % this.frames.length;
+    this.encode(frame, this.frames[this.newest]);
   }
 
-  /** `trail_params`, a frame a section (`particles_storage.cpp:1164-1176`), valid until the next call. */
-  trailFrames(sections: number): readonly ParticleFrame[] {
+  /**
+   * `trail_params`, a frame's words a section (`particles_storage.cpp:1164-1176`), valid until the next call.
+   * @perFrame
+   */
+  trailWords(sections: number): readonly Uint32Array[] {
     const depth = this.frames.length;
     const { trail } = this;
     for (let section = 0; section < sections; section++)
-      trail[section] = this.frames[Math.trunc((section * depth) / sections)]!;
+      trail[section] = this.frames[(this.newest + Math.trunc((section * depth) / sections)) % depth]!;
     truncate(trail, sections);
     return trail;
   }

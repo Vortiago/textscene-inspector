@@ -7,17 +7,20 @@ import type { ShaderSettle } from '../../../r3f/particlesShader/shaderSettle';
 const RENDERER = {} as THREE.WebGLRenderer;
 const SETTLE = { pose: {}, emissions: null } as unknown as ShaderSettle;
 
-/** A run whose advances resolve only when the test says, recording each one's delta. */
+/** A run whose advances resolve only when the test says, recording a copy of each one's deltas. */
 function heldRun() {
   const resolvers: ((settle: ShaderSettle | null) => void)[] = [];
+  const deltas: number[][] = [];
   const run = {
-    advance: vi.fn<SteppedRun['advance']>(
-      () => new Promise<ShaderSettle | null>((resolve) => resolvers.push(resolve))
-    ),
+    advance: vi.fn<SteppedRun['advance']>((_renderer, frameDeltas) => {
+      // A copy: the stepper reuses its arrays once an advance has read them.
+      deltas.push([...frameDeltas]);
+      return new Promise<ShaderSettle | null>((resolve) => resolvers.push(resolve));
+    }),
     dispose: vi.fn(),
     amount: 16,
   } satisfies SteppedRun;
-  return { run, finish: (settle: ShaderSettle | null = SETTLE) => resolvers.shift()!(settle) };
+  return { run, deltas, finish: (settle: ShaderSettle | null = SETTLE) => resolvers.shift()!(settle) };
 }
 
 const noFrames = () => null;
@@ -40,7 +43,7 @@ describe('FrameStepper', () => {
   });
 
   it('runs one advance at a time, and hands it each frame passed since the last', async () => {
-    const { run, finish } = heldRun();
+    const { run, deltas, finish } = heldRun();
     const stepper = new FrameStepper(run, { onPose: vi.fn(), onFailure: vi.fn() });
     stepper.frame(RENDERER, 0.25, 0, noFrames);
     stepper.frame(RENDERER, 0.125, 0, noFrames);
@@ -48,7 +51,7 @@ describe('FrameStepper', () => {
     finish();
     await flush();
     stepper.frame(RENDERER, 0.5, 0, noFrames);
-    expect(run.advance.mock.calls.map((call) => call[1])).toEqual([[0.25], [0.125, 0.125, 0.5]]);
+    expect(deltas).toEqual([[0.25], [0.125, 0.125, 0.5]]);
   });
 
   it("takes the parent's frames only when an advance starts", () => {

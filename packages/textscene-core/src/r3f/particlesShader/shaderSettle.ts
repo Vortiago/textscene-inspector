@@ -1,3 +1,4 @@
+import { truncate } from '@textscene/utils/truncate';
 import type * as THREE from 'three';
 import { storedReal as f } from '../../godot/math/real';
 import type { Transform3D } from '../../godot/math/transform3d';
@@ -5,7 +6,7 @@ import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import { advanceClock, startClock, type SystemClock } from '../../nodes/shared/gpuparticles/frames';
 import { gpuFrameSteps } from '../../nodes/shared/gpuparticles/frameSteps';
 import { noFrameSteps } from '../../nodes/shared/particleSteps/fixedSteps';
-import { poseOfElements } from '../../nodes/shared/gpuparticles/pose';
+import { poseOfElements, type ElementPose } from '../../nodes/shared/gpuparticles/pose';
 import {
   gpuFrameTime,
   gpuSettleSeconds,
@@ -33,7 +34,7 @@ import type { TranspiledParticles } from '../../shaders/particles/transpileParti
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 import { withFrameStep } from '../frameProfile/frameProfile';
 import { inFrameTurn } from './frameBudget';
-import { particleFrame, particlesOfWords } from './particleWords';
+import { particleFrame, particlesOfWords, type WordParticles } from './particleWords';
 
 export interface ShaderSettleInput {
   /** The material's uniform values, set at every step, as emitters of one shader share its uniforms. */
@@ -110,10 +111,20 @@ export class ShaderParticles {
   private frame = 0;
   /** `frame_remainder`: the seconds a fixed-rate emitter has not stepped yet. */
   private remainder = 0;
+  /** Written by `frameSteps`: the step seconds of the frames an advance takes. */
+  private readonly steps: number[] = [];
+  /** The flags of each advance step, whose `sub_emitter_mode` each step writes. */
+  private readonly advanceFlags = { clear: false, sub_emitter_mode: false };
+  /** Written only by `settledAt`, null before the first read. */
+  private result: { -readonly [K in keyof ShaderSettle]: ShaderSettle[K] } | null = null;
   /** Written by `frameSteps` for each frame it reads. */
   private readonly frameTally = noFrameSteps();
   /** Written only by `read` and `movedOn`: the pose drawn last, which `interpolate` moves on. */
   private lastPose: SettledGpuParticles | null = null;
+  /** The pose facts of each read, whose phase and remainder each read writes. */
+  private readonly elementPose: { -readonly [K in keyof ElementPose]: ElementPose[K] };
+  /** Written only by `particlesOf`, for the words the process reads back into. */
+  private wordParticles: WordParticles | null = null;
 
   constructor(
     private readonly particles: TranspiledParticles,
@@ -130,7 +141,7 @@ export class ShaderParticles {
       parameters: input.parameters,
     });
     this.clock = startClock(this.emitter);
-    this.history = new FrameHistory(trail ? trailDepth(this.emitter, trail) : 1);
+    this.history = new FrameHistory(trail ? trailDepth(this.emitter, trail) : 1, particles.frameWords);
     this.stepPush = {
       clear: false,
       sub_emitter_mode: false,
@@ -140,6 +151,15 @@ export class ShaderParticles {
       can_emit: input.subEmitterAmount !== null,
     };
     this.invocations = this.emitter.amount * this.sections * particles.element.texels;
+    this.elementPose = {
+      phase: 0,
+      layout: trail && {
+        sections: this.sections,
+        depth: trailDepth(this.emitter, trail),
+        frameDelta: f(gpuFrameTime(this.emitter, true)),
+      },
+      frameRemainder: 0,
+    };
   }
 
   /** The pose of the first frame's settle (`particles_storage.cpp:1542-1563`). */
@@ -178,10 +198,18 @@ export class ShaderParticles {
     if (steps.length === 0) return this.movedOn();
     if (taken) this.process.takeEmissions(taken);
     let emissions: ParticleEmissions | null = null;
-    for (const [index, stepTime] of steps.entries()) {
+    const flags = this.advanceFlags;
+    for (let index = 0; index < steps.length; index++) {
       // `force_sub_emit` holds for the first step after the parent's (`particles_storage.cpp:1130-1132`).
-      const flags = { clear: false, sub_emitter_mode: index === 0 && taken !== null };
-      const stepped = await this.step(renderer, stepTime, time, flags, index === steps.length - 1, signal);
+      flags.sub_emitter_mode = index === 0 && taken !== null;
+      const stepped = await this.step(
+        renderer,
+        steps[index]!,
+        time,
+        flags,
+        index === steps.length - 1,
+        signal
+      );
       if (stepped === undefined) return null;
       emissions = stepped;
     }
@@ -202,10 +230,17 @@ export class ShaderParticles {
   }
 
   /** The steps of each frame in turn: each frame clamps its own delta (`particles_storage.cpp:1565-1584`). */
-  private frameSteps(deltas: readonly number[]): number[] {
-    const steps: number[] = [];
-    for (const delta of deltas) {
-      const frame = gpuFrameSteps(this.emitter, this.isTrailed, this.remainder, delta, this.frameTally);
+  private frameSteps(deltas: readonly number[]): readonly number[] {
+    const { steps } = this;
+    truncate(steps, 0);
+    for (let index = 0; index < deltas.length; index++) {
+      const frame = gpuFrameSteps(
+        this.emitter,
+        this.isTrailed,
+        this.remainder,
+        deltas[index]!,
+        this.frameTally
+      );
       for (let step = 0; step < frame.count; step++) steps.push(frame.seconds);
       this.remainder = frame.remainder;
     }
@@ -215,8 +250,8 @@ export class ShaderParticles {
   /** The last pose at the remainder a frame grew without a step, or null when `interpolate` is off. */
   private movedOn(): ShaderSettle | null {
     if (!this.emitter.interpolate || !this.lastPose) return null;
-    this.lastPose = { ...this.lastPose, frameRemainder: this.remainder };
-    return { pose: this.lastPose, emissions: null };
+    this.lastPose.frameRemainder = this.remainder;
+    return this.settledAt(this.lastPose, null);
   }
 
   /** One `_particles_process`; undefined once `signal` aborts, else the emissions of a last step. */
@@ -236,7 +271,7 @@ export class ShaderParticles {
       emissionTransform: input.emissionTransform,
     });
     this.history.push(Object.assign(frame, this.frameCollisions));
-    const frames = this.history.trailFrames(this.sections);
+    const frames = this.history.trailWords(this.sections);
     const stepPush = this.stepPush;
     stepPush.clear = flags.clear;
     stepPush.sub_emitter_mode = flags.sub_emitter_mode;
@@ -260,6 +295,13 @@ export class ShaderParticles {
     return signal.aborted ? undefined : emissions;
   }
 
+  /** A reader of `words`, kept while the process reads back into the same words. */
+  private particlesOf(words: Uint32Array): WordParticles {
+    if (this.wordParticles?.words !== words)
+      this.wordParticles = particlesOfWords(words, this.particles.particleLayout);
+    return this.wordParticles;
+  }
+
   private async read(
     renderer: THREE.WebGLRenderer,
     signal: AbortSignal,
@@ -267,17 +309,19 @@ export class ShaderParticles {
   ): Promise<ShaderSettle | null> {
     const words = await this.process.readAsync(renderer);
     if (signal.aborted) return null;
-    const { trail } = this.input;
-    const pose = poseOfElements(particlesOfWords(words, this.particles.particleLayout), {
-      phase: this.clock.phase,
-      layout: trail && {
-        sections: this.sections,
-        depth: trailDepth(this.emitter, trail),
-        frameDelta: f(gpuFrameTime(this.emitter, true)),
-      },
-      frameRemainder: this.emitter.interpolate ? this.remainder : 0,
-    });
+    const { elementPose } = this;
+    elementPose.phase = this.clock.phase;
+    elementPose.frameRemainder = this.emitter.interpolate ? this.remainder : 0;
+    const pose = poseOfElements(this.particlesOf(words), elementPose, this.lastPose);
     this.lastPose = pose;
-    return { pose, emissions };
+    return this.settledAt(pose, emissions);
+  }
+
+  /** The kept result of a read, which the caller takes before the next. */
+  private settledAt(pose: SettledGpuParticles, emissions: ParticleEmissions | null): ShaderSettle {
+    if (!this.result) return (this.result = { pose, emissions });
+    this.result.pose = pose;
+    this.result.emissions = emissions;
+    return this.result;
   }
 }

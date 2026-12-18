@@ -24,7 +24,7 @@ export const ParticleMesh = memo(function ParticleMesh({ mesh, buffer, sections,
   const content = useMeshContent(useResourceResolution(mesh, useSceneResources()));
   if (content.kind !== 'surfaced') return null;
   if (sections !== undefined)
-    return <TrailParts parts={content.mesh.parts} buffer={buffer.rows} sections={sections} />;
+    return <TrailParts parts={content.mesh.parts} buffer={buffer} sections={sections} />;
   return (
     <>
       {content.mesh.parts.map((part, index) => (
@@ -41,7 +41,7 @@ function TrailParts({
   sections,
 }: {
   parts: readonly MeshPart[];
-  buffer: Float32Array;
+  buffer: LiveRows;
   sections: number;
 }) {
   const surfaces = useMemo(() => parts.flatMap(surfaceParts), [parts]);
@@ -60,7 +60,7 @@ function disposeSplitGeometries(surfaces: readonly MeshPart[], parts: readonly M
   for (const { geometry } of surfaces) if (!whole.has(geometry)) geometry.dispose();
 }
 
-function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: Float32Array; sections: number }) {
+function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: LiveRows; sections: number }) {
   const instances = useMemo(() => trailInstances(buffer, sections), [buffer, sections]);
   return <SurfacedMeshDrawer parts={[part]} instances={instances} />;
 }

@@ -229,7 +229,16 @@ function PrimitiveMesh({
   onBeforeRender,
   raycast,
 }: PrimitiveMeshProps) {
-  const { geometry, arrayColor, vertexColors = 'stored', position, scale, matrix, meshRef } = surface;
+  const {
+    geometry,
+    arrayColor,
+    vertexColors = 'stored',
+    position,
+    scale,
+    matrix,
+    meshRef,
+    beforeDraw,
+  } = surface;
   const surfaceMap = surface.isUntextured ? null : map;
   const arrayColorOf = useArrayColorOf();
   const { color, opacity } = useMemo(
@@ -244,7 +253,7 @@ function PrimitiveMesh({
   return (
     <Draw
       ref={meshRef}
-      onBeforeRender={onBeforeRender}
+      onBeforeRender={onBeforeRender ?? beforeDraw}
       {...(raycast && { raycast })}
       {...(matrix ? { matrix, matrixAutoUpdate: false } : { position, scale })}
     >

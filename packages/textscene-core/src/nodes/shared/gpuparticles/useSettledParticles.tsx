@@ -62,16 +62,20 @@ export interface ParticleSettleRequest {
   readonly subEmitter: string | null;
 }
 
+/** A settled pose that each frame's advance replaces: a draw copies `pose` again whenever `version` moves. */
+export interface LiveGpuPose {
+  pose: SettledGpuParticles;
+  version: number;
+}
+
 /** The settled pose, null until it exists, and the texture slots the caller mounts. */
 export interface SettledEmitter {
-  readonly settled: SettledGpuParticles | null;
+  readonly settled: LiveGpuPose | null;
   readonly textureSlots: ReactNode;
 }
 
-/** A settle's pose or its failure, for the inputs it ran on. */
-type SettledJob = { readonly job: object } & (
-  { readonly settled: SettledGpuParticles } | { readonly failure: unknown }
-);
+/** A settle's live pose or its failure, for the inputs it ran on. */
+type SettledJob = { readonly job: object } & ({ readonly live: LiveGpuPose } | { readonly failure: unknown });
 
 /** The pose `request` settles at, which suspends the scene until it exists. */
 export function useSettledParticles(request: ParticleSettleRequest): SettledEmitter {
@@ -164,11 +168,14 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
         if (!settle) return;
         if (controller.signal.aborted) return settle.run.dispose();
         if (settle.emissions) claim.publish(settle.emissions);
-        setDone({ job, settled: settle.pose });
+        const live = { pose: settle.pose, version: 0 };
+        setDone({ job, live });
+        // A pose moves the live one with no React render: the draw copies it in its own frame callback.
         stepper.current = new FrameStepper(settle.run, {
           onPose: ({ pose, emissions }) => {
             if (emissions && job.subEmitterAmount !== null) claim.pushFrame(emissions, job.subEmitterAmount);
-            setDone({ job, settled: pose });
+            live.pose = pose;
+            live.version++;
           },
           onFailure: (failure) => setDone({ job, failure }),
         });
@@ -192,7 +199,7 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   usePendingWhile(taken === null || (job !== null && done?.job !== job));
   if (done && 'failure' in done) throw done.failure;
   // The last pose stays while textures arrive, and goes once the inputs settle nothing.
-  const settled = job !== null || isWaiting ? (done?.settled ?? null) : null;
+  const settled = job !== null || isWaiting ? (done?.live ?? null) : null;
   return { settled, textureSlots };
 }
 
