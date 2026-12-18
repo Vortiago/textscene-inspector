@@ -1,10 +1,12 @@
+import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
 } from '../../../../shaders/spatial/meshAttributes';
-import { canvasTrailsGeometry, trailRibbon } from './trailRibbon';
+import { CanvasTrails, trailRibbon } from './trailRibbon';
+import type { ParticlesFlipbook } from '../../../../r3f/particlesFlipbook';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 const components = (geometry: ReturnType<typeof trailRibbon>, name: string) =>
@@ -61,7 +63,20 @@ function copiesOf(rows: Float32Array[]): Float32Array {
   return copies;
 }
 
-describe('canvasTrailsGeometry', () => {
+/** The trails of `copies`, written once. */
+function canvasTrailsGeometry(
+  ribbon: THREE.BufferGeometry,
+  copies: Float32Array,
+  sections: number,
+  flipbook: ParticlesFlipbook | null
+): THREE.BufferGeometry {
+  const particles = copies.length / (sections * PARTICLE_INSTANCE_FLOATS);
+  const trails = new CanvasTrails(ribbon, particles, sections, flipbook);
+  trails.write(copies);
+  return trails.geometry;
+}
+
+describe('CanvasTrails', () => {
   const ribbon = trailRibbon(2, 2, 1);
 
   it('places each row through its sections and blends their colours (`canvas.glsl:211-245`)', () => {
@@ -86,6 +101,16 @@ describe('canvasTrailsGeometry', () => {
     const trails = canvasTrailsGeometry(ribbon, copies, 3, { hFrames: 2, vFrames: 1, loop: false });
     expect(Array.from(trails.getAttribute('position').array).slice(0, 3)).toEqual([-0.5, -0, 0]);
     expect(Array.from(trails.getAttribute('uv').array).slice(0, 4)).toEqual([0.5, 1, 1, 1]);
+  });
+
+  it('places the same ribbons again in place for new rows', () => {
+    const trails = new CanvasTrails(ribbon, 1, 3, { hFrames: 2, vFrames: 1, loop: false });
+    trails.write(copiesOf([sectionRow(0, 1, 0.5), sectionRow(10, 1), sectionRow(20, 1)]));
+    const { geometry } = trails;
+    trails.write(copiesOf([sectionRow(5, 1), sectionRow(10, 1), sectionRow(20, 1)]));
+    expect(trails.geometry).toBe(geometry);
+    expect(Array.from(geometry.getAttribute('position').array).slice(0, 3)).toEqual([2, -0, 0]);
+    expect(Array.from(geometry.getAttribute('uv').array).slice(0, 2)).toEqual([0, 1]);
   });
 
   it('draws nothing for no particle (edge case)', () => {

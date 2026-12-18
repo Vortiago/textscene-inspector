@@ -33,13 +33,13 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
   });
 
   // A pose held while a section edit settles has the old sections, which these bind poses do not fit.
-  const isDrawable = settled !== null && settled.trail?.sections === sections;
+  const isDrawable = settled !== null && settled.pose.trail?.sections === sections;
   return (
     <>
       {isDrawable && (
         <ParticleDraws
           properties={properties}
-          settled={settled}
+          live={settled}
           emissionTransform={emissionTransform}
           bindPoses={bindPoses}
         />

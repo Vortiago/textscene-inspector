@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { canvasInstances, instancedGeometry, instancingFlags, particleInstances } from './canvasMultiMesh.js';
+import { canvasInstances, instancedGeometry, instancingFlags } from './canvasMultiMesh.js';
 
 const ROWS = new Float32Array([1, 0, 0, 7, 0, 1, 0, 9]);
 const COLOR = new Float32Array([1, 0.5, 0.25, 0.75]);
@@ -31,26 +31,25 @@ describe('canvasInstances', () => {
   });
 });
 
-describe('particleInstances', () => {
-  const row = { transform: ROWS, color: COLOR, customData: CUSTOM };
-
-  it('draws one instance a particle, each `trailSize` rows long (`renderer_canvas_render_rd.cpp:2815-2818`)', () => {
-    const instances = particleInstances([row, row, row, row, row, row], 3);
-    expect([instances.count, instances.trailSize]).toEqual([2, 3]);
-    expect(floatsOf(instances.words)).toHaveLength(6 * 16);
+describe('instancingFlags of a trail', () => {
+  const trail = (trailSize: number) => ({
+    count: 1,
+    words: new Uint32Array(0),
+    usesColors: true,
+    usesCustomData: true,
+    trailSize,
   });
 
   it('sets the trail size as the instancing, with colours and custom data', () => {
-    expect(instancingFlags(particleInstances([row, row], 2))).toBe(0b110000010);
+    expect(instancingFlags(trail(2))).toBe(0b110000010);
   });
 
   it('masks a trail of 129 rows to the 7 bits of instancing, as Godot does (`renderer_canvas_render_rd.cpp:2817`)', () => {
-    const rows = Array.from({ length: 129 }, () => ({ transform: ROWS, color: null, customData: null }));
-    expect(instancingFlags(particleInstances(rows, 129))).toBe(0b1);
+    expect(instancingFlags({ ...trail(129), usesColors: false, usesCustomData: false })).toBe(0b1);
   });
 
   it('keeps instancing 1 for particles without a trail', () => {
-    expect(instancingFlags(particleInstances([row], 1))).toBe(0b110000001);
+    expect(instancingFlags(trail(1))).toBe(0b110000001);
   });
 });
 

@@ -2,6 +2,7 @@ import { recordPreview } from './recordPreview.mjs';
 import { cameraGesture, startCameraGesture } from './cameraGestures.mjs';
 import { allocationReport } from './heapProfile.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
+import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
 
 // About 30 samples a frame on a scene that allocates 60 KiB a frame.
 const SAMPLING_INTERVAL_BYTES = 2048;
@@ -68,9 +69,17 @@ async function sample(context, page, requested) {
   }
 }
 
-export async function recordAllocations(browser, baseUrl, { fixture, frames: requestedFrames, gesture }) {
-  const options = { fixture, label: 'frame allocations' };
+export async function recordAllocations(
+  browser,
+  baseUrl,
+  { fixture, frames: requestedFrames, gesture, playShaders, renderThread }
+) {
+  // The heap sample reads the page's thread only, so a view drawn in the render worker needs `page`.
+  const params = renderThread ? { renderThread } : {};
+  const options = { fixture, label: 'frame allocations', params };
   return recordPreview(browser, baseUrl, options, async ({ context, page }) => {
+    // With Play shaders on, TIME moves, so every shader and particle emitter that reads it steps.
+    if (playShaders) await flipDisplayToggle(page, 'Play shaders');
     if (gesture !== undefined) {
       const reason = await startCameraGesture(page, gesture);
       if (reason) throw new Error(reason);
@@ -78,6 +87,8 @@ export async function recordAllocations(browser, baseUrl, { fixture, frames: req
     const { profile, frames, boundaryFrames } = await sample(context, page, requestedFrames);
     return {
       ...(gesture === undefined ? {} : { gesture: { name: gesture, ...cameraGesture(gesture) } }),
+      ...(playShaders && { playShaders }),
+      ...(renderThread && { renderThread }),
       warmup: STEADY_FRAMES,
       requestedFrames,
       frames,

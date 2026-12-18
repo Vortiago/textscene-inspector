@@ -66,6 +66,7 @@ export type MutableBasis = [number, number, number, number, number, number, numb
  *
  * @canonical A Basis column read and written in place
  *   `basisColumnInto` reads `Basis::get_column`, `basisSetColumn` writes `Basis::set_column`.
+ * @perFrame
  */
 export function basisColumnInto(out: Vector3, n: BasisComponents, index: number): Vector3 {
   return vector3Set(out, n[index]!, n[index + 3]!, n[index + 6]!);
@@ -85,6 +86,7 @@ export function basisSetColumn(n: MutableBasis, index: number, v: Vector3): void
  * Copies the nine components of `from` into `out`, for a basis written in place.
  *
  * @canonical A Basis copied into one written in place
+ * @perFrame
  */
 export function basisCopy(out: MutableBasis, from: BasisComponents): MutableBasis {
   for (let i = 0; i < 9; i++) out[i] = from[i]!;
@@ -137,6 +139,7 @@ function writeUnitColumn(n: MutableBasis, index: number, x: number, y: number, z
  * `Basis::determinant` of `n`, with the nine components `basisDeterminant` takes.
  *
  * @canonical Determinant of a row-major basis
+ * @perFrame
  */
 export function basisDeterminantOf(n: BasisComponents): number {
   return basisDeterminant(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8]);
@@ -260,6 +263,7 @@ export function basisColumnsAlong(directions: BasisComponents, lengths: BasisCom
  * The basis whose columns are `x`, `y` and `z`, as `Basis(x, y, z)` builds it.
  *
  * @canonical Basis from three column vectors
+ * @perFrame
  */
 export function basisFromColumns(x: Vector3, y: Vector3, z: Vector3): BasisComponents {
   return [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z];

@@ -14,7 +14,10 @@ vi.mock('./useTrailBindPoses', () => ({
 vi.mock('./useEmitterCollisions', () => ({ useEmitterCollisions: () => null }));
 vi.mock('../../../shared/gpuparticles/useSettledParticles', () => ({
   useSettledParticles: () => ({
-    settled: { trail: { sections: state.settledSections } } as unknown as SettledGpuParticles,
+    settled: {
+      pose: { trail: { sections: state.settledSections } } as unknown as SettledGpuParticles,
+      version: 0,
+    },
     textureSlots: null,
   }),
 }));

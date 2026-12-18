@@ -23,6 +23,8 @@ export interface CanvasInstances {
   readonly usesCustomData: boolean;
   /** The rows each instance spans: a particle's trail sections, or 1. */
   readonly trailSize?: number;
+  /** Moves when `words` is written again in place; unset for words that never change. */
+  readonly version?: number;
 }
 
 /** Every bit of `batch_flags` the instancing of a batch sets. */
@@ -53,11 +55,6 @@ export function canvasInstances(instances: readonly CanvasInstance[]): CanvasIns
     if (usesCustomData) floats.set(customData!, offset);
   });
   return { count: instances.length, words: new Uint32Array(floats.buffer), usesColors, usesCustomData };
-}
-
-/** `trailSize` rows a particle, as the copy writes them (`particles_copy.glsl:216-222`). */
-export function particleInstances(rows: readonly CanvasInstance[], trailSize: number): CanvasInstances {
-  return { ...canvasInstances(rows), count: rows.length / trailSize, trailSize };
 }
 
 /**

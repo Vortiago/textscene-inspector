@@ -239,6 +239,8 @@ interface Batch {
   readonly setRun: (commands: readonly CanvasShaderCommand[], first: number) => void;
   readonly writeColors: (item: CanvasItemDraw) => void;
   readonly writeWorld: (world: MutableTransform2D) => void;
+  /** Bounds the batch again when its instances have moved in place since the last bound. */
+  readonly rebound?: () => void;
   readonly handOver: () => () => void;
   readonly dispose: () => void;
 }
@@ -479,7 +481,11 @@ export function canvasShaderDraw(
       writeInstanceUniformsLocation();
       refreshWorld(object);
       canvasTransformInto(world, object);
-      for (let index = 0; index < batches.length; index++) batches[index]!.writeWorld(world);
+      for (let index = 0; index < batches.length; index++) {
+        const batch = batches[index]!;
+        batch.writeWorld(world);
+        batch.rebound?.();
+      }
     },
     handOver: () => {
       const takeBacks = batches.map((batch) => batch.handOver());
@@ -632,6 +638,9 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
   };
   const object = attributesObject(draw, geometry, arrays.primitive, constants);
   boundByItem(object, [command]);
+  // Written by `setRun` and `rebound`: the command last bounded, and the version of its instances then.
+  let bounded = command;
+  let boundedVersion = instancesVersion(command);
   return {
     object,
     count: 1,
@@ -641,7 +650,16 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
       const next = commands[first]!;
       if (next.kind !== 'multimesh') return;
       constants.instances = next.instances;
+      bounded = next;
+      boundedVersion = instancesVersion(next);
       boundAgain(object.geometry, next);
+    },
+    /** @perFrame */
+    rebound: () => {
+      const version = instancesVersion(bounded);
+      if (version === boundedVersion) return;
+      boundedVersion = version;
+      boundAgain(object.geometry, bounded);
     },
     // `canvas_item_add_mesh`'s white modulate times the item's (`renderer_canvas_render_rd.cpp:2764-2855`).
     /** @perFrame */
@@ -661,6 +679,11 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
       if (object.geometry !== geometry) object.geometry.dispose();
     },
   };
+}
+
+/** @perFrame */
+function instancesVersion(command: CanvasShaderCommand): number | undefined {
+  return command.kind === 'multimesh' ? command.instances.version : undefined;
 }
 
 /** The canvas of the item's latest build of each draw, which the hook `bindFrameEachDraw` adds once reads. */

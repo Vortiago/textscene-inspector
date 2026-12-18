@@ -4,12 +4,12 @@ category: 3D
 status: unreviewed
 fixture: unit-cpuparticles3d-row.tscn
 image: unit-cpuparticles3d-row
-renders_as: one instance of the mesh per particle, in a frozen pose
+renders_as: one instance of the mesh per particle, in a settled pose
 ---
 
 # CPUParticles3D
 
-CPUParticles3D is Godot's CPU-simulated emitter. The previewer runs a port of the engine's own simulation once. It draws each particle as an instance of `mesh`, posed, scaled and coloured as Godot's buffer writes it. The particle colour reaches a material only through `vertex_color_use_as_albedo`, as in Godot.
+CPUParticles3D is Godot's CPU-simulated emitter. The previewer settles a port of the engine's own simulation. While Play shaders is on, and always in the In-game view, it steps the pose on each frame, as Godot's editor does. It draws each particle as an instance of `mesh`, posed, scaled and coloured as Godot's buffer writes it. The particle colour reaches a material only through `vertex_color_use_as_albedo`, as in Godot.
 
 ## Linting
 
@@ -111,7 +111,7 @@ Where strict rejects a value, the lenient parser substitutes Godot's constructor
 
 ## Particle draw
 
-The frozen pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. `draw_order` sorts the instances by index, by age or along the camera's view axis. The billboard modes of the material face each particle to the camera, and `PARTICLES` mode reads the particle's rotation and plays the `particles_anim_*` flipbook. `material_override` and `material_overlay` draw on every instance. A `PointMesh` draws one point at each particle, and a triplanar material projects at each particle's own place and rotation.
+The settled pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. `draw_order` sorts the instances by index, by age or along the camera's view axis. The billboard modes of the material face each particle to the camera, and `PARTICLES` mode reads the particle's rotation and plays the `particles_anim_*` flipbook. `material_override` and `material_overlay` draw on every instance. A `PointMesh` draws one point at each particle, and a triplanar material projects at each particle's own place and rotation.
 
 The scene cull measures an emitter by `visibility_aabb`, else by the box of its live particles. The selection box and the editor framing leave the particles out, as Godot's `get_aabb` does.
 
@@ -128,7 +128,7 @@ Godot's billboard icon marks the origin of every emitter, faint while it is not 
 
 ## Known limitations
 
-- **Needs runtime** The emitter runs in Godot and freezes here, at the moment named above.
+- **Approximated** With Play shaders off, the editor holds the emitter at the moment named above, where Godot's editor runs it.
 - **Approximated** An emitter without `use_fixed_seed` takes a fixed constant seed, so its particles sit in plausible places where Godot randomises them on every run.
 - **Approximated** With more than one point in `emission_points`, the previewer picks from the same set as Godot's unsaved process-wide RNG, but in another order.
 - **Approximated** An `amount` above `1000000`, the most Godot's own editor allows, draws `1000000` particles, where Godot draws them all.

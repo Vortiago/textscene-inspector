@@ -18,6 +18,7 @@ Godot's editor redraws a `TIME` shader every frame (`renderer_canvas_render_rd.c
 - `ShaderTimeFrame` passes the frame's step while `useViewShow().playShaders` is on, and 0 while it is off, so the clock holds its value.
 - `playShaders` is on in `DEFAULT_SHOW`, so a renderer page with no Display menu moves `TIME` as Godot does. The previewer opens with it off (`PREVIEWER_SHOW`), and its Display menu keeps the user's choice.
 - `playShaders` is on in `RUNNING_GAME_SHOW`, so the running game moves `TIME` as Godot's does (`renderer_compositor_rd.cpp:111`), whatever the toolbar holds.
+- Each particle emitter, CPU or GPU, 2D or 3D, steps on from its settled pose by the frame's `TIME` step, as Godot's editor steps every emitting system each frame (`particles_storage.cpp:1565-1584`, `cpu_particles_3d.cpp:691-713`). A frame that holds or sets `TIME` runs no step.
 - The Animation tab does not touch `TIME`.
 - A plain three.js app calls `ShaderClock` itself and writes its `time` to the material, as `writeSkyBindings` takes it.
 

@@ -6,13 +6,15 @@ import { GpuTransformAlign } from '../../../../godot/scene/particles3d';
 import type { ImageSize } from '../../../../resources/formats/image/imagePixels';
 import type { CanvasItemMaterialProperties } from '../../../../resources/materials/canvasitemmaterial/types';
 import type { CanvasSurface } from '../../../../r3f/canvasMesh/canvasSurface';
-import { canvasInstancesGeometry } from '../../../../r3f/meshes/canvasMeshInstances';
+import { MergedCanvasInstances } from '../../../../r3f/meshes/canvasMeshInstances';
 import { particlesFlipbook } from '../../../../r3f/particlesFlipbook';
-import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
 import { particleCollisionsOf } from '../../../../shaders/particles/particleCollisions';
-import { copyInstances } from '../../../shared/gpuparticles/instanceCopy';
+import { prepareCopy, type PreparedCopy } from '../../../shared/gpuparticles/instanceCopy';
+import { PoseCopy, useCopiedPose } from '../../../shared/gpuparticles/poseCopy';
+import { useLiveCanvasSurfaces } from '../../../shared/particles2d/liveCanvasParticles';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 import type { ProcessMaterialSource } from '../../../shared/gpuparticles/processMaterial';
-import { useSettledParticles } from '../../../shared/gpuparticles/useSettledParticles';
+import { useSettledParticles, type LiveGpuPose } from '../../../shared/gpuparticles/useSettledParticles';
 import { particleQuad, particleQuadSize } from '../../../shared/particles2d/particleQuad';
 import {
   trailBindPoses,
@@ -20,8 +22,7 @@ import {
   type ParticleCopies,
   type ParticleMesh,
 } from './drawnParticles';
-import { canvasParticles } from './canvasParticles';
-import { canvasTrailsGeometry, trailRibbon } from './trailRibbon';
+import { CanvasTrails, trailRibbon } from './trailRibbon';
 import type { GPUParticles2DProperties } from './types';
 
 interface ParticleSettleProps {
@@ -67,40 +68,64 @@ export function ParticleSettle({
     collisions,
     subEmitter,
   });
-  const copies = useMemo(() => {
-    if (!settled) return null;
-    const rows = copyInstances(settled, {
-      amount: emitter.amount,
-      drawOrder,
-      // `set_trail_enabled` aligns a trail to its velocity (`gpu_particles_2d.cpp:184`).
-      transformAlign: trailEnabled ? GpuTransformAlign.Y_TO_VELOCITY : GpuTransformAlign.DISABLED,
-      localCoords,
-      emissionTransform,
-      view: null,
-    });
-    // The rows of the settle that ran, which can lag a trail edit by one settle.
-    return { copies: rows, instances: canvasParticles(rows), trailSize: settled.trail?.sections ?? 1 };
-  }, [settled, emitter.amount, drawOrder, trailEnabled, localCoords, emissionTransform]);
+  const copy = useMemo(
+    () =>
+      prepareCopy({
+        amount: emitter.amount,
+        drawOrder,
+        // `set_trail_enabled` aligns a trail to its velocity (`gpu_particles_2d.cpp:184`).
+        transformAlign: trailEnabled ? GpuTransformAlign.Y_TO_VELOCITY : GpuTransformAlign.DISABLED,
+        localCoords,
+        emissionTransform,
+        view: null,
+      }),
+    [emitter.amount, drawOrder, trailEnabled, localCoords, emissionTransform]
+  );
+  useLayoutEffect(() => {
+    if (!settled) onCopies(null);
+  }, [settled, onCopies]);
+  return (
+    <>
+      {settled && <ParticleCopy live={settled} copy={copy} onCopies={onCopies} />}
+      {textureSlots}
+    </>
+  );
+}
+
+/** Copies each new pose into rows of the whole amount, and hands the rows to the caller once. */
+function ParticleCopy({
+  live,
+  copy,
+  onCopies,
+}: {
+  live: LiveGpuPose;
+  copy: PreparedCopy;
+  onCopies: (copies: ParticleCopies | null) => void;
+}) {
+  // The rows of the settle that ran, which can lag a trail edit by one settle.
+  const trailSize = live.pose.trail?.sections ?? 1;
+  const pose = useCopiedPose(live, copy, trailSize);
+  const copies = useMemo(() => ({ rows: pose.rows, trailSize }), [pose.rows, trailSize]);
   useLayoutEffect(() => {
     onCopies(copies);
     return () => onCopies(null);
   }, [copies, onCopies]);
-  return textureSlots;
+  return <PoseCopy pose={pose} />;
 }
 
 /** The merged geometry of every particle, a quad or a ribbon each, in the flipbook cell of its custom z. */
 export function useParticleSurfaces(
-  { copies, instances, mesh }: DrawnParticles,
+  { rows, mesh }: DrawnParticles,
   material: CanvasItemMaterialProperties | null
 ): readonly CanvasSurface[] | null {
   const flipbook = useMemo(() => particlesFlipbook(material), [material]);
-  const geometry = useMemo(() => {
-    if (copies.length === 0) return null;
-    if (mesh.trailSize === 1) return canvasInstancesGeometry(mesh.geometry, instances, flipbook);
-    return canvasTrailsGeometry(mesh.geometry, copies, mesh.trailSize, flipbook);
-  }, [copies, instances, mesh, flipbook]);
-  useDisposeOnRelease(geometry);
-  return useMemo(() => geometry && [{ geometry, vertexColors: 'instance' as const }], [geometry]);
+  const drawn = useMemo(() => {
+    const particles = rows.rows.length / (PARTICLE_INSTANCE_FLOATS * mesh.trailSize);
+    if (mesh.trailSize === 1) return new MergedCanvasInstances(mesh.geometry, particles, true, flipbook);
+    return new CanvasTrails(mesh.geometry, particles, mesh.trailSize, flipbook);
+  }, [rows, mesh, flipbook]);
+  const surfaces = useLiveCanvasSurfaces(rows, drawn);
+  return rows.rows.length === 0 ? null : surfaces;
 }
 
 /** The quad, or the ribbon of a trail (`gpu_particles_2d.cpp:605-722`). The caller disposes it. */

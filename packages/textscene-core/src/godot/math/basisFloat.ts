@@ -20,7 +20,10 @@ export function basisXform(n: BasisComponents, v: Vector3): Vector3 {
   };
 }
 
-/** `Basis::set_axis_angle` (basis.cpp:840) in float; MATH_CHECKS leaves the identity for a non-unit axis. */
+/**
+ * `Basis::set_axis_angle` (basis.cpp:840) in float; MATH_CHECKS leaves the identity for a non-unit axis.
+ * @perFrame
+ */
 export function basisSetAxisAngle(n: MutableBasis, axis: Vector3, angle: number): MutableBasis {
   const { x, y, z } = axis;
   const lengthSquared = vector3LengthSquared(x, y, z);
@@ -54,7 +57,10 @@ function axisAngleDiagonal(square: number, cosine: number): number {
   return f(square + f(cosine * f(1 - square)));
 }
 
-/** `Basis::scale` (`basis.cpp:234-238`) in `real_t` float, in place: each row times its axis. */
+/**
+ * `Basis::scale` (`basis.cpp:234-238`) in `real_t` float, in place: each row times its axis.
+ * @perFrame
+ */
 export function basisScale(n: MutableBasis, x: number, y: number, z: number): MutableBasis {
   for (let i = 0; i < 9; i++) n[i] = f(n[i]! * (i < 3 ? x : i < 6 ? y : z));
   return n;

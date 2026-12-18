@@ -7,7 +7,6 @@ import {
 import { DEFAULT_PREVIEW_SEED } from '../../nodes/shared/cpuparticles/process';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import type { FrameParams } from '../../nodes/shared/gpuparticles/frames';
-import type { Float3 } from '../../nodes/shared/gpuparticles/float3';
 import type { GpuParticle } from '../../nodes/shared/gpuparticles/particle';
 import type { ParticleFrame } from '../../shaders/particles/particleProcess';
 import type { ParticleLayout } from '../../shaders/particles/transpileParticles';
@@ -47,36 +46,77 @@ function storedTransform({ basis_x: x, basis_y: y, basis_z: z, origin }: Transfo
   return [x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, origin.x, origin.y, origin.z, 1];
 }
 
-/** Each element of `words`, the buffer `particles.data` holds. */
-export function particlesOfWords(words: Uint32Array, { stride, offsets }: ParticleLayout): GpuParticle[] {
-  const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
-  const at = (member: string) => {
-    const offset = offsets.get(member);
-    if (offset === undefined) throw new Error(`expected the member ${member} in ParticleData, found none`);
-    return offset;
+/** The elements of `words`, the buffer `particles.data` holds. */
+export function particlesOfWords(words: Uint32Array, layout: ParticleLayout): WordParticles {
+  return new WordParticleReader(words, layout);
+}
+
+/** `at` refills one particle in place, so a playing view decodes every frame without a particle each. */
+export interface WordParticles {
+  /** The words it reads, which a later read may rewrite in place. */
+  readonly words: Uint32Array;
+  readonly length: number;
+  /** The particle at `index`, valid until the next call. */
+  at(index: number): GpuParticle;
+}
+
+class WordParticleReader implements WordParticles {
+  readonly length: number;
+  private readonly floats: Float32Array;
+  private readonly xform: number;
+  private readonly velocity: number;
+  private readonly flags: number;
+  private readonly color: number;
+  private readonly custom: number;
+  private readonly particle: GpuParticle = {
+    active: false,
+    isTrailed: false,
+    cycle: 0,
+    columns: [
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ],
+    origin: [0, 0, 0],
+    velocity: [0, 0, 0],
+    color: [0, 0, 0, 0],
+    custom: [0, 0, 0, 0],
   };
-  const [xform, velocity, flags, color, custom] = ['xform', 'velocity', 'flags', 'color', 'custom'].map(at);
-  return Array.from({ length: Math.floor(words.length / stride) }, (_, index) => {
-    const start = index * stride;
-    const float3 = (offset: number): Float3 => {
-      const at = start + offset;
-      return [floats[at]!, floats[at + 1]!, floats[at + 2]!];
+
+  constructor(
+    readonly words: Uint32Array,
+    private readonly layout: ParticleLayout
+  ) {
+    this.floats = new Float32Array(words.buffer, words.byteOffset, words.length);
+    const offsetOf = (member: string) => {
+      const offset = layout.offsets.get(member);
+      if (offset === undefined) throw new Error(`expected the member ${member} in ParticleData, found none`);
+      return offset;
     };
-    const float4 = (offset: number): [number, number, number, number] => {
-      const at = start + offset;
-      return [floats[at]!, floats[at + 1]!, floats[at + 2]!, floats[at + 3]!];
-    };
-    const column = (lane: number) => float3(xform! + lane * 4);
-    const flagWord = words[start + flags!]!;
-    return {
-      active: (flagWord & PARTICLE_FLAG_ACTIVE) !== 0,
-      isTrailed: (flagWord & PARTICLE_FLAG_TRAILED) !== 0,
-      cycle: flagWord >>> PARTICLE_FRAME_SHIFT,
-      columns: [column(0), column(1), column(2)],
-      origin: column(3),
-      velocity: float3(velocity!),
-      color: float4(color!),
-      custom: float4(custom!),
-    };
-  });
+    this.xform = offsetOf('xform');
+    this.velocity = offsetOf('velocity');
+    this.flags = offsetOf('flags');
+    this.color = offsetOf('color');
+    this.custom = offsetOf('custom');
+    this.length = Math.floor(words.length / layout.stride);
+  }
+
+  at(index: number): GpuParticle {
+    const start = index * this.layout.stride;
+    const { particle } = this;
+    const flagWord = this.words[start + this.flags]!;
+    particle.active = (flagWord & PARTICLE_FLAG_ACTIVE) !== 0;
+    particle.isTrailed = (flagWord & PARTICLE_FLAG_TRAILED) !== 0;
+    particle.cycle = flagWord >>> PARTICLE_FRAME_SHIFT;
+    for (let lane = 0; lane < 3; lane++) this.copy(particle.columns[lane]!, start + this.xform + lane * 4);
+    this.copy(particle.origin, start + this.xform + 12);
+    this.copy(particle.velocity, start + this.velocity);
+    this.copy(particle.color, start + this.color);
+    this.copy(particle.custom, start + this.custom);
+    return particle;
+  }
+
+  private copy(lanes: number[], from: number): void {
+    for (let lane = 0; lane < lanes.length; lane++) lanes[lane] = this.floats[from + lane]!;
+  }
 }

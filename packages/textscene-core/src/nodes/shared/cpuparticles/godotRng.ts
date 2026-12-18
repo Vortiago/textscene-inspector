@@ -39,6 +39,7 @@ export interface SeedRef {
  * minimal standard generator using Schrage's trick to stay inside 32-bit arithmetic, threaded through
  * the per-frame update (`cpu_particles_2d.cpp:1072-1109`). Advances `state.value` in place and
  * returns the new state scaled to 0..1, rounded as the `real_t` the engine returns.
+ * @perFrame
  */
 export function randFromSeed(state: SeedRef): number {
   let s = state.value | 0;
@@ -54,6 +55,7 @@ export function randFromSeed(state: SeedRef): number {
  * `idhash` (`cpu_particles_2d.cpp:687-692`, `cpu_particles_3d.cpp:628-633`): the xor-multiply avalanche that
  * only `randomness_ratio` uses, to jitter a particle's restart phase
  * (`cpu_particles_2d.cpp:860`).
+ * @perFrame
  */
 export function idhash(x: number): number {
   let h = x >>> 0;

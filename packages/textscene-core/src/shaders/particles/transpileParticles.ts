@@ -14,7 +14,7 @@ import { TreeMemo } from '../template/treeMemo.js';
 import type { Layout } from '../template/blockLayout.js';
 import type { TemplateStageNode } from '../template/templateTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
-import { structLayout, structWords, wordOffsets, type MemberValues } from './structWords.js';
+import { structLayout, structWords, wordOffsets, type StructWords } from './structWords.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { PARTICLES_EMISSION_TEMPLATE, PARTICLES_STEP_TEMPLATE } from '../template/loweredTemplates.js';
 import { readsEmitResult } from './emitResultReads.js';
@@ -56,7 +56,7 @@ export interface TranspiledParticles {
   /** Where each particle's element lies in the row texture the draw writes. */
   readonly element: ElementTarget;
   /** The words of one `FrameParams` of `frame_history`, as the template lays it out. */
-  readonly frameWords: (frame: MemberValues) => Uint32Array;
+  readonly frameWords: StructWords;
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value in every pass. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   readonly particleLayout: ParticleLayout;

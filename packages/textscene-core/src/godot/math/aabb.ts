@@ -6,6 +6,8 @@ interface AabbCorner {
   z: number;
 }
 
+const AXES = ['x', 'y', 'z'] as const;
+
 export interface Aabb {
   position: AabbCorner;
   size: AabbCorner;
@@ -84,14 +86,40 @@ export function aabbLongestAxisSize({ size }: Aabb): number {
 
 /** `AABB::merge_with` (`core/math/aabb.cpp:40-64`): the box that holds both. */
 export function mergeAabb(a: Aabb, b: Aabb): Aabb {
-  const min = (axis: keyof AabbCorner) => Math.min(a.position[axis], b.position[axis]);
-  const max = (axis: keyof AabbCorner) =>
-    Math.max(a.position[axis] + a.size[axis], b.position[axis] + b.size[axis]);
-  const position = { x: min('x'), y: min('y'), z: min('z') };
-  return {
-    position,
-    size: { x: max('x') - position.x, y: max('y') - position.y, z: max('z') - position.z },
-  };
+  return mergeAabbInto(copyAabbInto(newAabb(), a), b);
+}
+
+/**
+ * `AABB::merge_with` in place: grows `target` to hold `other`.
+ * @canonical merge a box into another in place
+ * @perFrame
+ */
+export function mergeAabbInto(target: Aabb, other: Aabb): Aabb {
+  for (let index = 0; index < 3; index++) {
+    const axis = AXES[index]!;
+    const start = Math.min(target.position[axis], other.position[axis]);
+    const end = Math.max(target.position[axis] + target.size[axis], other.position[axis] + other.size[axis]);
+    target.position[axis] = start;
+    target.size[axis] = end - start;
+  }
+  return target;
+}
+
+/**
+ * Copies the values of `source` into `target`, which keeps its own corners.
+ * @perFrame
+ */
+export function copyAabbInto(target: Aabb, { position, size }: Aabb): Aabb {
+  for (let index = 0; index < 3; index++) {
+    const axis = AXES[index]!;
+    target.position[axis] = position[axis];
+    target.size[axis] = size[axis];
+  }
+  return target;
+}
+
+function newAabb(): Aabb {
+  return { position: { x: 0, y: 0, z: 0 }, size: { x: 0, y: 0, z: 0 } };
 }
 
 /** Whether a box is `AABB()`, which a custom box setter takes as none. */
@@ -103,24 +131,30 @@ export function isEmptyAabb({ position, size }: Aabb): boolean {
  * `Transform3D::xform(const AABB &)` (`core/math/transform_3d.h:209-231`): the box that holds `aabb`
  * under `transform`, given as 12 floats, each basis row followed by its origin component.
  */
-export function transformAabb(transform: ArrayLike<number>, { position, size }: Aabb): Aabb {
-  const min = [position.x, position.y, position.z];
-  const max = [position.x + size.x, position.y + size.y, position.z + size.z];
-  const low = [0, 0, 0];
-  const high = [0, 0, 0];
+export function transformAabb(transform: ArrayLike<number>, aabb: Aabb): Aabb {
+  return transformAabbInto(newAabb(), transform, 0, aabb);
+}
+
+/**
+ * `transformAabb` of the 12 floats from `at`, written into `target`, which must not be `aabb`.
+ * @canonical transform a box into a target in place
+ * @perFrame
+ */
+export function transformAabbInto(target: Aabb, transform: ArrayLike<number>, at: number, aabb: Aabb): Aabb {
   for (let row = 0; row < 3; row++) {
-    low[row] = high[row] = transform[row * 4 + 3]!;
+    let low = transform[at + row * 4 + 3]!;
+    let high = low;
     for (let column = 0; column < 3; column++) {
-      const a = transform[row * 4 + column]! * min[column]!;
-      const b = transform[row * 4 + column]! * max[column]!;
-      low[row]! += Math.min(a, b);
-      high[row]! += Math.max(a, b);
+      const element = transform[at + row * 4 + column]!;
+      const a = element * aabb.position[AXES[column]!];
+      const b = element * (aabb.position[AXES[column]!] + aabb.size[AXES[column]!]);
+      low += Math.min(a, b);
+      high += Math.max(a, b);
     }
+    target.position[AXES[row]!] = low;
+    target.size[AXES[row]!] = high - low;
   }
-  return {
-    position: { x: low[0]!, y: low[1]!, z: low[2]! },
-    size: { x: high[0]! - low[0]!, y: high[1]! - low[1]!, z: high[2]! - low[2]! },
-  };
+  return target;
 }
 
 /**

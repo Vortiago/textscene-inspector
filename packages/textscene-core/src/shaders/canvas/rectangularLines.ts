@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import { storedLanes } from '../storedLanes.js';
+import { storedLanes, writeStoredLanes } from '../storedLanes.js';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 
 /** The attribute `name` of the other end of a corner's segment. */
@@ -49,6 +49,31 @@ export function rectangularLines(lines: THREE.BufferGeometry): THREE.BufferGeome
   quads.setAttribute(LINE_SIDE_ATTRIBUTE, new THREE.BufferAttribute(sides, 1));
   quads.setIndex(indices);
   return quads;
+}
+
+/**
+ * Writes the quads of `lines` again in place, for lines whose vertices moved and kept their order.
+ * @perFrame
+ */
+export function rewriteRectangularLines(lines: THREE.BufferGeometry, quads: THREE.BufferGeometry): void {
+  const cornerEnds = (quads.getAttribute(VERTEX_ID_ATTRIBUTE) as THREE.BufferAttribute).array;
+  const towardEnds = (quads.getAttribute(towardAttribute(VERTEX_ID_ATTRIBUTE)) as THREE.BufferAttribute)
+    .array;
+  for (const name in lines.attributes) {
+    const source = lines.attributes[name]!;
+    rewriteLanes(source, cornerEnds, quads.getAttribute(name) as THREE.BufferAttribute);
+    rewriteLanes(source, towardEnds, quads.getAttribute(towardAttribute(name)) as THREE.BufferAttribute);
+  }
+}
+
+/** @perFrame */
+function rewriteLanes(
+  source: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  vertices: ArrayLike<number>,
+  into: THREE.BufferAttribute
+): void {
+  writeStoredLanes(source, vertices, into.array);
+  into.needsUpdate = true;
 }
 
 /** A line quad mesh's `raycast`: its quads have no width before the vertex stage, so it hits segments. */

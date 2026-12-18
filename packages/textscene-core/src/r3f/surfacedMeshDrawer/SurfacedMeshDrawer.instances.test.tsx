@@ -9,6 +9,8 @@ import { ShadowCastingSetting } from '../../godot/rendering/rendering';
 import { shadowCastingEffects } from '../shadowCasting';
 import { instanceMatrices } from '../meshes/sharedInstances';
 import { instancesAt, type MeshInstances } from './meshInstances';
+import { particleInstances } from '../../nodes/shared/particles3d/particleInstances';
+import { CPU_PARTICLE_ROWS } from '../../godot/scene/multiMesh';
 import { SurfacedMeshDrawer } from './SurfacedMeshDrawer';
 import {
   BLUE,
@@ -216,6 +218,21 @@ describe('<SurfacedMeshDrawer> at instances', () => {
     expect(placesOf(grown!)).toBe(3);
   });
 
+  it('writes instances a frame moves in place again in that frame, with no new render', async () => {
+    const live = { rows: particleRowAt(0), version: 0 };
+    const renderer = await ReactThreeTestRenderer.create(tile(particleInstances(live, CPU_PARTICLE_ROWS)));
+    await settleDrawn(renderer);
+    const [draw] = drawn(renderer);
+
+    live.rows.set(particleRowAt(4));
+    await renderer.advanceFrames(1, 0.016);
+    expect(placeOf(draw!, 0)).toEqual([0, 0, 0]);
+
+    live.version += 1;
+    await renderer.advanceFrames(1, 0.016);
+    expect(placeOf(draw!, 0)).toEqual([4, 0, 0]);
+  });
+
   it('draws for an owner under no GeometryInstance3D, with the shadow hooks and layers of that owner', async () => {
     const renderer = await ReactThreeTestRenderer.create(tile(TWO_PLACES));
     await settleDrawn(renderer);
@@ -237,6 +254,11 @@ function Tile({ instances }: { instances: MeshInstances }) {
       owner={TILE_OWNER}
     />
   );
+}
+
+/** One particle's row at `x`: an identity basis, white, with no custom data. */
+function particleRowAt(x: number): Float32Array {
+  return Float32Array.of(1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0);
 }
 
 function tile(instances: MeshInstances) {

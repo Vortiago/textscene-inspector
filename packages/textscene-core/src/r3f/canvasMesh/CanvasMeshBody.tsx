@@ -19,7 +19,12 @@ import { useAnimatedPixelRect } from '../useTextureView';
 import type { CanvasItemPixelMaterial } from '../components/LitCanvasItemPixels';
 import { MissingResourcePlaceholder } from '../components/MissingResourcePlaceholder';
 import { CanvasSurfaceMaterial, type CanvasSurfaceMaterialProps } from './CanvasSurfaceMaterial';
-import { RECTANGULAR_LINES, useRectangularLines, writeLineViewport } from './rectangularLineDraw';
+import {
+  LineQuadsFollow,
+  RECTANGULAR_LINES,
+  useRectangularLines,
+  writeLineViewport,
+} from './rectangularLineDraw';
 import { lineQuadsRaycast } from '../../shaders/canvas/rectangularLines';
 import type { CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import {
@@ -200,13 +205,16 @@ function SurfaceMesh(drawn: DrawnSurfaces & { surface: CanvasSurface }) {
 function RectangularLinesMesh({ surface, ...drawn }: DrawnSurfaces & { surface: CanvasSurface }) {
   const geometry = useRectangularLines(surface.geometry);
   return (
-    <PrimitiveMesh
-      surface={{ ...surface, geometry }}
-      {...drawn}
-      injections={LINE_INJECTIONS}
-      onBeforeRender={writeLineViewport}
-      raycast={LINES_RAYCAST}
-    />
+    <>
+      {surface.isMoving && <LineQuadsFollow lines={surface.geometry} quads={geometry} />}
+      <PrimitiveMesh
+        surface={{ ...surface, geometry }}
+        {...drawn}
+        injections={LINE_INJECTIONS}
+        onBeforeRender={writeLineViewport}
+        raycast={LINES_RAYCAST}
+      />
+    </>
   );
 }
 

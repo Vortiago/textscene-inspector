@@ -55,6 +55,29 @@ export function appendedEmissions(
   return { words, count: kept.length };
 }
 
+/** `batches` one after another, at most `max` emissions, first in first kept. */
+export function concatenatedEmissions(batches: readonly ParticleEmissions[], max: number): ParticleEmissions {
+  const stride = elementWords(batches);
+  const count = Math.min(
+    batches.reduce((sum, batch) => sum + batch.count, 0),
+    max
+  );
+  const words = new Uint32Array(count * stride);
+  let kept = 0;
+  for (const batch of batches) {
+    const taken = Math.min(batch.count, count - kept);
+    words.set(batch.words.subarray(0, taken * stride), kept * stride);
+    kept += taken;
+  }
+  return { words, count };
+}
+
+/** The words of one emission element, 0 when no batch holds one. */
+function elementWords(batches: readonly ParticleEmissions[]): number {
+  const filled = batches.find((batch) => batch.count > 0);
+  return filled ? filled.words.length / filled.count : 0;
+}
+
 /** How many of each particle's calls `atomicAdd` lets in under `max`, in `appendedEmissions` order. */
 export function emissionLimits(
   rounds: readonly (readonly CapturedEmission[])[],
