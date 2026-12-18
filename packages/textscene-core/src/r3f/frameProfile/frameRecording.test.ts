@@ -1204,7 +1204,11 @@ describe('recordFrames', () => {
       vi.runOnlyPendingTimers();
       expect((await recorded)[0]).toMatchObject({
         frames: 3,
-        stall: { expectedFrames: 10, reason: 'no frame in 5000 ms, so the view stopped drawing' },
+        stall: {
+          recordedFrames: 3,
+          expectedFrames: 10,
+          reason: 'no frame in 5000 ms, so the view stopped drawing',
+        },
       });
     } finally {
       vi.useRealTimers();
@@ -1344,6 +1348,27 @@ describe('recordFramesThenDraws', () => {
       expect(view).toMatchObject({ frames: 3, stall: { expectedFrames: 10 } });
       expect(view!.draws).toBeUndefined();
       expect(over.calls).toEqual(['start', 'end 1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the draws a view recorded before it stopped drawing, marked as a stall', async () => {
+    vi.useFakeTimers();
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      const recorded = recordFramesThenDraws(10, overFrames().start);
+      runFrames(profile, 0, 10);
+      await vi.advanceTimersByTimeAsync(0);
+      runFrames(profile, 10, 3);
+      vi.runOnlyPendingTimers();
+      const [view] = (await recorded).views;
+      expect(view!.stall).toBeUndefined();
+      expect(view!.drawCoverage!.stall).toEqual({
+        recordedFrames: 3,
+        expectedFrames: 10,
+        reason: 'no frame in 5000 ms, so the view stopped drawing',
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -1699,7 +1724,7 @@ describe('addDrawGpuTime', () => {
   }
 
   it('adds the time to each recording that times draws', () => {
-    const recording = new Recording({ frames: 2, draws: true });
+    const recording = new Recording({ frames: 2, draws: true }, () => {});
     addDrawGpuTime([recording], source, 5, 1);
     addDrawGpuTime([recording], source, 3, 1);
     close(recording);
@@ -1708,7 +1733,7 @@ describe('addDrawGpuTime', () => {
   });
 
   it('leaves a recording that does not time draws without draw times (edge case)', () => {
-    const recording = new Recording({ frames: 2 });
+    const recording = new Recording({ frames: 2 }, () => {});
     addDrawGpuTime([recording], source, 5, 1);
     close(recording);
 

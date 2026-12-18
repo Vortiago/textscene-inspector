@@ -1,4 +1,4 @@
-import type { DrawStats, FrameRecording, GpuSpread, StepStats } from '../frameStats.js';
+import type { DrawStats, FrameRecording, GpuSpread, RecordingStall, StepStats } from '../frameStats.js';
 import type { RecordedDevice } from '../recordedDevice.js';
 import {
   formatBytes,
@@ -56,7 +56,7 @@ function issueUrl(title: string, body: string): string {
 
 function runTitle(views: readonly FrameRecording[]): string {
   const { device, fps } = views[0]!;
-  const partial = views.some((view) => view.stall) ? ', partial' : '';
+  const partial = views.some((view) => view.stall || view.drawCoverage?.stall) ? ', partial' : '';
   return `Performance run: ${device.gpu ?? 'unnamed GPU'}, ${fps.toFixed(1)} FPS${partial}`;
 }
 
@@ -105,7 +105,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     ...qualityLines(device),
     `- GPU: ${device.gpu ?? 'unnamed'}, ${width}×${height} at pixel ratio ${pixelRatio}`,
     `- ${formatMs(recording.frameMs)} ms a frame over ${recording.frames} frames, CPU ${formatMs(recording.cpuMs)} ms`,
-    ...stallLines(recording),
+    ...(recording.stall ? [`- Partial: ${stallText(recording.stall)}`] : []),
     `- ${gpuTotalText(timings, recording.gpuSpread)}`,
     `- ${storedDepthText(device)}`,
     `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame (${formatCount(timings.uploadedTexelsPerFrame)} texels)`,
@@ -118,11 +118,8 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
   return `${lines.join('\n')}\n`;
 }
 
-function stallLines({ stall, frames }: FrameRecording): string[] {
-  if (!stall) return [];
-  return [
-    `- Partial: ${frames} of ${stall.expectedFrames} frames, as the recording ended early: ${stall.reason}`,
-  ];
+function stallText({ recordedFrames, expectedFrames, reason }: RecordingStall): string {
+  return `${recordedFrames} of ${expectedFrames} frames, as the recording ended early: ${reason}`;
 }
 
 function stepTable(steps: readonly StepStats[]): string[] {
@@ -138,15 +135,18 @@ function stepTable(steps: readonly StepStats[]): string[] {
 
 function drawsPart(recording: FrameRecording, draws: readonly DrawStats[], shown: number): string[] {
   const frames = `A second recording of ${recording.frames} frames`;
+  const stall = recording.drawCoverage?.stall;
+  const stallLine = stall ? [`The draw recording is partial: ${stallText(stall)}.`] : [];
   if (!(recording.drawCoverage ?? recording.timings).hasGpuTimer) {
     return [
       `${frames} counted each draw's calls, as this browser offers no GPU timer.`,
+      ...stallLine,
       '',
       ...callTable(draws, shown),
     ];
   }
   const coverage = recording.drawCoverage ? ` (${gpuCounts(recording.drawCoverage)})` : '';
-  return [`${frames} timed each draw${coverage}.`, '', ...drawTable(draws, shown)];
+  return [`${frames} timed each draw${coverage}.`, ...stallLine, '', ...drawTable(draws, shown)];
 }
 
 /** The first `shown` of `draws`, slowest first, and a count of the rest. */

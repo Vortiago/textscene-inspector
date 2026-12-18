@@ -228,10 +228,11 @@ export async function recordFramesThenDraws<T>(
   const drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true });
   return {
     views: views.map((view, index) => {
-      const { draws, timings, device } = drawn[index]!;
+      const { draws, timings, device, stall } = drawn[index]!;
       if (!sameData(view.device.quality, device.quality)) throw new Error('Preview quality changed');
       const { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } = timings;
-      return { ...view, draws, drawCoverage: { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } };
+      const drawCoverage = { hasGpuTimer, gpuSamples, gpuPending, gpuDropped, ...(stall && { stall }) };
+      return { ...view, draws, drawCoverage };
     }),
     overFrames: overFramesResult,
   };
@@ -578,9 +579,8 @@ class Profile implements FrameProfile {
 
   /** Starts a recording at the next frame. Its frames count in the published windows too. */
   record(options: RecordOptions, count: number): Recording {
-    const recording = new Recording(options, count);
+    const recording = new Recording(options, this.endEarly, count);
     recording.jobView = this.jobs?.id;
-    recording.endEarly = this.endEarly;
     this.starting.push(recording);
     if (recording.timesDraws) this.watchDraws();
     return recording;

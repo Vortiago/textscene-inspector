@@ -82,10 +82,8 @@ export class Recording {
   readonly result: Promise<FrameRecording>;
   /** Written only by `finish` and `fail`: the profile drops a settled recording at the next frame. */
   isSettled = false;
-  /** Written only by `checkStall`, before it ends the recording early. */
+  /** Written only by `stop`, before it ends the recording early. */
   stall: RecordingStall | null = null;
-  /** Set by the profile that owns this recording, which alone knows the device to finish it with. */
-  endEarly: ((recording: Recording) => void) | null = null;
   private resolve!: (recording: FrameRecording) => void;
   private reject!: (error: Error) => void;
 
@@ -98,6 +96,8 @@ export class Recording {
       cpuFrames,
       jobEvents,
     }: RecordOptions,
+    /** Finishes the recording with what it has: only its profile knows the device to finish it with. */
+    private readonly endEarly: (recording: Recording) => void,
     readonly framesPerDisplayFrame = 1,
     public firstFrame = 0
   ) {
@@ -161,8 +161,8 @@ export class Recording {
   };
 
   private stop(reason: string): void {
-    if (this.sums.frames < MIN_FRAMES || !this.endEarly) return this.fail(reason);
-    this.stall = { expectedFrames: this.frames, reason };
+    if (this.sums.frames < MIN_FRAMES) return this.fail(reason);
+    this.stall = { recordedFrames: this.sums.frames, expectedFrames: this.frames, reason };
     this.endEarly(this);
   }
 

@@ -762,7 +762,7 @@ A **frame recording** that draws several frames of the live view per display fra
 _Avoid_: "uncapped FPS" (the view draws a chosen count for each display frame).
 
 **Performance run**:
-A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console. A view that draws no frame for 5 s ends the run early: the run is then partial, keeps the frames it recorded and times no draws.
+A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console. A recording whose view draws no frame for 5 s ends early with the frames it has, and the run is then partial. A stall in the first recording also skips the draw recording.
 _Avoid_: "telemetry" (nothing leaves the page until the person submits the issue).
 
 **Render step**:

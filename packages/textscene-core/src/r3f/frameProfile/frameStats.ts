@@ -132,12 +132,13 @@ export interface DrawStats extends DrawSource {
   callsPerFrame: number;
 }
 
-/** What a recording of one canvas answers: the overlay's numbers, averaged over its own frames. */
 export interface RecordingStall {
+  recordedFrames: number;
   expectedFrames: number;
   reason: string;
 }
 
+/** What a recording of one canvas answers: the overlay's numbers, averaged over its own frames. */
 export interface FrameRecording extends FrameStats {
   frames: number;
   /** Saturated recordings include extra frames between display ticks. */
@@ -165,5 +166,10 @@ export interface FrameRecording extends FrameStats {
   /** Present when the view stopped drawing first: `frames` counts only the frames recorded. */
   stall?: RecordingStall;
   /** A run can measure draw calls in a second recording with its own late and missing results. */
-  drawCoverage?: Pick<FrameRecording['timings'], 'hasGpuTimer' | 'gpuSamples' | 'gpuPending' | 'gpuDropped'>;
+  drawCoverage?: Pick<
+    FrameRecording['timings'],
+    'hasGpuTimer' | 'gpuSamples' | 'gpuPending' | 'gpuDropped'
+  > & {
+    stall?: RecordingStall;
+  };
 }
