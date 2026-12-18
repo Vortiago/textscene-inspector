@@ -41,7 +41,7 @@ export class SurfaceRepeat implements RepeatedSurface {
   canRepeat = false;
   isMirrored = false;
   isDrawn = true;
-  material: RepeatMaterial | null = null;
+  rule: RepeatMaterial | null = null;
   instance: RepeatInstance | undefined = undefined;
   /** The surface's box in world space, which Godot's depth reads (render_forward_clustered.cpp:944-956). */
   readonly box = new THREE.Box3();
@@ -104,7 +104,7 @@ export function fillSurfaceFields(
   const { object, group } = draw;
   const instance = repeatInstanceOf(object);
   const { key } = repeat;
-  repeat.material = material;
+  repeat.rule = material;
   repeat.instance = instance;
   fillFlags(key, material.flagsOf(object, scene));
   repeat.canRepeat = instance !== undefined && hasNoOwnBuffers(object, geometry);

@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { expect } from 'vitest';
+import { startShadowViews } from '../../shaders/pipeline/repeats/shadowRepeats';
 
 /** What a probe sees between a draw's before-hook and its after-hook. */
 export interface DrawState {
@@ -97,7 +98,13 @@ interface OwnDraw {
 /** The renderer a shadow hook draws its own depth material through, recording each draw. */
 function recordingRenderer(draws: OwnDraw[]): THREE.WebGLRenderer {
   const state = new WeakMap<object, Record<string, unknown>>();
+  const gl = { VIEWPORT: 0x0ba2, getParameter: () => new Int32Array([0, 0, 1024, 1024]) };
   return {
+    domElement: { width: 1024 },
+    getContext: () => gl,
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    state: { viewport: () => {} },
     renderBufferDirect(
       _camera: THREE.Camera,
       _scene: THREE.Scene,
@@ -157,6 +164,8 @@ function drawShadowWith<T>(
   mesh.modelViewMatrix.multiplyMatrices(shadowCamera.matrixWorldInverse, mesh.matrixWorld);
   depthMaterial.side = material.shadowSide ?? SHADOW_SIDE[material.side as number]!;
   const ownDraws: OwnDraw[] = [];
+  // Each draw starts a pass of its own, so no walk of an earlier test is kept.
+  startShadowViews();
   const args = [
     recordingRenderer(ownDraws),
     mesh,

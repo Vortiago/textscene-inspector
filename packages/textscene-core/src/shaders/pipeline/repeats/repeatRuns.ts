@@ -46,5 +46,5 @@ function repeatsDraw(previous: RepeatableDraw, draw: RepeatableDraw, repeats: nu
   const before = previous.repeat;
   const repeat = draw.repeat;
   if (!before || !repeat || previous.material !== draw.material) return false;
-  return repeatsPrevious(before, repeat, repeats, Math.min(MAX_REPEATS, repeat.material!.capacity));
+  return repeatsPrevious(before, repeat, repeats, Math.min(MAX_REPEATS, repeat.rule!.capacity));
 }
