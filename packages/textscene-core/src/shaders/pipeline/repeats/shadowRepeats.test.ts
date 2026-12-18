@@ -102,4 +102,30 @@ describe('drawsInShadowRun', () => {
 
     expect(drawn).toHaveLength(2);
   });
+
+  it('gives each view of a pass its own run, which the next pass draws again', () => {
+    setPassCast(CAST);
+    const drawn: THREE.BufferGeometry[] = [];
+    const material = castingMaterial();
+    const scene = new THREE.Scene();
+    const casters = [0, 0.1].map((x) => casterAt(x, material, drawn));
+    scene.add(...casters);
+    scene.updateMatrixWorld();
+    const renderer = fakeRenderer();
+    const near = shadowCamera();
+    const far = shadowCamera();
+    far.position.x = 1;
+    far.updateMatrixWorld();
+    const drawPass = () => {
+      startShadowViews();
+      for (const view of [near, far])
+        drawsInShadowRun(renderer, casters[0]!, view, view, DEPTH, material, null);
+    };
+
+    drawPass();
+    drawPass();
+
+    expect(drawn[0]).not.toBe(drawn[1]);
+    expect(drawn.slice(2)).toEqual(drawn.slice(0, 2));
+  });
 });
