@@ -4,7 +4,7 @@
  * in `scene/3d/lightmap_gi.cpp`.
  */
 
-import type { TscnExternalResource } from '../../parser/types';
+import { IMPORTED_FILE, type Follow, type HeldResource, type ResourceKind } from '../reading';
 import { floatOr, parseOptionalAabb, parseOptionalRect2 } from '../../parser/valueParsers';
 import { EMPTY_AABB, type Aabb } from '../../godot/math/aabb';
 import { splitTopLevel } from '../../godot/string/string';
@@ -19,14 +19,9 @@ import {
 } from '../../godot/variant/variantParser';
 import { LIGHTMAP_GI_DATA_DEFAULTS, LIGHTMAP_USER_FIELDS } from '../../godot/scene/lightmapGi';
 import { acceptedPointCount, readCaptureProbes } from './captureProbes';
-import { resolveExtResourcePath } from '../SubResourceResolver';
 import type { LightmapGIData, LightmapUser } from './types';
 
-/** `externalResources` are the pools the data's own `ExtResource` references resolve against. */
-export function decodeLightmapGIData(
-  properties: Record<string, string>,
-  externalResources: readonly TscnExternalResource[]
-): LightmapGIData {
+export function decodeLightmapGIData({ properties }: HeldResource, follow: Follow): LightmapGIData {
   const usesSphericalHarmonics =
     boolSlotValue(properties.uses_spherical_harmonics) ?? LIGHTMAP_GI_DATA_DEFAULTS.usesSphericalHarmonics;
   const usesPackedDirectional =
@@ -36,11 +31,8 @@ export function decodeLightmapGIData(
   const pointCount = acceptedCount(properties.probe_data);
   return {
     // An older bake spells it `light_textures`, which the setter hands on (`:317-318`).
-    lightmapTextures: texturePaths(
-      properties.lightmap_textures ?? properties.light_textures,
-      externalResources
-    ),
-    shadowmaskTextures: texturePaths(properties.shadowmask_textures, externalResources),
+    lightmapTextures: texturePaths(properties.lightmap_textures ?? properties.light_textures, follow),
+    shadowmaskTextures: texturePaths(properties.shadowmask_textures, follow),
     usesSphericalHarmonics,
     users: isAssignable ? lightmapUsers(properties.user_data) : [],
     bounds: captureBounds(properties.probe_data, pointCount),
@@ -86,12 +78,19 @@ function isInterior(probeData: string | undefined, pointCount: number | null): b
   return boolSlotValue(INTERIOR_FIELD.exec(probeData)?.[1]) ?? false;
 }
 
-/** The path of each external TextureLayered the array names, in order. */
-function texturePaths(raw: string | undefined, externalResources: readonly TscnExternalResource[]): string[] {
+/** An imported TextureLayered file as its path. A TextureLayered resource is not drawn. */
+const IMPORTED_TEXTURE_PATH: ResourceKind<string> = {
+  name: 'ImportedTexturePath',
+  accepts: (type) => type === IMPORTED_FILE,
+  decode: ({ address }) => address,
+};
+
+/** The path of each imported TextureLayered the array names, in order. */
+function texturePaths(raw: string | undefined, follow: Follow): string[] {
   const body = raw === undefined ? null : arrayLiteralBody(raw);
   if (body === null) return [];
   return splitTopLevel(body).flatMap(
-    (element) => resolveExtResourcePath(element.trim(), externalResources) ?? []
+    (element) => follow.read(IMPORTED_TEXTURE_PATH, element.trim()).value ?? []
   );
 }
 

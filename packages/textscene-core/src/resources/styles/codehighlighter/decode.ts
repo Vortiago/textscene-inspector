@@ -154,7 +154,7 @@ function decodeColorRegions(raw: string | undefined): readonly CodeHighlighterCo
   return regions;
 }
 
-export function decodeCodeHighlighter(properties: Record<string, string>): CodeHighlighterData {
+export function decodeCodeHighlighter(properties: Readonly<Record<string, string>>): CodeHighlighterData {
   return {
     keywordColors: decodeKeywordColors(properties.keyword_colors),
     memberKeywordColors: decodeKeywordColors(properties.member_keyword_colors),

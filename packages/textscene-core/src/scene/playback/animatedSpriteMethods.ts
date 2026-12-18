@@ -37,7 +37,7 @@ function resourcePathOf(value: VariantValue | null): string | undefined {
 /** The animations of a SpriteFrames by name, null where none loads (`frames.is_null()`). */
 async function animationsAt(target: MethodTarget, path: string | undefined): Promise<Animations | null> {
   const resource = path ? await target.resource(path) : null;
-  return resource ? (decodeSpriteFrames(resource.properties)?.animations ?? new Map()) : null;
+  return resource ? (decodeSpriteFrames(resource.properties, String)?.animations ?? new Map()) : null;
 }
 
 async function framesPathOf(target: MethodTarget): Promise<string | undefined> {

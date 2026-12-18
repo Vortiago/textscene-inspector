@@ -4,21 +4,34 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseTresFile } from '../../parser/parsedResource';
+import type { ParsedResource } from '../../parser/parsedResource';
 import { parseBinaryResource } from '../formats/binaryresource/parse';
+import '../formats/binaryresource/index';
 import { ragdollBytes } from '../testing/ragdollBake';
 import { EMPTY_AABB } from '../../godot/math/aabb';
-import { decodeLightmapGIData } from './decode';
+import { snapshotOver, type ResourceSnapshot } from '../reading';
+import { sceneTables } from '../reading/reading.testkit';
+import { nodeReference } from '../reading/scopedReference';
+import { staticSnapshot } from '../reading/staticSnapshot.testkit';
+import { LIGHTMAP_GI_DATA } from './kind';
+import type { LightmapGIData } from './types';
 
-/** A `.tres` LightmapGIData whose `[resource]` body is `body`. */
-function decodeText(body: string) {
-  const { properties, extResources } = parseTresFile(
-    '[gd_resource type="LightmapGIData" format=3]\n\n' +
-      '[ext_resource type="CompressedTexture2DArray" path="res://bake.exr" id="1_tex"]\n' +
-      '[ext_resource type="CompressedTexture2DArray" path="res://bake_shadow.png" id="2_mask"]\n\n' +
-      `[resource]\n${body}\n`
-  );
-  return decodeLightmapGIData(properties, extResources);
+/** The LightmapGIData the scene names as the file `path`. */
+function readFile(snapshot: ResourceSnapshot, path: string): LightmapGIData {
+  const scene = sceneTables(`[ext_resource type="LightmapGIData" path="${path}" id="data"]`);
+  const read = snapshot.read(nodeReference('ExtResource("data")', scene), LIGHTMAP_GI_DATA);
+  if (read.status !== 'loaded') throw new Error(`expected the LightmapGIData to load, got ${read.status}`);
+  return read.value;
+}
+
+/** A `.tres` LightmapGIData whose `[resource]` body is `body`, after `tables`. */
+function decodeText(
+  body: string,
+  tables = '[ext_resource type="CompressedTexture2DArray" path="res://bake.exr" id="1_tex"]\n' +
+    '[ext_resource type="CompressedTexture2DArray" path="res://bake_shadow.png" id="2_mask"]'
+) {
+  const text = `[gd_resource type="LightmapGIData" format=3]\n\n${tables}\n\n[resource]\n${body}\n`;
+  return readFile(staticSnapshot({ 'res://data.tres': text }), 'res://data.tres');
 }
 
 /** A `probe_data` Dictionary with bounds of size 2, `points` and the nine `sh` colours of each of `pointCount` points. */
@@ -38,10 +51,10 @@ function probeData(points: string, pointCount = 0, shColours = pointCount * 9): 
 /** One user's `user_data`, as Godot writes it. */
 const ONE_USER = 'user_data = [NodePath("../Mesh"), Rect2(0, 0, 1, 1), 0, -1]';
 
-describe('decodeLightmapGIData on the ragdoll bake', () => {
+describe('the LightmapGIData of the ragdoll bake', () => {
   const bake = async () => {
-    const { properties, extResources } = await parseBinaryResource(ragdollBytes('ragdoll_physics.lmbake'));
-    return decodeLightmapGIData(properties, extResources);
+    const parsed: ParsedResource = await parseBinaryResource(ragdollBytes('ragdoll_physics.lmbake'));
+    return readFile(snapshotOver({ getCached: () => parsed }), 'res://ragdoll_physics.lmbake');
   };
 
   it('reads each baked user: its node path, its rect in the atlas, its slice and its sub-instance', async () => {
@@ -70,7 +83,7 @@ describe('decodeLightmapGIData on the ragdoll bake', () => {
   });
 });
 
-describe('decodeLightmapGIData on text', () => {
+describe('a LightmapGIData written as text', () => {
   it('reads the typed array Godot writes for the lightmap textures', () => {
     expect(
       decodeText('lightmap_textures = Array[TextureLayered]([ExtResource("1_tex")])').lightmapTextures
@@ -94,12 +107,33 @@ describe('decodeLightmapGIData on text', () => {
   });
 
   it('simplifies a texture path as Godot simplifies every resource path', () => {
-    const { properties, extResources } = parseTresFile(
+    const tables = '[ext_resource type="CompressedTexture2DArray" path="res:///bakes//bake.exr" id="1_tex"]';
+    expect(decodeText('lightmap_textures = [ExtResource("1_tex")]', tables).lightmapTextures).toEqual([
+      'res://bakes/bake.exr',
+    ]);
+  });
+
+  it("resolves a texture's ExtResource in the data file's table, not the scene's", () => {
+    const text =
       '[gd_resource type="LightmapGIData" format=3]\n\n' +
-        '[ext_resource type="CompressedTexture2DArray" path="res:///bakes//bake.exr" id="1_tex"]\n\n' +
-        '[resource]\nlightmap_textures = [ExtResource("1_tex")]\n'
+      '[ext_resource type="CompressedTexture2DArray" path="res://file-bake.exr" id="1"]\n\n' +
+      '[resource]\nlightmap_textures = [ExtResource("1")]\n';
+    const scene = sceneTables(
+      '[ext_resource type="CompressedTexture2DArray" path="res://scene-bake.exr" id="1"]\n' +
+        '[ext_resource type="LightmapGIData" path="res://data.tres" id="data"]'
     );
-    expect(decodeLightmapGIData(properties, extResources).lightmapTextures).toEqual(['res://bakes/bake.exr']);
+    const read = staticSnapshot({ 'res://data.tres': text }).read(
+      nodeReference('ExtResource("data")', scene),
+      LIGHTMAP_GI_DATA
+    );
+    expect(read.value?.lightmapTextures).toEqual(['res://file-bake.exr']);
+  });
+
+  it('leaves out a texture that names an unknown id or a resource built into the file (edge case)', () => {
+    const tables = '[sub_resource type="Texture2DArray" id="inline"]';
+    expect(
+      decodeText('lightmap_textures = [SubResource("inline"), ExtResource("404")]', tables).lightmapTextures
+    ).toEqual([]);
   });
 
   it('reads a BOOL slice as the int the Variant converts it to (edge case)', () => {

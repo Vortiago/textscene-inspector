@@ -12,11 +12,7 @@ import { useGodotLinearColor } from '../../../r3f/godotColor';
 import { viewportProgramInputs } from '../../../r3f/materialProgramInputs';
 import { pixelDitherFade } from '../../../r3f/materials/godotPixelDitherFade';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
-import {
-  probeEdgeSegments,
-  readCaptureProbes,
-  type CaptureProbes,
-} from '../../../resources/lightmapgidata/captureProbes';
+import { probeEdgeSegments, type CaptureProbes } from '../../../resources/lightmapgidata/captureProbes';
 import { probeSphereMesh } from './probeSpheres';
 import { LIGHTMAP_GI_GIZMO_LINE_ALPHA } from '../../../godot/editors/gizmoPlugins.js';
 import { EDITOR_LIGHTMAP_GI_PROBE_SIZE } from '../../../godot/editors/editorSettings.js';
@@ -30,8 +26,7 @@ const SPHERE_RADIUS = EDITOR_LIGHTMAP_GI_PROBE_SIZE * 0.5;
 /** The probe material fades out between half and one and a half probe sizes (`:51-52`). */
 const SPHERE_FADE = pixelDitherFade(EDITOR_LIGHTMAP_GI_PROBE_SIZE * 0.5, EDITOR_LIGHTMAP_GI_PROBE_SIZE * 1.5);
 
-export function LightmapGIGizmo({ probeData }: { probeData: string | undefined }) {
-  const probes = useMemo(() => readCaptureProbes(probeData), [probeData]);
+export function LightmapGIGizmo({ probes }: { probes: CaptureProbes | null }) {
   if (probes === null) return null;
   return (
     <>
