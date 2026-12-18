@@ -340,6 +340,7 @@ function rgbaOf(samples: Uint16Array, { header, palette, transparency }: Chunks)
       default: {
         for (let channel = 0; channel < 3; channel++) rgba[out + channel] = to8(samples[s + channel]!);
         if (colourType === ColourType.RgbAlpha) rgba[out + 3] = to8(samples[s + 3]!);
+        // eslint-disable-next-line work/no-nested-scan -- an RGB colour key holds 3 samples (PNG `tRNS`)
         else rgba[out + 3] = key && key.every((value, c) => samples[s + c] === value) ? 0 : 255;
       }
     }

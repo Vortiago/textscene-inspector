@@ -16,6 +16,9 @@ import type { RawNode } from '../parser/types.js';
  */
 export function hasChildOfType(node: RawNode, types: readonly string[]): boolean {
   return node.children.some(
-    (child) => isTypeOpaque(child) || types.some((type) => descendsFromClass(child.type, type))
+    (child) =>
+      isTypeOpaque(child) ||
+      // eslint-disable-next-line work/no-nested-scan -- every caller passes a literal list of at most two class names
+      types.some((type) => descendsFromClass(child.type, type))
   );
 }

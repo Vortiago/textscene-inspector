@@ -297,17 +297,43 @@ export function languageFeatures(
   tags: readonly string[]
 ): number[] {
   const indices = language.requiredFeature === null ? [] : [language.requiredFeature];
+  const firstOfTag = firstFeatureByTag(table, language);
   for (const tag of tags) {
-    const index = language.features.find((feature) => table.features[feature]?.tag === tag);
+    const index = firstOfTag.get(tag);
     if (index !== undefined) indices.push(index);
   }
   return indices;
 }
 
+/** The first feature of `language` with each tag. */
+function firstFeatureByTag(table: LayoutTable, language: LanguageSystem): Map<string, number> {
+  const firstOfTag = new Map<string, number>();
+  for (const feature of language.features) {
+    const tag = table.features[feature]?.tag;
+    if (tag !== undefined && !firstOfTag.has(tag)) firstOfTag.set(tag, feature);
+  }
+  return firstOfTag;
+}
+
+/** The first script of the table with each tag, found once for a table. */
+export const firstScriptByTag = perObject((table: LayoutTable) => {
+  const firstOfTag = new Map<string, Script>();
+  for (const script of table.scripts) if (!firstOfTag.has(script.tag)) firstOfTag.set(script.tag, script);
+  return firstOfTag;
+});
+
 /** HarfBuzz skips a script or language system with nothing in it (`hb_collect_features_context_t::visited`). */
 const isEmptyScript = (script: Script): boolean => !script.defaultLanguage && script.languages.length === 0;
 const isEmptyLanguage = (language: LanguageSystem): boolean =>
   language.requiredFeature === null && language.features.length === 0;
+
+function featuresWithTags(table: LayoutTable, tags: ReadonlySet<string>): Set<number> {
+  const indices = new Set<number>();
+  table.features.forEach((feature, index) => {
+    if (tags.has(feature.tag)) indices.add(index);
+  });
+  return indices;
+}
 
 /**
  * `hb_ot_layout_collect_features` with every language: the features of the first script with
@@ -320,9 +346,7 @@ function collectFeatures(
   featureTags: readonly string[] | null
 ): Set<number> {
   const found = new Set<number>();
-  const wanted =
-    featureTags &&
-    new Set(table.features.flatMap((feature, index) => (featureTags.includes(feature.tag) ? [index] : [])));
+  const wanted = featureTags && featuresWithTags(table, new Set(featureTags));
   const addLanguage = (language: LanguageSystem): void => {
     if (isEmptyLanguage(language)) return;
     if (!wanted) {
@@ -333,7 +357,7 @@ function collectFeatures(
     for (const feature of language.features) if (wanted.has(feature)) found.add(feature);
   };
   for (const tag of scriptTags) {
-    const script = table.scripts.find((candidate) => candidate.tag === tag);
+    const script = firstScriptByTag(table).get(tag);
     if (!script || isEmptyScript(script)) continue;
     if (script.defaultLanguage) addLanguage(script.defaultLanguage);
     script.languages.forEach(addLanguage);

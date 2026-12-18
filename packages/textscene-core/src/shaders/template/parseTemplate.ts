@@ -179,6 +179,7 @@ class TemplateParser implements TemplateScope {
           this.declareGlobalIndices();
           declarations.push(
             ...this.linkedVaryings(),
+            // eslint-disable-next-line work/nested-loop-spends-work -- runs at the one GLOBALS slot of a template.
             ...this.material.globals.map((global) => this.linkedGlobal(global, token.macros))
           );
         } else declarations.push({ kind: 'slot', slot: token.slot!, position: token.position });
@@ -818,6 +819,7 @@ class TemplateParser implements TemplateScope {
     if (!this.isTypeStart()) return false;
     let offset = 1;
     while (this.tokens.peekText(offset) === '[') {
+      // eslint-disable-next-line work/nested-loop-spends-work -- `offset` only grows, so both loops walk the tokens once.
       while (this.tokens.peek(offset) && this.tokens.peekText(offset) !== ']') offset += 1;
       offset += 1;
     }

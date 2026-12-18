@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { AnimationMixer, type AnimationAction } from 'three';
+import { AnimationMixer, type AnimationAction, type AnimationClip } from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
@@ -32,6 +32,13 @@ import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
 
 /** @perFrame */
+/** The first clip of each name, as `find` by name picks it. */
+function firstClipByName(clips: readonly AnimationClip[]): Map<string, AnimationClip> {
+  const byName = new Map<string, AnimationClip>();
+  for (const clip of clips) if (!byName.has(clip.name)) byName.set(clip.name, clip);
+  return byName;
+}
+
 function pauseAction(action: AnimationAction): void {
   action.paused = true;
 }
@@ -73,9 +80,10 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   // (reportTime → setTime), so avoid re-scanning the clip list then.
   const scrubberDuration = useMemo(() => {
     if (!driver) return 0;
+    const clipsByName = firstClipByName(driver.clips);
     let max = 0;
     for (const { clip } of program) {
-      const duration = driver.clips.find((c) => c.name === clip)?.duration ?? 0;
+      const duration = clipsByName.get(clip)?.duration ?? 0;
       if (duration > max) max = duration;
     }
     return max;
@@ -106,8 +114,9 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     const { clips, targets } = bound;
     const mixer = new AnimationMixer(driver.object);
     const actions = new Map<string, AnimationAction>();
+    const clipsByName = firstClipByName(clips);
     for (const { clip } of program) {
-      const found = clips.find((c) => c.name === clip);
+      const found = clipsByName.get(clip);
       if (!found) continue;
       actions.set(clip, mixer.clipAction(found));
     }

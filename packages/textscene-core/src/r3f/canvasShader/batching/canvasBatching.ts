@@ -198,14 +198,15 @@ function buildBatch(items: readonly RenderItem[], start: number, end: number): J
 /** Written only by `sortedRun`: the objects of the run it merges. */
 const runObjects: THREE.Object3D[] = [];
 /** Written only by `findHolding`: the objects it searches. */
-let searched: readonly THREE.Object3D[] = [];
+const searched = new Set<THREE.Object3D>();
 /** Written only by `findHolding`: the batches that hold a searched object, and the first member of each. */
 const holdingBatches: JoinedBatch[] = [];
 const holdingFirsts: THREE.Object3D[] = [];
 
 /** @perFrame */
 function findHolding(objects: readonly THREE.Object3D[]): void {
-  searched = objects;
+  searched.clear();
+  for (let index = 0; index < objects.length; index++) searched.add(objects[index]!);
   truncate(holdingBatches, 0);
   truncate(holdingFirsts, 0);
   batches.forEach(collectIfHolding);
@@ -214,7 +215,7 @@ function findHolding(objects: readonly THREE.Object3D[]): void {
 /** @perFrame */
 function collectIfHolding(batch: JoinedBatch, first: THREE.Object3D): void {
   for (let index = 0; index < batch.members.length; index++) {
-    if (!searched.includes(batch.members[index]!)) continue;
+    if (!searched.has(batch.members[index]!)) continue;
     holdingBatches.push(batch);
     holdingFirsts.push(first);
     return;

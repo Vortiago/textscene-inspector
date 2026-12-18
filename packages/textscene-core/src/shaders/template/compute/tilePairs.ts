@@ -60,6 +60,7 @@ export class TilePairs {
       for (let index = entries.length - 1; index >= 0; index--) {
         const entry = entries[index]!;
         if (entry.columns !== columns || entry.rows !== rows || entry.layers !== layers) continue;
+        // eslint-disable-next-line work/nested-loop-spends-work -- the shift runs once, then the loop returns.
         for (let i = index; i < entries.length - 1; i++) entries[i] = entries[i + 1]!;
         entries[entries.length - 1] = entry;
         entry.lastRun = this.run;
@@ -104,6 +105,7 @@ export class TilePairs {
   private makeRoom(needed: number): void {
     while (this.bytes + needed > TILE_BYTES_AT_MOST) {
       let oldest: { entries: TileExtent[]; entry: TileExtent } | undefined;
+      // eslint-disable-next-line work/nested-loop-spends-work -- a run, not a compile: the pairs fit TILE_BYTES_AT_MOST.
       for (const entries of this.pairs.values())
         for (const entry of entries)
           if (entry.lastRun !== this.run && (!oldest || entry.lastUse < oldest.entry.lastUse))

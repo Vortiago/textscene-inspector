@@ -9,7 +9,7 @@ import { lifetimePlugin } from './scripts/frameGarbage/memoDispose.mjs';
 import { projectedKeyPlugin } from './scripts/frameGarbage/projectedKey.mjs';
 import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
-import { shaderWorkPlugin } from './scripts/shaderWork/nestedScan.mjs';
+import { workPlugin } from './scripts/work/workPlugin.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
 const REACT_AND_THREE_IMPORTS = [
@@ -686,12 +686,19 @@ export default [
       ],
     },
   },
-  // A user program sets the lengths of a loop and of a scan inside it, so the pair costs their product.
+  // A scene or a shader sets the lengths of a loop and of a scan inside it, so the pair costs their product.
   {
-    files: ['packages/textscene-core/src/shaders/**/*.ts'],
-    ignores: ['**/*.test.ts'],
-    plugins: { work: shaderWorkPlugin },
+    files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', '**/*.testkit.{ts,tsx}', '**/testing/**'],
+    plugins: { work: workPlugin },
     rules: { 'work/no-nested-scan': 'error' },
+  },
+  // The compile work budget bounds a shader's compile, so a product of two lengths it sets spends from it.
+  {
+    files: ['packages/textscene-core/src/shaders/{language,preprocessor,template,compute}/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/*.testkit.ts'],
+    plugins: { work: workPlugin },
+    rules: { 'work/nested-loop-spends-work': 'error' },
   },
   {
     files: ['packages/textscene-core/src/{resources,r3f/canvasShader,r3f/textureAtlas}/**/*.{ts,tsx}'],

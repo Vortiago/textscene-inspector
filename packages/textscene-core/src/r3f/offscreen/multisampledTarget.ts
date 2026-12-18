@@ -57,9 +57,9 @@ function sharedSampleCounts(
   const cached = perStorage.get(key);
   if (cached) return cached;
   const formatOf = (storage: string) => (context as unknown as Record<string, GLenum>)[storage]!;
-  const depthCounts = renderbufferSampleCounts(context, formatOf(depth));
+  const depthCounts = new Set(renderbufferSampleCounts(context, formatOf(depth)));
   const shared = renderbufferSampleCounts(context, formatOf(colour)).filter((count) =>
-    depthCounts.includes(count)
+    depthCounts.has(count)
   );
   // A lost context lists no counts, and would keep MSAA off after the browser restores it.
   if (!context.isContextLost()) perStorage.set(key, shared);

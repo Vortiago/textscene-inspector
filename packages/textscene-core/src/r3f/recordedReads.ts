@@ -34,7 +34,30 @@ function answerNow(read: RecordedRead, snapshot: ResourceSnapshot): Read<unknown
 
 /** Whether `reads` read every file that `others` read: the same reference as the same kind, or the same address. */
 export function readsCover(reads: readonly RecordedRead[], others: readonly RecordedRead[]): boolean {
-  return others.every((other) => reads.some((read) => isSameRead(read, other)));
+  const bucketed = readsByKey(reads);
+  return others.every((other) => holdsSameRead(bucketed.get(readKey(other)), other));
+}
+
+/** The text two reads that are the same share, so the reads to compare are few. */
+function readKey(read: RecordedRead): string {
+  return 'kind' in read ? `reference ${read.reference.ref ?? ''}` : `file ${read.address}`;
+}
+
+function readsByKey(reads: readonly RecordedRead[]): Map<string, RecordedRead[]> {
+  const bucketed = new Map<string, RecordedRead[]>();
+  for (const read of reads) {
+    const key = readKey(read);
+    const bucket = bucketed.get(key);
+    if (bucket) bucket.push(read);
+    else bucketed.set(key, [read]);
+  }
+  return bucketed;
+}
+
+function holdsSameRead(bucket: readonly RecordedRead[] | undefined, other: RecordedRead): boolean {
+  if (!bucket) return false;
+  for (const read of bucket) if (isSameRead(read, other)) return true;
+  return false;
 }
 
 function isSameRead(a: RecordedRead, b: RecordedRead): boolean {

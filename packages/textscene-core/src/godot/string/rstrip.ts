@@ -3,7 +3,8 @@
  * @canonical Trim a trailing run of characters, without a backtracking regex
  */
 export function rstrip(text: string, chars: string): string {
+  const stripped = new Set(chars);
   let end = text.length;
-  while (end > 0 && chars.includes(text[end - 1]!)) end--;
+  while (end > 0 && stripped.has(text[end - 1]!)) end--;
   return text.slice(0, end);
 }

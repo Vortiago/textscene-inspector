@@ -35,6 +35,7 @@ export function groupFrames(root: THREE.Object3D): THREE.Object3D {
     for (const frame of godotFrames(host)) {
       // A promoted mesh keeps its children. A scene can attach siblings of the mesh to its bone.
       const needsEmptyAttachment = frame.kind === 'boneAttachment' && godotBoneRest(host) !== undefined;
+      // eslint-disable-next-line work/no-nested-scan -- each frame moves its members off the host, so no index outlives a pass.
       const members = needsEmptyAttachment ? [] : host.children.filter((child) => belongsTo(child, frame));
       if (needsEmptyAttachment || members.length) groupAt(host, frame.path, members);
     }

@@ -93,9 +93,11 @@ function fallbackFaceMipmaps(
   chainFaces: readonly SettledChainFace[],
   projectMipmaps: boolean
 ): ReadonlyMap<FontMetrics, boolean> {
+  const firstFaceOf = new Map<FontMetrics, SettledChainFace>();
+  for (const face of chainFaces) if (!firstFaceOf.has(face.metrics)) firstFaceOf.set(face.metrics, face);
   return new Map(
     fallbacks.map((metrics) => {
-      const font = chainFaces.find((face) => face.metrics === metrics)?.font ?? null;
+      const font = firstFaceOf.get(metrics)?.font ?? null;
       return [metrics, fontGeneratesMipmaps(font) ?? projectMipmaps];
     })
   );

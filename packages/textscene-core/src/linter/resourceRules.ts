@@ -56,9 +56,10 @@ function checkSection(
   into: Diagnostic[]
 ): void {
   const heading = headingLocation(lines, section.built);
+  const emits = new Set(rule.meta.emits);
   try {
     for (const { arm, message, property } of rule.check(section.data)) {
-      if (!rule.meta.emits.includes(arm)) {
+      if (!emits.has(arm)) {
         throw new Error(`reported '${arm.ruleName}', which its emits does not declare`);
       }
       const location = propertyLocation(lines, section.built, property) ?? heading;

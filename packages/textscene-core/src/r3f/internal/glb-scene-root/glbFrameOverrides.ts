@@ -55,13 +55,14 @@ export function applyGlbSkeletonOverrides(
     writeGlbBonePoses(joints, pose);
     jointsByPath.set(path, joints);
   }
+  const jointsByBone = new Map([...jointsByPath].map(([path, joints]) => [path, firstByIndex(joints)]));
   for (const [path, seat] of seats) {
     const frame = findGlbFrame(entries, path);
     const group = frame?.group;
     if (!frame || !group) continue;
     const object = frame.entry.object;
     const joint = godotJoint(object)!;
-    const target = jointsByPath.get(joint.skeleton)?.find((j) => j.index === seat.bone)?.target;
+    const target = jointsByBone.get(joint.skeleton)?.get(seat.bone)?.target;
     if (target === group.parent) continue;
     const skeleton = findGlbFrame(entries, joint.skeleton)!;
     // The content of a promoted mesh is a sibling of the empty group until a setter moves the group.
@@ -87,6 +88,13 @@ export function applyGlbSkeletonOverrides(
     });
   }
   if (restores.length) poseRestores.set(root, restores);
+}
+
+/** The first of `items` at each `index`, as `find` answers. */
+function firstByIndex<T extends { readonly index: number }>(items: readonly T[]): Map<number, T> {
+  const first = new Map<number, T>();
+  for (const item of items) if (!first.has(item.index)) first.set(item.index, item);
+  return first;
 }
 
 /**

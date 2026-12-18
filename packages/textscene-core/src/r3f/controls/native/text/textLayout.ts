@@ -1496,6 +1496,7 @@ export function shapeText(text: string, options: ShapeTextOptions): TextLayoutRe
           )
         : null;
       let penX = 0;
+      // eslint-disable-next-line work/no-nested-scan -- `visualOrder` lists only this line, so the lines sum to the paragraph
       const glyphs = bidi
         .visualOrder(start, clampedEnd)
         .filter((idx) => chars[idx] !== '' && !breakGlyphs[idx]!.isClusterTail)

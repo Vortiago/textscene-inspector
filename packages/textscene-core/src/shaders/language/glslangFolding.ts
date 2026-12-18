@@ -101,6 +101,7 @@ function constructed(type: ValueType, operands: readonly Lanes[], shapes: readon
   if (shape.columns !== undefined && shapes.length === 1 && shapes[0]!.columns !== undefined)
     return matrixOfMatrix(shape, operands[0]!, shapes[0]!);
   const lanes = operands.flatMap((operand, index) =>
+    // eslint-disable-next-line work/nested-loop-spends-work -- a constructor fills at most 16 lanes.
     operand
       .slice(0, shapes[index]!.lanes)
       .map((lane) => convertedLane(lane, shapes[index]!.scalar, shape.scalar))

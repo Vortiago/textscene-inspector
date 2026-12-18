@@ -25,6 +25,7 @@ export function settleDirectories(
 ): TscnNode {
   const listings: Record<string, DirectoryListing | null> = {};
   for (let round = 0; round < MAX_ROUNDS; round++) {
+    // eslint-disable-next-line work/no-nested-scan -- the 8 rounds of MAX_ROUNDS bound the passes
     const unread = resolver.folders(node, listings).filter((folder) => !(folder in listings));
     if (unread.length === 0) break;
     for (const folder of unread) {

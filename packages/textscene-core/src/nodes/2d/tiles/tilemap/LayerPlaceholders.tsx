@@ -20,16 +20,28 @@ interface LayerPlaceholdersProps {
   modulate: Rgba;
 }
 
+/** One pass over the tiles: each tile joins every layer whose cells hold its cell, in tile order. */
+function tilesOfEachLayer(
+  layers: readonly TileMapLayerData[],
+  tiles: readonly SceneTileCell[]
+): SceneTileCell[][] {
+  const layersOfCell = new Map<SceneTileCell['cell'], number[]>();
+  layers.forEach((layer, index) => {
+    for (const cell of new Set(layer.cells)) {
+      const holders = layersOfCell.get(cell);
+      if (holders) holders.push(index);
+      else layersOfCell.set(cell, [index]);
+    }
+  });
+  const tilesByLayer: SceneTileCell[][] = layers.map(() => []);
+  for (const tile of tiles) {
+    for (const index of layersOfCell.get(tile.cell) ?? []) tilesByLayer[index]!.push(tile);
+  }
+  return tilesByLayer;
+}
+
 export function LayerPlaceholders({ grid, layers, tiles, modulate }: LayerPlaceholdersProps) {
-  const tilesByLayer = useMemo(
-    () =>
-      layers.map((layer) => {
-        if (tiles.length === 0) return tiles;
-        const cells = new Set(layer.cells);
-        return tiles.filter((tile) => cells.has(tile.cell));
-      }),
-    [layers, tiles]
-  );
+  const tilesByLayer = useMemo(() => tilesOfEachLayer(layers, tiles), [layers, tiles]);
   return layers.map((layer, index) => (
     <ScenePlaceholders
       key={index}

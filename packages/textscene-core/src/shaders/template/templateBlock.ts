@@ -83,6 +83,7 @@ export class TemplateBlock {
           baseBytes + member.offset
         );
       } else if (struct) {
+        // eslint-disable-next-line work/nested-loop-spends-work -- the fields are this member's own struct.
         for (const field of blockLayout(struct.members, PACKING, this.structOf).members) {
           if (field.arraySize !== undefined)
             throw new Error(`expected a value-type field in the struct array ${name}, got ${field.name}[]`);

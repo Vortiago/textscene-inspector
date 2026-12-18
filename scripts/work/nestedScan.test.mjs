@@ -4,9 +4,9 @@ import { findRepoRoot } from '../repoRoot.mjs';
 
 const root = findRepoRoot();
 const eslint = new ESLint({ cwd: root });
-const filePath = `${root}/packages/textscene-core/src/shaders/template/compute/scratch.ts`;
+const shaderPath = `${root}/packages/textscene-core/src/shaders/template/compute/scratch.ts`;
 
-async function reports(code) {
+async function reports(code, filePath = shaderPath) {
   const [result] = await eslint.lintText(code, { filePath });
   return result.messages.filter((message) => message.fatal || message.ruleId === 'work/no-nested-scan');
 }
@@ -46,6 +46,13 @@ describe('scans of an outer list inside a loop', () => {
     const code = `
       export const shared = (globals: { words: string[] }[]) =>
         globals.filter((global) => global.words.includes('shared'));`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a scan of the entry a pass looks up by its own key', async () => {
+    const code = `
+      export const declared = (names: string[], scopes: Map<string, string[]>) =>
+        names.filter((name) => scopes.get(name)?.includes(name));`;
     expect(await reports(code)).toEqual([]);
   });
 
@@ -101,5 +108,27 @@ describe('scans of an outer list inside a loop', () => {
         for (const name of names) if (!scope.find(name)) return name;
       }`;
     expect(await reports(code)).toEqual([]);
+  });
+});
+
+describe('the files the rule reads', () => {
+  const code = `
+    export function stored(parts: string[], images: string[]) {
+      for (const part of parts) if (images.includes(part)) return part;
+    }`;
+
+  it('rejects a nested scan in the scene parser', async () => {
+    const parserPath = `${root}/packages/textscene-core/src/parser/scratch.ts`;
+    expect(await reports(code, parserPath)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a nested scan in a resource reader', async () => {
+    const readerPath = `${root}/packages/textscene-core/src/resources/reading/scratch.ts`;
+    expect(await reports(code, readerPath)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('allows a nested scan in a core test', async () => {
+    const testPath = `${root}/packages/textscene-core/src/parser/scratch.test.ts`;
+    expect(await reports(code, testPath)).toEqual([]);
   });
 });

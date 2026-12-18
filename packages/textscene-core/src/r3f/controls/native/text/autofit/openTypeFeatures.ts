@@ -11,6 +11,7 @@ import { perObject } from '@textscene/utils/perObject';
 import {
   DEFAULT_FEATURES,
   featureSubstitutionAt,
+  firstScriptByTag,
   type FeatureSubstitution,
   languageFeatures,
   type LayoutTable,
@@ -57,9 +58,12 @@ export function findScript(
   table: LayoutTable,
   scriptTags: readonly string[]
 ): LayoutTable['scripts'][number] | undefined {
-  return [...scriptTags, ...FALLBACK_SCRIPT_TAGS]
-    .map((tag) => table.scripts.find((candidate) => candidate.tag === tag))
-    .find((found) => found !== undefined);
+  const firstOfTag = firstScriptByTag(table);
+  for (const tag of [...scriptTags, ...FALLBACK_SCRIPT_TAGS]) {
+    const found = firstOfTag.get(tag);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /** The lookups of `features` under the first script of `scriptTags` the table has, in its default language. */

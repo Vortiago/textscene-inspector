@@ -135,6 +135,7 @@ function captureNodesForMultirootedSkin(nodes: readonly ImportNode[], skin: Impo
     roots[i] = current;
   }
 
+  // eslint-disable-next-line work/no-nested-scan -- `skin_tool.cpp:130`: each pass climbs one level, so roots times the tree depth.
   while (!roots.every((root) => nodes[root]!.parent === nodes[roots[0]!]!.parent)) {
     for (let i = 0; i < roots.length; i++) {
       const parent = nodes[roots[i]!]!.parent;

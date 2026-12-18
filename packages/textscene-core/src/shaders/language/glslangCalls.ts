@@ -175,6 +175,7 @@ function wholeVectorCall(name: string, args: readonly Lanes[]): Lanes | undefine
     case 'refract':
       return refracted(a!, b!, c![0]!);
     case 'outerProduct':
+      // eslint-disable-next-line work/nested-loop-spends-work -- a vector has at most 4 lanes.
       return b!.flatMap((column) => a!.map((row) => row * column));
   }
   return undefined;
