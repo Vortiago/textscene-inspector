@@ -70,6 +70,7 @@ describe('the serialised texture worker probe', () => {
     first.postMessage({ id: 1, job: 'noise-texture-2d', input: {} });
     first.postMessage({ id: 2, job: 'padded-atlas', input: { pixels: new Uint8Array(4) } });
     second.postMessage({ id: 1, job: 'noise-texture-3d', input: {} });
+    second.postMessage({ id: 3, job: 'occluder-bvh', input: {} });
     const atlas = success(2, { data: new Uint8Array(4), width: 1, height: 1 });
     second.reply(atlas);
     expect(probe.replies).toBe(0);
@@ -77,9 +78,10 @@ describe('the serialised texture worker probe', () => {
     first.reply(atlas);
     second.reply(success(1, { texels: new Uint8Array(8) }));
     first.reply(success(1, { levels: [] }));
+    second.reply(success(3, {}));
     expect(probe.workers).toBe(2);
-    expect(probe.replies).toBe(3);
-    expect(probe.replyTimes).toEqual([101, 102, 103]);
+    expect(probe.replies).toBe(4);
+    expect(probe.replyTimes).toEqual([101, 102, 103, 104]);
     for (const counts of Object.values(probe.jobs)) {
       expect(counts).toEqual({ sent: 1, sendFailures: 0, replies: 1, errorReplies: 0 });
     }
@@ -134,6 +136,7 @@ describe('the serialised texture worker probe', () => {
     expect(probe.jobs).toEqual({
       'noise-texture-2d': { sent: 1, sendFailures: 0, replies: 0, errorReplies: 0 },
       'noise-texture-3d': { sent: 1, sendFailures: 0, replies: 0, errorReplies: 1 },
+      'occluder-bvh': { sent: 0, sendFailures: 0, replies: 0, errorReplies: 0 },
       'padded-atlas': { sent: 0, sendFailures: 1, replies: 0, errorReplies: 0 },
     });
     Object.assign(probe, {
