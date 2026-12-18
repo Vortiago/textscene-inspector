@@ -12,7 +12,9 @@ import { rangeAdvisories, type RangeThreshold } from '../../../../linter/rangeAd
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { RADIAN_ROUNDTRIP_EPSILON } from '../../../../linter/validators/v.js';
 import { ruleInt } from '../../../../godot/variant/intSlots.js';
-import { firstSegment, indexedElements, indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
+import { firstSegment, indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
+import { CONVERT_TRANSFORM_MODIFIER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { TransformMode } from '../../../../godot/scene/skeletonModifier.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { resolveConvertSettingLeaf } from './linterParser.js';
@@ -30,7 +32,7 @@ const arms = {
  * bare `path.get_slicec('/', 1).to_int()` and no validity gate (convert_transform_modifier_3d.cpp:41),
  * so {@link stringToInt} reads the whole segment as the `int` Godot stores.
  */
-const SETTING_KEY_RE = indexedKeyRegex('^settings/(#)/(.+)$', 'to_int');
+const SETTING_KEY_RE = familyKeyRegex(CONVERT_TRANSFORM_MODIFIER_3D_SETTINGS, '/(.+)$');
 /** The four mode-dependent leaves, as `resolveConvertSettingLeaf` names them. */
 const RANGE_LEAVES: ReadonlySet<string> = new Set([
   'apply/range_min',
@@ -90,7 +92,12 @@ function checkConvertTransformModifier3D(context: RuleContext): Diagnostic[] {
 
   // Grouped by the setting `_set` resolves each key to, so `settings/00/…` and `settings/0/…` are
   // one setting and a range finds the mode written beside it under either spelling.
-  const settings = indexedElements(props, 'settings/', 'to_int', resolveConvertSettingLeaf);
+  const settings = indexedElements(
+    props,
+    CONVERT_TRANSFORM_MODIFIER_3D_SETTINGS.prefix,
+    CONVERT_TRANSFORM_MODIFIER_3D_SETTINGS.indexParse,
+    resolveConvertSettingLeaf
+  );
 
   const table: Record<string, RangeThreshold[]> = {};
   for (const key of Object.keys(props)) {

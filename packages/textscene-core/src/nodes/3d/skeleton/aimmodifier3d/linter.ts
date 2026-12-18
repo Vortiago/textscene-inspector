@@ -12,6 +12,7 @@ import { resolveAimSettingLeaf } from './linterParser.js';
 import { VECTOR3_AXIS_NAMES, Vector3Axis } from '../../../../godot/math/vector3Axis.js';
 import { ruleCount, ruleInt } from '../../../../godot/variant/intSlots.js';
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { AIM_MODIFIER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
@@ -20,8 +21,6 @@ const arms = {
     kind: 'configuration-warning',
   }),
 } as const satisfies RuleArms<string>;
-
-const SETTING_PREFIX = 'settings/';
 
 // aim_modifier_3d.h:40-44, the AimModifier3DSetting field initialisers: a key a
 // scene omits carries these, and neither pair of defaults is parallel
@@ -37,8 +36,9 @@ const DEFAULT_PRIMARY_ROTATION_AXIS = Vector3Axis.X;
  * `settings.size()` (aim_modifier_3d.cpp:40), so a key beyond `setting_count` (default 0) never lands.
  */
 function declaredSettings(properties: Record<string, string>): Map<number, Map<string, string>> {
-  const settingCount = ruleCount(properties.setting_count) ?? 0;
-  const settings = indexedElements(properties, SETTING_PREFIX, 'to_int', resolveAimSettingLeaf);
+  const { prefix, indexParse, countKey } = AIM_MODIFIER_3D_SETTINGS;
+  const settingCount = ruleCount(properties[countKey.key]) ?? 0;
+  const settings = indexedElements(properties, prefix, indexParse, resolveAimSettingLeaf);
   for (const index of [...settings.keys()]) {
     if (index >= settingCount) settings.delete(index);
   }

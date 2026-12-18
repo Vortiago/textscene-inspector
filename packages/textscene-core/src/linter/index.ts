@@ -298,6 +298,13 @@ import '../nodes/resources/resourcepreloader/index.linter.js';
 import '../nodes/os/statusindicator/index.linter.js';
 
 export { Linter } from './Linter.js';
+export {
+  OpenDocumentLints,
+  isSameShownList,
+  type OpenDocument,
+  type OpenDocumentHost,
+  type ShownDiagnostic,
+} from './OpenDocumentLints.js';
 // The registries serve the `scripts/` ledgers, which load the built linter through
 // `compare-docs/loadCoreLinter.mjs`.
 export { validatorRegistry } from './ValidatorRegistry.js';

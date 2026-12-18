@@ -6,7 +6,8 @@
 
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { SPLINE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { v } from '../../../../linter/validators/v.js';
 import { settingCount } from '../shared/settingCount.js';
 // Declare only SplineIK3D's own members, the ones doc/classes/SplineIK3D.xml lists without
@@ -47,15 +48,10 @@ export { resolveSplineSettingLeaf };
  * four, so the `unknownCode` branch never fires: an unrecognised leaf is delegated, since a typo
  * and a ChainIK3D leaf look alike here. `INVALID_SPLINE_IK_3D_SETTING` is a code no scene produces.
  */
-const ownFamily = indexedFamilyValidator({
-  prefix: 'settings/',
+const ownFamily = familyValidator(SPLINE_IK_3D_SETTINGS, {
   leaves: OWN_LEAVES,
   unknownCode: 'INVALID_SPLINE_IK_3D_SETTING',
   describes: 'SplineIK3D setting',
-  // `_set` reads the index with a bare `path.get_slicec('/', 1).to_int()`
-  // (spline_ik_3d.cpp:37) and gates on nothing, so a non-numeric index resolves
-  // to a setting and the write lands.
-  indexParse: 'to_int',
   negativeIndex: {
     // `ERR_FAIL_INDEX_V(which, (int)settings.size(), false)` in _set, which
     // fires on a negative index before any leaf is looked at, so the write is

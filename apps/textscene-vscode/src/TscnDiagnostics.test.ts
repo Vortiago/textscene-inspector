@@ -529,22 +529,6 @@ describe('TscnDiagnostics', () => {
       diagnostics.dispose();
     });
 
-    it('publishes no cross-file result for a document edited since its lint, whose own lint publishes next', async () => {
-      const diagnostics = newDiagnostics();
-      const document = makeTscnDocument(SCENE_USING_TREE, '/workspace/scenes/level.tscn');
-      const versioned = document as unknown as { version: number };
-      versioned.version = 1;
-
-      diagnostics.lintDocument(document);
-      await vi.waitFor(() => expect(pendingReads.length).toBeGreaterThan(0));
-      versioned.version = 2;
-      for (const release of pendingReads.splice(0)) release();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(collection.set).toHaveBeenCalledTimes(1);
-      diagnostics.dispose();
-    });
-
     it('drops a cross-file result that a newer lint of the document has overtaken, and shares its read', async () => {
       const diagnostics = newDiagnostics();
       const document = makeTscnDocument(SCENE_USING_TREE, '/workspace/scenes/level.tscn');
@@ -562,25 +546,6 @@ describe('TscnDiagnostics', () => {
       );
       expect(findingLines).toEqual([3]);
       expect(pendingReads).toHaveLength(0);
-      diagnostics.dispose();
-    });
-
-    it('drops a cross-file result for a document closed while it was read', async () => {
-      let closeHandler: ((document: vscode.TextDocument) => void) | undefined;
-      (vscode.workspace.onDidCloseTextDocument as Mock).mockImplementation((handler) => {
-        closeHandler = handler;
-        return { dispose: vi.fn() };
-      });
-      const diagnostics = newDiagnostics();
-      const document = makeTscnDocument(SCENE_USING_TREE, '/workspace/scenes/level.tscn');
-
-      diagnostics.lintDocument(document);
-      await vi.waitFor(() => expect(pendingReads.length).toBe(1));
-      closeHandler!(document);
-      await releaseReads();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(collection.set).toHaveBeenCalledTimes(1);
       diagnostics.dispose();
     });
 

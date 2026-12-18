@@ -109,8 +109,9 @@ function handRolledKeyGrammar(source: string): string | null {
  * `settings/${i}/…` from a loop has no regex to find: `indexedElements` and `visitIndexedKeys`
  * are the scans such rules use, and only a behaviour test holds them to it.
  */
-const COMPOSES_BUILDER = /\b(?:indexedKeyRegex|indexedElements|visitIndexedKeys)\(/;
-const NAMES_A_PARSE = /'(?:to_int|is_valid_int)'/;
+const COMPOSES_BUILDER = /\b(?:indexedKeyRegex|familyKeyRegex|indexedElements|visitIndexedKeys)\(/;
+// A declared family names its parse in `godot/classdb`, so a reader of it names the parse too.
+const NAMES_A_PARSE = /'(?:to_int|is_valid_int)'|\.indexParse\b|\bfamilyKeyRegex\(/;
 
 /**
  * Reading an index with `Number` or `parseInt`, under either parse. Godot stores `to_int()` in an
@@ -217,6 +218,9 @@ describe('Godot indexed-key grammar', () => {
     expect(readsIndexRaw(`${shape}const index = Number(match[1]);`)).toBe(true);
     expect(readsIndexRaw(`${shape}const index = parseInt(match[1], 10);`)).toBe(true);
     expect(readsIndexRaw(`${shape}const index = stringToInt(match[1]!);`)).toBe(false);
+    expect(readsIndexRaw("const KEY_RE = familyKeyRegex(FAMILY, '/');\nconst i = Number(match[1]);")).toBe(
+      true
+    );
     // A comment naming the reader is not a call to it.
     expect(readsIndexRaw(`${shape}// never Number(match[1])\nconst i = stringToInt(t);`)).toBe(false);
   });

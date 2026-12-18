@@ -7,17 +7,13 @@
 
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
-import { armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
+import { pastCountArm, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
 import { pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
 import { ITEM_LIST_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 
 const arms = {
-  itemIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'itemlist-item-index-out-of-range',
-    grounding: { kind: 'engine', at: ITEM_LIST_ITEMS.outOfBounds.at },
-  },
+  itemIndexOutOfRange: pastCountArm(ITEM_LIST_ITEMS, 'itemlist-item-index-out-of-range'),
 } as const satisfies RuleArms<string>;
 
 // The leaves go through a `PropertyListHelper` (item_list.cpp:2461-2466), whose

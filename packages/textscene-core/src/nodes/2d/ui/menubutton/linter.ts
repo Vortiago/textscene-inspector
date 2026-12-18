@@ -10,14 +10,10 @@ import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { droppedByPopup, pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
 import { MENU_BUTTON_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
-import { armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
+import { pastCountArm, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
-  itemIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'menubutton-item-index-out-of-range',
-    grounding: { kind: 'engine', at: MENU_BUTTON_ITEMS.outOfBounds.at },
-  },
+  itemIndexOutOfRange: pastCountArm(MENU_BUTTON_ITEMS, 'menubutton-item-index-out-of-range'),
 } as const satisfies RuleArms<string>;
 
 // `item_count` is the popup's (menu_button.cpp:123-131, menu_button.cpp:134-135) and the key is the bare

@@ -1,4 +1,6 @@
-import { indexedKeyRegex, declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
+import { perObject } from '@textscene/utils/perObject';
+import { declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex, type IndexedFamily } from '../../../../godot/classdb/indexedFamily.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
 import { castVariant } from '../../../../godot/variant/variantCast.js';
@@ -12,10 +14,6 @@ import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
 import { stringify } from '../../../../godot/variant/variantStringify.js';
 
 export type SettingLeafSetter<Setting> = (setting: Setting, value: string, context: string) => void;
-
-const SETTING_KEY = indexedKeyRegex('^settings/(#)/(.+)$', 'to_int');
-
-const CHAIN_KEY = indexedKeyRegex('^chains/(#)/(.+)$', 'to_int');
 
 export function floatArgument(raw: string | undefined, fallback: number, context: string): number {
   return storedReal(floatOr(raw, fallback, context, fileFloatArgument));
@@ -52,17 +50,16 @@ export function nodePathLeaf(value: string, fallback: string): string {
 
 /** @canonical Apply indexed SkeletonModifier3D settings in file order */
 export function readModifierSettings<Setting>(
-  owner: string,
+  family: IndexedFamily,
   properties: Record<string, string>,
   create: () => Setting,
   leafSetters: Readonly<Record<string, SettingLeafSetter<Setting>>>
 ): Setting[] {
   const settings: Setting[] = [];
   applyModifierWrites(
-    owner,
+    family,
     properties,
     leafSetters,
-    'settings',
     (raw, context) => resize(settings, intOr(raw, settings.length, context), create),
     (index) => settings[index]
   );
@@ -71,19 +68,18 @@ export function readModifierSettings<Setting>(
 
 /** @canonical Apply indexed chain and setting writes in file order with family-specific storage */
 export function applyModifierWrites<Setting>(
-  owner: string,
+  family: IndexedFamily,
   properties: Record<string, string>,
   leafSetters: Readonly<Record<string, SettingLeafSetter<Setting>>>,
-  family: 'settings' | 'chains',
   setCount: (raw: string, context: string) => void,
   at: (index: number) => Setting | undefined
 ): void {
-  const count = family === 'chains' ? 'chain_count' : 'setting_count';
-  const pattern = family === 'chains' ? CHAIN_KEY : SETTING_KEY;
+  const { owner, countKey } = family;
+  const pattern = settingKeyPattern(family);
   const resolve = declaredLeafResolver(Object.keys(leafSetters));
   for (const [key, value] of propertyWrites(properties)) {
-    if (key === count) {
-      setCount(value, `${owner} ${count}`);
+    if (key === countKey.key) {
+      setCount(value, `${owner} ${key}`);
       continue;
     }
     const match = pattern.exec(key);
@@ -95,6 +91,8 @@ export function applyModifierWrites<Setting>(
     if (setting) setter(setting, value, `${owner} ${key}`);
   }
 }
+
+const settingKeyPattern = perObject((family: IndexedFamily) => familyKeyRegex(family, '/(.+)$'));
 
 // Bound allocation for untrusted setting counts.
 const MAX_SETTING_COUNT = 10_000;

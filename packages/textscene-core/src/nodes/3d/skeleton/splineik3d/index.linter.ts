@@ -4,3 +4,4 @@
 
 import './linterParser.js';
 import './linter.js';
+import '../chainik3d/linter.js';

@@ -4,9 +4,10 @@
  */
 
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { accepts, keyShapeError, v } from '../../../../linter/validators/index.js';
-import { indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
+import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { negativeIndexError } from '../../../../linter/reportedIndices.js';
 import { JOINT_LEAVES } from './jointLeaves.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
@@ -26,9 +27,7 @@ const negativeSettingIndex = (index: string): string =>
  * an unknown leaf (:151-152). It reads two segments below the index at most, so
  * `settings/0/radius/value/junk` lands on `set_radius`, and the shared dispatcher resolves it there.
  */
-const settingLeafValidator = indexedFamilyValidator({
-  indexParse: 'to_int',
-  prefix: 'settings/',
+const settingLeafValidator = familyValidator(SPRING_BONE_SIMULATOR_3D_SETTINGS, {
   leaves: SETTING_LEAVES,
   unknownCode: 'INVALID_SPRING_BONE_SETTING_KEY',
   describes: 'SpringBoneSimulator3D setting',
@@ -45,13 +44,13 @@ const settingLeafValidator = indexedFamilyValidator({
  * neither collision branch reads below its index (:143-145, :148-150), so
  * `settings/0/joints/0/radius/extra` reaches `set_joint_radius`.
  */
-const JOINT_KEY = indexedKeyRegex('^settings/(#)/joints/#/([^/]+)(?:/.*)?$', 'to_int');
+const JOINT_KEY = familyKeyRegex(SPRING_BONE_SIMULATOR_3D_SETTINGS, '/joints/#/([^/]+)(?:/.*)?$');
 /**
  * `settings/<i>/collisions/<j>` and `settings/<i>/exclude_collisions/<j>`, the collision index
  * unchecked and optional: `get_slicec('/', 3)` of `settings/0/collisions` is empty
  * (ustring.cpp:958-959), and `"".to_int()` is collision 0 (ustring.cpp:2304-2305).
  */
-const COLLISION_KEY = indexedKeyRegex('^settings/(#)/(?:exclude_)?collisions(?:/|$)', 'to_int');
+const COLLISION_KEY = familyKeyRegex(SPRING_BONE_SIMULATOR_3D_SETTINGS, '/(?:exclude_)?collisions(?:/|$)');
 
 /**
  * The negative-setting-index branch every level shares, or null. `_set` reads the index with a bare

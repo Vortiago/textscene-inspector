@@ -22,6 +22,7 @@ Strict parsing format-checks the inherited set (6 inherited from IterateIK3D, 1 
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
+| `valid-chainik3d-setting-indices` (type-family match) | `chainik3d-setting-index-out-of-range` | error |
 | `valid-iterateik3d-target-node` (type-family match) | `iterateik3d-setting-missing-target-node` | warning |
 <!-- lint:end -->
 

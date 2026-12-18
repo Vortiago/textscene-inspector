@@ -8,7 +8,8 @@
 import '../skeletonmodifier3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { v } from '../../../../linter/validators/index.js';
 import { RADIAN_ROUNDTRIP_EPSILON } from '../../../../linter/validators/v.js';
 
@@ -50,15 +51,10 @@ const CHAIN_LEAVES: Readonly<Record<string, PropertyValidator>> = {
  * (register_scene_types.cpp:687) and nothing derives from it, and `_set` returns false for any other
  * `what` (:49-50), which drops the write.
  */
-const chainsFamily = indexedFamilyValidator({
-  prefix: 'chains/',
+const chainsFamily = familyValidator(LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS, {
   leaves: CHAIN_LEAVES,
   unknownCode: 'INVALID_LIMIT_ANGULAR_VELOCITY_CHAIN',
   describes: 'LimitAngularVelocityModifier3D chain',
-  // `_set` reads the index with a bare `path.get_slicec('/', 1).to_int()`
-  // (:37) and gates on nothing, so a non-numeric index resolves to some chain
-  // and the write lands. Nothing refuses it, so nothing is reported.
-  indexParse: 'to_int',
   negativeIndex: {
     // `ERR_FAIL_INDEX_V(which, (int)chains.size(), false)` in `_set`, which
     // fires on a negative index before any leaf is looked at, so the write is

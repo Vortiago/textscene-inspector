@@ -10,7 +10,8 @@
 // SkeletonModifier3D itself.
 import { boneConstraintBaseLeaves } from '../boneconstraint3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
-import { indexedFamilyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
+import { CONVERT_TRANSFORM_MODIFIER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { v } from '../../../../linter/validators/index.js';
 import { settingCount } from '../shared/settingCount.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
@@ -88,8 +89,7 @@ const SETTING_LEAVES = { ...OWN_LEAVES, ...boneConstraintBaseLeaves() };
 /** For the rule: `where` and `what` are slices 2 and 3 (convert_transform_modifier_3d.cpp:42, :44). */
 export const resolveConvertSettingLeaf = declaredLeafResolver(Object.keys(SETTING_LEAVES));
 
-const settingValidator = indexedFamilyValidator({
-  prefix: 'settings/',
+const settingValidator = familyValidator(CONVERT_TRANSFORM_MODIFIER_3D_SETTINGS, {
   leaves: SETTING_LEAVES,
   unknownCode: 'INVALID_SETTING_KEY',
   describes: 'setting',
@@ -97,11 +97,6 @@ const settingValidator = indexedFamilyValidator({
   // table cell (lintCoverage.mjs:131), where `<i>` would open italics.
   accepts:
     'per-setting apply/ and reference/ transform_mode, axis, range_min, range_max, plus relative, additive and the BoneConstraint3D leaves',
-  // `_set` reads the index with a bare `path.get_slicec('/', 1).to_int()`
-  // (convert_transform_modifier_3d.cpp:41) and no `is_valid_int` gate, and
-  // `_to_int` skips non-digits (ustring.cpp:2268-2298), so `settings/x/relative`
-  // lands on setting 0. Nothing refuses it: this is not the PropertyListHelper parse.
-  indexParse: 'to_int',
   negativeIndex: {
     cite: 'convert_transform_modifier_3d.cpp:43',
     code: 'INVALID_SETTING_INDEX',
@@ -120,7 +115,6 @@ validatorRegistry.registerAll('ConvertTransformModifier3D', {
   // BoneConstraint3D's `set_setting_count`.
   setting_count: settingCount('BoneConstraint3D'),
 
-  // The plain wildcard, not `settings/#/*`: `matchesIndexedKey` routes a single leaf segment, and
-  // `indexedFamilyValidator` parses the two-segment `apply/…` leaves itself.
+  // Not `settings/#/*`: that routes one leaf segment, and `familyValidator` parses `apply/…` itself.
   'settings/*': settingValidator,
 });

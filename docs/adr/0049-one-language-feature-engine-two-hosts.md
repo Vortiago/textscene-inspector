@@ -44,6 +44,11 @@ property tables, hints and deprecated aliases, and the copies would drift.
   workspace. The CLI uses its working directory as the workspace. VS Code invalidates cached roots
   on workspace file creation and deletion. Window focus refreshes cached answers for directories
   above the workspace.
+- `OpenDocumentLints` (`linter/OpenDocumentLints.ts`) is the one lint loop of the open documents
+  in both hosts. It owns the debounce, the two publishes of a lint (the file's own diagnostics at
+  once, the full list after the cross-file read), the guard for a result an edit has overtaken,
+  the rule to publish only a changed list, and which open documents a changed file touches. Each
+  host adapts it to its own diagnostic list and its own view of a **res root**.
 - The VS Code preview reads resources inside the scene's `res://` root, including resources in
   a Godot project above the opened folder. Relative resource paths resolve from the scene's
   directory and use the project root as their bound. For a loose scene, the workspace folder is

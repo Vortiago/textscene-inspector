@@ -10,14 +10,10 @@ import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
 import { pastCountDiagnostic } from '../../../linter/reportedIndices.js';
 import { FILE_DIALOG_OPTIONS } from '../../../godot/classdb/propertyListFamilies.js';
-import { armEmits, type RuleArms } from '../../../linter/ruleArms.js';
+import { pastCountArm, armEmits, type RuleArms } from '../../../linter/ruleArms.js';
 
 const arms = {
-  optionIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'filedialog-option-index-out-of-range',
-    grounding: { kind: 'engine', at: FILE_DIALOG_OPTIONS.outOfBounds.at },
-  },
+  optionIndexOutOfRange: pastCountArm(FILE_DIALOG_OPTIONS, 'filedialog-option-index-out-of-range'),
 } as const satisfies RuleArms<string>;
 
 // Godot's saver never writes this: `option_count` (`ADD_ARRAY_COUNT`) precedes

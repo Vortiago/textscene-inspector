@@ -26,6 +26,7 @@ Strict parsing format-checks these `ConvertTransformModifier3D` properties, plus
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
+| `valid-boneconstraint3d-setting-indices` (type-family match) | `boneconstraint3d-setting-index-out-of-range` | error |
 | `valid-converttransformmodifier3d-ranges` (type-family match) | `converttransformmodifier3d-range-outside-mode-hint` | warning |
 <!-- lint:end -->
 

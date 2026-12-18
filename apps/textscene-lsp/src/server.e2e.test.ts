@@ -10,8 +10,14 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CompletionItemKind, SymbolKind, type Location, type Range } from 'vscode-languageserver/node';
-import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  CompletionItemKind,
+  FileChangeType,
+  SymbolKind,
+  type Location,
+  type Range,
+} from 'vscode-languageserver/node';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   cursorIn,
   loadAnswers,
@@ -884,16 +890,109 @@ describe("tscn-lsp roots res:// at a loose scene's own directory", () => {
           });
 
           // No project.godot to read, so a plugin may add the extension, and the refusal is only likely.
-          const published = (await client.waitFor(
+          await client.waitFor(
             'textDocument/publishDiagnostics',
-            (params) => (params as { uri: string }).uri === uri
-          )) as { diagnostics: Array<{ code: string }> };
-          expect(published.diagnostics.map((diagnostic) => diagnostic.code)).toContain(
-            'gltf-required-extension-maybe-unsupported'
+            (params) =>
+              (params as { uri: string }).uri === uri &&
+              (params as { diagnostics: Array<{ code: string }> }).diagnostics.some(
+                (diagnostic) => diagnostic.code === 'gltf-required-extension-maybe-unsupported'
+              )
           );
         });
       } finally {
         rmSync(root, { recursive: true, force: true });
+      }
+    },
+    SERVER_TIMEOUT_MS
+  );
+});
+
+describe('tscn-lsp lints each open scene as its files change', () => {
+  const SCENE = 'edge-gltf-unsupported-required-extension.tscn';
+  const REFUSED = 'gltf-required-extension-unsupported';
+  const PLAIN_SCENE = '[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n';
+
+  interface Published {
+    uri: string;
+    diagnostics: Array<{ code: string }>;
+  }
+
+  /** A copy of the fixture project whose scene the importer refuses, in a temporary directory. */
+  function refusedProject(): string {
+    const projectDir = join(mkdtempSync(join(tmpdir(), 'tscn-lsp-loop-')), 'project');
+    cpSync(join(repoRoot, 'scenes', 'fixtures', 'gltf-unsupported-required-extension'), projectDir, {
+      recursive: true,
+    });
+    return projectDir;
+  }
+
+  function open(client: LspClient, uri: string, text: string): void {
+    client.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'tscn', version: 1, text } });
+  }
+
+  function publishedFor(client: LspClient, uri: string): Published[] {
+    return (client.received('textDocument/publishDiagnostics') as Published[]).filter((p) => p.uri === uri);
+  }
+
+  const isRefused = (published: Published) => published.diagnostics.some((d) => d.code === REFUSED);
+
+  it(
+    "publishes the scene's own diagnostics before the glTF file it uses is read",
+    async () => {
+      const projectDir = refusedProject();
+      const uri = fileUri(projectDir, SCENE);
+      try {
+        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+          open(client, uri, readFileSync(join(projectDir, SCENE), 'utf8'));
+          await client.waitFor('textDocument/publishDiagnostics', (p) => isRefused(p as Published));
+
+          const lists = publishedFor(client, uri);
+          expect(lists.length).toBeGreaterThan(1);
+          expect(isRefused(lists[0]!)).toBe(false);
+        });
+      } finally {
+        rmSync(join(projectDir, '..'), { recursive: true, force: true });
+      }
+    },
+    SERVER_TIMEOUT_MS
+  );
+
+  it(
+    'lints again only the open scene that uses a changed glTF file',
+    async () => {
+      const projectDir = refusedProject();
+      const uri = fileUri(projectDir, SCENE);
+      const plainUri = fileUri(projectDir, 'plain.tscn');
+      try {
+        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+          open(client, uri, readFileSync(join(projectDir, SCENE), 'utf8'));
+          open(client, plainUri, PLAIN_SCENE);
+          await client.waitFor('textDocument/publishDiagnostics', (p) => isRefused(p as Published));
+          await client.waitFor('textDocument/publishDiagnostics', (p) => (p as Published).uri === plainUri);
+          const plainLists = publishedFor(client, plainUri).length;
+          const sceneLists = publishedFor(client, uri).length;
+          cpSync(
+            join(repoRoot, 'scenes', 'fixtures', 'meshes', 'unit-cube.glb'),
+            join(projectDir, 'instanced-tree.glb')
+          );
+          client.notify('workspace/didChangeWatchedFiles', {
+            changes: [{ uri: fileUri(projectDir, 'instanced-tree.glb'), type: FileChangeType.Changed }],
+          });
+
+          // `client.waitFor` would match the scene's first, file-local list, which also lacks the refusal.
+          await vi.waitFor(
+            () =>
+              expect(
+                publishedFor(client, uri)
+                  .slice(sceneLists)
+                  .some((p) => !isRefused(p))
+              ).toBe(true),
+            { timeout: 5000 }
+          );
+          expect(publishedFor(client, plainUri)).toHaveLength(plainLists);
+        });
+      } finally {
+        rmSync(join(projectDir, '..'), { recursive: true, force: true });
       }
     },
     SERVER_TIMEOUT_MS

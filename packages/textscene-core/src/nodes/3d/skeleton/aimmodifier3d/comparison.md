@@ -27,6 +27,7 @@ Strict parsing format-checks these `AimModifier3D` properties, plus 2 inherited 
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
 | `valid-aimmodifier3d-rotation-axes` | `aimmodifier3d-parallel-rotation-axes` | warning |
+| `valid-boneconstraint3d-setting-indices` (type-family match) | `boneconstraint3d-setting-index-out-of-range` | error |
 <!-- lint:end -->
 
 The parser reads every setting and preserves values outside the inspector hints.

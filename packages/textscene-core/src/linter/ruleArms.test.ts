@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { escapeRegExp, stripComments } from '@textscene/dev-kit';
-import { armEmits, groundedArm, reportArm, type RuleArm, type RuleArms } from './ruleArms.js';
+import { armEmits, groundedArm, pastCountArm, reportArm, type RuleArm, type RuleArms } from './ruleArms.js';
+import { ITEM_LIST_ITEMS } from '../godot/classdb/propertyListFamilies.js';
+import { TWO_BONE_IK_3D_SETTINGS } from '../godot/classdb/skeletonModifierFamilies.js';
 import { allSourceFiles, atLeast, srcLabel } from './testing/ruleNameScrape.js';
 import { balancedGroup, topLevelParts } from './testing/bracketScan.js';
 import type { Diagnostic } from './types.js';
@@ -30,6 +32,21 @@ describe('armEmits', () => {
     // disagree with `check` about it, because both read this same record.
     const arms: RuleArms<'a' | 'b'> = { a: present };
     expect(armEmits(arms).map((e) => e.ruleName)).toEqual(['shapecast2d-zero-mask']);
+  });
+});
+
+describe('pastCountArm', () => {
+  it("grounds an error at the line that decides the family's out-of-bounds policy", () => {
+    expect(pastCountArm(ITEM_LIST_ITEMS, 'itemlist-item-index-out-of-range')).toEqual({
+      severity: 'error',
+      ruleName: 'itemlist-item-index-out-of-range',
+      grounding: { kind: 'engine', at: ITEM_LIST_ITEMS.outOfBounds.at },
+    });
+  });
+
+  it("grounds a hand-rolled family at its own `_set`, not at a helper's line", () => {
+    const arm = pastCountArm(TWO_BONE_IK_3D_SETTINGS, 'twoboneik3d-setting-index-out-of-range');
+    expect(arm.grounding).toEqual({ kind: 'engine', at: 'two_bone_ik_3d.cpp:39' });
   });
 });
 

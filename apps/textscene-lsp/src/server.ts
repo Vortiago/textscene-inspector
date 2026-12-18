@@ -5,6 +5,7 @@
  * host process provides. It imports no React and no THREE: the bundle runs in plain Node.
  */
 
+import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createConnection,
@@ -19,12 +20,13 @@ import {
   type DocumentSymbol,
   type Hover,
   type InitializeParams,
+  type Diagnostic as LspDiagnostic,
   type InitializeResult,
   type Location,
   type Range,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { Linter } from '@textscene/core/linter';
+import { Linter, OpenDocumentLints, isSameShownList } from '@textscene/core/linter';
 import {
   COMPLETION_TRIGGER_CHARACTERS,
   codeActions,
@@ -77,8 +79,6 @@ let canWatchFiles = false;
  * close. A client sends several requests per edit, and they share one parse.
  */
 const modelByUri = new Map<string, { readonly version: number; readonly model: LanguageDocument }>();
-/** Written by `scheduleLint`, and cleared when the lint starts or the document closes. */
-const lintTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function filePathOf(uri: string): string | null {
   try {
@@ -86,6 +86,16 @@ function filePathOf(uri: string): string | null {
   } catch {
     // A non-file URI names no path on disk, so it belongs to no project.
     return null;
+  }
+}
+
+/** A watcher can name a file through a link, and a root through the spelling it was found by. */
+function realPathOf(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    // A deleted file has no real path, so it keeps the spelling the watcher gave.
+    return path;
   }
 }
 
@@ -105,6 +115,22 @@ function rootForUri(uri: string): Promise<ResRoot | null> {
   const path = filePathOf(uri);
   return path === null ? resRoots.workspaceRoot() : resRoots.rootOf(path);
 }
+
+/** Each open document's lint: written by the content, watched-file and open handlers, cleared on close. */
+const lints = new OpenDocumentLints<LspDiagnostic[], ResRoot, TextDocument>(
+  () => linter.session(),
+  {
+    keyOf: (document) => document.uri,
+    rootOf: (document) => rootForUri(document.uri),
+    providerOf: (root) => root,
+    toShown: (document, diagnostics) =>
+      diagnostics.map((diagnostic) => toLspDiagnostic(diagnostic, document)),
+    isSameShown: isSameShownList,
+    publish: (document, diagnostics) => connection.sendDiagnostics({ uri: document.uri, diagnostics }),
+    onError: (document, reason) => connection.console.error(`[Lint] ${document.uri}: ${String(reason)}`),
+  },
+  LINT_DEBOUNCE_MS
+);
 
 /** The model a request reads, or undefined for a document the client never opened. */
 function modelOf(uri: string): LanguageDocument | undefined {
@@ -134,40 +160,6 @@ function openDocumentFiles(): { file: string; document: TextDocument }[] {
   return documents.all().flatMap((document) => {
     const file = filePathOf(document.uri);
     return file === null ? [] : [{ file, document }];
-  });
-}
-
-function scheduleLint(document: TextDocument): void {
-  cancelLint(document.uri);
-  lintTimers.set(
-    document.uri,
-    setTimeout(() => {
-      lintTimers.delete(document.uri);
-      lintDocument(document).catch((error: unknown) => {
-        // Node ends the process on an unhandled rejection, which would end every open document's features.
-        connection.console.error(`[Lint] ${document.uri}: ${String(error)}`);
-      });
-    }, LINT_DEBOUNCE_MS)
-  );
-}
-
-function cancelLint(uri: string): void {
-  const timer = lintTimers.get(uri);
-  if (timer === undefined) return;
-  clearTimeout(timer);
-  lintTimers.delete(uri);
-}
-
-/** Lint the document and push its diagnostics, unless a newer edit landed while the read ran. */
-async function lintDocument(document: TextDocument): Promise<void> {
-  const version = document.version;
-  const root = await rootForUri(document.uri);
-  const diagnostics = await linter.lintComplete(document.getText(), root);
-  const current = documents.get(document.uri);
-  if (current === undefined || current.version !== version) return;
-  connection.sendDiagnostics({
-    uri: document.uri,
-    diagnostics: diagnostics.map((diagnostic) => toLspDiagnostic(diagnostic, current)),
   });
 }
 
@@ -205,13 +197,25 @@ connection.onInitialized(() => {
 });
 
 connection.onDidChangeWatchedFiles(({ changes }) => {
+  const changed: string[] = [];
+  const appearedOrWent: string[] = [];
   for (const { uri, type } of changes) {
-    // A saved file keeps its place in every root and listing. Only a file that appears or goes changes one.
-    if (type === FileChangeType.Changed) continue;
     const path = filePathOf(uri);
-    if (path !== null) resRoots.invalidate(path);
+    if (path === null) continue;
+    changed.push(path);
+    // A saved file keeps its place in every root and listing. Only a file that appears or goes changes one.
+    if (type !== FileChangeType.Changed) appearedOrWent.push(path);
   }
-  for (const document of documents.all()) scheduleLint(document);
+  const changedRealPaths = changed.map(realPathOf);
+  lints.fileChanged((root, resPath) => {
+    const file = root.pathOf(resPath);
+    if (file === null) return false;
+    const real = realPathOf(file);
+    return changedRealPaths.some((path) => isSamePath(real, path, DISK_PATH_CASE));
+  });
+  if (appearedOrWent.length === 0) return;
+  const changedListings = new Set(appearedOrWent.flatMap((path) => [...resRoots.invalidate(path)]));
+  lints.rootsChanged((root) => changedListings.has(root));
 });
 
 connection.onExit(() => {
@@ -311,14 +315,16 @@ connection.onDocumentLinks(async (params): Promise<DocumentLink[]> => {
 // also covers a client that watches no files.
 documents.onDidOpen(() => {
   resRoots.invalidateAll();
+  // A lint keeps its document's root until asked again, so the documents already open walk again too.
+  lints.askRootsAgain();
 });
 
 documents.onDidChangeContent((event) => {
-  scheduleLint(event.document);
+  lints.schedule(event.document);
 });
 
 documents.onDidClose((event) => {
-  cancelLint(event.document.uri);
+  lints.close(event.document);
   modelByUri.delete(event.document.uri);
   connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
 });

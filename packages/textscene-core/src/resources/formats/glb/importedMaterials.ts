@@ -11,6 +11,10 @@ import { forEachSurfaceMaterial } from './surfaceMaterials';
 
 const IMPORTED_KEY = 'textsceneImportedMaterial';
 
+/** Written only by `cloneImportedMaterial`. An entry goes with its clone. */
+// eslint-disable-next-line no-restricted-syntax -- the clone sets its entry: no build reads it from the key
+const templates = new WeakMap<THREE.Material, THREE.Material>();
+
 /** The GLTFLoader map each StandardMaterial3D texture property reads. */
 const LOADER_MAPS = {
   albedo_texture: 'map',
@@ -66,6 +70,18 @@ export function tagImportedMaterial(
 ): void {
   const stored: StoredImport = { properties, textured: Object.keys(textures) };
   material.userData[IMPORTED_KEY] = stored;
+}
+
+/** A copy of `material` for one instance, which keeps the glTF's material as its template. */
+export function cloneImportedMaterial(material: THREE.Material): THREE.Material {
+  const clone = material.clone();
+  templates.set(clone, importTemplateOf(material));
+  return clone;
+}
+
+/** The glTF material `material` was cloned from, which every instance shares (`packed_scene.cpp:703`). */
+export function importTemplateOf(material: THREE.Material): THREE.Material {
+  return templates.get(material) ?? material;
 }
 
 /** The properties of the StandardMaterial3D `material` imports as, or undefined for one no glTF built. */

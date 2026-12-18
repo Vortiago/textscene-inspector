@@ -1,16 +1,7 @@
-/**
- * `indexedFamilyValidator`: the shared parse for Godot's indexed property
- * families, including a nested leaf such as `settings/0/apply/transform_mode`,
- * whose index ends at the first `/` after the prefix.
- */
-
 import { describe, expect, it, vi } from 'vitest';
-import {
-  familyRouteKey,
-  familyValidator,
-  indexedFamilyValidator,
-  propertyListFamilyEntry,
-} from './indexedFamily.js';
+import { familyRouteKey, familyValidator, propertyListFamilyEntry } from './indexedFamily.js';
+import { defineIndexedFamily } from '../../godot/classdb/indexedFamily.js';
+import type { IndexParse } from '../../godot/classdb/indexedKey.js';
 import { SKIN_BINDS } from '../../godot/classdb/handRolledFamilies.js';
 import { ITEM_LIST_ITEMS, TILE_MAP_LAYERS } from '../../godot/classdb/propertyListFamilies.js';
 import { v } from './v.js';
@@ -27,12 +18,20 @@ function probe(): PropertyValidator & { calls: string[] } {
   return Object.assign(validator, { calls });
 }
 
-describe('indexedFamilyValidator', () => {
+/** A family that states only the key grammar under test. */
+const testFamily = (prefix: string, indexParse: IndexParse) =>
+  defineIndexedFamily({
+    owner: 'Node',
+    prefix,
+    indexParse,
+    countKey: { key: null, cite: 'node.cpp:1' },
+    outOfBounds: { policy: 'assigned', at: 'node.cpp:1' },
+  });
+
+describe('familyValidator, the key parse', () => {
   describe('a single-segment leaf', () => {
     const leaf = probe();
-    const family = indexedFamilyValidator({
-      prefix: 'item_',
-      indexParse: 'is_valid_int',
+    const family = familyValidator(testFamily('item_', 'is_valid_int'), {
       leaves: { text: leaf },
       unknownCode: 'INVALID_ITEM',
       describes: 'item',
@@ -71,9 +70,7 @@ describe('indexedFamilyValidator', () => {
   describe('a nested leaf', () => {
     const nested = probe();
     const flat = probe();
-    const family = indexedFamilyValidator({
-      prefix: 'settings/',
-      indexParse: 'is_valid_int',
+    const family = familyValidator(testFamily('settings/', 'is_valid_int'), {
       leaves: {
         // The `apply_bone` / `apply/axis` pair is the real collision: one class
         // contributes a flat leaf whose name is a prefix of another class's
@@ -114,9 +111,7 @@ describe('indexedFamilyValidator', () => {
 
     it('routes an arbitrarily deep leaf name it declares', () => {
       const deep = probe();
-      const deepFamily = indexedFamilyValidator({
-        prefix: 'settings/',
-        indexParse: 'is_valid_int',
+      const deepFamily = familyValidator(testFamily('settings/', 'is_valid_int'), {
         leaves: { 'a/b/c': deep },
         unknownCode: 'INVALID_SETTING',
         describes: 'setting',
@@ -128,12 +123,10 @@ describe('indexedFamilyValidator', () => {
 
   describe("indexParse: 'to_int', the hand-rolled _set parse", () => {
     const leaf = probe();
-    const family = indexedFamilyValidator({
-      prefix: 'settings/',
+    const family = familyValidator(testFamily('settings/', 'to_int'), {
       leaves: { relative: leaf },
       unknownCode: 'INVALID_SETTING',
       describes: 'setting',
-      indexParse: 'to_int',
       negativeIndex: {
         cite: 'some_file.cpp:39',
         code: 'INVALID_SETTING_INDEX',
@@ -186,9 +179,7 @@ describe('indexedFamilyValidator', () => {
   });
 
   describe('the negative-index branch', () => {
-    const family = indexedFamilyValidator({
-      prefix: 'settings/',
-      indexParse: 'is_valid_int',
+    const family = familyValidator(testFamily('settings/', 'is_valid_int'), {
       leaves: { 'apply/axis': probe() },
       unknownCode: 'INVALID_SETTING',
       describes: 'setting',
@@ -245,9 +236,7 @@ describe('indexedFamilyValidator', () => {
      * (property_list_helper.cpp:53-55), ADR-0032's error tier, not `formatOnly`.
      */
     it('cites the index gate even with no negative-index branch', () => {
-      const family = indexedFamilyValidator({
-        prefix: 'item_',
-        indexParse: 'is_valid_int',
+      const family = familyValidator(testFamily('item_', 'is_valid_int'), {
         leaves: { relative: v.boolean('relative') },
         unknownCode: 'INVALID_ITEM',
         describes: 'item',
@@ -264,12 +253,10 @@ describe('indexedFamilyValidator', () => {
     it('is format-only under to_int with no negative-index branch', () => {
       // `to_int` resolves every index text to some element, so no refusal of a
       // real value is left for the dispatcher to ground.
-      const family = indexedFamilyValidator({
-        prefix: 'settings/',
+      const family = familyValidator(testFamily('settings/', 'to_int'), {
         leaves: { relative: v.boolean('relative') },
         unknownCode: 'INVALID_SETTING',
         describes: 'setting',
-        indexParse: 'to_int',
       });
       expect(family.formatOnly).toBe(true);
       expect(family.grounding).toBeUndefined();
@@ -277,9 +264,7 @@ describe('indexedFamilyValidator', () => {
 
     it("exposes its leaves so boundGrounding's sweep recurses past the dispatcher", () => {
       const amount = v.float('amount', { min: 0, max: 1, hinted: 'x.cpp:1' });
-      const family = indexedFamilyValidator({
-        prefix: 'settings/',
-        indexParse: 'is_valid_int',
+      const family = familyValidator(testFamily('settings/', 'is_valid_int'), {
         leaves: { amount },
         unknownCode: 'INVALID_SETTING',
         describes: 'setting',
@@ -289,9 +274,7 @@ describe('indexedFamilyValidator', () => {
   });
 
   it('cannot resolve an inherited Object member as a leaf', () => {
-    const family = indexedFamilyValidator({
-      prefix: 'settings/',
-      indexParse: 'is_valid_int',
+    const family = familyValidator(testFamily('settings/', 'is_valid_int'), {
       leaves: {},
       unknownCode: 'INVALID_SETTING',
       describes: 'setting',
@@ -308,12 +291,10 @@ describe('indexedFamilyValidator', () => {
       // exactly as it does for `settings/0/root_bone`, and the branch below it
       // calls the setter either way (bone_twist_disperser_3d.cpp:37-40).
       const leaf = probe();
-      const family = indexedFamilyValidator({
-        prefix: 'settings/',
+      const family = familyValidator(testFamily('settings/', 'to_int'), {
         leaves: { root_bone: leaf },
         unknownCode: 'INVALID_SETTING',
         describes: 'setting',
-        indexParse: 'to_int',
       });
       expect(family('settings/0/root_bone/extra', '1', 3)).toBeNull();
       expect(leaf.calls).toContain('settings/0/root_bone/extra');
@@ -321,12 +302,10 @@ describe('indexedFamilyValidator', () => {
 
     it('resolves at the family own leaf depth, not at the first slash', () => {
       const leaf = probe();
-      const family = indexedFamilyValidator({
-        prefix: 'settings/',
+      const family = familyValidator(testFamily('settings/', 'to_int'), {
         leaves: { 'position/enabled': leaf },
         unknownCode: 'INVALID_SETTING',
         describes: 'setting',
-        indexParse: 'to_int',
       });
       expect(family('settings/0/position/enabled/extra', 'true', 3)).toBeNull();
       expect(leaf.calls).toContain('settings/0/position/enabled/extra');
@@ -340,12 +319,10 @@ describe('indexedFamilyValidator', () => {
       // is what says so.
       const bone = probe();
       const direction = probe();
-      const family = indexedFamilyValidator({
-        prefix: 'settings/',
+      const family = familyValidator(testFamily('settings/', 'to_int'), {
         leaves: { end_bone: bone, 'end_bone/direction': direction },
         unknownCode: 'INVALID_SETTING',
         describes: 'setting',
-        indexParse: 'to_int',
       });
       expect(family('settings/0/end_bone/not_an_option', '1', 3)?.code).toBe('INVALID_SETTING');
       expect(family('settings/0/end_bone', '1', 3)).toBeNull();
@@ -357,9 +334,7 @@ describe('indexedFamilyValidator', () => {
       // `rsplit("/", true, 1)` leaves `0/text` as the index text, `is_valid_int`
       // refuses it and no write lands (property_list_helper.cpp:47-55).
       const leaf = probe();
-      const family = indexedFamilyValidator({
-        prefix: 'item_',
-        indexParse: 'is_valid_int',
+      const family = familyValidator(testFamily('item_', 'is_valid_int'), {
         leaves: { text: leaf },
         unknownCode: 'INVALID_ITEM',
         describes: 'item',

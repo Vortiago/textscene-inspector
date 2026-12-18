@@ -11,6 +11,7 @@ import { allSourceFiles, declaredRuleNames, srcLabel } from './testing/ruleNameS
 import { ruleRegistry } from './RuleRegistry.js';
 import { validatorRegistry } from './ValidatorRegistry.js';
 import { NODE_BASE_TYPES } from '../godot/classdb/nodeBaseTypes.js';
+import { DECLARED_FAMILIES } from './testing/declaredFamilies.js';
 import './index.js'; // side-effect: every slice registers its rules and validators
 
 type Reader = 'ruleInt' | 'ruleCount';
@@ -61,6 +62,15 @@ function concreteKey(shape: string): string | null {
     .replaceAll('(#)', '0')
     .replaceAll('#', '0');
   return /^[\w/]+$/.test(key) ? key : null;
+}
+
+/** The shape an `indexedKeyRegex` or `familyKeyRegex` initialiser builds, or null. */
+function keyShape(initialiser: string): string | null {
+  const literal = /^indexedKeyRegex\(\s*'([^']*)'/.exec(initialiser);
+  if (literal) return literal[1]!;
+  const declared = /^familyKeyRegex\(\s*(\w+),\s*'([^']*)'/.exec(initialiser);
+  const family = declared ? DECLARED_FAMILIES[declared[1]!] : undefined;
+  return family ? `^${family.prefix}(#)${declared![2]}` : null;
 }
 
 /**
@@ -119,7 +129,7 @@ function countKeyRead(argument: string, src: string, at: number): string | null 
       );
       for (const [, regexName] of inBlock) {
         const initialiser = bindingInScope(src, regexName!, at);
-        const shape = /^indexedKeyRegex\(\s*'([^']*)'/.exec(initialiser?.trim() ?? '')?.[1];
+        const shape = keyShape(initialiser?.trim() ?? '');
         if (shape?.includes('_count')) return concreteKey(shape);
       }
       if (inBlock.length > 0) break;

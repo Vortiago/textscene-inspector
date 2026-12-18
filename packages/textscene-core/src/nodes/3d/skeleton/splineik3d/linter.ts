@@ -9,6 +9,7 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { SPLINE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { nodePathLiteral } from '../../../../godot/variant/variantParser.js';
 import { ruleCount } from '../../../../godot/variant/intSlots.js';
 import { unsatisfiedIndices } from '../../../../linter/reportedIndices.js';
@@ -43,7 +44,12 @@ function checkSplineIK3D(context: RuleContext): Diagnostic[] {
   // Grouped by the setting `_set` resolves each key to, not by the index text: `_set` reads the
   // index with a bare `path.get_slicec('/', 1).to_int()` and no validity gate
   // (spline_ik_3d.cpp:37), so `settings/00/path_3d` sets setting 0's path.
-  const settings = indexedElements(properties, 'settings/', 'to_int', resolveSplineSettingLeaf);
+  const settings = indexedElements(
+    properties,
+    SPLINE_IK_3D_SETTINGS.prefix,
+    SPLINE_IK_3D_SETTINGS.indexParse,
+    resolveSplineSettingLeaf
+  );
   const posed = new Set<number>();
   for (const [index, leaves] of settings) {
     if (index >= count) continue;

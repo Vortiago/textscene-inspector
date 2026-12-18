@@ -9,14 +9,10 @@ import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
 import { pastCountDiagnostic } from '../../../linter/reportedIndices.js';
 import { POPUP_MENU_ITEMS } from '../../../godot/classdb/propertyListFamilies.js';
-import { armEmits, type RuleArms } from '../../../linter/ruleArms.js';
+import { pastCountArm, armEmits, type RuleArms } from '../../../linter/ruleArms.js';
 
 const arms = {
-  itemIndexOutOfRange: {
-    severity: 'error',
-    ruleName: 'popupmenu-item-index-out-of-range',
-    grounding: { kind: 'engine', at: POPUP_MENU_ITEMS.outOfBounds.at },
-  },
+  itemIndexOutOfRange: pastCountArm(POPUP_MENU_ITEMS, 'popupmenu-item-index-out-of-range'),
 } as const satisfies RuleArms<string>;
 
 // Godot's saver never writes this: `item_count` (`ADD_ARRAY_COUNT`, popup_menu.cpp:3267)

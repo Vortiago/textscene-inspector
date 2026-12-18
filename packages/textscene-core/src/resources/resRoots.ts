@@ -79,8 +79,10 @@ export interface ResRoots {
   /**
    * Drops every answer a change at `changedPath` can affect, a created or deleted `project.godot` moving the root of
    * each scene below it, so the next request reads the filesystem again.
+   *
+   * @returns The roots whose listings it forgot
    */
-  invalidate(changedPath: string): void;
+  invalidate(changedPath: string): ReadonlySet<ResRoot>;
   /** Drops every answer, for a host that learns of no change. */
   invalidateAll(): void;
 }
@@ -116,6 +118,16 @@ function directoryReader(port: ResRootsPort, root: string, linkedDirectories: Se
     if (!isWithinRoot(rootRealPath, real, port.pathCase)) linkedDirectories.add(real);
     return port.list(directory);
   };
+}
+
+/** Whether a file appearing or going at `changedPath` can edit the listing of the root at `rootDir`. */
+function changesListing(rootDir: string, changedPath: string, pathCase: PathCase): boolean {
+  // A removed directory above the root empties it.
+  if (isWithinRoot(changedPath, rootDir, pathCase)) return true;
+  if (!isWithinRoot(rootDir, changedPath, pathCase)) return false;
+  // The scan never enters a dot-named directory, so a change under `.git` or `.godot` edits no listing.
+  const relative = forwardSlashes(changedPath).slice(forwardSlashes(rootDir).length).replace(/^\//, '');
+  return relative.split('/').slice(0, -1).every(isScannedDirectoryName);
 }
 
 /** One root, the directories outside it that its listings walked, and the call that drops those listings. */
@@ -215,17 +227,20 @@ class PortResRoots implements ResRoots {
     return this.workspaceDir === null ? Promise.resolve(null) : this.rootFrom(this.workspaceDir, () => false);
   }
 
-  invalidate(changedPath: string): void {
+  invalidate(changedPath: string): ReadonlySet<ResRoot> {
+    const forgotten = new Set<ResRoot>();
     const affected = this.directoryAffectedBy(changedPath);
     this.dropWithin(this.hasProjectFileByDir, affected);
     this.dropWithin(this.rootBySpelling, affected);
     for (const [realPath, entry] of this.rootByRealPath) {
       // A watcher may spell the change through either name of the root, or inside a directory a link leads to.
       const directories = [entry.path, realPath, ...entry.linkedDirectories];
-      if (directories.some((directory) => this.changesListing(directory, changedPath))) {
+      if (directories.some((directory) => changesListing(directory, changedPath, this.port.pathCase))) {
         entry.forgetListings();
+        forgotten.add(entry.root);
       }
     }
+    return forgotten;
   }
 
   invalidateAll(): void {
@@ -246,17 +261,6 @@ class PortResRoots implements ResRoots {
       return memo(this.rootByRealPath, realPath, () => createRoot(this.port, dir));
     });
     return entry.root;
-  }
-
-  /** Whether a change at `changedPath` can edit the listing of the root at `rootDir`. */
-  private changesListing(rootDir: string, changedPath: string): boolean {
-    const { pathCase } = this.port;
-    // A removed directory above the root empties it.
-    if (isWithinRoot(changedPath, rootDir, pathCase)) return true;
-    if (!isWithinRoot(rootDir, changedPath, pathCase)) return false;
-    // The scan never enters a dot-named directory, so a change under `.git` or `.godot` edits no listing.
-    const relative = forwardSlashes(changedPath).slice(forwardSlashes(rootDir).length).replace(/^\//, '');
-    return relative.split('/').slice(0, -1).every(isScannedDirectoryName);
   }
 
   /** Deletes each answer of `answers`, keyed by a directory, that lies at or under `directory`. */
