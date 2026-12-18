@@ -7,7 +7,11 @@ export interface FrameSteps {
   remainder: number;
 }
 
-/** No step yet: a kept target for the step functions to write. */
+/**
+ * No step yet: a kept target for the step functions to write.
+ *
+ * @canonical the kept frame-step target of a particle emitter
+ */
 export function noFrameSteps(): FrameSteps {
   return { count: 0, seconds: 0, remainder: 0 };
 }
@@ -39,7 +43,12 @@ export function fixedSteps(todo: number, frameTime: number, stepScale: number, i
   return into;
 }
 
-/** Writes one step of `seconds` into `into`, with `remainder` kept. @perFrame */
+/**
+ * Writes one step of `seconds` into `into`, with `remainder` kept.
+ *
+ * @canonical the single step of a particle frame without fixed_fps
+ * @perFrame
+ */
 export function oneStep(seconds: number, remainder: number, into: FrameSteps): FrameSteps {
   into.count = 1;
   into.seconds = seconds;
