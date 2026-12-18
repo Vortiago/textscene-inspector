@@ -245,6 +245,7 @@ export class Recording {
       gpuSpread,
       ...(this.cpuFrames && { cpuFrames: this.cpuFrames }),
       frames: this.sums.frames,
+      lastFrameAt: this.lastFrameAt,
       mode: this.framesPerDisplayFrame > 1 ? 'saturated' : 'display',
       framesPerDisplayFrame: this.framesPerDisplayFrame,
       warmupFrames: this.warmupFrames,

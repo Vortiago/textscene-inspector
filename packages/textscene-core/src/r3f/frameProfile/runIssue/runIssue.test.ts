@@ -16,6 +16,7 @@ const RECORDING: FrameRecording = {
   primitivesPerFrame: 1500,
   programs: 4,
   frames: 120,
+  lastFrameAt: 2000,
   mode: 'display',
   displayTicks: 120,
   framesPerDisplayFrame: 1,

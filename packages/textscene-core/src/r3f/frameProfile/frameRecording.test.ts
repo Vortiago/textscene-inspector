@@ -1228,6 +1228,18 @@ describe('recordFrames', () => {
     }
   });
 
+  it('gives the time of its last frame, which ends the function samples of a run', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    const recorded = recordFrames({ frames: 2 });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1234);
+    try {
+      runFrames(profile, 0, 2);
+    } finally {
+      now.mockRestore();
+    }
+    expect((await recorded)[0]!.lastFrameAt).toBe(1234);
+  });
+
   it('marks no stall on a recording that records every frame', async () => {
     const profile = timed(cpuOnlyRenderer());
     const recorded = recordFrames({ frames: 2 });

@@ -163,6 +163,8 @@ export interface FrameRecording extends FrameStats {
   cpuFrames?: { startMs: readonly number[]; durationMs: readonly number[] };
   /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */
   draws?: readonly DrawStats[];
+  /** The `performance.now()` of the last recorded frame, on the clock of the thread that drew it. */
+  lastFrameAt: number;
   /** Present when the view stopped drawing first: `frames` counts only the frames recorded. */
   stall?: RecordingStall;
   /** A run can measure draw calls in a second recording with its own late and missing results. */

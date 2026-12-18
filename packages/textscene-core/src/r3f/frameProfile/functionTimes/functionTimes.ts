@@ -33,8 +33,10 @@ export interface FunctionTimesOptions {
   intervalMs: number;
   /** The mean frame interval of the samples: a function's share of them times this is its time per frame. */
   frameMs: number;
-  /** The recorded frames, which ended as the profiler stopped: earlier samples are of other work. */
+  /** The recorded frames, which ended at `lastFrameAt`: earlier samples are of other work. */
   frames: number;
+  /** The `performance.now()` of the last recorded frame: later samples are of the wait for the run to end. */
+  lastFrameAt: number;
   /** Each script's source map, by the script's URL. */
   sourceMaps: ReadonlyMap<string, SourceMap>;
 }
@@ -43,7 +45,7 @@ export interface FunctionTimesOptions {
 export function functionTimesOf(trace: ProfilerTrace, options: FunctionTimesOptions): FunctionTimes {
   const labels = trace.frames.map((frame) => profileFrameLabel(frame, trace.resources, options.sourceMaps));
   const counts = new Map<string, SampleCount>();
-  const samples = samplesOfFrames(trace.samples, options.frames * options.frameMs);
+  const samples = samplesOfFrames(trace.samples, options.lastFrameAt, options.frames * options.frameMs);
   let idleSamples = 0;
   for (const { stackId } of samples) {
     if (stackId === undefined) idleSamples += 1;
@@ -56,10 +58,13 @@ export function functionTimesOf(trace: ProfilerTrace, options: FunctionTimesOpti
   return { intervalMs: options.intervalMs, samples: samples.length, idleSamples, functions };
 }
 
-/** The samples of the last `windowMs` before the last sample. */
-function samplesOfFrames(samples: ProfilerTrace['samples'], windowMs: number): ProfilerTrace['samples'] {
-  const last = samples.at(-1)?.timestamp ?? 0;
-  return samples.filter((sample) => sample.timestamp >= last - windowMs);
+/** The samples of the `windowMs` that end at `endMs`. */
+function samplesOfFrames(
+  samples: ProfilerTrace['samples'],
+  endMs: number,
+  windowMs: number
+): ProfilerTrace['samples'] {
+  return samples.filter(({ timestamp }) => timestamp >= endMs - windowMs && timestamp <= endMs);
 }
 
 /** The samples a function ran in, and those it was on the stack in. */
