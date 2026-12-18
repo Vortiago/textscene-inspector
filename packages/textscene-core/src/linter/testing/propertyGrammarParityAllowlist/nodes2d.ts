@@ -65,9 +65,9 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   },
 
   GPUParticles2D: {
-    renderGap: ['interpolate', 'speed_scale', 'visibility_rect'],
+    renderGap: ['visibility_rect'],
     reason:
-      'GPUParticles2D draws one simulated pose, so interpolate is not read. speed_scale is not read: the settle of the engine runs at a speed scale of 1 (particles_storage.cpp:1555-1563). visibility_rect is the rect the canvas culls the item by (renderer_canvas_render.cpp:97-101), and the previewer culls no canvas item by its rect.',
+      'visibility_rect is the rect the canvas culls the item by (renderer_canvas_render.cpp:97-101), and the previewer culls no canvas item by its rect.',
   },
 
   CPUParticles2D: {

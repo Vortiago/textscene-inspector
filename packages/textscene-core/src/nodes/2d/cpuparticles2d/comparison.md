@@ -174,8 +174,8 @@ A bound that is `inf` or `nan` is not read: the previewer keeps the default for 
 
 ## Known limitations
 
-- **Approximated** With Play shaders off, the editor holds the emitter at Godot's own
-  `preprocess` moment or else at the window above. Godot's editor runs it.
+- **Approximated** With Play shaders off, the editor holds the emitter where Godot's editor runs it,
+  at Godot's own `preprocess` moment or else at the window above.
 - **Approximated** An emitter without `use_fixed_seed` takes a fixed constant seed, so its
   particles sit in plausible places where Godot randomises them on every run.
 - **Needs runtime** A RING particle sits elsewhere than in Godot, whose process-wide generator
