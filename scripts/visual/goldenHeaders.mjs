@@ -104,20 +104,16 @@ const ENTRY_NAME = /name: '([^']+)'/g;
 
 const firstWord = (name) => name.split('-')[0];
 
-/** Each new golden, by `names`, whose first word only goldens of other chapters share. */
-export function chapterPrefixErrors(names, chapters) {
+/** Each golden of the chapter texts by path whose first word only goldens of other chapters share. */
+export function chapterPrefixErrors(chapters) {
   const chapterOf = new Map();
   for (const [path, text] of chapters)
     for (const [, name] of text.matchAll(ENTRY_NAME)) chapterOf.set(name, path);
-  const added = new Set(names);
-  const others = [...chapterOf.keys()].filter((name) => !added.has(name));
-  const kinOf = Map.groupBy(others, firstWord);
-  return names.flatMap((name) => {
-    const path = chapterOf.get(name);
-    const kin = kinOf.get(firstWord(name)) ?? [];
+  const byFirstWord = Map.groupBy(chapterOf.keys(), firstWord);
+  return [...chapterOf].flatMap(([name, path]) => {
+    const kin = byFirstWord.get(firstWord(name)).filter((other) => other !== name);
     const kinChapters = new Set(kin.map((other) => chapterOf.get(other)));
-    if (!path || kin.length === 0 || kinChapters.has(path) || hasChapterNote(chapters.get(path), name))
-      return [];
+    if (kin.length === 0 || kinChapters.has(path) || hasChapterNote(chapters.get(path), name)) return [];
     const chapterList = [...kinChapters].join(' or ');
     return [
       `${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, 3).join(', ')}, ` +
@@ -144,6 +140,10 @@ export function checkLocalGoldenHeaders(scenes, root = REPO_ROOT, ci = process.e
 export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? 'HEAD') {
   if (base.startsWith('-')) throw new Error('Expected a base revision, got ' + base);
   // scenes.test.mjs enforces one baseline per registration, even when several share one fixture.
+  const chapters = readChapters();
+  const prefixErrors = chapterPrefixErrors(chapters);
+  if (prefixErrors.length)
+    throw new Error(`[visual] Goldens filed away from their kin\n${prefixErrors.join('\n')}`);
   const previous = git('ls-tree', '-r', '--name-only', base, '--', BASELINE_DIR);
   const existing = new Set(previous.split('\n').map(goldenNameOf));
   if (scenes.every(({ name }) => existing.has(name))) return;
@@ -151,12 +151,7 @@ export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? '
     .split('\0')
     .filter((path) => path && existsSync(join(REPO_ROOT, path)));
   const added = scenes.filter(({ name }) => !existing.has(name)).map(({ name }) => name);
-  const chapters = readChapters();
-  const errors = [
-    ...goldenHeaderErrors(scenes, existing, tracked),
-    ...chapterEntryErrors(added, chapters),
-    ...chapterPrefixErrors(added, chapters),
-  ];
+  const errors = [...goldenHeaderErrors(scenes, existing, tracked), ...chapterEntryErrors(added, chapters)];
   if (errors.length) throw new Error(`[visual] Invalid golden headers\n${errors.join('\n')}`);
 }
 

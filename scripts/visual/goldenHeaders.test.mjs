@@ -133,36 +133,38 @@ describe('chapterPrefixErrors', () => {
       [GEOMETRY, entries(...geometry)],
     ]);
 
-  it('accepts a new golden beside a golden that shares its first word', () => {
-    const scenes = chapters(['decal-selected'], ['decal-sizes', 'decal-new', 'box-mesh']);
-    expect(chapterPrefixErrors(['decal-new'], scenes)).toEqual([]);
+  it('accepts a golden beside a golden that shares its first word', () => {
+    expect(
+      chapterPrefixErrors(
+        chapters(['decal-selected', 'decal-gizmo'], ['decal-sizes', 'decal-new', 'box-mesh'])
+      )
+    ).toEqual([]);
   });
 
-  it('rejects a new golden whose first word only another chapter holds', () => {
-    const scenes = chapters(['omni-light-3d', 'omni-light-3d-selected'], ['omni-light-3d-unselected']);
-    expect(chapterPrefixErrors(['omni-light-3d-unselected'], scenes)).toEqual([
-      `omni-light-3d-unselected: its entry in ${GEOMETRY} belongs in ${GIZMOS}, ` +
+  it('rejects a golden whose first word only another chapter holds', () => {
+    const scenes = chapters(['omni-light-3d', 'omni-light-3d-selected'], ['omni-light-shadow']);
+    expect(chapterPrefixErrors(scenes)).toEqual([
+      `omni-light-shadow: its entry in ${GEOMETRY} belongs in ${GIZMOS}, ` +
         'beside omni-light-3d, omni-light-3d-selected, or says why its chapter holds it on a "// Chapter: …" line',
     ]);
   });
 
-  it('accepts a new golden whose entry says why its chapter holds it', () => {
+  it('rejects a golden that was already there, not only a new one', () => {
+    const scenes = chapters(['camera-selected', 'camera-gizmo'], ['camera-basic', 'box-mesh']);
+    expect(chapterPrefixErrors(scenes)).toHaveLength(1);
+  });
+
+  it('accepts a golden whose entry says why its chapter holds it', () => {
     const geometry =
       "  // Chapter: a light's shadow, not its gizmo.\n  { name: 'omni-light-shadow', file: 'x.tscn' },";
     const scenes = new Map([
-      [GIZMOS, entries('omni-light-3d')],
+      [GIZMOS, entries('omni-light-3d', 'omni-light-3d-selected')],
       [GEOMETRY, geometry],
     ]);
-    expect(chapterPrefixErrors(['omni-light-shadow'], scenes)).toEqual([]);
+    expect(chapterPrefixErrors(scenes)).toEqual([]);
   });
 
-  it('accepts a new golden whose first word no other golden has', () => {
-    const scenes = chapters(['omni-light-3d'], ['torus-mesh', 'box-mesh']);
-    expect(chapterPrefixErrors(['torus-mesh'], scenes)).toEqual([]);
-  });
-
-  it('leaves out the other new goldens when it looks for kin', () => {
-    const scenes = chapters(['omni-light-3d'], ['torus-mesh', 'torus-mesh-thin']);
-    expect(chapterPrefixErrors(['torus-mesh', 'torus-mesh-thin'], scenes)).toEqual([]);
+  it('accepts a golden whose first word no other golden has', () => {
+    expect(chapterPrefixErrors(chapters(['omni-light-3d'], ['torus-mesh', 'box-mesh']))).toEqual([]);
   });
 });

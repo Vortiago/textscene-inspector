@@ -14,6 +14,7 @@ export const CANVAS_2D_SCENES = [
   { name: 'int-wrap-position', file: 'edge-int-wrap-position.tscn' },
   // The variables: an empty key repeats its heading, and the game draws only the later of two siblings of one
   // name. Godot 4.6.3 `--mode 2d`: 1/255, an unrotated blue square, one green square and a red panel.
+  // Chapter: a parse edge on the 2D canvas, beside the other edge fixtures, not a whole scene.
   { name: 'empty-key-repeats-node', file: 'edge-empty-key-repeats-node.tscn' },
   { name: 'line-2d', file: 'unit-line2d.tscn' },
   // A `true` literal in INT and FLOAT slots stores 1: frame 1 of a two-frame sheet, z_index 1 over a
@@ -27,6 +28,7 @@ export const CANVAS_2D_SCENES = [
   // Two chained Bone2Ds, each turned and moved, with a bar under each. Godot
   // probes: (387,210) orange, mid upper arm, and (473,340) blue, mid forearm.
   // A bone drawn as an untransformed group stacks both bars at the skeleton.
+  // Chapter: the Bone2D rig draws its bars, the gizmo pair draws the bone kites.
   { name: 'bone2d-rig', file: 'unit-bone2d-rig.tscn' },
   // A y-sorted node's own body, between the two children it merges into the
   // same sort. Godot probes: (200,330) yellow, the bar over the red block, and
@@ -38,6 +40,7 @@ export const CANVAS_2D_SCENES = [
   { name: 'ysort-root-polygon2d', file: 'unit-ysort-root-polygon2d.tscn' },
   // A NavigationPolygon's vertices are Godot canvas pixels (+Y down). Without
   // the negation, the navmesh draws above the region origin instead of below.
+  // Chapter: the 2D navmesh on the canvas, the 3D one is mesh geometry.
   { name: 'navigation-region-2d', file: 'unit-navigation-region-2d.tscn' },
   // A ParallaxBackground is a CanvasLayer: its subtree hangs off the viewport,
   // so the blue bar stays at the canvas origin while the red reference bar moves
@@ -134,6 +137,7 @@ export const CANVAS_2D_SCENES = [
   { name: 'gradient-default-points', file: 'unit-gradient-default-points.tscn', mode: '2d' },
   // A NoiseTexture2D whose `noise` and `color_ramp` are saved resources (.tres). The header states
   // why no other golden shows it.
+  // Chapter: how a saved .tres resource loads into a 2D scene, not a noise feature.
   { name: 'noisetexture2d-tres', file: 'unit-noisetexture2d-tres.tscn' },
   // A Sprite2D whose `texture` is an ImageTexture saved as its own .tres, its pixels an inline
   // Image. The header states why no other golden shows it.
@@ -415,6 +419,7 @@ export const CANVAS_2D_SCENES = [
   // mirror shows as the halves disagreeing. Against Godot 4.6.3 the residuals
   // match band by band, which a 1px shift on one side breaks. `layout_direction`
   // reaches each widget's own arrangement, so no scene stands in for the rest.
+  // Chapter: a Control container, not a GridMap.
   { name: 'grid-container-rtl', file: 'unit-grid-container-rtl.tscn' },
   { name: 'flow-container-rtl', file: 'unit-flow-container-rtl.tscn' },
   { name: 'flow-container-rtl-reverse-fill', file: 'unit-flow-container-rtl-reverse-fill.tscn' },

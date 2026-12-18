@@ -65,6 +65,7 @@ export const GEOMETRY_SCENES = [
   // normal frame and coloured from `emission_colors`.
   { name: 'cpuparticles3d-directed-points', file: 'unit-cpuparticles3d-directed-points.tscn' },
   // The particles draw an ArrayMesh lines surface, one set of segments at each of four particles.
+  // Chapter: the lines surface a particle draws, beside the particle goldens.
   { name: 'array-mesh-lines-cpuparticles3d', file: 'unit-array-mesh-lines-cpuparticles3d.tscn' },
   // Points whose emission projects by world triplanar: each particle takes its own colour.
   { name: 'cpuparticles3d-triplanar-points', file: 'unit-cpuparticles3d-triplanar-points.tscn' },
@@ -95,7 +96,9 @@ export const GEOMETRY_SCENES = [
   // An omni light and a spot light, each with `shadow_blur = 4` and alone under a
   // dark sun. A board's straight shadow edge fades over the width of the light's
   // PCF kernel.
+  // Chapter: a light's shadow edge on geometry, not its gizmo.
   { name: 'omni-light-shadow-blur', file: 'unit-omni-light-shadow-blur.tscn' },
+  // Chapter: a light's shadow edge on geometry, not its gizmo.
   { name: 'spot-light-shadow-blur', file: 'unit-spot-light-shadow-blur.tscn' },
   // An omni and a spot light at range 0, which light nothing, and at range 0.3, which light a
   // small pool each. The header states why no other golden shows it.
@@ -113,6 +116,7 @@ export const GEOMETRY_SCENES = [
   // A Sprite2D whose `texture` is a CanvasTexture sub-resource wrapping the
   // image its sibling references directly. CanvasTexture is a Texture2D, so
   // both markers must render the same.
+  // Chapter: a texture wrapper that must reach the renderer unchanged.
   { name: 'sprite2d-canvastexture', file: 'unit-sprite2d-canvastexture.tscn', mode: '2d' },
   // 2D geometry parity in one frame: Line2D corner joints (sharp and round),
   // Polygon2D `polygons` index lists and `invert_enabled`, and the
@@ -141,6 +145,7 @@ export const GEOMETRY_SCENES = [
   // A clearcoat sphere beside a bare one, under an omni light and a sky. The
   // coat dims only the sky's light beneath it. No other golden coats a sphere
   // under a punctual light or a sky.
+  // Chapter: the coat's shading on a mesh, not a material's texture filter.
   { name: 'material-clearcoat-layering', file: 'unit-material-clearcoat-layering.tscn' },
   // A glossy sphere under an omni and a directional light, each at its own
   // light_specular. No other golden sets a light's specular amount.
@@ -152,6 +157,7 @@ export const GEOMETRY_SCENES = [
   // untextured quad, so the checker shows both arrived.
   { name: 'gltf-external', file: 'unit-gltf-external.tscn' },
   // The variables: imported blend shape defaults and per-instance weights.
+  // Chapter: imported mesh geometry, not a GLB node or its overrides.
   { name: 'glb-blend-shapes', file: 'unit-glb-blend-shapes.tscn' },
   // A glTF image takes its sidecar's texel passes: the default alpha-border pass turns the
   // magenta behind a transparent edge green, as Godot's import does.
@@ -159,6 +165,7 @@ export const GEOMETRY_SCENES = [
   // The alpha-border pass on a soft-edged texture: transparent magenta texels take the disc's green,
   // so the magnified edge fades green. Godot 4.6.3 and the previewer move together, up to 21/255
   // per channel at the fringe if the sidecar turns the pass off.
+  // Chapter: a texel pass of an image import, which this chapter holds.
   { name: 'sprite-2d-soft-alpha-border', file: 'unit-sprite-2d-soft-alpha-border.tscn', mode: '2d' },
   // The same quad with a four-band atlas pins V orientation, which the
   // material-less `arraymesh` cannot see. Godot's V origin is the image top and
@@ -203,6 +210,7 @@ export const GEOMETRY_SCENES = [
   { name: 'grid-map-inline-mesh', file: 'unit-grid-map-inline-mesh.tscn' },
   // The only GridMap that sets cell_scale: a scale dropped, or applied to each cell's place, shows here.
   { name: 'grid-map-cell-scale', file: 'unit-grid-map-cell-scale.tscn' },
+  // Chapter: the 3D navmesh is mesh geometry, the 2D one is on the canvas.
   { name: 'navigation-region-3d', file: 'unit-navigation-region-3d.tscn' },
   // The 3D half of `sprite2d-gradienttexture`: Sprite3D decodes sRGB in hardware
   // before filtering, the opposite of the 2D canvas, so a procedural texture can
@@ -255,8 +263,10 @@ export const GEOMETRY_SCENES = [
   // face the camera's forward axis, and a turned parent leaves no trace.
   { name: 'sprite3d-billboard-fixed-y', file: 'unit-sprite3d-billboard-fixed-y.tscn' },
   // A shifted PROJECTION_FRUSTUM camera, looked through as the scene renders it.
+  // Chapter: a projection the scene renders through, not a camera gizmo or exposure.
   { name: 'camera-frustum', file: 'unit-camera-frustum.tscn', camera: 'Root/Camera3D' },
   // The one variable: `lod_bias` on six imported spheres at one distance, full detail to the coarsest LOD.
+  // Chapter: the mesh a LOD picks, not a MeshInstance2D.
   { name: 'mesh-lod', file: 'unit-mesh-lod.tscn', camera: 'Root/Camera3D' },
   // The one variable: the project's occlusion culling, which culls the sphere behind an undrawn wall.
   {
@@ -271,5 +281,6 @@ export const GEOMETRY_SCENES = [
     camera: 'Root/Camera3D',
   },
   // The one variable: the frustum of CameraAttributesPhysical on the scene camera.
+  // Chapter: a projection the scene renders through, not a camera gizmo.
   { name: 'camera3d-physical-frustum', file: 'unit-camera3d-physical-frustum.tscn', camera: 'Root/Camera3D' },
 ];
