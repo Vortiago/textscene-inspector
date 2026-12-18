@@ -1,11 +1,3 @@
-/**
- * The report of a branch's state that `pnpm pr:state` prints, for a thread to paste into its
- * report of a pull request: the head, the changed baselines and scenes, the added lines that defer
- * work, the exemption tables it edits and the exports only tests import. For a pull request it adds
- * the checks of its head, the limit lines its body gives no owner and the scope cuts that name no
- * owner. It reads text only.
- */
-
 import { addedLines } from '../gitDiff.mjs';
 import { changedEntries } from '../gitNameStatus.mjs';
 import { isScopeCutDocument, unownedScopeCuts } from '../scope-cuts/scopeCuts.mjs';
@@ -110,6 +102,13 @@ export const EXEMPTION_TABLES = new Map([
  * @property {{workflow_id: number, name: string, head_branch: string, html_url: string}[] | null} startupFailures
  * @property {Check[]} checks - the latest run of each check on `headSha`.
  * @property {{ number: number, body: string }[]} closedIssues - each issue the body closes.
+ * @property {CodexReview | null} codexReview - the latest Codex review of the pull request, on any commit.
+ */
+
+/**
+ * @typedef {object} CodexReview
+ * @property {string} commitSha - the commit Codex reviewed.
+ * @property {string} status - `completed`, or `failed` for a review that stopped, such as at a usage limit.
  */
 
 /**
@@ -132,8 +131,7 @@ export function parseStartupFailures(text) {
 }
 
 /**
- * The latest run of each check of `tsv`, which holds one `<name>\t<result>\t<start time>` line for
- * each run. A commit holds a run of a job for each event that started its workflow, so a name repeats.
+ * A commit holds a run of a job for each event that started its workflow, so a name repeats.
  *
  * @returns {Check[]}
  */
@@ -142,12 +140,57 @@ export function parseCheckRuns(tsv) {
   for (const line of tsv.split('\n')) {
     if (line === '') continue;
     const [name, result, startedAt] = line.split('\t');
-    // ISO 8601 times in UTC sort as text.
-    if (!latestRunOf.has(name) || startedAt >= latestRunOf.get(name).startedAt) {
-      latestRunOf.set(name, { result, startedAt });
-    }
+    const run = { result, startedAt };
+    if (!latestRunOf.has(name) || replaces(run, latestRunOf.get(name))) latestRunOf.set(name, run);
   }
   return [...latestRunOf].map(([name, { result }]) => ({ name, result }));
+}
+
+/** An event that skips a job, such as a label the Claude review ignores, hides no run that did work. */
+function replaces(run, kept) {
+  if ((run.result === 'skipped') !== (kept.result === 'skipped')) return kept.result === 'skipped';
+  // ISO 8601 times in UTC sort as text.
+  return run.startedAt >= kept.startedAt;
+}
+
+/** The name of the job in `.github/workflows/claude-review.yml`, which GitHub gives its check. */
+export const CLAUDE_REVIEW_CHECK = 'Review';
+
+/** The result of the Claude review on the head, or null for one that never ran there. */
+function claudeReviewOf({ checks }) {
+  const result = checks.find(({ name }) => name === CLAUDE_REVIEW_CHECK)?.result;
+  return result === undefined || result === 'skipped' ? null : result;
+}
+
+const CODEX_LOGIN = 'chatgpt-codex-connector[bot]';
+
+/** The state Codex keeps in its summary comment, which it edits for each review. */
+const CODEX_REVIEW_STATE = /<!-- codex-review-state:v1 (\{.*\}) -->/;
+
+/**
+ * @param {string} text - the comments of the pull request, as `gh api --paginate --slurp` gives them.
+ * @returns {CodexReview | null}
+ */
+export function parseCodexReview(text) {
+  const state = JSON.parse(text)
+    .flat()
+    .filter(({ user }) => user?.login === CODEX_LOGIN)
+    .map(({ body }) => CODEX_REVIEW_STATE.exec(body))
+    .findLast(Boolean);
+  const review = state && JSON.parse(state[1]).code_review;
+  return review?.commit_sha ? { commitSha: review.commit_sha, status: review.status } : null;
+}
+
+const isCodexReviewOnHead = ({ codexReview, headSha }) => codexReview?.commitSha === headSha;
+
+/**
+ * Whether a Claude or a Codex review passed on the head. A pull request with neither is not ready.
+ *
+ * @param {Pick<PullRequest, 'headSha' | 'checks' | 'codexReview'>} pullRequest
+ */
+export function hasPassedReview(pullRequest) {
+  const hasCodexPassed = isCodexReviewOnHead(pullRequest) && pullRequest.codexReview.status === 'completed';
+  return claudeReviewOf(pullRequest) === 'success' || hasCodexPassed;
 }
 
 /**
@@ -222,6 +265,7 @@ function pullRequestSections(change) {
   return [
     startupSection(change.pullRequest.startupFailures),
     section('Checks not passed', change.pullRequest.checks.filter(hasNotPassed).map(checkEntry)),
+    reviewsSection(change.pullRequest),
     section('Limit lines with no owner in the pull request body', unownedLimitLines(change).map(quoted)),
     section('Scope cuts with no owner', unownedScopeCutsOf(change).map(cutEntry)),
   ];
@@ -242,6 +286,30 @@ function startupWarnings(failures) {
     const count = runs.length === 1 ? '1 run' : `${runs.length} runs`;
     return `Warning: \`${name}\` on \`${branch}\` failed to start (${count}). [View run](${url})`;
   });
+}
+
+function reviewsSection(pullRequest) {
+  const lines = [
+    `- Claude review: ${claudeReviewEntry(pullRequest)}`,
+    `- Codex review: ${codexReviewEntry(pullRequest)}`,
+  ];
+  if (!hasPassedReview(pullRequest)) {
+    lines.push('', 'No review has passed on the head, so the pull request is not ready.');
+  }
+  return `## Reviews on its head\n\n${lines.join('\n')}\n`;
+}
+
+function claudeReviewEntry(pullRequest) {
+  // A `/claude-review` comment runs on the default branch commit, so only a label run shows here.
+  return claudeReviewOf(pullRequest) ?? 'not run. Add the `claude-review` label to start it.';
+}
+
+function codexReviewEntry({ codexReview, headSha }) {
+  if (!codexReview) return 'not run. Comment `@codex review`.';
+  if (!isCodexReviewOnHead({ codexReview, headSha })) {
+    return `${codexReview.status} on \`${codexReview.commitSha}\`, not on the head. Comment \`@codex review\`.`;
+  }
+  return codexReview.status;
 }
 
 const hasNotPassed = ({ result }) => !PASSED_RESULTS.has(result);

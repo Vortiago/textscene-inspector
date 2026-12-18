@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,19 +16,20 @@ function report(contents, status, outcome = 'success') {
   const file = join(dir, 'execution.json');
   const summary = join(dir, 'summary.md');
   if (contents !== undefined) writeFileSync(file, contents);
-  const stdout = execFileSync(process.execPath, ['-e', step.run], {
+  const { stdout, status: exitCode } = spawnSync(process.execPath, ['-e', step.run], {
     cwd: dir,
     env: { EXECUTION_FILE: file, REVIEW_OUTCOME: outcome, GITHUB_STEP_SUMMARY: summary },
     encoding: 'utf8',
   });
   expect(stdout).toContain('TEXTSCENE_REVIEW=' + status);
+  expect(exitCode).toBe(status === 'completed' ? 0 : 1);
   expect(readFileSync(summary, 'utf8')).toContain('Claude review — ' + status);
   return stdout;
 }
 
 const success = { type: 'result', subtype: 'success', is_error: false, num_turns: 2 };
 
-it('uses the final result and reports zero turns even on a green workflow', () => {
+it('uses the final result and fails the job on zero turns', () => {
   expect(step.if).toBe('always()');
   expect(step.shell).toBe('node {0}');
   report(JSON.stringify([success, { ...success, num_turns: 0 }]), 'missing');
