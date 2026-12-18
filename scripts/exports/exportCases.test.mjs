@@ -88,6 +88,35 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(1);
   });
 
+  it('counts each row of an it.each table the test file declares as a constant', () => {
+    const text = `import { mix } from './paint';
+      const ROWS = [[1, 2], [0, 0], [-1, 1]];
+      it.each(ROWS)('mixes %s and %s', (a, b) => expect(mix(a, b)).toBe(a + b));`;
+    expect(count(text)).toBe(3);
+  });
+
+  it('counts the cases of it.only.each and it.concurrent.each', () => {
+    const text = `import { mix } from './paint';
+      it.only.each([[1], [2]])('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a));
+      it.concurrent.each([[3]])('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a));`;
+    expect(count(text)).toBe(3);
+  });
+
+  it('counts a case whose value a beforeEach assigns from the export', () => {
+    const text = `import { mix } from './paint';
+      let mixed: number;
+      beforeEach(() => { mixed = mix(1, 2); });
+      it('mixes', () => expect(mixed).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('leaves out a case that names the export only as a type', () => {
+    const text = `import { Mixer } from './paint';
+      let mixer: Mixer;
+      it('reads', () => expect(mixer).toBeUndefined());`;
+    expect(count(text, 'Mixer')).toBe(0);
+  });
+
   it('counts no case for a test of another module', () => {
     const text = `import { mix } from '../other/paint';
       it('mixes', () => expect(mix(1, 2)).toBe(3));`;

@@ -16,6 +16,7 @@ export function groupedBy<Item, Key>(items: readonly Item[], keyOf: (item: Item)
 /**
  * The first of `items` for each key, as `find` answers it, in the order each key first appears.
  * @canonical Index a list by a key, the first item winning
+ *   For a list built in the call. A frozen table read many times uses core's `firstWith`, which caches.
  */
 export function firstBy<Item, Key>(items: Iterable<Item>, keyOf: (item: Item) => Key): Map<Key, Item> {
   const firsts = new Map<Key, Item>();

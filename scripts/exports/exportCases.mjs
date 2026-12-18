@@ -44,9 +44,12 @@ const isPropertyName = (node) =>
   (ts.isPropertyAccessExpression(node.parent) || ts.isPropertyAssignment(node.parent)) &&
   node.parent.name === node;
 
+/** A name in a type, as `Mixer` in `let mixer: Mixer`, runs nothing. */
+const isBindingRead = (identifier) => !isPropertyName(identifier) && !ts.isTypeNode(identifier.parent);
+
 /** The export a node names: a bound local, or a property read of a namespace import. */
 function exportNamed(node, { locals, namespaces }) {
-  if (ts.isIdentifier(node)) return isPropertyName(node) ? undefined : locals.get(node.text);
+  if (ts.isIdentifier(node)) return isBindingRead(node) ? locals.get(node.text) : undefined;
   if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression))
     return namespaces.has(node.expression.text) ? node.name.text : undefined;
   return undefined;
@@ -56,7 +59,7 @@ function exportNamed(node, { locals, namespaces }) {
 function exportsReached(node, bindings, helpers, found = new Set()) {
   const named = exportNamed(node, bindings);
   if (named) found.add(named);
-  if (ts.isIdentifier(node) && !isPropertyName(node))
+  if (ts.isIdentifier(node) && isBindingRead(node))
     for (const name of helperNamed(node, helpers)?.reached ?? []) found.add(name);
   ts.forEachChild(node, (child) => {
     exportsReached(child, bindings, helpers, found);
@@ -78,29 +81,39 @@ function helperNamed(identifier, helpers) {
 
 const scopeOf = (node) => (ts.isBlock(node) || ts.isSourceFile(node) ? node : scopeOf(node.parent));
 
-/** Each function or constant the test file declares outside its cases, with the exports it reaches. */
+/** A `name = value` outside the cases, as a `beforeEach` writes a shared `let`. */
+const isAssignment = (node) =>
+  ts.isBinaryExpression(node) &&
+  node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+  ts.isIdentifier(node.left);
+
+/** Each function or variable the test file declares outside its cases, with the exports its values reach. */
 function helpersOf(sourceFile, bindings) {
   const helpers = new Map();
+  const assignments = [];
   const visit = (node) => {
     // A case's own locals count through its body: shared, one name would carry its export to every case.
     if (ts.isCallExpression(node) && caseCount(node) > 0) return;
+    if (isAssignment(node)) assignments.push(node);
     if (
       (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) &&
       node.name &&
       ts.isIdentifier(node.name)
     ) {
       const named = helpers.get(node.name.text) ?? [];
-      named.push({ node, scope: scopeOf(node.parent), reached: new Set() });
+      const value = node.body ?? node.initializer;
+      named.push({ scope: scopeOf(node.parent), sources: value ? [value] : [], reached: new Set() });
       helpers.set(node.name.text, named);
     }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  for (const assignment of assignments) helperNamed(assignment.left, helpers)?.sources.push(assignment.right);
   for (let isGrowing = true; isGrowing;) {
     isGrowing = false;
     for (const helper of [...helpers.values()].flat()) {
-      const { node } = helper;
-      const reached = exportsReached(node.body ?? node.initializer ?? node, bindings, helpers);
+      const reached = new Set();
+      for (const source of helper.sources) exportsReached(source, bindings, helpers, reached);
       if (reached.size > helper.reached.size) {
         helper.reached = reached;
         isGrowing = true;
@@ -110,23 +123,46 @@ function helpersOf(sourceFile, bindings) {
   return helpers;
 }
 
-const calleeName = (callee) =>
-  ts.isIdentifier(callee)
-    ? callee.text
-    : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)
-      ? callee.expression.text
-      : undefined;
+/** The `it` or `test` a callee such as `it.only.each` names, unless it skips its cases. */
+function isLiveCaseCall(callee) {
+  let at = callee;
+  while (ts.isPropertyAccessExpression(at)) {
+    if (SKIPPED_CASES.has(at.name.text)) return false;
+    at = at.expression;
+  }
+  return ts.isIdentifier(at) && CASE_CALLS.has(at.text);
+}
 
-/** How many cases a call to `it` or `test` declares: each row of a literal `.each` table, else one. */
+/** How many cases a call to `it` or `test` declares: each row of its `.each` table, else one. */
 function caseCount(call) {
   const { expression } = call;
-  if (ts.isPropertyAccessExpression(expression) && SKIPPED_CASES.has(expression.name.text)) return 0;
   if (ts.isTaggedTemplateExpression(expression))
-    return CASE_CALLS.has(calleeName(expression.tag)) ? templateTableRows(expression.template) : 0;
-  if (!ts.isCallExpression(expression)) return CASE_CALLS.has(calleeName(expression)) ? 1 : 0;
-  if (!CASE_CALLS.has(calleeName(expression.expression))) return 0;
-  const [table] = expression.arguments;
-  return table && ts.isArrayLiteralExpression(table) ? table.elements.length : 1;
+    return isLiveCaseCall(expression.tag) ? templateTableRows(expression.template) : 0;
+  if (!ts.isCallExpression(expression)) return isLiveCaseCall(expression) ? 1 : 0;
+  return isLiveCaseCall(expression.expression) ? tableRows(expression.arguments[0]) : 0;
+}
+
+const withoutTypes = (node) =>
+  ts.isAsExpression(node) || ts.isSatisfiesExpression(node) ? node.expression : node;
+
+/** The rows of an array the file declares under the name `identifier` reads, if it declares one. */
+function declaredArray(identifier) {
+  let found;
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText() === identifier.text && node.initializer) {
+      const value = withoutTypes(node.initializer);
+      if (ts.isArrayLiteralExpression(value)) found = value;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(identifier.getSourceFile());
+  return found;
+}
+
+/** The rows of an `.each` table, a literal or an array the file declares, else one. */
+function tableRows(table) {
+  const rows = table && ts.isIdentifier(table) ? declaredArray(table) : table && withoutTypes(table);
+  return rows && ts.isArrayLiteralExpression(rows) ? rows.elements.length : 1;
 }
 
 /** The rows of an `it.each` template table: each non-blank line after its header, and at least one. */

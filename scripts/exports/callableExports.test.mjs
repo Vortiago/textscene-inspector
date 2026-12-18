@@ -22,9 +22,11 @@ describe('callableExports', () => {
     ).toEqual(['draw']);
   });
 
-  it('lists a constant that a call builds around a function', () => {
+  it('lists a constant that a call builds around a function it takes first', () => {
     const text =
-      'export const tableOf = perObject((sfnt) => read(sfnt));\nexport const NAMES = LIST.map((x) => x.name);\n';
+      'export const tableOf = perObject((sfnt) => read(sfnt));\n' +
+      'export const NAMES = LIST.map((x) => x.name);\n' +
+      'export const BY_KIND = groupedBy(PASSES, (pass) => pass.kind);\n';
     expect(callableExports('file.ts', text)).toEqual(['tableOf']);
   });
 
