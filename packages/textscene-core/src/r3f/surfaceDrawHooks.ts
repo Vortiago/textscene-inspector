@@ -42,15 +42,18 @@ export interface DrawnInstance extends CasterBounds {
    * node never moves. False where the object's own pose is the node's.
    */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
-  /** The LOD of `lods` this render draws, or null for the full surface. */
-  pickLod(lods: readonly SurfaceLod[], isShadow: boolean, canvasWidth: number): SurfaceLod | null;
+  /** The LOD of `lods` this render's colour pass draws, or null for the full surface. */
+  pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
+  /** The LOD of `lods` this render's shadow passes draw, or null for the full surface. */
+  pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
 }
 
 /** An instance with no visibility range, posed by its object alone. */
 export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   isVisible: true,
   nodeMatrixWorld: () => false,
-  pickLod: () => null,
+  pickColourLod: () => null,
+  pickShadowLod: () => null,
 });
 
 /**
@@ -66,19 +69,6 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
   const material = (object as ShadowHookObject | null)?.material;
   if (!Array.isArray(material)) return material;
   return material[(group as ShadowHookGroup)?.materialIndex ?? 0];
-}
-
-/** @perFrame */
-function pickedLod(
-  renderer: THREE.WebGLRenderer,
-  instance: DrawnInstance,
-  geometry: THREE.BufferGeometry,
-  group: THREE.GeometryGroup | null,
-  isShadow: boolean
-): SurfaceLod | null {
-  const lods = drawnSurfaceLods(geometry, group);
-  if (!lods) return null;
-  return instance.pickLod(lods, isShadow, renderer.domElement.width);
 }
 
 /** The skip first: it holds the range the LOD set. */
@@ -111,7 +101,8 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       }
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
-      const lod = pickedLod(renderer, instance, geometry, drawnGroup, false);
+      const lods = drawnSurfaceLods(geometry, drawnGroup);
+      const lod = lods ? instance.pickColourLod(lods, renderer.domElement.width) : null;
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
@@ -135,13 +126,13 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         skipDraw(renderer, geometry);
         return;
       }
-      const lodGroup = group as unknown as THREE.GeometryGroup | null;
-      const lod = pickedLod(renderer, instance, geometry, lodGroup, true);
-      if (lod) drawLod(geometry, lodGroup, lod);
-      // three passes the object itself here, typed as the scene.
-      const drawn = object as unknown as THREE.Object3D;
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
+      const lods = drawnSurfaceLods(geometry, drawnGroup);
+      const lod = lods ? instance.pickShadowLod(lods, renderer.domElement.width) : null;
+      if (lod) drawLod(geometry, drawnGroup, lod);
+      // three passes the object itself here, typed as the scene.
+      const drawn = object as unknown as THREE.Object3D;
       if (
         drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
       ) {

@@ -6,11 +6,12 @@ import {
   simplifyScale,
   simplifyWithAttributes,
 } from './meshoptimizer/simplifier.js';
+import { CMP_EPSILON, degToRadf } from '../math/math.js';
+import { isEqualApproxf } from '../math/realMath.js';
+import { normalizedVector3 } from '../math/vector.js';
 
 const f = Math.fround;
 
-/** `CMP_EPSILON` (math_defs.h:38). */
-const CMP_EPSILON = 0.00001;
 const CMP_EPSILON2 = CMP_EPSILON * CMP_EPSILON;
 
 /** Only LODs within one mesh extent of error can be picked (importer_mesh.cpp:455). */
@@ -76,23 +77,14 @@ function faceNormals({ positions, indices }: LodSourceSurface): Float32Array {
   for (let j = 0; j < indices.length; j += 3) {
     const v0v2 = [0, 1, 2].map((lane) => f(corner(j, lane) - corner(j + 2, lane)));
     const v0v1 = [0, 1, 2].map((lane) => f(corner(j, lane) - corner(j + 1, lane)));
-    const n = [
+    const n = normalizedVector3(
       f(f(v0v2[1]! * v0v1[2]!) - f(v0v2[2]! * v0v1[1]!)),
       f(f(v0v2[2]! * v0v1[0]!) - f(v0v2[0]! * v0v1[2]!)),
-      f(f(v0v2[0]! * v0v1[1]!) - f(v0v2[1]! * v0v1[0]!)),
-    ];
-    normalized(n);
+      f(f(v0v2[0]! * v0v1[1]!) - f(v0v2[1]! * v0v1[0]!))
+    );
     for (let k = 0; k < 3; k++) normals.set(n, (j + k) * 3);
   }
   return normals;
-}
-
-/** `Vector3::normalize` (vector3.cpp:46): unchanged when the length is zero. */
-function normalized(v: number[]): void {
-  const lengthsq = f(f(f(v[0]! * v[0]!) + f(v[1]! * v[1]!)) + f(v[2]! * v[2]!));
-  if (lengthsq === 0) return;
-  const length = f(Math.sqrt(lengthsq));
-  for (let lane = 0; lane < 3; lane++) v[lane] = f(v[lane]! / length);
 }
 
 /** Welds vertices at one position with close UVs, normals, tangent sign, colour (importer_mesh.cpp:356). */
@@ -104,7 +96,7 @@ function mergeVertices(
   const { uvs, uv2s, tangents, colors } = surface;
   const positions = surface.posedPositions ?? surface.positions;
   const vertexCount = positions.length / 3;
-  const threshold = f(Math.cos(f(f(normalMergeAngle) * f(f(Math.PI) / 180))));
+  const threshold = f(Math.cos(degToRadf(normalMergeAngle)));
   const byPosition = new Map<string, { merged: number; source: number }[]>();
   const remap = new Int32Array(vertexCount);
   const inverseRemap: number[] = [];
@@ -120,9 +112,10 @@ function mergeVertices(
 
   for (let j = 0; j < vertexCount; j++) {
     const key = `${positions[j * 3]},${positions[j * 3 + 1]},${positions[j * 3 + 2]}`;
-    const close = byPosition.get(key) ?? [];
-    byPosition.set(key, close);
-    const match = close.find(({ source }) => isClose(j, source));
+    let close = byPosition.get(key);
+    if (!close) byPosition.set(key, (close = []));
+    let match: { merged: number; source: number } | undefined;
+    for (let at = 0; at < close.length && !match; at++) if (isClose(j, close[at]!.source)) match = close[at];
     if (match) {
       remap[j] = match.merged;
       // Godot adds the matched vertex's own normal, not this one's (importer_mesh.cpp:381).
@@ -163,12 +156,8 @@ function dot(a: Float32Array, ai: number, b: Float32Array, bi: number): number {
 
 /** `Color::is_equal_approx` (color.cpp:451), channel by channel. */
 function isColorClose(colors: Float32Array, a: number, b: number): boolean {
-  for (let lane = 0; lane < 4; lane++) {
-    const [left, right] = [colors[a * 4 + lane]!, colors[b * 4 + lane]!];
-    if (left === right) continue;
-    const tolerance = Math.max(f(f(CMP_EPSILON) * Math.abs(left)), f(CMP_EPSILON));
-    if (!(f(Math.abs(f(left - right))) < tolerance)) return false;
-  }
+  for (let lane = 0; lane < 4; lane++)
+    if (!isEqualApproxf(colors[a * 4 + lane]!, colors[b * 4 + lane]!)) return false;
   return true;
 }
 

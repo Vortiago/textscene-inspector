@@ -6,7 +6,7 @@ import {
   surfaceLodIndex,
 } from '../../godot/rendering/meshLod';
 import type { SurfaceLod } from '../../resources/meshes/surfaceLods';
-import type { SceneLodViews } from './sceneLodViews';
+import type { SceneLodView, SceneLodViews } from './sceneLodViews';
 
 /** What an instance's LOD pick measures: its world box and its node's world transform. */
 export interface LodSubject {
@@ -16,10 +16,11 @@ export interface LodSubject {
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
 }
 
+const f = Math.fround;
+
 /** Scratch for one measurement: an instance measures once a render, one at a time. */
 const box = new THREE.Box3();
 const matrix = new THREE.Matrix4();
-const basis = new Float64Array(9);
 const boxMin: number[] = [0, 0, 0];
 const boxMax: number[] = [0, 0, 0];
 
@@ -29,37 +30,55 @@ export class InstanceLod {
   bias = 1;
   /** The views of the scene the instance draws in, from its registration until it leaves. */
   views: SceneLodViews | null = null;
-  private measuredView = 0;
+  private measuredViewId = 0;
   private colourDistance = 0;
   private shadowDistance = 0;
   private modelScale = 1;
 
   constructor(private readonly subject: LodSubject) {}
 
+  /** @perFrame */
+  pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {
+    const view = this.measuredView();
+    if (!view) return null;
+    return this.pickAt(lods, f(this.colourDistance * view.colourMultiplier), view, canvasWidth);
+  }
+
   /**
    * A shadow pass measures as a perspective main camera (render_forward_clustered.cpp:1536).
    * @perFrame
    */
-  pick(lods: readonly SurfaceLod[], isShadow: boolean, canvasWidth: number): SurfaceLod | null {
-    const view = this.views?.current;
-    if (!view || !this.measure(view.id)) return null;
-    const threshold = screenMeshLodThreshold(view.meshLodThreshold, view.target?.width ?? canvasWidth);
-    if (!(threshold > 0)) return null;
-    const distance = isShadow ? this.shadowDistance : this.colourDistance;
-    const multiplier = isShadow ? view.shadowMultiplier : view.colourMultiplier;
-    const index = surfaceLodIndex(
-      lods,
-      Math.fround(this.modelScale * this.bias),
-      Math.fround(distance * multiplier),
-      threshold
-    );
-    return index === 0 ? null : lods[index - 1]!;
+  pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {
+    const view = this.measuredView();
+    if (!view) return null;
+    return this.pickAt(lods, f(this.shadowDistance * view.shadowMultiplier), view, canvasWidth);
   }
 
   /** @perFrame */
-  private measure(viewId: number): boolean {
-    if (this.measuredView === viewId) return true;
-    const view = this.views!.current!;
+  private pickAt(
+    lods: readonly SurfaceLod[],
+    distanceThreshold: number,
+    view: SceneLodView,
+    canvasWidth: number
+  ): SurfaceLod | null {
+    const threshold = screenMeshLodThreshold(view.meshLodThreshold, view.target?.width ?? canvasWidth);
+    if (!(threshold > 0)) return null;
+    const index = surfaceLodIndex(lods, f(this.modelScale * this.bias), distanceThreshold, threshold);
+    return index === 0 ? null : lods[index - 1]!;
+  }
+
+  /**
+   * The render's view once this instance is measured in it, or null when it cannot be.
+   * @perFrame
+   */
+  private measuredView(): SceneLodView | null {
+    const view = this.views?.current;
+    return view && this.measure(view) ? view : null;
+  }
+
+  /** @perFrame */
+  private measure(view: SceneLodView): boolean {
+    if (this.measuredViewId === view.id) return true;
     if (!this.subject.isPlaced || !this.subject.nodeMatrixWorld(matrix)) return false;
     this.subject.worldBox(box);
     if (box.isEmpty()) return false;
@@ -67,11 +86,8 @@ export class InstanceLod {
     box.max.toArray(boxMax);
     this.colourDistance = lodDistance(boxMin, boxMax, view.cameraPosition, view.isOrthogonal);
     this.shadowDistance = lodDistance(boxMin, boxMax, view.cameraPosition, false);
-    const e = matrix.elements;
-    for (let row = 0; row < 3; row++)
-      for (let column = 0; column < 3; column++) basis[row * 3 + column] = e[column * 4 + row]!;
-    this.modelScale = lodModelScale(basis);
-    this.measuredView = viewId;
+    this.modelScale = lodModelScale(matrix.elements);
+    this.measuredViewId = view.id;
     return true;
   }
 }

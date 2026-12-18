@@ -1,14 +1,8 @@
 import type * as THREE from 'three';
 import { surfaceLods, type SurfaceLod } from '../../resources/meshes/surfaceLods';
-import { drawnCount, instancesOf } from '../frameProfile/drawnSurfaces';
+import { drawnCount, instancesOf, type DrawGroup } from '../frameProfile/drawnSurfaces';
 import { renderUnderWay } from '../viewportRender/worldRender';
 import { drawsOutsideList } from '../../shaders/pipeline/opaqueSurfaces';
-
-/** A geometry group: three's typings name it a `Group` (r187 `WebGLRenderLists.d.ts`). */
-interface DrawGroup {
-  start: number;
-  count: number;
-}
 
 /** Written only by `drawLod`, and put back by `restoreLodDraw`, which three calls next. */
 let swapped: THREE.BufferGeometry | null = null;

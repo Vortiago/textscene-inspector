@@ -15,7 +15,7 @@ describe('gridMapOctants', () => {
   });
 
   it('keeps the items of one octant apart', () => {
-    expect(gridMapOctants([cell(0, 0), cell(1, 1)], 8).map((octant) => octant.item)).toEqual([0, 1]);
+    expect(gridMapOctants([cell(0, 0), cell(1, 1)], 8).map((octant) => octant.itemId)).toEqual([0, 1]);
   });
 
   it('gives no octant for no cells', () => {

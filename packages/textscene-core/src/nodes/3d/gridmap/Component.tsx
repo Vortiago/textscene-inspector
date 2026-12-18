@@ -97,7 +97,7 @@ export function GridMap({ node, children }: NodeComponentProps) {
     <Node3D node={node}>
       {hasBakedMeshes && <BakedMeshes refs={properties.bakedMeshes} />}
       <group ref={gridMapRef}>
-        {drawn.map(({ key, item: itemId, cells }) => {
+        {drawn.map(({ key, itemId, cells }) => {
           // A library this previewer cannot load draws each cell's placeholder instead.
           if (!library.model) return <PlaceholderTiles key={key} cells={cells} {...gridProps} />;
           const item = library.model.get(itemId);

@@ -38,7 +38,7 @@ function lodIndexAt(distance: number, { scale = 1, bias = 1, isShadow = false, v
   const lod = new InstanceLod(subjectAt(new THREE.Vector3(0, 0, -(distance + 0.5 * scale)), scale));
   lod.views = views;
   lod.bias = bias;
-  const picked = lod.pick(LODS, isShadow, CANVAS_WIDTH);
+  const picked = isShadow ? lod.pickShadowLod(LODS, CANVAS_WIDTH) : lod.pickColourLod(LODS, CANVAS_WIDTH);
   return picked ? LODS.indexOf(picked) + 1 : 0;
 }
 
@@ -78,7 +78,7 @@ describe('InstanceLod', () => {
   it('draws the full surface outside any render', () => {
     const lod = new InstanceLod(subjectAt(new THREE.Vector3(0, 0, -500)));
     lod.views = new SceneLodViews();
-    expect(lod.pick(LODS, false, CANVAS_WIDTH)).toBeNull();
+    expect(lod.pickColourLod(LODS, CANVAS_WIDTH)).toBeNull();
   });
 
   it('draws the full surface at a threshold of 0', () => {

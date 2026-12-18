@@ -10,6 +10,7 @@ import type * as THREE from 'three';
 import { unwrapSpace } from '../../../../godot/import/importerBasis';
 import { UNWRAP_SHORTEST_EDGE_SQUARED } from '../../../../godot/import/sceneImport';
 import { md5Hex } from '../../../../godot/crypto/md5';
+import { usedVertices } from '../usedVertices';
 
 /** Where the importer has put the mesh by the time it unwraps. */
 export interface UnwrapPlacement {
@@ -28,10 +29,6 @@ export interface UnwrapInput {
   /** The geometry vertex of each input vertex, within its surface. */
   vertexSource: Int32Array;
 }
-
-/** Marks in `usedVertices` before a used vertex takes its input number, which is never negative. */
-const UNUSED = -1;
-const USED = -2;
 
 type UnwrapSpace = ReturnType<typeof unwrapSpace>;
 
@@ -94,23 +91,6 @@ function surfaceInput(geometry: THREE.BufferGeometry, vertexScale: number, space
     corners += 3;
   }
   return { positions, normals, triangles: triangles.subarray(0, corners), sources };
-}
-
-/**
- * The vertices `indices` name, ascending, as the importer keeps them, and the input vertex each
- * geometry vertex becomes.
- */
-function usedVertices(
-  indices: ArrayLike<number>,
-  vertexCount: number
-): { sources: Int32Array; inputVertexOf: Int32Array } {
-  const inputVertexOf = new Int32Array(vertexCount).fill(UNUSED);
-  for (let i = 0; i < indices.length; i++) inputVertexOf[indices[i]!] = USED;
-  const sources: number[] = [];
-  for (let vertex = 0; vertex < vertexCount; vertex++) {
-    if (inputVertexOf[vertex] === USED) inputVertexOf[vertex] = sources.push(vertex) - 1;
-  }
-  return { sources: Int32Array.from(sources), inputVertexOf };
 }
 
 /** The attribute's `xyz` at each of `sources`, as float32 times `scale`. */

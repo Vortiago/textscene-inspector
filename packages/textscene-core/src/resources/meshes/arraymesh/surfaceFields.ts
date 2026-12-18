@@ -10,6 +10,7 @@ import { warn } from '@textscene/utils/logger';
 import { parseGodotFloat } from '../../../godot/variant/number.js';
 import { dictCallField, dictNumberField, dictStringField } from '../../../godot/variant/variantParser.js';
 import { parseGodotInt } from '../../../godot/variant/intReader.js';
+import type { GodotLod } from '../surfaceLods.js';
 import { parsePackedByteArrayBody } from '../../../godot/variant/packedBytes.js';
 import { unquoteString } from '../../../parser/utils.js';
 
@@ -91,21 +92,15 @@ export function readMaterialRef(block: string): string | undefined {
   return /"material"\s*:\s*([^,\n}]+)/.exec(block)?.[1]?.trim();
 }
 
-/** One stored LOD: Godot's `edge_length` and its index data, still in Godot's winding. */
-export interface StoredLod {
-  edgeLength: number;
-  indices: Uint32Array;
-}
-
 const LODS_RE = /"lods"\s*:\s*\[([^\]]*)\]/;
 const LOD_ENTRY_RE = /([^,\s][^,]*?)\s*,\s*PackedByteArray\(([^)]*)\)/g;
 
 /** `edge_length` and index bytes (mesh.cpp:1626), 16-bit to 65536 vertices (rendering_server.cpp:1346). */
-export function readLods(block: string, vertexCount: number): StoredLod[] {
+export function readLods(block: string, vertexCount: number): GodotLod[] {
   const body = LODS_RE.exec(block)?.[1];
   if (body === undefined) return [];
   const width = vertexCount <= 65536 ? 2 : 4;
-  const lods: StoredLod[] = [];
+  const lods: GodotLod[] = [];
   for (const [, length, bytesBody] of body.matchAll(LOD_ENTRY_RE)) {
     const edgeLength = parseGodotFloat(length!);
     const bytes = parsePackedByteArrayBody(bytesBody!);

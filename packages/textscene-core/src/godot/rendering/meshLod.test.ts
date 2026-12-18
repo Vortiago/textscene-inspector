@@ -55,8 +55,16 @@ describe('lodModelScale', () => {
     { basis: [-4, 0, 0, 0, 1, 0, 0, 0, 1], scale: 4 },
     { basis: [0, 2, 0, -2, 0, 0, 0, 0, 1], scale: 2 },
   ])('is the largest column length of $basis', ({ basis, scale }) => {
-    expect(lodModelScale(basis)).toBeCloseTo(scale, 6);
+    expect(lodModelScale(columnMajorTransform(basis))).toBeCloseTo(scale, 6);
   });
+
+  /** The column-major 4x4 elements of a row-major 3x3 basis, with no origin. */
+  function columnMajorTransform(basis: number[]): number[] {
+    const elements = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    for (let row = 0; row < 3; row++)
+      for (let column = 0; column < 3; column++) elements[column * 4 + row] = basis[row * 3 + column]!;
+    return elements;
+  }
 });
 
 describe('the projection and viewport terms', () => {

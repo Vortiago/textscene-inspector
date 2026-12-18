@@ -107,7 +107,7 @@ describe('surfaceDrawHooks — mesh LOD', () => {
     const scene = new THREE.Scene();
     const hooks = surfaceDrawHooks(
       { colourDraw: drawColour, shadowSide: () => {} },
-      { ...UNRANGED_INSTANCE, pickLod: (lods) => lods[0]! }
+      { ...UNRANGED_INSTANCE, pickColourLod: (lods) => lods[0]! }
     );
     const renderer = {
       domElement: { width: 100 },

@@ -13,7 +13,7 @@ import type { GridMapCell } from './cellData';
 /** Godot draws the cells of one item in one octant as one MultiMesh instance (grid_map.cpp:771-792). */
 export interface GridMapOctant {
   key: string;
-  item: number;
+  itemId: number;
   cells: GridMapCell[];
 }
 
@@ -21,15 +21,13 @@ export interface GridMapOctant {
 export function gridMapOctants(cells: readonly GridMapCell[], octantSize: number): GridMapOctant[] {
   const octants = new Map<string, GridMapOctant>();
   for (const cell of cells) {
-    const key = [
-      cell.item,
-      gridMapOctantCoord(cell.x, octantSize),
-      gridMapOctantCoord(cell.y, octantSize),
-      gridMapOctantCoord(cell.z, octantSize),
-    ].join(':');
+    const x = gridMapOctantCoord(cell.x, octantSize);
+    const y = gridMapOctantCoord(cell.y, octantSize);
+    const z = gridMapOctantCoord(cell.z, octantSize);
+    const key = `${cell.item}:${x}:${y}:${z}`;
     const octant = octants.get(key);
     if (octant) octant.cells.push(cell);
-    else octants.set(key, { key, item: cell.item, cells: [cell] });
+    else octants.set(key, { key, itemId: cell.item, cells: [cell] });
   }
   return [...octants.values()];
 }
@@ -42,10 +40,9 @@ export function useOctantInstance(
 ): CulledInstance {
   const scene = useThree((state) => state.scene);
   const order = useTreeOrder();
-  const instance = useMemo(() => new CulledInstance(), []);
+  const instance = useMemo(() => Object.assign(new CulledInstance(), { hasBase: true }), []);
   const box = useMemo(() => octantBox(geometries, matrices), [geometries, matrices]);
   useLayoutEffect(() => {
-    instance.hasBase = true;
     instance.placement = measuredPlacement(gridMapRef, box);
     return () => {
       instance.placement = UNPLACED;

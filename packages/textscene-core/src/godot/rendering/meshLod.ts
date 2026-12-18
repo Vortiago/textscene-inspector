@@ -1,3 +1,5 @@
+import { vector3Length } from '../math/vector.js';
+
 const f = Math.fround;
 
 /** A viewport's `mesh_lod_threshold` in pixels when nothing sets it (viewport.h:316). */
@@ -39,15 +41,14 @@ export function lodDistance(
   return f(Math.sqrt(squared));
 }
 
-/** The largest axis scale of a row-major 3x3 basis (renderer_geometry_instance.cpp:73-80, basis.cpp:287). */
-export function lodModelScale(basis: ArrayLike<number>): number {
+/**
+ * The largest axis scale of a column-major 4x4 matrix (renderer_geometry_instance.cpp:73-80, basis.cpp:287).
+ * @perFrame
+ */
+export function lodModelScale(columnMajor: ArrayLike<number>): number {
   let largest = 0;
-  for (let column = 0; column < 3; column++) {
-    const x = basis[column]!;
-    const y = basis[3 + column]!;
-    const z = basis[6 + column]!;
-    largest = Math.max(largest, f(Math.sqrt(f(f(f(x * x) + f(y * y)) + f(z * z)))));
-  }
+  for (let at = 0; at < 12; at += 4)
+    largest = Math.max(largest, vector3Length(columnMajor[at]!, columnMajor[at + 1]!, columnMajor[at + 2]!));
   return largest;
 }
 

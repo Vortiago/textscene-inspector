@@ -105,8 +105,12 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     return this.placement.nodeMatrixWorld(target);
   }
 
-  pickLod(lods: readonly SurfaceLod[], isShadow: boolean, canvasWidth: number): SurfaceLod | null {
-    return this.lod.pick(lods, isShadow, canvasWidth);
+  pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {
+    return this.lod.pickColourLod(lods, canvasWidth);
+  }
+
+  pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {
+    return this.lod.pickShadowLod(lods, canvasWidth);
   }
 
   apply(isVisible: boolean, rangeFade: number): void {

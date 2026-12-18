@@ -8,6 +8,7 @@ import { geometryPrimitive } from '../../meshes/godotSurface';
 import { appendSurfaceLods } from '../../meshes/surfaceLods';
 import { UV2_ATTRIBUTE } from '../../meshes/uv2';
 import { FLT_EPSILON } from '../../../godot/math/math';
+import { usedVertices, type UsedVertices } from './usedVertices';
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
@@ -35,14 +36,14 @@ function addLods(mesh: THREE.Mesh, normalMergeAngle: number): void {
   const { geometry } = mesh;
   const corners = cornersOf(geometry);
   // Godot keeps only the vertices a triangle uses, in their order (`gltf_document.cpp:1496-1515`).
-  const kept = keptVertices(corners, geometry.getAttribute('position').count);
+  const kept = usedVertices(corners, geometry.getAttribute('position').count);
   const lods = generateLods(godotSurface(mesh, corners, kept), normalMergeAngle);
   if (lods.length === 0) return;
 
   if (!geometry.index) geometry.setIndex(new THREE.BufferAttribute(corners, 1));
   const inGeometry = lods.map((lod) => ({
     edgeLength: lod.distance,
-    indices: Uint32Array.from(lod.indices, (vertex) => kept.vertices[vertex]!),
+    indices: Uint32Array.from(lod.indices, (vertex) => kept.sources[vertex]!),
   }));
   appendSurfaceLods(geometry, [inGeometry], [0]);
 }
@@ -53,41 +54,22 @@ function cornersOf(geometry: THREE.BufferGeometry): Uint32Array {
   return Uint32Array.from({ length: geometry.getAttribute('position').count }, (_, vertex) => vertex);
 }
 
-interface KeptVertices {
-  /** Each kept vertex's index in the geometry. */
-  vertices: Uint32Array;
-  /** Each geometry vertex's index among the kept, for a kept vertex. */
-  keptIndex: Int32Array;
-}
-
-function keptVertices(corners: Uint32Array, vertexCount: number): KeptVertices {
-  const keptIndex = new Int32Array(vertexCount).fill(-1);
-  for (const corner of corners) keptIndex[corner] = 0;
-  const vertices: number[] = [];
-  keptIndex.forEach((mark, vertex) => {
-    if (mark === -1) return;
-    keptIndex[vertex] = vertices.length;
-    vertices.push(vertex);
-  });
-  return { vertices: Uint32Array.from(vertices), keptIndex };
-}
-
 /** The surface's arrays as `ImporterMesh` holds them, with each triangle's corners in Godot's order. */
-function godotSurface(mesh: THREE.Mesh, corners: Uint32Array, kept: KeptVertices): LodSourceSurface {
+function godotSurface(mesh: THREE.Mesh, corners: Uint32Array, kept: UsedVertices): LodSourceSurface {
   const { geometry } = mesh;
   const lanes = (name: string, width: number) => {
     const attribute = geometry.getAttribute(name) as Attribute | undefined;
-    return attribute && keptLanes(attribute, kept.vertices, width);
+    return attribute && keptLanes(attribute, kept.sources, width);
   };
   const indices = new Uint32Array(corners.length);
   for (let i = 0; i < corners.length; i += 3)
     GODOT_TRIANGLE_CORNER_ORDER.forEach(
-      (from, to) => (indices[i + to] = kept.keptIndex[corners[i + from]!]!)
+      (from, to) => (indices[i + to] = kept.inputVertexOf[corners[i + from]!]!)
     );
   const positions = lanes('position', 3)!;
   return {
     positions,
-    posedPositions: mesh instanceof THREE.SkinnedMesh ? restPosed(mesh, positions, kept.vertices) : undefined,
+    posedPositions: mesh instanceof THREE.SkinnedMesh ? restPosed(mesh, positions, kept.sources) : undefined,
     normals: lanes('normal', 3),
     tangents: lanes('tangent', 4),
     uvs: lanes('uv', 2),
@@ -99,7 +81,7 @@ function godotSurface(mesh: THREE.Mesh, corners: Uint32Array, kept: KeptVertices
 }
 
 /** `positions` in the skeleton's rest pose (importer_mesh.cpp:345-358, resource_importer_scene.cpp:2569). */
-function restPosed(mesh: THREE.SkinnedMesh, positions: Float32Array, vertices: Uint32Array): Float32Array {
+function restPosed(mesh: THREE.SkinnedMesh, positions: Float32Array, vertices: Int32Array): Float32Array {
   const frame = skeletonFrame(mesh);
   const toFrame = frame ? frame.matrixWorld.clone().invert() : new THREE.Matrix4();
   const poses = mesh.skeleton.bones.map((bone, bind) =>
@@ -126,7 +108,7 @@ function restPosed(mesh: THREE.SkinnedMesh, positions: Float32Array, vertices: U
 }
 
 /** A lane past the attribute's own reads as 1, as the alpha of a glTF RGB colour. */
-function keptLanes(attribute: Attribute, vertices: Uint32Array, width: number): Float32Array {
+function keptLanes(attribute: Attribute, vertices: Int32Array, width: number): Float32Array {
   const lanes = new Float32Array(vertices.length * width);
   vertices.forEach((vertex, kept) => {
     for (let lane = 0; lane < width; lane++)
