@@ -5,6 +5,7 @@
  */
 import { STRING_ARRAY_FORMS, packedArrayBody } from '../godot/variant/variantParser.js';
 import { DEFAULT_MESH_LOD_THRESHOLD } from '../godot/rendering/meshLod.js';
+import { OCCLUSION_RAYS_PER_THREAD_DEFAULT } from '../godot/rendering/occlusion/raycastBuffer.js';
 import {
   STRING_LITERAL_RE,
   STRING_LITERAL_SOURCE,
@@ -644,6 +645,24 @@ export function projectMeshLodThreshold(settings: ProjectSettings | null): numbe
     parseOptionalFloat(settings?.['rendering/mesh_lod/lod_change/threshold_pixels']) ??
     DEFAULT_MESH_LOD_THRESHOLD
   );
+}
+
+/** The root's switch, and the ray budget and jitter every viewport shares. */
+export interface OcclusionCullingSettings {
+  isEnabled: boolean;
+  raysPerThread: number;
+  isJittered: boolean;
+}
+
+/** scene_tree.cpp:2100, rendering_server.cpp:3807, project_settings.cpp:1795 */
+export function projectOcclusionCulling(settings: ProjectSettings | null): OcclusionCullingSettings {
+  return {
+    isEnabled: boolSlotValue(settings?.['rendering/occlusion_culling/use_occlusion_culling']) === true,
+    raysPerThread:
+      parseOptionalInt(settings?.['rendering/occlusion_culling/occlusion_rays_per_thread']) ??
+      OCCLUSION_RAYS_PER_THREAD_DEFAULT,
+    isJittered: boolSlotValue(settings?.['rendering/occlusion_culling/jitter_projection']) ?? true,
+  };
 }
 
 /** `rendering/scaling_3d/scale`, which divides the LOD multiplier (renderer_scene_render_rd.cpp:1372). */

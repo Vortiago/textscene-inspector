@@ -39,6 +39,19 @@ describe('parseSubViewport', () => {
     });
   });
 
+  describe('use_occlusion_culling', () => {
+    it('is off by default (viewport.h:321)', () => {
+      expect(parseSubViewport(heading('SubViewport', { name: 'V' }), {}).use_occlusion_culling).toBe(false);
+    });
+
+    it('reads the flag', () => {
+      const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {
+        use_occlusion_culling: 'true',
+      });
+      expect(result.use_occlusion_culling).toBe(true);
+    });
+  });
+
   describe('world boundary flags', () => {
     it('parses own_world_3d — the flag that hides the 3D subtree from the parent view', () => {
       const on = parseSubViewport(heading('SubViewport', { name: 'V' }), {

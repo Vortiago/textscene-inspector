@@ -74,6 +74,7 @@ export function parseViewport(
     gui_embed_subwindows: boolOr(properties.gui_embed_subwindows, false, context),
     texture_mipmap_bias: parseOptionalFloat(properties.texture_mipmap_bias),
     mesh_lod_threshold: parseOptionalFloat(properties.mesh_lod_threshold) ?? DEFAULT_MESH_LOD_THRESHOLD,
+    use_occlusion_culling: boolOr(properties.use_occlusion_culling, false, context),
     anisotropic_filtering_level: parseAnisotropicFilteringLevel(properties.anisotropic_filtering_level),
     positional_shadow_atlas_size: parseOptionalInt(properties.positional_shadow_atlas_size),
     positional_shadow_atlas_quad_0: parseOptionalInt(properties.positional_shadow_atlas_quad_0),

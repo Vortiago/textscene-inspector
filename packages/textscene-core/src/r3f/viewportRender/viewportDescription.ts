@@ -14,11 +14,13 @@ import {
   projectMeshLodThreshold,
   projectMsaaModes,
   projectLodScaling3dScale,
+  projectOcclusionCulling,
   projectPositionalShadowAtlas,
   projectTextureMipmapBias,
   projectTransparentBackground,
   projectScreenSpaceAa,
   projectUsesDebanding,
+  type OcclusionCullingSettings,
   type ProjectSettings,
 } from '../../parser/projectSettingsParser.js';
 
@@ -37,6 +39,8 @@ export interface ViewportDescription {
   meshLodThreshold: number;
   /** The 3D scale the LOD distance multiplier divides by: the project's, or 1 under Compatibility. */
   lodScaling3dScale: number;
+  /** Whether occluders hide instances from its camera, and the ray budget and jitter of its depth buffer. */
+  occlusionCulling: OcclusionCullingSettings;
   positionalShadowAtlas: PositionalShadowAtlasSettings;
   anisotropicLevel: number;
   /** `editor`: the free or previewed camera. `current`: the current camera the scene holds. */
@@ -61,6 +65,7 @@ export function rootViewportDescription(settings: ProjectSettings | null): Viewp
     mipmapBias: projectTextureMipmapBias(settings),
     meshLodThreshold: projectMeshLodThreshold(settings),
     lodScaling3dScale: projectLodScaling3dScale(settings),
+    occlusionCulling: projectOcclusionCulling(settings),
     positionalShadowAtlas: projectPositionalShadowAtlas(settings),
     anisotropicLevel: projectAnisotropicFilteringLevel(settings),
     camera: 'editor',
@@ -90,6 +95,7 @@ type SubViewportFacts = Pick<
   | 'render_target_clear_mode'
   | 'texture_mipmap_bias'
   | 'mesh_lod_threshold'
+  | 'use_occlusion_culling'
   | 'anisotropic_filtering_level'
   | 'positional_shadow_atlas_size'
   | 'positional_shadow_atlas_quad_0'
@@ -114,6 +120,7 @@ export function subViewportDescription(
     mipmapBias: properties.texture_mipmap_bias ?? root.mipmapBias,
     meshLodThreshold: properties.mesh_lod_threshold,
     lodScaling3dScale: root.lodScaling3dScale,
+    occlusionCulling: { ...root.occlusionCulling, isEnabled: properties.use_occlusion_culling },
     positionalShadowAtlas: viewportPositionalShadowAtlas(
       properties.positional_shadow_atlas_size,
       [
@@ -143,4 +150,5 @@ export const probeCaptureDescription = perObject((viewport: ViewportDescription)
   ...viewport,
   mipmapBias: 0,
   anisotropicLevel: DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
+  occlusionCulling: { ...viewport.occlusionCulling, isEnabled: false },
 }));

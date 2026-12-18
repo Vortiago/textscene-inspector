@@ -24,6 +24,7 @@ describe('rootViewportDescription', () => {
       mipmapBias: 0,
       meshLodThreshold: 1,
       lodScaling3dScale: 1,
+      occlusionCulling: { isEnabled: false, raysPerThread: 512, isJittered: true },
       positionalShadowAtlas: { size: 4096, quadrantShadows: [4, 4, 16, 64] },
       anisotropicLevel: 2,
       camera: 'editor',
@@ -49,6 +50,8 @@ describe('rootViewportDescription', () => {
         'environment/defaults/default_environment="res://default_env.tres"',
         'mesh_lod/lod_change/threshold_pixels=4.0',
         'scaling_3d/scale=0.5',
+        'occlusion_culling/use_occlusion_culling=true',
+        'occlusion_culling/occlusion_rays_per_thread=64',
       ].join('\n')
     );
 
@@ -64,6 +67,7 @@ describe('rootViewportDescription', () => {
       fallbackEnvironment: 'res://default_env.tres',
       meshLodThreshold: 4,
       lodScaling3dScale: 0.5,
+      occlusionCulling: { isEnabled: true, raysPerThread: 64, isJittered: true },
     });
   });
 
@@ -113,6 +117,7 @@ describe('subViewportDescription', () => {
     render_target_clear_mode: SubViewportClearMode.NEVER,
     texture_mipmap_bias: 0.25,
     mesh_lod_threshold: 8,
+    use_occlusion_culling: true,
     anisotropic_filtering_level: 4,
     positional_shadow_atlas_size: 1024,
     positional_shadow_atlas_quad_0: 4,
@@ -132,6 +137,7 @@ describe('subViewportDescription', () => {
       mipmapBias: 0.25,
       meshLodThreshold: 8,
       lodScaling3dScale: 1,
+      occlusionCulling: { isEnabled: true, raysPerThread: 512, isJittered: true },
       positionalShadowAtlas: { size: 1024, quadrantShadows: [64, 16, 4, 1] },
       anisotropicLevel: 4,
       camera: 'current',
@@ -177,6 +183,11 @@ describe('probeCaptureDescription', () => {
 
   it("samples at Godot's default samplers, with no bias", () => {
     expect(probeCaptureDescription(root).mipmapBias).toBe(0);
+  });
+
+  it('culls no occluded instance, as a probe renders with no viewport (renderer_scene_cull.cpp:3326)', () => {
+    const culling = { ...root, occlusionCulling: { ...root.occlusionCulling, isEnabled: true } };
+    expect(probeCaptureDescription(culling).occlusionCulling.isEnabled).toBe(false);
   });
 
   it("samples at Godot's default anisotropic level, whatever the viewport's", () => {

@@ -46,6 +46,8 @@ export interface ViewportProperties extends Omit<NodeProperties, 'transform'> {
   texture_mipmap_bias?: number;
   /** The screen error in pixels a mesh LOD may show. */
   mesh_lod_threshold: number;
+  /** Whether occluders hide instances from the viewport's camera. */
+  use_occlusion_culling: boolean;
   /** The `Viewport.AnisotropicFiltering` of the viewport's textures. Absent takes the project setting. */
   anisotropic_filtering_level?: number;
   /** The side of the viewport's positional shadow atlas. Absent keeps the Viewport default, 2048. */

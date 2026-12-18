@@ -136,6 +136,14 @@ export function parsePackedVector2Arrays(value: string): Float32Array[] {
 const BARE_INNER_ARRAY_RE = /\[([^[\]]*)\]/g;
 
 const PACKED_INT32_CALLS = packedArrayCallAnywhere('PackedInt32Array');
+const PACKED_INT32_FORMS = packedArrayForms('PackedInt32Array');
+
+/** A Godot `PackedInt32Array` slot, in each spelling it loads. */
+export function parsePackedInt32Array(value: string): number[] {
+  const matched = packedArrayBody(PACKED_INT32_FORMS, value);
+  if (!matched) throw new Error(`expected a PackedInt32Array, got ${value}`);
+  return parseIndices(matched.body, value);
+}
 
 /**
  * Every sub-array of indices, in each spelling Godot loads: `[PackedInt32Array(...), ...]`,

@@ -13,6 +13,7 @@ import { floatOr, packedOr, vec2Or, vec3Or } from '../../../parser/valueParsers'
 import type { ResourceKind } from '../../../resources/reading';
 import {
   NO_FLOATS,
+  parsePackedInt32Array,
   parsePackedVector2Array,
   parsePackedVector3Array,
   vector2Elements,
@@ -42,6 +43,7 @@ const DECODERS: Readonly<Record<string, (data: Properties) => OccluderShape>> = 
   ArrayOccluder3D: (data) => ({
     kind: 'array',
     vertices: packedOr(data.vertices, parsePackedVector3Array, NO_FLOATS, 'ArrayOccluder3D vertices'),
+    indices: packedOr(data.indices, parsePackedInt32Array, [], 'ArrayOccluder3D indices'),
   }),
 };
 
