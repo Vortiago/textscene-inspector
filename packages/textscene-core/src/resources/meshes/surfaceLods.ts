@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { minOf } from '../../godot/math/extremes.js';
 
 /** One LOD of a surface as Godot's arrays hold it: front faces clockwise. */
 export interface GodotLod {
@@ -21,6 +22,26 @@ const SURFACE_LODS = 'godotSurfaceLods';
 /** The LODs of each surface of `geometry`, in draw group order, finest first, or undefined for none. */
 export function surfaceLods(geometry: THREE.BufferGeometry): readonly (readonly SurfaceLod[])[] | undefined {
   return geometry.userData[SURFACE_LODS] as readonly (readonly SurfaceLod[])[] | undefined;
+}
+
+/**
+ * The indices of the full surfaces, which the LODs follow: a draw with no LOD pick reads only these.
+ * @canonical The index count of a geometry's full surfaces, without its mesh LODs
+ */
+export function fullIndexCount(geometry: THREE.BufferGeometry): number {
+  const count = geometry.getIndex()?.count ?? 0;
+  const lodStarts =
+    surfaceLods(geometry)
+      ?.flat()
+      .map((lod) => lod.start) ?? [];
+  return Math.min(count, minOf(lodStarts));
+}
+
+/** Keeps only `surface`'s LODs on a geometry that draws that one surface of its source alone. */
+export function keepSurfaceLods(geometry: THREE.BufferGeometry, surface: number): void {
+  const table = surfaceLods(geometry)?.[surface];
+  if (table) geometry.userData[SURFACE_LODS] = [table];
+  else delete geometry.userData[SURFACE_LODS];
 }
 
 /**

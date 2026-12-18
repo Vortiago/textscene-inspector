@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { appendSurfaceLods, surfaceLods } from './surfaceLods';
+import { appendSurfaceLods, fullIndexCount, keepSurfaceLods, surfaceLods } from './surfaceLods';
 
 function quads(vertexCount: number): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
@@ -47,5 +47,43 @@ describe('appendSurfaceLods', () => {
 describe('surfaceLods', () => {
   it('is undefined for a geometry with no LODs', () => {
     expect(surfaceLods(quads(4))).toBeUndefined();
+  });
+});
+
+describe('fullIndexCount', () => {
+  it('counts the full surfaces before the LODs', () => {
+    const geometry = quads(4);
+
+    appendSurfaceLods(geometry, [[{ edgeLength: 1, indices: [0, 1, 2] }]], [0]);
+
+    expect(fullIndexCount(geometry)).toBe(6);
+  });
+
+  it('counts every index of a geometry with no LODs', () => {
+    expect(fullIndexCount(quads(4))).toBe(6);
+  });
+
+  it('counts none for a geometry with no index (edge case)', () => {
+    expect(fullIndexCount(new THREE.BufferGeometry())).toBe(0);
+  });
+});
+
+describe('keepSurfaceLods', () => {
+  it("keeps only the named surface's LODs, as the first table", () => {
+    const geometry = quads(8);
+    appendSurfaceLods(geometry, [[], [{ edgeLength: 1, indices: [0, 1, 2] }]], [0, 4]);
+
+    keepSurfaceLods(geometry, 1);
+
+    expect(surfaceLods(geometry)).toEqual([[{ edgeLength: 1, start: 6, count: 3 }]]);
+  });
+
+  it('drops the LODs when the surface has none in the table (edge case)', () => {
+    const geometry = quads(4);
+    appendSurfaceLods(geometry, [[{ edgeLength: 1, indices: [0, 1, 2] }]], [0]);
+
+    keepSurfaceLods(geometry, 3);
+
+    expect(surfaceLods(geometry)).toBeUndefined();
   });
 });

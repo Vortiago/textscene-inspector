@@ -18,6 +18,7 @@ import {
   fourCustomLanes,
 } from '../../godot/rendering/meshArrayFormat';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface';
+import { fullIndexCount } from '../../resources/meshes/surfaceLods';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
 import type { AtlasCellRects } from '../../resources/useTexture2D';
 import type { CanvasVertexArrays, CanvasVertexSkin } from '../../shaders/canvas/canvasAttributes';
@@ -350,7 +351,7 @@ function vertexArraysOf(
   const skin = skinOf(geometry);
   return {
     primitive: geometryPrimitive(geometry),
-    ...(index && { indices: Array.from(index.array) }),
+    ...(index && { indices: Array.from(index.array.subarray(0, fullIndexCount(geometry))) }),
     points,
     colors,
     uvs,

@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { copyDrawnPrimitive } from '../../resources/meshes/godotSurface';
+import { fullIndexCount } from '../../resources/meshes/surfaceLods';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
 import { cellPosition, cellUv, flipbookCell, type ParticlesFlipbook } from '../particlesFlipbook';
 import { canvasPositions } from './canvasMeshGeometry';
@@ -69,7 +70,7 @@ export function canvasInstancesGeometry(
   if (uvs) merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   // itemSize 4 makes three define USE_COLOR_ALPHA, which carries the per-instance alpha.
   if (colorValues) merged.setAttribute('color', new THREE.BufferAttribute(colorValues, 4));
-  const ranges = surfaceRanges(geometry, index ? index.count : vertexCount);
+  const ranges = surfaceRanges(geometry, index ? fullIndexCount(geometry) : vertexCount);
   // A single unindexed surface over every vertex needs no index: its vertices already run in instance order.
   const isWholeUnindexedSurface =
     !index && ranges.length === 1 && ranges[0]!.start === 0 && ranges[0]!.count === vertexCount;

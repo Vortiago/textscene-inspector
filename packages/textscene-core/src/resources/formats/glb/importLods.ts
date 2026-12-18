@@ -35,6 +35,8 @@ export function addImportLods(
 function addLods(mesh: THREE.Mesh, normalMergeAngle: number): void {
   const { geometry } = mesh;
   const corners = cornersOf(geometry);
+  // `generateLods` refuses a partial triangle, which would fail the whole file's load.
+  if (corners.length % 3 !== 0) return;
   // Godot keeps only the vertices a triangle uses, in their order (`gltf_document.cpp:1496-1515`).
   const kept = usedVertices(corners, geometry.getAttribute('position').count);
   const lods = generateLods(godotSurface(mesh, corners, kept), normalMergeAngle);

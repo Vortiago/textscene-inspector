@@ -59,3 +59,16 @@ describe('addImportLods on a loaded scene', () => {
     expect(surfaceLods(mesh.geometry)).toBeUndefined();
   });
 });
+
+describe('addImportLods on a partial triangle', () => {
+  it('leaves a mesh whose corners end in a partial triangle without LODs, and loads it', () => {
+    const geometry = new THREE.SphereGeometry(1, 32, 16);
+    geometry.setIndex(Array.from(geometry.index!.array).slice(0, -1));
+    const mesh = new THREE.Mesh(geometry);
+    const associations = new Map([[mesh, { meshes: 0 }]]) as unknown as GLTFParser['associations'];
+
+    addImportLods(new THREE.Group().add(mesh), associations, ['Ball'], { normalMergeAngle: () => 20 });
+
+    expect(surfaceLods(mesh.geometry)).toBeUndefined();
+  });
+});
