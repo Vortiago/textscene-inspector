@@ -86,7 +86,9 @@ async function drawnMaterials(count: number, textured: boolean): Promise<THREE.M
     },
     { timeout: TRANSLATOR_LOAD_TIMEOUT_MS }
   );
-  return materials();
+  const drawn = materials();
+  await renderer.unmount();
+  return drawn;
 }
 
 // A resource that is not local to scene is shared by every instance (packed_scene.cpp:703).

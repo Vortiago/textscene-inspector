@@ -87,6 +87,17 @@ describe('useSpatialSurface', () => {
     await settle();
   });
 
+  it('shares a build between surfaces of one material values object, and splits on another', async () => {
+    const input = { ...inputs(true), materialValues: {} };
+    const first = renderHook(useSpatialSurface, { initialProps: input });
+    const second = renderHook(useSpatialSurface, { initialProps: input });
+    const third = renderHook(useSpatialSurface, { initialProps: { ...input, materialValues: {} } });
+    expect(compiled(second.result.current)).toBe(compiled(first.result.current));
+    expect(compiled(third.result.current)).not.toBe(compiled(first.result.current));
+    [first, second, third].forEach((view) => view.unmount());
+    await settle();
+  });
+
   it('drops a refused shader when the file becomes valid', async () => {
     const input = inputs(true);
     const broken: SurfaceBuildInputs = {

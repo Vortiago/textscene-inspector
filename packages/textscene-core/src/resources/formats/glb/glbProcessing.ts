@@ -260,8 +260,7 @@ export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
   const cloned = skeletonClone(mesh);
   shareBoneTables(mesh, cloned);
 
-  // SkeletonUtils shares material references, so clone every slot the sidecar writer
-  // can reach, and a per-instance material change stays in its instance.
+  // Each instance owns its slots, and draws each one's import through its shared template.
   forEachSurfaceMaterial(cloned, (material, assign) => assign(cloneImportedMaterial(material)));
 
   cloned.traverse((node) => {

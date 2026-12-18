@@ -77,14 +77,14 @@ function ImportedMaterial({
   );
 }
 
-/** One import a glTF material, so the surfaces of every instance that share it share its build. */
+/** One import for each glTF material, so the surfaces of every instance that share it share its build. */
 const importedMaterialOf = perObject((material: THREE.Material): BaseMaterialProperties => {
   const properties = importedProperties(material);
   if (!properties) throw new Error(`expected a glTF import on material ${material.name}, got none`);
   return { materialClass: 'StandardMaterial3D', address: null, properties, resources: {} };
 });
 
-/** One set of texture values for each glTF material, so its surfaces share a build; none untextured. */
+/** One set of texture values for each glTF material, so its surfaces share a build. None untextured. */
 const importedTextureValuesOf = perObject(
   (material: THREE.Material): Record<string, ParameterValue> | undefined => {
     const textures = importedTextures(material);

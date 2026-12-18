@@ -193,11 +193,23 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   );
   // A fallback is one build every surface shares, so it sorts by its own key, never the refused one's.
   if (refusal && source !== GODOT_DEFAULT_SOURCE)
-    return <SpatialShaderSlot {...props} source={GODOT_DEFAULT_SOURCE} drawOrder={undefined} />;
+    return (
+      <SpatialShaderSlot
+        {...props}
+        source={GODOT_DEFAULT_SOURCE}
+        drawOrder={undefined}
+        materialValues={undefined}
+      />
+    );
   if (slotStates.outcome === 'missing' && source !== MISSING_TEXTURE_SOURCE) {
     return (
       <>
-        <SpatialShaderSlot {...props} source={MISSING_TEXTURE_SOURCE} drawOrder={undefined} />
+        <SpatialShaderSlot
+          {...props}
+          source={MISSING_TEXTURE_SOURCE}
+          drawOrder={undefined}
+          materialValues={undefined}
+        />
         {textureSlots}
       </>
     );
