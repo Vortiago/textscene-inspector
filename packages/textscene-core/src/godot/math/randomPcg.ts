@@ -35,16 +35,18 @@
 
 import { CMP_EPSILON, TAU } from './math.js';
 
-const PCG_MULTIPLIER = 6364136223846793005n;
-/** `PCG_DEFAULT_INC_64`, the stream selector `RandomPCG` never changes. */
-const PCG_DEFAULT_INC_64 = 1442695040888963407n;
-const UINT64_MASK = 0xffffffffffffffffn;
+/** `6364136223846793005`, the PCG multiplier, as its high and low words. */
+const MULTIPLIER_HIGH = 0x5851f42d;
+const MULTIPLIER_LOW = 0x4c957f2d;
+/** `pcg.inc`, `(PCG_DEFAULT_INC_64 << 1) | 1`, which `pcg32_srandom_r` fixes, as its high and low words. */
+const INC_HIGH = 0x280af6fd;
+const INC_LOW = 0xeecf029f;
+const WORD = 2 ** 32;
 
-/** Godot's `RandomPCG` (random_pcg.h) over the vendored minimal PCG32. */
+/** Godot's `RandomPCG` (random_pcg.h): two `uint32` state words, not a bigint, which allocates each draw. */
 export class GodotRandomPCG {
-  private state = 0n;
-  /** `pcg.inc`, fixed by `pcg32_srandom_r` to `(DEFAULT_INC << 1) | 1`. */
-  private readonly inc = ((PCG_DEFAULT_INC_64 << 1n) | 1n) & UINT64_MASK;
+  private high = 0;
+  private low = 0;
 
   constructor(seed: number | bigint = 0) {
     this.seed(seed);
@@ -54,15 +56,18 @@ export class GodotRandomPCG {
    * `pcg32_srandom_r(&pcg, seed, DEFAULT_INC)`: start from zero state, step once,
    * add the seed, step again. The two warm-up steps stop a small seed (a particle
    * index) from giving neighbouring particles a near-identical first draw.
+   * @perFrame
    */
   seed(seed: number | bigint): void {
-    this.state = 0n;
+    this.high = 0;
+    this.low = 0;
     this.step();
-    this.state = (this.state + (BigInt(seed) & UINT64_MASK)) & UINT64_MASK;
+    if (typeof seed === 'bigint') this.add(Number((seed >> 32n) & 0xffffffffn), Number(seed & 0xffffffffn));
+    else this.add(Math.floor(seed / WORD) >>> 0, seed >>> 0);
     this.step();
   }
 
-  /** `RandomPCG::rand()`: one `pcg32_random_r` output word, a `uint32`. */
+  /** `RandomPCG::rand()`: one `pcg32_random_r` output word, a `uint32`. @perFrame */
   rand(): number {
     return this.step();
   }
@@ -71,6 +76,7 @@ export class GodotRandomPCG {
    * `RandomPCG::randf()`, not `rand() / 2^32`: Godot builds the float from two
    * draws, the first giving a binary exponent through its leading-zero count and
    * the second the mantissa. One draw would desynchronise every later value.
+   * @perFrame
    */
   randf(): number {
     const protoExponent = this.step();
@@ -85,9 +91,10 @@ export class GodotRandomPCG {
   randd(): number {
     const protoExponent = this.step();
     if (protoExponent === 0) return 0;
-    const high = BigInt(this.step());
-    const significand = (high << 32n) | BigInt(this.step()) | 0x8000000000000001n;
-    return Number(significand) * 2 ** (-64 - Math.clz32(protoExponent));
+    const high = (this.step() | 0x80000000) >>> 0;
+    const low = (this.step() | 1) >>> 0;
+    // One rounding of the 64-bit significand to a double, as `(double)uint64_t` rounds it.
+    return (high * WORD + low) * 2 ** (-64 - Math.clz32(protoExponent));
   }
 
   /** `pcg32_boundedrand_r`: a draw below `bound`, drawing again under the threshold that keeps it uniform. */
@@ -122,10 +129,42 @@ export class GodotRandomPCG {
 
   /** `pcg32_random_r`: advance the state, return the XSH-RR output word. */
   private step(): number {
-    const old = this.state;
-    this.state = (old * PCG_MULTIPLIER + (this.inc | 1n)) & UINT64_MASK;
-    const xorshifted = Number((((old >> 18n) ^ old) >> 27n) & 0xffffffffn) >>> 0;
-    const rot = Number((old >> 59n) & 31n);
+    const { high, low } = this;
+    this.multiplyAdd();
+    // `((old >> 18) ^ old) >> 27`, low word, and `old >> 59`.
+    const shiftedLow = (low ^ ((low >>> 18) | (high << 14))) >>> 0;
+    const shiftedHigh = (high ^ (high >>> 18)) >>> 0;
+    const xorshifted = ((shiftedLow >>> 27) | (shiftedHigh << 5)) >>> 0;
+    const rot = high >>> 27;
     return ((xorshifted >>> rot) | (xorshifted << ((0 - rot) & 31))) >>> 0;
+  }
+
+  /** `state = state * MULTIPLIER + inc`, modulo 2^64, over 16-bit limbs so no product loses a bit. */
+  private multiplyAdd(): void {
+    const a0 = this.low & 0xffff;
+    const a1 = this.low >>> 16;
+    const a2 = this.high & 0xffff;
+    const a3 = this.high >>> 16;
+    const b0 = MULTIPLIER_LOW & 0xffff;
+    const b1 = MULTIPLIER_LOW >>> 16;
+    const b2 = MULTIPLIER_HIGH & 0xffff;
+    const b3 = MULTIPLIER_HIGH >>> 16;
+    let c0 = a0 * b0 + (INC_LOW & 0xffff);
+    let c1 = (c0 >>> 16) + a1 * b0 + a0 * b1 + (INC_LOW >>> 16);
+    // Each sum stays below 2^53, so it is exact before its carry moves up.
+    let c2 = Math.floor(c1 / 0x10000) + a2 * b0 + a1 * b1 + a0 * b2 + (INC_HIGH & 0xffff);
+    const c3 = Math.floor(c2 / 0x10000) + a3 * b0 + a2 * b1 + a1 * b2 + a0 * b3 + (INC_HIGH >>> 16);
+    c0 &= 0xffff;
+    c1 %= 0x10000;
+    c2 %= 0x10000;
+    this.low = ((c1 << 16) | c0) >>> 0;
+    this.high = (((c3 % 0x10000) << 16) | c2) >>> 0;
+  }
+
+  /** `state += seed`, modulo 2^64. */
+  private add(high: number, low: number): void {
+    const sum = this.low + low;
+    this.low = sum >>> 0;
+    this.high = (this.high + high + (sum >= WORD ? 1 : 0)) >>> 0;
   }
 }

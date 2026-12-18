@@ -1123,6 +1123,30 @@
     },
     "reactCommits": 0
   },
+  "in-game-particles": {
+    "drawCalls": 8,
+    "sceneRenders": 0,
+    "programs": 8,
+    "steps": {
+      "Particles": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "SubViewports": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 1,
+        "runs": 1
+      }
+    },
+    "reactCommits": 0
+  },
   "in-game-hud-over-world": {
     "drawCalls": 9,
     "sceneRenders": 0,

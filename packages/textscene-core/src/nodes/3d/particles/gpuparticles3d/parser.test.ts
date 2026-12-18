@@ -58,6 +58,8 @@ describe('parseGPUParticles3D', () => {
       useFixedSeed: false,
       seed: 0,
       interpToEnd: 0,
+      speedScale: 1,
+      interpolate: true,
     });
   });
 
@@ -79,6 +81,7 @@ describe('parseGPUParticles3D', () => {
         seed: '12345',
         interp_to_end: '0.5',
         speed_scale: '2',
+        interpolate: 'false',
       }).emitter
     ).toEqual({
       emitting: false,
@@ -95,6 +98,8 @@ describe('parseGPUParticles3D', () => {
       useFixedSeed: true,
       seed: 12345,
       interpToEnd: 0.5,
+      speedScale: 2,
+      interpolate: false,
     });
   });
 

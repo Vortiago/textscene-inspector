@@ -22,14 +22,39 @@ export interface FlipbookCell {
   vOffset: number;
 }
 
-/** A vertex position in Godot's y-down space, shrunk to `cell`. */
-export function cellPosition(cell: FlipbookCell, x: number, y: number): [number, number] {
-  return [x / cell.hFrames, y / cell.vFrames];
+/**
+ * A vertex x in Godot's y-down space, shrunk to `cell`.
+ * @canonical A vertex x shrunk to a flipbook cell
+ * @perFrame
+ */
+export function cellX(cell: FlipbookCell, x: number): number {
+  return x / cell.hFrames;
 }
 
-/** A UV in three's V-up space, windowed to `cell`, which Godot windows in its V-down space. */
-export function cellUv(cell: FlipbookCell, u: number, v: number): [number, number] {
-  return [u / cell.hFrames + cell.uOffset, 1 - ((1 - v) / cell.vFrames + cell.vOffset)];
+/**
+ * @canonical A vertex y shrunk to a flipbook cell
+ * @perFrame
+ */
+export function cellY(cell: FlipbookCell, y: number): number {
+  return y / cell.vFrames;
+}
+
+/**
+ * A U windowed to `cell`.
+ * @canonical A U windowed to a flipbook cell
+ * @perFrame
+ */
+export function cellU(cell: FlipbookCell, u: number): number {
+  return u / cell.hFrames + cell.uOffset;
+}
+
+/**
+ * A V in three's V-up space, windowed to `cell`, which Godot windows in its V-down space.
+ * @canonical A V windowed to a flipbook cell
+ * @perFrame
+ */
+export function cellV(cell: FlipbookCell, v: number): number {
+  return 1 - ((1 - v) / cell.vFrames + cell.vOffset);
 }
 
 /** What an item with no flipbook shows: the whole texture at its own size. */
@@ -45,21 +70,29 @@ export function particlesFlipbook(material: CanvasItemMaterialProperties | null)
   };
 }
 
-/** The cell the vertex shader picks for `INSTANCE_CUSTOM.z`. A null flipbook is {@link WHOLE_TEXTURE}. */
-export function flipbookCell(flipbook: ParticlesFlipbook | null, z: number): FlipbookCell {
+/** Written only by `flipbookCell`. */
+const pickedCell: FlipbookCell = { hFrames: 1, vFrames: 1, uOffset: 0, vOffset: 0 };
+
+/**
+ * The cell the vertex shader picks for `INSTANCE_CUSTOM.z`, valid until the next call.
+ * @perFrame
+ */
+export function flipbookCell(flipbook: ParticlesFlipbook | null, z: number): Readonly<FlipbookCell> {
   if (!flipbook) return WHOLE_TEXTURE;
   const hFrames = Math.max(1, Math.floor(flipbook.hFrames));
   const vFrames = Math.max(1, Math.floor(flipbook.vFrames));
   const frame = cellIndex(z, hFrames * vFrames, flipbook.loop);
-  return {
-    hFrames,
-    vFrames,
-    uOffset: (frame % hFrames) / hFrames,
-    vOffset: Math.floor((frame + 0.5) / hFrames) / vFrames,
-  };
+  pickedCell.hFrames = hFrames;
+  pickedCell.vFrames = vFrames;
+  pickedCell.uOffset = (frame % hFrames) / hFrames;
+  pickedCell.vOffset = Math.floor((frame + 0.5) / hFrames) / vFrames;
+  return pickedCell;
 }
 
-/** `frame = floor(z * total)`, then `clamp(frame, 0, total - 1)` without a loop and `mod(frame, total)` with one. */
+/**
+ * `floor(z * total)`, clamped to the cells without a loop and wrapped with one.
+ * @perFrame
+ */
 function cellIndex(z: number, totalFrames: number, loop: boolean): number {
   const frame = Math.floor(z * totalFrames);
   // A non-finite z would poison every UV. The first cell is the one a broken value falls back to.

@@ -336,10 +336,14 @@ function writeEachDraw(draw: CanvasDraw): void {
   });
   // The batch's instance buffer (`mesh_storage.h:750`), written only when it changes.
   let written: Uint32Array | null = null;
+  let writtenVersion: number | undefined;
   draw.buffers.get('transforms')?.writeEachDraw((object) => {
-    const words = constantsOf(object).instances?.words ?? null;
-    if (!words || words === written) return null;
-    return (written = words);
+    const instances = constantsOf(object).instances;
+    if (!instances) return null;
+    const { version } = instances;
+    if (instances.words === written && version === writtenVersion) return null;
+    writtenVersion = version;
+    return (written = instances.words);
   });
 }
 

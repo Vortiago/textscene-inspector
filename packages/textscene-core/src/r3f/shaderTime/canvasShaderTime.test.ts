@@ -38,6 +38,34 @@ describe('CanvasShaderTime', () => {
     expect(time.time).toBe(0.5);
   });
 
+  it('gives the seconds a frame moved its time as its step', () => {
+    const time = canvasShaderTime({} as THREE.WebGLRenderer);
+    time.advance(1, 0.5, 3600);
+    time.advance(2, 0.25, 3600);
+    expect(time.step).toBe(0.25);
+  });
+
+  it('gives a step of 0 for a frame that held its time', () => {
+    const time = canvasShaderTime({} as THREE.WebGLRenderer);
+    time.advance(1, 0.5, 3600);
+    time.advance(2, 0, 3600);
+    expect(time.step).toBe(0);
+  });
+
+  it('gives a step of 0 for a frame that set its time (edge case)', () => {
+    const time = canvasShaderTime({} as THREE.WebGLRenderer);
+    time.advance(1, 0.5, 3600);
+    time.set(2, 3, 3600);
+    expect(time.step).toBe(0);
+  });
+
+  it('keeps the step of a frame that a second shader asks to advance again', () => {
+    const time = canvasShaderTime({} as THREE.WebGLRenderer);
+    time.advance(1, 0.5, 3600);
+    time.advance(1, 0.25, 3600);
+    expect(time.step).toBe(0.5);
+  });
+
   it("sets its time, wrapped at the project's rollover", () => {
     const time = canvasShaderTime({} as THREE.WebGLRenderer);
     time.set(1, 2.5, 2);

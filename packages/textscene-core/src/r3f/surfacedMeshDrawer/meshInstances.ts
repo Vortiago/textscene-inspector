@@ -36,6 +36,8 @@ export interface MeshInstances {
   readonly multiMesh: MultiMeshBuffer;
   /** A trail's draw for a `particle_trails` material, one instance a particle; none for any other buffer. */
   readonly perParticle?: MeshInstances;
+  /** Counts the rewrites of instances a frame moves in place; a change writes them again before the paint. */
+  readonly frameVersion?: () => number;
 }
 
 /**

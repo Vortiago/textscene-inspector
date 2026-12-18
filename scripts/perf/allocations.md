@@ -24,6 +24,12 @@ The heap sample includes the input events. The opening hash checks the initial v
 The report records the gesture name, target, step and inputs so `perf:compare` can reject a
 different movement pattern. Use `pnpm ref:diff <fixture.tscn> --views` to check camera images.
 
+To measure a view whose shaders and particle emitters step, add `--play-shaders`. The recorder turns
+Display > Play shaders on after the opening capture, so `TIME` moves through the warmup and the sample.
+
+The sample reads the page's JavaScript heap only. Add `--render-thread page` to draw the view on the page's
+thread, so the sample holds the view's own work rather than the render worker's messages.
+
 The recorder checks progress every 30 seconds and fails if the browser has delivered no frames
 since the last check. On a machine with several GPUs you can pin the Vulkan device for a pair of
 runs. This example selects Intel on a Linux host with Mesa.

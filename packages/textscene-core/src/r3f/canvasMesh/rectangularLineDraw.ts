@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
 import { afterInclude, editedProgram } from '../programEdit/chunkPatch';
@@ -7,6 +8,7 @@ import { LIGHT_POINT } from '../lighting2d/canvasItemLighting';
 import {
   LINE_SIDE_ATTRIBUTE,
   rectangularLines,
+  rewriteRectangularLines,
   towardAttribute,
 } from '../../shaders/canvas/rectangularLines';
 
@@ -68,4 +70,48 @@ export function useRectangularLines(lines: THREE.BufferGeometry): THREE.BufferGe
   const quads = useMemo(() => rectangularLines(lines), [lines]);
   useDisposeOnRelease(quads);
   return quads;
+}
+
+/** The quads of `lines`, whose vertices a frame writes in place: each frame rewrites them once they move. */
+class LineQuadsRewrite {
+  private writtenVersion: number;
+
+  constructor(
+    private readonly lines: THREE.BufferGeometry,
+    private readonly quads: THREE.BufferGeometry
+  ) {
+    this.writtenVersion = positionVersion(lines);
+    // Unbounded like the lines, which move after a cull.
+    quads.boundingSphere = lines.boundingSphere && lines.boundingSphere.clone();
+  }
+
+  /**
+   * A kept function, as `useFrame` takes it.
+   * @perFrame
+   */
+  readonly rewrite = (): void => {
+    const version = positionVersion(this.lines);
+    if (version === this.writtenVersion) return;
+    this.writtenVersion = version;
+    rewriteRectangularLines(this.lines, this.quads);
+  };
+}
+
+/** @perFrame */
+function positionVersion(lines: THREE.BufferGeometry): number {
+  const position = lines.getAttribute('position');
+  return position instanceof THREE.InterleavedBufferAttribute ? position.data.version : position.version;
+}
+
+/** Keeps `quads` on `lines`, which a frame writes at `ROWS_COPY_PRIORITY`: this runs after it, at 0. */
+export function LineQuadsFollow({
+  lines,
+  quads,
+}: {
+  lines: THREE.BufferGeometry;
+  quads: THREE.BufferGeometry;
+}) {
+  const { rewrite } = useMemo(() => new LineQuadsRewrite(lines, quads), [lines, quads]);
+  useFrame(rewrite);
+  return null;
 }

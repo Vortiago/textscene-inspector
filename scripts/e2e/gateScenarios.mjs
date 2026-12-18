@@ -54,6 +54,11 @@ import { checkInGame, IN_GAME_FIXTURE, runInGameScenario } from './inGameScenari
 import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from './inGameStretchScenario.mjs';
 import { checkShaderTime, runShaderTimeScenario, SHADER_TIME_FIXTURE } from './shaderTimeScenario.mjs';
 import {
+  checkParticlesPlay,
+  PARTICLES_PLAY_FIXTURE,
+  runParticlesPlayScenario,
+} from './particlesPlayScenario.mjs';
+import {
   CASES as CAMERA_BUTTON_CASES,
   checkCameraButtons,
   runCameraButtonsCase,
@@ -402,6 +407,15 @@ export const SCENARIOS = [
     check: checkShaderTime,
     measure: ({ animationPlaying, shadersPlaying, shadersHeld, game }) =>
       `shader time  animation=${JSON.stringify(animationPlaying)} playing=${JSON.stringify(shadersPlaying)} held=${JSON.stringify(shadersHeld)} game=${JSON.stringify(game)}`,
+  },
+  {
+    name: 'Particles play',
+    title: `Play shaders steps particles: ${PARTICLES_PLAY_FIXTURE}`,
+    seconds: 14,
+    run: runParticlesPlayScenario,
+    check: checkParticlesPlay,
+    measure: ({ held, playing, game }) =>
+      `particles play  held=${JSON.stringify(held)} playing=${JSON.stringify(playing)} game=${JSON.stringify(game)}`,
   },
   {
     name: 'In-game stretch',

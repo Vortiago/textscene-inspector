@@ -65,6 +65,8 @@ export interface SettledGpuParticles {
   indices: Int32Array;
   /** The system phase after the last step, the double the server holds (`particles_storage.cpp:845`). */
   phase: number;
+  /** Seconds that `interpolate` moves each particle on by: 0 without it, and for the settle. */
+  frameRemainder: number;
 }
 
 /**

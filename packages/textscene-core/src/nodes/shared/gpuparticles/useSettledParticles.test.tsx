@@ -38,6 +38,8 @@ const EMITTER: GpuEmitter = {
   randomness: 0,
   fixedFps: 30,
   fractDelta: true,
+  speedScale: 1,
+  interpolate: true,
   localCoords: false,
   useFixedSeed: true,
   seed: 1,

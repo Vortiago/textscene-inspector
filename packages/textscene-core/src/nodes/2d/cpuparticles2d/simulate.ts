@@ -1,9 +1,4 @@
 /**
- * CPUParticles2D's simulation, evaluated once to a frozen pose: a pure, React-free
- * and THREE-free port of `CPUParticles2D::_particles_process`, the settle loop
- * `_update_internal` spends `pre_process_time` through (`cpu_particles_2d.cpp:727-738`),
- * and the steps it takes at the first draw.
- *
  * Derived from Godot Engine (`scene/2d/cpu_particles_2d.cpp`), used under the
  * MIT licence:
  *
@@ -51,36 +46,37 @@ import {
   restartStep,
   sampleParam,
   settle,
-  settleFrameTime,
   tintParticle,
   type ParticleCurves,
   type RestartClock,
   type RestartStep,
   type SettledEmitter,
 } from '../../shared/cpuparticles/process';
+import { frameSteps } from '../../shared/cpuparticles/frameSteps';
+import { noFrameSteps } from '../../shared/particleSteps/fixedSteps';
+import { orderScratch, sortRowsByKey, type OrderScratch } from '../../shared/gpuparticles/instanceOrder';
 import { colorAt, colorCount, vector2At, vector2Count } from '../../../resources/shapes/packedElements';
 import { degToRad, degToRadf, lerpf, multiplyColor, TAU } from '../../../godot/math/math.js';
 import { storedColor, storedReal as f, storedTransform2D, storedVector2 } from '../../../godot/math/real.js';
 import {
   TRANSFORM2D_IDENTITY,
+  mutableTransform2D,
   multiplyTransform2D,
-  transform2DBasisXform,
+  transform2DBasisXformInto,
   transform2DXform,
   type Transform2DColumns,
 } from '../../../godot/math/transform2d.js';
 import type { CPUParticles2DProperties } from './types';
 import type { Rgba } from '../../../godot/math/math.js';
 import {
-  normalizedVector2,
-  vector2Add,
+  normalizeVector2Into,
   vector2Length,
   vector2LengthSquared,
   vector2Scaled,
-  vector2Sub,
   type Vector2,
 } from '../../../godot/math/vector.js';
 import { CPUParticles2DDrawOrder, CPUParticles2DEmissionShape } from '../../../godot/scene/particles2d';
-import { CPU_PARTICLES_ZERO_DELTA_FLOOR, CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
+import { CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
 
 /** A particle's `Transform2D`, which the process loop writes in place, as Godot's `Particle`. */
 type ParticleTransform = { -readonly [K in keyof Transform2DColumns]: number };
@@ -106,7 +102,7 @@ export interface RenderedParticle {
   /** Godot's `p.color`: sRGB, alpha included, curve, ramp and hue applied. */
   color: Rgba;
   /** Godot's `p.custom`, read as `INSTANCE_CUSTOM`: y the phase, z the flipbook frame, w the life ratio. */
-  custom: readonly [number, number, number, number];
+  custom: [number, number, number, number];
   /** `p.time`, in seconds. The `draw_order = Lifetime` sort key. */
   age: number;
   /** The particle's index in the emitter, which is its `draw_order = Index` order. */
@@ -140,19 +136,28 @@ const MIN_LIFETIME = 0.01;
 /** The smallest scale Godot draws: a zero-scale quad never collapses the basis. */
 const MIN_SCALE = 0.00001;
 
-/** Every particle slot in draw order, inactive ones too, at one instant with no clock (ADR-0012). */
-export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticle[] {
+/** An emitter after its settle, which steps on from there. */
+export interface SettledParticles {
+  readonly input: ParticleSimInput;
+  readonly emitter: SettledEmitter;
+  readonly state: SimState;
+}
+
+/** The emitter after its enter-tree settle, or null for one that draws nothing. */
+export function settleParticles(authored: ParticleSimInput): SettledParticles | null {
   const input = storedInput(authored);
   const { props } = input;
   // `_update_internal` bails before touching the buffer when the emitter is
   // neither active nor emitting, and a scene file cannot make `active` true
   // without `emitting`.
-  if (!props.emitting) return [];
+  if (!props.emitting) return null;
 
   const pcount = props.amount;
-  if (pcount < 1) return [];
+  if (pcount < 1) return null;
 
   const lifetime = Math.max(MIN_LIFETIME, props.lifetime);
+  // A global-coords emitter spawns in canvas space.
+  const emissionXform = props.local_coords ? TRANSFORM2D_IDENTITY : input.emissionTransform;
 
   const state: SimState = {
     time: 0,
@@ -163,7 +168,11 @@ export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticl
     seed: (props.use_fixed_seed ? props.seed : DEFAULT_PREVIEW_SEED) >>> 0,
     rng: new GodotRandomPCG(0),
     processRng: previewProcessRng(),
-    emissionXform: props.local_coords ? TRANSFORM2D_IDENTITY : input.emissionTransform,
+    emissionXform,
+    velocityXform: { ...emissionXform, tx: 0, ty: 0 },
+    frameRemainder: 0,
+    slots: Array.from({ length: pcount }, newSlot),
+    order: orderScratch(pcount),
   };
 
   const emitter: SettledEmitter = {
@@ -174,9 +183,32 @@ export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticl
     speedScale: props.speed_scale,
   };
   settle(emitter, (frameTime) => particlesProcess(state, input, frameTime));
-  for (const delta of firstDrawSteps(emitter)) particlesProcess(state, input, delta);
+  const settled = { input, emitter, state };
+  // The first draw's internal process runs at a zero frame delta (`cpu_particles_2d.cpp:742-761`).
+  advanceParticles(settled, 0);
+  return settled;
+}
 
-  return collectPose(state, props);
+/**
+ * Steps a settled emitter through one frame of `delta` seconds; false when no step ran.
+ * @perFrame
+ */
+export function advanceParticles({ input, emitter, state }: SettledParticles, delta: number): boolean {
+  const { count, seconds, remainder } = frameSteps(emitter, state.frameRemainder, delta, frame);
+  state.frameRemainder = remainder;
+  for (let step = 0; step < count; step++) particlesProcess(state, input, seconds);
+  return count > 0;
+}
+
+/** Written by `advanceParticles` for each frame it steps. */
+const frame = noFrameSteps();
+
+/**
+ * Every particle slot in draw order, inactive ones too, valid until the next call.
+ * @perFrame
+ */
+export function particleSlots({ input, state }: SettledParticles): readonly RenderedParticle[] {
+  return collectPose(state, input.props);
 }
 
 /**
@@ -208,17 +240,6 @@ function storedInput(input: ParticleSimInput): ParticleSimInput {
   };
 }
 
-/** The first draw's steps at a zero frame delta (`cpu_particles_2d.cpp:742-761`). */
-function firstDrawSteps(emitter: SettledEmitter): number[] {
-  if (emitter.fixedFps <= 0) return [0];
-  const frameTime = settleFrameTime(emitter);
-  const steps: number[] = [];
-  for (let todo = CPU_PARTICLES_ZERO_DELTA_FLOOR; todo >= frameTime; todo -= frameTime) {
-    steps.push(frameTime * f(emitter.speedScale));
-  }
-  return steps;
-}
-
 interface SimState {
   time: number;
   cycle: number;
@@ -230,6 +251,13 @@ interface SimState {
   /** `Math::rand()` and `Math::randf()`, for the POINTS pick and the RING place: see {@link previewProcessRng}. */
   processRng: GodotRandomPCG;
   emissionXform: Transform2DColumns;
+  /** `velocity_xform`: `emissionXform` without its translation, since a velocity is a direction. */
+  velocityXform: Transform2DColumns;
+  /** `frame_remainder`: the seconds a `fixed_fps` emitter has not stepped yet. */
+  frameRemainder: number;
+  /** Every slot in draw order, which `particleSlots` writes again in place. */
+  slots: RenderedParticle[];
+  order: OrderScratch;
 }
 
 function newParticle(): Particle {
@@ -252,6 +280,42 @@ function newParticle(): Particle {
   };
 }
 
+/** Written by `writeClock` at the start of each step. */
+const processClock: RestartClock = {
+  pcount: 0,
+  cycle: 0,
+  prevTime: 0,
+  time: 0,
+  lifetime: 0,
+  delta: 0,
+  randomness: 0,
+  explosiveness: 0,
+  fractDelta: false,
+};
+
+/** Written by `restartStep` for each particle of a step. */
+const restartSlot: RestartStep = { restart: false, localDelta: 0 };
+
+/** The clock of one step, which each particle's restart reads. */
+function writeClock(
+  props: ParticleSimInput['props'],
+  state: SimState,
+  prevTime: number,
+  delta: number
+): RestartClock {
+  const clock = processClock;
+  clock.pcount = state.particles.length;
+  clock.cycle = state.cycle;
+  clock.prevTime = prevTime;
+  clock.time = state.time;
+  clock.lifetime = state.lifetime;
+  clock.delta = delta;
+  clock.randomness = props.randomness;
+  clock.explosiveness = props.explosiveness;
+  clock.fractDelta = props.fract_delta;
+  return clock;
+}
+
 /** `CPUParticles2D::_particles_process`, given its `p_delta` with `speed_scale` already applied. */
 function particlesProcess(state: SimState, input: ParticleSimInput, delta: number): void {
   const { props } = input;
@@ -266,23 +330,9 @@ function particlesProcess(state: SimState, input: ParticleSimInput, delta: numbe
     if (props.one_shot && state.cycle > 0) state.emitting = false;
   }
 
-  // A global-coords emitter spawns in canvas space. `velocity_xform` is the same
-  // transform with its translation dropped, since a velocity is a direction.
-  const emissionXform = state.emissionXform;
-  const velocityXform: Transform2DColumns = { ...emissionXform, tx: 0, ty: 0 };
-
-  const clock: RestartClock = {
-    pcount,
-    cycle: state.cycle,
-    prevTime,
-    time: state.time,
-    lifetime,
-    delta,
-    randomness: props.randomness,
-    explosiveness: props.explosiveness,
-    fractDelta: props.fract_delta,
-  };
-  const step: RestartStep = { restart: false, localDelta: 0 };
+  const { emissionXform, velocityXform } = state;
+  const clock = writeClock(props, state, prevTime, delta);
+  const step = restartSlot;
 
   for (let i = 0; i < pcount; i++) {
     const p = state.particles[i]!;
@@ -317,9 +367,9 @@ function particlesProcess(state: SimState, input: ParticleSimInput, delta: numbe
 
     // Godot integrates position after the appearance pass, and does it on the
     // restart frame too, so a newborn particle is already one step along.
-    const displacement = vector2Scaled(p.velocity, f(localDelta));
-    p.transform.tx = f(p.transform.tx + displacement.x);
-    p.transform.ty = f(p.transform.ty + displacement.y);
+    const seconds = f(localDelta);
+    p.transform.tx = f(p.transform.tx + f(p.velocity.x * seconds));
+    p.transform.ty = f(p.transform.ty + f(p.velocity.y * seconds));
   }
 }
 
@@ -378,7 +428,7 @@ function restartParticle(
   p.custom[1] = 0.0;
   p.custom[2] = f(texAnimOffset * lerpf(animOffset.min, animOffset.max, p.animOffsetRand));
   p.custom[3] = f(1.0 - rng.randf() * props.lifetime_randomness);
-  p.transform = { ...TRANSFORM2D_IDENTITY };
+  p.transform = mutableTransform2D();
   p.time = 0;
   p.lifetime = state.lifetime * p.custom[3];
   p.baseColor = { r: 1, g: 1, b: 1, a: 1 };
@@ -459,7 +509,8 @@ function emitOnRing(props: CPUParticles2DProperties, processRng: GodotRandomPCG,
 /** The alive branch: integrate one step, returning the normalised age `tv`. */
 function advanceParticle(state: SimState, input: ParticleSimInput, p: Particle, localDelta: number): number {
   const { props, curves } = input;
-  const seedRef: SeedRef = { value: p.seed };
+  const seedRef = stepSeed;
+  seedRef.value = p.seed;
 
   p.time += localDelta;
   p.custom[1] = f(p.time / state.lifetime);
@@ -476,32 +527,33 @@ function advanceParticle(state: SimState, input: ParticleSimInput, p: Particle, 
   const texAnimSpeed = sampleParam(curves, CPUParticlesParameter.ANIM_SPEED, tv);
   const texAnimOffset = sampleParam(curves, CPUParticlesParameter.ANIM_OFFSET, tv);
 
-  const force: Vector2 = { x: props.gravity.x, y: props.gravity.y };
+  force.x = props.gravity.x;
+  force.y = props.gravity.y;
 
   // Each of the three accelerations sits behind a C++ ternary, so its
   // `rand_from_seed` draw is consumed only when the branch is taken. Drawing
   // unconditionally would desynchronise every later value in the same step.
   if (vector2LengthSquared(p.velocity) > 0) {
     const accel = lerpParam(props.params, CPUParticlesParameter.LINEAR_ACCEL, seedRef);
-    addAcceleration(force, normalizedVector2(p.velocity), texLinearAccel, accel);
+    addAcceleration(force, normalizeVector2Into(unit, p.velocity.x, p.velocity.y), texLinearAccel, accel);
   }
 
   // Radial and tangential acceleration are both measured from the emitter's
   // own origin, which for a global-coords emitter is its world position.
-  const diff: Vector2 = {
-    x: f(p.transform.tx - state.emissionXform.tx),
-    y: f(p.transform.ty - state.emissionXform.ty),
-  };
+  diff.x = f(p.transform.tx - state.emissionXform.tx);
+  diff.y = f(p.transform.ty - state.emissionXform.ty);
   if (vector2LengthSquared(diff) > 0) {
     const radial = lerpParam(props.params, CPUParticlesParameter.RADIAL_ACCEL, seedRef);
-    const outward = normalizedVector2(diff);
+    const outward = normalizeVector2Into(unit, diff.x, diff.y);
     addAcceleration(force, outward, texRadialAccel, radial);
 
     // `yx * Vector2(-1, 1)` is `(-diff.y, diff.x)`, the perpendicular Godot spins tangential
     // acceleration around. It has `diff`'s length, so its unit vector is `outward` turned.
     const tangential = lerpParam(props.params, CPUParticlesParameter.TANGENTIAL_ACCEL, seedRef);
     // `direction * (tex_tangential_accel * lerp)`: one product, not two.
-    addAcceleration(force, { x: -outward.y, y: outward.x }, 1, f(texTangentialAccel * tangential));
+    turned.x = -outward.y;
+    turned.y = outward.x;
+    addAcceleration(force, turned, 1, f(texTangentialAccel * tangential));
   }
 
   const delta = f(localDelta);
@@ -516,18 +568,21 @@ function advanceParticle(state: SimState, input: ParticleSimInput, p: Particle, 
     const ang = f(orbitAmount * localDelta * TAU);
     const cr = f(Math.cos(-ang));
     const sr = f(Math.sin(-ang));
-    const rotation = { a: cr, b: sr, c: -sr, d: cr, tx: 0, ty: 0 };
-    const orbited = vector2Add(
-      vector2Sub({ x: p.transform.tx, y: p.transform.ty }, diff),
-      transform2DBasisXform(rotation, diff)
-    );
-    p.transform.tx = orbited.x;
-    p.transform.ty = orbited.y;
+    orbitRotation.a = cr;
+    orbitRotation.b = sr;
+    orbitRotation.c = -sr;
+    orbitRotation.d = cr;
+    const rotated = transform2DBasisXformInto(turned, orbitRotation, diff);
+    // `(origin - diff) + rotated`, each sum rounded as `Vector2` rounds it.
+    p.transform.tx = f(f(p.transform.tx - diff.x) + rotated.x);
+    p.transform.ty = f(f(p.transform.ty - diff.y) + rotated.y);
   }
 
   if (curves[CPUParticlesParameter.INITIAL_LINEAR_VELOCITY]) {
     // With a velocity curve, the speed is the curve, not an acceleration.
-    p.velocity = vector2Scaled(normalizedVector2(p.velocity), texLinearVelocity);
+    const direction = normalizeVector2Into(unit, p.velocity.x, p.velocity.y);
+    p.velocity.x = f(direction.x * texLinearVelocity);
+    p.velocity.y = f(direction.y * texLinearVelocity);
   }
 
   if (f(props.params[CPUParticlesParameter.DAMPING]!.max + texDamping) > 0.0) {
@@ -536,10 +591,9 @@ function advanceParticle(state: SimState, input: ParticleSimInput, p: Particle, 
     // `damp * local_delta` is a double, so the subtraction runs in double and rounds once.
     const speed = f(length - damp * localDelta);
     // `normalized() * v`: the unit vector divides by the length measured above, and is zero for none.
-    p.velocity =
-      speed < 0.0 || length === 0
-        ? { x: 0, y: 0 }
-        : { x: f(f(p.velocity.x / length) * speed), y: f(f(p.velocity.y / length) * speed) };
+    const isStopped = speed < 0.0 || length === 0;
+    p.velocity.x = isStopped ? 0 : f(f(p.velocity.x / length) * speed);
+    p.velocity.y = isStopped ? 0 : f(f(p.velocity.y / length) * speed);
   }
 
   const angleParam = props.params[CPUParticlesParameter.ANGLE]!;
@@ -562,6 +616,28 @@ function advanceParticle(state: SimState, input: ParticleSimInput, p: Particle, 
 
   return tv;
 }
+
+// Scratch, so a step allocates nothing. Each is valid only until the next call that writes it.
+
+/** `alt_seed`: written by `advanceParticle` from `p.seed` at the start of each step. */
+const stepSeed: SeedRef = { value: 0 };
+/** Written by `advanceParticle` from gravity at the start of each step, then summed into. */
+const force: Vector2 = { x: 0, y: 0 };
+/** Written by `advanceParticle` at the start of each step: the particle's offset from the emitter. */
+const diff: Vector2 = { x: 0, y: 0 };
+/** A unit vector `advanceParticle` writes before each read. */
+const unit: Vector2 = { x: 0, y: 0 };
+/** The tangent of `diff`, then the orbit's turned offset, each written before it is read. */
+const turned: Vector2 = { x: 0, y: 0 };
+/** `orbit`'s rotation, written on each call. */
+const orbitRotation: { -readonly [K in keyof Transform2DColumns]: number } = {
+  a: 1,
+  b: 0,
+  c: 0,
+  d: 1,
+  tx: 0,
+  ty: 0,
+};
 
 /**
  * `force += direction * texture * random` (`cpu_particles_2d.cpp:1004-1020`), each product and the
@@ -591,8 +667,11 @@ function applyAppearance(input: ParticleSimInput, p: Particle, tv: number): void
   tintParticle(p, base, hueRotAngle);
 
   if (props.particle_flag_align_y) {
-    const yAxis = normalizedVector2(
-      vector2LengthSquared(p.velocity) > 0 ? p.velocity : { x: p.transform.c, y: p.transform.d }
+    const isMoving = vector2LengthSquared(p.velocity) > 0;
+    const yAxis = normalizeVector2Into(
+      unit,
+      isMoving ? p.velocity.x : p.transform.c,
+      isMoving ? p.velocity.y : p.transform.d
     );
     p.transform.c = yAxis.x;
     p.transform.d = yAxis.y;
@@ -628,33 +707,56 @@ function sampleOrOne(curve: Curve | null | undefined, tv: number): number {
 }
 
 /** `tex_scale`: the per-axis curves with `split_scale`, else the one curve on both axes. */
-function sampledScale(input: ParticleSimInput, tv: number): { x: number; y: number } {
+function sampledScale(input: ParticleSimInput, tv: number): Vector2 {
   if (input.props.split_scale) {
-    return { x: sampleOrOne(input.scaleCurves.x, tv), y: sampleOrOne(input.scaleCurves.y, tv) };
+    scaleOfAge.x = sampleOrOne(input.scaleCurves.x, tv);
+    scaleOfAge.y = sampleOrOne(input.scaleCurves.y, tv);
+    return scaleOfAge;
   }
-  const scale = sampleOrOne(input.curves[CPUParticlesParameter.SCALE], tv);
-  return { x: scale, y: scale };
+  scaleOfAge.x = scaleOfAge.y = sampleOrOne(input.curves[CPUParticlesParameter.SCALE], tv);
+  return scaleOfAge;
 }
 
-/** Global coords stay in canvas space: `inv_emission_transform` is never set (`cpu_particles_2d.h:142`). */
-function collectPose(state: SimState, props: CPUParticles2DProperties): RenderedParticle[] {
-  const order = state.particles.map((_, index) => index);
-  if (props.draw_order === CPUParticles2DDrawOrder.LIFETIME) {
-    // SortLifetime compares `time > time`, so oldest first.
-    order.sort((a, b) => state.particles[b]!.time - state.particles[a]!.time);
-  }
+/** Written by `sampledScale` on each call. */
+const scaleOfAge: Vector2 = { x: 1, y: 1 };
 
-  const pose: RenderedParticle[] = [];
-  for (const index of order) {
-    const p = state.particles[index]!;
-    pose.push({
-      transform: p.transform,
-      color: p.color,
-      custom: [p.custom[0], p.custom[1], p.custom[2], p.custom[3]],
-      age: p.time,
-      index,
-      active: p.active,
-    });
+/**
+ * Global coords stay in canvas space: `inv_emission_transform` is never set (`cpu_particles_2d.h:142`).
+ * @perFrame
+ */
+function collectPose(state: SimState, props: CPUParticles2DProperties): readonly RenderedParticle[] {
+  const { particles, slots, order } = state;
+  const isByLifetime = props.draw_order === CPUParticles2DDrawOrder.LIFETIME;
+  // SortLifetime compares `time > time`, so oldest first: the key is the negated age.
+  if (isByLifetime) {
+    for (let index = 0; index < particles.length; index++) order.keys[index] = -particles[index]!.time;
+    sortRowsByKey(order, particles.length);
   }
-  return pose;
+  for (let slot = 0; slot < particles.length; slot++) {
+    const index = isByLifetime ? order.rows[slot]! : slot;
+    writeSlot(slots[slot]!, particles[index]!, index);
+  }
+  return slots;
+}
+
+/** @notPerFrame runs once for each slot of a settle */
+function newSlot(): RenderedParticle {
+  return {
+    transform: TRANSFORM2D_IDENTITY,
+    color: { r: 1, g: 1, b: 1, a: 1 },
+    custom: [0, 0, 0, 0],
+    age: 0,
+    index: 0,
+    active: false,
+  };
+}
+
+/** @perFrame */
+function writeSlot(slot: RenderedParticle, p: Particle, index: number): void {
+  slot.transform = p.transform;
+  slot.color = p.color;
+  for (let lane = 0; lane < 4; lane++) slot.custom[lane] = p.custom[lane]!;
+  slot.age = p.time;
+  slot.index = index;
+  slot.active = p.active;
 }

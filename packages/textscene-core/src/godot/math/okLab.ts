@@ -29,7 +29,10 @@ function dotF32(a: number, x: number, b: number, y: number, c: number, z: number
   return f32(f32(f32(f32(a) * x) + f32(f32(b) * y)) + f32(f32(c) * z));
 }
 
-/** `linear_srgb_to_oklab` (`ok_color.h:67-82`). */
+/**
+ * `linear_srgb_to_oklab` (`ok_color.h:67-82`).
+ * @perFrame
+ */
 export function linearSrgbToOklab(c: LinearRgb): Lab {
   const l = dotF32(0.4122214708, c.r, 0.5363325363, c.g, 0.0514459929, c.b);
   const m = dotF32(0.2119034982, c.r, 0.6806995451, c.g, 0.1073969566, c.b);
@@ -46,7 +49,10 @@ export function linearSrgbToOklab(c: LinearRgb): Lab {
   };
 }
 
-/** `oklab_to_linear_srgb` (`ok_color.h:84-99`). */
+/**
+ * `oklab_to_linear_srgb` (`ok_color.h:84-99`).
+ * @perFrame
+ */
 export function oklabToLinearSrgb(c: Lab): LinearRgb {
   const l_ = dotF32(1, c.L, 0.3963377774, c.a, 0.2158037573, c.b);
   const m_ = dotF32(1, c.L, -0.1055613458, c.a, -0.0638541728, c.b);

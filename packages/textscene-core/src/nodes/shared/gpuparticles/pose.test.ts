@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readTransformColumn } from '../particles3d/particleBuffer';
 import type { GpuParticle } from './particle';
 import { poseOfElements } from './pose';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
@@ -31,12 +30,13 @@ function element(state: 'active' | 'trailed' | 'idle', x: number): GpuParticle {
 }
 
 const poseOf = (elements: GpuParticle[], layout: typeof LAYOUT | null = LAYOUT) =>
-  poseOfElements(elements, { phase: 0, layout });
+  poseOfElements(elements, { phase: 0, layout, frameRemainder: 0 }, null);
 
-const ORIGIN_COLUMN = 3;
-
-const originAt = (buffer: Float32Array, row: number) =>
-  readTransformColumn(buffer, row * PARTICLE_INSTANCE_FLOATS, ORIGIN_COLUMN);
+/** The origin of row `row`: the last float of each of its three transform rows. */
+function originAt(buffer: Float32Array, row: number): number[] {
+  const at = row * PARTICLE_INSTANCE_FLOATS;
+  return [buffer[at + 3]!, buffer[at + 7]!, buffer[at + 11]!];
+}
 
 describe('poseOfElements', () => {
   it('gives a live particle a row for each section, in section order', () => {
@@ -71,5 +71,13 @@ describe('poseOfElements', () => {
     );
 
     expect([buffer.length, Array.from(indices)]).toEqual([2 * PARTICLE_INSTANCE_FLOATS, [0, 2]]);
+  });
+
+  it('writes a pose of as many live particles into the previous one', () => {
+    const previous = poseOf([element('active', 1), element('active', 2)], null);
+    const pose = { phase: 0, layout: null, frameRemainder: 0 };
+    const next = poseOfElements([element('active', 3), element('active', 4)], pose, previous);
+
+    expect([next === previous, originAt(next.buffer, 1)[0]]).toEqual([true, 4]);
   });
 });

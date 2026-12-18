@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes';
-import { LINE_SIDE_ATTRIBUTE, lineQuadsRaycast, rectangularLines, towardAttribute } from './rectangularLines';
+import {
+  LINE_SIDE_ATTRIBUTE,
+  lineQuadsRaycast,
+  rectangularLines,
+  rewriteRectangularLines,
+  towardAttribute,
+} from './rectangularLines';
 
 /** Two segments, (0,0)-(4,0) and (4,0)-(4,3), with a colour at each vertex. */
 function twoSegments(): THREE.BufferGeometry {
@@ -76,5 +82,30 @@ describe('rectangularLines', () => {
     const ray = new THREE.Raycaster(new THREE.Vector3(4.05, 2, 10), new THREE.Vector3(0, 0, -1));
 
     expect(ray.intersectObject(mesh).map((hit) => hit.object)).toEqual([mesh]);
+  });
+});
+
+describe('rewriteRectangularLines', () => {
+  it('moves the corners and their other ends with the vertices, in the same attributes', () => {
+    const lines = twoSegments();
+    const quads = rectangularLines(lines);
+    const position = quads.getAttribute('position');
+    lines.getAttribute('position').array.set([0, 1, 4, 1, 4, 4]);
+
+    rewriteRectangularLines(lines, quads);
+
+    expect(quads.getAttribute('position')).toBe(position);
+    expect(lanes(quads, 'position')).toEqual([0, 1, 0, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 4, 4, 4]);
+    expect(lanes(quads, towardAttribute('position')).slice(0, 4)).toEqual([4, 1, 4, 1]);
+  });
+
+  it('keeps the vertex ids and sides', () => {
+    const lines = twoSegments();
+    const quads = rectangularLines(lines);
+
+    rewriteRectangularLines(lines, quads);
+
+    expect(lanes(quads, VERTEX_ID_ATTRIBUTE)).toEqual([0, 0, 1, 1, 1, 1, 2, 2]);
+    expect(lanes(quads, LINE_SIDE_ATTRIBUTE)).toEqual([1, -1, 1, -1, 1, -1, 1, -1]);
   });
 });

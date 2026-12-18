@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Transform3D } from '../../../godot/math/transform3d';
@@ -19,7 +19,12 @@ import {
 import { NO_EMISSIONS } from '../../../shaders/particles/particleEmissions';
 import { warnOnce } from '../../../utils/warnOnce';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
-import { useSubEmitterClaim, useTakenEmissions } from '../../../r3f/subEmitters/sceneSubEmitters';
+import {
+  useFrameEmissionsTake,
+  useSubEmitterClaim,
+  useTakenEmissions,
+} from '../../../r3f/subEmitters/sceneSubEmitters';
+import { FrameStepper } from './frameStepper';
 import type { GpuEmitter } from './emitter';
 import { loadParticlesShader, type ParticlesModule } from './loadParticlesShader';
 import type { ProcessMaterialSource } from './processMaterial';
@@ -57,16 +62,20 @@ export interface ParticleSettleRequest {
   readonly subEmitter: string | null;
 }
 
+/** A settled pose that each frame's advance replaces: a draw copies `pose` again whenever `version` moves. */
+export interface LiveGpuPose {
+  pose: SettledGpuParticles;
+  version: number;
+}
+
 /** The settled pose, null until it exists, and the texture slots the caller mounts. */
 export interface SettledEmitter {
-  readonly settled: SettledGpuParticles | null;
+  readonly settled: LiveGpuPose | null;
   readonly textureSlots: ReactNode;
 }
 
-/** A settle's pose or its failure, for the inputs it ran on. */
-type SettledJob = { readonly job: object } & (
-  { readonly settled: SettledGpuParticles } | { readonly failure: unknown }
-);
+/** A settle's live pose or its failure, for the inputs it ran on. */
+type SettledJob = { readonly job: object } & ({ readonly live: LiveGpuPose } | { readonly failure: unknown });
 
 /** The pose `request` settles at, which suspends the scene until it exists. */
 export function useSettledParticles(request: ParticleSettleRequest): SettledEmitter {
@@ -77,8 +86,10 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   const translator = useShaderTranslator(loadParticlesShader, authored, LOAD_FAILURE);
   const module = translator?.module ?? null;
   const subEmitter = useSubEmitter(type, request.subEmitter);
-  const publishEmissions = useSubEmitterClaim(subEmitter?.path ?? null);
-  const taken = useTakenEmissions(useNodePath());
+  const claim = useSubEmitterClaim(subEmitter?.path ?? null);
+  const nodePath = useNodePath();
+  const taken = useTakenEmissions(nodePath);
+  const takeFrames = useFrameEmissionsTake(nodePath);
   const isParent = subEmitter !== null;
   const isSubEmitter = taken !== undefined;
   const roles = useMemo(() => ({ isParent, isSubEmitter }), [isParent, isSubEmitter]);
@@ -102,8 +113,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   const isLoadFailed = useIsTranslatorLoadFailed(loadParticlesShader);
   const settlesNothing = isRefused || isTooLarge || isLoadFailed;
   useEffect(() => {
-    if (settlesNothing) publishEmissions(NO_EMISSIONS);
-  }, [settlesNothing, publishEmissions]);
+    if (settlesNothing) claim.publish(NO_EMISSIONS);
+  }, [settlesNothing, claim]);
   const subEmitterAmount = subEmitter?.amount ?? null;
   const globalTextures = useGlobalSamplerKey(particles?.parameters);
   const job = useMemo(
@@ -136,6 +147,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
     ]
   );
   const [done, setDone] = useState<SettledJob | null>(null);
+  /** Written only by the settle effect: set once its settle lands, cleared by its cleanup. */
+  const stepper = useRef<FrameStepper | null>(null);
   useEffect(() => {
     if (!job) return undefined;
     const input = {
@@ -153,20 +166,40 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
       .settleShaderParticles(gl, job.particles, input, controller.signal)
       .then((settle) => {
         if (!settle) return;
-        if (settle.emissions) publishEmissions(settle.emissions);
-        setDone({ job, settled: settle.pose });
+        if (controller.signal.aborted) return settle.run.dispose();
+        if (settle.emissions) claim.publish(settle.emissions);
+        const live = { pose: settle.pose, version: 0 };
+        setDone({ job, live });
+        // A pose moves the live one with no React render: the draw copies it in its own frame callback.
+        stepper.current = new FrameStepper(settle.run, {
+          onPose: ({ pose, emissions }) => {
+            if (emissions && job.subEmitterAmount !== null) claim.pushFrame(emissions, job.subEmitterAmount);
+            live.pose = pose;
+            live.version++;
+          },
+          onFailure: (failure) => setDone({ job, failure }),
+        });
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
-        publishEmissions(NO_EMISSIONS);
+        claim.publish(NO_EMISSIONS);
         setDone({ job, failure });
       });
-    return () => controller.abort();
-  }, [module, gl, shader, job, publishEmissions]);
+    return () => {
+      controller.abort();
+      stepper.current?.dispose();
+      stepper.current = null;
+    };
+  }, [module, gl, shader, job, claim]);
+  // Godot's editor steps each emitter every frame (`particles_storage.cpp:1565`); Play shaders can hold it.
+  useFrame(({ gl: renderer }) => {
+    const { step, time } = canvasShaderTime(renderer);
+    if (step > 0) stepper.current?.frame(renderer, step, time, takeFrames);
+  });
   usePendingWhile(taken === null || (job !== null && done?.job !== job));
   if (done && 'failure' in done) throw done.failure;
   // The last pose stays while textures arrive, and goes once the inputs settle nothing.
-  const settled = job !== null || isWaiting ? (done?.settled ?? null) : null;
+  const settled = job !== null || isWaiting ? (done?.live ?? null) : null;
   return { settled, textureSlots };
 }
 
