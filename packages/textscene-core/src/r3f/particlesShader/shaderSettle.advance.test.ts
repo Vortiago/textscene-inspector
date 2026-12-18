@@ -13,7 +13,8 @@ vi.mock('../../shaders/particles/particleProcess', async (actual) => ({
   ...(await actual<typeof import('../../shaders/particles/particleProcess')>()),
   ParticleProcess: class {
     compile = async () => {};
-    step = (_renderer: unknown, _frames: unknown, push: ParticlePush) => recorded.pushes.push(push);
+    // A copy: a run writes one push for every step.
+    step = (_renderer: unknown, _frames: unknown, push: ParticlePush) => recorded.pushes.push({ ...push });
     takeEmissions = (emissions: ParticleEmissions) => recorded.taken.push(emissions);
     readAsync = async () => new Uint32Array(0);
     dispose = () => {};

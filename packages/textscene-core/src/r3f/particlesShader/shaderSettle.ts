@@ -103,7 +103,8 @@ export class ShaderParticles {
   private readonly clock: SystemClock;
   private readonly history: FrameHistory;
   private readonly frameCollisions: FrameCollisions;
-  private readonly push: Omit<ParticlePush, 'clear' | 'sub_emitter_mode'>;
+  /** The push of each step, whose `clear` and `sub_emitter_mode` each step writes. */
+  private readonly stepPush: { -readonly [K in keyof ParticlePush]: ParticlePush[K] };
   private readonly invocations: number;
   /** Counts every step, the settle's included, as `frame_params.frame`. */
   private frame = 0;
@@ -130,7 +131,9 @@ export class ShaderParticles {
     });
     this.clock = startClock(this.emitter);
     this.history = new FrameHistory(trail ? trailDepth(this.emitter, trail) : 1);
-    this.push = {
+    this.stepPush = {
+      clear: false,
+      sub_emitter_mode: false,
       lifetime: f(this.emitter.lifetime),
       total_particles: this.emitter.amount,
       use_fractional_delta: this.emitter.fractDelta,
@@ -227,16 +230,16 @@ export class ShaderParticles {
   ): Promise<ParticleEmissions | null | undefined> {
     const { emitter, input, particles, process } = this;
     const params = advanceClock(this.clock, emitter, stepTime);
-    this.history.push({
-      ...particleFrame(params, emitter, {
-        frame: this.frame,
-        time,
-        emissionTransform: input.emissionTransform,
-      }),
-      ...this.frameCollisions,
+    const frame = particleFrame(params, emitter, {
+      frame: this.frame,
+      time,
+      emissionTransform: input.emissionTransform,
     });
+    this.history.push(Object.assign(frame, this.frameCollisions));
     const frames = this.history.trailFrames(this.sections);
-    const stepPush = { ...this.push, ...flags };
+    const stepPush = this.stepPush;
+    stepPush.clear = flags.clear;
+    stepPush.sub_emitter_mode = flags.sub_emitter_mode;
     this.frame++;
     let emissions: ParticleEmissions | null = null;
     const { subEmitterAmount } = input;

@@ -1,3 +1,4 @@
+import { truncate } from '@textscene/utils/truncate';
 import type { ParticleFrame } from './particleProcess';
 
 /** A zeroed `ParticlesFrameParams` whose frame no step reaches (`particles_storage.cpp:1490-1495`). */
@@ -21,6 +22,8 @@ const UNSET_FRAME: ParticleFrame = {
 /** `frame_history`: the frames of the last `depth` steps, newest first, which a trail's sections replay. */
 export class FrameHistory {
   private readonly frames: ParticleFrame[];
+  /** Written by `trailFrames` on each call. */
+  private readonly trail: ParticleFrame[] = [];
 
   constructor(depth: number) {
     this.frames = new Array<ParticleFrame>(depth).fill(UNSET_FRAME);
@@ -32,12 +35,13 @@ export class FrameHistory {
     this.frames.unshift(frame);
   }
 
-  /** `trail_params`, one frame for each section (`particles_storage.cpp:1164-1176`). */
-  trailFrames(sections: number): ParticleFrame[] {
+  /** `trail_params`, a frame a section (`particles_storage.cpp:1164-1176`), valid until the next call. */
+  trailFrames(sections: number): readonly ParticleFrame[] {
     const depth = this.frames.length;
-    return Array.from(
-      { length: sections },
-      (_, section) => this.frames[Math.trunc((section * depth) / sections)]!
-    );
+    const { trail } = this;
+    for (let section = 0; section < sections; section++)
+      trail[section] = this.frames[Math.trunc((section * depth) / sections)]!;
+    truncate(trail, sections);
+    return trail;
   }
 }

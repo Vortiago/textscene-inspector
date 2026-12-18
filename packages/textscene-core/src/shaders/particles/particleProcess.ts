@@ -7,6 +7,7 @@ import {
   compilePassMesh,
   drawPassMesh,
   setBlockMembers,
+  setPassUniform,
   wordTarget,
 } from '../template/compute/drawCompute.js';
 import { DEFAULT_TEXELS } from '../uniforms/samplerTextures.js';
@@ -96,6 +97,8 @@ export class ParticleProcess {
   private sourceWords: Uint32Array;
   private limits: Uint32Array;
   private readonly frameWords = new WeakMap<ParticleFrame, Uint32Array>();
+  /** Written by `historyWords` for a trail's frames, at the length they fill. */
+  private history: Uint32Array | null = null;
   /** Written by each read: a playing view reads every frame. */
   private texels: Uint32Array | null = null;
 
@@ -146,13 +149,26 @@ export class ParticleProcess {
   step(renderer: THREE.WebGLRenderer, frames: readonly ParticleFrame[], push: ParticlePush): void {
     const { draw } = this.particles;
     this.writeFrames(draw, frames);
-    setBlockMembers(draw, 'params', { ...push, trail_size: this.sections, trail_pass: false });
+    this.setParams(draw, push, false);
     this.dispatch(renderer, draw, this.amount);
-    [this.current, this.next] = [this.next, this.current];
+    this.swapTargets();
     if (this.sections === 1) return;
-    setBlockMembers(draw, 'params', { ...push, trail_size: this.sections, trail_pass: true });
+    this.setParams(draw, push, true);
     this.dispatch(renderer, draw, this.amount * (this.sections - 1));
-    [this.current, this.next] = [this.next, this.current];
+    this.swapTargets();
+  }
+
+  /** `params` of a step: the push, the trail size and whether this pass runs the sections. */
+  private setParams(draw: ComputeDraw, push: ParticlePush, isTrailPass: boolean): void {
+    setBlockMembers(draw, 'params', push);
+    setPassUniform(draw, 'params.trail_size', this.sections);
+    setPassUniform(draw, 'params.trail_pass', isTrailPass);
+  }
+
+  private swapTargets(): void {
+    const current = this.current;
+    this.current = this.next;
+    this.next = current;
   }
 
   /** Captures each particle's next call per round, until one is empty, `max` are in or `signal` aborts. */
@@ -167,12 +183,8 @@ export class ParticleProcess {
     const rounds: CapturedEmission[][] = [];
     for (let wanted = 0, captured = 0; captured < max && !signal.aborted; wanted++) {
       this.writeFrames(capture, frames);
-      setBlockMembers(capture, 'params', {
-        ...push,
-        trail_size: this.sections,
-        trail_pass: false,
-        emission_wanted: wanted,
-      });
+      this.setParams(capture, push, false);
+      setPassUniform(capture, 'params.emission_wanted', wanted);
       this.dispatch(renderer, capture, this.amount);
       const elements = await this.readTarget(renderer, this.next);
       if (signal.aborted) break;
@@ -186,7 +198,21 @@ export class ParticleProcess {
   }
 
   private writeFrames(draw: ComputeDraw, frames: readonly ParticleFrame[]): void {
-    draw.buffers.get('frame_history')?.write(concatenated(frames.map((frame) => this.wordsOf(frame))));
+    draw.buffers.get('frame_history')?.write(this.historyWords(frames));
+  }
+
+  /** Each frame's words in turn, in one kept buffer: a trail replays the same frames each step. */
+  private historyWords(frames: readonly ParticleFrame[]): Uint32Array {
+    if (frames.length === 1) return this.wordsOf(frames[0]!);
+    let length = 0;
+    for (let index = 0; index < frames.length; index++) length += this.wordsOf(frames[index]!).length;
+    if (this.history?.length !== length) this.history = new Uint32Array(length);
+    for (let index = 0, offset = 0; index < frames.length; index++) {
+      const words = this.wordsOf(frames[index]!);
+      this.history.set(words, offset);
+      offset += words.length;
+    }
+    return this.history;
   }
 
   // A trail's frame steps `sections` times, and its words never change.
@@ -333,17 +359,6 @@ function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: C
 /** The rows of the row texture that holds `amount` particles. */
 export function particleRows(element: ElementTarget, amount: number): number {
   return Math.max(1, Math.ceil((element.firstTexel + amount * element.texels) / ROW_TEXELS));
-}
-
-function concatenated(parts: readonly Uint32Array[]): Uint32Array {
-  if (parts.length === 1) return parts[0]!;
-  const words = new Uint32Array(parts.reduce((length, part) => length + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    words.set(part, offset);
-    offset += part.length;
-  }
-  return words;
 }
 
 /** A row texture of `rows` rows, which a point pass draws into. */
