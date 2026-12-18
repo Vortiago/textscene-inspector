@@ -61,8 +61,8 @@ Godot generates the LODs of each glTF mesh at import (`importer_mesh.cpp:289`), 
 its own. The previewer ports the generation, meshoptimizer included, and matches Godot's LODs triangle for
 triangle. The `.import` sidecar's `meshes/generate_lods`, and each mesh's `generate/lods` and
 `lods/normal_merge_angle`, choose which meshes get LODs. Each draw of a surface then picks the coarsest LOD
-whose edge length, times the instance's scale and `lod_bias`, stays under `mesh_lod_threshold` pixels at its
-distance from the camera (`mesh_storage.h:479`). A shadow pass picks from the main camera, as Godot does.
+whose scaled edge length stays under `mesh_lod_threshold` pixels at its distance from the camera
+(`mesh_storage.h:479`). The scale is the instance's largest axis scale times `lod_bias`. A shadow pass picks from the main camera, as Godot does.
 The root reads `rendering/mesh_lod/lod_change/threshold_pixels`, a SubViewport and a ReflectionProbe their
 own `mesh_lod_threshold`. The `mesh-lod` golden pins six biases, one LOD each.
 

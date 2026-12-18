@@ -19,7 +19,10 @@ export interface SurfaceLod {
 
 const SURFACE_LODS = 'godotSurfaceLods';
 
-/** The LODs of each surface of `geometry`, in draw group order, finest first, or undefined for none. */
+/**
+ * The LODs of each surface of `geometry`, in draw group order, finest first, or undefined for none.
+ * @perFrame
+ */
 export function surfaceLods(geometry: THREE.BufferGeometry): readonly (readonly SurfaceLod[])[] | undefined {
   return geometry.userData[SURFACE_LODS] as readonly (readonly SurfaceLod[])[] | undefined;
 }

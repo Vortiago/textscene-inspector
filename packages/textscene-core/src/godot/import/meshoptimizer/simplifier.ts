@@ -31,7 +31,7 @@ export const SIMPLIFY_LOCK_BORDER = 1 << 0;
 /** `meshopt_SimplifySparse` (meshoptimizer.h:416). */
 export const SIMPLIFY_SPARSE = 1 << 1;
 /** `meshopt_SimplifyErrorAbsolute` (meshoptimizer.h:418). */
-export const SIMPLIFY_ERROR_ABSOLUTE = 1 << 2;
+const SIMPLIFY_ERROR_ABSOLUTE = 1 << 2;
 /** `meshopt_SimplifyPrune` (meshoptimizer.h:420). */
 export const SIMPLIFY_PRUNE = 1 << 3;
 /** `meshopt_SimplifyRegularize` (meshoptimizer.h:422). */

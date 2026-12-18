@@ -58,6 +58,7 @@ function primitivesOf(object: THREE.Object3D, vertices: number): number {
   return Math.floor(vertices / 3);
 }
 
+/** @perFrame */
 export function instancesOf(object: THREE.Object3D, geometry: THREE.BufferGeometry): number {
   if ((object as THREE.InstancedMesh).isInstancedMesh) return (object as THREE.InstancedMesh).count;
   const instanced = geometry as THREE.InstancedBufferGeometry & { _maxInstanceCount?: number };

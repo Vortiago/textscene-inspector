@@ -5,7 +5,10 @@ const f = Math.fround;
 /** A viewport's `mesh_lod_threshold` in pixels when nothing sets it (viewport.h:316). */
 export const DEFAULT_MESH_LOD_THRESHOLD = 1;
 
-/** 0 for the full surface, else one past the last LOD within the threshold (mesh_storage.h:479). */
+/**
+ * 0 for the full surface, else one past the last LOD within the threshold (mesh_storage.h:479).
+ * @perFrame
+ */
 export function surfaceLodIndex(
   lods: ArrayLike<{ readonly edgeLength: number }>,
   modelScale: number,
@@ -21,7 +24,10 @@ export function surfaceLodIndex(
   return lod;
 }
 
-/** 0 inside the box (render_forward_clustered.cpp:1073-1082). */
+/**
+ * 0 inside the box (render_forward_clustered.cpp:1073-1082).
+ * @perFrame
+ */
 export function lodDistance(
   boxMin: ArrayLike<number>,
   boxMax: ArrayLike<number>,
@@ -52,12 +58,18 @@ export function lodModelScale(columnMajor: ArrayLike<number>): number {
   return largest;
 }
 
-/** `Projection::get_lod_multiplier` (projection.cpp:897), from the projection's `columns[0][0]`. */
+/**
+ * `Projection::get_lod_multiplier` (projection.cpp:897), from the projection's `columns[0][0]`.
+ * @perFrame
+ */
 export function lodDistanceMultiplier(projectionXScale: number): number {
   return f(2 / projectionXScale);
 }
 
-/** The viewport's `mesh_lod_threshold` in pixels over its width (renderer_viewport.cpp:317). */
+/**
+ * The viewport's `mesh_lod_threshold` in pixels over its width (renderer_viewport.cpp:317).
+ * @perFrame
+ */
 export function screenMeshLodThreshold(meshLodThreshold: number, viewportWidth: number): number {
   return f(meshLodThreshold / viewportWidth);
 }
