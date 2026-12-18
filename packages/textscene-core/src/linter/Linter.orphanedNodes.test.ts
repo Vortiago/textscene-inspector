@@ -53,6 +53,10 @@ describe('a parent path this file never defines', () => {
     expect(orphans[0]?.location?.line).toBe(5);
   });
 
+  it('reports once a heading an empty key reads again', () => {
+    expect(orphansIn(`${dangling}\n= 1\n`)).toHaveLength(1);
+  });
+
   it('runs the semantic rules on a node the builder re-rooted', () => {
     const shapeless = lintRule(dangling, NEEDS_SHAPE);
     expect(shapeless.map((d) => d.nodeName)).toEqual(['NoSuchNode#Body']);

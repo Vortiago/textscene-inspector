@@ -1,8 +1,3 @@
-/**
- * A walk and a path question over one context take each node's child groups from the same place,
- * so a node collapses once for all of them. The groups are found by the node and its scope, never
- * by its path: two siblings may carry one name.
- */
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../parser/TscnParser';
 import type { TscnScene } from '../parser/types';
@@ -58,11 +53,10 @@ describe('the child groups of a context', () => {
     expect(resolveLiveEntry('Main/K0', main.nodes, ctx)!.node).toBe(walked.node);
   });
 
-  it('keep two siblings of one name apart', () => {
+  it('hold only the later of two siblings of one name, the one that enters the tree', () => {
     const main = parse(MAIN);
-    const entries = walk(main, contextWithKid(main)).filter((entry) => entry.path === 'Main/K0');
+    const entries = walk(main, contextWithKid(main)).filter((entry) => entry.path.startsWith('Main/K0'));
 
-    expect(entries).toHaveLength(2);
-    expect(entries[0]!.node).not.toBe(entries[1]!.node);
+    expect(entries.map((entry) => entry.path)).toEqual(['Main/K0', 'Main/K0/Arm']);
   });
 });

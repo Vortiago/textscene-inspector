@@ -67,6 +67,17 @@ function renamedTo(scene: StrictScene, origin: NodeOrigin<RawNode>): string {
   return scene.reRootedNames.get(origin) ?? reparentedName(origin.declaredParent!, origin.node.name);
 }
 
+/** The first origin of each heading: an empty key reads a heading again, at the same place. */
+function onePerHeading(origins: readonly NodeOrigin<RawNode>[]): NodeOrigin<RawNode>[] {
+  const places = new Set<string>();
+  return origins.filter(({ line, column }) => {
+    const place = `${line}:${column}`;
+    if (places.has(place)) return false;
+    places.add(place);
+    return true;
+  });
+}
+
 /**
  * Godot warns and recovers from a vanished path (the rename is `packed_scene.cpp:561-563`),
  * but refuses the instantiate for a parentless later heading or a root that declares a
@@ -110,7 +121,7 @@ export function orphanDiagnostics(scene: StrictScene): Diagnostic[] {
   // the missing-parent refusal (`:207`) and the `nparent = ret_nodes[0]` re-root
   // (`:208-215`) both sit in the `i > 0` arm, and heading 0 is refused above. It
   // is orphaned only when its path resolves nowhere and a later heading is parentless.
-  const orphans = scene.orphanedNodes.filter(
+  const orphans = onePerHeading(scene.orphanedNodes).filter(
     (origin) => origin !== rootOrigin && !emptyNodes.has(origin.node)
   );
   // The heading's own attribute, not `node.parent`: both parsers drop an

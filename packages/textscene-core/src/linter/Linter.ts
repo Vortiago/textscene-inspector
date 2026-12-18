@@ -5,6 +5,7 @@ import type { ResourceProvider } from '../resources/ResourceProvider.js';
 import { connectionDiagnostics } from './connectionDiagnostics.js';
 import { editableDiagnostics } from './editableDiagnostics.js';
 import { orphanDiagnostics } from './orphanDiagnostics.js';
+import { replacedSiblingDiagnostics } from './replacedSiblingDiagnostics.js';
 import { danglingResourceDiagnostics } from './danglingResources.js';
 import { excludedResourceTypeDiagnostics } from './excludedResourceTypes.js';
 import { resourceRuleDiagnostics } from './resourceRules.js';
@@ -153,6 +154,7 @@ export class Linter {
     if (parseResult.scene) {
       const { scene, lines } = parseResult;
       for (const d of orphanDiagnostics(scene)) diagnostics.push(d);
+      for (const d of replacedSiblingDiagnostics(scene)) diagnostics.push(d);
       for (const d of connectionDiagnostics(scene)) diagnostics.push(d);
       for (const d of editableDiagnostics(scene)) diagnostics.push(d);
       for (const d of danglingResourceDiagnostics(scene, lines)) diagnostics.push(d);

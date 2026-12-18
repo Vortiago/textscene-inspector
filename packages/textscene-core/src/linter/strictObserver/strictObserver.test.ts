@@ -68,6 +68,13 @@ describe('strictObserver', () => {
     expect(Object.keys(error!).slice(-2)).toEqual(['nodeName', 'nodeType']);
   });
 
+  it('reports a heading refusal once when an empty key reads the heading again', () => {
+    const { errors } = observe(
+      '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node type="Node2D" parent="."]\n= 1\n'
+    );
+    expect(errors.map(({ code, line }) => [code, line])).toEqual([['MISSING_NODE_NAME', 5]]);
+  });
+
   it('collects the heading reads', () => {
     const { headingReads } = observe(
       '[gd_scene format=3]\n\n[node name="Root" type="Node"]\n\n' +

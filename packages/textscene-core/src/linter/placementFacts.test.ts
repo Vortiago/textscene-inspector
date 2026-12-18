@@ -42,10 +42,22 @@ describe('placementFacts', () => {
       orphanedNodes: [],
       reRootedNames: new Map(),
       seatedOrphans: new Set(),
+      displacedNodes: new Set(),
+      replacedSiblings: new Map(),
       rootWithParent: undefined,
       emptyParentHeadings: [],
       idRecoveries: new Map(),
     });
+  });
+
+  it('counts no landed orphan a later sibling of its name replaced as seated', () => {
+    const facts = factsOf(
+      ['Root'],
+      ['Door', '.', { uniqueId: 7 }],
+      ['Orphan', 'Gone', { idTrail: [7] }],
+      ['Orphan', 'Door']
+    );
+    expect(facts.seatedOrphans).toEqual(new Set());
   });
 
   it('follows no id trail to a re-rooted heading, as a trail looks it up by its authored path', () => {

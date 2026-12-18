@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { LanguageDocument } from './document';
-import { nodeSectionOfPath, seatedNodeTree } from './nodeSeating';
+import { nodeSectionOfPath, replacedNodeSections, seatedNodePaths, seatedNodeTree } from './nodeSeating';
 import { INSTANCED_TREE, NODE_TREE_HEAD, OVERRIDE_TREE } from './fixtures.testkit';
 
 const NESTED = new LanguageDocument(NODE_TREE_HEAD.join('\n'));
@@ -19,6 +19,43 @@ describe('nodeSectionOfPath', () => {
   it('finds a heading seated inside an instance at the path its parent= spells', () => {
     const document = new LanguageDocument(INSTANCED_TREE);
     expect(nodeSectionOfPath(document, 'Inst/Sub/X/Y')?.attributes.name).toBe('Y');
+  });
+});
+
+describe('seatedNodePaths', () => {
+  it('keeps the path of a child below a node a later sibling replaced, which the headings between resolve', () => {
+    const source = [
+      '[node name="Root" type="Node2D"]',
+      '[node name="A" type="Node2D" parent="."]',
+      '[node name="C" type="Node2D" parent="A"]',
+      '[node name="A" type="Node2D" parent="."]',
+    ].join('\n');
+    const paths = [...seatedNodePaths(new LanguageDocument(source)).values()];
+    expect(paths).toEqual(['', 'A', 'A/C', 'A']);
+  });
+});
+
+describe('replacedNodeSections', () => {
+  it('maps each heading out of the tree to the sibling heading that took it out first', () => {
+    const document = new LanguageDocument(
+      [
+        '[node name="Root" type="Node2D"]',
+        '[node name="A" type="Node2D" parent="."]',
+        '[node name="C" type="Node2D" parent="A"]',
+        '[node name="C" type="Node2D" parent="A"]',
+        '[node name="A" type="Node2D" parent="."]',
+      ].join('\n')
+    );
+    const lineOf = (section: { headingLine: number }) => section.headingLine;
+    const replaced = [...replacedNodeSections(document)].map(([earlier, later]) => [
+      lineOf(earlier),
+      lineOf(later),
+    ]);
+    expect(replaced.sort()).toEqual([
+      [2, 5],
+      [3, 4],
+      [4, 5],
+    ]);
   });
 });
 

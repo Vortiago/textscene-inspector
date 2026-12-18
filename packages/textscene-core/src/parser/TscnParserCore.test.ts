@@ -23,6 +23,15 @@ describe('TscnParserCore', () => {
     expect(scene.nodes[0]?.rawProperties).toEqual({ texture: '', position: 'Vector2(1, 2)' });
   });
 
+  it('keeps the first body of a sub-resource that an empty key repeats, as Godot 4.6.3 loads it', () => {
+    const content =
+      '[gd_scene format=3]\n\n[sub_resource type="BoxMesh" id="b"]\nsize = Vector3(2, 2, 2)\n= 1\nsize = Vector3(5, 5, 5)\n';
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.internalResources.find(({ id }) => id === 'b')?.data).toEqual({
+      size: 'Vector3(2, 2, 2)',
+    });
+  });
+
   it('reads a string that holds an `=` on the line after its key as the value', () => {
     const content = '[node name="Root" type="Node2D"]\nmetadata/a =\n"x=y"\nvisible = false\n';
     const { scene } = parser.parse(content, simpleCreator);
@@ -54,7 +63,7 @@ metadata/label =
     expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/label': '"caption"' });
   });
 
-  it('keeps later properties and headings in the lenient preview after an empty assignment', () => {
+  it('repeats the root heading after an empty assignment, so the scene builds no instance', () => {
     const content = `[gd_scene format=3]
 [node name="Root" type="Node"]
 metadata/label =
@@ -63,12 +72,10 @@ metadata/last = false
 [node name="Child" type="Node" parent="."]
 metadata/child = true`;
     const { scene } = parser.parse(content, simpleCreator);
-    expect(scene.nodes[0]?.rawProperties).toEqual({
-      'metadata/label': '"caption"',
-      'metadata/last': 'false',
-    });
+    expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/label': '"caption"' });
     expect(scene.nodes[0]?.children[0]?.rawProperties).toEqual({ 'metadata/child': 'true' });
     expect(scene.headingStop).toBeUndefined();
+    expect(scene.refusesToInstantiate).toBe(true);
   });
 
   it('still checks the file body between an empty assignment and the next declared heading', () => {

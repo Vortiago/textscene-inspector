@@ -30,6 +30,21 @@ describe('codeActions', () => {
     ]);
   });
 
+  it('repairs a key above an empty key, which reads its heading again', () => {
+    const text = [
+      '[node name="M" type="MeshInstance3D"]',
+      'mash = ExtResource("1")',
+      '= 1',
+      'visible = true',
+    ];
+    expect(titles(text.join('\n'))).toEqual(["Change 'mash' to 'mesh'"]);
+  });
+
+  it('repairs a heading that an empty key reads again once', () => {
+    const text = ['[node name="M" type="MeshInstnce3D"]', '= 1', 'visible = true'];
+    expect(titles(text.join('\n'))).toEqual(["Change 'MeshInstnce3D' to 'MeshInstance3D'"]);
+  });
+
   it('repairs a property key to its nearest catalogued spelling', () => {
     const text = ['[node name="M" type="MeshInstance3D"]', 'mash = ExtResource("1")'].join('\n');
     expect(titles(text)).toEqual(["Change 'mash' to 'mesh'"]);

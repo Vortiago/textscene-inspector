@@ -9,6 +9,7 @@ import {
   isReRooted,
   isSeatedAtOwnPathIn,
   orphanedNodes,
+  replacingSiblings,
   type SceneSeating,
 } from '../parser/sceneTreeBuilder.js';
 import { connectionEndResolver } from '../parser/connectionEnd.js';
@@ -19,6 +20,8 @@ type PlacementFacts = Pick<
   | 'orphanedNodes'
   | 'reRootedNames'
   | 'seatedOrphans'
+  | 'displacedNodes'
+  | 'replacedSiblings'
   | 'rootWithParent'
   | 'emptyParentHeadings'
   | 'idRecoveries'
@@ -34,10 +37,17 @@ export function placementFacts(
   seating: SceneSeating<RawNode>
 ): PlacementFacts {
   const orphans = orphanedNodes(origins, seating);
+  const outOfTree = replacingSiblings(seating);
+  const isInTree = ({ node }: NodeOrigin<RawNode>) => {
+    const seat = seating.seated.get(node);
+    return seat !== undefined && !outOfTree.has(seat);
+  };
   return {
     orphanedNodes: orphans,
     reRootedNames: reRootedNames(orphans, seating),
-    seatedOrphans: new Set(orphans.filter(({ node }) => seating.seated.has(node))),
+    seatedOrphans: new Set(orphans.filter(isInTree)),
+    displacedNodes: new Set(seating.displaced.keys()),
+    replacedSiblings: replacedSiblings(origins, seating),
     rootWithParent: rootDeclaringParent(origins),
     emptyParentHeadings: emptyParentHeadings(origins),
     idRecoveries: idRecoveries(origins, seating),
@@ -64,6 +74,14 @@ function idRecoveries(
     recoveries.set(origin, { kind: end.kind, via, viaPath: pathOf.get(seated.get(via.node)!) });
   });
   return recoveries;
+}
+
+function replacedSiblings(
+  origins: readonly NodeOrigin<RawNode>[],
+  { seated, displaced }: SceneSeating<RawNode>
+): Map<NodeOrigin<RawNode>, NodeOrigin<RawNode>> {
+  const originOf = new Map(origins.map((origin) => [seated.get(origin.node), origin]));
+  return new Map([...displaced].map(([earlier, later]) => [originOf.get(earlier)!, originOf.get(later)!]));
 }
 
 function reRootedNames(

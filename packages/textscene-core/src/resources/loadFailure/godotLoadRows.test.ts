@@ -5,6 +5,9 @@ import type { TscnNode } from '../../parser/types';
 import { resourceFailingReads, sceneFailingReads, type FailingReadKind } from './fileReads';
 import { sceneFailureOf } from './sceneFailure';
 
+/** A scene Godot loads but refuses to instantiate. */
+const NO_INSTANCE = Symbol('no instance');
+
 interface GodotRow {
   row: number;
   reads: string;
@@ -15,7 +18,9 @@ interface GodotRow {
   /** The line Godot prints where the parse stops, null where the file parses. */
   stop: string | null;
   /** The scene's nodes as Godot instantiates them, each Node2D's position where it is not zero. */
-  tree?: string;
+  tree?: string | typeof NO_INSTANCE;
+  /** The nodes of `tree` that enter the tree after `add_child`, where some never do. */
+  drawnTree?: string;
   /** The tree the previewer draws of a file Godot refuses: the lines a refused tag read belong to no node. */
   lenientTree?: string;
 }
@@ -2801,6 +2806,81 @@ Vector2(5, 5)
     stop: 'Parse Error: Parse error. [Resource file res://row227.tscn:5]',
     lenientTree: 'Root[B(1.0, 2.0)]',
   },
+  {
+    row: 228,
+    reads: 'an empty key in a [node] body, after which the loader reads the same heading again',
+    file: 'tscn',
+    text: '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="A" type="Node2D" parent="."]\nposition = Vector2(1, 0)\n= 7\nrotation = 1.0\nposition = Vector2(0, 2)\n',
+    failing: [],
+    stop: null,
+    tree: 'Root[A(1.0, 0.0), A(0.0, 2.0)]',
+    drawnTree: 'Root[A(0.0, 2.0)]',
+  },
+  {
+    row: 229,
+    reads: 'a quoted empty key in a [node] body',
+    file: 'tscn',
+    text: '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="A" type="Node2D" parent="."]\nposition = Vector2(1, 0)\n"" = 7\nposition = Vector2(0, 2)\n',
+    failing: [],
+    stop: null,
+    tree: 'Root[A(1.0, 0.0), A(0.0, 2.0)]',
+    drawnTree: 'Root[A(0.0, 2.0)]',
+  },
+  {
+    row: 230,
+    reads: 'a key whose value is a string on the next line, followed by an empty key',
+    file: 'tscn',
+    text: '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="A" type="Node2D" parent="."]\nmetadata/label =\n"caption" = 32\nposition = Vector2(2, 0)\n',
+    failing: [],
+    stop: null,
+    tree: 'Root[A, A(2.0, 0.0)]',
+    drawnTree: 'Root[A(2.0, 0.0)]',
+  },
+  {
+    row: 231,
+    reads: 'two empty keys in a [node] body, before the next heading',
+    file: 'tscn',
+    text: '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="A" type="Node2D" parent="."]\n= 1\n= 2\nposition = Vector2(0, 3)\n\n[node name="B" type="Node2D" parent="."]\n',
+    failing: [],
+    stop: null,
+    tree: 'Root[A, A, A(0.0, 3.0), B]',
+    drawnTree: 'Root[A(0.0, 3.0), B]',
+  },
+  {
+    row: 232,
+    reads: 'an empty key in the root [node] body, which repeats the root',
+    file: 'tscn',
+    text: '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n= 1\nposition = Vector2(4, 0)\n\n[node name="A" type="Node2D" parent="."]\n',
+    failing: [],
+    stop: null,
+    tree: NO_INSTANCE,
+  },
+  {
+    row: 233,
+    reads: '.tres: an empty key in the [resource] body',
+    file: 'tres',
+    text: '[gd_resource type="Resource" format=3]\n\n[resource]\nmetadata/a = 1\n= 1\nmetadata/b = 2\n',
+    failing: [],
+    stop: 'res://row233.tres:5 - Parse Error: Extra tag found when parsing main resource file.',
+  },
+  {
+    row: 234,
+    reads: 'an empty key whose value reads an undeclared ExtResource',
+    file: 'tscn',
+    text: '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="A" type="Node2D" parent="."]\n= ExtResource("9")\nposition = Vector2(0, 2)\n',
+    failing: [],
+    stop: 'Parse Error: Parse error. [Resource file res://row234.tscn:6]',
+  },
+  {
+    row: 235,
+    reads: 'an empty key whose value runs over two lines',
+    file: 'tscn',
+    text: '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="A" type="Node2D" parent="."]\n= [\n1, 2]\nposition = Vector2(0, 2)\n',
+    failing: [],
+    stop: null,
+    tree: 'Root[A, A(0.0, 2.0)]',
+    drawnTree: 'Root[A(0.0, 2.0)]',
+  },
 ];
 
 /** The path Godot loaded the row under, which its stop line names. */
@@ -2836,9 +2916,16 @@ function treeOf(node: TscnNode): string {
 }
 
 describe('the nodes of a file whose headings Godot 4.6.3 reads', () => {
-  it.each(ROWS.filter((row) => row.tree))('row $row: $reads', (row) => {
-    expect(new TscnParser().parse(row.text).nodes.map(treeOf).join(', ')).toBe(row.tree);
+  it.each(ROWS.filter((row) => typeof row.tree === 'string'))('row $row: $reads', (row) => {
+    expect(new TscnParser().parse(row.text).nodes.map(treeOf).join(', ')).toBe(row.drawnTree ?? row.tree);
   });
+
+  it.each(ROWS.filter((row) => row.tree === NO_INSTANCE))(
+    'row $row: $reads, and builds no instance',
+    (row) => {
+      expect(new TscnParser().parse(row.text).refusesToInstantiate).toBe(true);
+    }
+  );
 });
 
 describe('the nodes the previewer draws of a file whose heading Godot refuses', () => {
