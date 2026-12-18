@@ -5,7 +5,7 @@ import { parseTresFile } from '../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
 import { createFakeResourceLoader, type FakeResourceLoader } from './testing/createFakeResourceLoader';
-import { useResourceResolution, useSubOrExtResource } from './useSubOrExtResource';
+import { useResourceResolution } from './useSubOrExtResource';
 import './formats/binaryresource/index';
 
 const INLINE: TscnInternalResource = { id: 'mm', type: 'MultiMesh', data: { instance_count: '2' } };
@@ -32,14 +32,10 @@ function renderResolution(ref: string | undefined, fake: FakeResourceLoader = cr
 }
 
 function renderScoped(ref: string | undefined, fake: FakeResourceLoader = createFakeResourceLoader()) {
-  return renderHook(() => useSubOrExtResource(ref, SCENE), {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <ResourceLoaderProvider loader={fake.loader}>{children}</ResourceLoaderProvider>
-    ),
-  }).result;
+  return { current: renderResolution(ref, fake).current.scoped };
 }
 
-describe('useSubOrExtResource', () => {
+describe('the scoped resource of useResourceResolution', () => {
   it('scopes a SubResource to the pools it resolves in', () => {
     const scoped = renderScoped('SubResource("mm")').current!;
     expect(scoped.resource).toBe(INLINE);

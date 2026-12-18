@@ -86,8 +86,3 @@ export function usePathResolution(path: string | null): ResourceResolution {
     return { scoped, status: 'loaded', resourcePath: path, isNone: false };
   }, [path, file.status, file.value]);
 }
-
-/** The resource `ref` names in `pools`, or null while it is none, still loading or unreadable. */
-export function useSubOrExtResource(ref: string | undefined, pools: SceneResources): ScopedResource | null {
-  return useResourceResolution(ref, pools).scoped;
-}

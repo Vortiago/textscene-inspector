@@ -34,6 +34,21 @@ describe('nodePathAt', () => {
     expect(nodePathAt(new LanguageDocument(INSTANCED_TREE), { line: 6, character: 0 })).toBe('Inst/Sub/X');
   });
 
+  it.each([
+    ['a node a later sibling of its name replaced', 1],
+    ['a child of that node', 2],
+  ])('answers undefined on %s, which never enters the tree (node.cpp:1656)', (_what, line) => {
+    const document = new LanguageDocument(
+      [
+        '[node name="Root" type="Node3D"]',
+        '[node name="A" type="Node3D" parent="."]',
+        '[node name="C" type="Node3D" parent="A"]',
+        '[node name="A" type="Node3D" parent="."]',
+      ].join('\n')
+    );
+    expect(nodePathAt(document, { line, character: 1 })).toBeUndefined();
+  });
+
   it('answers undefined on a line outside every node section', () => {
     expect(nodePathAt(NESTED, { line: 10, character: 0 })).toBeUndefined();
   });

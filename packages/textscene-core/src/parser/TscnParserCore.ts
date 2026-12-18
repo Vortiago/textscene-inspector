@@ -191,7 +191,7 @@ export class TscnParserCore {
     let currentSection: SectionType = 'none';
     let currentHeading: ParsedHeading | null = null;
     let currentHeadingLine = 0;
-    let currentHeadingColumn = 1;
+    let currentHeadingColumns: HeadingColumns = { start: 0, end: 0 };
     // Where the next pass starts on its line: past a heading's `]`, Godot reads the rest of the line as body.
     let resumeColumn = 0;
     // A resumed line slices this strip: every resume column is outside a string, so its comment stays put.
@@ -229,7 +229,10 @@ export class TscnParserCore {
         const node = nodeCreator(currentHeading, currentProperties);
         if (node) {
           origins.push(
-            nodeOrigin(currentHeading, node, { line: currentHeadingLine, column: currentHeadingColumn })
+            nodeOrigin(currentHeading, node, {
+              line: currentHeadingLine,
+              column: currentHeadingColumns.start + 1,
+            })
           );
           observer?.onSectionBuilt?.(node, currentHeadingLine);
         }
@@ -291,6 +294,16 @@ export class TscnParserCore {
       return { line: end.line + 1, column: end.column };
     };
 
+    // An empty key ends the body, and the loader reads its tag again (resource_format_text.cpp:306).
+    const readTagAgain = (godotLine: number) => {
+      const heading = currentHeading!;
+      // The main resource refuses it (resource_format_text.cpp:838), and the lenient scan keeps one body.
+      if (headings.read(heading.type, godotLine)) return;
+      finalizeSection();
+      currentHeading = heading;
+      observer?.onSectionStart?.(heading, currentSection, currentHeadingLine, currentHeadingColumns);
+    };
+
     const finishEmptyAssignment = (godotLine: number, at: { line: number; column: number }) => {
       if (headings.isStopped()) return;
 
@@ -307,7 +320,10 @@ export class TscnParserCore {
         const text = withoutComments(consumed);
         addBodyValue(text, godotLine, escapedNewlinesIn(text));
       }
-      if (!refusal) return;
+      if (!refusal) {
+        readTagAgain(tokens.line);
+        return;
+      }
 
       const stop = lineAndColumnOf(lineStarts, tokens.tokenStart.offset, at.line - 1);
       headings.refuse({ error: refusal.message, code: refusal.code, line: tokens.line });
@@ -394,7 +410,7 @@ export class TscnParserCore {
       currentHeading = heading;
       currentSection = this.identifySection(heading);
       currentHeadingLine = line;
-      currentHeadingColumn = columns.start + 1;
+      currentHeadingColumns = columns;
       if (heading.type === 'gd_resource') headerResourceType = heading.attributes.type;
       const editablePath = heading.type === 'editable' ? heading.attributes.path : undefined;
       if (editablePath !== undefined) editableInstances.push(simplifiedNodePath(editablePath));

@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   orphanedNodes,
+  replacingSiblings,
   reseatedRoots,
   sceneSeating,
   seatedParents,
@@ -674,6 +675,111 @@ describe('seatScene', () => {
       expect(result[0]!.type).toBe('Node3D');
       expect(result[0]!.children[0]!.type).toBe('MeshInstance3D');
     });
+  });
+});
+
+describe('replacingSiblings', () => {
+  const positionOf = ({ rawProperties }: TscnNode) => rawProperties.position;
+  const at = (name: string, parent: string, x: number): TscnNode =>
+    node(name, parent, { rawProperties: { position: String(x) } });
+
+  it('maps each node out of the tree to the sibling that took it out first', () => {
+    const seating = seatScene(
+      originsOf([node('Root'), at('A', '.', 1), at('C', 'A', 2), at('C', 'A', 3), at('A', '.', 4)])
+    );
+    const replaced = [...replacingSiblings(seating)].map(([earlier, later]) => [
+      positionOf(earlier),
+      positionOf(later),
+    ]);
+    expect(replaced.sort()).toEqual([
+      ['1', '4'],
+      ['2', '3'],
+      ['3', '4'],
+    ]);
+  });
+
+  it('maps nothing where every sibling name is its own', () => {
+    expect(replacingSiblings(seatScene(originsOf([node('Root'), at('A', '.', 1), at('B', '.', 2)])))).toEqual(
+      new Map()
+    );
+  });
+});
+
+describe('seatScene: a sibling that repeats a name', () => {
+  const sub = (name: string, parent: string): TscnNode =>
+    node(name, parent, { instance: 'ExtResource("1")' });
+  const treeOf = (seat: TscnNode): string =>
+    seat.children.length ? `${seat.name}[${seat.children.map(treeOf).join(', ')}]` : seat.name;
+  const at = (name: string, parent: string, x: number): TscnNode =>
+    node(name, parent, { rawProperties: { position: String(x) } });
+
+  // The game draws only the later node: node.cpp:1656 overwrites the earlier, which never enters the tree.
+  it.each([
+    { case: 'two nodes', nodes: [at('A', '.', 1), at('A', '.', 2)], tree: 'Root[A]', kept: 2 },
+    {
+      case: 'three nodes',
+      nodes: [at('A', '.', 1), at('A', '.', 2), at('A', '.', 3)],
+      tree: 'Root[A]',
+      kept: 3,
+    },
+    {
+      case: 'a node with a child before the repeat',
+      nodes: [at('A', '.', 1), at('C', 'A', 5), at('A', '.', 2)],
+      tree: 'Root[A]',
+      kept: 2,
+    },
+    {
+      case: 'a node with a child after the repeat',
+      nodes: [at('A', '.', 1), at('A', '.', 2), at('C', 'A', 5)],
+      tree: 'Root[A[C]]',
+      kept: 2,
+    },
+    {
+      case: 'two nodes below an instance',
+      nodes: [sub('I', '.'), at('A', 'I', 1), at('A', 'I', 2)],
+      tree: 'Root[I[A]]',
+      kept: 2,
+      path: 'I/A',
+    },
+    {
+      case: 'an instance, then a typed node',
+      nodes: [sub('A', '.'), at('A', '.', 2)],
+      tree: 'Root[A]',
+      kept: 2,
+    },
+    {
+      case: 'a typed node, then an instance',
+      nodes: [at('A', '.', 2), { ...sub('A', '.'), rawProperties: { position: '9' } }],
+      tree: 'Root[A]',
+      kept: 9,
+    },
+    {
+      case: 'a sibling between the two',
+      nodes: [at('A', '.', 1), at('B', '.', 3), at('A', '.', 2)],
+      tree: 'Root[B, A]',
+      kept: 2,
+    },
+  ])('keeps only the later of $case, as Godot 4.6.3 draws it', ({ nodes, tree, kept, path = 'A' }) => {
+    const seating = seatScene(originsOf([node('Root'), ...nodes]));
+    const root = seating.roots[0]!;
+    const resolution = seating.resolve(path);
+
+    expect(treeOf(root)).toBe(tree);
+    expect(resolution.status === 'found' && resolution.node.rawProperties.position).toBe(String(kept));
+  });
+
+  it('keeps two override headings of one instanced node, which add no node', () => {
+    const override = (name: string): TscnNode => node(name, 'I', { type: '', overridesExistingNode: true });
+
+    const root = build([node('Root'), sub('I', '.'), override('X'), override('X')])[0]!;
+
+    expect(treeOf(root)).toBe('Root[I[X, X]]');
+  });
+
+  it('finds nothing at the path of a child the earlier node held', () => {
+    const seating = seatScene(originsOf([node('Root'), node('A', '.'), node('C', 'A'), node('A', '.')]));
+
+    expect(seating.resolve('A/C').status).toBe('missing');
   });
 });
 

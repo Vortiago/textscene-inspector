@@ -29,6 +29,12 @@ export const FILE_DIAGNOSTICS = {
     ruleName: 'unresolved-parent-path',
     grounding: { kind: 'engine', at: 'packed_scene.cpp:208-215' },
   },
+  /** A node a later same-named sibling replaces (packed_scene.cpp:541), which Godot does not report. */
+  replacedSibling: {
+    severity: 'warning',
+    ruleName: 'replaced-sibling',
+    grounding: { kind: 'engine', at: 'node.cpp:1656' },
+  },
   /**
    * `parent=""`, which the text loader cannot read: it calls `prepend_period()` on the NodePath unconditionally
    * (`resource_format_text.cpp:206-207`), which dereferences `data` with no null check (`node_path.cpp:43-44`), and

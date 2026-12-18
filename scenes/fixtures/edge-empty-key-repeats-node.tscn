@@ -1,0 +1,40 @@
+; The variables: an empty key, after which Godot's loader reads the same heading again
+; (godotLoadRows.test.ts, TscnParserCore.test.ts), and two siblings of one name, of which the game
+; draws only the later (sceneTreeBuilder.test.ts). Godot draws one unrotated blue square, one green
+; square and a red panel.
+; No other golden: none has an empty key or two siblings of one name.
+
+[gd_scene format=3]
+
+[sub_resource type="StyleBoxFlat" id="Style"]
+bg_color = Color(0.9, 0.2, 0.2, 1)
+= 0
+bg_color = Color(0.2, 0.4, 0.9, 1)
+
+[node name="Root" type="Node2D"]
+
+[node name="Square" type="Polygon2D" parent="."]
+rotation = 0.5
+color = Color(0.9, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 120, 0, 120, 120, 0, 120)
+= 0
+position = Vector2(200, 40)
+color = Color(0.2, 0.4, 0.9, 1)
+polygon = PackedVector2Array(0, 0, 120, 0, 120, 120, 0, 120)
+
+[node name="Pair" type="Polygon2D" parent="."]
+position = Vector2(40, 240)
+color = Color(0.9, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 120, 0, 120, 120, 0, 120)
+
+[node name="Pair" type="Polygon2D" parent="."]
+position = Vector2(400, 240)
+color = Color(0.2, 0.8, 0.3, 1)
+polygon = PackedVector2Array(0, 0, 120, 0, 120, 120, 0, 120)
+
+[node name="Panel" type="Panel" parent="."]
+offset_left = 600.0
+offset_top = 40.0
+offset_right = 760.0
+offset_bottom = 160.0
+theme_override_styles/panel = SubResource("Style")

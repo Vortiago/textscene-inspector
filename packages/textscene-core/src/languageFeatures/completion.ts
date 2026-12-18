@@ -14,7 +14,7 @@ import type { DocumentSection, LanguageDocument, PropertyLocation } from './docu
 import { enumEntriesOf } from './hints.js';
 import { inPathOrder } from '../resources/resPath.js';
 import { declaredResources, openReferenceAt, type ResourceRefKind } from './resourceRefs.js';
-import { seatedNodePaths } from './nodeSeating.js';
+import { replacedNodeSections, seatedNodePaths } from './nodeSeating.js';
 import { SCENE_ROOT_PATH } from '../utils/nodePath.js';
 import { atOrBefore, headingAttribute, propertyKeyRange, spanContains } from './ranges.js';
 import { stringLiteral } from '../godot/string/string.js';
@@ -129,16 +129,17 @@ function classNameItems(section: DocumentSection): readonly CompletionItem[] {
   return typeItems(resourceClassNames(), 'resourceType');
 }
 
-/**
- * What a heading's `parent=` may name: the path of a node seated above it. Godot creates the
- * nodes in file order and resolves each parent then (`packed_scene.cpp:157-165, 205-215`), so the
- * node itself, every node below it and every stranded node are no parent.
- */
+/** What `parent=` may name: a node in the tree when Godot reads the heading (packed_scene.cpp:157). */
 function parentItems(document: LanguageDocument, heading: DocumentSection): readonly CompletionItem[] {
   // File order, not the line: a heading earlier on the same line is above this one too.
   const before = new Set(document.sections.slice(0, document.sections.indexOf(heading)));
+  const replaced = replacedNodeSections(document);
+  const isInTreeBefore = (section: DocumentSection) => {
+    const later = replaced.get(section);
+    return before.has(section) && (later === undefined || !before.has(later));
+  };
   const paths = [...seatedNodePaths(document)]
-    .filter(([section]) => before.has(section))
+    .filter(([section]) => isInTreeBefore(section))
     .map(([, path]) => (path === SCENE_ROOT_PATH ? TEXT_RESOURCE_ROOT_PARENT : path));
   return [...new Set(paths)].map((path) => ({
     label: path,

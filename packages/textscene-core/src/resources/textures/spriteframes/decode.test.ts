@@ -9,7 +9,7 @@ import { SPRITE_FRAME_MINIMUM_DURATION } from '../../../godot/scene/spriteFrames
 
 /** The animations a SpriteFrames with this `animations` value decodes to, empty for none. */
 function animationsOf(animations: string): Map<string, SpriteFramesAnimation> {
-  return decodeSpriteFrames({ animations })?.animations ?? new Map();
+  return decodeSpriteFrames({ animations }, String)?.animations ?? new Map();
 }
 
 // The exact shape Godot writes.
@@ -39,13 +39,13 @@ const ANIMATIONS = `[{
 
 describe('decodeSpriteFrames', () => {
   it('decodes a SpriteFrames section into its animations map', () => {
-    const data = decodeSpriteFrames({ animations: ANIMATIONS });
+    const data = decodeSpriteFrames({ animations: ANIMATIONS }, String);
     expect([...data!.animations.keys()]).toEqual(['right', 'up']);
     expect(data!.animations.get('up')!.fps).toBe(8);
   });
 
   it('keeps the constructor’s empty default animation when the property is absent', () => {
-    const data = decodeSpriteFrames({});
+    const data = decodeSpriteFrames({}, String);
     expect(data?.hasAuthoredAnimations).toBe(false);
     expect([...data!.animations.entries()]).toEqual([
       ['default', { name: 'default', frames: [], durations: [], fps: 5, loop: true }],
@@ -54,8 +54,8 @@ describe('decodeSpriteFrames', () => {
 
   it('returns null when the value parses to no animations at all', () => {
     // An empty array and unparseable text are the same answer: nothing to show.
-    expect(decodeSpriteFrames({ animations: '[]' })).toBeNull();
-    expect(decodeSpriteFrames({ animations: 'not an animations literal' })).toBeNull();
+    expect(decodeSpriteFrames({ animations: '[]' }, String)).toBeNull();
+    expect(decodeSpriteFrames({ animations: 'not an animations literal' }, String)).toBeNull();
   });
 });
 

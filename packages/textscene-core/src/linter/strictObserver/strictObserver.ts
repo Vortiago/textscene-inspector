@@ -1,5 +1,6 @@
 import type { ParseObserver } from '../../parser/TscnParserCore.js';
 import type { BuiltSection } from '../../parser/types.js';
+import type { ParsedHeading } from '../../parser/utils.js';
 import type { ParseError, SectionLines } from '../types.js';
 import { headingReads, type HeadingReads } from './headingReads.js';
 import { instancedPaths } from './instancedPaths.js';
@@ -25,6 +26,8 @@ export function strictObserver(): StrictObserver {
   const isRootHeading = rootHeadingCounter();
   // Written on each heading. Every refusal raised while it is set is about that section.
   let owner: SectionOwner | null = null;
+  // An empty key makes the scan open the same heading again, whose own refusals are already reported.
+  let previousHeading: ParsedHeading | null = null;
 
   const observer: ParseObserver = {
     onError: (error) => {
@@ -42,8 +45,11 @@ export function strictObserver(): StrictObserver {
 
     onSectionStart: (heading, section, line, columns) => {
       const column = columns.start + 1;
-      reads.read(heading, line, column);
+      const isReadAgain = heading === previousHeading;
+      previousHeading = heading;
       lines.start(column);
+      if (isReadAgain) return;
+      reads.read(heading, line, column);
       if (section !== 'node') {
         owner = sectionOwnerOf(heading, section);
         return;

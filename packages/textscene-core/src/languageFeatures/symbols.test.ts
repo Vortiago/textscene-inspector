@@ -99,7 +99,7 @@ describe('documentSymbols', () => {
 });
 
 describe('documentSymbols with two siblings sharing a name', () => {
-  it('nests a child under the later sibling, the one its parent= reaches', () => {
+  it('nests a child under the later sibling, and lists the earlier one outside the tree', () => {
     // A running game's child lookup keeps the later of two same-named siblings (node.cpp:1656).
     const document = new LanguageDocument(
       [
@@ -109,8 +109,14 @@ describe('documentSymbols with two siblings sharing a name', () => {
         '[node name="B" type="Node3D" parent="A"]',
       ].join('\n')
     );
-    const [first, second] = only(documentSymbols(document)).children;
-    expect([first?.children.length, second?.children.map(({ name }) => name)]).toEqual([0, ['B']]);
+    const outline = documentSymbols(document).map(({ name, children }) => [
+      name,
+      children.map((child) => [child.name, child.children.map((grandchild) => grandchild.name)]),
+    ]);
+    expect(outline).toEqual([
+      ['Root', [['A', ['B']]]],
+      ['A', []],
+    ]);
   });
 });
 
