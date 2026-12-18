@@ -427,6 +427,12 @@ describe('godotTriangleVertices', () => {
     expect(Array.from(godotTriangleVertices(geometry))).toEqual([0, 1, 2, 4, 5, 6]);
   });
 
+  it('leaves out the LODs after the full surface', () => {
+    const lods = [{ edgeLength: 0.5, indices: [0, 2, 3] }];
+    const geometry = godotSurfacesGeometry([{ ...quad([0, 1, 2, 0, 2, 3]), lods }]);
+    expect(Array.from(godotTriangleVertices(geometry))).toEqual([0, 1, 2, 0, 2, 3]);
+  });
+
   it('reads a geometry with no index three vertices at a time, in the stored winding', () => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));

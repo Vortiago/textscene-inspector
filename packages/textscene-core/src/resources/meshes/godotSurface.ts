@@ -12,6 +12,7 @@ import {
   MESH_DEFAULT_NORMAL_Z,
 } from '../../godot/rendering/meshArrayFormat.js';
 import { UV2_ATTRIBUTE } from './uv2.js';
+import { appendSurfaceLods, type GodotLod } from './surfaceLods.js';
 import type { NormalFrame } from './arraymesh/vertexBuffers.js';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.js';
 import { FIRST_CORNER_LAST } from '../../shaders/template/emulatedPoints.js';
@@ -51,6 +52,8 @@ export interface GodotSurface {
   customs?: readonly (Float32Array | undefined)[];
   /** Three per triangle, or one per drawn point. */
   indices: ArrayLike<number>;
+  /** A triangle surface's LODs, finest first, or undefined for none. */
+  lods?: readonly GodotLod[];
   /**
    * `'points'` for Godot's `PRIMITIVE_POINTS`: one point per index, drawn at the material's point
    * size. `'lines'` for `PRIMITIVE_LINES` and `PRIMITIVE_LINE_STRIP`: two indices per segment.
@@ -247,6 +250,13 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
   });
   if (isListed) geometry.userData[DRAWN_PRIMITIVE] = primitive;
   if (isSkinned) geometry.userData[SURFACE_BONE_COUNTS] = surfaces.map((s) => boneCountOf(s.bones));
+  // After the normals: three derives missing ones from every index, and the LODs' would count twice.
+  if (surfaces.some((s) => s.lods?.length))
+    appendSurfaceLods(
+      geometry,
+      surfaces.map((s) => s.lods ?? []),
+      vertexStarts
+    );
   return withSurfaceStarts(geometry, vertexStarts);
 }
 
@@ -275,7 +285,11 @@ const TURNED_CORNERS = [2, 1, 0] as const;
  */
 export function godotTriangleVertices(geometry: THREE.BufferGeometry): Uint32Array {
   const index = geometry.getIndex()?.array;
-  const vertexCount = index ? index.length : geometry.getAttribute('position').count;
+  // The draw range ends before the LODs that follow the full surfaces.
+  const vertexCount = Math.min(
+    index ? index.length : geometry.getAttribute('position').count,
+    geometry.drawRange.count
+  );
   const vertices = new Uint32Array(vertexCount - (vertexCount % 3));
   const corners = geometry.userData[FIRST_CORNER_LAST] === 3 ? TURNED_CORNERS : SWAPPED_CORNERS;
   for (let slot = 0; slot < vertices.length; slot += 3) {

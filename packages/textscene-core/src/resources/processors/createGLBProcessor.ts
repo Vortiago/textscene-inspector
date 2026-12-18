@@ -25,7 +25,7 @@ import {
   importClipOptions,
   importExternalMaterials,
   importEnsuresTangents,
-  importGeneratesLods,
+  importLodGeneration,
   importGltfNaming,
   importLightmapUnwrap,
   importNodeLayers,
@@ -271,7 +271,7 @@ export function createGLBProcessor(
         lightmapUv: await readLightmapUv(path, sidecar, fileEventBus, dependencies),
         imageImport: importedImages(path, images, fileEventBus, dependencies),
         ensuresTangents: importEnsuresTangents(sidecar),
-        generatesLods: importGeneratesLods(sidecar),
+        lodGeneration: importLodGeneration(sidecar),
       });
       applyImportSidecar(object, path, sidecar);
       const options = nameImportedClips(object, sidecar);

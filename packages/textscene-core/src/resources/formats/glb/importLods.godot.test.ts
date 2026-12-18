@@ -5,34 +5,32 @@ import { importedSurface } from './testing/importedSurface';
 import type { SurfaceGlb } from './testing/surfaceGlb.mjs';
 import measured from './importLods.godot.json';
 
-type GodotVertices = { positions: number[][]; normals: number[][]; uvs: number[][] };
+type GodotVertices = { positions: number[][]; normals: number[][]; uvs: number[][]; colors: number[][] };
 type GodotLod = { distance: number; indices: number[] };
 type MeasuredCase = SurfaceGlb & { name: string; godot: { vertices: GodotVertices; lods: GodotLod[] } };
 
 const cases = measured.cases as MeasuredCase[];
 
-/** Six digits: our float32 lanes and Godot's nine-digit dump agree that far. */
-const key = (lanes: number[]) => lanes.map((lane) => lane.toFixed(5)).join(',');
+/** Five decimals, with a lane that rounds to zero unsigned: float32 lanes and Godot's dump agree that far. */
+const key = (lanes: number[]) => lanes.map((lane) => (Math.abs(lane) < 5e-6 ? 0 : lane).toFixed(5)).join(',');
 
 /** Each Godot vertex as the attributes it draws with, so two equal vertices count as one. */
-function godotVertexKeys({ positions, normals, uvs }: GodotVertices): string[] {
-  return positions.map((position, vertex) => key([...position, ...normals[vertex]!, ...(uvs[vertex] ?? [])]));
+function godotVertexKeys({ positions, normals, uvs, colors }: GodotVertices): string[] {
+  return positions.map((position, vertex) =>
+    key([...position, ...(normals[vertex] ?? []), ...(uvs[vertex] ?? []), ...(colors[vertex] ?? [])])
+  );
 }
 
 function ourVertexKeys(geometry: THREE.BufferGeometry): string[] {
-  const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
-  return Array.from({ length: position.count }, (_, vertex) =>
-    key([
-      position.getX(vertex),
-      position.getY(vertex),
-      position.getZ(vertex),
-      normal.getX(vertex),
-      normal.getY(vertex),
-      normal.getZ(vertex),
-      ...(uv ? [uv.getX(vertex), uv.getY(vertex)] : []),
-    ])
+  const attributes = ['position', 'normal', 'uv', 'color'].flatMap(
+    (name) => geometry.getAttribute(name) ?? []
+  );
+  return Array.from({ length: geometry.getAttribute('position').count }, (_, vertex) =>
+    key(
+      attributes.flatMap((attribute) =>
+        Array.from({ length: attribute.itemSize }, (_, lane) => attribute.getComponent(vertex, lane))
+      )
+    )
   );
 }
 
@@ -50,9 +48,10 @@ describe.each(cases)("the LODs Godot's import gives $name", (surface) => {
   it('have the same count and distances', async () => {
     const { geometry } = await importedSurface(surface);
 
-    const lods = surfaceLods(geometry)![0]!;
+    const lods = surfaceLods(geometry)?.[0] ?? [];
     expect(lods.map((lod) => lod.count)).toEqual(surface.godot.lods.map((lod) => lod.indices.length));
-    lods.forEach((lod, at) => expect(lod.edgeLength).toBeCloseTo(surface.godot.lods[at]!.distance, 6));
+    // Relative, to five digits: Godot rounds a skin's rest pose in float transforms.
+    lods.forEach((lod, at) => expect(lod.edgeLength / surface.godot.lods[at]!.distance).toBeCloseTo(1, 5));
   });
 
   it.each(surface.godot.lods.map((_, lod) => ({ lod })))(

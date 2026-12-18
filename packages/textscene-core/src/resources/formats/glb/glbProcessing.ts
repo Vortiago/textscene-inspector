@@ -16,7 +16,7 @@ import {
 } from '../../../godot/import/gltfImportNames';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_NORMAL_MERGE_ANGLE } from '../../../godot/import/generateLods';
+import type { LodGeneration } from '../../../parser/importParser';
 import { usesGodotSingleRoot } from '../../../godot/import/gltf';
 import { gltfBlendShapeTables } from '../../../godot/import/gltfBlendShapes';
 import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv';
@@ -155,8 +155,8 @@ export interface GlbLoadOptions {
   imageImport: GltfImageImport;
   /** The sidecar's `meshes/ensure_tangents`: generate the tangents a surface lacks. */
   ensuresTangents: boolean;
-  /** The sidecar's `meshes/generate_lods`. */
-  generatesLods: boolean;
+  /** Which meshes get LODs, null when none does. */
+  lodGeneration: LodGeneration | null;
 }
 
 /**
@@ -172,7 +172,7 @@ export async function createGLBMesh(
     lightmapUv,
     imageImport,
     ensuresTangents,
-    generatesLods,
+    lodGeneration,
   }: GlbLoadOptions
 ): Promise<THREE.Object3D> {
   const GLTFLoader = await loadGLTFLoader();
@@ -188,8 +188,6 @@ export async function createGLBMesh(
   await addTargetTangents(root, gltf, ensuresTangents);
   const names = gltfImportNames(gltf.parser.json, naming);
   if (lightmapUv) await applyLightmapUv(gltf, root, lightmapUv, names.meshes);
-  // After the lightmap unwrap, as Godot's import (`resource_importer_scene.cpp:2680-2717`).
-  if (generatesLods) (await import('./importLods')).addImportLods(root, DEFAULT_NORMAL_MERGE_ANGLE);
   // GLTFLoader returns embedded clips on `gltf.animations`. The root's `.animations`
   // is where GLBSceneRoot plays them from and where `cloneWithMaterials` copies them.
   root.animations = gltf.animations;
@@ -197,6 +195,9 @@ export async function createGLBMesh(
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
   root = groupFrames(root);
+  // After the lightmap unwrap (`resource_importer_scene.cpp:2680-2717`), and once the skeletons have frames.
+  if (lodGeneration)
+    (await import('./importLods')).addImportLods(root, gltf.parser.associations, names.meshes, lodGeneration);
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
   startBlendShapesAtZero(root);

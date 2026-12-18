@@ -13,9 +13,6 @@ const f = Math.fround;
 const CMP_EPSILON = 0.00001;
 const CMP_EPSILON2 = CMP_EPSILON * CMP_EPSILON;
 
-/** The `lods/normal_merge_angle` of a mesh that sets none (resource_importer_scene.cpp:2619). */
-export const DEFAULT_NORMAL_MERGE_ANGLE = 20;
-
 /** Only LODs within one mesh extent of error can be picked (importer_mesh.cpp:455). */
 const MAX_MESH_ERROR = 1;
 const MIN_TARGET_INDICES = 12;
@@ -24,6 +21,8 @@ const MIN_TARGET_INDICES = 12;
 export interface LodSourceSurface {
   /** `xyz` per vertex. */
   readonly positions: Float32Array;
+  /** `positions` in the skin's rest pose, which the simplifier reads in their place. */
+  readonly posedPositions?: Float32Array;
   /** `xyz` per vertex, or undefined for a surface with no ARRAY_NORMAL. */
   readonly normals?: Float32Array;
   /** `xyzw` per vertex, or undefined for a surface with no ARRAY_TANGENT. */
@@ -102,9 +101,10 @@ function mergeVertices(
   normals: Float32Array,
   normalMergeAngle: number
 ): MergedVertices {
-  const { positions, uvs, uv2s, tangents, colors } = surface;
+  const { uvs, uv2s, tangents, colors } = surface;
+  const positions = surface.posedPositions ?? surface.positions;
   const vertexCount = positions.length / 3;
-  const threshold = f(Math.cos(f(normalMergeAngle * f(f(Math.PI) / 180))));
+  const threshold = f(Math.cos(f(f(normalMergeAngle) * f(f(Math.PI) / 180))));
   const byPosition = new Map<string, { merged: number; source: number }[]>();
   const remap = new Int32Array(vertexCount);
   const inverseRemap: number[] = [];

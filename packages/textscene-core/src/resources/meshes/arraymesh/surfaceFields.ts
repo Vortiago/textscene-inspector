@@ -91,6 +91,37 @@ export function readMaterialRef(block: string): string | undefined {
   return /"material"\s*:\s*([^,\n}]+)/.exec(block)?.[1]?.trim();
 }
 
+/** One stored LOD: Godot's `edge_length` and its index data, still in Godot's winding. */
+export interface StoredLod {
+  edgeLength: number;
+  indices: Uint32Array;
+}
+
+const LODS_RE = /"lods"\s*:\s*\[([^\]]*)\]/;
+const LOD_ENTRY_RE = /([^,\s][^,]*?)\s*,\s*PackedByteArray\(([^)]*)\)/g;
+
+/** `edge_length` and index bytes (mesh.cpp:1626), 16-bit to 65536 vertices (rendering_server.cpp:1346). */
+export function readLods(block: string, vertexCount: number): StoredLod[] {
+  const body = LODS_RE.exec(block)?.[1];
+  if (body === undefined) return [];
+  const width = vertexCount <= 65536 ? 2 : 4;
+  const lods: StoredLod[] = [];
+  for (const [, length, bytesBody] of body.matchAll(LOD_ENTRY_RE)) {
+    const edgeLength = parseGodotFloat(length!);
+    const bytes = parsePackedByteArrayBody(bytesBody!);
+    if (edgeLength === null || !bytes) {
+      warn('[ArrayMesh] a surface LOD is not an edge length and a PackedByteArray, so it is ignored');
+      continue;
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const indices = Uint32Array.from({ length: Math.floor(bytes.byteLength / width) }, (_, at) =>
+      width === 2 ? view.getUint16(at * 2, true) : view.getUint32(at * 4, true)
+    );
+    lods.push({ edgeLength: Math.fround(edgeLength), indices });
+  }
+  return lods;
+}
+
 /** Written only by `byteArrayField`. Never cleared: a mesh reads a fixed handful of keys. */
 const BYTE_ARRAY_FIELDS = new Map<string, (text: string) => string | null>();
 

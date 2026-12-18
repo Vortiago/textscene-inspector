@@ -1,42 +1,49 @@
 import * as THREE from 'three';
+import type { GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { GODOT_TRIANGLE_CORNER_ORDER } from '../../../godot/import/gltf';
-import { generateLods, type GeneratedLod, type LodSourceSurface } from '../../../godot/import/generateLods';
+import type { LodGeneration } from '../../../parser/importParser';
+import { skeletonFrame } from './skinnedMeshSpace';
+import { generateLods, type LodSourceSurface } from '../../../godot/import/generateLods';
 import { geometryPrimitive } from '../../meshes/godotSurface';
-import { setSurfaceLods } from '../../meshes/surfaceLods';
+import { appendSurfaceLods } from '../../meshes/surfaceLods';
 import { UV2_ATTRIBUTE } from '../../meshes/uv2';
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
-/** LODs follow the indices; the draw range keeps the full surface (resource_importer_scene.cpp:2715). */
-export function addImportLods(root: THREE.Object3D, normalMergeAngle: number): void {
-  const surfaces = new Set<THREE.BufferGeometry>();
+/** `meshIds` holds each glTF mesh's import id (resource_importer_scene.cpp:2715). */
+export function addImportLods(
+  root: THREE.Object3D,
+  associations: GLTFParser['associations'],
+  meshIds: readonly string[],
+  generation: LodGeneration
+): void {
+  root.updateMatrixWorld(true);
+  const done = new Set<THREE.BufferGeometry>();
   root.traverse((object) => {
-    if (object instanceof THREE.Mesh && geometryPrimitive(object.geometry) === 'triangles')
-      surfaces.add(object.geometry);
+    if (!(object instanceof THREE.Mesh) || done.has(object.geometry)) return;
+    if (geometryPrimitive(object.geometry) !== 'triangles') return;
+    const mesh = associations.get(object)?.meshes;
+    const normalMergeAngle = generation.normalMergeAngle(meshIds[mesh ?? -1] ?? '');
+    if (normalMergeAngle === null) return;
+    done.add(object.geometry);
+    addLods(object, normalMergeAngle);
   });
-  for (const geometry of surfaces) addLods(geometry, normalMergeAngle);
 }
 
-function addLods(geometry: THREE.BufferGeometry, normalMergeAngle: number): void {
+function addLods(mesh: THREE.Mesh, normalMergeAngle: number): void {
+  const { geometry } = mesh;
   const corners = cornersOf(geometry);
   // Godot keeps only the vertices a triangle uses, in their order (`gltf_document.cpp:1496-1515`).
   const kept = keptVertices(corners, geometry.getAttribute('position').count);
-  const lods = generateLods(godotSurface(geometry, corners, kept), normalMergeAngle);
+  const lods = generateLods(godotSurface(mesh, corners, kept), normalMergeAngle);
   if (lods.length === 0) return;
 
-  const lodIndexCount = lods.reduce((count, lod) => count + lod.indices.length, 0);
-  const indices = new Uint32Array(corners.length + lodIndexCount);
-  indices.set(corners);
-  let start = corners.length;
-  const table = lods.map((lod) => {
-    writeInThreeWinding(indices, start, lod, kept.vertices);
-    const entry = { edgeLength: lod.distance, start, count: lod.indices.length };
-    start += lod.indices.length;
-    return entry;
-  });
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  geometry.setDrawRange(0, corners.length);
-  setSurfaceLods(geometry, [table]);
+  if (!geometry.index) geometry.setIndex(new THREE.BufferAttribute(corners, 1));
+  const inGeometry = lods.map((lod) => ({
+    edgeLength: lod.distance,
+    indices: Uint32Array.from(lod.indices, (vertex) => kept.vertices[vertex]!),
+  }));
+  appendSurfaceLods(geometry, [inGeometry], [0]);
 }
 
 /** The geometry's triangles as three draws them: its index, or each vertex in turn. */
@@ -65,11 +72,8 @@ function keptVertices(corners: Uint32Array, vertexCount: number): KeptVertices {
 }
 
 /** The surface's arrays as `ImporterMesh` holds them, with each triangle's corners in Godot's order. */
-function godotSurface(
-  geometry: THREE.BufferGeometry,
-  corners: Uint32Array,
-  kept: KeptVertices
-): LodSourceSurface {
+function godotSurface(mesh: THREE.Mesh, corners: Uint32Array, kept: KeptVertices): LodSourceSurface {
+  const { geometry } = mesh;
   const lanes = (name: string, width: number) => {
     const attribute = geometry.getAttribute(name) as Attribute | undefined;
     return attribute && keptLanes(attribute, kept.vertices, width);
@@ -79,8 +83,10 @@ function godotSurface(
     GODOT_TRIANGLE_CORNER_ORDER.forEach(
       (from, to) => (indices[i + to] = kept.keptIndex[corners[i + from]!]!)
     );
+  const positions = lanes('position', 3)!;
   return {
-    positions: lanes('position', 3)!,
+    positions,
+    posedPositions: mesh instanceof THREE.SkinnedMesh ? restPosed(mesh, positions, kept.vertices) : undefined,
     normals: lanes('normal', 3),
     tangents: lanes('tangent', 4),
     uvs: lanes('uv', 2),
@@ -91,6 +97,35 @@ function godotSurface(
   };
 }
 
+/** `positions` in the skeleton's rest pose (importer_mesh.cpp:345-358, resource_importer_scene.cpp:2569). */
+function restPosed(mesh: THREE.SkinnedMesh, positions: Float32Array, vertices: Uint32Array): Float32Array {
+  const frame = skeletonFrame(mesh);
+  const toFrame = frame ? frame.matrixWorld.clone().invert() : new THREE.Matrix4();
+  const poses = mesh.skeleton.bones.map((bone, bind) =>
+    toFrame.clone().multiply(bone.matrixWorld).multiply(mesh.skeleton.boneInverses[bind]!)
+  );
+  const joints = mesh.geometry.getAttribute('skinIndex');
+  const weights = mesh.geometry.getAttribute('skinWeight');
+  const posed = new Float32Array(positions.length);
+  const vertex = new THREE.Vector3();
+  const sum = new THREE.Vector3();
+  vertices.forEach((source, kept) => {
+    sum.set(0, 0, 0);
+    for (let influence = 0; influence < joints.itemSize; influence++) {
+      const weight = weights.getComponent(source, influence);
+      if (weight < FLOAT_EPSILON) continue;
+      const pose = poses[joints.getComponent(source, influence)];
+      if (!pose) continue;
+      sum.addScaledVector(vertex.fromArray(positions, kept * 3).applyMatrix4(pose), weight);
+    }
+    sum.toArray(posed, kept * 3);
+  });
+  return posed;
+}
+
+/** `FLT_EPSILON`, below which Godot skips a bone weight (importer_mesh.cpp:281). */
+const FLOAT_EPSILON = 1.1920929e-7;
+
 /** A lane past the attribute's own reads as 1, as the alpha of a glTF RGB colour. */
 function keptLanes(attribute: Attribute, vertices: Uint32Array, width: number): Float32Array {
   const lanes = new Float32Array(vertices.length * width);
@@ -99,17 +134,4 @@ function keptLanes(attribute: Attribute, vertices: Uint32Array, width: number): 
       lanes[kept * width + lane] = lane < attribute.itemSize ? attribute.getComponent(vertex, lane) : 1;
   });
   return lanes;
-}
-
-/** `lod`'s triangles at `start`, back in the geometry's vertices and three's corner order. */
-function writeInThreeWinding(
-  target: Uint32Array,
-  start: number,
-  lod: GeneratedLod,
-  vertices: Uint32Array
-): void {
-  for (let i = 0; i < lod.indices.length; i += 3)
-    GODOT_TRIANGLE_CORNER_ORDER.forEach(
-      (from, to) => (target[start + i + to] = vertices[lod.indices[i + from]!]!)
-    );
 }
