@@ -107,10 +107,28 @@ describe('the occluders of a scene', () => {
       jobs: settlingJobs,
       onBuilt: () => {},
       work,
+      isCulledByRoot: true,
     });
     expect(work.pending()).toBe(1);
     await settleBuilds();
     expect(work.pending()).toBe(0);
+  });
+
+  it('waits for a view that culls before it builds, when the root viewport does not cull', () => {
+    const scene = new THREE.Scene();
+    const work = createWorkCount();
+    const object = quadAt(scene, -5);
+    registerOccluder(scene, {
+      mesh: QUAD,
+      object,
+      jobs: settlingJobs,
+      onBuilt: () => {},
+      work,
+      isCulledByRoot: false,
+    });
+    expect(work.pending()).toBe(0);
+    sceneOccluders(scene)!.update();
+    expect(work.pending()).toBe(1);
   });
 
   it("ends the view's work when it leaves before the BVH lands", () => {
@@ -122,6 +140,7 @@ describe('the occluders of a scene', () => {
       jobs: settlingJobs,
       onBuilt: () => {},
       work,
+      isCulledByRoot: true,
     });
     leave();
     expect(work.pending()).toBe(0);
@@ -199,6 +218,7 @@ describe('the occluders of a scene', () => {
       jobs,
       onBuilt: () => {},
       work: null,
+      isCulledByRoot: true,
     });
     sceneOccluders(scene)!.update();
     leave();

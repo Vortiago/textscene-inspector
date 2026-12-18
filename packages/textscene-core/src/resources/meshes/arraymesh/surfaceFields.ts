@@ -109,7 +109,9 @@ export function readLods(block: string, vertexCount: number): GodotLod[] {
       continue;
     }
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const indices = Uint32Array.from({ length: Math.floor(bytes.byteLength / width) }, (_, at) =>
+    // Only whole triangles: a draw drops a trailing partial one, and the corner reorder needs triangles.
+    const corners = Math.floor(bytes.byteLength / width / 3) * 3;
+    const indices = Uint32Array.from({ length: corners }, (_, at) =>
       width === 2 ? view.getUint16(at * 2, true) : view.getUint32(at * 4, true)
     );
     lods.push({ edgeLength: Math.fround(edgeLength), indices });

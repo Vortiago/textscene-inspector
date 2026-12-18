@@ -19,6 +19,8 @@ export interface SceneOccluder {
   readonly onBuilt: () => void;
   /** The view's work, which counts each build so a capture waits for the BVH; null outside a view. */
   readonly work: WorkCount | null;
+  /** The root viewport culls by occlusion, so the first build starts at once, not at a view's first cull. */
+  readonly isCulledByRoot: boolean;
 }
 
 /** One occluder's triangles in world space, as of the pose its last build asked for. */
@@ -132,8 +134,10 @@ export function registerOccluder(scene: THREE.Scene, occluder: SceneOccluder): (
     isEnabled: false,
   };
   occluders.placed.push(placed);
-  occluder.object.updateWorldMatrix(true, false);
-  placeOccluder(placed);
+  if (occluder.isCulledByRoot) {
+    occluder.object.updateWorldMatrix(true, false);
+    placeOccluder(placed);
+  }
   return () => {
     stopBuild(placed);
     occluders.placed.splice(occluders.placed.indexOf(placed), 1);

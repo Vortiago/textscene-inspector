@@ -654,7 +654,10 @@ export interface OcclusionCullingSettings {
   isJittered: boolean;
 }
 
-/** scene_tree.cpp:2100, rendering_server.cpp:3807, project_settings.cpp:1795 */
+/**
+ * scene_tree.cpp:2100, rendering_server.cpp:3807, project_settings.cpp:1795
+ * @canonical the project's occlusion culling settings
+ */
 export function projectOcclusionCulling(settings: ProjectSettings | null): OcclusionCullingSettings {
   return {
     isEnabled: boolSlotValue(settings?.['rendering/occlusion_culling/use_occlusion_culling']) === true,

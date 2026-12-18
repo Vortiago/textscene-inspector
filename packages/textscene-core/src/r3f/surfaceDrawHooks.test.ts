@@ -10,7 +10,7 @@ import {
   TEST_CAMERA as camera,
   TEST_SHADOW_CAMERA as shadowCamera,
 } from './testing/threePasses';
-import { drawColour, surfaceDrawHooks, UNRANGED_INSTANCE } from './surfaceDrawHooks';
+import { surfaceDrawHooks, UNRANGED_INSTANCE } from './surfaceDrawHooks';
 import { appendSurfaceLods } from '../resources/meshes/surfaceLods';
 import { countUncountedDraws, subtractUncountedDraws } from './frameProfile/uncountedDraws';
 
@@ -106,7 +106,7 @@ describe('surfaceDrawHooks — mesh LOD', () => {
     const mesh = quadWithLod();
     const scene = new THREE.Scene();
     const hooks = surfaceDrawHooks(
-      { colourDraw: drawColour, shadowSide: () => {} },
+      { drawsColour: true, shadowSide: () => {} },
       { ...UNRANGED_INSTANCE, pickColourLod: (lods) => lods[0]! }
     );
     const renderer = {
@@ -145,7 +145,7 @@ describe('surfaceDrawHooks — occlusion culling', () => {
   function occludedMesh(): THREE.Mesh {
     const mesh = surfacesMesh();
     const occluded = { ...UNRANGED_INSTANCE, isOccluded: true };
-    return Object.assign(mesh, surfaceDrawHooks({ colourDraw: drawColour, shadowSide: () => {} }, occluded));
+    return Object.assign(mesh, surfaceDrawHooks({ drawsColour: true, shadowSide: () => {} }, occluded));
   }
 
   it('draws no colour for an occluded instance (renderer_scene_cull.cpp:2853)', () => {
@@ -157,35 +157,33 @@ describe('surfaceDrawHooks — occlusion culling', () => {
   });
 
   it("leaves an occluded instance's surface out of the view's counts, as Godot's cull does", () => {
-    const mesh = occludedMesh();
-    mesh.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(36), 3));
-    const scene = new THREE.Scene();
-    const renderer = {
-      getRenderTarget: () => null,
-      renderBufferDirect: () => {},
-    } as unknown as THREE.WebGLRenderer;
-    const group = mesh.geometry.groups[CASTING]!;
-
-    countUncountedDraws(scene, null);
-    mesh.onBeforeRender(
-      renderer,
-      scene,
-      camera,
-      mesh.geometry,
-      mesh.material as THREE.Material,
-      group as never
-    );
-    mesh.onAfterRender(
-      renderer,
-      scene,
-      camera,
-      mesh.geometry,
-      mesh.material as THREE.Material,
-      group as never
-    );
-    const counts = { objects: 1, primitives: 2 };
-    subtractUncountedDraws(counts);
-
-    expect(counts).toEqual({ objects: 0, primitives: 0 });
+    expect(colourPassCounts(occludedMesh())).toEqual({ objects: 0, primitives: 0 });
   });
 });
+
+describe('surfaceDrawHooks — SHADOWS_ONLY counts', () => {
+  it("leaves the surface out of the view's counts, as Godot lists no colour draw (renderer_scene_cull.cpp:2907)", () => {
+    expect(colourPassCounts(surfacesMesh(ShadowCastingSetting.SHADOWS_ONLY))).toEqual({
+      objects: 0,
+      primitives: 0,
+    });
+  });
+});
+
+/** The view's counts after `mesh` draws its casting group, from one counted object of two triangles. */
+function colourPassCounts(mesh: THREE.Mesh): { objects: number; primitives: number } {
+  mesh.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(36), 3));
+  const scene = new THREE.Scene();
+  const renderer = {
+    getRenderTarget: () => null,
+    renderBufferDirect: () => {},
+  } as unknown as THREE.WebGLRenderer;
+  const group = mesh.geometry.groups[CASTING]! as never;
+  const material = mesh.material as THREE.Material;
+  countUncountedDraws(scene, null);
+  mesh.onBeforeRender(renderer, scene, camera, mesh.geometry, material, group);
+  mesh.onAfterRender(renderer, scene, camera, mesh.geometry, material, group);
+  const counts = { objects: 1, primitives: 2 };
+  subtractUncountedDraws(counts);
+  return counts;
+}

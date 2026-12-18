@@ -22,5 +22,12 @@ export function registerSettlingOccluder(
   object: THREE.Object3D,
   onBuilt: () => void = () => {}
 ): () => void {
-  return registerOccluder(scene, { mesh, object, jobs: settlingJobs, onBuilt, work: null });
+  return registerOccluder(scene, {
+    mesh,
+    object,
+    jobs: settlingJobs,
+    onBuilt,
+    work: null,
+    isCulledByRoot: true,
+  });
 }

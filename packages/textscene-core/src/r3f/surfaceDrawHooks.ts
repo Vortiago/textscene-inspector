@@ -25,8 +25,8 @@ export interface SurfaceDrawHooks {
 
 /** What one `cast_shadow` value changes in a draw (`shadowCasting.ts` holds the four). */
 export interface CastRule {
-  /** One colour-pass draw: `drawColour` or `skipColourDraw`. */
-  colourDraw: (renderer: THREE.WebGLRenderer, geometry: THREE.BufferGeometry) => void;
+  /** False for SHADOWS_ONLY, which Godot lists in no colour pass (renderer_scene_cull.cpp:2907). */
+  drawsColour: boolean;
   /** Sets three's shared depth material's side for the surface `material` draws. */
   shadowSide: (depthMaterial: THREE.Material, material: THREE.Material) => void;
 }
@@ -81,14 +81,6 @@ function restoreDraw(): void {
   restoreLodDraw();
 }
 
-/** A drawing colour pass: the translated surface poses itself. */
-export const drawColour: CastRule['colourDraw'] = () => {};
-
-/** SHADOWS_ONLY's colour pass: the surface draws nothing, and still casts. */
-export const skipColourDraw: CastRule['colourDraw'] = (renderer, geometry) => {
-  skipDraw(renderer, geometry);
-};
-
 /**
  * The hooks for one `cast_shadow` rule of one instance. A culled instance draws no colour and
  * casts into no directional shadow (`renderer_scene_cull.cpp:2852,3140`). It still casts into an
@@ -101,7 +93,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
-      if (!instance.isVisible || instance.isOccluded) {
+      if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) {
         noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
         skipDraw(renderer, geometry);
         return;
@@ -113,7 +105,6 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
         drawLod(geometry, drawnGroup, lod);
       }
-      rule.colourDraw(renderer, geometry);
     },
     onAfterRender: restoreDraw,
     /** @perFrame */

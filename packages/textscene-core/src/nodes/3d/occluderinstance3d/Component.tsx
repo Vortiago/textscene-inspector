@@ -11,6 +11,8 @@ import { occluderAabb, occluderMesh } from '../../../godot/scene/occluder';
 import { NodeAabb } from '../../../r3f/components/NodeAabb';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { registerOccluder } from '../../../r3f/occlusion/sceneOccluders';
+import { useProjectSettings } from '../../../r3f/contexts/ProjectSettingsContext';
+import { projectOcclusionCulling } from '../../../parser/projectSettingsParser';
 import { useNodeResource } from '../../../resources/reading';
 import { useResourceLoader, useViewWork } from '../../../resources/ResourceLoaderContext';
 import { inThreadJobRunner } from '../../../workers/resourceJobs';
@@ -27,11 +29,13 @@ export function OccluderInstance3D({ node, children }: NodeComponentProps) {
   const invalidate = useThree((state) => state.invalidate);
   const jobs = useResourceLoader()?.jobRunner ?? inThreadJobRunner;
   const work = useViewWork()?.resources ?? null;
+  const isCulledByRoot = projectOcclusionCulling(useProjectSettings().settings).isEnabled;
   const group = useRef<THREE.Group>(null);
   useLayoutEffect(() => {
     if (!mesh || !group.current) return;
-    return registerOccluder(scene, { mesh, object: group.current, jobs, onBuilt: () => invalidate(), work });
-  }, [scene, mesh, jobs, invalidate, work]);
+    const object = group.current;
+    return registerOccluder(scene, { mesh, object, jobs, onBuilt: () => invalidate(), work, isCulledByRoot });
+  }, [scene, mesh, jobs, invalidate, work, isCulledByRoot]);
   return (
     <Node3D node={node} ref={group}>
       <NodeAabb aabb={aabb} />

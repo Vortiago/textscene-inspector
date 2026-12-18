@@ -21,4 +21,10 @@ describe('readLods', () => {
   it('skips an entry whose edge length is no number', () => {
     expect(readLods('"lods": [wide, PackedByteArray(0, 0, 1, 0, 2, 0)],', 3)).toEqual([]);
   });
+
+  it('keeps only whole triangles of a LOD whose index count is not a multiple of 3', () => {
+    const block = '"lods": [0.25, PackedByteArray(0, 0, 2, 0, 1, 0, 1, 0)],';
+
+    expect(readLods(block, 3)[0]!.indices).toEqual(Uint32Array.of(0, 2, 1));
+  });
 });
