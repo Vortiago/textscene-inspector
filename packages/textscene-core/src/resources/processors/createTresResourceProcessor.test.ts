@@ -15,7 +15,6 @@ import type { ParsedResource } from '../../parser/parsedResource';
 import { createTresResourceProcessor } from './createTresResourceProcessor';
 import { fixturesDir } from '../../parser/testing/parserKit';
 import '../formats/theoravideo/index';
-import { theoraPictureSizeOf } from '../formats/theoravideo/parse';
 import { ragdollBytes } from '../testing/ragdollBake';
 
 const TILESET_TRES = `[gd_resource type="TileSet" format=3]
@@ -178,6 +177,6 @@ describe('createTresResourceProcessor on an .ogv file', () => {
     const loaded = eventBus.once<ParsedResource>('resource', 'loaded', 'res://v/clip.ogv', 1000);
     processor.request('res://v/clip.ogv');
 
-    expect(theoraPictureSizeOf(await loaded)).toEqual({ x: 64, y: 48 });
+    expect((await loaded).properties).toMatchObject({ picture_width: '64', picture_height: '48' });
   });
 });

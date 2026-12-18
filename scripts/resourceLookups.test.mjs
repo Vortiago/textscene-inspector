@@ -52,7 +52,6 @@ const UNMOVED = new Map([
   ['resources/lightmapgidata/decode.ts', { calls: 1, issue: 1697 }],
   ['resources/meshes/primitivemesh/surface.ts', { calls: 3, issue: 1685 }],
   ['resources/styles/labelsettings/decode.ts', { calls: 1, issue: 1696 }],
-  ['resources/texture2DSize.ts', { calls: 3, issue: 1688 }],
   ['resources/textures/spriteframes/useSpriteFrames.ts', { calls: 2, issue: 1697 }],
   ['resources/useLoadedFilesAndFonts.ts', { calls: 2, issue: 1696 }],
   ['resources/useProjectFonts.ts', { calls: 2, issue: 1696 }],

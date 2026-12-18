@@ -10,19 +10,16 @@
  */
 import type { TscnNode } from '../../../../parser/types';
 import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
-import { theoraPictureSizeOf } from '../../../../resources/formats/theoravideo/parse';
+import { VIDEO_STREAM_PICTURE_SIZE } from '../../../../resources/formats/theoravideo/kind';
 import type { VideoStreamPlayerProperties } from './types';
 
 /** The key `videoStreamPlayerTextureSlots` and `videoStreamPlayerMinimumSize` share for `SolveNode.textureSlots`. */
 const STREAM_KEY = 'stream';
 
-/**
- * The one slot `buildSolveTree.ts` sizes: the stream, whose picture size is the player's texture size
- * (`video_stream_player.cpp:262-322`). The stream is no texture file, so the slot reads its own size.
- */
+/** The stream's picture size is the player's texture size (`video_stream_player.cpp:262-322`). */
 export const videoStreamPlayerTextureSlots: TextureSlotsFn = (node: TscnNode) => {
   const { stream } = node.properties as VideoStreamPlayerProperties;
-  return stream ? [{ key: STREAM_KEY, ref: stream, sizeOfFile: theoraPictureSizeOf }] : [];
+  return stream ? [{ key: STREAM_KEY, ref: stream, sizeKind: VIDEO_STREAM_PICTURE_SIZE }] : [];
 };
 
 export const videoStreamPlayerMinimumSize: MinimumSizeFn = (n) => {

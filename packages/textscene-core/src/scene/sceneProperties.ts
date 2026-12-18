@@ -8,6 +8,7 @@ import { varToStr } from '../godot/variant/varToStr.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
+import { strToVar } from '../godot/variant/strToVar.js';
 import * as logger from '@textscene/utils/logger';
 import { writtenSceneGraph } from './writtenScene.js';
 import type { PropertyAccess } from './loadPropertyAccess.js';
@@ -379,6 +380,14 @@ export class SceneProperties {
       },
       parent: () => this.parentReader(access, livePath),
     };
+  }
+
+  /** The host's and the animated writes at `livePath`, in the order their setters ran. */
+  writtenTexts(livePath: string): readonly (readonly [property: string, value: VariantValue])[] {
+    const reading = { classExists, resourceOf: this.rootResourceOf.bind(this) };
+    return Object.entries(this.writes().get(livePath) ?? {}).map(
+      ([property, text]) => [property, strToVar(text, reading)] as const
+    );
   }
 
   private stored(access: PropertyAccess, livePath: string, node: SceneTreeNode) {

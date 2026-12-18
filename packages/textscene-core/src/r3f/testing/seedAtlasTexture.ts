@@ -1,5 +1,5 @@
-import * as THREE from 'three';
 import type { FakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
+import { seedImportedTexture } from '../../resources/testing/seedImportedTexture';
 
 export function seedAtlasTexture(
   fake: FakeResourceLoader,
@@ -11,9 +11,5 @@ export function seedAtlasTexture(
     fake.textures.seed(path, null);
     return;
   }
-
-  const atlas = new THREE.Texture();
-  atlas.image = { width: side, height: side };
-  fake.loadOutcomes.seed(path, { isFailed: false, resourceType: 'CompressedTexture2D' });
-  fake.textures.seed(path, atlas);
+  seedImportedTexture(fake, path, { width: side, height: side });
 }

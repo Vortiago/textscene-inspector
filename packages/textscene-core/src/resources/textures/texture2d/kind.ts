@@ -25,6 +25,7 @@ import { decodeGradientTexture2D, GRADIENT } from '../gradienttexture2d/decode';
 import { IMAGE } from '../image/kind';
 import { readNoiseTexture } from '../noiseSources';
 import { decodeNoiseTexture2D } from '../noisetexture2d/decode';
+import { isSetUp } from '../viewporttexture/localToScene';
 import { VIEWPORT_TEXTURE_TYPE } from '../viewporttexture/types';
 import type { Texture2D } from './types';
 import { ATLAS_TEXTURE_TYPE } from '../../../godot/scene/atlasTexture.js';
@@ -106,7 +107,7 @@ const LAYERS: Readonly<Record<string, LayerDecode>> = {
   [VIEWPORT_TEXTURE_TYPE]: (held) => ({
     form: 'viewport',
     viewportPath: resolveViewportTexturePath(held.properties.viewport_path),
-    isSetUp: held.isHeldLocally && held.isLocalToScene,
+    isSetUp: isSetUp(held),
   }),
   // Another imported file, a scene or a mesh, draws nothing here.
   [IMPORTED_FILE]: ({ address }) =>

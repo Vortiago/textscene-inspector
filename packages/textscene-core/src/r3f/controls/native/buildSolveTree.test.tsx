@@ -15,6 +15,7 @@ import {
   createFakeResourceLoader,
   recordSceneRequests,
 } from '../../../resources/testing/createFakeResourceLoader';
+import { seedImportedTexture } from '../../../resources/testing/seedImportedTexture';
 import { countedTable } from '../../../resources/testing/countedTable';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { ProjectSettingsProvider } from '../../contexts/ProjectSettingsContext';
@@ -216,8 +217,8 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
     const loader = createFakeResourceLoader();
     const subTexturePath = 'res://sub-icon.png';
     const hostTexturePath = 'res://HOST-icon.png';
-    loader.textures.seed(subTexturePath, { image: { width: 40, height: 20 } } as unknown as THREE.Texture);
-    loader.textures.seed(hostTexturePath, { image: { width: 999, height: 999 } } as unknown as THREE.Texture);
+    seedImportedTexture(loader, subTexturePath, { width: 40, height: 20 });
+    seedImportedTexture(loader, hostTexturePath, { width: 999, height: 999 });
 
     // A TextureRect, not a Panel: the merge re-parses the root, and only the
     // TextureRect parser keeps a `texture`.
@@ -297,7 +298,7 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
     // TextureRect's minimum-size solver consumes it.
     const loader = createFakeResourceLoader();
     const texturePath = 'res://portrait.png';
-    loader.textures.seed(texturePath, { image: { width: 320, height: 160 } } as unknown as THREE.Texture);
+    seedImportedTexture(loader, texturePath, { width: 320, height: 160 });
 
     const nodes = [
       node('Portrait', 'TextureRect', { properties: { name: 'Portrait', texture: 'ExtResource("1")' } }),
@@ -317,7 +318,7 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
     // both `texture` and `icon`.
     const loader = createFakeResourceLoader();
     const iconPath = 'res://icon.png';
-    loader.textures.seed(iconPath, { image: { width: 24, height: 24 } } as unknown as THREE.Texture);
+    seedImportedTexture(loader, iconPath, { width: 24, height: 24 });
 
     const nodes = [
       node('IconButton', 'Button', { properties: { name: 'IconButton', icon: 'ExtResource("1")' } }),
@@ -364,7 +365,7 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
     // the cell, not the 1024x1024 sheet that the sheet's path would answer.
     const loader = createFakeResourceLoader();
     const sheetPath = 'res://sheet.png';
-    loader.textures.seed(sheetPath, { image: { width: 1024, height: 1024 } } as unknown as THREE.Texture);
+    seedImportedTexture(loader, sheetPath, { width: 1024, height: 1024 });
     const internalResources: TscnInternalResource[] = [
       {
         id: 'AtlasTexture_cell',
@@ -436,7 +437,7 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
     expect(result.current.tree[0]?.textureSize).toBeNull();
   });
 
-  it("generation bumps when a TextureRect's not-yet-cached texture resolves, and the tree picks up its size", async () => {
+  it("picks up a TextureRect's size once its not-yet-cached texture resolves", async () => {
     const loader = createFakeResourceLoader();
     const texturePath = 'res://portrait.png';
     const nodes = [
@@ -448,16 +449,15 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
       wrapper: wrapperFor(loader.loader),
     });
 
-    const initialGeneration = result.current.generation;
     expect(result.current.tree[0]?.textureSize).toBeNull();
 
+    loader.loadOutcomes.seed(texturePath, { isFailed: false });
     await act(async () => {
       loader.textures._resolve(texturePath, {
         image: { width: 320, height: 160 },
       } as unknown as THREE.Texture);
     });
 
-    expect(result.current.generation).toBeGreaterThan(initialGeneration);
     expect(result.current.tree[0]?.textureSize).toEqual({ x: 320, y: 160 });
   });
 
@@ -471,6 +471,7 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
     const { result } = renderHook(() => useBuildSolveTree(nodes, externalResources, []), {
       wrapper: wrapperFor(loader.loader),
     });
+    loader.loadOutcomes.seed(texturePath, { isFailed: false });
     await act(async () => {
       loader.textures._resolve(texturePath, {
         image: { width: 320, height: 160 },
@@ -528,7 +529,8 @@ describe('useBuildSolveTree — instanced sub-scenes', () => {
       }
       loader.resources.cache.delete(path);
       await act(async () => loader.loader.provideFile(path));
-      expect(requested).toEqual(readTheme ? ['resources/' + path, 'themes/' + path] : ['resources/' + path]);
+      const themes = readTheme ? ['themes/' + path] : [];
+      expect(requested).toEqual(['resources/' + path, ...themes, 'loadOutcomes/' + path]);
       expect(result.current.tree[0]?.textureSize).toEqual({ x: 64, y: 64 });
       await act(async () => loader.resources._resolve(path, file(128)));
       expect(result.current.tree[0]?.textureSize).toEqual({ x: 128, y: 64 });
@@ -2052,8 +2054,8 @@ describe('useBuildSolveTree — per-type texture slots (registerTextureSlots)', 
     const loader = createFakeResourceLoader();
     const underPath = 'res://under.png';
     const progressPath = 'res://progress.png';
-    loader.textures.seed(underPath, { image: { width: 40, height: 12 } } as unknown as THREE.Texture);
-    loader.textures.seed(progressPath, { image: { width: 20, height: 30 } } as unknown as THREE.Texture);
+    seedImportedTexture(loader, underPath, { width: 40, height: 12 });
+    seedImportedTexture(loader, progressPath, { width: 20, height: 30 });
 
     const nodes = [
       node('Bar', 'TextureProgressBar', {
@@ -2082,7 +2084,7 @@ describe('useBuildSolveTree — per-type texture slots (registerTextureSlots)', 
   it("populates a TextureButton's textureSlots from texture_normal only, when that is the sole authored slot", () => {
     const loader = createFakeResourceLoader();
     const normalPath = 'res://normal.png';
-    loader.textures.seed(normalPath, { image: { width: 64, height: 24 } } as unknown as THREE.Texture);
+    seedImportedTexture(loader, normalPath, { width: 64, height: 24 });
 
     const nodes = [
       node('Btn', 'TextureButton', { properties: { name: 'Btn', textureNormal: 'ExtResource("1")' } }),
@@ -2099,7 +2101,7 @@ describe('useBuildSolveTree — per-type texture slots (registerTextureSlots)', 
   it("resolves a RichTextLabel's [img] natural size onto textureSlots, keyed by the ref itself", () => {
     const loader = createFakeResourceLoader();
     const imgPath = 'res://logo.png';
-    loader.textures.seed(imgPath, { image: { width: 48, height: 24 } } as unknown as THREE.Texture);
+    seedImportedTexture(loader, imgPath, { width: 48, height: 24 });
 
     const nodes = [
       node('Label', 'RichTextLabel', {
@@ -2666,8 +2668,9 @@ describe('useBuildSolveTree — a themed icon slot while it loads or after it fa
   };
 
   it('takes the texture size once it loads', () => {
-    const texture = { image: { width: 32, height: 32 } } as unknown as THREE.Texture;
-    expect(slotOf((loader) => loader.textures.seed('res://icon.png', texture))).toEqual({ x: 32, y: 32 });
+    const size = slotOf((loader) => seedImportedTexture(loader, 'res://icon.png', { width: 32, height: 32 }));
+
+    expect(size).toEqual({ x: 32, y: 32 });
   });
 
   it('has no size after the texture fails, so a consumer reads its default icon size (theme.cpp:306)', () => {

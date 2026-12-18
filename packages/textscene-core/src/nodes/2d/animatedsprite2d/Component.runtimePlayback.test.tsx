@@ -62,14 +62,15 @@ async function mountGame(scene: Scene, texts: Record<string, string> = {}) {
   const fake = createFakeResourceLoader();
   fake.textures.seed('res://f0.png', texture(32));
   fake.textures.seed('res://f1.png', texture(64));
+  const raw = { sprite_frames: 'SubResource("sf")', animation: '&"right"', ...texts };
   const node: TscnNode = {
-    rawProperties: {},
+    rawProperties: raw,
     name: 'A',
     type: 'AnimatedSprite2D',
     children: [],
     properties: parseAnimatedSprite2D(
       { type: 'node', attributes: { type: 'AnimatedSprite2D', name: 'A' } },
-      { sprite_frames: 'SubResource("sf")', animation: '&"right"', ...texts }
+      raw
     ),
   };
   const renderer = await ReactThreeTestRenderer.create(

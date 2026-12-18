@@ -14,8 +14,8 @@ import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
 import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
 import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
+import { useLoadedSprite } from '../../../resources/textures/spriteframes/useLoadedSprite';
 import { isBackward } from '../../../scene/playback/playbackTarget';
-import type { SpriteFramesAnimation } from '../../../resources/textures/spriteframes/types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { animatedSprite2DEditRect } from './editRect';
 import type { AnimatedSprite2DProperties } from './types';
@@ -46,23 +46,24 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const transport = usePlayerTransport(nodePath);
   const isActive = useIsActivePath(nodePath);
 
-  // Register this sprite's clips with the transport while selected, so the
-  // Animation tab lists them (the authored `animation` pre-selects).
+  // The animation the node holds pre-selects the Animation tab's clip.
   const { registerPlayer } = transport;
   const { speed_scale: speedScale } = props;
+  const writtenSprite = useLoadedSprite(node.rawProperties);
+  const loaded = spriteFrames ? writtenSprite : null;
+  const heldAnimation = loaded?.animation || undefined;
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    const autoplay = props.animation || undefined;
-    return registerPlayer({ clips: clipNames, durations, loops, autoplay, speedScale });
-  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, speedScale, registerPlayer]);
+    return registerPlayer({ clips: clipNames, durations, loops, autoplay: heldAnimation, speedScale });
+  }, [isActive, spriteFrames, clipNames, durations, loops, heldAnimation, speedScale, registerPlayer]);
 
-  // The clip to display: the transport's selected clip while active, else the
-  // authored `animation` (so an unselected/static sprite shows its own clip).
+  // Unselected, the node's own clip shows, and nothing where the frames lack it.
   const effectiveState = isActive ? transport.playState : 'stopped';
-  const currentAnim = pickAnimation(spriteFrames, isActive ? transport.selectedClip : props.animation);
+  const currentAnim =
+    (isActive ? spriteFrames?.get(transport.selectedClip ?? loaded?.animation ?? '') : loaded?.clip()) ??
+    null;
 
-  // Playback advances `playbackFrame` from the transport playhead while
-  // playing/paused. When stopped the authored `props.frame` is shown directly.
+  // Playing or paused, `playbackFrame` follows the transport playhead. Stopped shows the loaded frame.
   const [playbackFrame, setPlaybackFrame] = useFrameState(0);
   const { time: transportTime, reportTime } = transport;
   // AnimatedSprite2D has no THREE action to read the live playhead from, so it
@@ -123,7 +124,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       }
       case 'stop-and-restore':
       case 'none': {
-        // Stopped: the authored props.frame shows below, so nothing drives here.
+        // Stopped: the loaded frame shows below, so nothing drives here.
         break;
       }
     }
@@ -134,7 +135,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   });
 
   const frameCount = currentAnim?.frames.length ?? 0;
-  const rawFrame = effectiveState === 'stopped' ? props.frame : playbackFrame;
+  const rawFrame = effectiveState === 'stopped' ? (loaded?.frame ?? 0) : playbackFrame;
   // Godot clamps an out-of-range frame to the last rather than blanking.
   const frame = frameCount > 0 ? Math.min(Math.max(rawFrame, 0), frameCount - 1) : 0;
   const frameRef = currentAnim?.frames[frame] ?? null;
@@ -173,14 +174,4 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       {children}
     </CanvasMeshBody>
   );
-}
-
-/** Pick the named animation, falling back to the first declared one. */
-function pickAnimation(
-  map: Map<string, SpriteFramesAnimation> | null,
-  name: string | null | undefined
-): SpriteFramesAnimation | null {
-  if (!map) return null;
-  if (name && map.has(name)) return map.get(name)!;
-  return [...map.values()][0] ?? null;
 }
