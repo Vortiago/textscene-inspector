@@ -4,13 +4,15 @@ import {
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
 } from '../../../../shaders/spatial/meshAttributes';
 import {
-  cellPosition,
-  cellUv,
+  cellU,
+  cellV,
+  cellX,
+  cellY,
   flipbookCell,
   type ParticlesFlipbook,
 } from '../../../../r3f/particlesFlipbook';
 import { PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuffer';
-import { skinTrailGeometry } from './skinTrails';
+import { TrailSkin } from './skinTrails';
 import { sectionBones } from '../../../../resources/meshes/primitivemesh/rows';
 import { storedBoneWeight } from '../../../../godot/rendering/unorm16';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
@@ -45,27 +47,49 @@ export function trailRibbon(width: number, sections: number, subdivisions: numbe
   return ribbon;
 }
 
-/** Skinned as `canvas.glsl:211-245`, in the head's flipbook cell, y up; the caller disposes the result. */
-export function canvasTrailsGeometry(
-  ribbon: THREE.BufferGeometry,
-  copies: Float32Array,
-  sections: number,
-  flipbook: ParticlesFlipbook | null
-): THREE.BufferGeometry {
-  const trails = skinTrailGeometry(ribbon, copies, sections);
-  const positions = trails.getAttribute('position');
-  const uvs = trails.getAttribute('uv');
-  const vertexCount = ribbon.getAttribute('position').count;
-  for (let particle = 0; particle * vertexCount < positions.count; particle++) {
-    const head = particle * sections * PARTICLE_INSTANCE_FLOATS;
-    const cell = flipbookCell(
-      flipbook,
-      copies[head + PARTICLE_CUSTOM_OFFSET + CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z]!
-    );
-    for (let vertex = particle * vertexCount; vertex < (particle + 1) * vertexCount; vertex++) {
-      positions.setXY(vertex, ...cellPosition(cell, positions.getX(vertex), -positions.getY(vertex)));
-      uvs.setXY(vertex, ...cellUv(cell, uvs.getX(vertex), uvs.getY(vertex)));
-    }
+/** Every particle's ribbon, skinned in place as `canvas.glsl:211-245`. The caller disposes the geometry. */
+export class CanvasTrails {
+  private readonly skin: TrailSkin;
+  /** The ribbon's own UVs, which each write windows to a cell again. */
+  private readonly ribbonUvs: THREE.BufferAttribute;
+
+  constructor(
+    ribbon: THREE.BufferGeometry,
+    particles: number,
+    private readonly sections: number,
+    private readonly flipbook: ParticlesFlipbook | null
+  ) {
+    this.skin = new TrailSkin(ribbon, particles);
+    this.ribbonUvs = ribbon.getAttribute('uv') as THREE.BufferAttribute;
   }
-  return trails;
+
+  get geometry(): THREE.BufferGeometry {
+    return this.skin.geometry;
+  }
+
+  /**
+   * Places each particle's ribbon through its section rows of `copies`.
+   * @perFrame
+   */
+  write(copies: Float32Array): void {
+    const { sections } = this;
+    this.skin.write(copies, sections);
+    const positions = this.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const uvs = this.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    const ribbonUvs = this.ribbonUvs;
+    const vertexCount = ribbonUvs.count;
+    for (let particle = 0; particle * vertexCount < positions.count; particle++) {
+      const head = particle * sections * PARTICLE_INSTANCE_FLOATS;
+      const cell = flipbookCell(
+        this.flipbook,
+        copies[head + PARTICLE_CUSTOM_OFFSET + CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z]!
+      );
+      for (let corner = 0; corner < vertexCount; corner++) {
+        const vertex = particle * vertexCount + corner;
+        positions.setXY(vertex, cellX(cell, positions.getX(vertex)), cellY(cell, -positions.getY(vertex)));
+        uvs.setXY(vertex, cellU(cell, ribbonUvs.getX(corner)), cellV(cell, ribbonUvs.getY(corner)));
+      }
+    }
+    uvs.needsUpdate = true;
+  }
 }

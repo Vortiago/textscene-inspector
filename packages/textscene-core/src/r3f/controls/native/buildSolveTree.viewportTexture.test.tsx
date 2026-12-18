@@ -98,6 +98,20 @@ describe('useBuildSolveTree: a ViewportTexture slot', () => {
     expect(size).toEqual({ x: 0, y: 0 });
   });
 
+  it('takes size 0 for a viewport path that walks above the scene root', () => {
+    const aboveRoot: TscnInternalResource = {
+      ...VIEWPORT_TEXTURE,
+      data: { viewport_path: 'NodePath("../../SubViewport")' },
+    };
+
+    expect(
+      shownTextureSize(shownBy('SubResource("ViewportTexture_1")'), [aboveRoot], 'Root/SubViewport')
+    ).toEqual({
+      x: 0,
+      y: 0,
+    });
+  });
+
   it('waits for a viewport that has not published its target yet', () => {
     expect(
       shownTextureSize(shownBy('SubResource("ViewportTexture_1")'), [VIEWPORT_TEXTURE], null)

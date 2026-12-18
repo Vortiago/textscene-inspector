@@ -13,7 +13,6 @@ import { shaderFileClass, GODOT_TEXT_RESOURCE_FILE_EXTENSION } from '../godot/pr
 import { resourceSliceRegistry } from './sliceRegistration.js';
 import { fileExtension } from './fileExtension.js';
 import { firstWith, lastWith } from '../utils/keyedLookup.js';
-import { CANVAS_TEXTURE_TYPE } from './textures/canvastexture/types.js';
 
 /**
  * The last `[ext_resource]` keeps an id: Godot's loader assigns `ext_resources[id]` per entry
@@ -147,47 +146,6 @@ export function resolveSubResourceRef(
 }
 
 /**
- * Peel `CanvasTexture` wrappers off a Texture2D reference, to fixed point, down to
- * the inner `diffuse_texture` reference Godot draws. The reference, not a path, lets
- * it compose with an image or an inline `GradientTexture2D`. A wrapper with no
- * `diffuse_texture`, or a cycle, returns undefined: neither names anything to draw.
- */
-export function unwrapCanvasTextureRef(
-  ref: string | null | undefined,
-  internalResources: readonly TscnInternalResource[]
-): string | undefined {
-  return peelCanvasTextures(ref, internalResources).ref;
-}
-
-/** A reference with its `CanvasTexture` wrappers peeled off, and the wrappers, outermost first. */
-export interface PeeledCanvasTextures {
-  ref: string | undefined;
-  wrappers: readonly TscnInternalResource[];
-}
-
-const NO_WRAPPERS: readonly TscnInternalResource[] = [];
-
-/** `unwrapCanvasTextureRef`, with the wrappers it peels, for a caller that reads both. */
-export function peelCanvasTextures(
-  ref: string | null | undefined,
-  internalResources: readonly TscnInternalResource[]
-): PeeledCanvasTextures {
-  let current = ref;
-  // Fixed point, not a fixed count: a painter and a layout solve that peel N levels
-  // agree only up to the shallower chain. Applying it twice changes nothing. `wrappers`
-  // is allocated only on the first wrapper, since most references are not one.
-  let wrappers: TscnInternalResource[] | undefined;
-  while (current) {
-    const sub = resolveSubResourceRef(current, internalResources);
-    if (sub?.type !== CANVAS_TEXTURE_TYPE) return { ref: current, wrappers: wrappers ?? NO_WRAPPERS };
-    if (wrappers?.includes(sub)) return { ref: undefined, wrappers };
-    (wrappers ??= []).push(sub);
-    current = sub.data.diffuse_texture;
-  }
-  return { ref: undefined, wrappers: wrappers ?? NO_WRAPPERS };
-}
-
-/**
  * The resource file an `ExtResource` reference names, which the caller parses on the
  * `resource` bus to learn what it holds. Null for any other form, a raw `res://` path included,
  * which `parsedResourcePath` accepts.
@@ -204,25 +162,6 @@ export function resolveExtResourceFilePath(
   // slot, so an AtlasTexture in a `texture` slot is recorded `type="Texture2D"`.
   // It lives here, not in the atlastexture slice, which imports this module.
   return isResourceFilePath(resource.path) ? resource.path : null;
-}
-
-/**
- * Resolve a **Texture2D-valued** property (`res://path`, `ExtResource("id")`, or a
- * `SubResource("id")` CanvasTexture) to the path of a file to load. A node component
- * asks `useTexture2D` instead: this returns null for a texture with no file, such as
- * an inline `GradientTexture2D`.
- */
-export function resolveTexture2DPath(
-  ref: string | null | undefined,
-  externalResources: readonly TscnExternalResource[],
-  internalResources: readonly TscnInternalResource[]
-): string | null {
-  const unwrapped = unwrapCanvasTextureRef(ref, internalResources);
-  // An AtlasTexture, inline or in a resource file, resolves to null, not its sheet: this answer
-  // also sizes a Control's slot, and an atlas is the size of its region.
-  // `inlineTexture2DSize` and `extResourceTexture2DSize` answer that size.
-  if (resolveExtResourceFilePath(unwrapped, externalResources)) return null;
-  return resolveExtResourcePath(unwrapped, externalResources);
 }
 
 /** Resolve a Node's `instance` PackedScene reference to a `res://` scene path. */

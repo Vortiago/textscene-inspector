@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { heading } from '../../../parser/testing/parserKit';
 import { parseCPUParticles2D } from './parser';
-import { simulateFrozenSlots, type ParticleSimInput } from './simulate';
+import { particleSlots, settleParticles, type ParticleSimInput } from './simulate';
 import { type CPUParticles2DProperties } from './types';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d.js';
 import type { Gradient } from '../../../resources/textures/gradienttexture2d/types';
@@ -12,8 +12,11 @@ import { GradientColorSpace, GradientInterpolationMode } from '../../../godot/sc
 import { CurveTangentMode } from '../../../godot/scene/curve';
 import { CURVE_DEFAULT_BAKE_RESOLUTION } from '../../../godot/scene/curve.js';
 
-const simulateFrozenPose = (input: ParticleSimInput) =>
-  simulateFrozenSlots(input).filter(({ active }) => active);
+/** The live particles after the settle, none for an emitter that settles nothing. */
+function settledPose(input: ParticleSimInput) {
+  const settled = settleParticles(input);
+  return settled ? particleSlots(settled).filter(({ active }) => active) : [];
+}
 
 const NO_CURVES: (Curve | null)[] = Array.from({ length: 12 }, () => null);
 
@@ -41,7 +44,7 @@ function input(overrides: Partial<ParticleSimInput> = {}): ParticleSimInput {
 
 /** The age, in seconds, of a lone particle born on the first settle step. */
 function loneParticleAge(overrides: Record<string, string>): number {
-  const pose = simulateFrozenPose(input({ props: props({ amount: '1', ...overrides }) }));
+  const pose = settledPose(input({ props: props({ amount: '1', ...overrides }) }));
   return pose[0]!.age;
 }
 
@@ -52,13 +55,13 @@ describe('the settle window', () => {
   });
 
   it('spends half a lifetime for a one_shot burst so it is caught mid-flight', () => {
-    const substituted = simulateFrozenPose(
+    const substituted = settledPose(
       input({ props: props({ preprocess: '0', lifetime: '0.4', one_shot: 'true' }) })
     );
-    const half = simulateFrozenPose(
+    const half = settledPose(
       input({ props: props({ preprocess: '0.2', lifetime: '0.4', one_shot: 'true' }) })
     );
-    const later = simulateFrozenPose(
+    const later = settledPose(
       input({ props: props({ preprocess: '0.3', lifetime: '0.4', one_shot: 'true' }) })
     );
     expect(substituted).toEqual(half);
@@ -66,9 +69,9 @@ describe('the settle window', () => {
   });
 
   it('spends a positive window for a degenerate lifetime (edge case)', () => {
-    expect(
-      simulateFrozenPose(input({ props: props({ preprocess: '0', lifetime: '0' }) })).length
-    ).toBeGreaterThan(0);
+    expect(settledPose(input({ props: props({ preprocess: '0', lifetime: '0' }) })).length).toBeGreaterThan(
+      0
+    );
   });
 
   it('stops after 4096 steps so an absurd preprocess cannot hang the previewer (edge case)', () => {
@@ -94,7 +97,7 @@ describe('a restart on the step that wraps the cycle', () => {
   };
 
   function txOf(overrides: Record<string, string>, index: number): number {
-    const pose = simulateFrozenPose(input({ props: props({ ...wrapProps, ...overrides }) }));
+    const pose = settledPose(input({ props: props({ ...wrapProps, ...overrides }) }));
     return pose.find((p) => p.index === index)!.transform.tx;
   }
 
@@ -123,11 +126,11 @@ describe('a particle past its own lifetime (cpu_particles_2d.cpp:971)', () => {
   const burst = { amount: '32', explosiveness: '1', lifetime: '1', preprocess: '0.9' };
 
   it('keeps every particle alive while each lifetime spans the cycle', () => {
-    expect(simulateFrozenPose(input({ props: props(burst) }))).toHaveLength(32);
+    expect(settledPose(input({ props: props(burst) }))).toHaveLength(32);
   });
 
   it('drops the particles whose randomised lifetime has passed', () => {
-    const pose = simulateFrozenPose(input({ props: props({ ...burst, lifetime_randomness: '0.9' }) }));
+    const pose = settledPose(input({ props: props({ ...burst, lifetime_randomness: '0.9' }) }));
     expect(pose.length).toBeGreaterThan(0);
     expect(pose.length).toBeLessThan(32);
   });
@@ -136,7 +139,7 @@ describe('a particle past its own lifetime (cpu_particles_2d.cpp:971)', () => {
     // Seed 4242's lifetime draw is 0.5929864645004272, so this randomness halves the lifetime
     // to exactly 0.5 s. Six steps of 1/8 s check it at age 0.5 and leave it at 0.625.
     const atLifetime = { ...burst, amount: '1', fixed_fps: '8', preprocess: '0.75' };
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({ props: props({ ...atLifetime, lifetime_randomness: '0.8431895665969956' }) })
     );
     expect(pose.map((p) => p.age)).toEqual([0.625]);
@@ -164,7 +167,7 @@ describe('a restarting particle’s partial first step (comb vs. bar)', () => {
   };
 
   it('spreads the newest particles across the frame (fract_delta default true — a solid bar)', () => {
-    const pose = simulateFrozenPose(input({ props: props(streamProps) }));
+    const pose = settledPose(input({ props: props(streamProps) }));
     const txOf = (index: number) => pose.find((p) => p.index === index)!.transform.tx;
 
     expect(txOf(0)).toBeCloseTo(4.0, 6);
@@ -178,7 +181,7 @@ describe('a restarting particle’s partial first step (comb vs. bar)', () => {
   });
 
   it('bunches the newest particles at one position with fract_delta disabled (the comb)', () => {
-    const pose = simulateFrozenPose(input({ props: props({ ...streamProps, fract_delta: 'false' }) }));
+    const pose = settledPose(input({ props: props({ ...streamProps, fract_delta: 'false' }) }));
     const txOf = (index: number) => pose.find((p) => p.index === index)!.transform.tx;
 
     // Every particle that restarted this step gets the whole frame's motion, so
@@ -196,15 +199,15 @@ describe('the substituted window is one of Godot’s own settles', () => {
   // Measured: a fixture without its `preprocess` line, rendered with
   // `pnpm ref:godot … --particles <that preprocess>`, is byte-identical.
   it('matches the pose the same emitter would settle to with `preprocess = lifetime`', () => {
-    const substituted = simulateFrozenPose(input({ props: props({ preprocess: '0', lifetime: '0.95' }) }));
-    const authored = simulateFrozenPose(input({ props: props({ preprocess: '0.95', lifetime: '0.95' }) }));
+    const substituted = settledPose(input({ props: props({ preprocess: '0', lifetime: '0.95' }) }));
+    const authored = settledPose(input({ props: props({ preprocess: '0.95', lifetime: '0.95' }) }));
     expect(substituted).toEqual(authored);
     expect(substituted.length).toBeGreaterThan(0);
   });
 
   it('ignores speed_scale, because Godot’s settle forces it to 1', () => {
-    const fast = simulateFrozenPose(input({ props: props({ preprocess: '0', speed_scale: '3' }) }));
-    const plain = simulateFrozenPose(input({ props: props({ preprocess: '0', speed_scale: '1' }) }));
+    const fast = settledPose(input({ props: props({ preprocess: '0', speed_scale: '3' }) }));
+    const plain = settledPose(input({ props: props({ preprocess: '0', speed_scale: '1' }) }));
     expect(fast).toEqual(plain);
     expect(plain.length).toBeGreaterThan(0);
   });
@@ -213,9 +216,9 @@ describe('the substituted window is one of Godot’s own settles', () => {
     // At `fixed_fps = 30`, 0.95 s and 0.96 s are both spent as 29 whole frames
     // and land on one pose, 0.9667 s in. A shortened last step would separate
     // them. 0.9 s is 27 frames and must not land there, or any two inputs pass.
-    const substituted = simulateFrozenPose(input({ props: props({ preprocess: '0', lifetime: '0.95' }) }));
-    const sameBucket = simulateFrozenPose(input({ props: props({ preprocess: '0.96', lifetime: '0.95' }) }));
-    const earlier = simulateFrozenPose(input({ props: props({ preprocess: '0.9', lifetime: '0.95' }) }));
+    const substituted = settledPose(input({ props: props({ preprocess: '0', lifetime: '0.95' }) }));
+    const sameBucket = settledPose(input({ props: props({ preprocess: '0.96', lifetime: '0.95' }) }));
+    const earlier = settledPose(input({ props: props({ preprocess: '0.9', lifetime: '0.95' }) }));
     expect(substituted).toEqual(sameBucket);
     expect(substituted).not.toEqual(earlier);
   });
@@ -242,37 +245,35 @@ describe('the first draw after the settle (cpu_particles_2d.cpp:1279-1282)', () 
   });
 });
 
-describe('simulateFrozenPose', () => {
+describe('settleParticles', () => {
   it('renders nothing at all when `emitting = false` (Godot cpu_particles_2d.cpp:717-728)', () => {
-    expect(simulateFrozenPose(input({ props: props({ emitting: 'false' }) }))).toEqual([]);
+    expect(settledPose(input({ props: props({ emitting: 'false' }) }))).toEqual([]);
   });
 
   it('renders nothing when `emitting = false` even with a long preprocess and many particles', () => {
-    const pose = simulateFrozenPose(
-      input({ props: props({ emitting: 'false', amount: '64', preprocess: '5.0' }) })
-    );
+    const pose = settledPose(input({ props: props({ emitting: 'false', amount: '64', preprocess: '5.0' }) }));
     expect(pose).toEqual([]);
   });
 
   it('fills a continuous emitter with live particles (happy path)', () => {
-    const pose = simulateFrozenPose(input({ props: props({ amount: '16' }) }));
+    const pose = settledPose(input({ props: props({ amount: '16' }) }));
     expect(pose.length).toBeGreaterThan(0);
     expect(pose.length).toBeLessThanOrEqual(16);
   });
 
   it('is byte-stable across runs for the same input', () => {
-    const first = simulateFrozenPose(input({ props: props({ amount: '12' }) }));
-    const second = simulateFrozenPose(input({ props: props({ amount: '12' }) }));
+    const first = settledPose(input({ props: props({ amount: '12' }) }));
+    const second = settledPose(input({ props: props({ amount: '12' }) }));
     expect(second).toEqual(first);
   });
 
   it('produces the same pose without `use_fixed_seed` as with the fixed preview seed', () => {
     // Godot randomises the seed on construction, and the substitute is a
     // constant, so the two spellings must agree.
-    const authored = simulateFrozenPose(
+    const authored = settledPose(
       input({ props: props({ use_fixed_seed: 'false', seed: '999', amount: '10' }) })
     );
-    const different = simulateFrozenPose(
+    const different = settledPose(
       input({ props: props({ use_fixed_seed: 'false', seed: '1', amount: '10' }) })
     );
     expect(different).toEqual(authored);
@@ -282,20 +283,20 @@ describe('simulateFrozenPose', () => {
     // Something random must actually be in play: at Godot's defaults every
     // parameter range is degenerate (min === max) and the draws cancel out.
     const random = { amount: '10', spread: '180', initial_velocity_min: '10', initial_velocity_max: '100' };
-    const a = simulateFrozenPose(input({ props: props({ ...random, seed: '1' }) }));
-    const b = simulateFrozenPose(input({ props: props({ ...random, seed: '2' }) }));
+    const a = settledPose(input({ props: props({ ...random, seed: '1' }) }));
+    const b = settledPose(input({ props: props({ ...random, seed: '2' }) }));
     expect(a).not.toEqual(b);
   });
 
   it('leaves the pose alone when the seed changes but no parameter is random', () => {
     // Every default range is min === max, so the RNG stream has nothing to vary.
-    const a = simulateFrozenPose(input({ props: props({ seed: '1', amount: '10' }) }));
-    const b = simulateFrozenPose(input({ props: props({ seed: '2', amount: '10' }) }));
+    const a = settledPose(input({ props: props({ seed: '1', amount: '10' }) }));
+    const b = settledPose(input({ props: props({ seed: '2', amount: '10' }) }));
     expect(a).toEqual(b);
   });
 
   it('spreads a Sphere emission inside its radius (emission shapes)', () => {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         props: props({
           amount: '48',
@@ -315,7 +316,7 @@ describe('simulateFrozenPose', () => {
   });
 
   it('places a SphereSurface emission on a shell, never at the centre', () => {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         props: props({
           amount: '48',
@@ -332,7 +333,7 @@ describe('simulateFrozenPose', () => {
   });
 
   it('confines a Rectangle emission to its extents', () => {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         props: props({
           amount: '48',
@@ -355,7 +356,7 @@ describe('simulateFrozenPose', () => {
     // the Rectangle emitter (seed 11, extents 80x30) puts particle 0 at
     // (+44.5, +9.3). Only a right-to-left draw of the two `rng->randf()`
     // arguments of Godot's one `Vector2(…)` call reproduces it.
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         props: props({
           amount: '64',
@@ -375,7 +376,7 @@ describe('simulateFrozenPose', () => {
   });
 
   it('keeps a Point emission at the origin on its birth frame', () => {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         props: props({
           amount: '8',
@@ -392,10 +393,10 @@ describe('simulateFrozenPose', () => {
   });
 
   it('pulls particles along gravity', () => {
-    const falling = simulateFrozenPose(
+    const falling = settledPose(
       input({ props: props({ amount: '8', gravity: 'Vector2(0, 400)', explosiveness: '1' }) })
     );
-    const rising = simulateFrozenPose(
+    const rising = settledPose(
       input({ props: props({ amount: '8', gravity: 'Vector2(0, -400)', explosiveness: '1' }) })
     );
     const meanY = (pose: typeof falling) => pose.reduce((sum, p) => sum + p.transform.ty, 0) / pose.length;
@@ -404,7 +405,7 @@ describe('simulateFrozenPose', () => {
   });
 
   it('sends particles along `direction` when `spread` is zero', () => {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         props: props({
           amount: '8',
@@ -424,7 +425,7 @@ describe('simulateFrozenPose', () => {
   });
 
   it('scales the quad by `scale_amount`', () => {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({ props: props({ amount: '4', scale_amount_min: '3', scale_amount_max: '3' }) })
     );
     for (const particle of pose) {
@@ -449,9 +450,10 @@ describe('simulateFrozenPose', () => {
       bakeResolution: CURVE_DEFAULT_BAKE_RESOLUTION,
     });
     const axisLengths = (overrides: Partial<ParticleSimInput>) =>
-      simulateFrozenPose(input({ props: props({ amount: '1', split_scale: 'true' }), ...overrides })).map(
-        (p) => [Math.hypot(p.transform.a, p.transform.b), Math.hypot(p.transform.c, p.transform.d)]
-      );
+      settledPose(input({ props: props({ amount: '1', split_scale: 'true' }), ...overrides })).map((p) => [
+        Math.hypot(p.transform.a, p.transform.b),
+        Math.hypot(p.transform.c, p.transform.d),
+      ]);
 
     it('stretches each quad axis by its own curve (`cpu_particles_2d.cpp:1075-1086`)', () => {
       const [x, y] = axisLengths({ scaleCurves: { x: constantCurve(2), y: constantCurve(0.5) } })[0]!;
@@ -479,7 +481,7 @@ describe('simulateFrozenPose', () => {
     });
 
     it('is read only when `split_scale` is on', () => {
-      const pose = simulateFrozenPose(
+      const pose = settledPose(
         input({
           props: props({ amount: '1' }),
           scaleCurves: { x: constantCurve(3), y: constantCurve(3) },
@@ -516,7 +518,7 @@ describe('simulateFrozenPose', () => {
     const curves = NO_CURVES.slice();
     curves[CPUParticlesParameter.SCALE] = shrinking;
 
-    const pose = simulateFrozenPose(input({ props: props({ amount: '24', lifetime: '1' }), curves }));
+    const pose = settledPose(input({ props: props({ amount: '24', lifetime: '1' }), curves }));
     // A steady-state emitter holds particles at every age, so the curve must
     // give a range of quad sizes.
     const sizes = pose.map((p) => Math.hypot(p.transform.a, p.transform.b));
@@ -532,7 +534,7 @@ describe('simulateFrozenPose', () => {
       interpolationMode: GradientInterpolationMode.LINEAR,
       interpolationColorSpace: GradientColorSpace.SRGB,
     };
-    const pose = simulateFrozenPose(input({ props: props({ amount: '24' }), colorRamp: ramp }));
+    const pose = settledPose(input({ props: props({ amount: '24' }), colorRamp: ramp }));
     const reds = pose.map((p) => p.color.r);
     expect(Math.max(...reds)).toBeGreaterThan(0.6);
     expect(Math.min(...reds)).toBeLessThan(0.4);
@@ -542,9 +544,7 @@ describe('simulateFrozenPose', () => {
   });
 
   it('multiplies the flat `color` into every particle, hue quirk and all', () => {
-    const pose = simulateFrozenPose(
-      input({ props: props({ amount: '6', color: 'Color(0.5, 0.25, 1, 0.5)' }) })
-    );
+    const pose = settledPose(input({ props: props({ amount: '6', color: 'Color(0.5, 0.25, 1, 0.5)' }) }));
     expect(pose.length).toBeGreaterThan(0);
     for (const particle of pose) {
       // Godot always runs the hue-rotation matrix, and at zero variation its third
@@ -560,21 +560,21 @@ describe('simulateFrozenPose', () => {
 
   it('draws oldest-first under draw_order = Lifetime', () => {
     const base = { amount: '24', draw_order: '1' };
-    const pose = simulateFrozenPose(input({ props: props(base) }));
+    const pose = settledPose(input({ props: props(base) }));
     for (let i = 1; i < pose.length; i++) {
       expect(pose[i - 1]!.age).toBeGreaterThanOrEqual(pose[i]!.age);
     }
   });
 
   it('keeps index order under draw_order = Index', () => {
-    const pose = simulateFrozenPose(input({ props: props({ amount: '24', draw_order: '0' }) }));
+    const pose = settledPose(input({ props: props({ amount: '24', draw_order: '0' }) }));
     for (let i = 1; i < pose.length; i++) {
       expect(pose[i - 1]!.index).toBeLessThan(pose[i]!.index);
     }
   });
 
   it('orients the quad along velocity under `particle_flag_align_y`', () => {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         props: props({
           amount: '8',
@@ -599,7 +599,7 @@ describe('simulateFrozenPose', () => {
     // Godot draws a global-coords emitter at the canvas transform and never assigns the
     // `inv_emission_transform` it applies (`cpu_particles_2d.cpp:1192-1194`).
     const emissionTransform = { a: 2, b: 0, c: 0, d: 2, tx: 0, ty: 0 };
-    const global = simulateFrozenPose(
+    const global = settledPose(
       input({ props: props({ amount: '4', local_coords: 'false' }), emissionTransform })
     );
     for (const particle of global) {
@@ -609,7 +609,7 @@ describe('simulateFrozenPose', () => {
 
   it('leaves the quad in node space when `local_coords` is true', () => {
     const emissionTransform = { a: 2, b: 0, c: 0, d: 2, tx: 0, ty: 0 };
-    const local = simulateFrozenPose(
+    const local = settledPose(
       input({ props: props({ amount: '4', local_coords: 'true' }), emissionTransform })
     );
     for (const particle of local) {
@@ -619,7 +619,7 @@ describe('simulateFrozenPose', () => {
 
   it('survives a degenerate emitter transform without producing NaN (error path)', () => {
     const singular = { a: 0, b: 0, c: 0, d: 0, tx: 5, ty: 5 };
-    const pose = simulateFrozenPose(input({ props: props({ amount: '4' }), emissionTransform: singular }));
+    const pose = settledPose(input({ props: props({ amount: '4' }), emissionTransform: singular }));
     for (const particle of pose) {
       expect(Number.isFinite(particle.transform.tx)).toBe(true);
       expect(Number.isFinite(particle.transform.a)).toBe(true);
@@ -635,7 +635,7 @@ describe('the simulation in real_t float (cpu_particles_2d.cpp:765-1112)', () =>
 
   /** One particle, no spread, a fixed speed, and the aligned frame Godot writes. */
   function alignedPose(overrides: Record<string, string>, emissionTransform = TRANSFORM2D_IDENTITY) {
-    const pose = simulateFrozenPose(
+    const pose = settledPose(
       input({
         emissionTransform,
         props: props({
@@ -836,7 +836,7 @@ describe('the POINTS, DIRECTED_POINTS and RING shapes', () => {
 
   /** Every particle born on the first step, so none still waits at the origin. */
   function pose(overrides: Record<string, string>) {
-    return simulateFrozenPose(
+    return settledPose(
       input({ props: props({ amount: '24', explosiveness: '1', preprocess: '0.033', ...overrides }) })
     );
   }
@@ -930,7 +930,7 @@ describe('the POINTS, DIRECTED_POINTS and RING shapes', () => {
    * every run shares, which the scene's pixel count cannot show.
    */
   it('draws every particle of the ring fixture on its ring, at its scale and in its colour', () => {
-    const particles = simulateFrozenPose(
+    const particles = settledPose(
       input({
         props: props({
           amount: '48',

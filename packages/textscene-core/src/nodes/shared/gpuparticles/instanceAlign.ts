@@ -30,7 +30,16 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { GpuTransformAlign } from '../../../godot/scene/particles3d';
-import { cross, dot, length, normalize, scale, subtract, type Float3 } from './float3';
+import {
+  crossInto,
+  dot,
+  length,
+  normalizeInto,
+  scaleInto,
+  setFloat3,
+  subtractInto,
+  type Float3,
+} from './float3';
 
 /** A basis as its three columns. */
 export type Columns = [Float3, Float3, Float3];
@@ -43,7 +52,10 @@ export interface AlignView {
   up: Float3;
 }
 
-/** Turns `columns` in place for `transformAlign`, given the particle's `velocity`. */
+/**
+ * Turns `columns` in place for `transformAlign`, given the particle's `velocity`.
+ * @perFrame
+ */
 export function alignColumns(
   transformAlign: number,
   columns: Columns,
@@ -60,33 +72,51 @@ export function alignColumns(
   }
 }
 
-/** `local = mat3(normalize(cross(up, dir)), up, dir)` then `local * basis`. */
+/** Scratch of one turn, overwritten by the next. */
+const across: Float3 = [0, 0, 0];
+const along: Float3 = [0, 0, 0];
+const onScreen: Float3 = [0, 0, 0];
+
+/**
+ * `local = mat3(normalize(cross(up, dir)), up, dir)` then `local * basis`.
+ * @perFrame
+ */
 function facing(columns: Columns, { direction, up }: AlignView): void {
-  const axes: Columns = [normalize(cross(up, direction)), up, direction];
-  for (const column of columns) {
-    const [x, y, z] = column;
-    for (let row = 0; row < 3; row++) {
-      column[row] = axes[0][row]! * x + axes[1][row]! * y + axes[2][row]! * z;
-    }
+  normalizeInto(across, crossInto(across, up, direction));
+  for (let index = 0; index < 3; index++) {
+    const column = columns[index]!;
+    const x = column[0];
+    const y = column[1];
+    const z = column[2];
+    for (let row = 0; row < 3; row++) column[row] = across[row]! * x + up[row]! * y + direction[row]! * z;
   }
 }
 
-/** Y along the velocity (its own Y for a particle at rest), X across it, Z to the world Z; each at the mean scale. */
+/**
+ * Y along the velocity (its own Y at rest), X across it, Z to the world Z, each at the mean scale.
+ * @perFrame
+ */
 function yToVelocity(columns: Columns, velocity: Float3): void {
-  const [x, y, z] = columns;
-  const meanScale = (length(x) + length(y) + length(z)) / 3;
-  const up = length(velocity) > 0 ? normalize(velocity) : normalize(y);
-  columns[0] = scale(normalize(cross(up, z)), meanScale);
-  columns[1] = scale(up, meanScale);
-  columns[2] = [0, 0, meanScale];
+  const meanScale = (length(columns[0]) + length(columns[1]) + length(columns[2])) / 3;
+  const up = normalizeInto(along, length(velocity) > 0 ? velocity : columns[1]);
+  normalizeInto(across, crossInto(across, up, columns[2]));
+  scaleInto(columns[0], across, meanScale);
+  scaleInto(columns[1], up, meanScale);
+  setFloat3(columns[2], 0, 0, meanScale);
 }
 
-/** Z to the camera and Y along the velocity on screen, each axis at its own length. */
+/**
+ * Z to the camera and Y along the velocity on screen, each axis at its own length.
+ * @perFrame
+ */
 function facingAlongScreenVelocity(columns: Columns, velocity: Float3, { direction, up }: AlignView): void {
-  const [x, y, z] = columns;
-  const onScreen = subtract(velocity, scale(direction, dot(direction, velocity)));
-  const screenUp = normalize(length(onScreen) === 0 ? up : onScreen);
-  columns[0] = scale(normalize(cross(screenUp, direction)), length(x));
-  columns[1] = scale(screenUp, length(y));
-  columns[2] = scale(direction, length(z));
+  const lengthX = length(columns[0]);
+  const lengthY = length(columns[1]);
+  const lengthZ = length(columns[2]);
+  subtractInto(onScreen, velocity, scaleInto(along, direction, dot(direction, velocity)));
+  const screenUp = normalizeInto(along, length(onScreen) === 0 ? up : onScreen);
+  normalizeInto(across, crossInto(across, screenUp, direction));
+  scaleInto(columns[0], across, lengthX);
+  scaleInto(columns[1], screenUp, lengthY);
+  scaleInto(columns[2], direction, lengthZ);
 }

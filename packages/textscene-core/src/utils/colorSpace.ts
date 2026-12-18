@@ -17,7 +17,10 @@ export function sRGBChannelToLinear(c: number): number {
   return Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
-/** `Color::srgb_to_linear` of a whole colour in float steps: {@link sRGBChannelToLinearF32} on r, g and b. Alpha stays. */
+/**
+ * `Color::srgb_to_linear` in float steps: {@link sRGBChannelToLinearF32} on r, g and b. Alpha stays.
+ * @perFrame
+ */
 export function sRGBColorToLinearF32(color: Rgba): Rgba {
   return {
     r: sRGBChannelToLinearF32(color.r),
@@ -27,7 +30,10 @@ export function sRGBColorToLinearF32(color: Rgba): Rgba {
   };
 }
 
-/** `Color::linear_to_srgb` of a whole colour in float steps: {@link linearChannelToSRGBF32} on r, g and b. Alpha stays. */
+/**
+ * `Color::linear_to_srgb` in float steps: {@link linearChannelToSRGBF32} on r, g and b. Alpha stays.
+ * @perFrame
+ */
 export function linearColorToSRGBF32(color: Rgba): Rgba {
   return {
     r: linearChannelToSRGBF32(color.r),

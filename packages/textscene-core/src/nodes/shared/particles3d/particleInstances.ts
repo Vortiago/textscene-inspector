@@ -5,10 +5,11 @@
  * particle's zero transform sits at the emitter's origin.
  */
 
-import * as THREE from 'three';
 import { MATRIX_FLOATS, VEC4_FLOATS } from '../../../resources/meshes/multimesh/types';
 import { colouredInstances } from '../../../r3f/surfacedMeshDrawer/colouredInstances';
 import type { MeshInstances } from '../../../r3f/surfacedMeshDrawer/meshInstances';
+import type { InstanceArrays } from '../../../resources/meshes/multimesh';
+import type { LiveRows } from './liveRows';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from './particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import { particleRows, type MultiMeshFormat } from '../../../godot/scene/multiMesh.js';
@@ -18,97 +19,80 @@ function particleCount(buffer: Float32Array): number {
   return buffer.length / PARTICLE_INSTANCE_FLOATS;
 }
 
-/** `buffer` as the instances the surfaced mesh drawer draws a mesh at, a row each, in `format`. */
-export function particleInstances(buffer: Float32Array, format: MultiMeshFormat): MeshInstances {
-  return instancesOf(particleCount(buffer), () => buffer, buffer, format);
+/** `live` as the instances the surfaced mesh drawer draws a mesh at, a row each, in `format`. */
+export function particleInstances(live: LiveRows, format: MultiMeshFormat): MeshInstances {
+  const arrays = keptArrays(particleCount(live.rows));
+  return liveInstances(arrays, () => writeArrays(arrays, live.rows, 1), live, format);
 }
 
 /** An instance a section, or a particle for `particle_trails` (render_forward_clustered.cpp:597). */
-export function trailInstances(buffer: Float32Array, trailSteps: number): MeshInstances {
+export function trailInstances(live: LiveRows, trailSteps: number): MeshInstances {
   const format = particleRows(trailSteps);
-  const particles = particleCount(buffer) / trailSteps;
+  const sections = keptArrays(particleCount(live.rows));
+  const heads = keptArrays(particleCount(live.rows) / trailSteps);
   return {
-    ...particleInstances(buffer, format),
-    perParticle: instancesOf(particles, () => firstSections(buffer, trailSteps), buffer, format),
+    ...liveInstances(sections, () => writeArrays(sections, live.rows, 1), live, format),
+    perParticle: liveInstances(heads, () => writeArrays(heads, live.rows, trailSteps), live, format),
   };
 }
 
-/** `count` instances whose own attributes `drawnOf` holds, and whose draw reads every row of `buffer`. */
-function instancesOf(
-  count: number,
-  drawnOf: () => Float32Array,
-  buffer: Float32Array,
+/** Instances whose own attributes `arraysOf` fills, and whose draw reads every row of `live`. */
+function liveInstances(
+  arrays: InstanceArrays,
+  arraysOf: () => InstanceArrays,
+  live: LiveRows,
   format: MultiMeshFormat
 ): MeshInstances {
-  return colouredInstances(
-    count,
-    () => {
-      const drawn = drawnOf();
-      return {
-        matrices: particleMatrices(drawn),
-        colours: particleSlices(drawn, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
-        customs: particleSlices(drawn, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
-      };
-    },
-    { format, rows: () => buffer }
-  );
+  return {
+    ...colouredInstances(arrays.matrices.length / MATRIX_FLOATS, arraysOf, { format, rows: () => live.rows }),
+    frameVersion: () => live.version,
+  };
 }
 
-/** Each particle's first section row, which three's own instance attributes hold. */
-function firstSections(buffer: Float32Array, trailSteps: number): Float32Array {
-  const particles = particleCount(buffer) / trailSteps;
-  const rows = new Float32Array(particles * PARTICLE_INSTANCE_FLOATS);
-  for (let particle = 0; particle < particles; particle++) {
-    const at = particle * trailSteps * PARTICLE_INSTANCE_FLOATS;
-    rows.set(buffer.subarray(at, at + PARTICLE_INSTANCE_FLOATS), particle * PARTICLE_INSTANCE_FLOATS);
+/** Arrays for `count` instances, which each write of a live buffer fills again. */
+function keptArrays(count: number): InstanceArrays {
+  return {
+    matrices: new Float32Array(count * MATRIX_FLOATS),
+    colours: new Float32Array(count * VEC4_FLOATS),
+    customs: new Float32Array(count * VEC4_FLOATS),
+  };
+}
+
+/**
+ * Fills each instance of `arrays` from every `rowStep`-th row of `buffer`.
+ * @perFrame
+ */
+function writeArrays(arrays: InstanceArrays, buffer: Float32Array, rowStep: number): InstanceArrays {
+  const count = arrays.matrices.length / MATRIX_FLOATS;
+  for (let instance = 0; instance < count; instance++) {
+    const at = instance * rowStep * PARTICLE_INSTANCE_FLOATS;
+    writeMatrix(arrays.matrices, instance * MATRIX_FLOATS, buffer, at);
+    copyLanes(arrays.colours, instance * VEC4_FLOATS, buffer, at + PARTICLE_COLOR_OFFSET);
+    copyLanes(arrays.customs, instance * VEC4_FLOATS, buffer, at + PARTICLE_CUSTOM_OFFSET);
   }
-  return rows;
+  return arrays;
 }
 
-/** Scratch for one particle's matrix, overwritten by every write. */
-const written = new THREE.Matrix4();
+/** The rows of a particle's 3×4 transform, then the fixed last row of its matrix. */
+const TRANSFORM_ROWS = 3;
+const MATRIX_SIZE = 4;
 
-/** Every particle's transform as a matrix. */
-function particleMatrices(buffer: Float32Array): Float32Array {
-  const matrices = new Float32Array(particleCount(buffer) * MATRIX_FLOATS);
-  for (let i = 0; i < particleCount(buffer); i++) {
-    particleMatrix(written, buffer, i).toArray(matrices, i * MATRIX_FLOATS);
+/**
+ * The 3×4 transform at `at` as a column-major matrix, not through `Matrix4.set`, which boxes 16 floats.
+ * @perFrame
+ */
+function writeMatrix(matrices: Float32Array, to: number, buffer: Float32Array, at: number): void {
+  for (let column = 0; column < MATRIX_SIZE; column++) {
+    for (let row = 0; row < TRANSFORM_ROWS; row++)
+      matrices[to + column * MATRIX_SIZE + row] = buffer[at + row * MATRIX_SIZE + column]!;
+    matrices[to + column * MATRIX_SIZE + TRANSFORM_ROWS] = column === TRANSFORM_ROWS ? 1 : 0;
   }
-  return matrices;
 }
 
-/** Particle `i`'s transform as a matrix, written into `target`. */
-function particleMatrix(target: THREE.Matrix4, buffer: Float32Array, i: number): THREE.Matrix4 {
-  const at = i * PARTICLE_INSTANCE_FLOATS;
-  return target.set(
-    buffer[at]!,
-    buffer[at + 1]!,
-    buffer[at + 2]!,
-    buffer[at + 3]!,
-    buffer[at + 4]!,
-    buffer[at + 5]!,
-    buffer[at + 6]!,
-    buffer[at + 7]!,
-    buffer[at + 8]!,
-    buffer[at + 9]!,
-    buffer[at + 10]!,
-    buffer[at + 11]!,
-    0,
-    0,
-    0,
-    1
-  );
-}
-
-/** Each particle's `width` floats at `offset`. */
-export function particleSlices(buffer: Float32Array, offset: number, width: number): Float32Array {
-  const count = particleCount(buffer);
-  const slices = new Float32Array(count * width);
-  for (let i = 0; i < count; i++) {
-    slices.set(
-      buffer.subarray(i * PARTICLE_INSTANCE_FLOATS + offset, i * PARTICLE_INSTANCE_FLOATS + offset + width),
-      i * width
-    );
-  }
-  return slices;
+/**
+ * Indexed, not `subarray`: no view object per particle per frame.
+ * @perFrame
+ */
+function copyLanes(into: Float32Array, at: number, from: Float32Array, fromAt: number): void {
+  for (let lane = 0; lane < VEC4_FLOATS; lane++) into[at + lane] = from[fromAt + lane]!;
 }

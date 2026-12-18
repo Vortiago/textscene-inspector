@@ -23,3 +23,9 @@ export const CollisionType = {
 
 /** The frame rate of a trailed emitter with `fixed_fps` 0 (`particles_storage.cpp:1471-1478`). */
 export const PARTICLES_TRAIL_DEFAULT_FPS = 60;
+
+/** The frame delta clamp of a fixed-rate emitter (`particles_storage.cpp:1570-1574`). */
+export const ParticlesFixedFrameDelta = {
+  MAX: 0.1,
+  MIN: 0.001,
+} as const;

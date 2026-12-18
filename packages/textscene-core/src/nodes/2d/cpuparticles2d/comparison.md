@@ -3,14 +3,15 @@ type: CPUParticles2D
 category: 2D
 fixture: unit-cpuparticles2d.tscn
 image: unit-cpuparticles2d
-renders_as: one merged quad mesh holding a frozen particle pose
+renders_as: one merged quad mesh holding a settled particle pose
 ---
 
 # CPUParticles2D
 
-CPUParticles2D is Godot's CPU-simulated emitter. The previewer runs a port of the
-engine's own simulation once, PCG32 generator included. It draws the result as one
-merged quad mesh that holds a frozen pose. A texture that is set but fails to load draws white
+CPUParticles2D is Godot's CPU-simulated emitter. The previewer settles a port of the
+engine's own simulation, PCG32 generator included. It draws the result as one
+merged quad mesh. While Play shaders is on, and always in the In-game view, it steps the
+pose on each frame, as Godot's editor does. A texture that is set but fails to load draws white
 quads of 1 by 1 pixel, as Godot does (`cpu_particles_2d.cpp:1288-1291`). Godot's loader leaves
 a property that names a missing file null (`resource_format_text.cpp:146-154`, `:288-289`).
 
@@ -173,8 +174,8 @@ A bound that is `inf` or `nan` is not read: the previewer keeps the default for 
 
 ## Known limitations
 
-- **Needs runtime** The emitter runs in Godot and freezes here, at Godot's own
-  `preprocess` moment or else at the substituted window described above.
+- **Approximated** With Play shaders off, the editor holds the emitter where Godot's editor runs it,
+  at Godot's own `preprocess` moment or else at the window above.
 - **Approximated** An emitter without `use_fixed_seed` takes a fixed constant seed, so its
   particles sit in plausible places where Godot randomises them on every run.
 - **Needs runtime** A RING particle sits elsewhere than in Godot, whose process-wide generator

@@ -15,8 +15,7 @@ describe('sky slice registration', () => {
   });
 
   it('routes the sky MATERIALS to the resource slot, not the material one', () => {
-    // The material processor builds THREE materials and cannot decode a sky, so
-    // an external `ProceduralSkyMaterial.tres` must reach `useSubOrExtResource`.
+    // The material processor builds THREE materials, so a sky material file must reach the resource module.
     for (const typeName of ['ProceduralSkyMaterial', 'PanoramaSkyMaterial', 'PhysicalSkyMaterial']) {
       expect(resourceSliceRegistry.byTypeName(typeName)?.busType ?? null, typeName).toBe('resource');
     }

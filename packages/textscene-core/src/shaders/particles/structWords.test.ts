@@ -8,10 +8,10 @@ const ATTRACTORS_AT = 36;
 const COLLIDERS_AT = 804;
 const STRUCT_WORDS = 24;
 
-function frameWordsOf(frame: MemberValues): Uint32Array {
+function frameWordsOf(frame: MemberValues, into?: Uint32Array): Uint32Array {
   const compile = compileParticles(DEFAULT_PARTICLES_SHADER, { file: 'res://p.gdshader' });
   if (!('particles' in compile)) throw new Error(`expected a step, got ${JSON.stringify(compile)}`);
-  const words = compile.particles.frameWords(frame);
+  const words = compile.particles.frameWords(frame, into);
   disposeParticles(compile.particles);
   return words;
 }
@@ -56,5 +56,13 @@ describe('structWords', () => {
     expect(() => frameWordsOf({ attractors: Array.from({ length: 33 }, () => ({})) })).toThrow(
       /expected at most 32 attractors, got 33/
     );
+  });
+
+  it('writes into kept words, zeroing what the new values leave out', () => {
+    const kept = frameWordsOf({ attractors: [{ type: 1 }] });
+    const words = frameWordsOf({ colliders: [{ type: 3 }] }, kept);
+
+    expect(words).toBe(kept);
+    expect([words[ATTRACTORS_AT + 19], words[COLLIDERS_AT + 19]]).toEqual([0, 3]);
   });
 });

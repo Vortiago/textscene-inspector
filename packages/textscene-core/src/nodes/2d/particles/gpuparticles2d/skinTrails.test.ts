@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PARTICLE_COLOR_OFFSET } from '../../../shared/particles3d/particleBuffer';
-import { skinTrailGeometry } from './skinTrails';
+import { TrailSkin } from './skinTrails';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
@@ -37,7 +37,14 @@ function sections(...x: number[]): Float32Array {
   return rows;
 }
 
-describe('skinTrailGeometry', () => {
+/** `source` skinned once by `copies`. */
+function skinTrailGeometry(source: THREE.BufferGeometry, copies: Float32Array, sections: number) {
+  const skin = new TrailSkin(source, copies.length / (sections * PARTICLE_INSTANCE_FLOATS));
+  skin.write(copies, sections);
+  return skin.geometry;
+}
+
+describe('TrailSkin', () => {
   it('takes each vertex through the section matrices it is bound to, by weight', () => {
     const merged = skinTrailGeometry(sourceGeometry(), sections(1, 3), 2);
     const position = merged.getAttribute('position');

@@ -4,7 +4,7 @@ import { loadedSprite } from '../../../resources/textures/spriteframes/loadingSp
 import { propertyWrites } from '../../../parser/overridePropertyWrites';
 import { selectedFrameTexture } from './frameSelection';
 
-function animation(name: string, frames: (string | null)[]): [string, SpriteFramesAnimation] {
+function animation(name: string, frames: (string | null)[]): [string, SpriteFramesAnimation<string>] {
   return [name, { name, frames, durations: frames.map(() => 1), fps: 5, loop: true }];
 }
 
@@ -14,7 +14,10 @@ const FRAMES = new Map([
 ]);
 const SPRITE_FRAMES = 'SubResource("frames")';
 
-function selected(raw: Record<string, string>, frames: ReadonlyMap<string, SpriteFramesAnimation> | null) {
+function selected(
+  raw: Record<string, string>,
+  frames: ReadonlyMap<string, SpriteFramesAnimation<string>> | null
+) {
   return selectedFrameTexture(loadedSprite(propertyWrites(raw), () => frames));
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasItemMaterialProperties } from '../resources/materials/canvasitemmaterial/types';
-import { flipbookCell, particlesFlipbook } from './particlesFlipbook';
+import { cellU, cellV, cellX, cellY, flipbookCell, particlesFlipbook } from './particlesFlipbook';
 
 const SHEET = { hFrames: 2, vFrames: 2, loop: false };
 
@@ -44,5 +44,28 @@ describe('flipbookCell', () => {
 
   it('shows the whole texture with no flipbook', () => {
     expect(flipbookCell(null, 0.7)).toEqual({ hFrames: 1, vFrames: 1, uOffset: 0, vOffset: 0 });
+  });
+});
+
+describe('a vertex in a flipbook cell', () => {
+  const cell = { hFrames: 4, vFrames: 2, uOffset: 0.25, vOffset: 0.5 };
+
+  it('shrinks the vertex to the cell size', () => {
+    expect([cellX(cell, 8), cellY(cell, 8)]).toEqual([2, 4]);
+  });
+
+  it('windows U from the cell offset', () => {
+    expect([cellU(cell, 0), cellU(cell, 1)]).toEqual([0.25, 0.5]);
+  });
+
+  it('windows V up from the bottom of a V-down cell', () => {
+    expect([cellV(cell, 1), cellV(cell, 0)]).toEqual([0.5, 0]);
+  });
+
+  it('leaves a vertex of the whole texture unchanged', () => {
+    const whole = flipbookCell(null, 0);
+    expect([cellX(whole, 3), cellY(whole, -3), cellU(whole, 0.4), cellV(whole, 0.4)]).toEqual([
+      3, -3, 0.4, 0.4,
+    ]);
   });
 });

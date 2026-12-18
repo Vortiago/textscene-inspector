@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { hasNodesHandler } from '../../pipeline/nodeObject.js';
 import { forgetReplayedProgram, isPassMesh, replayPass } from '../../pipeline/passReplay.js';
 import type { ComputeDraw } from './emitComputePass.js';
@@ -246,12 +247,46 @@ export function wordTarget(width: number, height: number): THREE.WebGLRenderTarg
 }
 
 /** Sets the uniform `name` of `draw`; a name that no reachable statement reads has none. */
+/** @perFrame */
 export function setPassUniform(draw: ComputeDraw, name: string, value: unknown): void {
   const uniform = draw.uniforms.get(name) as { value: unknown } | undefined;
   if (uniform) uniform.value = value;
 }
 
-/** Sets each of `members` as the uniform `block.member` of `draw`. */
+/**
+ * Sets each of `members` as the uniform `block.member` of `draw`.
+ * @perFrame
+ */
 export function setBlockMembers(draw: ComputeDraw, block: string, members: object): void {
-  for (const [name, value] of Object.entries(members)) setPassUniform(draw, `${block}.${name}`, value);
+  // `for...in` and kept names, not `Object.entries` and a template: no array or string per member.
+  const names = blockNames(draw, block);
+  for (const name in members)
+    setPassUniform(
+      draw,
+      names.get(name) ?? memberName(names, block, name),
+      (members as Record<string, unknown>)[name]
+    );
+}
+
+/** Each draw's `block.member` uniform names by block, which go with the draw. */
+const blockNamesOf = perObject((_draw: ComputeDraw) => new Map<string, Map<string, string>>());
+
+/** @perFrame */
+function blockNames(draw: ComputeDraw, block: string): Map<string, string> {
+  const byBlock = blockNamesOf(draw);
+  return byBlock.get(block) ?? newBlockNames(byBlock, block);
+}
+
+/** @notPerFrame runs once for each block of a draw */
+function newBlockNames(byBlock: Map<string, Map<string, string>>, block: string): Map<string, string> {
+  const names = new Map<string, string>();
+  byBlock.set(block, names);
+  return names;
+}
+
+/** @notPerFrame runs once for each member of a block */
+function memberName(names: Map<string, string>, block: string, member: string): string {
+  const name = `${block}.${member}`;
+  names.set(member, name);
+  return name;
 }

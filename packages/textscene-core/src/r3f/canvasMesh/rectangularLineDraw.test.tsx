@@ -1,0 +1,62 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { rectangularLines } from '../../shaders/canvas/rectangularLines';
+import { LineQuadsFollow, writeLineViewport } from './rectangularLineDraw';
+
+/** One segment, (0,0)-(4,0). */
+function oneSegment(): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 4, 0]), 2));
+  return geometry;
+}
+
+const positionOf = (geometry: THREE.BufferGeometry) =>
+  geometry.getAttribute('position') as THREE.BufferAttribute;
+
+describe('writeLineViewport', () => {
+  it('reads the viewport of the target the line draws into', () => {
+    const renderer = { getCurrentViewport: vi.fn() } as unknown as THREE.WebGLRenderer;
+    writeLineViewport(renderer);
+    expect(renderer.getCurrentViewport).toHaveBeenCalledOnce();
+  });
+});
+
+describe('LineQuadsFollow', () => {
+  async function following(lines: THREE.BufferGeometry, quads: THREE.BufferGeometry) {
+    return ReactThreeTestRenderer.create(<LineQuadsFollow lines={lines} quads={quads} />);
+  }
+
+  it('rewrites the quads in the frame after the lines moved', async () => {
+    const lines = oneSegment();
+    const quads = rectangularLines(lines);
+    const renderer = await following(lines, quads);
+
+    positionOf(lines).setX(0, 2);
+    positionOf(lines).needsUpdate = true;
+    await renderer.advanceFrames(1, 0.016);
+
+    expect(positionOf(quads).getX(0)).toBe(2);
+  });
+
+  it('leaves the quads alone while the lines stay', async () => {
+    const lines = oneSegment();
+    const quads = rectangularLines(lines);
+    const before = positionOf(quads).version;
+    const renderer = await following(lines, quads);
+
+    await renderer.advanceFrames(1, 0.016);
+
+    expect(positionOf(quads).version).toBe(before);
+  });
+
+  it('gives the quads the bounds of the lines', async () => {
+    const lines = oneSegment();
+    lines.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+    const quads = rectangularLines(lines);
+
+    await following(lines, quads);
+
+    expect(quads.boundingSphere?.radius).toBe(Infinity);
+  });
+});

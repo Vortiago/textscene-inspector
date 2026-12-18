@@ -50,7 +50,10 @@ export function previewProcessRng(): GodotRandomPCG {
   return new GodotRandomPCG(PROCESS_RNG_SEED);
 }
 
-/** `Math::rand() % count`, the index of the point a particle takes, or null for no points. */
+/**
+ * `Math::rand() % count`, the index of the point a particle takes, or null for no points.
+ * @perFrame
+ */
 export function pickPoint(processRng: GodotRandomPCG, count: number): number | null {
   return count === 0 ? null : processRng.rand() % count;
 }
@@ -61,12 +64,16 @@ const UINT32_MAX_AS_FLOAT = Math.fround(0xffffffff);
 /**
  * `Math::randf()` (`math_funcs.h:689-691`): one `rand()` over `UINT32_MAX` in float. Not
  * `RandomPCG::randf`, which draws twice and would take every later value from the wrong place.
+ * @perFrame
  */
 export function processRandf(processRng: GodotRandomPCG): number {
   return Math.fround(Math.fround(processRng.rand()) / UINT32_MAX_AS_FLOAT);
 }
 
-/** `Transform2D(normal, normal.orthogonal()).basis_xform(velocity)` (`cpu_particles_2d.cpp:943-945`). */
+/**
+ * `Transform2D(normal, normal.orthogonal()).basis_xform(velocity)` (`cpu_particles_2d.cpp:943-945`).
+ * @perFrame
+ */
 export function turnedByNormal(normal: Vector2, velocity: Vector2): Vector2 {
   return transform2DBasisXform(
     { a: normal.x, b: normal.y, c: normal.y, d: -normal.x, tx: 0, ty: 0 },

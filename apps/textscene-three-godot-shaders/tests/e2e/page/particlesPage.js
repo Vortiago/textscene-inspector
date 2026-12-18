@@ -57,7 +57,7 @@ function settledParticles(particles, emitter, time) {
       sub_emitter_mode: false,
       can_emit: false,
     };
-    process.step(displayRenderer, [frame], push);
+    process.step(displayRenderer, [particles.frameWords(frame)], push);
     clear = false;
   }
   const words = process.read(displayRenderer);

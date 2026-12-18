@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import { drawnTag } from '../meshes/meshContent';
@@ -82,10 +83,7 @@ function Placed({
   const { count, geometryOver, multiMesh, boundsOver } = instances;
   const geometry = useMemo(() => geometryOver(source, count), [geometryOver, source, count]);
   useSharedInstances(geometry, source);
-  useLayoutEffect(() => {
-    instances.write(geometry);
-    setMultiMeshRows(geometry, instances.multiMesh.rows());
-  }, [instances, geometry]);
+  useLayoutEffect(() => writeInstances(instances, geometry), [instances, geometry]);
   useLayoutEffect(() => () => releaseMultiMeshRows(geometry), [geometry]);
   const instanceUniforms = useInstanceUniformsOrNull();
   const bounds = useMemo(() => boundsOver(source), [boundsOver, source]);
@@ -93,7 +91,36 @@ function Placed({
     const userData = { ...drawnUserData(layers, instanceUniforms), ...(bounds ? null : boxlessUserData()) };
     return { geometry, bounds, userData, multiMesh: multiMesh.format };
   }, [geometry, bounds, layers, instanceUniforms, multiMesh]);
-  return children(placed);
+  return (
+    <>
+      {instances.frameVersion && <FrameWrite instances={instances} geometry={geometry} />}
+      {children(placed)}
+    </>
+  );
+}
+
+/** Writes `instances` again in each frame that moved them, with no React render. */
+function FrameWrite({
+  instances,
+  geometry,
+}: {
+  instances: MeshInstances;
+  geometry: THREE.InstancedBufferGeometry;
+}) {
+  const [written] = useState(() => ({ version: instances.frameVersion!() }));
+  useFrame(() => {
+    const version = instances.frameVersion!();
+    if (version === written.version) return;
+    written.version = version;
+    writeInstances(instances, geometry);
+  });
+  return null;
+}
+
+/** @perFrame */
+function writeInstances(instances: MeshInstances, geometry: THREE.InstancedBufferGeometry): void {
+  instances.write(geometry);
+  setMultiMeshRows(geometry, instances.multiMesh.rows());
 }
 
 /** The part's own draw and each `next_pass` link and overlay, each at the instances its material makes. */

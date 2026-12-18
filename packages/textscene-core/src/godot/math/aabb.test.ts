@@ -6,12 +6,15 @@ import {
   aabbEndpoint,
   aabbLongestAxisSize,
   aabbOfPoints,
+  copyAabbInto,
   centredAabb,
   EMPTY_AABB,
   hasSurface,
   isEmptyAabb,
   mergeAabb,
+  mergeAabbInto,
   transformAabb,
+  transformAabbInto,
   type Aabb,
 } from './aabb';
 
@@ -75,6 +78,39 @@ describe('transformAabb', () => {
   it('collapses a box under a zero basis to a point at the origin', () => {
     const transform = [0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0, 3];
     expect(transformAabb(transform, box(-1, -1, -1, 2, 2, 2))).toEqual(box(3, 3, 3, 0, 0, 0));
+  });
+});
+
+describe('transformAabbInto', () => {
+  it('writes the box of the transform at an offset into the target', () => {
+    const rows = [9, 9, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0];
+    const target = box(0, 0, 0, 0, 0, 0);
+    transformAabbInto(target, rows, 4, box(0, 0, 0, 1, 1, 1));
+    expect(target).toEqual(box(2, 0, 0, 1, 1, 1));
+  });
+
+  it('returns the target it writes', () => {
+    const target = box(0, 0, 0, 0, 0, 0);
+    expect(transformAabbInto(target, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], 0, box(1, 1, 1, 1, 1, 1))).toBe(
+      target
+    );
+  });
+});
+
+describe('mergeAabbInto', () => {
+  it('grows the target to hold the other box', () => {
+    const target = box(0, 0, 0, 1, 1, 1);
+    mergeAabbInto(target, box(2, -1, 0, 1, 1, 3));
+    expect(target).toEqual(box(0, -1, 0, 3, 2, 3));
+  });
+});
+
+describe('copyAabbInto', () => {
+  it('copies each corner value without sharing the corners', () => {
+    const source = box(1, 2, 3, 4, 5, 6);
+    const target = copyAabbInto(box(0, 0, 0, 0, 0, 0), source);
+    expect(target).toEqual(source);
+    expect(target.position).not.toBe(source.position);
   });
 });
 

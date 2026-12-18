@@ -17,4 +17,8 @@ export interface GpuEmitter {
   seed: number;
   /** `interp_to_end`, which a shader reads as `INTERPOLATE_TO_END`. */
   interpToEnd: number;
+  /** A double, which scales each frame's delta and not the settle (`particles_storage.cpp:1555-1565`). */
+  speedScale: number;
+  /** Whether a drawn particle moves on by the frame remainder of a `fixed_fps` emitter. */
+  interpolate: boolean;
 }

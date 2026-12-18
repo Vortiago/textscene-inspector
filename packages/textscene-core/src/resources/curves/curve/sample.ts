@@ -41,6 +41,7 @@ import { storedReal } from '../../../godot/math/real.js';
  * or last point's value. An empty curve answers 0, which a caller must not confuse
  * with a flat 1. The arithmetic is single precision, as Godot's `real_t` is: the offset, each
  * subtraction and each step of the Bézier round to a float.
+ * @perFrame
  */
 export function sampleCurve(curve: Curve, offset: number): number {
   const points = curve.points;

@@ -22,8 +22,8 @@ import { TextRun } from '../../../../r3f/controls/native/text/TextRun';
 import { soloLineLayout } from '../../../../r3f/controls/native/text/textLayout';
 import { useControlBidiOptions } from '../../../../r3f/controls/native/text/useControlBidiOptions';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
-import { useSubOrExtResource } from '../../../../resources/useSubOrExtResource';
-import { decodeCodeHighlighter } from '../../../../resources/styles/codehighlighter/decode';
+import { useNodeReference, useReferencedResource } from '../../../../resources/reading';
+import { CODE_HIGHLIGHTER } from '../../../../resources/styles/codehighlighter/kind';
 import { shapedLineHeightPx } from '../../../../r3f/controls/native/text/lineExtent';
 import {
   resolveLineColors,
@@ -181,13 +181,9 @@ export function TextEditBody({
   // `syntax_highlighter` resolves in this node's scope, never `useSceneResources()`. Only a
   // `CodeHighlighter` decodes: anything else leaves `highlighter` null, and lines paint at `font_color`.
   // A placeholder paints at its own colour: the colour map of the empty buffer line is empty (`:1346-1352`).
-  const highlighterResource = useSubOrExtResource(props.syntaxHighlighter, solveNode.resources)?.resource;
-  const highlighter = useMemo(
-    () =>
-      highlighterResource?.type === 'CodeHighlighter'
-        ? decodeCodeHighlighter(highlighterResource.data)
-        : null,
-    [highlighterResource]
+  const { value: highlighter } = useReferencedResource(
+    useNodeReference(props.syntaxHighlighter, solveNode.resources),
+    CODE_HIGHLIGHTER
   );
   // Threaded line by line: one open region (an unterminated string or comment)
   // carries into the next line (`highlight.ts`).

@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+; A CPUParticles3D on the left and a GPUParticles3D on the right, both emitting, under a Camera3D. The editor
+; holds both while Play shaders is off and steps both each frame while it is on, as Godot's editor steps
+; every emitting system (`particles_storage.cpp:1565-1584`, `cpu_particles_3d.cpp:691-713`). The In-game view
+; steps both always. Tests: particlesPlayScenario.test.mjs.
+
+[sub_resource type="SphereMesh" id="SphereMesh_dot"]
+radius = 0.08
+height = 0.16
+
+[sub_resource type="StandardMaterial3D" id="Material_dot"]
+shading_mode = 0
+albedo_color = Color(1, 0.6, 0.2, 1)
+
+[sub_resource type="ParticleProcessMaterial" id="Process_rise"]
+direction = Vector3(0, 1, 0)
+spread = 30.0
+initial_velocity_min = 1.5
+initial_velocity_max = 2.5
+gravity = Vector3(0, -1, 0)
+
+[node name="Main" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 5)
+current = true
+
+[node name="CpuSparks" type="CPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0, 0)
+amount = 32
+lifetime = 1.5
+preprocess = 1.0
+use_fixed_seed = true
+seed = 11
+mesh = SubResource("SphereMesh_dot")
+material_override = SubResource("Material_dot")
+direction = Vector3(0, 1, 0)
+spread = 30.0
+initial_velocity_min = 1.5
+initial_velocity_max = 2.5
+gravity = Vector3(0, -1, 0)
+
+[node name="GpuSparks" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 0)
+amount = 32
+lifetime = 1.5
+preprocess = 1.0
+use_fixed_seed = true
+seed = 11
+material_override = SubResource("Material_dot")
+process_material = SubResource("Process_rise")
+draw_pass_1 = SubResource("SphereMesh_dot")

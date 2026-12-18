@@ -86,6 +86,7 @@ export function storedGradient(gradient: Gradient): Gradient {
  * `Gradient::get_color_at_offset` (`gradient.h:151-235`): binary search for the bracketing
  * stops, clamp to the endpoints, then blend by the interpolation mode in the interpolation colour space. Every
  * step runs in float, as Godot's does, since a double lands 1/255 off on some bytes.
+ * @perFrame
  */
 export function sampleGradientColor(gradient: Gradient, offset: number): Rgba {
   const stops = gradient.stops;
@@ -164,5 +165,6 @@ function toBlendSpace(color: Rgba, space: ColorSpace): Rgba {
 function fromBlendSpace(color: Rgba, space: ColorSpace): Rgba {
   if (space === GradientColorSpace.SRGB) return color;
   if (space === GradientColorSpace.LINEAR_SRGB) return linearColorToSRGBF32(color);
-  return linearColorToSRGBF32({ ...oklabToLinearSrgb({ L: color.r, a: color.g, b: color.b }), a: color.a });
+  const linear = oklabToLinearSrgb({ L: color.r, a: color.g, b: color.b });
+  return linearColorToSRGBF32({ r: linear.r, g: linear.g, b: linear.b, a: color.a });
 }

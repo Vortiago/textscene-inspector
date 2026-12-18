@@ -1,13 +1,11 @@
-/**
- * `poseInstances` and `particleQuad`: the frozen pose as the MultiMesh Godot fills, which
- * `canvasInstancesGeometry` merges into each particle's quad, in pose order.
- */
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
-import { canvasInstancesGeometry } from '../../../r3f/meshes/canvasMeshInstances';
+import { MergedCanvasInstances } from '../../../r3f/meshes/canvasMeshInstances';
 import { flipbookCell, type ParticlesFlipbook } from '../../../r3f/particlesFlipbook';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d.js';
-import { poseInstances } from './poseInstances';
+import { writePoseRows } from './poseRows';
+import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../../shared/particles3d/particleBuffer';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import { particleQuad } from '../../shared/particles2d/particleQuad';
 import type { RenderedParticle } from './simulate';
 
@@ -27,8 +25,22 @@ const ROTATED_90 = { a: 0, b: 1, c: -1, d: 0, tx: 30, ty: 40 };
 const MIRRORED = { a: -1, b: 0, c: 0, d: 1, tx: -5, ty: 9 };
 const SHEET: ParticlesFlipbook = { hFrames: 2, vFrames: 2, loop: false };
 
+/** The rows of `pose`. */
+function rowsOf(pose: readonly RenderedParticle[]): Float32Array {
+  const rows = new Float32Array(pose.length * PARTICLE_INSTANCE_FLOATS);
+  writePoseRows(pose, rows);
+  return rows;
+}
+
+/** The first row's `width` floats from `offset`. */
+function lanes(rows: Float32Array, offset: number, width: number): number[] {
+  return Array.from(rows.subarray(offset, offset + width));
+}
+
 function merged(pose: RenderedParticle[], width: number, height: number, flipbook: ParticlesFlipbook | null) {
-  return canvasInstancesGeometry(particleQuad(width, height), poseInstances(pose), flipbook);
+  const geometry = new MergedCanvasInstances(particleQuad(width, height), pose.length, true, flipbook);
+  geometry.write(rowsOf(pose));
+  return geometry.geometry;
 }
 
 function values(geometry: THREE.BufferGeometry, name: string): number[] {
@@ -75,29 +87,24 @@ function expectClose(found: number[], expected: number[]) {
   found.forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 4));
 }
 
-describe('poseInstances', () => {
+describe('writePoseRows', () => {
   it('maps a Transform2D to the 2D buffer row [a, c, 0, tx, b, d, 0, ty]', () => {
-    const [instance] = poseInstances([particle({ transform: ROTATED_90 })]);
-    expect(Array.from(instance!.transform)).toEqual([0, -1, 0, 30, 1, 0, 0, 40]);
+    expect(lanes(rowsOf([particle({ transform: ROTATED_90 })]), 0, 8)).toEqual([0, -1, 0, 30, 1, 0, 0, 40]);
   });
 
   it('carries the colour as stored', () => {
-    const [instance] = poseInstances([particle({ color: { r: 0.2, g: 0.4, b: 0.6, a: 0.5 } })]);
-    expectClose(Array.from(instance!.color!), [0.2, 0.4, 0.6, 0.5]);
+    const rows = rowsOf([particle({ color: { r: 0.2, g: 0.4, b: 0.6, a: 0.5 } })]);
+    expectClose(lanes(rows, PARTICLE_COLOR_OFFSET, 4), [0.2, 0.4, 0.6, 0.5]);
   });
 
   it('carries all four of the custom data, as `_update_internal` writes them (cpu_particles_2d.cpp:1217-1220)', () => {
-    const [instance] = poseInstances([particle({ custom: [0, 0.25, 0.75, 0.875] })]);
-    expectClose(Array.from(instance!.customData!), [0, 0.25, 0.75, 0.875]);
+    const rows = rowsOf([particle({ custom: [0, 0.25, 0.75, 0.875] })]);
+    expectClose(lanes(rows, PARTICLE_CUSTOM_OFFSET, 4), [0, 0.25, 0.75, 0.875]);
   });
 
   it('writes a zero transform for an inactive slot, as Godot zeroes it (cpu_particles_2d.cpp:1205-1207)', () => {
-    const [instance] = poseInstances([particle({ transform: ROTATED_90, active: false })]);
-    expect(Array.from(instance!.transform)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-  });
-
-  it('gives no instance for an empty pose', () => {
-    expect(poseInstances([])).toEqual([]);
+    const rows = rowsOf([particle({ transform: ROTATED_90, active: false })]);
+    expect(lanes(rows, 0, 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   });
 });
 
