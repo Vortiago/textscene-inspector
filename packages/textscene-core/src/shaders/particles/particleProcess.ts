@@ -255,6 +255,14 @@ export class ParticleProcess {
   }
 
   /** Each particle's sections, as `particles.data` holds them, valid until the next read of this process. */
+  read(renderer: THREE.WebGLRenderer): Uint32Array {
+    const { y, rows, firstWord } = this.particleRows();
+    const texels = this.keptTexels(rows);
+    renderer.readRenderTargetPixels(this.current, 0, y, ROW_TEXELS, rows, texels);
+    return this.particleWords(texels, firstWord);
+  }
+
+  /** `read` once the GPU has run every step, without holding the main thread while it does. */
   readAsync(renderer: THREE.WebGLRenderer): Promise<Uint32Array> {
     return this.readTarget(renderer, this.current);
   }
@@ -264,9 +272,13 @@ export class ParticleProcess {
     target: THREE.WebGLRenderTarget
   ): Promise<Uint32Array> {
     const { y, rows, firstWord } = this.particleRows();
-    const texels = (this.texels ??= new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS));
+    const texels = this.keptTexels(rows);
     await renderer.readRenderTargetPixelsAsync(target, 0, y, ROW_TEXELS, rows, texels);
     return this.particleWords(texels, firstWord);
+  }
+
+  private keptTexels(rows: number): Uint32Array {
+    return (this.texels ??= new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS));
   }
 
   /** The rows that hold the particles, and where their first word sits in a read of those rows. */
