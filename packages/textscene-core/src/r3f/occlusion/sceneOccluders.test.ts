@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { occluderMesh } from '../../godot/scene/occluder';
 import type { JobRunner } from '../../resources/textures/proceduralBuilds';
 import { registerOccluder, SceneOccluders, sceneOccluders } from './sceneOccluders';
-import { registerSettlingOccluder, settleBuilds } from './sceneOccluders.testkit';
+import { createWorkCount } from '../../resources/workCount';
+import { registerSettlingOccluder, settleBuilds, settlingJobs } from './sceneOccluders.testkit';
 
 /** A 4x4 quad occluder on a group placed at `z`, facing the camera at the origin. */
 function quadAt(scene: THREE.Scene, z: number): THREE.Group {
@@ -88,6 +89,44 @@ describe('the occluders of a scene', () => {
     expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBe(100);
   });
 
+  it('starts the build as it registers, before the first frame', async () => {
+    const scene = new THREE.Scene();
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -5));
+    await settleBuilds();
+    const occluders = sceneOccluders(scene)!;
+    occluders.update();
+    expect(occluders.closestHit(ORIGIN, FORWARD, 0, 100)).toBeCloseTo(5, 5);
+  });
+
+  it("counts its build as the view's work until the BVH lands", async () => {
+    const scene = new THREE.Scene();
+    const work = createWorkCount();
+    registerOccluder(scene, {
+      mesh: QUAD,
+      object: quadAt(scene, -5),
+      jobs: settlingJobs,
+      onBuilt: () => {},
+      work,
+    });
+    expect(work.pending()).toBe(1);
+    await settleBuilds();
+    expect(work.pending()).toBe(0);
+  });
+
+  it("ends the view's work when it leaves before the BVH lands", () => {
+    const scene = new THREE.Scene();
+    const work = createWorkCount();
+    const leave = registerOccluder(scene, {
+      mesh: QUAD,
+      object: quadAt(scene, -5),
+      jobs: settlingJobs,
+      onBuilt: () => {},
+      work,
+    });
+    leave();
+    expect(work.pending()).toBe(0);
+  });
+
   it('asks for a frame when the BVH arrives', async () => {
     const scene = new THREE.Scene();
     let frames = 0;
@@ -142,7 +181,13 @@ describe('the occluders of a scene', () => {
         return new Promise(() => {});
       },
     } as unknown as JobRunner;
-    const leave = registerOccluder(scene, { mesh: QUAD, object: quadAt(scene, -5), jobs, onBuilt: () => {} });
+    const leave = registerOccluder(scene, {
+      mesh: QUAD,
+      object: quadAt(scene, -5),
+      jobs,
+      onBuilt: () => {},
+      work: null,
+    });
     sceneOccluders(scene)!.update();
     leave();
     expect(signals.map((signal) => signal.aborted)).toEqual([true]);

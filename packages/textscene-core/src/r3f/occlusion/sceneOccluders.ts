@@ -4,6 +4,7 @@ import { OccluderBvh } from '../../godot/rendering/occlusion/occluderBvh';
 import type { RayTarget } from '../../godot/rendering/occlusion/raycastBuffer';
 import type { OccluderMesh } from '../../godot/scene/occluder';
 import type { JobRunner } from '../../resources/textures/proceduralBuilds';
+import type { WorkCount } from '../../resources/workCount';
 import { isAbortError } from '../../workers/localJob';
 import { traceSharedJob } from '../../scene/jobStore';
 import { visibleInTree } from '../visibleInTree';
@@ -16,6 +17,8 @@ export interface SceneOccluder {
   readonly jobs: JobRunner;
   /** Called when a BVH arrives, so the next frame casts against it. */
   readonly onBuilt: () => void;
+  /** The view's work, which counts each build so a capture waits for the BVH; null outside a view. */
+  readonly work: WorkCount | null;
 }
 
 /** One occluder's triangles in world space, as of the pose its last build asked for. */
@@ -27,6 +30,8 @@ interface PlacedOccluder {
   isRequested: boolean;
   /** Aborts the build under way, written only by `startBuild`. */
   build: AbortController | null;
+  /** Ends the view's count of the build under way, written only by `startBuild`. */
+  endWork: () => void;
   isEnabled: boolean;
 }
 
@@ -64,12 +69,14 @@ function placeOccluder(placed: PlacedOccluder): void {
 
 /** @notPerFrame it runs only when an occluder loads or moves */
 function startBuild(placed: PlacedOccluder): void {
-  const { mesh, object, jobs, onBuilt } = placed.occluder;
+  const { mesh, object, jobs, onBuilt, work } = placed.occluder;
   placed.requestedAt.copy(object.matrixWorld);
   placed.isRequested = true;
-  placed.build?.abort();
+  stopBuild(placed);
   const build = new AbortController();
   placed.build = build;
+  const endWork = work?.begin() ?? noWork;
+  placed.endWork = endWork;
   const input = {
     vertices: mesh.vertices,
     indices: mesh.indices,
@@ -78,16 +85,26 @@ function startBuild(placed: PlacedOccluder): void {
   const trace = traceSharedJob(undefined, 'occluder-bvh', input);
   jobs.run('occluder-bvh', input, build.signal, trace).then(
     (built) => {
+      endWork();
       if (build.signal.aborted) return;
       placed.build = null;
       placed.bvh = new OccluderBvh(built);
       onBuilt();
     },
     (error: unknown) => {
+      endWork();
       if (!isAbortError(error)) warn('[Occlusion] Unable to build an occluder BVH', error);
     }
   );
 }
+
+/** @notPerFrame it runs only when an occluder moves or leaves */
+function stopBuild(placed: PlacedOccluder): void {
+  placed.build?.abort();
+  placed.endWork();
+}
+
+function noWork(): void {}
 
 /** Written only by `registerOccluder`. A scene leaves it with its last occluder. */
 // eslint-disable-next-line no-restricted-syntax -- a scene's last occluder deletes its entry
@@ -111,11 +128,14 @@ export function registerOccluder(scene: THREE.Scene, occluder: SceneOccluder): (
     requestedAt: new THREE.Matrix4(),
     isRequested: false,
     build: null,
+    endWork: noWork,
     isEnabled: false,
   };
   occluders.placed.push(placed);
+  occluder.object.updateWorldMatrix(true, false);
+  placeOccluder(placed);
   return () => {
-    placed.build?.abort();
+    stopBuild(placed);
     occluders.placed.splice(occluders.placed.indexOf(placed), 1);
     if (occluders.placed.length === 0) scenes.delete(scene);
   };
