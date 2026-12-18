@@ -659,7 +659,10 @@ class Profile implements FrameProfile {
       } else this.starting[pending++] = recording;
     }
     truncate(this.starting, pending);
+    const wasTimingDraws = this.isTimingDraws;
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
+    // A stall rejects its recording without `finish`, so the draw hooks go once its view draws again.
+    if (wasTimingDraws && !this.isTimingDraws && !this.jobs) this.releaseDraws();
   }
 
   /** @notPerFrame only a cancellation or a stall between frames leaves a settled recording here */

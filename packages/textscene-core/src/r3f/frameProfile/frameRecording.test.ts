@@ -1221,6 +1221,23 @@ describe('recordFrames', () => {
     }
   });
 
+  it('removes the draw hooks once the view of a rejected draw recording draws again', async () => {
+    vi.useFakeTimers();
+    try {
+      const renderer = cpuOnlyRenderer();
+      const own = renderer.renderBufferDirect;
+      const profile = timed(renderer);
+      const recorded = recordFrames({ frames: 10, draws: true });
+      runFrames(profile, 0, 3);
+      vi.runOnlyPendingTimers();
+      await expect(recorded).rejects.toBeInstanceOf(RecordingStalledError);
+      runFrames(profile, 3, 1);
+      expect(renderer.renderBufferDirect).toBe(own);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ends a recording that keeps its frames on a stall with the frames it has', async () => {
     vi.useFakeTimers();
     try {
