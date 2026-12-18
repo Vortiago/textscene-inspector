@@ -1,4 +1,5 @@
 import { PNG } from 'pngjs';
+import { compareImageData } from '../visual/imageDelta.mjs';
 import { findCanvas, settleCanvas, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
@@ -14,6 +15,8 @@ const SHOT_GAP_MS = 700;
 const MAX_SHOT_PAIRS = 8;
 /** A channel moves more than this only where a particle moved, not where the rasteriser dithers. */
 const CHANNEL_NOISE = 8;
+/** SwiftShader lacks the extension, so three polls the GPU emitter's `compileAsync` on a timer. */
+const NO_PARALLEL_COMPILE = /^THREE\.WebGLRenderer: KHR_parallel_shader_compile extension not supported\./;
 /** The fixture's CPU emitter draws in the left half of the view, its GPU emitter in the right. */
 const HALVES = ['cpu', 'gpu'];
 
@@ -21,17 +24,21 @@ const HALVES = ['cpu', 'gpu'];
 export function movedPixelsByHalf(a, b) {
   const first = PNG.sync.read(a);
   const second = PNG.sync.read(b);
-  const moved = { cpu: 0, gpu: 0 };
-  for (let y = 0; y < first.height; y++) {
-    for (let x = 0; x < first.width; x++) {
-      const at = (y * first.width + x) * 4;
-      const isMoved = [0, 1, 2].some(
-        (channel) => Math.abs(first.data[at + channel] - second.data[at + channel]) > CHANNEL_NOISE
-      );
-      if (isMoved) moved[x < first.width / 2 ? 'cpu' : 'gpu'] += 1;
-    }
+  const movedIn = (left, width) =>
+    compareImageData(halfOf(first, left, width), halfOf(second, left, width), { overDelta: CHANNEL_NOISE })
+      .over.pixels;
+  const half = Math.floor(first.width / 2);
+  return { cpu: movedIn(0, half), gpu: movedIn(half, first.width - half) };
+}
+
+/** The columns from `left`, `width` wide, of a decoded `png`. */
+function halfOf(png, left, width) {
+  const data = new Uint8Array(width * png.height * 4);
+  for (let y = 0; y < png.height; y++) {
+    const row = (y * png.width + left) * 4;
+    data.set(png.data.subarray(row, row + width * 4), y * width * 4);
   }
-  return moved;
+  return { width, height: png.height, data };
 }
 
 /** The pixels each emitter moved in each step: Play shaders off, then on, then In-game. */
@@ -90,5 +97,5 @@ export function checkParticlesPlay(gate, result) {
       `${LABEL} expected the In-game view to step the ${half} emitter with Play shaders off, got no pixel moved`
     );
   }
-  checkDiagnostics(gate, '[particles play]', result.diagnostics);
+  checkDiagnostics(gate, '[particles play]', result.diagnostics, { expectedWarnings: [NO_PARALLEL_COMPILE] });
 }

@@ -8,7 +8,6 @@ const REMOVED_TYPE_WARNING =
 const GL_DRIVER_STALL =
   '[.WebGL-0x9a40016ce00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): ' +
   'GPU stall due to ReadPixels';
-const NO_PARALLEL_COMPILE = 'THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.';
 
 /** The failures `checkDiagnostics` records for a load that logged only `warnings`. */
 function warningFailures(warnings, options) {
@@ -34,10 +33,6 @@ describe('checkDiagnostics on console warnings', () => {
 
   it('records a message that only contains an accepted prefix (edge case)', () => {
     expect(warningFailures([`prefix ${CLOCK_DEPRECATION}`])).toHaveLength(1);
-  });
-
-  it('accepts the headless driver lacking parallel shader compile', () => {
-    expect(warningFailures([NO_PARALLEL_COMPILE])).toEqual([]);
   });
 
   it('accepts the headless GL driver stall, whatever the context id', () => {

@@ -1,4 +1,4 @@
-import { fixedFrameSeconds, type FrameSteps } from '../cpuparticles/frameSteps';
+import { fixedFrameSeconds, fixedSteps, type FrameSteps } from '../particleSteps/fixedSteps';
 import type { GpuEmitter } from './emitter';
 import { gpuFrameTime } from './settle';
 
@@ -11,9 +11,5 @@ export function gpuFrameSteps(
 ): FrameSteps {
   const timeScale = Math.max(emitter.speedScale, 0);
   if (emitter.fixedFps <= 0 && !isTrailed) return { steps: [delta * timeScale], remainder };
-  const frameTime = gpuFrameTime(emitter, isTrailed);
-  const steps: number[] = [];
-  let todo = remainder + fixedFrameSeconds(delta) * timeScale;
-  for (; todo >= frameTime; todo -= frameTime) steps.push(frameTime);
-  return { steps, remainder: todo };
+  return fixedSteps(remainder + fixedFrameSeconds(delta) * timeScale, gpuFrameTime(emitter, isTrailed), 1);
 }

@@ -158,7 +158,6 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
       takenEmissions: job.taken ?? null,
     };
     const controller = new AbortController();
-    let settledStepper: FrameStepper | null = null;
     module!
       .settleShaderParticles(gl, job.particles, input, controller.signal)
       .then((settle) => {
@@ -166,14 +165,13 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
         if (controller.signal.aborted) return settle.run.dispose();
         if (settle.emissions) claim.publish(settle.emissions);
         setDone({ job, settled: settle.pose });
-        settledStepper = new FrameStepper(settle.run, {
+        stepper.current = new FrameStepper(settle.run, {
           onPose: ({ pose, emissions }) => {
             if (emissions) claim.pushFrame(emissions);
             setDone({ job, settled: pose });
           },
           onFailure: (failure) => setDone({ job, failure }),
         });
-        stepper.current = settledStepper;
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -182,8 +180,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
       });
     return () => {
       controller.abort();
-      settledStepper?.dispose();
-      if (stepper.current === settledStepper) stepper.current = null;
+      stepper.current?.dispose();
+      stepper.current = null;
     };
   }, [module, gl, shader, job, claim]);
   // Godot's editor steps each emitter every frame (`particles_storage.cpp:1565`); Play shaders can hold it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixedFrameSeconds, frameSteps } from './frameSteps';
+import { frameSteps } from './frameSteps';
 
 const EMITTER = { preprocess: 0, lifetime: 1, oneShot: false, fixedFps: 0, speedScale: 1 };
 
@@ -32,19 +32,5 @@ describe('frameSteps', () => {
 
   it('steps by zero at speed_scale 0 (edge case)', () => {
     expect(frameSteps({ ...EMITTER, speedScale: 0 }, 0, 0.1).steps).toEqual([0]);
-  });
-});
-
-describe('fixedFrameSeconds', () => {
-  it('keeps a frame delta between the limits', () => {
-    expect(fixedFrameSeconds(0.016)).toBe(0.016);
-  });
-
-  it('holds a stalled frame to 0.1 s', () => {
-    expect(fixedFrameSeconds(2)).toBe(0.1);
-  });
-
-  it('gives a frame of no time 0.001 s (edge case)', () => {
-    expect(fixedFrameSeconds(0)).toBe(0.001);
   });
 });
