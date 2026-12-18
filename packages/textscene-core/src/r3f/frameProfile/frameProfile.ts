@@ -32,6 +32,7 @@ import {
   countDraw,
   DrawSources,
   Recording,
+  RecordingStalledError,
   timeEachDraw,
   type DrawnPart,
   type RecordOptions,
@@ -217,15 +218,27 @@ export async function recordFramesThenDraws<T>(
   const overFrames = startOverFrames();
   let views: FrameRecording[];
   try {
-    views = await recordViews(timed, { frames });
+    views = await recordViews(timed, { frames, keepFramesOnStall: true });
   } catch (error) {
     overFrames.cancel();
     throw error;
   }
   const overFramesResult = await overFrames.end(views);
   // A view that stopped drawing would stall the draw recording too.
-  if (views.some((view) => view.stall)) return { views, overFrames: overFramesResult };
-  const drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true });
+  if (views.some((view) => view.stall))
+    return {
+      views: withoutDraws(views, 'a view stopped drawing in the first recording'),
+      overFrames: overFramesResult,
+    };
+  let drawn: FrameRecording[];
+  try {
+    drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true, keepFramesOnStall: true });
+  } catch (error) {
+    if (!(error instanceof RecordingStalledError)) throw error;
+    const { recordedFrames, expectedFrames, reason } = error.stall;
+    const noDrawsReason = `the draw recording got ${recordedFrames} of ${expectedFrames} frames: ${reason}`;
+    return { views: withoutDraws(views, noDrawsReason), overFrames: overFramesResult };
+  }
   return {
     views: views.map((view, index) => {
       const { draws, timings, device, stall } = drawn[index]!;
@@ -236,6 +249,10 @@ export async function recordFramesThenDraws<T>(
     }),
     overFrames: overFramesResult,
   };
+}
+
+function withoutDraws(views: readonly FrameRecording[], noDrawsReason: string): FrameRecording[] {
+  return views.map((view) => ({ ...view, noDrawsReason }));
 }
 
 export function noTimedView(): Error {
@@ -645,7 +662,7 @@ class Profile implements FrameProfile {
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
   }
 
-  /** @notPerFrame only a cancellation between frames leaves a settled recording here */
+  /** @notPerFrame only a cancellation or a stall between frames leaves a settled recording here */
   private removeSettled(): void {
     this.recordings = this.recordings.filter((recording) => !recording.isSettled);
   }

@@ -115,6 +115,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     ...stepTable(timings.steps),
   ];
   if (recording.draws) lines.push('', ...drawsPart(recording, recording.draws, drawsShown));
+  else if (recording.noDrawsReason) lines.push('', `No draw times: ${recording.noDrawsReason}.`);
   return `${lines.join('\n')}\n`;
 }
 
@@ -134,8 +135,8 @@ function stepTable(steps: readonly StepStats[]): string[] {
 }
 
 function drawsPart(recording: FrameRecording, draws: readonly DrawStats[], shown: number): string[] {
-  const frames = `A second recording of ${recording.frames} frames`;
   const stall = recording.drawCoverage?.stall;
+  const frames = `A second recording of ${stall?.recordedFrames ?? recording.frames} frames`;
   const stallLine = stall ? [`The draw recording is partial: ${stallText(stall)}.`] : [];
   if (!(recording.drawCoverage ?? recording.timings).hasGpuTimer) {
     return [

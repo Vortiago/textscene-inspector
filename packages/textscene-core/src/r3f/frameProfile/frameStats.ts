@@ -167,6 +167,8 @@ export interface FrameRecording extends FrameStats {
   lastFrameAt: number;
   /** Present when the view stopped drawing first: `frames` counts only the frames recorded. */
   stall?: RecordingStall;
+  /** Why a run that times draws has none for this view. */
+  noDrawsReason?: string;
   /** A run can measure draw calls in a second recording with its own late and missing results. */
   drawCoverage?: Pick<
     FrameRecording['timings'],

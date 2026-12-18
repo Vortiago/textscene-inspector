@@ -10,7 +10,13 @@ import {
   type FrameProfile,
 } from './frameProfile';
 import type { FrameRecording } from './frameStats';
-import { addDrawGpuTime, DrawSources, Recording, timeEachDraw } from './frameRecording';
+import {
+  addDrawGpuTime,
+  DrawSources,
+  Recording,
+  RecordingStalledError,
+  timeEachDraw,
+} from './frameRecording';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay';
 import { JobRecorder, JobView } from './jobRecorder';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
@@ -1185,7 +1191,7 @@ describe('recordFrames', () => {
       vi.advanceTimersByTime(4999);
       const pending = vi.getTimerCount();
       vi.advanceTimersByTime(1);
-      expect((await recorded)[0]!.frames).toBe(6);
+      await expect(recorded).rejects.toThrow('got 6: no frame in');
       expect(initial).toBe(1);
       expect(pending).toBe(1);
       expect(vi.getTimerCount()).toBe(0);
@@ -1195,11 +1201,31 @@ describe('recordFrames', () => {
     }
   });
 
-  it('ends a recording with the frames it has once its view stops drawing, as a hidden view does', async () => {
+  it('rejects a recording once its view stops drawing, as a hidden view does (error case)', async () => {
     vi.useFakeTimers();
     try {
       const profile = timed(cpuOnlyRenderer());
       const recorded = recordFrames({ frames: 10 });
+      runFrames(profile, 0, 3);
+      vi.runOnlyPendingTimers();
+      const error = await recorded.catch((stalled: unknown) => stalled);
+      expect(error).toBeInstanceOf(RecordingStalledError);
+      expect(error).toMatchObject({ message: expect.stringContaining('got 3: no frame in') });
+      expect((error as RecordingStalledError).stall).toEqual({
+        recordedFrames: 3,
+        expectedFrames: 10,
+        reason: 'no frame in 5000 ms, so the view stopped drawing',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ends a recording that keeps its frames on a stall with the frames it has', async () => {
+    vi.useFakeTimers();
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      const recorded = recordFrames({ frames: 10, keepFramesOnStall: true });
       runFrames(profile, 0, 3);
       vi.runOnlyPendingTimers();
       expect((await recorded)[0]).toMatchObject({
@@ -1219,7 +1245,7 @@ describe('recordFrames', () => {
     vi.useFakeTimers();
     try {
       const profile = timed(cpuOnlyRenderer());
-      const recorded = recordFrames({ frames: 10 });
+      const recorded = recordFrames({ frames: 10, keepFramesOnStall: true });
       runFrames(profile, 0, 1);
       vi.runOnlyPendingTimers();
       await expect(recorded).rejects.toThrow('expected 10 recorded frames, got 1: no frame in');
@@ -1251,7 +1277,7 @@ describe('recordFrames', () => {
     vi.useFakeTimers();
     try {
       const profile = timed(cpuOnlyRenderer());
-      const recorded = recordFrames({ frames: 10 });
+      const recorded = recordFrames({ frames: 10, keepFramesOnStall: true });
       runFrames(profile, 0, 3);
       vi.runOnlyPendingTimers();
       await recorded;
@@ -1357,7 +1383,11 @@ describe('recordFramesThenDraws', () => {
       runFrames(profile, 0, 3);
       vi.runOnlyPendingTimers();
       const [view] = (await recorded).views;
-      expect(view).toMatchObject({ frames: 3, stall: { expectedFrames: 10 } });
+      expect(view).toMatchObject({
+        frames: 3,
+        stall: { expectedFrames: 10 },
+        noDrawsReason: 'a view stopped drawing in the first recording',
+      });
       expect(view!.draws).toBeUndefined();
       expect(over.calls).toEqual(['start', 'end 1']);
     } finally {
@@ -1380,6 +1410,26 @@ describe('recordFramesThenDraws', () => {
         recordedFrames: 3,
         expectedFrames: 10,
         reason: 'no frame in 5000 ms, so the view stopped drawing',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the first recording when the view stops drawing before the draw recording has 2 frames', async () => {
+    vi.useFakeTimers();
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      const recorded = recordFramesThenDraws(10, overFrames().start);
+      runFrames(profile, 0, 10);
+      await vi.advanceTimersByTimeAsync(0);
+      runFrames(profile, 10, 1);
+      vi.runOnlyPendingTimers();
+      const [view] = (await recorded).views;
+      expect(view).toMatchObject({
+        frames: 10,
+        noDrawsReason:
+          'the draw recording got 1 of 10 frames: no frame in 5000 ms, so the view stopped drawing',
       });
     } finally {
       vi.useRealTimers();

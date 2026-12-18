@@ -136,8 +136,16 @@ describe('runIssueUrl', () => {
     const drawCoverage = { ...RECORDING.timings, stall: STALL };
     const { title, body } = issueOf(urlOf([{ ...RECORDING, draws: [draw('Floor', 1)], drawCoverage }]));
     expect(title).toBe('Performance run: Adreno (TM) 830, 8.0 FPS, partial');
+    expect(body).toContain('A second recording of 43 frames timed each draw');
     expect(body).toContain(
       'The draw recording is partial: 43 of 120 frames, as the recording ended early: no frame in 5000 ms'
+    );
+  });
+
+  it('says why a view has no draw times', () => {
+    const noDrawsReason = 'a view stopped drawing in the first recording';
+    expect(issueOf(urlOf([{ ...RECORDING, noDrawsReason }])).body).toContain(
+      'No draw times: a view stopped drawing in the first recording.'
     );
   });
 

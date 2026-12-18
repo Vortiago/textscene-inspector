@@ -30,6 +30,15 @@ export interface RecordOptions {
   draws?: boolean;
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
   without?: DrawnPart;
+  /** End with the frames recorded so far, marked with `stall`, when the view stops drawing. */
+  keepFramesOnStall?: boolean;
+}
+
+/** A recording whose view stopped drawing before it had enough frames to keep. */
+export class RecordingStalledError extends Error {
+  constructor(readonly stall: RecordingStall) {
+    super(`expected ${stall.expectedFrames} recorded frames, got ${stall.recordedFrames}: ${stall.reason}`);
+  }
 }
 
 /** A part of the frame a recording can leave out: `shadows` is the 2D shadow atlas and its sampling. */
@@ -79,6 +88,7 @@ export class Recording {
   readonly timesDraws: boolean;
   readonly gpuWaitMs: number;
   readonly without: DrawnPart | null;
+  private readonly keepsFramesOnStall: boolean;
   readonly result: Promise<FrameRecording>;
   /** Written only by `finish` and `fail`: the profile drops a settled recording at the next frame. */
   isSettled = false;
@@ -95,6 +105,7 @@ export class Recording {
       waitForGpu = false,
       cpuFrames,
       jobEvents,
+      keepFramesOnStall = false,
     }: RecordOptions,
     /** Finishes the recording with what it has: only its profile knows the device to finish it with. */
     private readonly endEarly: (recording: Recording) => void,
@@ -115,6 +126,7 @@ export class Recording {
     if (cpuFrames) this.cpuFrames = { startMs: [], durationMs: [] };
     this.gpuWaitMs = waitForGpu ? GPU_WAIT_MS : framesPerDisplayFrame > 1 ? SATURATED_WAIT_MS : 0;
     this.without = without ?? null;
+    this.keepsFramesOnStall = keepFramesOnStall;
     this.result = new Promise((resolve, reject) => {
       this.resolve = resolve;
       this.reject = reject;
@@ -161,8 +173,13 @@ export class Recording {
   };
 
   private stop(reason: string): void {
-    if (this.sums.frames < MIN_FRAMES) return this.fail(reason);
-    this.stall = { recordedFrames: this.sums.frames, expectedFrames: this.frames, reason };
+    const stall = { recordedFrames: this.sums.frames, expectedFrames: this.frames, reason };
+    if (!this.keepsFramesOnStall || stall.recordedFrames < MIN_FRAMES) {
+      this.settle();
+      this.reject(new RecordingStalledError(stall));
+      return;
+    }
+    this.stall = stall;
     this.endEarly(this);
   }
 
