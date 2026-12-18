@@ -36,18 +36,23 @@ describe('RepeatedDraw', () => {
   });
 });
 
+interface InstancedFields {
+  isInstancedBufferGeometry?: boolean;
+  instanceCount?: number;
+}
+
 describe('drawRepeatsThroughSources', () => {
   type Drawn = [THREE.BufferGeometry, boolean | undefined, number | undefined];
   const drawn: Drawn[] = [];
   const renderer = {
     renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
-      const instanced = geometry as Partial<THREE.InstancedBufferGeometry>;
+      const instanced = geometry as InstancedFields;
       drawn.push([geometry, instanced.isInstancedBufferGeometry, instanced.instanceCount]);
     },
   } as unknown as THREE.WebGLRenderer;
   drawRepeatsThroughSources(renderer);
   const drawOf = (geometry: THREE.BufferGeometry) =>
-    renderer.renderBufferDirect(null!, null!, geometry, null!, new THREE.Mesh(), null);
+    renderer.renderBufferDirect(null!, null!, geometry, null!, new THREE.Mesh(), null!);
 
   it('draws a run through its source, instanced once for each member', () => {
     const source = new THREE.BoxGeometry();
@@ -59,7 +64,7 @@ describe('drawRepeatsThroughSources', () => {
     drawOf(draw.geometry);
 
     expect(drawn).toEqual([[source, true, 2]]);
-    expect((source as Partial<THREE.InstancedBufferGeometry>).isInstancedBufferGeometry).toBeFalsy();
+    expect((source as InstancedFields).isInstancedBufferGeometry).toBeFalsy();
   });
 
   it('passes any other draw through unchanged', () => {
