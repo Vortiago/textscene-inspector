@@ -94,9 +94,9 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   },
 
   GPUParticles3D: {
-    renderGap: ['draw_pass_1', 'draw_pass_2', 'draw_pass_3', 'draw_pass_4', 'interpolate', 'speed_scale'],
+    renderGap: ['draw_pass_1', 'draw_pass_2', 'draw_pass_3', 'draw_pass_4'],
     reason:
-      'GPUParticles3D draws one simulated pose, so the keys of the draw passes (read through a table-driven lookup) and interpolate are not read. Its parser reads the emitter keys, interp_to_end, the draw order, the alignment, the trail, visibility_aabb and process_material. speed_scale is not read: the settle of the engine runs at a speed scale of 1 (particles_storage.cpp:1555-1563).',
+      'The parser reads the keys of the draw passes through a table-driven lookup the scrape cannot see.',
   },
 
   GPUParticlesCollisionSDF3D: {

@@ -1,12 +1,3 @@
-/**
- * The one resolver for a Texture2D slot: an image file, a `CanvasTexture`, an `AtlasTexture`,
- * `GradientTexture2D`, `NoiseTexture2D` or `ImageTexture`, each inline or saved as its own resource
- * file at any position of the chain, or a `ViewportTexture`'s live target. The `TEXTURE_2D` kind
- * reads the chain, and this builds the GPU texture from the decoded value. The texture's size is
- * Godot's size for the slot. `inlineTexture2DSize` sizes a slot outside React from the scene's own
- * tables only.
- */
-
 import { VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE } from '../godot/scene/viewportTexture.js';
 import { resolveAtlasTexture } from './textures/atlastexture/resolveAtlasTexture';
 import type { TextureDrawOptions } from './textures/textureView';

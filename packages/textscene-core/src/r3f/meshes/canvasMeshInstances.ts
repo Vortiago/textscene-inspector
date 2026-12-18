@@ -8,7 +8,9 @@ import * as THREE from 'three';
 import { copyDrawnPrimitive } from '../../resources/meshes/godotSurface';
 import { fullIndexCount } from '../../resources/meshes/surfaceLods';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
-import { cellPosition, cellUv, flipbookCell, type ParticlesFlipbook } from '../particlesFlipbook';
+import { cellU, cellV, cellX, cellY, flipbookCell, type ParticlesFlipbook } from '../particlesFlipbook';
+import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../../nodes/shared/particles3d/particleBuffer';
+import { PARTICLE_INSTANCE_FLOATS } from '../../godot/scene/cpuParticles.js';
 import { canvasPositions } from './canvasMeshGeometry';
 import { CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z } from '../../godot/scene/canvasItemMaterial';
 
@@ -34,53 +36,150 @@ export function canvasInstancesGeometry(
   flipbook: ParticlesFlipbook | null,
   decodeVertexColor: (channel: number) => number = keepChannel
 ): THREE.BufferGeometry {
-  const canvasPosition = canvasPositions(geometry.getAttribute('position'));
-  const uv = geometry.getAttribute('uv');
-  const vertexColor = geometry.getAttribute('color');
-  const index = geometry.getIndex();
-  const vertexCount = canvasPosition.length / 3;
-  const hasColors = vertexColor !== undefined || instances.some((instance) => instance.color);
+  const hasColors =
+    geometry.getAttribute('color') !== undefined || instances.some((instance) => instance.color);
+  const merged = new MergedCanvasInstances(
+    geometry,
+    instances.length,
+    hasColors,
+    flipbook,
+    decodeVertexColor
+  );
+  merged.write(instanceRows(instances));
+  return merged.geometry;
+}
 
-  const positions = new Float32Array(instances.length * vertexCount * 3);
-  const uvs = uv ? new Float32Array(instances.length * vertexCount * 2) : null;
-  const colorValues = hasColors ? new Float32Array(instances.length * vertexCount * 4) : null;
-
-  instances.forEach((instance, i) => {
-    const { transform, color, customData } = instance;
-    const cell = flipbookCell(flipbook, customData?.[CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z] ?? 0);
-    for (let v = 0; v < vertexCount; v++) {
-      const at = i * vertexCount + v;
-      // Godot's y runs down, and the canvas geometry has already turned it up for the world.
-      const [x, y] = cellPosition(cell, canvasPosition[v * 3]!, -canvasPosition[v * 3 + 1]!);
-      positions[at * 3] = transform[0]! * x + transform[1]! * y + transform[3]!;
-      positions[at * 3 + 1] = -(transform[4]! * x + transform[5]! * y + transform[7]!);
-      if (uv && uvs) uvs.set(cellUv(cell, uv.getX(v), uv.getY(v)), at * 2);
-      if (colorValues) {
-        colorValues[at * 4] = decodeVertexColor(vertexColor?.getX(v) ?? 1) * (color?.[0] ?? 1);
-        colorValues[at * 4 + 1] = decodeVertexColor(vertexColor?.getY(v) ?? 1) * (color?.[1] ?? 1);
-        colorValues[at * 4 + 2] = decodeVertexColor(vertexColor?.getZ(v) ?? 1) * (color?.[2] ?? 1);
-        colorValues[at * 4 + 3] =
-          (vertexColor && vertexColor.itemSize === 4 ? vertexColor.getW(v) : 1) * (color?.[3] ?? 1);
-      }
-    }
+/** Each instance as a particle row: its 2D transform, its colour (white for none) and its custom data. */
+function instanceRows(instances: readonly MultiMeshInstance[]): Float32Array {
+  const rows = new Float32Array(instances.length * PARTICLE_INSTANCE_FLOATS);
+  instances.forEach(({ transform, color, customData }, index) => {
+    const at = index * PARTICLE_INSTANCE_FLOATS;
+    rows.set(transform, at);
+    rows.set(color ?? WHITE_LANES, at + PARTICLE_COLOR_OFFSET);
+    if (customData) rows.set(customData, at + PARTICLE_CUSTOM_OFFSET);
   });
+  return rows;
+}
 
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  if (uvs) merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  // itemSize 4 makes three define USE_COLOR_ALPHA, which carries the per-instance alpha.
-  if (colorValues) merged.setAttribute('color', new THREE.BufferAttribute(colorValues, 4));
-  const ranges = surfaceRanges(geometry, index ? fullIndexCount(geometry) : vertexCount);
+const WHITE_LANES = [1, 1, 1, 1];
+
+/** The merged geometry of `count` copies of a mesh, placed in place by each write from particle rows. */
+export class MergedCanvasInstances {
+  readonly geometry = new THREE.BufferGeometry();
+  /** The geometry's box, which each write measures again. */
+  private readonly box = (this.geometry.boundingBox = new THREE.Box3());
+  private readonly canvasPosition: Float32Array;
+  private readonly uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
+  private readonly vertexColor: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
+  private readonly vertexCount: number;
+  private readonly positions: THREE.BufferAttribute;
+  private readonly uvs: THREE.BufferAttribute | null;
+  private readonly colors: THREE.BufferAttribute | null;
+
+  constructor(
+    source: THREE.BufferGeometry,
+    private readonly count: number,
+    hasColors: boolean,
+    private readonly flipbook: ParticlesFlipbook | null,
+    private readonly decodeVertexColor: (channel: number) => number = keepChannel
+  ) {
+    this.canvasPosition = canvasPositions(source.getAttribute('position'));
+    this.uv = source.getAttribute('uv');
+    this.vertexColor = source.getAttribute('color');
+    this.vertexCount = this.canvasPosition.length / 3;
+    const vertices = count * this.vertexCount;
+    this.positions = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
+    this.uvs = this.uv ? new THREE.BufferAttribute(new Float32Array(vertices * 2), 2) : null;
+    // itemSize 4 makes three define USE_COLOR_ALPHA, which carries the per-instance alpha.
+    this.colors = hasColors ? new THREE.BufferAttribute(new Float32Array(vertices * 4), 4) : null;
+    this.geometry.setAttribute('position', this.positions);
+    if (this.uvs) this.geometry.setAttribute('uv', this.uvs);
+    if (this.colors) this.geometry.setAttribute('color', this.colors);
+    setInstancesIndex(this.geometry, source, count, this.vertexCount);
+    copyDrawnPrimitive(source, this.geometry);
+  }
+
+  /**
+   * Places every copy from its row of `rows`.
+   * @perFrame
+   */
+  write(rows: Float32Array): void {
+    for (let index = 0; index < this.count; index++)
+      this.writeCopy(index, rows, index * PARTICLE_INSTANCE_FLOATS);
+    this.positions.needsUpdate = true;
+    if (this.uvs) this.uvs.needsUpdate = true;
+    if (this.colors) this.colors.needsUpdate = true;
+    this.writeBox();
+  }
+
+  /**
+   * The box of the drawn copies, without a hidden particle at infinity (particles_copy.glsl:213).
+   * @perFrame
+   */
+  private writeBox(): void {
+    const box = this.box.makeEmpty();
+    const positions = this.positions.array as Float32Array;
+    for (let at = 0; at < positions.length; at += 3) {
+      const x = positions[at]!;
+      const y = positions[at + 1]!;
+      if (Number.isFinite(x) && Number.isFinite(y))
+        box.expandByPoint(boxCorner.set(x, y, positions[at + 2]!));
+    }
+  }
+
+  /** @perFrame */
+  private writeCopy(index: number, rows: Float32Array, at: number): void {
+    const cell = flipbookCell(
+      this.flipbook,
+      rows[at + PARTICLE_CUSTOM_OFFSET + CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z]!
+    );
+    const { canvasPosition, uv, vertexCount } = this;
+    const positions = this.positions.array as Float32Array;
+    const uvs = this.uvs?.array as Float32Array | undefined;
+    for (let v = 0; v < vertexCount; v++) {
+      const vertex = index * vertexCount + v;
+      // Godot's y runs down, and the canvas geometry has already turned it up for the world.
+      const x = cellX(cell, canvasPosition[v * 3]!);
+      const y = cellY(cell, -canvasPosition[v * 3 + 1]!);
+      positions[vertex * 3] = rows[at]! * x + rows[at + 1]! * y + rows[at + 3]!;
+      positions[vertex * 3 + 1] = -(rows[at + 4]! * x + rows[at + 5]! * y + rows[at + 7]!);
+      if (uv && uvs) {
+        uvs[vertex * 2] = cellU(cell, uv.getX(v));
+        uvs[vertex * 2 + 1] = cellV(cell, uv.getY(v));
+      }
+      if (this.colors) this.writeColor(vertex, v, rows, at + PARTICLE_COLOR_OFFSET);
+    }
+  }
+
+  /** @perFrame */
+  private writeColor(vertex: number, v: number, rows: Float32Array, colorAt: number): void {
+    const { vertexColor, decodeVertexColor } = this;
+    const colors = this.colors!.array as Float32Array;
+    colors[vertex * 4] = decodeVertexColor(vertexColor?.getX(v) ?? 1) * rows[colorAt]!;
+    colors[vertex * 4 + 1] = decodeVertexColor(vertexColor?.getY(v) ?? 1) * rows[colorAt + 1]!;
+    colors[vertex * 4 + 2] = decodeVertexColor(vertexColor?.getZ(v) ?? 1) * rows[colorAt + 2]!;
+    colors[vertex * 4 + 3] =
+      (vertexColor && vertexColor.itemSize === 4 ? vertexColor.getW(v) : 1) * rows[colorAt + 3]!;
+  }
+}
+
+/** Scratch of one vertex of `writeBox`, overwritten by the next. */
+const boxCorner = new THREE.Vector3();
+
+/** The index of `count` copies, surface by surface; none for a whole unindexed surface. */
+function setInstancesIndex(
+  merged: THREE.BufferGeometry,
+  source: THREE.BufferGeometry,
+  count: number,
+  vertexCount: number
+): void {
+  const index = source.getIndex();
+  const ranges = surfaceRanges(source, index ? fullIndexCount(source) : vertexCount);
   // A single unindexed surface over every vertex needs no index: its vertices already run in instance order.
   const isWholeUnindexedSurface =
     !index && ranges.length === 1 && ranges[0]!.start === 0 && ranges[0]!.count === vertexCount;
-  if (!isWholeUnindexedSurface) {
-    merged.setIndex(
-      new THREE.BufferAttribute(surfaceMajorIndex(index, ranges, instances.length, vertexCount), 1)
-    );
-  }
-  copyDrawnPrimitive(geometry, merged);
-  return merged;
+  if (!isWholeUnindexedSurface)
+    merged.setIndex(new THREE.BufferAttribute(surfaceMajorIndex(index, ranges, count, vertexCount), 1));
 }
 
 interface Range {

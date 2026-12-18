@@ -6,6 +6,7 @@ import type { JobReport } from './jobRecorder.js';
 
 /** The render steps a frame profile times, in the order the overlay lists them. */
 export const RENDER_STEPS = [
+  'Particles',
   'SubViewports',
   'Sky radiance',
   'Reflection probes',

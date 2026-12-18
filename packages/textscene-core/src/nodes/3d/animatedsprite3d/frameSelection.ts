@@ -1,68 +1,7 @@
-/**
- * The frame an AnimatedSprite3D draws, once the scene loader has set `sprite_frames`, `animation`
- * and `frame` in file order (`sprite_3d.cpp:1208-1287,1431-1461`). Order matters: a SpriteFrames
- * that lacks the animation picks its first, and `frame` clamps to the animation it lands on.
- */
-
-import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation';
-import { holdsResource } from '../../../godot/scene/resourceLiteral';
-import { parseOptionalInt } from '../../../parser/valueParsers';
-import { unquoteLiteral } from '../../../parser/utils';
-import type { SpriteFramesAnimation } from '../../../resources/textures/spriteframes/types';
-
-type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
-
-class AnimatedSpriteState {
-  frames: Animations | null = null;
-  animation = DEFAULT_ANIMATION_NAME;
-  frame = 0;
-
-  setSpriteFrames(frames: Animations | null): void {
-    this.frames = frames;
-    if (!frames) return;
-    const first = frames.keys().next();
-    if (first.done) this.setAnimation('');
-    else if (!frames.has(this.animation)) this.setAnimation(first.value);
-  }
-
-  setAnimation(name: string): void {
-    if (name === this.animation) return;
-    this.animation = name;
-    if (!this.frames) {
-      this.animation = '';
-      return;
-    }
-    // A name the frames lack counts 0 frames, so it stays set (`sprite_3d.cpp:1446-1448`).
-    if (name === '' || (this.frames.get(name)?.frames.length ?? 0) === 0) return;
-    // Not playing at load, so the playing speed is 0 and the frame resets to the first (`:1297-1300,1455-1459`).
-    this.setFrame(0);
-  }
-
-  setFrame(frame: number): void {
-    if (!this.frames) return;
-    const current = this.frames.get(this.animation);
-    const endFrame = current ? Math.max(0, current.frames.length - 1) : 0;
-    if (frame < 0) this.frame = 0;
-    else if (current && frame > endFrame) this.frame = endFrame;
-    else this.frame = frame;
-  }
-
-  frameTexture(): string | null | undefined {
-    const animation = this.frames?.get(this.animation);
-    return animation ? (animation.frames[this.frame] ?? null) : undefined;
-  }
-}
+import type { LoadingSprite } from '../../../resources/textures/spriteframes/loadingSprite';
 
 /** Null clears the geometry base. Undefined means the animation is absent, sprite_3d.cpp:1036-1043. */
-export function selectedFrameTexture(
-  raw: Readonly<Record<string, string>>,
-  animations: Animations | null
-): string | null | undefined {
-  const state = new AnimatedSpriteState();
-  for (const [key, value] of Object.entries(raw)) {
-    if (key === 'sprite_frames') state.setSpriteFrames(holdsResource(value) ? animations : null);
-    else if (key === 'animation') state.setAnimation(unquoteLiteral(value));
-    else if (key === 'frame') state.setFrame(parseOptionalInt(value) ?? state.frame);
-  }
-  return state.frameTexture();
+export function selectedFrameTexture(sprite: LoadingSprite | null): string | null | undefined {
+  const clip = sprite?.clip();
+  return sprite && clip ? (clip.frames[sprite.frame] ?? null) : undefined;
 }

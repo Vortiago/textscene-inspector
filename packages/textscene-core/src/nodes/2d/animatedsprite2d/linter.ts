@@ -7,6 +7,7 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
 import { heldResource } from '../../../godot/scene/resourceLiteral.js';
+import { spriteFramesWhenApplied } from './spriteFramesWhenApplied.js';
 import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation.js';
 import { literalText } from '../../../godot/string/string.js';
 import { ruleInt } from '../../../godot/variant/intSlots.js';
@@ -26,18 +27,6 @@ const arms = {
     grounding: { kind: 'engine', at: 'animated_sprite_2d.cpp:360' },
   },
 } as const satisfies RuleArms<string>;
-
-/**
- * The SpriteFrames reference in effect when Godot replays `key`: properties apply
- * in file order (packed_scene.cpp:369-492), so a `sprite_frames` line below `key` is
- * still null, and `set_frame_and_progress` writes nothing (animated_sprite_2d.cpp:360-362).
- */
-function spriteFramesWhenApplied(rawProps: Record<string, string>, key: string): string | undefined {
-  const written = Object.keys(rawProps);
-  const slotAt = written.indexOf('sprite_frames');
-  if (slotAt === -1 || slotAt > written.indexOf(key)) return undefined;
-  return heldResource(rawProps.sprite_frames);
-}
 
 /** The AnimatedSprite2D rules that read `sprite_frames` beside another key. */
 function checkAnimatedSprite2D(context: RuleContext): Diagnostic[] {

@@ -38,6 +38,7 @@ export const FLOATS_PER_VERTEX = 3;
  * {@link vector2Length} is, so a test for a non-zero vector needs no square root.
  *
  * @canonical A Vector2 length squared in float32
+ * @perFrame
  */
 export function vector2LengthSquared({ x, y }: Vector2): number {
   return f(f(x * x) + f(y * y));
@@ -49,14 +50,15 @@ export function vector2LengthSquared({ x, y }: Vector2): number {
  * @canonical A Vector2 length in float32
  * @perFrame
  */
-export function vector2Length({ x, y }: Vector2): number {
-  return f(Math.sqrt(vector2LengthSquared({ x, y })));
+export function vector2Length(v: Vector2): number {
+  return f(Math.sqrt(vector2LengthSquared(v)));
 }
 
 /**
  * `Vector2::operator+` (`core/math/vector2.h`) in `real_t` float.
  *
  * @canonical A Vector2 sum in float32
+ * @perFrame
  */
 export function vector2Add(a: Vector2, b: Vector2): Vector2 {
   return { x: f(a.x + b.x), y: f(a.y + b.y) };
@@ -84,6 +86,7 @@ export function vector2Max(a: Vector2, b: Vector2): Vector2 {
  * `Vector2::operator-` (`core/math/vector2.h`) in `real_t` float.
  *
  * @canonical A Vector2 difference in float32
+ * @perFrame
  */
 export function vector2Sub(a: Vector2, b: Vector2): Vector2 {
   return { x: f(a.x - b.x), y: f(a.y - b.y) };
@@ -93,6 +96,7 @@ export function vector2Sub(a: Vector2, b: Vector2): Vector2 {
  * `Vector2::operator*` by a `real_t` (`core/math/vector2.h:239`) in `real_t` float, the factor already a `real_t`.
  *
  * @canonical A Vector2 times a scalar in float32
+ * @perFrame
  */
 export function vector2Scaled({ x, y }: Vector2, factor: number): Vector2 {
   return { x: f(x * factor), y: f(y * factor) };
@@ -151,10 +155,24 @@ export function vector2Lerp(from: Vector2, to: Vector2, weight: number): Vector2
  * @perFrame
  */
 export function normalizedVector2({ x, y }: Vector2): Vector2 {
+  return normalizeVector2Into({ x: 0, y: 0 }, x, y);
+}
+
+/**
+ * {@link normalizedVector2} of `(x, y)` written into `out`, for a loop that allocates nothing.
+ * @perFrame
+ */
+export function normalizeVector2Into(out: Vector2, x: number, y: number): Vector2 {
   const lengthSquared = f(f(x * x) + f(y * y));
-  if (lengthSquared === 0) return { x, y };
+  if (lengthSquared === 0) {
+    out.x = x;
+    out.y = y;
+    return out;
+  }
   const length = f(Math.sqrt(lengthSquared));
-  return { x: f(x / length), y: f(y / length) };
+  out.x = f(x / length);
+  out.y = f(y / length);
+  return out;
 }
 
 const isEqualApproxStored = (a: number, b: number) => isEqualApproxf(f(a), f(b));
@@ -212,7 +230,10 @@ export function vector3NormalizeInto(out: Vector3, x: number, y: number, z: numb
   return vector3Set(out, f(x / length), f(y / length), f(z / length));
 }
 
-/** Writes `x`, `y` and `z` into `out`. */
+/**
+ * Writes `x`, `y` and `z` into `out`.
+ * @perFrame
+ */
 export function vector3Set(out: Vector3, x: number, y: number, z: number): Vector3 {
   out.x = x;
   out.y = y;
@@ -287,6 +308,7 @@ function asVector3(components: Components3): Vector3 {
  * {@link vector3Cross} written into `out`, for a loop that allocates nothing. `out` may be `a` or `b`.
  *
  * @canonical A Vector3 cross product in float32, written in place
+ * @perFrame
  */
 export function vector3CrossInto(out: Vector3, a: Vector3, b: Vector3): Vector3 {
   return vector3Set(
@@ -315,12 +337,16 @@ export function vector3Length(x: number, y: number, z: number): number {
  * a permuted vector can round to another length, as in Godot.
  *
  * @canonical A Vector3 length squared in float32
+ * @perFrame
  */
 export function vector3LengthSquared(x: number, y: number, z: number): number {
   return vector3DotComponents(x, y, z, x, y, z);
 }
 
-/** `Vector3::operator+` (`core/math/vector3.h`) in `real_t` float. */
+/**
+ * `Vector3::operator+` (`core/math/vector3.h`) in `real_t` float.
+ * @perFrame
+ */
 export function vector3Add(a: Vector3, b: Vector3): Vector3 {
   return { x: f(a.x + b.x), y: f(a.y + b.y), z: f(a.z + b.z) };
 }
@@ -330,12 +356,18 @@ export function vector3Sub(a: Vector3, b: Vector3): Vector3 {
   return { x: f(a.x - b.x), y: f(a.y - b.y), z: f(a.z - b.z) };
 }
 
-/** `Vector3::operator*` by a scalar (`core/math/vector3.h`) in `real_t` float. */
+/**
+ * `Vector3::operator*` by a scalar (`core/math/vector3.h`) in `real_t` float.
+ * @perFrame
+ */
 export function vector3Scaled({ x, y, z }: Vector3, factor: number): Vector3 {
   return { x: f(x * factor), y: f(y * factor), z: f(z * factor) };
 }
 
-/** `Vector3::operator*` by a vector (`core/math/vector3.h`) in `real_t` float. */
+/**
+ * `Vector3::operator*` by a vector (`core/math/vector3.h`) in `real_t` float.
+ * @perFrame
+ */
 export function vector3Mul(a: Vector3, b: Vector3): Vector3 {
   return { x: f(a.x * b.x), y: f(a.y * b.y), z: f(a.z * b.z) };
 }
@@ -349,6 +381,7 @@ export function vector3Div(a: Vector3, b: Vector3): Vector3 {
  * `Vector3::lerp` (`core/math/vector3.h`) in `real_t` float: each component moves `weight` of the way.
  *
  * @canonical A Vector3 between two others
+ * @perFrame
  */
 export function vector3Lerp(from: Vector3, to: Vector3, weight: number): Vector3 {
   return {

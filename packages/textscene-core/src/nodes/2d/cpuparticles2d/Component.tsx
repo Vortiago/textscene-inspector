@@ -1,10 +1,3 @@
-/**
- * <CPUParticles2D> draws Godot's CPU particle emitter as a frozen pose: evaluated once at mount
- * (`simulate.ts`, which says why there is no clock), and drawn through the canvas mesh body as one
- * copy of the texture quad for each particle (`poseInstances.ts`). `emitting = false` draws nothing,
- * as Godot's `_update_internal` returns early, but the node still positions children.
- */
-
 import { useViewQuality } from '../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useState } from 'react';
 import type * as THREE from 'three';
@@ -19,21 +12,26 @@ import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
 import { CanvasItemGroup } from '../../../r3f/components/CanvasItemGroup';
 import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
-import { multiMeshCommands, type CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
+import type { CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
 import type { ImageSize } from '../../../resources/formats/image/imagePixels';
-import { canvasInstancesGeometry } from '../../../r3f/meshes/canvasMeshInstances';
+import { MergedCanvasInstances } from '../../../r3f/meshes/canvasMeshInstances';
 import { particlesFlipbook } from '../../../r3f/particlesFlipbook';
 import { useEmissionTransform } from '../../shared/particles2d/emissionTransform';
-import { poseInstances } from './poseInstances';
+import { writePoseRows } from './poseRows';
 import { particleQuad, particleQuadSize } from '../../shared/particles2d/particleQuad';
 import {
   useParticleResources,
   type ParticleResourceReferences,
 } from '../../shared/cpuparticles/useParticleResources';
-import { loadSimulate } from './simulateModule';
-import type { RenderedParticle } from './simulate';
+import { loadSimulate, type SimulateModule } from './simulateModule';
+import type { SettledParticles } from './simulate';
+import { useFrame } from '@react-three/fiber';
+import { canvasShaderTime } from '../../../r3f/shaderTime/canvasShaderTime';
+import { withFrameStep } from '../../../r3f/frameProfile/frameProfile';
+import { POSE_WRITE_PRIORITY, type LiveRows } from '../../shared/particles3d/liveRows';
+import { liveCanvasCommands, useLiveCanvasSurfaces } from '../../shared/particles2d/liveCanvasParticles';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import type { CPUParticles2DProperties } from './types';
-import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import { moduleOf, useLazyModuleState } from '../../../resources/useLazyModule';
 
 const NO_RESOURCES: ParticleResourceReferences = {
@@ -42,12 +40,10 @@ const NO_RESOURCES: ParticleResourceReferences = {
   colorInitialRamp: undefined,
 };
 
-/** The frozen pose, and where it draws inside the emitter: through the inverse of its emission transform. */
+/** The emitter's rows, which each stepped frame writes again, and where they draw inside the emitter. */
 interface PlacedPose {
   /** Every slot in draw order, as the multimesh holds them. */
-  readonly slots: readonly RenderedParticle[];
-  /** The active slots, which the classic draw copies the quad for. */
-  readonly particles: readonly RenderedParticle[];
+  readonly live: LiveRows;
   readonly placement: Transform2DColumns;
 }
 
@@ -66,7 +62,7 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
   const texture = useCanvasMeshTexture(props, { reference: emitting ? reference : null });
   // A callback ref, not useRef: the emission transform is sampled once the anchor has a world matrix.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
-  const pose = useFrozenPose(node, anchor, emitting);
+  const pose = useParticlePose(node, anchor, emitting);
   const size = texture.size;
   const surfaces = useMemo(
     () =>
@@ -91,7 +87,11 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
 }
 
 /** The pose of an emitting emitter, null until it exists, sampled where `anchor` sits. */
-function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null, emitting: boolean): PlacedPose | null {
+function useParticlePose(
+  node: TscnNode,
+  anchor: THREE.Object3D | null,
+  emitting: boolean
+): PlacedPose | null {
   const props = node.properties as CPUParticles2DProperties;
   // An emitter that is not emitting draws nothing, so it samples no transform and reads no curve.
   const emissionTransform = useEmissionTransform(emitting ? anchor : null, props.local_coords, node);
@@ -106,30 +106,71 @@ function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null, emitting: 
       : NO_RESOURCES
   );
   const simulate = moduleOf(useLazyModuleState(loadSimulate, emitting));
-  return useMemo(() => {
-    if (!simulate) return null;
-    const input = { props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform };
-    const slots = simulate.simulateFrozenSlots(input);
-    return {
-      slots,
-      particles: slots.filter(({ active }) => active),
-      // At the canvas transform (`renderer_canvas_cull.cpp:267`), by three's inverse as the classic draw.
-      placement: transform2DFromThreeMatrix(threeMatrixFromTransform2D(emissionTransform).invert()),
-    };
-  }, [simulate, props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform]);
+  const settled = useMemo(
+    () =>
+      simulate?.settleParticles({
+        props,
+        curves,
+        scaleCurves,
+        colorRamp,
+        colorInitialRamp,
+        emissionTransform,
+      }) ?? null,
+    [simulate, props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform]
+  );
+  // At the canvas transform (`renderer_canvas_cull.cpp:267`), by three's inverse as the classic draw.
+  const placement = useMemo(
+    () => transform2DFromThreeMatrix(threeMatrixFromTransform2D(emissionTransform).invert()),
+    [emissionTransform]
+  );
+  const stepped = useMemo(
+    () => (simulate && settled ? steppedPose(simulate, settled, placement) : null),
+    [simulate, settled, placement]
+  );
+  useFrame(({ gl }) => {
+    const { step } = canvasShaderTime(gl);
+    if (!stepped || step <= 0) return;
+    stepped.delta = step;
+    withFrameStep(gl, 'Particles', stepPose, stepped);
+  }, POSE_WRITE_PRIORITY);
+  return stepped?.pose ?? null;
+}
+
+/** The pose and what each frame steps it with. */
+interface SteppedPose {
+  readonly pose: PlacedPose;
+  readonly simulate: SimulateModule;
+  readonly settled: SettledParticles;
+  delta: number;
+}
+
+function steppedPose(
+  simulate: SimulateModule,
+  settled: SettledParticles,
+  placement: Transform2DColumns
+): SteppedPose {
+  const live = { rows: new Float32Array(settled.input.props.amount * PARTICLE_INSTANCE_FLOATS), version: 0 };
+  writePoseRows(simulate.particleSlots(settled), live.rows);
+  return { pose: { live, placement }, simulate, settled, delta: 0 };
+}
+
+/**
+ * Steps the emitter through the frame (`cpu_particles_2d.cpp:651-681`) and writes its rows again.
+ * @perFrame
+ */
+function stepPose({ pose, simulate, settled, delta }: SteppedPose): void {
+  if (!simulate.advanceParticles(settled, delta)) return;
+  writePoseRows(simulate.particleSlots(settled), pose.live.rows);
+  pose.live.version++;
 }
 
 /** `canvas_item_add_multimesh` of the pose, a particle an instance (`cpu_particles_2d.cpp:1293`). */
 function particleCommands({ pose, size }: ParticleInput): CanvasShaderCommand[] {
   if (!pose) return [];
-  return multiMeshCommands(
-    [particleQuad(...particleQuadSize(size))],
-    poseInstances(pose.slots),
-    pose.placement
-  );
+  return liveCanvasCommands(particleQuad(...particleQuadSize(size)), pose.live, 1, pose.placement);
 }
 
-/** The texture quad copied for each particle in pose order, or null until the pose exists and for none. */
+/** The texture quad copied for each particle slot in pose order, or null until the pose exists. */
 function useParticleSurfaces(
   { pose, size }: ParticleInput,
   material: CanvasItemMaterialProperties | null
@@ -139,23 +180,21 @@ function useParticleSurfaces(
   const canvasPlacement = useMemo(() => pose && threeMatrixFromTransform2D(pose.placement), [pose]);
   // An unset ViewportTexture reports size 0, so its quads have no area (`viewport.cpp:156-160`).
   const [width, height] = particleQuadSize(size);
-  const geometry = useMemo(
+  const live = pose?.live ?? NO_ROWS;
+  const drawn = useMemo(
     () =>
-      pose && pose.particles.length > 0
-        ? canvasInstancesGeometry(particleQuad(width, height), poseInstances(pose.particles), flipbook)
-        : null,
-    [pose, width, height, flipbook]
+      new MergedCanvasInstances(
+        particleQuad(width, height),
+        live.rows.length / PARTICLE_INSTANCE_FLOATS,
+        true,
+        flipbook
+      ),
+    [live, width, height, flipbook]
   );
-  useDisposeOnRelease(geometry);
-
-  // Each particle has its own colour and alpha, and each quad is wound by its own transform's
-  // determinant. The canvas-item facing draws the mesh once, in index order, so a mirrored particle
-  // composites in emission order.
-  return useMemo(
-    () =>
-      geometry && canvasPlacement
-        ? [{ geometry, vertexColors: 'instance' as const, matrix: canvasPlacement }]
-        : null,
-    [geometry, canvasPlacement]
-  );
+  // One mesh in index order, so a mirrored particle composites in emission order like Godot's.
+  const surfaces = useLiveCanvasSurfaces(live, drawn, canvasPlacement ?? undefined);
+  return pose ? surfaces : null;
 }
+
+/** The rows of no pose, which draw nothing. */
+const NO_ROWS: LiveRows = { rows: new Float32Array(0), version: 0 };

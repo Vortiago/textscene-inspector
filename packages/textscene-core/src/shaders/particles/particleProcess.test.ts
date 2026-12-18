@@ -195,6 +195,26 @@ it('initialises the source and destination before compiling either retained part
   }
 });
 
+it('hands taken emissions to the emission capture too, for an emitter that is also a parent', async () => {
+  const particles = transpileParticles(
+    'shader_type particles; void process(){ emit_subparticle(TRANSFORM, VELOCITY, COLOR, CUSTOM, FLAG_EMIT_COLOR); }',
+    { roles: { isParent: true, isSubEmitter: true } }
+  );
+  const process = new ParticleProcess(particles, 1, 1);
+  const compile = vi.spyOn(compute, 'compilePassMesh').mockResolvedValue(undefined);
+  const write = vi.spyOn(particles.emissionCapture!.buffers.get('src_particles')!, 'write');
+  try {
+    await process.compile(compilingRenderer());
+    process.takeEmissions({ words: new Uint32Array([9]), count: 1 });
+    expect(write.mock.calls.at(-1)![0]).toEqual(Uint32Array.from([1, 0, 0, 0, 9]));
+  } finally {
+    write.mockRestore();
+    compile.mockRestore();
+    process.dispose();
+    disposeParticles(particles);
+  }
+});
+
 const element = (firstTexel: number): ElementTarget => ({
   kind: 'element',
   buffer: 'particles',
@@ -228,5 +248,26 @@ describe('stepFlags', () => {
 
   it('clears the first step of an emitter that takes no emissions', () => {
     expect(stepFlags(0, false)).toEqual({ clear: true, sub_emitter_mode: false });
+  });
+});
+
+describe('ParticleProcess.read', () => {
+  it('gives the same words each read, which the next read writes over', () => {
+    const particles = transpileParticles('shader_type particles; void process(){}');
+    const process = new ParticleProcess(particles, 2, 1);
+    let fill = 1;
+    const renderer = {
+      readRenderTargetPixels: (...args: unknown[]) => (args[5] as Uint32Array).fill(fill++),
+    } as unknown as THREE.WebGLRenderer;
+    try {
+      const first = process.read(renderer);
+      const second = process.read(renderer);
+
+      expect(second).toBe(first);
+      expect(second[0]).toBe(2);
+    } finally {
+      process.dispose();
+      disposeParticles(particles);
+    }
   });
 });

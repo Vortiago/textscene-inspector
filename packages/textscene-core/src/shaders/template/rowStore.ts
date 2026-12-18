@@ -250,7 +250,10 @@ function rowTexture(rows: number): THREE.DataTexture {
   return texture;
 }
 
-/** A row texture that holds `words`: `held` rewritten when its rows fit them, else a new one. */
+/**
+ * A row texture that holds `words`: `held` rewritten when its rows fit them, else a new one.
+ * @perFrame
+ */
 export function rowTextureHolding(
   words: Uint32Array,
   held: THREE.DataTexture | undefined

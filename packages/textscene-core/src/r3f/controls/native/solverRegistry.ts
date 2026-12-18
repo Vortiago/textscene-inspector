@@ -14,7 +14,7 @@ import type { FontMetrics } from './text/fontMetrics';
 import type { SealedHandoff } from './solveHandoff';
 import type { SolvedControl } from './controlRectSolver';
 import type { Vector2 } from '../../../godot/math/vector';
-import type { ParsedResource } from '../../../parser/parsedResource';
+import type { ResourceKind } from '../../../resources/reading';
 import type { DirectoryListings } from '../../../resources/directoryListing';
 
 /**
@@ -73,11 +73,7 @@ export type MinimumSizeFn = (n: SolveNode, ctx: SolveContext) => Vector2;
 /** Whether a node of a size-dependent type reads `SolveContext.tentativeRect` (`registerSizeDependentMinimum`). */
 export type SizeDependentPredicate = (n: SolveNode) => boolean;
 
-/**
- * The contents minimum a window's own properties give when its `size` is applied at load, before its
- * Controls and the tree exist (`Window::set_size` clamps in `_update_window_size`, `window.cpp:1183-1190`),
- * or `null` where it sets none.
- */
+/** A window's contents minimum from its size at load (`window.cpp:1183-1190`), or `null` for none. */
 export type LoadedMinimumSizeFn = (n: SolveNode, ctx: SolveContext) => Vector2 | null;
 
 /** A `ContainerLayoutFn`'s result when it also seals a solve handoff for its own painter. */
@@ -138,11 +134,8 @@ export interface TextureSlotRequest {
   scope?: SolveNode['resources'];
   /** Whether every resource between the node and `ref` is local to scene, true when omitted. A themed icon sets its Theme's. */
   isHeldLocally?: boolean;
-  /**
-   * How the slot reads a size out of the resource file `ref` names, for a slot whose file is not a
-   * texture. A `VideoStreamPlayer`'s stream reports its picture size. Omitted, the file is a texture resource.
-   */
-  sizeOfFile?: (parsed: ParsedResource) => Vector2 | null;
+  /** The kind that reads the size of a slot that holds no texture, such as a `VideoStreamPlayer`'s stream. */
+  sizeKind?: ResourceKind<Vector2>;
 }
 
 /**

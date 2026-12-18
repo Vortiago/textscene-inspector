@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { MultiMeshInstance } from '../../../../resources/meshes/multimesh';
+import type { LiveRows } from '../../../shared/particles3d/liveRows';
 
 /** The mesh every particle draws. */
 export interface ParticleMesh {
@@ -8,20 +8,17 @@ export interface ParticleMesh {
   readonly trailSize: number;
 }
 
-/** The rows a settle copied, as rows and as instances, and the rows each particle owns in them. */
+/** The rows a settle copies into, and the rows each particle owns in them. */
 export interface ParticleCopies {
-  /** The copied rows in draw order, a trail's sections together. */
-  readonly copies: Float32Array;
-  readonly instances: readonly MultiMeshInstance[];
+  /** The copied rows in draw order, a trail's sections together, which each new pose writes again. */
+  readonly rows: LiveRows;
   /** 1 without a trail, else the trail's bind poses. */
   readonly trailSize: number;
 }
 
-/** What a GPUParticles2D draws: its copied rows, as rows and as instances, over its mesh. */
+/** What a GPUParticles2D draws: its copied rows over its mesh. */
 export interface DrawnParticles {
-  /** The copied rows in draw order, a trail's sections together. */
-  readonly copies: Float32Array;
-  readonly instances: readonly MultiMeshInstance[];
+  readonly rows: LiveRows;
   readonly mesh: ParticleMesh;
 }
 

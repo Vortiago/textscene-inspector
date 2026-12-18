@@ -96,6 +96,7 @@ export function transform2DFromPartsInto(
  * chain, each multiply and add rounded as C++ rounds a `float`.
  *
  * @canonical A Transform2D product in float32
+ * @perFrame
  */
 export function multiplyTransform2D(
   parent: Transform2DColumns,
@@ -156,6 +157,7 @@ function assignTransform2D(
  * transform2DXform with a zero origin: adding +0 turns a -0 component into +0.
  *
  * @canonical A vector through a Transform2D basis in float32
+ * @perFrame
  */
 export function transform2DBasisXform(t: Transform2DColumns, v: Vector2): Vector2 {
   return transform2DBasisXformInto({ x: 0, y: 0 }, t, v);
@@ -165,6 +167,7 @@ export function transform2DBasisXform(t: Transform2DColumns, v: Vector2): Vector
  * {@link transform2DBasisXform} written into `out`, for a loop that allocates nothing. `out` may be `v`.
  *
  * @canonical A vector through a Transform2D basis in float32, written in place
+ * @perFrame
  */
 export function transform2DBasisXformInto(out: Vector2, t: Transform2DColumns, v: Vector2): Vector2 {
   const x = f(f(t.a * v.x) + f(t.c * v.y));
@@ -177,6 +180,7 @@ export function transform2DBasisXformInto(out: Vector2, t: Transform2DColumns, v
  * `Transform2D::xform` (`transform_2d.h`, `tdotx` and `tdoty` plus the origin) in `real_t` float.
  *
  * @canonical A point through a Transform2D in float32
+ * @perFrame
  */
 export function transform2DXform(t: Transform2DColumns, v: Vector2): Vector2 {
   return transform2DXformInto({ x: 0, y: 0 }, t, v);

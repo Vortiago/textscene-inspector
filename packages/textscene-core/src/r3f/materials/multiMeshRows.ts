@@ -5,7 +5,10 @@ import { rowTextureHolding } from '../../shaders/template/rowStore.js';
 // eslint-disable-next-line no-restricted-syntax -- a removed geometry is collected with its entry
 const texturesOf = new WeakMap<THREE.BufferGeometry, THREE.DataTexture>();
 
-/** Holds `rows` in `geometry`'s own row texture, as a MultiMesh owns its buffer (`mesh_storage.cpp:1543`). */
+/**
+ * Holds `rows` in `geometry`'s own row texture, as a MultiMesh owns its buffer (`mesh_storage.cpp:1543`).
+ * @perFrame
+ */
 export function setMultiMeshRows(geometry: THREE.BufferGeometry, rows: Float32Array): void {
   const held = texturesOf.get(geometry);
   const texture = rowTextureHolding(new Uint32Array(rows.buffer, rows.byteOffset, rows.length), held);

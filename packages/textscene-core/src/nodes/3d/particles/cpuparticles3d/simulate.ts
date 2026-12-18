@@ -39,6 +39,8 @@ import { sampleGradientColor } from '../../../../resources/textures/gradienttext
 import { GodotRandomPCG } from '../../../../godot/math/randomPcg';
 import type { SeedRef } from '../../../shared/cpuparticles/godotRng';
 import { pickPoint, previewProcessRng, turnedByNormal } from '../../../shared/cpuparticles/emissionPoints';
+import { frameSteps } from '../../../shared/cpuparticles/frameSteps';
+import { noFrameSteps } from '../../../shared/particleSteps/fixedSteps';
 import {
   CMP_EPSILON,
   degToRad,
@@ -72,7 +74,6 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { transform2DBasisXformInto, type Transform2DColumns } from '../../../../godot/math/transform2d.js';
 import {
-  normalizedVector3,
   vector3Add,
   vector3CrossInto,
   vector3DotComponents,
@@ -104,11 +105,7 @@ import {
 } from '../../../shared/cpuparticles/process';
 import type { ParticleEmission } from '../../../../resources/materials/particleprocessmaterial/types';
 import type { CPUParticles3DSimulation } from './types';
-import {
-  PARTICLE_COLOR_OFFSET,
-  PARTICLE_CUSTOM_OFFSET,
-  writeTransformRows,
-} from '../../../shared/particles3d/particleBuffer';
+import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 export interface ParticleSim3DInput {
@@ -166,6 +163,14 @@ interface SimState {
   processRng: GodotRandomPCG;
   /** `emission_xform`: the global transform, or the identity for a local-coords emitter. */
   emissionXform: Transform3D;
+  /** `frame_remainder`: the seconds a `fixed_fps` emitter has not stepped yet. */
+  frameRemainder: number;
+  /** `inv_emission_transform`, which maps a particle back into node space. */
+  inverseEmission: Transform3D;
+  /** The particle indices `drawOrder` sorts, kept so a frame sorts in place. */
+  order: number[];
+  /** Each particle's view depth, which `drawOrder` writes before a depth sort. */
+  depths: number[];
 }
 
 /** An emitter after its settle, which {@link particleDataBuffer} writes out. */
@@ -195,11 +200,30 @@ export function settleParticles(input: ParticleSim3DInput): SettledParticles {
     rng: new GodotRandomPCG(0),
     processRng: previewProcessRng(),
     emissionXform: sim.localCoords ? identityTransform3D() : input.emissionTransform,
+    frameRemainder: 0,
+    inverseEmission: inverseEmissionTransform(input.emissionTransform),
+    order: Array.from({ length: sim.amount }, () => 0),
+    depths: Array.from({ length: sim.amount }, () => 0),
   };
   settle(sim, (frameTime) => particlesProcess(state, input, frameTime));
   for (const delta of firstDrawnSteps(sim)) particlesProcess(state, input, delta);
   return { input, state };
 }
+
+/**
+ * Steps a settled emitter through one frame of `delta` seconds; false when no step ran.
+ * @perFrame
+ */
+export function advanceParticles({ input, state }: SettledParticles, delta: number): boolean {
+  if (!state) return false;
+  const { count, seconds, remainder } = frameSteps(input.sim, state.frameRemainder, delta, frame);
+  state.frameRemainder = remainder;
+  for (let step = 0; step < count; step++) particlesProcess(state, input, seconds);
+  return count > 0;
+}
+
+/** Written by `advanceParticles` for each frame it steps. */
+const frame = noFrameSteps();
 
 function newParticle(): Particle {
   return {
@@ -222,11 +246,7 @@ function newParticle(): Particle {
   };
 }
 
-/**
- * `CPUParticles3D::_particles_process` (`cpu_particles_3d.cpp:691-1220`). Its first line is
- * `p_delta *= speed_scale`, which is absent here because every call is inside the settle, where
- * `speed_scale` is held at 1.
- */
+/** `cpu_particles_3d.cpp:720`, less its `speed_scale` product, which `frameSteps` applies. */
 function particlesProcess(state: SimState, input: ParticleSim3DInput, delta: number): void {
   const { sim } = input;
   const pcount = state.particles.length;
@@ -239,19 +259,8 @@ function particlesProcess(state: SimState, input: ParticleSim3DInput, delta: num
     if (sim.oneShot && state.cycle > 0) state.emitting = false;
   }
 
-  const clock: RestartClock = {
-    pcount,
-    cycle: state.cycle,
-    prevTime,
-    time: state.time,
-    lifetime: sim.lifetime,
-    delta,
-    randomness: sim.randomness,
-    explosiveness: sim.explosiveness,
-    fractDelta: sim.fractDelta,
-  };
-
-  const step: RestartStep = { restart: false, localDelta: 0 };
+  const clock = writeClock(sim, state, prevTime, delta);
+  const step = restartSlot;
   for (let i = 0; i < pcount; i++) {
     const p = state.particles[i]!;
     if (!state.emitting && !p.active) continue;
@@ -283,6 +292,42 @@ function particlesProcess(state: SimState, input: ParticleSim3DInput, delta: num
     // so a newborn particle is already one step along.
     addScaled(p.origin, p.velocity, f(localDelta));
   }
+}
+
+/** Written by `writeClock` at the start of each step. */
+const processClock: RestartClock = {
+  pcount: 0,
+  cycle: 0,
+  prevTime: 0,
+  time: 0,
+  lifetime: 0,
+  delta: 0,
+  randomness: 0,
+  explosiveness: 0,
+  fractDelta: false,
+};
+
+/** Written by `restartStep` for each particle of a step. */
+const restartSlot: RestartStep = { restart: false, localDelta: 0 };
+
+/** The clock of one step, which each particle's restart reads. */
+function writeClock(
+  sim: CPUParticles3DSimulation,
+  state: SimState,
+  prevTime: number,
+  delta: number
+): RestartClock {
+  const clock = processClock;
+  clock.pcount = state.particles.length;
+  clock.cycle = state.cycle;
+  clock.prevTime = prevTime;
+  clock.time = state.time;
+  clock.lifetime = sim.lifetime;
+  clock.delta = delta;
+  clock.randomness = sim.randomness;
+  clock.explosiveness = sim.explosiveness;
+  clock.fractDelta = sim.fractDelta;
+  return clock;
 }
 
 /** `target += v * factor` in `real_t` float, in place. */
@@ -434,7 +479,10 @@ function emitAtPoint(sim: CPUParticles3DSimulation, state: SimState, p: Particle
  * `disable_z` emitter, else into the tangent frame whose third axis is the normal.
  */
 function directedVelocity(sim: CPUParticles3DSimulation, normal: Vector3, velocity: Vector3): Vector3 {
-  if (sim.disableZ) return { ...turnedByNormal(normal, velocity), z: velocity.z };
+  if (sim.disableZ) {
+    const turned = turnedByNormal(normal, velocity);
+    return { x: turned.x, y: turned.y, z: velocity.z };
+  }
   const v0 = Math.abs(normal.z) < 0.999 ? { x: 0, y: 0, z: 1 } : { x: 0, y: 1, z: 0 };
   const tangent = normalized(cross(v0, normal));
   const bitangent = normalized(cross(tangent, normal));
@@ -790,43 +838,86 @@ function flattenZ(p: Particle): void {
 }
 
 /** Index order, relative to the emitter, a zero transform if inactive (`cpu_particles_3d.cpp:1230-1318`). */
-export function particleRows({ input, state }: SettledParticles): Float32Array {
-  const { sim } = input;
+export function particleRows(settled: SettledParticles): Float32Array {
+  const { input, state } = settled;
   // The multimesh keeps the zeroed buffer `multimesh_allocate_data` gave it, every instance drawn.
-  if (!state) return new Float32Array(sim.amount * PARTICLE_INSTANCE_FLOATS);
-  const inverseEmission = inverseEmissionTransform(input.emissionTransform);
-  const rows = new Float32Array(state.particles.length * PARTICLE_INSTANCE_FLOATS);
-  state.particles.forEach((p, index) => {
+  const rows = new Float32Array((state?.particles.length ?? input.sim.amount) * PARTICLE_INSTANCE_FLOATS);
+  writeParticleRows(settled, rows);
+  return rows;
+}
+
+/**
+ * `particleRows` written over `rows`, which holds a row for every particle.
+ * @perFrame
+ */
+export function writeParticleRows({ input, state }: SettledParticles, rows: Float32Array): void {
+  if (!state) return;
+  const toNode = input.sim.localCoords ? null : state.inverseEmission;
+  const particles = state.particles;
+  // Indexed, not `forEach`: no closure per frame.
+  for (let index = 0; index < particles.length; index++) {
+    const p = particles[index]!;
     const at = index * PARTICLE_INSTANCE_FLOATS;
-    if (p.active) {
-      const local = transform3DOf(p.basis, p.origin);
-      writeTransformRows(rows, at, sim.localCoords ? local : multiplyTransform3D(inverseEmission, local));
-    }
+    if (!p.active) rows.fill(0, at, at + PARTICLE_COLOR_OFFSET);
+    else if (toNode) writeTransformInto(rows, at, toNode, p);
+    else writeLocalRows(rows, at, p);
     writeColor(rows, at + PARTICLE_COLOR_OFFSET, p.color);
     rows.set(p.custom, at + PARTICLE_CUSTOM_OFFSET);
-  });
-  return rows;
+  }
+}
+
+/** The particle's own basis and origin as its rows. @perFrame */
+function writeLocalRows(rows: Float32Array, at: number, { basis, origin }: Particle): void {
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 3; column++) rows[at + row * 4 + column] = basis[row * 3 + column]!;
+  }
+  rows[at + 3] = origin.x;
+  rows[at + 7] = origin.y;
+  rows[at + 11] = origin.z;
+}
+
+/** `multiplyTransform3D(left, particle)` written as rows, rounded step for step as it rounds. @perFrame */
+function writeTransformInto(
+  rows: Float32Array,
+  at: number,
+  left: Transform3D,
+  { basis, origin }: Particle
+): void {
+  for (let row = 0; row < 3; row++) {
+    const leftRow = row === 0 ? left.basis_x : row === 1 ? left.basis_y : left.basis_z;
+    for (let column = 0; column < 3; column++) {
+      rows[at + row * 4 + column] = f(
+        f(f(basis[column]! * leftRow.x) + f(basis[3 + column]! * leftRow.y)) +
+          f(basis[6 + column]! * leftRow.z)
+      );
+    }
+    const offset = row === 0 ? left.origin.x : row === 1 ? left.origin.y : left.origin.z;
+    rows[at + row * 4 + 3] = f(
+      f(f(f(leftRow.x * origin.x) + f(leftRow.y * origin.y)) + f(leftRow.z * origin.z)) + offset
+    );
+  }
 }
 
 /**
  * `rows` in Godot's draw order (`:1239-1271`), and `rows` itself for the index order. `viewAxis` is
  * the global Z axis of the camera the viewport renders through, which `VIEW_DEPTH` sorts along.
  * Null for none, where Godot keeps the index order.
+ * @perFrame
  */
 export function particlesInDrawOrder(
   { input, state }: SettledParticles,
   rows: Float32Array,
-  viewAxis: Vector3 | null
+  viewAxis: Vector3 | null,
+  into?: Float32Array
 ): Float32Array {
   const order = state && drawOrder(state, input, viewAxis);
   if (!order) return rows;
-  const sorted = new Float32Array(rows.length);
-  order.forEach((index, slot) => {
-    sorted.set(
-      rows.subarray(index * PARTICLE_INSTANCE_FLOATS, (index + 1) * PARTICLE_INSTANCE_FLOATS),
-      slot * PARTICLE_INSTANCE_FLOATS
-    );
-  });
+  const sorted = into ?? new Float32Array(rows.length);
+  for (let slot = 0; slot < order.length; slot++) {
+    const from = order[slot]! * PARTICLE_INSTANCE_FLOATS;
+    for (let k = 0; k < PARTICLE_INSTANCE_FLOATS; k++)
+      sorted[slot * PARTICLE_INSTANCE_FLOATS + k] = rows[from + k]!;
+  }
   return sorted;
 }
 
@@ -843,25 +934,36 @@ function inverseEmissionTransform(global: Transform3D): Transform3D {
 /** The particle indices in draw order, or null for the index order. */
 function drawOrder(state: SimState, input: ParticleSim3DInput, viewAxis: Vector3 | null): number[] | null {
   const { sim } = input;
-  const { particles } = state;
+  const { particles, order, depths } = state;
+  for (let index = 0; index < particles.length; index++) order[index] = index;
   if (sim.drawOrder === CPUParticles3DDrawOrder.LIFETIME) {
-    return sortedIndices(particles.length, (a, b) => particles[a]!.time > particles[b]!.time);
+    sortedParticles = particles;
+    sortArray(order, olderFirst);
+    return order;
   }
   if (sim.drawOrder !== CPUParticles3DDrawOrder.VIEW_DEPTH || !viewAxis) return null;
   // Far to near. A local-coords emitter takes the axis through its whole inverse, origin and all.
   const axis = sim.localCoords
-    ? normalized(transform3DXform(inverseEmissionTransform(input.emissionTransform), viewAxis))
+    ? normalized(transform3DXform(state.inverseEmission, viewAxis))
     : normalized(viewAxis);
   // Each depth once, not twice per comparison.
-  const depths = particles.map((p) => dot(axis, p.origin));
-  return sortedIndices(particles.length, (a, b) => depths[a]! < depths[b]!);
+  for (let index = 0; index < particles.length; index++) depths[index] = dot(axis, particles[index]!.origin);
+  sortedDepths = depths;
+  sortArray(order, fartherFirst);
+  return order;
 }
 
-/** The indices below `count`, in the order Godot's `SortArray` gives them under `less`. */
-function sortedIndices(count: number, less: (a: number, b: number) => boolean): number[] {
-  const order = Array.from({ length: count }, (_, index) => index);
-  sortArray(order, less);
-  return order;
+/** Written by `drawOrder` just before each sort that reads it, so the comparators build no closure. */
+let sortedParticles: readonly Particle[] = [];
+let sortedDepths: readonly number[] = [];
+
+/** `SortLifetime`, the older particle first (`cpu_particles_3d.h:117-123`). */
+function olderFirst(a: number, b: number): boolean {
+  return sortedParticles[a]!.time > sortedParticles[b]!.time;
+}
+
+function fartherFirst(a: number, b: number): boolean {
+  return sortedDepths[a]! < sortedDepths[b]!;
 }
 
 function writeColor(buffer: Float32Array, at: number, { r, g, b, a }: Rgba): void {
@@ -884,9 +986,9 @@ function normalizedInto(out: Vector3, v: Vector3): Vector3 {
   return vector3NormalizeInto(out, v.x, v.y, v.z);
 }
 
+/** `v.normalized()` as a new vector, for the restart branch, which keeps it. */
 function normalized(v: Vector3): Vector3 {
-  const [x, y, z] = normalizedVector3(v.x, v.y, v.z);
-  return { x, y, z };
+  return vector3NormalizeInto({ x: 0, y: 0, z: 0 }, v.x, v.y, v.z);
 }
 
 function length(v: Vector3): number {

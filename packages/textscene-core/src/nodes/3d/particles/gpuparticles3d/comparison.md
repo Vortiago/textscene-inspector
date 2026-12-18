@@ -4,12 +4,12 @@ category: 3D
 status: unreviewed
 fixture: unit-gpuparticles3d.tscn
 image: unit-gpuparticles3d
-renders_as: each draw pass at every particle, in a frozen pose
+renders_as: each draw pass at every particle, in a settled pose
 ---
 
 # GPUParticles3D
 
-GPUParticles3D is Godot's GPU-simulated emitter. The previewer steps a port of the engine's particle shader once, in the engine's frame loop. It draws each draw pass at every live particle. The start colour is in linear light, as the material's `source_color` makes it.
+GPUParticles3D is Godot's GPU-simulated emitter. The previewer settles a port of the engine's particle shader in the engine's frame loop. While Play shaders is on, and always in the In-game view, it steps the pose on each frame, as Godot's editor does. It draws each draw pass at every live particle. The start colour is in linear light, as the material's `source_color` makes it.
 
 ## Linting
 
@@ -69,7 +69,7 @@ Strict parsing also checks all 96 properties of a ParticleProcessMaterial `[sub_
 
 ## Particle draw
 
-The frozen pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. The step is `1 / fixed_fps`, or `1 / 30` for `fixed_fps = 0`, and the last step overshoots, as the engine's loop does. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1 (`particles_storage.cpp:1555-1563`). `draw_passes` draws each pass up to four, with its own materials, and `material_override` and `material_overlay` draw on every instance. A particle past its lifetime, or above `amount_ratio`, draws nothing, and neither does an emitter that is not emitting.
+The settled pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. The step is `1 / fixed_fps`, or `1 / 30` for `fixed_fps = 0`, and the last step overshoots, as the engine's loop does. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1 (`particles_storage.cpp:1555-1563`). `draw_passes` draws each pass up to four, with its own materials, and `material_override` and `material_overlay` draw on every instance. A particle past its lifetime, or above `amount_ratio`, draws nothing, and neither does an emitter that is not emitting.
 
 `draw_order` draws the particles by index or by lifetime from the system phase. REVERSE_LIFETIME draws the newest first, and VIEW_DEPTH draws far to near along the camera. `transform_align` turns each particle's basis to face the camera, to follow its velocity, or both. The copy reads the camera that renders, so a moved camera copies the instances again. A `transform_align` of 4 (LOCAL_BILLBOARD) keeps DISABLED, because Godot 4.6.3 refuses it.
 
@@ -97,9 +97,8 @@ Godot's billboard icon marks the origin of every emitter, faint while it is not 
 
 ## Known limitations
 
-- **Needs runtime** The emitter runs in Godot and freezes here, at the moment named above.
+- **Approximated** With Play shaders off, the editor holds the emitter at the moment named above, where Godot's editor runs it.
 - **Approximated** An emitter without `use_fixed_seed` takes a fixed constant seed, so its particles sit in plausible places where Godot randomises them on every run.
-- **Needs runtime** `interpolate` moves each particle by the frame remainder of a running game, which no still frame holds.
 - **Not drawn** An emitter whose particles need a texture past the GPU's largest draws no particle and warns.
 - **Approximated** `TIME` at the settle is the previewer's shader time (ADR-0083), so moving turbulence sits at another phase than in Godot.
 - **Approximated** A `preprocess` above 600 seconds, the top of the `lifetime` range, settles for 600 seconds.

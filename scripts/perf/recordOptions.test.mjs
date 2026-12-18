@@ -56,6 +56,18 @@ describe('recordOptions', () => {
     }
   });
 
+  it('turns Play shaders on only for frame allocations', () => {
+    expect(recordOptions(['a.tscn', '--allocations', '--play-shaders']).playShaders).toBe(true);
+    expect(recordOptions(['a.tscn', '--allocations']).playShaders).toBeUndefined();
+    expect(() => recordOptions(['a.tscn', '--play-shaders'])).toThrow(/--allocations/);
+  });
+
+  it('draws on the page thread only for frame allocations', () => {
+    expect(recordOptions(['a.tscn', '--allocations', '--render-thread', 'page']).renderThread).toBe('page');
+    expect(() => recordOptions(['a.tscn', '--render-thread', 'page'])).toThrow(/--allocations/);
+    expect(() => recordOptions(['a.tscn', '--allocations', '--render-thread', 'worker'])).toThrow(/page/);
+  });
+
   it('reads the requested frame count and report path', () => {
     expect(recordOptions(['a.tscn', '--allocations', '--out', 'result.json', '--frames', '80'])).toEqual({
       fixture: 'a.tscn',
