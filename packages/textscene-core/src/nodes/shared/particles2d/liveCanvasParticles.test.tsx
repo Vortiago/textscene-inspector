@@ -54,7 +54,7 @@ describe('liveCanvasCommands', () => {
 
   it('gives one multimesh command over the live rows, placed by the transform', () => {
     const live = liveRows(2);
-    const transform = [1, 0, 0, 1, 5, 6] as const;
+    const transform = { a: 1, b: 0, c: 0, d: 1, tx: 5, ty: 6 };
     const [command, ...rest] = liveCanvasCommands(quad(), live, 1, transform);
 
     expect(rest).toEqual([]);
@@ -95,5 +95,25 @@ describe('useLiveCanvasSurfaces', () => {
     live.version++;
     surface!.beforeDraw!();
     expect(writes).toEqual([7, 8]);
+  });
+
+  it('leaves the geometry unculled, as its draw hook writes the rows only after the cull', () => {
+    const { drawn } = recorder();
+    renderHook(() => useLiveCanvasSurfaces(liveRows(1), drawn));
+    expect(drawn.geometry.boundingSphere?.radius).toBe(Infinity);
+  });
+
+  it('bounds a hidden row at infinity with no NaN radius (edge case)', () => {
+    const drawn = {
+      geometry: new THREE.BufferGeometry(),
+      write: (rows: Float32Array) =>
+        drawn.geometry.setAttribute(
+          'position',
+          new THREE.BufferAttribute(Float32Array.of(rows[3]!, 0, 0), 3)
+        ),
+    };
+    const hidden = liveRows(1, -Infinity);
+    renderHook(() => useLiveCanvasSurfaces(hidden, drawn));
+    expect(Number.isNaN(drawn.geometry.boundingSphere!.radius)).toBe(false);
   });
 });

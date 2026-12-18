@@ -96,7 +96,9 @@ const columns: Columns = [
  * Writes `settled` into `into` as the copy shader does: the live rows in draw order, then the rest hidden.
  * @perFrame
  */
-export function copyInstances(settled: SettledGpuParticles, copy: PreparedCopy, into: Float32Array): void {
+export function copyInstances(held: SettledGpuParticles, copy: PreparedCopy, into: Float32Array): void {
+  // A pose held while a smaller amount settles has more live particles than the copy has slots.
+  const settled = held.indices.length > copy.amount ? firstParticles(held, copy.amount) : held;
   const { trail, frameRemainder } = settled;
   const sections = trail?.sections ?? 1;
   const isOrdered = writeOrder(settled, copy, sections);
@@ -118,6 +120,11 @@ export function copyInstances(settled: SettledGpuParticles, copy: PreparedCopy, 
     }
   }
   hideRows(into, live * sections);
+}
+
+/** @notPerFrame runs only while a held pose outlives a smaller amount */
+function firstParticles(settled: SettledGpuParticles, amount: number): SettledGpuParticles {
+  return { ...settled, indices: settled.indices.subarray(0, amount) };
 }
 
 /**

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FrameHistory } from './frameHistory';
 import type { ParticleFrame } from './particleProcess';
-import type { MemberValues } from './structWords';
+import type { StructWords } from './structWords';
 
 const UNSET_FRAME_NUMBER = 0xffffffff;
 
 /** An encoder of the frame number alone, into its one word. */
-const frameNumberWords = (frame: MemberValues, into = new Uint32Array(1)): Uint32Array => {
+const frameNumberWords: StructWords = (frame, into = new Uint32Array(1)) => {
   into[0] = Number(frame.frame);
   return into;
 };

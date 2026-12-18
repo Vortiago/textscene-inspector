@@ -7,6 +7,7 @@ import { LIGHT_POINT } from '../lighting2d/canvasItemLighting';
 import {
   LINE_SIDE_ATTRIBUTE,
   rectangularLines,
+  rewriteRectangularLines,
   towardAttribute,
 } from '../../shaders/canvas/rectangularLines';
 
@@ -68,4 +69,53 @@ export function useRectangularLines(lines: THREE.BufferGeometry): THREE.BufferGe
   const quads = useMemo(() => rectangularLines(lines), [lines]);
   useDisposeOnRelease(quads);
   return quads;
+}
+
+type DrawHook = (renderer: THREE.WebGLRenderer) => void;
+
+/** The draw hook of line quads over `lines`, which `beforeDraw` may move in place before each draw. */
+export class LineDraw {
+  private writtenVersion: number;
+
+  constructor(
+    private readonly lines: THREE.BufferGeometry,
+    private readonly quads: THREE.BufferGeometry,
+    private readonly beforeDraw: () => void
+  ) {
+    this.writtenVersion = positionVersion(lines);
+    // Unbounded like the lines: their vertices move after the cull.
+    quads.boundingSphere = lines.boundingSphere && lines.boundingSphere.clone();
+  }
+
+  /**
+   * A kept function, as a draw hook takes it.
+   * @perFrame
+   */
+  readonly draw = (renderer: THREE.WebGLRenderer): void => {
+    this.beforeDraw();
+    const version = positionVersion(this.lines);
+    if (version !== this.writtenVersion) {
+      this.writtenVersion = version;
+      rewriteRectangularLines(this.lines, this.quads);
+    }
+    writeLineViewport(renderer);
+  };
+}
+
+/** @perFrame */
+function positionVersion(lines: THREE.BufferGeometry): number {
+  const position = lines.getAttribute('position');
+  return position instanceof THREE.InterleavedBufferAttribute ? position.data.version : position.version;
+}
+
+/** The draw hook of line quads: `writeLineViewport`, after `beforeDraw` and a quad rewrite when it is set. */
+export function useLineDraw(
+  lines: THREE.BufferGeometry,
+  quads: THREE.BufferGeometry,
+  beforeDraw: (() => void) | undefined
+): DrawHook {
+  return useMemo(
+    () => (beforeDraw ? new LineDraw(lines, quads, beforeDraw).draw : writeLineViewport),
+    [lines, quads, beforeDraw]
+  );
 }

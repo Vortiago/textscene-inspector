@@ -167,7 +167,7 @@ describe('MergedCanvasInstances', () => {
   it('places the copies again in the same attribute for new rows', () => {
     const merged = new MergedCanvasInstances(quad(), 1, false, null);
     merged.write(rows(AT_ORIGIN));
-    const position = merged.geometry.getAttribute('position');
+    const position = merged.geometry.getAttribute('position') as THREE.BufferAttribute;
     const version = position.version;
 
     merged.write(rows([1, 0, 0, 5, 0, 1, 0, 0]));

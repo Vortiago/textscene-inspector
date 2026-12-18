@@ -19,7 +19,7 @@ import { useAnimatedPixelRect } from '../useTextureView';
 import type { CanvasItemPixelMaterial } from '../components/LitCanvasItemPixels';
 import { MissingResourcePlaceholder } from '../components/MissingResourcePlaceholder';
 import { CanvasSurfaceMaterial, type CanvasSurfaceMaterialProps } from './CanvasSurfaceMaterial';
-import { RECTANGULAR_LINES, useRectangularLines, writeLineViewport } from './rectangularLineDraw';
+import { RECTANGULAR_LINES, useLineDraw, useRectangularLines } from './rectangularLineDraw';
 import { lineQuadsRaycast } from '../../shaders/canvas/rectangularLines';
 import type { CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import {
@@ -199,12 +199,13 @@ function SurfaceMesh(drawn: DrawnSurfaces & { surface: CanvasSurface }) {
 
 function RectangularLinesMesh({ surface, ...drawn }: DrawnSurfaces & { surface: CanvasSurface }) {
   const geometry = useRectangularLines(surface.geometry);
+  const draw = useLineDraw(surface.geometry, geometry, surface.beforeDraw);
   return (
     <PrimitiveMesh
       surface={{ ...surface, geometry }}
       {...drawn}
       injections={LINE_INJECTIONS}
-      onBeforeRender={writeLineViewport}
+      onBeforeRender={draw}
       raycast={LINES_RAYCAST}
     />
   );

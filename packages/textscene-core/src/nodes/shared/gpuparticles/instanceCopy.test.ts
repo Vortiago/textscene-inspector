@@ -296,6 +296,13 @@ describe('copyInstances in the node', () => {
     const copied = copiedRows(hidden, request({ emissionTransform: moved }));
     expect(origin(copied)).toEqual([-Infinity, -Infinity, -Infinity]);
   });
+
+  it('draws the first particles of a held pose that has more than a smaller amount (edge case)', () => {
+    const into = new Float32Array(PARTICLE_INSTANCE_FLOATS);
+    const held = settled([{ origin: [6, 0, 0] }, { origin: [7, 0, 0] }]);
+    copyInstances(held, prepareCopy(request({ amount: 1, emissionTransform: moved })), into);
+    expect(origin(into)).toEqual([1, 0, 0]);
+  });
 });
 
 describe('copyInstances of a trail', () => {

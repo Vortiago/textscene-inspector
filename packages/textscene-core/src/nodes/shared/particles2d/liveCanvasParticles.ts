@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { LiveRows } from '../particles3d/liveRows';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../particles3d/particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
@@ -91,18 +91,19 @@ class LiveRefresh {
     private readonly live: LiveRows,
     private readonly drawn: RowsGeometry
   ) {
+    // Unbounded: the draw hook writes after the cull, and three bounds a hidden row at infinity as NaN.
+    drawn.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     this.refresh();
   }
 
   /**
-   * A kept function, as a draw hook takes it. The bounds move with the particles.
+   * A kept function, as a draw hook takes it.
    * @perFrame
    */
   readonly refresh = (): void => {
     if (this.writtenVersion === this.live.version) return;
     this.writtenVersion = this.live.version;
     this.drawn.write(this.live.rows);
-    this.drawn.geometry.computeBoundingSphere();
   };
 }
 
