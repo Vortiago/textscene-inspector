@@ -157,3 +157,5 @@ jobs:
           }[status];
           console.log('TEXTSCENE_REVIEW=' + status);
           appendFileSync(GITHUB_STEP_SUMMARY, '### Claude review — ' + status + '\n\n' + report + '\n');
+          // pnpm pr:state takes a passed Review check as a review, so a review that did not complete fails.
+          if (status !== 'completed') process.exitCode = 1;
