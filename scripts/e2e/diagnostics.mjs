@@ -16,6 +16,8 @@ const EXPECTED_WARNINGS = [
   // Headless Chrome's SwiftShader stalls on the read-back of a 3D scenario. The driver says
   // this, not the app, and the function name after the severity varies with the driver.
   /\]GL Driver Message \(OpenGL, Performance[^)]*\): GPU stall due to ReadPixels/,
+  // SwiftShader lacks the extension, so three polls a GPU particle program's `compileAsync` on a timer.
+  /^THREE\.WebGLRenderer: KHR_parallel_shader_compile extension not supported\./,
 ];
 
 /**

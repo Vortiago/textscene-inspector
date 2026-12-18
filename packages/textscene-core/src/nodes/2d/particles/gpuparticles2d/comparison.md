@@ -4,12 +4,12 @@ category: 2D
 status: unreviewed
 fixture: unit-gpuparticles2d.tscn
 image: unit-gpuparticles2d
-renders_as: the texture quad at every particle, in a frozen pose
+renders_as: the texture quad at every particle, in a settled pose
 ---
 
 # GPUParticles2D
 
-GPUParticles2D is Godot's GPU-simulated 2D emitter. The previewer steps the same port of the engine's particle shader as GPUParticles3D. It then draws the `texture` quad at every live particle, in the canvas batch of the node. Without a `texture` the quad is 1 by 1 pixel (`gpu_particles_2d.cpp:612-614`).
+GPUParticles2D is Godot's GPU-simulated 2D emitter. The previewer settles the same port of the engine's particle shader as GPUParticles3D. While Play shaders is on, and always in the In-game view, it steps the pose on each frame, as Godot's editor does. It then draws the `texture` quad at every live particle, in the canvas batch of the node. Without a `texture` the quad is 1 by 1 pixel (`gpu_particles_2d.cpp:612-614`).
 
 ## Linting
 
@@ -57,7 +57,7 @@ The lenient parser reads the Node2D base, the `texture` and `process_material` r
 
 ## Particle draw
 
-The frozen pose sits at the same moment as a GPUParticles3D: Godot's own `preprocess` moment, else one `lifetime`. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1. The emitter steps a ParticleProcessMaterial, a ShaderMaterial of `shader_type particles`, or Godot's default particles shader, as the 3D sheet says.
+The settled pose sits at the same moment as a GPUParticles3D: Godot's own `preprocess` moment, else one `lifetime`. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1. The emitter steps a ParticleProcessMaterial, a ShaderMaterial of `shader_type particles`, or Godot's default particles shader, as the 3D sheet says.
 
 The copy writes each particle's first two transform rows, its colour and its custom data, as Godot's 2D copy does (`particles_copy.glsl:216-222`). With `local_coords` false the particles simulate in the canvas, and the copy draws them back through the inverse of the node's global transform. A rotated or scaled emitter therefore spawns where it sits, and its particles keep the canvas axes. With `local_coords` true the particles turn and scale with the node.
 
@@ -71,9 +71,8 @@ With `clip_children`, the node keeps its clip group, since Godot always gives it
 
 ## Known limitations
 
-- **Needs runtime** The emitter runs in Godot and freezes here, at the moment named above.
+- **Approximated** With Play shaders off, the editor holds the emitter at the moment named above, where Godot's editor runs it.
 - **Approximated** An emitter without `use_fixed_seed` takes a fixed constant seed, so its particles sit in plausible places where Godot randomises them on every run.
-- **Needs runtime** `interpolate` moves each particle by the frame remainder of a running game, which no still frame holds.
 - **Approximated** `TIME` at the settle is the previewer's shader time (ADR-0083), so moving turbulence sits at another phase than in Godot.
 - **Not supported** `visibility_rect` culls nothing: Godot skips the item when the rect leaves the view, and the previewer draws it.
 - **Not supported** Particle collision with the canvas SDF of LightOccluder2D nodes does not run, and `collision_base_size` is not scaled by the texture size.

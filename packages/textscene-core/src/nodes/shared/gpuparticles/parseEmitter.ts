@@ -23,5 +23,7 @@ export function parseGpuEmitter(properties: Record<string, string>, context: str
     seed: intOr(properties.seed, 0, at('seed'), 'uint32'),
     // `set_interp_to_end` clamps (`gpu_particles_3d.cpp:88`).
     interpToEnd: Math.min(Math.max(realOr(properties.interp_to_end, 0, at('interp_to_end')), 0), 1),
+    speedScale: floatOr(properties.speed_scale, 1, at('speed_scale')),
+    interpolate: boolOr(properties.interpolate, true, at('interpolate')),
   };
 }

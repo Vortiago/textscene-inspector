@@ -19,6 +19,8 @@ const EMITTER: GpuEmitter = {
   useFixedSeed: true,
   seed: 7,
   interpToEnd: 0.5,
+  speedScale: 1,
+  interpolate: true,
 };
 
 const CLOCK_FRAME = { emitting: true, systemPhase: 0.5, previousPhase: 0.25, delta: 1 / 30, cycle: 3 };

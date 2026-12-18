@@ -1,9 +1,4 @@
 /**
- * CPUParticles2D's simulation, evaluated once to a frozen pose: a pure, React-free
- * and THREE-free port of `CPUParticles2D::_particles_process`, the settle loop
- * `_update_internal` spends `pre_process_time` through (`cpu_particles_2d.cpp:727-738`),
- * and the steps it takes at the first draw.
- *
  * Derived from Godot Engine (`scene/2d/cpu_particles_2d.cpp`), used under the
  * MIT licence:
  *
@@ -58,6 +53,7 @@ import {
   type RestartStep,
   type SettledEmitter,
 } from '../../shared/cpuparticles/process';
+import { frameSteps } from '../../shared/cpuparticles/frameSteps';
 import { colorAt, colorCount, vector2At, vector2Count } from '../../../resources/shapes/packedElements';
 import { degToRad, degToRadf, lerpf, multiplyColor, TAU } from '../../../godot/math/math.js';
 import { storedColor, storedReal as f, storedTransform2D, storedVector2 } from '../../../godot/math/real.js';
@@ -140,17 +136,24 @@ const MIN_LIFETIME = 0.01;
 /** The smallest scale Godot draws: a zero-scale quad never collapses the basis. */
 const MIN_SCALE = 0.00001;
 
-/** Every particle slot in draw order, inactive ones too, at one instant with no clock (ADR-0012). */
-export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticle[] {
+/** An emitter after its settle, which steps on from there. */
+export interface SettledParticles {
+  readonly input: ParticleSimInput;
+  readonly emitter: SettledEmitter;
+  readonly state: SimState;
+}
+
+/** The emitter after its enter-tree settle, or null for one that draws nothing. */
+export function settleParticles(authored: ParticleSimInput): SettledParticles | null {
   const input = storedInput(authored);
   const { props } = input;
   // `_update_internal` bails before touching the buffer when the emitter is
   // neither active nor emitting, and a scene file cannot make `active` true
   // without `emitting`.
-  if (!props.emitting) return [];
+  if (!props.emitting) return null;
 
   const pcount = props.amount;
-  if (pcount < 1) return [];
+  if (pcount < 1) return null;
 
   const lifetime = Math.max(MIN_LIFETIME, props.lifetime);
 
@@ -164,6 +167,7 @@ export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticl
     rng: new GodotRandomPCG(0),
     processRng: previewProcessRng(),
     emissionXform: props.local_coords ? TRANSFORM2D_IDENTITY : input.emissionTransform,
+    frameRemainder: 0,
   };
 
   const emitter: SettledEmitter = {
@@ -175,8 +179,20 @@ export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticl
   };
   settle(emitter, (frameTime) => particlesProcess(state, input, frameTime));
   for (const delta of firstDrawSteps(emitter)) particlesProcess(state, input, delta);
+  return { input, emitter, state };
+}
 
-  return collectPose(state, props);
+/** Steps a settled emitter through one frame of `delta` seconds; false when no step ran. */
+export function advanceParticles({ input, emitter, state }: SettledParticles, delta: number): boolean {
+  const { steps, remainder } = frameSteps(emitter, state.frameRemainder, delta);
+  state.frameRemainder = remainder;
+  for (const step of steps) particlesProcess(state, input, step);
+  return steps.length > 0;
+}
+
+/** Every particle slot in draw order, inactive ones too. */
+export function particleSlots({ input, state }: SettledParticles): RenderedParticle[] {
+  return collectPose(state, input.props);
 }
 
 /**
@@ -230,6 +246,8 @@ interface SimState {
   /** `Math::rand()` and `Math::randf()`, for the POINTS pick and the RING place: see {@link previewProcessRng}. */
   processRng: GodotRandomPCG;
   emissionXform: Transform2DColumns;
+  /** `frame_remainder`: the seconds a `fixed_fps` emitter has not stepped yet. */
+  frameRemainder: number;
 }
 
 function newParticle(): Particle {

@@ -17,7 +17,8 @@ function settled(
   particles: HandParticle[],
   phase = 0,
   indices?: number[],
-  trail: TrailLayout | null = null
+  trail: TrailLayout | null = null,
+  frameRemainder = 0
 ): SettledGpuParticles {
   const sections = trail?.sections ?? 1;
   const buffer = new Float32Array(particles.length * PARTICLE_INSTANCE_FLOATS);
@@ -42,6 +43,7 @@ function settled(
     trail,
     indices: Int32Array.from(indices ?? Array.from({ length: count }, (_, particle) => particle)),
     phase,
+    frameRemainder,
   };
 }
 
@@ -368,5 +370,31 @@ describe('copyInstances of a trail', () => {
     );
     // Section 3 of particle 0 is at z 9 and of particle 1 at z 1, whatever the other sections say.
     expect(column(copied, 3)[2]).toBeCloseTo(1, 5);
+  });
+});
+
+describe('copyInstances interpolate', () => {
+  it('moves each particle on by its velocity times the frame remainder (particles_copy.glsl:199)', () => {
+    const moving = settled([{ origin: [1, 2, 3], velocity: [2, 0, -4] }], 0, undefined, null, 0.25);
+    const row = copyInstances(moving, request({}));
+    expect([row[3], row[7], row[11]]).toEqual([1.5, 2, 2]);
+  });
+
+  it('leaves a particle where it is at no remainder', () => {
+    const still = settled([{ origin: [1, 2, 3], velocity: [2, 0, -4] }]);
+    const row = copyInstances(still, request({}));
+    expect([row[3], row[7], row[11]]).toEqual([1, 2, 3]);
+  });
+
+  it('keeps a hidden row hidden, as 0 * -inf would make it NaN (edge case)', () => {
+    const hidden = settled(
+      [{ origin: [-Infinity, -Infinity, -Infinity], velocity: [2, 0, 0] }],
+      0,
+      undefined,
+      null,
+      0.5
+    );
+    const row = copyInstances(hidden, request({}));
+    expect(row[3]).toBe(-Infinity);
   });
 });

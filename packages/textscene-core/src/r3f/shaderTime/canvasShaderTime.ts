@@ -15,6 +15,8 @@ class CanvasShaderTime {
   private advancedFrame: number | undefined;
   /** `TIME` of the frame now drawing. */
   time = 0;
+  /** Seconds `TIME` moved in the frame now drawing: 0 for a frame that held or set it. */
+  step = 0;
   /** Grows by one with each frame whose `TIME` a `set` moved, which Godot's clock never does. */
   jumps = 0;
 
@@ -23,6 +25,7 @@ class CanvasShaderTime {
     if (!this.isNewFrame(frame)) return;
     this.followRollover(rolloverSeconds);
     this.time = this.clock.advance(step);
+    this.step = step;
   }
 
   /** Sets `TIME` for `frame` to `seconds`, wrapped, once per frame. */
@@ -31,6 +34,7 @@ class CanvasShaderTime {
     this.followRollover(rolloverSeconds);
     const before = this.time;
     this.time = this.clock.set(seconds);
+    this.step = 0;
     if (this.time !== before) this.jumps += 1;
   }
 

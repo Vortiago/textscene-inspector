@@ -13,6 +13,7 @@ export interface ElementPose {
   readonly phase: number;
   /** Null without a trail, when each element is a particle of its own. */
   readonly layout: TrailLayout | null;
+  readonly frameRemainder: number;
 }
 
 /** `particles_copy.glsl:213`: no scale, at minus infinity, so that even a billboard draws nothing. */
@@ -39,7 +40,14 @@ export function poseOfElements(elements: readonly GpuParticle[], pose: ElementPo
       else writeTransformRows(buffer, row * PARTICLE_INSTANCE_FLOATS, HIDDEN);
     }
   });
-  return { buffer, velocity, trail: pose.layout, indices: Int32Array.from(heads), phase: pose.phase };
+  return {
+    buffer,
+    velocity,
+    trail: pose.layout,
+    indices: Int32Array.from(heads),
+    phase: pose.phase,
+    frameRemainder: pose.frameRemainder,
+  };
 }
 
 function writeRow(buffer: Float32Array, velocity: Float32Array, row: number, particle: GpuParticle): void {

@@ -1,9 +1,3 @@
-/**
- * The particles of a CPUParticles3D: the settle of its enter-tree (`simulate.ts`), each particle an
- * instance of the mesh under the node's transform, as Godot writes the buffer in node space
- * (`cpu_particles_3d.cpp:1281-1283`). The cull measures the live particles.
- */
-
 import { useMemo, type RefObject } from 'react';
 import type * as THREE from 'three';
 import type { Transform3D } from '../../../../godot/math/transform3d';
@@ -17,7 +11,8 @@ import { particlesAabb } from './ownAabb';
 import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
 import { CPU_PARTICLE_ROWS } from '../../../../godot/scene/multiMesh.js';
 import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
-import { particleRows, particlesInDrawOrder, settleParticles } from './simulate';
+import { useSteppedPose } from '../../../../r3f/shaderTime/useSteppedPose';
+import { advanceParticles, particleRows, particlesInDrawOrder, settleParticles } from './simulate';
 import type { CPUParticles3DProperties } from './types';
 
 interface ParticleEmitterProps {
@@ -42,7 +37,10 @@ export function ParticleEmitter({ properties, nodeRef, emissionTransform }: Part
   );
   const viewAxis =
     useCameraAxes(properties.simulation.drawOrder === CPUParticles3DDrawOrder.VIEW_DEPTH)?.axis ?? null;
-  const rows = useMemo(() => particleRows(settled), [settled]);
+  const settledRows = useMemo(() => particleRows(settled), [settled]);
+  const rows = useSteppedPose(settledRows, (delta) =>
+    advanceParticles(settled, delta) ? particleRows(settled) : null
+  );
   const buffer = useMemo(() => particlesInDrawOrder(settled, rows, viewAxis), [settled, rows, viewAxis]);
 
   const meshAabb = useMeshAabb(properties.mesh, pools);

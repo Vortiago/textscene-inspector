@@ -1,0 +1,94 @@
+import { PNG } from 'pngjs';
+import { findCanvas, settleCanvas, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
+import { checkDiagnostics } from './diagnostics.mjs';
+import { IN_GAME_BUTTON } from './inGameScenario.mjs';
+import { openFixture } from './openFixture.mjs';
+import { flipDisplayToggle } from './displayMenu.mjs';
+
+export const PARTICLES_PLAY_FIXTURE = 'in-game/unit-in-game-particles-play.tscn';
+const LABEL = `[particles play] ${PARTICLES_PLAY_FIXTURE}`;
+
+// A rising spark crosses its own size in well under this gap.
+const SHOT_GAP_MS = 700;
+/** SwiftShader links the GPU emitter's process program for seconds before its first step. */
+const MAX_SHOT_PAIRS = 8;
+/** A channel moves more than this only where a particle moved, not where the rasteriser dithers. */
+const CHANNEL_NOISE = 8;
+/** The fixture's CPU emitter draws in the left half of the view, its GPU emitter in the right. */
+const HALVES = ['cpu', 'gpu'];
+
+/** Pixels whose colour moved between `a` and `b`, in the left and the right half of the canvas. */
+export function movedPixelsByHalf(a, b) {
+  const first = PNG.sync.read(a);
+  const second = PNG.sync.read(b);
+  const moved = { cpu: 0, gpu: 0 };
+  for (let y = 0; y < first.height; y++) {
+    for (let x = 0; x < first.width; x++) {
+      const at = (y * first.width + x) * 4;
+      const isMoved = [0, 1, 2].some(
+        (channel) => Math.abs(first.data[at + channel] - second.data[at + channel]) > CHANNEL_NOISE
+      );
+      if (isMoved) moved[x < first.width / 2 ? 'cpu' : 'gpu'] += 1;
+    }
+  }
+  return moved;
+}
+
+/** The pixels each emitter moved in each step: Play shaders off, then on, then In-game. */
+export async function runParticlesPlayScenario(browser, baseUrl) {
+  const { context, page, canvas, diagnostics } = await openFixture(browser, baseUrl, {
+    fixture: PARTICLES_PLAY_FIXTURE,
+    label: 'particles play',
+  });
+  try {
+    await settleCanvas(page, canvas);
+    const held = await movedBetweenShots(page);
+    await flipDisplayToggle(page, 'Play shaders');
+    const playing = await movedInBothHalves(page);
+    await flipDisplayToggle(page, 'Play shaders');
+    await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
+    const reason = await viewStillOpening(page);
+    if (reason) throw new Error(`${LABEL}: ${reason}`);
+    const game = await movedInBothHalves(page);
+    return { held, playing, game, diagnostics };
+  } finally {
+    await context.close();
+  }
+}
+
+/** The first shot pair where both emitters moved, or the last pair taken. */
+async function movedInBothHalves(page) {
+  let moved = await movedBetweenShots(page);
+  for (let pair = 1; pair < MAX_SHOT_PAIRS && HALVES.some((half) => moved[half] === 0); pair++) {
+    moved = await movedBetweenShots(page);
+  }
+  return moved;
+}
+
+async function movedBetweenShots(page) {
+  const { canvas, reason } = await findCanvas(page);
+  if (reason) throw new Error(`${LABEL}: ${reason}`);
+  const shooter = targetShooter(canvas);
+  const first = await shooter.shoot();
+  await page.waitForTimeout(SHOT_GAP_MS);
+  return movedPixelsByHalf(first, await shooter.shoot());
+}
+
+/** Records the scenario's claims on `gate`. */
+export function checkParticlesPlay(gate, result) {
+  for (const half of HALVES) {
+    gate.check(
+      result.held[half] === 0,
+      `${LABEL} expected the ${half} emitter to hold with Play shaders off, got ${result.held[half]} px moved`
+    );
+    gate.check(
+      result.playing[half] > 0,
+      `${LABEL} expected Play shaders to step the ${half} emitter in the 3D editor, got no pixel moved`
+    );
+    gate.check(
+      result.game[half] > 0,
+      `${LABEL} expected the In-game view to step the ${half} emitter with Play shaders off, got no pixel moved`
+    );
+  }
+  checkDiagnostics(gate, '[particles play]', result.diagnostics);
+}

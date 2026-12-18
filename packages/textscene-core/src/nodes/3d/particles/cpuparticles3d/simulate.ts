@@ -39,6 +39,7 @@ import { sampleGradientColor } from '../../../../resources/textures/gradienttext
 import { GodotRandomPCG } from '../../../../godot/math/randomPcg';
 import type { SeedRef } from '../../../shared/cpuparticles/godotRng';
 import { pickPoint, previewProcessRng, turnedByNormal } from '../../../shared/cpuparticles/emissionPoints';
+import { frameSteps } from '../../../shared/cpuparticles/frameSteps';
 import {
   CMP_EPSILON,
   degToRad,
@@ -166,6 +167,8 @@ interface SimState {
   processRng: GodotRandomPCG;
   /** `emission_xform`: the global transform, or the identity for a local-coords emitter. */
   emissionXform: Transform3D;
+  /** `frame_remainder`: the seconds a `fixed_fps` emitter has not stepped yet. */
+  frameRemainder: number;
 }
 
 /** An emitter after its settle, which {@link particleDataBuffer} writes out. */
@@ -195,10 +198,20 @@ export function settleParticles(input: ParticleSim3DInput): SettledParticles {
     rng: new GodotRandomPCG(0),
     processRng: previewProcessRng(),
     emissionXform: sim.localCoords ? identityTransform3D() : input.emissionTransform,
+    frameRemainder: 0,
   };
   settle(sim, (frameTime) => particlesProcess(state, input, frameTime));
   for (const delta of firstDrawnSteps(sim)) particlesProcess(state, input, delta);
   return { input, state };
+}
+
+/** Steps a settled emitter through one frame of `delta` seconds; false when no step ran. */
+export function advanceParticles({ input, state }: SettledParticles, delta: number): boolean {
+  if (!state) return false;
+  const { steps, remainder } = frameSteps(input.sim, state.frameRemainder, delta);
+  state.frameRemainder = remainder;
+  for (const step of steps) particlesProcess(state, input, step);
+  return steps.length > 0;
 }
 
 function newParticle(): Particle {
@@ -222,11 +235,7 @@ function newParticle(): Particle {
   };
 }
 
-/**
- * `CPUParticles3D::_particles_process` (`cpu_particles_3d.cpp:691-1220`). Its first line is
- * `p_delta *= speed_scale`, which is absent here because every call is inside the settle, where
- * `speed_scale` is held at 1.
- */
+/** `cpu_particles_3d.cpp:720`, less its `speed_scale` product, which `frameSteps` applies. */
 function particlesProcess(state: SimState, input: ParticleSim3DInput, delta: number): void {
   const { sim } = input;
   const pcount = state.particles.length;

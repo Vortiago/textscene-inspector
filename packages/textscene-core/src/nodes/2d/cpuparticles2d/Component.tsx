@@ -1,10 +1,3 @@
-/**
- * <CPUParticles2D> draws Godot's CPU particle emitter as a frozen pose: evaluated once at mount
- * (`simulate.ts`, which says why there is no clock), and drawn through the canvas mesh body as one
- * copy of the texture quad for each particle (`poseInstances.ts`). `emitting = false` draws nothing,
- * as Godot's `_update_internal` returns early, but the node still positions children.
- */
-
 import { useViewQuality } from '../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useState } from 'react';
 import type * as THREE from 'three';
@@ -32,6 +25,7 @@ import {
 } from '../../shared/cpuparticles/useParticleResources';
 import { loadSimulate } from './simulateModule';
 import type { RenderedParticle } from './simulate';
+import { useSteppedPose } from '../../../r3f/shaderTime/useSteppedPose';
 import type { CPUParticles2DProperties } from './types';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import { moduleOf, useLazyModuleState } from '../../../resources/useLazyModule';
@@ -42,7 +36,7 @@ const NO_RESOURCES: ParticleResourceReferences = {
   colorInitialRamp: undefined,
 };
 
-/** The frozen pose, and where it draws inside the emitter: through the inverse of its emission transform. */
+/** The pose, and where it draws inside the emitter: through the inverse of its emission transform. */
 interface PlacedPose {
   /** Every slot in draw order, as the multimesh holds them. */
   readonly slots: readonly RenderedParticle[];
@@ -66,7 +60,7 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
   const texture = useCanvasMeshTexture(props, { reference: emitting ? reference : null });
   // A callback ref, not useRef: the emission transform is sampled once the anchor has a world matrix.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
-  const pose = useFrozenPose(node, anchor, emitting);
+  const pose = useParticlePose(node, anchor, emitting);
   const size = texture.size;
   const surfaces = useMemo(
     () =>
@@ -91,7 +85,11 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
 }
 
 /** The pose of an emitting emitter, null until it exists, sampled where `anchor` sits. */
-function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null, emitting: boolean): PlacedPose | null {
+function useParticlePose(
+  node: TscnNode,
+  anchor: THREE.Object3D | null,
+  emitting: boolean
+): PlacedPose | null {
   const props = node.properties as CPUParticles2DProperties;
   // An emitter that is not emitting draws nothing, so it samples no transform and reads no curve.
   const emissionTransform = useEmissionTransform(emitting ? anchor : null, props.local_coords, node);
@@ -106,17 +104,40 @@ function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null, emitting: 
       : NO_RESOURCES
   );
   const simulate = moduleOf(useLazyModuleState(loadSimulate, emitting));
-  return useMemo(() => {
-    if (!simulate) return null;
-    const input = { props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform };
-    const slots = simulate.simulateFrozenSlots(input);
-    return {
-      slots,
-      particles: slots.filter(({ active }) => active),
-      // At the canvas transform (`renderer_canvas_cull.cpp:267`), by three's inverse as the classic draw.
-      placement: transform2DFromThreeMatrix(threeMatrixFromTransform2D(emissionTransform).invert()),
-    };
-  }, [simulate, props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform]);
+  const settled = useMemo(
+    () =>
+      simulate?.settleParticles({
+        props,
+        curves,
+        scaleCurves,
+        colorRamp,
+        colorInitialRamp,
+        emissionTransform,
+      }) ?? null,
+    [simulate, props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform]
+  );
+  // At the canvas transform (`renderer_canvas_cull.cpp:267`), by three's inverse as the classic draw.
+  const placement = useMemo(
+    () => transform2DFromThreeMatrix(threeMatrixFromTransform2D(emissionTransform).invert()),
+    [emissionTransform]
+  );
+  const settledPose = useMemo(
+    () => (simulate && settled ? placedPose(simulate.particleSlots(settled), placement) : null),
+    [simulate, settled, placement]
+  );
+  return useSteppedPose(
+    settledPose,
+    simulate && settled
+      ? (delta) =>
+          simulate.advanceParticles(settled, delta)
+            ? placedPose(simulate.particleSlots(settled), placement)
+            : null
+      : null
+  );
+}
+
+function placedPose(slots: RenderedParticle[], placement: Transform2DColumns): PlacedPose {
+  return { slots, particles: slots.filter(({ active }) => active), placement };
 }
 
 /** `canvas_item_add_multimesh` of the pose, a particle an instance (`cpu_particles_2d.cpp:1293`). */

@@ -93,7 +93,7 @@ export class ParticleProcess {
   private current: THREE.WebGLRenderTarget;
   private next: THREE.WebGLRenderTarget;
   private readonly element: ElementTarget;
-  private readonly sourceWords: Uint32Array;
+  private sourceWords: Uint32Array;
   private limits: Uint32Array;
   private readonly frameWords = new WeakMap<ParticleFrame, Uint32Array>();
 
@@ -117,6 +117,13 @@ export class ParticleProcess {
     this.limits = limits;
     const { draw } = this.particles;
     if (lastBound.get(draw) === this) draw.buffers.get('emission_limits')?.write(limits);
+  }
+
+  /** The emissions a sub-emitter's next steps take, as its parent appended them. */
+  takeEmissions(emissions: ParticleEmissions): void {
+    this.sourceWords = sourceBufferWords(emissions);
+    const { draw } = this.particles;
+    if (lastBound.get(draw) === this) draw.buffers.get('src_particles')?.write(this.sourceWords);
   }
 
   /** Links every draw's program before the first step, so no step waits on the driver. */

@@ -60,7 +60,8 @@ export function copyInstances(settled: SettledGpuParticles, request: InstanceCop
   );
   const turns = turnsBasis(request.transformAlign, view);
   const toNode = nodeRows(request);
-  if (!order && !turns && !trail && !toNode) return settled.buffer;
+  const { frameRemainder } = settled;
+  if (!order && !turns && !trail && !toNode && frameRemainder === 0) return settled.buffer;
 
   const bindPoses = request.bindPoses?.map(rowsOf);
   const copied = new Float32Array(settled.buffer.length);
@@ -79,6 +80,7 @@ export function copyInstances(settled: SettledGpuParticles, request: InstanceCop
       if (trail) shiftBack(copied, at, velocity, section, trail);
       if (turns)
         turnBasis(copied, at, (columns) => alignColumns(request.transformAlign, columns, velocity, view));
+      if (frameRemainder !== 0) moveOn(copied, at, velocity, frameRemainder);
       if (bindPoses)
         copied.set(productInFloat(copied.subarray(at, at + ROW_FLOATS), bindPoses[section]!), at);
       if (toNode) copied.set(productInFloat(toNode, copied.subarray(at, at + ROW_FLOATS)), at);
@@ -112,6 +114,14 @@ function shiftBack(
   for (let axis = 0; axis < 3; axis++) {
     const origin = at + axis * 4 + ORIGIN_COLUMN;
     copied[origin] = f(copied[origin]! - velocity[axis]! * seconds);
+  }
+}
+
+/** The `interpolate` move by the part of a fixed step the frame passed (`particles_copy.glsl:199`). */
+function moveOn(copied: Float32Array, at: number, velocity: Float3, seconds: number): void {
+  for (let axis = 0; axis < 3; axis++) {
+    const origin = at + axis * 4 + ORIGIN_COLUMN;
+    copied[origin] = f(copied[origin]! + velocity[axis]! * seconds);
   }
 }
 

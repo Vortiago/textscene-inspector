@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Transform3D } from '../../../godot/math/transform3d';
@@ -19,7 +19,12 @@ import {
 import { NO_EMISSIONS } from '../../../shaders/particles/particleEmissions';
 import { warnOnce } from '../../../utils/warnOnce';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
-import { useSubEmitterClaim, useTakenEmissions } from '../../../r3f/subEmitters/sceneSubEmitters';
+import {
+  useFrameEmissionsTake,
+  useSubEmitterClaim,
+  useTakenEmissions,
+} from '../../../r3f/subEmitters/sceneSubEmitters';
+import { FrameStepper } from './frameStepper';
 import type { GpuEmitter } from './emitter';
 import { loadParticlesShader, type ParticlesModule } from './loadParticlesShader';
 import type { ProcessMaterialSource } from './processMaterial';
@@ -77,8 +82,10 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   const translator = useShaderTranslator(loadParticlesShader, authored, LOAD_FAILURE);
   const module = translator?.module ?? null;
   const subEmitter = useSubEmitter(type, request.subEmitter);
-  const publishEmissions = useSubEmitterClaim(subEmitter?.path ?? null);
-  const taken = useTakenEmissions(useNodePath());
+  const claim = useSubEmitterClaim(subEmitter?.path ?? null);
+  const nodePath = useNodePath();
+  const taken = useTakenEmissions(nodePath);
+  const takeFrames = useFrameEmissionsTake(nodePath);
   const isParent = subEmitter !== null;
   const isSubEmitter = taken !== undefined;
   const roles = useMemo(() => ({ isParent, isSubEmitter }), [isParent, isSubEmitter]);
@@ -102,8 +109,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   const isLoadFailed = useIsTranslatorLoadFailed(loadParticlesShader);
   const settlesNothing = isRefused || isTooLarge || isLoadFailed;
   useEffect(() => {
-    if (settlesNothing) publishEmissions(NO_EMISSIONS);
-  }, [settlesNothing, publishEmissions]);
+    if (settlesNothing) claim.publish(NO_EMISSIONS);
+  }, [settlesNothing, claim]);
   const subEmitterAmount = subEmitter?.amount ?? null;
   const globalTextures = useGlobalSamplerKey(particles?.parameters);
   const job = useMemo(
@@ -136,6 +143,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
     ]
   );
   const [done, setDone] = useState<SettledJob | null>(null);
+  /** Written only by the settle effect: set once its settle lands, cleared by its cleanup. */
+  const stepper = useRef<FrameStepper | null>(null);
   useEffect(() => {
     if (!job) return undefined;
     const input = {
@@ -149,20 +158,39 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
       takenEmissions: job.taken ?? null,
     };
     const controller = new AbortController();
+    let settledStepper: FrameStepper | null = null;
     module!
       .settleShaderParticles(gl, job.particles, input, controller.signal)
       .then((settle) => {
         if (!settle) return;
-        if (settle.emissions) publishEmissions(settle.emissions);
+        if (controller.signal.aborted) return settle.run.dispose();
+        if (settle.emissions) claim.publish(settle.emissions);
         setDone({ job, settled: settle.pose });
+        settledStepper = new FrameStepper(settle.run, {
+          onPose: ({ pose, emissions }) => {
+            if (emissions) claim.pushFrame(emissions);
+            setDone({ job, settled: pose });
+          },
+          onFailure: (failure) => setDone({ job, failure }),
+        });
+        stepper.current = settledStepper;
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
-        publishEmissions(NO_EMISSIONS);
+        claim.publish(NO_EMISSIONS);
         setDone({ job, failure });
       });
-    return () => controller.abort();
-  }, [module, gl, shader, job, publishEmissions]);
+    return () => {
+      controller.abort();
+      settledStepper?.dispose();
+      if (stepper.current === settledStepper) stepper.current = null;
+    };
+  }, [module, gl, shader, job, claim]);
+  // Godot's editor steps each emitter every frame (`particles_storage.cpp:1565`); Play shaders can hold it.
+  useFrame(({ gl: renderer }) => {
+    const { step, time } = canvasShaderTime(renderer);
+    if (step > 0) stepper.current?.frame(renderer, step, time, takeFrames);
+  });
   usePendingWhile(taken === null || (job !== null && done?.job !== job));
   if (done && 'failure' in done) throw done.failure;
   // The last pose stays while textures arrive, and goes once the inputs settle nothing.

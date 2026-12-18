@@ -3,7 +3,12 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NO_EMISSIONS, type ParticleEmissions } from '../../shaders/particles/particleEmissions';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { TreeOrderProvider, type TreeOrder } from '../contexts/TreeOrderContext';
-import { useSubEmitterClaim, useTakenEmissions } from './sceneSubEmitters';
+import {
+  useFrameEmissionsTake,
+  useSubEmitterClaim,
+  useTakenEmissions,
+  type SubEmitterClaim,
+} from './sceneSubEmitters';
 
 const SUB = 'Root/Sub';
 const OTHER_EMISSIONS: ParticleEmissions = { words: new Uint32Array(28), count: 1 };
@@ -14,7 +19,7 @@ const emissionsAt = (count: number): ParticleEmissions => ({ words: new Uint32Ar
 
 /** A parent emitter that claims `path` and hands its `publish` to the test. */
 function Parent({ path, onPublish }: { path: string | null; onPublish: (publish: Publish) => void }) {
-  onPublish(useSubEmitterClaim(path));
+  onPublish(useSubEmitterClaim(path).publish);
   return null;
 }
 
@@ -156,5 +161,72 @@ describe('sub-emitter claims', () => {
       </>
     );
     expect(lastOf(taken)).toBe(NO_EMISSIONS);
+  });
+});
+
+type Take = (max: number) => ParticleEmissions | null;
+
+/** A parent that claims `SUB` and a sub-emitter at `SUB`, each handing its frame call to the test. */
+async function frameChannel() {
+  let claim: SubEmitterClaim | undefined;
+  let take: Take | undefined;
+  function FrameParent() {
+    claim = useSubEmitterClaim(SUB);
+    return null;
+  }
+  function FrameChild() {
+    take = useFrameEmissionsTake(SUB);
+    return null;
+  }
+  await ReactThreeTestRenderer.create(
+    <>
+      <FrameParent />
+      <FrameChild />
+    </>
+  );
+  return { pushFrame: claim!.pushFrame, take: take! };
+}
+
+/** `count` emissions of one word each, numbered from `first`. */
+const numbered = (first: number, count: number): ParticleEmissions => ({
+  words: Uint32Array.from({ length: count }, (_, index) => first + index),
+  count,
+});
+
+describe('frame emissions', () => {
+  it("hands a sub-emitter the emissions of its parent's frames since it last took them", async () => {
+    const { pushFrame, take } = await frameChannel();
+    pushFrame(numbered(1, 1));
+    pushFrame(numbered(2, 2));
+    expect(take(10)).toEqual(numbered(1, 3));
+  });
+
+  it('hands each frame over once', async () => {
+    const { pushFrame, take } = await frameChannel();
+    pushFrame(numbered(1, 1));
+    take(10);
+    expect(take(10)).toBeNull();
+  });
+
+  it("keeps no more than the sub-emitter's amount, first in first kept (edge case)", async () => {
+    const { pushFrame, take } = await frameChannel();
+    pushFrame(numbered(1, 3));
+    expect(take(2)).toEqual(numbered(1, 2));
+  });
+
+  it('hands over empty emissions from a frame that emitted none', async () => {
+    const { pushFrame, take } = await frameChannel();
+    pushFrame(NO_EMISSIONS);
+    expect(take(10)).toEqual(NO_EMISSIONS);
+  });
+
+  it('hands nothing to a path that no parent claims (error case)', async () => {
+    let take: Take | undefined;
+    function Lonely() {
+      take = useFrameEmissionsTake('Root/Nobody');
+      return null;
+    }
+    await ReactThreeTestRenderer.create(<Lonely />);
+    expect(take!(10)).toBeNull();
   });
 });

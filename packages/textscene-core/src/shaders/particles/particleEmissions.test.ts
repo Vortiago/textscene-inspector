@@ -3,9 +3,11 @@ import { EMISSION_CAPTURED } from '../template/loweredTemplates';
 import {
   appendedEmissions,
   capturedEmissions,
+  concatenatedEmissions,
   emissionLimits,
   sourceBufferWords,
   NO_EMISSIONS,
+  type ParticleEmissions,
 } from './particleEmissions';
 import type { ParticleLayout } from './transpileParticles';
 
@@ -63,6 +65,25 @@ describe('appendedEmissions', () => {
   it('drops the emissions past the sub-emitter amount, as `particle_max` refuses them (edge case)', () => {
     const round = capturedEmissions(elements([true, true, true]), PARTICLE, EMISSION, 1);
     expect(appendedEmissions([round], 2).count).toBe(2);
+  });
+});
+
+describe('concatenatedEmissions', () => {
+  const batch = (...values: number[]): ParticleEmissions => ({
+    words: Uint32Array.from(values.flatMap((value) => [value, value])),
+    count: values.length,
+  });
+
+  it("joins the frames' batches in order", () => {
+    expect([...concatenatedEmissions([batch(1), batch(2, 3)], 8).words]).toEqual([1, 1, 2, 2, 3, 3]);
+  });
+
+  it('drops the emissions past the sub-emitter amount (edge case)', () => {
+    expect(concatenatedEmissions([batch(1, 2), batch(3)], 2)).toEqual(batch(1, 2));
+  });
+
+  it('joins empty batches to no emissions', () => {
+    expect(concatenatedEmissions([NO_EMISSIONS, batch()], 4).count).toBe(0);
   });
 });
 

@@ -31,7 +31,7 @@ function element(state: 'active' | 'trailed' | 'idle', x: number): GpuParticle {
 }
 
 const poseOf = (elements: GpuParticle[], layout: typeof LAYOUT | null = LAYOUT) =>
-  poseOfElements(elements, { phase: 0, layout });
+  poseOfElements(elements, { phase: 0, layout, frameRemainder: 0 });
 
 const ORIGIN_COLUMN = 3;
 
