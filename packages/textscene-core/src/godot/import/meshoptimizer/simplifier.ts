@@ -30,8 +30,6 @@ const f = Math.fround;
 export const SIMPLIFY_LOCK_BORDER = 1 << 0;
 /** `meshopt_SimplifySparse` (meshoptimizer.h:416). */
 export const SIMPLIFY_SPARSE = 1 << 1;
-/** `meshopt_SimplifyErrorAbsolute` (meshoptimizer.h:418). */
-const SIMPLIFY_ERROR_ABSOLUTE = 1 << 2;
 /** `meshopt_SimplifyPrune` (meshoptimizer.h:420). */
 export const SIMPLIFY_PRUNE = 1 << 3;
 /** `meshopt_SimplifyRegularize` (meshoptimizer.h:422). */
@@ -67,7 +65,7 @@ const QUADRIC = 11;
 /** The lanes of a `QuadricGrad` (simplifier.cpp:675): gx, gy, gz, gw. */
 const GRAD = 4;
 
-/** A simplified index list and its error, relative to the mesh extent unless the options say absolute. */
+/** A simplified index list and its error, relative to the mesh extent. */
 export interface Simplified {
   readonly indices: Uint32Array;
   readonly error: number;
@@ -384,7 +382,6 @@ class Simplifier {
   private readonly loop: Uint32Array;
   private readonly loopback: Uint32Array;
   private readonly positions: Float32Array;
-  private readonly vertexScale: number;
   private readonly attributeCount: number;
   private readonly attributes: Float32Array;
   private readonly vertexQuadrics: Float32Array;
@@ -419,7 +416,7 @@ class Simplifier {
     this.classifyVertices();
 
     this.positions = new Float32Array(vertexCount * 3);
-    this.vertexScale = this.rescalePositions(sourcePositions);
+    this.rescalePositions(sourcePositions);
 
     const used = attributeWeights.flatMap((weight, k) => (weight > 0 ? [k] : []));
     this.attributeCount = used.length;
@@ -470,8 +467,7 @@ class Simplifier {
 
     let resultCount = result.length;
     const errors = { result: 0, vertex: 0 };
-    const errorScale = options & SIMPLIFY_ERROR_ABSOLUTE ? this.vertexScale : 1;
-    const errorLimit = f(f(targetError * targetError) / f(errorScale * errorScale));
+    const errorLimit = f(targetError * targetError);
 
     while (resultCount > targetIndexCount) {
       this.updateEdgeAdjacency(resultCount, this.remap);
@@ -520,7 +516,7 @@ class Simplifier {
 
     const indices = result.slice(0, resultCount);
     if (this.sparseRemap) for (let i = 0; i < resultCount; i++) indices[i] = this.sparseRemap[indices[i]!]!;
-    return { indices, error: f(f(Math.sqrt(errors.result)) * errorScale) };
+    return { indices, error: f(Math.sqrt(errors.result)) };
   }
 
   /** Used vertices in first-use order; rewrites `result` to them (simplifier.cpp:242). */
@@ -688,8 +684,8 @@ class Simplifier {
       for (let i = 0; i < vertexCount; i++) if (kind[i] === KIND_BORDER) kind[i] = KIND_LOCKED;
   }
 
-  /** `rescalePositions` (simplifier.cpp:549): positions into the unit box, returning the extent. */
-  private rescalePositions(sourcePositions: Float32Array): number {
+  /** `rescalePositions` (simplifier.cpp:549): positions into the unit box. */
+  private rescalePositions(sourcePositions: Float32Array): void {
     const { positions, vertexCount, sparseRemap } = this;
     const { extent, min } = extentOf(sourcePositions, vertexCount, sparseRemap);
     const scale = extent === 0 ? 0 : f(1 / extent);
@@ -697,7 +693,6 @@ class Simplifier {
       const ri = sparseRemap ? sparseRemap[i]! : i;
       for (let j = 0; j < 3; j++) positions[i * 3 + j] = f(f(sourcePositions[ri * 3 + j]! - min[j]!) * scale);
     }
-    return extent;
   }
 
   /** `fillFaceQuadrics` (simplifier.cpp:1057) with no volume gradients. */
