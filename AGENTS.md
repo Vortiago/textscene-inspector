@@ -280,7 +280,7 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
 
 These rules win over the comment length and the module opening of `.claude/rules/clean-code-rules.md`
 in this repository. `pnpm comments:check` fails on a comment the change adds or changes that breaks
-one of the first three. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. It also reads
+one of the first four. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. It also reads
 each changed file whole: a comment that names a declaration the change removed fails, and so does a
 `@param` that names no parameter of its function. CI, the push and the commit run it. Any other
 comment no change touches stands until one does.
@@ -291,7 +291,7 @@ comment no change touches stands until one does.
   A design reason goes in its ADR.
 - Write no issue or PR number. Git holds the history.
 - Cite Godot as a bare reference, such as `label.cpp:272`, and do not retell what Godot does there.
-  Ported behaviour and a setter fact keep their cite.
+  A cite may name the Godot function in backticks. Ported behaviour and a setter fact keep their cite.
 - State what is true now. "Previously", "moved from" and "no longer" go in the commit message.
 - Repeat no name or type that the code states.
 

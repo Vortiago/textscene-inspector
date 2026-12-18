@@ -150,3 +150,32 @@ describe('commentFindings: message', () => {
     );
   });
 });
+
+describe('commentFindings: a Godot cite', () => {
+  const rulesWide = (text) =>
+    commentBlocks('file.ts', `const first = 1;\n${text}\nconst last = 2;\n`).map((block) =>
+      commentFindings(block, 110).map((finding) => finding.rule)
+    );
+
+  it('passes a bare cite', () => {
+    expect(rulesWide('// `label.cpp:272`')).toEqual([[]]);
+  });
+
+  it('passes a cite with the Godot function it names', () => {
+    expect(rulesWide('/** `_find_highest_node` (`skin_tool.cpp:33-48`). */')).toEqual([[]]);
+  });
+
+  it('fails a cite that retells what Godot does', () => {
+    expect(rulesWide('// Godot sums the lines here (label.cpp:272).')).toEqual([['retold-cite']]);
+  });
+
+  it('fails a header cite with prose after it', () => {
+    expect(rulesWide('/** `_draw` (`text_server.h:120`): the least height, the first on a tie. */')).toEqual([
+      ['retold-cite'],
+    ]);
+  });
+
+  it('passes prose that names a source file with no line', () => {
+    expect(rulesWide('// Kept apart from shader_language.cpp, which parses.')).toEqual([[]]);
+  });
+});
