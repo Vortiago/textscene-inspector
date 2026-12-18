@@ -280,17 +280,18 @@ function seatBelowParent<N extends SceneNode<N>>(
       seat.instanceSubPath = anchor.subPath;
       if (parentNode) tables.overrideParents.set(seat, parentNode);
       anchor.node.children.push(seat);
-      register(tables, anchor.foldedParentPath, seat, anchor.node);
+      register(tables, joinPath(anchor.foldedParentPath, seat.name), seat, anchor.node);
       return true;
     }
   }
   if (!parentNode) return false;
   const seat = seatCopy(tables, node, resolveOwner);
-  if (!node.overridesExistingNode) dropSiblingNamed(tables, parentNode, joinPath(parentPath, node.name));
+  const path = joinPath(parentPath, node.name);
+  if (!node.overridesExistingNode) dropSiblingNamed(tables, parentNode, path);
   // An instance's own nodes are not in this list, so an `index=` below one is no place in it.
   if (parentNode.instance) parentNode.children.push(seat);
   else insertAtIndex(parentNode.children, seat);
-  register(tables, parentPath, seat, parentNode);
+  register(tables, path, seat, parentNode);
   return true;
 }
 
@@ -433,7 +434,7 @@ function reRoot<N extends SceneNode<N>>(
   seat.authoredName = node.name;
   seat.name = reRootedName(node.parent!, node.name, tables.rootChildNames);
   insertAtIndex(tables.root.children, seat);
-  register(tables, SCENE_ROOT_PATH, seat, tables.root);
+  register(tables, seat.name, seat, tables.root);
 }
 
 /**
@@ -608,12 +609,8 @@ function canNameNode(
   return isOpaque(parentPathOf(path) ?? SCENE_ROOT_PATH);
 }
 
-/**
- * Key a seated node by the path its own children address it at, and record its `%Name` setting in
- * its owner's table. An override inside an instance keeps the sub-scene's owner, and an explicit
- * `owner=` names its own (`isOwnedByRoot`).
- */
-function register<N extends RawNode>(tables: SeatingTables<N>, parentPath: string, node: N, parent: N): void {
+/** Key a seated node at the `path` its children address it by, and record its `%Name` setting. */
+function register<N extends RawNode>(tables: SeatingTables<N>, path: string, node: N, parent: N): void {
   const place = placeBelow(tables.places.get(parent)!, node);
   tables.places.set(node, place);
   const instance = isInstanceBelowRoot(parent, parent === tables.root)
@@ -628,8 +625,8 @@ function register<N extends RawNode>(tables: SeatingTables<N>, parentPath: strin
   // Content sits in an instance, so an override heading below a trail seat keeps the sub-scene's owner.
   const isRootOwned = isOwnedByRoot(node, instance !== undefined || isBelowContent);
   if (instance !== undefined) recordInsideInstance(tables, place.livePath, node, isRootOwned);
-  const path = joinPath(parentPath, node.name);
-  if (parentPath === SCENE_ROOT_PATH) tables.rootChildNames.add(node.name);
+  const isRootChild = path === node.name;
+  if (isRootChild) tables.rootChildNames.add(node.name);
   keyAt(tables, path, node);
   recordSetting(tables, { node, ...place }, path, isRootOwned, isBelowContent ? undefined : instance);
 }
