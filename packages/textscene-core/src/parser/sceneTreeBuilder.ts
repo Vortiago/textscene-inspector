@@ -82,6 +82,8 @@ export interface SceneSeating<N extends RawNode> extends SeatedPaths<N> {
   readonly overrideParents: ReadonlyMap<N, N>;
   /** The root-relative path of each seated copy with a name, a copy a later sibling of its name replaced included. */
   readonly pathOf: ReadonlyMap<N, string>;
+  /** Each seated copy a later sibling of its name replaced, in no tree of `roots`, to that sibling. */
+  readonly displaced: ReadonlyMap<N, N>;
 }
 
 export const MISSING = { status: 'missing' } as const;
@@ -150,6 +152,7 @@ function noScene<N extends RawNode>(): SeatingWithFallbacks<N> {
     seated: new Map(),
     overrideParents: new Map(),
     pathOf: new Map(),
+    displaced: new Map(),
     resolve: () => MISSING,
     ownership: emptyOwnership(),
     headings: [],
@@ -209,6 +212,7 @@ function seatHeadings<N extends SceneNode<N>>(
   return {
     roots: [tables.root],
     seated: tables.seated,
+    displaced: tables.displaced,
     overrideParents: tables.overrideParents,
     pathOf: dropContentSeatPaths(tables),
     resolve: seatedResolver(tables),
@@ -276,17 +280,61 @@ function seatBelowParent<N extends SceneNode<N>>(
       seat.instanceSubPath = anchor.subPath;
       if (parentNode) tables.overrideParents.set(seat, parentNode);
       anchor.node.children.push(seat);
-      register(tables, anchor.foldedParentPath, seat, anchor.node);
+      register(tables, joinPath(anchor.foldedParentPath, seat.name), seat, anchor.node);
       return true;
     }
   }
   if (!parentNode) return false;
   const seat = seatCopy(tables, node, resolveOwner);
+  const path = joinPath(parentPath, node.name);
+  if (!node.overridesExistingNode) dropSiblingNamed(tables, parentNode, seat, path);
   // An instance's own nodes are not in this list, so an `index=` below one is no place in it.
   if (parentNode.instance) parentNode.children.push(seat);
   else insertAtIndex(parentNode.children, seat);
-  register(tables, parentPath, seat, parentNode);
+  register(tables, path, seat, parentNode);
   return true;
+}
+
+/** The game keeps only the later of two same-named siblings in its child table (node.cpp:1656). */
+function dropSiblingNamed<N extends SceneNode<N>>(
+  tables: SeatingTables<N>,
+  parent: N,
+  later: N,
+  path: string
+): void {
+  const earlier = tables.byPath.get(path);
+  if (earlier === undefined || earlier === parent) return;
+  const index = parent.children.indexOf(earlier);
+  if (index < 0) return;
+  parent.children.splice(index, 1);
+  tables.displaced.set(earlier, later);
+  forgetPaths(tables, earlier.children);
+}
+
+/**
+ * Each seated copy out of the tree to the later sibling that replaced it or one of its ancestors.
+ *
+ * @canonical A node a later sibling of the same name took out of the tree
+ */
+export function replacingSiblings<N extends SceneNode<N>>({ displaced }: SceneSeating<N>): ReadonlyMap<N, N> {
+  const replacing = new Map(displaced);
+  const strand = (nodes: readonly N[], later: N): void => {
+    for (const node of nodes) {
+      replacing.set(node, later);
+      strand(node.children, later);
+    }
+  };
+  for (const [earlier, later] of displaced) strand(earlier.children, later);
+  return replacing;
+}
+
+/** Drops from `byPath` each node below a displaced one, so no later `parent=` walk finds it. */
+function forgetPaths<N extends SceneNode<N>>(tables: SeatingTables<N>, nodes: readonly N[]): void {
+  for (const node of nodes) {
+    const path = tables.pathOf.get(node);
+    if (path !== undefined && tables.byPath.get(path) === node) tables.byPath.delete(path);
+    forgetPaths(tables, node.children);
+  }
 }
 
 /**
@@ -408,7 +456,7 @@ function reRoot<N extends SceneNode<N>>(
   seat.authoredName = node.name;
   seat.name = reRootedName(node.parent!, node.name, tables.rootChildNames);
   insertAtIndex(tables.root.children, seat);
-  register(tables, SCENE_ROOT_PATH, seat, tables.root);
+  register(tables, seat.name, seat, tables.root);
 }
 
 /**
@@ -490,6 +538,8 @@ interface SeatingTables<N> {
   readonly root: N;
   /** Written only by `seatCopy`: each heading's node to its copy. */
   readonly seated: Map<N, N>;
+  /** Written only by `dropSiblingNamed`. */
+  readonly displaced: Map<N, N>;
   readonly overrideParents: Map<N, N>;
   /** The headings whose `owner=` walk a reader that sees the instance found a node for, or undefined in a parse. */
   readonly ownersFound: ReadonlySet<RawNode> | undefined;
@@ -537,6 +587,7 @@ function newTables<N extends SceneNode<N>>(
   return {
     root,
     seated: new Map([[rootNode, root]]),
+    displaced: new Map(),
     overrideParents: new Map(),
     ownersFound,
     rootFallbacks: [],
@@ -580,12 +631,8 @@ function canNameNode(
   return isOpaque(parentPathOf(path) ?? SCENE_ROOT_PATH);
 }
 
-/**
- * Key a seated node by the path its own children address it at, and record its `%Name` setting in
- * its owner's table. An override inside an instance keeps the sub-scene's owner, and an explicit
- * `owner=` names its own (`isOwnedByRoot`).
- */
-function register<N extends RawNode>(tables: SeatingTables<N>, parentPath: string, node: N, parent: N): void {
+/** Key a seated node at the `path` its children address it by, and record its `%Name` setting. */
+function register<N extends RawNode>(tables: SeatingTables<N>, path: string, node: N, parent: N): void {
   const place = placeBelow(tables.places.get(parent)!, node);
   tables.places.set(node, place);
   const instance = isInstanceBelowRoot(parent, parent === tables.root)
@@ -600,8 +647,8 @@ function register<N extends RawNode>(tables: SeatingTables<N>, parentPath: strin
   // Content sits in an instance, so an override heading below a trail seat keeps the sub-scene's owner.
   const isRootOwned = isOwnedByRoot(node, instance !== undefined || isBelowContent);
   if (instance !== undefined) recordInsideInstance(tables, place.livePath, node, isRootOwned);
-  const path = joinPath(parentPath, node.name);
-  if (parentPath === SCENE_ROOT_PATH) tables.rootChildNames.add(node.name);
+  const isRootChild = path === node.name;
+  if (isRootChild) tables.rootChildNames.add(node.name);
   keyAt(tables, path, node);
   recordSetting(tables, { node, ...place }, path, isRootOwned, isBelowContent ? undefined : instance);
 }

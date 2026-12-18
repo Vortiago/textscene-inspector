@@ -4,7 +4,8 @@
  * and the ext twin at `:138`). The registry says which keys are slots (`createResourceReferenceValidator` marks them).
  */
 
-import type { BuiltSection, RawNode, RawScene } from '../parser/types.js';
+import type { BuiltSection } from '../parser/types.js';
+import { loadedNodes, type SceneWithReplaced } from './linterUtils.js';
 import type { Diagnostic, SourceLines } from './types.js';
 import { FILE_DIAGNOSTICS } from './fileDiagnostics.js';
 import { armDiagnostic } from './ruleArms.js';
@@ -72,7 +73,7 @@ function sweep(
 }
 
 /** Each dangling reference, on the line of the property that holds it. */
-export function danglingResourceDiagnostics(scene: RawScene, lines: SourceLines): Diagnostic[] {
+export function danglingResourceDiagnostics(scene: SceneWithReplaced, lines: SourceLines): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const ext = new Set(scene.externalResources.map((r) => r.id));
   const int = new Set<string>();
@@ -104,11 +105,9 @@ export function danglingResourceDiagnostics(scene: RawScene, lines: SourceLines)
     };
     sweep(owner, declared, none, lines, diagnostics);
   }
-  const visit = (node: RawNode): void => {
+  for (const node of loadedNodes(scene)) {
     const { name, type, rawProperties } = node;
     sweep({ built: node, name, type, rawProperties }, declared, none, lines, diagnostics);
-    for (const child of node.children) visit(child);
-  };
-  for (const node of scene.nodes) visit(node);
+  }
   return diagnostics;
 }

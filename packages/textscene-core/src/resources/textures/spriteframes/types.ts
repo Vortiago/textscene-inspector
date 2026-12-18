@@ -1,18 +1,8 @@
-/**
- * The decoded form of Godot's `SpriteFrames` (`scene/resources/sprite_frames.h`):
- * a name to `Anim` map of ordered frames, `speed` and `loop`. Frame textures stay
- * raw refs, since resolving one needs the owning file's resource tables.
- */
-
 /** One parsed SpriteFrames animation: ordered frames plus playback timing. */
-export interface SpriteFramesAnimation {
+export interface SpriteFramesAnimation<Frame = unknown> {
   name: string;
-  /**
-   * Ordered frame texture refs (for example `ExtResource("2")`), `null` for an empty
-   * slot. The writer emits a null `Ref` as `null` (sprite_frames.cpp:184) and
-   * `_set_animations` reads it back (:222), so a blank frame keeps its slot.
-   */
-  frames: (string | null)[];
+  /** `null` for a blank frame, which keeps its slot (sprite_frames.cpp:184, :222). */
+  frames: (Frame | null)[];
   /** Per-frame duration multipliers, parallel to `frames` (Godot default 1.0). */
   durations: number[];
   /** Playback rate in frames/second (`speed`; Godot default 5). */
@@ -22,9 +12,9 @@ export interface SpriteFramesAnimation {
 }
 
 /** A decoded SpriteFrames resource with its animations by name. */
-export interface SpriteFramesData {
+export interface SpriteFramesData<Frame = unknown> {
   /** Animation name to its parsed frames and timing. */
-  animations: Map<string, SpriteFramesAnimation>;
+  animations: Map<string, SpriteFramesAnimation<Frame>>;
   /** False for the constructor's default animation. */
   hasAuthoredAnimations: boolean;
 }

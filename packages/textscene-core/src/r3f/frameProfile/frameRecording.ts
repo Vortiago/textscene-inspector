@@ -4,6 +4,7 @@ import type {
   DrawStats,
   FrameRecording,
   GpuSpread,
+  RecordingStall,
   StepGpuSpread,
   StepKey,
 } from './frameStats.js';
@@ -29,6 +30,15 @@ export interface RecordOptions {
   draws?: boolean;
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
   without?: DrawnPart;
+  /** End with the frames recorded so far, marked with `stall`, when the view stops drawing. */
+  keepFramesOnStall?: boolean;
+}
+
+/** A recording whose view stopped drawing before it had enough frames to keep. */
+export class RecordingStalledError extends Error {
+  constructor(readonly stall: RecordingStall) {
+    super(`expected ${stall.expectedFrames} recorded frames, got ${stall.recordedFrames}: ${stall.reason}`);
+  }
 }
 
 /** A part of the frame a recording can leave out: `shadows` is the 2D shadow atlas and its sampling. */
@@ -40,7 +50,10 @@ export const isDrawnPart = (part: string): part is DrawnPart => DRAWN_PARTS.incl
 
 const DEFAULT_FRAMES = 120;
 
-/** A recording with no frame for this long fails: a hidden view or a background tab draws none. */
+/** Fewer frames give no interval to average a frame time over. */
+const MIN_FRAMES = 2;
+
+/** A recording with no frame for this long ends early: a hidden view or a background tab draws none. */
 const STALLED_RECORDING_MS = 5000;
 
 // Slow drivers can deliver an entire run in one group, seconds after the last measured draw.
@@ -75,9 +88,12 @@ export class Recording {
   readonly timesDraws: boolean;
   readonly gpuWaitMs: number;
   readonly without: DrawnPart | null;
+  private readonly keepsFramesOnStall: boolean;
   readonly result: Promise<FrameRecording>;
   /** Written only by `finish` and `fail`: the profile drops a settled recording at the next frame. */
   isSettled = false;
+  /** Written only by `stop`, before it ends the recording early. */
+  stall: RecordingStall | null = null;
   private resolve!: (recording: FrameRecording) => void;
   private reject!: (error: Error) => void;
 
@@ -89,12 +105,15 @@ export class Recording {
       waitForGpu = false,
       cpuFrames,
       jobEvents,
+      keepFramesOnStall = false,
     }: RecordOptions,
+    /** Finishes the recording with what it has: only its profile knows the device to finish it with. */
+    private readonly endEarly: (recording: Recording) => void,
     readonly framesPerDisplayFrame = 1,
     public firstFrame = 0
   ) {
-    if (!Number.isInteger(frames) || frames < 2) {
-      throw new Error(`expected a whole count of 2 frames or more, got ${frames}`);
+    if (!Number.isInteger(frames) || frames < MIN_FRAMES) {
+      throw new Error(`expected a whole count of ${MIN_FRAMES} frames or more, got ${frames}`);
     }
     if (without !== undefined && !isDrawnPart(without)) {
       throw new Error(
@@ -107,6 +126,7 @@ export class Recording {
     if (cpuFrames) this.cpuFrames = { startMs: [], durationMs: [] };
     this.gpuWaitMs = waitForGpu ? GPU_WAIT_MS : framesPerDisplayFrame > 1 ? SATURATED_WAIT_MS : 0;
     this.without = without ?? null;
+    this.keepsFramesOnStall = keepFramesOnStall;
     this.result = new Promise((resolve, reject) => {
       this.resolve = resolve;
       this.reject = reject;
@@ -149,8 +169,19 @@ export class Recording {
   private readonly checkStall = (): void => {
     const left = STALLED_RECORDING_MS - (performance.now() - this.lastFrameAt);
     if (left > 0) this.stallTimer = setTimeout(this.checkStall, Math.ceil(left));
-    else this.fail(`no frame in ${STALLED_RECORDING_MS} ms, so the view stopped drawing`);
+    else this.stop(`no frame in ${STALLED_RECORDING_MS} ms, so the view stopped drawing`);
   };
+
+  private stop(reason: string): void {
+    const stall = { recordedFrames: this.sums.frames, expectedFrames: this.frames, reason };
+    if (!this.keepsFramesOnStall || stall.recordedFrames < MIN_FRAMES) {
+      this.settle();
+      this.reject(new RecordingStalledError(stall));
+      return;
+    }
+    this.stall = stall;
+    this.endEarly(this);
+  }
 
   isComplete(): boolean {
     return this.sums.frames >= this.frames;
@@ -231,6 +262,7 @@ export class Recording {
       gpuSpread,
       ...(this.cpuFrames && { cpuFrames: this.cpuFrames }),
       frames: this.sums.frames,
+      lastFrameAt: this.lastFrameAt,
       mode: this.framesPerDisplayFrame > 1 ? 'saturated' : 'display',
       framesPerDisplayFrame: this.framesPerDisplayFrame,
       warmupFrames: this.warmupFrames,
@@ -238,6 +270,7 @@ export class Recording {
       displayTicks: this.displayTicks,
       device,
       ...(this.timesDraws && { draws: this.drawStats() }),
+      ...(this.stall && { stall: this.stall }),
     });
   }
 

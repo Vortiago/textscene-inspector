@@ -12,6 +12,9 @@ export const CANVAS_2D_SCENES = [
   // An INT component past int32 wraps as Godot stores it. Godot probes: (260,160) red, the square at
   // (200,100), and (660,360) blue, the square at (600,300). Refused, both sit at the origin.
   { name: 'int-wrap-position', file: 'edge-int-wrap-position.tscn' },
+  // The variables: an empty key repeats its heading, and the game draws only the later of two siblings of one
+  // name. Godot 4.6.3 `--mode 2d`: 1/255, an unrotated blue square, one green square and a red panel.
+  { name: 'empty-key-repeats-node', file: 'edge-empty-key-repeats-node.tscn' },
   { name: 'line-2d', file: 'unit-line2d.tscn' },
   // A `true` literal in INT and FLOAT slots stores 1: frame 1 of a two-frame sheet, z_index 1 over a
   // later sibling, and rotation 1 rad. Godot probes: (230,160) white, (550,160) green and (900,324)

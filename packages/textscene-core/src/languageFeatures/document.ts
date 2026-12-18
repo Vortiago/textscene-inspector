@@ -105,8 +105,14 @@ function scanHeadings(text: string): ScannedHeading[] {
   // The class a `.tres` header names, which its later `[resource]` body belongs to.
   let resourceHeaderType: string | undefined;
 
+  // An empty key makes the scan open the same heading again: its keys stay with the section the file shows.
+  let previousHeading: ParsedHeading | null = null;
+
   const observer: ParseObserver = {
     onSectionStart(heading: ParsedHeading, section: SectionType, line: number, columns: HeadingColumns) {
+      const isReadAgain = heading === previousHeading;
+      previousHeading = heading;
+      if (isReadAgain) return;
       if (heading.type === 'gd_resource') resourceHeaderType = heading.attributes.type;
       headings.push({
         line,

@@ -16,6 +16,7 @@ const RECORDING: FrameRecording = {
   primitivesPerFrame: 1500,
   programs: 4,
   frames: 120,
+  lastFrameAt: 2000,
   mode: 'display',
   displayTicks: 120,
   framesPerDisplayFrame: 1,
@@ -77,6 +78,12 @@ function draw(object: string, gpuMs: number): DrawStats {
   };
 }
 
+const STALL = {
+  recordedFrames: 43,
+  expectedFrames: 120,
+  reason: 'no frame in 5000 ms, so the view stopped drawing',
+};
+
 const NO_SAMPLER: FunctionProfile = { unavailableReason: 'this browser has no JS Self-Profiling API' };
 
 function urlOf(views: FrameRecording[], functions: FunctionProfile = NO_SAMPLER): string {
@@ -115,6 +122,31 @@ describe('runIssueUrl', () => {
     expect(body).toContain('GPU 120.50 ms (median 118.50, 10th 110.25, 90th 131.00)');
     expect(body).toContain('97% of frame interval');
     expect(body).toContain('117 GPU samples, 2 pending, 1 dropped');
+  });
+
+  it('marks a view that stopped drawing as partial, with its frames and the reason', () => {
+    const { title, body } = issueOf(urlOf([{ ...RECORDING, frames: 43, stall: STALL }]));
+    expect(title).toBe('Performance run: Adreno (TM) 830, 8.0 FPS, partial');
+    expect(body).toContain(
+      '- Partial: 43 of 120 frames, as the recording ended early: no frame in 5000 ms, so the view stopped drawing'
+    );
+  });
+
+  it('marks a run whose draw recording stopped early as partial, under its draws', () => {
+    const drawCoverage = { ...RECORDING.timings, stall: STALL };
+    const { title, body } = issueOf(urlOf([{ ...RECORDING, draws: [draw('Floor', 1)], drawCoverage }]));
+    expect(title).toBe('Performance run: Adreno (TM) 830, 8.0 FPS, partial');
+    expect(body).toContain('A second recording of 43 frames timed each draw');
+    expect(body).toContain(
+      'The draw recording is partial: 43 of 120 frames, as the recording ended early: no frame in 5000 ms'
+    );
+  });
+
+  it('says why a view has no draw times', () => {
+    const noDrawsReason = 'a view stopped drawing in the first recording';
+    expect(issueOf(urlOf([{ ...RECORDING, noDrawsReason }])).body).toContain(
+      'No draw times: a view stopped drawing in the first recording.'
+    );
   });
 
   it('names the programs the renderer held, as the Performance panel does', () => {

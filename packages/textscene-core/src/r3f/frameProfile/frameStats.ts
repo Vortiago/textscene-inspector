@@ -133,6 +133,12 @@ export interface DrawStats extends DrawSource {
   callsPerFrame: number;
 }
 
+export interface RecordingStall {
+  recordedFrames: number;
+  expectedFrames: number;
+  reason: string;
+}
+
 /** What a recording of one canvas answers: the overlay's numbers, averaged over its own frames. */
 export interface FrameRecording extends FrameStats {
   frames: number;
@@ -158,6 +164,17 @@ export interface FrameRecording extends FrameStats {
   cpuFrames?: { startMs: readonly number[]; durationMs: readonly number[] };
   /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */
   draws?: readonly DrawStats[];
+  /** The `performance.now()` of the last recorded frame, on the clock of the thread that drew it. */
+  lastFrameAt: number;
+  /** Present when the view stopped drawing first: `frames` counts only the frames recorded. */
+  stall?: RecordingStall;
+  /** Why a run that times draws has none for this view. */
+  noDrawsReason?: string;
   /** A run can measure draw calls in a second recording with its own late and missing results. */
-  drawCoverage?: Pick<FrameRecording['timings'], 'hasGpuTimer' | 'gpuSamples' | 'gpuPending' | 'gpuDropped'>;
+  drawCoverage?: Pick<
+    FrameRecording['timings'],
+    'hasGpuTimer' | 'gpuSamples' | 'gpuPending' | 'gpuDropped'
+  > & {
+    stall?: RecordingStall;
+  };
 }

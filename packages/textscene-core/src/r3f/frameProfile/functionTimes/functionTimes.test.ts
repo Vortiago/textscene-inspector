@@ -30,7 +30,13 @@ const MAP: SourceMap = {
 };
 
 /** Five samples over two frames of 25 ms: each sample is 5 ms of a frame. */
-const OPTIONS = { intervalMs: 10, frameMs: 25, frames: 2, sourceMaps: new Map<string, SourceMap>() };
+const OPTIONS = {
+  intervalMs: 10,
+  frameMs: 25,
+  frames: 2,
+  lastFrameAt: 40,
+  sourceMaps: new Map<string, SourceMap>(),
+};
 
 function rowOf(times: ReturnType<typeof functionTimesOf>, name: string) {
   return times.functions.find((time) => time.name === name);
@@ -56,10 +62,17 @@ describe('functionTimesOf', () => {
     expect(functionTimesOf(TRACE, OPTIONS)).toMatchObject({ samples: 5, idleSamples: 1 });
   });
 
-  it('counts only the samples of the recorded frames, the last before the profiler stopped (edge case)', () => {
+  it('counts only the samples of the recorded frames, the last before the last frame (edge case)', () => {
     const times = functionTimesOf(TRACE, { ...OPTIONS, frames: 1 });
     expect(times.samples).toBe(3);
     expect(rowOf(times, 'light')).toBeUndefined();
+  });
+
+  it('counts no sample after the last recorded frame, as a view that stopped drawing leaves (edge case)', () => {
+    const times = functionTimesOf(TRACE, { ...OPTIONS, frames: 1, lastFrameAt: 20 });
+    expect(times.samples).toBe(3);
+    expect(times.idleSamples).toBe(0);
+    expect(rowOf(times, 'light')?.selfMs).toBeCloseTo(50 / 3);
   });
 
   it('counts a function once per sample, however often it recurses (edge case)', () => {

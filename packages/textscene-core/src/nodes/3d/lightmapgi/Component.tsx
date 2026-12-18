@@ -15,10 +15,10 @@ import {
   projectUsesLightmapBicubicFilter,
 } from '../../../parser/projectSettingsParser';
 import { atlasWithShadowmask, combinedAtlas } from '../../../resources/lightmapgidata/build';
-import { decodeLightmapGIData } from '../../../resources/lightmapgidata/decode';
+import { LIGHTMAP_GI_DATA } from '../../../resources/lightmapgidata/kind';
 import type { LightmapGIData } from '../../../resources/lightmapgidata/types';
 import { useResource } from '../../../resources/useResource';
-import { useSubOrExtResource } from '../../../resources/useSubOrExtResource';
+import { useNodeResource } from '../../../resources/reading';
 import { PluginGizmo } from '../../../r3f/gizmo/PluginGizmo';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { exposureOverBaked } from '../../../r3f/exposure/exposureOverBaked';
@@ -27,7 +27,6 @@ import { useProjectSettings } from '../../../r3f/contexts/ProjectSettingsContext
 import { useTreeOrder } from '../../../r3f/contexts/TreeOrderContext';
 import { assignedUsers, LightmapInstance, lightmapsOf } from '../../../r3f/lightmap/sceneLightmaps';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
-import { useSceneResources } from '../../../r3f/SceneResourcesContext';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
 import { Node3D } from '../../base/node3d/Component';
 import { LightmapGIGizmo } from './Gizmo';
@@ -37,21 +36,16 @@ const NO_PATHS: readonly string[] = [];
 
 export function LightmapGI({ node, children }: NodeComponentProps) {
   const { lightData, shadowmaskMode } = node.properties as LightmapGIProperties;
-  const scoped = useSubOrExtResource(lightData, useSceneResources());
-  const data = useMemo(
-    () =>
-      scoped?.resource.type === 'LightmapGIData'
-        ? decodeLightmapGIData(scoped.resource.data, scoped.resources.externalResources)
-        : null,
-    [scoped]
-  );
+  const { value: data } = useNodeResource(lightData, LIGHTMAP_GI_DATA);
   return (
     <Node3D node={node}>
-      {data && <BakedLightmap data={data} shadowmaskMode={shadowmaskMode} />}
-      {scoped?.resource.type === 'LightmapGIData' && (
-        <PluginGizmo drawnFor="selected-only">
-          <LightmapGIGizmo probeData={scoped.resource.data.probe_data} />
-        </PluginGizmo>
+      {data && (
+        <>
+          <BakedLightmap data={data} shadowmaskMode={shadowmaskMode} />
+          <PluginGizmo drawnFor="selected-only">
+            <LightmapGIGizmo probes={data.captureProbes} />
+          </PluginGizmo>
+        </>
       )}
       {children}
     </Node3D>

@@ -5,6 +5,7 @@
  */
 
 import type { BuiltSection, RawScene } from '../parser/types.js';
+import { findSubResource } from '../resources/SubResourceResolver.js';
 import { FILE_DIAGNOSTICS } from './fileDiagnostics.js';
 import { resourceRuleRegistry, type ResourceRule } from './ResourceRuleRegistry.js';
 import { armDiagnostic } from './ruleArms.js';
@@ -19,7 +20,11 @@ interface ResourceSection {
 }
 
 function resourceSections(scene: RawScene): ResourceSection[] {
-  const sections: ResourceSection[] = scene.internalResources.map((resource) => ({
+  // A repeated id loads only its first section (`resource_format_text.cpp:597-603`).
+  const loaded = scene.internalResources.filter(
+    (resource) => findSubResource(scene.internalResources, resource.id) === resource
+  );
+  const sections: ResourceSection[] = loaded.map((resource) => ({
     built: resource,
     name: resource.id,
     type: resource.type,

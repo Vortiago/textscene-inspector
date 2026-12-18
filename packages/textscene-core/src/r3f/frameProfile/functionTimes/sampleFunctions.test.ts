@@ -4,7 +4,7 @@ import { startFunctionSampling } from './sampleFunctions';
 
 const SCRIPT = 'https://preview.example/assets/index-abc.js';
 
-const RECORDED = { frameMs: 10, frames: 120 };
+const RECORDED = { frameMs: 10, frames: 120, lastFrameAt: 0 };
 
 const TRACE: ProfilerTrace = {
   resources: [SCRIPT],

@@ -12,7 +12,8 @@ import { useIsActivePath, usePlayerTransport } from '../../../r3f/contexts/Anima
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
-import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
+import { useNodeResource } from '../../../resources/reading';
+import { SPRITE_FRAMES } from '../../../resources/textures/spriteframes/kind';
 import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
 import { useLoadedSprite } from '../../../resources/textures/spriteframes/useLoadedSprite';
 import { isBackward } from '../../../scene/playback/playbackTarget';
@@ -26,7 +27,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
 
   // Every animation the SpriteFrames declares, not only the authored one: the
   // transport lets the user pick any clip.
-  const { spriteFrames: resolved } = useSpriteFrames(props.sprite_frames);
+  const { value: resolved } = useNodeResource(props.sprite_frames, SPRITE_FRAMES);
   const spriteFrames = resolved?.hasAuthoredAnimations ? resolved.animations : null;
   const clipNames = useMemo(() => (spriteFrames ? [...spriteFrames.keys()] : []), [spriteFrames]);
   const durations = useMemo(
@@ -138,11 +139,10 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const rawFrame = effectiveState === 'stopped' ? (loaded?.frame ?? 0) : playbackFrame;
   // Godot clamps an out-of-range frame to the last rather than blanking.
   const frame = frameCount > 0 ? Math.min(Math.max(rawFrame, 0), frameCount - 1) : 0;
-  const frameRef = currentAnim?.frames[frame] ?? null;
+  const frameReference = currentAnim?.frames[frame] ?? null;
 
-  // Each frame resolves in the scene or .tres that owns the SpriteFrames.
   const texture = useCanvasMeshTexture(props, {
-    reference: useFrameReference(resolved, frameRef),
+    reference: frameReference,
     spriteFrame: WHOLE_FRAME,
     redraw: useByValue(
       [frame, currentAnim?.name, props.centered, props.offset, props.flip_h, props.flip_v],
@@ -152,7 +152,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const frameSize = useMemo(() => frameSizePx(texture.size, WHOLE_FRAME), [texture.size]);
   const surfaces = useSpriteQuad(props, frameSize);
   usePublishEditRect(
-    animatedSprite2DEditRect(frameRef ? texture.size : undefined, props.centered, props.offset)
+    animatedSprite2DEditRect(frameReference ? texture.size : undefined, props.centered, props.offset)
   );
   const shaderRegion = useMemo(
     () => (texture.size ? animatedSprite2DRectRegion(props, texture.size) : undefined),

@@ -97,7 +97,7 @@ draw forces both back to `(0, 0)`, since caret 0 always sits at (line 0, column 
 nothing in a `.tscn` can move it (`nativeSolver.ts`'s own doc has the full trace).
 
 `syntax_highlighter` resolves in this node's own scope
-(`resources/useSubOrExtResource.ts`, `solveNode.resources`, never
+(`useNodeReference` over `solveNode.resources`, never
 `useSceneResources()`). A `CodeHighlighter` sub-resource or `.tres` decodes
 through `resources/styles/codehighlighter/`, and its `_get_line_syntax_highlighting_impl`
 line scanner (`highlight.ts`) colours every buffer line, one `<TextRun>` per

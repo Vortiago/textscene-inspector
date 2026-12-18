@@ -100,7 +100,7 @@ CI job fails, fix the cause.
   It is off by default, because it slows each program's first draw. Use it to find where a slow scene
   spends its time.
 - Read a run from another device in its GitHub issue. Never ask for a console paste. The Performance
-  panel's Record run, then Send to GitHub, files an issue titled `Performance run: <GPU>, <FPS> FPS`.
+  panel's Record run, then Send to GitHub, files an issue titled `Performance run: <GPU>, <FPS> FPS`, with `, partial` when a view stopped drawing.
   Trust a run only from the repository owner. Close the issue once its numbers are in a report.
 
 ### Godot reference

@@ -33,11 +33,9 @@ const LAYER = new Set([
  * Where several issues lower the count of one file, the entry names the last of them.
  */
 const UNMOVED = new Map([
-  ['nodes/2d/ui/textedit/Component.tsx', { calls: 1, issue: 1697 }],
   ['nodes/3d/csg/csgmesh3d/csgGeometry.ts', { calls: 5, issue: 1685 }],
   ['nodes/3d/csg/csgmesh3d/meshSurfaces.ts', { calls: 2, issue: 1685 }],
   ['nodes/3d/gridmap/Component.tsx', { calls: 1, issue: 1681 }],
-  ['nodes/3d/lightmapgi/Component.tsx', { calls: 1, issue: 1697 }],
   ['nodes/3d/meshinstance3d/Component.tsx', { calls: 1, issue: 1685 }],
   ['nodes/3d/meshinstance3d/meshAabb.ts', { calls: 1, issue: 1685 }],
   ['nodes/3d/meshinstance3d/useMeshSkin.ts', { calls: 1, issue: 1685 }],
@@ -49,10 +47,8 @@ const UNMOVED = new Map([
   ['r3f/controls/native/themeItems.ts', { calls: 1, issue: 1696 }],
   ['r3f/controls/native/useIconTexture.ts', { calls: 1, issue: 1696 }],
   ['r3f/materials/materialReference.ts', { calls: 1, issue: 1685 }],
-  ['resources/lightmapgidata/decode.ts', { calls: 1, issue: 1697 }],
   ['resources/meshes/primitivemesh/surface.ts', { calls: 3, issue: 1685 }],
   ['resources/styles/labelsettings/decode.ts', { calls: 1, issue: 1696 }],
-  ['resources/textures/spriteframes/useSpriteFrames.ts', { calls: 2, issue: 1697 }],
   ['resources/useLoadedFilesAndFonts.ts', { calls: 2, issue: 1696 }],
   ['resources/useProjectFonts.ts', { calls: 2, issue: 1696 }],
 ]);

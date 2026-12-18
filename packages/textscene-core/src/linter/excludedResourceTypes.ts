@@ -6,6 +6,7 @@
  */
 
 import type { RawNode, RawScene } from '../parser/types.js';
+import { loadedNodes, type SceneWithReplaced } from './linterUtils.js';
 import type { Diagnostic, SourceLines } from './types.js';
 import { FILE_DIAGNOSTICS } from './fileDiagnostics.js';
 import { armDiagnostic } from './ruleArms.js';
@@ -32,12 +33,8 @@ function sweep(scene: RawScene, owner: RawNode, lines: SourceLines, into: Diagno
 }
 
 /** Each excluded resource type, on the line of the node property that holds it. */
-export function excludedResourceTypeDiagnostics(scene: RawScene, lines: SourceLines): Diagnostic[] {
+export function excludedResourceTypeDiagnostics(scene: SceneWithReplaced, lines: SourceLines): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const visit = (node: RawNode): void => {
-    sweep(scene, node, lines, diagnostics);
-    for (const child of node.children) visit(child);
-  };
-  for (const node of scene.nodes) visit(node);
+  for (const node of loadedNodes(scene)) sweep(scene, node, lines, diagnostics);
   return diagnostics;
 }

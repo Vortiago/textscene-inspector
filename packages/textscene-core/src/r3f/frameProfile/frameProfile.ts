@@ -32,6 +32,7 @@ import {
   countDraw,
   DrawSources,
   Recording,
+  RecordingStalledError,
   timeEachDraw,
   type DrawnPart,
   type RecordOptions,
@@ -217,22 +218,41 @@ export async function recordFramesThenDraws<T>(
   const overFrames = startOverFrames();
   let views: FrameRecording[];
   try {
-    views = await recordViews(timed, { frames });
+    views = await recordViews(timed, { frames, keepFramesOnStall: true });
   } catch (error) {
     overFrames.cancel();
     throw error;
   }
   const overFramesResult = await overFrames.end(views);
-  const drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true });
+  // A view that stopped drawing would stall the draw recording too.
+  if (views.some((view) => view.stall))
+    return {
+      views: withoutDraws(views, 'a view stopped drawing in the first recording'),
+      overFrames: overFramesResult,
+    };
+  let drawn: FrameRecording[];
+  try {
+    drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true, keepFramesOnStall: true });
+  } catch (error) {
+    if (!(error instanceof RecordingStalledError)) throw error;
+    const { recordedFrames, expectedFrames, reason } = error.stall;
+    const noDrawsReason = `the draw recording got ${recordedFrames} of ${expectedFrames} frames: ${reason}`;
+    return { views: withoutDraws(views, noDrawsReason), overFrames: overFramesResult };
+  }
   return {
     views: views.map((view, index) => {
-      const { draws, timings, device } = drawn[index]!;
+      const { draws, timings, device, stall } = drawn[index]!;
       if (!sameData(view.device.quality, device.quality)) throw new Error('Preview quality changed');
       const { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } = timings;
-      return { ...view, draws, drawCoverage: { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } };
+      const drawCoverage = { hasGpuTimer, gpuSamples, gpuPending, gpuDropped, ...(stall && { stall }) };
+      return { ...view, draws, drawCoverage };
     }),
     overFrames: overFramesResult,
   };
+}
+
+function withoutDraws(views: readonly FrameRecording[], noDrawsReason: string): FrameRecording[] {
+  return views.map((view) => ({ ...view, noDrawsReason }));
 }
 
 export function noTimedView(): Error {
@@ -576,7 +596,7 @@ class Profile implements FrameProfile {
 
   /** Starts a recording at the next frame. Its frames count in the published windows too. */
   record(options: RecordOptions, count: number): Recording {
-    const recording = new Recording(options, count);
+    const recording = new Recording(options, this.endEarly, count);
     recording.jobView = this.jobs?.id;
     this.starting.push(recording);
     if (recording.timesDraws) this.watchDraws();
@@ -639,10 +659,13 @@ class Profile implements FrameProfile {
       } else this.starting[pending++] = recording;
     }
     truncate(this.starting, pending);
+    const wasTimingDraws = this.isTimingDraws;
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
+    // A stall rejects its recording without `finish`, so the draw hooks go once its view draws again.
+    if (wasTimingDraws && !this.isTimingDraws && !this.jobs) this.releaseDraws();
   }
 
-  /** @notPerFrame only a cancellation between frames leaves a settled recording here */
+  /** @notPerFrame only a cancellation or a stall between frames leaves a settled recording here */
   private removeSettled(): void {
     this.recordings = this.recordings.filter((recording) => !recording.isSettled);
   }
@@ -651,17 +674,25 @@ class Profile implements FrameProfile {
   private finishCompleteRecordings(): void {
     const completed = this.recordings.filter(complete);
     this.recordings = this.recordings.filter((recording) => !recording.isComplete());
+    this.finish(completed);
+  }
+
+  /** @notPerFrame only a view that stopped drawing ends its recording early */
+  private readonly endEarly = (recording: Recording): void => this.finish([recording]);
+
+  private finish(recordings: readonly Recording[]): void {
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
     if (this.quality) device.quality = this.quality;
     const resources = this.resources?.snapshot();
     const programs = this.programs();
     const gpu = this.gpu;
-    for (const recording of completed) {
+    for (const recording of recordings) {
       if (this.jobs && recording.jobView === this.jobs.id)
         recording.jobs = this.jobs.frameSnapshot(recording.jobEvents);
       const pending = gpu?.pendingSince(recording.firstFrame) ?? 0;
-      if (gpu && pending && recording.gpuWaitMs > 0) {
+      // A stalled view draws no frame that would collect its late GPU results.
+      if (gpu && pending && recording.gpuWaitMs > 0 && !recording.stall) {
         recording.waitForGpu(() => {
           const left = gpu.pendingSince(recording.firstFrame, recording.lastFrame);
           recording.finish(true, device, programs, resources, left);
