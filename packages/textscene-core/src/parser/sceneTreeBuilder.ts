@@ -282,11 +282,22 @@ function seatBelowParent<N extends SceneNode<N>>(
   }
   if (!parentNode) return false;
   const seat = seatCopy(tables, node, resolveOwner);
+  if (!node.overridesExistingNode) dropSiblingNamed(tables, parentNode, joinPath(parentPath, node.name));
   // An instance's own nodes are not in this list, so an `index=` below one is no place in it.
   if (parentNode.instance) parentNode.children.push(seat);
   else insertAtIndex(parentNode.children, seat);
   register(tables, parentPath, seat, parentNode);
   return true;
+}
+
+/** The game keeps only the later of two same-named siblings in its child table (node.cpp:1656). */
+function dropSiblingNamed<N extends SceneNode<N>>(tables: SeatingTables<N>, parent: N, path: string): void {
+  const earlier = tables.byPath.get(path);
+  const index = earlier === undefined || earlier === parent ? -1 : parent.children.indexOf(earlier);
+  if (index < 0) return;
+  parent.children.splice(index, 1);
+  const below = `${path}/`;
+  for (const key of tables.byPath.keys()) if (key.startsWith(below)) tables.byPath.delete(key);
 }
 
 /**

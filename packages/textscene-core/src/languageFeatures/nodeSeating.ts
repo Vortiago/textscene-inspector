@@ -56,7 +56,16 @@ function seat(document: LanguageDocument): DocumentSeating {
     section: sectionByNode.get(node)!,
     children: node.children.map(seated),
   });
-  const unseated = headings.filter(({ node }) => !seating.seated.has(node)).map(({ node }) => node);
+  const inTree = new Set<RawNode>();
+  const collect = (node: RawNode): void => {
+    inTree.add(node);
+    node.children.forEach(collect);
+  };
+  seating.roots.forEach(collect);
+  // A sibling a later one of its name displaced is seated but never enters the tree (node.cpp:1656).
+  const unseated = headings
+    .map(({ node }) => seating.seated.get(node) ?? node)
+    .filter((node) => !inTree.has(node));
   let paths: ReadonlyMap<DocumentSection, string> | undefined;
   let parents: ReadonlyMap<DocumentSection, DocumentSection> | undefined;
   return {
