@@ -25,8 +25,8 @@ type BrowserProfilerConstructor = new (options: {
   maxBufferSize: number;
 }) => BrowserProfiler;
 
-/** The recorded frames the samples are of: their count and mean interval. */
-export type RecordedFrames = Pick<FunctionTimesOptions, 'frameMs' | 'frames'>;
+/** The recorded frames the samples are of: their count, mean interval and end. */
+export type RecordedFrames = Pick<FunctionTimesOptions, 'frameMs' | 'frames' | 'lastFrameAt'>;
 
 /** A running sample of each function: `end` times them per recorded frame, `cancel` drops them. */
 export interface FunctionSampling {
