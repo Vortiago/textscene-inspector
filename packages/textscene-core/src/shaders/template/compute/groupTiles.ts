@@ -1,5 +1,5 @@
 import { spendCompileWork } from '../../language/compileWork.js';
-import { groupedBy } from './groupedBy.js';
+import { groupedBy } from '@textscene/utils/byKey';
 import { writtenNames } from '../../language/assignment.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import {

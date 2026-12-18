@@ -27,6 +27,7 @@ import { resolveFontReference } from '../../../resources/fonts/font/resolveFontR
 import { fontForNode } from '../../../resources/styles/theme/lookup';
 import type { LoadedFont } from '../../../resources/scopedResource';
 import { useLoadedFilesAndFonts } from '../../../resources/useLoadedFilesAndFonts';
+import { firstBy } from '@textscene/utils/byKey';
 
 /** A Label3D reads no file but its fonts. */
 const noFiles = () => [];
@@ -93,8 +94,7 @@ function fallbackFaceMipmaps(
   chainFaces: readonly SettledChainFace[],
   projectMipmaps: boolean
 ): ReadonlyMap<FontMetrics, boolean> {
-  const firstFaceOf = new Map<FontMetrics, SettledChainFace>();
-  for (const face of chainFaces) if (!firstFaceOf.has(face.metrics)) firstFaceOf.set(face.metrics, face);
+  const firstFaceOf = firstBy(chainFaces, (face) => face.metrics);
   return new Map(
     fallbacks.map((metrics) => {
       const font = firstFaceOf.get(metrics)?.font ?? null;

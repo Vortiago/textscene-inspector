@@ -124,14 +124,15 @@ const SHADER_MODULE_IMPORTS = {
     ...CORE_DIRECTORIES_OUTSIDE_SHADERS.flatMap((directory) => [`**/${directory}`, `**/${directory}/**`]),
     // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
     '!three/**',
-    // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
+    // These files of utils import nothing, so the bundle inlines them (ADR-0072).
     '!@textscene/utils',
+    '!@textscene/utils/byKey',
     '!@textscene/utils/perObject',
     '!@textscene/utils/truncate',
     '!@textscene/utils/logger',
   ],
   message:
-    'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+    'The shader module imports only three.js, godot/, @textscene/utils/{byKey,perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
 };
 
 /** The CPU evaluator builds or copies a typed value only through meteredValues.ts, which spends its lanes. */

@@ -108,10 +108,10 @@ function untestedFindings(files, { read, siblings }) {
         path: test,
         text: read(test),
       }));
-      const untested = untestedExports(file.path, added, tests);
+      const untested = new Set(untestedExports(file.path, added, tests));
       const cases = casesCalling(file.path, added, tests);
       return added.flatMap((name) => {
-        if (untested.includes(name))
+        if (untested.has(name))
           return [`${file.path}: export \`${name}\` has no test beside it that imports it`];
         const count = cases.get(name);
         if (count >= CASES_PER_EXPORT) return [];

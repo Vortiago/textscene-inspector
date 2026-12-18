@@ -103,9 +103,21 @@ export function hasFixedLength(target, scope) {
   );
 }
 
+/** A counted loop to a constant runs a fixed number of passes, as in `round < MAX_ROUNDS`. */
+function countsToConstant(test) {
+  if (test?.type !== 'BinaryExpression' || !['<', '<='].includes(test.operator)) return false;
+  const bound = unwrapped(test.right);
+  return (
+    (bound.type === 'Literal' && typeof bound.value === 'number') ||
+    (bound.type === 'Identifier' && isConstantTable(bound.name))
+  );
+}
+
 /** A for-of over a fixed list runs a fixed number of passes, so a scan inside it stays linear. */
-const passesOverUserList = (loop, scope) =>
-  loop.type !== 'ForOfStatement' || !hasFixedLength(loop.right, scope);
+function passesOverUserList(loop, scope) {
+  if (loop.type === 'ForStatement') return !countsToConstant(loop.test);
+  return loop.type !== 'ForOfStatement' || !hasFixedLength(loop.right, scope);
+}
 
 const isPerElementCallback = (fn) =>
   fn.parent?.type === 'CallExpression' &&
@@ -133,7 +145,7 @@ export function enclosingRepeat(node, scope) {
 }
 
 /** The names an expression reads, leaving out property keys and the functions it calls by name. */
-export function namesRead(target, found = []) {
+function namesRead(target, found = []) {
   if (!target || typeof target.type !== 'string') return found;
   if (TYPE_WRAPPERS.has(target.type)) return namesRead(target.expression, found);
   if (target.type === 'Identifier' || target.type === 'ThisExpression') found.push(target);
@@ -150,7 +162,7 @@ export function namesRead(target, found = []) {
 }
 
 /** A name the repeat declares or assigns holds a value of this pass, not a list from outside. */
-export function isPassLocal(name, repeat, scope) {
+function isPassLocal(name, repeat, scope) {
   if (name.type === 'ThisExpression') return false;
   const variable = variableOf(name, scope);
   const definition = variable?.defs[0];
@@ -161,7 +173,7 @@ export function isPassLocal(name, repeat, scope) {
   );
 }
 
-const readsPassLocal = (target, repeat, scope) =>
+export const readsPassLocal = (target, repeat, scope) =>
   namesRead(target).some((name) => isPassLocal(name, repeat, scope));
 
 /** An entry a pass looks up by its own key, as `lists[index]` or `lists.get(name)`, is that pass's list. */

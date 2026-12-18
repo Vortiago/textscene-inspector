@@ -11,6 +11,7 @@ import {
   type ScopedReference,
 } from '../resources/reading';
 import type { FileKind } from '../resources/fileKinds.js';
+import { groupedBy } from '@textscene/utils/byKey';
 
 /** One read a computation made, with the answer it got. */
 export type RecordedRead =
@@ -34,24 +35,13 @@ function answerNow(read: RecordedRead, snapshot: ResourceSnapshot): Read<unknown
 
 /** Whether `reads` read every file that `others` read: the same reference as the same kind, or the same address. */
 export function readsCover(reads: readonly RecordedRead[], others: readonly RecordedRead[]): boolean {
-  const bucketed = readsByKey(reads);
+  const bucketed = groupedBy(reads, readKey);
   return others.every((other) => holdsSameRead(bucketed.get(readKey(other)), other));
 }
 
 /** The text two reads that are the same share, so the reads to compare are few. */
 function readKey(read: RecordedRead): string {
   return 'kind' in read ? `reference ${read.reference.ref ?? ''}` : `file ${read.address}`;
-}
-
-function readsByKey(reads: readonly RecordedRead[]): Map<string, RecordedRead[]> {
-  const bucketed = new Map<string, RecordedRead[]>();
-  for (const read of reads) {
-    const key = readKey(read);
-    const bucket = bucketed.get(key);
-    if (bucket) bucket.push(read);
-    else bucketed.set(key, [read]);
-  }
-  return bucketed;
 }
 
 function holdsSameRead(bucket: readonly RecordedRead[] | undefined, other: RecordedRead): boolean {

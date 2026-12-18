@@ -102,12 +102,13 @@ export function chapterPrefixErrors(names, chapters) {
     for (const [, name] of text.matchAll(ENTRY_NAME)) chapterOf.set(name, path);
   const added = new Set(names);
   const others = [...chapterOf.keys()].filter((name) => !added.has(name));
+  const kinOf = Map.groupBy(others, firstWord);
   return names.flatMap((name) => {
     const path = chapterOf.get(name);
-    const kin = others.filter((other) => firstWord(other) === firstWord(name));
-    if (!path || kin.length === 0 || kin.some((other) => chapterOf.get(other) === path)) return [];
-    const byChapter = Map.groupBy(kin, (other) => chapterOf.get(other));
-    const chapterList = [...byChapter.keys()].join(' or ');
+    const kin = kinOf.get(firstWord(name)) ?? [];
+    const kinChapters = new Set(kin.map((other) => chapterOf.get(other)));
+    if (!path || kin.length === 0 || kinChapters.has(path)) return [];
+    const chapterList = [...kinChapters].join(' or ');
     return [`${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, 3).join(', ')}`];
   });
 }

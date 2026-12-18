@@ -20,6 +20,7 @@ import { bakedLocal, resetBoneContent, writeNodeTransform } from './glbNodeTrans
 import { relativeTo } from '../../../utils/nodePath';
 import { warnOnce } from '../../../utils/warnOnce';
 import { findGlbFrame, glbFrames, type GlbFrame } from './glbPathLookup';
+import { firstBy } from '@textscene/utils/byKey';
 
 // eslint-disable-next-line no-restricted-syntax -- applyGlbSkeletonOverrides stores each edit until resetGlbBonePoses restores and clears it
 const poseRestores = new WeakMap<THREE.Object3D, Array<() => void>>();
@@ -55,7 +56,9 @@ export function applyGlbSkeletonOverrides(
     writeGlbBonePoses(joints, pose);
     jointsByPath.set(path, joints);
   }
-  const jointsByBone = new Map([...jointsByPath].map(([path, joints]) => [path, firstByIndex(joints)]));
+  const jointsByBone = new Map(
+    [...jointsByPath].map(([path, joints]) => [path, firstBy(joints, (joint) => joint.index)])
+  );
   for (const [path, seat] of seats) {
     const frame = findGlbFrame(entries, path);
     const group = frame?.group;
@@ -88,13 +91,6 @@ export function applyGlbSkeletonOverrides(
     });
   }
   if (restores.length) poseRestores.set(root, restores);
-}
-
-/** The first of `items` at each `index`, as `find` answers. */
-function firstByIndex<T extends { readonly index: number }>(items: readonly T[]): Map<number, T> {
-  const first = new Map<number, T>();
-  for (const item of items) if (!first.has(item.index)) first.set(item.index, item);
-  return first;
 }
 
 /**

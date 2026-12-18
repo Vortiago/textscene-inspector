@@ -74,6 +74,15 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toEqual([]);
   });
 
+  it('allows a scan inside a counted loop to a constant', async () => {
+    const code = `
+      const MAX_ROUNDS = 8;
+      export function settled(next: () => string, known: string[]) {
+        for (let round = 0; round < MAX_ROUNDS; round++) if (known.includes(next())) return round;
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+
   it('allows a scan inside a loop over a fixed list', async () => {
     const code = `
       export const storage = (words: string[]) => (['uniform', 'buffer'] as const).find((word) => words.includes(word));`;

@@ -10,6 +10,7 @@ import type { SceneTileCell } from '../../../../resources/tileset/sceneTileCells
 import type { TileSetModel } from '../../../../resources/tileset/types';
 import { ScenePlaceholders } from '../shared/ScenePlaceholders';
 import type { TileMapLayerData } from './types';
+import { groupedBy } from '@textscene/utils/byKey';
 
 interface LayerPlaceholdersProps {
   grid: TileSetModel;
@@ -25,17 +26,13 @@ function tilesOfEachLayer(
   layers: readonly TileMapLayerData[],
   tiles: readonly SceneTileCell[]
 ): SceneTileCell[][] {
-  const layersOfCell = new Map<SceneTileCell['cell'], number[]>();
-  layers.forEach((layer, index) => {
-    for (const cell of new Set(layer.cells)) {
-      const holders = layersOfCell.get(cell);
-      if (holders) holders.push(index);
-      else layersOfCell.set(cell, [index]);
-    }
-  });
+  const holdings = layers.flatMap((layer, index) =>
+    [...new Set(layer.cells)].map((cell) => ({ cell, index }))
+  );
+  const layersOfCell = groupedBy(holdings, (holding) => holding.cell);
   const tilesByLayer: SceneTileCell[][] = layers.map(() => []);
   for (const tile of tiles) {
-    for (const index of layersOfCell.get(tile.cell) ?? []) tilesByLayer[index]!.push(tile);
+    for (const { index } of layersOfCell.get(tile.cell) ?? []) tilesByLayer[index]!.push(tile);
   }
   return tilesByLayer;
 }

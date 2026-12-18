@@ -10,6 +10,7 @@
 
 import { perObject } from '@textscene/utils/perObject';
 import { readTag, type SfntFile } from '../sfntTables';
+import { firstBy } from '@textscene/utils/byKey';
 
 /** A `LangSys` table: its required feature, or null for none, and its other features. */
 export interface LanguageSystem {
@@ -307,20 +308,14 @@ export function languageFeatures(
 
 /** The first feature of `language` with each tag. */
 function firstFeatureByTag(table: LayoutTable, language: LanguageSystem): Map<string, number> {
-  const firstOfTag = new Map<string, number>();
-  for (const feature of language.features) {
-    const tag = table.features[feature]?.tag;
-    if (tag !== undefined && !firstOfTag.has(tag)) firstOfTag.set(tag, feature);
-  }
-  return firstOfTag;
+  const tagged = language.features.filter((feature) => table.features[feature] !== undefined);
+  return firstBy(tagged, (feature) => table.features[feature]!.tag);
 }
 
 /** The first script of the table with each tag, found once for a table. */
-export const firstScriptByTag = perObject((table: LayoutTable) => {
-  const firstOfTag = new Map<string, Script>();
-  for (const script of table.scripts) if (!firstOfTag.has(script.tag)) firstOfTag.set(script.tag, script);
-  return firstOfTag;
-});
+export const firstScriptByTag = perObject((table: LayoutTable) =>
+  firstBy(table.scripts, (script) => script.tag)
+);
 
 /** HarfBuzz skips a script or language system with nothing in it (`hb_collect_features_context_t::visited`). */
 const isEmptyScript = (script: Script): boolean => !script.defaultLanguage && script.languages.length === 0;

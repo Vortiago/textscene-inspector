@@ -35,13 +35,13 @@ const isPerElementWalk = (call) => {
   return PER_ELEMENT_CALLBACKS.has(method) && !LIST_SCANS.has(method) && call.arguments.some(isFunction);
 };
 
-function spendsWork(node) {
-  if (!node || typeof node.type !== 'string') return false;
+function spendsWork(node, visitorKeys) {
+  if (!node) return false;
   if (node.type === 'CallExpression' && SPEND_NAME.test(calleeNameOf(node) ?? '')) return true;
-  for (const key of Object.keys(node)) {
-    if (key === 'parent') continue;
+  for (const key of visitorKeys[node.type] ?? []) {
     const child = node[key];
-    if (Array.isArray(child) ? child.some(spendsWork) : spendsWork(child)) return true;
+    const children = Array.isArray(child) ? child : [child];
+    for (const each of children) if (spendsWork(each, visitorKeys)) return true;
   }
   return false;
 }
@@ -66,7 +66,7 @@ export const nestedLoopRule = {
       const repeat = enclosingRepeat(loop, scope);
       if (!repeat) return;
       const isProduct = lengthsOf(loop).some((length) => readsOuterList(length, repeat, scope));
-      if (!isProduct || spendsWork(loop)) return;
+      if (!isProduct || spendsWork(loop, context.sourceCode.visitorKeys)) return;
       context.report({ node: loop, messageId: 'nestedLoop' });
     }
     return {

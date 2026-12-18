@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { AnimationMixer, type AnimationAction, type AnimationClip } from 'three';
+import { AnimationMixer, type AnimationAction } from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
@@ -30,15 +30,9 @@ import { evaluateTree } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
+import { firstBy } from '@textscene/utils/byKey';
 
 /** @perFrame */
-/** The first clip of each name, as `find` by name picks it. */
-function firstClipByName(clips: readonly AnimationClip[]): Map<string, AnimationClip> {
-  const byName = new Map<string, AnimationClip>();
-  for (const clip of clips) if (!byName.has(clip.name)) byName.set(clip.name, clip);
-  return byName;
-}
-
 function pauseAction(action: AnimationAction): void {
   action.paused = true;
 }
@@ -80,7 +74,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   // (reportTime → setTime), so avoid re-scanning the clip list then.
   const scrubberDuration = useMemo(() => {
     if (!driver) return 0;
-    const clipsByName = firstClipByName(driver.clips);
+    const clipsByName = firstBy(driver.clips, (clip) => clip.name);
     let max = 0;
     for (const { clip } of program) {
       const duration = clipsByName.get(clip)?.duration ?? 0;
@@ -114,7 +108,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     const { clips, targets } = bound;
     const mixer = new AnimationMixer(driver.object);
     const actions = new Map<string, AnimationAction>();
-    const clipsByName = firstClipByName(clips);
+    const clipsByName = firstBy(clips, (each) => each.name);
     for (const { clip } of program) {
       const found = clipsByName.get(clip);
       if (!found) continue;

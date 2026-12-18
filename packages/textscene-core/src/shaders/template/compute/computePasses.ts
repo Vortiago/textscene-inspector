@@ -1,4 +1,4 @@
-import { groupedBy } from './groupedBy.js';
+import { groupedBy } from '@textscene/utils/byKey';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import { lowerFunction } from '../../language/lowering/lower.js';
 import {
