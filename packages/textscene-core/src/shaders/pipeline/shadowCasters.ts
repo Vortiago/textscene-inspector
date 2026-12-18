@@ -26,6 +26,10 @@ interface SurfaceCasters {
 // eslint-disable-next-line no-restricted-syntax -- `setShadowCaster` writes it, so no read builds a value and perObject does not fit.
 const shadowCasters = new WeakMap<THREE.Material, SurfaceCasters>();
 
+/** Written only by `setSharedShadowMaterial`: the material whose caster a surface's shared shadow draws. */
+// eslint-disable-next-line no-restricted-syntax -- `setSharedShadowMaterial` writes it, so perObject does not fit.
+const sharedShadowMaterials = new WeakMap<THREE.Material, THREE.Material>();
+
 /** Written only by `castOf`: the cast each caster material draws. */
 // eslint-disable-next-line no-restricted-syntax -- `castOf` writes it when it builds a caster.
 const casts = new WeakMap<THREE.Material, ShadowCast>();
@@ -167,6 +171,22 @@ export function shadowCasterOf(material: THREE.Material, cast: ShadowCast): THRE
  */
 export function surfaceCasterOf(material: THREE.Material, cast: ShadowCast): THREE.Material | null {
   return shadowCasters.get(material)?.casterOf(cast) ?? null;
+}
+
+/** The default material, whose shader draws the shared shadow of `material` (:4112). */
+export function setSharedShadowMaterial(material: THREE.Material, shared: THREE.Material): void {
+  sharedShadowMaterials.set(material, shared);
+}
+
+/**
+ * The caster of a run, which reads each instance: the default material's where Godot shares it (`:358-361`).
+ * @perFrame
+ */
+export function runCasterOf(material: THREE.Material, cast: ShadowCast): THREE.Material | null {
+  const casters = shadowCasters.get(material);
+  if (!casters) return null;
+  if (casters.drawsOwnDepth) return casters.casterOf(cast);
+  return surfaceCasterOf(sharedShadowMaterials.get(material) ?? material, cast);
 }
 
 /**

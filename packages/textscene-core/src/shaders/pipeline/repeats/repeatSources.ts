@@ -26,8 +26,11 @@ export interface RepeatMaterial {
   flagsOf(object: THREE.Object3D, scene: THREE.Scene): RepeatFlags;
 }
 
-const INSTANCE = Symbol('repeatInstance');
-type RenderHook = THREE.Object3D['onBeforeRender'] & { [INSTANCE]?: RepeatInstance };
+type RenderHook = THREE.Object3D['onBeforeRender'];
+
+/** Written only by `setRepeatInstance`. A map: a symbol read across many hook functions is slow. */
+// eslint-disable-next-line no-restricted-syntax -- `setRepeatInstance` writes it, so no read builds a value and perObject does not fit.
+const instances = new WeakMap<RenderHook, RepeatInstance>();
 
 /** Written only by `setRepeatMaterial`. An entry goes with its material. */
 // eslint-disable-next-line no-restricted-syntax -- `setRepeatMaterial` writes it, so no read builds a value and perObject does not fit.
@@ -35,7 +38,7 @@ const materials = new WeakMap<THREE.Material, RepeatMaterial>();
 
 /** The instance follows its hook onto each mesh that draws a surface of the same node. */
 export function setRepeatInstance(hook: RenderHook, instance: RepeatInstance): void {
-  hook[INSTANCE] = instance;
+  instances.set(hook, instance);
 }
 
 /**
@@ -43,7 +46,7 @@ export function setRepeatInstance(hook: RenderHook, instance: RepeatInstance): v
  * @perFrame
  */
 export function repeatInstanceOf(object: THREE.Object3D): RepeatInstance | undefined {
-  return (object.onBeforeRender as RenderHook)[INSTANCE];
+  return instances.get(object.onBeforeRender);
 }
 
 export function setRepeatMaterial(material: THREE.Material, repeat: RepeatMaterial): void {

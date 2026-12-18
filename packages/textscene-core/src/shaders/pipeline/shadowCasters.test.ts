@@ -6,7 +6,10 @@ import {
   casterViewportNow,
   drawShadowCaster,
   drawsInGodotRows,
+  runCasterOf,
   setPassCast,
+  setShadowCaster,
+  setSharedShadowMaterial,
   type ShadowCast,
 } from './shadowCasters.js';
 
@@ -104,5 +107,37 @@ describe('drawsInGodotRows', () => {
     drawCaster(renderer);
 
     expect(drawsGodotRows).toBe(false);
+  });
+});
+
+describe('runCasterOf', () => {
+  const CAST: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 0, usesPancake: false };
+
+  function surfaceWithCaster(drawsOwnDepth: boolean) {
+    const material = new THREE.MeshBasicMaterial();
+    const caster = new THREE.MeshBasicMaterial();
+    setShadowCaster(material, { casterOf: () => caster, drawsOwnDepth });
+    return { material, caster };
+  }
+
+  it("draws a sharing surface's run with the shared material's caster", () => {
+    const surface = surfaceWithCaster(false);
+    const shared = surfaceWithCaster(false);
+    setSharedShadowMaterial(surface.material, shared.material);
+
+    expect(runCasterOf(surface.material, CAST)).toBe(shared.caster);
+  });
+
+  it('draws a surface with its own depth through its own caster', () => {
+    const surface = surfaceWithCaster(true);
+    setSharedShadowMaterial(surface.material, surfaceWithCaster(false).material);
+
+    expect(runCasterOf(surface.material, CAST)).toBe(surface.caster);
+  });
+
+  it('draws a sharing surface with no shared material through its own caster', () => {
+    const surface = surfaceWithCaster(false);
+
+    expect(runCasterOf(surface.material, CAST)).toBe(surface.caster);
   });
 });

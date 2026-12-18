@@ -25,7 +25,7 @@ describe('visibleSurfaces', () => {
     const mesh = new THREE.Mesh(box(), kept);
 
     expect(visibleSurfaces(scene(mesh), camera(), (material) => material === kept)).toEqual([
-      { object: mesh, material: kept, group: null },
+      { object: mesh, material: kept, group: null, geometry: mesh.geometry },
     ]);
   });
 

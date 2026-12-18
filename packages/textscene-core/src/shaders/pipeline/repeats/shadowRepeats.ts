@@ -4,7 +4,7 @@ import { truncate } from '@textscene/utils/truncate';
 import { compareSurfaceKeys } from '../../../godot/rendering/surfaceRepeats.js';
 import { castsShadowOf } from '../castsShadow.js';
 import { cameraFrustum } from '../cameraFrustum.js';
-import { shadowCasterOf, surfaceCasterOf, viewportOf } from '../shadowCasters.js';
+import { runCasterOf, shadowCasterOf, viewportOf } from '../shadowCasters.js';
 import { transpiledCasterOf, type CasterLookup } from '../../shadows/transpiledCaster.js';
 import { repeatedDrawOf, RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
@@ -59,11 +59,11 @@ const runSurfacesOf = perObject((_object: THREE.Object3D) => ({
 }));
 
 /**
- * A run draws the surface's own depth variant: it reads each member, and draws the shared one's depth.
+ * A run draws a caster that reads each member, where three's shared depth material reads one.
  * @perFrame
  */
 export function casterLookupNow(): CasterLookup {
-  return isWalking ? surfaceCasterOf : shadowCasterOf;
+  return isWalking ? runCasterOf : shadowCasterOf;
 }
 
 /**
@@ -234,7 +234,7 @@ function castsInView(
   const { object, material } = caster;
   if (!object.layers.test(layers) || (object.frustumCulled && !object.intersectsFrustum(frustum)))
     return false;
-  if (!transpiledCasterOf(renderer, material, depthMaterial, surfaceCasterOf)) return false;
+  if (!transpiledCasterOf(renderer, material, depthMaterial, runCasterOf)) return false;
   // A merge leaves a run's geometry on its first caster: each view starts from the source.
   caster.geometry = (object as THREE.Mesh).geometry;
   fillViewFields(caster.ownRepeat, caster.group, caster.geometry, view);
