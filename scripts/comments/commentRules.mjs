@@ -13,8 +13,8 @@ const TAG_LINE = /^@[a-zA-Z]+(?![\w/.-])/;
 
 const CODE_SPAN = /`[^`]*`/g;
 
-/** A cite of a line of Godot's source: a C++ or GLSL file name, a colon and a line or a range. */
-const LINE_CITE = /[\w./-]+\.(?:cpp|h|hpp|c|cc|glsl|inc):\d+(?:-\d+)?\b/g;
+/** A cite of a line of Godot's C++ or GLSL source. A `.c` or `.cc` file is FreeType's or HarfBuzz's. */
+const LINE_CITE = /[\w./-]+\.(?:cpp|h|hpp|glsl|inc):\d+(?:-\d+)?\b/g;
 
 /** A cite is a bare reference: words beside it retell what Godot's code already says. */
 function retellsCite(prose) {

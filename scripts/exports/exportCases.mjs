@@ -1,24 +1,41 @@
 import ts from 'typescript';
 import { sourceFileOf } from '../comments/commentBlocks.mjs';
-import { namesModule } from './untestedExports.mjs';
+import { dynamicImportSpecifier, namesModule } from './untestedExports.mjs';
 
 const CASE_CALLS = new Set(['it', 'test']);
 
 /** For each export of the module at `path`, the local names a test binds it to, and its namespaces. */
 function bindingsOf(sourceFile, isModule) {
-  const locals = new Map();
-  const namespaces = new Set();
+  const bindings = { locals: new Map(), namespaces: new Set() };
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !isModule(statement.moduleSpecifier.text)) continue;
-    const clause = statement.importClause;
-    if (clause?.name) locals.set(clause.name.text, 'default');
-    const bindings = clause?.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
-    if (bindings && ts.isNamedImports(bindings))
-      for (const element of bindings.elements)
-        locals.set(element.name.text, (element.propertyName ?? element.name).text);
+    if (ts.isImportDeclaration(statement) && isModule(statement.moduleSpecifier.text))
+      bindStaticImport(statement.importClause, bindings);
   }
-  return { locals, namespaces };
+  const visit = (node) => {
+    const specifier = dynamicImportSpecifier(node);
+    if (specifier !== undefined && isModule(specifier)) bindDynamicImport(node.name, bindings);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return bindings;
+}
+
+function bindStaticImport(clause, { locals, namespaces }) {
+  if (clause?.name) locals.set(clause.name.text, 'default');
+  const named = clause?.namedBindings;
+  if (named && ts.isNamespaceImport(named)) namespaces.add(named.name.text);
+  if (named && ts.isNamedImports(named))
+    for (const element of named.elements)
+      locals.set(element.name.text, (element.propertyName ?? element.name).text);
+}
+
+/** `const paints = await import(…)` binds a namespace, and `const { mix } = await import(…)` a local. */
+function bindDynamicImport(name, { locals, namespaces }) {
+  if (ts.isIdentifier(name)) namespaces.add(name.text);
+  if (!ts.isObjectBindingPattern(name)) return;
+  for (const element of name.elements)
+    if (ts.isIdentifier(element.name))
+      locals.set(element.name.text, (element.propertyName ?? element.name).text);
 }
 
 /** The export a node names: a bound local, or a property read of a namespace import. */
@@ -40,10 +57,12 @@ function exportsReached(node, bindings, helpers, found = new Set()) {
   return found;
 }
 
-/** Each function or constant the test file declares, with the exports it reaches, until none grows. */
+/** Each function or constant the test file declares outside its cases, with the exports it reaches. */
 function helpersOf(sourceFile, bindings) {
   const declared = [];
   const visit = (node) => {
+    // A case's own locals count through its body: shared, one name would carry its export to every case.
+    if (ts.isCallExpression(node) && caseCount(node) > 0) return;
     if (
       (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) &&
       node.name &&
@@ -77,10 +96,19 @@ const calleeName = (callee) =>
 /** How many cases a call to `it` or `test` declares: each row of a literal `.each` table, else one. */
 function caseCount(call) {
   const { expression } = call;
+  if (ts.isTaggedTemplateExpression(expression))
+    return CASE_CALLS.has(calleeName(expression.tag)) ? templateTableRows(expression.template) : 0;
   if (!ts.isCallExpression(expression)) return CASE_CALLS.has(calleeName(expression)) ? 1 : 0;
   if (!CASE_CALLS.has(calleeName(expression.expression))) return 0;
   const [table] = expression.arguments;
   return table && ts.isArrayLiteralExpression(table) ? table.elements.length : 1;
+}
+
+/** The rows of an `it.each` template table: each non-blank line after its header, and at least one. */
+function templateTableRows(template) {
+  const lines = template.getText().slice(1, -1).split('\n');
+  const rows = lines.filter((line) => line.trim() !== '').length - 1;
+  return Math.max(rows, 1);
 }
 
 function countCases(sourceFile, bindings, counts) {

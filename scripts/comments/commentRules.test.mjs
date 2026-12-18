@@ -175,6 +175,10 @@ describe('commentFindings: a Godot cite', () => {
     ]);
   });
 
+  it('passes a FreeType cite with prose, which the Godot rule does not govern', () => {
+    expect(rulesWide('// The driver takes the strike first (`ttgload.c:2385-2490`).')).toEqual([[]]);
+  });
+
   it('passes prose that names a source file with no line', () => {
     expect(rulesWide('// Kept apart from shader_language.cpp, which parses.')).toEqual([[]]);
   });

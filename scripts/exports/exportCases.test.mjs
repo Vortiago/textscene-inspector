@@ -40,6 +40,31 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(3);
   });
 
+  it('counts each row of an it.each template table', () => {
+    const text = `import { mix } from './paint';
+      it.each\`
+        a     | b
+        \${1}  | \${2}
+        \${0}  | \${0}
+      \`('mixes $a and $b', ({ a, b }) => expect(mix(a, b)).toBe(a + b));`;
+    expect(count(text)).toBe(2);
+  });
+
+  it('counts a case that calls the export from a dynamic import', () => {
+    const text = `const { mix } = await import('./paint');
+      const paints = await import('./paint.js');
+      it('mixes', () => expect(mix(1, 2)).toBe(3));
+      it('mixes through the namespace', () => expect(paints.mix(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(2);
+  });
+
+  it("leaves out a case whose local shares its name with another case's local", () => {
+    const text = `import { mix, blend } from './paint';
+      it('mixes', () => { const result = mix(1, 2); expect(result).toBe(3); });
+      it('blends', () => { const result = blend(1, 2); expect(result).toBe(3); });`;
+    expect(count(text)).toBe(1);
+  });
+
   it('counts no case for a test of another module', () => {
     const text = `import { mix } from '../other/paint';
       it('mixes', () => expect(mix(1, 2)).toBe(3));`;

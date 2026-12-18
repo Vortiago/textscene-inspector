@@ -21,7 +21,20 @@ describe('ciLikeRun', () => {
       CHROMIUM_WEBGL_RENDERER_FIRST: 'none',
       HOME: '/root',
     };
-    expect(ciLikeRun(['pnpm', 'test:e2e:web'], env).env).toEqual({ HOME: '/root' });
+    const run = ciLikeRun(['pnpm', 'test:e2e:web'], env);
+    expect(run.env).toMatchObject({ HOME: '/root' });
+    expect(run.env).not.toHaveProperty('CHROMIUM_WEBGL_RENDERER');
+    expect(run.env).not.toHaveProperty('CHROMIUM_WEBGL_RENDERER_FIRST');
+  });
+
+  it("turns off the container Chromium wrapper's edits to the launch", () => {
+    expect(ciLikeRun(['pnpm', 'test:visual'], {}).env).toEqual({
+      CHROMIUM_KEEP_GL_SWITCHES: '1',
+      CHROMIUM_LAZY_SOURCE_POSITIONS: '1',
+      CHROMIUM_LATE_FRAME_SINK: '1',
+      CHROMIUM_NO_DEV_SHM: '1',
+      CHROMIUM_HEADLESS_SHELL: 'playwright',
+    });
   });
 
   it('refuses an empty command', () => {

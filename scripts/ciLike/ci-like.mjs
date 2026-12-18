@@ -5,7 +5,7 @@ import { ciLikeRun } from './ciLikeRun.mjs';
 
 const USAGE = `pnpm ci-like <gate command>...
   Runs a visual or E2E gate as CI does: on one core (taskset -c 0), without the container's fast
-  SwiftShader. Every gate's Chromium already launches with --disable-gpu, as CI's does.
+  SwiftShader or its Chromium wrapper's edits to the launch.
   Example: pnpm ci-like pnpm test:visual --scene unit-box-mesh`;
 
 let run;
