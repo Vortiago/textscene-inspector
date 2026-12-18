@@ -21,18 +21,11 @@ import {
   findSubResource,
   parseResourceReference,
   resolveExtResourceFilePath,
-  resolveTexture2DPath,
-  unwrapCanvasTextureRef,
 } from '../../../resources/SubResourceResolver';
 import { useResourceLoader } from '../../../resources/ResourceLoaderContext';
 import { useCacheVersion, type CacheReadKeys } from '../../../resources/useCacheVersion';
 import type { ResourceType } from '../../../resources/ResourceEventBus';
-import { KNOWN_TEXTURE_2D_SIZE } from '../../../resources/textures/texture2d/sizeAtLoad';
-import {
-  extResourceTexture2DSize,
-  inlineTexture2DSize,
-  type ViewportTextureSizing,
-} from '../../../resources/texture2DSize';
+import { texture2DSlotSize } from '../../../resources/textures/texture2d/slotSize';
 import {
   recordingSizes,
   sizesStillAnswered,
@@ -201,7 +194,6 @@ interface ForestResult {
   tree: SolveNode[];
   windows: SolveNode[];
   pendingScenes: PendingScene[];
-  pendingTextures: string[];
   pendingResourceFiles: string[];
   pendingThemes: string[];
   pendingDirectories: string[];
@@ -236,18 +228,8 @@ const NOTHING_SKIPPED: SkippedChain = { above: null, parent: null };
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 
-/**
- * The buses whose caches the walk reads. An `ExtResource(AtlasTexture)` `.tres`
- * completes on the resource bus, not the texture one.
- */
-const SOLVE_TREE_BUSES: readonly ResourceType[] = [
-  'scene',
-  'loadoutcome',
-  'texture',
-  'resource',
-  'theme',
-  'directory',
-];
+/** The buses whose caches the walk reads outside its snapshot. */
+const SOLVE_TREE_BUSES: readonly ResourceType[] = ['scene', 'loadoutcome', 'resource', 'theme', 'directory'];
 
 /** What the forest starts from, which its roots cannot see above them. */
 interface ForestStart {
@@ -303,7 +285,6 @@ function buildForest(
 ): ForestResult {
   const readStyleBoxes = styleBoxesOn(snapshot);
   const pendingScenes = new Map<string, PendingScene>();
-  const pendingTextures = new Set<string>();
   const pendingResourceFiles = new Set<string>();
   const pendingThemes = new Set<string>();
   const pendingDirectories = new Set<string>();
@@ -381,7 +362,6 @@ function buildForest(
     }
     return folded;
   }
-  const textureCache = loader ? recordingReads(loader.textures, recordRead('texture')) : NOTHING_CACHED;
   const themeCache = loader ? recordingReads(loader.themes, recordRead('theme')) : NOTHING_CACHED;
 
   /**
@@ -497,62 +477,16 @@ function buildForest(
     pendingThemes
   );
 
-  /**
-   * A Texture2D ref's pixel size, or null until known. `textureSize` and every
-   * `textureSlots` entry run through it, so they never disagree on one ref.
-   */
-  function resolveTextureRefSize(
-    ref: string,
-    scope: SceneScope,
-    consumerPath: string,
-    isHeldLocally: boolean,
-    sizeOfFile?: TextureSlotRequest['sizeOfFile']
+  /** Null until known. `textureSize` and every `textureSlots` entry read it, so they agree on one ref. */
+  function resolveSlotSize(
+    { ref, scope, isHeldLocally = true, sizeKind }: Omit<TextureSlotRequest, 'key'> & { scope: SceneScope },
+    consumerPath: string
   ): Vector2 | null {
-    const { externalResources: ext, internalResources: int } = scope;
-    let readsViewport = false;
-    const sizing: ViewportTextureSizing = {
-      isHeldLocally,
-      viewportSize: (viewportTexture) => {
-        readsViewport = true;
-        return readViewportSize(consumerPath, viewportTexture);
-      },
-    };
-    // An inline procedural texture, a region cell or a ViewportTexture states its size here, with
-    // no load. This walk is no component, so it cannot call `useTexture2D`.
-    const inline = inlineTexture2DSize(ref, int, sizing);
-    if (inline || readsViewport) return inline;
-
-    // A texture in its own resource file loads on the resource bus, not the texture
-    // one: the file is a resource, not pixels.
-    const unwrapped = unwrapCanvasTextureRef(ref, int);
-    const sizeRead = () =>
-      readsViewport
-        ? null
-        : snapshot.read(referenceHeldBy(ref, scope, isHeldLocally), KNOWN_TEXTURE_2D_SIZE).value;
-    const resourceFile = resolveExtResourceFilePath(unwrapped, ext);
-    if (resourceFile) {
-      const cached = parsedFiles.getCached(resourceFile);
-      if (cached === undefined) {
-        pendingResourceFiles.add(resourceFile);
-        return null;
-      }
-      if (cached === null) return null;
-      return sizeOfFile ? sizeOfFile(cached) : (extResourceTexture2DSize(cached, sizing) ?? sizeRead());
-    }
-
-    // `resolveTexture2DPath`, as the painters use: it unwraps a `SubResource(...)`
-    // texture too. ExtResource alone would give a painted node a (0, 0) minimum,
-    // and a container would collapse it over its siblings.
-    const path = resolveTexture2DPath(ref, ext, int);
-    if (!path) return sizeRead();
-    const cached = textureCache.getCached(path);
-    if (cached === undefined) {
-      pendingTextures.add(path);
-      return null;
-    }
-    if (cached === null) return null;
-    const image = cached.image as { width?: number; height?: number } | undefined;
-    return { x: image?.width ?? 0, y: image?.height ?? 0 };
+    // A node's own slot is held locally: `make_local_resource` sets it up (`packed_scene.cpp:701-704`).
+    const reference = referenceHeldBy(ref, scope, isHeldLocally);
+    // A slot that names its own kind holds no texture, so it never reads a viewport.
+    if (sizeKind) return snapshot.read(reference, sizeKind).value;
+    return texture2DSlotSize(snapshot, reference, consumerPath, readViewportSize);
   }
 
   /** The theme icons of a Control built inside a node with this scope and theme chain. */
@@ -580,12 +514,10 @@ function buildForest(
     if (slotsFn) {
       const requests = slotsFn(node, themedIcons, builtIconsOf(ownScope, themeChain));
       const slots: Record<string, Vector2 | null> = {};
-      // A node's own slot is held locally: `make_local_resource` sets it up (`packed_scene.cpp:701-704`).
-      for (const { key, ref, scope, isHeldLocally = true, sizeOfFile } of requests) {
-        slots[key] = ref
-          ? resolveTextureRefSize(ref, scope ?? ownScope, path, isHeldLocally, sizeOfFile)
+      for (const request of requests)
+        slots[request.key] = request.ref
+          ? resolveSlotSize({ ...request, scope: request.scope ?? ownScope }, path)
           : null;
-      }
       // The first request stands in for `textureSize`, Godot's first-priority
       // slot for every registering type (`TextureButton`'s `texture_normal`).
       const primaryKey = requests[0]?.key;
@@ -597,7 +529,7 @@ function buildForest(
     const props = node.properties as Record<string, unknown>;
     const ref = props.texture ?? props.icon;
     const size =
-      typeof ref === 'string' && ref !== '' ? resolveTextureRefSize(ref, ownScope, path, true) : null;
+      typeof ref === 'string' && ref !== '' ? resolveSlotSize({ ref, scope: ownScope }, path) : null;
     return { size, slots: EMPTY_TEXTURE_SLOTS };
   }
 
@@ -871,7 +803,6 @@ function buildForest(
     tree: [...walked.nodes, ...walked.hoisted],
     windows,
     pendingScenes: [...pendingScenes.values()],
-    pendingTextures: [...pendingTextures],
     pendingResourceFiles: [...pendingResourceFiles],
     pendingThemes: [...pendingThemes],
     pendingDirectories: [...pendingDirectories],
@@ -988,8 +919,7 @@ function useSolveForest(
       ]
     )
   );
-  const { tree, pendingScenes, pendingTextures, pendingResourceFiles, pendingThemes, pendingDirectories } =
-    forest;
+  const { tree, pendingScenes, pendingResourceFiles, pendingThemes, pendingDirectories } = forest;
   const { track: trackAwaitedFonts } = awaitedFonts;
   useEffect(() => trackAwaitedFonts(forest.awaitedFonts), [trackAwaitedFonts, forest.awaitedFonts]);
   useLayoutEffect(() => {
@@ -1005,11 +935,10 @@ function useSolveForest(
       if (pending.ext) loader.register(pending.ext);
       loader.scenes.request(pending.path);
     }
-    for (const path of pendingTextures) loader.textures.request(path);
     for (const path of pendingResourceFiles) loader.resources.request(path);
     for (const path of pendingThemes) loader.themes.request(path);
     for (const folder of pendingDirectories) loader.directories.request(folder);
-  }, [loader, pendingScenes, pendingTextures, pendingResourceFiles, pendingThemes, pendingDirectories]);
+  }, [loader, pendingScenes, pendingResourceFiles, pendingThemes, pendingDirectories]);
 
   return { tree, generation, windows: forest.windows };
 }
