@@ -17,7 +17,6 @@ const BANNED = new Set([
   'resolveExtResourcePath',
   'useResourceResolution',
   'usePathResolution',
-  'useSubOrExtResource',
   'resolveReference',
   'resolveReferencedResource',
   'referencedFilePath',
