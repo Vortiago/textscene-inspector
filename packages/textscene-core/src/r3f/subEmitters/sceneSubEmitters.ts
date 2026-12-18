@@ -55,7 +55,9 @@ class SceneSubEmitters {
     );
   }
 
+  /** A new settle starts a new run, so the frames of the earlier run go. */
   publish(path: string, owner: object, emissions: ParticleEmissions): void {
+    this.frames.delete(owner);
     this.updateClaim(path, owner, (claim) => ({ ...claim, emissions }));
   }
 

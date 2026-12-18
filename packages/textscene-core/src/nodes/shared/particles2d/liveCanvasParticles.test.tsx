@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { useFrame } from '@react-three/fiber';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../particles3d/particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
-import type { LiveRows } from '../particles3d/liveRows';
+import { POSE_WRITE_PRIORITY, type LiveRows } from '../particles3d/liveRows';
 import type { CanvasInstances } from '../../../shaders/canvas/canvasMultiMesh';
-import { liveCanvasCommands, useLiveCanvasSurfaces } from './liveCanvasParticles';
+import { liveCanvasCommands, useLiveCanvasSurfaces, type RowsGeometry } from './liveCanvasParticles';
 
 const TRANSFORM = [1, 0, 0, 7, 0, 1, 0, 9];
 const COLOR = [1, 0.5, 0.25, 0.75];
@@ -83,31 +85,59 @@ describe('useLiveCanvasSurfaces', () => {
     return { drawn, writes };
   }
 
-  it('writes the rows at once, so the first draw has them', () => {
+  /** Surfaces over `live`, beside a pose writer that moves the first row to `nextX()` in each frame. */
+  async function mountedWithWriter(live: LiveRows, drawn: RowsGeometry, nextX: () => number) {
+    function Surfaces() {
+      useLiveCanvasSurfaces(live, drawn);
+      return null;
+    }
+    // A parent subscribes after its child, so only the priority puts the write first.
+    function Writer({ children }: { children: ReactNode }) {
+      useFrame(() => {
+        live.rows[3] = nextX();
+        live.version++;
+      }, POSE_WRITE_PRIORITY);
+      return <>{children}</>;
+    }
+    return ReactThreeTestRenderer.create(
+      <Writer>
+        <Surfaces />
+      </Writer>
+    );
+  }
+
+  /** Surfaces over `live`, mounted with no writer. */
+  function mounted(live: LiveRows, drawn: RowsGeometry) {
+    function Surfaces() {
+      useLiveCanvasSurfaces(live, drawn);
+      return null;
+    }
+    return ReactThreeTestRenderer.create(<Surfaces />);
+  }
+
+  it('writes the rows at once, so the first draw has them', async () => {
     const { drawn, writes } = recorder();
-    renderHook(() => useLiveCanvasSurfaces(liveRows(1), drawn));
+    await mounted(liveRows(1), drawn);
     expect(writes).toEqual([7]);
   });
 
-  it('writes the rows again before a draw once they have moved, with no React render', () => {
-    const live = liveRows(1);
+  it("writes a frame's new pose in that frame, before its draw, with no React render", async () => {
     const { drawn, writes } = recorder();
-    const { result } = renderHook(() => useLiveCanvasSurfaces(live, drawn));
-    const [surface] = result.current;
-    surface!.beforeDraw!();
-    live.rows[3] = 8;
-    live.version++;
-    surface!.beforeDraw!();
-    expect(writes).toEqual([7, 8]);
+    let x = 7;
+    const renderer = await mountedWithWriter(liveRows(1), drawn, () => ++x);
+    // One frame a call: the test renderer runs each subscriber through all its frames in turn.
+    await renderer.advanceFrames(1, 0.016);
+    await renderer.advanceFrames(1, 0.016);
+    expect(writes).toEqual([7, 8, 9]);
   });
 
-  it('leaves the geometry unculled, as its draw hook writes the rows only after the cull', () => {
+  it('leaves the geometry unculled', async () => {
     const { drawn } = recorder();
-    renderHook(() => useLiveCanvasSurfaces(liveRows(1), drawn));
+    await mounted(liveRows(1), drawn);
     expect(drawn.geometry.boundingSphere?.radius).toBe(Infinity);
   });
 
-  it('bounds a hidden row at infinity with no NaN radius (edge case)', () => {
+  it('bounds a hidden row at infinity with no NaN radius (edge case)', async () => {
     const drawn = {
       geometry: new THREE.BufferGeometry(),
       write: (rows: Float32Array) =>
@@ -117,7 +147,7 @@ describe('useLiveCanvasSurfaces', () => {
         ),
     };
     const hidden = liveRows(1, -Infinity);
-    renderHook(() => useLiveCanvasSurfaces(hidden, drawn));
+    await mounted(hidden, drawn);
     expect(Number.isNaN(drawn.geometry.boundingSphere!.radius)).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { LiveRows } from '../particles3d/liveRows';
+import { ROWS_COPY_PRIORITY, type LiveRows } from '../particles3d/liveRows';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../particles3d/particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import { MULTIMESH_TRANSFORM_2D_FLOATS } from '../../../godot/rendering/meshStorage.js';
@@ -91,13 +92,13 @@ class LiveRefresh {
     private readonly live: LiveRows,
     private readonly drawn: RowsGeometry
   ) {
-    // Unbounded: the draw hook writes after the cull, and three bounds a hidden row at infinity as NaN.
+    // Unbounded: three bounds a hidden row at infinity as NaN.
     drawn.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     this.refresh();
   }
 
   /**
-   * A kept function, as a draw hook takes it.
+   * A kept function, as `useFrame` takes it.
    * @perFrame
    */
   readonly refresh = (): void => {
@@ -117,16 +118,17 @@ export function useLiveCanvasSurfaces(
   matrix?: THREE.Matrix4
 ): readonly CanvasSurface[] {
   const { refresh } = useMemo(() => new LiveRefresh(live, drawn), [live, drawn]);
+  useFrame(refresh, ROWS_COPY_PRIORITY);
   useDisposeOnRelease(drawn.geometry);
   return useMemo(
     () => [
       {
         geometry: drawn.geometry,
         vertexColors: 'instance' as const,
-        beforeDraw: refresh,
+        isMoving: true,
         ...(matrix && { matrix }),
       },
     ],
-    [drawn, refresh, matrix]
+    [drawn, matrix]
   );
 }

@@ -185,4 +185,13 @@ describe('MergedCanvasInstances', () => {
       new Set([0])
     );
   });
+
+  it('bounds only the drawn copies, not a hidden one at infinity', () => {
+    const merged = new MergedCanvasInstances(quad(), 2, false, null);
+    merged.write(rows(AT_ORIGIN, [0, 0, 0, -Infinity, 0, 0, 0, -Infinity]));
+
+    expect(merged.geometry.boundingBox).toEqual(
+      new THREE.Box3(new THREE.Vector3(0, -10, 0), new THREE.Vector3(10, -0, 0))
+    );
+  });
 });

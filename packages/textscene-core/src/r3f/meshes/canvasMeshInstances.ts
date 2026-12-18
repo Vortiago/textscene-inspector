@@ -65,6 +65,8 @@ const WHITE_LANES = [1, 1, 1, 1];
 /** The merged geometry of `count` copies of a mesh, placed in place by each write from particle rows. */
 export class MergedCanvasInstances {
   readonly geometry = new THREE.BufferGeometry();
+  /** The geometry's box, which each write measures again. */
+  private readonly box = (this.geometry.boundingBox = new THREE.Box3());
   private readonly canvasPosition: Float32Array;
   private readonly uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
   private readonly vertexColor: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
@@ -106,6 +108,22 @@ export class MergedCanvasInstances {
     this.positions.needsUpdate = true;
     if (this.uvs) this.uvs.needsUpdate = true;
     if (this.colors) this.colors.needsUpdate = true;
+    this.writeBox();
+  }
+
+  /**
+   * The box of the drawn copies, without a hidden particle at infinity (particles_copy.glsl:213).
+   * @perFrame
+   */
+  private writeBox(): void {
+    const box = this.box.makeEmpty();
+    const positions = this.positions.array as Float32Array;
+    for (let at = 0; at < positions.length; at += 3) {
+      const x = positions[at]!;
+      const y = positions[at + 1]!;
+      if (Number.isFinite(x) && Number.isFinite(y))
+        box.expandByPoint(boxCorner.set(x, y, positions[at + 2]!));
+    }
   }
 
   /** @perFrame */
@@ -143,6 +161,9 @@ export class MergedCanvasInstances {
       (vertexColor && vertexColor.itemSize === 4 ? vertexColor.getW(v) : 1) * rows[colorAt + 3]!;
   }
 }
+
+/** Scratch of one vertex of `writeBox`, overwritten by the next. */
+const boxCorner = new THREE.Vector3();
 
 /** The index of `count` copies, surface by surface; none for a whole unindexed surface. */
 function setInstancesIndex(

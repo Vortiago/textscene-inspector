@@ -28,7 +28,7 @@ import type { SettledParticles } from './simulate';
 import { useFrame } from '@react-three/fiber';
 import { canvasShaderTime } from '../../../r3f/shaderTime/canvasShaderTime';
 import { withFrameStep } from '../../../r3f/frameProfile/frameProfile';
-import type { LiveRows } from '../../shared/particles3d/liveRows';
+import { POSE_WRITE_PRIORITY, type LiveRows } from '../../shared/particles3d/liveRows';
 import { liveCanvasCommands, useLiveCanvasSurfaces } from '../../shared/particles2d/liveCanvasParticles';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import type { CPUParticles2DProperties } from './types';
@@ -132,7 +132,7 @@ function useParticlePose(
     if (!stepped || step <= 0) return;
     stepped.delta = step;
     withFrameStep(gl, 'Particles', stepPose, stepped);
-  });
+  }, POSE_WRITE_PRIORITY);
   return stepped?.pose ?? null;
 }
 

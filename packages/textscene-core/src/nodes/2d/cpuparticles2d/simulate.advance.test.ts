@@ -49,6 +49,13 @@ describe('advanceParticles', () => {
     expect(ageOf(settled)).toBeCloseTo(before + 0.1, 9);
   });
 
+  it("keeps the first draw's 1 ms floor as a fixed_fps emitter's remainder (cpu_particles_2d.cpp:761)", () => {
+    const settled = lone({ fixed_fps: '10' })!;
+    const before = ageOf(settled);
+    expect(advanceParticles(settled, 0.0995)).toBe(true);
+    expect(ageOf(settled)).toBeCloseTo(before + 0.1, 9);
+  });
+
   it('settles nothing for an emitter that is not emitting (edge case)', () => {
     expect(lone({ emitting: 'false' })).toBeNull();
   });

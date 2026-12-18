@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { LiveRows } from '../particles3d/liveRows';
+import { POSE_WRITE_PRIORITY, type LiveRows } from '../particles3d/liveRows';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 import { copyInstances, type PreparedCopy } from './instanceCopy';
 import type { LiveGpuPose } from './useSettledParticles';
@@ -31,11 +31,11 @@ export function useCopiedPose(live: LiveGpuPose, copy: PreparedCopy, sections: n
   }, [live, copy, rows]);
 }
 
-/** Copies each new pose in its frame. Mount it before the draws that write the rows, so they see it. */
+/** Copies each new pose in its frame, before the draws that read the rows. */
 export function PoseCopy({ pose }: { pose: CopiedPose }) {
   const [current] = useState(() => ({ pose }));
   current.pose = pose;
-  useFrame(() => copyNewPose(current.pose));
+  useFrame(() => copyNewPose(current.pose), POSE_WRITE_PRIORITY);
   return null;
 }
 

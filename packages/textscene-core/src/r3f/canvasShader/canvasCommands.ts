@@ -194,6 +194,8 @@ function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   const floats = instanceFloats(words);
   const stride = floats.length / count;
   for (let instance = 0; instance < count; instance++) {
+    // A hidden particle lies at infinity (particles_copy.glsl:213), and bounds nothing.
+    if (!Number.isFinite(floats[instance * stride + 3]!)) continue;
     const placed = instanceTransformInto(instancePlacement, floats, instance * stride);
     multiplyTransform2DInto(placed, transform, placed);
     growByPoint(box, placed, min.x, min.y);

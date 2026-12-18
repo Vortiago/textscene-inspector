@@ -14,7 +14,7 @@ import { useMeshAabb } from '../../meshinstance3d/meshAabb';
 import { useParticleResources } from '../../../shared/cpuparticles/useParticleResources';
 import { writeParticlesAabb } from './ownAabb';
 import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
-import type { LiveRows } from '../../../shared/particles3d/liveRows';
+import { POSE_WRITE_PRIORITY, type LiveRows } from '../../../shared/particles3d/liveRows';
 import { CPU_PARTICLE_ROWS } from '../../../../godot/scene/multiMesh.js';
 import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
 import {
@@ -103,7 +103,7 @@ function PoseStepper({ pose }: { pose: LivePose }) {
     if (step <= 0) return;
     current.pose.delta = step;
     withFrameStep(gl, 'Particles', stepPose, current.pose);
-  });
+  }, POSE_WRITE_PRIORITY);
   return null;
 }
 

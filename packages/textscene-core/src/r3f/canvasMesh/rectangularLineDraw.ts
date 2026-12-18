@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
 import { afterInclude, editedProgram } from '../programEdit/chunkPatch';
@@ -60,7 +61,7 @@ export const RECTANGULAR_LINES: ProgramInjection = {
  * Writes the viewport of the target the line draws into.
  * @perFrame
  */
-function writeLineViewport(renderer: THREE.WebGLRenderer): void {
+export function writeLineViewport(renderer: THREE.WebGLRenderer): void {
   renderer.getCurrentViewport(lineViewport.value);
 }
 
@@ -71,34 +72,28 @@ export function useRectangularLines(lines: THREE.BufferGeometry): THREE.BufferGe
   return quads;
 }
 
-type DrawHook = (renderer: THREE.WebGLRenderer) => void;
-
-/** The draw hook of line quads over `lines`, which `beforeDraw` may move in place before each draw. */
-class LineDraw {
+/** The quads of `lines`, whose vertices a frame writes in place: each frame rewrites them once they move. */
+class LineQuadsRewrite {
   private writtenVersion: number;
 
   constructor(
     private readonly lines: THREE.BufferGeometry,
-    private readonly quads: THREE.BufferGeometry,
-    private readonly beforeDraw: () => void
+    private readonly quads: THREE.BufferGeometry
   ) {
     this.writtenVersion = positionVersion(lines);
-    // Unbounded like the lines: their vertices move after the cull.
+    // Unbounded like the lines, which move after a cull.
     quads.boundingSphere = lines.boundingSphere && lines.boundingSphere.clone();
   }
 
   /**
-   * A kept function, as a draw hook takes it.
+   * A kept function, as `useFrame` takes it.
    * @perFrame
    */
-  readonly draw = (renderer: THREE.WebGLRenderer): void => {
-    this.beforeDraw();
+  readonly rewrite = (): void => {
     const version = positionVersion(this.lines);
-    if (version !== this.writtenVersion) {
-      this.writtenVersion = version;
-      rewriteRectangularLines(this.lines, this.quads);
-    }
-    writeLineViewport(renderer);
+    if (version === this.writtenVersion) return;
+    this.writtenVersion = version;
+    rewriteRectangularLines(this.lines, this.quads);
   };
 }
 
@@ -108,14 +103,15 @@ function positionVersion(lines: THREE.BufferGeometry): number {
   return position instanceof THREE.InterleavedBufferAttribute ? position.data.version : position.version;
 }
 
-/** The draw hook of line quads: `writeLineViewport`, after `beforeDraw` and a quad rewrite when it is set. */
-export function useLineDraw(
-  lines: THREE.BufferGeometry,
-  quads: THREE.BufferGeometry,
-  beforeDraw: (() => void) | undefined
-): DrawHook {
-  return useMemo(
-    () => (beforeDraw ? new LineDraw(lines, quads, beforeDraw).draw : writeLineViewport),
-    [lines, quads, beforeDraw]
-  );
+/** Keeps `quads` on `lines`, which a frame writes at `ROWS_COPY_PRIORITY`: this runs after it, at 0. */
+export function LineQuadsFollow({
+  lines,
+  quads,
+}: {
+  lines: THREE.BufferGeometry;
+  quads: THREE.BufferGeometry;
+}) {
+  const { rewrite } = useMemo(() => new LineQuadsRewrite(lines, quads), [lines, quads]);
+  useFrame(rewrite);
+  return null;
 }

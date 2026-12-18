@@ -30,8 +30,8 @@ export interface CanvasSurface {
   isUntextured?: boolean;
   /** A ref of each object that draws the surface: classic, or a side of the canvas template's. */
   meshRef?: (drawn: THREE.Object3D | null) => void | (() => void);
-  /** Runs before each classic draw, so a geometry that moves each frame catches up with no React render. */
-  beforeDraw?: () => void;
+  /** Whether its geometry is written again in place in a frame, before the draw, with no React render. */
+  isMoving?: boolean;
 }
 
 /** A surface's vertices in Godot's 2D space: +Y down, and V down from the top of the image. */

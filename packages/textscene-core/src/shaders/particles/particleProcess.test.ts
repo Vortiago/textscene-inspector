@@ -250,3 +250,24 @@ describe('stepFlags', () => {
     expect(stepFlags(0, false)).toEqual({ clear: true, sub_emitter_mode: false });
   });
 });
+
+describe('ParticleProcess.read', () => {
+  it('gives the same words each read, which the next read writes over', () => {
+    const particles = transpileParticles('shader_type particles; void process(){}');
+    const process = new ParticleProcess(particles, 2, 1);
+    let fill = 1;
+    const renderer = {
+      readRenderTargetPixels: (...args: unknown[]) => (args[5] as Uint32Array).fill(fill++),
+    } as unknown as THREE.WebGLRenderer;
+    try {
+      const first = process.read(renderer);
+      const second = process.read(renderer);
+
+      expect(second).toBe(first);
+      expect(second[0]).toBe(2);
+    } finally {
+      process.dispose();
+      disposeParticles(particles);
+    }
+  });
+});

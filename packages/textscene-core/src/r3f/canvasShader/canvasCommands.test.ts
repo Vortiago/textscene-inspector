@@ -489,4 +489,20 @@ describe('the item rect of one command', () => {
 
     expect(boxOf(scaled)).toEqual(corners([1, -104], [205, 0]));
   });
+
+  it('leaves out a hidden particle, whose instance lies at infinity', () => {
+    const hidden = {
+      transform: new Float32Array([0, 0, 0, -Infinity, 0, 0, 0, -Infinity]),
+      color: null,
+      customData: null,
+    };
+    const placed = { transform: new Float32Array([1, 0, 0, 4, 0, 1, 0, 0]), color: null, customData: null };
+    const particles: CanvasShaderCommand = {
+      kind: 'multimesh',
+      arrays: SQUARE,
+      instances: canvasInstances([placed, hidden]),
+    };
+
+    expect(boxOf(particles)).toEqual(corners([4, -2], [6, 0]));
+  });
 });

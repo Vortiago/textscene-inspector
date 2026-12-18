@@ -46,7 +46,6 @@ import {
   restartStep,
   sampleParam,
   settle,
-  settleFrameTime,
   tintParticle,
   type ParticleCurves,
   type RestartClock,
@@ -77,7 +76,7 @@ import {
   type Vector2,
 } from '../../../godot/math/vector.js';
 import { CPUParticles2DDrawOrder, CPUParticles2DEmissionShape } from '../../../godot/scene/particles2d';
-import { CPU_PARTICLES_ZERO_DELTA_FLOOR, CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
+import { CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
 
 /** A particle's `Transform2D`, which the process loop writes in place, as Godot's `Particle`. */
 type ParticleTransform = { -readonly [K in keyof Transform2DColumns]: number };
@@ -184,8 +183,10 @@ export function settleParticles(authored: ParticleSimInput): SettledParticles | 
     speedScale: props.speed_scale,
   };
   settle(emitter, (frameTime) => particlesProcess(state, input, frameTime));
-  for (const delta of firstDrawSteps(emitter)) particlesProcess(state, input, delta);
-  return { input, emitter, state };
+  const settled = { input, emitter, state };
+  // The first draw's internal process runs at a zero frame delta (`cpu_particles_2d.cpp:742-761`).
+  advanceParticles(settled, 0);
+  return settled;
 }
 
 /**
@@ -237,17 +238,6 @@ function storedInput(input: ParticleSimInput): ParticleSimInput {
     colorRamp: input.colorRamp && storedGradient(input.colorRamp),
     colorInitialRamp: input.colorInitialRamp && storedGradient(input.colorInitialRamp),
   };
-}
-
-/** The first draw's steps at a zero frame delta (`cpu_particles_2d.cpp:742-761`). */
-function firstDrawSteps(emitter: SettledEmitter): number[] {
-  if (emitter.fixedFps <= 0) return [0];
-  const frameTime = settleFrameTime(emitter);
-  const steps: number[] = [];
-  for (let todo = CPU_PARTICLES_ZERO_DELTA_FLOOR; todo >= frameTime; todo -= frameTime) {
-    steps.push(frameTime * f(emitter.speedScale));
-  }
-  return steps;
 }
 
 interface SimState {

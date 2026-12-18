@@ -184,7 +184,7 @@ async function frameChannel() {
       <FrameChild />
     </>
   );
-  return { pushFrame: claim!.pushFrame, take: take! };
+  return { pushFrame: claim!.pushFrame, publish: claim!.publish, take: take! };
 }
 
 /** `count` emissions of one word each, numbered from `first`. */
@@ -212,6 +212,13 @@ describe('frame emissions', () => {
     const { pushFrame, take } = await frameChannel();
     pushFrame(numbered(1, 3), 10);
     expect(take(2)).toEqual(numbered(1, 2));
+  });
+
+  it("drops the frames of a parent's earlier run once it publishes a new settle", async () => {
+    const { pushFrame, publish, take } = await frameChannel();
+    pushFrame(numbered(1, 1), 10);
+    await ReactThreeTestRenderer.act(async () => publish(NO_EMISSIONS));
+    expect(take(10)).toBeNull();
   });
 
   it('hands over empty emissions from a frame that emitted none', async () => {

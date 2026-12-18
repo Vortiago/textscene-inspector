@@ -98,8 +98,10 @@ export class ParticleProcess {
   private limits: Uint32Array;
   /** Written by `historyWords` for a trail's frames, at the length they fill. */
   private history: Uint32Array | null = null;
-  /** Written by each read: a playing view reads every frame. */
-  private texels: Uint32Array | null = null;
+  /** The rows a read takes, fixed by the amount and the layout. */
+  private readonly readRows: ReadRows;
+  /** Written by each read, and its particles' view of them: a playing view reads every frame. */
+  private kept: { readonly texels: Uint32Array; readonly words: Uint32Array } | null = null;
 
   /** A trail gives each particle `sections` elements: its head, then the sections that replay it. */
   constructor(
@@ -114,6 +116,7 @@ export class ParticleProcess {
     this.next = rowTarget(rows);
     this.sourceWords = sourceBufferWords(inputs.sourceEmissions);
     this.limits = new Uint32Array(amount).fill(UNLIMITED);
+    this.readRows = readRowsOf(this.element, amount * sections);
   }
 
   /** How many calls of each particle's next step `emit_subparticle` answers true. */
@@ -274,10 +277,10 @@ export class ParticleProcess {
 
   /** Each particle's sections, as `particles.data` holds them, valid until the next read of this process. */
   read(renderer: THREE.WebGLRenderer): Uint32Array {
-    const { y, rows, firstWord } = this.particleRows();
-    const texels = this.keptTexels(rows);
+    const { y, rows } = this.readRows;
+    const { texels, words } = this.keptRead();
     renderer.readRenderTargetPixels(this.current, 0, y, ROW_TEXELS, rows, texels);
-    return this.particleWords(texels, firstWord);
+    return words;
   }
 
   /** `read` once the GPU has run every step, without holding the main thread while it does. */
@@ -289,33 +292,18 @@ export class ParticleProcess {
     renderer: THREE.WebGLRenderer,
     target: THREE.WebGLRenderTarget
   ): Promise<Uint32Array> {
-    const { y, rows, firstWord } = this.particleRows();
-    const texels = this.keptTexels(rows);
+    const { y, rows } = this.readRows;
+    const { texels, words } = this.keptRead();
     await renderer.readRenderTargetPixelsAsync(target, 0, y, ROW_TEXELS, rows, texels);
-    return this.particleWords(texels, firstWord);
+    return words;
   }
 
-  private keptTexels(rows: number): Uint32Array {
-    return (this.texels ??= new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS));
-  }
-
-  /** The rows that hold the particles, and where their first word sits in a read of those rows. */
-  private particleRows(): { y: number; rows: number; firstWord: number } {
-    const { firstTexel, texels } = this.element;
-    const y = Math.floor(firstTexel / ROW_TEXELS);
-    const end = firstTexel + this.amount * this.sections * texels;
-    return {
-      y,
-      rows: Math.ceil(end / ROW_TEXELS) - y,
-      firstWord: (firstTexel - y * ROW_TEXELS) * TEXEL_WORDS,
-    };
-  }
-
-  private particleWords(texels: Uint32Array, firstWord: number): Uint32Array {
-    return texels.subarray(
-      firstWord,
-      firstWord + this.amount * this.sections * this.element.texels * TEXEL_WORDS
-    );
+  /** The same words each read, so a reader kept over them stays valid. */
+  private keptRead(): { readonly texels: Uint32Array; readonly words: Uint32Array } {
+    if (this.kept) return this.kept;
+    const { rows, firstWord, wordCount } = this.readRows;
+    const texels = new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS);
+    return (this.kept = { texels, words: texels.subarray(firstWord, firstWord + wordCount) });
   }
 
   dispose(): void {
@@ -349,6 +337,26 @@ function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: C
 }
 
 /** The rows of the row texture that holds `amount` particles. */
+/** The rows that hold the particles, where their first word sits in a read of those rows, and their words. */
+interface ReadRows {
+  readonly y: number;
+  readonly rows: number;
+  readonly firstWord: number;
+  readonly wordCount: number;
+}
+
+function readRowsOf(element: ElementTarget, elements: number): ReadRows {
+  const { firstTexel, texels } = element;
+  const y = Math.floor(firstTexel / ROW_TEXELS);
+  const end = firstTexel + elements * texels;
+  return {
+    y,
+    rows: Math.ceil(end / ROW_TEXELS) - y,
+    firstWord: (firstTexel - y * ROW_TEXELS) * TEXEL_WORDS,
+    wordCount: elements * texels * TEXEL_WORDS,
+  };
+}
+
 export function particleRows(element: ElementTarget, amount: number): number {
   return Math.max(1, Math.ceil((element.firstTexel + amount * element.texels) / ROW_TEXELS));
 }
