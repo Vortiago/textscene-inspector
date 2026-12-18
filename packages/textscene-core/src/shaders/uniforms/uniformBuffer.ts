@@ -1,4 +1,7 @@
-/** A uniform buffer of `bytes`, allocated once so an upload never reallocates the store a draw may read. */
+/**
+ * A uniform buffer of `bytes`, allocated once so an upload never reallocates the store a draw may read.
+ * @canonical Allocate a uniform buffer's store once
+ */
 export function allocated(gl: WebGL2RenderingContext, bytes: number): WebGLBuffer {
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);

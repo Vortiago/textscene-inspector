@@ -85,7 +85,8 @@ describe('drawsOutsideList', () => {
     mesh.onBeforeRender = () => during.push(drawsOutsideList());
     const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
 
-    drawSurface(renderer, scene(mesh), camera(), { object: mesh, material, group: null }, material);
+    const surface = { object: mesh, material, group: null, geometry: mesh.geometry };
+    drawSurface(renderer, scene(mesh), camera(), surface, material);
 
     expect([...during, drawsOutsideList()]).toEqual([true, false]);
   });

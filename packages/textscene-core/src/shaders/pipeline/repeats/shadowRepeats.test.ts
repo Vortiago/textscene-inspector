@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import { setPassCast, setShadowCaster, type ShadowCast } from '../shadowCasters';
+import { setPassCast, setShadowCaster, shadowCasterOf, type ShadowCast } from '../shadowCasters';
 import { repeatedDrawOf } from './repeatedDraw';
 import { setRepeatInstance, setRepeatMaterial } from './repeatSources';
-import { drawsInShadowRun, startShadowViews, takeMembersPastFirst } from './shadowRepeats';
+import { casterLookupNow, drawsInShadowRun, startShadowViews, takeMembersPastFirst } from './shadowRepeats';
 
 const GEOMETRY = new THREE.BoxGeometry();
 const CAST: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 0, usesPancake: false };
@@ -127,5 +127,11 @@ describe('drawsInShadowRun', () => {
 
     expect(drawn[0]).not.toBe(drawn[1]);
     expect(drawn.slice(2)).toEqual(drawn.slice(0, 2));
+  });
+});
+
+describe('casterLookupNow', () => {
+  it("looks up three's shared depth outside a walk's run", () => {
+    expect(casterLookupNow()).toBe(shadowCasterOf);
   });
 });

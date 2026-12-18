@@ -41,6 +41,7 @@ export function depthLayer(depth: number, zMax: number): number {
 
 /**
  * Leaves out `uses_forward_gi`, which only VoxelGI and SDFGI set (render_forward_clustered.h:505-519).
+ * @canonical Order two surfaces by Godot's repeat sort key
  * @perFrame
  */
 export function compareSurfaceKeys(a: SurfaceKey, b: SurfaceKey): number {

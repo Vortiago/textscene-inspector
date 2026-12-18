@@ -63,6 +63,7 @@ export function drawnRepeatOf(object: THREE.Object3D): readonly THREE.Object3D[]
 
 /**
  * The repeated draw `geometry` belongs to, or none for a draw of one instance.
+ * @canonical Find the repeated draw of a drawn geometry
  * @perFrame
  */
 export function repeatedDrawOf(geometry: THREE.BufferGeometry | null): RepeatedDraw | undefined {

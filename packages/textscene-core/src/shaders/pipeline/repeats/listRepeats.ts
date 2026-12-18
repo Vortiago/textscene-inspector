@@ -33,7 +33,10 @@ const installed = new WeakSet<THREE.WebGLRenderer>();
 /** Each draw's repeat fields, kept with the item three reuses from render to render. */
 const repeatOf = perObject((_draw: RepeatableDraw) => new SurfaceRepeat());
 
-/** Godot repeats in its colour and alpha lists (render_forward_clustered.cpp:1887-1889). */
+/**
+ * Godot repeats in its colour and alpha lists (render_forward_clustered.cpp:1887-1889).
+ * @canonical Repeat equal draws of a renderer's render lists
+ */
 export function installListRepeats(renderer: THREE.WebGLRenderer): void {
   if (installed.has(renderer)) return;
   installed.add(renderer);

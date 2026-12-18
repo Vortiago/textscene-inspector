@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import {
+  fillSurfaceFields,
   fillSurfaceRepeat,
+  fillViewFields,
   REPEAT_LIGHTMAP,
   REPEAT_PROJECTOR,
   REPEAT_SOFT_SHADOW,
@@ -119,5 +121,47 @@ describe('fillSurfaceRepeat', () => {
     mesh.geometry = geometry;
 
     expect(filled(mesh, PERSPECTIVE)!.canRepeat).toBe(false);
+  });
+});
+
+describe('fillSurfaceFields', () => {
+  it('fills nothing for a material whose draws never repeat', () => {
+    const mesh = instanceAt(-5, new THREE.MeshBasicMaterial());
+    const draw = { object: mesh, material: mesh.material as THREE.Material, group: null };
+
+    expect(fillSurfaceFields(new SurfaceRepeat(), draw, GEOMETRY, SCENE)).toBe(false);
+  });
+});
+
+describe('fillViewFields', () => {
+  it('measures each view afresh from the fields its pass filled once', () => {
+    const mesh = instanceAt(-9, material());
+    const draw = { object: mesh, material: mesh.material as THREE.Material, group: null };
+    const repeat = new SurfaceRepeat();
+    fillSurfaceFields(repeat, draw, GEOMETRY, SCENE);
+    const far = new THREE.PerspectiveCamera(70, 1, 1, 161);
+    far.position.z = 70;
+
+    fillViewFields(repeat, null, GEOMETRY, PERSPECTIVE);
+    const near = repeat.key.depthLayer;
+    fillViewFields(repeat, null, GEOMETRY, viewThrough(far));
+
+    expect([near, repeat.key.depthLayer]).toEqual([0, 7]);
+  });
+
+  it('reads the cull of the view it measures', () => {
+    const instance: RepeatInstance = { isDrawn: (pass) => pass === 'colour', lodIndex: () => 0 };
+    const mesh = instanceAt(-5, material(), instance);
+    const repeat = new SurfaceRepeat();
+    fillSurfaceFields(
+      repeat,
+      { object: mesh, material: mesh.material as THREE.Material, group: null },
+      GEOMETRY,
+      SCENE
+    );
+
+    fillViewFields(repeat, null, GEOMETRY, viewThrough(new THREE.PerspectiveCamera(), 'shadow'));
+
+    expect(repeat.isDrawn).toBe(false);
   });
 });
