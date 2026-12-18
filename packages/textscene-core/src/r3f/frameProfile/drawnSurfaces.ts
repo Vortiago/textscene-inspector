@@ -50,7 +50,10 @@ export function drawnCount(geometry: THREE.BufferGeometry, group: DrawGroup | nu
   return end - start;
 }
 
-/** Godot's `_indices_to_primitives` (rasterizer_scene_gles3.cpp) for the primitive `object` draws. */
+/**
+ * Godot's `_indices_to_primitives` (rasterizer_scene_gles3.cpp) for the primitive `object` draws.
+ * @perFrame
+ */
 export function primitivesOf(object: THREE.Object3D, vertices: number): number {
   const line = object as THREE.Line;
   if (line.isLine) return (object as THREE.LineSegments).isLineSegments ? vertices / 2 : vertices - 1;

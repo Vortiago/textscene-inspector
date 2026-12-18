@@ -134,10 +134,7 @@ function castViewBuffer(
   return buffer;
 }
 
-/**
- * Godot's worker threads are the device's cores (os.h:335).
- * @perFrame
- */
+/** @perFrame */
 function resizeViewBuffer(
   viewBuffer: ViewBuffer,
   width: number,
@@ -146,6 +143,15 @@ function resizeViewBuffer(
 ): void {
   const { sizedFor } = viewBuffer;
   if (sizedFor[0] === width && sizedFor[1] === height && sizedFor[2] === raysPerThread) return;
+  sizeViewBuffer(viewBuffer, width, height, raysPerThread);
+}
+
+/**
+ * Godot's worker threads are the device's cores (os.h:335).
+ * @notPerFrame it runs only when the viewport size or the ray budget changes
+ */
+function sizeViewBuffer(viewBuffer: ViewBuffer, width: number, height: number, raysPerThread: number): void {
+  const { sizedFor } = viewBuffer;
   sizedFor[0] = width;
   sizedFor[1] = height;
   sizedFor[2] = raysPerThread;

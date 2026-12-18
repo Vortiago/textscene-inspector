@@ -65,7 +65,10 @@ function worldVertices(local: Float32Array, matrixWorld: THREE.Matrix4): Float32
 // eslint-disable-next-line no-restricted-syntax -- a scene's last occluder deletes its entry
 const scenes = new WeakMap<THREE.Scene, SceneOccluders>();
 
-/** The occluders of `scene`, or null for none. */
+/**
+ * The occluders of `scene`, or null for none.
+ * @perFrame
+ */
 export function sceneOccluders(scene: THREE.Scene): SceneOccluders | null {
   return scenes.get(scene) ?? null;
 }

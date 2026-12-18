@@ -22,6 +22,8 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   'godot/classdb/propertyDescriptor.ts#handRowKeys',
   // The preprocessor refuses any NotPortable, and the refusal tests name the class each case throws.
   'godot/expression/execute.ts#UnportedExpression',
+  // The cast's buffer hides which of Godot's nine offsets a frame took, so the test reads each one.
+  'godot/rendering/occlusion/raycastBuffer.ts#occlusionJitter',
   // The Expression coverage test names the constructor registration each case reaches.
   'godot/variant/construct/construct.ts#constructorFor',
   // The preprocessor refuses any NotPortable, and the refusal tests name the class each case throws.

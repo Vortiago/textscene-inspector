@@ -332,12 +332,7 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   // material_overlay included, so one entry covers every leaf. The rest tune
   // baking, culling and draw order.
   GeometryInstance3D: {
-    linterOnly: [
-      'gi_lightmap_texel_scale',
-      'ignore_occlusion_culling',
-      'sorting_offset',
-      'sorting_use_aabb_center',
-    ],
+    linterOnly: ['gi_lightmap_texel_scale', 'sorting_offset', 'sorting_use_aabb_center'],
     reason:
       'The geometry base parser leaves the bake, culling and draw-order settings above to the validator.',
   },
