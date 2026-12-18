@@ -1,16 +1,16 @@
 ---
 type: OccluderInstance3D
 category: 3D
-status: linter-only
-fixture: unit-occluder-instance-3d.tscn
-# image: unit-occluder-instance-3d
-visual: false
-renders_as: nothing (a transform-only group)
+status: done
+fixture: occlusion-culling/unit-occlusion-culling.tscn
+image: unit-occlusion-culling
+camera: Root/Camera3D
+renders_as: nothing of its own, a culler of the meshes wholly behind its occluder
 ---
 
 # OccluderInstance3D
 
-Holds a baked occluder shape for Godot's occlusion culling. It draws nothing at runtime, so the previewer renders it as a transform-only group (ADR-0008) and its children still show.
+Holds a baked occluder shape for Godot's occlusion culling. It draws nothing, and its children still show. When the project turns `rendering/occlusion_culling/use_occlusion_culling` on, a mesh wholly hidden behind the occluders, as seen from the camera, is not drawn. A SubViewport culls only with its own `use_occlusion_culling` on. A mesh with `ignore_occlusion_culling` always draws, and an occluded mesh still casts its shadows. The comparison shows the sphere behind the wall culled, and the sphere that ignores culling and the bar past the wall's edge drawn.
 
 The selection box is the AABB of the occluder: the vertices its mesh builds, grown from the origin (`occluder_instance_3d.cpp:50-58`). A polygon that cannot triangulate has no box.
 
