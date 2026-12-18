@@ -22,6 +22,8 @@ describe('rootViewportDescription', () => {
       transparentBackground: false,
       requestsClear: true,
       mipmapBias: 0,
+      meshLodThreshold: 1,
+      scaling3dScale: 1,
       positionalShadowAtlas: { size: 4096, quadrantShadows: [4, 4, 16, 64] },
       anisotropicLevel: 2,
       camera: 'editor',
@@ -45,6 +47,8 @@ describe('rootViewportDescription', () => {
         'lights_and_shadows/positional_shadow/atlas_quadrant_2_subdiv=1',
         'textures/default_filters/anisotropic_filtering_level=4',
         'environment/defaults/default_environment="res://default_env.tres"',
+        'mesh_lod/lod_change/threshold_pixels=4.0',
+        'scaling_3d/scale=0.5',
       ].join('\n')
     );
 
@@ -58,6 +62,8 @@ describe('rootViewportDescription', () => {
       positionalShadowAtlas: { size: 512, quadrantShadows: [4, 4, 1, 64] },
       anisotropicLevel: 4,
       fallbackEnvironment: 'res://default_env.tres',
+      meshLodThreshold: 4,
+      scaling3dScale: 0.5,
     });
   });
 
@@ -106,6 +112,7 @@ describe('subViewportDescription', () => {
     transparent_bg: true,
     render_target_clear_mode: SubViewportClearMode.NEVER,
     texture_mipmap_bias: 0.25,
+    mesh_lod_threshold: 8,
     anisotropic_filtering_level: 4,
     positional_shadow_atlas_size: 1024,
     positional_shadow_atlas_quad_0: 4,
@@ -123,6 +130,8 @@ describe('subViewportDescription', () => {
       transparentBackground: true,
       requestsClear: false,
       mipmapBias: 0.25,
+      meshLodThreshold: 8,
+      scaling3dScale: 1,
       positionalShadowAtlas: { size: 1024, quadrantShadows: [64, 16, 4, 1] },
       anisotropicLevel: 4,
       camera: 'current',

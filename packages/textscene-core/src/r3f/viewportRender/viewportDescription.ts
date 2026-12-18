@@ -11,7 +11,9 @@ import type { SubViewportProperties } from '../../nodes/viewport/subviewport/typ
 import {
   projectAnisotropicFilteringLevel,
   projectDefaultEnvironmentPath,
+  projectMeshLodThreshold,
   projectMsaaModes,
+  projectScaling3dScale,
   projectPositionalShadowAtlas,
   projectTextureMipmapBias,
   projectTransparentBackground,
@@ -31,6 +33,10 @@ export interface ViewportDescription {
   /** False when the target never asks for a clear: its clear colour is black (`texture_storage.cpp:4033`). */
   requestsClear: boolean;
   mipmapBias: number;
+  /** `mesh_lod_threshold`, in pixels. */
+  meshLodThreshold: number;
+  /** The project's `rendering/scaling_3d/scale`. */
+  scaling3dScale: number;
   positionalShadowAtlas: PositionalShadowAtlasSettings;
   anisotropicLevel: number;
   /** `editor`: the free or previewed camera. `current`: the current camera the scene holds. */
@@ -53,6 +59,8 @@ export function rootViewportDescription(settings: ProjectSettings | null): Viewp
     transparentBackground: projectTransparentBackground(settings),
     requestsClear: true,
     mipmapBias: projectTextureMipmapBias(settings),
+    meshLodThreshold: projectMeshLodThreshold(settings),
+    scaling3dScale: projectScaling3dScale(settings),
     positionalShadowAtlas: projectPositionalShadowAtlas(settings),
     anisotropicLevel: projectAnisotropicFilteringLevel(settings),
     camera: 'editor',
@@ -81,6 +89,7 @@ type SubViewportFacts = Pick<
   | 'transparent_bg'
   | 'render_target_clear_mode'
   | 'texture_mipmap_bias'
+  | 'mesh_lod_threshold'
   | 'anisotropic_filtering_level'
   | 'positional_shadow_atlas_size'
   | 'positional_shadow_atlas_quad_0'
@@ -103,6 +112,8 @@ export function subViewportDescription(
     transparentBackground: properties.transparent_bg,
     requestsClear: properties.render_target_clear_mode !== SubViewportClearMode.NEVER,
     mipmapBias: properties.texture_mipmap_bias ?? root.mipmapBias,
+    meshLodThreshold: properties.mesh_lod_threshold,
+    scaling3dScale: root.scaling3dScale,
     positionalShadowAtlas: viewportPositionalShadowAtlas(
       properties.positional_shadow_atlas_size,
       [

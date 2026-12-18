@@ -125,6 +125,12 @@ Each SubViewport keeps its own current Camera3D and Camera2D, apart from the roo
 A canvas shader inside the viewport reads the SDF of its occluders at the viewport's `sdf_oversize` and
 `sdf_scale`. The root window reads `rendering/2d/sdf/oversize` and `rendering/2d/sdf/scale` of the project.
 
+## Mesh LOD threshold
+
+A mesh inside the viewport picks its LOD against the viewport's own `mesh_lod_threshold` over its width.
+The root window reads `rendering/mesh_lod/lod_change/threshold_pixels` of the project. 0 draws every
+surface whole.
+
 ## Known limitations
 
 - **Approximated** A consumer surface inside its own viewport's frustum samples a target still being written, with a driver-defined result.

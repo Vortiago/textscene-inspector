@@ -4,6 +4,7 @@
  * scene names it, so it claims no type name and no bus slot.
  */
 import { STRING_ARRAY_FORMS, packedArrayBody } from '../godot/variant/variantParser.js';
+import { DEFAULT_MESH_LOD_THRESHOLD } from '../godot/rendering/meshLod.js';
 import {
   STRING_LITERAL_RE,
   STRING_LITERAL_SOURCE,
@@ -636,6 +637,19 @@ export const projectDecalFilter = (settings: ProjectSettings | null): number =>
 /** `rendering/textures/light_projectors/filter` (`renderer_scene_render_rd.cpp:1731`). */
 export const projectLightProjectorFilter = (settings: ProjectSettings | null): number =>
   projectAtlasFilter(settings, 'rendering/textures/light_projectors/filter');
+
+/** The root's `mesh_lod_threshold` (scene_tree.cpp:2103). */
+export function projectMeshLodThreshold(settings: ProjectSettings | null): number {
+  return (
+    parseOptionalFloat(settings?.['rendering/mesh_lod/lod_change/threshold_pixels']) ??
+    DEFAULT_MESH_LOD_THRESHOLD
+  );
+}
+
+/** It divides the main pass's LOD multiplier (renderer_scene_render_rd.cpp:1371). */
+export function projectScaling3dScale(settings: ProjectSettings | null): number {
+  return parseOptionalFloat(settings?.['rendering/scaling_3d/scale']) ?? 1;
+}
 
 /**
  * `rendering/textures/default_filters/texture_mipmap_bias`, which every viewport takes at

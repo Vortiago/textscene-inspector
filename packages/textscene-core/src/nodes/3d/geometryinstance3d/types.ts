@@ -17,6 +17,8 @@ export interface GeometryInstance3DProperties extends VisualInstance3DProperties
   customAabb: Aabb | null;
   /** `extra_cull_margin` grows the local box, including a custom one, before the node transform. */
   extraCullMargin: number;
+  /** `lod_bias`: scales each mesh LOD's error, so a larger bias keeps detail farther away. */
+  lodBias: number;
   /** The raw `material_override` reference, which draws every surface in place of its own material. */
   materialOverride: string | undefined;
   /** The raw `material_overlay` reference, which draws every surface a second time. */
@@ -37,6 +39,7 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
     | 'visibilityRange'
     | 'customAabb'
     | 'extraCullMargin'
+    | 'lodBias'
     | 'materialOverride'
     | 'materialOverlay'
     | 'instanceShaderParameters'
@@ -49,6 +52,7 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
   visibilityRange: NO_VISIBILITY_RANGE,
   customAabb: null,
   extraCullMargin: 0,
+  lodBias: 1,
   materialOverride: undefined,
   materialOverlay: undefined,
   instanceShaderParameters: {},

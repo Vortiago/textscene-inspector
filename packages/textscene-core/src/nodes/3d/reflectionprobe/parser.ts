@@ -3,6 +3,7 @@
  * setters leave them (`scene/3d/reflection_probe.cpp`).
  */
 
+import { DEFAULT_MESH_LOD_THRESHOLD } from '../../../godot/rendering/meshLod';
 import {
   loadedOriginOffset,
   REFLECTION_PROBE_DEFAULTS,
@@ -45,6 +46,11 @@ export function parseReflectionProbe(
       'ReflectionProbe blend_distance'
     ),
     maxDistance: parseMaxDistance(properties.max_distance),
+    meshLodThreshold: floatOr(
+      properties.mesh_lod_threshold,
+      DEFAULT_MESH_LOD_THRESHOLD,
+      'ReflectionProbe mesh_lod_threshold'
+    ),
     size,
     originOffset,
     boxProjection: boolOr(properties.box_projection, false, 'ReflectionProbe box_projection'),

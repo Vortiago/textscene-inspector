@@ -336,7 +336,6 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   GeometryInstance3D: {
     linterOnly: [
       'gi_lightmap_texel_scale',
-      'lod_bias',
       'ignore_occlusion_culling',
       'sorting_offset',
       'sorting_use_aabb_center',

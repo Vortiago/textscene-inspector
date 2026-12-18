@@ -86,6 +86,9 @@ The lenient parser reads every property above. A malformed value keeps Godot's d
 `max_distance` above 262144 clamps to it, and an `ambient_mode` outside 0 to 2 reads as
 `AMBIENT_DISABLED`.
 
+A capture picks each mesh's LOD against the probe's `mesh_lod_threshold` over the atlas size of 256
+(`renderer_scene_cull.cpp:3689`).
+
 ## Known limitations
 
 - **Approximated** A node or a light that changes after the load does not capture an ALWAYS probe again, where Godot captures it in each frame.

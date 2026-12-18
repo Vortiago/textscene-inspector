@@ -11,6 +11,8 @@ import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
 import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
+import type { SurfaceLod } from '../resources/meshes/surfaceLods';
+import { drawLod, drawnSurfaceLods, noteLodSaving, restoreLodDraw } from './meshLod/lodDraw';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -40,12 +42,15 @@ export interface DrawnInstance extends CasterBounds {
    * node never moves. False where the object's own pose is the node's.
    */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
+  /** The LOD of `lods` this render draws, or null for the full surface. */
+  pickLod(lods: readonly SurfaceLod[], isShadow: boolean, canvasWidth: number): SurfaceLod | null;
 }
 
 /** An instance with no visibility range, posed by its object alone. */
 export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   isVisible: true,
   nodeMatrixWorld: () => false,
+  pickLod: () => null,
 });
 
 /**
@@ -61,6 +66,27 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
   const material = (object as ShadowHookObject | null)?.material;
   if (!Array.isArray(material)) return material;
   return material[(group as ShadowHookGroup)?.materialIndex ?? 0];
+}
+
+/** @perFrame */
+function drawPickedLod(
+  renderer: THREE.WebGLRenderer,
+  instance: DrawnInstance,
+  geometry: THREE.BufferGeometry,
+  group: THREE.GeometryGroup | null,
+  isShadow: boolean
+): SurfaceLod | null {
+  const lods = drawnSurfaceLods(geometry, group);
+  if (!lods) return null;
+  const lod = instance.pickLod(lods, isShadow, renderer.domElement.width);
+  if (lod) drawLod(geometry, group, lod);
+  return lod;
+}
+
+/** The skip first: it holds the range the LOD set. */
+function restoreDraw(): void {
+  restoreSkippedDraw();
+  restoreLodDraw();
 }
 
 /** A drawing colour pass: the translated surface poses itself. */
@@ -79,14 +105,19 @@ export const skipColourDraw: CastRule['colourDraw'] = (renderer, geometry) => {
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
   const hooks: SurfaceDrawHooks = {
-    onBeforeRender(renderer, _scene, _camera, geometry) {
+    /** three calls it on the drawn object (r187 `WebGLRenderer.js:2171`). */
+    onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       if (!instance.isVisible) {
         skipDraw(renderer, geometry);
         return;
       }
+      // three passes the geometry group, or null for one material, typed as a `Group`.
+      const drawnGroup = group as unknown as THREE.GeometryGroup | null;
+      const lod = drawPickedLod(renderer, instance, geometry, drawnGroup, false);
+      if (lod) noteLodSaving(scene, this, geometry, drawnGroup, lod);
       rule.colourDraw(renderer, geometry);
     },
-    onAfterRender: restoreSkippedDraw,
+    onAfterRender: restoreDraw,
     /** @perFrame */
     onBeforeShadow(renderer, object, _camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
@@ -102,6 +133,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         skipDraw(renderer, geometry);
         return;
       }
+      drawPickedLod(renderer, instance, geometry, group as unknown as THREE.GeometryGroup | null, true);
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
       // three passes the geometry group, or null for one material, typed as a `Group`.
@@ -113,7 +145,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         return;
       }
     },
-    onAfterShadow: restoreSkippedDraw,
+    onAfterShadow: restoreDraw,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
   return hooks;

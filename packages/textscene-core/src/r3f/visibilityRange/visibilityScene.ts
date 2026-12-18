@@ -11,7 +11,9 @@ import {
   type VisibilityCullInstance,
 } from '../../godot/rendering/visibilityCull';
 import { NO_VISIBILITY_RANGE, type VisibilityRange } from '../../godot/rendering/visibilityRange';
-import { observeSceneCull } from '../sceneRenderCamera';
+import { observeSceneCull, observeSceneRenderEnd } from '../sceneRenderCamera';
+import { SceneLodViews } from '../meshLod/sceneLodViews';
+import type { InstanceLod } from '../meshLod/instanceLod';
 import { sceneSplitsHold } from '../../shaders/shadows/directional/fitSceneDirectionalShadows';
 import { compareTreeOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
@@ -49,6 +51,8 @@ export interface VisibilityInstance {
   worldBox(target: THREE.Box3): void;
   /** Takes the cull's result for the render about to draw: whether it draws, and its range fade. */
   apply(isVisible: boolean, fade: number): void;
+  /** Its mesh LOD pick, which reads the scene's views while it is registered. */
+  readonly lod?: InstanceLod;
 }
 
 interface InstanceState {
@@ -73,6 +77,7 @@ interface SceneInstances {
   instances: Map<VisibilityInstance, InstanceState>;
   /** Null once an instance joins, leaves or relinks, until the next cull rebuilds it. */
   topology: Topology | null;
+  lodViews: SceneLodViews;
   stopObserving: () => void;
 }
 
@@ -85,7 +90,9 @@ export function registerVisibilityInstance(scene: THREE.Scene, instance: Visibil
   const registry = scenes.get(scene) ?? createRegistry(scene);
   registry.instances.set(instance, { links: instance.links, hasResult: false, wasVisible: new WeakMap() });
   registry.topology = null;
+  if (instance.lod) instance.lod.views = registry.lodViews;
   return () => {
+    if (instance.lod) instance.lod.views = null;
     registry.instances.delete(instance);
     registry.topology = null;
     if (registry.instances.size > 0) return;
@@ -95,8 +102,21 @@ export function registerVisibilityInstance(scene: THREE.Scene, instance: Visibil
 }
 
 function createRegistry(scene: THREE.Scene): SceneInstances {
-  const registry: SceneInstances = { instances: new Map(), topology: null, stopObserving: () => {} };
-  registry.stopObserving = observeSceneCull(scene, (camera) => cullScene(scene, registry, camera));
+  const registry: SceneInstances = {
+    instances: new Map(),
+    topology: null,
+    lodViews: new SceneLodViews(),
+    stopObserving: () => {},
+  };
+  const stopCulling = observeSceneCull(scene, (camera, target) => {
+    registry.lodViews.open(camera, target);
+    cullScene(scene, registry, camera);
+  });
+  const stopClosing = observeSceneRenderEnd(scene, () => registry.lodViews.close());
+  registry.stopObserving = () => {
+    stopCulling();
+    stopClosing();
+  };
   scenes.set(scene, registry);
   return registry;
 }

@@ -19,6 +19,8 @@ import type { FadedSurface, FadedSurfaces } from '../materials/swappedMaterials'
 import type { NodePlace, VisibilityInstance, VisibilityLinks } from './visibilityScene';
 import { compareTreeOrder } from '../contexts/TreeOrderContext';
 import { copyAabb, UNPLACED } from './placements';
+import { InstanceLod } from '../meshLod/instanceLod';
+import type { SurfaceLod } from '../../resources/meshes/surfaceLods';
 
 /** Scratch for one `isPlaced`, `worldBox` or `isIndexed` call: the cull measures one instance at a time. */
 const nodeMatrix = new THREE.Matrix4();
@@ -42,6 +44,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   customAabb: Aabb | null = null;
   private extraCullMargin = 0;
   placement = UNPLACED;
+  readonly lod = new InstanceLod(this);
   private readonly surfaces = new Set<FadedSurface>();
 
   private get hasGeometryBase(): boolean {
@@ -56,6 +59,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     this.transparency = properties.transparency;
     this.customAabb = properties.customAabb;
     this.extraCullMargin = properties.extraCullMargin;
+    this.lod.bias = properties.lodBias;
   }
 
   /**
@@ -93,6 +97,10 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {
     return this.placement.nodeMatrixWorld(target);
+  }
+
+  pickLod(lods: readonly SurfaceLod[], isShadow: boolean, canvasWidth: number): SurfaceLod | null {
+    return this.lod.pick(lods, isShadow, canvasWidth);
   }
 
   apply(isVisible: boolean, rangeFade: number): void {

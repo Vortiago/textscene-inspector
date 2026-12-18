@@ -10,6 +10,8 @@ export interface ProbeCapture {
   readonly hasShadows: boolean;
   /** Whether the probe updates ALWAYS, so Godot draws its faces in every frame. */
   readonly isRealTime: boolean;
+  /** The probe's `mesh_lod_threshold`, in place of the viewport's (renderer_scene_cull.cpp:3689). */
+  readonly meshLodThreshold: number;
 }
 
 /**

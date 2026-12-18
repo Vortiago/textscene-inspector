@@ -350,6 +350,7 @@ export class SceneProbes {
       isInterior: probe.interior,
       hasShadows: probe.enableShadows,
       isRealTime: isRealTimeProbe(object),
+      meshLodThreshold: probe.meshLodThreshold,
     };
     const farPlanes = captureFarPlanes(probe.size, probe.originOffset, probe.maxDistance);
     const cameras = captureCameras(object.matrixWorld, probe.originOffset, farPlanes);
