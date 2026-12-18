@@ -4,6 +4,7 @@ import { copyInstances, readsCamera } from '../../../shared/gpuparticles/instanc
 import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
 import { PARTICLE_DRAW_USER_DATA } from '../../../../r3f/particleCollisions/particleDraw';
 import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
+import { heldRows } from '../../../shared/particles3d/liveRows';
 import { particleRows } from '../../../../godot/scene/multiMesh.js';
 import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
 import type { GPUParticles3DProperties } from './types';
@@ -35,12 +36,13 @@ export function ParticleDraws({ properties, settled, emissionTransform, bindPose
       }),
     [settled, emitter, drawOrder, transformAlign, emissionTransform, view, bindPoses]
   );
+  const live = useMemo(() => heldRows(buffer), [buffer]);
   // No live particle draws no pass: Godot draws an instance for none.
   if (buffer.length === 0) return null;
   return (
     <group userData={PARTICLE_DRAW_USER_DATA}>
       {drawPasses.map((mesh, pass) => (
-        <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={bindPoses?.length} rows={PLAIN_ROWS} />
+        <ParticleMesh key={pass} mesh={mesh} buffer={live} sections={bindPoses?.length} rows={PLAIN_ROWS} />
       ))}
     </group>
   );

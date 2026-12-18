@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceParticles, particleRows, settleParticles } from './simulate';
+import { advanceParticles, particleRows, settleParticles, writeParticleRows } from './simulate';
 import { ROW_OF_FOUR, simInput } from './cpuparticles3d.testkit';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
@@ -44,5 +44,15 @@ describe('advanceParticles', () => {
 
   it('steps nothing for an emitter that is not emitting (edge case)', () => {
     expect(advanceParticles(rowOfFour({ emitting: 'false' }), 0.1)).toBe(false);
+  });
+});
+
+describe('writeParticleRows', () => {
+  it('writes the rows of a later frame over the rows of an earlier one', () => {
+    const settled = rowOfFour({ lifetime: '0.15' });
+    const rows = particleRows(settled);
+    advanceParticles(settled, 0.1);
+    writeParticleRows(settled, rows);
+    expect(rows).toEqual(particleRows(settled));
   });
 });

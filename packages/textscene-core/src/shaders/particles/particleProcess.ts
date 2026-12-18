@@ -96,6 +96,8 @@ export class ParticleProcess {
   private sourceWords: Uint32Array;
   private limits: Uint32Array;
   private readonly frameWords = new WeakMap<ParticleFrame, Uint32Array>();
+  /** Written by each read: a playing view reads every frame. */
+  private texels: Uint32Array | null = null;
 
   /** A trail gives each particle `sections` elements: its head, then the sections that replay it. */
   constructor(
@@ -252,15 +254,7 @@ export class ParticleProcess {
     );
   }
 
-  /** Each particle's sections in turn, as `particles.data` holds them. */
-  read(renderer: THREE.WebGLRenderer): Uint32Array {
-    const { y, rows, firstWord } = this.particleRows();
-    const texels = new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS);
-    renderer.readRenderTargetPixels(this.current, 0, y, ROW_TEXELS, rows, texels);
-    return this.particleWords(texels, firstWord);
-  }
-
-  /** `read` once the GPU has run every step, without holding the main thread while it does. */
+  /** Each particle's sections, as `particles.data` holds them, valid until the next read of this process. */
   readAsync(renderer: THREE.WebGLRenderer): Promise<Uint32Array> {
     return this.readTarget(renderer, this.current);
   }
@@ -270,7 +264,7 @@ export class ParticleProcess {
     target: THREE.WebGLRenderTarget
   ): Promise<Uint32Array> {
     const { y, rows, firstWord } = this.particleRows();
-    const texels = new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS);
+    const texels = (this.texels ??= new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS));
     await renderer.readRenderTargetPixelsAsync(target, 0, y, ROW_TEXELS, rows, texels);
     return this.particleWords(texels, firstWord);
   }

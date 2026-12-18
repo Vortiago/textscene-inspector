@@ -105,11 +105,7 @@ import {
 } from '../../../shared/cpuparticles/process';
 import type { ParticleEmission } from '../../../../resources/materials/particleprocessmaterial/types';
 import type { CPUParticles3DSimulation } from './types';
-import {
-  PARTICLE_COLOR_OFFSET,
-  PARTICLE_CUSTOM_OFFSET,
-  writeTransformRows,
-} from '../../../shared/particles3d/particleBuffer';
+import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 export interface ParticleSim3DInput {
@@ -799,22 +795,61 @@ function flattenZ(p: Particle): void {
 }
 
 /** Index order, relative to the emitter, a zero transform if inactive (`cpu_particles_3d.cpp:1230-1318`). */
-export function particleRows({ input, state }: SettledParticles): Float32Array {
-  const { sim } = input;
+export function particleRows(settled: SettledParticles): Float32Array {
+  const { input, state } = settled;
   // The multimesh keeps the zeroed buffer `multimesh_allocate_data` gave it, every instance drawn.
-  if (!state) return new Float32Array(sim.amount * PARTICLE_INSTANCE_FLOATS);
-  const inverseEmission = inverseEmissionTransform(input.emissionTransform);
-  const rows = new Float32Array(state.particles.length * PARTICLE_INSTANCE_FLOATS);
-  state.particles.forEach((p, index) => {
+  const rows = new Float32Array((state?.particles.length ?? input.sim.amount) * PARTICLE_INSTANCE_FLOATS);
+  writeParticleRows(settled, rows);
+  return rows;
+}
+
+/** `particleRows` written over `rows`, which holds a row for every particle. */
+export function writeParticleRows({ input, state }: SettledParticles, rows: Float32Array): void {
+  if (!state) return;
+  const toNode = input.sim.localCoords ? null : inverseEmissionTransform(input.emissionTransform);
+  const particles = state.particles;
+  // Indexed, not `forEach`: no closure per frame.
+  for (let index = 0; index < particles.length; index++) {
+    const p = particles[index]!;
     const at = index * PARTICLE_INSTANCE_FLOATS;
-    if (p.active) {
-      const local = transform3DOf(p.basis, p.origin);
-      writeTransformRows(rows, at, sim.localCoords ? local : multiplyTransform3D(inverseEmission, local));
-    }
+    if (!p.active) rows.fill(0, at, at + PARTICLE_COLOR_OFFSET);
+    else if (toNode) writeTransformInto(rows, at, toNode, p);
+    else writeLocalRows(rows, at, p);
     writeColor(rows, at + PARTICLE_COLOR_OFFSET, p.color);
     rows.set(p.custom, at + PARTICLE_CUSTOM_OFFSET);
-  });
-  return rows;
+  }
+}
+
+/** The particle's own basis and origin as its rows. @perFrame */
+function writeLocalRows(rows: Float32Array, at: number, { basis, origin }: Particle): void {
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 3; column++) rows[at + row * 4 + column] = basis[row * 3 + column]!;
+  }
+  rows[at + 3] = origin.x;
+  rows[at + 7] = origin.y;
+  rows[at + 11] = origin.z;
+}
+
+/** `multiplyTransform3D(left, particle)` written as rows, rounded step for step as it rounds. @perFrame */
+function writeTransformInto(
+  rows: Float32Array,
+  at: number,
+  left: Transform3D,
+  { basis, origin }: Particle
+): void {
+  for (let row = 0; row < 3; row++) {
+    const leftRow = row === 0 ? left.basis_x : row === 1 ? left.basis_y : left.basis_z;
+    for (let column = 0; column < 3; column++) {
+      rows[at + row * 4 + column] = f(
+        f(f(basis[column]! * leftRow.x) + f(basis[3 + column]! * leftRow.y)) +
+          f(basis[6 + column]! * leftRow.z)
+      );
+    }
+    const offset = row === 0 ? left.origin.x : row === 1 ? left.origin.y : left.origin.z;
+    rows[at + row * 4 + 3] = f(
+      f(f(f(leftRow.x * origin.x) + f(leftRow.y * origin.y)) + f(leftRow.z * origin.z)) + offset
+    );
+  }
 }
 
 /**
@@ -825,11 +860,12 @@ export function particleRows({ input, state }: SettledParticles): Float32Array {
 export function particlesInDrawOrder(
   { input, state }: SettledParticles,
   rows: Float32Array,
-  viewAxis: Vector3 | null
+  viewAxis: Vector3 | null,
+  into?: Float32Array
 ): Float32Array {
   const order = state && drawOrder(state, input, viewAxis);
   if (!order) return rows;
-  const sorted = new Float32Array(rows.length);
+  const sorted = into ?? new Float32Array(rows.length);
   order.forEach((index, slot) => {
     sorted.set(
       rows.subarray(index * PARTICLE_INSTANCE_FLOATS, (index + 1) * PARTICLE_INSTANCE_FLOATS),

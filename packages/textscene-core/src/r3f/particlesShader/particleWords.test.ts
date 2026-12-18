@@ -93,7 +93,7 @@ describe('particlesOfWords', () => {
   }
 
   it('reads the columns, the origin and the attributes of a particle', () => {
-    const [particle] = particlesOfWords(wordsOf(1), LAYOUT);
+    const particle = particlesOfWords(wordsOf(1), LAYOUT).at(0);
     expect(particle).toMatchObject({
       active: true,
       columns: [
@@ -105,22 +105,31 @@ describe('particlesOfWords', () => {
       velocity: [0.5, 1.5, 2.5],
       custom: [5, 6, 7, 8],
     });
-    expect(particle!.color.map((lane) => Math.fround(lane))).toEqual([0.1, 0.2, 0.3, 0.4].map(Math.fround));
+    expect(particle.color.map((lane) => Math.fround(lane))).toEqual([0.1, 0.2, 0.3, 0.4].map(Math.fround));
   });
 
   it('reads the cycle above the frame shift and an inactive particle by its flag', () => {
-    const [particle] = particlesOfWords(wordsOf((3 << 16) | 2), LAYOUT);
+    const particle = particlesOfWords(wordsOf((3 << 16) | 2), LAYOUT).at(0);
     expect(particle).toMatchObject({ active: false, cycle: 3 });
   });
 
   it('reads a trail section that waits for its particle by its flag', () => {
-    const [particle] = particlesOfWords(wordsOf(4), LAYOUT);
+    const particle = particlesOfWords(wordsOf(4), LAYOUT).at(0);
     expect(particle).toMatchObject({ active: false, isTrailed: true });
   });
 
   it('reads one particle for each stride of words', () => {
     const words = new Uint32Array(LAYOUT.stride * 2);
     words.set(wordsOf(1), LAYOUT.stride);
-    expect(particlesOfWords(words, LAYOUT).map(({ active }) => active)).toEqual([false, true]);
+    const particles = particlesOfWords(words, LAYOUT);
+    expect(particles.length).toBe(2);
+    expect([particles.at(0).active, particles.at(1).active]).toEqual([false, true]);
+  });
+
+  it('refills one particle in place for each index', () => {
+    const words = new Uint32Array(LAYOUT.stride * 2);
+    words.set(wordsOf(1), LAYOUT.stride);
+    const particles = particlesOfWords(words, LAYOUT);
+    expect(particles.at(1)).toBe(particles.at(0));
   });
 });

@@ -24,44 +24,57 @@ const HIDDEN: Transform3D = {
   origin: { x: -Infinity, y: -Infinity, z: -Infinity },
 };
 
+/** The elements a pose reads by index: an array, or a reader that refills one particle each call. */
+export interface ParticleElements {
+  readonly length: number;
+  at(index: number): GpuParticle | undefined;
+}
+
 /** A particle with a trail draws while its head, the first of its sections, is active. */
-export function poseOfElements(elements: readonly GpuParticle[], pose: ElementPose): SettledGpuParticles {
+export function poseOfElements(elements: ParticleElements, pose: ElementPose): SettledGpuParticles {
   const sections = pose.layout?.sections ?? 1;
-  const heads = Array.from({ length: Math.floor(elements.length / sections) }, (_, index) => index).filter(
-    (index) => elements[index * sections]!.active
-  );
+  const heads = activeHeads(elements, sections);
   const buffer = new Float32Array(heads.length * sections * PARTICLE_INSTANCE_FLOATS);
   const velocity = new Float32Array(heads.length * sections * 3);
-  heads.forEach((index, order) => {
+  for (let order = 0; order < heads.length; order++) {
     for (let section = 0; section < sections; section++) {
       const row = order * sections + section;
-      const element = elements[index * sections + section]!;
+      const element = elements.at(heads[order]! * sections + section)!;
       if (element.active || element.isTrailed) writeRow(buffer, velocity, row, element);
       else writeTransformRows(buffer, row * PARTICLE_INSTANCE_FLOATS, HIDDEN);
     }
-  });
+  }
   return {
     buffer,
     velocity,
     trail: pose.layout,
-    indices: Int32Array.from(heads),
+    indices: heads,
     phase: pose.phase,
     frameRemainder: pose.frameRemainder,
   };
 }
 
+function activeHeads(elements: ParticleElements, sections: number): Int32Array {
+  const particles = Math.floor(elements.length / sections);
+  let count = 0;
+  for (let index = 0; index < particles; index++) if (elements.at(index * sections)!.active) count++;
+  const heads = new Int32Array(count);
+  for (let index = 0, order = 0; index < particles; index++)
+    if (elements.at(index * sections)!.active) heads[order++] = index;
+  return heads;
+}
+
 function writeRow(buffer: Float32Array, velocity: Float32Array, row: number, particle: GpuParticle): void {
-  writeTransformRows(buffer, row * PARTICLE_INSTANCE_FLOATS, transformOf(particle));
+  writeColumnRows(buffer, row * PARTICLE_INSTANCE_FLOATS, particle);
   buffer.set(particle.color, row * PARTICLE_INSTANCE_FLOATS + PARTICLE_COLOR_OFFSET);
   buffer.set(particle.custom, row * PARTICLE_INSTANCE_FLOATS + PARTICLE_CUSTOM_OFFSET);
   velocity.set(particle.velocity, row * 3);
 }
 
-function transformOf({ columns: [x, y, z], origin }: GpuParticle): Transform3D {
-  return {
-    basis_x: { x: x[0], y: y[0], z: z[0] },
-    basis_y: { x: x[1], y: y[1], z: z[1] },
-    basis_z: { x: x[2], y: y[2], z: z[2] },
-    origin: { x: origin[0], y: origin[1], z: origin[2] },
-  };
+/** `writeTransformRows` of the particle's `TRANSFORM`, read from its columns. */
+function writeColumnRows(buffer: Float32Array, at: number, { columns, origin }: GpuParticle): void {
+  for (let row = 0; row < 3; row++) {
+    for (let lane = 0; lane < 3; lane++) buffer[at + row * 4 + lane] = columns[lane]![row]!;
+    buffer[at + row * 4 + 3] = origin[row]!;
+  }
 }

@@ -3,13 +3,24 @@ import { heading } from '../../../../parser/testing/parserKit';
 import { EMPTY_AABB, type Aabb } from '../../../../godot/math/aabb';
 import { parseNonEmptyAabb } from '../../../../parser/valueParsers';
 import { parseCPUParticles3D } from './parser';
-import { particlesAabb } from './ownAabb';
+import type { CPUParticles3DProperties } from './types';
+import { writeParticlesAabb } from './ownAabb';
 import { particleRows, settleParticles } from './simulate';
 import { simInput } from './cpuparticles3d.testkit';
 import { ORACLE_CASES } from './simulateOracle.testkit';
 
 /** The oracle's mesh: a 0.2 BoxMesh, centred. */
 const ORACLE_MESH_AABB: Aabb = { position: { x: -0.1, y: -0.1, z: -0.1 }, size: { x: 0.2, y: 0.2, z: 0.2 } };
+
+/** The box `writeParticlesAabb` writes into a new box, or null when it writes none. */
+function particlesAabb(
+  properties: CPUParticles3DProperties,
+  rows: Float32Array,
+  meshAabb: Aabb | null
+): Aabb | null {
+  const box = { position: { x: 0, y: 0, z: 0 }, size: { x: 0, y: 0, z: 0 } };
+  return writeParticlesAabb(box, properties, rows, meshAabb) ? box : null;
+}
 
 function emitter(properties: Record<string, string>) {
   return parseCPUParticles3D(heading('CPUParticles3D', { name: 'Sparks' }), properties);
@@ -33,7 +44,7 @@ function expectNearAabb(actual: Aabb | null, expected: Aabb | null): void {
   }
 }
 
-describe('particlesAabb', () => {
+describe('writeParticlesAabb', () => {
   it('merges the mesh box over every live particle, as capture_aabb measures (happy path)', () => {
     const { properties, aabb } = ORACLE_CASES.box!;
     expectNearAabb(settledAabb(properties), parseNonEmptyAabb(aabb, 'oracle'));
@@ -57,6 +68,22 @@ describe('particlesAabb', () => {
   });
 
   it('gives an emitter with no mesh the empty box (edge case)', () => {
-    expect(particlesAabb(emitter({}), new Float32Array(20), ORACLE_MESH_AABB)).toBe(EMPTY_AABB);
+    expect(particlesAabb(emitter({}), new Float32Array(20), ORACLE_MESH_AABB)).toEqual(EMPTY_AABB);
+  });
+
+  it('writes a later pose over the box it held', () => {
+    const properties = emitter({ mesh: 'SubResource("Box")' });
+    const box = particlesAabb(properties, new Float32Array(20), ORACLE_MESH_AABB)!;
+    const moved = new Float32Array(20);
+    moved.set([1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0]);
+    writeParticlesAabb(box, properties, moved, ORACLE_MESH_AABB);
+    expect(box).toEqual(particlesAabb(properties, moved, ORACLE_MESH_AABB));
+  });
+
+  it('writes nothing while the mesh box is unknown (error case)', () => {
+    const box = { position: { x: 1, y: 1, z: 1 }, size: { x: 1, y: 1, z: 1 } };
+    expect(writeParticlesAabb(box, emitter({ mesh: 'SubResource("Box")' }), new Float32Array(20), null)).toBe(
+      false
+    );
   });
 });
