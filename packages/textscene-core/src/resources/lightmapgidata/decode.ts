@@ -4,7 +4,8 @@
  * in `scene/3d/lightmap_gi.cpp`.
  */
 
-import { IMPORTED_FILE, type Follow, type HeldResource, type ResourceKind } from '../reading';
+import type { Follow, HeldResource, ResourceKind } from '../reading';
+import { parseSubResourcePath } from '../subResourcePath';
 import { floatOr, parseOptionalAabb, parseOptionalRect2 } from '../../parser/valueParsers';
 import { EMPTY_AABB, type Aabb } from '../../godot/math/aabb';
 import { splitTopLevel } from '../../godot/string/string';
@@ -78,19 +79,21 @@ function isInterior(probeData: string | undefined, pointCount: number | null): b
   return boolSlotValue(INTERIOR_FIELD.exec(probeData)?.[1]) ?? false;
 }
 
-/** An imported TextureLayered file as its path. A TextureLayered resource is not drawn. */
-const IMPORTED_TEXTURE_PATH: ResourceKind<string> = {
-  name: 'ImportedTexturePath',
-  accepts: (type) => type === IMPORTED_FILE,
-  decode: ({ address }) => address,
+/** A TextureLayered file as its path, read whole so no file holds the decode back. */
+const TEXTURE_LAYERED_FILE: ResourceKind<string> = {
+  name: 'TextureLayeredFile',
+  accepts: () => true,
+  readsFilesWhole: true,
+  decode: ({ address }) =>
+    address !== null && !parseSubResourcePath(address).subResourceId ? address : null,
 };
 
-/** The path of each imported TextureLayered the array names, in order. */
+/** The path of each TextureLayered file the array names, in order. */
 function texturePaths(raw: string | undefined, follow: Follow): string[] {
   const body = raw === undefined ? null : arrayLiteralBody(raw);
   if (body === null) return [];
   return splitTopLevel(body).flatMap(
-    (element) => follow.read(IMPORTED_TEXTURE_PATH, element.trim()).value ?? []
+    (element) => follow.read(TEXTURE_LAYERED_FILE, element.trim()).value ?? []
   );
 }
 

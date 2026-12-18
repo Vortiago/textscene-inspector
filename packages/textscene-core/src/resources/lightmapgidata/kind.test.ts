@@ -1,4 +1,7 @@
-import { expect } from 'vitest';
+import { expect, it } from 'vitest';
+import { sceneTables } from '../reading/reading.testkit';
+import { nodeReference } from '../reading/scopedReference';
+import { staticSnapshot } from '../reading/staticSnapshot.testkit';
 import { describeKindFromEveryOrigin } from '../reading/everyOrigin.testkit';
 import { LIGHTMAP_GI_DATA } from './kind';
 
@@ -22,3 +25,14 @@ describeKindFromEveryOrigin([
     }),
   },
 ]);
+
+it('answers wrong-type for a resource of another class', () => {
+  const scene = sceneTables('[sub_resource type="Resource" id="other"]');
+
+  expect(
+    staticSnapshot({}).read(nodeReference('SubResource("other")', scene), LIGHTMAP_GI_DATA)
+  ).toMatchObject({
+    status: 'unavailable',
+    reason: 'wrong-type',
+  });
+});

@@ -1,3 +1,7 @@
+import { expect, it } from 'vitest';
+import { sceneTables } from '../../reading/reading.testkit';
+import { nodeReference } from '../../reading/scopedReference';
+import { staticSnapshot } from '../../reading/staticSnapshot.testkit';
 import { describeKindFromEveryOrigin } from '../../reading/everyOrigin.testkit';
 import { CODE_HIGHLIGHTER } from './kind';
 
@@ -23,3 +27,21 @@ describeKindFromEveryOrigin([
     },
   },
 ]);
+
+it('answers wrong-type for a resource of another class', () => {
+  const scene = sceneTables('[sub_resource type="Resource" id="other"]');
+
+  expect(
+    staticSnapshot({}).read(nodeReference('SubResource("other")', scene), CODE_HIGHLIGHTER)
+  ).toMatchObject({
+    status: 'unavailable',
+    reason: 'wrong-type',
+  });
+});
+
+it('decodes a CodeHighlighter with no properties to its defaults', () => {
+  const scene = sceneTables('[sub_resource type="CodeHighlighter" id="empty"]');
+  const read = staticSnapshot({}).read(nodeReference('SubResource("empty")', scene), CODE_HIGHLIGHTER);
+
+  expect(read.value).toMatchObject({ numberColor: { r: 0, g: 0, b: 0, a: 1 }, colorRegions: [] });
+});

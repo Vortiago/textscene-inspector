@@ -130,6 +130,13 @@ describe('a LightmapGIData written as text', () => {
     expect(read.value?.lightmapTextures).toEqual(['res://file-bake.exr']);
   });
 
+  it('keeps a TextureLayered saved as a resource file, and waits for no file to read it', () => {
+    const tables = '[ext_resource type="Texture2DArray" path="res://layers.res" id="1_layers"]';
+    expect(decodeText('lightmap_textures = [ExtResource("1_layers")]', tables).lightmapTextures).toEqual([
+      'res://layers.res',
+    ]);
+  });
+
   it('leaves out a texture that names an unknown id or a resource built into the file (edge case)', () => {
     const tables = '[sub_resource type="Texture2DArray" id="inline"]';
     expect(

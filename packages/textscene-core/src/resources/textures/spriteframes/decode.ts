@@ -96,7 +96,7 @@ function parseSpriteFramesAnimations<Frame>(
 }
 
 /** One frame the loader keeps: its texture ref (null for an empty slot) and duration. */
-interface Frame {
+interface ParsedFrame {
   texture: string | null;
   duration: number;
 }
@@ -110,8 +110,8 @@ const DURATION_KEY_RE = /"duration"\s*:/;
  * :210-217). A dict lacking either key is skipped (`ERR_CONTINUE(!f.has("texture"));
  * ERR_CONTINUE(!f.has("duration"))`, :222-223), and so is any other Variant.
  */
-function readFrames(block: string): Frame[] {
-  const frames: Frame[] = [];
+function readFrames(block: string): ParsedFrame[] {
+  const frames: ParsedFrame[] = [];
   for (const element of splitFramesArray(block)) {
     if (element.startsWith('{')) {
       if (!TEXTURE_KEY_RE.test(element) || !DURATION_KEY_RE.test(element)) continue;
