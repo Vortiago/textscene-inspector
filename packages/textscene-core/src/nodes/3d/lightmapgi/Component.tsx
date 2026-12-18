@@ -39,11 +39,13 @@ export function LightmapGI({ node, children }: NodeComponentProps) {
   const { value: data } = useNodeResource(lightData, LIGHTMAP_GI_DATA);
   return (
     <Node3D node={node}>
-      {data && <BakedLightmap data={data} shadowmaskMode={shadowmaskMode} />}
       {data && (
-        <PluginGizmo drawnFor="selected-only">
-          <LightmapGIGizmo probes={data.captureProbes} />
-        </PluginGizmo>
+        <>
+          <BakedLightmap data={data} shadowmaskMode={shadowmaskMode} />
+          <PluginGizmo drawnFor="selected-only">
+            <LightmapGIGizmo probes={data.captureProbes} />
+          </PluginGizmo>
+        </>
       )}
       {children}
     </Node3D>

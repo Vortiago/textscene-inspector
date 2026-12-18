@@ -9,20 +9,13 @@ import { parseBinaryResource } from '../formats/binaryresource/parse';
 import '../formats/binaryresource/index';
 import { ragdollBytes } from '../testing/ragdollBake';
 import { EMPTY_AABB } from '../../godot/math/aabb';
-import { snapshotOver, type ResourceSnapshot } from '../reading';
-import { sceneTables } from '../reading/reading.testkit';
+import { snapshotOver } from '../reading';
+import { loadedValue, sceneTables } from '../reading/reading.testkit';
 import { nodeReference } from '../reading/scopedReference';
 import { staticSnapshot } from '../reading/staticSnapshot.testkit';
 import { LIGHTMAP_GI_DATA } from './kind';
-import type { LightmapGIData } from './types';
 
-/** The LightmapGIData the scene names as the file `path`. */
-function readFile(snapshot: ResourceSnapshot, path: string): LightmapGIData {
-  const scene = sceneTables(`[ext_resource type="LightmapGIData" path="${path}" id="data"]`);
-  const read = snapshot.read(nodeReference('ExtResource("data")', scene), LIGHTMAP_GI_DATA);
-  if (read.status !== 'loaded') throw new Error(`expected the LightmapGIData to load, got ${read.status}`);
-  return read.value;
-}
+const DATA_FILE_SCENE = '[ext_resource type="LightmapGIData" path="res://data.tres" id="data"]';
 
 /** A `.tres` LightmapGIData whose `[resource]` body is `body`, after `tables`. */
 function decodeText(
@@ -31,7 +24,7 @@ function decodeText(
     '[ext_resource type="CompressedTexture2DArray" path="res://bake_shadow.png" id="2_mask"]'
 ) {
   const text = `[gd_resource type="LightmapGIData" format=3]\n\n${tables}\n\n[resource]\n${body}\n`;
-  return readFile(staticSnapshot({ 'res://data.tres': text }), 'res://data.tres');
+  return loadedValue(LIGHTMAP_GI_DATA, 'ExtResource("data")', DATA_FILE_SCENE, { 'res://data.tres': text });
 }
 
 /** A `probe_data` Dictionary with bounds of size 2, `points` and the nine `sh` colours of each of `pointCount` points. */
@@ -54,7 +47,15 @@ const ONE_USER = 'user_data = [NodePath("../Mesh"), Rect2(0, 0, 1, 1), 0, -1]';
 describe('the LightmapGIData of the ragdoll bake', () => {
   const bake = async () => {
     const parsed: ParsedResource = await parseBinaryResource(ragdollBytes('ragdoll_physics.lmbake'));
-    return readFile(snapshotOver({ getCached: () => parsed }), 'res://ragdoll_physics.lmbake');
+    const scene = sceneTables(
+      '[ext_resource type="LightmapGIData" path="res://ragdoll_physics.lmbake" id="data"]'
+    );
+    const read = snapshotOver({ getCached: () => parsed }).read(
+      nodeReference('ExtResource("data")', scene),
+      LIGHTMAP_GI_DATA
+    );
+    if (read.status !== 'loaded') throw new Error(`expected the bake to load, got ${read.status}`);
+    return read.value;
   };
 
   it('reads each baked user: its node path, its rect in the atlas, its slice and its sub-instance', async () => {

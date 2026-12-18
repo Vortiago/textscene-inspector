@@ -9,6 +9,7 @@ import {
 import {
   animationAfterFrames,
   replayedSprite,
+  type Animations,
   type LoadingSprite,
   type SpriteWriteReading,
 } from '../../resources/textures/spriteframes/loadingSprite.js';
@@ -28,8 +29,6 @@ import {
 import type { PlaybackMove, PlaybackState } from './scenePlayback.js';
 import { isBackward, nameOf, nameOfVariant, numberOf } from './playbackTarget.js';
 
-type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
-
 function resourcePathOf(value: VariantValue | null): string | undefined {
   return value?.type === T.OBJECT ? value.resource?.path : undefined;
 }
@@ -37,7 +36,7 @@ function resourcePathOf(value: VariantValue | null): string | undefined {
 /** The animations of a SpriteFrames by name, null where none loads (`frames.is_null()`). */
 async function animationsAt(target: MethodTarget, path: string | undefined): Promise<Animations | null> {
   const resource = path ? await target.resource(path) : null;
-  return resource ? (decodeSpriteFrames(resource.properties, String)?.animations ?? new Map()) : null;
+  return resource ? (decodeSpriteFrames(resource.properties, (ref) => ref)?.animations ?? new Map()) : null;
 }
 
 async function framesPathOf(target: MethodTarget): Promise<string | undefined> {
