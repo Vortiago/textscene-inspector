@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { markTexels, texelBinding, texelBuffer, texelOrigin } from '../../resources/textures/texelOrigin.js';
-import type { WorkerJobName } from '../../workers/jobs.js';
+import type { TracedJobName } from '../../workers/importSteps.js';
 import { JobTrace, type JobClock, type JobDelivery, type JobRecord } from '../../workers/jobTrace.js';
 import { summarizeJobs } from './jobSummary.js';
 import { JobUploads } from './jobUploads.js';
@@ -36,7 +36,7 @@ export interface JobReport {
 }
 
 function createTrace(
-  kind: WorkerJobName,
+  kind: TracedJobName,
   input: unknown,
   source?: THREE.Texture,
   clock: JobClock = performance
@@ -70,7 +70,7 @@ export class JobRecorder {
     return new JobView(this, nextView++);
   }
 
-  create(kind: WorkerJobName, input: unknown, source?: THREE.Texture): JobTrace | undefined {
+  create(kind: TracedJobName, input: unknown, source?: THREE.Texture): JobTrace | undefined {
     if (this.traces.size >= LIMIT) {
       this.overflow++;
       return undefined;
@@ -236,7 +236,7 @@ export class JobView {
     readonly id: number
   ) {}
 
-  create(kind: WorkerJobName, input: unknown, source?: THREE.Texture): JobTrace | undefined {
+  create(kind: TracedJobName, input: unknown, source?: THREE.Texture): JobTrace | undefined {
     return this.recorder.create(kind, input, source);
   }
 

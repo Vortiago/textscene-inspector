@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JobRecorder, type JobReport } from '../r3f/frameProfile/jobRecorder.js';
-import { jobReportOf, setJobRecorder, showWorkerJobs } from './jobStore.js';
+import { jobReportOf, runImportStep, setJobRecorder, showWorkerJobs } from './jobStore.js';
 import type { Scene } from './openScene.js';
 
 const newScene = () => ({}) as Scene;
@@ -51,5 +51,47 @@ describe('showWorkerJobs', () => {
 
     expect(jobReportOf(scene, true)?.uploads).toEqual([]);
     setJobRecorder(scene);
+  });
+});
+
+describe('runImportStep', () => {
+  const surface = {
+    positions: new Float32Array(9),
+    indices: new Uint32Array([0, 1, 2]),
+    isDeformable: false,
+  };
+  const input = { surface, normalMergeAngle: 60 };
+  const step = () => [{ distance: 1, indices: new Uint32Array(3) }];
+
+  it('records the step as a job the recording reports, timed on this thread', () => {
+    const scene = newScene();
+    setJobRecorder(scene, new JobRecorder(() => 7));
+
+    runImportStep('mesh-lods', input, step);
+
+    const [job] = jobReportOf(scene)!.jobs;
+    setJobRecorder(scene);
+    expect(job).toMatchObject({ kind: 'mesh-lods', outcome: 'success', outputBytes: 12 });
+    expect(job!.attempts[0]).toMatchObject({ path: 'sync', outcome: 'success' });
+    expect(job!.attempts[0]!.executionMs).not.toBeNull();
+  });
+
+  it('gives the step output with no recording', () => {
+    expect(runImportStep('mesh-lods', input, step)).toHaveLength(1);
+  });
+
+  it('records a failed step and passes its error on', () => {
+    const scene = newScene();
+    setJobRecorder(scene, new JobRecorder(() => 7));
+
+    expect(() =>
+      runImportStep('mesh-lods', input, () => {
+        throw new Error('no LODs');
+      })
+    ).toThrow('no LODs');
+
+    const [job] = jobReportOf(scene)!.jobs;
+    setJobRecorder(scene);
+    expect(job!.outcome).toBe('failed');
   });
 });
