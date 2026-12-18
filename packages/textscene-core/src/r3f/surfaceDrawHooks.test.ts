@@ -12,7 +12,7 @@ import {
 } from './testing/threePasses';
 import { drawColour, surfaceDrawHooks, UNRANGED_INSTANCE } from './surfaceDrawHooks';
 import { appendSurfaceLods } from '../resources/meshes/surfaceLods';
-import { countLodSavings, endLodSavings } from './meshLod/lodDraw';
+import { countUncountedDraws, subtractUncountedDraws } from './frameProfile/uncountedDraws';
 
 const CASTING = 0;
 const NOT_CASTING = 1;
@@ -114,7 +114,7 @@ describe('surfaceDrawHooks — mesh LOD', () => {
       getRenderTarget: () => null,
     } as unknown as THREE.WebGLRenderer;
 
-    countLodSavings(scene, null);
+    countUncountedDraws(scene, null);
     hooks.onBeforeRender.call(
       mesh,
       renderer,
@@ -134,7 +134,10 @@ describe('surfaceDrawHooks — mesh LOD', () => {
       null!
     );
 
-    expect(endLodSavings()).toBe(1);
+    const counts = { objects: 1, primitives: 2 };
+    subtractUncountedDraws(counts);
+
+    expect(counts).toEqual({ objects: 1, primitives: 1 });
   });
 });
 
@@ -151,5 +154,38 @@ describe('surfaceDrawHooks — occlusion culling', () => {
 
   it('still casts the shadow of an occluded instance, whose shadow cull reads no occlusion (:3139)', () => {
     expect(castsFrom(occludedMesh(), CASTING)).toBe(true);
+  });
+
+  it("leaves an occluded instance's surface out of the view's counts, as Godot's cull does", () => {
+    const mesh = occludedMesh();
+    mesh.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(36), 3));
+    const scene = new THREE.Scene();
+    const renderer = {
+      getRenderTarget: () => null,
+      renderBufferDirect: () => {},
+    } as unknown as THREE.WebGLRenderer;
+    const group = mesh.geometry.groups[CASTING]!;
+
+    countUncountedDraws(scene, null);
+    mesh.onBeforeRender(
+      renderer,
+      scene,
+      camera,
+      mesh.geometry,
+      mesh.material as THREE.Material,
+      group as never
+    );
+    mesh.onAfterRender(
+      renderer,
+      scene,
+      camera,
+      mesh.geometry,
+      mesh.material as THREE.Material,
+      group as never
+    );
+    const counts = { objects: 1, primitives: 2 };
+    subtractUncountedDraws(counts);
+
+    expect(counts).toEqual({ objects: 0, primitives: 0 });
   });
 });

@@ -1,8 +1,6 @@
 import type * as THREE from 'three';
 import { surfaceLods, type SurfaceLod } from '../../resources/meshes/surfaceLods';
-import { drawnCount, instancesOf, type DrawGroup } from '../frameProfile/drawnSurfaces';
-import { renderUnderWay } from '../viewportRender/worldRender';
-import { drawsOutsideList } from '../../shaders/pipeline/opaqueSurfaces';
+import type { DrawGroup } from '../frameProfile/drawnSurfaces';
 
 /** Written only by `drawLod`, and put back by `restoreLodDraw`, which three calls next. */
 let swapped: THREE.BufferGeometry | null = null;
@@ -58,46 +56,4 @@ export function restoreLodDraw(): void {
   }
   swapped = null;
   swappedGroup = null;
-}
-
-/** Written only by `countLodSavings` and `noteLodSaving`, over one view draw, which never nests. */
-let countedScene: THREE.Scene | null = null;
-let countedTarget: THREE.WebGLRenderTarget | null = null;
-let savedPrimitives = 0;
-
-/**
- * Counts the triangles LODs leave out of the colour draws of `scene` into `target`, to `endLodSavings`.
- * @perFrame
- */
-export function countLodSavings(scene: THREE.Scene, target: THREE.WebGLRenderTarget | null): void {
-  countedScene = scene;
-  countedTarget = target;
-  savedPrimitives = 0;
-}
-
-/**
- * The triangles the LODs left out since `countLodSavings`, which Godot's monitor does not count.
- * @perFrame
- */
-export function endLodSavings(): number {
-  countedScene = null;
-  return savedPrimitives;
-}
-
-/**
- * Notes nothing for a probe capture, a prepass or a transmission pass: none is the view's colour draw.
- * @perFrame
- */
-export function noteLodSaving(
-  renderer: THREE.WebGLRenderer,
-  scene: THREE.Scene,
-  object: THREE.Object3D,
-  geometry: THREE.BufferGeometry,
-  group: DrawGroup | null,
-  lod: SurfaceLod
-): void {
-  if (scene !== countedScene || renderer.getRenderTarget() !== countedTarget) return;
-  if (drawsOutsideList() || renderUnderWay()?.probeCapture) return;
-  const full = drawnCount(geometry, group);
-  savedPrimitives += (Math.floor(full / 3) - Math.floor(lod.count / 3)) * instancesOf(object, geometry);
 }

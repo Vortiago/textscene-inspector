@@ -12,7 +12,8 @@ import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
 import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
-import { drawLod, drawnSurfaceLods, noteLodSaving, restoreLodDraw } from './meshLod/lodDraw';
+import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
+import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -98,12 +99,13 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
   const hooks: SurfaceDrawHooks = {
     /** three calls it on the drawn object (r187 `WebGLRenderer.js:2171`). */
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
+      // three passes the geometry group, or null for one material, typed as a `Group`.
+      const drawnGroup = group as unknown as THREE.GeometryGroup | null;
       if (!instance.isVisible || instance.isOccluded) {
+        noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
         skipDraw(renderer, geometry);
         return;
       }
-      // three passes the geometry group, or null for one material, typed as a `Group`.
-      const drawnGroup = group as unknown as THREE.GeometryGroup | null;
       const lods = drawnSurfaceLods(geometry, drawnGroup);
       const lod = lods ? instance.pickColourLod(lods, renderer.domElement.width) : null;
       // The saving reads the full range, so it comes before the LOD swaps it.

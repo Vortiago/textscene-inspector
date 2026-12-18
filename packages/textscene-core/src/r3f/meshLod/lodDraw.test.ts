@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { appendSurfaceLods } from '../../resources/meshes/surfaceLods';
-import {
-  countLodSavings,
-  drawLod,
-  drawnSurfaceLods,
-  endLodSavings,
-  noteLodSaving,
-  restoreLodDraw,
-} from './lodDraw';
+import { drawLod, drawnSurfaceLods, restoreLodDraw } from './lodDraw';
 
 /** Two quads as two surfaces, each with one LOD of one triangle. */
 function twoSurfaces(): THREE.BufferGeometry {
@@ -59,44 +52,5 @@ describe('drawLod', () => {
     restoreLodDraw();
 
     expect(geometry.drawRange).toEqual({ start: 0, count: 12 });
-  });
-});
-
-describe('noteLodSaving', () => {
-  /** A renderer stub that draws into `target`. */
-  function drawingInto(target: THREE.WebGLRenderTarget | null): THREE.WebGLRenderer {
-    return { getRenderTarget: () => target } as THREE.WebGLRenderer;
-  }
-
-  const LOD = { edgeLength: 1, start: 12, count: 3 };
-
-  it('counts the triangles each LOD leaves out of the counted scene', () => {
-    const scene = new THREE.Scene();
-    const geometry = twoSurfaces();
-
-    countLodSavings(scene, null);
-    noteLodSaving(drawingInto(null), scene, new THREE.Mesh(geometry), geometry, geometry.groups[0]!, LOD);
-
-    expect(endLodSavings()).toBe(1);
-  });
-
-  it('counts nothing for another scene', () => {
-    const geometry = twoSurfaces();
-
-    countLodSavings(new THREE.Scene(), null);
-    noteLodSaving(drawingInto(null), new THREE.Scene(), new THREE.Mesh(geometry), geometry, null, LOD);
-
-    expect(endLodSavings()).toBe(0);
-  });
-
-  it('counts nothing for a pass into another target, such as a prepass', () => {
-    const scene = new THREE.Scene();
-    const geometry = twoSurfaces();
-    const prepass = new THREE.WebGLRenderTarget(1, 1);
-
-    countLodSavings(scene, null);
-    noteLodSaving(drawingInto(prepass), scene, new THREE.Mesh(geometry), geometry, geometry.groups[0]!, LOD);
-
-    expect(endLodSavings()).toBe(0);
   });
 });

@@ -51,7 +51,7 @@ export function drawnCount(geometry: THREE.BufferGeometry, group: DrawGroup | nu
 }
 
 /** Godot's `_indices_to_primitives` (rasterizer_scene_gles3.cpp) for the primitive `object` draws. */
-function primitivesOf(object: THREE.Object3D, vertices: number): number {
+export function primitivesOf(object: THREE.Object3D, vertices: number): number {
   const line = object as THREE.Line;
   if (line.isLine) return (object as THREE.LineSegments).isLineSegments ? vertices / 2 : vertices - 1;
   if ((object as THREE.Points).isPoints) return vertices;

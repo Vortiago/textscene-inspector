@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { closeViewDraw, openViewDraw } from './frameProfile.js';
 import { countDrawnSurfaces, type DrawnSurfaces } from './drawnSurfaces.js';
-import { countLodSavings, endLodSavings } from '../meshLod/lodDraw.js';
+import { countUncountedDraws, subtractUncountedDraws } from './uncountedDraws.js';
 
 /** Written only by `endViewDraw`, which clears it before each count: view draws never interleave. */
 const drawn: DrawnSurfaces = { objects: 0, primitives: 0 };
@@ -14,7 +14,7 @@ function endViewDraw(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   drawn.objects = 0;
   drawn.primitives = 0;
   countDrawnSurfaces(renderer.renderLists.get(scene, 0), drawn);
-  drawn.primitives -= endLodSavings();
+  subtractUncountedDraws(drawn);
   closeViewDraw(renderer, drawn.objects, drawn.primitives);
 }
 
@@ -29,12 +29,12 @@ export function countViewDraw<A>(
   arg?: A
 ): void {
   openViewDraw(renderer);
-  countLodSavings(scene, renderer.getRenderTarget());
+  countUncountedDraws(scene, renderer.getRenderTarget());
   try {
     draw(arg as A);
     endViewDraw(renderer, scene);
   } catch (error) {
-    endLodSavings();
+    subtractUncountedDraws(drawn);
     closeViewDraw(renderer, 0, 0);
     throw error;
   }
