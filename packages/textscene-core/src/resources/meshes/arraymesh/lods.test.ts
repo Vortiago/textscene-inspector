@@ -12,7 +12,9 @@ describe("an ArrayMesh's stored LODs", () => {
   it('decode to the LODs Godot saved', () => {
     const [surface] = decodeArrayMeshTres(tres, 'res://lodSphere.tres').surfaces;
 
-    expect(surface!.lods!.map((lod) => [...lod.indices])).toEqual(godot.lods.map((lod) => lod.indices));
+    expect(surface!.lods!.map((lod) => Array.from(lod.indices))).toEqual(
+      godot.lods.map((lod) => lod.indices)
+    );
     expect(surface!.lods!.map((lod) => lod.edgeLength)).toEqual(
       godot.lods.map((lod) => Math.fround(lod.edgeLength))
     );

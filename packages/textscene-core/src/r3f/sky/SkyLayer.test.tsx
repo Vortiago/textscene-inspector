@@ -739,7 +739,7 @@ describe('SkyLayer under an exposure', () => {
     /** The ambient energy a ONCE capture at the world's exposure of 1 reads. */
     const capturedAmbient = (scene: THREE.Scene, { isInterior = false } = {}) =>
       drawAtExposure(scene, 1, () => {
-        drawAsProbeCapture({ isInterior, hasShadows: true, isRealTime: false }, () =>
+        drawAsProbeCapture({ isInterior, hasShadows: true, isRealTime: false, meshLodThreshold: 1 }, () =>
           fireSceneRender(scene, new THREE.PerspectiveCamera())
         );
         return ambientRead(scene);
@@ -817,8 +817,9 @@ describe('SkyLayer under an exposure', () => {
       noteRealTimeProbes(scene, 1);
       onTestFinished(() => noteRealTimeProbes(scene, 0));
       const faceLayers = drawAtExposure(scene, 1, () => {
-        drawAsProbeCapture({ isInterior: false, hasShadows: true, isRealTime: true }, () =>
-          fireSceneRender(scene, new THREE.PerspectiveCamera())
+        drawAsProbeCapture(
+          { isInterior: false, hasShadows: true, isRealTime: true, meshLodThreshold: 1 },
+          () => fireSceneRender(scene, new THREE.PerspectiveCamera())
         );
         return layerEnergies();
       });
@@ -832,8 +833,9 @@ describe('SkyLayer under an exposure', () => {
       onTestFinished(() => noteRealTimeProbes(scene, 0));
       // An Incremental sky's first face bakes layer 0 only: the sharpest reflection reads it.
       const sharpRead = drawAtExposure(scene, 1, () => {
-        drawAsProbeCapture({ isInterior: false, hasShadows: true, isRealTime: true }, () =>
-          fireSceneRender(scene, new THREE.PerspectiveCamera())
+        drawAsProbeCapture(
+          { isInterior: false, hasShadows: true, isRealTime: true, meshLodThreshold: 1 },
+          () => fireSceneRender(scene, new THREE.PerspectiveCamera())
         );
         return scene.environmentIntensity * skyEnergies[0]!;
       });

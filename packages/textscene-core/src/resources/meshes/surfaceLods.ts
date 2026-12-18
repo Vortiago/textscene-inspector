@@ -23,7 +23,11 @@ export function surfaceLods(geometry: THREE.BufferGeometry): readonly (readonly 
   return geometry.userData[SURFACE_LODS] as readonly (readonly SurfaceLod[])[] | undefined;
 }
 
-/** Each surface's LODs go after the full surfaces, which the draw range keeps to. */
+/**
+ * Each surface's LODs go after the full surfaces, which the draw range keeps to.
+ *
+ * @canonical The mesh LODs of a geometry's surfaces, after its full index list
+ */
 export function appendSurfaceLods(
   geometry: THREE.BufferGeometry,
   lods: readonly (readonly GodotLod[])[],

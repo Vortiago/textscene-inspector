@@ -50,6 +50,16 @@ describe('parseGridMap', () => {
     expect(parseGridMap(heading('GridMap', { name: 'G' }), {}).cellScale).toBe(1);
   });
 
+  it.each([
+    ['unset', undefined, 8],
+    ['written', '4', 4],
+    ['0, which the setter refuses (grid_map.cpp:314)', '0', 8],
+    ['malformed', 'big', 8],
+  ])('reads cell_octant_size %s', (_case, raw, expected) => {
+    const properties: Record<string, string> = raw === undefined ? {} : { cell_octant_size: raw };
+    expect(parseGridMap(heading('GridMap', { name: 'G' }), properties).octantSize).toBe(expected);
+  });
+
   it('reads cell_scale', () => {
     expect(parseGridMap(heading('GridMap', { name: 'G' }), { cell_scale: '0.25' }).cellScale).toBe(0.25);
   });

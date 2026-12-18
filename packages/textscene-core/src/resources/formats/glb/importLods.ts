@@ -7,6 +7,7 @@ import { generateLods, type LodSourceSurface } from '../../../godot/import/gener
 import { geometryPrimitive } from '../../meshes/godotSurface';
 import { appendSurfaceLods } from '../../meshes/surfaceLods';
 import { UV2_ATTRIBUTE } from '../../meshes/uv2';
+import { FLT_EPSILON } from '../../../godot/math/math';
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
@@ -113,7 +114,8 @@ function restPosed(mesh: THREE.SkinnedMesh, positions: Float32Array, vertices: U
     sum.set(0, 0, 0);
     for (let influence = 0; influence < joints.itemSize; influence++) {
       const weight = weights.getComponent(source, influence);
-      if (weight < FLOAT_EPSILON) continue;
+      // importer_mesh.cpp:281
+      if (weight < FLT_EPSILON) continue;
       const pose = poses[joints.getComponent(source, influence)];
       if (!pose) continue;
       sum.addScaledVector(vertex.fromArray(positions, kept * 3).applyMatrix4(pose), weight);
@@ -122,9 +124,6 @@ function restPosed(mesh: THREE.SkinnedMesh, positions: Float32Array, vertices: U
   });
   return posed;
 }
-
-/** `FLT_EPSILON`, below which Godot skips a bone weight (importer_mesh.cpp:281). */
-const FLOAT_EPSILON = 1.1920929e-7;
 
 /** A lane past the attribute's own reads as 1, as the alpha of a glTF RGB colour. */
 function keptLanes(attribute: Attribute, vertices: Uint32Array, width: number): Float32Array {

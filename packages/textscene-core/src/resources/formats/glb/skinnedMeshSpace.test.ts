@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { placedMeshFrame, godotMatrixWorld, placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
+import {
+  placedMeshFrame,
+  godotMatrixWorld,
+  placeSkinnedMeshInSkeletonSpace,
+  skeletonFrame,
+} from './skinnedMeshSpace';
 
 const rounded = (matrix: THREE.Matrix4): number[] =>
   matrix.elements.map((v) => Math.round(v * 1e6) / 1e6 + 0);
@@ -101,5 +106,20 @@ describe('placedMeshFrame', () => {
     mesh.bind(new THREE.Skeleton(), new THREE.Matrix4());
     placeSkinnedMeshInSkeletonSpace(mesh);
     expect(placedMeshFrame(mesh)).toBeUndefined();
+  });
+});
+
+describe('skeletonFrame', () => {
+  it("is the parent of the skin's root bone", () => {
+    const { frame, mesh } = skinnedMeshBesideBone();
+
+    expect(skeletonFrame(mesh)).toBe(frame);
+  });
+
+  it('is null for a skin with no bones', () => {
+    const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    mesh.bind(new THREE.Skeleton([]), new THREE.Matrix4());
+
+    expect(skeletonFrame(mesh)).toBeNull();
   });
 });

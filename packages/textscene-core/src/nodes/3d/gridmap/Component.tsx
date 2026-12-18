@@ -1,13 +1,4 @@
-/**
- * <GridMap> instances each MeshLibrary item's mesh, an ArrayMesh or a PrimitiveMesh, at its
- * populated cells, through the surfaced mesh drawer: one THREE.InstancedMesh, or one THREE.Points
- * instanced at every cell for a PointMesh. A billboarding material turns each cell about its own
- * origin in its program. A loading item draws nothing.
- * An item whose mesh or library this previewer cannot read draws cell-sized wireframe boxes in one
- * InstancedMesh.
- */
-
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers';
 import * as THREE from 'three';
 import { nodeComponentRegistry, type NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -19,7 +10,8 @@ import { useMeshLibraryModel } from '../../../r3f/useMeshLibraryModel';
 import { useMeshContent } from '../../../r3f/meshes/meshContent';
 import { instancesAt } from '../../../r3f/surfacedMeshDrawer/meshInstances';
 import { SurfacedMeshDrawer } from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
-import { shadowCastingEffects } from '../../../r3f/shadowCasting';
+import { rangedShadowCastingEffects } from '../../../r3f/shadowCasting';
+import { gridMapOctants, useOctantInstance } from './octantInstance';
 import { usePathResolution } from '../../../resources/useSubOrExtResource';
 import type { MeshLibraryItem } from '../../../resources/meshlibrary/types';
 import type { Transform3D } from '../../../godot/math/transform3d';
@@ -87,19 +79,15 @@ export function GridMap({ node, children }: NodeComponentProps) {
   const library = useMeshLibraryModel(properties.meshLibrary);
   const isMeshHeldLocally = !library.resource || isLocalToScene(library.resource);
 
-  const cellsByItem = useMemo(() => {
-    const grouped = new Map<number, GridMapCell[]>();
-    for (const cell of decodeGridMapCells(properties.cells ?? '')) {
-      const list = grouped.get(cell.item);
-      if (list) list.push(cell);
-      else grouped.set(cell.item, [cell]);
-    }
-    return grouped;
-  }, [properties.cells]);
+  const octants = useMemo(
+    () => gridMapOctants(decodeGridMapCells(properties.cells ?? ''), properties.octantSize),
+    [properties.cells, properties.octantSize]
+  );
+  const gridMapRef = useRef<THREE.Group>(null);
 
   // Godot draws no cell while the GridMap holds baked meshes (`modules/gridmap/grid_map.cpp:688`).
   const hasBakedMeshes = properties.bakedMeshes.length > 0;
-  const items = library.status === 'pending' || hasBakedMeshes ? [] : Array.from(cellsByItem.entries());
+  const drawn = library.status === 'pending' || hasBakedMeshes ? [] : octants;
   const gridProps = {
     cellSize: properties.cellSize,
     cellCenter: properties.cellCenter,
@@ -108,22 +96,25 @@ export function GridMap({ node, children }: NodeComponentProps) {
   return (
     <Node3D node={node}>
       {hasBakedMeshes && <BakedMeshes refs={properties.bakedMeshes} />}
-      {items.map(([itemId, cells]) => {
-        // A library this previewer cannot load draws each cell's placeholder instead.
-        if (!library.model) return <PlaceholderTiles key={itemId} cells={cells} {...gridProps} />;
-        const item = library.model.get(itemId);
-        // Godot draws a cell only for an item the library holds with a mesh (`:676-678,689`).
-        if (!item?.meshPath) return null;
-        return (
-          <GridMapItem
-            key={itemId}
-            item={item}
-            isMeshHeldLocally={isMeshHeldLocally}
-            cells={cells}
-            {...gridProps}
-          />
-        );
-      })}
+      <group ref={gridMapRef}>
+        {drawn.map(({ key, item: itemId, cells }) => {
+          // A library this previewer cannot load draws each cell's placeholder instead.
+          if (!library.model) return <PlaceholderTiles key={key} cells={cells} {...gridProps} />;
+          const item = library.model.get(itemId);
+          // Godot draws a cell only for an item the library holds with a mesh (`:676-678,689`).
+          if (!item?.meshPath) return null;
+          return (
+            <GridMapOctantDraw
+              key={key}
+              gridMapRef={gridMapRef}
+              item={item}
+              isMeshHeldLocally={isMeshHeldLocally}
+              cells={cells}
+              {...gridProps}
+            />
+          );
+        })}
+      </group>
       {children}
     </Node3D>
   );
@@ -159,18 +150,25 @@ function bakedMeshNode(ref: string, index: number): TscnNode {
   return node;
 }
 
-interface GridMapItemProps extends CellGrid {
+interface GridMapOctantDrawProps extends CellGrid {
+  /** The GridMap's own pose, which each octant's instance takes (grid_map.cpp:796). */
+  gridMapRef: RefObject<THREE.Object3D | null>;
   item: MeshLibraryItem;
   /** The library, which holds the item's mesh for its materials' local-to-scene setup. */
   isMeshHeldLocally: boolean;
   cells: GridMapCell[];
 }
 
-/**
- * All cells sharing one MeshLibrary item, each part of its mesh as one instanced draw, which Godot
- * billboards per instance in its shader (`scene_forward_clustered.glsl:338-342`).
- */
-function GridMapItem({ item, isMeshHeldLocally, cells, cellSize, cellCenter, cellScale }: GridMapItemProps) {
+/** Godot billboards each instance of a part in its shader (`scene_forward_clustered.glsl:338-342`). */
+function GridMapOctantDraw({
+  gridMapRef,
+  item,
+  isMeshHeldLocally,
+  cells,
+  cellSize,
+  cellCenter,
+  cellScale,
+}: GridMapOctantDrawProps) {
   const content = useMeshContent(usePathResolution(item.meshPath), isMeshHeldLocally);
 
   // `cellCenter` is compared by identity: the parser hands back one shared
@@ -182,11 +180,18 @@ function GridMapItem({ item, isMeshHeldLocally, cells, cellSize, cellCenter, cel
   }, [cells, cellSize, cellCenter, cellScale, item.meshTransform]);
 
   const instances = useMemo(() => instancesAt(matrices), [matrices]);
-  // GridMap is no GeometryInstance3D. Godot gives each tile an instance of its own, whose
-  // `cast_shadow` the library holds (`modules/gridmap/grid_map.cpp:799-800`).
+  const geometries = useMemo(
+    () => (content.kind === 'surfaced' ? content.mesh.parts.map((part) => part.geometry) : []),
+    [content]
+  );
+  const instance = useOctantInstance(gridMapRef, geometries, matrices);
+  // The library holds the octant instance's `cast_shadow` (`modules/gridmap/grid_map.cpp:799-800`).
   const owner = useMemo(
-    () => ({ shadow: shadowCastingEffects(item.castShadow), layers: GODOT_DEFAULT_VISUAL_LAYERS }),
-    [item.castShadow]
+    () => ({
+      shadow: rangedShadowCastingEffects(item.castShadow, instance),
+      layers: GODOT_DEFAULT_VISUAL_LAYERS,
+    }),
+    [item.castShadow, instance]
   );
 
   // Godot draws the mesh, so a mesh this previewer cannot read shows the placeholder.

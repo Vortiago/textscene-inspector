@@ -15,6 +15,9 @@ export const TAU = Math.PI * 2;
  */
 export const CMP_EPSILON = 0.00001;
 
+/** C's `FLT_EPSILON`: the gap between 1 and the next single-precision float. */
+export const FLT_EPSILON = 2 ** -23;
+
 /** `UNIT_EPSILON` (`math_defs.h:65`), the tolerance of `Vector3::is_normalized` in an official build. */
 export const UNIT_EPSILON = 0.001;
 

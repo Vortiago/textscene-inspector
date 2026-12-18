@@ -103,6 +103,21 @@ export function boxPlacement(
   };
 }
 
+/** A box its drawer measures once, such as a GridMap octant's, under the node object's live pose. */
+export function measuredPlacement(
+  nodeRef: RefObject<THREE.Object3D | null>,
+  box: THREE.Box3
+): InstancePlacement {
+  return {
+    nodeMatrixWorld: livePose(nodeRef),
+    isVisibleInTree: liveVisibility(nodeRef),
+    ownAabb(target) {
+      target.copy(box);
+      return !box.isEmpty();
+    },
+  };
+}
+
 function livePose(nodeRef: RefObject<THREE.Object3D | null>): InstancePlacement['nodeMatrixWorld'] {
   return (target) => copyNodePose(nodeRef, target);
 }

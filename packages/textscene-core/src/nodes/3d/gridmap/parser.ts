@@ -5,7 +5,8 @@
 
 import type { ParsedHeading } from '../../../parser/utils';
 import { parseNode3D } from '../../base/node3d/parser';
-import { boolOr, floatOr, vec3Or } from '../../../parser/valueParsers';
+import { boolOr, floatOr, intOr, vec3Or } from '../../../parser/valueParsers';
+import { DEFAULT_GRID_MAP_OCTANT_SIZE } from '../../../godot/scene/gridMap.js';
 import type { GridMapProperties } from './types';
 import { readCellsField } from './cellData.js';
 import { splitTopLevel } from '../../../godot/string/string.js';
@@ -57,9 +58,16 @@ export function parseGridMap(heading: ParsedHeading, properties: Record<string, 
     cellSize: vec3Or(properties.cell_size, DEFAULT_CELL_SIZE, 'GridMap.cell_size'),
     cellCenter: parseCellCenter(properties),
     cellScale: floatOr(properties.cell_scale, 1, 'GridMap.cell_scale'),
+    octantSize: parseOctantSize(properties.cell_octant_size),
     cells: extractCells(properties.data),
     bakedMeshes: bakedMeshRefs(properties.baked_meshes),
   };
+}
+
+/** The setter refuses only 0 (grid_map.cpp:314). */
+function parseOctantSize(raw: string | undefined): number {
+  const size = intOr(raw, DEFAULT_GRID_MAP_OCTANT_SIZE, 'GridMap.cell_octant_size');
+  return size === 0 ? DEFAULT_GRID_MAP_OCTANT_SIZE : size;
 }
 
 /** Each baked mesh's reference. The setter skips a null mesh, so the next takes its index (`grid_map.cpp:97`). */

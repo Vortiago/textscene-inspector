@@ -58,9 +58,12 @@ describe('SceneProbes.shownToTranslated', () => {
     settle();
     let shown: unknown = 'unread';
 
-    drawAsProbeCapture({ isInterior: false, hasShadows: true, isRealTime: false }, () => {
-      shown = sceneProbes.shownToTranslated();
-    });
+    drawAsProbeCapture(
+      { isInterior: false, hasShadows: true, isRealTime: false, meshLodThreshold: 1 },
+      () => {
+        shown = sceneProbes.shownToTranslated();
+      }
+    );
 
     expect(shown).toBeUndefined();
   });

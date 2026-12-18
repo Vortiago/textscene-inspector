@@ -22,6 +22,12 @@ import { copyAabb, UNPLACED } from './placements';
 import { InstanceLod } from '../meshLod/instanceLod';
 import type { SurfaceLod } from '../../resources/meshes/surfaceLods';
 
+/** What the cull and the LOD pick read of the node. */
+type CulledProperties = Pick<
+  GeometryInstance3DProperties,
+  'visibilityRange' | 'transparency' | 'customAabb' | 'extraCullMargin' | 'lodBias'
+>;
+
 /** Scratch for one `isPlaced`, `worldBox` or `isIndexed` call: the cull measures one instance at a time. */
 const nodeMatrix = new THREE.Matrix4();
 const ownBox = new THREE.Box3();
@@ -52,7 +58,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   }
 
   /** Takes the node's data. A change of links hands the cull a new links object. */
-  update(place: NodePlace, properties: GeometryInstance3DProperties): void {
+  update(place: NodePlace, properties: CulledProperties): void {
     const hasRange = hasVisibilityRange(properties.visibilityRange);
     if (!hasSameLinks(this.links, place, hasRange)) this.links = { ...place, hasRange };
     this.range = properties.visibilityRange;

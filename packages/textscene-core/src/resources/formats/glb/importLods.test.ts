@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import type { GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
+import { addImportLods } from './importLods';
 import { surfaceLods } from '../../meshes/surfaceLods';
 import { importedSurface } from './testing/importedSurface';
 import { NO_SIDECAR } from './testing/noSidecar';
@@ -30,6 +33,29 @@ describe('addImportLods', () => {
   it('keeps the full surface in the draw range', async () => {
     const mesh = await importedSurface(sphere);
 
-    expect(mesh.geometry.drawRange.count).toBe(sphere.indices.length);
+    expect(mesh.geometry.drawRange.count).toBe(sphere.indices!.length);
+  });
+});
+
+describe('addImportLods on a loaded scene', () => {
+  it("gives each triangle mesh the LODs its import id's settings ask for", () => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16));
+    const root = new THREE.Group().add(mesh);
+    const associations = new Map([[mesh, { meshes: 0 }]]) as unknown as GLTFParser['associations'];
+    const asked: string[] = [];
+
+    addImportLods(root, associations, ['Ball'], { normalMergeAngle: (id) => (asked.push(id), 20) });
+
+    expect(asked).toEqual(['Ball']);
+    expect(surfaceLods(mesh.geometry)?.[0]?.length).toBeGreaterThan(0);
+  });
+
+  it('skips a mesh the settings give no LODs', () => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16));
+    const associations = new Map([[mesh, { meshes: 0 }]]) as unknown as GLTFParser['associations'];
+
+    addImportLods(new THREE.Group().add(mesh), associations, ['Ball'], { normalMergeAngle: () => null });
+
+    expect(surfaceLods(mesh.geometry)).toBeUndefined();
   });
 });
