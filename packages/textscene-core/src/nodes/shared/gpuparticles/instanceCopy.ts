@@ -1,3 +1,4 @@
+import { HIDDEN_PARTICLE_TRANSFORM } from '../../../godot/rendering/particlesCopy.js';
 /**
  * The instance buffer the copy shader fills (`particles_copy.glsl`): the settled particles in the
  * draw order, each with its basis turned for `transform_align`. Pure: no THREE and no React.
@@ -190,14 +191,6 @@ function isHiddenRow(rows: Float32Array, at: number): boolean {
   return rows[at + ORIGIN_COLUMN] === -Infinity;
 }
 
-/** `particles_copy.glsl:213`: no scale, at minus infinity, so that even a billboard draws nothing. */
-const HIDDEN: Transform3D = {
-  basis_x: { x: 0, y: 0, z: 0 },
-  basis_y: { x: 0, y: 0, z: 0 },
-  basis_z: { x: 0, y: 0, z: 0 },
-  origin: { x: -Infinity, y: -Infinity, z: -Infinity },
-};
-
 /**
  * Hides each row from `fromRow` on, as Godot draws each slot of the amount that holds no live particle.
  * @perFrame
@@ -205,7 +198,7 @@ const HIDDEN: Transform3D = {
 function hideRows(into: Float32Array, fromRow: number): void {
   into.fill(0, fromRow * PARTICLE_INSTANCE_FLOATS);
   for (let at = fromRow * PARTICLE_INSTANCE_FLOATS; at < into.length; at += PARTICLE_INSTANCE_FLOATS)
-    writeTransformRows(into, at, HIDDEN);
+    writeTransformRows(into, at, HIDDEN_PARTICLE_TRANSFORM);
 }
 
 /**

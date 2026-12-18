@@ -1,4 +1,4 @@
-import type { Transform3D } from '../../../godot/math/transform3d';
+import { HIDDEN_PARTICLE_TRANSFORM } from '../../../godot/rendering/particlesCopy.js';
 import {
   PARTICLE_COLOR_OFFSET,
   PARTICLE_CUSTOM_OFFSET,
@@ -15,14 +15,6 @@ export interface ElementPose {
   readonly layout: TrailLayout | null;
   readonly frameRemainder: number;
 }
-
-/** `particles_copy.glsl:213`: no scale, at minus infinity, so that even a billboard draws nothing. */
-const HIDDEN: Transform3D = {
-  basis_x: { x: 0, y: 0, z: 0 },
-  basis_y: { x: 0, y: 0, z: 0 },
-  basis_z: { x: 0, y: 0, z: 0 },
-  origin: { x: -Infinity, y: -Infinity, z: -Infinity },
-};
 
 /** The elements a pose reads by index: an array, or a reader that refills one particle each call. */
 export interface ParticleElements {
@@ -49,7 +41,7 @@ export function poseOfElements(
       const row = order * sections + section;
       const element = elements.at(indices[order]! * sections + section)!;
       if (element.active || element.isTrailed) writeRow(buffer, velocity, row, element);
-      else writeTransformRows(buffer, row * PARTICLE_INSTANCE_FLOATS, HIDDEN);
+      else writeTransformRows(buffer, row * PARTICLE_INSTANCE_FLOATS, HIDDEN_PARTICLE_TRANSFORM);
     }
   }
   settled.trail = pose.layout;
