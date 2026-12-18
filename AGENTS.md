@@ -84,8 +84,9 @@ CI job fails, fix the cause.
   `// The variables: …`. `pnpm check:goldens` checks both for a new golden.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
-  names. Two pull requests then rarely edit one file. Run `pnpm check:goldens` after registration
-  to verify the fixture header cites tracked tests.
+  names. Two pull requests then rarely edit one file. `pnpm check:goldens` fails a new golden whose
+  first name word only goldens of other chapters share, and checks that its fixture header cites
+  tracked tests.
 - The fixture manifest `apps/textscene-web/src/fixtures.ts` and the gallery
   `docs/comparison/index.html` are untracked. Never commit them. `pnpm generate:fixtures` and
   `pnpm docs:gallery` write them.

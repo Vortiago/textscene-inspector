@@ -5,6 +5,7 @@ import { fixtureCheckout } from './fixtureCheckout.testkit.mjs';
 import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
 import {
   chapterEntryErrors,
+  chapterPrefixErrors,
   checkGoldenHeaders,
   checkLocalGoldenHeaders,
   goldenHeaderErrors,
@@ -120,4 +121,38 @@ it('checks the first parent explicitly in static CI, propagating Git failures', 
     'scripts/visual/baselines'
   );
   expect(() => checkGoldenHeaders([], '--help')).toThrow('Expected a base revision');
+});
+
+describe('chapterPrefixErrors', () => {
+  const entries = (...names) => names.map((name) => `  { name: '${name}', file: 'x.tscn' },`).join('\n');
+  const GIZMOS = 'scripts/visual/scenes/gizmos.mjs';
+  const GEOMETRY = 'scripts/visual/scenes/geometry.mjs';
+  const chapters = (gizmos, geometry) =>
+    new Map([
+      [GIZMOS, entries(...gizmos)],
+      [GEOMETRY, entries(...geometry)],
+    ]);
+
+  it('accepts a new golden beside a golden that shares its first word', () => {
+    const scenes = chapters(['decal-selected'], ['decal-sizes', 'decal-new', 'box-mesh']);
+    expect(chapterPrefixErrors(['decal-new'], scenes)).toEqual([]);
+  });
+
+  it('rejects a new golden whose first word only another chapter holds', () => {
+    const scenes = chapters(['omni-light-3d', 'omni-light-3d-selected'], ['omni-light-3d-unselected']);
+    expect(chapterPrefixErrors(['omni-light-3d-unselected'], scenes)).toEqual([
+      `omni-light-3d-unselected: its entry in ${GEOMETRY} belongs in ${GIZMOS}, ` +
+        'beside omni-light-3d, omni-light-3d-selected',
+    ]);
+  });
+
+  it('accepts a new golden whose first word no other golden has', () => {
+    const scenes = chapters(['omni-light-3d'], ['torus-mesh', 'box-mesh']);
+    expect(chapterPrefixErrors(['torus-mesh'], scenes)).toEqual([]);
+  });
+
+  it('leaves out the other new goldens when it looks for kin', () => {
+    const scenes = chapters(['omni-light-3d'], ['torus-mesh', 'torus-mesh-thin']);
+    expect(chapterPrefixErrors(['torus-mesh', 'torus-mesh-thin'], scenes)).toEqual([]);
+  });
 });

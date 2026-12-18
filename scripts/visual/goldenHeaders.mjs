@@ -91,6 +91,27 @@ export function chapterEntryErrors(names, chapters) {
   return errors;
 }
 
+const ENTRY_NAME = /name: '([^']+)'/g;
+
+const firstWord = (name) => name.split('-')[0];
+
+/** Each new golden, by `names`, whose first word only goldens of other chapters share. */
+export function chapterPrefixErrors(names, chapters) {
+  const chapterOf = new Map();
+  for (const [path, text] of chapters)
+    for (const [, name] of text.matchAll(ENTRY_NAME)) chapterOf.set(name, path);
+  const added = new Set(names);
+  const others = [...chapterOf.keys()].filter((name) => !added.has(name));
+  return names.flatMap((name) => {
+    const path = chapterOf.get(name);
+    const kin = others.filter((other) => firstWord(other) === firstWord(name));
+    if (!path || kin.length === 0 || kin.some((other) => chapterOf.get(other) === path)) return [];
+    const byChapter = Map.groupBy(kin, (other) => chapterOf.get(other));
+    const chapterList = [...byChapter.keys()].join(' or ');
+    return [`${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, 3).join(', ')}`];
+  });
+}
+
 function readChapters() {
   const dir = join(REPO_ROOT, CHAPTER_DIR);
   return new Map(
@@ -116,9 +137,11 @@ export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? '
     .split('\0')
     .filter((path) => path && existsSync(join(REPO_ROOT, path)));
   const added = scenes.filter(({ name }) => !existing.has(name)).map(({ name }) => name);
+  const chapters = readChapters();
   const errors = [
     ...goldenHeaderErrors(scenes, existing, tracked),
-    ...chapterEntryErrors(added, readChapters()),
+    ...chapterEntryErrors(added, chapters),
+    ...chapterPrefixErrors(added, chapters),
   ];
   if (errors.length) throw new Error(`[visual] Invalid golden headers\n${errors.join('\n')}`);
 }
