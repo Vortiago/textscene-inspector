@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns';
 import { repeatedDrawOf, RepeatedDraws } from './repeatedDraw';
 import { setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
-import { fillSurfaceRepeat, SurfaceRepeat, type RepeatView } from './surfaceRepeat';
+import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat';
 
 const GEOMETRY = new THREE.BoxGeometry();
 const CAMERA = new THREE.PerspectiveCamera(70, 1, 0.05, 4000);
-const VIEW: RepeatView = { scene: new THREE.Scene(), camera: CAMERA, pass: 'colour', width: 800 };
+const VIEW = new RepeatView('colour');
+VIEW.scene = new THREE.Scene();
+VIEW.width = 800;
+VIEW.lookThrough(CAMERA);
 
 function drawnInstance(isDrawn = true): RepeatInstance {
   return { isDrawn: () => isDrawn, lodIndex: () => 0 };

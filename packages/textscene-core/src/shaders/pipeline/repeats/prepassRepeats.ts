@@ -3,25 +3,20 @@ import { compareSurfaceKeys } from '../../../godot/rendering/surfaceRepeats.js';
 import type { Surface } from '../opaqueSurfaces.js';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats } from './repeatRuns.js';
-import { fillSurfaceRepeat, SurfaceRepeat, type RepeatView } from './surfaceRepeat.js';
+import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
 
 /** Sorting the prepass changes no pixel, and Godot repeats in it (render_forward_clustered.cpp:1884). */
 export class PrepassRepeats {
   /** Each surface's repeat fields by its place in the walk, kept from frame to frame. */
   private readonly repeats: SurfaceRepeat[] = [];
   private readonly repeated = new RepeatedDraws();
-  private readonly view: RepeatView = {
-    scene: null as unknown as THREE.Scene,
-    camera: null as unknown as THREE.Camera,
-    pass: 'colour',
-    width: 0,
-  };
+  private readonly view = new RepeatView('colour');
 
   /** @perFrame */
   merge(surfaces: Surface[], renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     const { view, repeats } = this;
     view.scene = scene;
-    view.camera = camera;
+    view.lookThrough(camera);
     view.width = renderer.domElement.width;
     for (let index = 0; index < surfaces.length; index++) {
       const surface = surfaces[index]!;

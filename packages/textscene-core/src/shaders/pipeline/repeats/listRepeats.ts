@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
-import { fillSurfaceRepeat, SurfaceRepeat, type RepeatView } from './surfaceRepeat.js';
+import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
 import { repeatMaterialOf } from './repeatSources.js';
 
 /** three's list as its JavaScript has it: `push` takes the camera (r187 `WebGLRenderLists.js:122`). */
@@ -24,6 +24,7 @@ interface RenderList {
 /** A list's own state: the scene and camera its items were pushed for, and its repeated draws. */
 interface ListRepeats {
   readonly view: RepeatView;
+  camera: THREE.Camera | null;
   readonly repeated: RepeatedDraws;
 }
 
@@ -51,12 +52,8 @@ export function installListRepeats(renderer: THREE.WebGLRenderer): void {
 }
 
 const listRepeatsOf = perObject((_list: RenderList): ListRepeats => ({
-  view: {
-    scene: null as unknown as THREE.Scene,
-    camera: null as unknown as THREE.Camera,
-    pass: 'colour',
-    width: 0,
-  },
+  view: new RepeatView('colour'),
+  camera: null,
   repeated: new RepeatedDraws(),
 }));
 
@@ -68,14 +65,18 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
   const state = listRepeatsOf(list);
   const push = list.push.bind(list);
   list.push = (object, geometry, material, groupOrder, z, group, camera) => {
-    state.view.camera = camera;
+    state.camera = camera;
     push(object, geometry, material, groupOrder, z, group, camera);
   };
   const sort = list.sort.bind(list);
   list.sort = (opaqueSort, transparentSort) => {
-    state.view.width = renderer.domElement.width;
-    fillRepeats(list.opaque, state.view);
-    fillRepeats(list.transparent, state.view);
+    const { view, camera } = state;
+    if (camera && view.scene) {
+      view.width = renderer.domElement.width;
+      view.lookThrough(camera);
+      fillRepeats(list.opaque, view);
+      fillRepeats(list.transparent, view);
+    }
     sort(opaqueSort, transparentSort);
     state.repeated.reset();
     mergeRepeats(list.opaque, state.repeated);
@@ -85,7 +86,6 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
 
 /** @perFrame */
 function fillRepeats(draws: readonly RepeatableDraw[], view: RepeatView): void {
-  if (draws.length === 0 || !view.camera || !view.scene) return;
   for (let index = 0; index < draws.length; index++) {
     const draw = draws[index]!;
     // Most draws of a scene never repeat: they take no repeat fields.

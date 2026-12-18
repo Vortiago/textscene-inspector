@@ -44,7 +44,7 @@ function sortedList(
     const material = mesh.material as THREE.Material;
     (list.push as unknown as Push)(mesh, GEOMETRY, material, 0, -mesh.position.z, null, CAMERA);
   }
-  list.sort(null as never, null as never);
+  list.sort(null as never, null as never, false);
   return list;
 }
 

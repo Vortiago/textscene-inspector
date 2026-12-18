@@ -6,8 +6,8 @@ import {
   REPEAT_LIGHTMAP,
   REPEAT_PROJECTOR,
   REPEAT_SOFT_SHADOW,
+  RepeatView,
   SurfaceRepeat,
-  type RepeatView,
 } from './surfaceRepeat';
 
 const GEOMETRY = new THREE.BoxGeometry(2, 2, 2);
@@ -36,7 +36,11 @@ function filled(mesh: THREE.Mesh, view: RepeatView): SurfaceRepeat | null {
 
 function viewThrough(camera: THREE.Camera, pass: RepeatView['pass'] = 'colour'): RepeatView {
   camera.updateMatrixWorld();
-  return { scene: SCENE, camera, pass, width: 800 };
+  const view = new RepeatView(pass);
+  view.scene = SCENE;
+  view.width = 800;
+  view.lookThrough(camera);
+  return view;
 }
 
 const PERSPECTIVE = viewThrough(new THREE.PerspectiveCamera(70, 1, 1, 161));

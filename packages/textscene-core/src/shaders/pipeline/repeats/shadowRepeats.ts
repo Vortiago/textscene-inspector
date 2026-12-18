@@ -8,8 +8,8 @@ import { shadowCasterOf, surfaceCasterOf, viewportOf } from '../shadowCasters.js
 import { transpiledCasterOf, type CasterLookup } from '../../shadows/transpiledCaster.js';
 import { repeatedDrawOf, RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
-import { repeatMaterialOf, type RepeatFlags } from './repeatSources.js';
-import { fillSurfaceRepeat, SurfaceRepeat, type RepeatView } from './surfaceRepeat.js';
+import { repeatMaterialOf } from './repeatSources.js';
+import { fillSurfaceFields, fillViewFields, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
 
 /** A caster surface of the view's walk, kept from view to view by its place in the walk. */
 interface CasterDraw extends RepeatableDraw {
@@ -17,9 +17,8 @@ interface CasterDraw extends RepeatableDraw {
   material: THREE.Material;
   group: THREE.GeometryGroup | null;
   geometry: THREE.BufferGeometry;
+  /** Filled once a pass, and its view fields once a view. */
   readonly ownRepeat: SurfaceRepeat;
-  /** The material's flags for the object, which no view changes. */
-  flags: RepeatFlags;
 }
 
 /** The view the last walk drew. Written only by `startsNewView`; `startShadowViews` forgets it. */
@@ -40,13 +39,11 @@ let candidatesRoot: THREE.Object3D | null = null;
 
 /** Written only by `walkView`, which fills it for one view at a time. */
 const casters: CasterDraw[] = [];
-const repeated = new RepeatedDraws();
-const view: RepeatView = {
-  scene: null as unknown as THREE.Scene,
-  camera: null as unknown as THREE.Camera,
-  pass: 'shadow',
-  width: 0,
-};
+/** A pool per view of the pass, so a run's instances stay uploaded while its view's casters keep still. */
+const repeatedByView: RepeatedDraws[] = [];
+/** Written only by `walkView`; `startShadowViews` clears it. */
+let viewsWalked = 0;
+const view = new RepeatView('shadow');
 const frustum = new THREE.Frustum();
 
 /** True while a walk draws its runs through their first members' hooks. */
@@ -76,6 +73,7 @@ export function casterLookupNow(): CasterLookup {
 export function startShadowViews(): void {
   walkedView.camera = null;
   candidatesRoot = null;
+  viewsWalked = 0;
 }
 
 /**
@@ -147,9 +145,7 @@ function walkView(
   while (root.parent) root = root.parent;
   if (candidatesRoot !== root) collectCandidates(root);
   const layers = (shadowCamera.layers.mask & 0xfffffffe) !== 0 ? shadowCamera.layers : camera.layers;
-  // three's pass walks from the scene it renders, the root of every caster.
-  view.scene = root as THREE.Scene;
-  view.camera = shadowCamera;
+  view.lookThrough(shadowCamera);
   view.width = renderer.domElement.width;
   cameraFrustum(shadowCamera, frustum);
   truncate(casters, 0);
@@ -157,8 +153,8 @@ function walkView(
     const candidate = candidates[index]!;
     if (castsInView(renderer, candidate, layers, depthMaterial)) casters.push(candidate);
   }
-  view.scene = null as unknown as THREE.Scene;
   casters.sort(byCasterKey);
+  const repeated = (repeatedByView[viewsWalked++] ??= new RepeatedDraws());
   repeated.reset();
   mergeRepeats(casters, repeated);
   const side = depthMaterial.side;
@@ -215,13 +211,13 @@ function addCandidate(
     geometry,
     ownRepeat: new SurfaceRepeat(),
     repeat: null,
-    flags: 0,
   });
   candidate.object = object;
   candidate.material = material;
   candidate.group = group;
   candidate.geometry = geometry;
-  candidate.flags = repeatMaterialOf(material)!.flagsOf(object, candidatesRoot as THREE.Scene);
+  // three's pass walks from the scene it renders, the root of every caster.
+  fillSurfaceFields(candidate.ownRepeat, candidate, geometry, candidatesRoot as THREE.Scene);
   candidates.push(candidate);
 }
 
@@ -241,10 +237,9 @@ function castsInView(
   if (!transpiledCasterOf(renderer, material, depthMaterial, surfaceCasterOf)) return false;
   // A merge leaves a run's geometry on its first caster: each view starts from the source.
   caster.geometry = (object as THREE.Mesh).geometry;
-  caster.repeat = fillSurfaceRepeat(caster.ownRepeat, caster, caster.geometry, view, caster.flags)
-    ? caster.ownRepeat
-    : null;
-  return caster.repeat !== null;
+  fillViewFields(caster.ownRepeat, caster.group, caster.geometry, view);
+  caster.repeat = caster.ownRepeat;
+  return true;
 }
 
 /**

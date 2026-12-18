@@ -10,6 +10,7 @@ import {
   repeatInstanceOf,
   repeatMaterialOf,
   type RepeatFlags,
+  type RepeatInstance,
   type RepeatMaterial,
   type RepeatPass,
 } from './repeatSources.js';
@@ -41,52 +42,94 @@ export class SurfaceRepeat implements RepeatedSurface {
   isMirrored = false;
   isDrawn = true;
   material: RepeatMaterial | null = null;
+  instance: RepeatInstance | undefined = undefined;
+  /** The surface's box in world space, which Godot's depth reads (render_forward_clustered.cpp:944-956). */
+  readonly box = new THREE.Box3();
 }
 
-/** What one fill reads of the render: its scene, camera, pass and drawing width. */
-export interface RepeatView {
-  scene: THREE.Scene;
-  camera: THREE.Camera;
-  pass: RepeatPass;
-  width: number;
+/** What a fill reads of the render: its scene, pass and drawing width, and the camera's place. */
+export class RepeatView {
+  scene: THREE.Scene | null = null;
+  width = 0;
+  isOrthographic = false;
+  /** `z_far - z_near` (`render_forward_clustered.cpp:926`). */
+  zMax = 0;
+  /** An orthogonal camera measures from its near plane, along the way it looks. */
+  near = 0;
+  readonly position = new THREE.Vector3();
+  readonly forward = new THREE.Vector3();
+
+  constructor(readonly pass: RepeatPass) {}
+
+  /** @perFrame */
+  lookThrough(camera: THREE.Camera): void {
+    const { near, far } = camera as THREE.PerspectiveCamera;
+    this.isOrthographic = (camera as THREE.OrthographicCamera).isOrthographicCamera === true;
+    this.zMax = Math.fround(far - near);
+    this.near = near;
+    this.position.setFromMatrixPosition(camera.matrixWorld);
+    camera.getWorldDirection(this.forward);
+  }
 }
 
-/** Scratch for one fill: three fills one list at a time. */
 const center = new THREE.Vector3();
-const cameraPosition = new THREE.Vector3();
-const forward = new THREE.Vector3();
-const box = new THREE.Box3();
 
 /**
- * False for a draw whose material never repeats. `flags`, read once, serve several shadow views.
+ * False for a draw whose material never repeats.
  * @perFrame
  */
 export function fillSurfaceRepeat(
   repeat: SurfaceRepeat,
   draw: SurfaceDraw,
   geometry: THREE.BufferGeometry,
-  view: RepeatView,
-  flags?: RepeatFlags
+  view: RepeatView
+): boolean {
+  if (!fillSurfaceFields(repeat, draw, geometry, view.scene!)) return false;
+  fillViewFields(repeat, draw.group, geometry, view);
+  return true;
+}
+
+/**
+ * The fields each view of a pass shares: nothing moves in a pass. False for a material that never repeats.
+ * @perFrame
+ */
+export function fillSurfaceFields(
+  repeat: SurfaceRepeat,
+  draw: SurfaceDraw,
+  geometry: THREE.BufferGeometry,
+  scene: THREE.Scene
 ): boolean {
   const material = repeatMaterialOf(draw.material);
   if (!material) return false;
   const { object, group } = draw;
   const instance = repeatInstanceOf(object);
-  const isOrthographic = (view.camera as THREE.OrthographicCamera).isOrthographicCamera === true;
   const { key } = repeat;
   repeat.material = material;
-  fillFlags(key, flags ?? material.flagsOf(object, view.scene));
+  repeat.instance = instance;
+  fillFlags(key, material.flagsOf(object, scene));
   repeat.canRepeat = instance !== undefined && hasNoOwnBuffers(object, geometry);
-  repeat.isDrawn = instance?.isDrawn(view.pass, isOrthographic) ?? true;
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
   key.surfaceIndex = group ? geometry.groups.indexOf(group) : 0;
-  key.depthLayer = depthLayer(
-    instanceDepth(object, geometry, view.camera, isOrthographic),
-    zMaxOf(view.camera)
-  );
-  key.lodIndex = instance?.lodIndex(view.pass, geometry, group, view.width) ?? 0;
+  if (geometry.boundingBox === null) geometry.computeBoundingBox();
+  transformBox(repeat.box.copy(geometry.boundingBox!), object.matrixWorld);
   return true;
+}
+
+/**
+ * The fields each view reads afresh: its cull, depth layer and LOD.
+ * @perFrame
+ */
+export function fillViewFields(
+  repeat: SurfaceRepeat,
+  group: THREE.GeometryGroup | null,
+  geometry: THREE.BufferGeometry,
+  view: RepeatView
+): void {
+  const { instance, key } = repeat;
+  repeat.isDrawn = instance?.isDrawn(view.pass, view.isOrthographic) ?? true;
+  key.depthLayer = depthLayer(instanceDepth(repeat.box, view), view.zMax);
+  key.lodIndex = instance?.lodIndex(view.pass, geometry, group, view.width) ?? 0;
 }
 
 /** @perFrame */
@@ -110,35 +153,17 @@ function hasNoOwnBuffers(object: THREE.Object3D, geometry: THREE.BufferGeometry)
   return (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry !== true;
 }
 
-/** `z_far - z_near` (`render_forward_clustered.cpp:926`). */
-function zMaxOf(camera: THREE.Camera): number {
-  const { near, far } = camera as THREE.PerspectiveCamera;
-  return Math.fround(far - near);
-}
-
 /**
- * An orthogonal camera measures from its near plane (render_forward_clustered.cpp:944-956).
+ * An orthogonal view measures from its near plane to the nearest corner (render_forward_clustered.cpp:944).
  * @perFrame
  */
-function instanceDepth(
-  object: THREE.Object3D,
-  geometry: THREE.BufferGeometry,
-  camera: THREE.Camera,
-  isOrthographic: boolean
-): number {
-  if (geometry.boundingBox === null) geometry.computeBoundingBox();
-  cameraPosition.setFromMatrixPosition(camera.matrixWorld);
-  if (!isOrthographic) {
-    geometry.boundingBox!.getCenter(center).applyMatrix4(object.matrixWorld);
-    return center.distanceTo(cameraPosition);
-  }
-  transformBox(box.copy(geometry.boundingBox!), object.matrixWorld);
-  camera.getWorldDirection(forward);
+function instanceDepth(box: THREE.Box3, view: RepeatView): number {
+  if (!view.isOrthographic) return box.getCenter(center).distanceTo(view.position);
+  const { forward } = view;
   center.set(
     forward.x < 0 ? box.max.x : box.min.x,
     forward.y < 0 ? box.max.y : box.min.y,
     forward.z < 0 ? box.max.z : box.min.z
   );
-  const { near } = camera as THREE.OrthographicCamera;
-  return forward.dot(center) - forward.dot(cameraPosition) - near;
+  return forward.dot(center) - forward.dot(view.position) - view.near;
 }
