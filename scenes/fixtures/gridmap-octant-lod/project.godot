@@ -1,0 +1,14 @@
+; A res:// root of its own: the LOD threshold is a PROJECT setting, which no .tscn can carry. Kept in
+; a subdirectory, so it applies to no other fixture.
+
+config_version=5
+
+[application]
+
+config/name="GridMap octant LOD"
+run/main_scene="res://unit-gridmap-octant-lod.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+mesh_lod/lod_change/threshold_pixels=24.0

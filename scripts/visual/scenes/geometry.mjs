@@ -264,6 +264,12 @@ export const GEOMETRY_SCENES = [
     file: 'occlusion-culling/unit-occlusion-culling.tscn',
     camera: 'Root/Camera3D',
   },
+  // The one variable: distance, so each GridMap octant picks its own mesh LOD along four octants of spheres.
+  {
+    name: 'gridmap-octant-lod',
+    file: 'gridmap-octant-lod/unit-gridmap-octant-lod.tscn',
+    camera: 'Root/Camera3D',
+  },
   // The one variable: the frustum of CameraAttributesPhysical on the scene camera.
   { name: 'camera3d-physical-frustum', file: 'unit-camera3d-physical-frustum.tscn', camera: 'Root/Camera3D' },
 ];
