@@ -69,7 +69,7 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
 }
 
 /** @perFrame */
-function drawPickedLod(
+function pickedLod(
   renderer: THREE.WebGLRenderer,
   instance: DrawnInstance,
   geometry: THREE.BufferGeometry,
@@ -78,9 +78,7 @@ function drawPickedLod(
 ): SurfaceLod | null {
   const lods = drawnSurfaceLods(geometry, group);
   if (!lods) return null;
-  const lod = instance.pickLod(lods, isShadow, renderer.domElement.width);
-  if (lod) drawLod(geometry, group, lod);
-  return lod;
+  return instance.pickLod(lods, isShadow, renderer.domElement.width);
 }
 
 /** The skip first: it holds the range the LOD set. */
@@ -113,8 +111,12 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       }
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
-      const lod = drawPickedLod(renderer, instance, geometry, drawnGroup, false);
-      if (lod) noteLodSaving(scene, this, geometry, drawnGroup, lod);
+      const lod = pickedLod(renderer, instance, geometry, drawnGroup, false);
+      // The saving reads the full range, so it comes before the LOD swaps it.
+      if (lod) {
+        noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
+        drawLod(geometry, drawnGroup, lod);
+      }
       rule.colourDraw(renderer, geometry);
     },
     onAfterRender: restoreDraw,
@@ -133,7 +135,9 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         skipDraw(renderer, geometry);
         return;
       }
-      drawPickedLod(renderer, instance, geometry, group as unknown as THREE.GeometryGroup | null, true);
+      const lodGroup = group as unknown as THREE.GeometryGroup | null;
+      const lod = pickedLod(renderer, instance, geometry, lodGroup, true);
+      if (lod) drawLod(geometry, lodGroup, lod);
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
       // three passes the geometry group, or null for one material, typed as a `Group`.

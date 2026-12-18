@@ -47,6 +47,7 @@ export function profiledRendererMembers() {
     renderLists: { get: () => list },
     domElement,
     getPixelRatio: () => 1,
+    getRenderTarget: () => null,
   };
 }
 

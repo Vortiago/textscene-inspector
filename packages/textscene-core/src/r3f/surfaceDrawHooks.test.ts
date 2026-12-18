@@ -10,6 +10,9 @@ import {
   TEST_CAMERA as camera,
   TEST_SHADOW_CAMERA as shadowCamera,
 } from './testing/threePasses';
+import { drawColour, surfaceDrawHooks, UNRANGED_INSTANCE } from './surfaceDrawHooks';
+import { appendSurfaceLods } from '../resources/meshes/surfaceLods';
+import { countLodSavings, endLodSavings } from './meshLod/lodDraw';
 
 const CASTING = 0;
 const NOT_CASTING = 1;
@@ -86,5 +89,51 @@ describe('surfaceDrawHooks — identity', () => {
     const second = shadowCastingEffects(ShadowCastingSetting.ON);
     expect(second.onBeforeRender).toBe(first.onBeforeRender);
     expect(second.onBeforeShadow).toBe(first.onBeforeShadow);
+  });
+});
+
+describe('surfaceDrawHooks — mesh LOD', () => {
+  /** A quad of two triangles whose one LOD draws one. */
+  function quadWithLod(): THREE.Mesh {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    geometry.setIndex([0, 2, 1, 1, 2, 3]);
+    appendSurfaceLods(geometry, [[{ edgeLength: 1, indices: [0, 1, 2] }]], [0]);
+    return new THREE.Mesh(geometry);
+  }
+
+  it('counts the triangles the picked LOD leaves out of the colour draw', () => {
+    const mesh = quadWithLod();
+    const scene = new THREE.Scene();
+    const hooks = surfaceDrawHooks(
+      { colourDraw: drawColour, shadowSide: () => {} },
+      { ...UNRANGED_INSTANCE, pickLod: (lods) => lods[0]! }
+    );
+    const renderer = {
+      domElement: { width: 100 },
+      getRenderTarget: () => null,
+    } as unknown as THREE.WebGLRenderer;
+
+    countLodSavings(scene, null);
+    hooks.onBeforeRender.call(
+      mesh,
+      renderer,
+      scene,
+      camera,
+      mesh.geometry,
+      mesh.material as THREE.Material,
+      null!
+    );
+    hooks.onAfterRender.call(
+      mesh,
+      renderer,
+      scene,
+      camera,
+      mesh.geometry,
+      mesh.material as THREE.Material,
+      null!
+    );
+
+    expect(endLodSavings()).toBe(1);
   });
 });

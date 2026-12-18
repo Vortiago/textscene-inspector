@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { visibleSurfaces } from './opaqueSurfaces';
+import { drawSurface, drawsOutsideList, visibleSurfaces } from './opaqueSurfaces';
 
 function camera(): THREE.PerspectiveCamera {
   const view = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
@@ -74,5 +74,19 @@ describe('visibleSurfaces', () => {
     mesh.visible = false;
 
     expect(visibleSurfaces(scene(mesh), camera(), isAny)).toEqual([]);
+  });
+});
+
+describe('drawsOutsideList', () => {
+  it("holds over the before-hook of a surface drawn outside three's list, and only there", () => {
+    const material = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(box(), material);
+    const during: boolean[] = [];
+    mesh.onBeforeRender = () => during.push(drawsOutsideList());
+    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+
+    drawSurface(renderer, scene(mesh), camera(), { object: mesh, material, group: null }, material);
+
+    expect([...during, drawsOutsideList()]).toEqual([true, false]);
   });
 });

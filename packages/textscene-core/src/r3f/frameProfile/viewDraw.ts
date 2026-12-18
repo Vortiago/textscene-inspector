@@ -29,7 +29,7 @@ export function countViewDraw<A>(
   arg?: A
 ): void {
   openViewDraw(renderer);
-  countLodSavings(scene);
+  countLodSavings(scene, renderer.getRenderTarget());
   try {
     draw(arg as A);
     endViewDraw(renderer, scene);

@@ -80,6 +80,17 @@ function isShown(material: THREE.Material): boolean {
   return material.visible && walk.isDrawn(material, walk.arg);
 }
 
+/** Written only by `drawSurface`, true over its surface's before-hook. */
+let isOutsideListHook = false;
+
+/**
+ * Whether the surface hook in progress belongs to a draw outside three's render list, such as a prepass.
+ * @perFrame
+ */
+export function drawsOutsideList(): boolean {
+  return isOutsideListHook;
+}
+
 /**
  * Draws `surface` with `drawn` between the hooks three runs around a draw (`WebGLRenderer.js:2168`).
  *
@@ -97,7 +108,12 @@ export function drawSurface(
   // three's hooks and draw take a null group for an object of one material, typed as a group.
   const hookGroup = group as unknown as THREE.Group;
   setNodeObject(renderer, object, drawn);
-  object.onBeforeRender(renderer, scene, camera, object.geometry, material, hookGroup);
+  isOutsideListHook = true;
+  try {
+    object.onBeforeRender(renderer, scene, camera, object.geometry, material, hookGroup);
+  } finally {
+    isOutsideListHook = false;
+  }
   object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
   object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
   drawn.onBeforeRender(renderer, scene, camera, object.geometry, object, hookGroup);

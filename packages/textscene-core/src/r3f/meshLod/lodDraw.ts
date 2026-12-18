@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { surfaceLods, type SurfaceLod } from '../../resources/meshes/surfaceLods';
 import { drawnCount, instancesOf } from '../frameProfile/drawnSurfaces';
 import { renderUnderWay } from '../viewportRender/worldRender';
+import { drawsOutsideList } from '../../shaders/pipeline/opaqueSurfaces';
 
 /** A geometry group: three's typings name it a `Group` (r187 `WebGLRenderLists.d.ts`). */
 interface DrawGroup {
@@ -67,14 +68,16 @@ export function restoreLodDraw(): void {
 
 /** Written only by `countLodSavings` and `noteLodSaving`, over one view draw, which never nests. */
 let countedScene: THREE.Scene | null = null;
+let countedTarget: THREE.WebGLRenderTarget | null = null;
 let savedPrimitives = 0;
 
 /**
- * Counts the triangles each LOD leaves out of the colour draws of `scene`, until `endLodSavings`.
+ * Counts the triangles LODs leave out of the colour draws of `scene` into `target`, to `endLodSavings`.
  * @perFrame
  */
-export function countLodSavings(scene: THREE.Scene): void {
+export function countLodSavings(scene: THREE.Scene, target: THREE.WebGLRenderTarget | null): void {
   countedScene = scene;
+  countedTarget = target;
   savedPrimitives = 0;
 }
 
@@ -88,17 +91,19 @@ export function endLodSavings(): number {
 }
 
 /**
- * A probe capture of the counted scene is no draw of the view, so it notes nothing.
+ * Notes nothing for a probe capture, a prepass or a transmission pass: none is the view's colour draw.
  * @perFrame
  */
 export function noteLodSaving(
+  renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   object: THREE.Object3D,
   geometry: THREE.BufferGeometry,
   group: DrawGroup | null,
   lod: SurfaceLod
 ): void {
-  if (scene !== countedScene || renderUnderWay()?.probeCapture) return;
+  if (scene !== countedScene || renderer.getRenderTarget() !== countedTarget) return;
+  if (drawsOutsideList() || renderUnderWay()?.probeCapture) return;
   const full = drawnCount(geometry, group);
   savedPrimitives += (Math.floor(full / 3) - Math.floor(lod.count / 3)) * instancesOf(object, geometry);
 }
