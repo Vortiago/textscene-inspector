@@ -137,10 +137,9 @@ jobs:
           try {
             const messages = JSON.parse(readFileSync(EXECUTION_FILE, 'utf8'));
             const result = messages.findLast(message => message?.type === 'result');
-            // v1.0.298 reports num_turns 0 after a full review, so a spent cost also proves turns.
-            const tookTurns = result?.num_turns > 0 || result?.total_cost_usd > 0;
-            if (result?.num_turns === 0 && !tookTurns) status = 'missing';
-            if (tookTurns && REVIEW_OUTCOME === 'success' &&
+            const turns = result?.num_turns;
+            if (turns === 0) status = 'missing';
+            if (Number.isSafeInteger(turns) && turns > 0 && REVIEW_OUTCOME === 'success' &&
                 result.subtype === 'success' && result.is_error === false) status = 'completed';
             for (const message of messages) {
               if (message?.type !== 'result' || !Array.isArray(message.permission_denials)) continue;
