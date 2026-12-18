@@ -223,6 +223,8 @@ export async function recordFramesThenDraws<T>(
     throw error;
   }
   const overFramesResult = await overFrames.end(views);
+  // A view that stopped drawing would stall the draw recording too.
+  if (views.some((view) => view.stall)) return { views, overFrames: overFramesResult };
   const drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true });
   return {
     views: views.map((view, index) => {
@@ -578,6 +580,7 @@ class Profile implements FrameProfile {
   record(options: RecordOptions, count: number): Recording {
     const recording = new Recording(options, count);
     recording.jobView = this.jobs?.id;
+    recording.endEarly = this.endEarly;
     this.starting.push(recording);
     if (recording.timesDraws) this.watchDraws();
     return recording;
@@ -651,17 +654,25 @@ class Profile implements FrameProfile {
   private finishCompleteRecordings(): void {
     const completed = this.recordings.filter(complete);
     this.recordings = this.recordings.filter((recording) => !recording.isComplete());
+    this.finish(completed);
+  }
+
+  /** @notPerFrame only a view that stopped drawing ends its recording early */
+  private readonly endEarly = (recording: Recording): void => this.finish([recording]);
+
+  private finish(recordings: readonly Recording[]): void {
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
     if (this.quality) device.quality = this.quality;
     const resources = this.resources?.snapshot();
     const programs = this.programs();
     const gpu = this.gpu;
-    for (const recording of completed) {
+    for (const recording of recordings) {
       if (this.jobs && recording.jobView === this.jobs.id)
         recording.jobs = this.jobs.frameSnapshot(recording.jobEvents);
       const pending = gpu?.pendingSince(recording.firstFrame) ?? 0;
-      if (gpu && pending && recording.gpuWaitMs > 0) {
+      // A stalled view draws no frame that would collect its late GPU results.
+      if (gpu && pending && recording.gpuWaitMs > 0 && !recording.stall) {
         recording.waitForGpu(() => {
           const left = gpu.pendingSince(recording.firstFrame, recording.lastFrame);
           recording.finish(true, device, programs, resources, left);

@@ -4,6 +4,7 @@ import type {
   DrawStats,
   FrameRecording,
   GpuSpread,
+  RecordingStall,
   StepGpuSpread,
   StepKey,
 } from './frameStats.js';
@@ -40,7 +41,10 @@ export const isDrawnPart = (part: string): part is DrawnPart => DRAWN_PARTS.incl
 
 const DEFAULT_FRAMES = 120;
 
-/** A recording with no frame for this long fails: a hidden view or a background tab draws none. */
+/** Fewer frames give no interval to average a frame time over. */
+const MIN_FRAMES = 2;
+
+/** A recording with no frame for this long ends early: a hidden view or a background tab draws none. */
 const STALLED_RECORDING_MS = 5000;
 
 // Slow drivers can deliver an entire run in one group, seconds after the last measured draw.
@@ -78,6 +82,10 @@ export class Recording {
   readonly result: Promise<FrameRecording>;
   /** Written only by `finish` and `fail`: the profile drops a settled recording at the next frame. */
   isSettled = false;
+  /** Written only by `checkStall`, before it ends the recording early. */
+  stall: RecordingStall | null = null;
+  /** Set by the profile that owns this recording, which alone knows the device to finish it with. */
+  endEarly: ((recording: Recording) => void) | null = null;
   private resolve!: (recording: FrameRecording) => void;
   private reject!: (error: Error) => void;
 
@@ -93,8 +101,8 @@ export class Recording {
     readonly framesPerDisplayFrame = 1,
     public firstFrame = 0
   ) {
-    if (!Number.isInteger(frames) || frames < 2) {
-      throw new Error(`expected a whole count of 2 frames or more, got ${frames}`);
+    if (!Number.isInteger(frames) || frames < MIN_FRAMES) {
+      throw new Error(`expected a whole count of ${MIN_FRAMES} frames or more, got ${frames}`);
     }
     if (without !== undefined && !isDrawnPart(without)) {
       throw new Error(
@@ -149,8 +157,14 @@ export class Recording {
   private readonly checkStall = (): void => {
     const left = STALLED_RECORDING_MS - (performance.now() - this.lastFrameAt);
     if (left > 0) this.stallTimer = setTimeout(this.checkStall, Math.ceil(left));
-    else this.fail(`no frame in ${STALLED_RECORDING_MS} ms, so the view stopped drawing`);
+    else this.stop(`no frame in ${STALLED_RECORDING_MS} ms, so the view stopped drawing`);
   };
+
+  private stop(reason: string): void {
+    if (this.sums.frames < MIN_FRAMES || !this.endEarly) return this.fail(reason);
+    this.stall = { expectedFrames: this.frames, reason };
+    this.endEarly(this);
+  }
 
   isComplete(): boolean {
     return this.sums.frames >= this.frames;
@@ -238,6 +252,7 @@ export class Recording {
       displayTicks: this.displayTicks,
       device,
       ...(this.timesDraws && { draws: this.drawStats() }),
+      ...(this.stall && { stall: this.stall }),
     });
   }
 

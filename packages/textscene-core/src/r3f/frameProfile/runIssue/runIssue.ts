@@ -22,7 +22,7 @@ const FUNCTIONS_SHOWN = 20;
 
 /** A new-issue link of the project's repository, filled in with `run` as tables. */
 export function runIssueUrl({ views, functions }: Run): string {
-  const title = runTitle(views[0]!);
+  const title = runTitle(views);
   const urlShowing = (drawsShown: number, functionsShown: number) =>
     issueUrl(title, `${viewsSection(views, drawsShown)}\n${functionsSection(functions, functionsShown)}`);
   // The functions fill the room the views leave without draws, and the draws fill the rest.
@@ -54,8 +54,10 @@ function issueUrl(title: string, body: string): string {
   return `${NEW_ISSUE_URL}?${new URLSearchParams({ title, body })}`;
 }
 
-function runTitle({ device, fps }: FrameRecording): string {
-  return `Performance run: ${device.gpu ?? 'unnamed GPU'}, ${fps.toFixed(1)} FPS`;
+function runTitle(views: readonly FrameRecording[]): string {
+  const { device, fps } = views[0]!;
+  const partial = views.some((view) => view.stall) ? ', partial' : '';
+  return `Performance run: ${device.gpu ?? 'unnamed GPU'}, ${fps.toFixed(1)} FPS${partial}`;
 }
 
 /** Each recording's section, with at most `drawsShown` of its draws. */
@@ -103,6 +105,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     ...qualityLines(device),
     `- GPU: ${device.gpu ?? 'unnamed'}, ${width}×${height} at pixel ratio ${pixelRatio}`,
     `- ${formatMs(recording.frameMs)} ms a frame over ${recording.frames} frames, CPU ${formatMs(recording.cpuMs)} ms`,
+    ...stallLines(recording),
     `- ${gpuTotalText(timings, recording.gpuSpread)}`,
     `- ${storedDepthText(device)}`,
     `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame (${formatCount(timings.uploadedTexelsPerFrame)} texels)`,
@@ -113,6 +116,13 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
   ];
   if (recording.draws) lines.push('', ...drawsPart(recording, recording.draws, drawsShown));
   return `${lines.join('\n')}\n`;
+}
+
+function stallLines({ stall, frames }: FrameRecording): string[] {
+  if (!stall) return [];
+  return [
+    `- Partial: ${frames} of ${stall.expectedFrames} frames, as the recording ended early: ${stall.reason}`,
+  ];
 }
 
 function stepTable(steps: readonly StepStats[]): string[] {

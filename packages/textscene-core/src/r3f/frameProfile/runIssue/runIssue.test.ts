@@ -117,6 +117,15 @@ describe('runIssueUrl', () => {
     expect(body).toContain('117 GPU samples, 2 pending, 1 dropped');
   });
 
+  it('marks a view that stopped drawing as partial, with its frames and the reason', () => {
+    const stall = { expectedFrames: 120, reason: 'no frame in 5000 ms, so the view stopped drawing' };
+    const { title, body } = issueOf(urlOf([{ ...RECORDING, frames: 43, stall }]));
+    expect(title).toBe('Performance run: Adreno (TM) 830, 8.0 FPS, partial');
+    expect(body).toContain(
+      '- Partial: 43 of 120 frames, as the recording ended early: no frame in 5000 ms, so the view stopped drawing'
+    );
+  });
+
   it('names the programs the renderer held, as the Performance panel does', () => {
     expect(issueOf(urlOf([RECORDING])).body).toContain('- 4 programs');
   });
