@@ -23,7 +23,7 @@ describe('rootViewportDescription', () => {
       requestsClear: true,
       mipmapBias: 0,
       meshLodThreshold: 1,
-      scaling3dScale: 1,
+      lodScaling3dScale: 1,
       positionalShadowAtlas: { size: 4096, quadrantShadows: [4, 4, 16, 64] },
       anisotropicLevel: 2,
       camera: 'editor',
@@ -63,7 +63,7 @@ describe('rootViewportDescription', () => {
       anisotropicLevel: 4,
       fallbackEnvironment: 'res://default_env.tres',
       meshLodThreshold: 4,
-      scaling3dScale: 0.5,
+      lodScaling3dScale: 0.5,
     });
   });
 
@@ -131,7 +131,7 @@ describe('subViewportDescription', () => {
       requestsClear: false,
       mipmapBias: 0.25,
       meshLodThreshold: 8,
-      scaling3dScale: 1,
+      lodScaling3dScale: 1,
       positionalShadowAtlas: { size: 1024, quadrantShadows: [64, 16, 4, 1] },
       anisotropicLevel: 4,
       camera: 'current',

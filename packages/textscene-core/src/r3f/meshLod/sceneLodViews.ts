@@ -41,7 +41,7 @@ export class SceneLodViews {
     view.cameraPosition[1] = position[13]!;
     view.cameraPosition[2] = position[14]!;
     view.isOrthogonal = (camera as THREE.OrthographicCamera).isOrthographicCamera === true;
-    view.colourMultiplier = Math.fround(multiplier * (1 / (render?.viewport.scaling3dScale ?? 1)));
+    view.colourMultiplier = Math.fround(multiplier * (1 / (render?.viewport.lodScaling3dScale ?? 1)));
     view.shadowMultiplier = multiplier;
     view.meshLodThreshold =
       render?.probeCapture?.meshLodThreshold ??

@@ -13,7 +13,7 @@ import {
   projectDefaultEnvironmentPath,
   projectMeshLodThreshold,
   projectMsaaModes,
-  projectScaling3dScale,
+  projectLodScaling3dScale,
   projectPositionalShadowAtlas,
   projectTextureMipmapBias,
   projectTransparentBackground,
@@ -35,8 +35,8 @@ export interface ViewportDescription {
   mipmapBias: number;
   /** `mesh_lod_threshold`, in pixels. */
   meshLodThreshold: number;
-  /** The project's `rendering/scaling_3d/scale`. */
-  scaling3dScale: number;
+  /** The 3D scale the LOD distance multiplier divides by: the project's, or 1 under Compatibility. */
+  lodScaling3dScale: number;
   positionalShadowAtlas: PositionalShadowAtlasSettings;
   anisotropicLevel: number;
   /** `editor`: the free or previewed camera. `current`: the current camera the scene holds. */
@@ -60,7 +60,7 @@ export function rootViewportDescription(settings: ProjectSettings | null): Viewp
     requestsClear: true,
     mipmapBias: projectTextureMipmapBias(settings),
     meshLodThreshold: projectMeshLodThreshold(settings),
-    scaling3dScale: projectScaling3dScale(settings),
+    lodScaling3dScale: projectLodScaling3dScale(settings),
     positionalShadowAtlas: projectPositionalShadowAtlas(settings),
     anisotropicLevel: projectAnisotropicFilteringLevel(settings),
     camera: 'editor',
@@ -113,7 +113,7 @@ export function subViewportDescription(
     requestsClear: properties.render_target_clear_mode !== SubViewportClearMode.NEVER,
     mipmapBias: properties.texture_mipmap_bias ?? root.mipmapBias,
     meshLodThreshold: properties.mesh_lod_threshold,
-    scaling3dScale: root.scaling3dScale,
+    lodScaling3dScale: root.lodScaling3dScale,
     positionalShadowAtlas: viewportPositionalShadowAtlas(
       properties.positional_shadow_atlas_size,
       [

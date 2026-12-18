@@ -63,6 +63,7 @@ triangle. The `.import` sidecar's `meshes/generate_lods`, and each mesh's `gener
 `lods/normal_merge_angle`, choose which meshes get LODs. Each draw of a surface then picks the coarsest LOD
 whose scaled edge length stays under `mesh_lod_threshold` pixels at its distance from the camera
 (`mesh_storage.h:479`). The scale is the instance's largest axis scale times `lod_bias`. A shadow pass picks from the main camera, as Godot does.
+Forward+ and Mobile divide the colour pass's distance by `rendering/scaling_3d/scale`. Compatibility does not.
 The root reads `rendering/mesh_lod/lod_change/threshold_pixels`, a SubViewport and a ReflectionProbe their
 own `mesh_lod_threshold`. The `mesh-lod` golden pins six biases, one LOD each.
 

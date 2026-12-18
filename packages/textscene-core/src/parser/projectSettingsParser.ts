@@ -646,8 +646,10 @@ export function projectMeshLodThreshold(settings: ProjectSettings | null): numbe
   );
 }
 
-/** It divides the main pass's LOD multiplier (renderer_scene_render_rd.cpp:1371). */
-export function projectScaling3dScale(settings: ProjectSettings | null): number {
+/** `rendering/scaling_3d/scale`, which divides the LOD multiplier (renderer_scene_render_rd.cpp:1372). */
+export function projectLodScaling3dScale(settings: ProjectSettings | null): number {
+  // The Compatibility pick reads the projection alone (rasterizer_scene_gles3.cpp:2345).
+  if (projectRenderingMethod(settings) === 'gl_compatibility') return 1;
   return parseOptionalFloat(settings?.['rendering/scaling_3d/scale']) ?? 1;
 }
 
