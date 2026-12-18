@@ -164,18 +164,15 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     fake.textures.seed('res://f0.png', tex0);
     fake.textures.seed('res://f1.png', tex1);
     const texts = { sprite_frames: 'SubResource("sf")', ...(animation ? { animation } : {}), frame };
-    const node = spriteOf(texts);
-    return ReactThreeTestRenderer.create(
-      <SceneStack
-        loader={fake.loader}
-        scene={{
-          internalResources: [{ id: 'sf', type: 'SpriteFrames', data: { id: 'sf', ...frameProperties } }],
-          externalResources: [
-            { id: '2', type: 'Texture2D', path: 'res://f0.png' },
-            { id: '3', type: 'Texture2D', path: 'res://f1.png' },
-          ],
-        }}
-      >
+    const scene = {
+      internalResources: [{ id: 'sf', type: 'SpriteFrames', data: { id: 'sf', ...frameProperties } }],
+      externalResources: [
+        { id: '2', type: 'Texture2D', path: 'res://f0.png' },
+        { id: '3', type: 'Texture2D', path: 'res://f1.png' },
+      ],
+    };
+    const tree = (node: TscnNode) => (
+      <SceneStack loader={fake.loader} scene={scene}>
         <AnimationTransportProvider>
           <Capture />
           <NodePathProvider path={SPRITE_PATH}>
@@ -184,6 +181,11 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
         </AnimationTransportProvider>
       </SceneStack>
     );
+    const renderer = await ReactThreeTestRenderer.create(tree(spriteOf(texts)));
+    /** Renders the node again with `written` over its texts, as a host write does. */
+    const write = (written: Record<string, string>) =>
+      ReactThreeTestRenderer.act(async () => renderer.update(tree(spriteOf({ ...texts, ...written }))));
+    return Object.assign(renderer, { write });
   }
 
   const settle = () => ReactThreeTestRenderer.act(async () => {});
@@ -221,6 +223,14 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await mount('0', { animations: withDefault }, null);
     await select(SPRITE_PATH);
     expect(transport.selectedClip).toBe('default');
+  });
+
+  it('keeps the Animation tab playing through a write to another property', async () => {
+    const r = await mount('0');
+    await select(SPRITE_PATH);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.write({ position: 'Vector2(4, 0)' });
+    expect(transport.playState).toBe('playing');
   });
 
   it('advances the frame while playing', async () => {

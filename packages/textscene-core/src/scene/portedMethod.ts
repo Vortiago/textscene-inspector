@@ -110,6 +110,14 @@ export function sceneValueArgument(arg: CallArgument, name: string, position: nu
   return arg;
 }
 
+/** A bound `Ref<Resource>` takes a resource or null, and refuses a value of any other type. */
+export function resourceArgument(arg: CallArgument, name: string, position: number): SceneValue {
+  const { type } = valueArgument(arg, name, position, 'Object');
+  if (type !== T.OBJECT && type !== T.NIL)
+    throw cannotConvert(name, position, variantTypeName(type) ?? 'Nil', 'Object');
+  return arg as SceneValue;
+}
+
 /** @perFrame */
 export function valueArguments(args: readonly CallArgument[], name: string): SceneValue[] {
   const values: SceneValue[] = [];

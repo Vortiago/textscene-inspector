@@ -18,6 +18,7 @@ import {
   boolArgument,
   floatArgument,
   nodePath,
+  resourceArgument,
   intArgument,
   stringArgument,
   valueArguments,
@@ -64,6 +65,12 @@ async function loadedSpriteOf(target: MethodTarget): Promise<LoadingSprite> {
       framesByPath.set(path, await animationsAt(target, path));
   }
   return replayedSprite(texts, VARIANT_READING, (path) => framesByPath.get(path) ?? null);
+}
+
+// animated_sprite_2d.cpp:327-329
+async function clearAbsentAutoplay(target: MethodTarget, animations: Animations): Promise<void> {
+  const autoplay = nameOf(await target.readStored('autoplay'));
+  if (autoplay !== '' && !animations.has(autoplay)) await target.writeStored('autoplay', '');
 }
 
 /** A running scene plays `autoplay` on ready where the frames hold it (`animated_sprite_2d.cpp:186-190`). */
@@ -294,14 +301,16 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     accessor: { role: 'setter', property: 'sprite_frames' },
     minArguments: 1,
     maxArguments: 1,
-    run: async (target, args, methodName) => {
-      const [frames] = valueArguments(args, methodName);
+    run: async (target, [value], methodName) => {
+      const frames = resourceArgument(value!, methodName, 1);
+      if (resourcePathOf(valueOfSceneValue(frames)) === (await framesPathOf(target))) return null;
       const path = nodePath(target);
-      const before = target.playback().of(path);
-      const isChanged = resourcePathOf(valueOfSceneValue(frames!)) !== (await framesPathOf(target));
-      await target.writeStored('sprite_frames', frames!);
-      if (!before || !isChanged) return null;
+      const before = await stateOf(target);
+      const isMoved = target.playback().of(path) !== null || before.isPlaying;
+      await target.writeStored('sprite_frames', frames);
       const animations = await framesOf(target);
+      if (animations) await clearAbsentAutoplay(target, animations);
+      if (!isMoved) return null;
       const animation = animations ? animationAfterFrames(animations, before.animation) : before.animation;
       target.playback().seek(path, stopped({ ...before, animation }));
       return null;

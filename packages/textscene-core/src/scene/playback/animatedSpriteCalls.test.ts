@@ -381,6 +381,10 @@ frame = 2
 [node name="FrameAbove" type="AnimatedSprite2D" parent="."]
 frame = 2
 sprite_frames = SubResource("frames")
+
+[node name="Autoplays" type="AnimatedSprite2D" parent="."]
+sprite_frames = SubResource("frames")
+autoplay = "walk"
 `;
 
 /** A SpriteFrames file that holds `jump` alone. */
@@ -398,11 +402,21 @@ animations = [{
 }]
 `;
 
+/** A SpriteFrames file that holds `jump`, then `walk`. */
+const JUMP_WALK_FRAMES = JUMP_FRAMES.replace(
+  /}]\n$/,
+  '}, {"frames": [{"duration": 1.0, "texture": null}], "loop": true, "name": &"walk", "speed": 5.0}]\n'
+);
+const FRAMES_FILES: Record<string, string> = {
+  'res://jump.tres': JUMP_FRAMES,
+  'res://jump_walk.tres': JUMP_WALK_FRAMES,
+};
+
 function openWrites(): Scene {
   return openScene({
     source: WRITES,
     rootScenePath: 'res://writes.tscn',
-    provider: { loadResource: async (path) => (path === 'res://jump.tres' ? JUMP_FRAMES : null) },
+    provider: { loadResource: async (path) => FRAMES_FILES[path] ?? null },
   });
 }
 
@@ -429,6 +443,29 @@ describe('AnimatedSprite2D writes in the order its setters run', () => {
     await sprite.set('sprite_frames', await scene.load('res://jump.tres'));
     expect(await sprite.call('is_playing')).toBe(false);
     expect(textOf(await sprite.get('animation'))).toBe('&"jump"');
+  });
+
+  it('stops a sprite its autoplay plays on a new SpriteFrames', async () => {
+    const scene = openWrites();
+    const sprite = scene.getNode('Autoplays');
+    expect(await sprite.call('is_playing')).toBe(true);
+    await sprite.set('sprite_frames', await scene.load('res://jump_walk.tres'));
+    expect(await sprite.call('is_playing')).toBe(false);
+  });
+
+  it('clears an autoplay the new SpriteFrames lacks (animated_sprite_2d.cpp:327-329)', async () => {
+    const scene = openWrites();
+    const sprite = scene.getNode('Autoplays');
+    await sprite.set('sprite_frames', await scene.load('res://jump.tres'));
+    expect(textOf(await sprite.get('autoplay'))).toBe('""');
+  });
+
+  it('refuses a SpriteFrames call with an int, as a bound Ref<SpriteFrames> does', async () => {
+    const sprite = openWrites().getNode('FrameBelow');
+    await expect(sprite.call('set_sprite_frames', 5)).rejects.toThrow(
+      'Cannot convert argument 1 from int to Object'
+    );
+    expect(await sprite.get('frame')).toBe(2);
   });
 
   it('plays on where a call writes the SpriteFrames the sprite holds', async () => {

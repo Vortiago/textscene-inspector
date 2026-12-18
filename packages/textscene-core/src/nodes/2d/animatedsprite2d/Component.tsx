@@ -51,11 +51,11 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const { speed_scale: speedScale } = props;
   const writtenSprite = useLoadedSprite(node.rawProperties);
   const loaded = spriteFrames ? writtenSprite : null;
+  const heldAnimation = loaded?.animation || undefined;
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    const autoplay = loaded?.animation || undefined;
-    return registerPlayer({ clips: clipNames, durations, loops, autoplay, speedScale });
-  }, [isActive, spriteFrames, clipNames, durations, loops, loaded, speedScale, registerPlayer]);
+    return registerPlayer({ clips: clipNames, durations, loops, autoplay: heldAnimation, speedScale });
+  }, [isActive, spriteFrames, clipNames, durations, loops, heldAnimation, speedScale, registerPlayer]);
 
   // Unselected, the node's own clip shows, and nothing where the frames lack it.
   const effectiveState = isActive ? transport.playState : 'stopped';
