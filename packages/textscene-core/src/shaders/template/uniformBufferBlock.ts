@@ -29,6 +29,7 @@ export class UniformBufferBlock {
     const rowSlots = rowSlotsOf(layout.members.find((_, index) => members[index]!.isRuntimeSized));
     const slots = Math.ceil(layout.size / SLOT_BYTES / rowSlots) * rowSlots;
     this.node = new UniformBlockNode(slots, rowSlots);
+    this.node.takesShortWords = members.some((member) => member.isRuntimeSized);
     this.value = blockValue(sized, packing, structOf, (index, row) => this.node.slot(index, row));
   }
 

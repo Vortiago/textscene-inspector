@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
-import { drawnMaterialsOf, withGodotSurface } from './spatialSurface';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { drawnMaterialsOf, surfaceAtlasInputs, withGodotSurface } from './spatialSurface';
+import { noteDrawnGeometry, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
 
@@ -86,5 +88,39 @@ describe('drawnMaterialsOf', () => {
     const material = new THREE.MeshBasicMaterial();
 
     expect(drawnMaterialsOf({ material } as unknown as TranspiledSpatial)).toEqual([material]);
+  });
+});
+
+describe('surfaceAtlasInputs', () => {
+  function runOf(...places: number[]) {
+    const geometry = new THREE.BoxGeometry();
+    const members = places.map((x) => {
+      const mesh = new THREE.Mesh(geometry);
+      mesh.position.x = x;
+      mesh.updateMatrixWorld();
+      return mesh;
+    });
+    const draw = new RepeatedDraw(geometry);
+    draw.start(members[0]!);
+    for (const member of members.slice(1)) draw.add(member);
+    noteDrawnGeometry(draw.geometry);
+    onTestFinished(() => noteDrawnGeometry(new THREE.BufferGeometry()));
+    return members;
+  }
+
+  it("bounds a repeated draw by every member's box", () => {
+    const [first] = runOf(0, 10);
+
+    const box = surfaceAtlasInputs.bounds(first!)!;
+
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 10.5]);
+  });
+
+  it("gives a repeated draw every member's layers", () => {
+    const [first, second] = runOf(0, 10);
+    setVisualLayers(first!, 1);
+    setVisualLayers(second!, 4);
+
+    expect(surfaceAtlasInputs.layers(first!)).toBe(5);
   });
 });

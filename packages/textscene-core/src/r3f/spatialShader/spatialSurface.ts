@@ -69,6 +69,7 @@ import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { setRepeatMaterial, type RepeatMaterial } from '../../shaders/pipeline/repeats/repeatSources.js';
+import { drawnRepeatOf } from '../../shaders/pipeline/repeats/repeatedDraw.js';
 import {
   REPEAT_LIGHTMAP,
   REPEAT_PROJECTOR,
@@ -208,8 +209,8 @@ export const surfaceAtlasInputs = {
   frustum: new THREE.Frustum(),
   matrix: new THREE.Matrix4(),
   elements: boundSceneElements,
-  layers: visualLayersOf,
-  bounds: pairingBox,
+  layers: drawnLayersOf,
+  bounds: drawnBoxOf,
   properties: texturePropertiesOf,
   lightBox,
   decalExtents,
@@ -374,6 +375,36 @@ const EVERYWHERE = new THREE.Box3(
 function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   if (!(object as Partial<THREE.Mesh>).geometry) return undefined;
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
+}
+
+const runBox = new THREE.Box3();
+
+/**
+ * The world box of the draw `object` leads: a repeated draw's covers every member.
+ * @perFrame
+ */
+function drawnBoxOf(object: THREE.Object3D): THREE.Box3 | undefined {
+  const members = drawnRepeatOf(object);
+  if (!members) return pairingBox(object);
+  runBox.makeEmpty();
+  for (let i = 0; i < members.length; i++) {
+    const box = pairingBox(members[i]!);
+    if (box === EVERYWHERE) return EVERYWHERE;
+    if (box) runBox.union(box);
+  }
+  return runBox;
+}
+
+/**
+ * The visual layers of the draw `object` leads: a repeated draw's join every member's.
+ * @perFrame
+ */
+function drawnLayersOf(object: THREE.Object3D): number {
+  const members = drawnRepeatOf(object);
+  if (!members) return visualLayersOf(object);
+  let layers = 0;
+  for (let i = 0; i < members.length; i++) layers |= visualLayersOf(members[i]!);
+  return layers;
 }
 
 /**

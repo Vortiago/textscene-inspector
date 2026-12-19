@@ -67,6 +67,7 @@ describe('UniformBlockNode', () => {
     const [material, program] = [materialOf(), {} as WebGLProgram];
     const [first, second] = [new BlockWords(1), new BlockWords(1)];
     const node = nodeIn(program, ['NodeBuffer_object_0'], first, 4);
+    node.takesShortWords = true;
     const renderer = rendererOf(gl, material, program);
     first.write(new Uint32Array([1, 2, 3, 4]));
     second.write(new Uint32Array([5, 6, 7, 8]));
@@ -334,6 +335,16 @@ describe('UniformBlockNode', () => {
     draw(node, rendererOf(gl, material, program), material);
 
     expect(gl.uniformBlockBinding).not.toHaveBeenCalled();
+  });
+
+  it('refuses words of fewer slots than a block that takes whole words', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1), 2);
+
+    expect(() => draw(node, rendererOf(gl, material, program), material)).toThrow(
+      'expected 2 slots for the block, got 1'
+    );
   });
 
   it('refuses words of more slots than its block', () => {

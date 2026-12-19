@@ -107,6 +107,9 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   /** Written only by `pointsIn`, at a program's first draw. */
   private readonly points = new WeakMap<WebGLProgram, readonly number[]>();
 
+  /** Written only by the block's owner: true where a draw fills a runtime-sized array in part. */
+  takesShortWords = false;
+
   /** The words each draw binds: none until a caller sets it. */
   wordsOf: BlockWordsOf = () => null;
 
@@ -185,6 +188,8 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     if (!words || !points) return;
     if (words.slots > this.slots)
       throw new Error(`expected at most ${this.slots} slots for the block, got ${words.slots}`);
+    if (words.slots < this.slots && !this.takesShortWords)
+      throw new Error(`expected ${this.slots} slots for the block, got ${words.slots}`);
     const blockBytes = this.slots * SLOT_BYTES;
     const held = uploaded(gl, context, words, blockBytes);
     if (frame.material) keepWhileBound(context, words, held, frame.material);
