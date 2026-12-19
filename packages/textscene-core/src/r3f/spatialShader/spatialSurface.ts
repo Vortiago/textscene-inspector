@@ -423,8 +423,8 @@ function pairedLightsOfObject({
 }
 
 /** How many instances one draw of `spatial` holds, and the program bits Godot keys its sort on. */
-function repeatOf({ material, uniformBlocks }: TranspiledSpatial): RepeatMaterial {
-  const instances = uniformBlocks.get('instances');
+function repeatOf({ material, uniformBlocks, repeats }: TranspiledSpatial): RepeatMaterial {
+  const instances = repeats ? uniformBlocks.get('instances') : undefined;
   return {
     capacity: instances ? instances.node.slots / instances.node.rowSlots : 1,
     /** @perFrame */
