@@ -6,6 +6,7 @@ import { castsShadowOf } from '../castsShadow.js';
 import { cameraFrustum } from '../cameraFrustum.js';
 import { runCasterOf, shadowCasterOf, viewportOf } from '../shadowCasters.js';
 import { transpiledCasterOf, type CasterLookup } from '../../shadows/transpiledCaster.js';
+import { drawInSharedView } from '../../template/sharedDrawView.js';
 import { repeatedDrawOf, RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
 import { repeatMaterialOf } from './repeatSources.js';
@@ -57,8 +58,35 @@ let isWalking = false;
 /** Written only by `drawRun`: the members past each run's first, which three's draw count leaves out. */
 let membersPastFirst = 0;
 
-/** Written only by `noteUploaded`: each geometry three's pass has uploaded, until its dispose. */
-const uploadedGeometries = new WeakSet<THREE.BufferGeometry>();
+/** Written only by `noteUploaded`: the version of each geometry three last uploaded, until its dispose. */
+// eslint-disable-next-line no-restricted-syntax -- an upload writes it and a dispose deletes it: perObject does neither.
+const uploadedVersions = new WeakMap<THREE.BufferGeometry, number>();
+
+/** An object's answer to three's cull of the view the walk drew (`stamp`), and its pass's surfaces. */
+interface ObjectCull {
+  stamp: number;
+  isInView: boolean;
+  /** Whether three's walk still draws a surface of the object in this view. */
+  isThreeDrawn: boolean;
+  /** Written once a pass: whether the object has a surface three draws however the walk runs. */
+  hasOwnDraws: boolean;
+  /** Written once a pass: whether three's pass has uploaded the geometry as it stands. */
+  isUploaded: boolean;
+}
+
+/** Written only by `collectCandidate`, `castsInView` and `noteSingleDraws`: each candidate's cull. */
+const objectCulls = perObject((_object: THREE.Object3D): ObjectCull => ({
+  stamp: -1,
+  isInView: false,
+  isThreeDrawn: true,
+  hasOwnDraws: false,
+  isUploaded: false,
+}));
+
+/** The view whose culls three's walk reads; none from three's next `getFrustum` until that view's walk. */
+let answeredView = -1;
+
+const answeringFrustums = new WeakSet<THREE.Frustum>();
 
 /** The surfaces of each object that the walk of view `stamp` drew in a run. */
 const runSurfacesOf = perObject((_object: THREE.Object3D) => ({
@@ -122,14 +150,27 @@ export function drawsInShadowRun(
  * @perFrame
  */
 function noteUploaded(geometry: THREE.BufferGeometry): void {
-  if (uploadedGeometries.has(geometry)) return;
-  uploadedGeometries.add(geometry);
-  geometry.addEventListener('dispose', forgetUpload);
+  if (!uploadedVersions.has(geometry)) geometry.addEventListener('dispose', forgetUpload);
+  uploadedVersions.set(geometry, versionOf(geometry));
 }
 
 /** three's dispose deletes the buffers, and its next pass uploads them again. */
 function forgetUpload({ target }: { target: THREE.BufferGeometry }): void {
-  uploadedGeometries.delete(target);
+  uploadedVersions.delete(target);
+}
+
+/**
+ * A sum that grows whenever an attribute or the index changes, as three's upload reads each version.
+ * @perFrame
+ */
+function versionOf(geometry: THREE.BufferGeometry): number {
+  let version = geometry.index?.version ?? 0;
+  const { attributes } = geometry;
+  for (const name in attributes) {
+    const attribute = attributes[name]!;
+    version += 'data' in attribute ? attribute.data.version : attribute.version;
+  }
+  return version;
 }
 
 /**
@@ -140,8 +181,33 @@ function watchFrustum(shadow: THREE.LightShadow | undefined): void {
   if (!shadow || watchedShadows.has(shadow)) return;
   watchedShadows.add(shadow);
   const getFrustum = shadow.getFrustum.bind(shadow) as (face?: number) => THREE.Frustum;
-  shadow.getFrustum = ((face?: number) =>
-    (viewFrustum = getFrustum(face))) as THREE.LightShadow['getFrustum'];
+  shadow.getFrustum = ((face?: number) => {
+    viewFrustum = getFrustum(face);
+    answeredView = -1;
+    answerWalkedCulls(viewFrustum);
+    return viewFrustum;
+  }) as THREE.LightShadow['getFrustum'];
+}
+
+/**
+ * Answers three's cull from the walk's: one cull a caster a view, and no visit of a caster a run drew.
+ * @notPerFrame a frustum answers once
+ */
+function answerWalkedCulls(frustum: THREE.Frustum): void {
+  if (answeringFrustums.has(frustum)) return;
+  answeringFrustums.add(frustum);
+  const cull = frustum.intersectsObject.bind(frustum);
+  frustum.intersectsObject = (object) => walkedCullOf(object) ?? cull(object);
+}
+
+/**
+ * Whether three's walk visits `object` in the view the walk drew, or null for three's own cull.
+ * @perFrame
+ */
+function walkedCullOf(object: THREE.Object3D): boolean | null {
+  const objectCull = objectCulls(object);
+  if (objectCull.stamp !== answeredView) return null;
+  return objectCull.isInView && objectCull.isThreeDrawn;
 }
 
 /** @perFrame */
@@ -196,8 +262,10 @@ function walkView(
   const repeated = (repeatedByView[viewsWalked++] ??= new RepeatedDraws());
   repeated.reset();
   mergeRepeats(casters, repeated);
+  noteSingleDraws();
   const side = depthMaterial.side;
   isWalking = true;
+  drawInSharedView(walkedView.stamp);
   try {
     for (let index = 0; index < casters.length; index++) {
       const caster = casters[index]!;
@@ -205,7 +273,20 @@ function walkView(
     }
   } finally {
     isWalking = false;
+    drawInSharedView(null);
     depthMaterial.side = side;
+  }
+  answeredView = walkedView.stamp;
+}
+
+/**
+ * Leaves each caster that drew in no run to three's walk.
+ * @perFrame
+ */
+function noteSingleDraws(): void {
+  for (let index = 0; index < casters.length; index++) {
+    const caster = casters[index]!;
+    if (!repeatedDrawOf(caster.geometry)) objectCulls(caster.object).isThreeDrawn = true;
   }
 }
 
@@ -223,16 +304,31 @@ function collectCandidates(root: THREE.Object3D): void {
 function collectCandidate(child: THREE.Object3D): void {
   const { geometry, material } = child as Partial<THREE.Mesh>;
   if (!geometry || !material || !child.castShadow) return;
+  const objectCull = objectCullOf(child, geometry);
   if (!Array.isArray(material)) {
-    addCandidate(child, material, null, geometry);
+    objectCull.hasOwnDraws = !addCandidate(child, material, null, geometry) && material.visible;
     return;
   }
   const { groups } = geometry;
   for (let index = 0; index < groups.length; index++) {
     const group = groups[index]!;
     const surface = material[group.materialIndex ?? 0];
-    if (surface) addCandidate(child, surface, group, geometry);
+    if (surface && !addCandidate(child, surface, group, geometry) && surface.visible)
+      objectCull.hasOwnDraws = true;
   }
+}
+
+/**
+ * The cull of `object`, with its pass's fields reset: a new pass may draw a scene that has changed.
+ * @perFrame
+ */
+function objectCullOf(object: THREE.Object3D, geometry: THREE.BufferGeometry): ObjectCull {
+  const objectCull = objectCulls(object);
+  objectCull.stamp = -1;
+  objectCull.hasOwnDraws = false;
+  // A draw before three's upload keeps a vertex array with no attributes (r187 `WebGLBindingStates.js:349`).
+  objectCull.isUploaded = uploadedVersions.get(geometry) === versionOf(geometry);
+  return objectCull;
 }
 
 /** @perFrame */
@@ -241,8 +337,8 @@ function addCandidate(
   material: THREE.Material,
   group: THREE.GeometryGroup | null,
   geometry: THREE.BufferGeometry
-): void {
-  if (!material.visible || !castsShadowOf(material) || !repeatMaterialOf(material)) return;
+): boolean {
+  if (!material.visible || !castsShadowOf(material) || !repeatMaterialOf(material)) return false;
   const candidate = (candidatePool[candidates.length] ??= {
     object,
     material,
@@ -258,6 +354,7 @@ function addCandidate(
   // three's pass walks from the scene it renders, the root of every caster.
   fillSurfaceFields(candidate.ownRepeat, candidate, geometry, candidatesRoot as THREE.Scene);
   candidates.push(candidate);
+  return true;
 }
 
 /**
@@ -272,11 +369,19 @@ function castsInView(
   depthMaterial: THREE.Material
 ): boolean {
   const { object, material } = caster;
-  if (!object.layers.test(layers) || (object.frustumCulled && !object.intersectsFrustum(cull))) return false;
+  if (!object.layers.test(layers)) return false;
+  const objectCull = objectCulls(object);
+  if (objectCull.stamp !== walkedView.stamp) {
+    objectCull.stamp = walkedView.stamp;
+    objectCull.isInView = !object.frustumCulled || object.intersectsFrustum(cull);
+    objectCull.isThreeDrawn = objectCull.hasOwnDraws;
+  }
+  if (!objectCull.isInView) return false;
+  if (!objectCull.isUploaded || !transpiledCasterOf(renderer, material, depthMaterial, runCasterOf)) {
+    objectCull.isThreeDrawn = true;
+    return false;
+  }
   const { geometry } = object as THREE.Mesh;
-  // A draw before three's upload keeps a vertex array with no attributes (r187 `WebGLBindingStates.js:349`).
-  if (!uploadedGeometries.has(geometry)) return false;
-  if (!transpiledCasterOf(renderer, material, depthMaterial, runCasterOf)) return false;
   // A merge leaves a run's geometry on its first caster: each view starts from the source.
   caster.geometry = geometry;
   fillViewFields(caster.ownRepeat, caster.group, caster.geometry, view);

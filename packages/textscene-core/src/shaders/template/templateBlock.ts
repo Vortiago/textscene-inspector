@@ -12,6 +12,7 @@ import { blockLayout, columnStride, type PlacedMember } from './blockLayout.js';
 import { blockValue } from './blockReader.js';
 import { elementOf, glslShapeOf, isSixteenBit } from './glslTypes.js';
 import { initialValue } from './initialValue.js';
+import { sharedDrawView } from './sharedDrawView.js';
 
 /** A uniform block's packing: WebGL 2 reads a uniform block at std140. */
 const PACKING = 'std140';
@@ -31,6 +32,9 @@ export class TemplateBlock {
   readonly writers = new Map<string, BlockMemberWriter>();
   private readonly leaves: Leaf[] = [];
   private readonly packed: BlockWords;
+  /** The shared view and material of the last packing: their draws write the same values. */
+  private packedView: number | null = null;
+  private packedMaterial: unknown = null;
 
   /**
    * An empty `prefix` names each member by its own name, as a uniform of the default block.
@@ -45,7 +49,7 @@ export class TemplateBlock {
     const slots = Math.max(1, layout.size / SLOT_BYTES);
     this.node = new UniformBlockNode(slots);
     this.packed = new BlockWords(slots);
-    this.node.wordsOf = () => this.words();
+    this.node.wordsOf = (frame) => this.wordsOfDraw(frame.material);
     const read = blockValue(members, PACKING, structOf, (index, row) => this.node.slot(index, row));
     this.value = asUniformView(read) as StructValue;
     this.place(prefix, layout.members, 0);
@@ -59,6 +63,18 @@ export class TemplateBlock {
   /** Binds the words `wordsOf` answers before each draw, in place of the block's own. */
   readEachDraw(wordsOf: BlockWordsOf): void {
     this.node.wordsOf = wordsOf;
+  }
+
+  /**
+   * The words of a draw of `material`: a draw of the same material in the same shared view keeps the last.
+   * @perFrame
+   */
+  private wordsOfDraw(material: unknown): BlockWords {
+    const view = sharedDrawView();
+    if (view !== null && view === this.packedView && material === this.packedMaterial) return this.packed;
+    this.packedView = view;
+    this.packedMaterial = material;
+    return this.words();
   }
 
   /**

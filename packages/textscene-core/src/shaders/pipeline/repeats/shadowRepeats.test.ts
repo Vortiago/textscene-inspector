@@ -173,6 +173,55 @@ describe('startShadowViews', () => {
   });
 });
 
+describe("a watched shadow's cull", () => {
+  /** A light whose shadow frustum holds every caster, as three asks for it at the start of a view. */
+  function lightOver(camera: THREE.Camera): { light: THREE.DirectionalLight; frustum: THREE.Frustum } {
+    const light = new THREE.DirectionalLight();
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    );
+    light.shadow.getFrustum = () => frustum;
+    return { light, frustum };
+  }
+
+  function walkedScene(material: THREE.Material, alone: THREE.Mesh) {
+    setPassCast(CAST);
+    const casters = [0, 0.1].map((x) => casterAt(x, material, []));
+    const scene = new THREE.Scene();
+    scene.add(...casters, alone);
+    scene.updateMatrixWorld();
+    const camera = shadowCamera();
+    const { light, frustum } = lightOver(camera);
+    startShadowViews([light]);
+    const viewFrustum = light.shadow.getFrustum();
+    drawsInShadowRun(fakeRenderer(), casters[0]!, camera, camera, DEPTH, material, null);
+    return { casters, light, frustum: viewFrustum, expected: frustum };
+  }
+
+  it("leaves out of three's walk each caster a run drew", () => {
+    const material = castingMaterial();
+    const { casters, frustum } = walkedScene(material, casterAt(5, castingMaterial(), []));
+
+    expect(casters.map((caster) => frustum.intersectsObject(caster))).toEqual([false, false]);
+  });
+
+  it("keeps in three's walk a caster in view that no run drew", () => {
+    const alone = casterAt(5, castingMaterial(), []);
+    const { frustum } = walkedScene(castingMaterial(), alone);
+
+    expect(frustum.intersectsObject(alone)).toBe(true);
+  });
+
+  it("culls each caster anew once three asks for the next view's frustum", () => {
+    const material = castingMaterial();
+    const { casters, light } = walkedScene(material, casterAt(5, castingMaterial(), []));
+
+    const next = light.shadow.getFrustum();
+
+    expect(next.intersectsObject(casters[1]!)).toBe(true);
+  });
+});
+
 describe('casterLookupNow', () => {
   it("looks up three's shared depth outside a walk's run", () => {
     expect(casterLookupNow()).toBe(shadowCasterOf);
