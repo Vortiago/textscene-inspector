@@ -325,16 +325,25 @@ export interface ContextBlocks {
   readonly boundAt: number[];
   /** Holds every block's words that fill fewer slots than the block, made at the first. */
   arena: BlockArena | null;
+  /** Frees the buffer of words collected while a material that binds them lives on. */
+  readonly collected: FinalizationRegistry<HeldBuffer>;
 }
 
 const contextBlocksOf = perObject(
-  (gl: WebGL2RenderingContext): ContextBlocks => ({
-    topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
-    buffers: new WeakMap(),
-    bound: [],
-    boundAt: [],
-    arena: null,
-  }),
+  (gl: WebGL2RenderingContext): ContextBlocks => {
+    const blocks: ContextBlocks = {
+      topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
+      buffers: new WeakMap(),
+      bound: [],
+      boundAt: [],
+      arena: null,
+      collected: new FinalizationRegistry((held) => {
+        held.materials.clear();
+        free(blocks, held);
+      }),
+    };
+    return blocks;
+  },
   /** @perFrame */
   { stamp: (gl) => restoresOf(gl).count }
 );
@@ -413,6 +422,7 @@ function hold(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWor
   const held =
     bytes < blockBytes ? holdRange((blocks.arena ??= new BlockArena(gl)), bytes) : holdBuffer(gl, bytes);
   blocks.buffers.set(words, held);
+  blocks.collected.register(words, held, held);
   return held;
 }
 
@@ -467,18 +477,26 @@ function releaseOnDispose(
   held: HeldBuffer,
   material: THREE.Material
 ): void {
+  // Weak, so a material that outlives the words leaves them to `collected`.
+  const wordsRef = new WeakRef(words);
   const release = () => {
     material.removeEventListener('dispose', release);
-    held.materials.delete(material);
-    if (held.materials.size > 0) return;
-    held.remove();
-    blocks.buffers.delete(words);
-    const buffer = bufferOf(held);
-    blocks.bound.forEach((bound, point) => {
-      if (bound === buffer && blocks.boundAt[point] === held.at) blocks.bound[point] = undefined;
-    });
+    if (!held.materials.delete(material) || held.materials.size > 0) return;
+    blocks.collected.unregister(held);
+    const kept = wordsRef.deref();
+    if (kept) blocks.buffers.delete(kept);
+    free(blocks, held);
   };
   material.addEventListener('dispose', release);
+}
+
+/** @notPerFrame a buffer is freed once */
+function free(blocks: ContextBlocks, held: HeldBuffer): void {
+  held.remove();
+  const buffer = bufferOf(held);
+  blocks.bound.forEach((bound, point) => {
+    if (bound === buffer && blocks.boundAt[point] === held.at) blocks.bound[point] = undefined;
+  });
 }
 
 /** The binding point of block `name` of `program`: from the top down, one for each block of the program. */

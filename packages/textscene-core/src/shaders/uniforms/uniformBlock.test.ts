@@ -302,6 +302,36 @@ describe('UniformBlockNode', () => {
     expect([whileBound, gl.deleteBuffer.mock.calls.length]).toEqual([0, 1]);
   });
 
+  it('deletes the buffer of words collected while their material lives on, and only once', () => {
+    const registries: { free: (held: unknown) => void; held: Map<unknown, unknown> }[] = [];
+    vi.stubGlobal(
+      'FinalizationRegistry',
+      class {
+        readonly held = new Map<unknown, unknown>();
+        constructor(readonly free: (held: unknown) => void) {
+          registries.push(this);
+        }
+        register(_words: object, held: unknown, token: unknown) {
+          this.held.set(token, held);
+        }
+        unregister(token: unknown) {
+          this.held.delete(token);
+        }
+      }
+    );
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+
+    draw(node, rendererOf(gl, material, program), material);
+    vi.unstubAllGlobals();
+    for (const registry of registries) registry.held.forEach((held) => registry.free(held));
+    const onCollect = gl.deleteBuffer.mock.calls.length;
+    material.dispatchEvent({ type: 'dispose' });
+
+    expect([onCollect, gl.deleteBuffer.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('binds again for the same draw number of another renderer', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];

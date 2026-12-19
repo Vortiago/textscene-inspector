@@ -9,3 +9,6 @@ export function allocated(gl: WebGL2RenderingContext, bytes: number): WebGLBuffe
   gl.bindBuffer(gl.UNIFORM_BUFFER, null);
   return buffer;
 }
+
+/** WebGL 2's least `MAX_UNIFORM_BLOCK_SIZE`: a block this size fits on every device. */
+export const LEAST_UNIFORM_BLOCK_BYTES = 16_384;

@@ -79,7 +79,7 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
     push(object, geometry, material, groupOrder, z, group, camera);
   };
   const sort = list.sort.bind(list);
-  list.sort = (opaqueSort, transparentSort) => {
+  list.sort = (...order) => {
     const { view, camera } = state;
     if (camera && drawsOwnMaterials(view.scene)) {
       view.width = renderer.domElement?.width ?? 0;
@@ -90,7 +90,7 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
       leaveUnrepeated(list.opaque);
       leaveUnrepeated(list.transparent);
     }
-    sort(opaqueSort, transparentSort);
+    sort(...order);
     state.repeated.reset();
     mergeRepeats(list.opaque, state.repeated);
     mergeRepeats(list.transparent, state.repeated);

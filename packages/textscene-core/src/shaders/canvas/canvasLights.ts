@@ -18,6 +18,7 @@ import { ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
 import type * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { BlockWords, SLOT_WORDS } from '../uniforms/uniformBlock.js';
+import { LEAST_UNIFORM_BLOCK_BYTES } from '../uniforms/uniformBuffer.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { LightShadow } from './canvasShadowAtlas.js';
 import { unorm8 } from './canvasTexture.js';
@@ -289,11 +290,8 @@ export interface CanvasLightsFrame {
   readonly shadowAtlas: ShadowAtlasRead;
 }
 
-/** WebGL 2's smallest `MAX_UNIFORM_BLOCK_SIZE`, for a caller that gives no context's limit. */
-const SMALLEST_BLOCK_BYTES = 16_384;
-
 /** The lights a canvas draw takes when its caller names no context. */
-export const DEFAULT_CANVAS_LIGHTS = canvasLightsPerRender(SMALLEST_BLOCK_BYTES);
+export const DEFAULT_CANVAS_LIGHTS = canvasLightsPerRender(LEAST_UNIFORM_BLOCK_BYTES);
 
 /** One canvas layer's `light_array` block of `lights` lights, which every lit draw of the layer reads. */
 export class CanvasLightsBlock {

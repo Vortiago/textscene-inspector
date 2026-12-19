@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
-import { truncate } from '@textscene/utils/truncate';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   drawnRepeatOf,
   drawRepeatsThroughSources,
@@ -50,27 +49,40 @@ function runOf(count: number): RepeatedDraw {
   return draw;
 }
 
-describe('drawRepeatsThroughSources', () => {
-  type Drawn = [THREE.BufferGeometry, boolean | undefined, number | undefined];
+type Drawn = [THREE.BufferGeometry, boolean | undefined, number | undefined];
+
+/** A renderer that records what each draw reaches, wrapped as the previewer wraps one. */
+function recordingRenderer() {
   const drawn: Drawn[] = [];
-  let drawnRange: [number, number] = [0, 0];
+  const ranges: [number, number][] = [];
   const renderer = {
     renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
       const instanced = geometry as InstancedFields;
-      drawnRange = [geometry.drawRange.start, geometry.drawRange.count];
+      ranges.push([geometry.drawRange.start, geometry.drawRange.count]);
       drawn.push([geometry, instanced.isInstancedBufferGeometry, instanced.instanceCount]);
     },
   } as unknown as THREE.WebGLRenderer;
   drawRepeatsThroughSources(renderer);
   const drawOf = (geometry: THREE.BufferGeometry) =>
     renderer.renderBufferDirect(null!, null!, geometry, null!, new THREE.Mesh(), null!);
+  return { drawn, ranges, drawOf };
+}
 
+/** One draw takes any noted outer run, and a note of a lone geometry leaves no run under way. */
+function leaveNoRunUnderWay(): void {
+  recordingRenderer().drawOf(new THREE.BufferGeometry());
+  noteDrawnGeometry(new THREE.BufferGeometry());
+}
+
+afterEach(leaveNoRunUnderWay);
+
+describe('drawRepeatsThroughSources', () => {
   it('draws a run through its source, instanced once for each member', () => {
     const source = new THREE.BoxGeometry();
     const draw = new RepeatedDraw(source);
     draw.start(new THREE.Object3D());
     draw.add(new THREE.Object3D());
-    truncate(drawn, 0);
+    const { drawn, drawOf } = recordingRenderer();
 
     drawOf(draw.geometry);
 
@@ -83,10 +95,11 @@ describe('drawRepeatsThroughSources', () => {
     const draw = new RepeatedDraw(source);
     draw.start(new THREE.Object3D());
     draw.geometry.setDrawRange(6, 12);
+    const { ranges, drawOf } = recordingRenderer();
 
     drawOf(draw.geometry);
 
-    expect(drawnRange).toEqual([6, 12]);
+    expect(ranges).toEqual([[6, 12]]);
     expect([source.drawRange.start, source.drawRange.count]).toEqual([0, Infinity]);
   });
 
@@ -98,7 +111,7 @@ describe('drawRepeatsThroughSources', () => {
     noteDrawnGeometry(draw.geometry);
     noteOuterRun(undefined);
 
-    drawOf(draw.geometry);
+    recordingRenderer().drawOf(draw.geometry);
 
     expect(drawnRepeatOf(first)).toBeNull();
   });
@@ -124,7 +137,7 @@ describe('drawRepeatsThroughSources', () => {
 
   it('passes any other draw through unchanged', () => {
     const geometry = new THREE.BoxGeometry();
-    truncate(drawn, 0);
+    const { drawn, drawOf } = recordingRenderer();
 
     drawOf(geometry);
 
