@@ -63,13 +63,16 @@ export function drawRepeatsThroughSources(renderer: THREE.WebGLRenderer): void {
     if (!run) return draw(camera, scene, geometry, material, object, group);
     const source = run.source as InstancedFields & THREE.BufferGeometry;
     const { isInstancedBufferGeometry, instanceCount } = source;
+    const { start, count } = source.drawRange;
     source.isInstancedBufferGeometry = true;
     source.instanceCount = run.members.length;
+    source.setDrawRange(run.geometry.drawRange.start, run.geometry.drawRange.count);
     try {
       draw(camera, scene, source, material, object, group);
     } finally {
       source.isInstancedBufferGeometry = isInstancedBufferGeometry;
       source.instanceCount = instanceCount;
+      source.setDrawRange(start, count);
     }
   };
 }

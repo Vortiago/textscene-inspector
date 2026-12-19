@@ -44,9 +44,11 @@ interface InstancedFields {
 describe('drawRepeatsThroughSources', () => {
   type Drawn = [THREE.BufferGeometry, boolean | undefined, number | undefined];
   const drawn: Drawn[] = [];
+  let drawnRange: [number, number] = [0, 0];
   const renderer = {
     renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
       const instanced = geometry as InstancedFields;
+      drawnRange = [geometry.drawRange.start, geometry.drawRange.count];
       drawn.push([geometry, instanced.isInstancedBufferGeometry, instanced.instanceCount]);
     },
   } as unknown as THREE.WebGLRenderer;
@@ -65,6 +67,18 @@ describe('drawRepeatsThroughSources', () => {
 
     expect(drawn).toEqual([[source, true, 2]]);
     expect((source as InstancedFields).isInstancedBufferGeometry).toBeFalsy();
+  });
+
+  it("draws the run's range, which a level of detail sets, and gives the source its own back", () => {
+    const source = new THREE.BoxGeometry();
+    const draw = new RepeatedDraw(source);
+    draw.start(new THREE.Object3D());
+    draw.geometry.setDrawRange(6, 12);
+
+    drawOf(draw.geometry);
+
+    expect(drawnRange).toEqual([6, 12]);
+    expect([source.drawRange.start, source.drawRange.count]).toEqual([0, Infinity]);
   });
 
   it('passes any other draw through unchanged', () => {

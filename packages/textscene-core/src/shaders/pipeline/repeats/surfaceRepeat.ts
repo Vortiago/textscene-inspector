@@ -69,6 +69,9 @@ export class RepeatView {
   }
 }
 
+/** A draw of every group at once, which never repeats with a draw of one of them. */
+const WHOLE_GEOMETRY = -1;
+
 const center = new THREE.Vector3();
 
 /**
@@ -92,7 +95,7 @@ export function fillSurfaceRepeat(
   repeat.canRepeat = instance !== undefined && hasNoOwnBuffers(object, geometry);
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
-  key.surfaceIndex = group ? geometry.groups.indexOf(group) : 0;
+  key.surfaceIndex = group ? geometry.groups.indexOf(group) : WHOLE_GEOMETRY;
   if (geometry.boundingBox === null) geometry.computeBoundingBox();
   transformBox(repeat.box.copy(geometry.boundingBox!), object.matrixWorld);
   repeat.isDrawn = instance?.isDrawn() ?? true;

@@ -99,6 +99,16 @@ describe('fillSurfaceRepeat', () => {
     expect(repeat.key.surfaceIndex).toBe(3);
   });
 
+  it("numbers a draw of the whole geometry apart from its first group's", () => {
+    const geometry = new THREE.BoxGeometry();
+    const mesh = new THREE.Mesh(geometry, material());
+    const repeat = new SurfaceRepeat();
+
+    fillSurfaceRepeat(repeat, { object: mesh, material: mesh.material, group: null }, geometry, PERSPECTIVE);
+
+    expect(repeat.key.surfaceIndex).not.toBe(0);
+  });
+
   it('repeats no instance without its own draw hooks', () => {
     const mesh = new THREE.Mesh(GEOMETRY, material());
 
