@@ -110,7 +110,7 @@ describe('drawRepeatsThroughSources', () => {
       renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
         if (geometry !== outer.source) return;
         noteOuterRun(noteDrawnGeometry(nested.geometry));
-        nesting.renderBufferDirect(null, null, nested.geometry);
+        nesting.renderBufferDirect(null!, null!, nested.geometry, null!, new THREE.Mesh(), null!);
         seenAfterNested = drawnRepeatOf(outer.members[0]!);
       },
     } as unknown as THREE.WebGLRenderer;

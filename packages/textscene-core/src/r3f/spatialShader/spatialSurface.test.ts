@@ -104,7 +104,9 @@ describe('surfaceAtlasInputs', () => {
     draw.start(members[0]!);
     for (const member of members.slice(1)) draw.add(member);
     noteDrawnGeometry(draw.geometry);
-    onTestFinished(() => noteDrawnGeometry(new THREE.BufferGeometry()));
+    onTestFinished(() => {
+      noteDrawnGeometry(new THREE.BufferGeometry());
+    });
     return members;
   }
 
