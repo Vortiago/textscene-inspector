@@ -7,14 +7,16 @@ import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js
 
 /** Sorting the prepass changes no pixel, and Godot repeats in it (render_forward_clustered.cpp:1884). */
 export class PrepassRepeats {
-  /** Each surface's repeat fields by its place in the walk, kept from frame to frame. */
-  private readonly repeats: SurfaceRepeat[] = [];
-  private readonly repeated = new RepeatedDraws();
+  /** One level for each prepass under way: a render nested in a prepass merges into a level of its own. */
+  private readonly levels: PrepassLevel[] = [];
+  /** Written only by `startDrawing` and `endDrawing`: how many merged prepasses are drawing now. */
+  private drawing = 0;
   private readonly view = new RepeatView();
 
   /** @perFrame */
   merge(surfaces: Surface[], renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-    const { view, repeats } = this;
+    const { view } = this;
+    const { repeats, repeated } = (this.levels[this.drawing] ??= new PrepassLevel());
     view.scene = scene;
     view.lookThrough(camera);
     view.width = renderer.domElement.width;
@@ -24,9 +26,26 @@ export class PrepassRepeats {
       surface.repeat = fillSurfaceRepeat(repeat, surface, surface.geometry, view) ? repeat : null;
     }
     surfaces.sort(bySurfaceKey);
-    this.repeated.reset();
-    mergeRepeats(surfaces, this.repeated);
+    repeated.reset();
+    mergeRepeats(surfaces, repeated);
   }
+
+  /** @perFrame */
+  startDrawing(): void {
+    this.drawing++;
+  }
+
+  /** @perFrame */
+  endDrawing(): void {
+    this.drawing--;
+  }
+}
+
+/** The repeat fields and runs of one prepass, kept from frame to frame. */
+class PrepassLevel {
+  /** Each surface's repeat fields by its place in the walk. */
+  readonly repeats: SurfaceRepeat[] = [];
+  readonly repeated = new RepeatedDraws();
 }
 
 /**

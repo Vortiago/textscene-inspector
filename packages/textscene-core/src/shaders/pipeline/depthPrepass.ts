@@ -282,7 +282,12 @@ function drawPrepassOf(
   state.scene = scene;
   state.camera = camera;
   state.surfaces = surfaces;
-  state.timed(webgl, state.drawSurfaces);
+  state.repeats.startDrawing();
+  try {
+    state.timed(webgl, state.drawSurfaces);
+  } finally {
+    state.repeats.endDrawing();
+  }
   // A forced prepass leaves the colour pass's depth state (`scene_shader_forward_clustered.cpp:404`).
   if (!isDrawn) return;
   for (let index = 0; index < surfaces.length; index++) {

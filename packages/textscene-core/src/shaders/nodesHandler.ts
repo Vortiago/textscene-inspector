@@ -66,6 +66,8 @@ function noteEachDrawnGeometry(handler: DrawHook): void {
   ) {
     noteDrawnGeometry(geometry);
     beforeDraw.call(this, renderer, scene, camera, geometry, object, group);
+    // A node update can draw another render, which notes its own geometry.
+    noteDrawnGeometry(geometry);
   };
 }
 

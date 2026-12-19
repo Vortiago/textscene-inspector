@@ -8,6 +8,7 @@ import { TranslatorFault } from './fault/translatorFault';
 import { installNodesHandler } from './nodesHandler';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
+import { drawnRepeatOf, RepeatedDraw } from './pipeline/repeats/repeatedDraw';
 
 /** A renderer that records each handler it is given: the install needs no GL context. */
 function recordingRenderer(onShaderError: unknown = null) {
@@ -320,5 +321,47 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
     handler.updateNodes(new Set([block, writer]));
 
     expect(order).toEqual(['block update', 'writer update', 'bind']);
+  });
+});
+
+/** The parts of the handler a draw's node update goes through. */
+interface NodeUpdateHook {
+  onBeforeRenderCallback: (this: THREE.Material, ...args: unknown[]) => void;
+  programCache: Map<THREE.Material, Map<object, { updateNodes: unknown[] }>>;
+  updateNodes: () => void;
+}
+
+describe('a node update that draws', () => {
+  it("leaves the outer draw's run under way", () => {
+    const { renderer, setNodesHandler, programs } = recordingRenderer();
+    (renderer.info as unknown as { render: { frame: number } }).render = { frame: 0 };
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0] as NodeUpdateHook;
+    const material = new THREE.MeshBasicMaterial();
+    const currentProgram = { program: {} };
+    programs.set(material, { currentProgram });
+    handler.programCache.set(material, new Map([[currentProgram, { updateNodes: [] }]]));
+    const run = new RepeatedDraw(new THREE.BoxGeometry());
+    const first = new THREE.Object3D();
+    run.start(first);
+    run.add(new THREE.Object3D());
+    let isNested = false;
+    handler.updateNodes = () => {
+      if (isNested) return;
+      isNested = true;
+      handler.onBeforeRenderCallback.call(
+        material,
+        renderer,
+        null,
+        null,
+        new THREE.BoxGeometry(),
+        first,
+        null
+      );
+    };
+
+    handler.onBeforeRenderCallback.call(material, renderer, null, null, run.geometry, first, null);
+
+    expect(drawnRepeatOf(first)).toBe(run.members);
   });
 });

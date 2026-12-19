@@ -34,3 +34,20 @@ describe('PrepassRepeats', () => {
     expect(surfaces.map((surface) => repeatedDrawOf(surface.geometry)?.members.length)).toEqual([2, 2]);
   });
 });
+
+describe('a prepass nested in another', () => {
+  it("leaves the outer prepass's runs as it merged them", () => {
+    const material = repeatingMaterial();
+    const repeats = new PrepassRepeats();
+    const outer = [surfaceAt(0, material), surfaceAt(0.1, material)];
+    repeats.merge(outer, RENDERER, new THREE.Scene(), CAMERA);
+    const outerRun = repeatedDrawOf(outer[0]!.geometry)!;
+    const members = [...outerRun.members];
+
+    repeats.startDrawing();
+    repeats.merge([surfaceAt(5, material), surfaceAt(6, material)], RENDERER, new THREE.Scene(), CAMERA);
+    repeats.endDrawing();
+
+    expect(outerRun.members).toEqual(members);
+  });
+});
