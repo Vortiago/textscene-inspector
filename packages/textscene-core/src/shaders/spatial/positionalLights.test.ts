@@ -4,7 +4,10 @@ import * as bounds from '../pipeline/transformBox.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import { buildCluster } from './cluster/cluster.js';
 import {
+  PAIRED_PROJECTOR,
+  PAIRED_SOFT_SHADOWS,
   pairedLightsOf,
+  pairedLightsOfFlags,
   RenderLightPairs,
   positionalLightWords,
   type PositionalLight,
@@ -423,6 +426,16 @@ describe('RenderLightPairs', () => {
     expect([pairs.hasShadow, pairs.hasProjector, pairs.hasAreaLight]).toEqual([false, false, false]);
   });
 
+  it('gives the paired flags as bits, as forBox reads them', () => {
+    const pairs = new RenderLightPairs();
+    pairs.update([
+      lightAt(0, 0, 0, { size: 1 }),
+      lightAt(0, 0, 0, { projectorRect: new THREE.Vector4(0, 0, 1, 1) }),
+    ]);
+
+    expect(pairs.flagsForBox(box, 1)).toBe(PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR);
+  });
+
   it('measures a qualifying light once across draws and skips irrelevant layers', () => {
     const pairs = new RenderLightPairs();
     const light = lightAt(0, 0, 0, { size: 1, cullMask: 4 });
@@ -465,5 +478,15 @@ describe('RenderLightPairs', () => {
     pairs.update([]);
     expect(pairs.hasLayer(1)).toBe(false);
     expect(pairs.forBox(box, 1)).toEqual({ hasProjector: false, hasSoftShadows: false });
+  });
+});
+
+describe('pairedLightsOfFlags', () => {
+  it.each([
+    [0, false, false],
+    [PAIRED_SOFT_SHADOWS, true, false],
+    [PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR, true, true],
+  ])('reads flags %i as soft shadows %s and projector %s', (flags, hasSoftShadows, hasProjector) => {
+    expect(pairedLightsOfFlags(flags)).toEqual({ hasSoftShadows, hasProjector });
   });
 });

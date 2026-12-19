@@ -2,7 +2,7 @@
 ; (repeatRuns.test.ts, listRepeats.test.ts, prepassRepeats.test.ts). Rows of equal boxes,
 ; one with every other box mirrored, one whose instance uniform tints each box, and one of glass, under a sun's
 ; shadow and a spot projector that covers the left half. Each box keeps its own place, tint, mirror and light.
-; No other golden: no other scene draws many instances of one mesh and material, which is what repeats.
+; No other golden: others form only short runs, with no mirrored, tinted or glass split.
 [gd_scene format=3]
 
 [sub_resource type="BoxMesh" id="BoxMesh_1"]

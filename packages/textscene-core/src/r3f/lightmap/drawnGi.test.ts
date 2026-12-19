@@ -6,7 +6,7 @@ import type { CaptureProbes } from '../../resources/lightmapgidata/captureProbes
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
 import { captureGi, lightmapGi } from '../../shaders/spatial/lightmaps';
 import { fireSceneRender } from '../testing/fireSceneRender';
-import { drawnGiOf, holdCaptureSubject } from './drawnGi';
+import { drawnGiOf, drawsGi, holdCaptureSubject } from './drawnGi';
 import type { CaptureSubject } from './lightmapCaptures';
 import { bindLightmap } from './lightmapProgram';
 import { assignedUsers, LightmapInstance, lightmapsOf } from './sceneLightmaps';
@@ -178,5 +178,25 @@ describe('drawnGiOf', () => {
     render(scene, TOWARDS_LIGHTMAP);
 
     expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial()))).toBeNull();
+  });
+});
+
+describe('drawsGi', () => {
+  it('answers whether drawnGiOf gives a lightmap, a capture or nothing', () => {
+    const scene = sceneWith(floorLightmap());
+    const ball = ballAtOrigin();
+    lightmapsOf(scene).captures.add(ball, () => {});
+    const host = new THREE.Mesh();
+    holdCaptureSubject(host, ball);
+    const glass = floorMaterial(scene);
+    glass.transparent = true;
+    render(scene, TOWARDS_LIGHTMAP);
+
+    expect([
+      drawsGi(drawOf(scene, floorMaterial(scene))),
+      drawsGi(drawOf(scene, new THREE.MeshStandardMaterial(), host)),
+      drawsGi(drawOf(scene, glass)),
+      drawsGi(drawOf(scene, new THREE.MeshStandardMaterial())),
+    ]).toEqual([true, true, false, false]);
   });
 });

@@ -162,7 +162,7 @@ function positionalLightsOf(lights: readonly SurfaceLight[], jobs?: JobUploads):
 }
 
 /**
- * The pairs the list sort reads. It keeps no rows: the first draw builds them after the shadow pass.
+ * The pairs the list sort reads, from rows without job sources: the first draw builds its own rows.
  * @perFrame
  */
 export function sortLightPairs(scene: THREE.Scene): RenderLightPairs {

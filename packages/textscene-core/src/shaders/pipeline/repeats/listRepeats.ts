@@ -117,7 +117,7 @@ function leaveUnrepeated(draws: readonly RepeatableDraw[]): void {
 function fillRepeats(draws: readonly RepeatableDraw[], view: RepeatView): void {
   for (let index = 0; index < draws.length; index++) {
     const draw = draws[index]!;
-    // Most draws of a scene never repeat: they take no repeat fields.
+    // A draw whose material never repeats takes no repeat fields.
     draw.repeat =
       draw.geometry &&
       repeatMaterialOf(draw.material) &&
