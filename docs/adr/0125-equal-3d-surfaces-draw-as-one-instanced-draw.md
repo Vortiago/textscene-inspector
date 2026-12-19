@@ -22,7 +22,7 @@ Godot's Forward+ renderer sorts each render list by its keys, and `_fill_instanc
 
 ## Consequences
 
-- Every value-check scene is byte-identical before and after, and so is the occlusion demo cut. In the `platformer-game` golden, 11 single edge pixels move by up to 13/255.
+- Every value-check scene is byte-identical before and after, and so are the occlusion demo cut and the `platformer-game` golden.
 - The draws fall towards Godot's counts. The occlusion demo cut draws 265 times where it drew 309, and its CPU time falls from 44 ms to 24 ms a frame.
 - Departures in draw count only: a run past 93 members draws again. Between equal keys the previewer orders by distance, where Godot's order is not fixed, so a mix of mirrored and unmirrored instances can draw a different number of times: 18 draws for Godot's 21 in a scene of 22 boxes.
 - Shadow casters draw once each where Godot repeats them.
