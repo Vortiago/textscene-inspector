@@ -1,3 +1,5 @@
+import { clamp } from '../math/math.js';
+
 const f = Math.fround;
 
 /** `RenderElementInfo::MAX_REPEATS` (`render_forward_clustered.h:446`). */
@@ -35,8 +37,9 @@ export interface RepeatedSurface {
  * @perFrame
  */
 export function depthLayer(depth: number, zMax: number): number {
-  const layer = Math.trunc(f(f(depth * DEPTH_LAYERS) / f(zMax)));
-  return Math.min(Math.max(layer, 0), DEPTH_LAYERS - 1);
+  // `| 0` is C's int(): it truncates to an int32, with no negative zero.
+  const layer = f(f(depth * DEPTH_LAYERS) / f(zMax)) | 0;
+  return clamp(layer, 0, DEPTH_LAYERS - 1);
 }
 
 /**

@@ -81,6 +81,18 @@ describe('drawRepeatsThroughSources', () => {
     expect([source.drawRange.start, source.drawRange.count]).toEqual([0, Infinity]);
   });
 
+  it('leaves no run under way once the draw ends', () => {
+    const draw = new RepeatedDraw(new THREE.BoxGeometry());
+    const first = new THREE.Object3D();
+    draw.start(first);
+    draw.add(new THREE.Object3D());
+    noteDrawnGeometry(draw.geometry);
+
+    drawOf(draw.geometry);
+
+    expect(drawnRepeatOf(first)).toBeNull();
+  });
+
   it('passes any other draw through unchanged', () => {
     const geometry = new THREE.BoxGeometry();
     truncate(drawn, 0);

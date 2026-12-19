@@ -73,11 +73,12 @@ export function drawRepeatsThroughSources(renderer: THREE.WebGLRenderer): void {
       source.isInstancedBufferGeometry = isInstancedBufferGeometry;
       source.instanceCount = instanceCount;
       source.setDrawRange(start, count);
+      drawnNow = undefined;
     }
   };
 }
 
-/** Written only by `noteDrawnGeometry`: the repeated draw the node material's draw under way draws. */
+/** Written by `noteDrawnGeometry`, and cleared when a run's draw ends: the repeated draw under way. */
 let drawnNow: RepeatedDraw | undefined;
 
 /**

@@ -2,7 +2,7 @@ import { deletionOf } from '../contextRestores.js';
 import { allocated } from './uniformBuffer.js';
 import { roundUp } from '../template/blockLayout.js';
 
-/** Room for a few dozen instance blocks before the first growth. */
+/** Room for the tail block and about 190 single-record ranges before the first growth. */
 const FIRST_BYTES = 64 * 1024;
 
 /** A draw binds a whole block from a range's offset, so the buffer keeps a block past its last range. */
