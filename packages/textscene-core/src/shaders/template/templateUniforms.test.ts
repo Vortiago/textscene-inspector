@@ -6,7 +6,6 @@ import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess } from './preprocess.js';
 import type { InterfaceBlockNode } from './templateTree.js';
 import { DrawHooks, TemplateUniforms } from './templateUniforms.js';
-import { drawInSharedView } from './sharedDrawView.js';
 import { variantLines } from './variant.js';
 import { stageLinesOf } from './stages.js';
 
@@ -71,38 +70,6 @@ describe('DrawHooks', () => {
     hooks.run(first!);
     hooks.run(first!);
     hooks.run(second!);
-
-    expect(hook).toHaveBeenCalledTimes(2);
-  });
-
-  it('runs once for the draws of one material in one shared view', () => {
-    const hooks = new DrawHooks();
-    const hook = vi.fn();
-    hooks.add(hook);
-    const material = new THREE.MeshBasicMaterial();
-    const draws = [1, 2].map((renderId) => ({ renderId, material })) as unknown as NodeFrame[];
-
-    drawInSharedView(4);
-    for (const draw of draws) hooks.run(draw);
-    drawInSharedView(null);
-
-    expect(hook).toHaveBeenCalledTimes(1);
-  });
-
-  it('runs again for the next shared view', () => {
-    const hooks = new DrawHooks();
-    const hook = vi.fn();
-    hooks.add(hook);
-    const material = new THREE.MeshBasicMaterial();
-
-    for (const [view, renderId] of [
-      [4, 1],
-      [5, 2],
-    ] as const) {
-      drawInSharedView(view);
-      hooks.run({ renderId, material } as unknown as NodeFrame);
-    }
-    drawInSharedView(null);
 
     expect(hook).toHaveBeenCalledTimes(2);
   });

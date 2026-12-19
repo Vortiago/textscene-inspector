@@ -10,7 +10,7 @@ export class PrepassRepeats {
   /** Each surface's repeat fields by its place in the walk, kept from frame to frame. */
   private readonly repeats: SurfaceRepeat[] = [];
   private readonly repeated = new RepeatedDraws();
-  private readonly view = new RepeatView('colour');
+  private readonly view = new RepeatView();
 
   /** @perFrame */
   merge(surfaces: Surface[], renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {

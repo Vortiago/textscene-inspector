@@ -1,7 +1,6 @@
 import { instanceFadeOf } from '../materials/instanceFade';
 import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
 import type { NodeFrame } from 'three/webgpu';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
 import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
@@ -30,7 +29,7 @@ import {
   type TranspiledSpatial,
 } from '../../shaders/spatial/transpileSpatial.js';
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers.js';
-import { GODOT_DEFAULT_SOURCE, surfaceShaderOf, type SurfaceShader } from './surfaceShader.js';
+import type { SurfaceShader } from './surfaceShader.js';
 import { warnOnce } from '../../utils/warnOnce.js';
 import type { Writable } from '../../utils/writable.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
@@ -70,7 +69,6 @@ import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { setRepeatMaterial, type RepeatMaterial } from '../../shaders/pipeline/repeats/repeatSources.js';
-import { setSharedShadowMaterial } from '../../shaders/pipeline/shadowCasters.js';
 import {
   REPEAT_LIGHTMAP,
   REPEAT_PROJECTOR,
@@ -160,15 +158,7 @@ export function spatialSurfaceOf(
     holdsDecals: false,
   };
   spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
-  const repeat = repeatOf(spatial);
-  setRepeatMaterial(spatial.material, repeat);
-  if (repeat.capacity > 1)
-    noteSharedShadowMaterial(gl, shader, spatial.material, {
-      ...options,
-      roughnessLimiter,
-      quality,
-      projectorFilter,
-    });
+  setRepeatMaterial(spatial.material, repeatOf(spatial));
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
     beforeEachDraw(spatial, drawSurface, state);
@@ -402,33 +392,6 @@ function pairedLightsOfObject({
 }
 
 /** How many instances one draw of `spatial` holds, and the program bits Godot keys its sort on. */
-/** Written only by `noteSharedShadowMaterial`: Godot's default material, built once for each renderer. */
-const defaultSurfaces = perObject((_gl: THREE.WebGLRenderer): { built?: SpatialSurface } => ({}));
-
-/**
- * Builds the default material without the surface's deforms: Godot shares it only where none is.
- * @notPerFrame a surface notes it once
- */
-function noteSharedShadowMaterial(
-  gl: THREE.WebGLRenderer,
-  shader: SurfaceShader,
-  material: THREE.Material,
-  options: SurfaceOptions
-): void {
-  const defaultShader = surfaceShaderOf(GODOT_DEFAULT_SOURCE);
-  if (shader === defaultShader) return;
-  const held = defaultSurfaces(gl);
-  const {
-    multiMesh: _multiMesh,
-    skinned: _skinned,
-    blendShapes: _blendShapes,
-    isFaded: _isFaded,
-    ...shared
-  } = options;
-  held.built ??= spatialSurfaceOf(gl, defaultShader, shared);
-  if ('spatial' in held.built) setSharedShadowMaterial(material, held.built.spatial.material);
-}
-
 function repeatOf({ material, uniformBlocks }: TranspiledSpatial): RepeatMaterial {
   const instances = uniformBlocks.get('instances');
   return {

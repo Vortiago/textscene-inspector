@@ -16,7 +16,6 @@ import { TemplateBlock, type BlockMemberWriter } from './templateBlock.js';
 import { CONSTRUCTORS } from '../language/emitConstant.js';
 import { glslShapeOf } from './glslTypes.js';
 import { Specialisation } from './specialisation.js';
-import { sharedDrawView } from './sharedDrawView.js';
 import type { BlockMember, InterfaceBlockNode } from './templateTree.js';
 
 /** A template uniform as a binding table writes it: a uniform node, an integer vector, or a block member. */
@@ -31,23 +30,16 @@ export class DrawHooks {
   /** Each renderer has a frame of its own, whose `renderId` counts its draws apart from the others. */
   private ranFrame: NodeFrame | null = null;
   private ranFor = Number.NaN;
-  /** The shared view and material of the last run: their draws write the same values. */
-  private ranView: number | null = null;
-  private ranMaterial: THREE.Material | null = null;
 
   add(hook: DrawHook): void {
     this.hooks.push(hook);
   }
 
-  /** Runs each hook, once for the draw `frame.renderId` counts, and once a material in a shared view. */
+  /** Runs each hook, once for the draw `frame.renderId` counts. */
   run(frame: NodeFrame): void {
     if (frame === this.ranFrame && frame.renderId === this.ranFor) return;
-    const view = sharedDrawView();
-    if (view !== null && view === this.ranView && frame.material === this.ranMaterial) return;
     this.ranFrame = frame;
     this.ranFor = frame.renderId;
-    this.ranView = view;
-    this.ranMaterial = frame.material;
     for (let index = 0; index < this.hooks.length; index++) this.hooks[index]!(frame);
   }
 }

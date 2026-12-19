@@ -12,7 +12,6 @@ import {
   type RepeatFlags,
   type RepeatInstance,
   type RepeatMaterial,
-  type RepeatPass,
 } from './repeatSources.js';
 
 /** `RepeatFlags` bits, in `sort_key1` order (`render_forward_clustered.h:507-510`). */
@@ -47,7 +46,7 @@ export class SurfaceRepeat implements RepeatedSurface {
   readonly box = new THREE.Box3();
 }
 
-/** What a fill reads of the render: its scene, pass and drawing width, and the camera's place. */
+/** What a fill reads of the render: its scene and drawing width, and the camera's place. */
 export class RepeatView {
   scene: THREE.Scene | null = null;
   width = 0;
@@ -58,8 +57,6 @@ export class RepeatView {
   near = 0;
   readonly position = new THREE.Vector3();
   readonly forward = new THREE.Vector3();
-
-  constructor(readonly pass: RepeatPass) {}
 
   /** @perFrame */
   lookThrough(camera: THREE.Camera): void {
@@ -84,21 +81,6 @@ export function fillSurfaceRepeat(
   geometry: THREE.BufferGeometry,
   view: RepeatView
 ): boolean {
-  if (!fillSurfaceFields(repeat, draw, geometry, view.scene!)) return false;
-  fillViewFields(repeat, draw.group, geometry, view);
-  return true;
-}
-
-/**
- * The fields each view of a pass shares: nothing moves in a pass. False for a material that never repeats.
- * @perFrame
- */
-export function fillSurfaceFields(
-  repeat: SurfaceRepeat,
-  draw: SurfaceDraw,
-  geometry: THREE.BufferGeometry,
-  scene: THREE.Scene
-): boolean {
   const material = repeatMaterialOf(draw.material);
   if (!material) return false;
   const { object, group } = draw;
@@ -106,30 +88,17 @@ export function fillSurfaceFields(
   const { key } = repeat;
   repeat.rule = material;
   repeat.instance = instance;
-  fillFlags(key, material.flagsOf(object, scene));
+  fillFlags(key, material.flagsOf(object, view.scene!));
   repeat.canRepeat = instance !== undefined && hasNoOwnBuffers(object, geometry);
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
   key.surfaceIndex = group ? geometry.groups.indexOf(group) : 0;
   if (geometry.boundingBox === null) geometry.computeBoundingBox();
   transformBox(repeat.box.copy(geometry.boundingBox!), object.matrixWorld);
-  return true;
-}
-
-/**
- * The fields each view reads afresh: its cull, depth layer and LOD.
- * @perFrame
- */
-export function fillViewFields(
-  repeat: SurfaceRepeat,
-  group: THREE.GeometryGroup | null,
-  geometry: THREE.BufferGeometry,
-  view: RepeatView
-): void {
-  const { instance, key } = repeat;
-  repeat.isDrawn = instance?.isDrawn(view.pass, view.isOrthographic) ?? true;
+  repeat.isDrawn = instance?.isDrawn() ?? true;
   key.depthLayer = depthLayer(instanceDepth(repeat.box, view), view.zMax);
-  key.lodIndex = instance?.lodIndex(view.pass, geometry, group, view.width) ?? 0;
+  key.lodIndex = instance?.lodIndex(geometry, group, view.width) ?? 0;
+  return true;
 }
 
 /** @perFrame */

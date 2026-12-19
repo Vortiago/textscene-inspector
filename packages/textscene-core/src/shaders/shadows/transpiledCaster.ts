@@ -7,7 +7,7 @@ import { AtlasOmniShadow } from './positional/atlasOmniShadow.js';
 const isDistance = (depth: THREE.Material): depth is THREE.MeshDistanceMaterial =>
   (depth as THREE.MeshDistanceMaterial).isMeshDistanceMaterial === true;
 
-/** `shadowCasterOf`, `surfaceCasterOf` or `runCasterOf`: which surfaces draw with a caster of their own. */
+/** `shadowCasterOf` or `surfaceCasterOf`: which surfaces draw with their own caster. */
 export type CasterLookup = (material: THREE.Material, cast: ShadowCast) => THREE.Material | null;
 
 /**

@@ -27,7 +27,6 @@ import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
 import type { JobView } from './jobRecorder.js';
 import { countUniformBufferUploads } from './resources/uniformBufferUploads.js';
-import { takeMembersPastFirst } from '../../shaders/pipeline/repeats/shadowRepeats.js';
 import {
   addDrawGpuTime,
   countDraw,
@@ -113,15 +112,13 @@ export function openViewDraw(renderer: THREE.WebGLRenderer): void {
 }
 
 /**
- * Runs `draw`, a shadow pass, whose casters count as objects while the view's own draw is open.
+ * Runs `draw`, a shadow pass, whose draw calls count as objects while the view's own draw is open.
  * @perFrame
  */
 export function countShadowDraws(renderer: THREE.WebGLRenderer, draw: () => void): void {
   const drawCallsAtStart = renderer.info.render.calls;
-  takeMembersPastFirst();
   draw();
-  const members = renderer.info.render.calls - drawCallsAtStart + takeMembersPastFirst();
-  profiles.get(renderer)?.countShadowDraws(members);
+  profiles.get(renderer)?.countShadowDraws(renderer.info.render.calls - drawCallsAtStart);
 }
 
 /**

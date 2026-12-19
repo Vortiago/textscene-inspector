@@ -1,19 +1,11 @@
 import type * as THREE from 'three';
 
-/** The render passes whose draws repeat: a shadow pass picks its own LOD and cull. */
-export type RepeatPass = 'colour' | 'shadow';
-
 /** What a geometry instance tells the repeat rule about its draws in the render under way. */
 export interface RepeatInstance {
-  /** False for a draw its hooks skip in `pass`, which Godot's cull leaves out of the render list. */
-  isDrawn(pass: RepeatPass, isOrthographic: boolean): boolean;
+  /** False for a draw its hooks skip, which Godot's cull leaves out of the render list. */
+  isDrawn(): boolean;
   /** 0 for the full surface, else the LOD's index in its table plus 1. */
-  lodIndex(
-    pass: RepeatPass,
-    geometry: THREE.BufferGeometry,
-    group: THREE.GeometryGroup | null,
-    width: number
-  ): number;
+  lodIndex(geometry: THREE.BufferGeometry, group: THREE.GeometryGroup | null, width: number): number;
 }
 
 /** The bits of a draw's program that Godot keys its sort on: lightmap, projector, soft shadow. */

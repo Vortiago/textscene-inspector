@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { generatedFragmentShader } from '../generatedShader.testkit';
 import type { StructValue } from '../language/emitValue.js';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { TemplateBlock } from './templateBlock.js';
-import { drawInSharedView } from './sharedDrawView.js';
 
 const POSITION = { file: 't.glsl', line: 1, column: 1 };
 
@@ -270,43 +269,5 @@ describe('TemplateBlock', () => {
     const text = generatedFragmentShader(vec4(energy as never) as unknown as Node);
 
     expect([/uvec4 nodeUniform\d+\[1\]/.test(text), /\bfloat nodeUniform/.test(text)]).toEqual([true, false]);
-  });
-});
-
-describe('TemplateBlock in a shared view', () => {
-  afterEach(() => drawInSharedView(null));
-  const material = new THREE.MeshBasicMaterial();
-  const drawOf = (block: TemplateBlock, drawn: THREE.Material) => [
-    ...block.node.wordsOf({ material: drawn } as never)!.words,
-  ];
-
-  it('keeps the packing of the last draw of the same material in the view', () => {
-    const { block, set } = blockOf([{ name: 'count', type: 'uint' }]);
-    drawInSharedView(1);
-    set('b.count', 7);
-    drawOf(block, material);
-
-    set('b.count', 9);
-
-    expect(drawOf(block, material)).toEqual([7, 0, 0, 0]);
-  });
-
-  it('packs again for another material in the view', () => {
-    const { block, set } = blockOf([{ name: 'count', type: 'uint' }]);
-    drawInSharedView(1);
-    drawOf(block, material);
-
-    set('b.count', 9);
-
-    expect(drawOf(block, new THREE.MeshBasicMaterial())).toEqual([9, 0, 0, 0]);
-  });
-
-  it('packs each draw outside a shared view', () => {
-    const { block, set } = blockOf([{ name: 'count', type: 'uint' }]);
-    drawOf(block, material);
-
-    set('b.count', 9);
-
-    expect(drawOf(block, material)).toEqual([9, 0, 0, 0]);
   });
 });

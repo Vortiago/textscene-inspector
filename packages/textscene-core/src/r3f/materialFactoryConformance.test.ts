@@ -281,8 +281,6 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
-  'packages/textscene-core/src/shaders/pipeline/repeats/shadowRepeats.ts':
-    'notes the material of a caster surface in a pooled record of the shadow walk, which no mesh slot reads',
   'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
     'lends the raycast scratch mesh, which is not React state, the material of the draw it tests, and takes it back in the same call',
   'packages/textscene-core/src/shaders/pipeline/passReplay.ts':

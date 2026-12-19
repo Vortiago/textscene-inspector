@@ -195,22 +195,12 @@ describe('surfaceDrawHooks — repeats', () => {
   const DRAWS_COLOUR: CastRule = { drawsColour: true, shadowSide: () => {} };
 
   it('tells the repeat rule its colour draws are skipped, as its hooks skip them', () => {
-    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, isOccluded: true }).isDrawn('colour', false)).toBe(
-      false
-    );
-    expect(
-      repeatOf({ ...DRAWS_COLOUR, drawsColour: false }, UNRANGED_INSTANCE).isDrawn('colour', false)
-    ).toBe(false);
-    expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn('colour', false)).toBe(true);
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, isOccluded: true }).isDrawn()).toBe(false);
+    expect(repeatOf({ ...DRAWS_COLOUR, drawsColour: false }, UNRANGED_INSTANCE).isDrawn()).toBe(false);
+    expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn()).toBe(true);
   });
 
-  it('tells the repeat rule a culled instance casts only into a shadow with no orthogonal camera', () => {
-    const culled = repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, isVisible: false });
-
-    expect([culled.isDrawn('shadow', true), culled.isDrawn('shadow', false)]).toEqual([false, true]);
-  });
-
-  it("tells the repeat rule each pass's LOD, counted from 1 past the full surface", () => {
+  it('tells the repeat rule its colour LOD, counted from 1 past the full surface', () => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
     geometry.setIndex([0, 2, 1, 1, 2, 3]);
@@ -224,15 +214,8 @@ describe('surfaceDrawHooks — repeats', () => {
       ],
       [0]
     );
-    const repeat = repeatOf(DRAWS_COLOUR, {
-      ...UNRANGED_INSTANCE,
-      pickColourLod: (lods) => lods[1]!,
-      pickShadowLod: () => null,
-    });
+    const repeat = repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, pickColourLod: (lods) => lods[1]! });
 
-    expect([
-      repeat.lodIndex('colour', geometry, null, 100),
-      repeat.lodIndex('shadow', geometry, null, 100),
-    ]).toEqual([2, 0]);
+    expect(repeat.lodIndex(geometry, null, 100)).toBe(2);
   });
 });

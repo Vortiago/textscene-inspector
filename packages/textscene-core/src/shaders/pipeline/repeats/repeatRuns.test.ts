@@ -7,7 +7,7 @@ import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat';
 
 const GEOMETRY = new THREE.BoxGeometry();
 const CAMERA = new THREE.PerspectiveCamera(70, 1, 0.05, 4000);
-const VIEW = new RepeatView('colour');
+const VIEW = new RepeatView();
 VIEW.scene = new THREE.Scene();
 VIEW.width = 800;
 VIEW.lookThrough(CAMERA);

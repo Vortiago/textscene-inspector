@@ -55,7 +55,7 @@ export function installListRepeats(renderer: THREE.WebGLRenderer): void {
 }
 
 const listRepeatsOf = perObject((_list: RenderList): ListRepeats => ({
-  view: new RepeatView('colour'),
+  view: new RepeatView(),
   camera: null,
   repeated: new RepeatedDraws(),
 }));

@@ -2,9 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import {
-  fillSurfaceFields,
   fillSurfaceRepeat,
-  fillViewFields,
   REPEAT_LIGHTMAP,
   REPEAT_PROJECTOR,
   REPEAT_SOFT_SHADOW,
@@ -36,9 +34,9 @@ function filled(mesh: THREE.Mesh, view: RepeatView): SurfaceRepeat | null {
   return fillSurfaceRepeat(repeat, draw, mesh.geometry, view) ? repeat : null;
 }
 
-function viewThrough(camera: THREE.Camera, pass: RepeatView['pass'] = 'colour'): RepeatView {
+function viewThrough(camera: THREE.Camera): RepeatView {
   camera.updateMatrixWorld();
-  const view = new RepeatView(pass);
+  const view = new RepeatView();
   view.scene = SCENE;
   view.width = 800;
   view.lookThrough(camera);
@@ -79,18 +77,11 @@ describe('fillSurfaceRepeat', () => {
     expect(filled(instanceAt(-5, material(REPEAT_SOFT_SHADOW)), PERSPECTIVE)!.key.usesSoftShadow).toBe(true);
   });
 
-  it("reads the LOD and the cull of the view's pass", () => {
-    const instance: RepeatInstance = {
-      isDrawn: (pass) => pass === 'shadow',
-      lodIndex: (pass) => (pass === 'shadow' ? 2 : 1),
-    };
-    const shadow = filled(
-      instanceAt(-5, material(), instance),
-      viewThrough(new THREE.PerspectiveCamera(), 'shadow')
-    )!;
+  it("reads the instance's LOD and cull", () => {
+    const instance: RepeatInstance = { isDrawn: () => false, lodIndex: () => 2 };
+    const repeat = filled(instanceAt(-5, material(), instance), PERSPECTIVE)!;
 
-    expect([shadow.isDrawn, shadow.key.lodIndex]).toEqual([true, 2]);
-    expect(filled(instanceAt(-5, material(), instance), PERSPECTIVE)!.isDrawn).toBe(false);
+    expect([repeat.isDrawn, repeat.key.lodIndex]).toEqual([false, 2]);
   });
 
   it('numbers the surface by its draw group', () => {
@@ -121,47 +112,5 @@ describe('fillSurfaceRepeat', () => {
     mesh.geometry = geometry;
 
     expect(filled(mesh, PERSPECTIVE)!.canRepeat).toBe(false);
-  });
-});
-
-describe('fillSurfaceFields', () => {
-  it('fills nothing for a material whose draws never repeat', () => {
-    const mesh = instanceAt(-5, new THREE.MeshBasicMaterial());
-    const draw = { object: mesh, material: mesh.material as THREE.Material, group: null };
-
-    expect(fillSurfaceFields(new SurfaceRepeat(), draw, GEOMETRY, SCENE)).toBe(false);
-  });
-});
-
-describe('fillViewFields', () => {
-  it('measures each view afresh from the fields its pass filled once', () => {
-    const mesh = instanceAt(-9, material());
-    const draw = { object: mesh, material: mesh.material as THREE.Material, group: null };
-    const repeat = new SurfaceRepeat();
-    fillSurfaceFields(repeat, draw, GEOMETRY, SCENE);
-    const far = new THREE.PerspectiveCamera(70, 1, 1, 161);
-    far.position.z = 70;
-
-    fillViewFields(repeat, null, GEOMETRY, PERSPECTIVE);
-    const near = repeat.key.depthLayer;
-    fillViewFields(repeat, null, GEOMETRY, viewThrough(far));
-
-    expect([near, repeat.key.depthLayer]).toEqual([0, 7]);
-  });
-
-  it('reads the cull of the view it measures', () => {
-    const instance: RepeatInstance = { isDrawn: (pass) => pass === 'colour', lodIndex: () => 0 };
-    const mesh = instanceAt(-5, material(), instance);
-    const repeat = new SurfaceRepeat();
-    fillSurfaceFields(
-      repeat,
-      { object: mesh, material: mesh.material as THREE.Material, group: null },
-      GEOMETRY,
-      SCENE
-    );
-
-    fillViewFields(repeat, null, GEOMETRY, viewThrough(new THREE.PerspectiveCamera(), 'shadow'));
-
-    expect(repeat.isDrawn).toBe(false);
   });
 });
