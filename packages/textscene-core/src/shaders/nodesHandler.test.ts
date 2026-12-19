@@ -332,7 +332,7 @@ interface NodeUpdateHook {
 }
 
 describe('a node update that draws', () => {
-  it("leaves the outer draw's run under way", () => {
+  it("keeps the outer draw's run under way through its node update, and ends it after", () => {
     const { renderer, setNodesHandler, programs } = recordingRenderer();
     (renderer.info as unknown as { render: { frame: number } }).render = { frame: 0 };
     installNodesHandler(renderer);
@@ -346,6 +346,7 @@ describe('a node update that draws', () => {
     run.start(first);
     run.add(new THREE.Object3D());
     let isNested = false;
+    let seenAfterNested: readonly THREE.Object3D[] | null = null;
     handler.updateNodes = () => {
       if (isNested) return;
       isNested = true;
@@ -358,10 +359,11 @@ describe('a node update that draws', () => {
         first,
         null
       );
+      seenAfterNested = drawnRepeatOf(first);
     };
 
     handler.onBeforeRenderCallback.call(material, renderer, null, null, run.geometry, first, null);
 
-    expect(drawnRepeatOf(first)).toBe(run.members);
+    expect([seenAfterNested, drawnRepeatOf(first)]).toEqual([run.members, null]);
   });
 });

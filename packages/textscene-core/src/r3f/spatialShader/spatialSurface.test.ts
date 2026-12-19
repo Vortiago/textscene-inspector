@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { drawnMaterialsOf, surfaceAtlasInputs, withGodotSurface } from './spatialSurface';
-import { noteDrawnGeometry, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { endDrawnRun, RepeatedDraw, startDrawnRun } from '../../shaders/pipeline/repeats/repeatedDraw';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
@@ -103,10 +103,8 @@ describe('surfaceAtlasInputs', () => {
     const draw = new RepeatedDraw(geometry);
     draw.start(members[0]!);
     for (const member of members.slice(1)) draw.add(member);
-    noteDrawnGeometry(draw.geometry);
-    onTestFinished(() => {
-      noteDrawnGeometry(new THREE.BufferGeometry());
-    });
+    const outer = startDrawnRun(draw.geometry);
+    onTestFinished(() => endDrawnRun(outer));
     return members;
   }
 

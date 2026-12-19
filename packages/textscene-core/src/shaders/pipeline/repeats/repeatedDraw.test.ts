@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   drawnRepeatOf,
   drawRepeatsThroughSources,
-  noteDrawnGeometry,
-  noteOuterRun,
+  endDrawnRun,
   RepeatedDraw,
   repeatedDrawOf,
   RepeatedDraws,
+  startDrawnRun,
 } from './repeatedDraw';
 
 describe('RepeatedDraw', () => {
@@ -68,14 +68,6 @@ function recordingRenderer() {
   return { drawn, ranges, drawOf };
 }
 
-/** One draw takes any noted outer run, and a note of a lone geometry leaves no run under way. */
-function leaveNoRunUnderWay(): void {
-  recordingRenderer().drawOf(new THREE.BufferGeometry());
-  noteDrawnGeometry(new THREE.BufferGeometry());
-}
-
-afterEach(leaveNoRunUnderWay);
-
 describe('drawRepeatsThroughSources', () => {
   it('draws a run through its source, instanced once for each member', () => {
     const source = new THREE.BoxGeometry();
@@ -103,17 +95,19 @@ describe('drawRepeatsThroughSources', () => {
     expect([source.drawRange.start, source.drawRange.count]).toEqual([0, Infinity]);
   });
 
-  it('leaves no run under way once the draw ends', () => {
-    const draw = new RepeatedDraw(new THREE.BoxGeometry());
-    const first = new THREE.Object3D();
-    draw.start(first);
-    draw.add(new THREE.Object3D());
-    noteDrawnGeometry(draw.geometry);
-    noteOuterRun(undefined);
+  it('makes the run the draw under way while it draws, and none after', () => {
+    const run = runOf(2);
+    let seenWhileDrawing: readonly THREE.Object3D[] | null = null;
+    const renderer = {
+      renderBufferDirect() {
+        seenWhileDrawing = drawnRepeatOf(run.members[0]!);
+      },
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
 
-    recordingRenderer().drawOf(draw.geometry);
+    renderer.renderBufferDirect(null!, null!, run.geometry, null!, new THREE.Mesh(), null!);
 
-    expect(drawnRepeatOf(first)).toBeNull();
+    expect([seenWhileDrawing, drawnRepeatOf(run.members[0]!)]).toEqual([run.members, null]);
   });
 
   it('puts back the outer run when a render nested in its draw ends', () => {
@@ -122,17 +116,45 @@ describe('drawRepeatsThroughSources', () => {
     const nesting = {
       renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
         if (geometry !== outer.source) return;
-        noteOuterRun(noteDrawnGeometry(nested.geometry));
         nesting.renderBufferDirect(null!, null!, nested.geometry, null!, new THREE.Mesh(), null!);
         seenAfterNested = drawnRepeatOf(outer.members[0]!);
       },
     } as unknown as THREE.WebGLRenderer;
     drawRepeatsThroughSources(nesting);
-    noteOuterRun(noteDrawnGeometry(outer.geometry));
 
     nesting.renderBufferDirect(null!, null!, outer.geometry, null!, new THREE.Mesh(), null!);
 
-    expect([seenAfterNested, drawnRepeatOf(outer.members[0]!)]).toEqual([outer.members, null]);
+    expect(seenAfterNested).toBe(outer.members);
+  });
+
+  it("draws a lone draw of the source, nested in the run's draw, with the source's own fields", () => {
+    const run = runOf(3);
+    run.geometry.setDrawRange(6, 12);
+    let drawnAlone: [boolean | undefined, number, number] | null = null;
+    const nesting = {
+      renderBufferDirect(
+        _c: unknown,
+        _s: unknown,
+        geometry: THREE.BufferGeometry,
+        _m: unknown,
+        object: unknown
+      ) {
+        if (object !== run.members[0]) {
+          drawnAlone = [
+            (geometry as InstancedFields).isInstancedBufferGeometry,
+            geometry.drawRange.start,
+            geometry.drawRange.count,
+          ];
+          return;
+        }
+        nesting.renderBufferDirect(null!, null!, run.source, null!, new THREE.Mesh(), null!);
+      },
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(nesting);
+
+    nesting.renderBufferDirect(null!, null!, run.geometry, null!, run.members[0]!, null!);
+
+    expect(drawnAlone).toEqual([undefined, 0, Infinity]);
   });
 
   it('passes any other draw through unchanged', () => {
@@ -147,20 +169,22 @@ describe('drawRepeatsThroughSources', () => {
 
 describe('drawnRepeatOf', () => {
   it("answers the members of the draw under way, for that draw's first member", () => {
-    const draw = new RepeatedDraw(new THREE.BoxGeometry());
-    const first = new THREE.Object3D();
-    draw.start(first);
-    draw.add(new THREE.Object3D());
+    const run = runOf(2);
+    const outer = startDrawnRun(run.geometry);
 
-    noteDrawnGeometry(draw.geometry);
+    const members = drawnRepeatOf(run.members[0]!);
 
-    expect(drawnRepeatOf(first)).toBe(draw.members);
+    endDrawnRun(outer);
+    expect(members).toBe(run.members);
   });
 
   it('answers null for a draw of one object alone', () => {
-    noteDrawnGeometry(new THREE.BoxGeometry());
+    const outer = startDrawnRun(new THREE.BoxGeometry());
 
-    expect(drawnRepeatOf(new THREE.Object3D())).toBeNull();
+    const members = drawnRepeatOf(new THREE.Object3D());
+
+    endDrawnRun(outer);
+    expect(members).toBeNull();
   });
 });
 

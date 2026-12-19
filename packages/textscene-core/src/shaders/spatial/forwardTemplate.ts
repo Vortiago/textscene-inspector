@@ -120,7 +120,7 @@ function readEachDrawnInstance(
       }
       writeInstanceWords(drawnWords, instanceOf(object, frame));
       const words = wordsOf(object);
-      if (!sameWords(words.words, drawnWords.words)) words.write(drawnWords.words);
+      if (!sameWordsAt(words.words, 0, drawnWords.words)) words.write(drawnWords.words);
       return words;
     }
   );
@@ -176,11 +176,5 @@ function writeRepeated(
 /** @perFrame */
 function sameWordsAt(held: Uint32Array, at: number, drawn: Uint32Array): boolean {
   for (let index = 0; index < drawn.length; index++) if (held[at + index] !== drawn[index]) return false;
-  return true;
-}
-
-/** @perFrame */
-function sameWords(held: Uint32Array, drawn: Uint32Array): boolean {
-  for (let index = 0; index < drawn.length; index++) if (held[index] !== drawn[index]) return false;
   return true;
 }

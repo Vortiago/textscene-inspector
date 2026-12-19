@@ -21,7 +21,11 @@ function rendererWithLists(): THREE.WebGLRenderer {
 function instanceAt(x: number, material: THREE.Material): THREE.Mesh {
   const mesh = new THREE.Mesh(GEOMETRY, material);
   mesh.onBeforeRender = () => {};
-  setRepeatInstance(mesh.onBeforeRender, { isDrawn: () => true, lodIndex: () => 0 });
+  setRepeatInstance(mesh.onBeforeRender, {
+    isDrawn: () => true,
+    lodIndex: () => 0,
+    worldBox: (box: THREE.Box3) => void box.makeEmpty(),
+  });
   mesh.position.set(x, 0, -5);
   mesh.updateMatrixWorld();
   return mesh;

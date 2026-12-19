@@ -36,7 +36,11 @@ import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
-import { sceneLightPairs, scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
+import {
+  sceneLightPairs,
+  scenePositionalLights,
+  sortLightPairs,
+} from '../surfaceLight/positionalSurfaceLights.js';
 import { shownAreaLightTextures } from '../areaLight/areaLightTextures.js';
 import {
   positionalShadowAtlasColour,
@@ -82,7 +86,7 @@ import { BakeMode } from '../../godot/scene/light.js';
 import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../godot/rendering/forwardLimits.js';
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { decalExtents } from '../../shaders/spatial/decalOrder.js';
-import { lightBox } from '../../shaders/spatial/positionalLights.js';
+import { lightBox, type RenderLightPairs } from '../../shaders/spatial/positionalLights.js';
 import { texturePropertiesOf } from '../../shaders/uniforms/textureProperties.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
@@ -260,7 +264,7 @@ function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene
   state.drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
   state.usesLightmap = scene.drawsLightmap === true;
   state.screenSpaceEffects = scene.screenSpaceEffects;
-  state.pairedLights = pairedLightsOfObject(drawn);
+  state.pairedLights = pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object);
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
   state.holdsDecals = scene.holdsDecals === true;
   specialiseSurface(state);
@@ -377,6 +381,7 @@ function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
 }
 
+/** Scratch, written only by `drawnBoxOf`: the box of the run it reads, overwritten by the next. */
 const runBox = new THREE.Box3();
 
 /**
@@ -411,11 +416,7 @@ function drawnLayersOf(object: THREE.Object3D): number {
  * The lights the instance `object` pairs with, by the world box of all it draws and its render layers.
  * @perFrame
  */
-function pairedLightsOfObject({
-  scene,
-  object,
-}: Pick<SpatialDraw, 'scene' | 'object'>): PairedLights | undefined {
-  const pairs = sceneLightPairs(scene);
+function pairedLightsOfObject(pairs: RenderLightPairs, object: THREE.Object3D): PairedLights | undefined {
   const layers = visualLayersOf(object);
   if (!pairs.hasLayer(layers)) return undefined;
   const drawn = pairingBox(object);
@@ -429,7 +430,7 @@ function repeatOf({ material, uniformBlocks, repeats }: TranspiledSpatial): Repe
     capacity: instances ? instances.node.slots / instances.node.rowSlots : 1,
     /** @perFrame */
     flagsOf(object, scene) {
-      const paired = pairedLightsOfObject({ scene, object });
+      const paired = pairedLightsOfObject(sortLightPairs(scene), object);
       return (
         (paired?.hasSoftShadows ? REPEAT_SOFT_SHADOW : 0) |
         (paired?.hasProjector ? REPEAT_PROJECTOR : 0) |

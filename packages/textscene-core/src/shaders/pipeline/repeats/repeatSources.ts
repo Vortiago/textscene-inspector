@@ -6,6 +6,8 @@ export interface RepeatInstance {
   isDrawn(): boolean;
   /** 0 for the full surface, else the LOD's index in its table plus 1. */
   lodIndex(geometry: THREE.BufferGeometry, group: THREE.GeometryGroup | null, width: number): number;
+  /** Writes the instance's world box (render_forward_clustered.cpp:944-956), or an empty box for none. */
+  worldBox(target: THREE.Box3): void;
 }
 
 /** The bits of a draw's program that Godot keys its sort on: lightmap, projector, soft shadow. */

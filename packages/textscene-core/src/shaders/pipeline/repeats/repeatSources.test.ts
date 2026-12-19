@@ -8,7 +8,11 @@ import {
   type RepeatInstance,
 } from './repeatSources';
 
-const INSTANCE: RepeatInstance = { isDrawn: () => true, lodIndex: () => 0 };
+const INSTANCE: RepeatInstance = {
+  isDrawn: () => true,
+  lodIndex: () => 0,
+  worldBox: (box: THREE.Box3) => void box.makeEmpty(),
+};
 
 describe('repeatInstanceOf', () => {
   it('reads the instance through the hook each mesh of its node draws with', () => {

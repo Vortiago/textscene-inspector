@@ -46,6 +46,37 @@ interface InstancedFields {
   instanceCount?: number;
 }
 
+type Instanced = InstancedFields & THREE.BufferGeometry;
+
+/** The draw fields a patch found on its geometry, which it puts back when its draw ends. */
+class GeometryPatch {
+  geometry: Instanced | null = null;
+  private isInstancedBufferGeometry: boolean | undefined = undefined;
+  private instanceCount: number | undefined = undefined;
+  private start = 0;
+  private count = 0;
+
+  /** @perFrame */
+  save(geometry: Instanced): void {
+    this.geometry = geometry;
+    this.isInstancedBufferGeometry = geometry.isInstancedBufferGeometry;
+    this.instanceCount = geometry.instanceCount;
+    this.start = geometry.drawRange.start;
+    this.count = geometry.drawRange.count;
+  }
+
+  /** @perFrame */
+  writeTo(geometry: Instanced): void {
+    geometry.isInstancedBufferGeometry = this.isInstancedBufferGeometry;
+    geometry.instanceCount = this.instanceCount;
+    geometry.setDrawRange(this.start, this.count);
+  }
+}
+
+/** Written only by `patched` and `unpatch`: the patches of the draws under way, outermost first, pooled. */
+const patches: GeometryPatch[] = [];
+let patchCount = 0;
+
 /** Written only by `drawRepeatsThroughSources`: each renderer that draws runs through their sources. */
 const drawingRenderers = new WeakSet<THREE.WebGLRenderer>();
 
@@ -59,54 +90,80 @@ export function drawRepeatsThroughSources(renderer: THREE.WebGLRenderer): void {
   drawingRenderers.add(renderer);
   const draw = renderer.renderBufferDirect.bind(renderer);
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
-    const outer = hasNotedOuter ? notedOuter : drawnNow;
-    hasNotedOuter = false;
-    notedOuter = undefined;
-    const run = drawsByGeometry.get(geometry);
-    const source = (run?.source ?? geometry) as InstancedFields & THREE.BufferGeometry;
-    const { isInstancedBufferGeometry, instanceCount } = source;
-    const { start, count } = source.drawRange;
-    if (run) {
-      source.isInstancedBufferGeometry = true;
-      source.instanceCount = run.members.length;
-      source.setDrawRange(run.geometry.drawRange.start, run.geometry.drawRange.count);
-    }
+    const outer = startDrawnRun(geometry);
+    const run = drawnNow;
+    const patch = run ? patchedForRun(run) : patchedForAlone(geometry);
     try {
-      draw(camera, scene, source, material, object, group);
+      draw(camera, scene, run?.source ?? geometry, material, object, group);
     } finally {
-      drawnNow = outer;
-      if (run) {
-        source.isInstancedBufferGeometry = isInstancedBufferGeometry;
-        source.instanceCount = instanceCount;
-        source.setDrawRange(start, count);
-      }
+      endDrawnRun(outer);
+      if (patch) unpatch(patch);
     }
   };
 }
 
-/** Written by `noteDrawnGeometry`, and put back when a draw ends: the repeated draw under way. */
-let drawnNow: RepeatedDraw | undefined;
-/** Written by `noteOuterRun`, and taken by the next draw: the run to put back when that draw ends. */
-let notedOuter: RepeatedDraw | undefined;
-let hasNotedOuter = false;
+/** @perFrame */
+function patched(geometry: Instanced): GeometryPatch {
+  const patch = (patches[patchCount++] ??= new GeometryPatch());
+  patch.save(geometry);
+  return patch;
+}
+
+/** @perFrame */
+function unpatch(patch: GeometryPatch): void {
+  patch.writeTo(patch.geometry!);
+  patch.geometry = null;
+  patchCount--;
+}
+
+/** @perFrame */
+function patchedForRun(run: RepeatedDraw): GeometryPatch {
+  const source = run.source as Instanced;
+  const patch = patched(source);
+  source.isInstancedBufferGeometry = true;
+  source.instanceCount = run.members.length;
+  source.setDrawRange(run.geometry.drawRange.start, run.geometry.drawRange.count);
+  return patch;
+}
 
 /**
- * Notes the draw under way before its nodes update (`WebGLNodesHandler.js:315`), and returns the one before.
+ * A lone draw of a source an outer run patches, as in a render nested in its draw, draws its own fields.
  * @perFrame
  */
-export function noteDrawnGeometry(geometry: THREE.BufferGeometry): RepeatedDraw | undefined {
+function patchedForAlone(geometry: Instanced): GeometryPatch | null {
+  const own = ownFieldsOf(geometry);
+  if (!own) return null;
+  const patch = patched(geometry);
+  own.writeTo(geometry);
+  return patch;
+}
+
+/**
+ * The outermost patch of `geometry`, which found its own fields.
+ * @perFrame
+ */
+function ownFieldsOf(geometry: THREE.BufferGeometry): GeometryPatch | undefined {
+  for (let index = 0; index < patchCount; index++)
+    if (patches[index]!.geometry === geometry) return patches[index];
+  return undefined;
+}
+
+/** Written only by `startDrawnRun` and `endDrawnRun`: the repeated draw under way. */
+let drawnNow: RepeatedDraw | undefined;
+
+/**
+ * Makes the run of `geometry`, or none, the draw under way, and returns the one before for `endDrawnRun`.
+ * @perFrame
+ */
+export function startDrawnRun(geometry: THREE.BufferGeometry): RepeatedDraw | undefined {
   const outer = drawnNow;
   drawnNow = drawsByGeometry.get(geometry);
   return outer;
 }
 
-/**
- * Puts `outer` back when the next draw ends, so a render nested in a draw leaves the outer run under way.
- * @perFrame
- */
-export function noteOuterRun(outer: RepeatedDraw | undefined): void {
-  notedOuter = outer;
-  hasNotedOuter = true;
+/** @perFrame */
+export function endDrawnRun(outer: RepeatedDraw | undefined): void {
+  drawnNow = outer;
 }
 
 /**

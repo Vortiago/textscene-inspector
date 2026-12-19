@@ -13,7 +13,7 @@ VIEW.width = 800;
 VIEW.lookThrough(CAMERA);
 
 function drawnInstance(isDrawn = true): RepeatInstance {
-  return { isDrawn: () => isDrawn, lodIndex: () => 0 };
+  return { isDrawn: () => isDrawn, lodIndex: () => 0, worldBox: (box: THREE.Box3) => void box.makeEmpty() };
 }
 
 function repeatingMaterial(capacity = 93): THREE.Material {

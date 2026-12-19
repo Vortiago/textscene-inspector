@@ -12,7 +12,7 @@ import { boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
-import { noteDrawnGeometry, noteOuterRun } from './pipeline/repeats/repeatedDraw.js';
+import { endDrawnRun, startDrawnRun } from './pipeline/repeats/repeatedDraw.js';
 
 /**
  * What a node material writes. `display` is the handler's own form: the renderer's tone mapping,
@@ -64,11 +64,12 @@ function noteEachDrawnGeometry(handler: DrawHook): void {
     object,
     group
   ) {
-    const outer = noteDrawnGeometry(geometry);
-    beforeDraw.call(this, renderer, scene, camera, geometry, object, group);
-    // A node update can draw another render, which notes its own geometry.
-    noteDrawnGeometry(geometry);
-    noteOuterRun(outer);
+    const outer = startDrawnRun(geometry);
+    try {
+      beforeDraw.call(this, renderer, scene, camera, geometry, object, group);
+    } finally {
+      endDrawnRun(outer);
+    }
   };
 }
 

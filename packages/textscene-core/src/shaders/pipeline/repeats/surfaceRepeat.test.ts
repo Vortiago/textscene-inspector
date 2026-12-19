@@ -22,7 +22,14 @@ function material(flags = 0): THREE.Material {
 function instanceAt(z: number, drawn: THREE.Material, instance?: RepeatInstance): THREE.Mesh {
   const mesh = new THREE.Mesh(GEOMETRY, drawn);
   mesh.onBeforeRender = () => {};
-  setRepeatInstance(mesh.onBeforeRender, instance ?? { isDrawn: () => true, lodIndex: () => 0 });
+  setRepeatInstance(
+    mesh.onBeforeRender,
+    instance ?? {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (box: THREE.Box3) => void box.makeEmpty(),
+    }
+  );
   mesh.position.set(0, 0, z);
   mesh.updateMatrixWorld();
   return mesh;
@@ -59,6 +66,17 @@ describe('fillSurfaceRepeat', () => {
     expect(filled(instanceAt(z, material()), PERSPECTIVE)!.key.depthLayer).toBe(layer);
   });
 
+  it("measures depth from the instance's own box where it has one, as a custom AABB sets", () => {
+    const farBox = new THREE.Box3(new THREE.Vector3(-1, -1, -81), new THREE.Vector3(1, 1, -77));
+    const instance: RepeatInstance = {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (box) => void box.copy(farBox),
+    };
+
+    expect(filled(instanceAt(-9, material(), instance), PERSPECTIVE)!.key.depthLayer).toBe(7);
+  });
+
   it('measures an orthogonal depth from the near plane to the box point nearest it', () => {
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 161);
 
@@ -78,7 +96,11 @@ describe('fillSurfaceRepeat', () => {
   });
 
   it("reads the instance's LOD and cull", () => {
-    const instance: RepeatInstance = { isDrawn: () => false, lodIndex: () => 2 };
+    const instance: RepeatInstance = {
+      isDrawn: () => false,
+      lodIndex: () => 2,
+      worldBox: (box: THREE.Box3) => void box.makeEmpty(),
+    };
     const repeat = filled(instanceAt(-5, material(), instance), PERSPECTIVE)!;
 
     expect([repeat.isDrawn, repeat.key.lodIndex]).toEqual([false, 2]);
