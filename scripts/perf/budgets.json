@@ -896,7 +896,7 @@
     "reactCommits": 0
   },
   "dungeon-zoomed-in": {
-    "drawCalls": 99,
+    "drawCalls": 102,
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
@@ -905,7 +905,7 @@
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 98,
+        "drawCalls": 101,
         "runs": 1
       },
       "Canvas copy": {
