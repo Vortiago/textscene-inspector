@@ -35,6 +35,14 @@ it('uses the final result and fails the job on zero turns', () => {
   report(JSON.stringify([success, { ...success, num_turns: 0 }]), 'missing');
 });
 
+it('takes a spent cost as proof of turns when the action reports zero turns', () => {
+  report(JSON.stringify([{ ...success, num_turns: 0, total_cost_usd: 3.37 }]), 'completed');
+});
+
+it('fails the job on zero turns and no cost', () => {
+  report(JSON.stringify([{ ...success, num_turns: 0, total_cost_usd: 0 }]), 'missing');
+});
+
 it('reports successful work and retains refused tool warnings', () => {
   const permission_denials = [{ tool_name: 'Read', tool_input: { path: 'REVIEW.md' } }];
   expect(report(JSON.stringify([{ ...success, permission_denials }]), 'completed')).toContain('REVIEW.md');
