@@ -30,6 +30,19 @@ describe('fixedSteps', () => {
 });
 
 describe('oneStep', () => {
+  it('returns the target it writes', () => {
+    const into = noFrameSteps();
+    expect(oneStep(0.016, 0, into)).toBe(into);
+  });
+
+  it('sets the count to 1 over a count of 3', () => {
+    expect(oneStep(0.5, 0, { count: 3, seconds: 9, remainder: 9 }).count).toBe(1);
+  });
+
+  it('writes a step of no time (edge case)', () => {
+    expect(oneStep(0, 0, noFrameSteps())).toEqual({ count: 1, seconds: 0, remainder: 0 });
+  });
+
   it('writes one step over the steps a target held', () => {
     const into = fixedSteps(0.5, 0.25, 1, noFrameSteps());
     expect(oneStep(0.016, 0.1, into)).toEqual({ count: 1, seconds: 0.016, remainder: 0.1 });

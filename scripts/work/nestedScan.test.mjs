@@ -4,9 +4,9 @@ import { findRepoRoot } from '../repoRoot.mjs';
 
 const root = findRepoRoot();
 const eslint = new ESLint({ cwd: root });
-const filePath = `${root}/packages/textscene-core/src/shaders/template/compute/scratch.ts`;
+const shaderPath = `${root}/packages/textscene-core/src/shaders/template/compute/scratch.ts`;
 
-async function reports(code) {
+async function reports(code, filePath = shaderPath) {
   const [result] = await eslint.lintText(code, { filePath });
   return result.messages.filter((message) => message.fatal || message.ruleId === 'work/no-nested-scan');
 }
@@ -49,6 +49,52 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toEqual([]);
   });
 
+  it('allows a scan of the entry a pass looks up by its own key', async () => {
+    const code = `
+      export const declared = (names: string[], scopes: Map<string, string[]>) =>
+        names.filter((name) => scopes.get(name)?.includes(name));`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('rejects a scan of an entry keyed by an imported name, the same entry every pass', async () => {
+    const code = `
+      import { KIND } from './kinds.js';
+      export const kinds = (calls: string[], lists: Map<string, string[]>) =>
+        calls.filter((call) => lists.get(KIND)!.includes(call));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an entry an inner counted loop selects', async () => {
+    const code = `
+      export function lanes(calls: string[], images: string[][]) {
+        for (const call of calls) for (let lane = 0; lane < 4; lane++) if (images[lane].includes(call)) return call;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an entry keyed by a body constant that the pass does not set', async () => {
+    const code = `
+      import { KIND } from './kinds.js';
+      export function kinds(calls: string[], lists: Map<string, string[]>) {
+        for (const call of calls) {
+          const key = KIND;
+          if (lists.get(key)!.includes(call)) return call;
+        }
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('allows a scan of an entry keyed by a body constant made from the pass value', async () => {
+    const code = `
+      export function kinds(calls: string[], lists: Map<string, string[]>) {
+        for (const call of calls) {
+          const key = call.toLowerCase();
+          if (lists.get(key)!.includes(call)) return call;
+        }
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+
   it('allows a scan of a list the source text fixes', async () => {
     const code = `
       const AXES = ['x', 'y', 'z'];
@@ -65,6 +111,23 @@ describe('scans of an outer list inside a loop', () => {
       const slotWords = new Uint32Array(WORDS);
       export const changed = (places: number[][]) => places.some((place) => slotWords.some((word, at) => word !== place[at]));`;
     expect(await reports(code)).toEqual([]);
+  });
+
+  it('allows a scan inside a counted loop to a constant', async () => {
+    const code = `
+      const MAX_ROUNDS = 8;
+      export function settled(next: () => string, known: string[]) {
+        for (let round = 0; round < MAX_ROUNDS; round++) if (known.includes(next())) return round;
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('rejects a scan in a counted loop inside a loop over a user list', async () => {
+    const code = `
+      export function lanes(calls: string[], images: string[]) {
+        for (const call of calls) for (let lane = 0; lane < 4; lane++) if (images.includes(call + lane)) return call;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
   it('allows a scan inside a loop over a fixed list', async () => {
@@ -101,5 +164,27 @@ describe('scans of an outer list inside a loop', () => {
         for (const name of names) if (!scope.find(name)) return name;
       }`;
     expect(await reports(code)).toEqual([]);
+  });
+});
+
+describe('the files the rule reads', () => {
+  const code = `
+    export function stored(parts: string[], images: string[]) {
+      for (const part of parts) if (images.includes(part)) return part;
+    }`;
+
+  it('rejects a nested scan in the scene parser', async () => {
+    const parserPath = `${root}/packages/textscene-core/src/parser/scratch.ts`;
+    expect(await reports(code, parserPath)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a nested scan in a resource reader', async () => {
+    const readerPath = `${root}/packages/textscene-core/src/resources/reading/scratch.ts`;
+    expect(await reports(code, readerPath)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('allows a nested scan in a core test', async () => {
+    const testPath = `${root}/packages/textscene-core/src/parser/scratch.test.ts`;
+    expect(await reports(code, testPath)).toEqual([]);
   });
 });

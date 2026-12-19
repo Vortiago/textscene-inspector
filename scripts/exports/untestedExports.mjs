@@ -5,7 +5,7 @@ import { sourceFileOf } from '../comments/commentBlocks.mjs';
 const withoutExtension = (path) => path.replace(/\.[cm]?[jt]sx?$/, '');
 
 /** Whether `specifier`, written in `testPath`, names the module at `path`. */
-function namesModule(testPath, specifier, path) {
+export function namesModule(testPath, specifier, path) {
   if (!specifier.startsWith('.')) return false;
   const target = posix.normalize(posix.join(posix.dirname(testPath), specifier));
   return withoutExtension(target) === withoutExtension(path);
@@ -23,23 +23,26 @@ function namespaceReads(sourceFile, namespace) {
   return names;
 }
 
+/** The specifier of the `await import('…')` a node declares a variable from, or undefined. */
+export function dynamicImportSpecifier(node) {
+  if (!ts.isVariableDeclaration(node) || !node.initializer) return undefined;
+  let call = node.initializer;
+  while (ts.isAwaitExpression(call) || ts.isParenthesizedExpression(call)) call = call.expression;
+  if (!ts.isCallExpression(call) || call.expression.kind !== ts.SyntaxKind.ImportKeyword) return undefined;
+  const [arg] = call.arguments;
+  return arg && ts.isStringLiteral(arg) ? arg.text : undefined;
+}
+
 function dynamicImportNames(sourceFile, isModule) {
   const names = new Set();
   const visit = (node) => {
-    if (ts.isVariableDeclaration(node) && node.initializer) {
-      let call = node.initializer;
-      while (ts.isAwaitExpression(call) || ts.isParenthesizedExpression(call)) call = call.expression;
-      const [arg] =
-        ts.isCallExpression(call) && call.expression.kind === ts.SyntaxKind.ImportKeyword
-          ? call.arguments
-          : [];
-      if (arg && ts.isStringLiteral(arg) && isModule(arg.text)) {
-        if (ts.isIdentifier(node.name)) {
-          for (const name of namespaceReads(sourceFile, node.name.text)) names.add(name);
-        } else if (ts.isObjectBindingPattern(node.name)) {
-          for (const element of node.name.elements)
-            names.add((element.propertyName ?? element.name).getText(sourceFile));
-        }
+    const specifier = dynamicImportSpecifier(node);
+    if (specifier !== undefined && isModule(specifier)) {
+      if (ts.isIdentifier(node.name)) {
+        for (const name of namespaceReads(sourceFile, node.name.text)) names.add(name);
+      } else if (ts.isObjectBindingPattern(node.name)) {
+        for (const element of node.name.elements)
+          names.add((element.propertyName ?? element.name).getText(sourceFile));
       }
     }
     ts.forEachChild(node, visit);

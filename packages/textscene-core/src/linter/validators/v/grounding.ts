@@ -217,7 +217,8 @@ export function ground(
   const enforced = distinctCites(opts.enforced);
   const hinted = distinctCites(opts.hinted);
   if (enforced.length > 0) {
-    const both = [...enforced, ...hinted.filter((cite) => !enforced.includes(cite))];
+    const enforcedCites = new Set(enforced);
+    const both = [...enforced, ...hinted.filter((cite) => !enforcedCites.has(cite))];
     validator.grounding = { kind: 'enforced', cite: both.join(', ') };
   } else if (hinted.length > 0) {
     validator.grounding = { kind: 'hinted', cite: hinted.join(', ') };

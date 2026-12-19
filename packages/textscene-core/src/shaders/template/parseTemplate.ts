@@ -179,6 +179,7 @@ class TemplateParser implements TemplateScope {
           this.declareGlobalIndices();
           declarations.push(
             ...this.linkedVaryings(),
+            // eslint-disable-next-line work/nested-loop-spends-work -- runs at the one GLOBALS slot of a template.
             ...this.material.globals.map((global) => this.linkedGlobal(global, token.macros))
           );
         } else declarations.push({ kind: 'slot', slot: token.slot!, position: token.position });

@@ -84,12 +84,16 @@ CI job fails, fix the cause.
   `// The variables: …`. `pnpm check:goldens` checks both for a new golden.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
-  names. Two pull requests then rarely edit one file. Run `pnpm check:goldens` after registration
-  to verify the fixture header cites tracked tests.
+  names. Two pull requests then rarely edit one file. `pnpm check:goldens` fails any golden whose
+  first name word only goldens of other chapters share, unless its entry says why on a `// Chapter: …`
+  line. It also checks that a new golden's fixture header cites tracked tests.
 - The fixture manifest `apps/textscene-web/src/fixtures.ts` and the gallery
   `docs/comparison/index.html` are untracked. Never commit them. `pnpm generate:fixtures` and
   `pnpm docs:gallery` write them.
 - Never list a file that the harness or the web build reads in `scripts/ci/visualScope.mjs`.
+- `pnpm ci-like <gate command>` runs a visual or E2E gate as CI does: on one core, without the cloud
+  container's fast SwiftShader. Run the touched goldens and scenarios through it before the first push
+  of a render-path change, for example `pnpm ci-like pnpm test:visual --scene <name>`.
 - `TEXTSCENE_LOAD_TIMING=1` before a harness command prints how each page loads: the canvas insert, each
   GL program's first draw, each main-thread task, and one summary line for each scene. It works on every
   page that `createCaptureContext`, `openFixture`, `runPhoneScenario`, `recordShowcase` and `driveScene`
@@ -265,7 +269,7 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
   and materials, or `.source` identity where a consumer clones to retag the colour space.
 - Write a happy, an error and an edge test per public method, co-located. Prefix an unused
   parameter with `_`. `pnpm exports:check` fails a new function or class export under a package's
-  `src/` that no test beside it imports. List an export that a package test covers through its entry
+  `src/` that fewer than three test cases beside it call. List an export that a package test covers through its entry
   point in `scripts/exports/exportsTestedElsewhere.mjs`, with the reason.
 - Assert a diagnostic's tier with `toBeAtTier` or a `tierLists.ts` helper, never
   `expect(d.severity)`.
@@ -280,7 +284,7 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
 
 These rules win over the comment length and the module opening of `.claude/rules/clean-code-rules.md`
 in this repository. `pnpm comments:check` fails on a comment the change adds or changes that breaks
-one of the first three. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. It also reads
+one of the first four. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. It also reads
 each changed file whole: a comment that names a declaration the change removed fails, and so does a
 `@param` that names no parameter of its function. CI, the push and the commit run it. Any other
 comment no change touches stands until one does.
@@ -290,8 +294,10 @@ comment no change touches stands until one does.
 - Write no comment above the first code of a file. The file name and its exports say what it holds.
   A design reason goes in its ADR.
 - Write no issue or PR number. Git holds the history.
-- Cite Godot as a bare reference, such as `label.cpp:272`, and do not retell what Godot does there.
-  Ported behaviour and a setter fact keep their cite.
+- Cite Godot, or a library it ships such as FreeType or HarfBuzz, as a bare reference, such as
+  `label.cpp:272`, and do not retell what the cited code does there.
+  A cite may name the Godot function in backticks, and holds no other prose. Ported behaviour and a
+  setter fact keep their cite. A departure from Godot goes in a comment of its own.
 - State what is true now. "Previously", "moved from" and "no longer" go in the commit message.
 - Repeat no name or type that the code states.
 

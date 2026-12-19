@@ -1,4 +1,5 @@
-const SCANS = new Set([
+/** The calls that walk a list, each in one pass over its elements. */
+export const LIST_SCANS = new Set([
   'find',
   'findIndex',
   'findLast',
@@ -11,11 +12,8 @@ const SCANS = new Set([
   'filter',
 ]);
 
-/** The scans that take a value and a start position, so a loop can walk a text once across its passes. */
-const VALUE_SCANS = new Set(['indexOf', 'lastIndexOf', 'includes']);
-
-const PER_ELEMENT_CALLBACKS = new Set([
-  ...SCANS,
+export const PER_ELEMENT_CALLBACKS = new Set([
+  ...LIST_SCANS,
   'map',
   'flatMap',
   'forEach',
@@ -55,14 +53,14 @@ const TYPE_WRAPPERS = new Set([
 
 const unwrapped = (node) => (TYPE_WRAPPERS.has(node.type) ? unwrapped(node.expression) : node);
 
-const isFunction = (node) =>
+export const isFunction = (node) =>
   node.type === 'ArrowFunctionExpression' ||
   node.type === 'FunctionExpression' ||
   node.type === 'FunctionDeclaration';
 
 const isWithin = (node, outer) => node.range[0] >= outer.range[0] && node.range[1] <= outer.range[1];
 
-const methodNameOf = (call) =>
+export const methodNameOf = (call) =>
   call.type === 'CallExpression' &&
   call.callee.type === 'MemberExpression' &&
   !call.callee.computed &&
@@ -73,7 +71,7 @@ const methodNameOf = (call) =>
 /** A name in capitals is a table the source text fixes, not a list a user program grows. */
 const isConstantTable = (name) => /^[A-Z][A-Z0-9_]*$/.test(name);
 
-function variableOf(identifier, scope) {
+export function variableOf(identifier, scope) {
   for (let at = scope; at; at = at.upper) {
     const variable = at.set.get(identifier.name);
     if (variable) return variable;
@@ -82,7 +80,7 @@ function variableOf(identifier, scope) {
 }
 
 /** A literal, an entry of a constant table, or a constant made from either has a length the source fixes. */
-function hasFixedLength(target, scope) {
+export function hasFixedLength(target, scope) {
   const bare = unwrapped(target);
   if (bare.type === 'ArrayExpression')
     return bare.elements.every((element) => element?.type !== 'SpreadElement');
@@ -105,9 +103,21 @@ function hasFixedLength(target, scope) {
   );
 }
 
+/** A counted loop to a constant runs a fixed number of passes, as in `round < MAX_ROUNDS`. */
+function countsToConstant(test) {
+  if (test?.type !== 'BinaryExpression' || !['<', '<='].includes(test.operator)) return false;
+  const bound = unwrapped(test.right);
+  return (
+    (bound.type === 'Literal' && typeof bound.value === 'number') ||
+    (bound.type === 'Identifier' && isConstantTable(bound.name))
+  );
+}
+
 /** A for-of over a fixed list runs a fixed number of passes, so a scan inside it stays linear. */
-const passesOverUserList = (loop, scope) =>
-  loop.type !== 'ForOfStatement' || !hasFixedLength(loop.right, scope);
+function passesOverUserList(loop, scope) {
+  if (loop.type === 'ForStatement') return !countsToConstant(loop.test);
+  return loop.type !== 'ForOfStatement' || !hasFixedLength(loop.right, scope);
+}
 
 const isPerElementCallback = (fn) =>
   fn.parent?.type === 'CallExpression' &&
@@ -120,16 +130,16 @@ const isTreeVisitorCallback = (fn) =>
   fn.parent.callee.type === 'Identifier' &&
   TREE_VISITORS.has(fn.parent.callee.name);
 
-/** The loop or per-element call that runs the node once per pass, if it repeats over a user list. */
-function enclosingRepeat(node, scope) {
+/** The loop or per-element call that runs the node once per pass over a user list, past fixed repeats. */
+export function enclosingRepeat(node, scope) {
   let child = node;
   for (let parent = node.parent; parent; child = parent, parent = parent.parent) {
     const runsEachPass = child !== parent.init && child !== parent.right;
-    if (LOOPS.has(parent.type) && runsEachPass) return passesOverUserList(parent, scope) ? parent : undefined;
+    if (LOOPS.has(parent.type) && runsEachPass && passesOverUserList(parent, scope)) return parent;
     if (!isFunction(parent)) continue;
     if (isTreeVisitorCallback(parent)) return parent.parent;
     if (!isPerElementCallback(parent)) return undefined;
-    return hasFixedLength(parent.parent.callee.object, scope) ? undefined : parent.parent;
+    if (!hasFixedLength(parent.parent.callee.object, scope)) return parent.parent;
   }
   return undefined;
 }
@@ -151,70 +161,87 @@ function namesRead(target, found = []) {
   return found;
 }
 
-/** A name the repeat declares or assigns holds a value of this pass, not a list from outside. */
-function isPassLocal(name, repeat, scope) {
+/** The repeat's own head: a loop's binding, or the parameters of the callback a call runs per element. */
+function headsOf(repeat) {
+  if (repeat.type === 'ForOfStatement' || repeat.type === 'ForInStatement') return [repeat.left];
+  if (repeat.type === 'ForStatement') return [repeat.init, repeat.update].filter(Boolean);
+  if (repeat.type === 'CallExpression')
+    return repeat.arguments.filter(isFunction).flatMap((callback) => callback.params);
+  return [];
+}
+
+/** A node the repeat runs once per pass, not inside a loop or function of its own body. */
+function runsOncePerPass(node, repeat) {
+  for (let at = node.parent; at && at !== repeat; at = at.parent) {
+    if (LOOPS.has(at.type)) return false;
+    if (isFunction(at) && at.parent !== repeat) return false;
+  }
+  return true;
+}
+
+/** A name the repeat binds in its head, assigns each pass, or derives each pass from one of those. */
+function isSetEachPass(name, repeat, scope) {
   if (name.type === 'ThisExpression') return false;
   const variable = variableOf(name, scope);
   const definition = variable?.defs[0];
+  if (!definition || !isWithin(definition.name, repeat)) return isWrittenEachPass(variable, repeat);
+  if (headsOf(repeat).some((head) => isWithin(definition.name, head))) return true;
+  const init = definition.type === 'Variable' ? definition.node.init : undefined;
+  return (
+    runsOncePerPass(definition.name, repeat) &&
+    ((!!init && readsSetEachPass(init, repeat, scope)) || isWrittenEachPass(variable, repeat))
+  );
+}
+
+const isWrittenEachPass = (variable, repeat) =>
+  !!variable?.references.some(
+    (reference) =>
+      reference.isWrite() &&
+      !reference.init &&
+      isWithin(reference.identifier, repeat) &&
+      runsOncePerPass(reference.identifier, repeat)
+  );
+
+/** A name set each pass, a function, an import or a global is no list from outside. */
+function isPassLocal(name, repeat, scope) {
+  if (name.type === 'ThisExpression') return false;
+  const definition = variableOf(name, scope)?.defs[0];
   if (!definition || definition.type === 'FunctionName' || definition.type === 'ImportBinding') return true;
-  if (isWithin(definition.name, repeat)) return true;
+  return isDeclaredOrWrittenIn(name, repeat, scope);
+}
+
+/** A name the repeat declares or assigns anywhere in its body holds a pass value, not an outer list. */
+function isDeclaredOrWrittenIn(name, repeat, scope) {
+  const variable = variableOf(name, scope);
+  if (isWithin(variable.defs[0].name, repeat)) return true;
   return variable.references.some(
     (reference) => reference.isWrite() && isWithin(reference.identifier, repeat)
   );
 }
 
-const readsOuterList = (target, repeat, scope) =>
-  namesRead(target).some((name) => !isPassLocal(name, repeat, scope) && !hasFixedLength(name, scope));
+export const readsPassLocal = (target, repeat, scope) =>
+  namesRead(target).some((name) => isPassLocal(name, repeat, scope));
 
-/** A scan that starts where the last pass stopped walks its text once across every pass. */
-function resumesScan(call, repeat, scope) {
-  const start = call.arguments[1];
-  if (!start || !VALUE_SCANS.has(methodNameOf(call))) return false;
-  return namesRead(start).some((name) => isPassLocal(name, repeat, scope));
+const readsSetEachPass = (target, repeat, scope) =>
+  namesRead(target).some((name) => isSetEachPass(name, repeat, scope));
+
+/** An entry a pass looks up by its own key, as `lists[index]` or `lists.get(name)`, is that pass's list. */
+function isKeyedByPass(target, repeat, scope) {
+  const bare = unwrapped(target);
+  if (bare.type === 'MemberExpression' && bare.computed)
+    return readsSetEachPass(bare.property, repeat, scope) || isKeyedByPass(bare.object, repeat, scope);
+  if (methodNameOf(bare) !== 'get') return false;
+  const { object } = bare.callee;
+  return (
+    bare.arguments.some((argument) => readsSetEachPass(argument, repeat, scope)) ||
+    isKeyedByPass(object, repeat, scope)
+  );
 }
 
-/** A `find` given a value, not a callback, is a lookup of some other type, such as a scope chain. */
-function takesScanArgument(call, method, scope) {
-  if (VALUE_SCANS.has(method)) return true;
-  const [argument] = call.arguments;
-  if (!argument) return false;
-  if (isFunction(argument)) return true;
-  if (argument.type !== 'Identifier') return false;
-  const definition = variableOf(argument, scope)?.defs[0];
-  if (!definition) return false;
-  if (definition.type === 'FunctionName' || definition.type === 'ImportBinding') return true;
-  return definition.type === 'Variable' && !!definition.node.init && isFunction(definition.node.init);
+export function readsOuterList(target, repeat, scope) {
+  const bare = unwrapped(target);
+  if (isKeyedByPass(bare, repeat, scope)) return false;
+  if (bare.type === 'LogicalExpression')
+    return readsOuterList(bare.left, repeat, scope) || readsOuterList(bare.right, repeat, scope);
+  return namesRead(bare).some((name) => !isPassLocal(name, repeat, scope) && !hasFixedLength(name, scope));
 }
-
-const nestedScanRule = {
-  meta: {
-    type: 'problem',
-    docs: {
-      description: 'Disallow a scan of an outer list inside a loop or a per-element callback in shader code',
-    },
-    messages: {
-      nestedScan:
-        '`{{method}}` scans a list from outside the loop once per pass, so the cost is the product of two ' +
-        'lengths a user program sets. Index the list once before the loop in a Map or a Set, hoist the scan ' +
-        'out of the loop, or add `// eslint-disable-next-line work/no-nested-scan -- <the bound on the length>`.',
-    },
-    schema: [],
-  },
-  create(context) {
-    return {
-      CallExpression(node) {
-        const method = methodNameOf(node);
-        if (!SCANS.has(method)) return;
-        const scope = context.sourceCode.getScope(node);
-        if (!takesScanArgument(node, method, scope)) return;
-        const target = node.callee.object;
-        if (hasFixedLength(target, scope)) return;
-        const repeat = enclosingRepeat(node, scope);
-        if (!repeat || !readsOuterList(target, repeat, scope) || resumesScan(node, repeat, scope)) return;
-        context.report({ node, messageId: 'nestedScan', data: { method } });
-      },
-    };
-  },
-};
-
-export const shaderWorkPlugin = { rules: { 'no-nested-scan': nestedScanRule } };

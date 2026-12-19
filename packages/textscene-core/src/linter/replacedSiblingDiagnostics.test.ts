@@ -48,4 +48,19 @@ describe('a sibling a later heading of its name replaces', () => {
     const source = TWO_SIBLINGS.replace(/name="A"([^\n]*)$/, 'name="B"$1');
     expect(replacedIn(source)).toEqual([]);
   });
+
+  it('says nothing about a scene with only a root', () => {
+    expect(replacedIn('[gd_scene format=3]\n[node name="Root" type="Node2D"]')).toEqual([]);
+  });
+
+  it('warns once for each heading a later sibling replaces', () => {
+    const source = [
+      '[gd_scene format=3]',
+      '[node name="Root" type="Node2D"]',
+      '[node name="A" type="Node2D" parent="."]',
+      '[node name="A" type="Node2D" parent="."]',
+      '[node name="A" type="Node2D" parent="."]',
+    ].join('\n');
+    expect(replacedIn(source).map(({ location }) => location?.line)).toEqual([3, 4]);
+  });
 });

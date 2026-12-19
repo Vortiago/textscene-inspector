@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { casesCalling } from './exportCases.mjs';
+
+const count = (text, name = 'mix') =>
+  casesCalling('src/paint.ts', [name], [{ path: 'src/paint.test.ts', text }]).get(name);
+
+describe('casesCalling', () => {
+  it('counts each case that calls the export by its imported name', () => {
+    const text = `import { mix } from './paint';
+      it('mixes', () => expect(mix(1, 2)).toBe(3));
+      it('refuses a string', () => expect(() => mix('a', 2)).toThrow());
+      it('keeps zero', () => expect(mix(0, 0)).toBe(0));`;
+    expect(count(text)).toBe(3);
+  });
+
+  it('leaves out a case that does not call the export', () => {
+    const text = `import { mix, blend } from './paint';
+      it('mixes', () => expect(mix(1, 2)).toBe(3));
+      it('blends', () => expect(blend(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts a case that calls the export through a helper of the test file', () => {
+    const text = `import { mix as combine } from './paint';
+      const mixed = (a: number) => combine(a, a);
+      it('doubles', () => expect(mixed(1)).toBe(2));
+      test('keeps zero', () => expect(mixed(0)).toBe(0));`;
+    expect(count(text)).toBe(2);
+  });
+
+  it('counts a case that reads the export through a namespace import', () => {
+    const text = `import * as paints from './paint.js';
+      it('mixes', () => expect(paints.mix(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts each row of a literal it.each table', () => {
+    const text = `import { mix } from './paint';
+      it.each([[1, 2], [0, 0], [-1, 1]])('mixes %i and %i', (a, b) => expect(mix(a, b)).toBe(a + b));`;
+    expect(count(text)).toBe(3);
+  });
+
+  it('counts each row of an it.each template table', () => {
+    const text = `import { mix } from './paint';
+      it.each\`
+        a     | b
+        \${1}  | \${2}
+        \${0}  | \${0}
+      \`('mixes $a and $b', ({ a, b }) => expect(mix(a, b)).toBe(a + b));`;
+    expect(count(text)).toBe(2);
+  });
+
+  it('counts a case that calls the export from a dynamic import', () => {
+    const text = `const { mix } = await import('./paint');
+      const paints = await import('./paint.js');
+      it('mixes', () => expect(mix(1, 2)).toBe(3));
+      it('mixes through the namespace', () => expect(paints.mix(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(2);
+  });
+
+  it("leaves out a case whose local shares its name with another case's local", () => {
+    const text = `import { mix, blend } from './paint';
+      it('mixes', () => { const result = mix(1, 2); expect(result).toBe(3); });
+      it('blends', () => { const result = blend(1, 2); expect(result).toBe(3); });`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('leaves out a property that shares its name with the export', () => {
+    const text = `import { parse } from './paint';
+      it('reads json', () => expect(JSON.parse('1')).toBe(1));
+      it('reads a key', () => expect({ parse: 1 }.parse).toBe(1));
+      it('parses', () => expect(parse('1')).toBe(1));`;
+    expect(count(text, 'parse')).toBe(1);
+  });
+
+  it('keeps apart two helpers of one name in two describe blocks', () => {
+    const text = `import { mix, blend } from './paint';
+      describe('mixing', () => { const run = () => mix(1, 2); it('mixes', () => expect(run()).toBe(3)); });
+      describe('blending', () => { const run = () => blend(1, 2); it('blends', () => expect(run()).toBe(3)); });`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts no skipped or todo case', () => {
+    const text = `import { mix } from './paint';
+      it.skip('mixes', () => expect(mix(1, 2)).toBe(3));
+      it.todo('blends', () => expect(mix(1, 2)).toBe(3));
+      it('keeps zero', () => expect(mix(0, 0)).toBe(0));`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts each row of an it.each table the test file declares as a constant', () => {
+    const text = `import { mix } from './paint';
+      const ROWS = [[1, 2], [0, 0], [-1, 1]];
+      it.each(ROWS)('mixes %s and %s', (a, b) => expect(mix(a, b)).toBe(a + b));`;
+    expect(count(text)).toBe(3);
+  });
+
+  it('counts the cases of it.only.each and it.concurrent.each', () => {
+    const text = `import { mix } from './paint';
+      it.only.each([[1], [2]])('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a));
+      it.concurrent.each([[3]])('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a));`;
+    expect(count(text)).toBe(3);
+  });
+
+  it('counts a case whose value a beforeEach assigns from the export', () => {
+    const text = `import { mix } from './paint';
+      let mixed: number;
+      beforeEach(() => { mixed = mix(1, 2); });
+      it('mixes', () => expect(mixed).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('leaves out a case that names the export only as a type', () => {
+    const text = `import { Mixer } from './paint';
+      let mixer: Mixer;
+      it('reads', () => expect(mixer).toBeUndefined());`;
+    expect(count(text, 'Mixer')).toBe(0);
+  });
+
+  it('counts a case whose body is a helper of the test file', () => {
+    const text = `import { mix } from './paint';
+      const mixes = () => expect(mix(1, 2)).toBe(3);
+      it('mixes', mixes);`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {
+    const text = `import { mix } from './paint';
+      describe('one', () => { const ROWS = [[1]]; it.each(ROWS)('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a)); });
+      describe('two', () => { const ROWS = [[1], [2], [3], [4]]; it.each(ROWS)('keeps %s', (a) => expect(a).toBe(a)); });`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts no case for a test of another module', () => {
+    const text = `import { mix } from '../other/paint';
+      it('mixes', () => expect(mix(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(0);
+  });
+});

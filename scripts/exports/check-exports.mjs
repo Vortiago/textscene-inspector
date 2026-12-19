@@ -16,6 +16,7 @@ import { callableExports } from './callableExports.mjs';
 import { EXPORTS_TESTED_ELSEWHERE } from './exportsTestedElsewhere.mjs';
 import { functionShapes } from './functionShapes.mjs';
 import { importerFolders } from './importerFolders.mjs';
+import { casesCalling } from './exportCases.mjs';
 import { untestedExports } from './untestedExports.mjs';
 
 const USAGE = `pnpm exports:check [--base <rev>]... [--head <rev>]
@@ -36,6 +37,9 @@ const isChecked = (path) => PACKAGE_SOURCE.test(path) && isShareable(path);
 const HELPER_NAME = /^[a-z]/;
 /** A default export has no name to read as camelCase: each importer names it as it likes. */
 const isHelper = (name) => name !== 'default' && HELPER_NAME.test(name);
+
+/** A happy, an error and an edge case, as AGENTS.md asks of each public method. */
+const CASES_PER_EXPORT = 3;
 
 /** A shared helper is one that files in at least this many folders import. */
 const SHARED_FOLDERS = 2;
@@ -104,9 +108,18 @@ function untestedFindings(files, { read, siblings }) {
         path: test,
         text: read(test),
       }));
-      return untestedExports(file.path, added, tests).map(
-        (name) => `${file.path}: export \`${name}\` has no test beside it that imports it`
-      );
+      const untested = new Set(untestedExports(file.path, added, tests));
+      const cases = casesCalling(file.path, added, tests);
+      return added.flatMap((name) => {
+        if (untested.has(name))
+          return [`${file.path}: export \`${name}\` has no test beside it that imports it`];
+        const count = cases.get(name);
+        if (count >= CASES_PER_EXPORT) return [];
+        return [
+          `${file.path}: export \`${name}\` has ${count} test cases beside it that call it, expected at least ` +
+            `${CASES_PER_EXPORT}: a happy, an error and an edge case`,
+        ];
+      });
     });
 }
 

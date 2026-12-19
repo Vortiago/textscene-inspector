@@ -36,12 +36,15 @@ export function replaceCodes(
   replacement: number
 ): number[] {
   if (replacement === 0 || (keys.length === 1 && keys[0] === 0)) return [...codes];
-  return codes.map((code) => (keys.includes(code) ? replacement : code));
+  const replaced = new Set(keys);
+  return codes.map((code) => (replaced.has(code) ? replacement : code));
 }
 
 /** `String::remove_char` and `remove_chars` (ustring.cpp:2901, 3006): each code in `keys` goes. */
-export const removeCodes = (codes: readonly number[], keys: readonly number[]): number[] =>
-  codes.filter((code) => !keys.includes(code));
+export function removeCodes(codes: readonly number[], keys: readonly number[]): number[] {
+  const removed = new Set(keys);
+  return codes.filter((code) => !removed.has(code));
+}
 
 const INT32_MAX = 2 ** 31 - 1;
 
@@ -147,14 +150,16 @@ export const stripEscapes = (codes: readonly number[]): number[] => codes.filter
 
 /** `String::lstrip` (ustring.cpp:4114). */
 export function leftStrip(codes: readonly number[], chars: readonly number[]): number[] {
+  const stripped = new Set(chars);
   let start = 0;
-  while (start < codes.length && chars.includes(codes[start]!)) start++;
+  while (start < codes.length && stripped.has(codes[start]!)) start++;
   return codes.slice(start);
 }
 
 /** `String::rstrip` (ustring.cpp:4131). */
 export function rightStrip(codes: readonly number[], chars: readonly number[]): number[] {
+  const stripped = new Set(chars);
   let end = codes.length;
-  while (end > 0 && chars.includes(codes[end - 1]!)) end--;
+  while (end > 0 && stripped.has(codes[end - 1]!)) end--;
   return codes.slice(0, end);
 }

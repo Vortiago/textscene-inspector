@@ -48,6 +48,7 @@ export function expandMacros(text: string, defines: Defines, line: number): stri
   let expanded = text;
   for (let pass = 1; ; pass += 1) {
     let didExpand = false;
+    // eslint-disable-next-line work/nested-loop-spends-work -- one line, at most SHADER_PREPROCESSOR_PASSES_AT_MOST passes.
     for (const name of names) {
       const once = expandOnce(expanded, name, defines.get(name)!, line);
       if (once === undefined) continue;

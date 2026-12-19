@@ -13,6 +13,16 @@ const TAG_LINE = /^@[a-zA-Z]+(?![\w/.-])/;
 
 const CODE_SPAN = /`[^`]*`/g;
 
+/** A cite of a line of the C, C++ or GLSL source of Godot or a library it ships, as FreeType or HarfBuzz. */
+const LINE_CITE = /[\w./-]+\.(?:c|cc|cpp|h|hh|hpp|glsl|inc):\d+(?:-\d+)?\b/g;
+
+/** A cite is a bare reference: words beside it retell what Godot's code already says. */
+function retellsCite(prose) {
+  const text = prose.map(({ text }) => text).join(' ');
+  const bare = text.replace(LINE_CITE, '');
+  return bare !== text && /\p{L}/u.test(bare.replace(CODE_SPAN, ''));
+}
+
 function stripMarkers(line) {
   return line
     .trim()
@@ -43,6 +53,12 @@ export function commentFindings(block, printWidth) {
     findings.push({
       rule: 'long-comment',
       message: `${prose.length} prose ${prose.length === 1 ? 'line' : 'lines'}, widest ${widest} columns: a comment is one line of at most ${printWidth} columns`,
+    });
+  }
+  if (retellsCite(prose)) {
+    findings.push({
+      rule: 'retold-cite',
+      message: 'a source line cite with prose: a cite is a bare reference',
     });
   }
   if (block.isFileHeader) {

@@ -121,17 +121,57 @@ export function nestingOf(groups: SceneGroups, inert: readonly ClippingEntry[]):
 }
 
 /**
+ * The groups whose window collects each group's own key, in the order of `nested`, swept by own key.
+ * @notPerFrame built with the nesting
+ */
+function enclosingGroups(
+  nested: readonly CanvasGroupEntry[]
+): Map<CanvasGroupEntry, readonly CanvasGroupEntry[]> {
+  const position = new Map(nested.map((group, index) => [group, index]));
+  const byStart = [...nested].sort((a, b) => a.window.from - b.window.from);
+  const byOwn = [...nested].sort((a, b) => a.window.own - b.window.own);
+  const open: CanvasGroupEntry[] = [];
+  const found = new Map<CanvasGroupEntry, readonly CanvasGroupEntry[]>();
+  let started = 0;
+  for (const inner of byOwn) {
+    const key = inner.window.own;
+    while (started < byStart.length && byStart[started]!.window.from <= key) open.push(byStart[started++]!);
+    dropClosedWindows(open, key);
+    const around = collectingOwnKey(open, inner);
+    around.sort((a, b) => position.get(a)! - position.get(b)!);
+    found.set(inner, around);
+  }
+  return new Map(nested.map((group) => [group, found.get(group)!]));
+}
+
+/** Removes the windows that end at or before `key`, which no later key reaches. */
+function dropClosedWindows(open: CanvasGroupEntry[], key: number): void {
+  let kept = 0;
+  for (let i = 0; i < open.length; i++) {
+    if (open[i]!.window.to > key) open[kept++] = open[i]!;
+  }
+  truncate(open, kept);
+}
+
+function collectingOwnKey(open: readonly CanvasGroupEntry[], inner: CanvasGroupEntry): CanvasGroupEntry[] {
+  const around: CanvasGroupEntry[] = [];
+  for (let i = 0; i < open.length; i++) {
+    const group = open[i]!;
+    if (group !== inner && collects(group.window, inner.window.own)) around.push(group);
+  }
+  return around;
+}
+
+/**
  * The nesting of `entries` less `inert`, which the caller rewrites each frame, so it is copied.
  * @notPerFrame a group mounting or unmounting, or a change of the inert set, builds it
  */
 function buildNesting(entries: ReadonlySet<CanvasGroupEntry>, inert: readonly ClippingEntry[]): GroupNesting {
-  const nested = [...entries].filter((group) => group.kind === 'composite' || !inert.includes(group));
-  const enclosing = new Map(
-    nested.map((inner) => [
-      inner,
-      nested.filter((group) => group !== inner && collects(group.window, inner.window.own)),
-    ])
+  const inertGroups = new Set(inert);
+  const nested = [...entries].filter(
+    (group) => group.kind === 'composite' || !inertGroups.has(group as ClippingEntry)
   );
+  const enclosing = enclosingGroups(nested);
   const around = (group: CanvasGroupEntry) => enclosing.get(group)!;
   return {
     bounds: newGroupBounds(nested),

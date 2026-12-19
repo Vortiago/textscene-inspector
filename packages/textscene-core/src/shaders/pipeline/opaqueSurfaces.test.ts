@@ -89,4 +89,34 @@ describe('drawsOutsideList', () => {
 
     expect([...during, drawsOutsideList()]).toEqual([true, false]);
   });
+
+  it('does not hold before any surface is drawn', () => {
+    expect(drawsOutsideList()).toBe(false);
+  });
+
+  it('does not hold over the hook of the material the surface is drawn with', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const drawn = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(box(), material);
+    const during: boolean[] = [];
+    drawn.onBeforeRender = () => during.push(drawsOutsideList());
+    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+
+    drawSurface(renderer, scene(mesh), camera(), { object: mesh, material, group: null }, drawn);
+
+    expect(during).toEqual([false]);
+  });
+
+  it('stops holding when the before-hook of the surface throws', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(box(), material);
+    mesh.onBeforeRender = () => {
+      throw new Error('hook failed');
+    };
+    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+    const surface = { object: mesh, material, group: null };
+
+    expect(() => drawSurface(renderer, scene(mesh), camera(), surface, material)).toThrow('hook failed');
+    expect(drawsOutsideList()).toBe(false);
+  });
 });
