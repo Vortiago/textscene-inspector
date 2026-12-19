@@ -36,7 +36,11 @@ import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
-import { sceneLightPairs, scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
+import {
+  sceneLightPairs,
+  scenePositionalLights,
+  sortLightPairs,
+} from '../surfaceLight/positionalSurfaceLights.js';
 import { shownAreaLightTextures } from '../areaLight/areaLightTextures.js';
 import {
   positionalShadowAtlasColour,
@@ -67,7 +71,14 @@ import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneHoldsDecals, sceneShownDecals } from '../decal/useSceneDecals.js';
 import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
-import { drawnGiOf } from '../lightmap/drawnGi.js';
+import { drawnGiOf, drawsGi } from '../lightmap/drawnGi.js';
+import { setRepeatMaterial, type RepeatMaterial } from '../../shaders/pipeline/repeats/repeatSources.js';
+import { drawnRepeatOf } from '../../shaders/pipeline/repeats/repeatedDraw.js';
+import {
+  REPEAT_LIGHTMAP,
+  REPEAT_PROJECTOR,
+  REPEAT_SOFT_SHADOW,
+} from '../../shaders/pipeline/repeats/surfaceRepeat.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 import { jobUploadsOf } from '../frameProfile/frameProfile.js';
 import { boundSceneElements } from '../../shaders/spatial/sceneElements.js';
@@ -75,7 +86,13 @@ import { BakeMode } from '../../godot/scene/light.js';
 import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../godot/rendering/forwardLimits.js';
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { decalExtents } from '../../shaders/spatial/decalOrder.js';
-import { lightBox } from '../../shaders/spatial/positionalLights.js';
+import {
+  lightBox,
+  PAIRED_PROJECTOR,
+  PAIRED_SOFT_SHADOWS,
+  pairedLightsOfFlags,
+  type RenderLightPairs,
+} from '../../shaders/spatial/positionalLights.js';
 import { texturePropertiesOf } from '../../shaders/uniforms/textureProperties.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
@@ -152,6 +169,7 @@ export function spatialSurfaceOf(
     holdsDecals: false,
   };
   spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
+  setRepeatMaterial(spatial.material, repeatOf(spatial));
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
     beforeEachDraw(spatial, drawSurface, state);
@@ -201,8 +219,8 @@ export const surfaceAtlasInputs = {
   frustum: new THREE.Frustum(),
   matrix: new THREE.Matrix4(),
   elements: boundSceneElements,
-  layers: visualLayersOf,
-  bounds: pairingBox,
+  layers: drawnLayersOf,
+  bounds: drawnBoxOf,
   properties: texturePropertiesOf,
   lightBox,
   decalExtents,
@@ -252,7 +270,7 @@ function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene
   state.drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
   state.usesLightmap = scene.drawsLightmap === true;
   state.screenSpaceEffects = scene.screenSpaceEffects;
-  state.pairedLights = pairedLightsOfObject(drawn);
+  state.pairedLights = pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object);
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
   state.holdsDecals = scene.holdsDecals === true;
   specialiseSurface(state);
@@ -369,16 +387,72 @@ function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
 }
 
+/** Scratch, written only by `drawnBoxOf`: the box of the run it reads, overwritten by the next. */
+const runBox = new THREE.Box3();
+
+/**
+ * The world box of the draw `object` leads: a repeated draw's covers every member.
+ * @perFrame
+ */
+function drawnBoxOf(object: THREE.Object3D): THREE.Box3 | undefined {
+  const members = drawnRepeatOf(object);
+  if (!members) return pairingBox(object);
+  runBox.makeEmpty();
+  for (let index = 0; index < members.length; index++) {
+    const box = pairingBox(members[index]!);
+    if (box === EVERYWHERE) return EVERYWHERE;
+    if (box) runBox.union(box);
+  }
+  return runBox;
+}
+
+/**
+ * The visual layers of the draw `object` leads: a repeated draw's join every member's.
+ * @perFrame
+ */
+function drawnLayersOf(object: THREE.Object3D): number {
+  const members = drawnRepeatOf(object);
+  if (!members) return visualLayersOf(object);
+  let layers = 0;
+  for (let index = 0; index < members.length; index++) layers |= visualLayersOf(members[index]!);
+  return layers;
+}
+
 /**
  * The lights the instance `object` pairs with, by the world box of all it draws and its render layers.
  * @perFrame
  */
-function pairedLightsOfObject({ scene, object }: SpatialDraw): PairedLights | undefined {
-  const pairs = sceneLightPairs(scene);
+function pairedLightsOfObject(pairs: RenderLightPairs, object: THREE.Object3D): PairedLights | undefined {
+  const flags = pairedFlagsOfObject(pairs, object);
+  return flags === undefined ? undefined : pairedLightsOfFlags(flags);
+}
+
+/**
+ * The lights `object` pairs with in the bits of `PAIRED_SOFT_SHADOWS` and `PAIRED_PROJECTOR`, or none.
+ * @perFrame
+ */
+function pairedFlagsOfObject(pairs: RenderLightPairs, object: THREE.Object3D): number | undefined {
   const layers = visualLayersOf(object);
   if (!pairs.hasLayer(layers)) return undefined;
   const drawn = pairingBox(object);
-  return drawn && pairs.forBox(drawn, layers);
+  return drawn && pairs.flagsForBox(drawn, layers);
+}
+
+/** How many instances one draw of `spatial` holds, and the program bits Godot keys its sort on. */
+function repeatOf({ material, uniformBlocks, repeats }: TranspiledSpatial): RepeatMaterial {
+  const instances = repeats ? uniformBlocks.get('instances') : undefined;
+  return {
+    capacity: instances ? instances.node.slots / instances.node.rowSlots : 1,
+    /** @perFrame */
+    flagsOf(object, scene) {
+      const paired = pairedFlagsOfObject(sortLightPairs(scene), object) ?? 0;
+      return (
+        (paired & PAIRED_SOFT_SHADOWS ? REPEAT_SOFT_SHADOW : 0) |
+        (paired & PAIRED_PROJECTOR ? REPEAT_PROJECTOR : 0) |
+        (drawsGi({ scene, object, material }) ? REPEAT_LIGHTMAP : 0)
+      );
+    },
+  };
 }
 
 /** The warning for a surface that draws its fallback, named for the kind of its source. */

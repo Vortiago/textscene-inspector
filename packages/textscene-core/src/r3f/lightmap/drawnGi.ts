@@ -59,8 +59,8 @@ export function drawnGiOf({ scene, object, material }: GiDraw): DrawnGi | null {
   const assignment = boundLightmap(material);
   if (assignment) {
     const { lightmap, user } = assignment;
-    const index = lightmaps.shown.indexOf(lightmap);
-    if (index < 0 || !lightmap.atlas) return null;
+    const index = shownIndexOf(lightmaps, assignment);
+    if (index < 0) return null;
     return {
       gi: lightmapGi({
         index,
@@ -68,10 +68,37 @@ export function drawnGiOf({ scene, object, material }: GiDraw): DrawnGi | null {
         uvScale: user.uvScale,
         usesSphericalHarmonics: lightmap.usesSphericalHarmonics,
       }),
-      textures: { lightmap: lightmap.atlas, shadowmask: lightmap.shadowmask },
+      textures: { lightmap: lightmap.atlas!, shadowmask: lightmap.shadowmask },
     };
   }
-  const subject = captureSubjectOf(object);
-  const index = subject ? lightmaps.captures.indexOf(subject) : -1;
+  const index = captureIndexOf(lightmaps, object);
   return index < 0 ? null : { gi: captureGi(index) };
+}
+
+/**
+ * Whether `drawnGiOf` gives the draw any GI, with no allocation, for the list sort.
+ * @perFrame
+ */
+export function drawsGi({ scene, object, material }: GiDraw): boolean {
+  if (material.transparent) return false;
+  const lightmaps = lightmapsOf(scene);
+  const assignment = boundLightmap(material);
+  return (assignment ? shownIndexOf(lightmaps, assignment) : captureIndexOf(lightmaps, object)) >= 0;
+}
+
+/**
+ * The index of the bound lightmap among those shown, or -1 for one hidden or with no atlas yet.
+ * @perFrame
+ */
+function shownIndexOf(
+  lightmaps: ReturnType<typeof lightmapsOf>,
+  { lightmap }: NonNullable<ReturnType<typeof boundLightmap>>
+): number {
+  return lightmap.atlas ? lightmaps.shown.indexOf(lightmap) : -1;
+}
+
+/** @perFrame */
+function captureIndexOf(lightmaps: ReturnType<typeof lightmapsOf>, object: THREE.Object3D): number {
+  const subject = captureSubjectOf(object);
+  return subject ? lightmaps.captures.indexOf(subject) : -1;
 }

@@ -1,0 +1,123 @@
+import * as THREE from 'three';
+import { WebGLRenderLists } from 'three/src/renderers/webgl/WebGLRenderLists.js';
+import { describe, expect, it } from 'vitest';
+import { installListRepeats } from './listRepeats';
+import { repeatedDrawOf } from './repeatedDraw';
+import { setRepeatInstance, setRepeatMaterial } from './repeatSources';
+
+const GEOMETRY = new THREE.BoxGeometry();
+const CAMERA = new THREE.PerspectiveCamera(70, 1, 0.05, 4000);
+
+/** A renderer with three's own lists, which is all the install reads. */
+function rendererWithLists(): THREE.WebGLRenderer {
+  const renderer = {
+    renderLists: new (WebGLRenderLists as unknown as new () => THREE.WebGLRenderLists)(),
+    domElement: Object.assign(new EventTarget(), { width: 800 }),
+  } as unknown as THREE.WebGLRenderer;
+  installListRepeats(renderer);
+  return renderer;
+}
+
+function instanceAt(x: number, material: THREE.Material): THREE.Mesh {
+  const mesh = new THREE.Mesh(GEOMETRY, material);
+  mesh.onBeforeRender = () => {};
+  setRepeatInstance(mesh.onBeforeRender, {
+    isDrawn: () => true,
+    lodIndex: () => 0,
+    worldBox: (box: THREE.Box3) => void box.makeEmpty(),
+  });
+  mesh.position.set(x, 0, -5);
+  mesh.updateMatrixWorld();
+  return mesh;
+}
+
+/** three's push as its JavaScript has it: its types lack the camera (`WebGLRenderLists.js:122`). */
+type Push = (
+  ...item: [THREE.Object3D, THREE.BufferGeometry, THREE.Material, number, number, null, THREE.Camera]
+) => void;
+
+/** Lists `meshes` as three's projection does, then sorts the list. */
+function sortedList(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  meshes: THREE.Mesh[]
+): THREE.WebGLRenderList {
+  const list = renderer.renderLists.get(scene, 0);
+  list.init();
+  for (const mesh of meshes) {
+    const material = mesh.material as THREE.Material;
+    (list.push as unknown as Push)(mesh, GEOMETRY, material, 0, -mesh.position.z, null, CAMERA);
+  }
+  list.sort(null as never, null as never, false);
+  return list;
+}
+
+describe('installListRepeats', () => {
+  it('repeats in the lists three makes on a context restore', () => {
+    const renderer = rendererWithLists();
+    renderer.renderLists = new (WebGLRenderLists as unknown as new () => THREE.WebGLRenderLists)();
+    renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+
+    const list = sortedList(
+      renderer,
+      new THREE.Scene(),
+      [0, 0.1].map((x) => instanceAt(x, material))
+    );
+
+    expect(list.opaque).toHaveLength(1);
+  });
+
+  it('draws equal opaque surfaces of a list as one draw of every instance', () => {
+    const renderer = rendererWithLists();
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    const meshes = [0, 0.1, 0.2].map((x) => instanceAt(x, material));
+
+    const list = sortedList(renderer, new THREE.Scene(), meshes);
+
+    expect(list.opaque).toHaveLength(1);
+    expect(repeatedDrawOf(list.opaque[0]!.geometry)?.members).toEqual(meshes);
+  });
+
+  it('draws equal transparent surfaces of a list as one draw', () => {
+    const renderer = rendererWithLists();
+    const material = new THREE.MeshBasicMaterial({ transparent: true });
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+
+    const list = sortedList(renderer, new THREE.Scene(), [
+      instanceAt(0, material),
+      instanceAt(0.1, material),
+    ]);
+
+    expect(list.transparent).toHaveLength(1);
+  });
+
+  it("draws each surface alone under the scene's override material", () => {
+    const renderer = rendererWithLists();
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    const scene = new THREE.Scene();
+    scene.overrideMaterial = new THREE.MeshDepthMaterial();
+
+    const list = sortedList(renderer, scene, [instanceAt(0, material), instanceAt(0.1, material)]);
+
+    expect(list.opaque).toHaveLength(2);
+    expect(repeatedDrawOf(list.opaque[0]!.geometry)).toBeUndefined();
+  });
+
+  it('lists the same surfaces again on the next render', () => {
+    const renderer = rendererWithLists();
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    const meshes = [instanceAt(0, material), instanceAt(0.1, material)];
+    const scene = new THREE.Scene();
+    const first = sortedList(renderer, scene, meshes).opaque[0]!.geometry;
+
+    const again = sortedList(renderer, scene, meshes).opaque[0]!.geometry;
+
+    expect(again).toBe(first);
+    expect((again as THREE.InstancedBufferGeometry).instanceCount).toBe(2);
+  });
+});

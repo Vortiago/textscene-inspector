@@ -10,7 +10,8 @@ import {
   TEST_CAMERA as camera,
   TEST_SHADOW_CAMERA as shadowCamera,
 } from './testing/threePasses';
-import { surfaceDrawHooks, UNRANGED_INSTANCE } from './surfaceDrawHooks';
+import { surfaceDrawHooks, UNRANGED_INSTANCE, type CastRule, type DrawnInstance } from './surfaceDrawHooks';
+import { repeatInstanceOf } from '../shaders/pipeline/repeats/repeatSources';
 import { appendSurfaceLods } from '../resources/meshes/surfaceLods';
 import { countUncountedDraws, subtractUncountedDraws } from './frameProfile/uncountedDraws';
 
@@ -187,3 +188,34 @@ function colourPassCounts(mesh: THREE.Mesh): { objects: number; primitives: numb
   subtractUncountedDraws(counts);
   return counts;
 }
+
+describe('surfaceDrawHooks — repeats', () => {
+  const repeatOf = (rule: CastRule, instance: DrawnInstance) =>
+    repeatInstanceOf(Object.assign(new THREE.Mesh(), surfaceDrawHooks(rule, instance)))!;
+  const DRAWS_COLOUR: CastRule = { drawsColour: true, shadowSide: () => {} };
+
+  it('tells the repeat rule its colour draws are skipped, as its hooks skip them', () => {
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, isOccluded: true }).isDrawn()).toBe(false);
+    expect(repeatOf({ ...DRAWS_COLOUR, drawsColour: false }, UNRANGED_INSTANCE).isDrawn()).toBe(false);
+    expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn()).toBe(true);
+  });
+
+  it('tells the repeat rule its colour LOD, counted from 1 past the full surface', () => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    geometry.setIndex([0, 2, 1, 1, 2, 3]);
+    appendSurfaceLods(
+      geometry,
+      [
+        [
+          { edgeLength: 1, indices: [0, 1, 2] },
+          { edgeLength: 2, indices: [0, 1, 3] },
+        ],
+      ],
+      [0]
+    );
+    const repeat = repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, pickColourLod: (lods) => lods[1]! });
+
+    expect(repeat.lodIndex(geometry, null, 100)).toBe(2);
+  });
+});

@@ -16,6 +16,8 @@ function contextOf(dropped: readonly string[] = []) {
     uploads,
     canvas: new EventTarget(),
     UNIFORM_BUFFER: 0x8a11,
+    COPY_READ_BUFFER: 0x8f36,
+    COPY_WRITE_BUFFER: 0x8f37,
     DYNAMIC_DRAW: 0x88e8,
     MAX_UNIFORM_BUFFER_BINDINGS: 0x8a2f,
     INVALID_INDEX,
@@ -28,6 +30,8 @@ function contextOf(dropped: readonly string[] = []) {
       uploads.push([...data.subarray(from, from + length)])
     ),
     bindBufferBase: vi.fn(),
+    bindBufferRange: vi.fn(),
+    copyBufferSubData: vi.fn(),
     getUniformBlockIndex: vi.fn((_program: object, name: string) =>
       dropped.includes(name) ? INVALID_INDEX : name.length
     ),
@@ -58,6 +62,32 @@ function nodeIn(program: WebGLProgram, names: readonly string[], words: BlockWor
 }
 
 describe('UniformBlockNode', () => {
+  it('binds words of fewer slots than the block as a whole block from their place in one buffer', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const [first, second] = [new BlockWords(1), new BlockWords(1)];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], first, 4);
+    node.takesShortWords = true;
+    const renderer = rendererOf(gl, material, program);
+    first.write(new Uint32Array([1, 2, 3, 4]));
+    second.write(new Uint32Array([5, 6, 7, 8]));
+
+    draw(node, renderer, material);
+    node.wordsOf = () => second;
+    draw(node, renderer, material);
+
+    const ranges = gl.bindBufferRange.mock.calls.map(([, , buffer, at, bytes]) => ({ buffer, at, bytes }));
+    expect(ranges).toEqual([
+      { buffer: ranges[0]!.buffer, at: 0, bytes: 64 },
+      { buffer: ranges[0]!.buffer, at: 24, bytes: 64 },
+    ]);
+    expect(gl.uploads).toEqual([
+      [1, 2, 3, 4],
+      [5, 6, 7, 8],
+    ]);
+    expect(gl.bufferSubData.mock.calls.map(([, at]) => at)).toEqual([0, 24]);
+  });
+
   it('uploads its words once for every draw of one version, and again after a write', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];
@@ -272,6 +302,36 @@ describe('UniformBlockNode', () => {
     expect([whileBound, gl.deleteBuffer.mock.calls.length]).toEqual([0, 1]);
   });
 
+  it('deletes the buffer of words collected while their material lives on, and only once', () => {
+    const registries: { free: (held: unknown) => void; held: Map<unknown, unknown> }[] = [];
+    vi.stubGlobal(
+      'FinalizationRegistry',
+      class {
+        readonly held = new Map<unknown, unknown>();
+        constructor(readonly free: (held: unknown) => void) {
+          registries.push(this);
+        }
+        register(_words: object, held: unknown, token: unknown) {
+          this.held.set(token, held);
+        }
+        unregister(token: unknown) {
+          this.held.delete(token);
+        }
+      }
+    );
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+
+    draw(node, rendererOf(gl, material, program), material);
+    vi.unstubAllGlobals();
+    for (const registry of registries) registry.held.forEach((held) => registry.free(held));
+    const onCollect = gl.deleteBuffer.mock.calls.length;
+    material.dispatchEvent({ type: 'dispose' });
+
+    expect([onCollect, gl.deleteBuffer.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('binds again for the same draw number of another renderer', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];
@@ -307,13 +367,23 @@ describe('UniformBlockNode', () => {
     expect(gl.uniformBlockBinding).not.toHaveBeenCalled();
   });
 
-  it('refuses words of another size than its block', () => {
+  it('refuses words of fewer slots than a block that takes whole words', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1), 2);
+
+    expect(() => draw(node, rendererOf(gl, material, program), material)).toThrow(
+      'expected 2 slots for the block, got 1'
+    );
+  });
+
+  it('refuses words of more slots than its block', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(2));
 
     expect(() => draw(node, rendererOf(gl, material, program), material)).toThrow(
-      'expected 1 slots for the block, got 2'
+      'expected at most 1 slots for the block, got 2'
     );
   });
 });

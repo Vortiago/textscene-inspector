@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMirrored } from '../pipeline/mirrored.js';
 import {
   attribute,
   bool,
@@ -113,6 +114,8 @@ export interface TranspiledSpatial {
   readonly pointDraw: PointDraw | null;
   /** A surface of this material draws into a light's shadow. */
   readonly castsShadow: boolean;
+  /** Equal surfaces of this material draw as one instanced draw: Forward+ only, and never deformed. */
+  readonly repeats: boolean;
   /** `render_mode particle_trails`: a particle draw makes an instance a particle, not a section. */
   readonly usesParticleTrails: boolean;
   /** What a frame writes into the material's program. */
@@ -278,6 +281,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     printedErrors: queueError === undefined ? [] : [queueError],
     pointDraw: pipeline.pointDraw,
     castsShadow: castsShadow(pipeline),
+    repeats: repeatsDraws(renderer, options),
     usesParticleTrails: pipeline.depthFlags.has('uses_particle_trails'),
     bindings: template.bindings,
     ...(addedPassMaterial && { addedPassMaterial }),
@@ -315,6 +319,11 @@ function colourDefinesOf(
   pipeline: SpatialPipeline
 ): string {
   return template.colour.defines + template.colourDefines(resources.uniforms.specialisations, pipeline);
+}
+
+// Mobile repeats nothing (render_forward_mobile.cpp:2555), Forward+ no deformed instance (:866).
+function repeatsDraws(renderer: Renderer, { skinned, blendShapes, multiMesh }: SpatialOptions): boolean {
+  return renderer === 'forward_plus' && !skinned && !blendShapes && multiMesh === undefined;
 }
 
 /** The colour pass's code key: the text, each option that changes the code, and the textures it samples. */
@@ -449,10 +458,10 @@ function pointExpansion(points: DevicePoints, resources: ProgramResources): Clip
 
 /** Godot reverses a mirrored cull (`render_forward_clustered.cpp:411`). three turns a mesh's winding. */
 function godotFrontFacing(): Node {
-  const isMirrored = uniform(0).onObjectUpdate(({ object }) =>
-    (object as THREE.Mesh).isMesh === true && object!.matrixWorld.determinantAffine() < 0 ? 1 : 0
+  const mirrors = uniform(0).onObjectUpdate(({ object }) =>
+    (object as THREE.Mesh).isMesh === true && isMirrored(object!) ? 1 : 0
   );
-  return select(isMirrored.equal(1), frontFacing.not(), frontFacing) as unknown as Node;
+  return select(mirrors.equal(1), frontFacing.not(), frontFacing) as unknown as Node;
 }
 
 /** `gl_FragDepth`, which starts at Godot's depth: GL's depth is 1 minus it, as `glClipPosition` turns it. */

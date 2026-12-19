@@ -12,6 +12,7 @@ import {
   releaseScenePositionalLights,
   scenePositionalLights,
   sceneLightPairs,
+  sortLightPairs,
 } from './positionalSurfaceLights.js';
 import { areaLightUserData } from '../areaLight/areaLightFalloff.js';
 
@@ -158,5 +159,16 @@ describe('sceneLightPairs', () => {
     expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
     expect(sceneLightPairs(new THREE.Scene()).hasLayer(1)).toBe(false);
     expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
+  });
+});
+
+describe('sortLightPairs', () => {
+  it('pairs the published lights and leaves the rows to the first draw', () => {
+    const scene = new THREE.Scene();
+    publishScenePositionalLights(scene, [{ light: new THREE.SpotLight(), isVisible: true }]);
+
+    const sortRows = sortLightPairs(scene).rows;
+
+    expect([sortRows.length, scenePositionalLights(scene) === sortRows]).toEqual([1, false]);
   });
 });

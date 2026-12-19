@@ -104,11 +104,13 @@ function areaLightOf(light: THREE.RectAreaLight): PositionalLight {
   return row;
 }
 
-// Publish sets lights, scenePositionalLights sets rows, sceneLightPairs sets pairs. Release clears all.
+// Publish sets the lights, and each reader below sets its own cache from them. Release clears all.
 const publishedOf = perObject((_scene: THREE.Scene) => ({
   lights: [] as SurfaceLight[],
   pairs: new RenderLightPairs(),
   rows: null as readonly PositionalLight[] | null,
+  sortPairs: new RenderLightPairs(),
+  hasSortPairs: false,
 }));
 
 /**
@@ -124,6 +126,7 @@ export function publishScenePositionalLights(scene: THREE.Scene, lights: readonl
   }
   truncate(published.lights, count);
   published.rows = null;
+  published.hasSortPairs = false;
 }
 
 /**
@@ -158,10 +161,23 @@ function positionalLightsOf(lights: readonly SurfaceLight[], jobs?: JobUploads):
   return rows;
 }
 
+/**
+ * The pairs the list sort reads, from rows without job sources: the first draw builds its own rows.
+ * @perFrame
+ */
+export function sortLightPairs(scene: THREE.Scene): RenderLightPairs {
+  const published = publishedOf(scene);
+  if (!published.hasSortPairs) published.sortPairs.update(positionalLightsOf(published.lights));
+  published.hasSortPairs = true;
+  return published.sortPairs;
+}
+
 /** Clears the lights of `scene` when its light pass stops. */
 export function releaseScenePositionalLights(scene: THREE.Scene): void {
   const published = publishedOf(scene);
   published.lights = [];
   published.pairs.update([]);
   published.rows = published.pairs.rows;
+  published.sortPairs.update([]);
+  published.hasSortPairs = true;
 }

@@ -14,6 +14,7 @@ import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
 import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
+import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -49,6 +50,8 @@ export interface DrawnInstance extends CasterBounds {
   pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
   /** The LOD of `lods` this render's shadow passes draw, or null for the full surface. */
   pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
+  /** Writes Godot's `transformed_aabb`, or an empty box where the object's own box stands for it. */
+  worldBox(target: THREE.Box3): void;
 }
 
 /** An instance with no visibility range, posed by its object alone. */
@@ -58,6 +61,7 @@ export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   nodeMatrixWorld: () => false,
   pickColourLod: () => null,
   pickShadowLod: () => null,
+  worldBox: (target: THREE.Box3) => void target.makeEmpty(),
 });
 
 /**
@@ -93,13 +97,12 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
-      if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) {
+      if (!drawsColour(rule, instance)) {
         noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
         skipDraw(renderer, geometry);
         return;
       }
-      const lods = drawnSurfaceLods(geometry, drawnGroup);
-      const lod = lods ? instance.pickColourLod(lods, renderer.domElement.width) : null;
+      const lod = colourLodOf(instance, geometry, drawnGroup, renderer.domElement?.width ?? 0);
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
@@ -139,5 +142,32 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onAfterShadow: restoreDraw,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
+  setRepeatInstance(hooks.onBeforeRender, repeatOf(rule, instance));
   return hooks;
+}
+
+/** The draws `hooks` skips, and the LOD each draws, as the repeat rule reads them. */
+function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
+  return {
+    isDrawn: () => drawsColour(rule, instance),
+    worldBox: (target) => instance.worldBox(target),
+    lodIndex(geometry, group, width) {
+      const lod = colourLodOf(instance, geometry, group, width);
+      return lod ? drawnSurfaceLods(geometry, group)!.indexOf(lod) + 1 : 0;
+    },
+  };
+}
+
+function drawsColour(rule: CastRule, instance: DrawnInstance): boolean {
+  return rule.drawsColour && instance.isVisible && !instance.isOccluded;
+}
+
+function colourLodOf(
+  instance: DrawnInstance,
+  geometry: THREE.BufferGeometry,
+  group: THREE.GeometryGroup | null,
+  width: number
+) {
+  const lods = drawnSurfaceLods(geometry, group);
+  return lods ? instance.pickColourLod(lods, width) : null;
 }
