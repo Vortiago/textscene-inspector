@@ -14,7 +14,7 @@ Godot's Forward+ renderer sorts each render list by its keys, and `_fill_instanc
 - The key and the rule are Godot's (`godot/rendering/surfaceRepeats.ts`). The opaque sort orders by them after the material, so equal surfaces sit together, as in Godot.
 - three's render list merges after its sort: a run's first item takes the run's geometry, and the other members leave the list. A draw that its hooks would skip leaves the list too.
 - The depth prepass sorts its surfaces by material and key before it merges. A depth-only draw's order changes no pixel.
-- Shadow casters draw one at a time, as three's shadow pass draws them. A run's shadow draw cost more CPU than three's single draws of its members, so the shadow lists do not repeat yet (#SHADOWISSUE).
+- Shadow casters draw one at a time, as three's shadow pass draws them. A run's shadow draw cost more CPU than three's single draws of its members, so the shadow lists do not repeat yet (#2637).
 - The `instances` block holds 93 records, the most that fit in the 16,384 bytes WebGL2 guarantees for a uniform block (176 bytes a record). A run starts a new draw past 93 members, where Godot's `MAX_REPEATS` is about a million. A storage buffer, as Godot has, needs WebGPU (#1788).
 - A block of one record is smaller than the program's block. Such words take a range of one buffer for each context, and a draw binds the whole block from the range's offset. The buffer keeps a whole block past its last range.
 - The frame profile counts each member as an object, as Godot's monitor counts each element (`:816`).
