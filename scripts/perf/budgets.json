@@ -589,7 +589,7 @@
   "demo-3d-platformer-write-each-frame": {
     "drawCalls": 497,
     "sceneRenders": 0,
-    "programs": 30,
+    "programs": 31,
     "steps": {
       "Sky radiance": {
         "drawCalls": 0,
