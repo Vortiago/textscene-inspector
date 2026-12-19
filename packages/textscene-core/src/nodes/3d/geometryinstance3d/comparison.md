@@ -71,7 +71,8 @@ own `mesh_lod_threshold`. The `mesh-lod` golden pins six biases, one LOD each.
 
 Equal surfaces of several instances draw as one instanced draw, as Godot's Forward+ draws its repeats
 (`render_forward_clustered.cpp:866-896`). Equal means one material, mesh, surface, depth layer, LOD, mirror,
-and lightmap, projector and soft-shadow flags. The colour, alpha, depth prepass and shadow passes repeat. A
+and lightmap, projector and soft-shadow flags. The colour, alpha and depth prepass passes repeat. Shadow
+casters draw one at a time, where Godot repeats them (#SHADOWISSUE). A
 MultiMesh, a skinned mesh and a mesh with blend shapes draw alone. Each instance keeps its own transform, layers,
 instance uniforms, fade and lightmap. One draw holds at most 93 instances, which fill a WebGL2 uniform
 block of 16 KiB. A longer run draws again where Godot draws once (ADR-0125). The `repeated-draws` golden pins
