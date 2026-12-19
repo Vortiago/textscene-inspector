@@ -90,6 +90,7 @@ export function noteDrawnGeometry(geometry: THREE.BufferGeometry): void {
 
 /**
  * The members of the repeated draw `object` draws now, in draw order, or null for a draw of `object` alone.
+ * @canonical Find the members of the draw under way
  * @perFrame
  */
 export function drawnRepeatOf(object: THREE.Object3D): readonly THREE.Object3D[] | null {
