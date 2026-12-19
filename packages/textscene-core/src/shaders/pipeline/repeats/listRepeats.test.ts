@@ -12,7 +12,7 @@ const CAMERA = new THREE.PerspectiveCamera(70, 1, 0.05, 4000);
 function rendererWithLists(): THREE.WebGLRenderer {
   const renderer = {
     renderLists: new (WebGLRenderLists as unknown as new () => THREE.WebGLRenderLists)(),
-    domElement: { width: 800 },
+    domElement: Object.assign(new EventTarget(), { width: 800 }),
   } as unknown as THREE.WebGLRenderer;
   installListRepeats(renderer);
   return renderer;
@@ -49,6 +49,22 @@ function sortedList(
 }
 
 describe('installListRepeats', () => {
+  it('repeats in the lists three makes on a context restore', () => {
+    const renderer = rendererWithLists();
+    renderer.renderLists = new (WebGLRenderLists as unknown as new () => THREE.WebGLRenderLists)();
+    renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+
+    const list = sortedList(
+      renderer,
+      new THREE.Scene(),
+      [0, 0.1].map((x) => instanceAt(x, material))
+    );
+
+    expect(list.opaque).toHaveLength(1);
+  });
+
   it('draws equal opaque surfaces of a list as one draw of every instance', () => {
     const renderer = rendererWithLists();
     const material = new THREE.MeshBasicMaterial();

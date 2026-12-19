@@ -40,6 +40,13 @@ const repeatOf = perObject((_draw: RepeatableDraw) => new SurfaceRepeat());
 export function installListRepeats(renderer: THREE.WebGLRenderer): void {
   if (installed.has(renderer)) return;
   installed.add(renderer);
+  repeatLists(renderer);
+  // A restore makes new lists after three's own listener ran. A headless renderer has no canvas.
+  renderer.domElement?.addEventListener('webglcontextrestored', () => repeatLists(renderer));
+}
+
+/** @notPerFrame once per set of lists three makes */
+function repeatLists(renderer: THREE.WebGLRenderer): void {
   const lists = renderer.renderLists;
   const get = lists.get.bind(lists);
   const patched = new WeakSet<RenderList>();

@@ -23,7 +23,7 @@ export class BlockArena {
   }
 
   /**
-   * The offset of a new range of `bytes`, which holds zeros until an upload.
+   * The offset of a range of `bytes`, undefined until an upload: a reused range keeps its old words.
    * @notPerFrame a block's words take a range once
    */
   place(bytes: number): number {
