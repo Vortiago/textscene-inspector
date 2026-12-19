@@ -22,11 +22,12 @@ describe('callableExports', () => {
     ).toEqual(['draw']);
   });
 
-  it('lists a constant that a call builds around a function it takes first', () => {
+  it('lists a constant that a known wrapper builds around a function', () => {
     const text =
       'export const tableOf = perObject((sfnt) => read(sfnt));\n' +
       'export const NAMES = LIST.map((x) => x.name);\n' +
-      'export const BY_KIND = groupedBy(PASSES, (pass) => pass.kind);\n';
+      'export const BY_KIND = groupedBy(PASSES, (pass) => pass.kind);\n' +
+      'export const store = createStore((set) => ({ set }));\n';
     expect(callableExports('file.ts', text)).toEqual(['tableOf']);
   });
 

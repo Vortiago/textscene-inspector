@@ -151,7 +151,7 @@ describe('commentFindings: message', () => {
   });
 });
 
-describe('commentFindings: a Godot cite', () => {
+describe('commentFindings: a source line cite', () => {
   const rulesWide = (text) =>
     commentBlocks('file.ts', `const first = 1;\n${text}\nconst last = 2;\n`).map((block) =>
       commentFindings(block, 110).map((finding) => finding.rule)
@@ -175,8 +175,14 @@ describe('commentFindings: a Godot cite', () => {
     ]);
   });
 
-  it('passes a FreeType cite with prose, which the Godot rule does not govern', () => {
-    expect(rulesWide('// The driver takes the strike first (`ttgload.c:2385-2490`).')).toEqual([[]]);
+  it('fails a cite of a library Godot ships with prose, as a FreeType C file', () => {
+    expect(rulesWide('// The driver takes the strike first (`ttgload.c:2385-2490`).')).toEqual([
+      ['retold-cite'],
+    ]);
+  });
+
+  it('fails a HarfBuzz header cite with prose', () => {
+    expect(rulesWide('// The shaper skips it here (`hb-ot-layout.hh:120`).')).toEqual([['retold-cite']]);
   });
 
   it('passes prose that names a source file with no line', () => {

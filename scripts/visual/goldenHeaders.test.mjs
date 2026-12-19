@@ -168,3 +168,18 @@ describe('chapterPrefixErrors', () => {
     expect(chapterPrefixErrors(chapters(['omni-light-3d'], ['torus-mesh', 'box-mesh']))).toEqual([]);
   });
 });
+
+it('reports a misfiled golden beside the errors of a new golden, in one error', () => {
+  vi.mocked(git)
+    .mockImplementationOnce(() => '')
+    .mockImplementationOnce(() => '');
+  const chapters = new Map([
+    ['scripts/visual/scenes/gizmos.mjs', "  { name: 'omni-light-3d', file: 'x.tscn' },"],
+    [
+      'scripts/visual/scenes/geometry.mjs',
+      "  { name: 'omni-light-shadow', file: 'x.tscn' },\n  { name: 'box-new', file: 'x.tscn' },",
+    ],
+  ]);
+  const check = () => checkGoldenHeaders([{ name: 'box-new', file: 'unit-box-mesh.tscn' }], 'HEAD', chapters);
+  expect(check).toThrow(/omni-light-shadow: its entry[\s\S]*box-new: its entry/);
+});

@@ -217,6 +217,7 @@ function readMatrix(elements: ArrayLike<number>, columns: number, rows: number):
   if (!Number.isInteger(side)) return readFlat(elements, count, false);
   clearLanes(0, count);
   for (let column = 0; column < Math.min(side, columns); column++)
+    // eslint-disable-next-line work/nested-loop-spends-work -- `Math.min` caps both at a matrix's 4 rows and 4 columns.
     for (let row = 0; row < Math.min(side, rows); row++)
       LANES[column * rows + row] = elements[column * side + row] ?? 0;
 }

@@ -117,6 +117,20 @@ describe('casesCalling', () => {
     expect(count(text, 'Mixer')).toBe(0);
   });
 
+  it('counts a case whose body is a helper of the test file', () => {
+    const text = `import { mix } from './paint';
+      const mixes = () => expect(mix(1, 2)).toBe(3);
+      it('mixes', mixes);`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {
+    const text = `import { mix } from './paint';
+      describe('one', () => { const ROWS = [[1]]; it.each(ROWS)('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a)); });
+      describe('two', () => { const ROWS = [[1], [2], [3], [4]]; it.each(ROWS)('keeps %s', (a) => expect(a).toBe(a)); });`;
+    expect(count(text)).toBe(1);
+  });
+
   it('counts no case for a test of another module', () => {
     const text = `import { mix } from '../other/paint';
       it('mixes', () => expect(mix(1, 2)).toBe(3));`;

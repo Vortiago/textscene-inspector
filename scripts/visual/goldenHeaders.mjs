@@ -137,21 +137,23 @@ export function checkLocalGoldenHeaders(scenes, root = REPO_ROOT, ci = process.e
   checkGoldenHeaders(scenes);
 }
 
-export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? 'HEAD') {
+export function checkGoldenHeaders(
+  scenes,
+  base = mergeBaseWithMain('HEAD') ?? 'HEAD',
+  chapters = readChapters()
+) {
   if (base.startsWith('-')) throw new Error('Expected a base revision, got ' + base);
+  const errors = chapterPrefixErrors(chapters);
   // scenes.test.mjs enforces one baseline per registration, even when several share one fixture.
-  const chapters = readChapters();
-  const prefixErrors = chapterPrefixErrors(chapters);
-  if (prefixErrors.length)
-    throw new Error(`[visual] Goldens filed away from their kin\n${prefixErrors.join('\n')}`);
   const previous = git('ls-tree', '-r', '--name-only', base, '--', BASELINE_DIR);
   const existing = new Set(previous.split('\n').map(goldenNameOf));
-  if (scenes.every(({ name }) => existing.has(name))) return;
-  const tracked = git('ls-files', '-z', '--', '*.test.*', '*.spec.*')
-    .split('\0')
-    .filter((path) => path && existsSync(join(REPO_ROOT, path)));
   const added = scenes.filter(({ name }) => !existing.has(name)).map(({ name }) => name);
-  const errors = [...goldenHeaderErrors(scenes, existing, tracked), ...chapterEntryErrors(added, chapters)];
+  if (added.length > 0) {
+    const tracked = git('ls-files', '-z', '--', '*.test.*', '*.spec.*')
+      .split('\0')
+      .filter((path) => path && existsSync(join(REPO_ROOT, path)));
+    errors.push(...goldenHeaderErrors(scenes, existing, tracked), ...chapterEntryErrors(added, chapters));
+  }
   if (errors.length) throw new Error(`[visual] Invalid golden headers\n${errors.join('\n')}`);
 }
 

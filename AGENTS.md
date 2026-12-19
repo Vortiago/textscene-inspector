@@ -294,7 +294,8 @@ comment no change touches stands until one does.
 - Write no comment above the first code of a file. The file name and its exports say what it holds.
   A design reason goes in its ADR.
 - Write no issue or PR number. Git holds the history.
-- Cite Godot as a bare reference, such as `label.cpp:272`, and do not retell what Godot does there.
+- Cite Godot, or a library it ships such as FreeType or HarfBuzz, as a bare reference, such as
+  `label.cpp:272`, and do not retell what the cited code does there.
   A cite may name the Godot function in backticks, and holds no other prose. Ported behaviour and a
   setter fact keep their cite. A departure from Godot goes in a comment of its own.
 - State what is true now. "Previously", "moved from" and "no longer" go in the commit message.

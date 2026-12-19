@@ -64,6 +64,37 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
+  it('rejects a scan of an entry an inner counted loop selects', async () => {
+    const code = `
+      export function lanes(calls: string[], images: string[][]) {
+        for (const call of calls) for (let lane = 0; lane < 4; lane++) if (images[lane].includes(call)) return call;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an entry keyed by a body constant that the pass does not set', async () => {
+    const code = `
+      import { KIND } from './kinds.js';
+      export function kinds(calls: string[], lists: Map<string, string[]>) {
+        for (const call of calls) {
+          const key = KIND;
+          if (lists.get(key)!.includes(call)) return call;
+        }
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('allows a scan of an entry keyed by a body constant made from the pass value', async () => {
+    const code = `
+      export function kinds(calls: string[], lists: Map<string, string[]>) {
+        for (const call of calls) {
+          const key = call.toLowerCase();
+          if (lists.get(key)!.includes(call)) return call;
+        }
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+
   it('allows a scan of a list the source text fixes', async () => {
     const code = `
       const AXES = ['x', 'y', 'z'];

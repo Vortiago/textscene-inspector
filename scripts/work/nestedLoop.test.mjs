@@ -57,6 +57,55 @@ describe('a loop over an outer list inside a loop over user input', () => {
   });
 });
 
+describe('counted loops whose bound is an outer list', () => {
+  it('rejects a reverse loop from the length of an outer list', async () => {
+    const code = `
+      export function pairs(calls: string[], functions: string[]) {
+        let count = 0;
+        for (const call of calls)
+          for (let index = functions.length - 1; index >= 0; index--) if (call === functions[index]) count++;
+        return count;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop' }]);
+  });
+
+  it('rejects a loop to a call that reads the length of an outer list', async () => {
+    const code = `
+      export function pairs(calls: string[], functions: string[], most: number) {
+        let count = 0;
+        for (const call of calls)
+          for (let index = 0; index < Math.min(functions.length, most); index++) if (call === functions[index]) count++;
+        return count;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop' }]);
+  });
+
+  it('rejects a loop to a constant that holds the length of an outer list', async () => {
+    const code = `
+      export function pairs(calls: string[], functions: string[]) {
+        const total = functions.length;
+        let count = 0;
+        for (const call of calls) for (let index = 0; index < total; index++) if (call === functions[index]) count++;
+        return count;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop' }]);
+  });
+
+  it('allows a while loop to an outer number, as a counted loop to it is allowed', async () => {
+    const code = `
+      export function steps(calls: string[], end: number) {
+        let count = 0;
+        for (const call of calls) {
+          let at = 0;
+          while (at < end) at += call.length;
+          count += at;
+        }
+        return count;
+      }`;
+    expect(await reports(code)).toEqual([]);
+  });
+});
+
 describe('loops the rule allows', () => {
   it('allows a nested loop that spends compile work each pass', async () => {
     const code = `

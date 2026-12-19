@@ -5,6 +5,7 @@ import {
   isFunction,
   methodNameOf,
   readsOuterList,
+  variableOf,
 } from './repeats.mjs';
 
 /** The calls that charge the compile work budget, such as `spendCompileWork` and `spendLinesOf`. */
@@ -12,21 +13,33 @@ const SPEND_NAME = /^spend[A-Z]/;
 
 const calleeNameOf = (call) => (call.callee.type === 'Identifier' ? call.callee.name : methodNameOf(call));
 
-/** The lists a counted loop walks: each `list.length` its test reads. */
-function listsCounted(test, found = []) {
-  if (!test || typeof test.type !== 'string') return found;
-  if (test.type === 'MemberExpression' && !test.computed && test.property.name === 'length')
-    found.push(test.object);
-  for (const key of ['left', 'right', 'argument', 'expression']) listsCounted(test[key], found);
+/** The lists a counted loop walks: each `list.length` its bound reads, through calls and constants. */
+function listsCounted(node, scope, found = []) {
+  if (!node || typeof node.type !== 'string') return found;
+  if (node.type === 'MemberExpression' && !node.computed && node.property.name === 'length')
+    found.push(node.object);
+  if (node.type === 'Identifier') listsCounted(constantValueOf(node, scope), scope, found);
+  for (const key of ['left', 'right', 'argument', 'expression', 'init', 'declarations'])
+    for (const child of [node[key]].flat()) listsCounted(child, scope, found);
+  if (node.type === 'CallExpression')
+    for (const argument of node.arguments) listsCounted(argument, scope, found);
   return found;
 }
 
+/** The value a `const` holds, so `const total = list.length` counts as the length it reads. */
+function constantValueOf(identifier, scope) {
+  const definition = variableOf(identifier, scope)?.defs[0];
+  return definition?.type === 'Variable' && definition.parent.kind === 'const'
+    ? definition.node.init
+    : undefined;
+}
+
 /** The lists that set a loop's pass count. A counted loop to a number walks a shape, such as a matrix. */
-function lengthsOf(loop) {
+function lengthsOf(loop, scope) {
   if (loop.type === 'ForOfStatement' || loop.type === 'ForInStatement') return [loop.right];
   if (loop.type === 'CallExpression') return [loop.callee.object];
-  if (loop.type === 'ForStatement') return listsCounted(loop.test);
-  return loop.test ? [loop.test] : [];
+  if (loop.type === 'ForStatement') return listsCounted(loop.init, scope, listsCounted(loop.test, scope));
+  return listsCounted(loop.test, scope);
 }
 
 /** A per-element call that is not a scan, which `work/no-nested-scan` covers. */
@@ -65,7 +78,7 @@ export const nestedLoopRule = {
       const scope = context.sourceCode.getScope(loop);
       const repeat = enclosingRepeat(loop, scope);
       if (!repeat) return;
-      const isProduct = lengthsOf(loop).some((length) => readsOuterList(length, repeat, scope));
+      const isProduct = lengthsOf(loop, scope).some((length) => readsOuterList(length, repeat, scope));
       if (!isProduct || spendsWork(loop, context.sourceCode.visitorKeys)) return;
       context.report({ node: loop, messageId: 'nestedLoop' });
     }

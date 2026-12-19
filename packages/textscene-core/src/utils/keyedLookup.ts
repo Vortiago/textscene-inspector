@@ -3,6 +3,7 @@
  * table with many lookups reads each entry once instead of a scan for each lookup.
  */
 
+import { firstBy } from '@textscene/utils/byKey';
 import { perObject } from '@textscene/utils/perObject';
 
 /**
@@ -33,10 +34,11 @@ const indexItself = <T>(_entry: T, index: number): number => index;
  * The first entry of a table whose key is `key`, or undefined where none is.
  *
  * @canonical An entry by its key in a frozen table
- *   They build one Map for each table.
+ *   They build one Map for each table. `firstWith` caches `firstBy`, which indexes a list built in a call.
  */
 export function firstWith<T, K>(keyOf: (entry: T) => K): (table: readonly T[], key: K) => T | undefined {
-  return keyedLookup(keyOf, entryItself, true);
+  const indexOf = perObject((table: readonly T[]) => firstBy(table, keyOf));
+  return (table, key) => indexOf(table).get(key);
 }
 
 /**

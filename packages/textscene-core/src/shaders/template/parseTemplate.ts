@@ -819,7 +819,6 @@ class TemplateParser implements TemplateScope {
     if (!this.isTypeStart()) return false;
     let offset = 1;
     while (this.tokens.peekText(offset) === '[') {
-      // eslint-disable-next-line work/nested-loop-spends-work -- `offset` only grows, so both loops walk the tokens once.
       while (this.tokens.peek(offset) && this.tokens.peekText(offset) !== ']') offset += 1;
       offset += 1;
     }

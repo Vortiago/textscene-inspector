@@ -161,24 +161,62 @@ function namesRead(target, found = []) {
   return found;
 }
 
-/** A name the repeat declares or assigns holds a value of this pass. */
+/** The repeat's own head: a loop's binding, or the parameters of the callback a call runs per element. */
+function headsOf(repeat) {
+  if (repeat.type === 'ForOfStatement' || repeat.type === 'ForInStatement') return [repeat.left];
+  if (repeat.type === 'ForStatement') return [repeat.init, repeat.update].filter(Boolean);
+  if (repeat.type === 'CallExpression')
+    return repeat.arguments.filter(isFunction).flatMap((callback) => callback.params);
+  return [];
+}
+
+/** A node the repeat runs once per pass, not inside a loop or function of its own body. */
+function runsOncePerPass(node, repeat) {
+  for (let at = node.parent; at && at !== repeat; at = at.parent) {
+    if (LOOPS.has(at.type)) return false;
+    if (isFunction(at) && at.parent !== repeat) return false;
+  }
+  return true;
+}
+
+/** A name the repeat binds in its head, assigns each pass, or derives each pass from one of those. */
 function isSetEachPass(name, repeat, scope) {
   if (name.type === 'ThisExpression') return false;
   const variable = variableOf(name, scope);
   const definition = variable?.defs[0];
-  if (!definition) return false;
-  if (isWithin(definition.name, repeat)) return true;
-  return variable.references.some(
-    (reference) => reference.isWrite() && isWithin(reference.identifier, repeat)
+  if (!definition || !isWithin(definition.name, repeat)) return isWrittenEachPass(variable, repeat);
+  if (headsOf(repeat).some((head) => isWithin(definition.name, head))) return true;
+  const init = definition.type === 'Variable' ? definition.node.init : undefined;
+  return (
+    runsOncePerPass(definition.name, repeat) &&
+    ((!!init && readsSetEachPass(init, repeat, scope)) || isWrittenEachPass(variable, repeat))
   );
 }
+
+const isWrittenEachPass = (variable, repeat) =>
+  !!variable?.references.some(
+    (reference) =>
+      reference.isWrite() &&
+      !reference.init &&
+      isWithin(reference.identifier, repeat) &&
+      runsOncePerPass(reference.identifier, repeat)
+  );
 
 /** A name set each pass, a function, an import or a global is no list from outside. */
 function isPassLocal(name, repeat, scope) {
   if (name.type === 'ThisExpression') return false;
   const definition = variableOf(name, scope)?.defs[0];
   if (!definition || definition.type === 'FunctionName' || definition.type === 'ImportBinding') return true;
-  return isSetEachPass(name, repeat, scope);
+  return isDeclaredOrWrittenIn(name, repeat, scope);
+}
+
+/** A name the repeat declares or assigns anywhere in its body holds a pass value, not an outer list. */
+function isDeclaredOrWrittenIn(name, repeat, scope) {
+  const variable = variableOf(name, scope);
+  if (isWithin(variable.defs[0].name, repeat)) return true;
+  return variable.references.some(
+    (reference) => reference.isWrite() && isWithin(reference.identifier, repeat)
+  );
 }
 
 export const readsPassLocal = (target, repeat, scope) =>

@@ -5,12 +5,21 @@ import { hasModifier } from '../testOnlyExports.mjs';
 const isCallableExpression = (node) =>
   !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
 
-// A named call that takes a function first, as `perObject(…)`, wraps it. `groupedBy(list, …)` builds data.
+/** The calls that return a function built around the one they take, so their constant holds behaviour. */
+const FUNCTION_WRAPPERS = new Set([
+  'perObject',
+  'firstWith',
+  'lastWith',
+  'firstIndexWith',
+  'memo',
+  'forwardRef',
+]);
+
 const wrapsFunction = (node) =>
   !!node &&
   ts.isCallExpression(node) &&
   ts.isIdentifier(node.expression) &&
-  isCallableExpression(node.arguments[0]);
+  FUNCTION_WRAPPERS.has(node.expression.text);
 
 /** The function and class names a statement declares: a constant holds no behaviour a test runs. */
 function callableNames(statement) {

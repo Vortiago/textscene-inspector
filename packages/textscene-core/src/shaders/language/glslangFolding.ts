@@ -162,6 +162,7 @@ function matrixProduct(left: Lanes, leftShape: TypeShape, right: Lanes, rightSha
   for (let column = 0; column < columns; column += 1)
     for (let row = 0; row < rows; row += 1) {
       let sum = 0;
+      // eslint-disable-next-line work/nested-loop-spends-work -- a matrix has at most 4 rows, 4 columns and 4 terms.
       for (let term = 0; term < inner; term += 1)
         sum += (left[term * rows + row] as number) * (right[column * inner + term] as number);
       lanes.push(sum);

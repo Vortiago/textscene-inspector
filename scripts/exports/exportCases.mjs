@@ -145,13 +145,16 @@ function caseCount(call) {
 const withoutTypes = (node) =>
   ts.isAsExpression(node) || ts.isSatisfiesExpression(node) ? node.expression : node;
 
-/** The rows of an array the file declares under the name `identifier` reads, if it declares one. */
+/** The innermost array literal the file declares under the name `identifier` reads, if any. */
 function declaredArray(identifier) {
   let found;
+  let foundScope;
   const visit = (node) => {
     if (ts.isVariableDeclaration(node) && node.name.getText() === identifier.text && node.initializer) {
       const value = withoutTypes(node.initializer);
-      if (ts.isArrayLiteralExpression(value)) found = value;
+      const scope = scopeOf(node.parent);
+      const isInnermost = isWithin(identifier, scope) && (!foundScope || isWithin(scope, foundScope));
+      if (ts.isArrayLiteralExpression(value) && isInnermost) [found, foundScope] = [value, scope];
     }
     ts.forEachChild(node, visit);
   };
@@ -172,11 +175,14 @@ function templateTableRows(template) {
   return Math.max(rows, 1);
 }
 
+/** A case's body: a function, or the name of a helper that is one. */
+const isCaseBody = (argument) => ts.isFunctionLike(argument) || ts.isIdentifier(argument);
+
 function countCases(sourceFile, bindings, counts) {
   const helpers = helpersOf(sourceFile, bindings);
   const visit = (node) => {
     const cases = ts.isCallExpression(node) ? caseCount(node) : 0;
-    const body = cases ? node.arguments.findLast((argument) => ts.isFunctionLike(argument)) : undefined;
+    const body = cases ? node.arguments.findLast(isCaseBody) : undefined;
     if (!body) {
       ts.forEachChild(node, visit);
       return;
