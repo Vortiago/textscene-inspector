@@ -65,7 +65,8 @@ export class RepeatView {
     this.zMax = Math.fround(far - near);
     this.near = near;
     this.position.setFromMatrixPosition(camera.matrixWorld);
-    camera.getWorldDirection(this.forward);
+    // Not `getWorldDirection`, which recomposes the camera's world matrix in the middle of a render.
+    this.forward.setFromMatrixColumn(camera.matrixWorld, 2).negate().normalize();
   }
 }
 

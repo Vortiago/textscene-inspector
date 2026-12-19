@@ -29,12 +29,17 @@ export class UniformBufferBlock {
     const rowSlots = rowSlotsOf(layout.members.find((_, index) => members[index]!.isRuntimeSized));
     const slots = Math.ceil(layout.size / SLOT_BYTES / rowSlots) * rowSlots;
     this.node = new UniformBlockNode(slots, rowSlots);
-    this.node.takesShortWords = members.some((member) => member.isRuntimeSized);
     this.value = blockValue(sized, packing, structOf, (index, row) => this.node.slot(index, row));
   }
 
   /** Binds the words `wordsOf` answers before each draw, uploaded once for every draw of a version. */
   readEachDraw(wordsOf: BlockWordsOf): void {
     this.node.wordsOf = wordsOf;
+  }
+
+  /** As `readEachDraw`, where a run of fewer draws than the array holds fills it in part. */
+  readEachRun(wordsOf: BlockWordsOf): void {
+    this.readEachDraw(wordsOf);
+    this.node.takesShortWords = true;
   }
 }

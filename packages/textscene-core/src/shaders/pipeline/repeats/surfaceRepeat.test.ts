@@ -124,3 +124,15 @@ describe('fillSurfaceRepeat', () => {
     expect(filled(mesh, PERSPECTIVE)!.canRepeat).toBe(false);
   });
 });
+
+describe('RepeatView', () => {
+  it("looks along the camera's world matrix as the render left it, recomputing none", () => {
+    const camera = new THREE.PerspectiveCamera();
+    camera.matrixWorld.makeRotationY(Math.PI / 2);
+    const view = new RepeatView();
+
+    view.lookThrough(camera);
+
+    expect(view.forward.x).toBeCloseTo(-1);
+  });
+});

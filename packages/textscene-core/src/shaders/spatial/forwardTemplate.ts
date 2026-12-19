@@ -110,7 +110,7 @@ function readEachDrawnInstance(
   const wordsOf = perObject((_object: THREE.Object3D) => new BlockWords(rowSlots));
   const repeatedWordsOf = perObject((_members: readonly THREE.Object3D[]) => new BlockWords(slots));
   const records = new MemberRecords(drawnWords, instanceOf);
-  block.readEachDraw(
+  block.readEachRun(
     /** @perFrame */ (frame) => {
       const object = frame.object!;
       const members = drawnRepeatOf(object);

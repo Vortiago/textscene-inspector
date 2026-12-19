@@ -82,7 +82,7 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
   list.sort = (opaqueSort, transparentSort) => {
     const { view, camera } = state;
     if (camera && drawsOwnMaterials(view.scene)) {
-      view.width = renderer.domElement.width;
+      view.width = renderer.domElement?.width ?? 0;
       view.lookThrough(camera);
       fillRepeats(list.opaque, view);
       fillRepeats(list.transparent, view);

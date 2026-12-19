@@ -59,34 +59,54 @@ export function drawRepeatsThroughSources(renderer: THREE.WebGLRenderer): void {
   drawingRenderers.add(renderer);
   const draw = renderer.renderBufferDirect.bind(renderer);
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+    const outer = hasNotedOuter ? notedOuter : drawnNow;
+    hasNotedOuter = false;
+    notedOuter = undefined;
     const run = drawsByGeometry.get(geometry);
-    if (!run) return draw(camera, scene, geometry, material, object, group);
-    const source = run.source as InstancedFields & THREE.BufferGeometry;
+    const source = (run?.source ?? geometry) as InstancedFields & THREE.BufferGeometry;
     const { isInstancedBufferGeometry, instanceCount } = source;
     const { start, count } = source.drawRange;
-    source.isInstancedBufferGeometry = true;
-    source.instanceCount = run.members.length;
-    source.setDrawRange(run.geometry.drawRange.start, run.geometry.drawRange.count);
+    if (run) {
+      source.isInstancedBufferGeometry = true;
+      source.instanceCount = run.members.length;
+      source.setDrawRange(run.geometry.drawRange.start, run.geometry.drawRange.count);
+    }
     try {
       draw(camera, scene, source, material, object, group);
     } finally {
-      source.isInstancedBufferGeometry = isInstancedBufferGeometry;
-      source.instanceCount = instanceCount;
-      source.setDrawRange(start, count);
-      drawnNow = undefined;
+      drawnNow = outer;
+      if (run) {
+        source.isInstancedBufferGeometry = isInstancedBufferGeometry;
+        source.instanceCount = instanceCount;
+        source.setDrawRange(start, count);
+      }
     }
   };
 }
 
-/** Written by `noteDrawnGeometry`, and cleared when a run's draw ends: the repeated draw under way. */
+/** Written by `noteDrawnGeometry`, and put back when a draw ends: the repeated draw under way. */
 let drawnNow: RepeatedDraw | undefined;
+/** Written by `noteOuterRun`, and taken by the next draw: the run to put back when that draw ends. */
+let notedOuter: RepeatedDraw | undefined;
+let hasNotedOuter = false;
 
 /**
- * Notes the geometry of the draw under way, before its nodes update (`WebGLNodesHandler.js:315`).
+ * Notes the draw under way before its nodes update (`WebGLNodesHandler.js:315`), and returns the one before.
  * @perFrame
  */
-export function noteDrawnGeometry(geometry: THREE.BufferGeometry): void {
+export function noteDrawnGeometry(geometry: THREE.BufferGeometry): RepeatedDraw | undefined {
+  const outer = drawnNow;
   drawnNow = drawsByGeometry.get(geometry);
+  return outer;
+}
+
+/**
+ * Puts `outer` back when the next draw ends, so a render nested in a draw leaves the outer run under way.
+ * @perFrame
+ */
+export function noteOuterRun(outer: RepeatedDraw | undefined): void {
+  notedOuter = outer;
+  hasNotedOuter = true;
 }
 
 /**

@@ -94,13 +94,12 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
-      if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) {
+      if (!drawsColour(rule, instance)) {
         noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
         skipDraw(renderer, geometry);
         return;
       }
-      const lods = drawnSurfaceLods(geometry, drawnGroup);
-      const lod = lods ? instance.pickColourLod(lods, renderer.domElement.width) : null;
+      const lod = colourLodOf(instance, geometry, drawnGroup, renderer.domElement?.width ?? 0);
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
@@ -147,11 +146,24 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
 /** The draws `hooks` skips, and the LOD each draws, as the repeat rule reads them. */
 function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
   return {
-    isDrawn: () => rule.drawsColour && instance.isVisible && !instance.isOccluded,
+    isDrawn: () => drawsColour(rule, instance),
     lodIndex(geometry, group, width) {
-      const lods = drawnSurfaceLods(geometry, group);
-      const lod = lods && instance.pickColourLod(lods, width);
-      return lod ? lods.indexOf(lod) + 1 : 0;
+      const lod = colourLodOf(instance, geometry, group, width);
+      return lod ? drawnSurfaceLods(geometry, group)!.indexOf(lod) + 1 : 0;
     },
   };
+}
+
+function drawsColour(rule: CastRule, instance: DrawnInstance): boolean {
+  return rule.drawsColour && instance.isVisible && !instance.isOccluded;
+}
+
+function colourLodOf(
+  instance: DrawnInstance,
+  geometry: THREE.BufferGeometry,
+  group: THREE.GeometryGroup | null,
+  width: number
+) {
+  const lods = drawnSurfaceLods(geometry, group);
+  return lods ? instance.pickColourLod(lods, width) : null;
 }

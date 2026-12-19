@@ -5,6 +5,7 @@ import {
   drawnRepeatOf,
   drawRepeatsThroughSources,
   noteDrawnGeometry,
+  noteOuterRun,
   RepeatedDraw,
   repeatedDrawOf,
   RepeatedDraws,
@@ -39,6 +40,14 @@ describe('RepeatedDraw', () => {
 interface InstancedFields {
   isInstancedBufferGeometry?: boolean;
   instanceCount?: number;
+}
+
+/** A run of `count` members of a box of its own. */
+function runOf(count: number): RepeatedDraw {
+  const draw = new RepeatedDraw(new THREE.BoxGeometry());
+  draw.start(new THREE.Object3D());
+  for (let index = 1; index < count; index++) draw.add(new THREE.Object3D());
+  return draw;
 }
 
 describe('drawRepeatsThroughSources', () => {
@@ -87,10 +96,30 @@ describe('drawRepeatsThroughSources', () => {
     draw.start(first);
     draw.add(new THREE.Object3D());
     noteDrawnGeometry(draw.geometry);
+    noteOuterRun(undefined);
 
     drawOf(draw.geometry);
 
     expect(drawnRepeatOf(first)).toBeNull();
+  });
+
+  it('puts back the outer run when a render nested in its draw ends', () => {
+    const [outer, nested] = [runOf(2), runOf(2)];
+    let seenAfterNested: readonly THREE.Object3D[] | null = null;
+    const nesting = {
+      renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
+        if (geometry !== outer.source) return;
+        noteOuterRun(noteDrawnGeometry(nested.geometry));
+        nesting.renderBufferDirect(null, null, nested.geometry);
+        seenAfterNested = drawnRepeatOf(outer.members[0]!);
+      },
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(nesting);
+    noteOuterRun(noteDrawnGeometry(outer.geometry));
+
+    nesting.renderBufferDirect(null!, null!, outer.geometry, null!, new THREE.Mesh(), null!);
+
+    expect([seenAfterNested, drawnRepeatOf(outer.members[0]!)]).toEqual([outer.members, null]);
   });
 
   it('passes any other draw through unchanged', () => {

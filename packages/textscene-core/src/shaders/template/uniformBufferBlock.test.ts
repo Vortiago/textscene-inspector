@@ -45,12 +45,16 @@ describe('UniformBufferBlock', () => {
     expect([data.count, block.node.slots]).toEqual([64, 128]);
   });
 
-  it('takes words that fill its array of no size in part', () => {
-    expect(lightsBlock(64).block.node.takesShortWords).toBe(true);
+  it('takes words that fill its array in part where it reads each run', () => {
+    const { block } = lightsBlock(64);
+    block.readEachRun(() => null);
+
+    expect(block.node.takesShortWords).toBe(true);
   });
 
-  it('takes only whole words without an array of no size', () => {
-    const block = new UniformBufferBlock([{ name: 'tint', type: 'vec4' }], 'std140', structOf, 0);
+  it('takes only whole words where it reads each draw', () => {
+    const { block } = lightsBlock(64);
+    block.readEachDraw(() => null);
 
     expect(block.node.takesShortWords).toBe(false);
   });

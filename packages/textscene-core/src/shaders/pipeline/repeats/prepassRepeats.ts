@@ -19,7 +19,7 @@ export class PrepassRepeats {
     const { repeats, repeated } = (this.levels[this.drawing] ??= new PrepassLevel());
     view.scene = scene;
     view.lookThrough(camera);
-    view.width = renderer.domElement.width;
+    view.width = renderer.domElement?.width ?? 0;
     for (let index = 0; index < surfaces.length; index++) {
       const surface = surfaces[index]!;
       const repeat = (repeats[index] ??= new SurfaceRepeat());
