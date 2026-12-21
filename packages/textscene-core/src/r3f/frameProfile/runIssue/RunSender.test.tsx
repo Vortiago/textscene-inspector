@@ -39,6 +39,8 @@ const RECORDING = {
     uniformBufferUploadsPerFrame: 0,
     uniformBufferBytesPerFrame: 0,
     sceneRendersPerFrame: 0,
+    particleStepsPerFrame: 0,
+    particleReadbacksPerFrame: 0,
     steps: [],
   },
 } satisfies FrameRecording;

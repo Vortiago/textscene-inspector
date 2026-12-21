@@ -42,6 +42,12 @@ export function WindowTotals({ stats, loadMs }: { stats: FrameStats; loadMs: num
           <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
           <span>{formatCount(stats.timings.uniformBufferUploadsPerFrame)} uniform buffer uploads</span>
           <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)} uniform data</span>
+          {(stats.timings.particleStepsPerFrame > 0 || stats.timings.particleReadbacksPerFrame > 0) && (
+            <span>
+              {formatCount(stats.timings.particleStepsPerFrame)} GPU particle steps,{' '}
+              {formatCount(stats.timings.particleReadbacksPerFrame)} pose readbacks
+            </span>
+          )}
         </>
       )}
     </div>

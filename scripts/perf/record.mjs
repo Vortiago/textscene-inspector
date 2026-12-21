@@ -7,6 +7,7 @@ import { previewPort, withPreviewBrowser } from '../visual/previewServer.mjs';
 import { recordAllocations } from './frameAllocations.mjs';
 import { recordUploads } from './textureUploads.mjs';
 import { recordOptions } from './recordOptions.mjs';
+import { recordFrameProfile } from './recordFrameProfile.mjs';
 
 async function main() {
   let run;
@@ -15,13 +16,13 @@ async function main() {
   } catch (error) {
     console.error(error.message);
     console.error(
-      'Usage: pnpm perf:record <fixture.tscn> [--uploads [--cpu] [--jobs [--job-events] [--job-width auto|1|2|4]] | --allocations [--frames N] [--gesture name] [--play-shaders] [--render-thread page]] [--out report.json]'
+      'Usage: pnpm perf:record <fixture.tscn> [--frames N [--in-game | --play-shaders] [--render-thread page] | --uploads [--cpu] [--jobs [--job-events] [--job-width auto|1|2|4]] | --allocations [--frames N] [--gesture name] [--play-shaders] [--render-thread page]] [--out report.json]'
     );
     process.exit(2);
   }
   const preview = { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser };
-  if (run.allocations || run.uploads) {
-    const record = run.uploads ? recordUploads : recordAllocations;
+  if (run.allocations || run.uploads || run.profile) {
+    const record = run.profile ? recordFrameProfile : run.uploads ? recordUploads : recordAllocations;
     if (run.uploads) run.mode ??= 'off';
     const report = await withPreviewBrowser(preview, (browser, url) => record(browser, url, run));
     const json = JSON.stringify(report, null, 2);

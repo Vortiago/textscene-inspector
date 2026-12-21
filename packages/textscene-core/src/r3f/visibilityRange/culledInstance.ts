@@ -89,7 +89,14 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
 
   /** A base whose box has a surface (`renderer_scene_cull.cpp:1675-1681`), on a node visible in the tree. */
   get isIndexed(): boolean {
-    if (!this.hasGeometryBase || !this.placement.isVisibleInTree()) return false;
+    return this.hasVisibleBase && this.hasIndexableBounds;
+  }
+
+  get hasVisibleBase(): boolean {
+    return this.hasGeometryBase && this.placement.isVisibleInTree();
+  }
+
+  get hasIndexableBounds(): boolean {
     if (this.customAabb) return this.extraCullMargin > 0 || hasSurface(this.customAabb.size);
     return (
       this.placement.ownAabb(ownBox) && (this.extraCullMargin > 0 || hasSurface(ownBox.getSize(ownSize)))

@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, type RefObject } from 'react';
+import type { Group } from 'three';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import { prepareCopy, readsCamera } from '../../../shared/gpuparticles/instanceCopy';
 import { PoseCopy, useCopiedPose } from '../../../shared/gpuparticles/poseCopy';
@@ -10,6 +11,7 @@ import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
 import type { GPUParticles3DProperties } from './types';
 
 interface ParticleDrawsProps {
+  draw: RefObject<Group | null>;
   properties: GPUParticles3DProperties;
   live: LiveGpuPose;
   emissionTransform: Transform3D;
@@ -20,17 +22,17 @@ interface ParticleDrawsProps {
 const PLAIN_ROWS = particleRows(1);
 
 /** The draw passes over the live particles, as the copy stage orders and aligns them. */
-export function ParticleDraws({ properties, live, emissionTransform, bindPoses }: ParticleDrawsProps) {
+export function ParticleDraws({ properties, live, emissionTransform, bindPoses, draw }: ParticleDrawsProps) {
   const { emitter, drawPasses, drawOrder, transformAlign } = properties;
   const { amount, localCoords } = emitter;
-  const view = useCameraAxes(readsCamera(drawOrder, transformAlign));
+  const view = useCameraAxes(readsCamera(drawOrder, transformAlign), draw);
   const copy = useMemo(
     () => prepareCopy({ amount, drawOrder, transformAlign, localCoords, emissionTransform, view, bindPoses }),
     [amount, drawOrder, transformAlign, localCoords, emissionTransform, view, bindPoses]
   );
   const pose = useCopiedPose(live, copy, bindPoses?.length ?? 1);
   return (
-    <group userData={PARTICLE_DRAW_USER_DATA}>
+    <group ref={draw} userData={PARTICLE_DRAW_USER_DATA}>
       <PoseCopy pose={pose} />
       {drawPasses.map((mesh, pass) => (
         <ParticleMesh

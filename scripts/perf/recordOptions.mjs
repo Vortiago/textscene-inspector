@@ -21,6 +21,7 @@ export function recordOptions(argv) {
       frames: { type: 'string' },
       gesture: { type: 'string' },
       'play-shaders': { type: 'boolean' },
+      'in-game': { type: 'boolean' },
       'render-thread': { type: 'string' },
       out: { type: 'string' },
     },
@@ -34,9 +35,13 @@ export function recordOptions(argv) {
     if (!values.allocations || values.uploads) throw new Error('--gesture needs --allocations');
     cameraGesture(values.gesture);
   }
-  if (values['play-shaders'] && !values.allocations) throw new Error('--play-shaders needs --allocations');
+  const profile = values.frames !== undefined && !values.allocations && !values.uploads;
+  if (values['in-game'] && (!profile || values['play-shaders']))
+    throw new Error('--in-game needs a --frames profile and already plays shaders');
+  if (values['play-shaders'] && !values.allocations && !profile)
+    throw new Error('--play-shaders needs --allocations or --frames');
   if (values['render-thread'] !== undefined) {
-    if (!values.allocations) throw new Error('--render-thread needs --allocations');
+    if (!values.allocations && !profile) throw new Error('--render-thread needs --allocations or --frames');
     if (values['render-thread'] !== 'page')
       throw new Error(`expected --render-thread page, got ${values['render-thread']}`);
   }
@@ -45,13 +50,13 @@ export function recordOptions(argv) {
       throw new Error('--uploads records the load separately from --allocations and --frames');
     return { fixture, uploads: true, cpu: values.cpu, out: values.out, ...(values.jobs && { mode, width }) };
   }
-  if (!values.allocations) throw new Error('expected --allocations with --frames or --uploads for the load');
+  if (!values.allocations && !profile) throw new Error('expected --allocations, --frames or --uploads');
   const frames = Number(values.frames ?? DEFAULT_FRAMES);
   if (!Number.isSafeInteger(frames) || frames < MIN_FRAMES)
     throw new Error(`--frames needs an integer of at least ${MIN_FRAMES}`);
   return {
     fixture,
-    allocations: true,
+    ...(profile ? { profile: true, inGame: Boolean(values['in-game']) } : { allocations: true }),
     frames,
     gesture: values.gesture,
     ...(values['play-shaders'] && { playShaders: true }),

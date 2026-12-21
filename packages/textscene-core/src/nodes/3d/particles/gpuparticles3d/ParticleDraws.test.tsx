@@ -98,6 +98,7 @@ function Draws({ properties, count }: { properties: GPUParticles3DProperties; co
   const live = useMemo(() => ({ pose: settledRow(count, sections), version: 0 }), [count, sections]);
   return (
     <ParticleDraws
+      draw={{ current: null }}
       properties={properties}
       live={live}
       emissionTransform={identityTransform3D()}
@@ -185,7 +186,12 @@ describe('<ParticleDraws> of a live pose', () => {
     const live = { pose: settledRow(4, 1), version: 0 };
     const properties = emitterNode(ROW_OF_FOUR).properties as GPUParticles3DProperties;
     const Scoped = withGeometryInstance(() => (
-      <ParticleDraws properties={properties} live={live} emissionTransform={identityTransform3D()} />
+      <ParticleDraws
+        draw={{ current: null }}
+        properties={properties}
+        live={live}
+        emissionTransform={identityTransform3D()}
+      />
     ));
     const renderer = await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={createFakeResourceLoader().loader}>
@@ -237,6 +243,16 @@ describe('<ParticleDraws> under a turning camera', () => {
     const { mesh, turnQuarter } = await underCamera({ draw_order: '3' });
     // Square on, every depth ties: the index order keeps the oldest particle, farthest along +x, first.
     expect(xOf(mesh(), 0)).toBeGreaterThan(xOf(mesh(), 3));
+    await turnQuarter();
+    expect(xOf(mesh(), 0)).toBeLessThan(xOf(mesh(), 3));
+  });
+
+  it('keeps the last pose while a sleeping draw is hidden', async () => {
+    const { mesh, turnQuarter } = await underCamera({ draw_order: '3' });
+    mesh().parent!.visible = false;
+    await turnQuarter();
+    expect(xOf(mesh(), 0)).toBeGreaterThan(xOf(mesh(), 3));
+    mesh().parent!.visible = true;
     await turnQuarter();
     expect(xOf(mesh(), 0)).toBeLessThan(xOf(mesh(), 3));
   });

@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+; A shadows-only particle has no pose on load. Hide and show Caster to request a single update.
+
+[sub_resource type="PlaneMesh" id="Ground"]
+size = Vector2(7, 7)
+
+[sub_resource type="BoxMesh" id="Box"]
+size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="ParticleProcessMaterial" id="Still"]
+gravity = Vector3(0, 0, 0)
+
+[node name="World" type="Node3D"]
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+mesh = SubResource("Ground")
+
+[node name="Caster" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+cast_shadow = 3
+amount = 1
+preprocess = 0.4
+use_fixed_seed = true
+seed = 11
+process_material = SubResource("Still")
+draw_pass_1 = SubResource("Box")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 2, 4, 2)
+light_energy = 1.5
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 2, 3.4641)
+current = true

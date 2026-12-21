@@ -22,7 +22,7 @@ import { NOTHING_WRITTEN, writtenChildVisibility } from './writtenVisibility';
 import { clipsChildren } from '../canvasPaintOrder';
 import { isCanvasLayerType } from '../canvasItemClass';
 import { isShownCanvasNode } from '../canvasScopes';
-import { CANVAS_ITEM_CULL_ALPHA } from '../../godot/rendering/canvasCull';
+import { CANVAS_ITEM_CULL_ALPHA, requireCanvasLayer } from '../../godot/rendering/canvasCull';
 import { storedReal } from '../../godot/math/real';
 
 /** What a canvas item hands its children. */
@@ -42,6 +42,7 @@ export interface InheritedCanvasItemState {
   readonly clipOwner: string | null;
   /** The alpha of `modulate` as Godot's float `Color` multiplies it, which the cull compares. */
   readonly cullAlpha: number;
+  readonly visibilityLayers: readonly number[];
   /** Whether Godot's cull skips the children of this item. */
   readonly isCulled: boolean;
   /** Whether this item y-sorts, so that its children are flattened into its sort. */
@@ -80,6 +81,7 @@ export const CHAIN_START: InheritedCanvasItemState = {
   sampler: ROOT_TEXTURE_SAMPLER,
   clipOwner: null,
   cullAlpha: 1,
+  visibilityLayers: [],
   isCulled: false,
   sortsY: false,
 };
@@ -166,6 +168,7 @@ export function handedDownState(
   return {
     ...linkState(fields, scope, above),
     ...handedDownCull(above, fields),
+    visibilityLayers: requireCanvasLayer(above.visibilityLayers, fields.visibilityLayer),
     // `renderer_canvas_cull.cpp:430-434`.
     zFinal: accumulateCanvasItemZ(above.zFinal, fields),
     // A clipping item culls its children inside its own group (`renderer_canvas_cull.cpp:471-484`).

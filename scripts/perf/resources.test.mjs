@@ -50,7 +50,7 @@ function preview() {
     getByText: () => ({ waitFor: vi.fn() }),
   };
   const page = {
-    evaluate: (read) => read(),
+    evaluate: (read, arg) => read(arg),
     getByTestId: () => overlay,
     screenshot: vi.fn(),
   };
@@ -78,6 +78,7 @@ describe('resourceReport', () => {
 
     expect(sceneStillLoading).toHaveBeenCalledWith(page);
     expect(sceneStillLoading).toHaveBeenCalledBefore(profile);
+    expect(profile).toHaveBeenCalledWith({ frames: 2 });
     expect(report).toEqual({ browser: 'test', fixture, views: [view, view] });
     expect(summary.click).not.toHaveBeenCalled();
     expect(context.close).toHaveBeenCalledOnce();

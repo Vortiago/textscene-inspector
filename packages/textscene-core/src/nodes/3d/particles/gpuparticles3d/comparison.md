@@ -9,7 +9,7 @@ renders_as: each draw pass at every particle, in a settled pose
 
 # GPUParticles3D
 
-GPUParticles3D is Godot's GPU-simulated emitter. The previewer settles a port of the engine's particle shader in the engine's frame loop. While Play shaders is on, and always in the In-game view, it steps the pose on each frame, as Godot's editor does. It draws each draw pass at every live particle. The start colour is in linear light, as the material's `source_color` makes it.
+GPUParticles3D is Godot's GPU-simulated emitter. The previewer settles a port of the engine's particle shader in the engine's frame loop. With Play shaders on or in the In-game view, it steps active emitters in view. It draws each draw pass at every live particle. The start colour is in linear light, as the material's `source_color` makes it.
 
 ## Linting
 
@@ -69,7 +69,9 @@ Strict parsing also checks all 96 properties of a ParticleProcessMaterial `[sub_
 
 ## Particle draw
 
-The settled pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. The step is `1 / fixed_fps`, or `1 / 30` for `fixed_fps = 0`, and the last step overshoots, as the engine's loop does. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1 (`particles_storage.cpp:1555-1563`). `draw_passes` draws each pass up to four, with its own materials, and `material_override` and `material_overlay` draw on every instance. A particle past its lifetime, or above `amount_ratio`, draws nothing, and neither does an emitter that is not emitting.
+The settled pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. The step is `1 / fixed_fps`, or `1 / 30` for `fixed_fps = 0`, and the last step overshoots, as the engine's loop does. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1 (`particles_storage.cpp:1555-1563`). `draw_passes` draws each pass up to four, with its own materials, and `material_override` and `material_overlay` draw on every instance. A particle past its lifetime or above `amount_ratio` draws nothing.
+
+An emitter that starts with `emitting = false` stays inactive. Stopping a playing emitter leaves particles alive until they die. The emitter stops processing and drawing once visible time scaled by `speed_scale` exceeds `1.2 * lifetime` with emission off. This includes a `one_shot` after its cycle ends. Restarting an inactive emitter clears its state (`particles_storage.cpp:1447-1467`).
 
 `draw_order` draws the particles by index or by lifetime from the system phase. REVERSE_LIFETIME draws the newest first, and VIEW_DEPTH draws far to near along the camera. `transform_align` turns each particle's basis to face the camera, to follow its velocity, or both. The copy reads the camera that renders, so a moved camera copies the instances again. A `transform_align` of 4 (LOCAL_BILLBOARD) keeps DISABLED, because Godot 4.6.3 refuses it.
 
@@ -77,11 +79,13 @@ With `trail_enabled` a particle draws one section for each bind pose of its `dra
 
 A ParticleProcessMaterial steps the particles through the shader text Godot writes for it (`particle_process_material.cpp`), so every curve, ramp, velocity, turbulence and flag applies. A `process_material` that is a ShaderMaterial of `shader_type particles` steps the particles on the GPU too. It runs Godot's particles template with the shader's `start()` and `process()` (ADR-0098). With no `process_material`, or a material of another kind, the emitter steps Godot's default particles shader (`particles_storage.cpp:1180-1183`). Every particle then draws white at the emitter's origin. Both settle to the same moment as a ParticleProcessMaterial. The shader runs every step, spread over frames, so the page answers input meanwhile.
 
-A `sub_emitter` that names another GPUParticles3D takes the emissions of the parent's last settle step, as Godot's first frame does (`particles_storage.cpp:1130-1151`). The sub-emitter emits no particle of its own. Each attractor and collision node that pairs with the emitter acts on its particles at every step (ADR-0107).
+A `sub_emitter` that names another GPUParticles3D takes the emissions of the parent's last settle step (`particles_storage.cpp:1130-1151`). Until the parent first processes particles, the target follows its own `emitting` property. A parent that starts outside all views leaves the target free to emit. Each attractor and collision node that pairs with the emitter acts on its particles at every step (ADR-0107).
 
 With `local_coords` false the particles sit in world space, so gravity acts along the world axes. With `local_coords` true they follow the node.
 
-The scene cull measures an emitter by `visibility_aabb`. The selection box and the editor framing leave the particles out, as Godot's `get_aabb` does.
+The scene cull measures an emitter by `visibility_aabb`, or `custom_aabb` where set. The pose holds outside all camera views and resumes without catching up. Cameras that see the same emitter share one update (`renderer_scene_cull.cpp:2914-2928`). The selection box and the editor framing leave the particles out, as Godot's `get_aabb` does.
+
+With `cast_shadow = 3` (shadows only), a camera never requests a pose. A live change to shadows only keeps the shadow from the last requested pose. Reopening or reparsing the scene starts with no request. Showing a hidden emitter or ancestor requests one update if the emitter is active (`gpu_particles_3d.cpp:587-591`). The scene `unit-gpuparticles3d-shadow-caster.tscn` starts with an empty plane. In `pnpm ref:diff`, add `--particles settle --set Caster:visible=false --settle --set Caster:visible=true` to see the shadow.
 
 ## Gizmo
 

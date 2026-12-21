@@ -30,6 +30,13 @@ interface ProgramKeyHook {
   nodeFrame: NodeFrame;
 }
 
+interface GeometryHook {
+  updateGeometryAttributes(
+    builder: { bufferAttributes: readonly unknown[] },
+    geometry: THREE.BufferGeometry
+  ): void;
+}
+
 /**
  * Gives `renderer` a nodes handler before its first frame. A second call for the same renderer
  * changes nothing, whatever its `output`.
@@ -39,10 +46,19 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   const handler = new WebGLNodesHandler();
   if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
   keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
+  refreshAddedAttributes(handler as unknown as GeometryHook);
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
+}
+
+// Disposing unchanged geometry frees other draws' shared buffers (WebGLNodesHandler.js:511-525).
+function refreshAddedAttributes(handler: GeometryHook): void {
+  const update = handler.updateGeometryAttributes.bind(handler);
+  handler.updateGeometryAttributes = (builder, geometry) => {
+    if (builder.bufferAttributes.length) update(builder, geometry);
+  };
 }
 
 /** Keys each program on its draw and its attributes: a node reads a missing attribute as a constant. */
