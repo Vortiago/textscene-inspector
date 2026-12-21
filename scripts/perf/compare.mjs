@@ -305,7 +305,7 @@ function comparableDevice(device) {
 }
 
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
-function liveFrameRun(report, index) {
+function liveFrameRun(report, index, reports) {
   const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views } = report ?? {};
   const invalid = () => new Error(`Invalid live frame recording ${index + 1}`);
   if (
@@ -341,6 +341,16 @@ function liveFrameRun(report, index) {
       particleStepsPerFrame,
       particleReadbacksPerFrame,
     };
+    // Recordings from before the map counters still compare on the work they measured.
+    if (reports.every((run) => run?.views?.[0]?.timings?.positionalShadowUpdatesPerFrame !== undefined)) {
+      const { positionalShadowUpdatesPerFrame, positionalShadowReusesPerFrame, tightShadowUpdatesPerFrame } =
+        timings;
+      Object.assign(metrics, {
+        positionalShadowUpdatesPerFrame,
+        positionalShadowReusesPerFrame,
+        tightShadowUpdatesPerFrame,
+      });
+    }
     if (gpuMs !== null) metrics.gpuMs = gpuMs;
     if (!fps || !frameMs || Object.values(metrics).some((n) => !Number.isFinite(n) || n < 0)) throw invalid();
     rows.set(`${fixture} view ${i + 1}`, { metrics });

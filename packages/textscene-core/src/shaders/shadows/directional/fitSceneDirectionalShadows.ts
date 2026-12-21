@@ -36,7 +36,7 @@ import {
   type SplitSunLight,
 } from './splitSun.js';
 import { NO_SHADOW_FADE } from './splitShadow.js';
-import { ShadowView } from './casterPlanes.js';
+import { ShadowView } from '../casterPlanes.js';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../../../godot/rendering/lights/shadowCasterCull.js';
 
 /** A declared light and its share of Godot's directional shadow atlas for this render. */

@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 /** What a draw reads of an instance's uniforms: the first slot, or -1 with none. */
 export interface InstanceSlots {
   readonly location: number;
+  readonly version?: number;
 }
 
 const INSTANCE_UNIFORMS_KEY = 'godotInstanceUniforms';
@@ -27,7 +28,7 @@ export function followInstanceUniforms(object: THREE.Object3D, source: THREE.Obj
   });
 }
 
-function instanceUniformsOf(object: THREE.Object3D): InstanceSlots | null {
+export function instanceUniformsOf(object: THREE.Object3D): InstanceSlots | null {
   const slots: unknown = object.userData[INSTANCE_UNIFORMS_KEY];
   return isInstanceSlots(slots) ? slots : null;
 }

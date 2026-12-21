@@ -1,0 +1,266 @@
+import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import { truncate } from '@textscene/utils/truncate';
+import { LIGHT_3D_DEFAULTS } from '../../../godot/scene/light.js';
+import { MAX_UPDATE_SHADOWS, ShadowUpdates } from '../../../godot/rendering/lights/shadowUpdates.js';
+import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
+import { CasterPlanes, ShadowView } from '../casterPlanes.js';
+import type { PositionalCasterVolume } from '../casterVolume.js';
+import { isPointLight, isSpotLight } from '../isLight.js';
+import { DirectionalSplitShadow } from '../directional/splitShadow.js';
+import { AtlasSpotShadow } from './atlasSpotShadow.js';
+import { AtlasOmniShadow } from './atlasOmniShadow.js';
+import { isAreaShadowLight } from './atlasAreaShadow.js';
+import type { AtlasLight } from './adoptAtlasShadow.js';
+import { shadowFitOf } from './fitScenePositionalShadows.js';
+import { positionalShadowAtlasBuild } from './shadowAtlasTarget.js';
+import { readPositionalShadowDeclaration } from './declaration.js';
+import { CasterChanges } from './casterChanges.js';
+
+/** One light version across all its cameras (renderer_scene_cull.cpp:3477-3508). */
+class LightState {
+  readonly updates = new ShadowUpdates();
+  readonly planes = new CasterPlanes();
+  lastSlot: Slot | null = null;
+  private readonly pose = new THREE.Matrix4();
+  private scene = -1;
+  private casters = -1;
+  private visibility = -1;
+  private cullMask = 0;
+  casterMask = 0;
+  private range = 0;
+  private angle = 0;
+  private width = 0;
+  private height = 0;
+  private bias = 0;
+  private normalBias = 0;
+  private near = 0;
+  private passes = 0;
+
+  /** light_storage.cpp:193-209, :294-301, :331-338 */
+  check(light: AtlasLight, scene: THREE.Scene, changes: CasterChanges, passes: number): void {
+    const fit = shadowFitOf(light);
+    const declaration = readPositionalShadowDeclaration(light);
+    const normalBias = declaration?.normalBias ?? 0;
+    const cullMask = declaration?.cullMask ?? LIGHT_3D_DEFAULTS.cullMask;
+    const casterMask = declaration?.casterMask ?? LIGHT_3D_DEFAULTS.shadowCasterMask;
+    const { shadow } = light;
+    const range = isAreaShadowLight(light) ? light.shadow.range : light.distance;
+    const near = 'near' in shadow.camera ? shadow.camera.near : 0;
+    const angle = isSpotLight(light) ? light.angle : 0;
+    const width = isAreaShadowLight(light) ? light.shadow.size.x : 0;
+    const height = isAreaShadowLight(light) ? light.shadow.size.y : 0;
+    if (
+      shadow.needsUpdate ||
+      this.scene !== scene.id ||
+      this.visibility !== fit.visibilityChanges ||
+      this.cullMask !== cullMask ||
+      this.casterMask !== casterMask ||
+      this.range !== range ||
+      this.angle !== angle ||
+      this.width !== width ||
+      this.height !== height ||
+      this.bias !== shadow.bias ||
+      this.normalBias !== normalBias ||
+      this.near !== near ||
+      this.passes !== passes ||
+      !this.pose.equals(light.matrixWorld) ||
+      this.casters !== changes.previous ||
+      changes.touches(fit.volume, cullMask)
+    ) {
+      this.updates.invalidate();
+      this.scene = scene.id;
+      this.visibility = fit.visibilityChanges;
+      this.cullMask = cullMask;
+      this.casterMask = casterMask;
+      this.range = range;
+      this.angle = angle;
+      this.width = width;
+      this.height = height;
+      this.bias = shadow.bias;
+      this.normalBias = normalBias;
+      this.near = near;
+      this.passes = passes;
+      this.pose.copy(light.matrixWorld);
+    }
+    this.casters = changes.revision;
+  }
+}
+
+/** Slot identity changes on eviction or reallocation, even if its light stays put. */
+class Slot {
+  build = -1;
+  version = -1;
+  layers = 0;
+  state: LightState | null = null;
+}
+
+/** renderer_scene_cull.cpp:2370, :2438, :2527 */
+function facesOf(light: AtlasLight): number {
+  return light.shadow instanceof AtlasOmniShadow ? (light.shadow.halfLights ? 2 : 6) : 1;
+}
+
+function atlasLight(light: THREE.Light): light is AtlasLight {
+  const { shadow } = light as { shadow?: unknown };
+  return shadow instanceof AtlasSpotShadow || shadow instanceof AtlasOmniShadow || isAreaShadowLight(light);
+}
+
+/** A second viewport can have a different matrix for the same light and shadow object. */
+function restoreLookup(light: AtlasLight): void {
+  const { shadow } = light;
+  if (shadow instanceof AtlasOmniShadow) shadow.writeLookupMatrix(light);
+  else if (shadow instanceof AtlasSpotShadow) shadow.updateMatrices(light as THREE.SpotLight);
+}
+
+function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number): void {
+  const { shadow } = light;
+  const halves = shadow instanceof AtlasOmniShadow && shadow.halfLights;
+  for (let index = 0; index < (halves ? halves.length : 1); index++) {
+    const volume = (halves ? halves[index]!.shadow : shadow).getFrustum() as PositionalCasterVolume;
+    volume.tight = planes;
+    volume.mask = mask;
+  }
+}
+
+/** The changes a renderer has seen and the versions stored in its viewport slots. */
+export class PositionalUpdates {
+  private readonly changesOf = perObject((_scene: THREE.Scene) => new CasterChanges());
+  private readonly stateOf = perObject((_shadow: THREE.LightShadow) => new LightState());
+  private readonly slotOf = perObject((_slot: PositionalShadowSlot) => new Slot());
+  private readonly pending: Slot[] = [];
+  private readonly selected: THREE.Light[] = [];
+  private readonly view = new ShadowView();
+  private readonly position = new THREE.Vector3();
+  private readonly end = new THREE.Vector3();
+  private hasView = false;
+  private remaining = 0;
+  private owners = 0;
+
+  reused = 0;
+  tight = 0;
+
+  get redraws(): number {
+    return this.pending.length;
+  }
+
+  get clearsWhole(): boolean {
+    return this.owners === this.pending.length;
+  }
+
+  /** Three's own lights pass through. Directional splits consume their budget before positional lights. */
+  select(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera, frame: number): THREE.Light[] {
+    this.hasView = false;
+    this.remaining = MAX_UPDATE_SHADOWS;
+    this.owners = 0;
+    this.reused = 0;
+    this.tight = 0;
+    for (let index = 0; index < lights.length; index++) {
+      const shadow = (lights[index]! as { shadow?: unknown }).shadow;
+      if (shadow instanceof DirectionalSplitShadow) this.remaining -= shadow.splitCount;
+    }
+    let changes: CasterChanges | null = null;
+    for (let index = 0; index < lights.length; index++) {
+      const light = lights[index]!;
+      if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
+        if (!changes) {
+          changes = this.changesOf(scene);
+          changes.update(scene);
+        }
+        if (!this.needsDraw(light, light.shadow.slot, scene, camera, changes, frame)) continue;
+      }
+      this.selected.push(light);
+    }
+    return this.selected;
+  }
+
+  /** A failed pass never publishes a version, even if it cleared the target. */
+  completePass(drawn: boolean): void {
+    for (let index = 0; index < this.pending.length; index++) {
+      const slot = this.pending[index]!;
+      const updates = slot.state!.updates;
+      if (drawn) slot.version = updates.version;
+      else {
+        slot.version = -1;
+        updates.invalidate();
+      }
+    }
+    truncate(this.pending, 0);
+    truncate(this.selected, 0);
+  }
+
+  private needsDraw(
+    light: AtlasLight,
+    placement: PositionalShadowSlot,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    changes: CasterChanges,
+    frame: number
+  ): boolean {
+    const fit = shadowFitOf(light);
+    this.owners = fit.owners;
+    const { shadow } = light;
+    const state = this.stateOf(shadow);
+    const { updates } = state;
+    const faces = facesOf(light);
+    state.check(light, scene, changes, faces);
+    if (!fit.inView) return false;
+    updates.visit(frame);
+    const slot = this.slotOf(placement);
+    const build = positionalShadowAtlasBuild();
+    if (
+      !updates.pending &&
+      slot.state === state &&
+      slot.version === updates.version &&
+      slot.build === build &&
+      slot.layers === camera.layers.mask
+    ) {
+      this.reused++;
+      if (state.lastSlot !== slot) restoreLookup(light);
+      state.lastSlot = slot;
+      return false;
+    }
+    this.position.setFromMatrixPosition(light.matrixWorld);
+    if (fit.tighter) {
+      if (!this.hasView) {
+        this.view.set(camera);
+        this.hasView = true;
+      }
+      if (!this.inRange(light)) return false;
+    }
+    if (faces > this.remaining) {
+      updates.invalidate();
+      return false;
+    }
+    this.remaining -= faces;
+    const tight = updates.advance() && fit.tighter;
+    if (tight) {
+      this.tight++;
+      state.planes.set(this.view, this.position, false);
+    }
+    setPlanes(light, tight ? state.planes : null, state.casterMask);
+    slot.state = state;
+    slot.build = build;
+    slot.layers = camera.layers.mask;
+    state.lastSlot = slot;
+    this.pending.push(slot);
+    return true;
+  }
+
+  private inRange(light: AtlasLight): boolean {
+    if (isSpotLight(light)) {
+      this.end
+        .setFromMatrixColumn(light.matrixWorld, 2)
+        .normalize()
+        .multiplyScalar(-light.distance)
+        .add(this.position);
+      return this.view.seesLight(
+        this.position,
+        light.distance,
+        this.end,
+        Math.tan(light.angle) * light.distance
+      );
+    }
+    const range = isPointLight(light) ? light.distance : light.shadow.coverageRadius();
+    return this.view.seesLight(this.position, range, null, 0);
+  }
+}

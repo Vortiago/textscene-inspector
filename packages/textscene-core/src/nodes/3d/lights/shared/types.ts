@@ -34,6 +34,7 @@ export interface BaseLightProperties {
   shadow_enabled: boolean;
 
   /** Shadow bias to prevent artifacts (optional) */
+  shadow_caster_mask?: number;
   shadow_bias?: number;
 
   /** Shadow edge softness: Godot 3D lights write shadow_blur, not shadow_filter (optional). */

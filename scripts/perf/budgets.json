@@ -416,9 +416,9 @@
     "reactCommits": 0
   },
   "omni-spot-lights": {
-    "drawCalls": 266,
+    "drawCalls": 129,
     "sceneRenders": 0,
-    "programs": 18,
+    "programs": 17,
     "steps": {
       "Sky radiance": {
         "drawCalls": 0,
@@ -433,7 +433,7 @@
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 206,
+        "drawCalls": 69,
         "runs": 1
       },
       "Compositor": {

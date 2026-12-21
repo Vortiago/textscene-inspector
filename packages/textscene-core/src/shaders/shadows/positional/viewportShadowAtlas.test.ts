@@ -189,7 +189,7 @@ describe('ViewportShadowAtlas.dispose', () => {
   });
 });
 
-describe('ViewportShadowAtlas and the shared atlas texture', () => {
+describe('ViewportShadowAtlas and its atlas texture', () => {
   /** Fresh modules, so no atlas an earlier test left holding the texture counts. */
   async function freshModules() {
     vi.resetModules();
@@ -200,20 +200,25 @@ describe('ViewportShadowAtlas and the shared atlas texture', () => {
 
   const aSpotRequest = () => [{ owner: new THREE.SpotLight(), isOmni: false, coverage: 1 }];
 
-  it('sizes the shared atlas to the largest viewport atlas that holds a slot', async () => {
+  it('gives each viewport its own atlas, retained between draws', async () => {
     const { target, FreshAtlas } = await freshModules();
     const sub = new FreshAtlas(VIEWPORT_POSITIONAL_SHADOW_ATLAS);
-    sub.allocate(aSpotRequest(), 0);
-    expect(target.positionalShadowAtlas().width).toBe(2048);
+    const requests = aSpotRequest();
+    sub.allocate(requests, 0);
+    const subTarget = target.positionalShadowAtlas();
+    expect(subTarget.width).toBe(2048);
     const root = new FreshAtlas(ROOT_POSITIONAL_SHADOW_ATLAS);
     root.allocate(aSpotRequest(), 0);
     expect(target.positionalShadowAtlas().width).toBe(4096);
+    expect(target.positionalShadowAtlas()).not.toBe(subTarget);
+    sub.allocate(requests, 100);
+    expect(target.positionalShadowAtlas()).toBe(subTarget);
     root.dispose();
     expect(target.positionalShadowAtlas().width).toBe(2048);
     sub.dispose();
   });
 
-  it('keeps the shared atlas at one texel until a light takes a slot (edge case)', async () => {
+  it('keeps the atlas at one texel until a light takes a slot (edge case)', async () => {
     const { target, FreshAtlas } = await freshModules();
     const root = new FreshAtlas(ROOT_POSITIONAL_SHADOW_ATLAS);
     root.allocate([], 0);

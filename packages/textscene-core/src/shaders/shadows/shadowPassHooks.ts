@@ -5,6 +5,13 @@ import type { AtlasDepthKind } from './positional/atlasDepthKinds.js';
 export type ShadowPassStep = 'Shadows' | 'Fog';
 
 export interface ShadowPassHooks {
+  /** All viewport renders of one canvas tick have the same frame. */
+  frame?(renderer: THREE.WebGLRenderer): number;
+  /** Slot counts across all the views of a frame. A cube with six faces updates one slot pair. */
+  countMaps?(renderer: THREE.WebGLRenderer, redraws: number, reused: number, tight: number): void;
+  layers?(object: THREE.Object3D): number;
+  /** Transforms and custom data a MultiMesh reads from its row texture. */
+  instanceRows?(object: THREE.Object3D): THREE.DataTexture | null;
   /** Runs `draw(arg)`, timed as `step` of the frame unless `step` is null. */
   runStep<A>(
     renderer: THREE.WebGLRenderer,

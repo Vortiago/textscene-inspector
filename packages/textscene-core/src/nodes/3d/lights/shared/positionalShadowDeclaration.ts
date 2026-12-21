@@ -7,6 +7,8 @@ import {
 
 /** The light's `userData`, rebuilt only when a property the declaration reads changes. */
 export function usePositionalShadowUserData({
+  light_cull_mask,
+  shadow_caster_mask,
   shadow_normal_bias,
   shadow_blur,
   light_size,
@@ -18,6 +20,8 @@ export function usePositionalShadowUserData({
     () =>
       positionalShadowUserData(
         positionalShadowDeclaration({
+          light_cull_mask,
+          shadow_caster_mask,
           shadow_normal_bias,
           shadow_blur,
           light_size,
@@ -26,6 +30,15 @@ export function usePositionalShadowUserData({
           omni_shadow_mode,
         })
       ),
-    [shadow_normal_bias, shadow_blur, light_size, shadow_bias, shadow_transmittance_bias, omni_shadow_mode]
+    [
+      light_cull_mask,
+      shadow_caster_mask,
+      shadow_normal_bias,
+      shadow_blur,
+      light_size,
+      shadow_bias,
+      shadow_transmittance_bias,
+      omni_shadow_mode,
+    ]
   );
 }

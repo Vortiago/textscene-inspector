@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { drawsGodotRows } from './godotRows.js';
+import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { setNodeObject } from './nodeObject.js';
 
 /** What one shadow pass draws a caster for: the atlas colour it keeps, its paraboloid and its pancake. */
@@ -20,6 +21,8 @@ export type ShadowCasterOf = (cast: ShadowCast) => THREE.Material;
 interface SurfaceCasters {
   readonly casterOf: ShadowCasterOf;
   readonly drawsOwnDepth: boolean;
+  readonly animated?: boolean;
+  readonly parameters?: readonly TranspiledUniform[];
 }
 
 /** Written only by `setShadowCaster`. An entry goes with its material. */
@@ -152,13 +155,18 @@ export function setShadowCaster(material: THREE.Material, casters: SurfaceCaster
   else shadowCasters.delete(material);
 }
 
+/** Only a custom depth draw reads the surface's shader parameters. */
+export function shadowInputsOf(material: THREE.Material): SurfaceCasters | undefined {
+  const casters = shadowCasters.get(material);
+  return casters?.drawsOwnDepth ? casters : undefined;
+}
+
 /**
  * The caster for `cast`, or null where the pass's shared depth material draws it.
  * @perFrame
  */
 export function shadowCasterOf(material: THREE.Material, cast: ShadowCast): THREE.Material | null {
-  const casters = shadowCasters.get(material);
-  return casters?.drawsOwnDepth ? casters.casterOf(cast) : null;
+  return shadowInputsOf(material)?.casterOf(cast) ?? null;
 }
 
 /**

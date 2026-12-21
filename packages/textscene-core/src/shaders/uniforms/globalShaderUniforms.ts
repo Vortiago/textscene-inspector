@@ -62,7 +62,7 @@ export class GlobalShaderUniforms {
   }
 
   /** Writes the words the GPU reads, so a replayed material only dirties slots whose bits changed. */
-  write(index: number, scalar: ScalarKind, lanes: readonly number[]): void {
+  write(index: number, scalar: ScalarKind, lanes: readonly number[]): boolean {
     const start = index * TEXEL_WORDS;
     let first = lanes.length;
     let last = -1;
@@ -73,9 +73,10 @@ export class GlobalShaderUniforms {
       if (last < 0) first = at;
       last = at;
     }
-    if (last < 0) return;
+    if (last < 0) return false;
     const offset = Math.floor(first / TEXEL_WORDS);
     this.markDirty(index + offset, Math.floor(last / TEXEL_WORDS) - offset + 1);
+    return true;
   }
 
   /** `_global_shader_uniform_mark_buffer_dirty`: the slots each renderer's next upload writes. */

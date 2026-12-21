@@ -6,13 +6,16 @@ import {
   type PositionalShadowSlot,
 } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { lightPoseMatrix, viewToLightPose } from './lightPose.js';
+import { PositionalCasterVolume } from '../casterVolume.js';
+import type { LightShadowInternals } from '../sharedAtlasShadow.js';
 import { OmniCubeCamera } from './omniCubeCamera.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type ParaboloidShadow } from './slotOpacity.js';
 import { ParaboloidHalf, ParaboloidHalfLight } from './dualParaboloidShadow.js';
 
 /** three exports no `PointLightShadow` class, so it comes from a point light's own shadow. */
-const ThreePointLightShadow = new THREE.PointLight().shadow.constructor as new () => PointLightShadow;
+const ThreePointLightShadow = new THREE.PointLight().shadow.constructor as new () => PointLightShadow &
+  LightShadowInternals;
 
 /** Written only by `writeLookupMatrix`, and valid only inside that call. */
 const scratchRect = new THREE.Vector4();
@@ -29,6 +32,7 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
 
   constructor() {
     super();
+    this._frustum = new PositionalCasterVolume();
     const { fov, aspect, near, far } = this.camera;
     this.camera = new OmniCubeCamera(fov, aspect, near, far);
   }

@@ -95,6 +95,12 @@ export interface FrameTimings {
   uniformBufferUploadsPerFrame: number;
   /** A partial write counts only the requested source range. */
   uniformBufferBytesPerFrame: number;
+  /** Omni, spot and area maps redrawn per frame. A cube and a pair of paraboloids each count once. */
+  positionalShadowUpdatesPerFrame: number;
+  /** Visible light maps already current in their viewport's atlas. */
+  positionalShadowReusesPerFrame: number;
+  /** The subset of updates culled to the camera on the first frame after a change. */
+  tightShadowUpdatesPerFrame: number;
   /** GPU particle simulations submitted per frame, including steps between renders. */
   particleStepsPerFrame: number;
   /** Pose readbacks issued per frame. One read can follow several fixed steps. */

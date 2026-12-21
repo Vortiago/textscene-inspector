@@ -1,5 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { compareToBudget, parseWorkCounts, particleWorkMismatch, renderCountsOf } from './workCounts.mjs';
+import {
+  compareToBudget,
+  parseWorkCounts,
+  particleWorkMismatch,
+  positionalShadowMismatch,
+  renderCountsOf,
+} from './workCounts.mjs';
+
+describe('positional shadow budgets', () => {
+  const idle = {
+    positionalShadowUpdatesPerFrame: 0,
+    positionalShadowReusesPerFrame: 8,
+    tightShadowUpdatesPerFrame: 0,
+  };
+  const check = (changes = {}) =>
+    positionalShadowMismatch([{ frames: 30, timings: { ...idle, ...changes } }], 30, 8);
+
+  it('allows eight retained maps and catches even one unexpected update', () => {
+    expect(check()).toBeNull();
+    expect(check({ positionalShadowUpdatesPerFrame: 1 / 30 })).toMatch(/positionalShadowUpdates/);
+    expect(check({ tightShadowUpdatesPerFrame: 1 / 30 })).toMatch(/tightShadowUpdates/);
+  });
+
+  it('rejects missing maps and failed recordings', () => {
+    expect(check({ positionalShadowReusesPerFrame: 7 })).toMatch(/positionalShadowReuses/);
+    expect(positionalShadowMismatch([], 30, 8)).toMatch(/incomplete/);
+    expect(positionalShadowMismatch([{ frames: 30 }], 30, 8)).not.toBeNull();
+    expect(positionalShadowMismatch([{ frames: 29, timings: idle }], 30, 8)).toMatch(/incomplete/);
+  });
+});
 
 describe('particle work budgets', () => {
   const idle = { frames: 30, timings: { particleStepsPerFrame: 0, particleReadbacksPerFrame: 0 } };

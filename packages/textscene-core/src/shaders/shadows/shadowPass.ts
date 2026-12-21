@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { PositionalUpdates } from './positional/positionalUpdates.js';
+import { hasNodesHandler } from '../pipeline/nodeObject.js';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow.js';
 import { AtlasSpotShadow } from './positional/atlasSpotShadow.js';
 import { isAreaShadowLight, type AreaShadowLight } from './positional/atlasAreaShadow.js';
@@ -74,8 +76,14 @@ function readersOf(renderer: THREE.WebGLRenderer): Readers {
 /** @notPerFrame it wraps the pass once for each renderer */
 function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowMap): Readers {
   const readers: Readers = new WeakMap();
-  shadowMap[READERS] = readers;
-  shadowMap.render = new WrappedShadowPass(renderer, shadowMap, readers, recordedLists(renderer)).render;
+  const bind = (map: WrappedShadowMap) => {
+    if (map[READERS]) return;
+    map[READERS] = readers;
+    map.render = new WrappedShadowPass(renderer, map, readers, recordedLists(renderer)).render;
+  };
+  bind(shadowMap);
+  // A restore replaces the pass and its maps. Readers survive (r187 WebGLRenderer.js:1127-1145).
+  renderer.domElement?.addEventListener('webglcontextrestored', () => bind(renderer.shadowMap));
   return readers;
 }
 
@@ -126,10 +134,7 @@ interface MapsDraw {
   lights: THREE.Light[];
   scene: THREE.Scene;
   camera: THREE.Camera;
-  projected: readonly ProjectedShadowLight[];
-  areas: readonly AreaShadowLight[];
-  paraboloids: readonly DualParaboloidLight[];
-  copied: readonly OmniLight[];
+  draws: boolean;
 }
 
 /** What a timed read of the maps reads. */
@@ -147,6 +152,8 @@ class WrappedShadowPass {
   private readonly drawCasters: THREE.WebGLShadowMap['render'];
   private readonly threePass: ThreeShadowPass;
   private readonly copy = new OmniShadowCopy();
+  private readonly updates = new PositionalUpdates();
+  private renderNumber = 0;
   /** Written only by `render`, which keeps one per pass: a render under a copy writes it again. */
   private readonly mapsDraw = {} as MapsDraw;
   /** Written only by `readMapsTimed`, and read at the start of the timed read. */
@@ -201,20 +208,13 @@ class WrappedShadowPass {
   readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
     if (!this.isReading && !this.isRead(scene)) return;
     const draws = passDraws(this.shadowMap);
-    const copied = draws ? collected(lights, needsCopy) : NO_LIGHTS;
-    const projected = draws ? collected(lights, isProjectedShadowLight) : NO_LIGHTS;
-    const areas = draws ? collected(lights, isSlottedAreaLight) : NO_LIGHTS;
-    const paraboloids = draws ? collected(lights, isDualParaboloidLight) : NO_LIGHTS;
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
     const isTimed = draws && lights.length > 0 && !this.isReading;
     const mapsDraw = this.mapsDraw;
     mapsDraw.lights = lights;
     mapsDraw.scene = scene;
     mapsDraw.camera = camera;
-    mapsDraw.projected = projected;
-    mapsDraw.areas = areas;
-    mapsDraw.paraboloids = paraboloids;
-    mapsDraw.copied = copied;
+    mapsDraw.draws = draws;
     shadowPassHooks().runStep(this.renderer, isTimed ? 'Shadows' : null, this.drawMaps, mapsDraw);
     if (this.isReading) {
       readMaps(this.readers, scene, camera);
@@ -237,21 +237,37 @@ class WrappedShadowPass {
    * Reads its argument first: a copy or a reader renders, which runs `render` again and writes `mapsDraw`.
    * @perFrame
    */
-  private readonly drawMaps = ({
-    lights,
-    scene,
-    camera,
-    projected,
-    areas,
-    paraboloids,
-    copied,
-  }: MapsDraw): void => {
+  private readonly drawMaps = ({ lights, scene, camera, draws }: MapsDraw): void => {
     allocatePositionalShadowAtlas(this.renderer);
-    // One whole clear of the positional atlas, unless an omni light keeps an earlier pass's slot.
-    const clearsPositionalWhole = !lights.some(keepsOmniSlot);
+    if (!draws || !lights.length) {
+      this.threePass.draw(lights, scene, camera);
+      return;
+    }
+    const frame = shadowPassHooks().frame?.(this.renderer) || ++this.renderNumber;
+    let complete = false;
+    try {
+      const selected = this.updates.select(lights, scene, camera, frame);
+      this.drawSelected(selected, scene, camera);
+      complete = hasNodesHandler(this.renderer);
+      if (complete) {
+        const { redraws, reused, tight } = this.updates;
+        if (redraws || reused) shadowPassHooks().countMaps?.(this.renderer, redraws, reused, tight);
+      }
+    } finally {
+      this.updates.completePass(complete);
+    }
+  };
+
+  /** @perFrame */
+  private drawSelected(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): void {
+    if (!lights.length) return;
+    const copied = collected(lights, needsCopy);
+    const projected = collected(lights, isProjectedShadowLight);
+    const areas = collected(lights, isSlottedAreaLight);
+    const paraboloids = collected(lights, isDualParaboloidLight);
     this.threePass.draw(lights, scene, camera);
     this.sunAtlasClear.start();
-    if (clearsPositionalWhole) this.positionalAtlasClear.start();
+    this.positionalAtlasClear.start(this.updates.clearsWhole && !lights.some(keepsOmniSlot));
     try {
       drawProjectedShadows(this.threePass, projected, scene, camera);
       drawAreaShadows(this.threePass, areas, scene, camera);
@@ -264,7 +280,7 @@ class WrappedShadowPass {
     // After the slot draws, whose clear erases a copy (render_forward_clustered.cpp:2722 copies first).
     copyOmniShadows(this.renderer, this.copy, copied);
     writeLookupMatrices(paraboloids);
-  };
+  }
 
   /**
    * {@link readMaps}, timed as {@link READ_STEP} when a reader reads `scene`.
@@ -284,15 +300,17 @@ class WrappedShadowPass {
   };
 }
 
-/** The atlas build each renderer last allocated. */
-const allocatedBuild = perObject((_renderer: THREE.WebGLRenderer) => ({ build: -1 }));
+/** The atlas build each shadow pass last allocated. */
+const allocatedBuild = perObject((_pass: THREE.WebGLShadowMap) =>
+  perObject((_target: THREE.WebGLRenderTarget) => ({ build: -1 }))
+);
 
 /**
  * Lit programs sample the atlas with no slot drawn. Allocating binds the canvas (WebGLTextures.js:2042).
  * @perFrame
  */
 function allocatePositionalShadowAtlas(renderer: THREE.WebGLRenderer): void {
-  const allocated = allocatedBuild(renderer);
+  const allocated = allocatedBuild(renderer.shadowMap)(positionalShadowAtlas());
   const build = positionalShadowAtlasBuild();
   if (allocated.build === build) return;
   allocated.build = build;

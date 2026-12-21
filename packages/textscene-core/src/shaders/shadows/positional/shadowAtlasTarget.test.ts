@@ -54,7 +54,7 @@ describe('the positional shadow atlas texture', () => {
 });
 
 describe('holdPositionalShadowAtlas', () => {
-  it('sizes the atlas to the largest atlas any holder asks for', () => {
+  it('binds the requested size when a second viewport draws', () => {
     target.holdPositionalShadowAtlas({}, 2048);
     target.holdPositionalShadowAtlas({}, 4096);
     expect([target.positionalShadowAtlas().width, target.positionalShadowAtlas().height]).toEqual([
@@ -62,11 +62,19 @@ describe('holdPositionalShadowAtlas', () => {
     ]);
   });
 
-  it('keeps the atlas when a holder asks for a smaller one (edge case)', () => {
-    target.holdPositionalShadowAtlas({}, 4096);
+  it('keeps both attachments when another camera uses the same slots', () => {
+    const main = {};
+    target.holdPositionalShadowAtlas(main, 4096);
+    const depth = target.positionalShadowAtlasDepth();
+    const colour = target.positionalShadowAtlasColour();
     const frees = freesOf(target.positionalShadowAtlas());
     target.holdPositionalShadowAtlas({}, 2048);
-    expect(target.positionalShadowAtlas().width).toBe(4096);
+    expect(target.positionalShadowAtlas().width).toBe(2048);
+    expect(target.positionalShadowAtlasDepth()).not.toBe(depth);
+    expect(target.positionalShadowAtlasColour()).not.toBe(colour);
+    target.holdPositionalShadowAtlas(main, 4096);
+    expect(target.positionalShadowAtlasDepth()).toBe(depth);
+    expect(target.positionalShadowAtlasColour()).toBe(colour);
     expect(frees()).toBe(0);
   });
 
@@ -125,7 +133,7 @@ describe('releasePositionalShadowAtlas', () => {
     expect(target.positionalShadowAtlas().width).toBe(1);
   });
 
-  it('shrinks the atlas to the holders that remain', () => {
+  it('returns to the remaining viewport when the active one goes', () => {
     const [small, large] = [{}, {}];
     target.holdPositionalShadowAtlas(small, 2048);
     target.holdPositionalShadowAtlas(large, 4096);
@@ -159,10 +167,13 @@ describe('positionalShadowAtlasBuild', () => {
     expect(target.positionalShadowAtlasBuild()).toBe(shrunk + 1);
   });
 
-  it('stays for a hold that keeps the size (edge case)', () => {
-    target.holdPositionalShadowAtlas({}, 2048);
+  it('keeps the build for each viewport when alternating between them', () => {
+    const first = {};
+    target.holdPositionalShadowAtlas(first, 2048);
     const held = target.positionalShadowAtlasBuild();
     target.holdPositionalShadowAtlas({}, 1024);
+    expect(target.positionalShadowAtlasBuild()).not.toBe(held);
+    target.holdPositionalShadowAtlas(first, 2048);
     expect(target.positionalShadowAtlasBuild()).toBe(held);
   });
 });

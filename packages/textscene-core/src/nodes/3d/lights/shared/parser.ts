@@ -39,6 +39,7 @@ function parseBaseLightProperties(properties: Record<string, string>): BaseLight
     light_specular: parseOptionalFloat(properties.light_specular),
     light_volumetric_fog_energy: parseOptionalFloat(properties.light_volumetric_fog_energy),
     shadow_enabled: boolSlotValue(properties.shadow_enabled) === true,
+    shadow_caster_mask: parseOptionalInt(properties.shadow_caster_mask, 'uint32'),
     shadow_bias: parseOptionalFloat(properties.shadow_bias),
     shadow_blur: parseOptionalFloat(properties.shadow_blur),
     shadow_opacity: parseOptionalFloat(properties.shadow_opacity),

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { CasterVolume, setCasterBounds } from './casterVolume.js';
+import { casterWorldBox, CasterVolume, PositionalCasterVolume, setCasterBounds } from './casterVolume.js';
 
 function surface(x = 0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry());
@@ -31,6 +31,31 @@ describe('setCasterBounds', () => {
     const split = volume();
     expect(split.intersectsObject(visible)).toBe(true);
     expect(split.intersectsObject(outside)).toBe(false);
+  });
+
+  it('keeps separate draw boxes when a shared instance supplies no bounds', () => {
+    const first = surface();
+    const second = surface(4);
+    second.onBeforeShadow = first.onBeforeShadow;
+    setCasterBounds(first.onBeforeShadow, { worldBox: (out) => out.makeEmpty() });
+    const target = new THREE.Box3();
+    expect(casterWorldBox(second, target)).toBe(false);
+    expect(target.min.x).toBeCloseTo(3.5);
+    const split = new CasterVolume({ pass: 1, slotsFor: (box) => (box.min.x < 1 ? 1 : 0) });
+    split.setFromProjectionMatrix(new THREE.Matrix4());
+    expect(split.intersectsObject(first)).toBe(true);
+    expect(split.intersectsObject(second)).toBe(false);
+  });
+
+  it('applies the positional shadow caster mask to the draw layers', () => {
+    const mesh = surface();
+    const volume = new PositionalCasterVolume().setFromProjectionMatrix(new THREE.Matrix4());
+    volume.mask = 2;
+    expect(volume.intersectsObject(mesh)).toBe(false);
+    mesh.layers.enable(1);
+    expect(volume.intersectsObject(mesh)).toBe(true);
+    volume.mask = 0;
+    expect(volume.intersectsObject(mesh)).toBe(false);
   });
 
   it('shares the selection across splits of one pass and rechecks it after a move', () => {
