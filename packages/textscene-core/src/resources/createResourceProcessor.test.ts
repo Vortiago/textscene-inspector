@@ -356,6 +356,35 @@ describe('createResourceProcessor', () => {
       expect(dispose).toHaveBeenCalledWith('direct:res://a');
     });
 
+    it.each(['success', 'failure', 'unpin'])(
+      'exposes a pinned value only during its refetch (%s), without making it a cache hit',
+      async (outcome) => {
+        const load = vi.fn(async () => 'new').mockResolvedValueOnce('old');
+        const processor = createResourceProcessor<string>({
+          eventBus,
+          resourceType: 'resource',
+          loadDirectly: load,
+        });
+        const path = 'res://a';
+        processor.pin(path);
+        processor.request(path);
+        await flush();
+        processor.clearCache(path);
+        expect(processor.getReloading?.(path)).toBeUndefined();
+        if (outcome === 'failure') load.mockRejectedValueOnce(new Error('deleted'));
+        processor.request(path);
+        expect(processor.getCached(path)).toBeUndefined();
+        expect(processor.getReloading?.(path)).toBe('old');
+        if (outcome === 'unpin') {
+          processor.unpin(path);
+          expect(processor.getReloading?.(path)).toBeUndefined();
+        }
+        await flush();
+        expect(processor.getReloading?.(path)).toBeUndefined();
+        expect(processor.getCached(path)).toBe(outcome === 'failure' ? null : 'new');
+      }
+    );
+
     it('clearCache() disposes every cached resource and skips null failure entries', async () => {
       const dispose = vi.fn();
       const processor = createResourceProcessor<string>({

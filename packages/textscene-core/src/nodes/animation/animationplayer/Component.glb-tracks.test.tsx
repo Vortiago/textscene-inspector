@@ -11,7 +11,22 @@ import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
-import { moveAnimation, objectAt, playHalfway, PLAYER_BODY } from '../../../r3f/testing/animationPlayback';
+import * as THREE from 'three';
+import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
+import { worldVertex } from '../../../r3f/internal/glb-scene-root/glbGraph.testkit';
+import { skeletonGlb } from '../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
+import {
+  mountWithPlayer,
+  sceneRoot,
+  pause,
+  stop,
+  select,
+  play,
+  moveAnimation,
+  objectAt,
+  playHalfway,
+  PLAYER_BODY,
+} from '../../../r3f/testing/animationPlayback';
 
 const GLB_PATH = 'res://rig.glb';
 const HALFWAY_X = 5;
@@ -80,4 +95,420 @@ describe('an AnimationPlayer track into an instanced GLB', () => {
     expect(objectAt(root, 'Sword').position.x).toBe(0);
     warn.mockRestore();
   });
+});
+
+function rigScene(tracks: string, edits = '', extraResources = '') {
+  return `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="rig"]
+${extraResources}
+[sub_resource type="Animation" id="Turn"]
+resource_name = "turn"
+length = 1.0
+${tracks}
+[sub_resource type="AnimationLibrary" id="Lib"]
+_data = {"turn": SubResource("Turn")}
+[node name="Root" type="Node3D"]
+[node name="Rig" parent="." instance=ExtResource("rig")]
+${edits}
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+${PLAYER_BODY}`;
+}
+
+async function mountRig(glb: THREE.Object3D, tracks: string, edits = '') {
+  const { renderer, fake } = await mountWithPlayer(rigScene(tracks, edits), 'Root/AnimationPlayer', {
+    seed(fake) {
+      fake.scenes.seed(GLB_PATH, synthesiseGLBScene(GLB_PATH));
+      fake.glbMeshes.seed(GLB_PATH, glb);
+    },
+  });
+  const root = sceneRoot(renderer);
+  const hip = objectAt(root, 'Hip');
+  await play();
+  return { renderer, root, hip, fake };
+}
+
+function turn(path: string) {
+  return `tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Rig/${path}")
+tracks/0/interp = 1
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1, 0.5,1,0,0,0.70710678,0.70710678)`;
+}
+
+describe('bone tracks on an instanced GLB', () => {
+  it('turns the skinned joint and releases it before the imported player takes over', async () => {
+    const glb = await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR);
+    glb.animations = [
+      new THREE.AnimationClip('lift', 1, [
+        new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 0, 4, 0]),
+      ]),
+    ];
+    const { renderer, root, hip } = await mountRig(glb, turn('Armature/Skeleton3D:Hip'));
+    const body = objectAt(root, 'Body') as THREE.SkinnedMesh;
+    expect(body.skeleton.bones[0]).toBe(hip);
+    await renderer.advanceFrames(1, 0.25);
+    expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+    expect(hip.parent!.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    root.updateMatrixWorld(true);
+    expect(worldVertex(body, 1).toArray()).toEqual([
+      expect.closeTo(0.707107, 5),
+      expect.closeTo(0.707107, 5),
+      0,
+    ]);
+    await stop();
+    expect(hip.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    await select('Root/Rig/AnimationPlayer');
+    await play();
+    await renderer.advanceFrames(1, 0.5);
+    expect(hip.position.y).toBeCloseTo(2);
+    expect(hip.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    await stop();
+    await renderer.advanceFrames(1, 0);
+    expect(hip.position.y).toBe(0);
+  });
+
+  async function mountPendingRig(tracks = turn('Skeleton3D:Hip')) {
+    const { renderer, fake, transport, values } = await mountWithPlayer(
+      rigScene(tracks),
+      'Root/AnimationPlayer'
+    );
+    async function loadHip() {
+      await ReactThreeTestRenderer.act(async () =>
+        fake.scenes._resolve(GLB_PATH, synthesiseGLBScene(GLB_PATH))
+      );
+      const glb = await skeletonGlb();
+      await ReactThreeTestRenderer.act(async () => fake.glbMeshes._resolve(GLB_PATH, glb));
+      return objectAt(sceneRoot(renderer), 'Hip');
+    }
+    return { renderer, transport, loadHip, values };
+  }
+
+  it('keeps playing at the chosen speed and loop mode when the GLB arrives late', async () => {
+    const { renderer, transport, loadHip } = await mountPendingRig();
+    await ReactThreeTestRenderer.act(async () => {
+      transport.setPlaybackSpeed(2);
+      transport.setLoopOverride('loop');
+    });
+    await play();
+    await renderer.advanceFrames(1, 0.0625);
+    const hip = await loadHip();
+    await renderer.advanceFrames(1, 0.0625);
+    expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+    await renderer.advanceFrames(1, 0.5);
+    expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+    await stop();
+    expect(hip.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+  });
+
+  it.each(['pause', 'paused', 'resume'])(
+    'retains the discrete key on a return pass until resume (load on %s)',
+    async (edge) => {
+      const { renderer, loadHip, values } = await mountPendingRig(`loop_mode = 2
+${turn('Skeleton3D:Hip')}
+tracks/1/type = "value"
+tracks/1/path = NodePath("AnimationPlayer:frame")
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"update": 1,
+"values": [0, 1]
+}`);
+      let frame: number | undefined;
+      const release = values.subscribe('Root/AnimationPlayer:frame', (value) => {
+        frame = value?.[0];
+      });
+      const advance = (delta: number) =>
+        ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, delta));
+      await play();
+      await advance(1.8);
+      expect(frame).toBe(1);
+      await pause();
+      if (edge !== 'pause') await advance(0);
+      const hip = await loadHip();
+      if (edge !== 'resume') {
+        await advance(0);
+        await advance(0);
+        expect(frame).toBe(1);
+        expect(hip.quaternion.z).toBeCloseTo(0.309017, 5);
+      }
+      await play();
+      await advance(0.1);
+      expect(frame).toBe(0);
+      expect(hip.quaternion.z).toBeCloseTo(0.45399, 5);
+      release();
+      await stop();
+    }
+  );
+
+  it.each(['pause', 'restart'] as const)('keeps the playhead on %s as the GLB arrives', async (edge) => {
+    const { renderer, loadHip } = await mountPendingRig();
+    await play();
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.25));
+    if (edge === 'pause') await pause();
+    else {
+      await stop();
+      await renderer.advanceFrames(1, 0);
+    }
+    const hip = await loadHip();
+    if (edge === 'restart') await play();
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.125));
+    expect(hip.quaternion.z).toBeCloseTo(edge === 'restart' ? 0.19509 : 0.382683, 5);
+    await renderer.advanceFrames(1, 0.125);
+    expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+    await stop();
+  });
+
+  it.each([
+    ['missing', ''],
+    ['overridden', '[node name="Skeleton3D" parent="Rig"]\nmotion_scale = 2.0'],
+  ])(
+    'keeps the %s skeleton group still until a replacement picks up the running playhead',
+    async (_, edits) => {
+      const { renderer, root, hip, fake } = await mountRig(
+        await skeletonGlb(),
+        turn('Skeleton3D:Hip'),
+        edits
+      );
+      await renderer.advanceFrames(1, 0.125);
+      await ReactThreeTestRenderer.act(async () => fake.glbMeshes.clearCache(GLB_PATH));
+      const path = 'res://other.glb';
+      await ReactThreeTestRenderer.act(async () => fake.scenes._resolve(path, synthesiseGLBScene(path)));
+      await renderer.advanceFrames(1, 0.125);
+      expect(objectAt(root, 'Hip')).toBe(hip);
+      root.updateMatrixWorld(true);
+      expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+      expect(hip.parent!.getWorldQuaternion(new THREE.Quaternion()).toArray()).toEqual([0, 0, 0, 1]);
+      const replacement = await skeletonGlb();
+      await ReactThreeTestRenderer.act(async () => fake.glbMeshes._resolve(GLB_PATH, replacement));
+      const reloaded = objectAt(root, 'Hip');
+      expect(reloaded).not.toBe(hip);
+      await renderer.advanceFrames(1, 0.125);
+      expect(reloaded.quaternion.z).toBeCloseTo(0.55557, 5);
+      expect(hip.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+      await stop();
+      expect(reloaded.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    }
+  );
+
+  it.each(['replace', 'fail', 'full reload'])(
+    'keeps an external rider with its reloading skeleton until %s',
+    async (outcome) => {
+      const scene = rigScene(
+        turn('Skeleton3D:Hip'),
+        `[node name="Other" parent="." instance=ExtResource("sword")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,7,0,0)
+[node name="Sword" parent="Other/Skeleton3D"]
+external_skeleton = NodePath("../../../Rig/Skeleton3D")
+use_external_skeleton = true
+bone_name = "Sword"
+[node name="Marker" type="Node3D" parent="Other/Skeleton3D/Sword"]`,
+        '[ext_resource type="PackedScene" path="res://sword.glb" id="sword"]'
+      );
+      const glb = await skeletonGlb();
+      const other = await skeletonGlb();
+      const { renderer, fake } = await mountWithPlayer(scene, 'Root/AnimationPlayer', {
+        seed(fake) {
+          for (const [path, rig] of [
+            [GLB_PATH, glb],
+            ['res://sword.glb', other],
+          ] as const) {
+            fake.scenes.seed(path, synthesiseGLBScene(path));
+            fake.glbMeshes.seed(path, rig);
+          }
+        },
+      });
+      const root = sceneRoot(renderer);
+      const marker = objectAt(root, 'Marker');
+      const rotation = async (dt: number) => {
+        await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, dt));
+        root.updateMatrixWorld(true);
+        return marker.getWorldQuaternion(new THREE.Quaternion()).z;
+      };
+      await play();
+      expect(await rotation(0.25)).toBeCloseTo(0.382683, 5);
+      await pause();
+      await rotation(0);
+      await ReactThreeTestRenderer.act(async () => {
+        if (outcome === 'full reload') fake.loader.provideFile(GLB_PATH);
+        else fake.glbMeshes.clearCache(GLB_PATH);
+      });
+      const path = 'res://other.glb';
+      await ReactThreeTestRenderer.act(async () => fake.scenes._resolve(path, synthesiseGLBScene(path)));
+      expect(await rotation(0)).toBeCloseTo(0.382683, 5);
+      await play();
+      expect(await rotation(0.125)).toBeCloseTo(0.55557, 5);
+      if (outcome === 'replace') {
+        await stop();
+        expect(await rotation(0)).toBeCloseTo(0, 5);
+        await play();
+        expect(await rotation(0.375)).toBeCloseTo(0.55557, 5);
+      }
+      if (outcome === 'full reload') {
+        await ReactThreeTestRenderer.act(async () =>
+          fake.scenes._resolve(GLB_PATH, synthesiseGLBScene(GLB_PATH))
+        );
+        expect(await rotation(0)).toBeCloseTo(0.55557, 5);
+      }
+      if (outcome !== 'fail') {
+        const replacement = await skeletonGlb();
+        await ReactThreeTestRenderer.act(async () => fake.glbMeshes._resolve(GLB_PATH, replacement));
+        expect(await rotation(0.125)).toBeCloseTo(0.707107, 5);
+      } else {
+        await ReactThreeTestRenderer.act(async () => fake.glbMeshes._fail(GLB_PATH, 'deleted'));
+        expect(await rotation(0.125)).toBeCloseTo(0, 5);
+      }
+      await stop();
+      expect(await rotation(0)).toBeCloseTo(0, 5);
+    }
+  );
+
+  it('leaves a paused joint alone when an unrelated scene loads', async () => {
+    const { renderer, hip, fake } = await mountRig(await skeletonGlb(), turn('Skeleton3D:Hip'));
+    await renderer.advanceFrames(1, 0.25);
+    await pause();
+    expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+    const writes = vi.spyOn(hip.quaternion, 'set');
+    const path = 'res://other.glb';
+    await ReactThreeTestRenderer.act(async () => fake.scenes._resolve(path, synthesiseGLBScene(path)));
+    expect(writes).not.toHaveBeenCalled();
+    writes.mockRestore();
+  });
+
+  it.each([
+    ['joint', ''],
+    ['top level', '[node name="Sword" parent="Rig/Skeleton3D"]\ntop_level = true'],
+  ])('restores inline overrides on the old clone and attachment (%s) during reload', async (_, edits) => {
+    const { renderer, root, hip, fake } = await mountRig(
+      await skeletonGlb(),
+      turn('Skeleton3D:Hip'),
+      `[node name="Skeleton3D" parent="Rig"]
+motion_scale = 2.0
+bones/1/position = Vector3(1,0,0)
+${edits}
+[node name="Marker" type="Node3D" parent="Rig/Skeleton3D/Sword"]`
+    );
+    const marker = objectAt(root, 'Marker');
+    await renderer.advanceFrames(1, 0.25);
+    expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+    root.updateMatrixWorld(true);
+    expect(marker.getWorldQuaternion(new THREE.Quaternion()).z).toBeCloseTo(0.382683, 5);
+    await pause();
+    await renderer.advanceFrames(1, 0);
+    await ReactThreeTestRenderer.act(async () => fake.glbMeshes.clearCache(GLB_PATH));
+    const path = 'res://other.glb';
+    await ReactThreeTestRenderer.act(async () => fake.scenes._resolve(path, synthesiseGLBScene(path)));
+    expect(objectAt(root, 'Hip')).toBe(hip);
+    await renderer.advanceFrames(1, 0);
+    root.updateMatrixWorld(true);
+    expect(hip.quaternion.z).toBeCloseTo(0.382683, 5);
+    expect(marker.getWorldQuaternion(new THREE.Quaternion()).z).toBeCloseTo(0.382683, 5);
+    await stop();
+    await renderer.advanceFrames(1, 0);
+    expect(objectAt(root, 'Marker')).toBe(marker);
+    root.updateMatrixWorld(true);
+    expect(hip.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    expect(marker.getWorldQuaternion(new THREE.Quaternion()).toArray()).toEqual([0, 0, 0, 1]);
+    expect(hip.position.toArray()).toEqual([1, 0, 0]);
+    expect(marker.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([2.5, 0.5, 0]);
+    const replacement = await skeletonGlb();
+    await ReactThreeTestRenderer.act(async () => fake.glbMeshes._resolve(GLB_PATH, replacement));
+    const reloaded = objectAt(root, 'Hip');
+    expect(reloaded).not.toBe(hip);
+    await play();
+    await renderer.advanceFrames(1, 0.25);
+    expect(reloaded.quaternion.z).toBeCloseTo(0.382683, 5);
+    await stop();
+    expect(reloaded.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+  });
+
+  it('applies motion_scale only to position and restores scene overrides on stop', async () => {
+    const glb = await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR);
+    const { renderer, hip } = await mountRig(
+      glb,
+      `tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Rig/Armature/Skeleton3D:Hip")
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0, 1,1,2,4,6)
+tracks/1/type = "scale_3d"
+tracks/1/path = NodePath("Rig/Armature/Skeleton3D:Hip")
+tracks/1/keys = PackedFloat32Array(0,1,1,1,1, 1,1,3,5,7)`,
+      `[node name="Skeleton3D" parent="Rig/Armature"]
+motion_scale = 2.0
+bones/0/position = Vector3(7,8,9)`
+    );
+    await renderer.advanceFrames(1, 0.5);
+    expect(hip.position.toArray()).toEqual([2, 4, 6]);
+    expect(hip.scale.toArray()).toEqual([2, 3, 4]);
+    await stop();
+    expect(hip.position.toArray()).toEqual([7, 8, 9]);
+    expect(hip.scale.toArray()).toEqual([1, 1, 1]);
+  });
+
+  it('warns once and leaves the group still for a missing bone (animation_mixer.cpp:1892)', async () => {
+    const glb = await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR);
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const { renderer, hip } = await mountRig(glb, turn('Armature/Skeleton3D:Missing'));
+    await renderer.advanceFrames(4, 0.1);
+    expect(hip.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    expect(hip.parent!.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('Missing'))).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it.each([
+    ['joint', 'Rig', '', 'Hip'],
+    [
+      'appended bone',
+      'Rig',
+      `[node name="Skeleton3D" parent="Rig"]
+bones/3/name = "Extra"
+bones/3/parent = 1
+[node name="Sword" parent="Rig/Skeleton3D"]
+bone_idx = 3`,
+      'Extra',
+    ],
+    ['top level', 'Rig', '[node name="Sword" parent="Rig/Skeleton3D"]\ntop_level = true', 'Hip'],
+    [
+      'external skeleton',
+      'Other',
+      `[node name="Other" parent="." instance=ExtResource("rig")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,7,0,0)
+[node name="Sword" parent="Other/Skeleton3D"]
+external_skeleton = NodePath("../../../Rig/Skeleton3D")
+use_external_skeleton = true
+bone_name = "Sword"`,
+      'Hip',
+    ],
+  ])(
+    'carries a typed child on Sword (%s) through the Godot 4.6.3 skeleton_updated samples',
+    async (_, model, edits, bone) => {
+      const { renderer, root, hip } = await mountRig(
+        await skeletonGlb(),
+        turn(`Skeleton3D:${bone}`),
+        `${edits}
+[node name="Marker" type="Node3D" parent="${model}/Skeleton3D/Sword"]`
+      );
+      const marker = objectAt(root, 'Marker');
+      for (const [time, z, w, x, y] of [
+        [0, 0, 1, 1.5, 0.5],
+        [0.25, 0.382683, 0.92388, 0.707107, 1.414214],
+        [0.5, 0.707107, 0.707107, -0.5, 1.5],
+      ] as const) {
+        await renderer.advanceFrames(1, time === 0 ? 0 : 0.25);
+        root.updateMatrixWorld(true);
+        const rotation = [0, 0, expect.closeTo(z, 5), expect.closeTo(w, 5)];
+        expect(hip.quaternion.toArray()).toEqual(bone === 'Hip' ? rotation : [0, 0, 0, 1]);
+        expect(hip.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([0, 0, 0]);
+        expect(marker.getWorldQuaternion(new THREE.Quaternion()).toArray()).toEqual(rotation);
+        expect(marker.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([
+          expect.closeTo(bone === 'Hip' ? x : 0, 5),
+          expect.closeTo(bone === 'Hip' ? y : 0, 5),
+          0,
+        ]);
+      }
+      await stop();
+      root.updateMatrixWorld(true);
+      expect(marker.getWorldQuaternion(new THREE.Quaternion()).toArray()).toEqual([0, 0, 0, 1]);
+      expect(marker.getWorldPosition(new THREE.Vector3()).toArray()).toEqual(
+        bone === 'Hip' ? [1.5, 0.5, 0] : [0, 0, 0]
+      );
+    }
+  );
 });

@@ -10,7 +10,11 @@ import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { DispatchedScene } from './DispatchedScene';
 import { useOptionalSelection, type SelectionContextValue } from '../contexts/SelectionContext';
-import { AnimatedValueProvider } from '../contexts/AnimatedValueContext';
+import {
+  AnimatedValueProvider,
+  useAnimatedValueRegistry,
+  type AnimatedValueRegistry,
+} from '../contexts/AnimatedValueContext';
 import { AnimatedBonePosesProvider } from '../contexts/AnimatedBonePosesContext';
 import {
   AnimationTransportProvider,
@@ -37,9 +41,11 @@ afterEach(async () => {
 });
 
 let transport: AnimationTransport;
+let values: AnimatedValueRegistry;
 let selection: SelectionContextValue | null;
 function Capture() {
   transport = useAnimationTransport();
+  values = useAnimatedValueRegistry();
   selection = useOptionalSelection();
   return null;
 }
@@ -108,7 +114,7 @@ export async function mountWithPlayer(
     </AnimationTransportProvider>
   );
   mounted.push(renderer);
-  return { renderer, fake };
+  return { renderer, fake, transport, values };
 }
 
 /** The root of the three scene `renderer` mounted. */

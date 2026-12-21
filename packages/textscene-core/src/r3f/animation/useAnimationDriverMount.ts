@@ -20,6 +20,8 @@ interface UseAnimationDriverMountParams {
   object: Object3D | null;
   /** The clips the driver owns (built by the caller), for their names and durations. */
   clips: AnimationClip[];
+  /** Stable library order when a target changes the mixer templates without changing the player. */
+  library?: readonly { name: string }[];
   /**
    * Binds `clips` to the objects they move. The mixer build calls it, and so does an AnimationTree
    * that plays these clips, so both bind against the scene as it stands then.
@@ -88,10 +90,11 @@ export function useAnimationDriverMount(
   // Registered while selected, even with zero clips, so the Animation tab shows
   // "no animations" for an instanced driver outside the parse-time flattenedNodes.
   const { registerPlayer } = transport;
+  const library = params.library ?? clips;
   useEffect(() => {
     if (!isActive) return;
-    return registerPlayer({ clips: clips.map((c) => c.name), durations, autoplay, loops, speedScale });
-  }, [isActive, clips, durations, autoplay, loops, speedScale, registerPlayer]);
+    return registerPlayer({ clips: library.map((c) => c.name), durations, autoplay, loops, speedScale });
+  }, [isActive, library, durations, autoplay, loops, speedScale, registerPlayer]);
 
   // Published whenever clips are loaded, selected or not, so an AnimationTree
   // whose `anim_player` resolves here can root its blended mixer.

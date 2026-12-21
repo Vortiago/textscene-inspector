@@ -14,10 +14,19 @@ import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
 import { useGlbRoot } from './GlbInstanceContext';
 import { GlbMeshInstances } from './GlbMeshInstances';
-import { useLiveScenePass } from '../../liveScenePass';
+import { liveScenePassResults } from '../../liveScenePass';
 import { useWorldRoot } from '../../parentSpaceScope';
-import { glbFrameSeats } from './glbFrameSeats';
+import { glbFrameSeats, type GlbFrameSeats } from './glbFrameSeats';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
+import { useLiveTreeSelection, type SharedLiveTree } from '../../useLiveSceneTree';
+import { liveTreeOf } from '../../liveSceneTree';
+import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
+import { useAnimatedBonePoses } from '../../contexts/AnimatedBonePosesContext';
+import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
+import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
+import type { ResourceSnapshot } from '../../../resources/reading';
+import { sameEntries } from '../../../utils/sameEntries';
+import { poseTree } from './glbPoseTree';
 import { prepareGlbJoints } from './glbBonePoses';
 import { frameMembers } from './glbFrameOverrides';
 import { glbNodeLinks } from './glbNodeLinks';
@@ -62,6 +71,33 @@ interface GLBSceneRootProperties {
   glbPath: string;
 }
 
+interface PoseInputs {
+  seats: GlbFrameSeats;
+  rigs: ReadonlyMap<string, PosedSkeleton>;
+}
+
+function samePoseInputs(previous: PoseInputs, next: PoseInputs) {
+  return previous.seats === next.seats && sameEntries(previous.rigs, next.rigs);
+}
+
+function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints>) {
+  return ({ roots, ctx }: SharedLiveTree, snapshot: ResourceSnapshot) => {
+    const tree = liveTreeOf(roots, ctx);
+    const seats = liveScenePassResults(glbFrameSeats, tree, snapshot).get(rootPath);
+    if (!seats) return undefined;
+    const projected = poseTree(tree);
+    const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
+    const bindings = sceneAttachments(tree, snapshot);
+    const rigs = new Map<string, PosedSkeleton>();
+    for (const path of joints.bySkeleton.keys()) {
+      const link = projected.at(pathUnder(rootPath, path));
+      if (link && isSkeleton3D(link.step))
+        rigs.set(link.path, posedSkeletonOf(link, projected, patches, bindings));
+    }
+    return { seats, rigs };
+  };
+}
+
 export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   // createSceneProcessor fills `properties` as a Record, so cast through unknown.
   const props = node.properties as unknown as GLBSceneRootProperties;
@@ -87,12 +123,24 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     return applyPhysicalLightUnits(writes);
   }, [object, entries, physical, root.rawProperties, overrides]);
   const worldRoot = useWorldRoot();
-  const seats = useLiveScenePass(glbFrameSeats, object && importedBoneTables(object) ? root.path : null);
+  const tables = object && importedBoneTables(object);
+  const select = useMemo(
+    () => (tables && root.path !== null ? poseInputs(root.path, prepareGlbJoints(entries)) : null),
+    [tables, root.path, entries]
+  );
+  const inputs = useLiveTreeSelection(select, samePoseInputs);
+  const seats = inputs?.seats;
   // The clone is per consumer and stable, so re-applying on a change of its inputs is enough.
-  useMemo(() => {
+  const prepared = useMemo(() => {
     if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties, seats, worldRoot);
-  }, [object, overrides, entries, root.rawProperties, seats, worldRoot]);
+    if (!tables || root.path === null) return;
+    return { joints: prepareGlbJoints(entries), path: root.path };
+  }, [object, overrides, entries, root.rawProperties, seats, worldRoot, tables, root.path]);
 
+  const registryPoses = useAnimatedBonePoses();
+  useLayoutEffect(() => {
+    if (prepared && inputs) return prepared.joints.follow(prepared.path, registryPoses, inputs.rigs);
+  }, [prepared, inputs, registryPoses]);
   useInstancingNodeTransform(object, root.rawProperties);
   const uniquePaths = useUniqueNamePaths(root.path);
   const links = useMemo(

@@ -300,6 +300,32 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.9);
   });
 
+  it.each([false, true])(
+    'pauses a rebuilt reverse play at the drawn frame unless explicitly seeking (%s)',
+    async (seek) => {
+      const reportTime = vi.fn();
+      const rebuilt = makeMixer();
+      const view = (playState: PlayState, transportTime: number, seeks: number) => (
+        <Harness
+          playState={playState}
+          transportTime={transportTime}
+          seeks={seeks}
+          speedScale={-1}
+          mixerBox={playState === 'playing' ? makeMixer() : rebuilt}
+          reportTime={reportTime}
+        />
+      );
+      const renderer = await ReactThreeTestRenderer.create(view('playing', 1, 1));
+      await renderer.advanceFrames(1, 0.25);
+      reportTime.mockClear();
+      await renderer.update(view('paused', 0.5, seek ? 2 : 1));
+      await renderer.advanceFrames(1, 0.1);
+      expect(moverOf(rebuilt).position.x).toBeCloseTo(seek ? 5 : 7.5);
+      if (seek) expect(reportTime).not.toHaveBeenCalled();
+      else expect(reportTime).toHaveBeenCalledWith(0.75, { immediate: true });
+    }
+  );
+
   it('samples the new action at the transport time while paused', async () => {
     const first = makeMixer();
     const renderer = await ReactThreeTestRenderer.create(
@@ -312,24 +338,26 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     expect(moverOf(rebuilt).position.x).toBeCloseTo(3);
   });
 
-  it('runs the new action on the return pass of a ping-pong the old one drew', async () => {
-    const asPingPong: PlaybackLoopParams['configureAction'] = (action) =>
-      action.setLoop(THREE.LoopPingPong, Infinity);
-    const view = (mixerBox: ReturnType<typeof makeMixer>) => (
+  it.each([
+    [THREE.LoopPingPong, 7],
+    [THREE.LoopRepeat, 9],
+  ] as const)('rebuilds on a ping-pong return pass with loop mode %s', async (mode, x) => {
+    const view = (mixerBox: ReturnType<typeof makeMixer>, loop: THREE.AnimationActionLoopStyles) => (
       <Harness
         playState="playing"
         transportTime={0}
         reportTime={() => {}}
         mixerBox={mixerBox}
-        configureAction={asPingPong}
+        reconfigureKey={loop}
+        configureAction={(action) => action.setLoop(loop, Infinity)}
       />
     );
-    const renderer = await ReactThreeTestRenderer.create(view(makeMixer()));
+    const renderer = await ReactThreeTestRenderer.create(view(makeMixer(), THREE.LoopPingPong));
     await renderer.advanceFrames(4, 0.3);
     const rebuilt = makeMixer();
-    await renderer.update(view(rebuilt));
+    await renderer.update(view(rebuilt, mode));
     await renderer.advanceFrames(1, 0.1);
-    expect(moverOf(rebuilt).position.x).toBeCloseTo(7);
+    expect(moverOf(rebuilt).position.x).toBeCloseTo(x);
   });
 
   it('configures the new action as it configured the old one', async () => {
