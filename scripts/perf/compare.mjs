@@ -298,6 +298,57 @@ function frameCpuMetrics({ cpuProfile, cpuMs, frames }, problem, setup, coverage
   return { cpuMs, medianMs, p90Ms, maxMs };
 }
 
+function comparableDevice(device) {
+  const url = new URL(device.url);
+  url.port = '';
+  return { ...device, url: url.href };
+}
+
+// An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
+function liveFrameRun(report, index) {
+  const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views } = report ?? {};
+  const invalid = () => new Error(`Invalid live frame recording ${index + 1}`);
+  if (
+    !fixture ||
+    !browser ||
+    !isCount(frames) ||
+    !frames ||
+    !isCount(warmup) ||
+    typeof inGame !== 'boolean' ||
+    typeof playShaders !== 'boolean' ||
+    !Array.isArray(views) ||
+    !views.length
+  )
+    throw invalid();
+  const rows = new Map();
+  const devices = views.map((view, i) => {
+    const { device, timings, fps, frameMs, cpuMs, drawCallsPerFrame } = view ?? {};
+    if (
+      view?.stall ||
+      view?.frames !== frames ||
+      !device?.gpu ||
+      !hasViewSize(device.canvas) ||
+      !URL.canParse(device.url) ||
+      !timings
+    )
+      throw invalid();
+    const { gpuMs, particleStepsPerFrame, particleReadbacksPerFrame } = timings;
+    const metrics = {
+      fps,
+      frameMs,
+      cpuMs,
+      drawCallsPerFrame,
+      particleStepsPerFrame,
+      particleReadbacksPerFrame,
+    };
+    if (gpuMs !== null) metrics.gpuMs = gpuMs;
+    if (!fps || !frameMs || Object.values(metrics).some((n) => !Number.isFinite(n) || n < 0)) throw invalid();
+    rows.set(`${fixture} view ${i + 1}`, { metrics });
+    return { ...comparableDevice(device), mode: view.mode };
+  });
+  return { setup: { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices }, rows };
+}
+
 /** A host GPU report of one settled capture. Only the preview server port may change between runs. */
 function gpuRun(report, index) {
   const { recording, capture, browser } = report ?? {};
@@ -382,9 +433,7 @@ function gpuRun(report, index) {
     if (!key.every((value) => typeof value === 'string')) throw problem('invalid draw label');
     add(`Draw ${JSON.stringify(key)}`, { gpuMs: d.gpuMs, callsPerFrame: d.callsPerFrame });
   }
-  const url = new URL(device.url);
-  url.port = '';
-  const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks };
+  const setup = { browser, capture, device: comparableDevice(device), mode, displayTicks };
   const coverage = { gpuSamples, gpuPending, gpuDropped };
   if (recording.host !== undefined) {
     const { processors, available, wallMs, busyPercent, pressurePercent } = recording.host ?? {};
@@ -572,7 +621,8 @@ export function compareReports(reports) {
   );
   const jobs = reports.some((report) => report?.profile !== undefined);
   const uploads = reports.some((report) => report?.uploads !== undefined);
-  const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : run;
+  const live = reports.some((report) => report?.views !== undefined && report?.frames !== undefined);
+  const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : live ? liveFrameRun : run;
   const runs = allocations ? allocationRuns(reports) : reports.map(read);
   if (read === uploadRun && !allocations) compareReplyWindows(reports, runs);
   if (jobs) compareJobProfiles(reports, runs);

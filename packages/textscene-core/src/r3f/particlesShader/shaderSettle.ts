@@ -32,7 +32,7 @@ import {
 } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
-import { withFrameStep } from '../frameProfile/frameProfile';
+import { countParticleWork, withFrameStep } from '../frameProfile/frameProfile';
 import { inFrameTurn } from './frameBudget';
 import { particleFrame, particlesOfWords, type WordParticles } from './particleWords';
 
@@ -289,7 +289,10 @@ export class ShaderParticles {
     await inFrameTurn(
       () =>
         signal.aborted ||
-        withFrameStep(renderer, 'Particles', () => process.step(renderer, frames, stepPush)),
+        withFrameStep(renderer, 'Particles', () => {
+          countParticleWork(renderer, 'particleSteps');
+          process.step(renderer, frames, stepPush);
+        }),
       this.invocations
     );
     return signal.aborted ? undefined : emissions;
@@ -307,6 +310,7 @@ export class ShaderParticles {
     signal: AbortSignal,
     emissions: ParticleEmissions | null
   ): Promise<ShaderSettle | null> {
+    countParticleWork(renderer, 'particleReadbacks');
     const words = await this.process.readAsync(renderer);
     if (signal.aborted) return null;
     const { elementPose } = this;
