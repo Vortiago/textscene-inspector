@@ -548,11 +548,7 @@ class TemplateParser implements TemplateScope {
       name,
       rname,
       returns,
-      parameters: args.map(({ type, qualifier, arraySize }) => ({
-        type,
-        qualifier,
-        ...(arraySize !== undefined ? { arraySize } : {}),
-      })),
+      parameters: args,
     });
     this.functions.set(rname, overloads);
     return name;

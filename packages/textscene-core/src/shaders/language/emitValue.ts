@@ -2,7 +2,7 @@ import { array, int, property, Var } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { constantNode } from './emitConstant.js';
 import { element } from './emitOperation.js';
-import type { StructNode, ValueType } from './shaderTree.js';
+import type { StructOf, ValueType } from './shaderTree.js';
 import { filledLanes, shapeOf } from './types.js';
 
 /** An array: its element count and each element, at a constant or a computed index. */
@@ -43,9 +43,6 @@ export function uniformView<View extends ArrayValue | StructValue>(view: View): 
 /** The id `uniformView` gave `value`, or nothing for a value that may read the caller's variables. */
 export const uniformViewId = (value: Value): number | undefined =>
   (value as { readonly uniformViewId?: number }).uniformViewId;
-
-/** The struct a type names, or nothing for a value type. */
-export type StructOf = (type: ValueType) => StructNode | undefined;
 
 /** A value-type variable starts undefined, as a GLSL local does, and an array starts at zero. */
 export function declareVariables(type: ValueType, arraySize: number, structOf: StructOf): Value {

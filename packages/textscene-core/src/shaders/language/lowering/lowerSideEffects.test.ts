@@ -69,6 +69,62 @@ describe('lowerSideEffects', () => {
     );
   });
 
+  it.each(['Data', 'image2D', 'texture2D', 'samplerSettings'])(
+    'copies a %s input after a later write unless the parameter is const',
+    (type) => {
+      const source = (qualifier: string) =>
+        [
+          `struct ${type} { float x; };`,
+          `float read_val(${qualifier}${type} a, float ignored) { return a.x; }`,
+          `float change(inout ${type} a) { a.x = 2.0; return a.x; }`,
+          `float probe(${type} a) { return read_val(a, change(a)); }`,
+        ].join('\n');
+      expect(lowered(source(''))).toContain('return read_val(a, change(a));');
+      expect(lowered(source('const '))).toContain(
+        `${type} lowered_value_1 = a;\n\treturn read_val(lowered_value_1, change(a));`
+      );
+    }
+  );
+
+  it('keeps an input index and a computed value before a later write', () => {
+    const signature = 'float f(float a[2], int i) {';
+    expect(
+      lowered(
+        'float read_val(float a, float b, int c) { return a + b; } ' +
+          signature +
+          ' return read_val(a[i], a[i] + 1.0, i++); }'
+      )
+    ).toBe(
+      text(
+        signature,
+        [
+          'int lowered_value_1 = i;',
+          'float lowered_value_2 = (a[i] + 1.0);',
+          'return read_val(a[lowered_value_1], lowered_value_2, i++);',
+        ],
+        '}'
+      )
+    );
+  });
+
+  it('saves a stepped input index once while the next argument changes its element', () => {
+    const signature = 'float f(float a[2], int i) {';
+    expect(
+      lowered(
+        'float read_val(float x, float ignored) { return x; } ' +
+          'float change(inout float x) { x = 2.0; return x; } ' +
+          signature +
+          ' return read_val(a[i++], change(a[0])); }'
+      )
+    ).toBe(
+      text(
+        signature,
+        ['int lowered_value_1 = i++;', 'return read_val(a[lowered_value_1], change(a[0]));'],
+        '}'
+      )
+    );
+  });
+
   it('runs one side of a select that writes, in an if', () => {
     expect(lowered('int f(int a, bool c) { return c ? a++ : a--; }')).toBe(
       text(

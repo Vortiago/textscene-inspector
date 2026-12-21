@@ -151,6 +151,26 @@ function qualifierProbes() {
       'int stepUp(inout int x) { x += 1; return x * 10; } int probe(int a) { int b = a; int c = stepUp(b) + b; return c; }',
     ],
     [
+      'in-and-const-before-inout',
+      ['in', 'const', 'inout', 'struct', CALL],
+      [
+        'struct image2D { float x; };',
+        'float change(inout image2D a) { a.x = 2.0; return a.x; }',
+        'vec3 read_vals(in image2D a, const image2D b, float c, float ignored) { return vec3(a.x, b.x, c); }',
+        'vec3 probe(float x) { image2D a = image2D(x); return read_vals(a, a, a.x + 1.0, change(a)); }',
+      ].join('\n'),
+    ],
+    [
+      'stepped-index-before-inout',
+      ['inout', 'OP_POST_INCREMENT(int)', CALL],
+      [
+        'float change(inout float x) { x = 2.0; return x; }',
+        'float read_val(float x, float ignored) { return x; }',
+        'vec2 probe(float x) { float a[2] = float[2](x, 5.0); int i = 0;',
+        'float value = read_val(a[i++], change(a[0])); return vec2(value, float(i)); }',
+      ].join('\n'),
+    ],
+    [
       'inout-read-after-a-writing-argument',
       INOUT,
       'void addTo(inout float x, float y) { x += y; } float probe(float a) { float b = a; addTo(b, b = 2.0); return b; }',

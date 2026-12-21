@@ -6,11 +6,10 @@ import {
   isStructValue,
   uniformView,
   type ArrayValue,
-  type StructOf,
   type StructValue,
   type Value,
 } from '../language/emitValue.js';
-import type { StructMember } from '../language/shaderTree.js';
+import type { StructMember, StructOf } from '../language/shaderTree.js';
 import { initialValue, VECTORS } from './initialValue.js';
 import { TemplateBlock, type BlockMemberWriter } from './templateBlock.js';
 import { CONSTRUCTORS } from '../language/emitConstant.js';

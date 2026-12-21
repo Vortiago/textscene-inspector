@@ -149,6 +149,21 @@ describe('transpileShadingLanguage', () => {
     expect(glsl).toMatch(/\btexture(?:Lod)?\(/);
   });
 
+  it.each(['image2D', 'texture2D', 'sampler', 'samplerSettings'])(
+    'passes a user struct named %s by its fields',
+    (type) => {
+      const glsl = glslOf(
+        [
+          `struct ${type} { float x; };`,
+          `float read_val(${type} a) { return a.x; }`,
+          `float probe(float seed) { return read_val(${type}(seed)); }`,
+        ].join('\n'),
+        [uniform(1)]
+      );
+      expect(glsl).toContain('float sl0_read_val ( float p0 )');
+    }
+  );
+
   it('declares a sampler for each uniform while two read one default texture', () => {
     const source = [
       'uniform sampler2D a;',

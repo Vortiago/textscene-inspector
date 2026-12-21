@@ -97,6 +97,17 @@ describe('parseTemplateStage', () => {
     expect(inFunction('uint u = 1u;\nuint c = bitCount(u);')).toContain('uint c = uint(bitCount(u));');
   });
 
+  it('keeps the const inputs of a template call for argument evaluation', () => {
+    const stage = parsed(
+      'void read_vals(float a, const float b, float c) {}\nvoid main() { float x = 1.0; read_vals(x, x, x++); }'
+    );
+    const main = stage.declarations.at(-1);
+    expect(main?.kind === 'function' && main.body.statements.at(-1)).toMatchObject({
+      function: 'read_vals',
+      constInputs: [false, true, false],
+    });
+  });
+
   it('keeps the slot of a stage function where a material puts its code', () => {
     const [main] = parsed('void main() {\n#CODE : SKY\n}').declarations;
     expect(main?.kind === 'function' && main.body.statements).toEqual([

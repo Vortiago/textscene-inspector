@@ -7,6 +7,7 @@ import type {
   FunctionNode,
   OperatorNode,
   Statement,
+  StructOf,
   VariableNode,
 } from '../shaderTree.js';
 import { arraySizeOf, isCall, subExpressions, withSubExpressions } from '../treeWalk.js';
@@ -15,13 +16,19 @@ import type { FreshNames } from './freshNames.js';
 import { assign, declaration, flow, flowBody, ifStatement, not, variable } from './nodes.js';
 import { rewriteFunction } from './rewrite.js';
 
-export function lowerSideEffects(definition: FunctionNode, names: FreshNames): FunctionNode {
+export function lowerSideEffects(
+  definition: FunctionNode,
+  names: FreshNames,
+  structOf?: StructOf
+): FunctionNode {
   // A module-wide cache makes GC process every expression across many shader edits at once.
   const isHoisted = perObject(
     (part: Expression): boolean =>
       writtenTargets(part).length > 0 || isArraySelect(part) || subExpressions(part).some(isHoisted)
   );
-  return rewriteFunction(definition, (statement) => new Hoist(names, isHoisted).statement(statement));
+  return rewriteFunction(definition, (statement) =>
+    new Hoist(names, isHoisted, structOf).statement(statement)
+  );
 }
 
 /** The statements one statement's writes become, gathered in GLSL's order of evaluation. */
@@ -30,7 +37,8 @@ class Hoist {
 
   constructor(
     private readonly names: FreshNames,
-    private readonly isHoisted: (part: Expression) => boolean
+    private readonly isHoisted: (part: Expression) => boolean,
+    private readonly structOf?: StructOf
   ) {}
 
   /** `statement` after the statements its writes need, or `statement` alone when nothing moves. */
@@ -84,23 +92,19 @@ class Hoist {
     return this.inOrder(expression);
   }
 
-  /** GLSL reads each written place's indices at the call, so they are kept, never the value. */
+  /** glslang copies non-const inputs after evaluating all arguments (GlslangToSpv.cpp:6424). */
   private called(call: CallNode): Expression {
-    const operands: Expression[] = [];
     const isWritingPlaces = call.qualifiers.filter((qualifier) => qualifier !== 'in').length > 1;
-    let keptBefore = 0;
-    for (const [at, operand] of call.operands.entries()) {
-      if (this.isHoisted(operand)) {
-        for (let index = keptBefore; index < operands.length; index++) {
-          const isPlace = call.qualifiers[index] !== 'in';
-          operands[index] = isPlace ? this.place(operands[index]!, true) : this.kept(operands[index]!);
-        }
-        keptBefore = operands.length;
-      }
-      operands.push(
-        call.qualifiers[at] === 'in' ? this.expression(operand) : this.place(operand, isWritingPlaces)
-      );
-    }
+    let lastWrite = call.operands.length - 1;
+    while (lastWrite >= 0 && !this.isHoisted(call.operands[lastWrite]!)) lastWrite--;
+    const operands = call.operands.map((operand, index) => {
+      const beforeWrite = index < lastWrite;
+      if (call.qualifiers[index] !== 'in') return this.place(operand, beforeWrite || isWritingPlaces);
+      if (call.row.id === 'OP_CALL' && !call.constInputs?.[index] && beforeWrite)
+        return this.place(operand, true);
+      const value = this.expression(operand);
+      return beforeWrite ? this.kept(value) : value;
+    });
     return { ...call, operands };
   }
 
@@ -137,7 +141,9 @@ class Hoist {
     }
     if (target.kind === 'member' || target.kind === 'field')
       return { ...target, owner: this.place(target.owner, isValueWriting) };
-    return target;
+    // A computed argument already has a value when glslang saves its access chain.
+    if (target.kind === 'variable' || target.kind === 'constant') return target;
+    return this.declared(target, this.expression(target));
   }
 
   /** `c ? a : b` with a side that writes, or over arrays: `T t; if (c) t = a; else t = b;`. */
@@ -167,7 +173,7 @@ class Hoist {
 
   /** The statements that write `part` into `result`, its own writes ordered first. */
   private assignedIn(result: VariableNode, part: Expression): Statement[] {
-    const inner = new Hoist(this.names, this.isHoisted);
+    const inner = new Hoist(this.names, this.isHoisted, this.structOf);
     const value = inner.expression(part);
     return [...inner.statements, assign(result, value)];
   }
@@ -176,7 +182,7 @@ class Hoist {
   private kept(value: Expression): Expression {
     if (value.kind === 'constant') return value;
     // A sampler stays bound at the read. Only the indices selecting its texture can change.
-    if (isOpaqueType(value.type) || value.type === 'samplerExternalOES') {
+    if ((isOpaqueType(value.type) || value.type === 'samplerExternalOES') && !this.structOf?.(value.type)) {
       if (value.kind === 'operator' && value.op === 'OP_CONSTRUCT')
         return withSubExpressions(value, (operand) => this.kept(operand));
       return this.place(value, true);

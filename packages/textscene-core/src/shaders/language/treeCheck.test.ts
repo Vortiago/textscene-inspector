@@ -147,6 +147,12 @@ describe('treeFault', () => {
       );
     });
 
+    it('finds an input whose const qualifier differs from the function', () => {
+      expect(treeFault(withCall((call) => ({ ...call, constInputs: [true] })))).toMatch(
+        /the wrong const qualifier for the argument x of twice/
+      );
+    });
+
     it('finds a call at no line and column', () => {
       expect(
         treeFault(withCall((call) => ({ ...call, position: { ...call.position, line: 0, column: 0 } })))

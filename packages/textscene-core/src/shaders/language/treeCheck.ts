@@ -320,6 +320,8 @@ class FunctionCheck {
         return `a ${operand.type} for the argument ${argument.name} of ${call.function}`;
       if (call.qualifiers[index] !== argument.qualifier)
         return `the qualifier ${call.qualifiers[index]} for the argument ${argument.name} of ${call.function}`;
+      if (!!call.constInputs?.[index] !== !!argument.isConst)
+        return `the wrong const qualifier for the argument ${argument.name} of ${call.function}`;
       if (argument.qualifier !== 'in' && !PLACE_KINDS.has(operand.kind))
         return `a ${operand.kind} for the ${argument.qualifier} argument ${argument.name} of ${call.function}`;
       return this.expression(operand);
