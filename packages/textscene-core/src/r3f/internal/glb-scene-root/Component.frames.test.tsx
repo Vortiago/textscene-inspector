@@ -22,6 +22,9 @@ import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noS
 import { attachedRig, renamedAttachmentGlb } from './glbPoseTree.testkit';
 import { worldPosition } from './glbGraph.testkit';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { trackTargetFinder } from '../../animation/trackTargets';
+import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
@@ -86,6 +89,42 @@ function markerMesh(renderer: Awaited<ReturnType<typeof renderRig>>): THREE.Obje
   return mesh!;
 }
 
+it('highlights both Body rows on the mounted mesh while only the holder moves Cap', async () => {
+  const renderer = await renderRig([], skinnedRigGlb([0, 0, 0], { bodyChild: true }));
+  const { nodeObjectMap, objectPathMap } = selection;
+  const find = trackTargetFinder(nodeObjectMap);
+  const holderPath = 'Rig/Armature/Body';
+  const meshPath = 'Rig/Armature/Skeleton3D/Body';
+  const holder = find(holderPath)!;
+  const cap = find(holderPath + '/Cap')!;
+  const mesh = find(meshPath)!;
+  expect(mesh.type).toBe('SkinnedMesh');
+  expect(renderer.scene.instance.getObjectById(mesh.id)).toBe(mesh);
+  expect(nodeObjectMap.get(holderPath)).toBe(mesh);
+  expect(nodeObjectMap.get(meshPath)).toBe(mesh);
+  expect(objectPathMap.get(mesh)).toBe(meshPath);
+  expect(cap.parent).toBe(holder);
+  holder.position.x = 7;
+  renderer.scene.instance.updateMatrixWorld(true);
+  expect(cap.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(7);
+  expect(mesh.position.x).toBe(0);
+  expect(godotMatrixWorld(mesh, new THREE.Matrix4()).elements[12]).toBeCloseTo(0);
+  await renderer.unmount();
+  expect(nodeObjectMap.has(holderPath)).toBe(false);
+  expect(nodeObjectMap.has(meshPath)).toBe(false);
+  expect(objectPathMap.has(mesh)).toBe(false);
+  expect(find(meshPath)).toBeNull();
+});
+
+it('selects a primitive without binding a transform track to it', async () => {
+  const renderer = await renderRig([], nodesGlb([{ name: 'Multi', mesh: 1 }]));
+  const objects = selection.nodeObjectMap;
+  const part = [...objects.keys()].find((key) => key.startsWith('Rig/Multi/'))!;
+  expect(objects.get(part)?.type).toBe('Mesh');
+  expect(trackTargetFinder(objects)(part)).toBeNull();
+  await renderer.unmount();
+});
+
 describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
   it('selects an authored Hand separately from the joint it shares a name with', async () => {
     const glb = nodesGlb([{ name: 'Hand' }], { skins: [{ joints: [0] }] });
@@ -94,6 +133,9 @@ describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
       selection.nodeObjectMap.get('Rig/Skeleton3D/Hand')?.getObjectByProperty('isMesh', true)
     ).toBeDefined();
     expect(selection.nodeObjectMap.get('Rig/Skeleton3D/Hand@1')?.type).toBe('Bone');
+    const find = trackTargetFinder(selection.nodeObjectMap);
+    expect(find('Rig/Skeleton3D/Hand@1')).toBeNull();
+    expect(find('Rig/Skeleton3D/Hand')?.name).toBe('Hand');
   });
 
   it.each([true, false])(

@@ -4,15 +4,17 @@
  * children are already there, since the instanced scene is built first. The viewport gives the
  * attached nodes that tree order, as the scene tree lists them.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { nodeComponentRegistry, type NodeComponentProps } from '../../NodeComponentRegistry';
 import { compareTreeOrder, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
-import { rigScene } from './glbPoseTree.testkit';
+import * as visibilityScene from '../../visibilityRange/visibilityScene';
+import { contextOver } from '../../liveSceneTree.testkit';
+import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
-import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { resolveLiveEntry } from '../../liveSceneTree';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -25,7 +27,7 @@ import '../../nodes/index';
 
 const GLB_PATH = 'res://rig.glb';
 
-/** Written by each `OrderProbe` as it renders, by node name. Emptied by `treeOrdersOf`. */
+/** Written by each `OrderProbe` as it renders, by node name. Emptied by `treeOrderOfAAgainstB`. */
 const probedOrders = new Map<string, TreeOrder>();
 
 function OrderProbe({ node }: NodeComponentProps) {
@@ -34,8 +36,7 @@ function OrderProbe({ node }: NodeComponentProps) {
 }
 nodeComponentRegistry.register({ typeName: 'OrderProbe', Component: OrderProbe });
 
-/** Two probes attached to the GLB object `Body`, `B` written second with the given `index=`. */
-const sceneWith = (bIndex: string) => `[gd_scene format=3]
+const header = `[gd_scene format=3]
 
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
 
@@ -43,7 +44,10 @@ const sceneWith = (bIndex: string) => `[gd_scene format=3]
 
 [node name="Rig" parent="." instance=ExtResource("1")]
 
-[node name="A" type="OrderProbe" parent="Rig/Body"]
+`;
+const sceneWith = (bIndex: string) =>
+  header +
+  `[node name="A" type="OrderProbe" parent="Rig/Body"]
 
 [node name="B" type="OrderProbe" parent="Rig/Body"${bIndex}]
 `;
@@ -59,17 +63,18 @@ function rigGlb(): THREE.Object3D {
 }
 
 /** Negative when `A` enters the tree before `B`. */
-async function treeOrderOfAAgainstB(source: string): Promise<number> {
+async function treeOrderOfAAgainstB(source: string, glb = rigGlb()): Promise<number> {
   probedOrders.clear();
   const scene = new TscnParser().parse(source);
   const fake = createFakeResourceLoader();
-  seedGlbInstance(fake, GLB_PATH, rigGlb());
-  await ReactThreeTestRenderer.create(
+  seedGlbInstance(fake, GLB_PATH, glb);
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneStack loader={fake.loader} scene={scene}>
       <NodeDispatcher nodes={scene.nodes} />
     </SceneStack>
   );
   await settleLoads();
+  await renderer.unmount();
   const a = probedOrders.get('A');
   const b = probedOrders.get('B');
   if (!a || !b) throw new Error(`expected both probes to render, got ${[...probedOrders.keys()]}`);
@@ -94,26 +99,52 @@ describe('the tree order of typed nodes attached to a GLB object', () => {
   });
 });
 
-it('places an indexed child below its BoneAttachment3D in the live tree', async () => {
-  const glb = await createGLBMesh(
-    nodesGlb(
-      [
-        { name: 'Armature', children: [1] },
-        { name: 'Hand', children: [2] },
-        { name: 'Sword', mesh: 0 },
-      ],
-      { skins: [{ joints: [1] }] }
-    ),
-    NO_SIDECAR
-  );
-  const { tree } = await rigScene(
-    '[node name="Marker" type="Node3D" parent="Model/Armature/Skeleton3D/Hand" index="0"]',
-    glb
-  );
-  const path = 'Root/Model/Armature/Skeleton3D/Hand';
-  expect(resolveLiveEntry(path + '/Marker', tree.roots, tree.ctx)?.node.name).toBe('Marker');
-  expect(resolveLiveEntry(path, tree.roots, tree.ctx)?.node.children.map((child) => child.name)).toEqual([
-    'Marker',
-    'Sword',
-  ]);
+afterEach(() => {
+  vi.restoreAllMocks();
 });
+
+it.each([
+  [0, 'B D Sword Tip C Body Skin A Tail'],
+  [1, 'Sword Tip D C B Body Skin A Tail'],
+  [99, 'Sword Tip C D Body Skin A B Tail'],
+  [1, 'Sword Tip D C B Body Skin A Tail', 'Body Sword Tip D C B Skin A Tail'],
+] as const)(
+  'orders mounted probes and meshes at index %i (%#)',
+  async (index, expected, physical?: string) => {
+    const glb = await createGLBMesh(RIG_GLB, NO_SIDECAR);
+    // Put Body before Hip in Three while keeping Body after the attachment in Godot.
+    if (physical) glb.getObjectByName('Armature')!.children.reverse();
+    const rig = 'Rig/Armature/Skeleton3D';
+    const source =
+      header +
+      `
+[node name="Tail" type="OrderProbe" parent="Rig/Armature" index="1"]
+[node name="A" type="OrderProbe" parent="${rig}"]
+[node name="B" type="OrderProbe" parent="${rig}" index="${index}"]
+[node name="C" type="OrderProbe" parent="${rig}/Hip"]
+[node name="D" type="OrderProbe" parent="${rig}/Hip" index="${index}"]
+[node name="Tip" type="OrderProbe" parent="${rig}/Hip/Sword"]
+[node name="Skin" type="OrderProbe" parent="${rig}/Body"]
+`;
+    const scene = new TscnParser().parse(source);
+    const ctx = contextOver(scene, { [GLB_PATH]: synthesiseGLBScene(GLB_PATH) }, { [GLB_PATH]: glb });
+    const arm = resolveLiveEntry('Root/Rig/Armature', scene.nodes, ctx)!.node;
+    const names: string[] = [];
+    function walk(node: typeof arm) {
+      if (node.type === 'OrderProbe' || node.name === 'Sword' || node.name === 'Body') names.push(node.name);
+      node.children.forEach(walk);
+    }
+    walk(arm);
+    expect(names).toEqual(expected.split(' '));
+    const register = vi.spyOn(visibilityScene, 'registerVisibilityInstance');
+    await treeOrderOfAAgainstB(source, glb);
+    const orders = new Map(probedOrders);
+    for (const [, { links }] of register.mock.calls) {
+      if (links.path) orders.set(links.path.split('/').at(-1)!, links.order);
+    }
+    const ordered = [...orders].sort(([, a], [, b]) => compareTreeOrder(a, b));
+    for (let i = 1; i < ordered.length; i++)
+      expect(compareTreeOrder(ordered[i - 1]![1], ordered[i]![1])).toBeLessThan(0);
+    expect(ordered.map(([name]) => name)).toEqual((physical ?? expected).split(' '));
+  }
+);

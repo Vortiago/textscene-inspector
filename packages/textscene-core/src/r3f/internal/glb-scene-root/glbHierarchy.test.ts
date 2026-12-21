@@ -6,7 +6,6 @@ import { readdirSync } from 'node:fs';
 import { fileBytes } from '@textscene/dev-kit';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
-import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import {
   gltfJsonText,
@@ -21,9 +20,8 @@ import {
   flattenGlbObjects,
   glbObjectName,
   glbRows,
-  glbChildrenBelow,
+  glbChildren,
   glbSceneRootChildren,
-  glbSubtreeEnd,
   GLB_ANIMATION_PLAYER_NAME,
 } from './glbHierarchy';
 import { sliceClip } from '../../../resources/formats/glb/testing/sliceClip';
@@ -268,59 +266,6 @@ describe('glbSceneRootChildren host order', () => {
   });
 });
 
-describe('glbChildrenBelow', () => {
-  /** A GLB whose object `body` holds `arm` and `leg`. */
-  function rig() {
-    const root = new THREE.Group();
-    const body = named(new THREE.Group(), 'body');
-    body.add(named(new THREE.Group(), 'arm'), named(new THREE.Group(), 'leg'));
-    root.add(body);
-    return flattenGlbObjects(root);
-  }
-
-  const BODY = 0;
-  const ARM = 1;
-  const LEG = 2;
-
-  it('lists a node with no index after the objects of its target', () => {
-    const node = makeNode('Node', 'Node');
-
-    expect(glbChildrenBelow(rig(), [{ node, target: BODY }]).get(BODY)).toEqual([
-      { entry: ARM },
-      { entry: LEG },
-      node,
-    ]);
-  });
-
-  it('moves a node to its index among the objects of its target', () => {
-    const node = { ...makeNode('Node', 'Node'), index: 1 };
-
-    expect(glbChildrenBelow(rig(), [{ node, target: BODY }]).get(BODY)).toEqual([
-      { entry: ARM },
-      node,
-      { entry: LEG },
-    ]);
-  });
-
-  it('adds the nodes of one target in authored order', () => {
-    const first = makeNode('First', 'Node');
-    const second = { ...makeNode('Second', 'Node'), index: 0 };
-
-    expect(
-      glbChildrenBelow(rig(), [
-        { node: first, target: BODY },
-        { node: second, target: BODY },
-      ]).get(BODY)
-    ).toEqual([second, { entry: ARM }, { entry: LEG }, first]);
-  });
-
-  it('lists only the targets that gain a node', () => {
-    const node = makeNode('Node', 'Node');
-
-    expect([...glbChildrenBelow(rig(), [{ node, target: LEG }]).keys()]).toEqual([LEG]);
-  });
-});
-
 describe('glbSceneRootChildren per GLB', () => {
   function rootWithBody(): THREE.Group {
     const root = new THREE.Group();
@@ -354,38 +299,12 @@ describe('glbSceneRootChildren per GLB', () => {
 
 describe('flattenGlbObjects', () => {
   it('lists a node, then everything below it, before its next sibling', () => {
-    // `glbSubtreeEnd` finds the end of a node's subtree by scanning on from it.
     const root = new THREE.Group();
     const first = named(new THREE.Group(), 'first');
     first.add(named(new THREE.Group(), 'inner'));
     root.add(first, named(new THREE.Group(), 'second'));
 
     expect(flattenGlbObjects(root).map((entry) => entry.relPath)).toEqual(['first', 'first/inner', 'second']);
-  });
-});
-
-describe('glbSubtreeEnd', () => {
-  /** The entries of `first` (holding `inner`, which holds `deep`), then `second`. */
-  function nestedEntries() {
-    const root = new THREE.Group();
-    const first = named(new THREE.Group(), 'first');
-    const inner = named(new THREE.Group(), 'inner');
-    inner.add(named(new THREE.Group(), 'deep'));
-    first.add(inner);
-    root.add(first, named(new THREE.Group(), 'second'));
-    return flattenGlbObjects(root);
-  }
-
-  it('ends a subtree at the next entry outside it', () => {
-    expect(glbSubtreeEnd(nestedEntries(), 0)).toBe(3);
-  });
-
-  it('ends a nested subtree where its parent ends too', () => {
-    expect(glbSubtreeEnd(nestedEntries(), 1)).toBe(3);
-  });
-
-  it('ends a leaf just after it', () => {
-    expect(glbSubtreeEnd(nestedEntries(), 3)).toBe(4);
   });
 });
 
@@ -438,6 +357,7 @@ describe('glbRows', () => {
     const attached = [{ ...makeNode('Hand', 'Node'), glbTargetPath: 'Skeleton3D' }];
     const rows = glbRows(entries, attached);
     expect(glbRows(entries, attached)).toBe(rows);
+    expect(glbChildren(entries, attached, attached).get('Skeleton3D')).toEqual([rows[1], attached[0]]);
     expect(rows.map((row) => row.path)).toEqual(['Skeleton3D', 'Skeleton3D/Hand@1']);
     expect(namesOf(glbSceneRootChildren(root, attached)[0]!.children)).toEqual(['Hand@1', 'Hand']);
     expect(glbSceneRootChildren(root, [])).toBe(plain);
@@ -470,15 +390,6 @@ describe('glbRows', () => {
       ['Skeleton3D/Hand@1', 'bone'],
       ['Skeleton3D/Hand@1/Finger.001', 'bone'],
     ]);
-  });
-
-  it('selects the mesh for both the skinned node and the holder of its children', async () => {
-    const root = await createGLBMesh(skinnedRigGlb([0, 0, 0], { bodyChild: true }), NO_SIDECAR);
-    const rows = glbRows(flattenGlbObjects(root));
-    const mesh = rows.find((row) => row.path === 'Armature/Skeleton3D/Body')!;
-    expect(mesh.object.type).toBe('SkinnedMesh');
-    expect(rows.find((row) => row.path === 'Armature/Body')?.object).toBe(mesh.object);
-    expect(rows.some((row) => row.path === 'Armature/Body/Cap')).toBe(true);
   });
 
   it('retains unskinned paths including primitives', async () => {

@@ -15,7 +15,8 @@ import {
 } from '../../contexts/AnimatedValueContext';
 import { usePushedFold } from '../../contexts/pushStore';
 import type { GlbObjectEntry } from './glbHierarchy';
-import { glbPaths } from './glbRegistry';
+import { pathUnder } from '../../../utils/nodePath';
+import { indexGlbPaths } from './glbPathLookup';
 
 /** Keyed by the object of a node, or by the frame's path below the GLB root. */
 export type AnimatedVisible = ReadonlyMap<THREE.Object3D | string, boolean>;
@@ -28,10 +29,10 @@ interface VisibleTarget {
 
 /** Each Godot path of the GLB a pushed `visible` can name. A mesh and its placeholder have separate paths. */
 function visibleTargets(entries: readonly GlbObjectEntry[], rootPath: string): VisibleTarget[] {
-  const { nodes, frames, scenePath } = glbPaths(rootPath, entries);
+  const { nodes, frames } = indexGlbPaths(entries);
   return [
-    ...Array.from(nodes, ([path, entry]) => ({ path: scenePath(path), key: entry.object })),
-    ...Array.from(frames.keys(), (path) => ({ path: scenePath(path), key: path })),
+    ...Array.from(nodes, ([path, entry]) => ({ path: pathUnder(rootPath, path), key: entry.object })),
+    ...Array.from(frames.keys(), (path) => ({ path: pathUnder(rootPath, path), key: path })),
   ];
 }
 
