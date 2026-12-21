@@ -306,11 +306,3 @@ export function isUnderGodotSkeleton(object: THREE.Object3D): object is THREE.Sk
 export function isGodotSceneRoot(object: THREE.Object3D): boolean {
   return tagOf(object)?.sceneRoot === true;
 }
-
-/**
- * Whether GLTFLoader built `object` for a loaded glTF, as opposed to a node of the scene that mounts it.
- * @perFrame
- */
-export function isGlbObject(object: THREE.Object3D): boolean {
-  return tagOf(object) !== undefined;
-}
