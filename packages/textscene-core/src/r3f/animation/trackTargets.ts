@@ -6,7 +6,7 @@
  */
 
 import { AnimationClip, type KeyframeTrack, type Object3D } from 'three';
-import { declaredTracks, declaredPoses } from './declaredPose';
+import { declaredTracks, declaredPoses, type AfterMix } from './declaredPose';
 import { warn } from '@textscene/utils/logger';
 import { godotNodeName } from '../../resources/formats/glb/godotNodes';
 import { glbRegistryOf } from '../internal/glb-scene-root/glbRegistry';
@@ -18,9 +18,16 @@ export function splitTrackName(name: string): { path: string; property: string }
 }
 
 /** Every scene path the clips' tracks name, once each, in first-seen order. */
-export function trackTargetPaths(clips: readonly AnimationClip[]): string[] {
+export function trackTargetPaths(
+  clips: readonly AnimationClip[],
+  accepts?: (property: string) => boolean
+): string[] {
   const paths = new Set<string>();
-  for (const clip of clips) for (const track of clip.tracks) paths.add(splitTrackName(track.name).path);
+  for (const clip of clips)
+    for (const track of clip.tracks) {
+      const { path, property } = splitTrackName(track.name);
+      if (!accepts || accepts(property)) paths.add(path);
+    }
   return [...paths];
 }
 
@@ -83,20 +90,30 @@ export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Objec
 
 export type ImportedTransformTarget = Object3D | 'skip';
 
+export function isJointProperty(property: string) {
+  return property === '.position' || property === '.quaternion' || property === '.scale';
+}
+
 /** Morph tracks keep their mesh bindings when transform tracks target a separate bone. */
 export function bindJointTracks(
   clip: AnimationClip,
-  joints: ReadonlyMap<string, ImportedTransformTarget>
+  joints: ReadonlyMap<string, ImportedTransformTarget>,
+  afterMix?: AfterMix
 ): AnimationClip {
-  return bindTargets(clip, (path, property) => {
-    if (property !== '.position' && property !== '.quaternion' && property !== '.scale') return null;
-    return joints.get(path) ?? null;
-  });
+  return bindTargets(
+    clip,
+    (path, property) => {
+      if (!isJointProperty(property)) return null;
+      return joints.get(path) ?? null;
+    },
+    afterMix
+  );
 }
 
 function bindTargets(
   clip: AnimationClip,
-  targetOf: (path: string, property: string) => ImportedTransformTarget | null | undefined
+  targetOf: (path: string, property: string) => ImportedTransformTarget | null | undefined,
+  afterMix?: AfterMix
 ): AnimationClip {
   let declared: Map<Object3D, Set<string>> | undefined;
   const tracks = clip.tracks.flatMap((track): KeyframeTrack[] => {
@@ -108,7 +125,7 @@ function bindTargets(
       warn(`[AnimationPlayer] "${clip.name}": no node at "${path}", so its ${property} track binds nothing`);
       return [];
     }
-    if (declaredPoses.has(target)) {
+    if (afterMix || declaredPoses.has(target)) {
       declared ??= new Map();
       const parts = declared.get(target);
       if (parts) parts.add(property);
@@ -120,6 +137,6 @@ function bindTargets(
   });
   const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
   result.userData = { ...clip.userData };
-  if (declared) declaredTracks.set(result, declared);
+  if (declared) declaredTracks.set(result, { tracks: declared, afterMix });
   return result;
 }

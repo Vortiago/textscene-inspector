@@ -11,13 +11,14 @@ import { mixerOutputs } from './mixerOutputs';
 /** Answers `writePose(actions, move)`: `move` updates, seeks or restores what `actions` drive. */
 export function useWriteMixerPose(): (
   actions: ReadonlyMap<string, AnimationAction>,
-  move: () => void
+  move: () => void,
+  delta?: number
 ) => void {
   const announceMixerPose = useAnnounceMixerPose();
   return useCallback(
-    (actions, move) => {
+    (actions, move, delta) => {
       const outputs = mixerOutputs(actions);
-      if (outputs.declared) outputs.declared(move);
+      if (outputs.declared) outputs.declared(move, delta);
       else move();
       outputs.blendShapes?.();
       announceMixerPose(outputs.uuids);

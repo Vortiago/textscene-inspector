@@ -21,7 +21,8 @@ import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../useLiveSceneTree';
 import { liveTreeOf } from '../../liveSceneTree';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
-import { useAnimatedBonePoses } from '../../contexts/AnimatedBonePosesContext';
+import { useAnimatedBonePoses, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
+import { playbackFrames, samePlayback } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
 import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import type { ResourceSnapshot } from '../../../resources/reading';
@@ -72,15 +73,23 @@ interface GLBSceneRootProperties {
 }
 
 interface PoseInputs {
+  playback?: ReturnType<typeof playbackFrames>;
   seats: GlbFrameSeats;
   rigs: ReadonlyMap<string, PosedSkeleton>;
 }
 
 function samePoseInputs(previous: PoseInputs, next: PoseInputs) {
-  return previous.seats === next.seats && sameEntries(previous.rigs, next.rigs);
+  return (
+    previous.seats === next.seats &&
+    sameEntries(previous.rigs, next.rigs) &&
+    (previous.playback && next.playback
+      ? samePlayback(previous.playback, next.playback)
+      : previous.playback === next.playback)
+  );
 }
 
 function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints>) {
+  let tracks: string[] | undefined;
   return ({ roots, ctx }: SharedLiveTree, snapshot: ResourceSnapshot) => {
     const tree = liveTreeOf(roots, ctx);
     const seats = liveScenePassResults(glbFrameSeats, tree, snapshot).get(rootPath);
@@ -89,12 +98,18 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
     const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
     const bindings = sceneAttachments(tree, snapshot);
     const rigs = new Map<string, PosedSkeleton>();
+    const modified = new Set<string>();
     for (const path of joints.bySkeleton.keys()) {
       const link = projected.at(pathUnder(rootPath, path));
-      if (link && isSkeleton3D(link.step))
-        rigs.set(link.path, posedSkeletonOf(link, projected, patches, bindings));
+      if (!link || !isSkeleton3D(link.step)) continue;
+      const rig = posedSkeletonOf(link, projected, patches, bindings);
+      rigs.set(link.path, rig);
+      if (rig.hasModifiers) modified.add(link.path);
     }
-    return { seats, rigs };
+    if (modified.size) tracks ??= [...joints.spatialTracks(rootPath).keys()];
+    const playback =
+      modified.size && tracks?.length ? playbackFrames(tree, snapshot, modified, tracks) : undefined;
+    return { seats, rigs, playback };
   };
 }
 
@@ -198,6 +213,14 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     };
   }, [object]);
 
+  const transportPoses = useBoneTransport();
+  const mixed = useMemo(
+    () =>
+      prepared && inputs
+        ? prepared.joints.mixerBindings(prepared.path, transportPoses, inputs.rigs, inputs.playback)
+        : undefined,
+    [prepared, inputs, transportPoses]
+  );
   // A full-subtree snapshot (poseSnapshot.ts), since skeletal and blended clips touch any bone.
   // AnimationPlayer snapshots only its tracks. glTF clips come named for three's own binding.
   const snapshotRef = useRef<PoseSnapshot[]>([]);
@@ -205,11 +228,15 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   const bind = useCallback(
     // Every target is in the glTF's own subtree, which arrives whole, so nothing is missing.
     () => ({
-      clips: prepareGlbJoints(entries).bindClips(clips),
-      targets: object ? subtreeObjects(object) : [],
+      clips: mixed ? mixed.bind(clips) : prepareGlbJoints(entries).bindClips(clips),
+      targets: object
+        ? mixed
+          ? subtreeObjects(object).filter((target) => !mixed.driven.has(target))
+          : subtreeObjects(object)
+        : [],
       isStale: () => false,
     }),
-    [clips, object, entries]
+    [clips, object, entries, mixed]
   );
 
   const { mixerRef, actionsRef } = useAnimationDriverMount({
@@ -268,6 +295,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   // useGlb clones the Object3D per consumer, so the value mounts directly.
   return (
     <primitive object={object}>
+      {mixed && <primitive object={mixed.group} />}
       <GlbMeshInstances object={object} links={links} root={root} />
       <GlbAttachedChildren entries={entries} links={links} root={root} />
       {children}

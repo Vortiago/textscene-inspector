@@ -19,7 +19,7 @@ import { SceneStack } from '../../testing/SceneStack';
 import { visibleInTree } from '../../visibleInTree';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
-import { attachedRig, renamedAttachmentGlb } from './glbPoseTree.testkit';
+import { attachedRig, renamedAttachmentGlb, skeletonGlb } from './glbPoseTree.testkit';
 import { worldPosition } from './glbGraph.testkit';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { trackTargetFinder } from '../../animation/trackTargets';
@@ -32,6 +32,7 @@ import { settleLoads } from '../../testing/settleLoads';
 import { mountWithPlayer, play, pauseAt, stop, sceneRoot } from '../../testing/animationPlayback';
 
 import '../../nodes/index';
+import '../../../nodes/3d/skeleton/copytransformmodifier3d/index';
 import '../../../nodes/node/index';
 import '../../../nodes/base/node3d/index';
 import '../../../nodes/3d/meshinstance3d/index';
@@ -426,3 +427,190 @@ libraries = {&"": SubResource("Library")}`,
   await advance();
   expect.soft(marker()).toEqual([6, 0, 0]);
 });
+
+it.each(['scene', 'embedded', 'tree'])(
+  'carries Sword and a child through a %s clip and stop',
+  async (source) => {
+    const glb = await skeletonGlb();
+    if (source !== 'scene') {
+      applyRootScale(glb, { scale: 2, bake: true });
+      glb.animations = [
+        new THREE.AnimationClip('turn', 1, [
+          new THREE.QuaternionKeyframeTrack(
+            'Hip.quaternion',
+            [0, 1],
+            [0, 0, 0, 1, 0, 0, Math.SQRT1_2, Math.SQRT1_2]
+          ),
+          new THREE.VectorKeyframeTrack('Armature.position', [0, 1], [0, 0, 0, 4, 0, 0]),
+          new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 0, 2, 0]),
+          new THREE.QuaternionKeyframeTrack('Sword.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+        ]),
+        new THREE.AnimationClip('idle', 1, [
+          new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0], [0, 0, 0, 1]),
+        ]),
+      ];
+    }
+    const scene = (active: boolean, disabled = false) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[sub_resource type="Animation" id="Move"]
+length = 1.0
+tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Model/Skeleton3D:Hip")
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1,1,1,0,0,0.70710678,0.70710678)
+[sub_resource type="AnimationLibrary" id="Library"]
+_data = {&"move": SubResource("Move")}
+[sub_resource type="AnimationNodeAnimation" id="turn"]
+animation = &"turn"
+[sub_resource type="AnimationNodeAnimation" id="idle"]
+animation = &"idle"
+[sub_resource type="AnimationNodeBlend2" id="mix"]
+[sub_resource type="AnimationNodeBlendTree" id="tree"]
+nodes/a/node = SubResource("turn")
+nodes/b/node = SubResource("idle")
+nodes/mix/node = SubResource("mix")
+node_connections = [&"output", 0, &"mix", &"mix", 0, &"a", &"mix", 1, &"b"]
+[node name="Root" type="Node3D"]
+[node name="Tree" type="AnimationTree" parent="."]
+tree_root = SubResource("tree")
+anim_player = NodePath("../Model/AnimationPlayer")
+active = true
+parameters/mix/blend_amount = 0.5
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Skeleton3D" parent="Model" index="0"]
+bones/1/rotation = Quaternion(0,0,0.5,0.866025)
+bones/2/enabled = ${!disabled}
+[node name="Copy" type="CopyTransformModifier3D" parent="Model/Skeleton3D"]
+active = ${active}
+setting_count = 1
+settings/0/apply_bone_name = "Sword"
+settings/0/reference_bone_name = "Hip"
+settings/0/copy = 2
+settings/0/relative = true
+[node name="Marker" type="Node3D" parent="Model/Skeleton3D/Sword"]
+[node name="Player" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("Library")}`;
+    const { renderer, update } = await mountWithPlayer(
+      scene(false),
+      source === 'tree' ? 'Root/Tree' : source === 'embedded' ? 'Root/Model/AnimationPlayer' : 'Root/Player',
+      { withTree: source === 'tree', seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+    );
+    await settleLoads();
+    const advance = (delta = 0) => ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, delta));
+    function expectTurn(degrees: number, shift = 0) {
+      const root = sceneRoot(renderer);
+      root.updateMatrixWorld(true);
+      expect(worldPosition(root, 'Hip')).toEqual([expect.closeTo(shift, 5), expect.closeTo(shift / 2, 5), 0]);
+      for (const name of ['Sword', 'Marker']) {
+        const q = root.getObjectByName(name)!.getWorldQuaternion(new THREE.Quaternion());
+        expect(q.z).toBeCloseTo(Math.sin((degrees * Math.PI) / 360), 5);
+        expect(q.w).toBeCloseTo(Math.cos((degrees * Math.PI) / 360), 5);
+      }
+    }
+    const sword = sceneRoot(renderer).getObjectByName('Sword');
+    expectTurn(60);
+    for (const active of [true, false, true]) {
+      await update(scene(active));
+      await settleLoads();
+      expect(sceneRoot(renderer).getObjectByName('Sword')).toBe(sword);
+      expectTurn(active ? 120 : 60);
+    }
+    await play();
+    await advance(0.5);
+    const shift = source === 'scene' ? 0 : source === 'tree' ? 2 : 4;
+    expectTurn(source === 'tree' ? 45 : 90, shift);
+    await pauseAt(0.25);
+    await advance();
+    expectTurn(source === 'tree' ? 22.5 : 45, shift / 2);
+    await stop();
+    await advance();
+    expectTurn(120);
+    await update(scene(true, true));
+    await settleLoads();
+    expectTurn(60);
+    await play();
+    await advance(0.5);
+    await stop();
+    await advance();
+    expectTurn(60);
+  }
+);
+
+it.each(['embedded', 'tree', 'target only', 'sheared parent'])(
+  'copies the moving glTF target in a %s clip',
+  async (source) => {
+    const shear = source === 'sheared parent';
+    const glb = await createGLBMesh(
+      nodesGlb(
+        [
+          { name: 'Armature', children: [1, 2] },
+          { name: 'Hip' },
+          { name: 'Body', mesh: 0, skin: 0 },
+          { name: 'Branch', children: [4], translation: [1, 0, 0] },
+          { name: 'Target', translation: shear ? [0, 1, 0] : [2, 0, 0] },
+        ],
+        { skins: [{ joints: [1] }] }
+      ),
+      NO_SIDECAR
+    );
+    const track = (name: string, x: number, end: number) =>
+      new THREE.VectorKeyframeTrack(name + '.position', [0, 1], [x, 0, 0, end, 0, 0]);
+    const only = source === 'target only';
+    glb.animations = [
+      new THREE.AnimationClip('follow', 1, [
+        ...(shear ? [] : [track('Target', 2, 6)]),
+        ...(only ? [] : [track('Branch', 1, 5), track('Armature', 0, -2), track('Hip', 0, 2)]),
+      ]),
+    ];
+    if (only) glb.animations.push(new THREE.AnimationClip('unused', 1, [track('Branch', 1, 5)]));
+    const { renderer } = await mountWithPlayer(
+      `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[sub_resource type="AnimationNodeAnimation" id="follow"]
+animation = &"follow"
+[node name="Root" type="Node3D"]
+[node name="Tree" type="AnimationTree" parent="."]
+tree_root = SubResource("follow")
+anim_player = NodePath("../Model/AnimationPlayer")
+active = true
+[node name="Model" parent="." instance=ExtResource("1")]
+${
+  shear
+    ? `[node name="Branch" parent="Model" index="1"]
+transform = Transform3D(1,1,0, 0,1,0, 0,0,1, 1,0,0)`
+    : ''
+}
+[node name="Copy" type="CopyTransformModifier3D" parent="Model/Armature/Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "Hip"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../../Branch/Target")
+settings/0/copy = 1`,
+      source === 'tree' ? 'Root/Tree' : 'Root/Model/AnimationPlayer',
+      { withTree: source === 'tree', seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+    );
+    await settleLoads();
+    const root = sceneRoot(renderer);
+    const expectTarget = (x: number) => {
+      root.updateMatrixWorld(true);
+      expect(worldPosition(root, 'Target')).toEqual([x, shear ? 1 : 0, 0]);
+      expect(worldPosition(root, 'Hip')).toEqual([x, shear ? 1 : 0, 0]);
+    };
+    const advance = (delta = 0) => ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, delta));
+    expectTarget(shear ? 2 : 3);
+    await play();
+    await advance(0.5);
+    expectTarget(shear ? 4 : only ? 5 : 7);
+    await pauseAt(0.25);
+    await advance();
+    expectTarget(shear ? 3 : only ? 4 : 5);
+    await stop();
+    await advance();
+    expectTarget(shear ? 2 : 3);
+    const group = root.getObjectByName('Armature')!.parent!.children.find((child) => !child.visible)!;
+    expect(group.children).toHaveLength(only ? 0 : 1);
+    for (const sample of [group, ...group.children]) {
+      expect(sample.matrixAutoUpdate).toBe(false);
+      expect(sample.matrixWorldAutoUpdate).toBe(false);
+    }
+  }
+);

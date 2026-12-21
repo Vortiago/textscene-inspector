@@ -1,0 +1,36 @@
+[gd_scene load_steps=3 format=3]
+
+; The one variable: CopyTransformModifier3D copies Hip's rotation onto Sword in an instanced GLB.
+; skeletonBindings.test.ts checks Sword's rotation and the equivalent scene skeleton.
+; No other golden: unit-glb-skeleton-bone-pose.tscn has the Hip override alone.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-skeleton-bones.glb" id="1_bones"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.1, 4.2, 0.1)
+
+[node name="GlbSkeletonModifier" type="Node3D"]
+
+[node name="Bones" parent="." instance=ExtResource("1_bones")]
+
+[node name="Skeleton3D" parent="Bones" index="0"]
+bones/1/rotation = Quaternion(0, 0, 0.5, 0.866025)
+
+[node name="Copy" type="CopyTransformModifier3D" parent="Bones/Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "Sword"
+settings/0/reference_bone_name = "Hip"
+settings/0/copy = 2
+settings/0/axes = 7
+settings/0/relative = true
+
+[node name="PostLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1, 0)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 0)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

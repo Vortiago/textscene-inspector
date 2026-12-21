@@ -76,6 +76,8 @@ export const SCENE_COMPOSITION_SCENES = [
   { name: 'glb-bone-attachment', file: 'unit-glb-bone-attachment.tscn' },
   // The one variable: Hip turns both the skinned mesh and the attached Sword.
   { name: 'glb-skeleton-bone-pose', file: 'unit-glb-skeleton-bone-pose.tscn' },
+  // The one variable: CopyTransformModifier3D turns Sword with Hip inside an instanced GLB.
+  { name: 'glb-skeleton-modifier', file: 'unit-glb-skeleton-modifier.tscn' },
   // Thin collision-gizmo lines are the most AA-sensitive content in the set.
   { name: 'physics-bodies', file: 'unit-physics-bodies.tscn' },
   // Collision gizmos on: `physics-bodies` leaves the toggle off. Catches a

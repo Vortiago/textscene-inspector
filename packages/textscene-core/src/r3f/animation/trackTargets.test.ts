@@ -5,6 +5,7 @@ import * as logger from '@textscene/utils/logger';
 import {
   bindJointTracks,
   bindClip,
+  isJointProperty,
   splitTrackName,
   trackTargetFinder,
   trackTargetPaths,
@@ -187,6 +188,20 @@ describe('trackTargetFinder', () => {
 });
 
 describe('trackTargetPaths', () => {
+  it('selects only glTF joint transform tracks across clips', () => {
+    const move = new AnimationClip('move', 1, [
+      new VectorKeyframeTrack('Hip.position', [0], [0, 0, 0]),
+      new NumberKeyframeTrack('Body.morphTargetInfluences[0]', [0], [1]),
+      new VectorKeyframeTrack('Arm.scale', [0], [1, 1, 1]),
+    ]);
+    const turn = new AnimationClip('turn', 1, [
+      new THREE.QuaternionKeyframeTrack('Head.quaternion', [0], [0, 0, 0, 1]),
+    ]);
+    expect(trackTargetPaths([move, turn], isJointProperty)).toEqual(['Hip', 'Arm', 'Head']);
+    expect(trackTargetPaths([new AnimationClip('empty', 1, [])], isJointProperty)).toEqual([]);
+    expect(trackTargetPaths([], isJointProperty)).toEqual([]);
+  });
+
   it('lists each scene path a clip’s tracks name, once', () => {
     const clip = new AnimationClip('a', 1, [
       new NumberKeyframeTrack('Root/A.rotation[x]', [0], [0]),

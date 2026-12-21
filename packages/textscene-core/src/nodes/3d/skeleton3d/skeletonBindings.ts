@@ -72,6 +72,7 @@ export interface AutomaticSkin extends BoundSkin {
  * and the bone tracks a clip writes, so the pose is never computed twice in two ways.
  */
 export interface PosedSkeleton {
+  readonly hasModifiers: boolean;
   posesUnder(pose: BoneSample | null): BonePoses;
   /** `Skeleton3D::find_bone`: the first bone called `name`, else -1. */
   findBone(name: string): number;
@@ -226,6 +227,7 @@ function makePosed(
     return sample?.drawn ?? animated!;
   };
   return {
+    hasModifiers: modifiers.edits.length > 0,
     posesUnder: prepare,
     findBone: (name) => poses.findBone(name),
     globalPose: (bone) => file.globalPose(bone),

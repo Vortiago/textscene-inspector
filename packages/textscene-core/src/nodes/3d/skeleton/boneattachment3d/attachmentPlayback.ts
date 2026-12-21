@@ -34,16 +34,15 @@ export function playbackFrames(
   roots?: ReadonlySet<string>,
   tracks?: readonly string[]
 ): Playback {
-  const updates = sceneAttachments(tree, snapshot).updates;
-  if (!updates) return EMPTY;
-  if (!roots) return withFrames(updates.frames);
+  const { updates, spatialFrame } = sceneAttachments(tree, snapshot);
+  if (!roots) return updates ? withFrames(updates.frames) : EMPTY;
   const reached = new Set(roots);
-  let frames = updates.frames;
-  if (tracks?.length) {
+  let frames = updates?.frames ?? EMPTY.frames;
+  if (tracks?.length && spatialFrame) {
     let selected: Map<string, AttachmentFrame> | undefined;
     for (const path of reached) {
       if (frames.has(path)) continue;
-      const frame = updates.spatialFrame(path, tracks);
+      const frame = spatialFrame(path, tracks);
       if (frame) (selected ??= new Map(frames)).set(path, frame);
     }
     frames = selected ?? frames;

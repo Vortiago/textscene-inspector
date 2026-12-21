@@ -87,17 +87,16 @@ export async function mountWithPlayer(
     withTree = false,
   }: { workspace?: '2d' | '3d'; seed?: (fake: FakeResourceLoader) => void; withTree?: boolean } = {}
 ) {
-  const parsed = new TscnParser().parse(tscn);
   const fake = createFakeResourceLoader();
   seed?.(fake);
   const Drivers = withTree ? AnimationDriverProvider : Fragment;
-  const renderer = await ReactThreeTestRenderer.create(
+  const view = (source: string) => (
     <AnimationTransportProvider>
       <Drivers>
         <AnimatedValueProvider>
           <AnimatedBonePosesProvider>
             <DispatchedScene
-              sceneGraph={createSceneGraphFromTscnScene(parsed)}
+              sceneGraph={createSceneGraphFromTscnScene(new TscnParser().parse(source))}
               loader={fake.loader}
               workspace={workspace}
               selectedPath={playerPath}
@@ -113,8 +112,9 @@ export async function mountWithPlayer(
       </Drivers>
     </AnimationTransportProvider>
   );
+  const renderer = await ReactThreeTestRenderer.create(view(tscn));
   mounted.push(renderer);
-  return { renderer, fake, transport, values };
+  return { renderer, fake, transport, values, update: (source: string) => renderer.update(view(source)) };
 }
 
 /** The root of the three scene `renderer` mounted. */

@@ -37,6 +37,9 @@ function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?:
   else targets.delete(object);
 }
 
+type MixedChannels = Map<Object3D, Set<string>>;
+export type AfterMix = (channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number) => void;
+
 interface MountedPose {
   file: DeclaredPose;
   intrinsicUpdate: Object3D['updateMatrix'];
@@ -112,7 +115,7 @@ export function publishDeclaredPose(
 
 type BoundProperties = Map<Object3D, Set<string>>;
 // eslint-disable-next-line no-restricted-syntax -- bindClip records the resolved objects and properties of each new clip
-export const declaredTracks = new WeakMap<AnimationClip, BoundProperties>();
+export const declaredTracks = new WeakMap<AnimationClip, { tracks: BoundProperties; afterMix?: AfterMix }>();
 
 type Actions = ReadonlyMap<string, AnimationAction>;
 // eslint-disable-next-line no-restricted-syntax -- release reads only handles published when a mixer first writes
@@ -135,9 +138,12 @@ interface Writer {
 /** Bind only the declared producers in this mixer. A weighted AnimationTree can share one target. */
 export function declaredWrites(actions: Actions) {
   let writers: Map<Object3D, Writer[]> | undefined;
+  let afterMix: AfterMix | undefined;
   for (const action of actions.values()) {
-    const tracks = declaredTracks.get(action.getClip());
-    if (!tracks) continue;
+    const binding = declaredTracks.get(action.getClip());
+    if (!binding) continue;
+    const { tracks } = binding;
+    afterMix ??= binding.afterMix;
     writers ??= new Map();
     for (const [object, parts] of tracks) {
       const source = { action, parts, active: false };
@@ -148,10 +154,11 @@ export function declaredWrites(actions: Actions) {
   }
   if (!writers) return;
   const bound = writers;
+  const channels: MixedChannels | undefined = afterMix && new Map();
   const presented: PresentedTargets = new Map();
-  const report = (wrote = true) => {
+  const report = (wrote = true, delta?: number) => {
     for (const [object, sources] of bound) {
-      const pose = declaredPoses.get(object)!;
+      const pose = declaredPoses.get(object);
       let changed = false;
       for (const source of sources) {
         const active = (wrote || source.active) && contributesToPose(source.action);
@@ -160,14 +167,19 @@ export function declaredWrites(actions: Actions) {
           changed = true;
         }
       }
+      const parts = changed
+        ? new Set(sources.filter((source) => source.active).flatMap((source) => [...source.parts]))
+        : undefined;
+      if (parts && channels) {
+        if (parts.size) channels.set(object, parts);
+        else channels.delete(object);
+      }
+      if (!pose) continue;
       const sample = wrote ? presented.get(object)?.sample : undefined;
       const keepDrawn = !!pose.mixer || (!!sample && !changed && sample.before.matches(object));
       const previous = pose.owners?.get(presented);
       let held = previous;
-      if (changed) {
-        const parts = new Set(
-          sources.filter((source) => source.active).flatMap((source) => [...source.parts])
-        );
+      if (parts) {
         held = parts.size
           ? { channels: transformChannels(parts), values: previous?.values ?? new Object3D() }
           : undefined;
@@ -191,9 +203,11 @@ export function declaredWrites(actions: Actions) {
         object.updateMatrix = pose.intrinsicUpdate;
       pose.mixer = undefined;
     }
+    // A blended skeleton samples all its joints together, after every channel has settled.
+    if (channels) afterMix!(channels, delta);
   };
   sampledMixers.set(actions, report);
-  return (move: () => void) => {
+  return (move: () => void, delta?: number) => {
     if (presented.size)
       for (const [object, held] of presented) {
         const sample = (held.sample ??= { drawn: new BasisSample(), before: new BasisSample() });
@@ -203,6 +217,6 @@ export function declaredWrites(actions: Actions) {
         sample.before.take(object);
       }
     move();
-    report();
+    report(true, delta);
   };
 }
