@@ -64,11 +64,7 @@ export interface LiveNode extends TscnNode {
    * instance held it. The file that seats the child from there removes this one (`hostChildOf`).
    */
   readonly reanchoredFrom?: LiveNode;
-  /**
-   * Set on a typed node attached into a GLB: the `relPath` of the GLB object its `instanceSubPath`
-   * matched, so the tree finds its row by that key and matches nothing again.
-   */
-  readonly glbTargetRelPath?: string;
+  readonly glbTargetPath?: string;
   /**
    * Set on a node a tile layer instantiates for a scene tile: the edited scene owns neither it nor
    * what it holds, so a click on it selects no node of its own.

@@ -39,7 +39,7 @@ const loadPropertyMethods = memoisedImport(() => import('../godot/classdb/proper
 const loadPortedMethods = memoisedImport(() => import('./nodeMethods.js'));
 
 /** `get_class` of the root viewport, the window above the scene's root node. */
-const ROOT_WINDOW_TYPE = 'Window';
+const ROOT_WINDOW = { type: 'Window', importedFrame: false };
 
 /** The properties whose write changes the shape of the tree, which this release does not port. */
 const SHAPE_PROPERTIES: ReadonlySet<string> = new Set(['script', 'instance', 'name']);
@@ -153,8 +153,12 @@ export class SceneNodes implements HandleHost {
   }
 
   typeOf(path: string, tree = this.source.tree()): string | null {
-    if (path === ROOT_WINDOW_PATH) return ROOT_WINDOW_TYPE;
-    return this.nodeAt(path, tree)?.type ?? null;
+    return this.identityAt(path, tree)?.type ?? null;
+  }
+
+  private identityAt(path: string, tree = this.source.tree()) {
+    if (path === ROOT_WINDOW_PATH) return ROOT_WINDOW;
+    return this.nodeAt(path, tree);
   }
 
   /** As `find`, a child whose scene has not loaded is no node yet. */
@@ -167,10 +171,10 @@ export class SceneNodes implements HandleHost {
 
   handleAt(path: string): NodeHandle {
     let handle = this.handles.get(path);
-    const type = this.typeOf(path);
-    if (type === null) throw new Error(`expected a node at ${path}, found none in the loaded tree`);
-    if (!handle || handle.type !== type) {
-      handle = new SceneNodeHandle(this.handleHost, path, type);
+    const node = this.identityAt(path);
+    if (!node) throw new Error(`expected a node at ${path}, found none in the loaded tree`);
+    if (!handle || handle.type !== node.type || handle.importedFrame !== node.importedFrame) {
+      handle = new SceneNodeHandle(this.handleHost, path, node.type, node.importedFrame);
       this.handles.set(path, handle);
     }
     return handle;

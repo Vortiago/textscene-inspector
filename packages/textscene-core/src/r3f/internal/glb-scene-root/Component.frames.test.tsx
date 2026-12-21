@@ -12,6 +12,8 @@ import { parseTscnContent } from '../../../scene/parseScene';
 import { DispatchedScene } from '../../testing/DispatchedScene';
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { fixturesDir, parsedNode, translated } from '../../../parser/testing/parserKit';
+import { useSelection, type SelectionContextValue } from '../../contexts/SelectionContext';
+import { frameGroupPath } from '../../../resources/formats/glb/godotNodes';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { visibleInTree } from '../../visibleInTree';
@@ -48,6 +50,12 @@ const skeletonOverride = (raw: Record<string, string>, transform?: string): Tscn
   overridesExistingNode: true,
 });
 
+let selection: SelectionContextValue;
+function SelectionProbe() {
+  selection = useSelection();
+  return null;
+}
+
 async function renderRig(children: TscnNode[], data = RIG_GLB) {
   const fake = createFakeResourceLoader();
   seedGlbInstance(fake, GLB_PATH, await createGLBMesh(data, NO_SIDECAR));
@@ -63,6 +71,7 @@ async function renderRig(children: TscnNode[], data = RIG_GLB) {
         externalResources: [{ id: 'rig', path: GLB_PATH, type: 'PackedScene' }],
       }}
     >
+      <SelectionProbe />
       <NodeDispatcher nodes={[instance]} />
     </SceneStack>
   );
@@ -78,6 +87,15 @@ function markerMesh(renderer: Awaited<ReturnType<typeof renderRig>>): THREE.Obje
 }
 
 describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
+  it('selects an authored Hand separately from the joint it shares a name with', async () => {
+    const glb = nodesGlb([{ name: 'Hand' }], { skins: [{ joints: [0] }] });
+    await renderRig([{ ...marker('Skeleton3D'), name: 'Hand' }], glb);
+    expect(
+      selection.nodeObjectMap.get('Rig/Skeleton3D/Hand')?.getObjectByProperty('isMesh', true)
+    ).toBeDefined();
+    expect(selection.nodeObjectMap.get('Rig/Skeleton3D/Hand@1')?.type).toBe('Bone');
+  });
+
   it.each([true, false])(
     'keeps an attachment beside a promoted mesh with a child present %s',
     async (hasChild) => {
@@ -128,6 +146,12 @@ describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
   it('hides the skinned mesh the GLB holds beside its bones', async () => {
     const renderer = await renderRig([skeletonOverride({ visible: 'false' })]);
 
+    const skeleton = selection.nodeObjectMap.get('Rig/Armature/Skeleton3D')!;
+    expect(frameGroupPath(skeleton)).toBe('Armature/Skeleton3D');
+    expect(frameGroupPath(selection.nodeObjectMap.get('Rig/Armature/Skeleton3D/Hip')!)).toBe(
+      'Armature/Skeleton3D/Hip'
+    );
+    expect(visibleInTree(renderer.scene.instance.getObjectByName('Sword')!)).toBe(false);
     expect(visibleInTree(renderer.scene.instance.getObjectByName('Body')!)).toBe(false);
   });
 
@@ -322,7 +346,7 @@ it('moves a child under a renamed imported attachment when playing, seeking and 
 [sub_resource type="Animation" id="Move"]
 length = 1.0
 tracks/0/type = "position_3d"
-tracks/0/path = NodePath("Model/Armature/Hip/Sword/Rig:Pivot")
+tracks/0/path = NodePath("Model/Armature/Skeleton3D/Sword/Rig:Pivot")
 tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1,1,8,0,0)
 [sub_resource type="AnimationLibrary" id="Library"]
 _data = {&"move": SubResource("Move")}

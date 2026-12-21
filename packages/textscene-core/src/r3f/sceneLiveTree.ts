@@ -1,5 +1,4 @@
 import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
-import { isGltfPath } from '../godot/import/gltf.js';
 import { isEditableInstanceAt } from './editableInstance.js';
 import { GLB_SCENE_ROOT_TYPE, glbPathOf } from '../resources/glbSceneRoot.js';
 import type { ResourceReference } from '../godot/variant/variantValue.js';
@@ -87,11 +86,13 @@ function opensSceneAt(root: LiveLink, depth: number): boolean {
 /** The root of the scene that declares the node, as `add_child` under `instantiate` sets the owner. */
 function ownerOf(link: LiveLink, ancestors: readonly LiveLink[]): LiveLink | null {
   if (ancestors.length === 0 || link.raw.isUnowned) return null;
-  // The instance node of a glTF is the root its importer builds, so it owns each node of the file.
-  const gltfInstance = ancestors.find(
-    ({ step }) => step.instancePath !== null && isGltfPath(step.instancePath)
-  );
-  if (gltfInstance) return gltfInstance;
+  // A typed child attached under an imported frame still belongs to its declaring scene.
+  if ('glbRelPath' in link.step.node.properties) {
+    for (let index = ancestors.length - 1; index >= 0; index--) {
+      const ancestor = ancestors[index]!;
+      if (ancestor.step.groups.some((group) => group.origin === 'glb')) return ancestor;
+    }
+  }
   const depth = declaringDepth(link);
   for (let index = ancestors.length - 1; index > 0; index--) {
     if (opensSceneAt(ancestors[index]!, depth)) return ancestors[index]!;
@@ -99,10 +100,12 @@ function ownerOf(link: LiveLink, ancestors: readonly LiveLink[]): LiveLink | nul
   return ancestors[0]!;
 }
 
-/** The class Godot gives the node: the glTF importer roots a scene at a Node3D (gltf_document.cpp:6885). */
-function godotClassOf(link: LiveLink): string {
-  const { type } = link.step.node;
-  return type === GLB_SCENE_ROOT_TYPE || instancedGltfOf(link) ? 'Node3D' : type;
+/** Only a frame synthesized by the glTF importer has a GLBNode in place of its Godot class. */
+function importedFrameClass(link: LiveLink): string | null {
+  const { type, properties } = link.step.node;
+  const display = (properties as Record<string, unknown>).glbDisplayType;
+  if (type === 'GLBNode' && (display === 'Skeleton3D' || display === 'BoneAttachment3D')) return display;
+  return null;
 }
 
 /** The scene the host opened: its path, and the instances its `[editable]` lines name. */
@@ -124,18 +127,22 @@ function treeNodeOf(
 ): SceneTreeNode {
   const { node, groups, scope } = link.step;
   const parent = ancestors.at(-1) ?? null;
+  const frameClass = importedFrameClass(link);
+  // The glTF importer roots a scene at a Node3D (gltf_document.cpp:6885).
+  const isModel = node.type === GLB_SCENE_ROOT_TYPE || instancedGltfOf(link);
   const instanceShaderDefaults = async (name?: string) =>
     (await loadDefaults()).declaredDefaults(tree, link, ancestors, root, name);
   return {
     name: node.name,
-    type: godotClassOf(link),
+    type: frameClass ?? (isModel ? 'Node3D' : node.type),
+    importedFrame: frameClass !== null,
     rawProperties: node.rawProperties,
     childNames: groups.flatMap((group) => group.children.map((child) => child.name)),
     resourceOf: resourceInScope(scope, root.scenePath),
     containerVisibility: parent && containerVisibilityOf(tree, link, parent),
     sortedProperty: (property) =>
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
-    placedProperty: (property) => placed(link, property),
+    placedProperty: (property) => placed(link, frameClass, property),
     remoteTargets: (writes, newPath) => remoteTargetsOf(tree, link, writes, newPath),
     inheritingCanvasItems: async () =>
       (await settledMaterialChildren(tree, link, root.loader, 'canvas'))?.paths ?? [],
@@ -198,9 +205,9 @@ function sceneTreeOf(
   contentScaleSize: ProjectViewportSize
 ): SceneTree {
   let read: ReturnType<typeof placedPropertiesOf> | undefined;
-  const placed = (link: LiveLink, property: string) => {
+  const placed: ReturnType<typeof placedPropertiesOf> = (link, frameClass, property) => {
     read ??= placedPropertiesOf(tree, liveFilesOf(loader).current());
-    return read(link, property);
+    return read(link, frameClass, property);
   };
   return {
     contentScaleSize,

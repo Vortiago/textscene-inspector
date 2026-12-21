@@ -9,6 +9,8 @@ export interface NodeHandle {
   readonly name: string;
   /** The Godot class, as `get_class` gives it. */
   readonly type: string;
+  /** Whether the glTF importer synthesized this Skeleton3D or BoneAttachment3D. */
+  readonly importedFrame?: boolean;
   /** `get_node`: throws `Node not found` where `path` names no node. */
   getNode(path: string): NodeHandle;
   getNodeOrNull(path: string): NodeHandle | null;
@@ -55,7 +57,8 @@ export class SceneNodeHandle implements NodeHandle {
   constructor(
     private readonly host: HandleHost,
     readonly path: string,
-    readonly type: string
+    readonly type: string,
+    readonly importedFrame: boolean
   ) {
     this.name = path.slice(path.lastIndexOf('/') + 1);
   }

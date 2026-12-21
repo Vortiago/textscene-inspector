@@ -14,7 +14,7 @@ import type { BoneSample, SampledSkeleton } from './poseSample.js';
 import type { TscnNode } from '../../../parser/types.js';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { boneTrackModifier, modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
-import { displayPath, poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree.js';
+import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import { liveNodePatches, sceneAttachments } from '../../../r3f/liveNodePatches.js';
@@ -100,7 +100,7 @@ export function bindMeshesToSkeletons(
   const projected = poseTree(tree);
   projected.fold<void, void>(undefined, ({ step, path }, _, descend) => {
     const skin = boundSkinOf(step.node, path, projected, placed, attachments);
-    if (skin) skins.set(displayPath(projected, path), skin);
+    if (skin) skins.set(path, skin);
     descend();
   });
   return skins;
@@ -186,21 +186,13 @@ export function posedSkeletonOf(
     previous.loaded = loaded;
     return previous.posed;
   }
-  const posed = makePosed(
-    skeleton,
-    displayPath(tree, skeleton.path),
-    modifiers,
-    sampled ?? modifiers,
-    loaded,
-    frame
-  );
+  const posed = makePosed(skeleton, modifiers, sampled ?? modifiers, loaded, frame);
   kept.set(skeleton.path, { loaded, modifiers, sampled, posed });
   return posed;
 }
 
 function makePosed(
   skeleton: LiveLink,
-  skeletonPath: string,
   modifiers: Modifiers,
   fileModifiers: Modifiers,
   loaded: LoadedPose | undefined,
@@ -244,19 +236,19 @@ function makePosed(
       }
       return frame.seats.get(path)?.transform as Transform3D | undefined;
     },
-    skin: makeSkin(skeleton, skeletonPath, loaded, file, prepare, fileModifiers.edits),
+    skin: makeSkin(skeleton, loaded, file, prepare, fileModifiers.edits),
   };
 }
 
 /** The automatic skin over `poses`, from the file pose and under each pose a clip writes. */
 function makeSkin(
   skeleton: LiveLink,
-  skeletonPath: string,
   loaded: LoadedPose | undefined,
   poses: BonePoses,
   prepare: (pose: BoneSample | null) => BonePoses,
   edits: readonly PoseModifier[]
 ): AutomaticSkin {
+  const skeletonPath = skeleton.path;
   /** The matrices of `bindings` (the automatic ones where undefined) under each pose, kept for the last. */
   const matricesUnderOf = (
     file: readonly Transform3D[],
