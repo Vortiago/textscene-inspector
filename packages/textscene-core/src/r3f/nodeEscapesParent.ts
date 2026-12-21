@@ -4,7 +4,7 @@
  * alike, so both break the chain at the same node.
  */
 
-import type { TscnNode } from '../parser/types.js';
+import { instanceHeadingOf, type LiveNode } from '../resources/liveNode.js';
 import { isTypeUnknowable } from '../parser/typeUnknowable.js';
 import { escapesParentSpace, type SpaceFamily } from '../godot/scene/parentSpace.js';
 
@@ -12,6 +12,7 @@ import { escapesParentSpace, type SpaceFamily } from '../godot/scene/parentSpace
  * A node whose class this file cannot know stays with its parent. An `instance=` node takes the
  * sub-scene root's class (ADR-0013), and a `.glb` root is a Node3D.
  */
-export function nodeEscapesParent(node: TscnNode, parentFamily: SpaceFamily | null): boolean {
-  return !isTypeUnknowable(node) && escapesParentSpace(parentFamily, node.type);
+export function nodeEscapesParent(node: LiveNode, parentFamily: SpaceFamily | null): boolean {
+  const heading = instanceHeadingOf(node);
+  return !isTypeUnknowable(heading) && escapesParentSpace(parentFamily, heading.type);
 }

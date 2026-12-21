@@ -9,7 +9,7 @@ import { sceneHeadings } from '../../parser/sceneTreeBuilder';
 import { perObject } from '@textscene/utils/perObject';
 import { sameData } from '../../utils/sameData';
 import type { TscnNode } from '../../parser/types';
-import { isInjected, type LiveChildGroup, type LiveTree } from '../liveSceneTree';
+import { isAuthored, isInjected, type LiveTree } from '../liveSceneTree';
 import { liveScenePassResults, type LiveScenePass } from '../liveScenePass';
 import type { ResourceSnapshot } from '../../resources/reading';
 import { liveNodePatches } from '../liveNodePatches';
@@ -154,11 +154,6 @@ function paintOf(
     });
   });
   return results;
-}
-
-/** Whether `group` holds children the scene lists, or the merged ones of an instance. */
-function isAuthored(group: LiveChildGroup): boolean {
-  return group.origin !== 'front' && !isInjected(group);
 }
 
 function rangesOf(children: readonly TscnNode[], ranges: readonly PaintRange[]): Map<TscnNode, PaintRange> {

@@ -12,7 +12,13 @@ import type {
   TscnInternalResource,
   TscnScene,
 } from '../parser/types.js';
-import { liveInstancePath, scopeOf, withFallbackScope, type LiveNode } from '../resources/liveNode.js';
+import {
+  instanceHeadingOf,
+  liveInstancePath,
+  scopeOf,
+  withFallbackScope,
+  type LiveNode,
+} from '../resources/liveNode.js';
 import { mergeInstanceRoot } from '../resources/mergeInstanceRoot.js';
 import { followTrailIn } from '../resources/sceneTrail.js';
 import type { TrailWalk } from '../godot/scene/packedScene.js';
@@ -22,7 +28,7 @@ import { withRootFallbacksDecided } from '../resources/ownerHandOff.js';
 import { cachedUniqueNamesBelowRoot } from '../utils/uniqueNames.js';
 // Re-exported here, where every walker already reaches for it.
 export type { SceneScope };
-import { glbPathOf, loneGlbRootPath } from '../resources/glbSceneRoot.js';
+import { GLB_SCENE_ROOT_TYPE, glbPathOf, loneGlbRootPath } from '../resources/glbSceneRoot.js';
 import { glbSceneRootChildren } from './internal/glb-scene-root/glbHierarchy.js';
 import { splitAttachedChildren } from './internal/glb-scene-root/glbNodeOverrides.js';
 import { joinPath } from '../utils/nodePath.js';
@@ -104,16 +110,9 @@ export type LiveTreeSources = Pick<LiveTreeContext, 'sceneCache' | 'project'>;
 const snapshotScenes = perObject((ctx: LiveTreeContext): CachedSceneSource => answeredOnce(ctx.sceneCache));
 
 /**
- * The node as the tree and viewport render it: a single-root `.tscn` instance
- * collapses into its sub-scene root (Instance root merge, ADR-0013), carrying the
- * sub-scene's scope. A `.glb` instance, a non-instance, a scene not yet cached, a scene
- * Godot refuses to instantiate and a scene already in `scope.instancedScenePaths` (cyclic
- * instancing) return unchanged.
- *
- * An inherited sub-scene root collapses over its base first, as Godot instantiates the base
- * before the inheriting file's headings land (packed_scene.cpp:227-231), and the host merges
- * onto that composed root. The chain stops at a scene that already encloses the node, so a
- * scene that inherits or instances itself ends.
+ * An inherited root composes over its base before host settings land (packed_scene.cpp:227-231).
+ * @param scope The enclosing scenes also bound the chain so a cycle stops.
+ * @returns The merged .tscn root, a GLB root with the host children, or the host for unavailable or refused scenes.
  */
 function collapseLiveNode(node: LiveNode, scope: SceneScope, sceneCache: CachedSceneSource): LiveNode {
   const own = scopeOf(node, scope);
@@ -221,11 +220,29 @@ function collapseOver(
   sceneCache: CachedSceneSource
 ): LiveNode {
   const content = contentScopeOf(cached, [...(outer.instancedScenePaths ?? []), scenePath]);
-  const subScene = composedSubScene(cached, content, sceneCache);
+  const composed = composedSubScene(cached, content, sceneCache);
+  const glbPath = loneGlbRootPath(composed.nodes);
+  const root = composed.nodes[0];
+  const host = root?.glbHost;
+  // A GLB has no headings to graft. An inheriting .tscn does (packed_scene.cpp:261-264).
+  if (glbPath !== undefined && !host) return collapsedGlb(node, glbPath);
+  const subScene = root && host ? { nodes: [instanceHeadingOf(root)] } : composed;
   // A composed root's nodes resolve in its base's scope, which its own `scope` carries.
   const rootContent = subScene.nodes.length === 1 ? scopeOf(subScene.nodes[0]!, content) : content;
   const cache = { collapse: collapserOver(sceneCache), followTrail: followTrailIn(cached, sceneCache) };
-  return mergeInstanceRoot(node, subScene, { outer, content: rootContent }, cache) ?? node;
+  const merged = mergeInstanceRoot(node, subScene, { outer, content: rootContent }, cache);
+  if (!merged) return node;
+  return glbPath === undefined ? merged : collapsedGlb(merged, glbPath);
+}
+
+function collapsedGlb(host: LiveNode, glbPath: string): LiveNode {
+  return {
+    ...host,
+    glbHost: { instance: host.instance, type: host.type, properties: host.properties },
+    type: GLB_SCENE_ROOT_TYPE,
+    instance: undefined,
+    properties: { ...host.properties, glbPath } as Record<string, unknown>,
+  };
 }
 
 /**
@@ -353,10 +370,7 @@ export function rootScope(ctx: LiveTreeContext): SceneScope {
   return { externalResources: ctx.externalResources, internalResources: ctx.internalResources };
 }
 
-/**
- * One group of live children. `origin` is the React key namespace. `merged`
- * children resolve in the sub-scene's scope, `front`, `inline`, `glb` and `tiles` children in the outer scope.
- */
+/** Imported children use `merged` inside an instance and `glb` in a standalone model. */
 export interface LiveChildGroup {
   glb?: THREE.Object3D;
   origin: 'front' | 'merged' | 'inline' | 'glb' | 'tiles';
@@ -369,67 +383,18 @@ function inlineGroup(children: readonly TscnNode[], scope: SceneScope): LiveChil
   return { origin: 'inline', children, scope };
 }
 
-/**
- * What is below a node that does not collapse: one `inline` group for a non-instance, and one
- * `glb` group for a GLBSceneRoot. A single-root instance collapses, and {@link mergedGroups}
- * gives its groups.
- * The node that instances a lone GLB is the GLB root, so a loaded GLB's objects are `glb`
- * groups and its own children `inline` groups, in the order `index=` gives. `scope` is
- * the one of the group the node sits in, which the node's own `scope` replaces. A sub-scene's
- * groups read the sub-scene's pools from the cache, and their `instancedScenePaths` gain the
- * sub-scene. An instance of a scene that already encloses it (cyclic instancing), and of one Godot
- * refuses to instantiate, gets one `inline` group.
- */
 function liveChildGroups(
   node: LiveNode,
-  own: SceneScope,
-  instanced: LoadedInstance | null,
-  glbCache?: CachedGlbSource
-): LiveChildGroup[] {
-  const inlineOnly = (): LiveChildGroup[] => [inlineGroup(node.children, own)];
-
-  // GLB nodes carry no instance refs, so they stay in the outer scope.
-  const glbPath = glbPathOf(node);
-  const glbObject = glbPath ? glbCache?.getCached(glbPath) : undefined;
-  if (glbObject) return glbInstanceGroups(glbObject, node.children, own);
-
-  if (!instanced || instanced.isRefused) return inlineOnly();
-
-  // A lone GLB is the instancing node's own content: its objects sit directly below that node, as
-  // the GLB root's children do in Godot (packed_scene.cpp:261-264). Until the GLB loads, the
-  // node's children stay inline.
-  const instancedGlbPath = loneGlbRootPath(instanced.cached.nodes);
-  const object = instancedGlbPath ? glbCache?.getCached(instancedGlbPath) : undefined;
-  return object ? glbInstanceGroups(object, node.children, own) : inlineOnly();
-}
-
-/**
- * The groups of a collapsed instance. A sub-scene root that instances a loaded lone GLB leaves
- * the merged node the GLB root, so its objects sit directly below it.
- */
-function mergedGroups(
-  merged: LiveNode,
-  outer: SceneScope,
-  sceneCache: CachedSceneSource,
-  glbCache?: CachedGlbSource
-): LiveChildGroup[] {
-  const scope = scopeOf(merged, outer);
-  const object = instancedGlbObject(merged, scope, sceneCache, glbCache);
-  if (!object) return [{ origin: 'merged', children: merged.children, scope }];
-  return glbInstanceGroups(object, merged.children, scope);
-}
-
-/** The loaded GLB `node` instances as the only root of its sub-scene, or undefined. */
-function instancedGlbObject(
-  node: LiveNode,
   scope: SceneScope,
-  sceneCache: CachedSceneSource,
-  glbCache?: CachedGlbSource
-): THREE.Object3D | undefined {
-  const scenePath = loadableScenePath(node, scope);
-  if (!scenePath) return undefined;
-  const glbPath = loneGlbRootPath(sceneCache.getCached(scenePath)?.nodes ?? []);
-  return glbPath ? (glbCache?.getCached(glbPath) ?? undefined) : undefined;
+  merged: boolean,
+  glbCache: CachedGlbSource
+): LiveChildGroup[] {
+  const path = glbPathOf(node);
+  const object = path ? glbCache.getCached(path) : undefined;
+  if (object) return glbInstanceGroups(object, node.children, scope, merged ? 'merged' : 'glb');
+  // A .tscn graft always carries its name table, even while its inherited GLB has no object.
+  if (merged && node.uniqueNames) return [{ origin: 'merged', children: node.children, scope }];
+  return [inlineGroup(node.children, scope)];
 }
 
 /**
@@ -441,16 +406,17 @@ function instancedGlbObject(
 function glbInstanceGroups(
   object: THREE.Object3D,
   hostChildren: LiveNode[],
-  hostScope: SceneScope
+  hostScope: SceneScope,
+  imported: 'glb' | 'merged'
 ): LiveChildGroup[] {
   const { attached, rest } = splitAttachedChildren(object, hostChildren);
   const stamped = attached.map((child) => withFallbackScope(child, hostScope));
   const ordered = glbSceneRootChildren(object, stamped, rest, hostChildren);
-  if (rest.length === 0) return [{ origin: 'glb', glb: object, children: ordered, scope: hostScope }];
+  if (rest.length === 0) return [{ origin: imported, glb: object, children: ordered, scope: hostScope }];
   const hostOwn = new Set<TscnNode>(rest);
-  const runs: { origin: 'glb' | 'inline'; children: TscnNode[] }[] = [];
+  const runs: { origin: 'glb' | 'merged' | 'inline'; children: TscnNode[] }[] = [];
   for (const child of ordered) {
-    const origin = hostOwn.has(child) ? 'inline' : 'glb';
+    const origin = hostOwn.has(child) ? 'inline' : imported;
     if (runs.at(-1)?.origin === origin) runs.at(-1)!.children.push(child);
     else runs.push({ origin, children: [child] });
   }
@@ -472,10 +438,7 @@ export interface LiveStep {
    * `SceneScope.instancedScenePaths`, the chain of scenes that enclose the node.
    */
   readonly instancePath: string | null;
-  /**
-   * The scope the refs of `node` and of its children resolve against: the sub-scene's for a collapsed
-   * instance, else the node's own scope ({@link scopeOf}), else the one of the group it sits in.
-   */
+  /** A .tscn supplies its own resource pools. A GLB keeps the pool of its host heading. */
   readonly scope: SceneScope;
   /** Whether the node instances a scene that Godot refuses to instantiate, which draws as a failed load. */
   readonly isRefusedInstance: boolean;
@@ -499,46 +462,20 @@ function liveStep(node: LiveNode, groupScope: SceneScope, sources: TreeSources):
   const lookup = lookupInstance(node, own, sceneCache);
   const instanced = loadedInstance(lookup, own, sceneCache);
   const merged = collapseInstance(node, own, instanced, sceneCache);
+  const root = merged !== node && node.sceneTile ? placedSceneTileRoot(merged, node.sceneTile) : merged;
+  const scope = scopeOf(root, own);
   return withSceneTiles(
-    withFrontChildren(
-      merged === node
-        ? {
-            node,
-            isMerged: false,
-            instancePath,
-            scope: own,
-            isRefusedInstance: instanced?.isRefused ?? false,
-            isFailedInstance: lookup.scenePath !== null && lookup.cached === null,
-            groups: liveChildGroups(node, own, instanced, glbCache),
-          }
-        : mergedStep(
-            node.sceneTile ? placedSceneTileRoot(merged, node.sceneTile) : merged,
-            own,
-            instancePath,
-            sources
-          )
-    ),
+    withFrontChildren({
+      node: root,
+      isMerged: merged !== node,
+      instancePath,
+      scope,
+      isRefusedInstance: instanced?.isRefused ?? false,
+      isFailedInstance: lookup.scenePath !== null && lookup.cached === null,
+      groups: liveChildGroups(root, scope, merged !== node, glbCache),
+    }),
     sources
   );
-}
-
-/** The step of an instance that merged into `root`, the root of the scene it instances. */
-function mergedStep(
-  root: LiveNode,
-  own: SceneScope,
-  instancePath: string | null,
-  { scenes, glbs }: TreeSources
-): LiveStep {
-  const groups = mergedGroups(root, own, scenes, glbs);
-  return {
-    node: root,
-    isMerged: true,
-    instancePath,
-    scope: groups[0]!.scope,
-    isRefusedInstance: false,
-    isFailedInstance: false,
-    groups,
-  };
 }
 
 /**
@@ -589,17 +526,22 @@ function sceneTileRoot(step: LiveStep): SceneTileRoot {
   if (step.isFailedInstance) return 'failed';
   if (step.isRefusedInstance) return 'refused';
   if (step.isMerged) return isCanvasItem(step.node) ? 'canvas-item' : 'no-canvas-item';
-  return step.groups.some((group) => group.origin === 'glb') ? 'no-canvas-item' : 'pending';
+  return 'pending';
 }
 
 /** Whether `group` holds GLB objects or scene tiles, which draw after the node's authored children. */
 export function isInjected(group: LiveChildGroup): boolean {
-  return group.origin === 'glb' || group.origin === 'tiles';
+  return (group.glb !== undefined && group.origin !== 'inline') || group.origin === 'tiles';
+}
+
+/** @canonical Identify scene-authored children among the live child groups */
+export function isAuthored(group: LiveChildGroup): boolean {
+  return group.origin !== 'front' && !isInjected(group);
 }
 
 /** Whether `group` is what the node instances, which the instance node owns as the root of it. */
 export function holdsInstanceContent(group: LiveChildGroup): boolean {
-  return group.origin === 'merged' || group.origin === 'glb';
+  return group.origin === 'merged';
 }
 
 /** The first child called `name` across `groups`, as a path walk descends, with the group it sits in. */
@@ -842,11 +784,7 @@ export function liveNodeChain(
 export interface ResolvedLiveNode {
   /** The collapsed node, the identity the tree and viewport render. */
   node: LiveNode;
-  /**
-   * The node's own pre-collapse `instance` ref, or `undefined` for a
-   * non-instance node. The inspector's 📦 indicator reads it, since the
-   * collapsed `node.instance` is the sub-scene root's ref.
-   */
+  /** The authored ref survives even when the collapse consumes it. */
   instanceRef: string | undefined;
 }
 

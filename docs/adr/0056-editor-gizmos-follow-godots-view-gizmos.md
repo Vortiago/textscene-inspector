@@ -102,8 +102,8 @@ material is not a plugin material, as with the 2D helpers, the follower handles 
 cast nodes' do.
 
 A node that the edited scene authors under an instanced GLB takes the level of the scene that
-instances the GLB, not the GLB's, so its gizmo keeps its colour. `GlbInstanceProvider` holds that
-level for `GlbAttachedChildren`. The GLB code draws no gizmo of its own.
+instances the GLB, not the GLB's, so its gizmo keeps its colour. `GlbAttachedChildren` inherits
+that level from the collapsed root. The GLB code draws no gizmo of its own.
 
 Value check, over a flat 0.3 clear, on the same camera. A Godot scene replicates each gizmo with the
 gizmo material: unshaded, alpha blend, no culling, albedo rgb(0.7, 0.7, 0.7). `ref:godot` renders it,

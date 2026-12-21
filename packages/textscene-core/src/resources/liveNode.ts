@@ -28,6 +28,8 @@ export interface EscapedChild {
 }
 
 export interface LiveNode extends TscnNode {
+  /** The .tscn heading a further inherited scene can still override (packed_scene.cpp:227-231). */
+  readonly glbHost?: Pick<TscnNode, 'instance' | 'type' | 'properties'>;
   // packed_scene.cpp:261-265,492,541
   readonly instancePropertyLayers?: readonly Record<string, string>[];
   /**
@@ -80,6 +82,11 @@ export interface LiveNode extends TscnNode {
   readonly placedPose?: Transform2DColumns;
   /** Set on a scene tile's merged Control root: the `map_to_local` its layer moves it by (`tile_map_layer.cpp:1636`). */
   readonly controlPositionShift?: Vector2;
+}
+
+/** @canonical The .tscn heading that supplies parent space and overrides for a collapsed GLB */
+export function instanceHeadingOf(node: LiveNode, children = node.children): LiveNode {
+  return node.glbHost ? { ...node, ...node.glbHost, glbHost: undefined, children } : node;
 }
 
 /** The host child `node` stands for: itself, or the child it is the re-anchored copy of. */

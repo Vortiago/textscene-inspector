@@ -4,7 +4,6 @@ import { boolSlotValue } from '../godot/variant/variantBool.js';
 import type { TscnExternalResource, TscnScene } from '../parser/types.js';
 import { SCENE_FILES } from '../resources/fileKinds.js';
 import { loneGlbRootPath } from '../resources/glbSceneRoot.js';
-import { liveInstancePath } from '../resources/liveNode.js';
 import { registerInstanceResource } from '../resources/registerInstanceResource.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
 import { resolveInstancePath } from '../resources/SubResourceResolver.js';
@@ -25,8 +24,9 @@ const instancedSceneOf = perObject(({ raw, step }: LiveLink): InstanceRef | null
   const { externalResources } = step.scope;
   if (!step.isMerged)
     return step.instancePath ? { ref: raw.instance, externalResources, path: step.instancePath } : null;
-  const path = liveInstancePath(step.node, step.scope);
-  return path ? { ref: step.node.instance, externalResources, path } : null;
+  const ref = step.node.glbHost?.instance ?? step.node.instance;
+  const path = ref && resolveInstancePath(ref, externalResources);
+  return path ? { ref, externalResources, path } : null;
 });
 
 /** The glTF the step's node instances, as authored or through the root of the sub-scene it instances. */
@@ -40,7 +40,7 @@ export function awaitedInstanceOf(link: LiveLink, loader: ResourceLoader): Insta
   const { step } = link;
   // A failed or refused instance is a node of its own, as the view draws it with the failed-load mark.
   if (step.isFailedInstance || step.isRefusedInstance) return null;
-  if (step.groups.some((group) => group.origin === 'glb')) return null;
+  if (step.groups.some((group) => group.glb !== undefined)) return null;
   const instanced = step.isMerged ? instancedGltfOf(link) : instancedSceneOf(link);
   return instanced && !(isGltfPath(instanced.path) && hasFailedGltf(loader, instanced.path))
     ? instanced
