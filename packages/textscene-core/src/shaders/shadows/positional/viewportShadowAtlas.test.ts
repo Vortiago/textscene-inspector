@@ -200,7 +200,7 @@ describe('ViewportShadowAtlas and its atlas texture', () => {
 
   const aSpotRequest = () => [{ owner: new THREE.SpotLight(), isOmni: false, coverage: 1 }];
 
-  it('gives each viewport its own atlas, retained between draws', async () => {
+  it('retains the default root and SubViewport targets between draws', async () => {
     const { target, FreshAtlas } = await freshModules();
     const sub = new FreshAtlas(VIEWPORT_POSITIONAL_SHADOW_ATLAS);
     const requests = aSpotRequest();
@@ -216,6 +216,50 @@ describe('ViewportShadowAtlas and its atlas texture', () => {
     root.dispose();
     expect(target.positionalShadowAtlas().width).toBe(2048);
     sub.dispose();
+  });
+
+  it('bounds live attachments for many SubViewports and keeps the root at full resolution', async () => {
+    const { target, FreshAtlas } = await freshModules();
+    const root = new FreshAtlas(ROOT_POSITIONAL_SHADOW_ATLAS);
+    const requests = aSpotRequest();
+    root.allocate(requests, 0);
+    const rootTarget = target.positionalShadowAtlas();
+    const rootBuild = target.positionalShadowAtlasBuild();
+    const targets = new Set([rootTarget]);
+    const views = Array.from({ length: 64 }, () => new FreshAtlas(VIEWPORT_POSITIONAL_SHADOW_ATLAS));
+    for (const view of views) {
+      view.allocate(aSpotRequest(), 0);
+      const atlas = target.positionalShadowAtlas();
+      expect([atlas.width, atlas.height]).toEqual([2048, 2048]);
+      targets.add(atlas);
+    }
+    const texels = [...targets].reduce((total, atlas) => total + atlas.width * atlas.height, 0);
+    expect(texels).toBeLessThanOrEqual(4096 ** 2 + 2048 ** 2);
+    const last = target.positionalShadowAtlas();
+    const lastBuild = target.positionalShadowAtlasBuild();
+    for (const view of views.slice(0, -1)) view.dispose();
+    expect(target.positionalShadowAtlas()).toBe(last);
+    expect(target.positionalShadowAtlasBuild()).toBe(lastBuild);
+    root.allocate(requests, 16);
+    expect(target.positionalShadowAtlas()).toBe(rootTarget);
+    expect(rootTarget.width).toBe(4096);
+    expect(target.positionalShadowAtlasBuild()).toBe(rootBuild);
+    views.at(-1)!.dispose();
+    root.dispose();
+  });
+
+  it('frees a viewport’s attachments when a scene edit removes the last light', async () => {
+    const { target, FreshAtlas } = await freshModules();
+    const view = new FreshAtlas(VIEWPORT_POSITIONAL_SHADOW_ATLAS);
+    view.allocate(aSpotRequest(), 0);
+    const built = target.positionalShadowAtlasBuild();
+    view.retain(new Set());
+    view.allocate([], 16);
+    expect(target.positionalShadowAtlas().width).toBe(1);
+    view.allocate(aSpotRequest(), 32);
+    expect(target.positionalShadowAtlas().width).toBe(2048);
+    expect(target.positionalShadowAtlasBuild()).not.toBe(built);
+    view.dispose();
   });
 
   it('keeps the atlas at one texel until a light takes a slot (edge case)', async () => {

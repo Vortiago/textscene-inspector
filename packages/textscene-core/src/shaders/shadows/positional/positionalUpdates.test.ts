@@ -278,6 +278,26 @@ describe('positional shadow slots', () => {
     expect(render(viewport()).draws).toEqual([light.id]);
   });
 
+  it('redraws a settled map after another viewport used its target', () => {
+    const main = stage(spot());
+    const root = viewport(4096);
+    main.render(root);
+    main.render(root);
+    expect(main.render(root).draws).toEqual([]);
+    const light = spot();
+    const first = stage(light);
+    const sub = viewport(2048);
+    first.render(sub);
+    first.render(sub);
+    expect(first.render(sub).draws).toEqual([]);
+    const other = spot();
+    stage(other).render(viewport(2048));
+    expect(other.shadow.map).toBe(light.shadow.map);
+    expect(first.render(sub).draws).toEqual([light.id]);
+    expect(first.render(sub).draws).toEqual([]);
+    expect(main.render(root).draws).toEqual([]);
+  });
+
   it('retries a draw which failed partway through the full map', () => {
     const light = spot();
     const { render } = stage(light);

@@ -28,7 +28,6 @@ const boundAtlas = new WeakMap<THREE.LightShadow, ViewportShadowAtlas>();
 export class ViewportShadowAtlas {
   private readonly slots: PositionalShadowAtlas<PositionalLight>;
   private readonly cubes = new Map<THREE.LightShadow, ViewportCube>();
-  private isHoldingTexture = false;
 
   /** The root viewport's atlas at the project defaults when `settings` is left out. */
   constructor(settings: PositionalShadowAtlasSettings = ROOT_POSITIONAL_SHADOW_ATLAS) {
@@ -39,9 +38,8 @@ export class ViewportShadowAtlas {
   allocate(requests: readonly PositionalShadowRequest<PositionalLight>[], tickMsec: number): void {
     this.slots.allocate(requests, tickMsec);
     // Godot allocates an atlas only in a shadow pass (`render_forward_clustered.cpp:2650`).
-    if (!this.isHoldingTexture && this.slots.ownerCount === 0) return;
-    holdPositionalShadowAtlas(this, this.slots.size);
-    this.isHoldingTexture = true;
+    if (this.slots.ownerCount) holdPositionalShadowAtlas(this, this.slots.size);
+    else releasePositionalShadowAtlas(this);
   }
 
   get ownerCount(): number {
@@ -93,7 +91,6 @@ export class ViewportShadowAtlas {
   dispose(): void {
     this.cubes.forEach(this.release, this);
     releasePositionalShadowAtlas(this);
-    this.isHoldingTexture = false;
   }
 
   /** @perFrame */

@@ -16,9 +16,9 @@ beforeEach(async () => {
 
 /** Counts the times the atlas frees its GPU memory. */
 function freesOf(atlas: THREE.WebGLRenderTarget): () => number {
-  const freed = vi.fn();
-  atlas.addEventListener('dispose', freed);
-  return () => freed.mock.calls.length;
+  let count = 0;
+  atlas.addEventListener('dispose', () => count++);
+  return () => count;
 }
 
 describe('the positional shadow atlas texture', () => {
@@ -76,6 +76,47 @@ describe('holdPositionalShadowAtlas', () => {
     expect(target.positionalShadowAtlasDepth()).toBe(depth);
     expect(target.positionalShadowAtlasColour()).toBe(colour);
     expect(frees()).toBe(0);
+  });
+
+  it('recycles full-size targets without reallocating or leaking an old owner’s build', () => {
+    const first = {};
+    target.holdPositionalShadowAtlas(first, 4096);
+    const atlas = target.positionalShadowAtlas();
+    const initial = target.positionalShadowAtlasBuild();
+    const frees = freesOf(atlas);
+    const second = {};
+    target.holdPositionalShadowAtlas(second, 4096);
+    const next = target.positionalShadowAtlasBuild();
+    expect(next).not.toBe(initial);
+    target.releasePositionalShadowAtlas(first);
+    target.holdPositionalShadowAtlas(second, 4096);
+    expect(target.positionalShadowAtlas()).toBe(atlas);
+    expect(target.positionalShadowAtlasBuild()).toBe(next);
+    expect(frees()).toBe(0);
+  });
+
+  it('evicts enough targets for a larger atlas and preserves its requested resolution', () => {
+    const live = new Map<THREE.WebGLRenderTarget, number>();
+    function use(holder: object, side: number) {
+      target.holdPositionalShadowAtlas(holder, side);
+      const atlas = target.positionalShadowAtlas();
+      expect([atlas.width, atlas.height]).toEqual([side, side]);
+      if (!live.has(atlas)) {
+        live.set(atlas, atlas.width * atlas.height);
+        atlas.addEventListener('dispose', () => live.delete(atlas));
+      }
+      const texels = [...live.values()].reduce((sum, pixels) => sum + pixels, 0);
+      expect(texels).toBeLessThanOrEqual(Math.max(side ** 2, 4096 ** 2 + 2048 ** 2));
+    }
+
+    for (let view = 0; view < 12; view++) use({}, 2048);
+    const holder = {};
+    use(holder, 4096);
+    use({}, 512);
+    use(holder, 8192);
+    expect(live.size).toBe(1);
+    use({}, 2048);
+    use(holder, 4096);
   });
 
   it('keeps a side of one texel for a viewport whose atlas has none (error case)', () => {
@@ -160,11 +201,13 @@ describe('positionalShadowAtlasBuild', () => {
   it('moves when the last holder frees the atlas', () => {
     const holder = {};
     target.holdPositionalShadowAtlas(holder, 2048);
+    const full = target.positionalShadowAtlasBuild();
     target.releasePositionalShadowAtlas(holder);
-    const shrunk = target.positionalShadowAtlasBuild();
+    expect(target.positionalShadowAtlasBuild()).toBeGreaterThan(full);
     target.holdPositionalShadowAtlas(holder, 1);
+    const held = target.positionalShadowAtlasBuild();
     target.releasePositionalShadowAtlas(holder);
-    expect(target.positionalShadowAtlasBuild()).toBe(shrunk + 1);
+    expect(target.positionalShadowAtlasBuild()).toBeGreaterThan(held);
   });
 
   it('keeps the build for each viewport when alternating between them', () => {

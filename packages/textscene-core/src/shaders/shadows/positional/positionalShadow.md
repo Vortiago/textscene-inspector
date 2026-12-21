@@ -56,10 +56,16 @@ place unless the light needs a different slot. Directional splits still draw for
 
 ## The atlas texture
 
-Each `ViewportShadowAtlas` acquires its own target in `shadowAtlasTarget.ts` when a light first
-gets a slot. The default side is 4096 for the root and 2048 for a SubViewport. Separate targets
-let each viewport keep its maps as other cameras render. A fit selects the target whose slots
-the following draw reads. Disposing the viewport frees its target and its light cubes.
+Each viewport owns its slot layout. When a light gets a slot, the fit selects a target for the
+following draw. The preview keeps enough storage for the default root (4096 × 4096) and a
+SubViewport (2048 × 2048), or up to five default SubViewports without a root atlas. That is
+80 MiB for RG8 colour and D16 depth. Smaller targets count as a default SubViewport towards
+the limit. A single larger atlas uses the pool alone at the requested resolution.
+
+When the pool is full, a viewport can take another viewport’s target. A change of owner
+invalidates every cached slot in that target, including when the dimensions stay the same.
+An evicted viewport keeps its slot layout and redraws its maps on its next use. Disposing
+a viewport only frees a target it still owns.
 
 - The depth is 16-bit, as Godot's atlas stores it by default (`light_storage.cpp:2531-2533`).
 - A linear filter compares it, as Godot's `shadow_sampler` does
