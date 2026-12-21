@@ -6,11 +6,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { identityTransform3D } from '../godot/math/transform3d';
+import { relayLocalKey } from '../nodes/3d/skeleton3d/poseSample';
+import { AnimatedBonePosesProvider, useBoneTransport } from './contexts/AnimatedBonePosesContext';
 import { parseTscnContent } from '../scene/parseScene';
 import { DispatchedScene } from './testing/DispatchedScene';
 import { settleLoads } from './testing/settleLoads';
 import { ProjectSettingsProvider } from './contexts/ProjectSettingsContext';
 import { loaderServing } from '../resources/testing/servingResourceLoader';
+import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
+import { createGLBMesh } from '../resources/formats/glb/glbProcessing';
+import { nodesGlb } from '../resources/formats/glb/testing/nodesGlb';
+import { NO_SIDECAR } from '../resources/formats/glb/testing/noSidecar';
+import { seedGlbInstance } from '../resources/testing/seedGlbInstance';
 import { instanceAs } from '../nodes/3d/testing/reactThreeTestInstance';
 import './nodes/index';
 
@@ -130,5 +138,157 @@ remote_path = NodePath("../../HolderA")
     await settleLoads();
 
     expect(meshWorldXs(renderer)).toEqual([expect.closeTo(2991, 3)]);
+  });
+});
+
+describe('a RemoteTransform3D targeting a GLB instance', () => {
+  const authored = 'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)';
+  const sibling = `[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+remote_path = NodePath("../Target")`;
+
+  const rotatedAndScaled = {
+    rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2],
+    scale: [2, 2, 2],
+  };
+
+  async function mountTarget(
+    type: string,
+    relay: string,
+    transform = '',
+    basis: Partial<typeof rotatedAndScaled> = rotatedAndScaled
+  ) {
+    const path = 'res://model.glb';
+    const fake = createFakeResourceLoader();
+    const model = await createGLBMesh(
+      nodesGlb(
+        [
+          {
+            name: 'Model',
+            translation: [5, 0, 0],
+            ...basis,
+            children: [1],
+          },
+          { name: 'Part', mesh: 0 },
+        ],
+        { extensionsUsed: ['GODOT_single_root'] }
+      ),
+      NO_SIDECAR
+    );
+    seedGlbInstance(fake, path, model);
+    let transport!: ReturnType<typeof useBoneTransport>;
+    function Capture() {
+      transport = useBoneTransport();
+      return null;
+    }
+    function scene(source: string) {
+      const { sceneGraph } = parseTscnContent(
+        `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${path}" id="mesh"]
+[node name="Root" type="Node3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
+[node name="Target" ${type} parent="." instance=ExtResource("mesh")]
+${transform}
+${source}
+`,
+        'res://main.tscn'
+      );
+      return (
+        <AnimatedBonePosesProvider>
+          <Capture />
+          <DispatchedScene sceneGraph={sceneGraph!} loader={fake.loader} />
+        </AnimatedBonePosesProvider>
+      );
+    }
+    const renderer = await ReactThreeTestRenderer.create(scene(relay));
+    await settleLoads();
+    const part = (name = 'Part') => renderer.scene.instance.getObjectByName(name)!;
+    const worldX = (name?: string) => part(name).getWorldPosition(new THREE.Vector3()).x;
+    const worldAxis = () => {
+      const object = part();
+      object.updateWorldMatrix(true, false);
+      return new THREE.Vector3().setFromMatrixColumn(object.matrixWorld, 0).toArray();
+    };
+    const editRelay = async (source: string) => {
+      await renderer.update(scene(source));
+      await settleLoads();
+    };
+    return { worldX, worldAxis, transport, editRelay };
+  }
+
+  it.each([
+    ['keeps the imported root when unpatched', 'type="Node3D"', '', '', 15],
+    ['replaces the imported root with the authored transform', 'type="Node3D"', '', authored, 8],
+    ['replaces an authored transform with a relay', 'type="Node3D"', sibling, authored, 12],
+    [
+      'keeps an authored position when its update is disabled',
+      'type="Node3D"',
+      `${sibling}\nupdate_position = false`,
+      authored,
+      8,
+    ],
+    ['ignores a relay on an untyped host', '', sibling, authored, 8],
+    ['keeps the imported position on an untyped host', '', sibling, '', 15],
+  ] as const)('%s', async (_, type, relay, transform, expected) => {
+    const { worldX } = await mountTarget(type, relay, transform);
+    expect(worldX()).toBe(expected);
+  });
+
+  it('moves a direct inline child in host space and keeps the imported root on the model', async () => {
+    const { worldX } = await mountTarget(
+      'type="Node3D"',
+      `[node name="Child" type="Node3D" parent="Target"]
+[node name="Sibling" type="Node3D" parent="Target"]
+${sibling.replace('../Target', '../Target/Child')}`,
+      '',
+      {}
+    );
+    expect(worldX()).toBe(15);
+    expect(worldX('Sibling')).toBe(10);
+    expect(worldX('Child')).toBeCloseTo(12);
+  });
+
+  it.each([
+    ['position', 15, 1, 0],
+    ['rotation', 12, 0, 1],
+    ['scale', 12, 2, 0],
+  ] as const)('keeps the imported %s when that update is disabled', async (channel, position, x, y) => {
+    const { worldX, worldAxis } = await mountTarget('type="Node3D"', `${sibling}\nupdate_${channel} = false`);
+    expect(worldX()).toBeCloseTo(position);
+    expect(worldAxis()).toEqual([expect.closeTo(x), expect.closeTo(y), 0]);
+  });
+
+  it('replaces the imported root until the relay is removed', async () => {
+    const { worldX, worldAxis, editRelay } = await mountTarget('type="Node3D"', sibling);
+    expect(worldX()).toBe(12);
+    expect(worldAxis()).toEqual([1, 0, 0]);
+    await editRelay(`${sibling}\nupdate_position = false`);
+    expect(worldX()).toBe(15);
+    expect(worldAxis()).toEqual([1, 0, 0]);
+    await editRelay('');
+    expect(worldX()).toBe(15);
+    expect(worldAxis()).toEqual([expect.closeTo(0), expect.closeTo(2), 0]);
+  });
+
+  it('restores the relay pose after a bone animation releases the model', async () => {
+    const { worldX, transport } = await mountTarget(
+      'type="Node3D"',
+      `[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "tip"
+[node name="Driver" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+override_pose = true
+[node name="Seat" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="Rig/Seat"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+remote_path = NodePath("../../../Target")`
+    );
+    expect(worldX()).toBe(12);
+    const key = relayLocalKey('Root/Target');
+    transport.set(key, { transform: identityTransform3D(), correction: false });
+    expect(worldX()).toBe(10);
+    transport.set(key, null);
+    expect(worldX()).toBe(12);
   });
 });

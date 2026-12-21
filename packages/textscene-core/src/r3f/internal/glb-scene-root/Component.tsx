@@ -168,7 +168,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   useLayoutEffect(() => {
     if (prepared && inputs) return prepared.joints.follow(prepared.path, registryPoses, inputs.rigs);
   }, [prepared, inputs, registryPoses]);
-  useInstancingNodeTransform(object, root.rawProperties);
+  useInstancingNodeTransform(object, node);
 
   const links = useMemo(
     () => (object ? glbNodeLinks(object, entries, root, uniquePaths) : []),

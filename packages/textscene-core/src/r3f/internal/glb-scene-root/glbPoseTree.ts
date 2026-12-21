@@ -1,5 +1,5 @@
 import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { parseBoneAttachment3D } from '../../../nodes/3d/skeleton/boneattachment3d/parser';
 import type { BoneAttachment3DProperties } from '../../../nodes/3d/skeleton/boneattachment3d/types';
@@ -26,14 +26,10 @@ import type { LiveNode } from '../../../resources/liveNode';
 import { insertAtIndex } from '../../../godot/scene/siblingIndex';
 import { parentPathOf } from '../../../utils/nodePath';
 import { LiveTree, type LiveStep } from '../../liveSceneTree';
-import { matrixToTransform3D } from '../../nodeTreeTransforms';
+import { objectLocalTransform3D } from '../../nodeTreeTransforms';
 import { flattenGlbObjects } from './glbHierarchy';
 import { indexGlbPaths } from './glbPathLookup';
 import { glbOverridePath, splitAttachedChildren } from './glbNodeOverrides';
-
-function local(object: THREE.Object3D) {
-  return matrixToTransform3D(new THREE.Matrix4().compose(object.position, object.quaternion, object.scale));
-}
 
 export function glbPoseNodes(
   root: THREE.Object3D,
@@ -46,7 +42,7 @@ export function glbPoseNodes(
   const contentLocal = (object: THREE.Object3D, path: string) => {
     // The joint already carries the rest transform of its promoted content.
     if (godotBoneRest(object) || isUnderGodotSkeleton(object)) return identityTransform3D();
-    return bakedLocal(local(object), !parentPathOf(path), sceneScale);
+    return bakedLocal(objectLocalTransform3D(object), !parentPathOf(path), sceneScale);
   };
   const { frames, nodes } = indexGlbPaths(entries);
   const imported = new Map<string, LiveNode>();
@@ -138,8 +134,13 @@ const projectFrames = perObject((step: LiveStep): LiveStep => {
   const children = glbPoseNodes(glb, step.node.children, step.node.rawProperties);
   const node = {
     ...step.node,
+    // The projected root represents the imported Node3D, including for an untyped instance.
+    glbHost: undefined,
     type: 'Node3D',
-    properties: { ...step.node.properties, transform: step.node.properties.transform ?? local(glb) },
+    properties: {
+      ...step.node.properties,
+      transform: step.node.properties.transform ?? objectLocalTransform3D(glb),
+    },
     children,
   };
   return { ...step, node, groups: [{ origin: 'inline', glb, scope: step.scope, children }] };

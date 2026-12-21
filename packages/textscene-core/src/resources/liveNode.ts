@@ -84,6 +84,11 @@ export interface LiveNode extends TscnNode {
   readonly controlPositionShift?: Vector2;
 }
 
+/** @canonical The class a live node exposes to Godot casts, independent of its render component */
+export function liveClassOf(node: LiveNode): string {
+  return node.glbHost?.type ?? node.type;
+}
+
 /** @canonical The .tscn heading that supplies parent space and overrides for a collapsed GLB */
 export function instanceHeadingOf(node: LiveNode, children = node.children): LiveNode {
   return node.glbHost ? { ...node, ...node.glbHost, glbHost: undefined, children } : node;
