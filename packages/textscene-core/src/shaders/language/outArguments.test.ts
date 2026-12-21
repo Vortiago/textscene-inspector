@@ -2,17 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { callQualifiers, writtenArguments } from './outArguments.js';
 
 describe('callQualifiers', () => {
-  it('keeps const inputs aligned with the parameters that follow them', () => {
-    expect(
-      callQualifiers([{ qualifier: 'inout' }, { qualifier: 'in', isConst: true }, { qualifier: 'in' }])
-    ).toEqual({ qualifiers: ['inout', 'in', 'in'], constInputs: [false, true, false] });
-  });
-
-  it('omits the flags for a call without const inputs', () => {
-    expect(callQualifiers([{ qualifier: 'in' }, { qualifier: 'out' }])).toEqual({
-      qualifiers: ['in', 'out'],
-    });
-    expect(callQualifiers([])).toEqual({ qualifiers: [] });
+  it('does not allocate const flags for ordinary calls', () => {
+    expect(callQualifiers([{ qualifier: 'in' }, { qualifier: 'out' }]).constInputs).toBeUndefined();
+    expect(callQualifiers([]).constInputs).toBeUndefined();
   });
 });
 

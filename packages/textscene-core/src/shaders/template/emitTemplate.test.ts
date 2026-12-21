@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { screenCoordinate, texture, uv, vec2 } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { generatedFragmentShader } from '../generatedShader.testkit';
+import { fragmentSamples, generatedFragmentShader } from '../generatedShader.testkit';
 import { parse } from '../language/parse.js';
 import { tokenize } from '../language/tokenizer.js';
 import { emitTemplateStage, programResources } from './emitTemplate.js';
@@ -254,10 +254,18 @@ describe('emitTemplateStage', () => {
   });
 
   it('combines a texture with its sampler at the read when the coordinates change a variable', () => {
-    const globals = 'uniform texture2D map;\nuniform sampler s;';
-    const text = fragmentOf(globals, 'int i = 0; color = texture(sampler2D(map, s), vec2(float(i++)));');
-    expect(text.match(/uniform sampler2D/g)).toHaveLength(1);
-    expect(text).toMatch(/texture(?:Lod)?\(/);
+    const globals = 'uniform texture2D map;\nuniform texture2D grid;\nuniform sampler s;';
+    const stage = stageOf(
+      globals,
+      [
+        'vec2 size = vec2(textureSize(sampler2D(grid, s), 0));',
+        'int i = 0;',
+        'color = texture(sampler2D(map, s), vec2(float(i++)) / size);',
+      ].join('\n')
+    );
+    const samples = fragmentSamples(stage.result);
+    expect(samples).toContain(stage.textures.get('map'));
+    expect(samples).not.toContain(stage.textures.get('grid'));
   });
 
   it('gives each texture of an array of textures its own node, by its index', () => {

@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { Compatibility, NodeMaterial, WebGPURenderer, type Node } from 'three/webgpu';
+import { Compatibility, NodeMaterial, TextureNode, WebGPURenderer, type Node } from 'three/webgpu';
 
 /** The members of a node builder that three's types leave out. */
 interface ProgramBuilder {
@@ -16,6 +16,7 @@ interface ProgramBuilder {
   build(): void;
   fragmentShader: string | null;
   vertexShader: string | null;
+  uniforms: Record<'vertex' | 'fragment', readonly { name: string; node: Node }[]>;
 }
 
 /** What three's types leave out of a backend that has not started. */
@@ -54,11 +55,30 @@ function builtProgram(material: THREE.Material, renderer = unstartedRenderer()):
   return builder;
 }
 
-/** The fragment shader of a material whose output is `fragmentNode`. */
-export function generatedFragmentShader(fragmentNode: Node): string {
+function fragmentMaterial(fragmentNode: Node): NodeMaterial {
   const material = new NodeMaterial();
   material.fragmentNode = fragmentNode;
-  return builtProgram(material).fragmentShader ?? '';
+  return material;
+}
+
+/** The fragment shader of a material whose output is `fragmentNode`. */
+export function generatedFragmentShader(fragmentNode: Node): string {
+  return builtProgram(fragmentMaterial(fragmentNode)).fragmentShader ?? '';
+}
+
+/** Match each actual sample to the node three bound, even when two uniforms share a default texture. */
+export function sampledTextures(material: THREE.Material, stage: 'vertex' | 'fragment'): TextureNode[] {
+  const builder = builtProgram(material);
+  const glsl = builder[`${stage}Shader`] ?? '';
+  const reads = new Set([...glsl.matchAll(/\btexture(?:Lod)?\s*\(\s*(\w+)\s*,/g)].map((m) => m[1]));
+  return builder.uniforms[stage].flatMap(({ name, node }) =>
+    reads.has(name) && node instanceof TextureNode ? [node.getBase()] : []
+  );
+}
+
+/** The textures sampled to produce a fragment's output. */
+export function fragmentSamples(fragmentNode: Node): TextureNode[] {
+  return sampledTextures(fragmentMaterial(fragmentNode), 'fragment');
 }
 
 /** The vertex shader of a material whose vertex position is `positionNode`. */

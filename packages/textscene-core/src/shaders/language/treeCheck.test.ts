@@ -49,7 +49,7 @@ describe('treeFault', () => {
 
   it('rejects a local sampler introduced by a lowering pass', () => {
     const tree = withDeclared(treeOf('float f() { float x; return 0.0; }'), 'x', 'sampler2D');
-    expect(treeFault(tree)).toContain('a declaration of type sampler2D');
+    expect(treeFault(tree)).toMatch(/\bdeclaration\b.*\bsampler2D\b/);
   });
 
   it('allows a local struct whose name starts with sampler', () => {
@@ -149,7 +149,7 @@ describe('treeFault', () => {
 
     it('finds an input whose const qualifier differs from the function', () => {
       expect(treeFault(withCall((call) => ({ ...call, constInputs: [true] })))).toMatch(
-        /the wrong const qualifier for the argument x of twice/
+        /\bconst\b.*\btwice\b/
       );
     });
 

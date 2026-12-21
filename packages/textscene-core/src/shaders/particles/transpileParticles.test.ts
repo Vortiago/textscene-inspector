@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generatedMaterialProgram } from '../generatedShader.testkit';
+import { sampledTextures } from '../generatedShader.testkit';
 import { particleProcessMaterialShader } from './particleProcessMaterialShader';
 import { transpileParticles, disposeParticles, type EmissionRoles } from './transpileParticles';
 
@@ -15,14 +15,12 @@ describe('transpileParticles', () => {
   it('builds the initial colour ramp sampled at rand_from_seed in a ParticleProcessMaterial', () => {
     const { code } = particleProcessMaterialShader({
       properties: {},
-      textureClasses: { color_initial_ramp: 'GradientTexture1D' },
+      textureClasses: { color_ramp: 'GradientTexture1D', color_initial_ramp: 'GradientTexture1D' },
     });
     const particles = transpileParticles(code);
     try {
-      expect(particles.parameters.has('color_initial_ramp')).toBe(true);
-      const { vertex } = generatedMaterialProgram(particles.draw.mesh.material);
-      expect(vertex).toContain('sampler2D');
-      expect(vertex).toMatch(/texture(?:Lod)?\(/);
+      const ramp = particles.parameters.get('color_initial_ramp')!.textureNodes![0];
+      expect(sampledTextures(particles.draw.mesh.material, 'vertex')).toContain(ramp);
     } finally {
       disposeParticles(particles);
     }

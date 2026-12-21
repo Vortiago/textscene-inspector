@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { treeOf } from '../parsedTree.testkit.js';
 import { FreshNames } from './freshNames.js';
-import { loweredText, text } from './lowering.testkit.js';
+import { callInputs, loweredShader, loweredText, text } from './lowering.testkit.js';
 import { lowerSideEffects } from './lowerSideEffects.js';
 import { block, flow, operator, variable } from './nodes.js';
 
 const lowered = (source: string) => loweredText(lowerSideEffects, source);
+
+const callIn = (source: string, name: string) =>
+  callInputs(loweredShader(lowerSideEffects, source).functions.at(-1)!, name);
 
 describe('lowerSideEffects', () => {
   it('checks a shared expression once in each lowering, including a second pass over the same tree', () => {
@@ -37,92 +40,62 @@ describe('lowerSideEffects', () => {
   it.each(['sampler2D', 'samplerExternalOES'])(
     'keeps %s bound when the coordinates come from an inout call',
     (type) => {
-      const signature = `vec4 f(${type} ramp, float seed) {`;
-      expect(
-        lowered(
-          'float next_uv(inout float seed) { seed += 0.25; return seed; } ' +
-            signature +
-            ' return texture(ramp, vec2(next_uv(seed))); }'
-        )
-      ).toBe(text(signature, ['return texture(ramp, vec2(next_uv(seed)));'], '}'));
+      const source = [
+        'float next_uv(inout float seed) { seed += 0.25; return seed; }',
+        `vec4 f(${type} ramp, float seed) { return texture(ramp, vec2(next_uv(seed))); }`,
+      ].join('\n');
+      const { inputs, writes } = callIn(source, 'texture');
+      expect(inputs[0]).toBe('ramp');
+      expect(writes).toEqual(['seed']);
     }
   );
 
-  it('saves the sampler index before the coordinates change it', () => {
-    expect(lowered('vec4 f(sampler2D ramps[2], int i) { return texture(ramps[i], vec2(float(i++))); }')).toBe(
-      text(
-        'vec4 f(sampler2D ramps[2], int i) {',
-        ['int lowered_value_1 = i;', 'return texture(ramps[lowered_value_1], vec2(float(i++)));'],
-        '}'
-      )
-    );
+  it.each([
+    ['i', 'float(i++)', ['i']],
+    ['i++', 'u++', ['i', 'u']],
+  ] as const)('saves ramps[%s] before evaluating %s, with each step taken once', (index, uv, steps) => {
+    const source = `vec4 f(sampler2D ramps[2], int i, float u) { return texture(ramps[${index}], vec2(${uv})); }`;
+    const { indexed, writes } = callIn(source, 'texture');
+    expect(indexed(0)).toEqual({ array: 'ramps', savedIndex: index });
+    expect(writes).toEqual(steps);
   });
 
-  it('evaluates a sampler index that writes exactly once, before a later write', () => {
-    const signature = 'vec4 f(sampler2D ramps[2], int i, float u) {';
-    expect(lowered(signature + ' return texture(ramps[i++], vec2(u++)); }')).toBe(
-      text(
-        signature,
-        ['int lowered_value_1 = i++;', 'return texture(ramps[lowered_value_1], vec2(u++));'],
-        '}'
-      )
-    );
-  });
-
-  it.each(['Data', 'image2D', 'texture2D', 'samplerSettings'])(
-    'copies a %s input after a later write unless the parameter is const',
+  it.each(['Data', 'image2D', 'texture2D', 'sampler', 'samplerSettings'])(
+    'only saves the const %s input before a later write',
     (type) => {
-      const source = (qualifier: string) =>
-        [
-          `struct ${type} { float x; };`,
-          `float read_val(${qualifier}${type} a, float ignored) { return a.x; }`,
-          `float change(inout ${type} a) { a.x = 2.0; return a.x; }`,
-          `float probe(${type} a) { return read_val(a, change(a)); }`,
-        ].join('\n');
-      expect(lowered(source(''))).toContain('return read_val(a, change(a));');
-      expect(lowered(source('const '))).toContain(
-        `${type} lowered_value_1 = a;\n\treturn read_val(lowered_value_1, change(a));`
-      );
+      const source = [
+        `struct ${type} { float x; };`,
+        `float read_vals(${type} a, const ${type} b, float ignored) { return a.x + b.x; }`,
+        `float change(inout ${type} a) { a.x = 2.0; return a.x; }`,
+        `float probe(${type} a) { return read_vals(a, a, change(a)); }`,
+      ].join('\n');
+      const { inputs, saved, writes } = callIn(source, 'read_vals');
+      expect(inputs[0]).toBe('a');
+      expect(saved(1)).toBe('a');
+      expect(writes).toEqual(['a']);
     }
   );
 
   it('keeps an input index and a computed value before a later write', () => {
-    const signature = 'float f(float a[2], int i) {';
-    expect(
-      lowered(
-        'float read_val(float a, float b, int c) { return a + b; } ' +
-          signature +
-          ' return read_val(a[i], a[i] + 1.0, i++); }'
-      )
-    ).toBe(
-      text(
-        signature,
-        [
-          'int lowered_value_1 = i;',
-          'float lowered_value_2 = (a[i] + 1.0);',
-          'return read_val(a[lowered_value_1], lowered_value_2, i++);',
-        ],
-        '}'
-      )
-    );
+    const source = [
+      'float read_val(float a, float b, int c) { return a + b; }',
+      'float f(float a[2], int i, float offset) { return read_val(a[i], a[i] + offset, i++); }',
+    ].join('\n');
+    const { indexed, saved, writes } = callIn(source, 'read_val');
+    expect(indexed(0)).toEqual({ array: 'a', savedIndex: 'i' });
+    expect(saved(1)).toContain('a[i]+offset');
+    expect(writes).toEqual(['i']);
   });
 
   it('saves a stepped input index once while the next argument changes its element', () => {
-    const signature = 'float f(float a[2], int i) {';
-    expect(
-      lowered(
-        'float read_val(float x, float ignored) { return x; } ' +
-          'float change(inout float x) { x = 2.0; return x; } ' +
-          signature +
-          ' return read_val(a[i++], change(a[0])); }'
-      )
-    ).toBe(
-      text(
-        signature,
-        ['int lowered_value_1 = i++;', 'return read_val(a[lowered_value_1], change(a[0]));'],
-        '}'
-      )
-    );
+    const source = [
+      'float read_val(float x, float ignored) { return x; }',
+      'float change(inout float x) { x = 2.0; return x; }',
+      'float f(float a[2], int i) { return read_val(a[i++], change(a[0])); }',
+    ].join('\n');
+    const { indexed, writes } = callIn(source, 'read_val');
+    expect(indexed(0)).toEqual({ array: 'a', savedIndex: 'i++' });
+    expect(writes).toEqual(['i', 'a[0]']);
   });
 
   it('runs one side of a select that writes, in an if', () => {
