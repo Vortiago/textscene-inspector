@@ -48,7 +48,6 @@ import {
 } from './useLiveSceneTree.js';
 import { RelayTarget } from './animation/RelayTarget.js';
 import { useDispatchedNode } from './liveNodePatches.js';
-import { useResourceLoader } from '../resources/ResourceLoaderContext.js';
 import { resolveInstancePath } from '../resources/SubResourceResolver.js';
 import { useInstancedScene } from './hooks/useInstancedScene.js';
 import { SceneResourcesProvider, useSceneResources } from './SceneResourcesContext.js';
@@ -67,7 +66,6 @@ import {
   WorldRoot,
 } from './parentSpaceScope.js';
 import { GlbInstanceProvider } from './internal/glb-scene-root/GlbInstanceContext.js';
-import { glbHostChildrenInOrder } from './internal/glb-scene-root/glbHierarchy.js';
 import { useGlb } from '../resources/useGlb.js';
 import { GlbRootNode } from './internal/glb-scene-root/GlbRootNode.js';
 import { loneGlbRootPath } from '../resources/glbSceneRoot.js';
@@ -213,29 +211,9 @@ function OwnResourceScope({ scope, children }: { scope: SceneScope; children: Re
   );
 }
 
-/**
- * The node without the children `isDropped` names, and the same reference when it names none, so
- * the `useMemo([node])`s in `PlainNode` stay valid. `some` comes before `filter` since most nodes
- * drop nothing.
- */
-function withoutChildrenWhere(node: TscnNode, isDropped: (child: TscnNode) => boolean): TscnNode {
-  if (!node.children.some(isDropped)) return node;
-  return { ...node, children: node.children.filter((child) => !isDropped(child)) };
-}
-
-/**
- * The node without its deep children, whose parent path descends into this
- * instance's content. Here they would take the instance's transform, so they render
- * nowhere. `GlbInstanceProvider` still gets them all, and `GlbAttachedChildren` mounts each
- * typed one under the GLB object its path names.
- */
-function withoutDeepChildren(node: TscnNode): TscnNode {
-  return withoutChildrenWhere(node, (child) => !!child.instanceSubPath);
-}
-
-/** An override adds no node (packed_scene.cpp:280-283). */
-function withoutPropertyOverrides(node: TscnNode): TscnNode {
-  return withoutChildrenWhere(node, (child) => child.overridesExistingNode === true);
+// Overrides add no node, and deep children mount under their GLB targets (packed_scene.cpp:280-283).
+function isDirectChild(child: TscnNode) {
+  return !child.instanceSubPath && !child.overridesExistingNode;
 }
 
 interface PlainNodeProps extends DispatchedNodeProps {
@@ -435,18 +413,18 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
   // Loaded here, not by the GLB root, for its objects: the host children move to their `index=`
   // among them (`packed_scene.cpp:541-544`). The root takes this load.
   const glb = useGlb(glbPath);
-  const loader = useResourceLoader();
-  // Memoized: `PlainNode` memoizes a subtree scan on node identity, and a stripped node is a new
-  // object. The order is read only for a child that states an `index=`, from the loader's template,
-  // whose children every consumer of the GLB shares.
+  const held = useMemo(
+    () =>
+      node.children.every(isDirectChild) ? node : { ...node, children: node.children.filter(isDirectChild) },
+    [node]
+  );
   const shallow = useMemo(() => {
-    const stripped = withoutDeepChildren(glbPath !== undefined ? withoutPropertyOverrides(node) : node);
-    if (!glb.value || !stripped.children.some((child) => child.index !== undefined)) return stripped;
-    const objects = (glbPath && loader?.glbMeshes.getCached(glbPath)) || glb.value;
-    return { ...stripped, children: glbHostChildrenInOrder(objects, stripped.children) };
-  }, [node, glbPath, glb.value, loader]);
-  // What the node draws while its instanced scene is unknown or missing. Memoized like `shallow`.
-  const held = useMemo(() => withoutDeepChildren(withoutPropertyOverrides(node)), [node]);
+    if (!step.groups.some((group) => group.glb)) return held;
+    const children = step.groups.flatMap((group) =>
+      group.origin === 'inline' ? group.children.filter(isDirectChild) : []
+    );
+    return { ...node, children };
+  }, [node, step.groups, held]);
   const order = useTreeOrder();
   const groupOrders = useMemo(() => childOrders(order, 2), [order]);
   // Unresolvable ref, cycle, refused scene or failed load: keep the node visible with a magenta

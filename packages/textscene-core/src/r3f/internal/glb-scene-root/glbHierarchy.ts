@@ -340,9 +340,3 @@ export function glbSceneRootChildren(
     : plainChildren(root);
   return hostChildren.length > 0 ? addAtIndex<TscnNode>(objects, ...hostChildren) : objects;
 }
-
-/** `hostChildren` in the order they stand among the children of the GLB `root`. */
-export function glbHostChildrenInOrder(root: THREE.Object3D, hostChildren: readonly LiveNode[]): LiveNode[] {
-  const host = new Set<TscnNode>(hostChildren);
-  return glbSceneRootChildren(root, [], hostChildren).filter((child): child is LiveNode => host.has(child));
-}

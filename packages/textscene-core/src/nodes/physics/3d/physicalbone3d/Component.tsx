@@ -5,6 +5,7 @@ import {
   transform3DXform,
   type Transform3D,
 } from '../../../../godot/math/transform3d';
+import { isSkeleton3D } from '../../../3d/skeleton3d/isSkeleton3D';
 import { PhysicalBoneJointType as Joint } from '../../../../godot/scene/physicsBody';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { useNodePath } from '../../../../r3f/contexts/NodePathContext';
@@ -40,7 +41,7 @@ function bodyPaths({ roots, ctx }: SharedLiveTree, path: string, name: string): 
   if (!simulator) return [];
   const skeletonPath = simulator.node.type === 'PhysicalBoneSimulator3D' ? parentPathOf(parent) : parent;
   const skeleton = skeletonPath ? tree.at(skeletonPath) : null;
-  if (skeleton?.step.node.type !== 'Skeleton3D' || skeleton.group.origin === 'glb') return [];
+  if (!skeleton || !isSkeleton3D(skeleton.step) || skeleton.group.origin === 'glb') return [];
   const { bones } = skeleton.step.node.properties as Skeleton3DProperties;
   const index = bones?.findIndex((bone) => bone.name === name);
   if (index === undefined || index < 0) return [];

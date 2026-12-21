@@ -18,7 +18,6 @@ import {
   godotScene,
   godotNodePaths,
   godotJoint,
-  isGlbObject,
   isGodotSceneRoot,
 } from './godotNodes';
 import { NO_SIDECAR } from './testing/noSidecar';
@@ -106,15 +105,20 @@ describe('godotNodeName', () => {
     expect([isGodotSceneRoot(root), isGodotSceneRoot(byName(root, 'B'))]).toEqual([true, false]);
   });
 
-  it('gives a primitive of a Group no path, and marks it a part of the glTF', async () => {
+  it('assigns the path to a multi-primitive Group alone', async () => {
     const root = await createGLBMesh(nodesGlb([{ name: 'Multi', mesh: 1 }]), NO_SIDECAR);
-    const primitive = byName(root, 'Multi').children[0]!;
-    expect(godotNodePaths(primitive)).toEqual([]);
-    expect(isGlbObject(primitive)).toBe(true);
+    const group = byName(root, 'Multi');
+    expect(godotNodePaths(group)).toEqual(['Multi']);
+    expect(group.children.map(godotNodePaths)).toEqual([[], []]);
   });
 
-  it('marks no object of a scene that mounts the glTF', () => {
-    expect(isGlbObject(new THREE.Object3D())).toBe(false);
+  it('gives the mounting scene no imported name or path', async () => {
+    const scene = new THREE.Object3D();
+    scene.name = 'Mount';
+    scene.add(await createGLBMesh(RIG_GLB, NO_SIDECAR));
+    expect(godotNodeName(scene)).toBeUndefined();
+    expect(godotNodePaths(scene)).toEqual([]);
+    expect(isGodotSceneRoot(scene)).toBe(false);
   });
 });
 
