@@ -11,10 +11,12 @@ const isBundleInput = (path) => path.startsWith('packages/textscene-core/src/') 
 const BUNDLE_SIZE = 'pnpm check:bundle-size:push';
 
 const SOURCE_DECOUPLING = 'scripts/godot-source-decoupling.test.mjs';
+const DEGREE_CONVERSION = 'packages/textscene-core/src/degreeConversion.test.ts';
 const NOTICES = 'scripts/third-party-notices.test.mjs';
 
 /** The scans that read nearly every file, which the exact plans below leave out. */
-const isRepositoryScan = ({ tests }) => tests.includes(SOURCE_DECOUPLING) || tests.includes(NOTICES);
+const isRepositoryScan = ({ tests }) =>
+  tests.includes(SOURCE_DECOUPLING) || tests.includes(NOTICES) || tests.includes(DEGREE_CONVERSION);
 
 const plan = (
   changed,
@@ -161,6 +163,20 @@ describe('planChecks', () => {
 
   it('runs no source decoupling scan for a binary file, which it skips', () => {
     expect(testRunOf(planWithEveryScan(['scripts/visual/baselines/a.png']))).not.toContain(SOURCE_DECOUPLING);
+  });
+
+  it('checks degree conversions in tests and every source tree the scan reads', () => {
+    for (const path of [
+      'packages/textscene-core/src/r3f/internal/glb-scene-root/Component.frames.test.tsx',
+      'packages/textscene-previewer/src/format.ts',
+      'apps/textscene-web/src/App.tsx',
+      'scripts/visual/example.mjs',
+    ]) {
+      expect(testRunOf(planWithEveryScan([path])), path).toContain(DEGREE_CONVERSION);
+    }
+    expect(testRunOf(planWithEveryScan(['packages/textscene-utils/src/example.ts']))).not.toContain(
+      DEGREE_CONVERSION
+    );
   });
 
   it('runs the notices scan for a script, a test or the notices file', () => {

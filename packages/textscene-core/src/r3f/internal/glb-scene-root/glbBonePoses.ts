@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import type { BoneSample } from '../../../nodes/3d/skeleton3d/poseSample';
-import type { Bone, BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import {
+  attachmentClips,
+  mixerPlacementInputs,
+  type playbackFrames,
+} from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
+import type { PushStore } from '../../contexts/pushStore';
+import type { BoneSample, BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
+import {
+  ModifierPlayback,
+  type BonePose,
+  type Bone,
+  type BonePoses,
+} from '../../../nodes/3d/skeleton3d/skeletonPose';
 import {
   bakedBoneScale,
   frameGroupPath,
@@ -13,15 +24,21 @@ import {
 } from '../../../resources/formats/glb/godotNodes';
 import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { applyNodeTransform } from '../../nodeTransform';
-import { transform3DToMatrix } from '../../nodeTreeTransforms';
-import { pathUnder } from '../../../utils/nodePath';
+import { transform3DToMatrix, matrixToTransform3D } from '../../nodeTreeTransforms';
+import { pathUnder, parentPathOf } from '../../../utils/nodePath';
 import type { BoneAttachmentSeat } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
+import { vector3Scaled } from '../../../godot/math/vector';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import type { PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import type { AnimatedBonePoseRegistry } from '../../contexts/AnimatedBonePosesContext';
 import { applyDeclaredPose, declaredPoses, publishDeclaredPose } from '../../animation/declaredPose';
-import { bindJointTracks, type ImportedTransformTarget } from '../../animation/trackTargets';
-import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import {
+  trackTargetPaths,
+  isJointProperty,
+  bindJointTracks,
+  type ImportedTransformTarget,
+} from '../../animation/trackTargets';
+import { bakedLocal, glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { indexGlbPaths, type GlbFrame } from './glbPathLookup';
 import type { GlbObjectEntry } from './glbHierarchy';
 
@@ -88,7 +105,12 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
   ) {
     const stops: (() => void)[] = [];
     // During a reload, release the mounted clone only if its binding still owns the sample.
-    function listen(path: string, current: () => boolean, write: (sample: BoneSample | null) => void) {
+    function listen(
+      path: string,
+      current: () => boolean,
+      write: (sample: BoneSample | null) => void,
+      releaseFile?: () => void
+    ) {
       let sampled = false;
       const stop = registry.subscribe(path, (sample) => {
         if (!current()) return;
@@ -97,7 +119,9 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       });
       stops.push(() => {
         stop();
-        if (sampled && current()) write(null);
+        if (!current()) return;
+        if (releaseFile) releaseFile();
+        else if (sampled) write(null);
       });
     }
     for (const [path, imported] of bySkeleton) {
@@ -106,11 +130,20 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       const scenePath = pathUnder(rootPath, path);
       const rig = rigs.get(scenePath);
       if (!rig) continue;
+      const file = rig.posesUnder(null);
       const edited = bound.get(path);
       const joints = edited ?? scaledJoints(frame, imported);
+      // A previous mixer can still restore its snapshot after this layout effect, so declare the new pose.
+      const previous =
+        file.didWrite && edited ? edited.map(({ target }) => declaredPoses.get(target)!.file) : null;
+      if (file.didWrite) writeGlbBonePoses(joints, file);
+      const release = () => {
+        if (previous) joints.forEach(({ target }, index) => publishDeclaredPose(target, previous[index]!));
+        else for (const joint of imported) joint.reset();
+      };
       const restore = () => {
-        if (edited) {
-          for (const { target } of edited) applyDeclaredPose(target, declaredPoses.get(target)!);
+        if (edited || file.didWrite) {
+          for (const { target } of joints) applyDeclaredPose(target, declaredPoses.get(target)!);
         } else {
           for (const joint of imported) joint.reset();
         }
@@ -124,7 +157,8 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
           for (const joint of joints) {
             if (poses.usesPose(joint.index)) writeJoint(joint, poses, joint.target);
           }
-        }
+        },
+        file.didWrite ? release : undefined
       );
     }
     for (const [seat, write] of riders) {
@@ -136,8 +170,173 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     }
     return () => stops.forEach((stop) => stop());
   }
-  return { bySkeleton, content, bindClips, bound, riders, follow };
+  const tracked = perObject(
+    (clips: THREE.AnimationClip[]) => new Set(trackTargetPaths(clips, isJointProperty))
+  );
+  function spatialTracks(rootPath: string) {
+    const tracks = new Map<string, THREE.Object3D>();
+    if (!animated?.size || !root) return tracks;
+    const names = tracked(root.animations);
+    for (const [path, { object }] of indexGlbPaths(entries).nodes) {
+      const key = object.name || object.uuid;
+      if (names.has(key) && !animated.has(key)) tracks.set(pathUnder(rootPath, path), object);
+    }
+    return tracks;
+  }
+  function mixerBindings(
+    rootPath: string,
+    registry: PushStore<BoneTransport>,
+    rigs: ReadonlyMap<string, PosedSkeleton>,
+    frames?: ReturnType<typeof playbackFrames>
+  ) {
+    if (!animated?.size || !Array.from(rigs.values()).some((rig) => rig.hasModifiers)) return;
+    const targets = new Map(animated);
+    const channels = new Map<THREE.Object3D, string>();
+    for (const key of tracked(root!.animations)) {
+      const target = animated.get(key);
+      if (target && target !== 'skip') channels.set(target, key);
+    }
+    const driven = new Set<THREE.Object3D>();
+    const group = new THREE.Group();
+    const samples = new Map<THREE.Object3D, { path: string; name: string }>();
+    const scale = bakedBoneScale(root!);
+    for (const [path, imported] of bySkeleton) {
+      const scenePath = pathUnder(rootPath, path);
+      const rig = rigs.get(scenePath);
+      if (!rig || (!rig.hasModifiers && !frames?.frames.has(scenePath))) continue;
+      const joints = bound.get(path) ?? imported;
+      const bones = rig.posesUnder(null).rig.bones;
+      // Separate mixer channels from the final joints so an unchanged key never reads last frame's edit.
+      for (const { target, index } of joints) {
+        driven.add(target);
+        const key = channels.get(target);
+        if (!key) continue;
+        const sample = new THREE.Object3D();
+        sample.matrixAutoUpdate = sample.matrixWorldAutoUpdate = false;
+        const bone = bones[index]!;
+        sample.position.copy(bone.position).divideScalar(scale);
+        sample.quaternion.copy(bone.rotation);
+        sample.scale.copy(bone.scale);
+        samples.set(sample, { path: scenePath, name: bone.name });
+        group.add(sample);
+        targets.set(key, sample);
+      }
+    }
+    if (!driven.size) return;
+    group.visible = false;
+    group.matrixAutoUpdate = group.matrixWorldAutoUpdate = false;
+    const spatial = spatialTracks(rootPath);
+    const placement = mixerPlacementInputs(frames, [...spatial.keys()]);
+    for (const path of placement?.paths ?? []) {
+      const object = spatial.get(path)!;
+      targets.set(object.name || object.uuid, object);
+    }
+    const publish = mixedPose(rootPath, registry, samples, scale, spatial, frames, placement);
+    return {
+      group,
+      driven,
+      bind: (clips: THREE.AnimationClip[]) => clips.map((clip) => bindJointTracks(clip, targets, publish)),
+    };
+  }
+  return {
+    bySkeleton,
+    content,
+    bindClips,
+    bound,
+    riders,
+    follow,
+    spatialTracks,
+    mixerBindings,
+    hasAnimations: !!animated?.size,
+  };
 });
+
+function mixedPose(
+  rootPath: string,
+  registry: PushStore<BoneTransport>,
+  samples: ReadonlyMap<THREE.Object3D, { path: string; name: string }>,
+  scale: number,
+  spatial: ReadonlyMap<string, THREE.Object3D>,
+  frames: ReturnType<typeof playbackFrames> | undefined,
+  placement: ReturnType<typeof mixerPlacementInputs>
+) {
+  const readers = new Map<THREE.Object3D | string, string[]>();
+  for (const [path, frame] of frames?.frames ?? []) {
+    const read = (object: THREE.Object3D | string) => {
+      const paths = readers.get(object);
+      if (paths) paths.push(path);
+      else readers.set(object, [path]);
+    };
+    for (const source of frame.riderSources()) read(source);
+    for (const input of frame.spatialLocals().keys()) {
+      const object = spatial.get(input);
+      if (object) read(object);
+    }
+  }
+  const played = new Map<string, ModifierPlayback>();
+  const keyed = new Map<string, Map<string, BonePose>>();
+  const matrix = new THREE.Matrix4();
+  let active: ReadonlyMap<THREE.Object3D, ReadonlySet<string>>;
+  const clip = attachmentClips(
+    {
+      name: rootPath,
+      sample(_time, out, _back, step) {
+        for (const [path, bones] of keyed) {
+          let playback = played.get(path);
+          if (!playback) played.set(path, (playback = new ModifierPlayback()));
+          out.set(path, { bones, playback, step });
+        }
+      },
+    },
+    {
+      blendsBones: true,
+      read(path, base) {
+        const object = spatial.get(path);
+        const parts = object && active.get(object);
+        if (!object || !parts) return;
+        const top = parentPathOf(path) === rootPath;
+        if (parts.size === 1 && parts.has('.position'))
+          return { ...base, origin: vector3Scaled(object.position, top ? 1 : scale) };
+        const local = matrixToTransform3D(matrix.compose(object.position, object.quaternion, object.scale));
+        return bakedLocal(local, top, 1 / scale);
+      },
+      present: () => undefined,
+    }
+  )(frames, placement);
+  const includeReaders = (source: THREE.Object3D | string) => {
+    for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
+  };
+  const written = new Set<string>();
+  const out = new Map<string, BoneTransport>();
+  return (channels: ReadonlyMap<THREE.Object3D, ReadonlySet<string>>, elapsed?: number) => {
+    active = channels;
+    keyed.clear();
+    for (const [sample, parts] of channels) {
+      includeReaders(sample);
+      const joint = samples.get(sample);
+      if (!joint) continue;
+      const pose: BonePose = {};
+      if (parts.has('.position')) pose.position = [sample.position.clone().multiplyScalar(scale)];
+      if (parts.has('.quaternion')) pose.rotation = [sample.quaternion.clone()];
+      if (parts.has('.scale')) pose.scale = [sample.scale.clone()];
+      const bones = keyed.get(joint.path) ?? new Map<string, BonePose>();
+      bones.set(joint.name, pose);
+      keyed.set(joint.path, bones);
+    }
+    // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
+    for (const source of keyed.keys()) includeReaders(source);
+    const restarts = !written.size || elapsed === undefined;
+    const delta = restarts ? 0 : elapsed;
+    out.clear();
+    clip.sample(0, out, false, { restarts, delta });
+    for (const path of written) if (!out.has(path)) registry.set(path, null);
+    written.clear();
+    for (const [path, pose] of out) {
+      registry.set(path, pose);
+      written.add(path);
+    }
+  };
+}
 
 function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
   return clips;
@@ -191,7 +390,8 @@ export function bindGlbJoints(
   const changed =
     poses.rig.order.length > bones.length ||
     joints.some(({ index }) => poses.parentOf(index) !== bones[index]!.parent);
-  const bound = changed ? reparent(joints, frame.host, poses, undo) : joints;
+  // The watcher for the previous binding must not restore over the new one on a reused clone.
+  const bound = changed ? reparent(joints, frame.host, poses, undo) : joints.slice();
   return scaledJoints(frame, bound);
 }
 

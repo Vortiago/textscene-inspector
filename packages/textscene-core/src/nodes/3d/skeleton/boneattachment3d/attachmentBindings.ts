@@ -227,29 +227,37 @@ export function loadAttachments(
     driven.add(binding.skeleton.path);
   }
   const readsScene = crossesRigs || modified.size > 0 || !!prepareRelays;
+  const build = (placement: NodePatches) =>
+    writeAttachmentPoses(
+      tree,
+      placement,
+      bindings,
+      rigAt,
+      driven,
+      {
+        entered,
+        ready,
+        modified,
+        readsScene,
+      },
+      prepareRelays
+    );
   const updates =
-    driven.size || (bindings.size && readsScene)
-      ? writeAttachmentPoses(
-          tree,
-          driven.size ? patches : followers,
-          bindings,
-          rigAt,
-          driven,
-          {
-            entered,
-            ready,
-            modified,
-            readsScene,
-          },
-          prepareRelays
-        )
-      : undefined;
+    driven.size || (bindings.size && readsScene) ? build(driven.size ? patches : followers) : undefined;
+  // Without an attachment, only a clip moving a modifier input needs a spatial frame.
+  let playback: typeof updates;
+  const spatialFrame =
+    updates?.spatialFrame ??
+    (modified.size
+      ? (path: string, tracks: ReadonlySet<string>) =>
+          modified.has(path) ? (playback ??= build(patches)).spatialFrame(path, tracks) : undefined
+      : undefined);
   const poses = new Map<string, LoadedPose>();
   for (const [path, rig] of loading) {
     const pose = rig.result();
     if (pose) poses.set(path, pose);
   }
-  return { bindings, poses, updates, hasDriver: driven.size > 0 };
+  return { bindings, poses, updates, spatialFrame, hasDriver: driven.size > 0 };
 }
 
 const bindingsOf = perObject((tree: LiveTree) =>
@@ -257,7 +265,7 @@ const bindingsOf = perObject((tree: LiveTree) =>
     let independent: ReturnType<typeof loadAttachments> | undefined;
     const byPlacement = perObject((patches: NodePatches) => {
       const result = loadAttachments(tree, patches, undefined, followers);
-      if (!result.hasDriver) independent = result;
+      if (!result.hasDriver && (result.updates || !result.spatialFrame)) independent = result;
       return result;
     });
     return (patches: NodePatches) => independent ?? byPlacement(patches);

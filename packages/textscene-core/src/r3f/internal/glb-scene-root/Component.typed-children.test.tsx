@@ -21,6 +21,18 @@ import { trackTargetFinder } from '../../animation/trackTargets';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
+import { DispatchedScene } from '../../testing/DispatchedScene';
+import { createSceneGraphFromTscnScene } from '../../../core/SceneGraph.testkit';
+import { TscnParser } from '../../../parser/TscnParser';
+import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
+import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { liveTreeOf } from '../../liveSceneTree';
+import { contextOver } from '../../liveSceneTree.testkit';
+import { poseTree } from './glbPoseTree';
+import { liveGlobalTransform3D } from '../../liveGlobalTransform';
+import { matrixToTransform3D } from '../../nodeTreeTransforms';
+import { worldVertex } from './glbGraph.testkit';
+import '../../../nodes/3d/skeleton/copytransformmodifier3d/index';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
 import { lineOpacities } from '../../testing/GizmoScene';
@@ -386,5 +398,72 @@ describe('GLBSceneRoot — the gizmo of a typed node attached into the GLB', () 
       subScenes: new Map([[LAMP_PATH, lamp]]),
     });
     expect(lineOpacities(renderer)).toEqual([OWN_UNSELECTED_ALPHA, OWN_UNSELECTED_ALPHA]);
+  });
+});
+
+describe('a modifier below a GLB skeleton', () => {
+  async function mount(rig: THREE.Object3D, children = '') {
+    const fake = createFakeResourceLoader();
+    seedGlbInstance(fake, GLB_PATH, rig);
+    const scene = new TscnParser().parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="rig"]
+[node name="Root" type="Node3D"]
+[node name="Rig" parent="." instance=ExtResource("rig")]
+transform = ${translated(INSTANCE_ORIGIN, 0, 0)}
+${children}`);
+    const sceneGraph = createSceneGraphFromTscnScene(scene);
+    const renderer = await ReactThreeTestRenderer.create(
+      <DispatchedScene
+        sceneGraph={sceneGraph}
+        loader={fake.loader}
+        around={(nodes) => (
+          <>
+            <SelectionProbe />
+            {nodes}
+          </>
+        )}
+      />
+    );
+    await settleLoads();
+    renderer.scene.instance.updateMatrixWorld(true);
+    return { renderer, scene };
+  }
+
+  it('reads the imported Armature in world space and moves the skinned vertices', async () => {
+    const rig = await createGLBMesh(skinnedRigGlb([2, 0, 0]), NO_SIDECAR);
+    const { renderer, scene } = await mount(
+      rig,
+      `[node name="Skeleton3D" parent="Rig/Armature" index="0"]
+transform = ${translated(4, 0, 0)}
+[node name="Copy" type="CopyTransformModifier3D" parent="Rig/Armature/Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "Hip"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../..")
+settings/0/copy = 1`
+    );
+    const ctx = contextOver(scene, { [GLB_PATH]: synthesiseGLBScene(GLB_PATH) }, { [GLB_PATH]: rig });
+    const path = 'Root/Rig/Armature/Skeleton3D';
+    const frame = selection.nodeObjectMap.get(path)!;
+    expect(frame.matrixWorld.elements[12]).toBe(16);
+    expect(liveGlobalTransform3D(poseTree(liveTreeOf(scene.nodes, ctx)), path)).toEqual(
+      matrixToTransform3D(frame.matrixWorld)
+    );
+    const hip = glbObject(renderer, 'Hip');
+    expect(hip.matrixWorld.elements[12]).toBe(12);
+    expect(worldVertex(glbObject(renderer, 'Body') as THREE.SkinnedMesh, 1).x).toBe(11);
+    await renderer.unmount();
+    expect(hip.position.x).toBe(0);
+  });
+
+  it('leaves the imported joint untouched on mount without a modifier', async () => {
+    const rig = await createGLBMesh(RIG_GLB, NO_SIDECAR);
+    const rotations = vi.spyOn(THREE.Quaternion.prototype, 'set');
+    const positions = vi.spyOn(THREE.Vector3.prototype, 'set');
+    const { renderer } = await mount(rig);
+    const hip = glbObject(renderer, 'Hip');
+    expect(rotations.mock.contexts).not.toContain(hip.quaternion);
+    expect(positions.mock.contexts).not.toContain(hip.position);
+    expect(positions.mock.contexts).not.toContain(hip.scale);
   });
 });

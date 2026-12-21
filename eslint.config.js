@@ -907,6 +907,12 @@ export default [
     rules: { 'lifetime/no-memo-dispose': 'error' },
   },
 
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    rules: { 'frame/no-group-copy': 'error' },
+  },
+
   // The renderer transforms whole batches of bounds both on load and per frame.
   {
     files: ['packages/textscene-core/src/{r3f,shaders}/**/*.{ts,tsx}'],
