@@ -22,7 +22,6 @@ import {
   glbObjectName,
   glbRows,
   glbChildrenBelow,
-  glbHostChildrenInOrder,
   glbSceneRootChildren,
   glbSubtreeEnd,
   GLB_ANIMATION_PLAYER_NAME,
@@ -256,14 +255,16 @@ describe('glbSceneRootChildren host children', () => {
   });
 });
 
-describe('glbHostChildrenInOrder', () => {
+describe('glbSceneRootChildren host order', () => {
   it('lists the host children in the order they stand among the objects', () => {
     const root = new THREE.Group();
     root.add(named(new THREE.Group(), 'a'), named(new THREE.Group(), 'b'));
     const first = makeNode('First', 'Node');
     const second = { ...makeNode('Second', 'Node'), index: 0 };
 
-    expect(glbHostChildrenInOrder(root, [first, second])).toEqual([second, first]);
+    expect(
+      glbSceneRootChildren(root, [], [first, second]).filter((child) => child === first || child === second)
+    ).toEqual([second, first]);
   });
 });
 

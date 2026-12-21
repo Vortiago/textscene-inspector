@@ -8,8 +8,8 @@
 import { AnimationClip, type KeyframeTrack, type Object3D } from 'three';
 import { declaredTracks, declaredPoses } from './declaredPose';
 import { warn } from '@textscene/utils/logger';
-import { godotNodeName, isGlbObject, isGodotSceneRoot } from '../../resources/formats/glb/godotNodes';
-import { findGlbObject } from '../internal/glb-scene-root/glbPathLookup';
+import { godotNodeName } from '../../resources/formats/glb/godotNodes';
+import { glbRegistryOf } from '../internal/glb-scene-root/glbRegistry';
 
 /** A node name never holds a `.` (`godot/string/nodeName.ts`), so the first one ends the path. */
 export function splitTrackName(name: string): { path: string; property: string } {
@@ -54,42 +54,25 @@ function namedPathBelow(
   return target;
 }
 
-/** The loaded glTF that the content of `wrapper` holds, breadth first, never inside another registered wrapper. */
-function glbRootBelow(wrapper: Object3D, wrappers: ReadonlySet<Object3D>): Object3D | null {
-  const queue = [...wrapper.children];
-  for (let i = 0; i < queue.length; i++) {
-    const next = queue[i]!;
-    if (isGodotSceneRoot(next)) return next;
-    if (!wrappers.has(next)) queue.push(...next.children);
-  }
-  return null;
-}
-
-/**
- * Finds the object a transform track at a scene path drives: the named group inside the wrapper
- * registered for that path. A path below the longest registered prefix names a glTF node of the
- * glTF the prefix instances (`godotNodes.ts`), or else content no path registers, one name for each
- * segment. `null` when nothing matches. It reads the registry once, so one finder serves every path.
- * @notPerFrame a caller makes a finder only when its cache misses
- */
+/** @notPerFrame A caller makes a finder only when its cache misses. */
 export function trackTargetFinder(
-  nodeObjects: ReadonlyMap<string, Object3D>
+  nodeObjects: ReadonlyMap<string, Object3D>,
+  registry = glbRegistryOf(nodeObjects)
 ): (path: string) => Object3D | null {
   const wrappers = new Set(nodeObjects.values());
-  // The registry also holds the glTF's own objects, which are no wrapper.
-  const glbRoots = new Map<Object3D, Object3D | null>();
-  const glbRootOf = (wrapper: Object3D): Object3D | null => {
-    if (!glbRoots.has(wrapper)) glbRoots.set(wrapper, glbRootBelow(wrapper, wrappers));
-    return glbRoots.get(wrapper)!;
-  };
   return (path) => {
+    const root = registry.rootOf(path);
+    const node = registry.glbNodeAt(path, root);
+    if (node?.kind === 'node') return node.object;
+    // BoneAttachment3D takes the pose of its bone (bone_attachment_3d.cpp:311).
+    if (node) return node.kind === 'skeleton' ? node.frame.group : null;
     const segments = path.split('/');
     for (let depth = segments.length; depth > 0; depth--) {
-      const wrapper = nodeObjects.get(segments.slice(0, depth).join('/'));
-      if (!wrapper || isGlbObject(wrapper)) continue;
-      const glb = depth < segments.length ? glbRootOf(wrapper) : null;
-      if (glb) return findGlbObject(glb, segments.slice(depth).join('/'));
-      return namedPathBelow(wrapper, segments.slice(depth - 1), wrappers);
+      const prefix = segments.slice(0, depth).join('/');
+      // Typed children have wrappers of their own. Bone and part rows are selection only.
+      if (root !== null && (prefix === root || registry.isRow(root, prefix))) return null;
+      const wrapper = nodeObjects.get(prefix);
+      if (wrapper) return namedPathBelow(wrapper, segments.slice(depth - 1), wrappers);
     }
     return null;
   };

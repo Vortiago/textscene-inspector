@@ -10,6 +10,7 @@
  * reader poses the skeleton again in its own way.
  */
 
+import { isSkeleton3D } from './isSkeleton3D';
 import type { BoneSample, SampledSkeleton } from './poseSample.js';
 import type { TscnNode } from '../../../parser/types.js';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
@@ -126,7 +127,7 @@ function boundSkinOf(
   if (!namesSkeletonToBind(properties)) return undefined;
   const skeletonPath = resolveLiteralOnLiveTree(path, properties.skeleton, tree);
   const skeleton = skeletonPath === null ? null : tree.at(skeletonPath);
-  if (skeleton?.step.node.type !== 'Skeleton3D') return undefined;
+  if (!skeleton || !isSkeleton3D(skeleton.step)) return undefined;
   return posedSkeletonOf(skeleton, tree, placed, attachments()).skin;
 }
 

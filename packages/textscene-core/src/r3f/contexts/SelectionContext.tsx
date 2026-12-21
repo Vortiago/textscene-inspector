@@ -1,3 +1,5 @@
+import { GlbRegistryContext } from './GlbRegistryContext';
+import { glbRegistryOf } from '../internal/glb-scene-root/glbRegistry';
 import {
   createContext,
   useCallback,
@@ -103,7 +105,9 @@ export function SelectionProvider({ children }: SelectionProviderProps) {
   return (
     <SelectionContext.Provider value={value}>
       <SelectedNodePathStoreContext.Provider value={selectedStore}>
-        {children}
+        <GlbRegistryContext.Provider value={glbRegistryOf(value.nodeObjectMap)}>
+          {children}
+        </GlbRegistryContext.Provider>
       </SelectedNodePathStoreContext.Provider>
     </SelectionContext.Provider>
   );
