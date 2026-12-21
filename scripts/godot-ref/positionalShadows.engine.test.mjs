@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SPAWN_BACKSTOP_MS } from './run.mjs';
 import { printedField, requireGodotVersion, runGodotScript } from '../godot-probes/godotRun.mjs';
+import { degToRad } from '../../packages/textscene-core/src/godot/math/math';
 import { sceneLights } from '../../packages/textscene-core/src/shaders/shadows/directional/lightLists';
 import { positionalShadowUserData } from '../../packages/textscene-core/src/shaders/shadows/positional/declaration';
 import { fitScenePositionalShadows } from '../../packages/textscene-core/src/shaders/shadows/positional/fitScenePositionalShadows';
@@ -89,7 +90,7 @@ function preview(kind) {
   outside.position.x = 3;
   const light =
     kind === 'spot'
-      ? new THREE.SpotLight(0xffffff, 1, 8, THREE.MathUtils.degToRad(50))
+      ? new THREE.SpotLight(0xffffff, 1, 8, degToRad(50))
       : new THREE.PointLight(0xffffff, 1, 8);
   light.position.set(0, 0, 2);
   light.castShadow = true;
