@@ -378,6 +378,19 @@ the same view and dimensions across builds. These hash decoded RGBA pixels, so P
 compression and metadata can differ. The separate `openingSha256` in a GPU recording
 hashes the original PNG bytes.
 
+Run the same capture on both builds with a different report path for each.
+
+```sh
+pnpm ref:compare /tmp/before.json /tmp/after.json --out /tmp/comparison.json
+```
+
+Each view lists whether Godot and the preview changed independently. The deltas are
+the second error minus the first. If the Godot pixels changed, the table shows `n/a`
+and the JSON gives `delta: null`. Sub-emitters can produce different Godot images even
+with a fixed seed. Check the source scene and its resources on both builds. The command
+checks capture settings, dimensions, renderers and cameras. It rejects failed captures
+and stale live frames.
+
 The `peak` field shows the first pixel with the largest channel difference, in
 row order from the top left. `expected` holds Godot's RGBA and `actual` the preview's.
 Equal frames have a null peak. Fresh-frame checks, size mismatches and failed captures
