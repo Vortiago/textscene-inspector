@@ -1176,7 +1176,7 @@
   "in-game-particle-cull": {
     "drawCalls": 8,
     "sceneRenders": 0,
-    "programs": 13,
+    "programs": 14,
     "steps": {
       "SubViewports": {
         "drawCalls": 5,
