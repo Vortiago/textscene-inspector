@@ -10,6 +10,10 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode } from '../parser/types';
 import { parsedNode } from '../parser/testing/parserKit';
+import { TscnParser } from '../parser/TscnParser';
+import { synthesiseGLBScene } from '../resources/processors/createSceneProcessor';
+import { contextOver } from './liveSceneTree.testkit';
+import { deepestEditableNodeOf } from './editableInstance';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../resources/testing/seedGlbInstance';
 import { NodeDispatcher } from './NodeDispatcher';
@@ -73,4 +77,50 @@ describe('an instance whose scene is not loaded', () => {
 
     expect(meshes).toHaveLength(1);
   });
+});
+
+describe('a closed instance whose base GLB has no object', () => {
+  const partPath = 'res://part.tscn';
+  const part = new TscnParser().parse(`[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="rig"]
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[node name="Part" instance=ExtResource("rig")]
+
+[node name="Leaf" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+`);
+  const main = new TscnParser().parse(`[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="${partPath}" id="part"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Part" parent="." instance=ExtResource("part")]
+`);
+  const model = synthesiseGLBScene(GLB_PATH);
+
+  it.each(['pending', 'failed'])(
+    'keeps the direct child mounted and owned by Part while the GLB is %s',
+    async (state) => {
+      const fake = createFakeResourceLoader();
+      fake.scenes.seed(partPath, part);
+      fake.scenes.seed(GLB_PATH, model);
+      if (state === 'failed') fake.glbMeshes.seed(GLB_PATH, null);
+      const renderer = await ReactThreeTestRenderer.create(
+        <SceneStack loader={fake.loader} scene={main}>
+          <NodeDispatcher nodes={main.nodes} />
+        </SceneStack>
+      );
+      await settleLoads();
+      expect(renderer.scene.instance.getObjectByName('Leaf')).toBeDefined();
+      const ctx = {
+        ...contextOver(main, { [partPath]: part, [GLB_PATH]: model }),
+        glbCache: fake.glbMeshes,
+      };
+      expect(deepestEditableNodeOf('Main/Part/Leaf', main.nodes, ctx, [])).toBe('Main/Part');
+    }
+  );
 });

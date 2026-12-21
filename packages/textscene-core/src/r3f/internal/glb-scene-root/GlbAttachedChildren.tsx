@@ -10,14 +10,12 @@ import type * as THREE from 'three';
 import { bakedBoneScale } from '../../../resources/formats/glb/godotNodes';
 import type { LiveNode } from '../../../resources/liveNode';
 import { joinPath, pathUnder } from '../../../utils/nodePath';
-import { InstancedScenePathsProvider } from '../../contexts/InstancedScenePathsContext';
 import { DispatchedNode } from '../../NodeDispatcher';
 import { AttachedToObject, ParentTypeProvider } from '../../parentSpaceScope';
 import { VisibilityParentProvider } from '../../visibilityRange/VisibilityParentContext';
 import { TreeOrderProvider, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
-import type { GlbRoot } from './GlbInstanceContext';
 import { GLB_ROOT_INDEX, glbChildren, type GlbObjectEntry } from './glbHierarchy';
-import type { GlbNodeLink } from './glbNodeLinks';
+import type { GlbNodeLink, GlbRoot } from './glbNodeLinks';
 import { isApplicableGlbOverride, resolveGlbAttachments, type GlbAttachment } from './glbNodeOverrides';
 import { warn } from '@textscene/utils/logger';
 
@@ -57,9 +55,7 @@ export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildre
       <ParentTypeProvider value={GLB_OBJECT_TYPE}>
         <VisibilityParentProvider value={visibilityParent}>
           <TreeOrderProvider order={order}>
-            <InstancedScenePathsProvider paths={root.hostScenePaths}>
-              <DispatchedNode node={node} path={path} />
-            </InstancedScenePathsProvider>
+            <DispatchedNode node={node} path={path} />
           </TreeOrderProvider>
         </VisibilityParentProvider>
       </ParentTypeProvider>

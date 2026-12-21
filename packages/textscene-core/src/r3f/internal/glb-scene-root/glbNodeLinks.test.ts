@@ -11,15 +11,13 @@ import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { flattenGlbObjects } from './glbHierarchy';
 import { addBoneRig, buildTestGlbGraph } from './glbGraph.testkit';
-import { glbNodeLinks } from './glbNodeLinks';
-import type { GlbRoot } from './GlbInstanceContext';
+import { glbNodeLinks, type GlbRoot } from './glbNodeLinks';
 
 const ROOT: GlbRoot = {
   path: 'Model',
   rawProperties: {},
   overrides: [],
   visibilityParent: null,
-  hostScenePaths: [],
 };
 
 function placePaths(): Record<string, string | null> {

@@ -90,7 +90,7 @@ function ownerOf(link: LiveLink, ancestors: readonly LiveLink[]): LiveLink | nul
   if ('glbRelPath' in link.step.node.properties) {
     for (let index = ancestors.length - 1; index >= 0; index--) {
       const ancestor = ancestors[index]!;
-      if (ancestor.step.groups.some((group) => group.origin === 'glb')) return ancestor;
+      if (ancestor.step.groups.some((group) => group.glb !== undefined)) return ancestor;
     }
   }
   const depth = declaringDepth(link);

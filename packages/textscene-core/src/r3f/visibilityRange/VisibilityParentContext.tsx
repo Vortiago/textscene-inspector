@@ -1,6 +1,7 @@
 /** The node path of each node's visibility parent (`godot/scene/visibilityParent.ts`), down the tree. */
 
 import { createContext, useContext, type ReactNode } from 'react';
+import { GLB_SCENE_ROOT_TYPE } from '../../resources/glbSceneRoot';
 import { spaceFamilyOf } from '../../godot/scene/parentSpace';
 import { visibilityParentOf } from '../../godot/scene/visibilityParent';
 import type { TscnNode } from '../../parser/types';
@@ -18,6 +19,8 @@ interface VisibilityParentScopeProps {
 
 /** Gives `node`'s visibility parent to the node's own component and to its descendants. */
 export function VisibilityParentScope({ node, path, children }: VisibilityParentScopeProps) {
+  // A GLB root reads its own heading and needs the inherited path before resolving it.
+  if (node.type === GLB_SCENE_ROOT_TYPE) return children;
   // Only a Node3D parent passes its visibility parent on (`node_3d.cpp:150`, `:1317`).
   if (spaceFamilyOf(node.type) !== 'Node3D') {
     return <VisibilityParentContext.Provider value={null}>{children}</VisibilityParentContext.Provider>;

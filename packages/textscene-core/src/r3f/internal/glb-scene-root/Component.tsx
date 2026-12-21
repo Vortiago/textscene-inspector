@@ -12,7 +12,10 @@ import * as THREE from 'three';
 import type { NodeComponentProps } from '../../NodeComponentRegistry';
 import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
-import { useGlbRoot } from './GlbInstanceContext';
+import { Node3D } from '../../../nodes/base/node3d/Component';
+import { parseNode3D } from '../../../nodes/base/node3d/parser';
+import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
+import { useVisibilityParent } from '../../visibilityRange/VisibilityParentContext';
 import { GlbMeshInstances } from './GlbMeshInstances';
 import { liveScenePassResults } from '../../liveScenePass';
 import { useWorldRoot } from '../../parentSpaceScope';
@@ -122,12 +125,19 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   // The instancing scene's inline override children target nodes inside this GLB, by name, so
   // a baked translation is overridden as in Godot.
   const nodePath = useNodePath();
-  const root = useGlbRoot(nodePath);
-  // An instancing node loads its GLB itself, to order its own children, and hands it down. A GLB
-  // opened as the scene loads its own, and an empty path requests nothing.
-  const ownLoad = useGlb(root.glb ? undefined : props.glbPath);
-  const result = root.glb ?? ownLoad;
-  const { overrides } = root;
+  const uniquePaths = useUniqueNamePaths(nodePath);
+  const inherited = useVisibilityParent();
+  const { children: overrides, name, rawProperties } = node;
+  const root = useMemo(() => {
+    const own = parseNode3D({ type: 'node', attributes: { name } }, rawProperties).visibility_parent;
+    return {
+      path: nodePath,
+      rawProperties,
+      overrides,
+      visibilityParent: nodePath === null ? null : visibilityParentOf(nodePath, own, inherited, uniquePaths),
+    };
+  }, [nodePath, name, rawProperties, overrides, inherited, uniquePaths]);
+  const result = useGlb(props.glbPath);
   const object = result.value;
 
   // One flattening of the clone, shared by selection, visibility, overrides and material slots.
@@ -159,7 +169,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     if (prepared && inputs) return prepared.joints.follow(prepared.path, registryPoses, inputs.rigs);
   }, [prepared, inputs, registryPoses]);
   useInstancingNodeTransform(object, root.rawProperties);
-  const uniquePaths = useUniqueNamePaths(root.path);
+
   const links = useMemo(
     () => (object ? glbNodeLinks(object, entries, root, uniquePaths) : []),
     [object, entries, root, uniquePaths]
@@ -280,27 +290,21 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     restore,
   });
 
-  // `children` is the subtree the host scene parents under this root, as Godot parents an
-  // instanced scene's extra nodes to its root node. Every branch renders it,
-  // or a slow or missing .glb deletes those nodes too.
-  if (result.status === 'unavailable') {
-    return (
-      <>
-        <MissingResourcePlaceholder shape="box" />
-        {children}
-      </>
-    );
-  }
-  if (result.status === 'pending' || !object) {
-    return <>{children}</>;
-  }
-  // useGlb clones the Object3D per consumer, so the value mounts directly.
+  // The host transform also applies to its own children while the file is loading.
   return (
-    <primitive object={object}>
-      {mixed && <primitive object={mixed.group} />}
-      <GlbMeshInstances object={object} links={links} root={root} />
-      <GlbAttachedChildren entries={entries} links={links} root={root} />
+    <Node3D node={node}>
+      {result.status === 'unavailable' ? (
+        <MissingResourcePlaceholder shape="box" />
+      ) : (
+        object && (
+          <primitive object={object}>
+            {mixed && <primitive object={mixed.group} />}
+            <GlbMeshInstances object={object} links={links} root={root} />
+            <GlbAttachedChildren entries={entries} links={links} root={root} />
+          </primitive>
+        )
+      )}
       {children}
-    </primitive>
+    </Node3D>
   );
 }

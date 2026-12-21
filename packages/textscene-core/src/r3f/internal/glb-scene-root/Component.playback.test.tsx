@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { GLBSceneRoot } from './Component';
-import { GlbInstanceProvider } from './GlbInstanceContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
@@ -94,9 +93,7 @@ function sceneTree(loader: ResourceLoader, instance: LiveNode) {
           <Capture />
           <group name="Root">
             <NodePathProvider path={GLB_NODE_PATH}>
-              <GlbInstanceProvider node={instance} path={GLB_NODE_PATH}>
-                <GLBSceneRoot node={makeGlbNode()} />
-              </GlbInstanceProvider>
+              <GLBSceneRoot node={instance} />
             </NodePathProvider>
           </group>
         </AnimationTransportProvider>
