@@ -38,7 +38,11 @@ class CasterInputs {
     this.take(texture.version);
     this.take(texture.source.version);
     // A render to a texture changes its pixels without changing its upload version.
-    if (texture.isRenderTargetTexture) this.changed = true;
+    if (texture.isRenderTargetTexture) {
+      const draws = shadowPassHooks().targetDraws?.(texture);
+      if (draws === undefined) this.changed = true;
+      else this.take(draws);
+    }
   }
 
   private surface(material: THREE.Material): boolean {

@@ -27,6 +27,17 @@ function track(mesh: THREE.Mesh) {
 const shader = (source: string) => transpileSpatial('shader_type spatial;\n' + source);
 
 describe('caster changes without a transform edit', () => {
+  it('keeps refreshing a sampled render target whose writes are unknown to the host', () => {
+    const target = new THREE.WebGLRenderTarget(4, 4);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(),
+      new THREE.MeshStandardMaterial({ map: target.texture, alphaTest: 0.5 })
+    );
+    const changed = track(mesh);
+    expect(changed()).toBe(true);
+    expect(changed()).toBe(true);
+  });
+
   it('detects a changed vertex buffer or index with unchanged bounds', () => {
     const geometry = new THREE.BoxGeometry();
     const changed = track(new THREE.Mesh(geometry));

@@ -12,6 +12,8 @@ export interface ShadowPassHooks {
   layers?(object: THREE.Object3D): number;
   /** Transforms and custom data a MultiMesh reads from its row texture. */
   instanceRows?(object: THREE.Object3D): THREE.DataTexture | null;
+  /** Undefined for targets whose writes the host cannot observe. */
+  targetDraws?(texture: THREE.Texture): number | undefined;
   /** Runs `draw(arg)`, timed as `step` of the frame unless `step` is null. */
   runStep<A>(
     renderer: THREE.WebGLRenderer,

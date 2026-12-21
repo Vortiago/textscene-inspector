@@ -3,6 +3,7 @@ import { installShadowPass } from '../shaders/shadows/shadowPass.js';
 import { setShadowPassHooks, type ShadowPassHooks } from '../shaders/shadows/shadowPassHooks.js';
 import { countPositionalShadows, countShadowDraws, withFrameStep } from './frameProfile/frameProfile.js';
 import { canvasShaderTime } from './shaderTime/canvasShaderTime.js';
+import { isLiveTarget, liveTargetDrawCount } from './liveTargets.js';
 import { multiMeshRowsOf } from './materials/multiMeshRows.js';
 import { visualLayersOf } from './visualLayers.js';
 import { CLASSIC_ATLAS_DEPTHS } from './positionalShadow/atlasDepthMaterials.js';
@@ -12,6 +13,7 @@ const PREVIEWER_HOOKS: ShadowPassHooks = {
   frame: (renderer) => canvasShaderTime(renderer).frame,
   layers: visualLayersOf,
   instanceRows: multiMeshRowsOf,
+  targetDraws: (texture) => (isLiveTarget(texture) ? liveTargetDrawCount(texture) : undefined),
   runStep: withFrameStep,
   countDraws: countShadowDraws,
   countMaps: countPositionalShadows,
