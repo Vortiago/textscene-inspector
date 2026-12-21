@@ -96,50 +96,38 @@ const WRITTEN_INK_SHARE = 0.5;
 
 /** What each view drew and threw. It polls, since software GL is slow. */
 async function renderInBrowser(directory) {
-  const { port } = previewPort('rendererConsumer');
+  const { port: preferred, strictPort } = previewPort('rendererConsumer');
   const server = await preview({
     root: directory,
     configFile: false,
     logLevel: 'error',
-    preview: { port, strictPort: true },
+    preview: { host: '127.0.0.1', port: preferred, strictPort },
   });
+  const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`;
   const browser = await launchSwiftShaderBrowser();
   try {
     const drawn = {};
     for (const [view, { query, inkFloor }] of Object.entries(VIEWS)) {
-      drawn[view] = await inPage(browser, (page) =>
-        renderView(page, `http://localhost:${port}/${query}`, inkFloor)
-      );
+      drawn[view] = await inPage(browser, (page) => renderView(page, `${baseUrl}/${query}`, inkFloor));
     }
     const mounted = await inPage(browser, (page) =>
-      runPageChecks(page, `http://localhost:${port}/?checks=mount`, 'mountChecks', MOUNT_CHECKS_TIMEOUT_MS)
+      runPageChecks(page, `${baseUrl}/?checks=mount`, 'mountChecks', MOUNT_CHECKS_TIMEOUT_MS)
     );
     const held = await inPage(browser, (page) =>
-      runPageChecks(
-        page,
-        `http://localhost:${port}/?checks=held`,
-        'heldResourceChecks',
-        HELD_CHECKS_TIMEOUT_MS
-      )
+      runPageChecks(page, `${baseUrl}/?checks=held`, 'heldResourceChecks', HELD_CHECKS_TIMEOUT_MS)
     );
     const missing = await inPage(browser, (page) =>
-      runPageChecks(page, `http://localhost:${port}/?checks=missing`, 'missingFileChecks', RENDER_TIMEOUT_MS)
+      runPageChecks(page, `${baseUrl}/?checks=missing`, 'missingFileChecks', RENDER_TIMEOUT_MS)
     );
     const status = await inPage(browser, (page) =>
-      runPageChecks(page, `http://localhost:${port}/?checks=status`, 'statusChecks', STATUS_CHECKS_TIMEOUT_MS)
+      runPageChecks(page, `${baseUrl}/?checks=status`, 'statusChecks', STATUS_CHECKS_TIMEOUT_MS)
     );
-    const switched = await inPage(browser, (page) =>
-      runSwitchChecks(page, `http://localhost:${port}/?checks=switch`)
-    );
-    const cameras = await inPage(browser, (page) =>
-      runCameraChecks(page, `http://localhost:${port}/?checks=camera`)
-    );
+    const switched = await inPage(browser, (page) => runSwitchChecks(page, `${baseUrl}/?checks=switch`));
+    const cameras = await inPage(browser, (page) => runCameraChecks(page, `${baseUrl}/?checks=camera`));
     const loaded = await inPage(browser, (page) =>
-      runPageChecks(page, `http://localhost:${port}/?checks=load`, 'loadChecks', LOAD_CHECKS_TIMEOUT_MS)
+      runPageChecks(page, `${baseUrl}/?checks=load`, 'loadChecks', LOAD_CHECKS_TIMEOUT_MS)
     );
-    const picked = await inPage(browser, (page) =>
-      runPickChecks(page, `http://localhost:${port}/?checks=pick`)
-    );
+    const picked = await inPage(browser, (page) => runPickChecks(page, `${baseUrl}/?checks=pick`));
     return { drawn, mounted, held, missing, status, loaded, switched, cameras, picked };
   } finally {
     await browser.close();

@@ -1,26 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { previewPort } from './ports.mjs';
+import { PREVIEW_PORTS, previewPort } from './ports.mjs';
 
-const HARNESSES = [
-  'visual',
-  'parity',
-  'compareDocs',
-  'compareAnimation',
-  'perf',
-  'skyLayersGpu',
-  'decalGpu',
-  'e2eWeb',
-  'uniformVectors',
-  'rendererConsumer',
-  'showcase',
-  'runWeb',
-];
+const HARNESSES = Object.keys(PREVIEW_PORTS);
 
 describe('previewPort', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('gives each harness its own default port, so any two can run side by side', () => {
-    for (const harness of HARNESSES) vi.stubEnv(previewPort(harness).portEnvName, '');
+    for (const harness of HARNESSES) vi.stubEnv(PREVIEW_PORTS[harness].envName, '');
     const ports = HARNESSES.map((harness) => previewPort(harness).port);
     expect(new Set(ports).size).toBe(HARNESSES.length);
   });
@@ -32,17 +19,20 @@ describe('previewPort', () => {
 
   it("answers the harness's default port and the variable that moves it", () => {
     vi.stubEnv('VISUAL_PORT', '');
-    expect(previewPort('visual')).toEqual({ port: 4317, portEnvName: 'VISUAL_PORT' });
+    expect(previewPort('visual')).toEqual({ port: 4317, portEnvName: 'VISUAL_PORT', strictPort: false });
   });
 
-  it('answers the port the override variable names', () => {
-    vi.stubEnv('PERF_PORT', '5001');
-    expect(previewPort('perf')).toEqual({ port: 5001, portEnvName: 'PERF_PORT' });
+  it.each(HARNESSES)('honours the exact override for %s even at its default', (harness) => {
+    const { port, envName } = PREVIEW_PORTS[harness];
+    for (const requested of [port, 5001]) {
+      vi.stubEnv(envName, String(requested));
+      expect(previewPort(harness)).toEqual({ port: requested, portEnvName: envName, strictPort: true });
+    }
   });
 
-  it('keeps the default when the override is not a number (edge case)', () => {
-    vi.stubEnv('PERF_PORT', 'soon');
-    expect(previewPort('perf').port).toBe(4325);
+  it.each(['soon', '0', '-1', '3.5', '65536'])('rejects invalid override %s', (value) => {
+    vi.stubEnv('PERF_PORT', value);
+    expect(() => previewPort('perf')).toThrow(/PERF_PORT/);
   });
 
   it('names the harness it does not know (error case)', () => {
