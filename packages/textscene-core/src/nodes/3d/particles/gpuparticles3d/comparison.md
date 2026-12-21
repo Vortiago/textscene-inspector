@@ -85,6 +85,8 @@ With `local_coords` false the particles sit in world space, so gravity acts alon
 
 The scene cull measures an emitter by `visibility_aabb`, or `custom_aabb` where set. The pose holds outside all camera views and resumes without catching up. Cameras that see the same emitter share one update (`renderer_scene_cull.cpp:2914-2928`). The selection box and the editor framing leave the particles out, as Godot's `get_aabb` does.
 
+With `cast_shadow = 3` (shadows only), a camera never requests a pose. A live change to shadows only keeps the shadow from the last requested pose. Reopening or reparsing the scene starts with no request. Showing a hidden emitter or ancestor requests one update if the emitter is active (`gpu_particles_3d.cpp:587-591`). The scene `unit-gpuparticles3d-shadow-caster.tscn` starts with an empty plane. In `pnpm ref:diff`, add `--particles settle --set Caster:visible=false --settle --set Caster:visible=true` to see the shadow.
+
 ## Gizmo
 
 A selected emitter draws two sets of lines. Godot draws both only while the node is selected. Godot's source is `gpu_particles_3d_gizmo_plugin.cpp:61-84` and `particles_3d_emission_shape_gizmo_plugin.cpp:82-339`.

@@ -5,13 +5,15 @@ import { GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import type { Rect2Value } from '../../../parser/valueParsers';
 import { observeSceneCull } from '../../../r3f/sceneRenderCamera';
-import type { VisibilityInstance } from '../../../r3f/visibilityRange/visibilityScene';
+import type { CulledInstance } from '../../../r3f/visibilityRange/culledInstance';
 import { visibleInTree } from '../../../r3f/visibleInTree';
 import { cameraFrustum } from '../../../shaders/pipeline/cameraFrustum';
 
 // All cameras that draw the scene request one update together (particles_storage.cpp:627-638).
 export class ParticleView {
   private requested = false;
+  private wasHidden = false;
+  private seen = false;
   onFirstRequest: (() => void) | null = null;
   isSubEmitter = false;
   run: { readonly inactive: boolean; setEmitting(value: boolean): void } | null = null;
@@ -21,7 +23,29 @@ export class ParticleView {
     return !this.isSubEmitter && this.run?.inactive === true;
   }
 
+  // Only a pose requested in this scene can cast into it. A file reload starts a new scene.
+  resetRequests(): void {
+    this.wasHidden = false;
+    this.requested = false;
+    this.seen = false;
+  }
+
+  get drawsPose(): boolean {
+    return this.seen && !this.run?.inactive;
+  }
+
+  // Showing a Node3D requests one process independently of the camera (gpu_particles_3d.cpp:587-591).
+  observeTreeVisibility(visible: boolean, emitting: boolean): void {
+    if (!visible) this.wasHidden = true;
+    else if (this.wasHidden) {
+      if (this.onFirstRequest || this.run) this.request();
+      else this.wasHidden = emitting;
+    }
+  }
+
   request(): void {
+    this.wasHidden = false;
+    this.seen = true;
     this.requested = true;
     const start = this.onFirstRequest;
     if (!start) return;
@@ -40,9 +64,10 @@ type Draw = RefObject<THREE.Group | null>;
 interface SpatialEmitter {
   readonly view: ParticleView;
   readonly draw: Draw;
-  readonly instance: VisibilityInstance;
+  readonly instance: CulledInstance;
   readonly layers: number;
   readonly castShadow: number;
+  readonly emitting: boolean;
 }
 
 const frustum = new THREE.Frustum();
@@ -71,19 +96,27 @@ export function observeSpatialEmitter(scene: THREE.Scene, emitter: SpatialEmitte
 }
 
 /** @perFrame */
-function cullSpatialEmitter(
-  this: number,
-  { instance, view, draw, layers, castShadow }: SpatialEmitter
+function cullSpatialEmitter(this: number, emitter: SpatialEmitter): void {
+  const { view, draw } = emitter;
+  if (!view.asleep) requestSpatialEmitter(this, emitter);
+  if (draw.current) draw.current.visible = view.drawsPose;
+}
+
+/** @perFrame */
+function requestSpatialEmitter(
+  mask: number,
+  { instance, view, layers, castShadow, emitting }: SpatialEmitter
 ): void {
-  if (draw.current) draw.current.visible = !view.run?.inactive;
+  const visible = instance.hasVisibleBase;
+  view.observeTreeVisibility(visible, emitting);
   if (
-    view.asleep ||
+    !visible ||
     instance.isOccluded ||
     !instance.isVisible ||
     castShadow === ShadowCastingSetting.SHADOWS_ONLY
   )
     return;
-  if (this & layers && instance.isIndexed) {
+  if (mask & layers && instance.hasIndexableBounds) {
     instance.worldBox(box);
     if (frustum.intersectsBox(box)) {
       view.request();

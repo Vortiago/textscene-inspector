@@ -34,7 +34,7 @@ function spatial(castShadow: number = ShadowCastingSetting.ON) {
   instance.hasBase = true;
   instance.placement = boxPlacement({ current: parent }, BOX);
   onTestFinished(registerVisibilityInstance(scene, instance));
-  const stop = observeSpatialEmitter(scene, { instance, view, draw, layers: 2, castShadow });
+  const stop = observeSpatialEmitter(scene, { instance, view, draw, layers: 2, castShadow, emitting: true });
   onTestFinished(stop);
   const camera = manualCameraAt({ x: 0, y: 0, z: 5 });
   return { ...test, camera, instance, stop };
@@ -75,7 +75,7 @@ describe('spatial particle requests', () => {
     expect(view.take()).toBe(false);
   });
 
-  it('respects the camera mask and skips a shadows-only emitter', () => {
+  it('respects the camera mask', () => {
     const { camera, view, render } = spatial();
     camera.userData.cullMask = 1;
     render(camera);
@@ -83,9 +83,92 @@ describe('spatial particle requests', () => {
     camera.userData.cullMask = 2;
     render(camera);
     expect(view.take()).toBe(true);
-    const shadows = spatial(ShadowCastingSetting.SHADOWS_ONLY);
-    shadows.render(camera);
-    expect(shadows.view.take()).toBe(false);
+  });
+
+  it('requests a shadows-only pose once on showing the node, never from a camera', () => {
+    const { camera, view, parent, draw, render } = spatial(ShadowCastingSetting.SHADOWS_ONLY);
+    const start = vi.fn();
+    view.onFirstRequest = start;
+    render(camera);
+    expect(start).not.toHaveBeenCalled();
+    expect(view.take()).toBe(false);
+    parent.visible = false;
+    render(camera);
+    expect(view.take()).toBe(false);
+    parent.visible = true;
+    render(camera);
+    expect(start).toHaveBeenCalledOnce();
+    expect(view.take()).toBe(true);
+    view.run = { inactive: false, setEmitting: vi.fn() };
+    render(camera);
+    expect(view.take()).toBe(false);
+    expect(draw.current.visible).toBe(true);
+    parent.visible = false;
+    render(camera);
+    parent.visible = true;
+    render(camera);
+    expect([view.take(), view.take()]).toEqual([true, false]);
+  });
+
+  it('keeps a show request until compilation finishes and ignores changes of bounds', () => {
+    const { camera, instance, view, parent, render } = spatial(ShadowCastingSetting.SHADOWS_ONLY);
+    parent.visible = false;
+    render(camera);
+    parent.visible = true;
+    render(camera);
+    const start = vi.fn();
+    view.onFirstRequest = start;
+    render(camera);
+    expect(start).toHaveBeenCalledOnce();
+    expect(view.take()).toBe(true);
+    view.run = { inactive: false, setEmitting: vi.fn() };
+    instance.customAabb = { ...BOX, size: { x: 0, y: 0, z: 0 } };
+    render(camera);
+    instance.customAabb = null;
+    render(camera);
+    expect(view.take()).toBe(false);
+  });
+
+  it('does not wake an inactive run when a hidden ancestor reappears', () => {
+    const { camera, view, parent, render } = spatial(ShadowCastingSetting.SHADOWS_ONLY);
+    view.run = { inactive: true, setEmitting: vi.fn() };
+    parent.visible = false;
+    render(camera);
+    parent.visible = true;
+    render(camera);
+    expect(view.take()).toBe(false);
+  });
+
+  it('holds a pose for a live shadow edit but drops it on a new parse of the scene', () => {
+    const { camera, view, scene, draw, instance, stop, render } = spatial();
+    view.run = { inactive: false, setEmitting: vi.fn() };
+    render(camera);
+    stop();
+    onTestFinished(
+      observeSpatialEmitter(scene, {
+        instance,
+        view,
+        draw,
+        layers: 2,
+        castShadow: ShadowCastingSetting.SHADOWS_ONLY,
+        emitting: true,
+      })
+    );
+    render(camera);
+    expect(draw.current.visible).toBe(true);
+    view.resetRequests();
+    render(camera);
+    expect([draw.current.visible, view.take()]).toEqual([false, false]);
+  });
+
+  it('discards a show notification that arrived while emission was disabled', () => {
+    const view = new ParticleView();
+    view.observeTreeVisibility(false, false);
+    view.observeTreeVisibility(true, false);
+    const start = vi.fn();
+    view.onFirstRequest = start;
+    view.observeTreeVisibility(true, true);
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('hides even the shadow of an inactive run, and restores a restarted draw', () => {
