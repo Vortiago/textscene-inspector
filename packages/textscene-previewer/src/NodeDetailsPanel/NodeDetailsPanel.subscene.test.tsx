@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
@@ -164,4 +165,50 @@ bones/1/name = "Other"
   expect(await rig.call('get_owner')).toBe(scene.getNode('.'));
   expect(await screen.findByText('Bones:')).toBeTruthy();
   expect(screen.getByText('2')).toBeTruthy();
+});
+
+it.each([
+  ['1, 2, 3', ''],
+  [
+    '4, 5, 6',
+    `[node name="Hip" parent="Model/Armature/Skeleton3D"]
+override_pose = true
+transform = Transform3D(1,0,0,0,1,0,0,0,1,4,5,6)`,
+  ],
+])('shows the imported attachment at (%s)', async (origin, override) => {
+  await renderInspector(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://skin.glb" id="skin"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("skin")]
+[node name="Skeleton3D" parent="Model/Armature"]
+bones/0/position = Vector3(1, 2, 3)
+${override}
+[editable path="Model"]`,
+    'Root/Model/Armature/Skeleton3D/Hip',
+    { files: SKIN_FILES }
+  );
+  expect(await screen.findByText(`Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${origin})`)).toBeTruthy();
+});
+
+it('keeps the imported transform when an attachment drives the pose without a transform override', async () => {
+  const file = 'unit-glb-skeleton-bones.glb';
+  const path = join(import.meta.dirname, '../../../../scenes/fixtures/meshes', file);
+  await renderInspector(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://meshes/${file}" id="skin"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("skin")]
+[node name="Sword" parent="Model/Skeleton3D"]
+override_pose = true
+[editable path="Model"]`,
+    'Root/Model/Skeleton3D/Sword',
+    {
+      files: {
+        [`res://meshes/${file}`]: fileBytes(path),
+        [`res://meshes/${file}.import`]: readFileSync(path + '.import', 'utf8'),
+      },
+    }
+  );
+  expect(await screen.findByText('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, 0)')).toBeTruthy();
 });

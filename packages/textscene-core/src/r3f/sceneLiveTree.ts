@@ -142,7 +142,7 @@ function treeNodeOf(
     containerVisibility: parent && containerVisibilityOf(tree, link, parent),
     sortedProperty: (property) =>
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
-    placedProperty: (property) => placed(link, property),
+    placedProperty: (property) => placed(link, frameClass, property),
     remoteTargets: (writes, newPath) => remoteTargetsOf(tree, link, writes, newPath),
     inheritingCanvasItems: async () =>
       (await settledMaterialChildren(tree, link, root.loader, 'canvas'))?.paths ?? [],
@@ -205,9 +205,9 @@ function sceneTreeOf(
   contentScaleSize: ProjectViewportSize
 ): SceneTree {
   let read: ReturnType<typeof placedPropertiesOf> | undefined;
-  const placed = (link: LiveLink, property: string) => {
+  const placed: ReturnType<typeof placedPropertiesOf> = (link, frameClass, property) => {
     read ??= placedPropertiesOf(tree, liveFilesOf(loader).current());
-    return read(link, property);
+    return read(link, frameClass, property);
   };
   return {
     contentScaleSize,
