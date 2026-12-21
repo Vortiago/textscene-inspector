@@ -5,8 +5,8 @@ import type { EmitContext } from './emitExpression.js';
 import { EmitScope } from './emitScope.js';
 import { StatementEmitter } from './emitStatement.js';
 import { emittedTree, type EmittedTree } from './emittedTree.js';
-import type { StructOf, Value } from './emitValue.js';
-import type { Argument, FunctionNode, ShaderNode, ValueType } from './shaderTree.js';
+import type { Value } from './emitValue.js';
+import type { Argument, FunctionNode, ShaderNode, StructOf, ValueType } from './shaderTree.js';
 import { typeName, withConstantsFirst } from './treeWalk.js';
 import { shapeOf } from './types.js';
 
@@ -29,7 +29,7 @@ export function emitShader(
   const trees = new Map(
     shader.functions.map((definition) => [
       definition.name,
-      emittedTree({ ...definition, body: withConstantsFirst(shader, definition) }),
+      emittedTree({ ...definition, body: withConstantsFirst(shader, definition) }, structOf),
     ])
   );
   const body: BodyEmitter = (tree, names) =>

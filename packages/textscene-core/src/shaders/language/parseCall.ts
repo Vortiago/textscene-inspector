@@ -1,5 +1,6 @@
 import { convertedScalar } from './constants.js';
 import { instruction } from './instructions.js';
+import { callQualifiers } from './outArguments.js';
 import { arraySizeOf, typeName } from './treeWalk.js';
 import type { Argument, CallNode, Expression, Qualifier, ValueType } from './shaderTree.js';
 import type { SourcePosition } from './shadingLanguageError.js';
@@ -65,7 +66,7 @@ export function resolvedCall(
     row: instruction('OP_CALL')!,
     function: fitting.name,
     rname: fitting.rname,
-    qualifiers: fitting.arguments.map((argument) => argument.qualifier),
+    ...callQualifiers(fitting.arguments),
     type: fitting.returnType,
     ...(fitting.returnArraySize > 0 ? { arraySize: fitting.returnArraySize } : {}),
     operands,

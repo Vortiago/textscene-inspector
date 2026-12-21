@@ -3321,6 +3321,25 @@ vec2 probe(vec2 a) { return vec2((++a).x, a.y); }
 | `(1e-40, -0.0)` | `(1.0, -0.0)` |
 | `(inf, 1.0)` | `(inf, 1.0)` |
 
+### Probe `function-stepped-index-before-inout`, 16 input rows
+
+```glsl
+float change(inout float x) { x = 2.0; return x; }
+float read_val(float x, float ignored) { return x; }
+vec2 probe(float x) { float a[2] = float[2](x, 5.0); int i = 0;
+float value = read_val(a[i++], change(a[0])); return vec2(value, float(i)); }
+```
+
+| `x` | Godot gives |
+| --- | --- |
+| `0.0` | `(2.0, 1.0)` |
+| `-0.0` | `(2.0, 1.0)` |
+| `1.0` | `(2.0, 1.0)` |
+| `1e-40` | `(2.0, 1.0)` |
+| `inf` | `(2.0, 1.0)` |
+| `-inf` | `(2.0, 1.0)` |
+| `NaN` | `(2.0, 1.0)` |
+
 ### Probe `increment-int`, 16 input rows
 
 ```glsl

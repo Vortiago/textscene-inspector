@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { writtenArguments } from './outArguments.js';
+import { callQualifiers, writtenArguments } from './outArguments.js';
+
+describe('callQualifiers', () => {
+  it('does not allocate const flags for ordinary calls', () => {
+    expect(callQualifiers([{ qualifier: 'in' }, { qualifier: 'out' }]).constInputs).toBeUndefined();
+    expect(callQualifiers([]).constInputs).toBeUndefined();
+  });
+});
 
 describe('writtenArguments', () => {
   it.each([

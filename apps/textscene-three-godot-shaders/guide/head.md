@@ -136,3 +136,23 @@ const float S = sqrt(2.0); float probe(float a) { return a * S; }
 | `inf` | `inf` |
 | `-inf` | `-inf` |
 | `NaN` | `NaN` |
+
+### Probe `function-in-and-const-before-inout`, 16 input rows
+
+```glsl
+struct image2D { float x; };
+float change(inout image2D a) { a.x = 2.0; return a.x; }
+vec3 read_vals(in image2D a, const image2D b, float c, float ignored) { return vec3(a.x, b.x, c); }
+vec3 probe(float x) { image2D a = image2D(x); return read_vals(a, a, a.x + 1.0, change(a)); }
+```
+
+| `x` | Godot gives |
+| --- | --- |
+| `0.0` | `(2.0, 0.0, 1.0)` |
+| `-0.0` | `(2.0, -0.0, 1.0)` |
+| `1.0` | `(2.0, 1.0, 2.0)` |
+| `-1.0` | `(2.0, -1.0, 0.0)` |
+| `1e-40` | `(2.0, 1e-40, 1.0)` |
+| `inf` | `(2.0, inf, inf)` |
+| `-inf` | `(2.0, -inf, -inf)` |
+| `NaN` | `(2.0, NaN, NaN)` |

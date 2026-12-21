@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+; The variables: a ParticleProcessMaterial's initial colour ramp (transpileParticles.test.ts)
+; and a canvas shader reading the same ramp in reverse below it (transpile.test.ts). Both calls advance
+; a seed through an inout argument.
+; No other golden: none samples a texture at a coordinate that changes a variable.
+
+[sub_resource type="Gradient" id="Spectrum"]
+offsets = PackedFloat32Array(0, 0.3, 0.68, 1)
+colors = PackedColorArray(0.1, 0.85, 0.95, 1, 0.25, 0.4, 1, 1, 1, 0.18, 0.5, 1, 1, 0.78, 0.2, 1)
+
+[sub_resource type="GradientTexture1D" id="Ramp"]
+gradient = SubResource("Spectrum")
+
+[sub_resource type="ParticleProcessMaterial" id="Cloud"]
+particle_flag_disable_z = true
+emission_shape = 3
+emission_box_extents = Vector3(230, 120, 0)
+gravity = Vector3(0, 0, 0)
+scale_min = 9.0
+scale_max = 26.0
+color_initial_ramp = SubResource("Ramp")
+
+[sub_resource type="Shader" id="ReadRamp"]
+code = "shader_type canvas_item;
+
+uniform sampler2D ramp : repeat_disable, filter_linear;
+
+float next_uv(inout float seed) {
+	seed += 0.125;
+	return 1.0 - seed;
+}
+
+void fragment() {
+	float seed = UV.x - 0.125;
+	COLOR = texture(ramp, vec2(next_uv(seed), 0.5));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Strip"]
+shader = SubResource("ReadRamp")
+shader_parameter/ramp = SubResource("Ramp")
+
+[node name="Root" type="Node2D"]
+
+[node name="Background" type="Polygon2D" parent="."]
+color = Color(0.045, 0.06, 0.12, 1)
+polygon = PackedVector2Array(0, 0, 1152, 0, 1152, 648, 0, 648)
+
+[node name="Particles" type="GPUParticles2D" parent="."]
+position = Vector2(576, 290)
+amount = 64
+lifetime = 2.0
+preprocess = 0.1
+explosiveness = 1.0
+use_fixed_seed = true
+seed = 42
+visibility_rect = Rect2(-256, -150, 512, 300)
+process_material = SubResource("Cloud")
+
+[node name="Palette" type="Sprite2D" parent="."]
+material = SubResource("Strip")
+position = Vector2(576, 472)
+scale = Vector2(2, 24)
+texture = SubResource("Ramp")
