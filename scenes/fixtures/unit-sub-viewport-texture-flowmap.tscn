@@ -1,0 +1,56 @@
+; The one variable: a ViewportTexture in anisotropy_flowmap on the left quad.
+; packages/textscene-core/src/nodes/viewport/subviewport/viewportTexture.integration.test.tsx
+; No other golden: the sphere flowmap reads a PNG and the other live material slots read colours.
+
+[gd_scene format=3]
+
+[sub_resource type="QuadMesh" id="Quad"]
+size = Vector2(2, 2)
+
+[sub_resource type="ViewportTexture" id="Flow"]
+viewport_path = NodePath("SubViewport")
+
+[sub_resource type="StandardMaterial3D" id="Mapped"]
+resource_local_to_scene = true
+metallic = 1.0
+roughness = 0.35
+anisotropy_enabled = true
+anisotropy = 1.0
+anisotropy_flowmap = SubResource("Flow")
+
+[sub_resource type="StandardMaterial3D" id="Scalar"]
+resource_local_to_scene = true
+metallic = 1.0
+roughness = 0.35
+anisotropy_enabled = true
+anisotropy = 1.0
+
+[node name="Root" type="Node3D"]
+
+[node name="SubViewport" type="SubViewport" parent="."]
+size = Vector2i(64, 64)
+render_target_update_mode = 4
+
+[node name="Horizontal" type="ColorRect" parent="SubViewport"]
+offset_right = 64.0
+offset_bottom = 32.0
+color = Color(1, 0.5, 0, 1)
+
+[node name="Vertical" type="ColorRect" parent="SubViewport"]
+offset_top = 32.0
+offset_right = 64.0
+offset_bottom = 64.0
+color = Color(0.5, 1, 0, 1)
+
+[node name="Mapped" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, 0, 0)
+mesh = SubResource("Quad")
+surface_material_override/0 = SubResource("Mapped")
+
+[node name="Scalar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 0, 0)
+mesh = SubResource("Quad")
+surface_material_override/0 = SubResource("Scalar")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.965926, 0, -0.258819, 0, 1, 0, 0.258819, 0, 0.965926, 0, 0, 4)
