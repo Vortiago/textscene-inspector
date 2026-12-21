@@ -61,16 +61,11 @@ export function trackTargetFinder(
 ): (path: string) => Object3D | null {
   const wrappers = new Set(nodeObjects.values());
   return (path) => {
-    const root = registry.rootOf(path);
-    const node = registry.glbNodeAt(path, root);
-    if (node?.kind === 'node') return node.object;
-    // BoneAttachment3D takes the pose of its bone (bone_attachment_3d.cpp:311).
-    if (node) return node.kind === 'skeleton' ? node.frame.group : null;
+    const target = registry.transformTarget(path, nodeObjects);
+    if (target !== undefined) return target;
     const segments = path.split('/');
     for (let depth = segments.length; depth > 0; depth--) {
       const prefix = segments.slice(0, depth).join('/');
-      // Typed children have wrappers of their own. Bone and part rows are selection only.
-      if (root !== null && (prefix === root || registry.isRow(root, prefix))) return null;
       const wrapper = nodeObjects.get(prefix);
       if (wrapper) return namedPathBelow(wrapper, segments.slice(depth - 1), wrappers);
     }

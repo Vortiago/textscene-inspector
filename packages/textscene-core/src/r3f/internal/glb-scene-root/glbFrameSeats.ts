@@ -10,7 +10,8 @@ import { projectTreeSettings } from '../../../parser/projectSettingsParser';
 import type { TscnNode } from '../../../parser/types';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { snapshotOver, type ResourceSnapshot } from '../../../resources/reading';
-import { glbPaths } from './glbRegistry';
+import { pathUnder } from '../../../utils/nodePath';
+import { indexGlbPaths } from './glbPathLookup';
 import { NOTHING_CACHED } from '../../cacheSources';
 import { keptPerLivePath } from '../../keptPerLivePath';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
@@ -49,9 +50,9 @@ function readSeats(
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const riders = liveScenePassResults(seatBoneAttachments, tree, snapshot);
   const projected = poseTree(tree);
-  const tables = glbPaths(path, flattenGlbObjects(root));
+  const tables = indexGlbPaths(flattenGlbObjects(root));
   for (const frame of tables.frames.values()) {
-    const key = tables.scenePath(frame.path);
+    const key = pathUnder(path, frame.path);
     const node = projected.at(key)?.step.node;
     if (!node) continue;
     if (frame.kind === 'skeleton') {

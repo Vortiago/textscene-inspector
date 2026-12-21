@@ -50,7 +50,7 @@ import {
 } from '../../animation/poseSnapshot';
 import { useAnimationDriverMount } from '../../animation/useAnimationDriverMount';
 import { useGlbRegistry } from '../../contexts/GlbRegistryContext';
-import { glbPaths, glbScenePath } from './glbRegistry';
+import { pathUnder } from '../../../utils/nodePath';
 
 import { GlbAttachedChildren } from './GlbAttachedChildren';
 
@@ -104,24 +104,11 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   const registry = useGlbRegistry();
   const selection = useOptionalSelection();
 
-  const registerNodeObject = selection?.registerNodeObject;
-  const unregisterNodeObject = selection?.unregisterNodeObject;
-  // An unowned node has no Scene dock row, so a click on its objects selects its owner instead.
   const isUnowned = useIsUnownedSubtree();
   useLayoutEffect(() => {
-    if (!object || !registerNodeObject || !unregisterNodeObject || nodePath === null) return;
-    const tables = glbPaths(nodePath, entries, rows);
-    const unregister = registry.register(nodePath, tables);
-    if (isUnowned)
-      return () => {
-        unregister();
-      };
-    for (const { path, object: obj } of rows) registerNodeObject(tables.scenePath(path), obj);
-    return () => {
-      if (!unregister()) return;
-      for (const { path } of rows) unregisterNodeObject(tables.scenePath(path));
-    };
-  }, [object, registry, entries, rows, isUnowned, nodePath, registerNodeObject, unregisterNodeObject]);
+    if (!object || !selection || nodePath === null) return;
+    return registry.register(nodePath, rows, isUnowned ? undefined : selection);
+  }, [object, registry, rows, isUnowned, nodePath, selection]);
 
   // One `visible` for the overrides and the effect below, which would otherwise show an authored hidden node.
   const overrideHidden = useMemo(
@@ -150,7 +137,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
 
   // As in Godot, a GLB's clips live on an `AnimationPlayer` child that `glbSceneRootChildren`
   // synthesises, so selecting that child, not the GLB root, activates the driver.
-  const animationPlayerPath = nodePath !== null ? glbScenePath(nodePath, GLB_ANIMATION_PLAYER_NAME) : null;
+  const animationPlayerPath = nodePath !== null ? pathUnder(nodePath, GLB_ANIMATION_PLAYER_NAME) : null;
   const transport = usePlayerTransport(animationPlayerPath);
   const isActive = useIsActivePath(animationPlayerPath);
 

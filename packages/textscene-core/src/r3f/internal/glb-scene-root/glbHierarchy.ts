@@ -116,6 +116,7 @@ interface GlbRow {
   kind: 'node' | 'skeleton' | 'boneAttachment' | 'bone' | 'part';
   entry: GlbObjectEntry;
   object: THREE.Object3D;
+  transform: THREE.Object3D | null;
 }
 
 const NO_CHILDREN: readonly LiveNode[] = [];
@@ -153,7 +154,9 @@ function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNo
     const entry = frame?.entry ?? nodes.get(path);
     if (!entry) continue;
     const object = frame?.host ?? meshes.get(gltfNode) ?? entry.object;
-    rows.push({ path, kind, entry, object });
+    // BoneAttachment3D takes the pose of its bone (bone_attachment_3d.cpp:311).
+    const transform = frame ? (kind === 'skeleton' ? frame.group : null) : entry.object;
+    rows.push({ path, kind, entry, object, transform });
     paths.set(path, 1);
     if (!frame) nodePaths.set(entry.relPath, path);
   }
@@ -169,7 +172,7 @@ function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNo
     const path = siblingSegment(paths, name);
     if (joint) bones.set(relPath, path);
     else nodePaths.set(relPath, path);
-    rows.push({ path, kind: joint ? 'bone' : 'part', entry, object });
+    rows.push({ path, kind: joint ? 'bone' : 'part', entry, object, transform: null });
   }
   return rows;
 }
@@ -185,9 +188,13 @@ function glbTreeNodes(
   attached: readonly LiveNode[],
   instanceChildren: readonly LiveNode[]
 ): TscnNode[] {
-  const topLevel: TscnNode[] = [];
-  const nodeAt = new Map<string, TscnNode>();
-  for (const { path, kind, entry } of glbRows(entries, instanceChildren)) {
+  const children = glbChildren(entries, instanceChildren, attached);
+  function treeNodes(path: string): TscnNode[] {
+    return children.get(path)?.map(treeNode) ?? [];
+  }
+  function treeNode(child: GlbRow | LiveNode): TscnNode {
+    if (!('entry' in child)) return child;
+    const { path, kind, entry } = child;
     const parentPath = parentPathOf(path);
     const name = parentPath === null ? path : path.slice(parentPath.length + 1);
     const frame = kind === 'skeleton' || kind === 'boneAttachment';
@@ -208,76 +215,39 @@ function glbTreeNodes(
         properties.visible = boolSlotValue(rawProperties.visible) ?? true;
       }
     }
-    const node: TscnNode = {
+    return {
       rawProperties,
       name,
       type: glbInternalNodeType(displayType),
-      children: [],
+      children: treeNodes(path),
       properties,
     };
-    nodeAt.set(path, node);
-    const parent = nodeAt.get(parentPath ?? '');
-    (parent?.children ?? topLevel).push(node);
   }
-  for (const child of attached) {
-    const parent = nodeAt.get(child.glbTargetPath!);
-    if (parent) insertAtIndex(parent.children, child);
-  }
-  return topLevel;
+  return treeNodes(SCENE_ROOT_PATH);
 }
 
-/**
- * Godot's glTF importer puts a model's clips on an `AnimationPlayer` child of the root, and so
- * does this tree. The type is `GLB`-prefixed so `rendersOwnVisual` reports it as drawing.
- */
-export const GLB_ANIMATION_PLAYER_NAME = 'AnimationPlayer';
-const GLB_ANIMATION_PLAYER_TYPE = 'GLBAnimationPlayer';
-
-/**
- * A child as it stands among the children of a GLB object: one of the GLB's own objects, as the index
- * of its entry, or a node the instancing scene adds.
- */
-export type GlbChild = { readonly entry: number } | LiveNode;
-
-/** The viewport keeps object order even where the importer reparents a mesh. */
-export function glbChildrenBelow(
+// A skeleton and its parent can share an entry but never a list of siblings.
+export function glbChildren(
   entries: readonly GlbObjectEntry[],
-  placed: readonly { node: LiveNode; target: number }[]
-): Map<number, GlbChild[]> {
-  const childrenOf = new Map<number, GlbChild[]>();
-  for (const { node, target } of placed) {
-    let children = childrenOf.get(target);
-    if (!children) {
-      children = childEntryIndices(entries, target).map((entry) => ({ entry }));
-      childrenOf.set(target, children);
-    }
-    insertAtIndex(children, node);
+  instanceChildren: readonly LiveNode[],
+  attached: readonly LiveNode[]
+) {
+  const top: (GlbRow | LiveNode)[] = [];
+  const children = new Map<string, (GlbRow | LiveNode)[]>([[SCENE_ROOT_PATH, top]]);
+  for (const row of glbRows(entries, instanceChildren)) {
+    (children.get(parentPathOf(row.path) ?? SCENE_ROOT_PATH) ?? top).push(row);
+    children.set(row.path, []);
   }
-  return childrenOf;
-}
-
-/** The indices of the entries directly below the one at `index`: each child's subtree starts the next. */
-function childEntryIndices(entries: readonly GlbObjectEntry[], index: number): number[] {
-  const children: number[] = [];
-  const prefix = index === GLB_ROOT_INDEX ? SCENE_ROOT_PATH : `${entries[index]!.relPath}/`;
-  for (let k = index + 1; entries[k]?.relPath.startsWith(prefix); k = glbSubtreeEnd(entries, k)) {
-    children.push(k);
+  for (const node of attached) {
+    const siblings = children.get(node.glbTargetPath ?? node.instanceSubPath!);
+    if (siblings) insertAtIndex(siblings, node);
   }
   return children;
 }
 
-/**
- * The index just past the last entry at or below the one at `index`. `flattenGlbObjects` lists the
- * entries in pre-order, so a subtree is the run of entries whose relPath starts with its own.
- *
- * @canonical The end of a GLB object's subtree among its flattened entries
- */
-export function glbSubtreeEnd(entries: readonly GlbObjectEntry[], index: number): number {
-  const prefix = `${entries[index]!.relPath}/`;
-  let end = index + 1;
-  while (entries[end]?.relPath.startsWith(prefix)) end++;
-  return end;
-}
+/** Godot puts clips on a root child. The GLB prefix tells rendersOwnVisual it draws. */
+export const GLB_ANIMATION_PLAYER_NAME = 'AnimationPlayer';
+const GLB_ANIMATION_PLAYER_TYPE = 'GLBAnimationPlayer';
 
 /**
  * The children of a GLB with nothing attached, built once per GLB object. The live tree asks with
