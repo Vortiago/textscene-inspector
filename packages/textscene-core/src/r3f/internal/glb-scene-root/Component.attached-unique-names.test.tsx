@@ -36,7 +36,11 @@ unique_name_in_owner = true
 mesh = SubResource("Box")
 visibility_range_begin = 5.0
 visibility_range_fade_mode = 2
+`;
 
+const ATTACHED =
+  HOST +
+  `
 [node name="Rig" parent="." instance=ExtResource("1")]
 
 [node name="Detail" type="MeshInstance3D" parent="Rig/Group"]
@@ -44,8 +48,8 @@ mesh = SubResource("Box")
 visibility_parent = NodePath("%Proxy")
 `;
 
-async function renderDetail(): Promise<THREE.Mesh> {
-  const scene = new TscnParser().parse(HOST);
+async function renderHost(source: string) {
+  const scene = new TscnParser().parse(source);
   const fake = createFakeResourceLoader();
   const glb = new THREE.Group();
   glb.add(Object.assign(new THREE.Group(), { name: 'Group' }));
@@ -57,12 +61,38 @@ async function renderDetail(): Promise<THREE.Mesh> {
   );
   await settleLoads();
   await renderScene(renderer, camera);
-  const meshes = renderer.scene.findAllByType('Mesh').map((mesh) => mesh.instance as THREE.Mesh);
-  return meshes.find((mesh) => mesh.parent?.parent?.parent?.name === 'Group')!;
+  return renderer.scene;
 }
 
 describe('a typed node attached into a GLB', () => {
   it('hides while the proxy its %Name visibility_parent names draws inside its range', async () => {
-    expect(drawsColour(await renderDetail())).toBe(false);
+    const scene = await renderHost(ATTACHED);
+    const meshes = scene.findAllByType('Mesh').map((mesh) => mesh.instance as THREE.Mesh);
+    const detail = meshes.find((mesh) => mesh.parent?.parent?.parent?.name === 'Group')!;
+    expect(drawsColour(detail)).toBe(false);
+  });
+});
+
+describe('a typed child directly under a GLB instance', () => {
+  it('keeps the heading scope when the instance overrides its enclosing visibility parent', async () => {
+    const scene = await renderHost(
+      HOST +
+        `
+[node name="Far" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+visibility_range_begin = 20.0
+visibility_range_fade_mode = 2
+
+[node name="Holder" type="Node3D" parent="."]
+visibility_parent = NodePath("../Proxy")
+
+[node name="Rig" parent="Holder" instance=ExtResource("1")]
+visibility_parent = NodePath("../../Far")
+
+[node name="Detail" type="MeshInstance3D" parent="Holder/Rig"]
+mesh = SubResource("Box")
+`
+    );
+    expect(drawsColour(scene.instance.getObjectByName('Detail') as THREE.Mesh)).toBe(true);
   });
 });

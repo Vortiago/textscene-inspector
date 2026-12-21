@@ -25,8 +25,7 @@ import { useSceneResources, type SceneResources } from '../../SceneResourcesCont
 import { nodeMaterial } from '../../materials/materialReference';
 import type { ScopedReference } from '../../../resources/reading';
 import { glbObjectName } from './glbHierarchy';
-import type { GlbNodeLink } from './glbNodeLinks';
-import type { GlbRoot } from './GlbInstanceContext';
+import type { GlbNodeLink, GlbRoot } from './glbNodeLinks';
 import { GlbSurface } from './GlbSurface';
 
 /** A MeshInstance3D of a GLB, with its node data. */

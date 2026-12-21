@@ -11,8 +11,14 @@ import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
 import { parentPathOf, pathUnder } from '../../../utils/nodePath';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
 import { glbRows, glbObjectName, type GlbObjectEntry } from './glbHierarchy';
-import type { GlbRoot } from './GlbInstanceContext';
 import { glbOverridePath, isApplicableGlbOverride, resolveGlbOverrideTarget } from './glbNodeOverrides';
+
+export interface GlbRoot {
+  path: string | null;
+  rawProperties: Readonly<Record<string, string>>;
+  overrides: readonly LiveNode[];
+  visibilityParent: string | null;
+}
 
 /**
  * One GLB node as the instancing scene's headings leave it: where it sits, its node data and the

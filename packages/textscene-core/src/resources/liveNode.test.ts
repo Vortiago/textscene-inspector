@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { SceneScope } from '../parser/types';
-import { liveInstancePath, withFallbackScope, type LiveNode } from './liveNode';
+import { instanceHeadingOf, liveInstancePath, withFallbackScope, type LiveNode } from './liveNode';
 
 const scopeWith = (id: string, path: string): SceneScope => ({
   externalResources: [{ id, type: 'PackedScene', path }],
@@ -51,5 +51,34 @@ describe('withFallbackScope', () => {
   it('returns a node that carries a scope unchanged', () => {
     const own = node({ scope: scopeWith('1', 'res://own.tscn') });
     expect(withFallbackScope(own, fallback)).toBe(own);
+  });
+});
+
+describe('instanceHeadingOf', () => {
+  const glbHost = { type: 'Node', instance: 'ExtResource("1")', properties: { name: 'Row' } };
+  const child = node({ name: 'Lamp' });
+  const model = node({
+    type: 'GLBSceneRoot',
+    properties: { ...glbHost.properties, glbPath: 'res://model.glb' },
+    glbHost,
+    children: [child],
+  });
+
+  it('recovers the host fields with the children seated by the live tree', () => {
+    const heading = instanceHeadingOf(model);
+    expect(heading).toMatchObject(glbHost);
+    expect(heading.properties).toBe(glbHost.properties);
+    expect(heading.children).toBe(model.children);
+    expect(heading.glbHost).toBeUndefined();
+  });
+
+  it('can give the dispatcher an empty inline group without dropping the model children', () => {
+    expect(instanceHeadingOf(model, []).children).toEqual([]);
+    expect(model.children).toEqual([child]);
+  });
+
+  it('leaves an unresolved instance in place', () => {
+    const unresolved = node(glbHost);
+    expect(instanceHeadingOf(unresolved)).toBe(unresolved);
   });
 });
