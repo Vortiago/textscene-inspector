@@ -286,7 +286,8 @@ bones/0/name = "Pivot"
 bones/0/position = Vector3(2,3,4)
 [node name="Flag" type="BoneAttachment3D" parent="${parent}/Holder/Rig"]
 bone_idx = 0`);
-      const display = 'Root/Model/Holder/Rig/Flag';
+      const display =
+        parent === 'Model/Missing' ? 'Root/Model/Holder/Rig/Flag' : 'Root/Model/Skeleton3D/Holder/Rig/Flag';
       expect(tree.at(display)).toBeTruthy();
       expect(runPass(seatBoneAttachments, tree).get(display)?.localUnder(null).origin).toEqual({
         x: 2,
@@ -302,9 +303,9 @@ bone_idx = 0`);
 bone_idx = 1
 [node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D/Inner/Skeleton3D"]
 bone_idx = 2`);
-    const display = 'Root/Model/Inner';
-    expect(tree.at(display + '/Flag')).toBeTruthy();
-    expect(runPass(seatBoneAttachments, tree).get(display + '/Flag')?.bone).toBe(2);
+    const display = 'Root/Model/Skeleton3D/Inner';
+    expect(tree.at(display + '/Skeleton3D/Flag')).toBeTruthy();
+    expect(runPass(seatBoneAttachments, tree).get(display + '/Skeleton3D/Flag')?.bone).toBe(2);
     expect(runPass(glbFrameSeats, tree).get(display)?.seats.get('Skeleton3D/Sword')?.bone).toBe(1);
   });
 
@@ -317,8 +318,8 @@ override_pose = true
 transform = ${transform}
 [node name="Mesh" type="MeshInstance3D" parent="Model/Skeleton3D/Rig"]
 skeleton = NodePath("..")`);
-    const skin = runPass(bindMeshesToSkeletons, tree).get('Root/Model/Rig/Mesh');
-    expect(skin?.skeletonPath).toBe('Root/Model/Rig');
+    const skin = runPass(bindMeshesToSkeletons, tree).get('Root/Model/Skeleton3D/Rig/Mesh');
+    expect(skin?.skeletonPath).toBe('Root/Model/Skeleton3D/Rig');
     expect(skin?.matrices[0]?.origin).toEqual({ x: 1, y: 1, z: 0 });
   });
 
@@ -332,7 +333,7 @@ bones/0/position = Vector3(1,0,0)
 bone_idx = 0`,
       source
     );
-    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Armature/Flag')?.global).toEqual(
+    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Armature/Skeleton3D/Flag')?.global).toEqual(
       moveBy(1, 0, 0).transform
     );
   });
@@ -407,7 +408,7 @@ external_skeleton = NodePath("../Model/AnimationPlayer/../../Rig")`,
 [node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D"]
 transform = ${transform}
 remote_path = NodePath("../Target")`);
-    expect(runPass(liveNodePatches, tree).get('Root/Model/Target')?.transform).toEqual(
+    expect(runPass(liveNodePatches, tree).get('Root/Model/Skeleton3D/Target')?.transform).toEqual(
       moveBy(1, 1, 0).transform
     );
   });
@@ -429,7 +430,9 @@ bone_name = "Hip"`);
   it('seats a scene attachment on the imported bone at its display path', async () => {
     const { tree } = await scene(`[node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D"]
 bone_idx = 2`);
-    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Flag')?.localUnder(null).origin).toEqual({
+    expect(
+      runPass(seatBoneAttachments, tree).get('Root/Model/Skeleton3D/Flag')?.localUnder(null).origin
+    ).toEqual({
       x: 1.5,
       y: 0.5,
       z: 0,
@@ -449,7 +452,9 @@ bone_idx = 1`);
     const before = worldVertex(body, 0);
     applyGlbNodeOverrides(root, [], undefined, undefined, runPass(glbFrameSeats, tree).get('Root/Model'));
     root.updateMatrixWorld(true);
-    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Flag')?.localUnder(null).origin).toEqual({
+    expect(
+      runPass(seatBoneAttachments, tree).get('Root/Model/Skeleton3D/Flag')?.localUnder(null).origin
+    ).toEqual({
       x: 0,
       y: 0,
       z: 0,
@@ -503,7 +508,9 @@ bone_name = "Sword"`);
     applyGlbNodeOverrides(root, [], undefined, undefined, runPass(glbFrameSeats, tree).get('Root/Model'));
     root.updateMatrixWorld(true);
     expect(worldVertex(body, 0).sub(before).toArray()).toEqual([1, 1, 0]);
-    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Flag')?.localUnder(null).origin).toEqual({
+    expect(
+      runPass(seatBoneAttachments, tree).get('Root/Model/Skeleton3D/Flag')?.localUnder(null).origin
+    ).toEqual({
       x: 2.5,
       y: 1.5,
       z: 0,
@@ -637,7 +644,9 @@ describe('changing an imported pose', () => {
       children: [],
     };
     const { attached, rest } = splitAttachedChildren(root, [child]);
-    expect(glbSceneRootChildren(root, attached, rest).map(({ name }) => name)).toEqual(['Armature', 'X']);
+    const skeleton = glbSceneRootChildren(root, attached, rest)[0]!;
+    expect(skeleton.name).toBe('Skeleton3D');
+    expect(skeleton.children.map(({ name }) => name)).toEqual(['Sword', 'Body', 'Armature', 'X']);
     const placed = resolveGlbAttachments(flattenGlbObjects(root), [child]);
     expect(placed.attached[0]!.host).toBe(root.getObjectByName('Armature')!.parent);
   });

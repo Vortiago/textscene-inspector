@@ -17,7 +17,9 @@ import { useSelection, type SelectionContextValue } from '../../contexts/Selecti
 import { visibleInTree } from '../../visibleInTree';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
-import { AS_BONES } from '../../../resources/formats/glb/testing/noSidecar';
+import { trackTargetFinder } from '../../animation/trackTargets';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
@@ -155,10 +157,29 @@ function hasAncestor(object: THREE.Object3D, ancestor: THREE.Object3D): boolean 
 afterEach(() => vi.restoreAllMocks());
 
 describe('GLBSceneRoot — a typed node addressed into the GLB', () => {
+  it('binds an AnimationPlayer target on an attached node at the imported path', async () => {
+    const rig = await createGLBMesh(
+      nodesGlb(
+        [
+          { name: 'Armature', children: [1] },
+          { name: 'Hand', children: [2] },
+          { name: 'Sword', mesh: 0 },
+        ],
+        { skins: [{ joints: [1] }] }
+      ),
+      NO_SIDECAR
+    );
+    const parent = 'Armature/Skeleton3D/Hand';
+    const renderer = await render([typedMesh('Marker', parent)], rig);
+    const path = 'Rig/Armature/Skeleton3D/Hand/Marker';
+    expect(selection.nodeObjectMap.has(path)).toBe(true);
+    expect(trackTargetFinder(selection.nodeObjectMap)(path)).toBe(glbObject(renderer, 'Marker'));
+  });
+
   it('registers a child of a root skeleton beside the first bone', async () => {
     const rig = await createGLBMesh(RIG_GLB, AS_BONES);
     await render([{ ...typedMesh('Marker', 'Skeleton3D'), index: 0 }], rig);
-    expect(selection.nodeObjectMap.has('Rig/Marker')).toBe(true);
+    expect(selection.nodeObjectMap.has('Rig/Skeleton3D/Marker')).toBe(true);
     expect(selection.nodeObjectMap.has('Rig/Armature/Marker')).toBe(false);
   });
 

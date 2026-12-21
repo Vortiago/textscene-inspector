@@ -445,7 +445,7 @@ function glbInstanceGroups(
 ): LiveChildGroup[] {
   const { attached, rest } = splitAttachedChildren(object, hostChildren);
   const stamped = attached.map((child) => withFallbackScope(child, hostScope));
-  const ordered = glbSceneRootChildren(object, stamped, rest);
+  const ordered = glbSceneRootChildren(object, stamped, rest, hostChildren);
   if (rest.length === 0) return [{ origin: 'glb', glb: object, children: ordered, scope: hostScope }];
   const hostOwn = new Set<TscnNode>(rest);
   const runs: { origin: 'glb' | 'inline'; children: TscnNode[] }[] = [];

@@ -81,7 +81,7 @@ it('keeps edited frames of a nested GLB across a layout walk', async () => {
   const { tree } = await rigScene(`[node name="Inner" parent="Model/Skeleton3D" instance=ExtResource("1")]
 [node name="Sword" parent="Model/Skeleton3D/Inner/Skeleton3D"]
 bone_idx = 1`);
-  const path = 'Root/Model/Inner';
+  const path = 'Root/Model/Skeleton3D/Inner';
   const before = runPass(glbFrameSeats, tree).get(path);
   expect(before?.seats.get(sword)?.bone).toBe(1);
   expect(runPass(glbFrameSeats, afterLayoutWalk(tree)).get(path)).toBe(before);

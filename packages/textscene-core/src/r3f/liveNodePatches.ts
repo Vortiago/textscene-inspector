@@ -6,7 +6,7 @@
  * patches, which also move a mesh that draws behind its node to where Godot draws it.
  */
 
-import { displayPath, poseTree } from './internal/glb-scene-root/glbPoseTree';
+import { poseTree } from './internal/glb-scene-root/glbPoseTree';
 import { useMemo } from 'react';
 import type { TscnNode } from '../parser/types.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
@@ -129,16 +129,6 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
   return touches;
 }
 
-// Attachment readers use importer paths while dispatchers use display paths.
-function withDisplayPaths(tree: LiveTree, patches: NodePatches): NodePatches {
-  let both: Map<string, NodePatch> | undefined;
-  for (const [path, patch] of patches) {
-    const display = displayPath(tree, path);
-    if (display !== path) (both ??= new Map(patches)).set(display, patch);
-  }
-  return both ?? patches;
-}
-
 /** The pose of every path follower of `tree` on its parent's curve, 3D and 2D. */
 function followersOf(inventory: ReturnType<typeof relayInventory>, snapshot: ResourceSnapshot): NodePatches {
   const followers3D = inventory.followers ? followPlacements(inventory.followers, snapshot) : NO_PATCHES;
@@ -179,11 +169,9 @@ const relayPoses: LiveTreeDerivation<
   const seats = attachments?.updates?.affectedSeats;
   const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
   return {
-    placed: withDisplayPaths(tree, placed),
-    drawn: withDisplayPaths(tree, poses.drawn),
-    targets:
-      mixed?.updates?.relayPaths &&
-      new Set([...mixed.updates.relayPaths].map((path) => displayPath(tree, path))),
+    placed,
+    drawn: poses.drawn,
+    targets: mixed?.updates?.relayPaths && new Set(mixed.updates.relayPaths),
     attachments: () =>
       attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
   };

@@ -18,7 +18,7 @@ import { liveScenePassResults, type LiveScenePass } from '../../liveScenePass';
 import { LiveTree } from '../../liveSceneTree';
 import { flattenGlbObjects } from './glbHierarchy';
 import { glbFrames } from './glbPathLookup';
-import { displayPath, glbPoseNodes, poseTree } from './glbPoseTree';
+import { glbPoseNodes, poseTree } from './glbPoseTree';
 
 interface RigPose {
   bones: readonly Bone[];
@@ -91,7 +91,7 @@ export const glbFrameSeats: LiveScenePass<GlbFrameSeats> = (tree, snapshot) => {
   projected.fold<void, void>(undefined, ({ raw, step, path }, _, descend) => {
     const root = step.groups.find((group) => group.glb)?.glb;
     if (root && importedBoneTables(root))
-      results.set(displayPath(projected, path), keepSeats(raw, path, readSeats(tree, snapshot, root, path)));
+      results.set(path, keepSeats(raw, path, readSeats(tree, snapshot, root, path)));
     descend();
   });
   return results;

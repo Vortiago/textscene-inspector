@@ -9,7 +9,7 @@
  * THREE object in the pass, as the pose model is.
  */
 
-import { displayPath, poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree';
+import { poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
 import { sameData } from '../../../../utils/sameData.js';
@@ -84,10 +84,6 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   });
   if (!seats.size) return seats;
   keptSeats(tree, seats, attachments);
-  for (const [path, seat] of [...seats]) {
-    const display = displayPath(tree, path);
-    if (display !== path) seats.set(display, seat);
-  }
   return seats;
 };
 
@@ -152,7 +148,7 @@ function seatOf(
     }
     return;
   }
-  const posePath = displayPath(tree, binding.signalPath ?? skeleton.path);
+  const posePath = binding.signalPath ?? skeleton.path;
   if (!binding.external) {
     // `set_transform(bone_global_pose)` (:311): the pose is the local transform, and the parent
     // that carries it is the skeleton the seat came off.
