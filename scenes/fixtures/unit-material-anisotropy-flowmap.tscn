@@ -1,8 +1,8 @@
 [gd_scene load_steps=5 format=3 uid="uid://test_anisotropy_flowmap"]
 
-; One variable: `anisotropy_flowmap` present or absent. Both spheres carry the same anisotropic
-; material under the same light, and only the right one has the flowmap. No other fixture sets
-; `anisotropy_flowmap`: they set the scalar only, which is the left sphere.
+; The one variable: a PNG in anisotropy_flowmap on the right sphere.
+; packages/textscene-core/src/nodes/3d/meshinstance3d/Component.material-anisotropy.test.tsx
+; No other golden: the PNG switches strength in alpha bands while blue stays zero.
 
 [ext_resource type="Texture2D" path="res://textures/anisotropy-flowmap-split.png" id="1_flowmap"]
 
@@ -33,9 +33,6 @@ anisotropy = 1.0
 
 [node name="Scene" type="Node3D"]
 
-; three.js needs a channel repack (Godot strength = alpha, three.js reads blue) fed by a WebGL
-; readback of the decoded PNG. A lost readback makes this sphere a copy of the uniform one. A
-; dropped repack zeroes the strength from the blue-0 texture and flattens its highlight.
 [node name="SphereWithFlowmap" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 0)
 mesh = SubResource("SphereMesh_1")
