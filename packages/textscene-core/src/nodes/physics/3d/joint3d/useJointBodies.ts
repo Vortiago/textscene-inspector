@@ -9,6 +9,7 @@ import { resolveRelativePath } from '../../../../godot/string/nodePath.js';
 import type { Transform3D } from '../../../../godot/math/transform3d.js';
 import { useNodePath } from '../../../../r3f/contexts/NodePathContext.js';
 import { useDrawnWorldTransforms } from '../../../../r3f/gizmo/useDrawnWorldTransforms.js';
+import { liveClassOf } from '../../../../resources/liveNode.js';
 import { resolveLiveEntry } from '../../../../r3f/liveSceneTree.js';
 import { sameElements } from '../../../../utils/sameElements.js';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../../r3f/useLiveSceneTree.js';
@@ -42,8 +43,8 @@ export function useJointBodies({ node_a: nodeA, node_b: nodeB }: Joint3DProperti
   const resolveBodies = useCallback(
     ({ roots, ctx }: SharedLiveTree) =>
       named.map((path) => {
-        const type = path && resolveLiveEntry(path, roots, ctx)?.node.type;
-        return type && descendsFromClass(type, 'Node3D') ? path : null;
+        const node = path && resolveLiveEntry(path, roots, ctx)?.node;
+        return node && descendsFromClass(liveClassOf(node), 'Node3D') ? path : null;
       }),
     [named]
   );
