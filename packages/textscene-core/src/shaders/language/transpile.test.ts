@@ -138,6 +138,17 @@ describe('transpileShadingLanguage', () => {
     expect(glslOf(source)).toMatch(/vec4 sl\d+_read \( int p0 \)/);
   });
 
+  it('samples a ramp at a coordinate computed by an inout call', () => {
+    const source = [
+      'uniform sampler2D ramp;',
+      'float next_uv(inout float seed) { seed += 0.25; return seed; }',
+      'vec4 probe(float seed) { return texture(ramp, vec2(next_uv(seed))); }',
+    ].join('\n');
+    const glsl = glslOf(source, [uniform(0.25)]);
+    expect(glsl).toContain('uniform sampler2D');
+    expect(glsl).toMatch(/\btexture(?:Lod)?\(/);
+  });
+
   it('declares a sampler for each uniform while two read one default texture', () => {
     const source = [
       'uniform sampler2D a;',

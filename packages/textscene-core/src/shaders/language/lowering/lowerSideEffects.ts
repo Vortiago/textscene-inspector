@@ -10,6 +10,7 @@ import type {
   VariableNode,
 } from '../shaderTree.js';
 import { arraySizeOf, isCall, subExpressions, withSubExpressions } from '../treeWalk.js';
+import { isOpaqueType } from '../types.js';
 import type { FreshNames } from './freshNames.js';
 import { assign, declaration, flow, flowBody, ifStatement, not, variable } from './nodes.js';
 import { rewriteFunction } from './rewrite.js';
@@ -173,7 +174,14 @@ class Hoist {
 
   /** `value` kept in a variable declared now, or `value` itself when no write can change it. */
   private kept(value: Expression): Expression {
-    return value.kind === 'constant' ? value : this.declared(value, value);
+    if (value.kind === 'constant') return value;
+    // A sampler stays bound at the read. Only the indices selecting its texture can change.
+    if (isOpaqueType(value.type) || value.type === 'samplerExternalOES') {
+      if (value.kind === 'operator' && value.op === 'OP_CONSTRUCT')
+        return withSubExpressions(value, (operand) => this.kept(operand));
+      return this.place(value, true);
+    }
+    return this.declared(value, value);
   }
 
   /** A fresh variable of `expression`'s type, declared now with `value`, or with none. */

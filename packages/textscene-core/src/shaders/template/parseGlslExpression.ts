@@ -14,6 +14,7 @@ import type {
 import { writtenArguments } from '../language/outArguments.js';
 import { swizzled } from '../language/swizzle.js';
 import { arraySizeOf, RUNTIME_SIZED, typeName } from '../language/treeWalk.js';
+import { isOpaqueType } from '../language/types.js';
 import {
   glslShapeOf,
   isTypeKeyword,
@@ -24,7 +25,6 @@ import {
   convertsImplicitly,
   isIntegerScalar,
   isSixteenBit,
-  isOpaqueType,
   arrayOf,
   elementOf,
   isSameType,

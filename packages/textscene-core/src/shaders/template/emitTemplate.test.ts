@@ -253,6 +253,13 @@ describe('emitTemplateStage', () => {
     expect(fragmentOf(globals, body).match(new RegExp(`uniform (\\w+ )?${sampler} `, 'g'))).toHaveLength(2);
   });
 
+  it('combines a texture with its sampler at the read when the coordinates change a variable', () => {
+    const globals = 'uniform texture2D map;\nuniform sampler s;';
+    const text = fragmentOf(globals, 'int i = 0; color = texture(sampler2D(map, s), vec2(float(i++)));');
+    expect(text.match(/uniform sampler2D/g)).toHaveLength(1);
+    expect(text).toMatch(/texture(?:Lod)?\(/);
+  });
+
   it('gives each texture of an array of textures its own node, by its index', () => {
     const globals = 'uniform texture2D maps[2];\nuniform sampler s;';
     const text = fragmentOf(globals, 'color = texture(sampler2D(maps[1], s), vec2(0.5));');

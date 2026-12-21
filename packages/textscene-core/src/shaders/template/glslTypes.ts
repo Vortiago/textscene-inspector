@@ -1,4 +1,4 @@
-import { matrixName } from '../language/types.js';
+import { isOpaqueType, matrixName } from '../language/types.js';
 
 export type GlslScalar = 'bool' | 'int' | 'uint' | 'float' | 'float16' | 'int16' | 'uint16';
 
@@ -83,45 +83,9 @@ export const glslShapeOf = (type: string): GlslShape | undefined => SHAPES.get(t
 /** `mat4x4` and `mat4` are one type: the name the printer and the rows use. */
 export const canonicalType = (type: string): string => CANONICAL_TYPES.get(type) ?? type;
 
-const DIMENSIONS = [
-  '1D',
-  '2D',
-  '3D',
-  'Cube',
-  '2DRect',
-  '1DArray',
-  '2DArray',
-  'CubeArray',
-  'Buffer',
-  '2DMS',
-  '2DMSArray',
-];
-
-function opaqueTypes(): Set<string> {
-  const types = new Set([
-    'sampler',
-    'samplerShadow',
-    'subpassInput',
-    'isubpassInput',
-    'usubpassInput',
-    'subpassInputMS',
-  ]);
-  for (const prefix of ['', 'i', 'u'])
-    for (const dimension of DIMENSIONS)
-      for (const kind of ['sampler', 'texture', 'image']) types.add(`${prefix}${kind}${dimension}`);
-  for (const dimension of ['1D', '2D', 'Cube', '2DRect', '1DArray', '2DArray', 'CubeArray'])
-    types.add(`sampler${dimension}Shadow`);
-  return types;
-}
-
-const OPAQUE = opaqueTypes();
-
-/** Whether `type` is a texture, a sampler, an image or a subpass input. */
-export const isOpaqueType = (type: string): boolean => OPAQUE.has(type);
-
 /** Whether `name` is a type keyword of GLSL. */
 export const isTypeKeyword = (name: string): boolean =>
-  name === 'void' || SHAPES.has(name) || OPAQUE.has(name);
+  name === 'void' || SHAPES.has(name) || isOpaqueType(name);
 
 /** Where an implicit conversion goes, by the rank of section 6.1: lower is better. */
 const CONVERSIONS: Readonly<Partial<Record<GlslScalar, readonly GlslScalar[]>>> = {

@@ -34,6 +34,41 @@ describe('lowerSideEffects', () => {
     );
   });
 
+  it.each(['sampler2D', 'samplerExternalOES'])(
+    'keeps %s bound when the coordinates come from an inout call',
+    (type) => {
+      const signature = `vec4 f(${type} ramp, float seed) {`;
+      expect(
+        lowered(
+          'float next_uv(inout float seed) { seed += 0.25; return seed; } ' +
+            signature +
+            ' return texture(ramp, vec2(next_uv(seed))); }'
+        )
+      ).toBe(text(signature, ['return texture(ramp, vec2(next_uv(seed)));'], '}'));
+    }
+  );
+
+  it('saves the sampler index before the coordinates change it', () => {
+    expect(lowered('vec4 f(sampler2D ramps[2], int i) { return texture(ramps[i], vec2(float(i++))); }')).toBe(
+      text(
+        'vec4 f(sampler2D ramps[2], int i) {',
+        ['int lowered_value_1 = i;', 'return texture(ramps[lowered_value_1], vec2(float(i++)));'],
+        '}'
+      )
+    );
+  });
+
+  it('evaluates a sampler index that writes exactly once, before a later write', () => {
+    const signature = 'vec4 f(sampler2D ramps[2], int i, float u) {';
+    expect(lowered(signature + ' return texture(ramps[i++], vec2(u++)); }')).toBe(
+      text(
+        signature,
+        ['int lowered_value_1 = i++;', 'return texture(ramps[lowered_value_1], vec2(u++));'],
+        '}'
+      )
+    );
+  });
+
   it('runs one side of a select that writes, in an if', () => {
     expect(lowered('int f(int a, bool c) { return c ? a++ : a--; }')).toBe(
       text(
