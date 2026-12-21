@@ -77,7 +77,7 @@ interface GodotTag {
   name?: string;
   paths?: string[];
   frames?: GodotFrame[];
-  joint?: { skeleton: string; index: number };
+  joint?: { skeleton: string; index: number; name: string };
   /** The path of the Skeleton3D or BoneAttachment3D the object holds the children of. */
   frameGroup?: string;
   /** The glTF transform of a mesh, camera or light that Godot makes a bone. */
@@ -85,6 +85,7 @@ interface GodotTag {
   /** Set on a skinned mesh that Godot moves below its Skeleton3D. */
   skinnedPath?: string;
   sceneRoot?: true;
+  scene?: readonly GltfSceneNode[];
 }
 
 const NO_PATHS: readonly string[] = Object.freeze([]);
@@ -121,6 +122,7 @@ export function tagGodotNodes(
     object.userData[TAG_KEY] = name === undefined ? {} : { name };
   });
   root.userData[TAG_KEY].sceneRoot = true;
+  root.userData[TAG_KEY].scene = scene;
 
   const objectOf = (godotNode: GltfSceneNode): THREE.Object3D | undefined => {
     const object = objectsByNode.get(godotNode.gltfNode);
@@ -143,7 +145,7 @@ export function tagGodotNodes(
     if (godotNode.kind === 'node') (tag.paths ??= []).push(godotNode.path);
     else if (godotNode.kind !== 'animationPlayer') {
       (tag.frames ??= []).push({ path: godotNode.path, kind: godotNode.kind });
-      if (godotNode.bones) tagBones(godotNode.bones, godotNode.path, objectsByNode);
+      if (godotNode.bones) tagBones(godotNode.bones, godotNode.path, objectsByNode, nodes);
     }
     if (object instanceof THREE.SkinnedMesh && skeletons.has(parentPathOf(godotNode.path) ?? '')) {
       tag.skinnedPath = godotNode.path;
@@ -187,6 +189,7 @@ export function separateSkeletonParent(mesh: THREE.SkinnedMesh): THREE.Object3D 
     paths: tag.paths?.filter((path) => path !== tag.skinnedPath),
     frames: tag.frames,
     sceneRoot: tag.sceneRoot,
+    scene: tag.scene,
   } satisfies GodotTag;
   tag.paths = [tag.skinnedPath];
   delete tag.frames;
@@ -197,6 +200,7 @@ export function separateSkeletonParent(mesh: THREE.SkinnedMesh): THREE.Object3D 
   mesh.scale.setScalar(1);
   if (!parent) {
     delete tag.sceneRoot;
+    delete tag.scene;
     shareBoneTables(mesh, holder);
     holder.animations = mesh.animations;
     mesh.animations = [];
@@ -207,12 +211,13 @@ export function separateSkeletonParent(mesh: THREE.SkinnedMesh): THREE.Object3D 
 function tagBones(
   bones: readonly number[],
   skeletonPath: string,
-  objectsByNode: ReadonlyMap<number, THREE.Object3D>
+  objectsByNode: ReadonlyMap<number, THREE.Object3D>,
+  nodes: GltfImportNames['nodes']
 ): void {
   for (const [index, bone] of bones.entries()) {
     const object = objectsByNode.get(bone);
     const tag = object && tagOf(object);
-    if (tag) tag.joint = { skeleton: skeletonPath, index };
+    if (tag) tag.joint = { skeleton: skeletonPath, index, name: nodes[bone]!.bone!.name };
   }
 }
 
@@ -256,6 +261,10 @@ export function godotNodePaths(object: THREE.Object3D): readonly string[] {
  */
 export function godotFrames(object: THREE.Object3D): readonly GodotFrame[] {
   return tagOf(object)?.frames ?? NO_FRAMES;
+}
+
+export function godotScene(root: THREE.Object3D): readonly GltfSceneNode[] {
+  return tagOf(root)?.scene ?? [];
 }
 
 export function godotJoint(object: THREE.Object3D): GodotTag['joint'] {

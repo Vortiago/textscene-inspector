@@ -10,6 +10,11 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { nodeComponentRegistry, type NodeComponentProps } from '../../NodeComponentRegistry';
 import { compareTreeOrder, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
+import { rigScene } from './glbPoseTree.testkit';
+import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { resolveLiveEntry } from '../../liveSceneTree';
 import { TscnParser } from '../../../parser/TscnParser';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
@@ -87,4 +92,28 @@ describe('the tree order of typed nodes attached to a GLB object', () => {
   it('keeps a node whose index is past the last place after the node written above it (edge case)', async () => {
     expect(await treeOrderOfAAgainstB(sceneWith(' index="2"'))).toBeLessThan(0);
   });
+});
+
+it('places an indexed child below its BoneAttachment3D in the live tree', async () => {
+  const glb = await createGLBMesh(
+    nodesGlb(
+      [
+        { name: 'Armature', children: [1] },
+        { name: 'Hand', children: [2] },
+        { name: 'Sword', mesh: 0 },
+      ],
+      { skins: [{ joints: [1] }] }
+    ),
+    NO_SIDECAR
+  );
+  const { tree } = await rigScene(
+    '[node name="Marker" type="Node3D" parent="Model/Armature/Skeleton3D/Hand" index="0"]',
+    glb
+  );
+  const path = 'Root/Model/Armature/Skeleton3D/Hand';
+  expect(resolveLiveEntry(path + '/Marker', tree.roots, tree.ctx)?.node.name).toBe('Marker');
+  expect(resolveLiveEntry(path, tree.roots, tree.ctx)?.node.children.map((child) => child.name)).toEqual([
+    'Marker',
+    'Sword',
+  ]);
 });

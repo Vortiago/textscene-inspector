@@ -1,15 +1,13 @@
-/**
- * A loaded GLB as a display hierarchy for the scene tree, under the names Godot gives its nodes.
- * The walk is deterministic: children in order, duplicate sibling names suffixed `@<n>`. So the
- * tree's clone and the viewport's clone get the same relative paths, and a tree row lines up with
- * the rendered object.
- */
-
+import { indexGlbPaths } from './glbPathLookup';
+import { identityTransform3D } from '../../../godot/math/transform3d';
+import { boolSlotValue } from '../../../godot/variant/variantBool';
 import type * as THREE from 'three';
 import type { TscnNode } from '../../../parser/types.js';
 import type { LiveNode } from '../../../resources/liveNode.js';
 import {
   frameGroupPath,
+  godotScene,
+  godotJoint,
   godotNodeName,
   isGodotSceneRoot,
 } from '../../../resources/formats/glb/godotNodes.js';
@@ -37,14 +35,17 @@ export function glbObjectName(object: THREE.Object3D): string {
   return godotNodeName(object) ?? (object.name || object.type);
 }
 
-function segmentsForSiblings(children: readonly THREE.Object3D[]): string[] {
-  const seen = new Map<string, number>();
-  return children.map((child) => {
-    const base = glbObjectName(child);
-    const n = seen.get(base) ?? 0;
-    seen.set(base, n + 1);
-    return n === 0 ? base : `${base}@${n}`;
-  });
+function siblingSegment(seen: Map<string, number>, base: string): string {
+  let n = seen.get(base) ?? 0;
+  if (n === 0) {
+    seen.set(base, 1);
+    return base;
+  }
+  while (seen.has(base + '@' + n)) n++;
+  seen.set(base, n + 1);
+  const segment = base + '@' + n;
+  seen.set(segment, 1);
+  return segment;
 }
 
 /** The display parent of top-level entries precedes the flattened list. */
@@ -87,8 +88,8 @@ export const flattenGlbObjects = perObject((root: THREE.Object3D): readonly GlbO
   };
   const walkChildren = (parent: THREE.Object3D, parentPath: string): void => {
     const children = ownChildren(parent);
-    const names = segmentsForSiblings(children);
-    children.forEach((child, i) => walk(child, parentPath, names[i]!));
+    const seen = new Map<string, number>();
+    children.forEach((child) => walk(child, parentPath, siblingSegment(seen, glbObjectName(child))));
   };
   walkChildren(root, '');
   return Object.freeze(out);
@@ -110,34 +111,119 @@ function glbInternalNodeType(displayType: string): string {
   }
 }
 
-/**
- * Synthetic `TscnNode`s for the scene tree, one per entry of `entries`, listed in the entries' order
- * as `nodes`. Each name is the disambiguated relPath segment, so `joinPath(parent, name)` reproduces
- * `relPath`.
- */
-function glbTreeNodes(entries: readonly GlbObjectEntry[]): { topLevel: TscnNode[]; nodes: TscnNode[] } {
+interface GlbRow {
+  path: string;
+  kind: 'node' | 'skeleton' | 'boneAttachment' | 'bone' | 'part';
+  entry: GlbObjectEntry;
+  object: THREE.Object3D;
+}
+
+const NO_CHILDREN: readonly LiveNode[] = [];
+const rowsByInstance = perObject((entries: readonly GlbObjectEntry[]) =>
+  perObject((children: readonly LiveNode[]) => buildRows(entries, children))
+);
+
+/** Display paths depend on the children of this instance, even when two instances share a template. */
+export function glbRows(entries: readonly GlbObjectEntry[], children: readonly LiveNode[] = NO_CHILDREN) {
+  return rowsByInstance(entries)(children.length ? children : NO_CHILDREN);
+}
+
+function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNode[]): readonly GlbRow[] {
+  const root = entries[0]?.root;
+  if (!root) return [];
+  const { nodes, frames } = indexGlbPaths(entries);
+  const rows: GlbRow[] = [];
+  const paths = new Map<string, number>();
+  for (const child of children) {
+    if (child.overridesExistingNode) continue;
+    paths.set(joinPath(child.glbTargetPath ?? child.instanceSubPath ?? '', child.name), 1);
+  }
+  const nodePaths = new Map<string, string>();
+  const bones = new Map<string, string>();
+  const meshes = new Map<number, THREE.Object3D>();
+  const scene = godotScene(root);
+  // A skinned mesh can have a separate spatial holder for its children.
+  for (const { path, gltfNode } of scene) {
+    const object = nodes.get(path)?.object;
+    if (object && 'isSkinnedMesh' in object) meshes.set(gltfNode, object);
+  }
+  for (const { path, kind, gltfNode } of scene) {
+    if (kind === 'animationPlayer') continue;
+    const frame = frames.get(path);
+    const entry = frame?.entry ?? nodes.get(path);
+    if (!entry) continue;
+    const object = frame?.host ?? meshes.get(gltfNode) ?? entry.object;
+    rows.push({ path, kind, entry, object });
+    paths.set(path, 1);
+    if (!frame) nodePaths.set(entry.relPath, path);
+  }
+  for (const entry of entries) {
+    const { object, relPath } = entry;
+    const joint = godotJoint(object);
+    if (!joint && nodePaths.has(relPath)) continue;
+    const parent = parentPathOf(relPath) ?? '';
+    const base = joint
+      ? (bones.get(parent) ?? joint.skeleton)
+      : (nodePaths.get(parent) ?? bones.get(parent) ?? '');
+    const name = joinPath(base, joint?.name ?? glbObjectName(object));
+    const path = siblingSegment(paths, name);
+    if (joint) bones.set(relPath, path);
+    else nodePaths.set(relPath, path);
+    rows.push({ path, kind: joint ? 'bone' : 'part', entry, object });
+  }
+  return rows;
+}
+
+const rowTypes: Partial<Record<GlbRow['kind'], string>> = {
+  skeleton: 'Skeleton3D',
+  boneAttachment: 'BoneAttachment3D',
+  bone: 'Bone',
+};
+
+function glbTreeNodes(
+  entries: readonly GlbObjectEntry[],
+  attached: readonly LiveNode[],
+  instanceChildren: readonly LiveNode[]
+): TscnNode[] {
   const topLevel: TscnNode[] = [];
-  const nodes: TscnNode[] = [];
-  // Each entry comes after its parent's, so the parent's node is built by the time a child needs it.
   const nodeAt = new Map<string, TscnNode>();
-  for (const { relPath, object } of entries) {
-    const parentPath = parentPathOf(relPath);
-    const name = parentPath === null ? relPath : relPath.slice(parentPath.length + 1);
-    const displayType = glbDisplayType(object.type);
+  for (const { path, kind, entry } of glbRows(entries, instanceChildren)) {
+    const parentPath = parentPathOf(path);
+    const name = parentPath === null ? path : path.slice(parentPath.length + 1);
+    const frame = kind === 'skeleton' || kind === 'boneAttachment';
+    const displayType = rowTypes[kind] ?? glbDisplayType(entry.object.type);
+    const properties: Record<string, unknown> = { glbDisplayType: displayType, glbRelPath: path };
+    const rawProperties: Record<string, string> = {};
+    if (frame) {
+      properties.transform = identityTransform3D();
+      properties.visible = true;
+      for (const override of instanceChildren) {
+        if (!override.overridesExistingNode) continue;
+        if (override.name !== name || (override.instanceSubPath ?? '') !== (parentPath ?? '')) continue;
+        for (const key of ['transform', 'visible']) {
+          const value = override.rawProperties[key];
+          if (value !== undefined) rawProperties[key] = value;
+        }
+        properties.transform = override.properties.transform ?? properties.transform;
+        properties.visible = boolSlotValue(rawProperties.visible) ?? true;
+      }
+    }
     const node: TscnNode = {
-      // No file wrote a synthetic node, so it has no raw properties.
-      rawProperties: {},
+      rawProperties,
       name,
       type: glbInternalNodeType(displayType),
       children: [],
-      properties: { glbDisplayType: displayType, glbRelPath: relPath } as Record<string, unknown>,
+      properties,
     };
-    nodeAt.set(relPath, node);
-    nodes.push(node);
+    nodeAt.set(path, node);
     const parent = nodeAt.get(parentPath ?? '');
     (parent?.children ?? topLevel).push(node);
   }
-  return { topLevel, nodes };
+  for (const child of attached) {
+    const parent = nodeAt.get(child.glbTargetPath!);
+    if (parent) insertAtIndex(parent.children, child);
+  }
+  return topLevel;
 }
 
 /**
@@ -153,15 +239,7 @@ const GLB_ANIMATION_PLAYER_TYPE = 'GLBAnimationPlayer';
  */
 export type GlbChild = { readonly entry: number } | LiveNode;
 
-/**
- * The children of each target in `placed` once Godot has added the nodes: the target's own objects are
- * there first, since the instanced scene is built before the instancing scene adds its nodes, and each
- * node goes to the end and then to its `index=` (`packed_scene.cpp:541-545`). Only a target that gains
- * a node is listed. Both the scene tree and the viewport's tree order read the children from here.
- *
- * @param entries the objects of the GLB, as `flattenGlbObjects` lists them
- * @param placed each node with the index of the entry it is added to, in authored order
- */
+/** The viewport keeps object order even where the importer reparents a mesh. */
 export function glbChildrenBelow(
   entries: readonly GlbObjectEntry[],
   placed: readonly { node: LiveNode; target: number }[]
@@ -202,32 +280,6 @@ export function glbSubtreeEnd(entries: readonly GlbObjectEntry[], index: number)
 }
 
 /**
- * Adds each of `attached` below the synthetic node whose `relPath` is its `glbTargetRelPath`, which
- * `splitAttachedChildren` sets.
- */
-function addAttachedChildren(
-  entries: readonly GlbObjectEntry[],
-  nodes: readonly TscnNode[],
-  topLevel: TscnNode[],
-  attached: readonly LiveNode[]
-): TscnNode[] {
-  if (attached.length === 0) return topLevel;
-  const entryAt = new Map(entries.map((entry) => [entry.relPath, entry.index]));
-  entryAt.set(SCENE_ROOT_PATH, GLB_ROOT_INDEX);
-  const placed = attached.flatMap((node) => {
-    const target = entryAt.get(node.glbTargetRelPath!);
-    return target === undefined ? [] : [{ node, target }];
-  });
-  let roots = topLevel;
-  for (const [target, children] of glbChildrenBelow(entries, placed)) {
-    const rows = children.map((child) => ('entry' in child ? nodes[child.entry]! : child));
-    if (target === GLB_ROOT_INDEX) roots = rows;
-    else nodes[target]!.children = rows;
-  }
-  return roots;
-}
-
-/**
  * The children of a GLB with nothing attached, built once per GLB object. The live tree asks with
  * the loader's template, which every consumer shares, and asks again for each path it resolves.
  * Entries leave with their object.
@@ -243,10 +295,13 @@ function freezeNodes(nodes: TscnNode[]): TscnNode[] {
   return Object.freeze(nodes) as TscnNode[];
 }
 
-function buildGlbSceneRootChildren(root: THREE.Object3D, attached: readonly LiveNode[]): TscnNode[] {
+function buildGlbSceneRootChildren(
+  root: THREE.Object3D,
+  attached: readonly LiveNode[],
+  instanceChildren: readonly LiveNode[] = []
+): TscnNode[] {
   const entries = flattenGlbObjects(root);
-  const { topLevel, nodes: nodeOfEntry } = glbTreeNodes(entries);
-  const nodes = addAttachedChildren(entries, nodeOfEntry, topLevel, attached);
+  const nodes = glbTreeNodes(entries, attached, instanceChildren);
   const clips = root.animations;
   if (clips.length > 0) {
     nodes.push({
@@ -276,11 +331,13 @@ function buildGlbSceneRootChildren(root: THREE.Object3D, attached: readonly Live
 export function glbSceneRootChildren(
   root: THREE.Object3D,
   attached: readonly LiveNode[],
-  hostChildren: readonly LiveNode[] = []
+  hostChildren: readonly LiveNode[] = [],
+  instanceChildren: readonly LiveNode[] = hostChildren.length ? [...attached, ...hostChildren] : attached
 ): TscnNode[] {
   // Attaching writes into the nodes, so an attached list builds its own copy.
-  const objects = attached.length > 0 ? buildGlbSceneRootChildren(root, attached) : plainChildren(root);
-  // Without host children the objects are the GLB's shared, frozen answer.
+  const objects = instanceChildren.length
+    ? buildGlbSceneRootChildren(root, attached, instanceChildren)
+    : plainChildren(root);
   return hostChildren.length > 0 ? addAtIndex<TscnNode>(objects, ...hostChildren) : objects;
 }
 

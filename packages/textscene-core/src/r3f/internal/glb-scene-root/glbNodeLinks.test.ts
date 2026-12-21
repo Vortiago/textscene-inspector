@@ -4,6 +4,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import '../../../nodes/node/index';
+import { makeNode } from '../../../parser/testing/parserKit';
+import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { flattenGlbObjects } from './glbHierarchy';
 import { addBoneRig, buildTestGlbGraph } from './glbGraph.testkit';
 import { glbNodeLinks } from './glbNodeLinks';
@@ -25,6 +30,17 @@ function placePaths(): Record<string, string | null> {
 }
 
 describe('glbNodeLinks', () => {
+  it('keeps both the generated and literal Hand@1 joint paths distinct from an attached Hand', async () => {
+    const data = nodesGlb([{ name: 'Hand' }, { name: 'Hand@1' }], { skins: [{ joints: [0, 1] }] });
+    const glb = await createGLBMesh(data, NO_SIDECAR);
+    const overrides = [{ ...makeNode('Hand', 'Node'), instanceSubPath: 'Skeleton3D' }];
+    const links = glbNodeLinks(glb, flattenGlbObjects(glb), { ...ROOT, overrides }, undefined);
+    expect(links.map((link) => link.place.path)).toEqual([
+      'Model/Skeleton3D/Hand@1',
+      'Model/Skeleton3D/Hand@1@1',
+    ]);
+  });
+
   it('places a node on a bone in the BoneAttachment3D of the bone', () => {
     expect(placePaths()['Armature/Hip/Sword']).toBe('Model/Armature/Skeleton3D/Hip/Sword');
   });
@@ -33,7 +49,7 @@ describe('glbNodeLinks', () => {
     expect(placePaths()['Armature']).toBe('Model/Armature');
   });
 
-  it('places a bone no BoneAttachment3D follows at its three path', () => {
-    expect(placePaths()['Armature/Hip']).toBe('Model/Armature/Hip');
+  it('places a bone after the BoneAttachment3D with the same name', () => {
+    expect(placePaths()['Armature/Hip']).toBe('Model/Armature/Skeleton3D/Hip@1');
   });
 });

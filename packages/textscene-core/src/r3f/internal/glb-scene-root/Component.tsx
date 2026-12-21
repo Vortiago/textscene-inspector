@@ -30,7 +30,7 @@ import {
   hiddenGlbFramePaths,
   hiddenGlbObjects,
 } from './glbNodeOverrides';
-import { flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
+import { glbRows, flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
 import {
   usePlayerTransport,
   useIsActivePath,
@@ -98,7 +98,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     [object, entries, root, uniquePaths]
   );
 
-  // Registers each GLB object under the tree's relPath scheme, so a click on it selects its row.
+  const rows = glbRows(entries, root.overrides);
   const selection = useOptionalSelection();
 
   const registerNodeObject = selection?.registerNodeObject;
@@ -107,13 +107,13 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   const isUnowned = useIsUnownedSubtree();
   useEffect(() => {
     if (isUnowned || !registerNodeObject || !unregisterNodeObject || nodePath === null) return;
-    for (const { relPath, object: obj } of entries) {
-      registerNodeObject(joinPath(nodePath, relPath), obj);
+    for (const { path, object: obj } of rows) {
+      registerNodeObject(joinPath(nodePath, path), obj);
     }
     return () => {
-      for (const { relPath } of entries) unregisterNodeObject(joinPath(nodePath, relPath));
+      for (const { path } of rows) unregisterNodeObject(joinPath(nodePath, path));
     };
-  }, [entries, isUnowned, nodePath, registerNodeObject, unregisterNodeObject]);
+  }, [rows, isUnowned, nodePath, registerNodeObject, unregisterNodeObject]);
 
   // One `visible` for the overrides and the effect below, which would otherwise show an authored hidden node.
   const overrideHidden = useMemo(

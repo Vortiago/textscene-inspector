@@ -1,6 +1,6 @@
 import { animatedPose } from '../../../nodes/3d/testing/animatedPose.testkit';
 import { it, expect } from 'vitest';
-import { posePaths, poseTree, glbPoseNodes, displayPath } from './glbPoseTree';
+import { poseTree, glbPoseNodes } from './glbPoseTree';
 import {
   attachedRig,
   renamedAttachmentGlb,
@@ -27,13 +27,13 @@ transform = Transform3D(1,0,0,0,1,0,0,0,1,1,1,0)
 remote_path = NodePath("../Target")`);
   const initial = runPass(liveNodePatches, tree);
   const next = runPass(liveNodePatches, afterLayoutWalk(tree));
-  for (const path of ['Root/Model/Target', 'Root/Model/Skeleton3D/Target']) {
-    expect(initial.get(path)).toBeDefined();
-    expect(next.get(path)).toBe(initial.get(path));
-  }
+  const path = 'Root/Model/Skeleton3D/Target';
+  expect(initial.has('Root/Model/Target')).toBe(false);
+  expect(initial.get(path)).toBeDefined();
+  expect(next.get(path)).toBe(initial.get(path));
 });
 
-it('samples a displayed bone track and publishes the translated rider pose', async () => {
+it('samples a bone track and publishes the rider pose at the same path', async () => {
   const { tree } = await rigScene(`[node name="Rig" type="Skeleton3D" parent="Model/Skeleton3D"]
 bones/0/name = "Pivot"
 bones/1/name = "Other"
@@ -42,7 +42,7 @@ bone_idx = 1
 override_pose = true
 [node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D/Rig"]
 bone_idx = 0`);
-  const rig = 'Root/Model/Rig';
+  const rig = 'Root/Model/Skeleton3D/Rig';
   const roots = new Set([rig]);
   const playback = playbackFrames(tree, treeSnapshot(tree), roots, []);
   expect(playback.frames.size).toBe(1);
@@ -60,14 +60,14 @@ bone_idx = 0`);
   expect(rider.localUnder(sample).origin.x).toBe(4);
 });
 
-it('includes spatial mixer tracks on a translated external rig', async () => {
+it('includes spatial mixer tracks on an attached external rig', async () => {
   const { tree } = await rigScene(`[node name="Rig" type="Skeleton3D" parent="Model/Skeleton3D"]
 bones/0/name = "Pivot"
 [node name="Flag" type="BoneAttachment3D" parent="."]
 bone_idx = 0
 use_external_skeleton = true
 external_skeleton = NodePath("../Model/Skeleton3D/Rig")`);
-  const rig = 'Root/Model/Rig';
+  const rig = 'Root/Model/Skeleton3D/Rig';
   const roots = new Set([rig]);
   const tracks = [rig];
   const playback = playbackFrames(tree, treeSnapshot(tree), roots, tracks);
@@ -106,21 +106,16 @@ it('keeps the imported rest on the frame and leaves content at identity', async 
   expect(sword.children[0]?.properties.transform).toMatchObject({ origin: { x: 0, y: 0 } });
 });
 
-it('translates through an attached GLB and preserves unknown paths', async () => {
+it('resolves an attached GLB at the same path in both trees', async () => {
   const { tree } = await rigScene(`[node name="Inner" parent="Model/Skeleton3D" instance=ExtResource("1")]
 [node name="Holder" type="Node3D" parent="Model/Skeleton3D/Inner/Skeleton3D"]
 [node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D/Inner/Skeleton3D/Holder"]`);
   const projected = poseTree(tree);
   expect(poseTree(projected)).toBe(projected);
   const path = 'Root/Model/Skeleton3D/Inner/Skeleton3D/Holder/Flag';
-  expect(displayPath(projected, path)).toBe('Root/Model/Inner/Holder/Flag');
-  const paths = posePaths(tree);
-  expect(posePaths(projected)).toBe(paths);
-  expect(paths.toFrame('Root/Model/Inner/Holder/Flag')).toBe(path);
-  expect(paths.toFrame('Root/Model/Inner/Missing')).toBe('Root/Model/Inner/Missing');
-  expect(paths.toDisplay(path + '/Missing')).toBe(path + '/Missing');
-  expect(displayPath(projected, path + '/Missing')).toBe(path + '/Missing');
-  expect(displayPath(tree, path)).toBe(path);
+  expect(projected.at(path)?.raw.name).toBe('Flag');
+  expect(tree.at(path)?.raw.name).toBe('Flag');
+  expect(tree.at('Root/Model/Inner/Holder/Flag')).toBeNull();
 });
 
 it('keeps a scene child with an unresolved import path at the root', async () => {
@@ -131,7 +126,7 @@ it('keeps a scene child with an unresolved import path at the root', async () =>
 it('keeps the displayed seat and its pose source across a layout walk', async () => {
   const { tree } = await rigScene(`[node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D"]
 bone_idx = 1`);
-  const path = 'Root/Model/Flag';
+  const path = 'Root/Model/Skeleton3D/Flag';
   const before = runPass(seatBoneAttachments, tree).get(path);
   expect(before?.bone).toBe(1);
   const after = runPass(seatBoneAttachments, afterLayoutWalk(tree)).get(path);
@@ -148,32 +143,23 @@ it('projects a replacement GLB after a layout walk', async () => {
   expect(poseTree(next).at(path)!.step.node).not.toBe(before);
 });
 
-it('publishes only the current display key after a renamed attachment changes joint', async () => {
+it('keeps the imported path after a renamed attachment changes joint', async () => {
   const { tree } = await rigScene(attachedRig, await renamedAttachmentGlb('Hip'));
   const replacement = await renamedAttachmentGlb('Wrist');
   const next = new LiveTree(tree.roots, { ...tree.ctx, glbCache: { getCached: () => replacement } });
-  const imported = 'Root/Model/Armature/Skeleton3D/Sword/Rig';
-  let key = '';
+  const key = 'Root/Model/Armature/Skeleton3D/Sword/Rig';
   const bind = attachmentClips({
     name: 'Turn',
     sample(time, out) {
       out.set(key, animatedPose('Pivot', { position: { x: 8 * time, y: 0, z: 0 } }));
     },
   });
-  for (const [current, joint] of [
-    [tree, 'Hip'],
-    [next, 'Wrist'],
-  ] as const) {
-    key = 'Root/Model/Armature/' + joint + '/Sword/Rig';
-    const paths = posePaths(current);
-    expect(paths.toDisplay(imported)).toBe(key);
-    expect(paths.toFrame(key)).toBe(imported);
+  for (const current of [tree, next]) {
     const seats = runPass(seatBoneAttachments, current);
     const seat = seats.get(key + '/Flag')!;
     expect(seat.posePath).toBe(key);
-    expect(seat).toBe(seats.get(imported + '/Flag'));
+    expect(seats.has('Root/Model/Armature/Hip/Sword/Rig/Flag')).toBe(false);
     const selection = playbackFrames(current, treeSnapshot(current), new Set([key]));
-    expect(selection.paths).toBe(paths);
     expect(samePlayback(selection, playbackFrames(current, treeSnapshot(current), new Set([key])))).toBe(
       true
     );

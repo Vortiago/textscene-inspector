@@ -15,6 +15,7 @@ import {
   godotBoneRest,
   godotFrames,
   godotNodeName,
+  godotScene,
   godotNodePaths,
   godotJoint,
   isGlbObject,
@@ -87,7 +88,11 @@ describe('godotNodeName', () => {
 
   it('tells a bone the Skeleton3D it belongs to', async () => {
     const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-    expect(godotJoint(byName(root, 'Hip'))).toEqual({ skeleton: 'Armature/Skeleton3D', index: 0 });
+    expect(godotJoint(byName(root, 'Hip'))).toEqual({
+      skeleton: 'Armature/Skeleton3D',
+      index: 0,
+      name: 'Hip',
+    });
     expect(godotJoint(byName(root, 'Armature'))).toBeUndefined();
   });
 
@@ -272,4 +277,10 @@ describe('importedRigScene', () => {
     expect(importedBoneTables(copy)).toBeUndefined();
     expect(importedRigScene(copy)).toBeUndefined();
   });
+});
+
+it('retains the importer order on a plain clone', async () => {
+  const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
+  expect(godotScene(root.clone())).toEqual(importedRigScene(root));
+  expect(godotScene(new THREE.Group())).toEqual([]);
 });
