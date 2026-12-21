@@ -377,6 +377,17 @@ const RAW_GL_DELETE = {
     'Delete a WebGL object through deletionOf (shaders/contextRestores), which skips an object of a lost context. Or add `// eslint-disable-next-line no-restricted-syntax -- <why no restore comes between the make and the delete>`.',
 };
 
+const GPU_PARTICLE_WORK = {
+  selector: [
+    "ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=/^(ParticleProcess|ShaderParticles|settleShaderParticles|FrameStepper)$/]",
+    'NewExpression[callee.property.name=/^(ParticleProcess|ShaderParticles|FrameStepper)$/]',
+    'NewExpression[callee.property.value=/^(ParticleProcess|ShaderParticles|FrameStepper)$/]',
+    "CallExpression[callee.property.name='settleShaderParticles']",
+    "CallExpression[callee.property.value='settleShaderParticles']",
+  ].join(', '),
+  message: 'Run GPU emitters through useSettledParticles so hidden or inactive emitters skip GPU work.',
+};
+
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE, RAW_GL_DELETE];
 const BROWSER_AND_NODE_GUARDS = [
@@ -632,6 +643,20 @@ export default [
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS],
     },
   },
+  // A second path into the particle process would bypass view requests and the inactive clock.
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      '**/*.testkit.{ts,tsx}',
+      '**/testing/**',
+      '**/nodes/shared/gpuparticles/useSettledParticles.tsx',
+      '**/r3f/particlesShader/shaderSettle.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, GPU_PARTICLE_WORK],
+    },
+  },
   {
     files: ['packages/textscene-core/src/shaders/**/*.ts'],
     ignores: ['**/*.test.ts'],
@@ -705,6 +730,7 @@ export default [
       'no-restricted-syntax': [
         'error',
         ...BROWSER_AND_NODE_GUARDS,
+        GPU_PARTICLE_WORK,
         {
           selector: [
             'NewExpression[callee.name=/^(Worker|SharedWorker|WorkerJobRunner)$/]',
@@ -791,6 +817,7 @@ export default [
       'no-restricted-syntax': [
         'error',
         ...BROWSER_AND_NODE_GUARDS,
+        GPU_PARTICLE_WORK,
         {
           selector:
             "ObjectExpression:has(> Property[key.name='ruleName']):not(:has(> Property[key.name='grounding']))",

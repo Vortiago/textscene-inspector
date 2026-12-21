@@ -30,8 +30,9 @@ import {
 import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 import { commitsPerFrame, countReactCommits, readReactCommits } from './reactCommits.mjs';
 import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
-import { SteadyWork } from './steadyWork.mjs';
-import { compareToBudget, parseWorkCounts, renderCountsOf } from './workCounts.mjs';
+import { profiledViews } from './recordFrameProfile.mjs';
+import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
+import { compareToBudget, parseWorkCounts, particleWorkMismatch, renderCountsOf } from './workCounts.mjs';
 
 const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 
@@ -168,6 +169,12 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
+  if (scene.particleWork) {
+    const views = await profiledViews(page, STEADY_FRAMES);
+    const mismatch = particleWorkMismatch(views, STEADY_FRAMES, scene.particleWork);
+    if (mismatch) return { work: null, reason: mismatch };
+    console.log(`[perf]   GPU particles ${scene.particleWork} over ${STEADY_FRAMES} frames`);
+  }
   return { work: { ...work, reactCommits: await reactCommitsOver(page) }, reason: null };
 }
 
