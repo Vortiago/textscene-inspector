@@ -92,6 +92,7 @@ export interface ControlProperties {
    * `range_item_cull_mask`. Default `1` (`scene/main/canvas_item.h:98`). Children do not inherit it.
    */
   lightMask: number;
+  visibilityLayer: number;
   /**
    * CanvasItem `material`, the raw reference a `CanvasItemMaterial` resolves from
    * (`useResolvedCanvasItemMaterial`). Undefined when unset.
@@ -161,6 +162,7 @@ export type ControlCanvasItemFields = Pick<
   | 'topLevel'
   | 'ySortEnabled'
   | 'lightMask'
+  | 'visibilityLayer'
   | 'clipChildren'
   | 'useParentMaterial'
   | 'textureFilter'

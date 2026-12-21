@@ -39,12 +39,19 @@ export interface SystemClock {
   phase: number;
   cycle: number;
   emitting: boolean;
+  inactiveTime: number;
   /** True until the first step, which numbers the cycles from 0. */
   isClear: boolean;
 }
 
 export function startClock(emitter: GpuEmitter): SystemClock {
-  return { phase: 0, cycle: 0, emitting: emitter.emitting, isClear: true };
+  return { phase: 0, cycle: 0, emitting: emitter.emitting, inactiveTime: 0, isClear: true };
+}
+
+// The tail ages on each requested frame before fixed-step clamping (particles_storage.cpp:1462-1467).
+export function isParticleFrameActive(clock: SystemClock, emitter: GpuEmitter, delta: number): boolean {
+  clock.inactiveTime = clock.emitting ? 0 : clock.inactiveTime + delta * emitter.speedScale;
+  return clock.inactiveTime <= emitter.lifetime * 1.2;
 }
 
 /** What one step gives the shader of every particle (`FRAME`). */

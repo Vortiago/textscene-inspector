@@ -1,4 +1,6 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo, type RefObject } from 'react';
+import { useThree } from '@react-three/fiber';
+import { observeCanvasEmitter, ParticleView } from '../../../shared/gpuparticles/particleView';
 import type * as THREE from 'three';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import { gpuParticles2DCollisionSize } from '../../../../godot/scene/particles2d';
@@ -26,6 +28,8 @@ import { CanvasTrails, trailRibbon } from './trailRibbon';
 import type { GPUParticles2DProperties } from './types';
 
 interface ParticleSettleProps {
+  anchor: THREE.Group;
+  draw: RefObject<THREE.Group | null>;
   properties: GPUParticles2DProperties;
   process: ProcessMaterialSource;
   emissionTransform: Transform3D;
@@ -36,6 +40,8 @@ interface ParticleSettleProps {
 
 /** Settles the particles and hands their copy to the caller, which draws it through its canvas item. */
 export function ParticleSettle({
+  anchor,
+  draw,
   properties,
   process,
   emissionTransform,
@@ -45,6 +51,13 @@ export function ParticleSettle({
   const { emitter, drawOrder, trailEnabled, trailSections, trailLifetime, collisionBaseSize, subEmitter } =
     properties;
   const { localCoords } = emitter;
+  const scene = useThree((state) => state.scene);
+  const view = useMemo(() => new ParticleView(), []);
+  const { visibilityRect } = properties;
+  useLayoutEffect(
+    () => observeCanvasEmitter(scene, view, draw, visibilityRect, anchor),
+    [scene, view, draw, visibilityRect, anchor]
+  );
   const trail = useMemo(
     () => (trailEnabled ? { sections: trailBindPoses(trailSections), lifetime: trailLifetime } : null),
     [trailEnabled, trailSections, trailLifetime]
@@ -61,6 +74,7 @@ export function ParticleSettle({
   );
   const { settled, textureSlots } = useSettledParticles({
     type: 'GPUParticles2D',
+    view,
     process,
     emitter,
     emissionTransform,

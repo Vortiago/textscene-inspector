@@ -95,6 +95,10 @@ export interface FrameTimings {
   uniformBufferUploadsPerFrame: number;
   /** A partial write counts only the requested source range. */
   uniformBufferBytesPerFrame: number;
+  /** GPU particle simulations submitted per frame, including steps between renders. */
+  particleStepsPerFrame: number;
+  /** Pose readbacks issued per frame. One read can follow several fixed steps. */
+  particleReadbacksPerFrame: number;
   /** The mean React renders of the scene tree, which a frame's own CPU time leaves out. At rest it is 0. */
   sceneRendersPerFrame: number;
   /**

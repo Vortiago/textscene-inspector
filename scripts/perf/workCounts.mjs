@@ -24,6 +24,20 @@ export function renderCountsOf({ sceneRenders }) {
   return { sceneRenders };
 }
 
+// Async advances can fall between timed steps. Check the unrounded counts even on a budget update.
+export function particleWorkMismatch(views, frames, expected) {
+  if (!views.length || views.some((view) => view.stall || view.frames !== frames)) {
+    return 'incomplete particle recording';
+  }
+  for (const key of ['particleStepsPerFrame', 'particleReadbacksPerFrame']) {
+    const total = views.reduce((sum, view) => sum + view.timings?.[key], 0);
+    if (!Number.isFinite(total) || (expected === 'idle' ? total !== 0 : total <= 0)) {
+      return `expected ${expected} GPU particles, got ${key} = ${total}`;
+    }
+  }
+  return null;
+}
+
 function parseCount(text, cell) {
   const count = Number.parseFloat(text);
   if (!Number.isFinite(count)) {

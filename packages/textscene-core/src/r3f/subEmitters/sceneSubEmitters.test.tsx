@@ -58,6 +58,40 @@ async function takenFrom(parentOrders: TreeOrder[], subOrder: TreeOrder) {
 const lastOf = (taken: unknown[]) => taken[taken.length - 1];
 
 describe('sub-emitter claims', () => {
+  it('takes the last participating parent until the nearer one processes its first frame', async () => {
+    const taken: unknown[] = [];
+    const parents: SubEmitterClaim[] = [];
+    function Source({ index }: { index: number }) {
+      parents[index] = useSubEmitterClaim(SUB);
+      return null;
+    }
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <At order={[0]}>
+          <Source index={0} />
+        </At>
+        <At order={[1]}>
+          <Source index={1} />
+        </At>
+        <At order={[2]}>
+          <Child path={SUB} taken={taken} />
+        </At>
+      </>
+    );
+    await ReactThreeTestRenderer.act(async () => {
+      parents[0]!.defer();
+      parents[1]!.defer();
+    });
+    expect(lastOf(taken)).toBeUndefined();
+    await ReactThreeTestRenderer.act(async () => parents[0]!.publish(OTHER_EMISSIONS));
+    expect(lastOf(taken)).toBe(OTHER_EMISSIONS);
+    await ReactThreeTestRenderer.act(async () => parents[1]!.publish(NO_EMISSIONS));
+    expect(lastOf(taken)).toBe(NO_EMISSIONS);
+    await ReactThreeTestRenderer.act(async () => parents[1]!.defer());
+    expect(lastOf(taken)).toBe(NO_EMISSIONS);
+    await renderer.unmount();
+  });
+
   it('holds a claimed sub-emitter pending until its parent hands over its emissions', async () => {
     const taken: unknown[] = [];
     let publish: Publish = () => undefined;
@@ -224,7 +258,9 @@ describe('frame emissions', () => {
   it('hands over empty emissions from a frame that emitted none', async () => {
     const { pushFrame, take } = await frameChannel();
     pushFrame(NO_EMISSIONS, 10);
-    expect(take(10)).toEqual(NO_EMISSIONS);
+    pushFrame(NO_EMISSIONS, 10);
+    expect(take(10)).toBe(NO_EMISSIONS);
+    expect(take(10)).toBeNull();
   });
 
   it("holds no more than the sub-emitter's amount while no take comes (edge case)", async () => {

@@ -6,6 +6,20 @@ const parse = (properties: Record<string, string>) =>
   parseGPUParticles2D(heading('GPUParticles2D', { name: 'Sparks' }), properties);
 
 describe('parseGPUParticles2D', () => {
+  it.each(['Rect2', 'Rect2i'])('keeps a signed visibility_rect written as %s', (type) => {
+    expect(parse({ visibility_rect: `${type}(-7, 8, -12, 0)` }).visibilityRect).toEqual({
+      x: -7,
+      y: 8,
+      width: -12,
+      height: 0,
+    });
+  });
+
+  it('uses the constructor box only when absent or malformed', () => {
+    expect(parse({}).visibilityRect).toEqual({ x: -100, y: -100, width: 200, height: 200 });
+    expect(parse({ visibility_rect: 'Rect2(bad)' }).visibilityRect).toEqual(parse({}).visibilityRect);
+  });
+
   it('keeps the Node2D transform', () => {
     expect(parse({ position: 'Vector2(10, 20)' }).position).toEqual({ x: 10, y: 20 });
   });

@@ -18,6 +18,7 @@ import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem.js';
 import { parseClipChildrenMode } from '../../canvasitem/shared/clipChildrenMode';
+import { DEFAULT_VISIBILITY_LAYER } from '../../../godot/rendering/canvasCull';
 
 /** The setters refuse a value past `TEXTURE_FILTER_MAX` or `TEXTURE_REPEAT_MAX` (`canvas_item.cpp`), so it keeps PARENT_NODE. */
 const TEXTURE_FILTERS = Object.values(CanvasItemTextureFilter);
@@ -71,6 +72,12 @@ export function parseNode2D(heading: ParsedHeading, properties: Record<string, s
       ? parseColor(properties.self_modulate)
       : { r: 1, g: 1, b: 1, a: 1 },
     light_mask: intOr(properties.light_mask, 1, `${label}.light_mask`),
+    visibility_layer: intOr(
+      properties.visibility_layer,
+      DEFAULT_VISIBILITY_LAYER,
+      `${label}.visibility_layer`,
+      'uint32'
+    ),
     texture_filter: enumOr(
       properties.texture_filter,
       CanvasItemTextureFilter.PARENT_NODE,

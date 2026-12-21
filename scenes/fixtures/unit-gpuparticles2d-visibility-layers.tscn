@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+; The left particle needs layers 1 and 2. The right one needs 1 and 4. Swap the viewport mask from 3 to 5.
+
+[sub_resource type="ViewportTexture" id="Target"]
+viewport_path = NodePath("Screen")
+
+[sub_resource type="ParticleProcessMaterial" id="Still"]
+particle_flag_disable_z = true
+gravity = Vector3(0, 0, 0)
+scale_min = 32.0
+scale_max = 32.0
+
+[node name="World" type="Node2D"]
+
+[node name="Backdrop" type="ColorRect" parent="."]
+offset_right = 1152.0
+offset_bottom = 648.0
+color = Color(0.08, 0.12, 0.16, 1)
+
+[node name="Screen" type="SubViewport" parent="."]
+size = Vector2i(320, 180)
+canvas_cull_mask = 3
+render_target_update_mode = 4
+
+[node name="Group" type="Node2D" parent="Screen"]
+
+[node name="Left" type="GPUParticles2D" parent="Screen/Group"]
+position = Vector2(80, 90)
+visibility_layer = 2
+amount = 1
+preprocess = 0.4
+process_material = SubResource("Still")
+
+[node name="Right" type="GPUParticles2D" parent="Screen/Group"]
+position = Vector2(240, 90)
+visibility_layer = 4
+amount = 1
+preprocess = 0.4
+process_material = SubResource("Still")
+
+[node name="Display" type="TextureRect" parent="."]
+offset_left = 416.0
+offset_top = 234.0
+offset_right = 736.0
+offset_bottom = 414.0
+texture = SubResource("Target")

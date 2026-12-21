@@ -8,7 +8,7 @@ const RENDERER = {} as THREE.WebGLRenderer;
 const SETTLE = { pose: {}, emissions: null } as unknown as ShaderSettle;
 
 /** A run whose advances resolve only when the test says, recording a copy of each one's deltas. */
-function heldRun() {
+function heldRun(inactive = false) {
   const resolvers: ((settle: ShaderSettle | null) => void)[] = [];
   const deltas: number[][] = [];
   const run = {
@@ -19,6 +19,7 @@ function heldRun() {
     }),
     dispose: vi.fn(),
     amount: 16,
+    inactive,
   } satisfies SteppedRun;
   return { run, deltas, finish: (settle: ShaderSettle | null = SETTLE) => resolvers.shift()!(settle) };
 }
@@ -78,10 +79,24 @@ describe('FrameStepper', () => {
 
   it('hands on the failure of an advance (error case)', async () => {
     const failure = new Error('lost context');
-    const run = { advance: vi.fn().mockRejectedValue(failure), dispose: vi.fn(), amount: 16 };
+    const run = {
+      advance: vi.fn().mockRejectedValue(failure),
+      dispose: vi.fn(),
+      amount: 16,
+      inactive: false,
+    };
     const onFailure = vi.fn();
     new FrameStepper(run, { onPose: vi.fn(), onFailure }).frame(RENDERER, 0.1, 0, () => NO_EMISSIONS);
     await flush();
     expect(onFailure).toHaveBeenCalledWith(failure);
+  });
+
+  it('discards sleeping time and wakes for a parent even when it emitted nothing', () => {
+    const { run, deltas } = heldRun(true);
+    const stepper = new FrameStepper(run, { onPose: vi.fn(), onFailure: vi.fn() });
+    stepper.frame(RENDERER, 5, 5, noFrames);
+    expect(run.advance).not.toHaveBeenCalled();
+    stepper.frame(RENDERER, 0.1, 5.1, () => NO_EMISSIONS);
+    expect(deltas).toEqual([[0.1]]);
   });
 });

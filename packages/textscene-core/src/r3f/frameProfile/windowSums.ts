@@ -34,6 +34,8 @@ export class WindowSums {
   uniformBufferUploads = 0;
   uniformBufferBytes = 0;
   sceneRenders = 0;
+  particleSteps = 0;
+  particleReadbacks = 0;
   readonly stepWork = new Map<StepKey, StepWork>();
   gpuFrames = 0;
   gpuNs = 0;
@@ -105,6 +107,8 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): Fra
     uniformBufferUploadsPerFrame: sums.uniformBufferUploads / frames,
     uniformBufferBytesPerFrame: sums.uniformBufferBytes / frames,
     sceneRendersPerFrame: sceneRenders / frames,
+    particleStepsPerFrame: sums.particleSteps / frames,
+    particleReadbacksPerFrame: sums.particleReadbacks / frames,
     steps,
   };
 }
