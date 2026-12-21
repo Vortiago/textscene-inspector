@@ -48,10 +48,11 @@ export function playbackFrames(
     }
   }
   if (tracks?.length && spatialFrame) {
+    const tracked = new Set(tracks);
     let selected: Map<string, AttachmentFrame> | undefined;
     for (const path of reached) {
       if (frames.has(path)) continue;
-      const frame = spatialFrame(path, tracks);
+      const frame = spatialFrame(path, tracked);
       if (frame) (selected ??= new Map(frames)).set(path, frame);
     }
     frames = selected ?? frames;
@@ -70,21 +71,23 @@ export function playbackFrames(
 
 export function mixerPlacementInputs(playback?: Playback, tracks?: readonly string[]) {
   if (!playback?.frames.size || !tracks?.length) return null;
-  const all = [...playback.frames.values()];
-  const relays = new Set(all.flatMap((frame) => frame.relayTargets));
+  const relays = new Set<string>();
+  const bases = new Map<string, Transform3D>();
+  for (const frame of playback.frames.values()) {
+    for (const path of frame.relayTargets) relays.add(path);
+    for (const [path, local] of frame.spatialLocals()) {
+      if (!bases.has(path)) bases.set(path, local);
+    }
+  }
   const paths = new Set<string>();
   const spatial = new Map<string, Transform3D>();
   for (const path of tracks) {
+    const base = bases.get(path);
     if (relays.has(path)) paths.add(path);
-    else
-      for (const frame of all) {
-        const local = frame.spatialLocals().get(path);
-        if (local) {
-          paths.add(path);
-          spatial.set(path, local);
-          break;
-        }
-      }
+    else if (base) {
+      paths.add(path);
+      spatial.set(path, base);
+    }
   }
   return paths.size ? { paths, spatial } : null;
 }
@@ -147,8 +150,8 @@ function playAttachments(
     if (placement)
       for (const [skeleton, frame] of next) {
         if (!frame.modifiers.skeletonGlobal) continue;
-        for (const path of placement.paths) {
-          if ((path === skeleton || skeleton.startsWith(path + '/')) && frame.spatialLocals().has(path)) {
+        for (const path of frame.spatialLocals().keys()) {
+          if (placement.paths.has(path) && (path === skeleton || skeleton.startsWith(path + '/'))) {
             movedSkeletons.add(skeleton);
             break;
           }

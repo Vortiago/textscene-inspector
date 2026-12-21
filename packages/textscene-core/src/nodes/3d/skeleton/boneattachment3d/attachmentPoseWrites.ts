@@ -579,9 +579,10 @@ export function writeAttachmentPoses(
       }
     } else if (rig.modifiers!.nodes.length) sampledModifiers.set(rig.link.path, rig.modifiers!);
   }
-  function spatialFrame(path: string, tracks: readonly string[]) {
+  function spatialFrame(path: string, tracks: ReadonlySet<string>) {
     const rig = rigs.get(path);
-    if (rig && tracks.some((path) => spatialLocals(rig).has(path))) return frameOf(rig);
+    if (!rig) return;
+    for (const input of spatialLocals(rig).keys()) if (tracks.has(input)) return frameOf(rig);
   }
   return {
     seats,

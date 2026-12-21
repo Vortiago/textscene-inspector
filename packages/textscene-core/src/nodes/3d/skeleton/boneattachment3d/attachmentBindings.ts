@@ -249,7 +249,7 @@ export function loadAttachments(
   const spatialFrame =
     updates?.spatialFrame ??
     (modified.size
-      ? (path: string, tracks: readonly string[]) =>
+      ? (path: string, tracks: ReadonlySet<string>) =>
           modified.has(path) ? (playback ??= build(patches)).spatialFrame(path, tracks) : undefined
       : undefined);
   const poses = new Map<string, LoadedPose>();
