@@ -36,6 +36,8 @@ class CasterInputs {
     if (!texture) return;
     followSource(texture);
     this.take(texture.version);
+    // An AnimatedTexture can publish a different frame with the same upload version.
+    this.take(texture.source);
     this.take(texture.source.version);
     // A render to a texture changes its pixels without changing its upload version.
     if (texture.isRenderTargetTexture) {
@@ -50,10 +52,12 @@ class CasterInputs {
     this.take(casts);
     if (!casts) return false;
     this.take(material);
-    this.take(material.version);
+    const inputs = shadowInputsOf(material);
+    // Light pairing can change the colour program on every draw of the same caster.
+    this.take(inputs ?? material.version);
     this.take(material.side);
     this.take(material.shadowSide);
-    const inputs = shadowInputsOf(material);
+    if (inputs && !inputs.drawsOwnDepth) return true;
     if (inputs?.animated) this.changed = true;
     const parameters = inputs?.parameters;
     if (parameters) {

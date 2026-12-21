@@ -3,7 +3,38 @@ import { expect, it, vi } from 'vitest';
 import { handleOf } from '../../../r3f/sharedTexture';
 import { readableTextures } from '../../../r3f/textureAtlas/godotImage';
 import { textureView, viewToRelease } from '../textureView';
+import { casterVersionOf } from '../../../shaders/shadows/casterInputs.js';
+import { transpileSpatial } from '../../../shaders/spatial/transpileSpatial.js';
+import { AnimatedTextureProxy, FrameBindings, TextureProxyViews } from './proxy.js';
 import { setup } from './animatedTexture.testkit';
+
+it('moves a displaced shadow when playback switches between equally uploaded frames', () => {
+  const { proxy } = new TextureProxyViews(new FrameBindings());
+  const first = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  const second = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+  first.needsUpdate = true;
+  second.needsUpdate = true;
+  const program = transpileSpatial(
+    'shader_type spatial; uniform sampler2D heights; void vertex(){VERTEX.y += textureLod(heights, UV, 0.0).r;}'
+  );
+  const box = new THREE.Mesh(new THREE.BoxGeometry(), program.material);
+  box.castShadow = true;
+  const heights = program.parameters.get('heights')!;
+  heights.set(proxy);
+  // Playback publishes each frame to the view that carries this sampler's settings.
+  const view = heights.textureNodes?.[0]?.value;
+  if (!(view instanceof AnimatedTextureProxy)) throw new Error('Expected a backing view for heights');
+  view.showPixels(first, false);
+  const start = casterVersionOf(box);
+  expect(casterVersionOf(box)).toBe(start);
+  view.showPixels(second, false);
+  const next = casterVersionOf(box);
+  expect(next).toBeGreaterThan(start);
+  expect(casterVersionOf(box)).toBe(next);
+  view.showPixels(first, false);
+  expect(casterVersionOf(box)).toBeGreaterThan(next);
+  heights.dispose?.();
+});
 
 it('uploads revised frame pixels once per sampler while keeping the sampled views', () => {
   const { players, player, gl, red } = setup('pause = true');

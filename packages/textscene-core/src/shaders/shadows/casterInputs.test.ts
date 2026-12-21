@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { real } from '../../godot/variant/value/variant.js';
+import { specialiseSpatial } from '../spatial/spatialBindings.js';
 import { transpileSpatial } from '../spatial/transpileSpatial.js';
 import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
 import { InstanceUniforms } from '../uniforms/instanceUniforms.js';
@@ -90,6 +91,23 @@ describe('caster changes without a transform edit', () => {
     ] as const) {
       const changed = track(new THREE.Mesh(new THREE.BoxGeometry(), shader(source).material));
       expect(changed(), source).toBe(animated);
+    }
+  });
+
+  it('keeps the same depth when a shared colour program specialises for a different projector', () => {
+    for (const source of ['void fragment(){ALBEDO = vec3(0.5);}', 'void vertex(){VERTEX.y += 0.5;}']) {
+      const program = shader(source);
+      const changed = track(new THREE.Mesh(new THREE.BoxGeometry(), program.material));
+      for (const hasProjector of [true, false]) {
+        specialiseSpatial(program, {
+          directionalLights: [],
+          drawsDirectionalSoftShadows: false,
+          pairedLights: { hasProjector, hasSoftShadows: false },
+        });
+        expect(changed(), source).toBe(false);
+      }
+      program.material.shadowSide = THREE.DoubleSide;
+      expect(changed()).toBe(true);
     }
   });
 

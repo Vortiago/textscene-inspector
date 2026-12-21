@@ -194,6 +194,7 @@ function depthFlags(
 
 /** shader_compiler.cpp:770-772, :969-976, scene_shader_forward_clustered.cpp:94-96, :246-247 */
 function animatesShadow(tree: ShaderNode, flags: ReadonlySet<DepthFlag>): boolean {
+  // Godot records TIME only in the entry point itself, including its call arguments.
   for (const { name, body } of tree.functions) {
     const vertex = name === 'vertex' && flags.has('uses_vertex');
     const fragment = (name === 'fragment' || name === 'light') && flags.has('uses_discard');

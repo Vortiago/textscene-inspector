@@ -37,7 +37,7 @@ describe('shadowInputsOf', () => {
     const moving = transpileSpatial('shader_type spatial; void vertex(){ VERTEX.x += sin(TIME); }');
     const colour = transpileSpatial('shader_type spatial; void fragment(){ ALBEDO.r = sin(TIME); }');
     expect(shadowInputsOf(moving.material)?.animated).toBe(true);
-    expect(shadowInputsOf(colour.material)).toBeUndefined();
+    expect(shadowInputsOf(colour.material)?.drawsOwnDepth).toBe(false);
   });
 });
 

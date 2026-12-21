@@ -2,12 +2,23 @@ import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SPAWN_BACKSTOP_MS } from './run.mjs';
 import { printedField, requireGodotVersion, runGodotScript } from '../godot-probes/godotRun.mjs';
+import { transpileSpatial } from '../../packages/textscene-core/src/shaders/spatial/transpileSpatial';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math';
 import { sceneLights } from '../../packages/textscene-core/src/shaders/shadows/directional/lightLists';
 import { positionalShadowUserData } from '../../packages/textscene-core/src/shaders/shadows/positional/declaration';
 import { fitScenePositionalShadows } from '../../packages/textscene-core/src/shaders/shadows/positional/fitScenePositionalShadows';
 import { PositionalUpdates } from '../../packages/textscene-core/src/shaders/shadows/positional/positionalUpdates';
 import { ViewportShadowAtlas } from '../../packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas';
+
+// shader_compiler.cpp:770-772,969-976 checks the function containing TIME.
+const timedShaders = {
+  vertex: 'void vertex() { VERTEX.x += 0.01 * sin(TIME); }',
+  helper: 'float sway() { return sin(TIME); } void vertex() { VERTEX.x += 0.01 * sway(); }',
+  argument: 'float sway(float t) { return sin(t); } void vertex() { VERTEX.x += 0.01 * sway(TIME); }',
+  discard: 'void fragment() { if (sin(TIME) < 0.0) discard; }',
+  discard_helper: 'float sway() { return sin(TIME); } void fragment() { if (sway() < 0.0) discard; }',
+  colour: 'void fragment() { ALBEDO = vec3(sin(TIME)); }',
+};
 
 // One box in the view and one outside, both wholly inside a single face of all three lights.
 const probe = `extends Node
@@ -72,6 +83,17 @@ func _ready():
         result.removed = await sample()
         add_child(box)
         result.added = await sample()
+        if kind == "spot":
+            var shaders = ${JSON.stringify(timedShaders)}
+            for key in shaders:
+                var custom := ShaderMaterial.new()
+                var shader := Shader.new()
+                shader.code = "shader_type spatial; " + shaders[key]
+                custom.shader = shader
+                box.material_override = custom
+                await sample()
+                result[key] = await sample()
+            box.material_override = null
         print(kind, " ", JSON.stringify(result))
         light.free()
         box.position.x = 0
@@ -157,6 +179,13 @@ function preview(kind) {
     result.removed = sample();
     scene.add(box);
     result.added = sample();
+    if (kind === 'spot') {
+      for (const [key, code] of Object.entries(timedShaders)) {
+        box.material = transpileSpatial('shader_type spatial; ' + code).material;
+        sample();
+        result[key] = sample();
+      }
+    }
     return result;
   } finally {
     viewport.dispose();
@@ -164,7 +193,7 @@ function preview(kind) {
 }
 
 it(
-  'matches the Forward+ update frames and caster counts for a moving caster, camera and light',
+  'matches the Forward+ update frames and caster counts for a moving caster, camera, light and timed shader',
   async () => {
     const output = await runGodotScript(
       probe,
@@ -176,6 +205,10 @@ it(
     for (const kind of ['spot', 'cube', 'dual']) {
       const reference = JSON.parse(printedField(output, kind + ' '));
       expect(reference.caster).toEqual([1, 2, 0, 0, 0]);
+      if (kind === 'spot') {
+        expect(reference.helper).toEqual([0, 0, 0, 0, 0]);
+        expect(reference.argument).toEqual([1, 1, 1, 1, 1]);
+      }
       expect.soft(preview(kind), kind).toEqual(reference);
     }
   },
