@@ -3,7 +3,13 @@ import type * as THREE from 'three';
 import { storedReal as f } from '../../godot/math/real';
 import type { Transform3D } from '../../godot/math/transform3d';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
-import { advanceClock, startClock, type SystemClock } from '../../nodes/shared/gpuparticles/frames';
+import {
+  advanceClock,
+  isParticleFrameActive,
+  startClock,
+  type FrameParams,
+  type SystemClock,
+} from '../../nodes/shared/gpuparticles/frames';
 import { gpuFrameSteps } from '../../nodes/shared/gpuparticles/frameSteps';
 import { noFrameSteps } from '../../nodes/shared/particleSteps/fixedSteps';
 import { poseOfElements, type ElementPose } from '../../nodes/shared/gpuparticles/pose';
@@ -111,8 +117,8 @@ export class ShaderParticles {
   private frame = 0;
   /** `frame_remainder`: the seconds a fixed-rate emitter has not stepped yet. */
   private remainder = 0;
-  /** Written by `frameSteps`: the step seconds of the frames an advance takes. */
-  private readonly steps: number[] = [];
+  private readonly steps: FrameParams[] = [];
+  private sleeping = false;
   /** The flags of each advance step, whose `sub_emitter_mode` each step writes. */
   private readonly advanceFlags = { clear: false, sub_emitter_mode: false };
   /** Written only by `settledAt`, null before the first read. */
@@ -141,6 +147,7 @@ export class ShaderParticles {
       parameters: input.parameters,
     });
     this.clock = startClock(this.emitter);
+    this.sleeping = !this.emitter.emitting && !takenEmissions;
     this.history = new FrameHistory(trail ? trailDepth(this.emitter, trail) : 1, particles.frameWords);
     this.stepPush = {
       clear: false,
@@ -164,6 +171,7 @@ export class ShaderParticles {
 
   /** The pose of the first frame's settle (`particles_storage.cpp:1542-1563`). */
   async settle(renderer: THREE.WebGLRenderer, signal: AbortSignal): Promise<ShaderSettle | null> {
+    if (this.sleeping) return null;
     await this.process.compile(renderer);
     if (signal.aborted) return null;
     const frameTime = gpuFrameTime(this.emitter, this.isTrailed);
@@ -174,7 +182,7 @@ export class ShaderParticles {
       const flags = stepFlags(this.frame, isSubEmitter);
       const stepped = await this.step(
         renderer,
-        frameTime,
+        advanceClock(this.clock, this.emitter, frameTime),
         this.input.time,
         flags,
         step === steps - 1,
@@ -194,8 +202,14 @@ export class ShaderParticles {
     taken: ParticleEmissions | null,
     signal: AbortSignal
   ): Promise<ShaderSettle | null> {
+    if (taken) {
+      // Even an empty parent process resets the sub-emitter (particles_storage.cpp:1148-1151).
+      this.sleeping = false;
+      this.clock.inactiveTime = 0;
+    }
+    if (this.sleeping) return null;
     const steps = this.frameSteps(deltas);
-    if (steps.length === 0) return this.movedOn();
+    if (steps.length === 0) return this.sleeping ? null : this.movedOn();
     if (taken) this.process.takeEmissions(taken);
     let emissions: ParticleEmissions | null = null;
     const flags = this.advanceFlags;
@@ -213,7 +227,16 @@ export class ShaderParticles {
       if (stepped === undefined) return null;
       emissions = stepped;
     }
+    if (this.sleeping) return emissions && this.lastPose ? this.settledAt(this.lastPose, emissions) : null;
     return this.read(renderer, signal, emissions);
+  }
+
+  get inactive(): boolean {
+    return this.sleeping;
+  }
+
+  setEmitting(emitting: boolean): void {
+    this.clock.emitting = emitting;
   }
 
   /** The most emissions a sub-emitter takes in one frame. */
@@ -230,10 +253,14 @@ export class ShaderParticles {
   }
 
   /** The steps of each frame in turn: each frame clamps its own delta (`particles_storage.cpp:1565-1584`). */
-  private frameSteps(deltas: readonly number[]): readonly number[] {
+  private frameSteps(deltas: readonly number[]): readonly FrameParams[] {
     const { steps } = this;
     truncate(steps, 0);
     for (let index = 0; index < deltas.length; index++) {
+      if (!isParticleFrameActive(this.clock, this.emitter, deltas[index]!)) {
+        this.sleeping = true;
+        break;
+      }
       const frame = gpuFrameSteps(
         this.emitter,
         this.isTrailed,
@@ -241,7 +268,8 @@ export class ShaderParticles {
         deltas[index]!,
         this.frameTally
       );
-      for (let step = 0; step < frame.count; step++) steps.push(frame.seconds);
+      for (let step = 0; step < frame.count; step++)
+        steps.push(advanceClock(this.clock, this.emitter, frame.seconds));
       this.remainder = frame.remainder;
     }
     return steps;
@@ -257,14 +285,13 @@ export class ShaderParticles {
   /** One `_particles_process`; undefined once `signal` aborts, else the emissions of a last step. */
   private async step(
     renderer: THREE.WebGLRenderer,
-    stepTime: number,
+    params: FrameParams,
     time: number,
     flags: Pick<ParticlePush, 'clear' | 'sub_emitter_mode'>,
     isLast: boolean,
     signal: AbortSignal
   ): Promise<ParticleEmissions | null | undefined> {
     const { emitter, input, particles, process } = this;
-    const params = advanceClock(this.clock, emitter, stepTime);
     const frame = particleFrame(params, emitter, {
       frame: this.frame,
       time,

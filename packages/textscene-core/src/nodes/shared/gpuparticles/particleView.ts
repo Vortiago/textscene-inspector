@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import type { RefObject } from 'react';
+import { perObject } from '@textscene/utils/perObject';
+import { GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers';
+import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
+import type { Rect2Value } from '../../../parser/valueParsers';
+import { observeSceneCull } from '../../../r3f/sceneRenderCamera';
+import type { VisibilityInstance } from '../../../r3f/visibilityRange/visibilityScene';
+import { visibleInTree } from '../../../r3f/visibleInTree';
+import { cameraFrustum } from '../../../shaders/pipeline/cameraFrustum';
+
+// All cameras that draw the scene request one update together (particles_storage.cpp:627-638).
+export class ParticleView {
+  private requested = false;
+  onFirstRequest: (() => void) | null = null;
+  isSubEmitter = false;
+  run: { readonly inactive: boolean; setEmitting(value: boolean): void } | null = null;
+
+  // The parent's next step can wake a sub-emitter even with no new particles.
+  get asleep(): boolean {
+    return !this.isSubEmitter && this.run?.inactive === true;
+  }
+
+  request(): void {
+    this.requested = true;
+    const start = this.onFirstRequest;
+    if (!start) return;
+    this.onFirstRequest = null;
+    start();
+  }
+
+  take(): boolean {
+    const requested = this.requested;
+    this.requested = false;
+    return requested;
+  }
+}
+
+type Draw = RefObject<THREE.Group | null>;
+interface SpatialEmitter {
+  readonly view: ParticleView;
+  readonly draw: Draw;
+  readonly instance: VisibilityInstance;
+  readonly layers: number;
+  readonly castShadow: number;
+}
+
+const frustum = new THREE.Frustum();
+const box = new THREE.Box3();
+const clipFromLocal = new THREE.Matrix4();
+const spatialViews = perObject((_scene: THREE.Scene) => ({
+  views: new Set<SpatialEmitter>(),
+  stop: null as (() => void) | null,
+}));
+
+export function observeSpatialEmitter(scene: THREE.Scene, emitter: SpatialEmitter): () => void {
+  const registry = spatialViews(scene);
+  const { views } = registry;
+  views.add(emitter);
+  registry.stop ??= observeSceneCull(scene, (camera) => {
+    cameraFrustum(camera, frustum);
+    const mask = camera.userData.cullMask ?? GODOT_EDITOR_LAYERS_MASK;
+    views.forEach(cullSpatialEmitter, mask);
+  });
+  return () => {
+    views.delete(emitter);
+    if (views.size) return;
+    registry.stop?.();
+    registry.stop = null;
+  };
+}
+
+/** @perFrame */
+function cullSpatialEmitter(
+  this: number,
+  { instance, view, draw, layers, castShadow }: SpatialEmitter
+): void {
+  if (draw.current) draw.current.visible = !view.run?.inactive;
+  if (
+    view.asleep ||
+    instance.isOccluded ||
+    !instance.isVisible ||
+    castShadow === ShadowCastingSetting.SHADOWS_ONLY
+  )
+    return;
+  if (this & layers && instance.isIndexed) {
+    instance.worldBox(box);
+    if (frustum.intersectsBox(box)) {
+      view.request();
+      return;
+    }
+  }
+  // Cull the colour draw alone. The frozen pose can still cast into the view.
+  instance.isOccluded = true;
+}
+
+export function observeCanvasEmitter(
+  scene: THREE.Scene,
+  view: ParticleView,
+  draw: Draw,
+  rect: Rect2Value
+): () => void {
+  return observeSceneCull(scene, (camera) => {
+    const pixels = draw.current;
+    if (!pixels?.parent || !visibleInTree(pixels.parent)) return;
+    if (view.asleep) {
+      pixels.visible = false;
+      return;
+    }
+    clipFromLocal
+      .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(pixels.matrixWorld);
+    const inView = canvasRectInView(clipFromLocal.elements, rect);
+    pixels.visible = inView && !view.run?.inactive;
+    if (inView) view.request();
+  });
+}
+
+// Canvas axes are Y-down. Test the enclosing rectangle, including its border (renderer_canvas_cull.cpp:259).
+function canvasRectInView(m: THREE.Matrix4Tuple, rect: Rect2Value): boolean {
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  const cx = m[0] * x - m[4] * y + m[12];
+  const cy = m[1] * x - m[5] * y + m[13];
+  const w = Math.abs(m[0] * rect.width) + Math.abs(m[4] * rect.height);
+  const h = Math.abs(m[1] * rect.width) + Math.abs(m[5] * rect.height);
+  return Math.abs(cx) <= 1 + w / 2 && Math.abs(cy) <= 1 + h / 2;
+}

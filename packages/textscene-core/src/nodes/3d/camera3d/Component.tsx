@@ -4,7 +4,7 @@
  * <Canvas>. This is a passive scene-tree node.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ReactNode, RefObject } from 'react';
 import type { Camera as FiberCamera } from '@react-three/fiber';
@@ -51,6 +51,7 @@ export function Camera3D({ node, children }: NodeComponentProps) {
         element={CameraElement}
         name={node.name}
         tscnPath={tscnPath}
+        cullMask={properties.cull_mask}
         position={position}
         hOffset={properties.h_offset ?? 0}
         vOffset={properties.v_offset ?? 0}
@@ -95,6 +96,7 @@ function useGodotCameraTransform(cameraRef: RefObject<FiberCamera | null>, hOffs
 }
 
 interface SceneCameraProps {
+  cullMask: number;
   element: 'perspectiveCamera' | 'orthographicCamera';
   name: string;
   tscnPath: string;
@@ -108,6 +110,7 @@ interface SceneCameraProps {
 }
 
 function SceneCamera({
+  cullMask,
   element: CameraElement,
   name,
   tscnPath,
@@ -130,12 +133,12 @@ function SceneCamera({
   const cameraRef = useRef<FiberCamera>(null);
   useRegisterSceneCamera(tscnPath, cameraRef);
   useGodotCameraTransform(cameraRef, hOffset, vOffset);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (cameraRef.current) {
-      // Tag the camera with its TSCN path so a SubViewport pass can find it.
       cameraRef.current.userData.tscnPath = tscnPath;
+      cameraRef.current.userData.cullMask = cullMask;
     }
-  }, [tscnPath]);
+  }, [tscnPath, cullMask]);
   // `manual` keeps R3F's resize from refitting the projection to the canvas in pixels. The viewport
   // that renders through the camera refits it to its own aspect, and a lens change keeps that aspect.
   useLayoutEffect(() => {

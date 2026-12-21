@@ -40,7 +40,7 @@ export function GPUParticles3D({ node, children }: NodeComponentProps) {
     () => boxPlacement(nodeRef, properties.visibilityAabb),
     [properties.visibilityAabb]
   );
-  useGeometryInstance(placement);
+  const instance = useGeometryInstance(placement);
 
   return (
     <Node3D node={node} ref={nodeRef}>
@@ -48,6 +48,7 @@ export function GPUParticles3D({ node, children }: NodeComponentProps) {
       <FramePoint />
       {emitter && emissionTransform && process && (
         <emitter.ParticleEmitter
+          instance={instance}
           properties={properties}
           process={process}
           emissionTransform={emissionTransform}

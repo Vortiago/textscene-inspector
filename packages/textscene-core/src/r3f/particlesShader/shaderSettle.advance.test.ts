@@ -7,7 +7,7 @@ import type { TranspiledParticles } from '../../shaders/particles/transpileParti
 import { ShaderParticles, type ShaderSettleInput } from './shaderSettle';
 
 /** Written by the fake process: each step's push and each taken batch, cleared per test by `run`. */
-const recorded = { pushes: [] as ParticlePush[], taken: [] as ParticleEmissions[] };
+const recorded = { pushes: [] as ParticlePush[], taken: [] as ParticleEmissions[], reads: 0 };
 
 vi.mock('../../shaders/particles/particleProcess', async (actual) => ({
   ...(await actual<typeof import('../../shaders/particles/particleProcess')>()),
@@ -16,7 +16,10 @@ vi.mock('../../shaders/particles/particleProcess', async (actual) => ({
     // A copy: a run writes one push for every step.
     step = (_renderer: unknown, _frames: unknown, push: ParticlePush) => recorded.pushes.push({ ...push });
     takeEmissions = (emissions: ParticleEmissions) => recorded.taken.push(emissions);
-    readAsync = async () => new Uint32Array(0);
+    readAsync = async () => {
+      recorded.reads++;
+      return new Uint32Array(0);
+    };
     dispose = () => {};
   },
 }));
@@ -75,10 +78,67 @@ async function settled(emitter: GpuEmitter, takenEmissions: ParticleEmissions | 
   await run.settle(RENDERER, new AbortController().signal);
   recorded.pushes.length = 0;
   recorded.taken.length = 0;
+  recorded.reads = 0;
   return run;
 }
 
 describe('ShaderParticles.advance', () => {
+  it('runs no settle, step or readback for an initially stopped emitter', async () => {
+    const run = new ShaderParticles(PARTICLES, input({ ...EMITTER, emitting: false }));
+    recorded.pushes.length = recorded.reads = 0;
+    const { signal } = new AbortController();
+    expect(await run.settle(RENDERER, signal)).toBeNull();
+    expect(await run.advance(RENDERER, [0.1], 1, null, signal)).toBeNull();
+    expect([run.inactive, recorded.pushes.length, recorded.reads]).toEqual([true, 0, 0]);
+  });
+
+  it('ages the tail before the fixed frame clamp and includes the scaled lifetime boundary', async () => {
+    const run = await settled({ ...EMITTER, speedScale: 2 });
+    run.setEmitting(false);
+    const { signal } = new AbortController();
+    await run.advance(RENDERER, [0.6], 1, null, signal);
+    expect(run.inactive).toBe(false);
+    const steps = recorded.pushes.length;
+    expect(steps).toBeGreaterThan(0);
+    expect(await run.advance(RENDERER, [0.001], 2, null, signal)).toBeNull();
+    expect(await run.advance(RENDERER, [0.2], 3, null, signal)).toBeNull();
+    expect([run.inactive, recorded.pushes.length, recorded.reads]).toEqual([true, steps, 1]);
+  });
+
+  it('resets the tail if emission resumes while particles still live', async () => {
+    const run = await settled(EMITTER);
+    const { signal } = new AbortController();
+    run.setEmitting(false);
+    await run.advance(RENDERER, [1], 1, null, signal);
+    run.setEmitting(true);
+    await run.advance(RENDERER, [0.05], 1.05, null, signal);
+    run.setEmitting(false);
+    await run.advance(RENDERER, [1], 2.05, null, signal);
+    expect(run.inactive).toBe(false);
+  });
+
+  it('does not age a stopped emitter at zero speed', async () => {
+    const run = await settled({ ...EMITTER, speedScale: 0 });
+    run.setEmitting(false);
+    await run.advance(RENDERER, [60], 60, null, new AbortController().signal);
+    expect([run.inactive, recorded.pushes.length, recorded.reads]).toEqual([false, 0, 0]);
+  });
+
+  it('starts the tail on the frame following a one-shot wrap even in a queued batch', async () => {
+    const run = await settled({ ...EMITTER, fixedFps: 0, oneShot: true });
+    await run.advance(RENDERER, [0.6, 1.2, 0.01, 1], 3, null, new AbortController().signal);
+    expect([run.inactive, recorded.pushes.length, recorded.reads]).toEqual([true, 2, 0]);
+  });
+
+  it('wakes a finished sub-emitter for a new batch from its parent', async () => {
+    const run = await settled(EMITTER, TAKEN);
+    const { signal } = new AbortController();
+    await run.advance(RENDERER, [2], 2, null, signal);
+    expect(run.inactive).toBe(true);
+    await run.advance(RENDERER, [0.05], 3, TAKEN, signal);
+    expect([run.inactive, recorded.taken, recorded.reads]).toEqual([false, [TAKEN], 1]);
+  });
+
   it('runs the fixed steps a frame holds, none of them clearing', async () => {
     const run = await settled(EMITTER);
     await run.advance(RENDERER, [0.07], 1, null, new AbortController().signal);

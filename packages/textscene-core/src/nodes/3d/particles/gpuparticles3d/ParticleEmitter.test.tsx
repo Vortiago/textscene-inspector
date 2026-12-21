@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
+import { CulledInstance } from '../../../../r3f/visibilityRange/culledInstance';
 import type { ProcessMaterialSource } from '../../../shared/gpuparticles/processMaterial';
 import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
 import { ParticleEmitter } from './ParticleEmitter';
@@ -40,7 +41,12 @@ const PROPERTIES = {
 async function drawsFor(settledSections: number, bindPoses: number): Promise<number> {
   Object.assign(state, { settledSections, bindPoses, draws: 0 });
   await ReactThreeTestRenderer.create(
-    <ParticleEmitter properties={PROPERTIES} process={PROCESS} emissionTransform={identityTransform3D()} />
+    <ParticleEmitter
+      instance={new CulledInstance()}
+      properties={PROPERTIES}
+      process={PROCESS}
+      emissionTransform={identityTransform3D()}
+    />
   );
   return state.draws;
 }
