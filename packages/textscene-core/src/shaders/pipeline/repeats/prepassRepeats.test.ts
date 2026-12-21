@@ -49,9 +49,18 @@ describe('a prepass nested in another', () => {
     const members = [...outerRun.members];
 
     repeats.startDrawing();
-    repeats.merge([surfaceAt(5, material), surfaceAt(6, material)], RENDERER, new THREE.Scene(), CAMERA);
+    const nested = [surfaceAt(5, material), surfaceAt(6, material)];
+    repeats.merge(nested, RENDERER, new THREE.Scene(), CAMERA);
+    const nestedRun = repeatedDrawOf(nested[0]!.geometry)!;
+    expect(nestedRun).not.toBe(outerRun);
+    expect(nestedRun.members).toHaveLength(2);
     repeats.endDrawing();
 
+    repeats.startDrawing();
+    repeats.merge([], RENDERER, new THREE.Scene(), CAMERA);
+    repeats.endDrawing();
+
+    expect(nestedRun.members).toEqual([]);
     expect(outerRun.members).toEqual(members);
   });
 });

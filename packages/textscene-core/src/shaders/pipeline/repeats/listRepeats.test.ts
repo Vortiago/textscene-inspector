@@ -107,6 +107,31 @@ describe('installListRepeats', () => {
     expect(repeatedDrawOf(list.opaque[0]!.geometry)).toBeUndefined();
   });
 
+  it('releases a run when the next list draws only one member of its source', () => {
+    const renderer = rendererWithLists();
+    const scene = new THREE.Scene();
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    const first = instanceAt(0, material);
+    const second = instanceAt(0.1, material);
+    scene.add(first, second);
+    const list = sortedList(renderer, scene, [first, second]);
+    const run = repeatedDrawOf(list.opaque[0]!.geometry)!;
+    expect(run.members).toEqual([first, second]);
+
+    scene.remove(second);
+    sortedList(renderer, scene, [first]);
+
+    expect(list.opaque[0]!.geometry).toBe(GEOMETRY);
+    expect(run.members).toEqual([]);
+
+    scene.add(second);
+    sortedList(renderer, scene, [first, second]);
+
+    expect(list.opaque[0]!.geometry).toBe(run.geometry);
+    expect(run.members).toEqual([first, second]);
+  });
+
   it('lists the same surfaces again on the next render', () => {
     const renderer = rendererWithLists();
     const material = new THREE.MeshBasicMaterial();

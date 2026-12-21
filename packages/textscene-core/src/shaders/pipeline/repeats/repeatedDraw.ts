@@ -186,13 +186,24 @@ export function repeatedDrawOf(geometry: THREE.BufferGeometry | null): RepeatedD
 
 /** The repeated draws of one list, kept from frame to frame so each keeps its geometry's GL state. */
 export class RepeatedDraws {
-  /** Written only by `take`: the draws of each source, and how many this list took since `reset`. */
+  /** Written only by `take` and `reset`: the draws of each source, and how many this list took. */
   private readonly bySource = new WeakMap<THREE.BufferGeometry, RepeatedDraw[]>();
   private readonly taken = new Map<THREE.BufferGeometry, number>();
 
   /** @perFrame */
   reset(): void {
+    this.taken.forEach(this.releaseMembers, this);
     this.taken.clear();
+  }
+
+  /** @perFrame */
+  private releaseMembers(count: number, source: THREE.BufferGeometry): void {
+    const draws = this.bySource.get(source)!;
+    for (let index = 0; index < count; index++) {
+      const draw = draws[index]!;
+      truncate(draw.members, 0);
+      draw.geometry.instanceCount = 0;
+    }
   }
 
   /**

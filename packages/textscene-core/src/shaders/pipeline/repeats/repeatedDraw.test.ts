@@ -211,4 +211,43 @@ describe('RepeatedDraws', () => {
     expect(before[0]).not.toBe(before[1]);
     expect([draws.take(source), draws.take(source)]).toEqual(before);
   });
+
+  it('releases members of every taken run even when later renders use fewer runs', () => {
+    const draws = new RepeatedDraws();
+    const source = new THREE.BoxGeometry();
+    const other = new THREE.BoxGeometry();
+    const first = draws.take(source);
+    const unused = draws.take(source);
+    const absent = draws.take(other);
+    for (const run of [first, unused, absent]) {
+      run.start(new THREE.Mesh(run.source));
+      run.add(new THREE.Mesh(run.source));
+    }
+    const geometry = first.geometry;
+    const members = first.members;
+
+    draws.reset();
+
+    expect([first.members, unused.members, absent.members]).toEqual([[], [], []]);
+    expect([first, unused, absent].map((run) => run.geometry.instanceCount)).toEqual([0, 0, 0]);
+
+    const next = new THREE.Mesh(source);
+    const reused = draws.take(source);
+    reused.start(next);
+
+    expect(reused).toBe(first);
+    expect(reused.geometry).toBe(geometry);
+    expect(reused.members).toBe(members);
+    expect(reused.members).toEqual([next]);
+    expect(reused.geometry.instanceCount).toBe(1);
+    expect([unused.members, absent.members]).toEqual([[], []]);
+
+    draws.reset();
+    draws.reset();
+
+    expect(reused.members).toEqual([]);
+    expect(draws.take(source)).toBe(first);
+    expect(draws.take(source)).toBe(unused);
+    expect(draws.take(other)).toBe(absent);
+  });
 });
