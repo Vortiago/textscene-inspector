@@ -23,7 +23,7 @@ import { NOTHING_CACHED, type CacheSource } from './cacheSources.js';
 import { TILE_SET } from '../resources/tileset/kind.js';
 import type { TileSetModel } from '../resources/tileset/types.js';
 import { liveFilesOf, NO_LIVE_FILES, type LiveFiles } from './liveFiles.js';
-import { godotScenes, isFailedToLoad } from '../resources/loadFailure/godotScenes.js';
+import { godotScenes, isFailedToLoad, mountedResource } from '../resources/loadFailure/godotScenes.js';
 import { type ResourceSnapshot, type ScopedReference } from '../resources/reading';
 import { readsCover, recording, type RecordedRead } from './recordedReads.js';
 import { useProjectSettings } from './contexts/ProjectSettingsContext.js';
@@ -36,6 +36,10 @@ export interface SharedLiveTree {
   ctx: LiveTreeContext;
 }
 
+const treeGlbsOf = perObject((glbs: ResourceLoader['glbMeshes']) => ({
+  getCached: (path: string) => mountedResource(glbs, path),
+}));
+
 /**
  * The caches of `loader` that a live-tree context reads. Its parsed resource files go through the
  * live files, which request each one. With no loader, a scene reads as never requested and a
@@ -44,7 +48,7 @@ export interface SharedLiveTree {
 function loaderCaches(loader: ResourceLoader | null | undefined) {
   return {
     sceneCache: treeScenesOf(loader),
-    glbCache: loader?.glbMeshes,
+    glbCache: loader?.glbMeshes && treeGlbsOf(loader.glbMeshes),
     tileSets: loadTicksOf(loader).tileSets,
   };
 }

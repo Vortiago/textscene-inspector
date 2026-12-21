@@ -116,7 +116,7 @@ export function switchLoopForward(
  * @perFrame
  */
 export function standAt(action: AnimationAction, drawn: { time: number; isOnReturnPass: boolean }): void {
-  if (!drawn.isOnReturnPass) {
+  if (!drawn.isOnReturnPass || action.loop !== LoopPingPong) {
     action.time = drawn.time;
     return;
   }

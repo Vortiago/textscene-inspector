@@ -132,6 +132,12 @@ export function createResourceProcessor<T>(config: ResourceProcessorConfig<T>): 
       return cached instanceof CachedFailure ? null : cached;
     },
 
+    getReloading(path: string): T | undefined {
+      if (!inflight.has(path) || cache.has(path)) return undefined;
+      const previous = cache.deferred(path);
+      return previous instanceof CachedFailure ? undefined : previous;
+    },
+
     failure(path: string): Error | undefined {
       const cached = cache.peek(path);
       return cached instanceof CachedFailure ? cached.error : undefined;

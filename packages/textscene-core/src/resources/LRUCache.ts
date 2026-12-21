@@ -40,6 +40,11 @@ export class LRUCache<V> {
     return this.map.get(key);
   }
 
+  /** The removed value a mounted reader may still be drawing, until its last unpin. */
+  deferred(key: string): V | undefined {
+    return this.deferredDisposals.get(key);
+  }
+
   set(key: string, value: V): void {
     const existing = this.map.get(key);
     if (!this.map.has(key) && this.isPinned(key)) this.pinnedInMap++;
