@@ -44,7 +44,8 @@ import type { ResourceSnapshot } from '../../../resources/reading';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
-import { liveTreeOf, resolveLiveEntry } from '../../../r3f/liveSceneTree';
+import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
+import { liveTreeOf } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
 import { resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
@@ -108,8 +109,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // answer, not the tree, so a scene that loads elsewhere does not rebuild the mixer.
   const candidates = useMemo(() => boneCandidatePaths(animations, scenePathOf), [animations, scenePathOf]);
   const skeletonsIn = useCallback(
-    ({ roots, ctx }: SharedLiveTree) =>
-      candidates.filter((path) => isSkeleton3D(resolveLiveEntry(path, roots, ctx))),
+    ({ roots, ctx }: SharedLiveTree) => {
+      const tree = poseTree(liveTreeOf(roots, ctx));
+      return candidates.filter((path) => isSkeleton3D(tree.at(path)?.step));
+    },
     [candidates]
   );
   const skeletonPaths = useLiveTreeSelection(skeletonsIn, sameElements) ?? candidates;
@@ -185,6 +188,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
 
   const { mixerRef, actionsRef } = useAnimationDriverMount({
     object: mixerRoot,
+    library: animations,
     clips,
     bind,
     nodePath,

@@ -1,3 +1,4 @@
+import { posedSkeletonOf } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { animatedPose } from '../../../nodes/3d/testing/animatedPose.testkit';
 import { it, expect } from 'vitest';
 import { poseTree, glbPoseNodes } from './glbPoseTree';
@@ -173,4 +174,24 @@ it('keeps the imported path after a renamed attachment changes joint', async () 
       expect(seat.localUnder(value).origin.x).toBe(8 * time);
     }
   }
+});
+
+it('shares global poses between authored and imported skeletons under one bone sample', async () => {
+  const { tree } = await rigScene(`[node name="Authored" type="Skeleton3D" parent="."]
+bones/0/name = "Armature"
+bones/1/name = "Hip"
+bones/1/parent = 0
+bones/2/name = "Sword"
+bones/2/parent = 1
+bones/2/position = Vector3(1.5, 0.5, 0)`);
+  const projected = poseTree(tree);
+  const patches = runPass(liveNodePatches, tree);
+  const pose = animatedPose('Hip', { rotation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } });
+  const read = (path: string) => {
+    const rig = posedSkeletonOf(projected.at(path)!, projected, patches);
+    return ['Armature', 'Hip', 'Sword'].map((name) => rig.globalPoseUnder(rig.findBone(name), pose));
+  };
+  const authored = read('Root/Authored');
+  expect(authored[2]!.origin.x).toBeCloseTo(-0.5);
+  expect(read('Root/Model/Skeleton3D')).toEqual(authored);
 });

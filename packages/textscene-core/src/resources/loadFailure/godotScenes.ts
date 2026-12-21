@@ -2,6 +2,13 @@ import type { TscnScene } from '../../parser/types';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { perObject } from '@textscene/utils/perObject';
 import type { ResourceLoader } from '../ResourceLoader';
+import type { ResourceProcessor } from '../createResourceProcessor';
+
+// Match the mounted resource until its replacement loads or fails.
+export function mountedResource<T>(source: ResourceProcessor<T>, path: string) {
+  const cached = source.getCached(path);
+  return cached === undefined ? source.getReloading?.(path) : cached;
+}
 
 // A microtask requests an outcome, as a tree builds in `getSnapshot`, where a request is forbidden.
 export const godotScenes = perObject((loader: ResourceLoader): CacheSource<TscnScene> => {
@@ -18,7 +25,7 @@ export const godotScenes = perObject((loader: ResourceLoader): CacheSource<TscnS
   };
   return {
     getCached(path) {
-      const scene = loader.scenes.getCached(path);
+      const scene = mountedResource(loader.scenes, path);
       if (!scene) return scene;
       const outcome = loader.loadOutcomes.getCached(path);
       if (outcome === undefined) requestOutcome(path);

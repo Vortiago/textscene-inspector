@@ -122,7 +122,7 @@ describe('applyGlbNodeOverrides on a Skeleton3D', () => {
     expect(applied.has('Skeleton3D')).toBe(true);
   });
 
-  it('warns only for motion_scale, once per frame', async () => {
+  it('accepts motion_scale for animation tracks', async () => {
     const { root, entries } = await loadRig();
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const rawProperties = { motion_scale: '2', show_rest_only: 'true', 'bones/0/enabled': 'false' };
@@ -131,10 +131,7 @@ describe('applyGlbNodeOverrides on a Skeleton3D', () => {
     applyGlbNodeOverrides(root, overrides, entries);
     applyGlbNodeOverrides(root, overrides, entries);
 
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]![0]).toContain('motion_scale');
-    expect(warn.mock.calls[0]![0]).toContain('#1035');
-    expect(warn.mock.calls[0]![0]).toContain('#1039');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('stays quiet for a property that changes no drawing', async () => {

@@ -61,6 +61,8 @@ export interface ResourceProcessor<T> {
   request(path: string): void;
   /** Null when the load failed: {@link failure} gives the reason. */
   getCached(path: string): T | null | undefined;
+  /** A mounted consumer's previous value during a refetch. Never a cache hit for a new request. */
+  getReloading?(path: string): T | undefined;
   /** The reason a cached load failed, or undefined when `path` holds no failure. */
   failure(path: string): Error | undefined;
   isCached(path: string): boolean;

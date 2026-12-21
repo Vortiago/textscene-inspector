@@ -3,7 +3,10 @@ import { sameData } from '../../../utils/sameData';
 import type * as THREE from 'three';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import type { BoneAttachment3DProperties } from '../../../nodes/3d/skeleton/boneattachment3d/types';
-import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
+import {
+  seatBoneAttachments,
+  type BoneAttachmentSeat,
+} from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
 import type { Skeleton3DProperties } from '../../../nodes/3d/skeleton3d/types';
 import type { Bone } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { projectTreeSettings } from '../../../parser/projectSettingsParser';
@@ -29,6 +32,7 @@ interface FrameSeat {
   bone: number;
   local: Transform3D;
   topLevel?: boolean;
+  rider?: BoneAttachmentSeat;
 }
 
 export interface GlbFrameSeats {
@@ -69,14 +73,11 @@ function readSeats(
       const binding = bindings.bindings.get(key);
       if (!binding) continue;
       const local = rider?.localUnder(null) ?? captured ?? props.transform!;
-      if (props.top_level) {
-        seats.set(frame.path, { bone: -1, local, topLevel: true });
-        continue;
-      }
-      // Captured poses also include modifier and driver updates that must keep following the joint.
+      // Only attachments that ride a joint directly inherit its animated transform.
       const relayed = bindings.updates?.relays?.placed.has(key);
-      const bone = binding.external || relayed ? -1 : (rider?.bone ?? -1);
-      seats.set(frame.path, { bone, local });
+      const detached = props.top_level || binding.external || relayed;
+      const bone = detached ? -1 : (rider?.bone ?? -1);
+      seats.set(frame.path, { bone, local, topLevel: props.top_level, rider: detached ? rider : undefined });
     }
   }
   return poses.size || seats.size ? { poses, seats } : EMPTY_SEATS;
