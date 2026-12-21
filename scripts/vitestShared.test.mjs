@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { maxWorkersFor, vmMemoryLimit, vmMemoryLimitFor } from '../vitest.shared.ts';
 
 const GB = 1024 ** 3;
@@ -44,4 +44,34 @@ describe('vmMemoryLimit', () => {
   it('stays at 70% of the V8 heap limit, expressed in MB', () => {
     expect(vmMemoryLimit).toMatch(/^\d+MB$/);
   });
+});
+
+it('shares one memory snapshot across independently loaded project configs', async ({ onTestFinished }) => {
+  const freemem = vi
+    .fn()
+    .mockReturnValueOnce(8 * GB)
+    .mockReturnValue(25 * GB);
+  vi.stubGlobal('textsceneVitestWorkers', undefined);
+  vi.doMock('node:os', async (original) => ({
+    ...(await original()),
+    freemem,
+    totalmem: () => 31 * GB,
+    availableParallelism: () => 12,
+  }));
+  onTestFinished(() => {
+    vi.doUnmock('node:os');
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+  for (const load of [
+    () => import('../apps/textscene-web/vitest.config.ts'),
+    () => import('../vitest.config.ts'),
+    () => import('./vitest.config.ts'),
+    () => import('../apps/textscene-vscode/vitest.config.ts'),
+  ]) {
+    vi.resetModules();
+    const config = await load();
+    expect(config.default.test.maxWorkers).toBe(2);
+  }
+  expect(freemem).toHaveBeenCalledTimes(1);
 });

@@ -6,7 +6,7 @@
 import { launchSwiftShaderBrowser } from '../../showcase/browser.mjs';
 import { acquireBuildLock } from './buildLock.mjs';
 import { warmUpGLContext } from './captureContext.mjs';
-import { assertPortFree, killPreviewGroup, startPreview, waitForServer } from './server.mjs';
+import { killPreviewGroup, startPreview, waitForServer } from './server.mjs';
 import { ensureWebBuilt } from './webBuild.mjs';
 
 /**
@@ -15,17 +15,16 @@ import { ensureWebBuilt } from './webBuild.mjs';
  * starts the browser: a capture that measures against Godot passes `launchGodotComparisonBrowser`.
  */
 export async function withPreviewBrowser(
-  { port, portEnvName, launchBrowser = launchSwiftShaderBrowser },
+  { port, portEnvName, strictPort = true, launchBrowser = launchSwiftShaderBrowser },
   work
 ) {
   const release = await acquireBuildLock({ portEnvName });
   try {
     ensureWebBuilt(release.ownerPath);
-    await assertPortFree(port, portEnvName);
-    const { proc, baseUrl } = startPreview(port, release.ownerPath);
+    const proc = startPreview(port, release.ownerPath, strictPort);
     let browser;
     try {
-      await waitForServer(`${baseUrl}/`);
+      const baseUrl = await waitForServer(proc, port, portEnvName);
       browser = await launchBrowser();
       await warmUpGLContext(browser);
       return await work(browser, baseUrl);
