@@ -7,6 +7,7 @@
 
 import { createContext, useContext, useMemo } from 'react';
 import { useLiveScenePassSelection } from '../liveScenePass';
+import { sameData } from '../../utils/sameData';
 import type { SceneScope, TscnNode } from '../../parser/types';
 import { canvasItemFieldsOf, type CanvasItemNodeFields } from './canvasItemFields';
 import {
@@ -257,6 +258,7 @@ function sameInherited(a: InheritedCanvasItemState, b: InheritedCanvasItemState)
     a.sampler.repeat === b.sampler.repeat &&
     a.clipOwner === b.clipOwner &&
     a.cullAlpha === b.cullAlpha &&
+    sameData(a.visibilityLayers, b.visibilityLayers) &&
     a.isCulled === b.isCulled &&
     a.sortsY === b.sortsY &&
     sameMaterial(a.material, b.material)

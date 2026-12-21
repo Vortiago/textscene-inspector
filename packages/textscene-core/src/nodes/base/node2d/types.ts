@@ -57,6 +57,7 @@ export interface Node2DProperties {
    * Per-item and not inherited by children.
    */
   light_mask: number;
+  visibility_layer: number;
   /**
    * CanvasItem `texture_filter` (`scene/main/canvas_item.h:52-60`). `0` is PARENT_NODE, the
    * default (`canvas_item.h:123`): the nearest ancestor's concrete value, else the viewport's.

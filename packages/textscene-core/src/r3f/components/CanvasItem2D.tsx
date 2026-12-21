@@ -133,6 +133,7 @@ export function CanvasItem2D({
     ),
     sampler,
     lightMask: props.light_mask,
+    visibilityLayer: props.visibility_layer,
     sequence: paint.own,
   });
   const clips = props.clip_children !== CanvasItemClipChildrenMode.DISABLED;

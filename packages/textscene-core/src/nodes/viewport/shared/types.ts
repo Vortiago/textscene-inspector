@@ -38,6 +38,7 @@ export interface ViewportProperties extends Omit<NodeProperties, 'transform'> {
   use_hdr_2d: boolean;
   use_debanding: boolean;
   audio_listener_enable_2d: boolean;
+  canvas_cull_mask: number;
   canvas_item_default_texture_filter: ViewportTextureFilter;
   canvas_item_default_texture_repeat: ViewportTextureRepeat;
   /** Whether a Window below draws inside this viewport rather than a viewport further up. */

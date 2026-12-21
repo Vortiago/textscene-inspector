@@ -23,13 +23,10 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   // One entry covers every 2D leaf and every Control.
   CanvasItem: {
     linterOnly: [
-      // A culling setting with no render equivalent: `visibility_layer` gates culling.
-      'visibility_layer',
       // The Node2D parser reads these parameters. Control has no template draw yet.
       'instance_shader_parameters/*',
     ],
-    reason:
-      'The CanvasItem base has no parser. The family parsers leave visibility_layer unread and only Node2D reads the instance parameters.',
+    reason: 'Only Node2D reads the instance parameters.',
   },
 
   Node: {
@@ -117,7 +114,6 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'vrs_texture',
       'snap_2d_vertices_to_pixel',
       'gui_snap_controls_to_pixels',
-      'canvas_cull_mask',
       'oversampling',
       'oversampling_override',
       'debug_draw',

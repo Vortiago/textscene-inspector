@@ -18,7 +18,7 @@ import {
 } from '../contexts/AnimatedValueContext';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../canvasPaintOrder';
-import type { CanvasItemState } from '../canvasItemState';
+import { CanvasCullMaskProvider, type CanvasItemState } from '../canvasItemState';
 import type { ItemPlacement, LitItemRead } from '../lighting2d/itemLightList';
 import {
   CanvasLighting2DContext,
@@ -245,6 +245,28 @@ describe('CanvasItem2D', () => {
       expect(material).toBeNull();
       expect(zFinal).toBe(2);
     });
+  });
+
+  it('gates the own pixels by every layer and restores them on a viewport edit', async () => {
+    const parent = makeNode({ visibility_layer: '2' });
+    const child = makeNode({ visibility_layer: '4' });
+    const pixels = { current: null as THREE.Group | null };
+    const scene = (mask: number) => (
+      <CanvasCullMaskProvider value={mask}>
+        <CanvasItem2D node={parent} props={node2DProps(parent)}>
+          <CanvasItem2D node={child} props={node2DProps(child)} pixelsRef={pixels} body={() => null} />
+        </CanvasItem2D>
+      </CanvasCullMaskProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(scene(6));
+    expect(pixels.current).not.toBeNull();
+    await renderer.update(scene(4));
+    expect(pixels.current).toBeNull();
+    await renderer.update(scene(2));
+    expect(pixels.current).toBeNull();
+    await renderer.update(scene(6));
+    expect(pixels.current).not.toBeNull();
+    await renderer.unmount();
   });
 
   describe('a modulate alpha under 0.007', () => {

@@ -26,6 +26,31 @@ function resultAt(results: ReadonlyMap<string, CanvasItemPassResult>, path: stri
   return result;
 }
 
+describe('canvasItemPass: visibility layers', () => {
+  it('keeps distinct ancestor masks through y-sort and starts a new chain at top level', () => {
+    const results = passOver(
+      parsed(`[node name="Root" type="Node2D"]
+y_sort_enabled = true
+
+[node name="Middle" type="Control" parent="."]
+visibility_layer = 2
+y_sort_enabled = true
+
+[node name="Child" type="GPUParticles2D" parent="Middle"]
+visibility_layer = 2
+
+[node name="Independent" type="GPUParticles2D" parent="Middle"]
+top_level = true
+visibility_layer = 4
+`)
+    );
+    const layers = (path: string) => resultAt(results, path).inherited.visibilityLayers;
+    expect(layers('Root/Middle')).toEqual([1, 2]);
+    expect(layers('Root/Middle/Child')).toBe(layers('Root/Middle'));
+    expect(layers('Root/Middle/Independent')).toEqual([4]);
+  });
+});
+
 describe('canvasItemPass: modulate', () => {
   it('hands down the product of every modulate from the chain start, own included, never self_modulate', () => {
     const results = passOver(

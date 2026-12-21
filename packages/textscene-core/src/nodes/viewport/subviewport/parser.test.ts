@@ -18,6 +18,14 @@ describe('parseSubViewport', () => {
     expect('transform' in result).toBe(false);
   });
 
+  it('keeps all 32 canvas layer bits, including a mask that shows nothing', () => {
+    const view = heading('SubViewport', { name: 'Screen' });
+    expect(parseSubViewport(view, {}).canvas_cull_mask).toBe(0xffffffff);
+    expect(parseSubViewport(view, { canvas_cull_mask: '-1' }).canvas_cull_mask).toBe(0xffffffff);
+    expect(parseSubViewport(view, { canvas_cull_mask: '2147483648' }).canvas_cull_mask).toBe(0x80000000);
+    expect(parseSubViewport(view, { canvas_cull_mask: '0' }).canvas_cull_mask).toBe(0);
+  });
+
   describe('size', () => {
     it('parses a Vector2i', () => {
       const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {

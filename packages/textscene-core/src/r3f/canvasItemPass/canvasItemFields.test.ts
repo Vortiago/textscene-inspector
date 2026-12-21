@@ -7,6 +7,7 @@ import '../nodes/index';
 
 const CANVAS_ITEM_LINES = `modulate = Color(0.2, 0.4, 0.9, 0.5)
 z_index = 3
+visibility_layer = 2147483648
 z_as_relative = false
 top_level = true
 use_parent_material = true
@@ -39,6 +40,7 @@ describe('canvasItemFieldsOf', () => {
     expect(node2D).toMatchObject({
       modulate: { r: 0.2, g: 0.4, b: 0.9, a: 0.5 },
       zIndex: 3,
+      visibilityLayer: 2147483648,
       zAsRelative: false,
       isTopLevel: true,
       usesParentMaterial: true,
@@ -57,6 +59,7 @@ describe('canvasItemFieldsOf', () => {
       local: null,
       modulate: { r: 1, g: 1, b: 1, a: 1 },
       zIndex: 0,
+      visibilityLayer: 1,
       zAsRelative: true,
       materialRef: undefined,
       usesParentMaterial: false,

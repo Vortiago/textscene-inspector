@@ -4,7 +4,12 @@
  * so `CanvasItem2D` and `ControlCanvasWalker` both take this state from here.
  */
 
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
+import {
+  canvasLayersVisible,
+  DEFAULT_CANVAS_CULL_MASK,
+  DEFAULT_VISIBILITY_LAYER,
+} from '../godot/rendering/canvasCull';
 import type { Rgba } from '../godot/math/math';
 import type { CanvasItemMaterialSlot } from '../resources/materials/canvasitemmaterial/kind';
 import type { CanvasItemMaterialProperties } from '../resources/materials/canvasitemmaterial/types';
@@ -34,10 +39,15 @@ export function node2dZStep(props: Pick<Node2DProperties, 'z_index' | 'z_as_rela
   return { zIndex: props.z_index, zAsRelative: props.z_as_relative };
 }
 
+const CanvasCullMask = createContext(DEFAULT_CANVAS_CULL_MASK);
+CanvasCullMask.displayName = 'CanvasCullMask';
+export const CanvasCullMaskProvider = CanvasCullMask.Provider;
+
 /** The parsed CanvasItem fields of one item, with its material and sampler already resolved. */
 export interface CanvasItemFields {
   /** What the item's parent hands it (`useInheritedCanvasState`). */
   inherited: InheritedCanvasItemState;
+  visibilityLayer?: number;
   modulate: Rgba;
   selfModulate: Rgba;
   zIndex: number;
@@ -83,6 +93,7 @@ export function useCanvasItemState(fields: CanvasItemFields): CanvasItemState {
   // children inherit. The light injection divides this value back out, so both read this one hook.
   const canvasModulate = useCanvasModulateFor(fields.material.properties);
   const tint = useCanvasItemTint(useTintInputs(fields), fields.inherited.modulate, canvasModulate);
+  const mask = useContext(CanvasCullMask);
   const keyAt = useCanvasKeyAt(zFinal);
   return {
     key: keyAt(fields.sequence),
@@ -94,7 +105,13 @@ export function useCanvasItemState(fields: CanvasItemFields): CanvasItemState {
     materialShader: materialShaderOf(fields.material),
     sampler: fields.sampler,
     lightMask: fields.lightMask,
-    isCulled: isCanvasItemCulled(fields.inherited, fields.modulate),
+    isCulled:
+      isCanvasItemCulled(fields.inherited, fields.modulate) ||
+      !canvasLayersVisible(
+        mask,
+        fields.visibilityLayer ?? DEFAULT_VISIBILITY_LAYER,
+        fields.inherited.visibilityLayers
+      ),
   };
 }
 

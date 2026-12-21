@@ -61,6 +61,8 @@ The settled pose sits at the same moment as a GPUParticles3D. It uses Godot's ow
 
 The canvas tests the transformed `visibility_rect` against the view, including its border (`renderer_canvas_cull.cpp:259`). The default is `Rect2(-100, -100, 200, 200)`. The pose holds outside all views. The emitter resumes when the rectangle returns. Once emission stops, the same lifetime and restart rules apply as for GPUParticles3D.
 
+The viewport's `canvas_cull_mask` must overlap the `visibility_layer` of the emitter and each parent canvas item. Each can match a different bit (`renderer_canvas_cull.cpp:115,310`). In `unit-gpuparticles2d-visibility-layers.tscn`, changing `Screen:canvas_cull_mask` from 3 to 5 switches which emitter draws. A mask of 6 excludes their parent.
+
 The copy writes each particle's first two transform rows, its colour and its custom data, as Godot's 2D copy does (`particles_copy.glsl:216-222`). With `local_coords` false the particles simulate in the canvas, and the copy draws them back through the inverse of the node's global transform. A rotated or scaled emitter therefore spawns where it sits, and its particles keep the canvas axes. With `local_coords` true the particles turn and scale with the node.
 
 `draw_order` draws by index, by lifetime or by reverse lifetime, from the system phase. A CanvasItemMaterial with `particles_animation` picks the flipbook cell from each particle's custom data. A `material` that is a ShaderMaterial of `shader_type canvas_item` shades every particle, and reads `INSTANCE_CUSTOM` and the particle colour in `COLOR`.

@@ -5,7 +5,8 @@
 
 import type { ParsedHeading } from '../../../parser/utils';
 import { parseAnisotropicFilteringLevel } from '../../../parser/projectSettingsParser';
-import { boolOr, enumOr, parseOptionalFloat, parseOptionalInt } from '../../../parser/valueParsers';
+import { boolOr, enumOr, intOr, parseOptionalFloat, parseOptionalInt } from '../../../parser/valueParsers';
+import { DEFAULT_CANVAS_CULL_MASK } from '../../../godot/rendering/canvasCull';
 import { parseNode } from '../../node/parser';
 import { MSAA_DISABLED, MSAA_MODES } from '../../../godot/rendering/msaa';
 import { SCREEN_SPACE_AA_MODES, ScreenSpaceAA } from '../../../godot/scene/viewport';
@@ -59,6 +60,12 @@ export function parseViewport(
     sdf_oversize: enumOr(properties.sdf_oversize, DEFAULT_SDF_OVERSIZE, SDF_OVERSIZES, context),
     sdf_scale: enumOr(properties.sdf_scale, DEFAULT_SDF_SCALE, SDF_SCALES, context),
     audio_listener_enable_2d: boolOr(properties.audio_listener_enable_2d, false, context),
+    canvas_cull_mask: intOr(
+      properties.canvas_cull_mask,
+      DEFAULT_CANVAS_CULL_MASK,
+      `${context}.canvas_cull_mask`,
+      'uint32'
+    ),
     canvas_item_default_texture_filter: enumOr(
       properties.canvas_item_default_texture_filter,
       VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER,
