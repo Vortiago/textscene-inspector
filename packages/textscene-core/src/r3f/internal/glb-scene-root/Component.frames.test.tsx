@@ -2,7 +2,7 @@
  * A typed node added below a Skeleton3D or BoneAttachment3D of an instanced GLB rides with that
  * node: its transform and its visibility reach the node's children.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode } from '../../../parser/types';
@@ -535,23 +535,38 @@ libraries = {&"": SubResource("Library")}`;
   }
 );
 
+async function referenceGlb(shear = false, second = false) {
+  return createGLBMesh(
+    nodesGlb(
+      [
+        { name: 'Armature', children: [1, 2] },
+        { name: 'Hip', children: [5] },
+        { name: 'Body', mesh: 0, skin: 0 },
+        { name: 'Branch', children: [4], translation: [1, 0, 0] },
+        { name: 'Target', translation: shear ? [0, 1, 0] : [2, 0, 0] },
+        { name: 'Knee', translation: [0, 1, 0] },
+        ...(second
+          ? [{ name: 'Second', children: [7, 8] }, { name: 'Foot' }, { name: 'Shoe', mesh: 0, skin: 1 }]
+          : []),
+      ],
+      { skins: [{ joints: [1, 5] }, ...(second ? [{ joints: [7] }] : [])] }
+    ),
+    NO_SIDECAR
+  );
+}
+
+const copyReference = `[node name="Copy" type="CopyTransformModifier3D" parent="Model/Armature/Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "Hip"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../../Branch/Target")
+settings/0/copy = 1`;
+
 it.each(['embedded', 'tree', 'target only', 'sheared parent'])(
   'copies the moving glTF target in a %s clip',
   async (source) => {
     const shear = source === 'sheared parent';
-    const glb = await createGLBMesh(
-      nodesGlb(
-        [
-          { name: 'Armature', children: [1, 2] },
-          { name: 'Hip' },
-          { name: 'Body', mesh: 0, skin: 0 },
-          { name: 'Branch', children: [4], translation: [1, 0, 0] },
-          { name: 'Target', translation: shear ? [0, 1, 0] : [2, 0, 0] },
-        ],
-        { skins: [{ joints: [1] }] }
-      ),
-      NO_SIDECAR
-    );
+    const glb = await referenceGlb(shear);
     const track = (name: string, x: number, end: number) =>
       new THREE.VectorKeyframeTrack(name + '.position', [0, 1], [x, 0, 0, end, 0, 0]);
     const only = source === 'target only';
@@ -579,12 +594,7 @@ ${
 transform = Transform3D(1,1,0, 0,1,0, 0,0,1, 1,0,0)`
     : ''
 }
-[node name="Copy" type="CopyTransformModifier3D" parent="Model/Armature/Skeleton3D"]
-setting_count = 1
-settings/0/apply_bone_name = "Hip"
-settings/0/reference_type = 1
-settings/0/reference_node = NodePath("../../../Branch/Target")
-settings/0/copy = 1`,
+${copyReference}`,
       source === 'tree' ? 'Root/Tree' : 'Root/Model/AnimationPlayer',
       { withTree: source === 'tree', seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
     );
@@ -614,3 +624,149 @@ settings/0/copy = 1`,
     }
   }
 );
+
+const socketReference = `[node name="Socket" type="BoneAttachment3D" parent="Model/Armature/Skeleton3D"]
+bone_name = "Hip"
+bone_idx = 0
+${copyReference.replace('Armature', 'Second').replace('Hip', 'Foot').replace('Branch/Target', 'Armature/Skeleton3D/Socket')}`;
+
+it.each(['bone only', 'position only', 'second rig', 'stationary armature'])(
+  'releases spatial and bone channels when the tree blends to %s',
+  async (next) => {
+    const second = next === 'second rig' || next === 'stationary armature';
+    const glb = await referenceGlb(false, second);
+    glb.animations = [
+      new THREE.AnimationClip('stretch', 1, [
+        ...(next === 'second rig'
+          ? [new THREE.VectorKeyframeTrack('Armature.position', [0], [2, 0, 0])]
+          : []),
+        new THREE.VectorKeyframeTrack('Hip.scale', [0], [3, 1, 1]),
+        new THREE.VectorKeyframeTrack('Knee.position', [0], [0, 5, 0]),
+        new THREE.QuaternionKeyframeTrack('Knee.quaternion', [0], [0, 0, 1, 0]),
+        new THREE.VectorKeyframeTrack('Branch.scale', [0], [3, 1, 1]),
+        new THREE.VectorKeyframeTrack('Branch.position', [0], [5, 0, 0]),
+      ]),
+      new THREE.AnimationClip('move', 1, [
+        ...(second
+          ? [new THREE.VectorKeyframeTrack('Foot.scale', [0], [5, 1, 1])]
+          : [new THREE.VectorKeyframeTrack('Hip.position', [0], [0, 0, 0])]),
+        ...(next === 'position only'
+          ? [new THREE.VectorKeyframeTrack('Branch.position', [0], [3, 0, 0])]
+          : []),
+      ]),
+    ];
+    const bind = vi.spyOn(THREE.AnimationMixer.prototype, 'clipAction');
+    onTestFinished(() => bind.mockRestore());
+    const { renderer } = await mountWithPlayer(
+      `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[sub_resource type="AnimationNodeAnimation" id="stretch"]
+animation = &"stretch"
+[sub_resource type="AnimationNodeAnimation" id="move"]
+animation = &"move"
+[sub_resource type="AnimationNodeBlend2" id="mix"]
+[sub_resource type="AnimationNodeBlendTree" id="tree"]
+nodes/a/node = SubResource("stretch")
+nodes/b/node = SubResource("move")
+nodes/mix/node = SubResource("mix")
+node_connections = [&"output", 0, &"mix", &"mix", 0, &"a", &"mix", 1, &"b"]
+[node name="Root" type="Node3D"]
+[node name="Tree" type="AnimationTree" parent="."]
+tree_root = SubResource("tree")
+anim_player = NodePath("../Model/AnimationPlayer")
+active = true
+parameters/mix/blend_amount = 0.5
+[node name="Model" parent="." instance=ExtResource("1")]
+${copyReference}
+${second ? socketReference : ''}`,
+      'Root/Tree',
+      { withTree: true, seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+    );
+    await settleLoads();
+    const actions = bind.mock.results.map((result) => result.value as THREE.AnimationAction);
+    const root = sceneRoot(renderer);
+    const advance = async (x: number, blended: boolean) => {
+      await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+      root.updateMatrixWorld(true);
+      expect(worldPosition(root, 'Target')).toEqual([x, 0, 0]);
+      expect(worldPosition(root, 'Hip')).toEqual([x, 0, 0]);
+      expect(root.getObjectByName('Hip')!.scale.x).toBe(blended ? 2 : 1);
+      const knee = root.getObjectByName('Knee')!;
+      expect(knee.position.y).toBe(blended ? 3 : 1);
+      expect(knee.quaternion.z).toBeCloseTo(blended ? Math.SQRT1_2 : 0);
+      if (second) {
+        expect(root.getObjectByName('Foot')!.scale.x).toBe(blended ? 3 : 5);
+        expect(worldPosition(root, 'Socket')).toEqual([x, 0, 0]);
+        expect(worldPosition(root, 'Foot')).toEqual([x, 0, 0]);
+      }
+    };
+    await play();
+    await advance(next === 'position only' ? 8 : 7, true);
+    for (const action of actions) action.setEffectiveWeight(action.getClip().name === 'move' ? 1 : 0);
+    await advance(next === 'position only' ? 5 : 3, false);
+  }
+);
+
+it('updates every rig reading the same animated glTF target', async () => {
+  const rigs = Array.from({ length: 32 }, (_, i) => i);
+  const glb = await createGLBMesh(
+    nodesGlb(
+      [
+        ...rigs.flatMap((i) => [
+          { name: 'Rig' + i, children: [3 * i + 1, 3 * i + 2] },
+          { name: 'Hip' + i },
+          { name: 'Body' + i, mesh: 0, skin: i },
+        ]),
+        { name: 'Branch', children: [3 * rigs.length + 1] },
+        { name: 'Target', translation: [2, 0, 0] },
+      ],
+      { skins: rigs.map((i) => ({ joints: [3 * i + 1] })) }
+    ),
+    NO_SIDECAR
+  );
+  glb.animations = [
+    new THREE.AnimationClip('follow', 1, [new THREE.VectorKeyframeTrack('Target.position', [0], [6, 0, 0])]),
+  ];
+  const { renderer } = await mountWithPlayer(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${rigs.map((i) => copyReference.replace('Armature', 'Rig' + i).replace('Hip', 'Hip' + i)).join('\n')}`,
+    'Root/Model/AnimationPlayer',
+    { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+  );
+  await settleLoads();
+  await play();
+  await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+  const root = sceneRoot(renderer);
+  root.updateMatrixWorld(true);
+  for (const i of rigs) expect(worldPosition(root, 'Hip' + i)).toEqual([6, 0, 0]);
+});
+
+it('copies an animated bone attachment into a rig with no tracks', async () => {
+  const glb = await referenceGlb(false, true);
+  glb.animations = [
+    new THREE.AnimationClip('reach', 1, [new THREE.VectorKeyframeTrack('Hip.position', [0], [6, 0, 0])]),
+  ];
+  const { renderer } = await mountWithPlayer(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${socketReference}`,
+    'Root/Model/AnimationPlayer',
+    { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+  );
+  await settleLoads();
+  const root = sceneRoot(renderer);
+  const advance = async (x: number) => {
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+    root.updateMatrixWorld(true);
+    for (const name of ['Hip', 'Socket', 'Foot']) expect(worldPosition(root, name), name).toEqual([x, 0, 0]);
+  };
+  await play();
+  await advance(6);
+  await stop();
+  await advance(0);
+});

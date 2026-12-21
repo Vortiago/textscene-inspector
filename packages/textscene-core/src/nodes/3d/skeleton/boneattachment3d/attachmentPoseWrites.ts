@@ -63,6 +63,7 @@ type WriteOther = (path: string, bone: number, transform: Transform3D) => void;
 export interface AttachmentFrame {
   playbackInputs(): unknown;
   spatialLocals(): ReadonlyMap<string, Transform3D>;
+  riderSources(): ReadonlySet<string>;
   otherTargets: readonly string[];
   retainedRiders: readonly string[];
   followsMixerOrder: boolean;
@@ -444,6 +445,14 @@ export function writeAttachmentPoses(
     });
     return locals;
   });
+  const riderSources = perObject((rig: Rig) => {
+    const sources = new Set<string>();
+    for (const path of spatialLocals(rig).keys()) {
+      const binding = bindings.get(path);
+      if (binding?.skeleton && !binding.overridePose) sources.add(binding.skeleton.path);
+    }
+    return sources;
+  });
   const frameOf = perObject((rig: Rig): AttachmentFrame => {
     const nodes = modifiersAt(rig.link);
     const { riders, notifications, route } = effectsOf(rig);
@@ -452,6 +461,7 @@ export function writeAttachmentPoses(
     let inputs: unknown;
     return {
       spatialLocals: () => spatialLocals(rig),
+      riderSources: () => riderSources(rig),
       playbackInputs() {
         if (inputs) return inputs;
         const reads = this.modifiers.reads.map(({ modifierPath, target }) =>
@@ -578,6 +588,19 @@ export function writeAttachmentPoses(
     affectedSeats,
     frames,
     spatialFrame,
+    riderFrames(roots: ReadonlySet<string>, imported: ReadonlyMap<string, unknown>) {
+      const paths = new Set<string>();
+      for (const path of roots) {
+        const rig = rigs.get(path);
+        if (!rig) continue;
+        for (const source of riderSources(rig)) {
+          if (imported.has(source) && rigs.has(source)) paths.add(source).add(path);
+        }
+      }
+      const result = new Map<string, AttachmentFrame>();
+      for (const path of imported.keys()) if (paths.has(path)) result.set(path, frameOf(rigs.get(path)!));
+      return result;
+    },
     sampledModifiers,
     relayPaths,
     relays: relays?.finish(),

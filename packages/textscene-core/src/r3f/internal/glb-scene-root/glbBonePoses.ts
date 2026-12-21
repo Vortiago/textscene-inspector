@@ -203,7 +203,7 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     for (const [path, imported] of bySkeleton) {
       const scenePath = pathUnder(rootPath, path);
       const rig = rigs.get(scenePath);
-      if (!rig?.hasModifiers) continue;
+      if (!rig || (!rig.hasModifiers && !frames?.frames.has(scenePath))) continue;
       const joints = bound.get(path) ?? imported;
       const bones = rig.posesUnder(null).rig.bones;
       // Separate mixer channels from the final joints so an unchanged key never reads last frame's edit.
@@ -238,7 +238,17 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       bind: (clips: THREE.AnimationClip[]) => clips.map((clip) => bindJointTracks(clip, targets, publish)),
     };
   }
-  return { bySkeleton, content, bindClips, bound, riders, follow, spatialTracks, mixerBindings };
+  return {
+    bySkeleton,
+    content,
+    bindClips,
+    bound,
+    riders,
+    follow,
+    spatialTracks,
+    mixerBindings,
+    hasAnimations: !!animated?.size,
+  };
 });
 
 function mixedPose(
@@ -250,11 +260,17 @@ function mixedPose(
   frames: ReturnType<typeof playbackFrames> | undefined,
   placement: ReturnType<typeof mixerPlacementInputs>
 ) {
-  const readers = new Map<THREE.Object3D, string[]>();
+  const readers = new Map<THREE.Object3D | string, string[]>();
   for (const [path, frame] of frames?.frames ?? []) {
+    const read = (object: THREE.Object3D | string) => {
+      const paths = readers.get(object);
+      if (paths) paths.push(path);
+      else readers.set(object, [path]);
+    };
+    for (const source of frame.riderSources()) read(source);
     for (const input of frame.spatialLocals().keys()) {
       const object = spatial.get(input);
-      if (object) readers.set(object, [...(readers.get(object) ?? []), path]);
+      if (object) read(object);
     }
   }
   const played = new Map<string, ModifierPlayback>();
@@ -273,6 +289,7 @@ function mixedPose(
       },
     },
     {
+      blendsBones: true,
       read(path, base) {
         const object = spatial.get(path);
         const parts = object && active.get(object);
@@ -286,13 +303,16 @@ function mixedPose(
       present: () => undefined,
     }
   )(frames, placement);
+  const includeReaders = (source: THREE.Object3D | string) => {
+    for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
+  };
   const written = new Set<string>();
   const out = new Map<string, BoneTransport>();
   return (channels: ReadonlyMap<THREE.Object3D, ReadonlySet<string>>, elapsed?: number) => {
     active = channels;
     keyed.clear();
     for (const [sample, parts] of channels) {
-      for (const path of readers.get(sample) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
+      includeReaders(sample);
       const joint = samples.get(sample);
       if (!joint) continue;
       const pose: BonePose = {};
@@ -303,6 +323,8 @@ function mixedPose(
       bones.set(joint.name, pose);
       keyed.set(joint.path, bones);
     }
+    // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
+    for (const source of keyed.keys()) includeReaders(source);
     const restarts = !written.size || elapsed === undefined;
     const delta = restarts ? 0 : elapsed;
     out.clear();

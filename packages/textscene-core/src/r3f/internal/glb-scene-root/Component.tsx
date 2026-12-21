@@ -106,9 +106,11 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
       rigs.set(link.path, rig);
       if (rig.hasModifiers) modified.add(link.path);
     }
-    if (modified.size) tracks ??= [...joints.spatialTracks(rootPath).keys()];
+    if (modified.size && joints.hasAnimations) tracks ??= [...joints.spatialTracks(rootPath).keys()];
     const playback =
-      modified.size && tracks?.length ? playbackFrames(tree, snapshot, modified, tracks) : undefined;
+      modified.size && tracks && (tracks.length || bindings.bindings.size)
+        ? playbackFrames(tree, snapshot, modified, tracks, rigs)
+        : undefined;
     return { seats, rigs, playback };
   };
 }

@@ -870,3 +870,38 @@ describe('the repo config', () => {
     expect(godot.rules?.['frame/use-box-transform']).toBeUndefined();
   });
 });
+
+describe('grouping renderer inputs by key', () => {
+  const eslint = new ESLint({ cwd: findRepoRoot() });
+  const reports = async (code, file = 'r3f/example.ts') => {
+    const [result] = await eslint.lintText(code, { filePath: 'packages/textscene-core/src/' + file });
+    return result.messages.filter((message) => message.fatal || message.ruleId === 'frame/no-group-copy');
+  };
+  const append = 'groups.set(key, [...(groups.get(key) ?? []), item]);';
+  it('rejects repeated copies of the same group', async () => {
+    expect(await reports('for (const item of items) if (key) ' + append)).toMatchObject([
+      { messageId: 'groupCopy' },
+    ]);
+    expect(
+      await reports(
+        'while (ready) this.groups.set(item.id, [...this.groups.get(item.id), item]);',
+        'nodes/example.tsx'
+      )
+    ).toMatchObject([{ messageId: 'groupCopy' }]);
+  });
+  it('allows different inputs, a single copy and appending in place', async () => {
+    expect(
+      await reports(
+        append +
+          `
+      for (const item of items) {
+        groups.set(key, [...other.get(key), item]);
+        groups.set(key, [...groups.get(otherKey), item]);
+        groups.get(key).push(item);
+        const later = () => ${append}
+      }`
+      )
+    ).toEqual([]);
+    expect(await reports('for (const item of items) ' + append, 'r3f/example.test.ts')).toEqual([]);
+  });
+});
