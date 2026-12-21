@@ -57,6 +57,14 @@ export function matrixToTransform3D(m: THREE.Matrix4): Transform3D {
 }
 
 /**
+ * @canonical A Three object's local Transform3D from its position, quaternion and scale
+ * Reads the latest parts without updating the source object's matrix.
+ */
+export function objectLocalTransform3D(object: THREE.Object3D): Transform3D {
+  return matrixToTransform3D(new THREE.Matrix4().compose(object.position, object.quaternion, object.scale));
+}
+
+/**
  * `Node3D::get_global_transform` (`node_3d.cpp:655-660`) of `object`: each ancestor's local
  * transform as a `real_t` field holds it, composed from the root in float. Not `matrixWorld`,
  * which three composes in double. Each `matrix` must be current.

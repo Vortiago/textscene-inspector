@@ -356,7 +356,7 @@ function PlainNode({ node: authored, path, groups, children: extraChildren }: Pl
                 <ParentTypeProvider value={node.type}>
                   <ControlCanvasSpace node={node} path={path}>
                     {followsRelay ? (
-                      <RelayTarget path={path} node={node}>
+                      <RelayTarget path={path} node={componentNode}>
                         {drawn}
                       </RelayTarget>
                     ) : (

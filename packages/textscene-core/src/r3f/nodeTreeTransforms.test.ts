@@ -3,7 +3,12 @@ import * as THREE from 'three';
 import type { TscnNode } from '../parser/types.js';
 import type { Transform3D } from '../godot/math/transform3d.js';
 import { identityTransform3D, multiplyTransform3D, storedTransform3D } from '../godot/math/transform3d.js';
-import { globalMatrix3D, matrixToTransform3D, realGlobalTransform3D } from './nodeTreeTransforms.js';
+import {
+  globalMatrix3D,
+  matrixToTransform3D,
+  objectLocalTransform3D,
+  realGlobalTransform3D,
+} from './nodeTreeTransforms.js';
 
 function translation(x: number, y: number, z: number): Transform3D {
   return { ...identityTransform3D(), origin: { x, y, z } };
@@ -25,6 +30,17 @@ function originOf(path: string, nodes: TscnNode[], paths: string[]): number[] {
   const e = globalMatrix3D(path, nodeByPath).elements;
   return [e[12]!, e[13]!, e[14]!];
 }
+
+it('reads the current local parts without updating a stale imported matrix', () => {
+  const parent = new THREE.Group();
+  parent.position.x = 10;
+  const object = new THREE.Group();
+  parent.add(object);
+  parent.updateMatrixWorld();
+  object.position.set(5, 1, 2);
+  expect(objectLocalTransform3D(object)).toEqual(translation(5, 1, 2));
+  expect(object.matrix).toEqual(new THREE.Matrix4());
+});
 
 describe('globalMatrix3D', () => {
   it('composes a Node3D chain root to leaf', () => {

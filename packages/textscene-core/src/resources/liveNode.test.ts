@@ -4,7 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { SceneScope } from '../parser/types';
-import { instanceHeadingOf, liveInstancePath, withFallbackScope, type LiveNode } from './liveNode';
+import {
+  instanceHeadingOf,
+  liveClassOf,
+  liveInstancePath,
+  withFallbackScope,
+  type LiveNode,
+} from './liveNode';
 
 const scopeWith = (id: string, path: string): SceneScope => ({
   externalResources: [{ id, type: 'PackedScene', path }],
@@ -51,6 +57,22 @@ describe('withFallbackScope', () => {
   it('returns a node that carries a scope unchanged', () => {
     const own = node({ scope: scopeWith('1', 'res://own.tscn') });
     expect(withFallbackScope(own, fallback)).toBe(own);
+  });
+});
+
+describe('liveClassOf', () => {
+  it('keeps the class of a typed host', () => {
+    const glbHost = { type: 'Node3D', properties: {} };
+    expect(liveClassOf(node({ type: 'GLBSceneRoot', glbHost }))).toBe('Node3D');
+  });
+
+  it('keeps an untyped instance out of the Node3D family', () => {
+    const glbHost = { type: 'Node', properties: {} };
+    expect(liveClassOf(node({ type: 'GLBSceneRoot', glbHost }))).toBe('Node');
+  });
+
+  it('leaves a standalone GLB unchanged', () => {
+    expect(liveClassOf(node({ type: 'GLBSceneRoot' }))).toBe('GLBSceneRoot');
   });
 });
 
