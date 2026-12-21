@@ -490,6 +490,45 @@ int stepUp(inout int x) { x += 1; return x * 10; } int probe(int a) { int b = a;
 | `1` | `22` |
 | `-1` | `0` |
 
+### Probe `function-in-and-const-before-inout`, 16 input rows
+
+```glsl
+struct image2D { float x; };
+float change(inout image2D a) { a.x = 2.0; return a.x; }
+vec3 read_vals(in image2D a, const image2D b, float c, float ignored) { return vec3(a.x, b.x, c); }
+vec3 probe(float x) { image2D a = image2D(x); return read_vals(a, a, a.x + 1.0, change(a)); }
+```
+
+| `x` | Godot gives |
+| --- | --- |
+| `0.0` | `(2.0, 0.0, 1.0)` |
+| `-0.0` | `(2.0, -0.0, 1.0)` |
+| `1.0` | `(2.0, 1.0, 2.0)` |
+| `-1.0` | `(2.0, -1.0, 0.0)` |
+| `1e-40` | `(2.0, 1e-40, 1.0)` |
+| `inf` | `(2.0, inf, inf)` |
+| `-inf` | `(2.0, -inf, -inf)` |
+| `NaN` | `(2.0, NaN, NaN)` |
+
+### Probe `function-stepped-index-before-inout`, 16 input rows
+
+```glsl
+float change(inout float x) { x = 2.0; return x; }
+float read_val(float x, float ignored) { return x; }
+vec2 probe(float x) { float a[2] = float[2](x, 5.0); int i = 0;
+float value = read_val(a[i++], change(a[0])); return vec2(value, float(i)); }
+```
+
+| `x` | Godot gives |
+| --- | --- |
+| `0.0` | `(2.0, 1.0)` |
+| `-0.0` | `(2.0, 1.0)` |
+| `1.0` | `(2.0, 1.0)` |
+| `1e-40` | `(2.0, 1.0)` |
+| `inf` | `(2.0, 1.0)` |
+| `-inf` | `(2.0, 1.0)` |
+| `NaN` | `(2.0, 1.0)` |
+
 ### Probe `function-inout-read-after-a-writing-argument`, 16 input rows
 
 ```glsl
@@ -1187,6 +1226,45 @@ int stepUp(inout int x) { x += 1; return x * 10; } int probe(int a) { int b = a;
 | `1` | `22` |
 | `-1` | `0` |
 
+### Probe `function-in-and-const-before-inout`, 16 input rows
+
+```glsl
+struct image2D { float x; };
+float change(inout image2D a) { a.x = 2.0; return a.x; }
+vec3 read_vals(in image2D a, const image2D b, float c, float ignored) { return vec3(a.x, b.x, c); }
+vec3 probe(float x) { image2D a = image2D(x); return read_vals(a, a, a.x + 1.0, change(a)); }
+```
+
+| `x` | Godot gives |
+| --- | --- |
+| `0.0` | `(2.0, 0.0, 1.0)` |
+| `-0.0` | `(2.0, -0.0, 1.0)` |
+| `1.0` | `(2.0, 1.0, 2.0)` |
+| `-1.0` | `(2.0, -1.0, 0.0)` |
+| `1e-40` | `(2.0, 1e-40, 1.0)` |
+| `inf` | `(2.0, inf, inf)` |
+| `-inf` | `(2.0, -inf, -inf)` |
+| `NaN` | `(2.0, NaN, NaN)` |
+
+### Probe `function-stepped-index-before-inout`, 16 input rows
+
+```glsl
+float change(inout float x) { x = 2.0; return x; }
+float read_val(float x, float ignored) { return x; }
+vec2 probe(float x) { float a[2] = float[2](x, 5.0); int i = 0;
+float value = read_val(a[i++], change(a[0])); return vec2(value, float(i)); }
+```
+
+| `x` | Godot gives |
+| --- | --- |
+| `0.0` | `(2.0, 1.0)` |
+| `-0.0` | `(2.0, 1.0)` |
+| `1.0` | `(2.0, 1.0)` |
+| `1e-40` | `(2.0, 1.0)` |
+| `inf` | `(2.0, 1.0)` |
+| `-inf` | `(2.0, 1.0)` |
+| `NaN` | `(2.0, 1.0)` |
+
 ### Probe `function-inout-read-after-a-writing-argument`, 16 input rows
 
 ```glsl
@@ -1373,6 +1451,19 @@ void f(out in float x) { x = 1.0; } float probe(float a) { return a; }
 ```
 
 Godot does not compile this shader: Godot refuses it at line 1, `Expected a valid data type for argument.`. The transpiler refuses it too.
+
+### Probe `texture-array-index-before-coordinate-write`, 2 input rows
+
+```glsl
+uniform sampler2D s[2] : filter_nearest;
+float advance(inout int i) { i = 1 - i; return 0.375; }
+vec4 probe(int index) { int i = index; return texture(s[i], vec2(advance(i), 0.25)); }
+```
+
+| `index` | Godot gives |
+| --- | --- |
+| `0` | `(0.06666667, 0.007843138, 0.04705883, 0.9215687)` |
+| `1` | `(0.003921569, 0.007843138, 0.019607844, 1.0)` |
 
 ## `void`
 

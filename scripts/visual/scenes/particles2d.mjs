@@ -41,6 +41,8 @@ export const PARTICLES_2D_SCENES = [
   { name: 'cpuparticles2d-normal-map', file: 'unit-cpuparticles2d-normal-map.tscn', mode: '2d' },
   // The variables: global and local coordinates, a flipbook, the draw orders and the untextured quad.
   { name: 'gpuparticles2d', file: 'unit-gpuparticles2d.tscn' },
+  // The variables: an initial colour ramp and a canvas shader sampling it with an inout argument.
+  { name: 'gpuparticles2d-initial-ramp', file: 'unit-gpuparticles2d-initial-ramp.tscn' },
   // The variables: the trail's sections, its rows, its flipbook cell and a shaded ribbon.
   { name: 'gpuparticles2d-trails', file: 'unit-gpuparticles2d-trails.tscn' },
   // The one variable: the sub-emitter of a GPUParticles2D, at a constant frequency and at the end.

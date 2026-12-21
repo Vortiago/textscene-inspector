@@ -11,14 +11,13 @@ import {
   isArrayValue,
   leafTypes,
   leavesOf,
-  type StructOf,
   uniformViewId,
   type Value,
   valueOfLeaves,
   variablesOf,
   variablesWithLeaves,
 } from './emitValue.js';
-import type { Argument } from './shaderTree.js';
+import type { Argument, StructOf } from './shaderTree.js';
 import { SamplerChoice } from './textureCalls.js';
 import { perObject } from '@textscene/utils/perObject';
 
@@ -103,7 +102,7 @@ export class CalledFunctions {
   private functionNamed(name: string, args: readonly (Value | undefined)[]): GlslFunction {
     const tree = this.trees.get(name);
     if (tree === undefined) throw new Error(`expected a function ${name} in the shader`);
-    const samplers = samplerArguments(tree.lowered.arguments, args);
+    const samplers = samplerArguments(tree.lowered.arguments, args, this.structOf);
     const views = viewArguments(tree, args);
     const key = [
       name,
@@ -149,7 +148,7 @@ class GlslFunction {
   ) {
     const definition = tree.lowered;
     const typesOf = (argument: Argument) => {
-      if (isTextureArgument(argument.type)) return samplerLeafTypes(fixed.get(argument.name)!);
+      if (isTextureArgument(argument.type, this.structOf)) return samplerLeafTypes(fixed.get(argument.name)!);
       if (fixed.has(argument.name)) return [];
       return leafTypes(argument.type, argument.arraySize ?? 0, structOf);
     };
@@ -197,7 +196,7 @@ class GlslFunction {
   } {
     const leaves = this.parameters.flatMap(({ argument }, index) => {
       if (argument.qualifier === 'out') return [];
-      if (isTextureArgument(argument.type)) return samplerLeaves(args[index]!);
+      if (isTextureArgument(argument.type, this.structOf)) return samplerLeaves(args[index]!);
       if (this.fixed.has(argument.name)) return [];
       return this.leavesOfValue(args[index]!, argument.type, argument.arraySize ?? 0);
     });
@@ -247,7 +246,7 @@ class GlslFunction {
         continue;
       }
       const leaves = given[next++]!;
-      if (isTextureArgument(argument.type)) {
+      if (isTextureArgument(argument.type, this.structOf)) {
         names.set(argument.name, samplerParameter(this.fixed.get(argument.name)!, leaves));
         continue;
       }
@@ -297,16 +296,18 @@ export function parameterValue(
 }
 
 /** A sampler, or a template's texture that a call combines with a sampler: GLSL passes both as opaque. */
-const isTextureArgument = (type: string) => isSamplerType(type) || isTextureType(type);
+const isTextureArgument = (type: string, structOf: StructOf) =>
+  (isSamplerType(type) || isTextureType(type)) && !structOf(type);
 
 /** The value each sampler argument is given, by name. */
 function samplerArguments(
   parameters: readonly Argument[],
-  args: readonly (Value | undefined)[]
+  args: readonly (Value | undefined)[],
+  structOf: StructOf
 ): ReadonlyMap<string, Value> {
   return new Map(
     parameters.flatMap((argument, index) =>
-      isTextureArgument(argument.type) ? [[argument.name, args[index]!] as const] : []
+      isTextureArgument(argument.type, structOf) ? [[argument.name, args[index]!] as const] : []
     )
   );
 }

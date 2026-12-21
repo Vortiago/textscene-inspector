@@ -2,8 +2,7 @@ import type { CallNode, Expression, OperatorNode } from '../../language/shaderTr
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { writtenArguments } from '../../language/outArguments.js';
-import { isMultisampleType, opaqueTypeInfo } from '../../language/types.js';
-import { isOpaqueType } from '../../template/glslTypes.js';
+import { isMultisampleType, isOpaqueType, opaqueTypeInfo } from '../../language/types.js';
 import { atomicOperationOf } from '../../template/glslBuiltIns.js';
 import { builtIn, builtInWithOutputs, type BuiltIn, type BuiltInWithOutputs } from './builtInFunctions.js';
 import type { ExpressionCompiler } from './expressions.js';

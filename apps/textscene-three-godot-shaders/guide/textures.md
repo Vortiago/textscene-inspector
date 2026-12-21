@@ -261,6 +261,19 @@ vec4 probe(int index) { return texture(s[index], vec2(0.375, 0.25)); }
 | `0` | `(0.06666667, 0.007843138, 0.04705883, 0.9215687)` |
 | `1` | `(0.003921569, 0.007843138, 0.019607844, 1.0)` |
 
+### Probe `texture-array-index-before-coordinate-write`, 2 input rows
+
+```glsl
+uniform sampler2D s[2] : filter_nearest;
+float advance(inout int i) { i = 1 - i; return 0.375; }
+vec4 probe(int index) { int i = index; return texture(s[i], vec2(advance(i), 0.25)); }
+```
+
+| `index` | Godot gives |
+| --- | --- |
+| `0` | `(0.06666667, 0.007843138, 0.04705883, 0.9215687)` |
+| `1` | `(0.003921569, 0.007843138, 0.019607844, 1.0)` |
+
 ### Probe `texture-array-computed-argument`, 2 input rows
 
 ```glsl

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { mat2, uniform, vec2, vec4 } from 'three/tsl';
 import { Vector2 } from 'three';
 import type { Node } from 'three/webgpu';
-import { generatedFragmentShader } from '../generatedShader.testkit.js';
+import { fragmentSamples, generatedFragmentShader } from '../generatedShader.testkit.js';
 import { ShadingLanguageError } from './shadingLanguageError.js';
 import { transpileShadingLanguage } from './transpile.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
@@ -137,6 +137,39 @@ describe('transpileShadingLanguage', () => {
     ].join('\n');
     expect(glslOf(source)).toMatch(/vec4 sl\d+_read \( int p0 \)/);
   });
+
+  it('samples a ramp at a coordinate computed by an inout call', () => {
+    const source = [
+      'uniform sampler2D background;',
+      'uniform sampler2D ramp;',
+      'float next_uv(inout float seed) { seed += 0.25; return seed; }',
+      'vec4 probe(float seed) {',
+      '  vec4 base = texture(background, vec2(0.5));',
+      '  return base * texture(ramp, vec2(next_uv(seed)));',
+      '}',
+    ].join('\n');
+    const shader = transpileShadingLanguage(source);
+    const result = shader.functions.get('probe')!.call([uniform(0.25)]);
+    expect(fragmentSamples(colourOf(result))).toContain(shader.parameters.get('ramp')!.textureNodes![0]);
+  });
+
+  it.each(['image2D', 'texture2D', 'sampler', 'samplerSettings'])(
+    'reads a vector field of a user struct named %s inside a helper',
+    (type) => {
+      const glsl = glslOf(
+        [
+          `struct ${type} { vec2 point; };`,
+          `float read_val(${type} a) { return length(a.point); }`,
+          `float probe(vec2 point) { return read_val(${type}(point)); }`,
+        ].join('\n'),
+        [uniform(new Vector2(1, 2))]
+      );
+      // The helper must read its argument. A mistaken sampler captures an uninitialised local instead.
+      const parameter = glsl.match(/\bfloat\s+\w+\s*\(\s*(?:in\s+)?vec2\s+(\w+)\s*\)/)?.[1];
+      expect(parameter).toBeDefined();
+      expect(glsl.match(/\blength\s*\(\s*(\w+)\s*\)/)?.[1]).toBe(parameter);
+    }
+  );
 
   it('declares a sampler for each uniform while two read one default texture', () => {
     const source = [

@@ -118,7 +118,7 @@ class FunctionCheck {
   }
 
   private declaration(declaration: DeclarationNode): string | undefined {
-    if (!this.isType(declaration.type)) return `a declaration of type ${declaration.type}`;
+    if (!this.isValueType(declaration.type)) return `a declaration of type ${declaration.type}`;
     const scope = this.scopes.at(-1)!;
     // The body's names share one scope with the arguments and the globals, as Godot looks them up.
     const isBody = this.scopes.length === 2;
@@ -204,7 +204,8 @@ class FunctionCheck {
 
   private expression(expression: Expression): string | undefined {
     if (isCall(expression)) return this.call(expression, false);
-    if (!this.isType(expression.type)) return `a ${expression.kind} of type ${expression.type}`;
+    if (!isSamplerType(expression.type) && !this.isValueType(expression.type))
+      return `a ${expression.kind} of type ${expression.type}`;
     const { line, column } = expression.position;
     if (!(line >= 1 && column >= 1)) return `a ${expression.kind} at no line and column`;
     switch (expression.kind) {
@@ -319,6 +320,8 @@ class FunctionCheck {
         return `a ${operand.type} for the argument ${argument.name} of ${call.function}`;
       if (call.qualifiers[index] !== argument.qualifier)
         return `the qualifier ${call.qualifiers[index]} for the argument ${argument.name} of ${call.function}`;
+      if (!!call.constInputs?.[index] !== !!argument.isConst)
+        return `the wrong const qualifier for the argument ${argument.name} of ${call.function}`;
       if (argument.qualifier !== 'in' && !PLACE_KINDS.has(operand.kind))
         return `a ${operand.kind} for the ${argument.qualifier} argument ${argument.name} of ${call.function}`;
       return this.expression(operand);
@@ -350,9 +353,8 @@ class FunctionCheck {
     return this.expression(target) ?? this.expression(value);
   }
 
-  private isType(type: string): boolean {
-    if (shapeOf(type) !== undefined || isSamplerType(type)) return true;
-    return this.structs.some((struct) => struct.name === type);
+  private isValueType(type: string): boolean {
+    return shapeOf(type) !== undefined || this.structs.some((struct) => struct.name === type);
   }
 }
 

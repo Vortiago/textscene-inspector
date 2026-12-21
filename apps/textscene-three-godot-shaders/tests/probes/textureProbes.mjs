@@ -295,6 +295,16 @@ function passingProbes() {
       { textures: { s: [FLAT, textureSpec('flat', 2, 2)] }, inputs: [[0], [1]] }
     ),
     textureProbe(
+      'array-index-before-coordinate-write',
+      ['sampler2D', 'filter_nearest', 'texture(sampler2D,vec2)', 'inout'],
+      [
+        'uniform sampler2D s[2] : filter_nearest;',
+        'float advance(inout int i) { i = 1 - i; return 0.375; }',
+        'vec4 probe(int index) { int i = index; return texture(s[i], vec2(advance(i), 0.25)); }',
+      ].join('\n'),
+      { textures: { s: [FLAT, textureSpec('flat', 2, 2)] }, inputs: [[0], [1]] }
+    ),
+    textureProbe(
       'array-computed-argument',
       ['sampler2D', 'filter_nearest', 'texture(sampler2D,vec2)'],
       'uniform sampler2D s[2] : filter_nearest;\nvec4 read(sampler2D t) { return texture(t, vec2(0.375, 0.25)); }\nvec4 probe(int index) { return read(s[index]); }',
