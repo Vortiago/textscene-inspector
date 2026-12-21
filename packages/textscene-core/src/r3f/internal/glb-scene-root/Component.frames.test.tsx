@@ -8,6 +8,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode } from '../../../parser/types';
 import { fileBytes } from '@textscene/dev-kit';
 import { join } from 'node:path';
+import { degToRad } from '../../../godot/math/math';
 import { parseTscnContent } from '../../../scene/parseScene';
 import { DispatchedScene } from '../../testing/DispatchedScene';
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
@@ -500,10 +501,11 @@ libraries = {&"": SubResource("Library")}`;
       const root = sceneRoot(renderer);
       root.updateMatrixWorld(true);
       expect(worldPosition(root, 'Hip')).toEqual([expect.closeTo(shift, 5), expect.closeTo(shift / 2, 5), 0]);
+      const halfAngle = degToRad(degrees) / 2;
       for (const name of ['Sword', 'Marker']) {
         const q = root.getObjectByName(name)!.getWorldQuaternion(new THREE.Quaternion());
-        expect(q.z).toBeCloseTo(Math.sin((degrees * Math.PI) / 360), 5);
-        expect(q.w).toBeCloseTo(Math.cos((degrees * Math.PI) / 360), 5);
+        expect(q.z).toBeCloseTo(Math.sin(halfAngle), 5);
+        expect(q.w).toBeCloseTo(Math.cos(halfAngle), 5);
       }
     }
     const sword = sceneRoot(renderer).getObjectByName('Sword');
