@@ -92,6 +92,8 @@ describe('<MeshInstance3D> anisotropy material', () => {
     );
 
     const [bound] = samplerTextures(material, 'texture_flowmap');
+    expect(shaderTextOf(material)).toContain('vec3 anisotropy_tex = texture(texture_flowmap, base_uv).rga;');
+    expect(shaderTextOf(material)).toContain('ANISOTROPY = anisotropy_ratio * anisotropy_tex.b;');
     expect(Array.from((bound!.image as { data: Uint8Array }).data)).toEqual([128, 128, 0, 200]);
   });
 });
