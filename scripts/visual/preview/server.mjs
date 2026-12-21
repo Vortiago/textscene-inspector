@@ -5,6 +5,7 @@
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { onHarnessExit } from './onHarnessExit.mjs';
@@ -20,11 +21,7 @@ export function isPortFree(port) {
   });
 }
 
-/**
- * Refuses to capture from another process's server. `--strictPort` makes our detached spawn
- * (`stdio: 'ignore'`) fail silently on an occupied port, and `waitForServer` accepts any 200, so a
- * leftover or a concurrent worktree's server would answer and every capture would show its build.
- */
+/** Fixed ports used by external programs cannot move on collision. */
 export async function assertPortFree(port, envVarName = 'VISUAL_PORT') {
   if (!(await isPortFree(port))) {
     console.error(
@@ -37,7 +34,7 @@ export async function assertPortFree(port, envVarName = 'VISUAL_PORT') {
   }
 }
 
-export function startPreview(port, ownerPath) {
+export function startPreview(port, ownerPath, strictPort = true) {
   // The child is the listening process on Windows and POSIX.
   const cwd = join(REPO_ROOT, 'apps/textscene-web');
   const proc = spawn(
@@ -45,11 +42,9 @@ export function startPreview(port, ownerPath) {
     [
       '--import',
       new URL('./childBuildLock.mjs', import.meta.url).href,
-      join(cwd, 'node_modules/vite/bin/vite.js'),
-      'preview',
-      '--port',
+      fileURLToPath(new URL('./serve.mjs', import.meta.url)),
       String(port),
-      '--strictPort',
+      String(strictPort),
     ],
     {
       cwd,
@@ -59,7 +54,7 @@ export function startPreview(port, ownerPath) {
     }
   );
   reapPreviewGroupOnExit(proc);
-  return { proc, baseUrl: `http://localhost:${port}` };
+  return proc;
 }
 
 export function reapPreviewGroupOnExit(proc) {
@@ -81,16 +76,27 @@ export async function killPreviewGroup(proc, signal = 'SIGTERM') {
   await stopped;
 }
 
-export async function waitForServer(url, timeoutMs = 40000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url, { method: 'GET' });
-      if (res.ok) return;
-    } catch {
-      /* not up yet */
+// Only the child can confirm that it claimed a socket. An HTTP probe can reach a foreign build.
+export function waitForServer(proc, port, portEnvName, timeoutMs = 40000) {
+  return new Promise((resolve, reject) => {
+    const fail = (reason) => {
+      cleanup();
+      reject(new Error(`preview on port ${port} (${portEnvName}) failed: ${reason}`));
+    };
+    const timer = setTimeout(() => fail('startup timed out'), timeoutMs);
+    function ready(message) {
+      if (message.error) return fail(message.error);
+      cleanup();
+      resolve(message.baseUrl);
     }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`preview server at ${url} not ready in ${timeoutMs}ms`);
+    function cleanup() {
+      clearTimeout(timer);
+      proc.off('error', fail);
+      proc.off('exit', fail);
+      proc.off('message', ready);
+    }
+    proc.once('error', fail);
+    proc.once('exit', fail);
+    proc.once('message', ready);
+  });
 }

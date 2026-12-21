@@ -1,6 +1,5 @@
-import { availableParallelism, totalmem, freemem } from 'node:os';
 import { defineConfig } from 'vitest/config';
-import { maxWorkersFor, sourceResolve } from '../../vitest.shared';
+import { maxWorkers, sourceResolve } from '../../vitest.shared';
 
 export default defineConfig({
   // Resolve @textscene/core to its TS source so a fresh checkout tests without
@@ -14,9 +13,7 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.ts'],
     // The mocha suites that run inside VS Code.
     exclude: ['src/test/**/*.{test,spec}.ts'],
-    // Same formula as vitest.shared.ts: vitest 4 rejects workspace projects with differing
-    // maxWorkers unless they get distinct groupOrders.
-    maxWorkers: maxWorkersFor(totalmem(), freemem(), availableParallelism()),
+    maxWorkers,
     fileParallelism: true,
     maxConcurrency: 15,
     // Same formula as vitest.shared.ts: keeps each module's transform between runs.

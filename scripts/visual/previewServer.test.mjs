@@ -494,7 +494,7 @@ ${keepAlive ? 'setTimeout(() => {}, 120000);' : 'proc.unref();'}
       startPreview(1);
       const [executable, args] = spawn.mock.lastCall;
       expect(executable).toBe(process.execPath);
-      expect(args.find((arg) => arg.endsWith('vite.js'))).toMatch(/vite[/\\]bin[/\\]vite\.js$/);
+      expect(args.some((arg) => arg.endsWith('serve.mjs'))).toBe(true);
       const handlers = Object.fromEntries([...once.mock.calls, ...on.mock.calls]);
       expect(Object.keys(handlers).sort()).toEqual(['SIGHUP', 'SIGINT', 'SIGTERM', 'exit']);
       handlers.exit();

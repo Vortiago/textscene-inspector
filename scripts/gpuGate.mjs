@@ -19,15 +19,16 @@ import { previewPort } from './visual/preview/ports.mjs';
  * @canonical A GPU gate script
  */
 export async function runGpuGate({ name, harness, root, entry, failuresOf }) {
-  const { port } = previewPort(harness);
+  const { port: preferred, strictPort } = previewPort(harness);
   const server = await createServer({
     root,
     logLevel: 'error',
     // The source condition: the gate builds no workspace package (vitest.shared.ts).
     resolve: { conditions: ['@textscene/source', 'module', 'browser', 'development|production'] },
-    server: { port, strictPort: true, fs: { allow: [REPO_ROOT] } },
+    server: { host: '127.0.0.1', port: preferred, strictPort, fs: { allow: [REPO_ROOT] } },
   });
   await server.listen();
+  const { port } = server.httpServer.address();
   const browser = await launchSwiftShaderBrowser();
   let failures;
   try {
@@ -36,7 +37,7 @@ export async function runGpuGate({ name, harness, root, entry, failuresOf }) {
     page.on('console', (message) => {
       if (message.type() === 'error') console.error(`[${name}] console error: ${message.text()}`);
     });
-    await page.goto(`http://localhost:${port}/index.html`);
+    await page.goto(`http://127.0.0.1:${port}/index.html`);
     await page.waitForFunction((fn) => typeof window[fn] === 'function', entry);
     failures = failuresOf(await page.evaluate((fn) => window[fn](), entry));
   } finally {

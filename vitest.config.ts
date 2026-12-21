@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { vmMemoryLimit } from './vitest.shared';
+import { maxWorkers, vmMemoryLimit } from './vitest.shared';
 
 /**
  * Root Vitest configuration: each package, app and `scripts` is one project, and a project's own
@@ -10,6 +10,7 @@ import { vmMemoryLimit } from './vitest.shared';
  */
 export default defineConfig({
   test: {
+    maxWorkers,
     vmMemoryLimit,
     globalSetup: [
       'scripts/build-core-dist/vitestGlobalSetup.mjs',
