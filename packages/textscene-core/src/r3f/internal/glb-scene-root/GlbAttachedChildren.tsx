@@ -9,7 +9,8 @@ import { useMemo, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { bakedBoneScale } from '../../../resources/formats/glb/godotNodes';
 import type { LiveNode } from '../../../resources/liveNode';
-import { joinPath, pathUnder } from '../../../utils/nodePath';
+import { glbScenePath } from './glbRegistry';
+import { joinPath } from '../../../utils/nodePath';
 import { InstancedScenePathsProvider } from '../../contexts/InstancedScenePathsContext';
 import { DispatchedNode } from '../../NodeDispatcher';
 import { AttachedToObject, ParentTypeProvider } from '../../parentSpaceScope';
@@ -86,7 +87,7 @@ function attachedChildren(
   const orders = attachedOrders(entries, rootOrder, placed);
   return placed.map(({ node, target, host, parentPath }) => ({
     node,
-    path: joinPath(pathUnder(rootPath, parentPath), node.name),
+    path: joinPath(glbScenePath(rootPath, parentPath), node.name),
     target: host,
     // A scene child uses scene units. Only a root skeleton sits above the baked subtree.
     scale: target === GLB_ROOT_INDEX ? 1 : 1 / bakedBoneScale(entries[target]!.root),

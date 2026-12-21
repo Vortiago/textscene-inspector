@@ -13,6 +13,8 @@ import { tagAsLoadedGlb } from '../../resources/formats/glb/testing/loadedGlbTag
 import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../resources/formats/glb/testing/noSidecar';
+import { GlbRegistry, glbPaths } from '../internal/glb-scene-root/glbRegistry';
+import { flattenGlbObjects, glbRows } from '../internal/glb-scene-root/glbHierarchy';
 import { addBoneRig } from '../internal/glb-scene-root/glbGraph.testkit';
 
 /** The dispatcher's shape: an unnamed wrapper registered by path, around the node's named group. */
@@ -34,6 +36,17 @@ function mountRobot(): {
   const robot = mountNode(new THREE.Scene(), 'Robot');
   const { armature, sword } = addBoneRig(robot.group);
   return { robot, armature, sword };
+}
+
+function mountedFinder(robot: ReturnType<typeof mountNode>, glb = robot.group) {
+  const registry = new GlbRegistry();
+  const entries = flattenGlbObjects(glb);
+  const rows = glbRows(entries);
+  const tables = glbPaths('Root/Robot', entries, rows);
+  registry.register('Root/Robot', tables);
+  const objects = new Map([['Root/Robot', robot.wrapper]]);
+  for (const row of rows) objects.set(tables.scenePath(row.path), row.object);
+  return trackTargetFinder(objects, registry);
 }
 
 describe('trackTargetFinder', () => {
@@ -72,7 +85,7 @@ describe('trackTargetFinder', () => {
 
   it('walks into a glTF by the paths Godot’s importer gives its nodes', () => {
     const { robot, armature, sword } = mountRobot();
-    const find = trackTargetFinder(new Map([['Root/Robot', robot.wrapper]]));
+    const find = mountedFinder(robot);
     expect(find('Root/Robot/Armature')).toBe(armature);
     expect(find('Root/Robot/Armature/Skeleton3D/Hip/Sword')).toBe(sword);
   });
@@ -82,8 +95,23 @@ describe('trackTargetFinder', () => {
       const glb = await createGLBMesh(RIG_GLB, NO_SIDECAR);
       const robot = mountNode(new THREE.Scene(), 'Robot');
       robot.group.add(glb);
-      return { glb, find: trackTargetFinder(new Map([['Root/Robot', robot.wrapper]])) };
+      return { glb, find: mountedFinder(robot, glb) };
     }
+
+    it('drops a transform on a bone row with a warning', async () => {
+      const { glb, find } = await findInImportedRig();
+      const bone = glbRows(flattenGlbObjects(glb)).find((row) => row.kind === 'bone')!;
+      const path = 'Root/Robot/' + bone.path;
+      const target = find(path);
+      expect(target).toBeNull();
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      const clip = new AnimationClip('bend', 1, [
+        new VectorKeyframeTrack(path + '.position', [0], [0, 0, 0]),
+      ]);
+      expect(bindClip(clip, new Map(target ? [[path, target]] : [])).tracks).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(path));
+      warn.mockRestore();
+    });
 
     it('finds the group of a Skeleton3D, which holds the transform of the node', async () => {
       const { find } = await findInImportedRig();
@@ -102,9 +130,7 @@ describe('trackTargetFinder', () => {
 
   it('finds nothing in a glTF for a path the importer builds no node at', () => {
     const { robot } = mountRobot();
-    expect(
-      trackTargetFinder(new Map([['Root/Robot', robot.wrapper]]))('Root/Robot/Armature/Hip/Sword')
-    ).toBeNull();
+    expect(mountedFinder(robot)('Root/Robot/Armature/Hip/Sword')).toBeNull();
   });
 
   it('walks into a glTF scene by the names Godot’s importer gives its nodes', () => {
@@ -166,7 +192,7 @@ describe('bindClip', () => {
         [0, 0, 0, 0, 1.5, 0]
       ),
     ]);
-    const find = trackTargetFinder(new Map([['Root/Robot', robot.wrapper]]));
+    const find = mountedFinder(robot);
 
     const bound = bindClip(
       clip,

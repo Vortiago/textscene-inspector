@@ -6,6 +6,7 @@
  * patches, which also move a mesh that draws behind its node to where Godot draws it.
  */
 
+import { isSkeleton3D } from '../nodes/3d/skeleton3d/isSkeleton3D';
 import { poseTree } from './internal/glb-scene-root/glbPoseTree';
 import { useMemo } from 'react';
 import type { TscnNode } from '../parser/types.js';
@@ -114,8 +115,8 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
     const rides = type === 'BoneAttachment3D' || (parentRides && parentMoveCarries(view, link, 'Node3D'));
     touches =
       (rides && ends.has(link.path)) ||
-      ((type === 'BoneAttachment3D' || type === 'Skeleton3D') && targetMoves(link));
-    if (!touches && type === 'Skeleton3D') {
+      ((type === 'BoneAttachment3D' || isSkeleton3D(link.step)) && targetMoves(link));
+    if (!touches && isSkeleton3D(link.step)) {
       for (const { link: modifier, reader } of modifierNodesOf(link, tree)) {
         for (const literal of reader.nodeTargets?.(modifier.step.node) ?? []) {
           const path = resolveModifierTarget(modifier.path, literal, tree);

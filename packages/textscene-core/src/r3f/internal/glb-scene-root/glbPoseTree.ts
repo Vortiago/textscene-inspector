@@ -1,3 +1,4 @@
+import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { parseBoneAttachment3D } from '../../../nodes/3d/skeleton/boneattachment3d/parser';
@@ -116,7 +117,7 @@ export function glbPoseNodes(
     const merged = overlayPropertyWrites(node.rawProperties, written);
     const held = node.properties;
 
-    if (node.type === 'Skeleton3D') {
+    if (isSkeleton3D({ node })) {
       node.properties = parseSkeleton3D(heading, merged, { ...layer, held: held as Skeleton3DProperties });
     } else if (node.type === 'BoneAttachment3D') {
       node.properties = parseBoneAttachment3D(heading, merged, {

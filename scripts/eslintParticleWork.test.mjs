@@ -18,9 +18,12 @@ describe('GPU particle work', () => {
   });
 
   it.each(['nodes/shared/step.ts', 'r3f/canvasShader/step.ts', 'r3f/textureAtlas/step.tsx'])(
-    'keeps the gate in the overlapping lint scope of %s',
+    'keeps both particle and core guards in the overlapping lint scope of %s',
     async (file) => {
       expect(await reportedOn('new gpu.ParticleProcess()', ROOT + file)).toEqual(['no-restricted-syntax']);
+      expect(await reportedOn("step.node.type === 'Skeleton3D'", ROOT + file)).toEqual([
+        'no-restricted-syntax',
+      ]);
     }
   );
 

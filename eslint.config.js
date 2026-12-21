@@ -402,6 +402,26 @@ const BROWSER_AND_NODE_GUARDS = [
   ...SOURCE_GUARDS,
 ];
 
+const STEP_TYPE =
+  "MemberExpression[property.name='type'][object.property.name='node']" +
+  ":matches([object.object.name='step'], [object.object.property.name='step'])";
+const CORE_GUARDS = [
+  ...BROWSER_AND_NODE_GUARDS,
+  {
+    selector: ['left', 'right']
+      .flatMap((side) => {
+        const literal = side === 'left' ? 'right' : 'left';
+        const comparison = `BinaryExpression[operator=/^(===|!==)$/][${literal}.value='Skeleton3D']:not(FunctionDeclaration[id.name='isSkeleton3D'] *)`;
+        return [
+          `${comparison} > ${STEP_TYPE}.${side}`,
+          `${comparison} > ChainExpression.${side} > ${STEP_TYPE}`,
+        ];
+      })
+      .join(', '),
+    message: 'Use isSkeleton3D(step) to recognize a skeleton on the live tree.',
+  },
+];
+
 const MODULE_EXPRESSION_CACHE = {
   selector:
     ':matches(:matches(Program, ExportNamedDeclaration) > VariableDeclaration > VariableDeclarator, ' +
@@ -643,6 +663,11 @@ export default [
       'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS],
     },
   },
+  {
+    files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx'],
+    rules: { 'no-restricted-syntax': ['error', ...CORE_GUARDS] },
+  },
   // A second path into the particle process would bypass view requests and the inactive clock.
   {
     files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
@@ -654,14 +679,14 @@ export default [
       '**/r3f/particlesShader/shaderSettle.ts',
     ],
     rules: {
-      'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, GPU_PARTICLE_WORK],
+      'no-restricted-syntax': ['error', ...CORE_GUARDS, GPU_PARTICLE_WORK],
     },
   },
   {
     files: ['packages/textscene-core/src/shaders/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
+      'no-restricted-syntax': ['error', ...CORE_GUARDS, MODULE_EXPRESSION_CACHE],
     },
   },
   // The GLSL parser and the passes before compute share its scope rules.
@@ -672,12 +697,7 @@ export default [
     ],
     ignores: ['**/*.test.ts'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...BROWSER_AND_NODE_GUARDS,
-        MODULE_EXPRESSION_CACHE,
-        HAND_ROLLED_SCOPE,
-      ],
+      'no-restricted-syntax': ['error', ...CORE_GUARDS, MODULE_EXPRESSION_CACHE, HAND_ROLLED_SCOPE],
     },
   },
   {
@@ -689,7 +709,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...BROWSER_AND_NODE_GUARDS,
+        ...CORE_GUARDS,
         MODULE_EXPRESSION_CACHE,
         HAND_ROLLED_WRITE,
         ...COMPUTE_GUARDS,
@@ -703,7 +723,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...BROWSER_AND_NODE_GUARDS,
+        ...CORE_GUARDS,
         MODULE_EXPRESSION_CACHE,
         LONE_OPERAND,
         HAND_ROLLED_WRITE,
@@ -729,7 +749,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...BROWSER_AND_NODE_GUARDS,
+        ...CORE_GUARDS,
         GPU_PARTICLE_WORK,
         {
           selector: [
@@ -816,7 +836,7 @@ export default [
       // Repeats the guards above: for these files, this block's options replace the block above's.
       'no-restricted-syntax': [
         'error',
-        ...BROWSER_AND_NODE_GUARDS,
+        ...CORE_GUARDS,
         GPU_PARTICLE_WORK,
         {
           selector:

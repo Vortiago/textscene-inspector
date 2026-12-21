@@ -8,8 +8,6 @@
 
 import { useMemo } from 'react';
 import type * as THREE from 'three';
-import { godotNodePaths } from '../../../resources/formats/glb/godotNodes';
-import { joinPath } from '../../../utils/nodePath';
 import {
   animatedValueKey,
   useAnimatedValueRegistry,
@@ -17,7 +15,7 @@ import {
 } from '../../contexts/AnimatedValueContext';
 import { usePushedFold } from '../../contexts/pushStore';
 import type { GlbObjectEntry } from './glbHierarchy';
-import { glbFrames } from './glbPathLookup';
+import { glbPaths } from './glbRegistry';
 
 /** Keyed by the object of a node, or by the frame's path below the GLB root. */
 export type AnimatedVisible = ReadonlyMap<THREE.Object3D | string, boolean>;
@@ -30,11 +28,11 @@ interface VisibleTarget {
 
 /** Each Godot path of the GLB a pushed `visible` can name. A mesh and its placeholder have separate paths. */
 function visibleTargets(entries: readonly GlbObjectEntry[], rootPath: string): VisibleTarget[] {
-  const nodes = entries.flatMap(({ object }) =>
-    godotNodePaths(object).map((path) => ({ path: joinPath(rootPath, path), key: object }))
-  );
-  const frames = glbFrames(entries).map(({ path }) => ({ path: joinPath(rootPath, path), key: path }));
-  return [...nodes, ...frames];
+  const { nodes, frames, scenePath } = glbPaths(rootPath, entries);
+  return [
+    ...Array.from(nodes, ([path, entry]) => ({ path: scenePath(path), key: entry.object })),
+    ...Array.from(frames.keys(), (path) => ({ path: scenePath(path), key: path })),
+  ];
 }
 
 /**
