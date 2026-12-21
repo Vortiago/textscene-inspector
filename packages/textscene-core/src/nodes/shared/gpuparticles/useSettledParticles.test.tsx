@@ -74,6 +74,62 @@ function Child({ taken }: { taken: unknown[] }) {
 }
 
 describe('useSettledParticles', () => {
+  it.each(['culled', 'stopped', 'second camera'])(
+    'allows autonomous emission until the parent steps (%s)',
+    async (mode) => {
+      const view = new ParticleView();
+      const taken: unknown[] = [];
+      const settle = vi.fn<typeof particlesShader.settleShaderParticles>().mockResolvedValue({
+        pose: {},
+        emissions: NO_EMISSIONS,
+        run: { dispose: vi.fn() },
+      } as unknown as SettledRun);
+      loaded.translator = {
+        module: { ...particlesShader, settleShaderParticles: settle, fitsRenderer: () => true },
+        globals: undefined,
+        sampling: GODOT_SAMPLING,
+        options: { decoders: {} },
+      };
+      onTestFinished(() => {
+        loaded.translator = null;
+      });
+      const collisions: ParticleSettleRequest['collisions'] = particleCollisionsOf(
+        { localCoords: true, emissionTransform: REQUEST.emissionTransform, collisionBaseSize: 1 },
+        []
+      );
+      function Source() {
+        useSettledParticles({
+          ...REQUEST,
+          view,
+          collisions,
+          emitter: { ...EMITTER, emitting: mode !== 'stopped' },
+        });
+        return null;
+      }
+      const renderer = await ReactThreeTestRenderer.create(
+        <>
+          <Source />
+          <Child taken={taken} />
+        </>
+      );
+      onTestFinished(() => renderer.unmount());
+      await ReactThreeTestRenderer.act(async () => {
+        view.deferParent();
+        if (mode === 'second camera') view.request();
+      });
+      if (mode !== 'second camera') {
+        expect(taken.at(-1)).toBeUndefined();
+        expect(settle).not.toHaveBeenCalled();
+        if (mode === 'stopped') return;
+        await ReactThreeTestRenderer.act(async () => view.request());
+      } else {
+        expect(taken.slice(taken.indexOf(null))).not.toContain(undefined);
+      }
+      expect(taken.at(-1)).toBe(NO_EMISSIONS);
+      expect(settle).toHaveBeenCalledOnce();
+    }
+  );
+
   it('holds off screen, keeps a live tail and starts clear on a visible restart', async () => {
     const frames: number[][] = [];
     const run = {

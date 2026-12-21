@@ -72,8 +72,9 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
     >
       {/* The emitter's own place in its canvas, which the emission transform samples. */}
       <CanvasItemGroup ref={setAnchor} name={`${node.name}_Emitter`} />
-      {emitter && process && emissionTransform && (
+      {emitter && process && emissionTransform && anchor && (
         <emitter.ParticleSettle
+          anchor={anchor}
           draw={pixelsRef}
           properties={props}
           process={process}

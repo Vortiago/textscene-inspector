@@ -117,7 +117,6 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   useEffect(() => {
     if (isTooLarge) warnOnce(shader, 'amount', tooManyParticles(type));
   }, [shader, isTooLarge, type]);
-  // A parent that settles nothing hands its sub-emitter no emissions, so the sub-emitter still settles.
   const isLoadFailed = useIsTranslatorLoadFailed(loadParticlesShader);
   const settlesNothing = isRefused || isTooLarge || isLoadFailed;
   const emitting = request.emitter.emitting || isSubEmitter;
@@ -165,7 +164,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
     else view.run.setEmitting(emitting);
   }, [view, emitting, isSubEmitter]);
   useEffect(() => {
-    if (settlesNothing || (!emitting && !job)) claim.publish(NO_EMISSIONS);
+    if (settlesNothing) claim.publish(NO_EMISSIONS);
+    else if (!emitting && !job) claim.defer();
   }, [settlesNothing, claim, emitting, job]);
   useEffect(() => {
     if (!job) {
@@ -215,12 +215,19 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
     };
     // An unseen emitter holds no work open. Start its GPU work outside the frame that requests it.
     view.isSubEmitter = inputs.taken !== undefined;
+    view.isParent = inputs.subEmitterAmount !== null;
     view.onFirstRequest = () => {
       endWork = work?.begin();
       queueMicrotask(begin);
     };
+    if (view.isParent) {
+      view.onCulledParent = () => {
+        if (!controller.signal.aborted && view.onFirstRequest) claim.defer();
+      };
+    }
     return () => {
       view.onFirstRequest = null;
+      view.onCulledParent = null;
       controller.abort();
       endWork?.();
       stepper.current?.dispose();

@@ -28,6 +28,7 @@ import { CanvasTrails, trailRibbon } from './trailRibbon';
 import type { GPUParticles2DProperties } from './types';
 
 interface ParticleSettleProps {
+  anchor: THREE.Group;
   draw: RefObject<THREE.Group | null>;
   properties: GPUParticles2DProperties;
   process: ProcessMaterialSource;
@@ -39,6 +40,7 @@ interface ParticleSettleProps {
 
 /** Settles the particles and hands their copy to the caller, which draws it through its canvas item. */
 export function ParticleSettle({
+  anchor,
   draw,
   properties,
   process,
@@ -53,8 +55,8 @@ export function ParticleSettle({
   const view = useMemo(() => new ParticleView(), []);
   const { visibilityRect } = properties;
   useLayoutEffect(
-    () => observeCanvasEmitter(scene, view, draw, visibilityRect),
-    [scene, view, draw, visibilityRect]
+    () => observeCanvasEmitter(scene, view, draw, visibilityRect, anchor),
+    [scene, view, draw, visibilityRect, anchor]
   );
   const trail = useMemo(
     () => (trailEnabled ? { sections: trailBindPoses(trailSections), lifetime: trailLifetime } : null),

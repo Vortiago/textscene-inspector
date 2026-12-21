@@ -41,6 +41,25 @@ function spatial(castShadow: number = ShadowCastingSetting.ON) {
 }
 
 describe('spatial particle requests', () => {
+  it('defers an unseen parent once and starts it when another camera sees it', async () => {
+    const { view, render, camera } = spatial();
+    const defer = vi.fn();
+    const start = vi.fn();
+    view.onCulledParent = defer;
+    view.onFirstRequest = start;
+    camera.userData.cullMask = 1;
+    render(camera);
+    render(camera);
+    await Promise.resolve();
+    expect(defer).toHaveBeenCalledOnce();
+    expect(start).not.toHaveBeenCalled();
+    expect(view.take()).toBe(false);
+    camera.userData.cullMask = 2;
+    render(camera);
+    expect(start).toHaveBeenCalledOnce();
+    expect(view.take()).toBe(true);
+  });
+
   it('combines cameras, keeps a request through a later miss and consumes it just once', () => {
     const { view, camera, render, instance, stop } = spatial();
     const back = manualCameraAt({ x: 0, y: 0, z: 5 });
@@ -189,12 +208,49 @@ describe('spatial particle requests', () => {
 });
 
 describe('canvas particle requests', () => {
+  it('starts an offscreen parent once without advancing it or drawing its own pixels', () => {
+    const { scene, view, parent, draw, render } = emitter();
+    const camera = new THREE.OrthographicCamera(0, 100, 0, -100, 0, 10);
+    const start = vi.fn();
+    view.isParent = true;
+    view.onFirstRequest = start;
+    onTestFinished(observeCanvasEmitter(scene, view, draw, { ...RECT, x: 120 }, parent));
+    render(camera);
+    render(camera);
+    expect(start).toHaveBeenCalledOnce();
+    expect([view.take(), draw.current.visible]).toEqual([false, false]);
+    camera.position.x = 50;
+    render(camera);
+    expect([view.take(), draw.current.visible]).toEqual([true, true]);
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the parent to be shown even when the viewport masks its own layer', async () => {
+    const { scene, view, parent, render } = emitter();
+    const camera = new THREE.OrthographicCamera(0, 100, 0, -100, 0, 10);
+    const start = vi.fn();
+    const defer = vi.fn();
+    view.isParent = true;
+    view.onFirstRequest = start;
+    view.onCulledParent = defer;
+    onTestFinished(observeCanvasEmitter(scene, view, { current: null }, RECT, parent));
+    parent.visible = false;
+    render(camera);
+    await Promise.resolve();
+    expect(defer).toHaveBeenCalledOnce();
+    expect(start).not.toHaveBeenCalled();
+    parent.visible = true;
+    render(camera);
+    expect(start).toHaveBeenCalledOnce();
+    expect(view.take()).toBe(false);
+  });
+
   it('includes the Y-down edge, never hides children and comes back after a camera pan', () => {
     const { scene, view, parent, draw, render } = emitter();
     const camera = new THREE.OrthographicCamera(0, 100, 0, -100, 0, 10);
     const child = new THREE.Group();
     parent.add(child);
-    onTestFinished(observeCanvasEmitter(scene, view, draw, { ...RECT, y: 101 }));
+    onTestFinished(observeCanvasEmitter(scene, view, draw, { ...RECT, y: 101 }, parent));
     render(camera);
     expect([view.take(), draw.current.visible, parent.visible, child.visible]).toEqual([
       false,
@@ -213,7 +269,7 @@ describe('canvas particle requests', () => {
   it('tests the enclosing rectangle after a rotation and a scale', () => {
     const { scene, view, parent, draw, render } = emitter();
     const camera = new THREE.OrthographicCamera(0, 100, 0, -100, 0, 10);
-    onTestFinished(observeCanvasEmitter(scene, view, draw, RECT));
+    onTestFinished(observeCanvasEmitter(scene, view, draw, RECT, parent));
     parent.position.set(-15, -30, 0);
     parent.rotation.z = Math.PI / 2;
     render(camera);

@@ -15,6 +15,8 @@ export class ParticleView {
   private wasHidden = false;
   private seen = false;
   onFirstRequest: (() => void) | null = null;
+  onCulledParent: (() => void) | null = null;
+  isParent = false;
   isSubEmitter = false;
   run: { readonly inactive: boolean; setEmitting(value: boolean): void } | null = null;
 
@@ -47,10 +49,23 @@ export class ParticleView {
     this.wasHidden = false;
     this.seen = true;
     this.requested = true;
+    this.start();
+  }
+
+  start(): void {
+    this.onCulledParent = null;
     const start = this.onFirstRequest;
     if (!start) return;
     this.onFirstRequest = null;
     start();
+  }
+
+  // Wait for every camera before letting the target emit on its own.
+  deferParent(): void {
+    const defer = this.onCulledParent;
+    if (!defer) return;
+    this.onCulledParent = null;
+    queueMicrotask(defer);
   }
 
   take(): boolean {
@@ -99,6 +114,7 @@ export function observeSpatialEmitter(scene: THREE.Scene, emitter: SpatialEmitte
 function cullSpatialEmitter(this: number, emitter: SpatialEmitter): void {
   const { view, draw } = emitter;
   if (!view.asleep) requestSpatialEmitter(this, emitter);
+  view.deferParent();
   if (draw.current) draw.current.visible = view.drawsPose;
 }
 
@@ -131,11 +147,18 @@ export function observeCanvasEmitter(
   scene: THREE.Scene,
   view: ParticleView,
   draw: Draw,
-  rect: Rect2Value
+  rect: Rect2Value,
+  anchor: THREE.Group
 ): () => void {
   return observeSceneCull(scene, (camera) => {
+    if (!visibleInTree(anchor)) {
+      view.deferParent();
+      return;
+    }
+    // An initial canvas command can feed a target even outside the view (renderer_canvas_cull.cpp:1796).
+    if (view.isParent && view.onFirstRequest) view.start();
     const pixels = draw.current;
-    if (!pixels?.parent || !visibleInTree(pixels.parent)) return;
+    if (!pixels) return;
     if (view.asleep) {
       pixels.visible = false;
       return;

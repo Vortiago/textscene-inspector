@@ -69,7 +69,7 @@ The copy writes each particle's first two transform rows, its colour and its cus
 
 With `trail_enabled` each particle draws a ribbon of `trail_sections` sections of `trail_section_subdivisions` rows, as wide as the `texture` (`gpu_particles_2d.cpp:616-674`). The ribbon bends along the path of the particle through `trail_lifetime`, and turns to its velocity, as Godot's `set_trail_enabled` makes it. Each row takes the colour of its sections, and the whole ribbon takes the flipbook cell of its head.
 
-A `sub_emitter` that names another GPUParticles2D takes the emissions of the parent's last settle step, as for GPUParticles3D.
+A `sub_emitter` that names another GPUParticles2D takes the emissions of the parent's last settle step. A visible canvas item can supply that first batch even outside the view, when Godot adds its draw command (`renderer_canvas_cull.cpp:1796`). A parent that starts hidden or stopped leaves the target free to emit on its own.
 
 With `clip_children`, the node keeps its clip group, since Godot always gives it the particles command (`gpu_particles_2d.cpp:728`). With no particle drawn yet, its children show nowhere.
 
