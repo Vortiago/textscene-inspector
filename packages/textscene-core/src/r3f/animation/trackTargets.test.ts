@@ -13,7 +13,7 @@ import { tagAsLoadedGlb } from '../../resources/formats/glb/testing/loadedGlbTag
 import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../resources/formats/glb/testing/noSidecar';
-import { GlbRegistry, glbPaths } from '../internal/glb-scene-root/glbRegistry';
+import { GlbRegistry } from '../internal/glb-scene-root/glbRegistry';
 import { flattenGlbObjects, glbRows } from '../internal/glb-scene-root/glbHierarchy';
 import { addBoneRig } from '../internal/glb-scene-root/glbGraph.testkit';
 
@@ -42,10 +42,8 @@ function mountedFinder(robot: ReturnType<typeof mountNode>, glb = robot.group) {
   const registry = new GlbRegistry();
   const entries = flattenGlbObjects(glb);
   const rows = glbRows(entries);
-  const tables = glbPaths('Root/Robot', entries, rows);
-  registry.register('Root/Robot', tables);
+  registry.register('Root/Robot', rows);
   const objects = new Map([['Root/Robot', robot.wrapper]]);
-  for (const row of rows) objects.set(tables.scenePath(row.path), row.object);
   return trackTargetFinder(objects, registry);
 }
 
@@ -131,6 +129,25 @@ describe('trackTargetFinder', () => {
   it('finds nothing in a glTF for a path the importer builds no node at', () => {
     const { robot } = mountRobot();
     expect(mountedFinder(robot)('Root/Robot/Armature/Hip/Sword')).toBeNull();
+  });
+
+  it('walks into unregistered content only below a typed scene child inside a GLB', () => {
+    const { robot, armature } = mountRobot();
+    const rig = 'Root/Robot/Armature';
+    const registry = new GlbRegistry();
+    registry.register('Root/Robot', glbRows(flattenGlbObjects(robot.group)));
+    const child = mountNode(armature, 'Child');
+    const unregistered = mountNode(child.group, 'Tip');
+    mountNode(armature, 'Tip');
+    const find = trackTargetFinder(
+      new Map([
+        [rig, armature],
+        [rig + '/Child', child.wrapper],
+      ]),
+      registry
+    );
+    expect(find(rig + '/Child/Tip')).toBe(unregistered.group);
+    expect(find(rig + '/Tip')).toBeNull();
   });
 
   it('walks into a glTF scene by the names Godot’s importer gives its nodes', () => {

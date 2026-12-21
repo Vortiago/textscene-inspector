@@ -122,6 +122,17 @@ describe('SelectionContext — objectPathMap (WI-213: event-delegated picking)',
     expect(result.current.objectPathMap.get(object)).toBeUndefined();
   });
 
+  it('keeps a pick when a second path for its object changes or unmounts', () => {
+    const { result } = renderHook(useSelection, { wrapper: wrap });
+    const selection = result.current;
+    const mesh = new THREE.Mesh();
+    selection.registerNodeObject('Rig/Skeleton/Body', mesh);
+    selection.registerUnpickableNodeObject('Rig/Body', mesh);
+    selection.registerUnpickableNodeObject('Rig/Body', mesh);
+    selection.unregisterNodeObject('Rig/Body');
+    expect(selection.objectPathMap.get(mesh)).toBe('Rig/Skeleton/Body');
+  });
+
   it('re-registering a path with a NEW object does not leave the old object resolvable', () => {
     const { result } = renderHook(() => useSelection(), { wrapper: wrap });
     const first = new THREE.Object3D();

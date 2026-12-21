@@ -2,68 +2,62 @@ import type { Object3D } from 'three';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { perObject } from '@textscene/utils/perObject';
 import { parentPathOf, pathUnder } from '../../../utils/nodePath';
-import type { GlbObjectEntry } from './glbHierarchy';
-import { indexGlbPaths, type GlbFrame } from './glbPathLookup';
+import type { SelectionContextValue } from '../../contexts/SelectionContext';
+import type { glbRows } from './glbHierarchy';
 
-type GlbNode = { rootPath: string } & (
-  { kind: 'node'; object: Object3D } | { kind: GlbFrame['kind']; frame: GlbFrame }
-);
-
-export function glbScenePath(rootPath: string, path: string) {
-  return pathUnder(rootPath, path);
-}
-
-export function glbPaths(
-  rootPath: string,
-  entries: readonly GlbObjectEntry[],
-  rows: readonly { path: string }[] = []
-) {
-  const { nodes, frames } = indexGlbPaths(entries);
-  return {
-    rows: rows.length ? new Set(rows.map((row) => row.path)) : undefined,
-    nodes,
-    frames,
-    scenePath: (path: string) => glbScenePath(rootPath, path),
-  };
-}
-
-type Tables = ReturnType<typeof glbPaths>;
+type Rows = ReturnType<typeof glbRows>;
 
 export class GlbRegistry {
-  private readonly roots = new Map<string, Tables>();
+  private readonly roots = new Map<string, { targets: Map<string, Object3D | null>; clear: () => void }>();
   readonly version = createExternalStore(0);
 
-  register(rootPath: string, tables: Tables) {
-    this.roots.set(rootPath, tables);
+  register(rootPath: string, rows: Rows, selection?: SelectionContextValue) {
+    this.roots.get(rootPath)?.clear();
+    const targets = new Map<string, Object3D | null>();
+    for (const row of rows) {
+      targets.set(row.path, row.transform);
+      if (!selection) continue;
+      // Picking a skinned mesh names the mesh even when its holder highlights it too.
+      const register =
+        row.kind === 'node' && row.object !== row.entry.object
+          ? selection.registerUnpickableNodeObject
+          : selection.registerNodeObject;
+      register(pathUnder(rootPath, row.path), row.object);
+    }
+    const clear = () => {
+      if (!selection) return;
+      for (const row of rows) {
+        const path = pathUnder(rootPath, row.path);
+        if (selection.nodeObjectMap.get(path) === row.object) selection.unregisterNodeObject(path);
+      }
+    };
+    this.roots.set(rootPath, { targets, clear });
     this.version.set(this.version.get() + 1);
     return () => {
-      if (this.roots.get(rootPath) !== tables) return false;
+      if (this.roots.get(rootPath)?.targets !== targets) return;
+      clear();
       this.roots.delete(rootPath);
       this.version.set(this.version.get() + 1);
-      return true;
     };
   }
 
-  rootOf(path: string): string | null {
-    if (!this.roots.size) return null;
+  // A miss can descend through a typed child wrapper, never through an imported row or root.
+  transformTarget(path: string, objects: ReadonlyMap<string, Object3D>) {
+    if (!this.roots.size) return undefined;
+    let wrapper = objects.has(path) ? path : null;
+    let shadowed = false;
     for (let at = parentPathOf(path); at !== null; at = parentPathOf(at)) {
-      if (this.roots.has(at)) return at;
+      const root = this.roots.get(at);
+      if (!root) {
+        if (wrapper === null && objects.has(at)) wrapper = at;
+        continue;
+      }
+      const target = root.targets.get(path.slice(at.length + 1));
+      if (target !== undefined) return shadowed ? null : target;
+      if (wrapper === null || root.targets.has(wrapper.slice(at.length + 1))) return null;
+      shadowed = true;
     }
-    return null;
-  }
-
-  isRow(rootPath: string, path: string) {
-    return this.roots.get(rootPath)!.rows?.has(path.slice(rootPath.length + 1)) ?? false;
-  }
-
-  glbNodeAt(path: string, rootPath = this.rootOf(path)): GlbNode | null {
-    if (rootPath === null) return null;
-    const tables = this.roots.get(rootPath)!;
-    const relative = path.slice(rootPath.length + 1);
-    const frame = tables.frames.get(relative);
-    if (frame) return { rootPath, kind: frame.kind, frame };
-    const node = tables.nodes.get(relative);
-    return node ? { rootPath, kind: 'node', object: node.object } : null;
+    return undefined;
   }
 }
 

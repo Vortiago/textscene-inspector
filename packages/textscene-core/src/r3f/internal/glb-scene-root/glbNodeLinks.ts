@@ -8,11 +8,10 @@ import type { LiveNode } from '../../../resources/liveNode';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
-import { parentPathOf } from '../../../utils/nodePath';
+import { parentPathOf, pathUnder } from '../../../utils/nodePath';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
 import { glbRows, glbObjectName, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbRoot } from './GlbInstanceContext';
-import { glbScenePath } from './glbRegistry';
 import { glbOverridePath, isApplicableGlbOverride, resolveGlbOverrideTarget } from './glbNodeOverrides';
 
 /**
@@ -51,7 +50,7 @@ export function glbNodeLinks(
     const path =
       root.path === null
         ? null
-        : glbScenePath(root.path, override ? glbOverridePath(override) : paths.get(entry)!);
+        : pathUnder(root.path, override ? glbOverridePath(override) : paths.get(entry)!);
     const properties = parseGeometryInstance3D(
       { type: 'node', attributes: { name: glbObjectName(entry.object) } },
       override?.rawProperties ?? {}
