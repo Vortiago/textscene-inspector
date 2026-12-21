@@ -35,10 +35,6 @@ const NEEDS_NO_OVERLAY = new Map([
     'Reads modifier settings. Each transform read takes the live placements.',
   ],
   [
-    'nodes/animation/animationplayer/Component.tsx',
-    'Asks whether the node a track names is a Skeleton3D, by type.',
-  ],
-  [
     'nodes/3d/csg/csgpolygon3d/csgPolygonPaths.ts',
     'A pass: it takes the placements of the pass before it as an argument.',
   ],
