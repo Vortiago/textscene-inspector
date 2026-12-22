@@ -192,9 +192,7 @@ const flowContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
     });
   }
 
-  // `cached_size` (`flow_container.h:52`, default 0) depends on the node's own size, so the
-  // size-dependent registration below runs a second pass with `tentativeRect`. The first
-  // pass has no size and uses Infinity, which never wraps: Godot's 0 would collapse the rect.
+  // The first pass has no size and never wraps: the 0 of `flow_container.h:52` would collapse the rect.
   const tentative = ctx.tentativeRect?.(n);
   const currentContainerSize = tentative
     ? Math.trunc(vertical ? tentative.h : tentative.w)

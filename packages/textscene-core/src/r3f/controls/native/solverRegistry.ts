@@ -46,15 +46,10 @@ export interface SolveContext {
    * `MinimumSizeFn` recurses through this, the one function `solveControlTree` uses.
    */
   combinedMinimumSize(n: SolveNode): Vector2;
-  // A `MinimumSizeFn` that ignores `tentativeRect` has identical inputs in both
-  // passes, so the same output.
-  /**
-   * The rect the first solve pass gave `n`, or `undefined` on the first pass.
-   * A minimum size tied to the control's own `get_size()` (`TextureRect`'s
-   * `EXPAND_FIT_WIDTH`/`FIT_HEIGHT`, `texture_rect.cpp:107-133`) reads it on a second
-   * pass that runs only for a type registered with `registerSizeDependentMinimum`.
-   */
+  /** The rect the last pass gave `n`, for a minimum size that reads `get_size()`. The first pass has none. */
   tentativeRect?(n: SolveNode): Rect2 | undefined;
+  /** The rect the first pass gave `n`, for a minimum size that no resize asks for again. */
+  loadedRect?(n: SolveNode): Rect2 | undefined;
   /**
    * The visible size of the viewport that embeds the window being wrapped
    * (`Window::get_usable_parent_rect`, `window.cpp:2326-2340`), which a popup's contents minimum
@@ -70,7 +65,7 @@ export interface SolveContext {
  */
 export type MinimumSizeFn = (n: SolveNode, ctx: SolveContext) => Vector2;
 
-/** Whether a node of a size-dependent type reads `SolveContext.tentativeRect` (`registerSizeDependentMinimum`). */
+/** Whether the minimum size of a node reads a rect of an earlier pass. */
 export type SizeDependentPredicate = (n: SolveNode) => boolean;
 
 /** A window's contents minimum from its size at load (`window.cpp:1183-1190`), or `null` for none. */
@@ -229,16 +224,12 @@ class ControlSolverRegistry {
     this.minimumSizeFns.register(typeName, fn);
   }
 
-  /**
-   * Declares a type whose `MinimumSizeFn` reads `SolveContext.tentativeRect`.
-   * `isDependent` narrows the type to the nodes whose minimum does read it: a Button
-   * that does not wrap costs its scene no second pass.
-   */
+  /** Declares a type whose minimum size reads a rect of an earlier pass, for the nodes `isDependent` takes */
   registerSizeDependentMinimum(typeName: string, isDependent: SizeDependentPredicate = () => true): void {
     this.sizeDependentMinimumTypes.set(typeName, isDependent);
   }
 
-  /** Whether this node's `MinimumSizeFn` reads `SolveContext.tentativeRect`: `solveControlTree` runs its second pass for one. */
+  /** Whether the minimum size of this node reads a rect of an earlier pass, so one pass is not enough. */
   readsTentativeRect(n: SolveNode): boolean {
     return this.sizeDependentMinimumTypes.get(n.node.type)?.(n) ?? false;
   }

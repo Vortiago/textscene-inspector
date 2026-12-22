@@ -34,26 +34,24 @@ export const textureRectMinimumSize: MinimumSizeFn = (n, ctx) => {
   if (!textureSize) return { x: 0, y: 0 };
   const props = n.node.properties as TextureRectProperties;
   const tentative = ctx.tentativeRect?.(n);
-  // FIT_* reads the resolved size on the axis it does not drive (`get_size()`, :117,120 and :125,128).
-  // The first pass has no rect and substitutes the texture's size, which the formula makes exact
-  // (nativeSolver.test.ts), so a lone control converges there. The second pass reads `tentative.h`/`tentative.w`.
-  const currentHeight = tentative?.h ?? textureSize.y;
-  const currentWidth = tentative?.w ?? textureSize.x;
+  // The first pass has no size to fit, so it fits the size of the texture.
+  const currentHeight = () => tentative?.h ?? textureSize.y;
+  const currentWidth = () => tentative?.w ?? textureSize.x;
 
   switch (props.expandMode ?? TextureRectExpandMode.EXPAND_KEEP_SIZE) {
     case TextureRectExpandMode.EXPAND_KEEP_SIZE:
       return { x: textureSize.x, y: textureSize.y };
     case TextureRectExpandMode.EXPAND_FIT_WIDTH:
-      return { x: currentHeight, y: 0 };
+      return { x: currentHeight(), y: 0 };
     case TextureRectExpandMode.EXPAND_FIT_WIDTH_PROPORTIONAL: {
       const ratio = textureSize.x / textureSize.y;
-      return { x: finiteOrZero(currentHeight * ratio), y: 0 };
+      return { x: finiteOrZero(currentHeight() * ratio), y: 0 };
     }
     case TextureRectExpandMode.EXPAND_FIT_HEIGHT:
-      return { x: 0, y: currentWidth };
+      return { x: 0, y: currentWidth() };
     case TextureRectExpandMode.EXPAND_FIT_HEIGHT_PROPORTIONAL: {
       const ratio = textureSize.y / textureSize.x;
-      return { x: 0, y: finiteOrZero(currentWidth * ratio) };
+      return { x: 0, y: finiteOrZero(currentWidth() * ratio) };
     }
     case TextureRectExpandMode.EXPAND_IGNORE_SIZE:
     default:

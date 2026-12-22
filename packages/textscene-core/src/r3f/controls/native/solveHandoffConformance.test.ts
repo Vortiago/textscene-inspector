@@ -90,7 +90,7 @@ function shareCallbacks(source: string): { line: number; body: string }[] {
  * the solver and the painter, so it is excluded by name.
  */
 const FORBIDDEN_IN_SHARE =
-  /(?<!\.node)\.children\b|\bctx\b|\bcombinedMinimumSize\b|\btentativeRect\b|\bmeasureText\b/;
+  /(?<!\.node)\.children\b|\bctx\b|\bcombinedMinimumSize\b|\b(?:tentative|loaded)Rect\b|\bmeasureText\b/;
 
 function shareInvariantOffenders(source: string): number[] {
   const offenders: number[] = [];
@@ -271,6 +271,7 @@ describe('solve handoff conformance', () => {
     expect(read('  const min = ctx.combinedMinimumSize(n);')).toEqual([2]);
     expect(read('  if (!outer.measureText) return null;')).toEqual([2]);
     expect(read('  const w = outer.tentativeRect?.(n)?.w;')).toEqual([2]);
+    expect(read('  const w = outer.loadedRect?.(n)?.w;')).toEqual([2]);
     // The raw child list is not the sortable one: MenuBar's titles come from it.
     expect(read('  const popups = n.node.children.filter(isPopup);')).toEqual([]);
     expect(read('  return shapeText(text, { fontSizePx, fontMetrics });')).toEqual([]);

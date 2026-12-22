@@ -824,6 +824,46 @@ describe('solveControlTree: a second pass for a size-dependent MinimumSizeFn (Te
     expect(solved.get('Leaf')?.rect).toEqual({ x: 0, y: 0, w: 200, h: 100 });
   });
 
+  it('gives every pass the rect of the first one too, whatever the later passes solve', () => {
+    const seenWidths: Array<number | undefined> = [];
+    controlSolverRegistry.registerMinimumSize(TYPE, (n, c) => {
+      seenWidths.push(c.loadedRect?.(n)?.w);
+      return { x: Math.min(300, (c.tentativeRect?.(n)?.w ?? 0) + 100), y: 0 };
+    });
+    controlSolverRegistry.registerSizeDependentMinimum(TYPE);
+
+    const solved = solveControlTree([node('Leaf', TYPE, {})], VIEWPORT, ctx());
+
+    expect(solved.get('Leaf')?.rect.w).toBe(300);
+    expect(seenWidths).toEqual([undefined, 100, 100, 100]);
+  });
+
+  it('ends where the sizes go round, on a size of the round', () => {
+    const minimums: number[] = [];
+    controlSolverRegistry.registerMinimumSize(TYPE, (n, c) => {
+      minimums.push(c.tentativeRect?.(n)?.w === 200 ? 100 : 200);
+      return { x: minimums.at(-1)!, y: 0 };
+    });
+    controlSolverRegistry.registerSizeDependentMinimum(TYPE);
+
+    const solved = solveControlTree([node('Leaf', TYPE, {})], VIEWPORT, ctx());
+
+    expect(minimums).toEqual([200, 100, 200]);
+    expect(solved.get('Leaf')?.rect.w).toBe(100);
+  });
+
+  it('ends for a size that every pass grows', () => {
+    controlSolverRegistry.registerMinimumSize(TYPE, (n, c) => ({
+      x: (c.tentativeRect?.(n)?.w ?? 0) + 10,
+      y: 0,
+    }));
+    controlSolverRegistry.registerSizeDependentMinimum(TYPE);
+
+    const solved = solveControlTree([node('Leaf', TYPE, {})], VIEWPORT, ctx());
+
+    expect(solved.get('Leaf')?.rect.w).toBe(330);
+  });
+
   it('a registered type whose predicate rejects the node never triggers a second pass', () => {
     let calls = 0;
     controlSolverRegistry.registerMinimumSize(TYPE, () => {

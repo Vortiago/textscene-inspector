@@ -48,11 +48,11 @@ function offsetExtent(n: SolveNode): { size: Vector2; isSet: boolean } {
 }
 
 /** The size that the anchors and offsets of `n` give in its parent. */
-function anchoredExtent(n: SolveNode, solved: Rect2 | undefined): Vector2 {
+function anchoredExtent(n: SolveNode, loaded: Rect2 | undefined): Vector2 {
   const { size } = offsetExtent(n);
-  if (!solved) return size;
+  if (!loaded) return size;
   const stretched = stretchedAxes(n);
-  return { x: stretched.x ? solved.w : size.x, y: stretched.y ? solved.h : size.y };
+  return { x: stretched.x ? loaded.w : size.x, y: stretched.y ? loaded.h : size.y };
 }
 
 /** `n` with the theme it holds until `THEME_CHANGED`, the project's: no setter notifies out of the tree. */
@@ -93,12 +93,12 @@ export function fittedIconMinimumSize(
   ctx: SolveContext,
   minimumSizeAt: MinimumSizeAt
 ): Vector2 {
-  const solved = ctx.tentativeRect?.(n);
-  if (!solved && isStretched(n)) return minimumSizeAt({ ...n, textureSlots: {} }, VECTOR2_ZERO);
+  const loaded = ctx.loadedRect?.(n);
+  if (!loaded && isStretched(n)) return minimumSizeAt({ ...n, textureSlots: {} }, VECTOR2_ZERO);
 
   const combinedMinimumSizeAt: MinimumSizeAt = (node, size) =>
     vector2Max(minimumSizeAt(node, size), controlProps(node).customMinimumSize ?? VECTOR2_ZERO);
-  const extent = anchoredExtent(n, solved);
+  const extent = anchoredExtent(n, loaded);
   const untouched = withProjectTheme(n);
   let size = sizeOutOfTree(untouched, combinedMinimumSizeAt);
   let minimum = VECTOR2_ZERO;

@@ -14,6 +14,7 @@ import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import type { LiveNode } from '../../../resources/liveNode';
 import { controlLayoutOrder, controlProps, isLaidOutChild, sortableView, type SolveNode } from './solveTree';
 import type { NativeTheme } from './nativeTheme';
+import { tentativeRects, type TentativeRects } from './tentativeRects';
 import {
   controlSolverRegistry,
   type ContainerLayoutResult,
@@ -213,6 +214,9 @@ function presetTimeMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   return typeFn(bare, ctx);
 }
 
+/** What the passes before this one solved. The first pass has none. */
+type EarlierPasses = Pick<SolveContext, 'tentativeRect' | 'loadedRect'>;
+
 /**
  * A `SolveContext` whose `combinedMinimumSize` calls back into itself, so a
  * `MinimumSizeFn` or `ContainerLayoutFn` recursing into a child uses the floor's
@@ -222,7 +226,7 @@ function presetTimeMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
 export function createSolveContext(
   theme: NativeTheme,
   measureText: TextMeasurer | null = null,
-  tentativeRect?: (n: SolveNode) => Rect2 | undefined,
+  earlierPasses: EarlierPasses = {},
   embedderSize?: Vector2
 ): SolveContext {
   const cache = new Map<string, Vector2>();
@@ -238,16 +242,13 @@ export function createSolveContext(
       cache.set(n.path, value);
       return value;
     },
-    tentativeRect,
+    ...earlierPasses,
     embedderSize,
   };
   return ctx;
 }
 
-/**
- * Whether any node's minimum size reads `tentativeRect` (`registerSizeDependentMinimum`),
- * which alone makes `solveControlTree` run its second pass. Internal Controls count too.
- */
+/** Whether a minimum size reads a rect of an earlier pass, internal Controls included. */
 function hasSizeDependentMinimum(roots: readonly SolveNode[], theme: NativeTheme): boolean {
   for (const node of roots) {
     if (controlSolverRegistry.readsTentativeRect(node)) return true;
@@ -422,40 +423,48 @@ function dispatchInternalControls(
   }
 }
 
-/**
- * Solves every Control under `roots` into a parent-relative rect in Godot pixels,
- * with its combined minimum size and sealed handoff. A size-dependent type, such
- * as `TextureRect`'s `EXPAND_FIT_WIDTH`, gets one more pass with the first pass's
- * rects as `SolveContext.tentativeRect`.
- */
-export function solveControlTree(
+/** Solves every Control under `roots` once. */
+function solvePass(
   roots: readonly SolveNode[],
   viewport: Rect2,
   ctx: SolveContext
 ): ReadonlyMap<string, SolvedControl> {
-  // A root's rect is stated relative to the viewport, so the viewport's own
-  // top-left is where the absolute walk starts.
+  // A root's rect is relative to the viewport, so the absolute walk starts at the viewport's own top-left.
   const rootOrigin: Vector2 = { x: viewport.x, y: viewport.y };
   const out = new Map<string, SolvedControl>();
   for (const root of roots) {
     solveFree(root, viewport, rootOrigin, viewport, ctx, out);
   }
+  return out;
+}
 
-  if (!hasSizeDependentMinimum(roots, ctx.theme)) return out;
+/** Bounds a layout that grows without end. Godot fills its message queue on one until it crashes. */
+const MAX_REPEATED_PASSES = 32;
 
-  // One pass, not a loop: the axis a node reads is never downstream of the axis
-  // it drives. Godot's `_size_changed`/`update_minimum_size` are reactive too, so
-  // a scene that couples them through a container converges in neither.
+/** Solves every Control under `roots`, again while a minimum size reads a rect that the last pass changed. */
+export function solveControlTree(
+  roots: readonly SolveNode[],
+  viewport: Rect2,
+  ctx: SolveContext
+): ReadonlyMap<string, SolvedControl> {
+  const loaded = solvePass(roots, viewport, ctx);
+  if (!hasSizeDependentMinimum(roots, ctx.theme)) return loaded;
 
-  const pass2Ctx = createSolveContext(
-    ctx.theme,
-    ctx.measureText,
-    (n) => out.get(n.path)?.rect,
-    ctx.embedderSize
-  );
-  const out2 = new Map<string, SolvedControl>();
-  for (const root of roots) {
-    solveFree(root, viewport, rootOrigin, viewport, pass2Ctx, out2);
+  const loadedRect = (n: SolveNode) => loaded.get(n.path)?.rect;
+  const passes: { read: TentativeRects; solved: ReadonlyMap<string, SolvedControl> }[] = [];
+  let solved = loaded;
+  while (passes.length < MAX_REPEATED_PASSES) {
+    const read = tentativeRects(solved);
+    const earlierPasses = { tentativeRect: read.rectOf, loadedRect };
+    solved = solvePass(
+      roots,
+      viewport,
+      createSolveContext(ctx.theme, ctx.measureText, earlierPasses, ctx.embedderSize)
+    );
+    passes.push({ read, solved });
+    // The next pass would repeat the one found: the last one once the layout settles, else one of a cycle.
+    const repeated = passes.find((pass) => pass.read.holdIn(solved));
+    if (repeated) return repeated.solved;
   }
-  return out2;
+  return solved;
 }

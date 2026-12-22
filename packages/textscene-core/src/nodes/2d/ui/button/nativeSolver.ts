@@ -367,12 +367,7 @@ export function buttonMinimumSizeOf(buttonClass: ButtonClass): MinimumSizeFn {
   };
 }
 
-/**
- * The facts and the label a minimum size reads. Pass 2 (`tentativeRect`) knows a wrapping label's
- * width, so it reads the layout at that size, which the painter reads again at the final rect.
- * Pass 1 shapes unwrapped. An absent `ctx.measureText` means the text contributes nothing, while the
- * margin and the icon still count (`solverRegistry.ts`'s contract).
- */
+/** The facts and the label a minimum size reads. With no `ctx.measureText`, the text contributes nothing. */
 function buttonMinimumInputs(
   buttonClass: ButtonClass,
   n: SolveNode,

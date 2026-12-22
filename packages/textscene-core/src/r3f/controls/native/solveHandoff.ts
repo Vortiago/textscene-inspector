@@ -62,10 +62,7 @@ interface SizedEntry<T> extends Memoised<T> {
   readonly size: Vector2;
 }
 
-/**
- * The sizes a rect share keeps for one node and theme: the tentative size of the second solve
- * pass and the final rect, which the painter asks for too.
- */
+/** The size that the last solve pass read, and the final rect, which the painter asks for too. */
 const RECT_SHARE_SIZES = 2;
 
 /**

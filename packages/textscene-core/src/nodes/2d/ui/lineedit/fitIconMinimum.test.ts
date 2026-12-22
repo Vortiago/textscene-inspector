@@ -29,8 +29,8 @@ function fitted(icon: Vector2, properties: Partial<LineEditProperties> = {}): So
 }
 
 /** The combined minimum size, as `get_combined_minimum_size()` prints it in Godot. */
-function minimumOf(n: SolveNode, tentative?: Rect2): Vector2 {
-  const ctx = createSolveContext(nativeTheme(1), measureText, tentative && (() => tentative));
+function minimumOf(n: SolveNode, loaded?: Rect2): Vector2 {
+  const ctx = createSolveContext(nativeTheme(1), measureText, loaded && { loadedRect: () => loaded });
   return ctx.combinedMinimumSize(n);
 }
 
@@ -59,9 +59,9 @@ describe('the minimum size of a LineEdit whose icon fits the LineEdit', () => {
   });
 
   it('keeps the size its anchors give at each recompute, never the first', () => {
-    const tentative = { x: 10, y: 0, w: 980, h: 60 };
-    expect(minimumOf(fitted(FLAT, STRETCHED), tentative)).toEqual({ x: 1184.5, y: 31 });
-    expect(minimumOf(fitted(SQUARE, STRETCHED), tentative)).toEqual({ x: 144.5, y: 84 });
+    const loaded = { x: 10, y: 0, w: 980, h: 60 };
+    expect(minimumOf(fitted(FLAT, STRETCHED), loaded)).toEqual({ x: 1184.5, y: 31 });
+    expect(minimumOf(fitted(SQUARE, STRETCHED), loaded)).toEqual({ x: 144.5, y: 84 });
   });
 
   it('leaves the icon out of the first pass of a stretched LineEdit, whose size no pass has solved', () => {

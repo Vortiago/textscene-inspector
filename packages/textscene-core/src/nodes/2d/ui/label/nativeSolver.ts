@@ -529,10 +529,7 @@ function labelTextMinimumSize(n: SolveNode, ctx: SolveContext, margin: LabelMarg
 
   const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
   if (autowrapMode !== AutowrapMode.AUTOWRAP_OFF) {
-    // A bottom-up pass has no rect yet, so the first pass shapes unwrapped and the second reads the
-    // width the first resolved (`SolveContext.tentativeRect`, `registerSizeDependentMinimum`). One
-    // extra pass suffices: the width floor is 1 on every pass, so this height cannot move the width.
-    // Godot does the same over frames (`:901-905`, `:339-341`, `container.cpp:33-36`).
+    // The first pass has no width and shapes unwrapped, as Godot does until a resize (`label.cpp:901-905`).
     const shapedWidthPx = ctx.tentativeRect?.(n)?.w;
     const wrapped = shapeText(text, {
       fontSizePx,

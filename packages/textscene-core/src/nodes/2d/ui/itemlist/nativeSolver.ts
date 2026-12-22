@@ -263,12 +263,7 @@ function minimumOf(layout: ItemListLayout, props: ItemListRuntimeProperties): Ve
   };
 }
 
-/**
- * Godot's `get_minimum_size()` reads `auto_width_value`/`auto_height_value` from the last draw,
- * converging over frames. The first solve pass packs unbounded, and the second packs at the first
- * pass' rect (`tentativeRect`, `registerSizeDependentMinimum`), which is the one frame of
- * convergence that decides the scrollbar terms (`item_list.cpp:1883,1903`).
- */
+/** Packs at the rect of the last pass, as `item_list.cpp:1733` does at each draw. The first has no bound. */
 const itemListMinimumSize: MinimumSizeFn = (n, ctx) => {
   const props = n.node.properties as ItemListRuntimeProperties;
   if (!props.autoWidth && !props.autoHeight) return { x: 0, y: 0 };
