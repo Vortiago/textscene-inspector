@@ -50,6 +50,7 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   refreshAddedAttributes(handler as unknown as GeometryHook);
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   releaseShaderStages(handler as unknown as BuildHook);
+  returnToOuterDraw(handler as unknown as RenderHook);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
@@ -60,6 +61,31 @@ function refreshAddedAttributes(handler: GeometryHook): void {
   const update = handler.updateGeometryAttributes.bind(handler);
   handler.updateGeometryAttributes = (builder, geometry) => {
     if (builder.bufferAttributes.length) update(builder, geometry);
+  };
+}
+
+/** The handler's hooks around a render, which can start inside a draw's node update. */
+interface RenderHook {
+  renderStart: (...render: unknown[]) => void;
+  renderEnd: () => void;
+  readonly nodeFrame: NodeFrame;
+}
+
+/** three gives the draw around a render its camera and scene back alone (r187 `WebGLNodesHandler.js:444`). */
+function returnToOuterDraw(handler: RenderHook): void {
+  const { nodeFrame } = handler;
+  const outerDraws: Pick<NodeFrame, 'object' | 'material'>[] = [];
+  const start = handler.renderStart.bind(handler);
+  handler.renderStart = (...render) => {
+    outerDraws.push({ object: nodeFrame.object, material: nodeFrame.material });
+    start(...render);
+  };
+  const end = handler.renderEnd.bind(handler);
+  handler.renderEnd = () => {
+    end();
+    Object.assign(nodeFrame, outerDraws.pop());
+    // The id of the last draw inside would tell a block of its material that this draw's words are bound.
+    nodeFrame.renderId++;
   };
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NodeFrame } from 'three/webgpu';
 import { expect, it } from 'vitest';
 import { createDepthPrepass } from '../../shaders/pipeline/depthPrepass';
 import type { GlDraw } from './glDraws.testkit';
@@ -11,70 +12,52 @@ import {
   type WholeFrame,
 } from './wholeFrame.testkit';
 
-/** Frames of one scene and one camera, each with or without a second render inside one of its draws. */
-class NestingFrames {
-  readonly #canvas: WholeFrame;
-  readonly #camera = cameraOnScene();
+/** Gives `owner` the method `wrap` makes of its own, until the call of what it returns. */
+function wrapMethod<Owner, Name extends keyof Owner>(
+  owner: Owner,
+  name: Name,
+  wrap: (method: Owner[Name]) => Owner[Name]
+): () => void {
+  const method = owner[name];
+  owner[name] = wrap(method);
+  return () => void (owner[name] = method);
+}
 
-  constructor(canvas: WholeFrame) {
-    this.#canvas = canvas;
-    // Each program and each light's map settles over the first frames.
-    for (let frame = 0; frame < 3; frame++) this.plain();
-  }
-
-  plain(): GlDraw[] {
-    return this.#draws(this.#canvas.scene);
-  }
-
-  /** How many draws run a before-hook, those it skips included. */
-  countHooks(): number {
-    let hooks = 0;
-    this.#afterEachHook(() => void hooks++);
-    return hooks;
-  }
-
-  /** The frame's own draws, with `nested` rendered after the before-hook of the draw at `at`. */
-  around(at: number, nested: THREE.Scene): GlDraw[] {
-    let hooks = 0;
-    let isNested = false;
-    return this.#afterEachHook(() => {
-      if (isNested || hooks++ !== at) return;
-      isNested = true;
-      this.#draws(nested);
-      isNested = false;
-    });
-  }
-
-  #draws(scene: THREE.Scene): GlDraw[] {
-    const { recorder, renderer } = this.#canvas;
-    return recorder.drawsOf(() => renderer.render(scene, this.#camera));
-  }
-
-  /** A plain frame which runs `note` after each before-hook, where an app's own hook would render. */
-  #afterEachHook(note: () => void): GlDraw[] {
-    const { renderer, scene } = this.#canvas;
-    const restores: (() => void)[] = [];
-    scene.traverse((object) => {
-      const hook = object.onBeforeRender;
-      object.onBeforeRender = function (...drawn) {
-        hook.apply(this, drawn);
+/** Runs `note` after each before-hook of `canvas`, where an app's own hook would render. */
+function noteEachHook({ scene, renderer }: WholeFrame, note: () => void): () => void {
+  const restores: (() => void)[] = [];
+  // The pose comes next (r187 `WebGLRenderer.js:2171-2173`). A wrapped hook would lose what is kept by hook.
+  scene.traverse(({ modelViewMatrix }) =>
+    restores.push(
+      wrapMethod(modelViewMatrix, 'multiplyMatrices', (pose) => (...factors) => {
         note();
-      };
-      restores.push(() => (object.onBeforeRender = hook));
-    });
-    // A caster's hook carries its bounds, so its draw stands in for it: three's own passes no scene.
-    const draw = renderer.renderBufferDirect;
-    renderer.renderBufferDirect = (...drawn) => {
+        return pose.apply(modelViewMatrix, factors);
+      })
+    )
+  );
+  // three's own shadow pass poses before its hook, and draws with no scene.
+  restores.push(
+    wrapMethod(renderer, 'renderBufferDirect', (draw) => (...drawn) => {
       if (drawn[1] === null) note();
       draw.apply(renderer, drawn);
-    };
-    restores.push(() => (renderer.renderBufferDirect = draw));
-    try {
-      return this.plain();
-    } finally {
-      for (const restore of restores) restore();
-    }
-  }
+    })
+  );
+  return () => restores.forEach((restore) => restore());
+}
+
+/** Runs `note` in each draw's node update, which also runs inside the draw when its program changes. */
+function noteEachNodeUpdate(_canvas: WholeFrame, note: () => void): () => void {
+  let noted = Number.NaN;
+  return wrapMethod(
+    NodeFrame.prototype,
+    'updateNode',
+    (update) =>
+      function (this: NodeFrame, node) {
+        if (this.renderId !== noted) note();
+        noted = this.renderId;
+        update.call(this, node);
+      }
+  );
 }
 
 const DRAW_HOOKS = ['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow'] as const;
@@ -88,11 +71,56 @@ function unlitCopyOf(scene: THREE.Scene, nodes: ReadonlySet<string>): THREE.Scen
     const { isMesh, geometry, material } = object as THREE.Mesh;
     if (!isMesh || !nodes.has(object.name)) return;
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = object.name;
     for (const hook of DRAW_HOOKS) mesh[hook] = object[hook] as never;
     object.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
     copy.add(mesh);
   });
   return copy;
+}
+
+/** A frame's own draws, and those of each render inside it. */
+interface NestedFrame {
+  readonly outer: readonly GlDraw[];
+  readonly inner: readonly (readonly GlDraw[])[];
+}
+
+/** Draws one scene alone, or with a copy of its surfaces rendered inside its draws. */
+class NestingFrames {
+  readonly #camera = cameraOnScene();
+  readonly #copy: THREE.Scene;
+
+  constructor(private readonly canvas: WholeFrame) {
+    this.#copy = unlitCopyOf(canvas.scene, SURFACE_NODES);
+    // Each program and each light's map settles over the first frames.
+    for (let frame = 0; frame < 3; frame++) this.plain();
+  }
+
+  plain(): GlDraw[] {
+    return this.#draws(this.canvas.scene);
+  }
+
+  /** A frame with the copy rendered at each point where `noteEach` calls back. */
+  around(noteEach: (canvas: WholeFrame, note: () => void) => () => void): NestedFrame {
+    const inner: GlDraw[][] = [];
+    let isInside = false;
+    const restore = noteEach(this.canvas, () => {
+      if (isInside) return;
+      isInside = true;
+      inner.push(this.#draws(this.#copy));
+      isInside = false;
+    });
+    try {
+      return { outer: this.plain(), inner };
+    } finally {
+      restore();
+    }
+  }
+
+  #draws(scene: THREE.Scene): GlDraw[] {
+    const { recorder, renderer } = this.canvas;
+    return recorder.drawsOf(() => renderer.render(scene, this.#camera));
+  }
 }
 
 /** The first draw of `found` that is not `expected`'s, as the two hold it, or null for the same draws. */
@@ -104,22 +132,33 @@ function firstChange(expected: readonly GlDraw[], found: readonly GlDraw[]) {
 
 // three keeps one shadow pass under way (`WebGLShadowMap.js:36-41`), so the scene inside casts no shadow.
 it(
-  'leaves every draw as it is around a render of the same surfaces in another scene',
+  'leaves every draw as it is around a render after its before-hook',
   async () => {
-    const canvas = await mountWholeFrame(EVERY_SURFACE);
-    const nested = unlitCopyOf(canvas.scene, SURFACE_NODES);
-    const frames = new NestingFrames(canvas);
+    const frames = new NestingFrames(await mountWholeFrame(EVERY_SURFACE));
     const plain = frames.plain();
 
-    const changes = Array.from({ length: frames.countHooks() }, (_, inside) => {
-      const change = firstChange(plain, frames.around(inside, nested));
-      // A render with other lights has the next frame draw each kept shadow map again.
-      frames.plain();
-      return change && { inside, ...change };
-    });
+    const { outer, inner } = frames.around(noteEachHook);
 
-    expect(changes.filter(Boolean)).toEqual([]);
+    expect(inner.length).toBeGreaterThan(plain.length);
+    expect(firstChange(plain, outer)).toBeNull();
+    // A render with other lights has the next frame draw each kept shadow map again.
+    frames.plain();
     expect(firstChange(plain, frames.plain())).toBeNull();
+  },
+  WHOLE_FRAME_TIMEOUT
+);
+
+it(
+  'leaves every draw as it is around and inside a render in its node update',
+  async () => {
+    const frames = new NestingFrames(await mountWholeFrame(EVERY_SURFACE));
+    const plain = frames.plain();
+
+    const { outer, inner } = frames.around(noteEachNodeUpdate);
+
+    expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
+    expect(firstChange(plain, outer)).toBeNull();
+    expect(inner.map((draws) => firstChange(inner[0]!, draws)).filter(Boolean)).toEqual([]);
   },
   WHOLE_FRAME_TIMEOUT
 );
