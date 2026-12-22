@@ -84,8 +84,7 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     }
 
     case 'add2': {
-      // Additive blend: Godot's add_amount is not a [0,1] lerp, so it is not capped
-      // at 1. It floors at 0, since a negative additive weight means nothing here.
+      // THREE mixes no negative weight, so an amount below 0 adds nothing.
       const amount = Math.max(0, numberParam(params, `${pathOf(node, place)}add_amount`, 0));
       return [...reach(node.base, params, place), ...reach(node.add, params, weighed(place, amount))];
     }
