@@ -38,29 +38,31 @@ function fakeView({ canvas = START, keepsPoses = false, keepsBufferSize = false,
   };
 }
 
-const fresh = {
-  at: (canvas) => fakeView({ canvas }).capture(),
-  async afterReset() {
-    const view = fakeView();
-    await view.resetView();
-    return view.capture();
-  },
-};
+const fresh = { at: (canvas) => fakeView({ canvas }).capture() };
+
+async function freshAfterReset() {
+  const view = fakeView();
+  await view.resetView();
+  return view.capture();
+}
 
 describe('checkNavigation', () => {
   it('passes a view that draws as a fresh view does after a move and a reset', async () => {
-    expect(await checkNavigation(fakeView(), fresh)).toEqual({ check: 'orbit', changedPixels: 0 });
+    expect(await checkNavigation(fakeView(), await freshAfterReset())).toEqual({
+      check: 'orbit',
+      changedPixels: 0,
+    });
   });
 
   it('fails a view whose buffer keeps a pose from the move', async () => {
-    expect(await checkNavigation(fakeView({ keepsPoses: true }), fresh)).toEqual({
+    expect(await checkNavigation(fakeView({ keepsPoses: true }), await freshAfterReset())).toEqual({
       check: 'orbit',
       changedPixels: 1,
     });
   });
 
   it('refuses a scene that draws one colour where the checks start, as it can show no stale pose', async () => {
-    const blank = { ...fresh, afterReset: () => fakeView({ isBlank: true }).capture() };
+    const blank = await fakeView({ isBlank: true }).capture();
     await expect(checkNavigation(fakeView(), blank)).rejects.toThrow(/draws nothing where the checks start/);
   });
 });

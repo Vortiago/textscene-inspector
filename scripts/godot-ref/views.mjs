@@ -117,12 +117,14 @@ async function diffView(target, args, { name, canvas, camera }, deps) {
 }
 
 async function checkFreshFrames(browser, baseUrl, scene, onMismatch) {
+  const fresh = freshViews(browser, baseUrl, scene, CANVAS_CAPTURE);
+  // Before the live view opens: a visible view draws every frame, so a heavy scene beside it loads 5x slower.
+  const freshAfterReset = await fresh.afterReset();
   const view = await openLiveView(browser, baseUrl, scene, CANVAS_CAPTURE);
   try {
-    const fresh = freshViews(browser, baseUrl, scene, CANVAS_CAPTURE);
     // Resize first: a 2D Fit leaves the view off the one a fresh view opens at.
     const resizes = await checkResize(view, VIEW_SIZES[0], fresh, onMismatch);
-    return [await checkNavigation(view, fresh, onMismatch), ...resizes];
+    return [await checkNavigation(view, freshAfterReset, onMismatch), ...resizes];
   } finally {
     await view.close();
   }

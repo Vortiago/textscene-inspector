@@ -3,8 +3,8 @@ import { compareImages } from '../imageDelta.mjs';
 import { isUniformImage } from '../preview/capture.mjs';
 
 /** A reset, not the reverse move: a move back lands a rounding off the view. */
-export async function checkNavigation(view, fresh, onMismatch) {
-  const expected = drawnFrame(await fresh.afterReset());
+export async function checkNavigation(view, freshAfterReset, onMismatch) {
+  const expected = drawnFrame(freshAfterReset);
   await view.navigate();
   await view.resetView();
   return difference(view.navigation, expected, await view.capture(), onMismatch);
