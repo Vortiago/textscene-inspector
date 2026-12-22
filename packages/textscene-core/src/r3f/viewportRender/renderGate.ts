@@ -101,8 +101,8 @@ export class TargetRenderState {
     return this.hasRenderedOnce;
   }
 
-  /** Counts a render under `clearMode` and answers what it clears. `projectClearColor` is linear. */
-  takeRender(clearMode: number, projectClearColor: THREE.Color): RenderClear {
+  /** What a render under `clearMode` clears. `finishRender` counts it. `projectClearColor` is linear. */
+  beginRender(clearMode: number, projectClearColor: THREE.Color): RenderClear {
     if (clearMode !== this.lastClearMode) {
       this.lastClearMode = clearMode;
       this.isOnceClearPending = true;
@@ -110,10 +110,15 @@ export class TargetRenderState {
     const clears =
       clearMode === SubViewportClearMode.ALWAYS ||
       (clearMode === SubViewportClearMode.ONCE && this.isOnceClearPending);
-    if (clearMode === SubViewportClearMode.ONCE) this.isOnceClearPending = false;
+    return { clears, color: clears ? projectClearColor : (this.lastClearColor ?? BLACK) };
+  }
+
+  /** Counts the render that `clear` was begun for. A render that throws leaves its ONCE modes armed. */
+  finishRender(clear: RenderClear): void {
     this.hasRenderedOnce = true;
-    if (clears) (this.lastClearColor ??= new THREE.Color()).copy(projectClearColor);
-    return { clears, color: this.lastClearColor ?? BLACK };
+    if (!clear.clears) return;
+    this.isOnceClearPending = false;
+    (this.lastClearColor ??= new THREE.Color()).copy(clear.color);
   }
 
   /** Arms a ONCE clear again, as setting the clear mode does (`renderer_viewport.cpp:1113-1118`). */
@@ -129,13 +134,13 @@ export class TargetRenderState {
 
 /** What the orchestrator reads of a SubViewport to decide whether its pass renders. */
 export interface PassGate extends UpdateGate {
-  /** The renders of the pass's target. The pass's `render` takes each one. */
+  /** The renders of the pass's target. The pass's `render` counts each one. */
   state: TargetRenderState;
   /** Whether a consumer samples the target now. */
   isSampled(): boolean;
 }
 
-/** The gate of a pass with `gate`'s mode, whose `render` takes `state`. */
+/** The gate of a pass with `gate`'s mode, whose `render` counts in `state`. */
 export function passGate(
   gate: UpdateGate,
   state: TargetRenderState,

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SubViewportClearMode, SubViewportUpdateMode } from '../../godot/scene/viewport';
 import { GateClock, renderingPassIds, TargetRenderState, type GatedPass } from './renderGate';
+import { finishedRender } from './renderGate.testkit';
 
 const { DISABLED, ONCE, WHEN_VISIBLE, WHEN_PARENT_VISIBLE, ALWAYS } = SubViewportUpdateMode;
 
@@ -83,55 +84,65 @@ describe('TargetRenderState', () => {
 
   it('clears every render under ALWAYS', () => {
     const state = new TargetRenderState();
-    expect(state.takeRender(SubViewportClearMode.ALWAYS, projectColor).clears).toBe(true);
-    expect(state.takeRender(SubViewportClearMode.ALWAYS, projectColor).clears).toBe(true);
+    expect(finishedRender(state, SubViewportClearMode.ALWAYS, projectColor).clears).toBe(true);
+    expect(finishedRender(state, SubViewportClearMode.ALWAYS, projectColor).clears).toBe(true);
   });
 
   it('never clears under NEVER and paints opaque black', () => {
     const state = new TargetRenderState();
-    const render = state.takeRender(SubViewportClearMode.NEVER, projectColor);
+    const render = finishedRender(state, SubViewportClearMode.NEVER, projectColor);
     expect(render.clears).toBe(false);
     expect(rgb(render.color)).toEqual([0, 0, 0]);
   });
 
   it('clears the first render under ONCE and no later one', () => {
     const state = new TargetRenderState();
-    expect(state.takeRender(SubViewportClearMode.ONCE, projectColor).clears).toBe(true);
-    expect(state.takeRender(SubViewportClearMode.ONCE, projectColor).clears).toBe(false);
+    expect(finishedRender(state, SubViewportClearMode.ONCE, projectColor).clears).toBe(true);
+    expect(finishedRender(state, SubViewportClearMode.ONCE, projectColor).clears).toBe(false);
   });
 
   it('keeps the colour of the one ONCE clear after the project colour changes', () => {
     const state = new TargetRenderState();
-    state.takeRender(SubViewportClearMode.ONCE, projectColor);
-    const later = state.takeRender(SubViewportClearMode.ONCE, new THREE.Color(1, 0, 0));
+    finishedRender(state, SubViewportClearMode.ONCE, projectColor);
+    const later = finishedRender(state, SubViewportClearMode.ONCE, new THREE.Color(1, 0, 0));
     expect(later.color.r).toBeCloseTo(0.3);
   });
 
-  it('counts a render only when one is taken', () => {
+  it('counts a render only when one finishes', () => {
     const state = new TargetRenderState();
+    const clear = state.beginRender(SubViewportClearMode.ALWAYS, projectColor);
     expect(state.hasRendered).toBe(false);
-    state.takeRender(SubViewportClearMode.ALWAYS, projectColor);
+    state.finishRender(clear);
     expect(state.hasRendered).toBe(true);
+  });
+
+  it('keeps a ONCE clear and its colour for the render after one that never finishes', () => {
+    const state = new TargetRenderState();
+    state.beginRender(SubViewportClearMode.ONCE, new THREE.Color(1, 0, 0));
+    expect(finishedRender(state, SubViewportClearMode.ONCE, projectColor).clears).toBe(true);
+    expect(rgb(finishedRender(state, SubViewportClearMode.ONCE, projectColor).color)).toEqual([
+      0.3, 0.3, 0.3,
+    ]);
   });
 
   it('clears a ONCE clear again after the clear mode is set again', () => {
     const state = new TargetRenderState();
-    state.takeRender(SubViewportClearMode.ONCE, projectColor);
-    expect(state.takeRender(SubViewportClearMode.ONCE, projectColor).clears).toBe(false);
-    state.takeRender(SubViewportClearMode.ALWAYS, projectColor);
-    expect(state.takeRender(SubViewportClearMode.ONCE, projectColor).clears).toBe(true);
+    finishedRender(state, SubViewportClearMode.ONCE, projectColor);
+    expect(finishedRender(state, SubViewportClearMode.ONCE, projectColor).clears).toBe(false);
+    finishedRender(state, SubViewportClearMode.ALWAYS, projectColor);
+    expect(finishedRender(state, SubViewportClearMode.ONCE, projectColor).clears).toBe(true);
   });
 
   it('keeps a spent ONCE update after the clear mode changes', () => {
     const state = new TargetRenderState();
-    state.takeRender(SubViewportClearMode.ONCE, projectColor);
-    state.takeRender(SubViewportClearMode.ALWAYS, projectColor);
+    finishedRender(state, SubViewportClearMode.ONCE, projectColor);
+    finishedRender(state, SubViewportClearMode.ALWAYS, projectColor);
     expect(state.hasRendered).toBe(true);
   });
 
   it('renders a spent ONCE update again after rearm', () => {
     const state = new TargetRenderState();
-    state.takeRender(SubViewportClearMode.ALWAYS, projectColor);
+    finishedRender(state, SubViewportClearMode.ALWAYS, projectColor);
     state.rearm();
     expect(state.hasRendered).toBe(false);
   });
@@ -139,7 +150,7 @@ describe('TargetRenderState', () => {
   it('starts with its ONCE update and its ONCE clear pending', () => {
     const state = new TargetRenderState();
     expect(state.hasRendered).toBe(false);
-    expect(state.takeRender(SubViewportClearMode.ONCE, projectColor).clears).toBe(true);
+    expect(finishedRender(state, SubViewportClearMode.ONCE, projectColor).clears).toBe(true);
   });
 });
 
