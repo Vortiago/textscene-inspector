@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NodeFrame } from 'three/webgpu';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDepthPrepass } from '../../shaders/pipeline/depthPrepass';
 import { cameraLookingAt } from '../testing/threePasses';
 import type { GlDraw } from './glDraws.testkit';
@@ -169,11 +169,15 @@ function statesOf(draws: readonly GlDraw[]): string {
 const valuesOf = (draws: readonly GlDraw[]): string =>
   JSON.stringify([elementsOf(draws), ...draws.map(({ blocks }) => blocks)]);
 
+let canvas: WholeFrame;
 let frames: NestingFrames;
 
 beforeAll(async () => {
-  frames = new NestingFrames(await mountWholeFrame(EVERY_SURFACE));
+  canvas = await mountWholeFrame(EVERY_SURFACE);
+  frames = new NestingFrames(canvas);
 }, WHOLE_FRAME_TIMEOUT);
+
+afterAll(() => canvas.unmount());
 
 describe('a render inside a draw', () => {
   // three keeps one shadow pass under way (`WebGLShadowMap.js:36-41`), so the scene inside casts no shadow.

@@ -95,6 +95,7 @@ function asDepthOnly(material: THREE.Material): (draw: () => void) => void {
   };
 }
 
+/** Written only by `DEPTH_ONLY_SCOPE`: the draw around each render under way, and empty between frames. */
 const outerDepthOnlyDraws: (DepthOnlyDraw | null)[] = [];
 
 /** A render inside a depth-only draw draws the material in colour. */

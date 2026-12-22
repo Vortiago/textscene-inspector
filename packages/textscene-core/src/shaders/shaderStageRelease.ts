@@ -27,11 +27,12 @@ const disposesAsShaderMaterial = perObject((material: THREE.Material) => {
     writable: true,
     value: () => {
       const read = material as { isShaderMaterial?: boolean };
+      const { isShaderMaterial } = read;
       read.isShaderMaterial = true;
       try {
         dispose();
       } finally {
-        read.isShaderMaterial = false;
+        read.isShaderMaterial = isShaderMaterial;
       }
     },
   });

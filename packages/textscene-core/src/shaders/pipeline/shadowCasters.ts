@@ -47,6 +47,7 @@ interface CasterPass {
   readonly screen: THREE.Vector2;
 }
 
+/** Its depth is written only by `CASTER_SCOPE`, and back at zero between frames. */
 const casterPasses = new StatePerRender(emptyCasterPass);
 
 /** @notPerFrame a depth builds its pass once */

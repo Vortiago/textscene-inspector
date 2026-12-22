@@ -27,7 +27,16 @@ describe('releaseShaderStages', () => {
     const material = builtMaterial();
     expect((material as Read).isShaderMaterial).toBeFalsy();
     expect(readAtDispose(material)).toEqual([true]);
-    expect((material as Read).isShaderMaterial).toBe(false);
+    expect((material as Read).isShaderMaterial).toBeFalsy();
+  });
+
+  it('leaves a shader material one after its dispose, so three uploads its uniforms again', () => {
+    const material = new THREE.ShaderMaterial();
+    const handler = { build: vi.fn() };
+    releaseShaderStages(handler);
+    handler.build(material, new THREE.Mesh(), {});
+    material.dispose();
+    expect(material.isShaderMaterial).toBe(true);
   });
 
   it('still builds the program', () => {
@@ -53,6 +62,6 @@ describe('releaseShaderStages', () => {
       throw new Error('a listener of the app');
     });
     expect(() => material.dispose()).toThrow('a listener of the app');
-    expect((material as Read).isShaderMaterial).toBe(false);
+    expect((material as Read).isShaderMaterial).toBeFalsy();
   });
 });

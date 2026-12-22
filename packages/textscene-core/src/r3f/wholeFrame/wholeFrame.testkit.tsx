@@ -149,6 +149,7 @@ export interface WholeFrame {
   readonly recorder: GlRecorder;
   /** Replaces the open scene, as the previewer does for another file. */
   readonly open: (source: string) => Promise<void>;
+  readonly unmount: () => Promise<void>;
 }
 
 /** The translator, the sky and each LOD arrive in commits of their own, each a load after the one before. */
@@ -219,6 +220,7 @@ export async function mountWholeFrame(source: string): Promise<WholeFrame> {
       await root.update(mounted(opened));
       await settle();
     },
+    unmount: () => root.unmount(),
   };
 }
 

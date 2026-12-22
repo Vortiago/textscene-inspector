@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { scopeToDraw } from './drawScope';
 
@@ -56,6 +56,13 @@ describe('scopeToDraw', () => {
     scopeToDraw(renderer, scope);
     renderer.render(new THREE.Scene(), new THREE.Camera());
     expect(puts).toBe(1);
+  });
+
+  it('gives back no scope that a render adds, as that render never put it away (edge case)', () => {
+    const added = { leaveDraw: vi.fn(), returnToDraw: vi.fn() };
+    const { calls, renderer, render } = scopedRenderer(() => scopeToDraw(renderer, added));
+    render();
+    expect([calls, added.returnToDraw.mock.calls.length]).toEqual([ONE_RENDER, 0]);
   });
 
   it('puts the state of a render away for a render inside it (edge case)', () => {

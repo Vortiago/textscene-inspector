@@ -22,11 +22,13 @@ const scopesOf = perObject((renderer: THREE.WebGLRenderer) => {
 
 /** Runs `run` with the state of the draw in progress put away. */
 function outsideDraw<Result>(scopes: readonly DrawScope[], run: () => Result): Result {
-  for (let index = 0; index < scopes.length; index++) scopes[index]!.leaveDraw();
+  // A render can install a scope, which gets no return for a leave it never had.
+  const left = scopes.length;
+  for (let index = 0; index < left; index++) scopes[index]!.leaveDraw();
   try {
     return run();
   } finally {
-    for (let index = scopes.length - 1; index >= 0; index--) scopes[index]!.returnToDraw();
+    for (let index = left - 1; index >= 0; index--) scopes[index]!.returnToDraw();
   }
 }
 

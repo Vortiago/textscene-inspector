@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { collectGarbage } from '../../utils/collectGarbage.testkit';
 import {
   cameraOnScene,
@@ -54,6 +54,7 @@ it(
   'holds nothing of a closed scene once another scene draws',
   async () => {
     const canvas = await mountWholeFrame(EVERY_SURFACE);
+    onTestFinished(canvas.unmount);
     const drawn = drawnThenLetGo(canvas);
     await canvas.open(BARE);
     canvas.renderer.render(canvas.scene, cameraOnScene());

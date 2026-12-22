@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import {
   cameraOnScene,
   manySurfaces,
@@ -56,13 +56,20 @@ function readsOfFrame({ renderer, scene }: WholeFrame): FrameReads {
   return { ...reads };
 }
 
+/** The reads of one frame of `count` surfaces of each kind. */
+async function readsOfSurfaces(count: number): Promise<FrameReads> {
+  const canvas = await mountWholeFrame(manySurfaces(count));
+  onTestFinished(canvas.unmount);
+  return readsOfFrame(canvas);
+}
+
 const SCALE = 3;
 
 it(
   'does at most three times the work for three times the meshes and surfaces',
   async () => {
-    const small = readsOfFrame(await mountWholeFrame(manySurfaces(4)));
-    const large = readsOfFrame(await mountWholeFrame(manySurfaces(4 * SCALE)));
+    const small = await readsOfSurfaces(4);
+    const large = await readsOfSurfaces(4 * SCALE);
 
     expect(small.mesh).toBeGreaterThan(0);
     expect(small.group).toBeGreaterThan(0);
@@ -75,7 +82,7 @@ it(
 it(
   'reads each light once for its row and once for three, however many surfaces it lights',
   async () => {
-    expect(readsOfFrame(await mountWholeFrame(manySurfaces(12))).light).toBe(2);
+    expect((await readsOfSurfaces(12)).light).toBe(2);
   },
   WHOLE_FRAME_TIMEOUT
 );
