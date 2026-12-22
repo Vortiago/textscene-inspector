@@ -29,6 +29,16 @@ function fillKey(key: OpaqueDrawKey, material: THREE.Material): OpaqueDrawKey {
 }
 
 /**
+ * three's `groupOrder` of an object: its nearest Group's render order (r187 `WebGLRenderer.js:1881-1883`).
+ * @perFrame
+ */
+export function groupOrderOf(object: THREE.Object3D): number {
+  for (let ancestor = object.parent; ancestor; ancestor = ancestor.parent)
+    if ((ancestor as THREE.Group).isGroup) return ancestor.renderOrder;
+  return 0;
+}
+
+/**
  * The priority, shader and material ranks of two materials, as Godot's opaque sort key orders them.
  * @perFrame
  */

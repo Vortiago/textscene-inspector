@@ -13,6 +13,8 @@ export interface Surface {
   readonly group: THREE.GeometryGroup | null;
   geometry: THREE.BufferGeometry;
   repeat?: SurfaceRepeat | null;
+  /** three's `groupOrder` of the object, written by a pass before it sorts its surfaces. */
+  groupOrder?: number;
 }
 
 /** Scratch for one walk: three renders one scene at a time. */

@@ -77,6 +77,23 @@ describe('PrepassRepeats', () => {
   });
 });
 
+describe('the prepass order', () => {
+  it("orders by the nearest Group's render order first, as three's list does", () => {
+    const [early, late] = [repeatingMaterial(), repeatingMaterial()];
+    Object.assign(early.userData, drawOrderUserData({ priority: 0, shaderRank: 1, materialRank: 1 }));
+    Object.assign(late.userData, drawOrderUserData({ priority: 0, shaderRank: 2, materialRank: 1 }));
+    const [grouped, loose] = [surfaceAt(0, early), surfaceAt(1, late)];
+    const group = new THREE.Group();
+    group.renderOrder = 1;
+    group.add(grouped.object);
+    const surfaces = [grouped, loose];
+
+    new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+
+    expect(surfaces).toEqual([loose, grouped]);
+  });
+});
+
 describe('a prepass nested in another', () => {
   it("leaves the outer prepass's runs as it merged them", () => {
     const material = repeatingMaterial();

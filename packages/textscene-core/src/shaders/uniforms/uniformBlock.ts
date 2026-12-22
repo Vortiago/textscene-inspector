@@ -338,7 +338,8 @@ const contextBlocksOf = perObject(
       boundAt: [],
       arena: null,
       collected: new FinalizationRegistry((held) => {
-        held.materials.clear();
+        held.releases.forEach(forgetRelease);
+        held.releases.clear();
         free(blocks, held);
       }),
     };
@@ -351,7 +352,7 @@ const contextBlocksOf = perObject(
 /** Each block name of a program at its binding point, given at its first draw. */
 const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>());
 
-/** A block's words on one context: their own buffer or an arena range, and the materials that bind them. */
+/** A block's words on one context: their buffer or an arena range, and each binding material's release. */
 interface HeldBuffer {
   readonly buffer: WebGLBuffer | null;
   /** The arena that holds the words in its range from byte `at`, or null for a buffer of their own. */
@@ -359,7 +360,7 @@ interface HeldBuffer {
   readonly at: number;
   readonly remove: () => void;
   version: number;
-  readonly materials: Set<THREE.Material>;
+  readonly releases: Map<THREE.Material, () => void>;
 }
 
 /**
@@ -435,7 +436,7 @@ function holdBuffer(gl: WebGL2RenderingContext, bytes: number): HeldBuffer {
     at: 0,
     remove: deletionOf(gl, 'deleteBuffer', buffer),
     version: Number.NaN,
-    materials: new Set(),
+    releases: new Map(),
   };
 }
 
@@ -448,7 +449,7 @@ function holdRange(arena: BlockArena, bytes: number): HeldBuffer {
     at,
     remove: () => arena.release(at, bytes),
     version: Number.NaN,
-    materials: new Set(),
+    releases: new Map(),
   };
 }
 
@@ -462,9 +463,8 @@ function keepWhileBound(
   held: HeldBuffer,
   material: THREE.Material
 ): void {
-  if (held.materials.has(material)) return;
-  held.materials.add(material);
-  releaseOnDispose(blocks, words, held, material);
+  if (held.releases.has(material)) return;
+  held.releases.set(material, releaseOnDispose(blocks, words, held, material));
 }
 
 /**
@@ -476,18 +476,24 @@ function releaseOnDispose(
   words: BlockWords,
   held: HeldBuffer,
   material: THREE.Material
-): void {
+): () => void {
   // Weak, so a material that outlives the words leaves them to `collected`.
   const wordsRef = new WeakRef(words);
   const release = () => {
     material.removeEventListener('dispose', release);
-    if (!held.materials.delete(material) || held.materials.size > 0) return;
+    if (!held.releases.delete(material) || held.releases.size > 0) return;
     blocks.collected.unregister(held);
     const kept = wordsRef.deref();
     if (kept) blocks.buffers.delete(kept);
     free(blocks, held);
   };
   material.addEventListener('dispose', release);
+  return release;
+}
+
+/** @notPerFrame a collected buffer forgets each material once */
+function forgetRelease(release: () => void, material: THREE.Material): void {
+  material.removeEventListener('dispose', release);
 }
 
 /** @notPerFrame a buffer is freed once */

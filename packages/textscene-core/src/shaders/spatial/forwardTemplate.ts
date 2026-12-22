@@ -13,7 +13,7 @@ import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { writeInstanceWords, type DrawnInstance } from './instanceData.js';
 import { drawnRepeatOf } from '../pipeline/repeats/repeatedDraw.js';
-import { MemberRecords } from './memberRecords.js';
+import { MemberRecords, RunWords } from './memberRecords.js';
 import { multiMeshBits, PACKED_1, readEachDrawnRows } from './multiMesh.js';
 import { NO_GI, prepareLightmapTextures } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
@@ -109,7 +109,7 @@ function readEachDrawnInstance(
   const { rowSlots, slots } = block.node;
   const drawnWords = new BlockWords(rowSlots);
   const wordsOf = perObject((_object: THREE.Object3D) => new BlockWords(rowSlots));
-  const repeatedWordsOf = perObject((_members: readonly THREE.Object3D[]) => new BlockWords(slots));
+  const runWords = new RunWords(rowSlots, slots);
   const records = new MemberRecords(drawnWords, instanceOf);
   block.readEachRun(
     /** @perFrame */ (frame) => {
@@ -118,7 +118,7 @@ function readEachDrawnInstance(
       if (members) {
         records.start(frame);
         try {
-          return writeRepeated(repeatedWordsOf(members), members, records.wordsOf);
+          return writeRepeated(runWords.of(members), members, records.wordsOf);
         } finally {
           records.end();
         }

@@ -5,22 +5,13 @@
  * Every 2D canvas material skips depth writes, so this comparator decides what covers what.
  */
 import * as THREE from 'three';
+import { groupOrderOf } from '../../shaders/pipeline/opaqueOrder';
 import { isMesh } from './threeNarrow';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../canvasPaintOrder';
 import { WORLD_CANVAS_LAYER } from '../lighting2d/canvasItemPlacement';
 
-/**
- * The `groupOrder` three sorts this object by: the nearest `Group` ancestor's
- * `renderOrder`, or 0 (r187 `three/src/renderers/WebGLRenderer.js:1881-1883`). A canvas
- * item's place lives there (`canvasPaintOrder.ts`), so `mesh.renderOrder` alone is
- * the less significant half.
- */
-export function nearestGroupOrder(object: THREE.Object3D): number {
-  for (let ancestor = object.parent; ancestor; ancestor = ancestor.parent) {
-    if ((ancestor as THREE.Group).isGroup) return ancestor.renderOrder;
-  }
-  return 0;
-}
+/** The `groupOrder` three sorts this object by (`opaqueOrder.ts`). A canvas item's place lives there. */
+export const nearestGroupOrder = groupOrderOf;
 
 /**
  * The key `reversePainterSortStable` (`WebGLRenderLists.js`) sorts by, smallest first:

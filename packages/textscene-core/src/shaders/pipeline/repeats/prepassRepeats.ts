@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { compareSurfaceKeys } from '../../../godot/rendering/surfaceRepeats.js';
-import { compareMaterialOrder } from '../opaqueOrder.js';
+import { compareMaterialOrder, groupOrderOf } from '../opaqueOrder.js';
 import type { Surface } from '../opaqueSurfaces.js';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats } from './repeatRuns.js';
@@ -25,6 +25,8 @@ export class PrepassRepeats {
       const surface = surfaces[index]!;
       const repeat = (repeats[index] ??= new SurfaceRepeat());
       surface.repeat = fillSurfaceRepeat(repeat, surface, surface.geometry, view) ? repeat : null;
+      // Once a surface, not in the sort: the walk up the ancestors would run at each comparison.
+      surface.groupOrder = groupOrderOf(surface.object);
     }
     surfaces.sort(bySurfaceKey);
     repeated.reset();
@@ -54,6 +56,8 @@ class PrepassLevel {
  * @perFrame
  */
 function bySurfaceKey(a: Surface, b: Surface): number {
+  const byGroup = a.groupOrder! - b.groupOrder!;
+  if (byGroup !== 0) return byGroup;
   const byStencil = Number(a.material.stencilWrite) - Number(b.material.stencilWrite);
   if (byStencil !== 0) return byStencil;
   if (a.object.renderOrder !== b.object.renderOrder) return a.object.renderOrder - b.object.renderOrder;
