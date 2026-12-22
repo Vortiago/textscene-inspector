@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LogLevel } from '@textscene/utils/logger';
-import { delivered, pageOf } from './logRelay.testkit';
+import { aTurn, delivered, pageOf } from './logRelay.testkit';
 import { lineKey } from './logRelay.js';
 
 /** The page's logger, which records each line, and a worker relayed to it, each module fresh. */
@@ -16,8 +16,12 @@ async function relayed() {
 const failedAt = (stack: string) => Object.assign(new Error('no context'), { stack });
 
 describe('lineKey', () => {
-  it('keys a line on its level, its text and each detail', () => {
+  it('keys a line apart from a line with another detail', () => {
     expect(lineKey('warn', '[material] a line', [16])).not.toBe(lineKey('warn', '[material] a line', [32]));
+  });
+
+  it('keys a line apart from a line with another text', () => {
+    expect(lineKey('warn', '[material] a line', [])).not.toBe(lineKey('warn', '[material] another line', []));
   });
 
   it('keys an Error by its name and message, as its stack differs between bundles', () => {
@@ -38,7 +42,7 @@ describe('the log relay', () => {
       const { page, worker } = await relayed();
 
       worker[level]('[material] a line', 'a detail');
-      await delivered();
+      await delivered(worker, page);
 
       expect(page[level]).toHaveBeenCalledWith('[material] a line', 'a detail');
     }
@@ -61,7 +65,7 @@ describe('the log relay', () => {
     const refused = Object.assign(new Error('refused'), { stack });
 
     worker.warn('[material] a line', refused);
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledWith('[material] a line', sent);
   });
@@ -70,7 +74,7 @@ describe('the log relay', () => {
     const { page, worker } = await relayed();
 
     worker.warn('[material] a line', [1, 'two'], { units: 16, run: () => {} });
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledWith('[material] a line', '[1,"two"]', '{"units":16}');
   });
@@ -86,7 +90,7 @@ describe('the log relay', () => {
     })();
 
     worker.warn('[material] a line', cycle, refusesText);
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledWith('[material] a line', '[object Object]', '[object Object]');
   });
@@ -96,7 +100,7 @@ describe('the log relay', () => {
     channel.worker.close();
 
     worker.warn('[material] a line');
-    await delivered();
+    await aTurn();
 
     expect(page.warn).not.toHaveBeenCalled();
   });

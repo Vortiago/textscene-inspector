@@ -24,7 +24,7 @@ describe('logWorkerLines', () => {
     logger.warn('[Parser] Orphaned node');
 
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledOnce();
   });
@@ -35,7 +35,7 @@ describe('logWorkerLines', () => {
     const { worker } = relayWorker();
 
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledOnce();
   });
@@ -46,7 +46,7 @@ describe('logWorkerLines', () => {
 
     worker.warn('[Parser] Orphaned node');
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledTimes(2);
   });
@@ -56,7 +56,7 @@ describe('logWorkerLines', () => {
 
     worker.warn('[material] a line');
     worker.warn('[material] a line');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledTimes(2);
   });
@@ -66,7 +66,7 @@ describe('logWorkerLines', () => {
     logger.error('[ErrorBoundary] render crashed:', new Error('a panel failed'));
 
     worker.error('[ErrorBoundary] render crashed:', new Error('the scene failed'));
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.error).toHaveBeenCalledTimes(2);
   });
@@ -76,7 +76,7 @@ describe('logWorkerLines', () => {
     logger.error('[View] the view failed to mount', failedWith('Error: no context\n    at page.js:1:1'));
 
     worker.error('[View] the view failed to mount', failedWith('Error: no context\n    at worker.js:1:1'));
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.error).toHaveBeenCalledOnce();
   });
@@ -86,9 +86,9 @@ describe('logWorkerLines', () => {
     const other = relayWorker();
 
     worker.warn('[material] a line');
-    await delivered();
+    await delivered(worker, page);
     other.worker.warn('[material] a line');
-    await delivered();
+    await delivered(other.worker, page);
 
     expect(page.warn).toHaveBeenCalledTimes(2);
   });
@@ -99,9 +99,9 @@ describe('logWorkerLines', () => {
     logger.warn('[Parser] Orphaned node');
 
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
     other.worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(other.worker, page);
 
     expect(page.warn).toHaveBeenCalledTimes(2);
   });
@@ -109,11 +109,11 @@ describe('logWorkerLines', () => {
   it("logs the next worker line of a text whose page copy came after the worker's line", async () => {
     const { page, worker, logger } = await relayed();
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
     logger.warn('[Parser] Orphaned node');
 
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledTimes(3);
   });
@@ -123,7 +123,7 @@ describe('logWorkerLines', () => {
     logger.info('[Parser] Orphaned node');
 
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledOnce();
   });
@@ -134,9 +134,20 @@ describe('logWorkerLines', () => {
     for (let line = 0; line < LINE_KEYS_KEPT; line++) logger.info(`[Panel] line ${line}`);
 
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs again only the page lines past the lines it keeps, as the worker copies them (edge case)', async () => {
+    const { page, worker, logger, LINE_KEYS_KEPT } = await relayed();
+    const lines = Array.from({ length: LINE_KEYS_KEPT + 1 }, (_, line) => `[Parser] Orphaned node ${line}`);
+    for (const line of lines) logger.warn(line);
+
+    for (const line of lines) worker.warn(line);
+    await delivered(worker, page);
+
+    expect(page.warn).toHaveBeenCalledTimes(lines.length + 1);
   });
 
   it('keeps a line the page logged again past the lines it logged since the first (edge case)', async () => {
@@ -147,7 +158,7 @@ describe('logWorkerLines', () => {
     logger.info('[Panel] one line more');
 
     worker.warn('[Parser] Orphaned node');
-    await delivered();
+    await delivered(worker, page);
 
     expect(page.warn).toHaveBeenCalledTimes(2);
   });

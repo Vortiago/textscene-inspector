@@ -6,8 +6,11 @@ import type { PageChannel } from './portChannel.js';
 /** A line that the other side never copies, such as a panel's, would otherwise stay for the page's life. */
 export const LINE_KEYS_KEPT = 256;
 
-/** By key, how many more lines the page logged than its workers did, since the page loaded. */
-const tallies = new Map<string, number>();
+// One map for each side, so that a run of one side's lines never pushes out the other side's.
+/** By key, the page lines that no worker line has copied yet, since the page loaded. */
+const pageLinesAhead = new Map<string, number>();
+/** By key, the worker lines no page line has copied yet: the page's scene may parse after the worker's. */
+const workerLinesAhead = new Map<string, number>();
 /** Written only by `logWorkerLine`, around the line it logs, so that the page keeps no worker line. */
 let isRelaying = false;
 
@@ -20,12 +23,15 @@ export function logWorkerLines(channel: PageChannel<LogRelayProtocol>): void {
 }
 
 function keepPageLine(level: LogLevel, message: string, details: readonly unknown[]): void {
-  if (!isRelaying) tally(lineKey(level, message, details), 1);
+  if (isRelaying) return;
+  const key = lineKey(level, message, details);
+  if (!takeOne(workerLinesAhead, key)) addOne(pageLinesAhead, key);
 }
 
 function logWorkerLine({ level, message, details, key }: LoggedLine): void {
   // A copy: the worker's scene runs the page's scene code on the same commands.
-  if (tally(key, -1) > 0) return;
+  if (takeOne(pageLinesAhead, key)) return;
+  addOne(workerLinesAhead, key);
   isRelaying = true;
   try {
     logger[level](message, ...details);
@@ -34,12 +40,19 @@ function logWorkerLine({ level, message, details, key }: LoggedLine): void {
   }
 }
 
-// A page line also matches a worker line before it: the page's scene may parse after the worker's.
-function tally(key: string, change: 1 | -1): number {
-  const before = tallies.get(key) ?? 0;
+/** Takes one line of `key` from `lines`, or answers false when it holds none. */
+function takeOne(lines: Map<string, number>, key: string): boolean {
+  const count = lines.get(key);
+  if (count === undefined) return false;
+  if (count === 1) lines.delete(key);
+  else lines.set(key, count - 1);
+  return true;
+}
+
+function addOne(lines: Map<string, number>, key: string): void {
+  const count = lines.get(key) ?? 0;
   // Deleted first, as a Map keeps a key at its first place: the key forgotten is the one met longest ago.
-  tallies.delete(key);
-  if (before + change !== 0) tallies.set(key, before + change);
-  if (tallies.size > LINE_KEYS_KEPT) tallies.delete(tallies.keys().next().value!);
-  return before;
+  lines.delete(key);
+  lines.set(key, count + 1);
+  if (lines.size > LINE_KEYS_KEPT) lines.delete(lines.keys().next().value!);
 }
