@@ -13,7 +13,7 @@ import { AtlasOmniShadow } from './atlasOmniShadow.js';
 import { isAreaShadowLight } from './atlasAreaShadow.js';
 import type { AtlasLight } from './adoptAtlasShadow.js';
 import { shadowFitOf } from './fitScenePositionalShadows.js';
-import { positionalShadowAtlasBuild } from './shadowAtlasTarget.js';
+import { positionalShadowAtlasGeneration } from './shadowAtlasTarget.js';
 import { readPositionalShadowDeclaration } from './declaration.js';
 import { CasterChanges } from './casterChanges.js';
 
@@ -89,7 +89,7 @@ class LightState {
 
 /** Slot identity changes on eviction or reallocation, even if its light stays put. */
 class Slot {
-  build = -1;
+  generation = -1;
   version = -1;
   layers = 0;
   state: LightState | null = null;
@@ -206,12 +206,12 @@ export class PositionalUpdates {
     if (!fit.inView) return false;
     updates.visit(frame);
     const slot = this.slotOf(placement);
-    const build = positionalShadowAtlasBuild();
+    const generation = positionalShadowAtlasGeneration();
     if (
       !updates.pending &&
       slot.state === state &&
       slot.version === updates.version &&
-      slot.build === build &&
+      slot.generation === generation &&
       slot.layers === camera.layers.mask
     ) {
       this.reused++;
@@ -239,7 +239,7 @@ export class PositionalUpdates {
     }
     setPlanes(light, tight ? state.planes : null, state.casterMask);
     slot.state = state;
-    slot.build = build;
+    slot.generation = generation;
     slot.layers = camera.layers.mask;
     state.lastSlot = slot;
     this.pending.push(slot);

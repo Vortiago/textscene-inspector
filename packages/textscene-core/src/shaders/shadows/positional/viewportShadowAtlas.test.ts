@@ -248,6 +248,34 @@ describe('ViewportShadowAtlas and its atlas texture', () => {
     root.dispose();
   });
 
+  it('preserves smaller slot sizes inside a shared backing texture', async () => {
+    const { target, FreshAtlas } = await freshModules();
+    const root = new FreshAtlas(ROOT_POSITIONAL_SHADOW_ATLAS);
+    const large = new FreshAtlas(VIEWPORT_POSITIONAL_SHADOW_ATLAS);
+    const small = new FreshAtlas({ ...VIEWPORT_POSITIONAL_SHADOW_ATLAS, size: 512 });
+    const requests = aSpotRequest();
+    const light = requests[0]!.owner;
+    root.allocate(aSpotRequest(), 0);
+    large.allocate(requests, 0);
+    const backing = target.positionalShadowAtlas();
+    const build = target.positionalShadowAtlasBuild();
+    for (let tick = 0; tick < 10; tick++) {
+      small.allocate(requests, tick);
+      expect(small.slot(light)?.size).toBe(128);
+      expect(target.positionalShadowAtlas()).toBe(backing);
+      expect(backing.width).toBe(2048);
+      expect(target.positionalShadowAtlasBuild()).toBe(build);
+      large.allocate(requests, tick);
+      expect(large.slot(light)?.size).toBe(512);
+      expect(target.positionalShadowAtlasBuild()).toBe(build);
+    }
+    large.dispose();
+    small.allocate(requests, 11);
+    expect(target.positionalShadowAtlas().width).toBe(512);
+    small.dispose();
+    root.dispose();
+  });
+
   it('frees a viewport’s attachments when a scene edit removes the last light', async () => {
     const { target, FreshAtlas } = await freshModules();
     const view = new FreshAtlas(VIEWPORT_POSITIONAL_SHADOW_ATLAS);

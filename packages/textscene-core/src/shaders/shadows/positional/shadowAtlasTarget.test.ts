@@ -78,35 +78,22 @@ describe('holdPositionalShadowAtlas', () => {
     expect(frees()).toBe(0);
   });
 
-  it('recycles full-size targets without reallocating or leaking an old owner’s build', () => {
-    const first = {};
-    target.holdPositionalShadowAtlas(first, 4096);
-    const atlas = target.positionalShadowAtlas();
-    const initial = target.positionalShadowAtlasBuild();
-    const frees = freesOf(atlas);
-    const second = {};
-    target.holdPositionalShadowAtlas(second, 4096);
-    const next = target.positionalShadowAtlasBuild();
-    expect(next).not.toBe(initial);
-    target.releasePositionalShadowAtlas(first);
-    target.holdPositionalShadowAtlas(second, 4096);
-    expect(target.positionalShadowAtlas()).toBe(atlas);
-    expect(target.positionalShadowAtlasBuild()).toBe(next);
-    expect(frees()).toBe(0);
-  });
-
   it('evicts enough targets for a larger atlas and preserves its requested resolution', () => {
     const live = new Map<THREE.WebGLRenderTarget, number>();
+    const requests = new Map<object, number>();
     function use(holder: object, side: number) {
+      requests.set(holder, side);
       target.holdPositionalShadowAtlas(holder, side);
       const atlas = target.positionalShadowAtlas();
-      expect([atlas.width, atlas.height]).toEqual([side, side]);
+      expect(atlas.width).toBeGreaterThanOrEqual(side);
+      expect(atlas.height).toBe(atlas.width);
       if (!live.has(atlas)) {
         live.set(atlas, atlas.width * atlas.height);
         atlas.addEventListener('dispose', () => live.delete(atlas));
       }
       const texels = [...live.values()].reduce((sum, pixels) => sum + pixels, 0);
-      expect(texels).toBeLessThanOrEqual(Math.max(side ** 2, 4096 ** 2 + 2048 ** 2));
+      const largest = Math.max(...requests.values());
+      expect(texels).toBeLessThanOrEqual(Math.max(largest ** 2, 4096 ** 2 + 2048 ** 2));
     }
 
     for (let view = 0; view < 12; view++) use({}, 2048);
@@ -116,7 +103,37 @@ describe('holdPositionalShadowAtlas', () => {
     use(holder, 8192);
     expect(live.size).toBe(1);
     use({}, 2048);
+    expect(target.positionalShadowAtlas().width).toBe(8192);
     use(holder, 4096);
+    expect(target.positionalShadowAtlas().width).toBe(4096);
+  });
+
+  it.each([
+    [4096, 4096],
+    [4096, 2048, 1024, 512],
+    [256, 512, 1024, 128, 2048, 64, 256, 1024],
+    [1024, 8192, 2048, 4096],
+  ])('keeps allocations stable across repeated viewport draws (%#)', (...sizes) => {
+    const views = sizes.map((side) => ({ side }));
+    const targets = new Map<THREE.WebGLRenderTarget, number>();
+    let disposals = 0;
+    for (const view of views) {
+      target.holdPositionalShadowAtlas(view, view.side);
+      targets.set(target.positionalShadowAtlas(), target.positionalShadowAtlasBuild());
+    }
+    for (const atlas of targets.keys()) atlas.addEventListener('dispose', () => disposals++);
+    for (let frame = 0; frame < 12; frame++) {
+      for (const view of views) {
+        target.holdPositionalShadowAtlas(view, view.side);
+        const atlas = target.positionalShadowAtlas();
+        expect(targets.get(atlas)).toBe(target.positionalShadowAtlasBuild());
+        expect(atlas.width).toBeGreaterThanOrEqual(view.side);
+        expect(atlas.height).toBeGreaterThanOrEqual(view.side);
+      }
+    }
+    expect(disposals).toBe(0);
+    for (const view of views) target.releasePositionalShadowAtlas(view);
+    expect(target.positionalShadowAtlas().width).toBe(1);
   });
 
   it('keeps a side of one texel for a viewport whose atlas has none (error case)', () => {

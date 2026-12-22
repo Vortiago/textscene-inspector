@@ -298,6 +298,25 @@ describe('positional shadow slots', () => {
     expect(main.render(root).draws).toEqual([]);
   });
 
+  it('retains separate clean maps again after a large viewport leaves', () => {
+    const main = stage(spot());
+    const root = viewport(4096);
+    main.render(root);
+    const first = stage(spot());
+    const second = stage(spot());
+    const a = viewport(2048);
+    const b = viewport(1024);
+    for (let tick = 0; tick < 3; tick++) {
+      first.render(a);
+      second.render(b);
+    }
+    root.dispose();
+    first.render(a);
+    second.render(b);
+    expect(first.render(a).draws).toEqual([]);
+    expect(second.render(b).draws).toEqual([]);
+  });
+
   it('retries a draw which failed partway through the full map', () => {
     const light = spot();
     const { render } = stage(light);

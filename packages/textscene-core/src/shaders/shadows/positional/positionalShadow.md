@@ -62,10 +62,14 @@ SubViewport (2048 × 2048), or up to five default SubViewports without a root at
 80 MiB for RG8 colour and D16 depth. Smaller targets count as a default SubViewport towards
 the limit. A single larger atlas uses the pool alone at the requested resolution.
 
-When the pool is full, a viewport can take another viewport’s target. A change of owner
-invalidates every cached slot in that target, including when the dimensions stay the same.
-An evicted viewport keeps its slot layout and redraws its maps on its next use. Disposing
-a viewport only frees a target it still owns.
+When views share a target, the backing texture fits the largest of them. Each view still
+allocates slots in its requested atlas size. The draw and the lookup both divide the slot
+coordinates by the physical side, so a 128-texel slot occupies exactly 128 texels even in a
+larger texture. Only adding or removing a view, or editing its settings, can resize a target.
+
+Switching writers invalidates the maps in that target. The next view redraws its slots without
+asking three to allocate a framebuffer. A departing view can release the storage only when
+no other view uses it. Removing the last large request shrinks a shared target.
 
 - The depth is 16-bit, as Godot's atlas stores it by default (`light_storage.cpp:2531-2533`).
 - A linear filter compares it, as Godot's `shadow_sampler` does

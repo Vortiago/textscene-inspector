@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { maxOf } from '../../../godot/math/extremes.js';
 import {
   POSITIONAL_SHADOW_ATLAS_DEPTH_BITS,
   type PositionalShadowSlot,
@@ -33,14 +34,32 @@ const MAX_RESIDENT_TEXELS = ROOT_POSITIONAL_SHADOW_ATLAS.size ** 2 + SUBVIEWPORT
 
 interface Atlas {
   readonly target: THREE.WebGLRenderTarget;
-  holder: object | null;
+  readonly sizes: Map<object, number>;
+  // Removing many views of one size should scan the distinct sizes only once.
+  readonly counts: Map<number, number>;
+  writer: object | null;
   build: number;
+  generation: number;
+}
+
+let builds = 0;
+let generations = 0;
+
+/** @notPerFrame grows only when a viewport first gets storage */
+function newAtlas(side: number): Atlas {
+  return {
+    target: createAtlas(side),
+    sizes: new Map(),
+    counts: new Map(),
+    writer: null,
+    build: ++builds,
+    generation: 0,
+  };
 }
 
 /** An app can bind the textures before the first fit. The first viewport keeps those bindings. */
-let active: Atlas = { target: createAtlas(UNHELD_SIZE), holder: null, build: 0 };
+let active = newAtlas(UNHELD_SIZE);
 const pool = [active];
-let builds = 0;
 
 /** @perFrame */
 export function positionalShadowAtlasDepth(): THREE.DepthTexture {
@@ -57,41 +76,62 @@ export function positionalShadowAtlas(): THREE.WebGLRenderTarget {
   return active.target;
 }
 
-/** @notPerFrame grows only while there is room for another viewport */
-function newAtlas(side: number): Atlas {
-  const atlas = { target: createAtlas(side), holder: null, build: 0 };
-  pool.push(atlas);
-  return atlas;
-}
-
 /** Charging at least a SubViewport also bounds the number of small targets. */
 function charge(side: number): number {
   return Math.max(SUBVIEWPORT_TEXELS, side * side);
 }
 
+function availableTexels(): number {
+  let remaining = MAX_RESIDENT_TEXELS;
+  for (let index = 0; index < pool.length; index++) remaining -= charge(pool[index]!.target.width);
+  return remaining;
+}
+
 function takeAtlas(side: number): Atlas {
+  if (!pool[0]!.sizes.size) return pool[0]!;
   const requested = charge(side);
-  let needed = requested;
+  let needed = requested - availableTexels();
+  if (needed <= 0) {
+    const atlas = newAtlas(side);
+    pool.push(atlas);
+    return atlas;
+  }
   let replacement: Atlas | undefined;
   for (let index = 0; index < pool.length; index++) {
     const atlas = pool[index]!;
-    if (!atlas.holder) return atlas;
-    const cost = charge(atlas.target.width);
-    needed += cost;
-    if (cost === requested && replacement?.target.width !== side) replacement = atlas;
+    if (atlas.target.width === side) return atlas;
+    if (charge(atlas.target.width) === requested) replacement = atlas;
   }
-  if (needed <= MAX_RESIDENT_TEXELS) return newAtlas(side);
   if (replacement) return replacement;
 
-  // A single oversized atlas takes the pool alone, at the authored resolution.
+  // An oversized atlas takes the pool alone. Smaller views use their own texel rectangles in it.
   while (pool.length > 1) {
     const last = pool[pool.length - 1]!;
     needed -= charge(last.target.width);
-    if (needed <= MAX_RESIDENT_TEXELS) return last;
+    if (needed <= 0) {
+      // The displaced small views can join the remaining small target on their next fits.
+      last.sizes.clear();
+      last.counts.clear();
+      return last;
+    }
     pool.pop();
     last.target.dispose();
   }
   return pool[0]!;
+}
+
+function resize(atlas: Atlas, side: number): void {
+  atlas.target.setSize(side, side);
+  atlas.build = ++builds;
+  atlas.writer = null;
+}
+
+function select(atlas: Atlas, holder: object): void {
+  active = atlas;
+  if (atlas.writer !== holder) {
+    atlas.writer = holder;
+    atlas.generation = ++generations;
+  }
 }
 
 /** @perFrame */
@@ -99,44 +139,65 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
   const side = Math.max(UNHELD_SIZE, size);
   for (let index = 0; index < pool.length; index++) {
     const atlas = pool[index]!;
-    if (atlas.holder !== holder) continue;
-    if (atlas.target.width === side) {
-      active = atlas;
-      return;
+    const held = atlas.sizes.get(holder);
+    if (held === undefined) continue;
+    // A shared view can keep its maps again once a larger viewport leaves.
+    if (held === side && (atlas.sizes.size === 1 || availableTexels() < charge(side))) {
+      return select(atlas, holder);
     }
-    releasePositionalShadowAtlas(holder);
+    detach(atlas, index, holder, held);
     break;
   }
-  active = takeAtlas(side);
-  active.holder = holder;
-  if (active.target.width !== side) active.target.setSize(side, side);
-  // A new owner must redraw even if the attachments fit without a resize.
-  active.build = ++builds;
+  const atlas = takeAtlas(side);
+  atlas.sizes.set(holder, side);
+  atlas.counts.set(side, (atlas.counts.get(side) ?? 0) + 1);
+  if (side > atlas.target.width) resize(atlas, side);
+  select(atlas, holder);
+}
+
+/** @notPerFrame only when a viewport drops its last light, leaves, or takes a different target */
+function detach(atlas: Atlas, index: number, holder: object, side: number): void {
+  atlas.sizes.delete(holder);
+  if (atlas.writer === holder) atlas.writer = null;
+  const left = atlas.counts.get(side)! - 1;
+  if (left) {
+    atlas.counts.set(side, left);
+    return;
+  }
+  atlas.counts.delete(side);
+  if (atlas.sizes.size) {
+    if (side === atlas.target.width) resize(atlas, maxOf(atlas.counts.keys()));
+  } else if (pool.length > 1) {
+    pool[index] = pool[pool.length - 1]!;
+    pool.pop();
+    atlas.target.dispose();
+    if (atlas === active) active = pool[0]!;
+  } else {
+    if (atlas.target.width === UNHELD_SIZE) atlas.target.dispose();
+    resize(atlas, UNHELD_SIZE);
+  }
 }
 
 /** @perFrame */
 export function releasePositionalShadowAtlas(holder: object): void {
   for (let index = 0; index < pool.length; index++) {
     const atlas = pool[index]!;
-    if (atlas.holder !== holder) continue;
-    if (pool.length > 1) {
-      pool[index] = pool[pool.length - 1]!;
-      pool.pop();
-      atlas.target.dispose();
-      if (atlas === active) active = pool[0]!;
-    } else {
-      atlas.holder = null;
-      if (atlas.target.width !== UNHELD_SIZE) atlas.target.setSize(UNHELD_SIZE, UNHELD_SIZE);
-      else atlas.target.dispose();
-      atlas.build = ++builds;
-    }
-    return;
+    const side = atlas.sizes.get(holder);
+    if (side !== undefined) return detach(atlas, index, holder, side);
   }
 }
 
 /** @perFrame */
 export function positionalShadowAtlasBuild(): number {
   return active.build;
+}
+
+/**
+ * A different writer invalidates the slots without rebuilding the framebuffer.
+ * @perFrame
+ */
+export function positionalShadowAtlasGeneration(): number {
+  return active.generation;
 }
 
 /** Points `shadow` at `slot` and writes its rectangle into `slotRect` (r187 `WebGLShadowMap.js:172-285`). */
