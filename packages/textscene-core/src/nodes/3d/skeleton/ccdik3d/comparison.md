@@ -23,7 +23,8 @@ Strict parsing format-checks the inherited set (6 inherited from IterateIK3D, 1 
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
 | `valid-chainik3d-setting-indices` (type-family match) | `chainik3d-setting-index-out-of-range` | error |
-| `valid-iterateik3d-target-node` (type-family match) | `iterateik3d-setting-missing-target-node` | warning |
+| `valid-iterateik3d-settings` (type-family match) | `iterateik3d-setting-missing-target-node` | warning |
+|  | `iterateik3d-joint-index-out-of-range` | error |
 <!-- lint:end -->
 
 CCDIK3D registers no validator of its own, and the lenient parser reuses `parseNode3D`. `influence`, `max_iterations`, `min_distance`, `angular_delta_limit`, `deterministic` and `mutable_bone_axes` are dropped with no fallback, and strict range-checks them through the base-walk.

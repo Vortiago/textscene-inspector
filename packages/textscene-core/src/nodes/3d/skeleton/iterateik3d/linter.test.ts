@@ -122,3 +122,32 @@ describe('IterateIK3D index grammar', () => {
     expect(reportsOf(new Linter().lint(content), RULE, 'warning')).toEqual([]);
   });
 });
+
+describe('IterateIK3D joints against joint_count', () => {
+  const JOINT_RULE = 'iterateik3d-joint-index-out-of-range';
+  const joints = (type: string, properties: string) =>
+    reportsOf(new Linter().lint(scene(type, `setting_count = 1\n${properties}`)), JOINT_RULE, 'error');
+
+  // Godot 4.6.3 keeps the class default for each write that these tests report.
+  it.each(REACHED_TYPES)('errors on a %s joint above the joint_count that sizes its array', (type) => {
+    const [found] = joints(type, 'settings/0/joints/0/rotation_axis = 1\nsettings/0/joint_count = 2\n');
+    expect(found?.message).toContain('joint(s) 0/0 (setting/joint) stand above the joint_count');
+  });
+
+  it('errors on a joint past its joint_count', () => {
+    const [found] = joints(
+      'CCDIK3D',
+      'settings/0/joint_count = 1\nsettings/0/joints/1/limitation/right_axis = 2\n'
+    );
+    expect(found?.message).toContain('joint(s) 0/1 (setting/joint) stand past their own joint_count');
+  });
+
+  it('takes a joint below the joint_count that holds it', () => {
+    const properties = 'settings/0/joint_count = 2\nsettings/0/joints/1/rotation_axis = 1\n';
+    expect(joints('CCDIK3D', properties)).toEqual([]);
+  });
+
+  it('leaves the derived bone of a joint to the validator that refuses it', () => {
+    expect(joints('CCDIK3D', 'settings/0/joints/0/bone = 1\n')).toEqual([]);
+  });
+});

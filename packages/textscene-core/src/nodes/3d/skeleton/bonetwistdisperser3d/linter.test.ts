@@ -298,9 +298,7 @@ describe('BoneTwistDisperser3D count and index reads', () => {
       'settings/0/joint_count': 1,
     });
     expect(found.map((d) => d.ruleName)).toEqual(['bonetwistdisperser3d-joint-index-out-of-range']);
-    expect(found[0]!.message).toContain(
-      'joint(s) 0/0 (setting/joint) set twist_amount above the joint_count'
-    );
+    expect(found[0]!.message).toContain('joint(s) 0/0 (setting/joint) stand above the joint_count');
   });
 
   it('leaves a joint amount above setting_count to the setting it cannot reach', () => {

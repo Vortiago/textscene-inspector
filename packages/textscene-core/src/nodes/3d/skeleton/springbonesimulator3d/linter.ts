@@ -1,4 +1,5 @@
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
+import type { RawNode } from '../../../../parser/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { listWrittenIndices } from '../../../../linter/reportedIndices.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
@@ -13,6 +14,7 @@ import {
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { droppedSettingReport } from '../shared/droppedSettings.js';
+import { droppedNestedWriteReport, type NestedArray } from '../../../../linter/droppedNestedWrites.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
 import { armEmits, pastCountArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
@@ -36,6 +38,16 @@ const arms = {
     severity: 'error',
     ruleName: 'springbonesimulator3d-collision-list-ignored',
     grounding: { kind: 'engine', at: 'spring_bone_simulator_3d.cpp:1150' },
+  },
+  jointIndexOutOfRange: {
+    severity: 'error',
+    ruleName: 'springbonesimulator3d-joint-index-out-of-range',
+    grounding: { kind: 'engine', at: 'spring_bone_simulator_3d.cpp:918' },
+  },
+  collisionIndexOutOfRange: {
+    severity: 'error',
+    ruleName: 'springbonesimulator3d-collision-index-out-of-range',
+    grounding: { kind: 'engine', at: 'spring_bone_simulator_3d.cpp:1154' },
   },
 } as const satisfies RuleArms<string>;
 
@@ -106,6 +118,50 @@ const EXCLUDE_COLLISION_SEGMENTS: ReadonlySet<string> = new Set([
   'exclude_collision_count',
 ]);
 
+type SettingLeaves = ReadonlyMap<number, ReadonlyMap<string, string>>;
+
+const isIndividual = (settings: SettingLeaves, setting: number): boolean =>
+  readBool(settings.get(setting)?.get('individual_config'), false);
+
+/** An absent key is true, so the exclusion list is the live one (spring_bone_simulator_3d.h:145). */
+const takesAllChildren = (settings: SettingLeaves, setting: number): boolean =>
+  readBool(settings.get(setting)?.get('enable_all_child_collisions'), true);
+
+/** Each array of a setting that a write reaches in the setting's own mode. */
+function droppedArrayWrites(node: RawNode, settings: SettingLeaves): Diagnostic[] {
+  const family = SPRING_BONE_SIMULATOR_3D_SETTINGS;
+  const joints: NestedArray = {
+    family,
+    segment: 'joints',
+    countLeaf: 'joint_count',
+    refusal:
+      'set_joint_radius and its siblings test ERR_FAIL_INDEX(p_joint, joints.size()) (spring_bone_simulator_3d.cpp:918)',
+    reachesTest: (leaf, setting) =>
+      JOINT_CONFIG_LEAVES.has(firstSegment(leaf)) && isIndividual(settings, setting),
+  };
+  const collisions: NestedArray = {
+    family,
+    segment: 'collisions',
+    countLeaf: 'collision_count',
+    refusal:
+      'set_collision_path tests ERR_FAIL_INDEX(p_collision, setting_collisions.size()) (spring_bone_simulator_3d.cpp:1154)',
+    reachesTest: (_leaf, setting) => !takesAllChildren(settings, setting),
+  };
+  const excludedCollisions: NestedArray = {
+    family,
+    segment: 'exclude_collisions',
+    countLeaf: 'exclude_collision_count',
+    refusal:
+      'set_exclude_collision_path tests ERR_FAIL_INDEX(p_collision, setting_exclude_collisions.size()) (spring_bone_simulator_3d.cpp:1098)',
+    reachesTest: (_leaf, setting) => takesAllChildren(settings, setting),
+  };
+  return [
+    ...droppedNestedWriteReport(node, joints, arms.jointIndexOutOfRange),
+    ...droppedNestedWriteReport(node, collisions, arms.collisionIndexOutOfRange),
+    ...droppedNestedWriteReport(node, excludedCollisions, arms.collisionIndexOutOfRange),
+  ];
+}
+
 /** A `.tscn` boolean, or the C++ default when the key is absent. */
 function readBool(raw: string | undefined, fallback: boolean): boolean {
   if (raw === undefined) return fallback;
@@ -153,11 +209,8 @@ function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
     // `_set` refuses an index outside the settings before the mode-gated setters (:44).
     if (index < 0 || index >= count) continue;
 
-    const siblings = settings.get(index);
-    const individual = readBool(siblings?.get('individual_config'), false);
-    // `enable_all_child_collisions` defaults to true (spring_bone_simulator_3d.h:145), so an absent
-    // key makes the exclusion list the live one.
-    const allChildCollisions = readBool(siblings?.get('enable_all_child_collisions'), true);
+    const individual = isIndividual(settings, index);
+    const allChildCollisions = takesAllChildren(settings, index);
 
     // `what = get_slicec('/', 2)` (:43), the segment every branch of `_set` tests.
     const what = firstSegment(leaf);
@@ -234,14 +287,15 @@ function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
     );
   }
 
-  return diagnostics;
+  return [...diagnostics, ...droppedArrayWrites(node, settings)];
 }
 
 const springBoneSimulator3DValidationRule: LintRule = {
   meta: {
     name: 'valid-springbonesimulator3d-settings',
     description:
-      "Validates SpringBoneSimulator3D's settings/<i>/… indices against setting_count, its " +
+      "Validates SpringBoneSimulator3D's settings/<i>/… indices against setting_count, its joint and " +
+      'collision indices against the counts of their setting, its ' +
       'two config modes against individual_config, and its two collision lists against ' +
       'enable_all_child_collisions',
     category: 'validation',

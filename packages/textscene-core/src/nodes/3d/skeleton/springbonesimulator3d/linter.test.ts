@@ -455,3 +455,61 @@ describe('SpringBoneSimulator3D index grammar', () => {
     expect(diagnostic.message).toContain('setting(s) 00 carry the shared');
   });
 });
+
+// Godot 4.6.3 keeps the class default for each write that these tests report.
+describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
+  const nestedErrors = (properties: Record<string, string | number | boolean>) =>
+    lint(scene(node('SpringBoneSimulator3D', { setting_count: 1, ...properties })))
+      .filter(({ ruleName }) => /-(joint|collision)-index-out-of-range$/.test(ruleName))
+      .map(({ ruleName, message }) => `${ruleName}: ${message}`);
+  const INDIVIDUAL = { 'settings/0/individual_config': true };
+  const LISTED = { 'settings/0/enable_all_child_collisions': false };
+
+  it('errors on a joint past its joint_count, and above it', () => {
+    const count = { 'settings/0/joint_count': 1 };
+    expect(nestedErrors({ ...INDIVIDUAL, ...count, 'settings/0/joints/1/radius': 0.5 })).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-joint-index.* 0\/1 .* past their own joint_count/),
+    ]);
+    expect(nestedErrors({ ...INDIVIDUAL, 'settings/0/joints/0/radius': 0.5, ...count })).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-joint-index.* 0\/0 .* above the joint_count/),
+    ]);
+  });
+
+  it('errors on a collision past its collision_count, and above it', () => {
+    const count = { 'settings/0/collision_count': 1 };
+    const path = 'NodePath("Sphere")';
+    expect(nestedErrors({ ...LISTED, ...count, 'settings/0/collisions/1': path })).toEqual([
+      expect.stringMatching(
+        /^springbonesimulator3d-collision-index.* 0\/1 .* past their own collision_count/
+      ),
+    ]);
+    expect(nestedErrors({ ...LISTED, 'settings/0/collisions/0': path, ...count })).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-collision-index.* 0\/0 .* above the collision_count/),
+    ]);
+  });
+
+  it('errors on an excluded collision past its exclude_collision_count, and above it', () => {
+    const count = { 'settings/0/exclude_collision_count': 1 };
+    const path = 'NodePath("Sphere")';
+    expect(nestedErrors({ ...count, 'settings/0/exclude_collisions/1': path })).toHaveLength(1);
+    expect(nestedErrors({ 'settings/0/exclude_collisions/0': path, ...count })).toHaveLength(1);
+  });
+
+  it('takes each write below the count that holds it', () => {
+    const properties = {
+      ...INDIVIDUAL,
+      ...LISTED,
+      'settings/0/joint_count': 1,
+      'settings/0/joints/0/radius': 0.5,
+      'settings/0/collision_count': 1,
+      'settings/0/collisions/0': 'NodePath("Sphere")',
+    };
+    expect(nestedErrors(properties)).toEqual([]);
+  });
+
+  it('leaves a write that its mode ignores to the report on the mode', () => {
+    expect(nestedErrors({ 'settings/0/joints/0/radius': 0.5 })).toEqual([]);
+    expect(nestedErrors({ 'settings/0/collisions/0': 'NodePath("Sphere")' })).toEqual([]);
+    expect(nestedErrors({ ...LISTED, 'settings/0/exclude_collisions/0': 'NodePath("Sphere")' })).toEqual([]);
+  });
+});
