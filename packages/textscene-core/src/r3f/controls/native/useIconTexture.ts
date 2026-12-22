@@ -45,14 +45,6 @@ function useOptionalIconTexture(dataUrl: string | null, repeat?: number): THREE.
   return texture;
 }
 
-/**
- * For a painter that always draws the icon, so the result is never null. Two names, not an
- * overload: the lint rules read an overload as a redeclaration.
- */
-export function useIconTexture(dataUrl: string): THREE.Texture {
-  return useOptionalIconTexture(dataUrl)!;
-}
-
 type IconDraw = 'draw' | 'draw_rect' | 'draw_rect_region';
 
 export interface IconView {

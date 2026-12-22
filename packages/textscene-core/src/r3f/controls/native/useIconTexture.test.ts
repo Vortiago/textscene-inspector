@@ -13,7 +13,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { subResource } from '../../../testing/subResource';
 import { canvasMapProps } from '../../canvas2DTextureDecode';
 import { canvasColorSpaceOf } from '../../canvasColorSpace';
-import { tiledRegion, useIconTexture, useNodeIcon } from './useIconTexture';
+import { tiledRegion, useNodeIcon } from './useIconTexture';
 import { fakeCanvasRenderer } from '../../testing/fakeCanvasRenderer';
 import { InheritedFrom, inheritedState } from '../../testing/inheritedFrom';
 import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
@@ -25,16 +25,16 @@ const ICON = 'data:image/svg+xml;base64,PHN2Zy8+';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('useIconTexture', () => {
+describe('the vendored icon of useNodeIcon', () => {
   it('loads once for a url and hands back a texture the 2D canvas samples undecoded', () => {
-    const { result } = renderHook(() => useIconTexture(ICON));
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture);
 
     expect(result.current).not.toBeNull();
     expect(result.current!.colorSpace).toBe(THREE.NoColorSpace);
   });
 
   it('holds that tag against a reassignment, which a `map` gets on every commit', () => {
-    const { result } = renderHook(() => useIconTexture(ICON));
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture);
 
     result.current!.colorSpace = THREE.SRGBColorSpace;
 
@@ -42,7 +42,9 @@ describe('useIconTexture', () => {
   });
 
   it('turns on the sRGB multiply every painter draws it through', () => {
-    const { result } = renderHook(() => canvasMapProps(useIconTexture(ICON), canvasColorSpaceOf(false)));
+    const { result } = renderHook(() =>
+      canvasMapProps(useNodeIcon(undefined, ICON)!.texture, canvasColorSpaceOf(false))
+    );
 
     expect(result.current.defines).toEqual({ CANVAS_SRGB_MULTIPLY: '' });
   });
@@ -50,7 +52,7 @@ describe('useIconTexture', () => {
   it('memoises on the url, so a re-render with the same icon does not reload', () => {
     const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
 
-    const { result, rerender } = renderHook(({ url }) => useIconTexture(url), {
+    const { result, rerender } = renderHook(({ url }) => useNodeIcon(undefined, url)!.texture, {
       initialProps: { url: ICON },
     });
     const first = result.current;
@@ -72,7 +74,7 @@ describe('useIconTexture', () => {
         children
       );
 
-    const { result } = renderHook(() => useIconTexture(ICON), { wrapper });
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture, { wrapper });
 
     expect([result.current.magFilter, result.current.minFilter]).toEqual([
       THREE.NearestFilter,
@@ -100,7 +102,7 @@ describe('useIconTexture', () => {
           children
         )
       );
-    const { result } = renderHook(() => useIconTexture(ICON), { wrapper });
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture, { wrapper });
 
     result.current.onUpdate!(result.current);
 
