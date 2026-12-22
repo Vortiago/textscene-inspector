@@ -1,10 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
 import { createRenderThread } from './renderThread';
 import { fakeRenderWorker } from './renderThread.testkit';
 import { pageEnvironment } from '../../utils/pageEnvironment';
 import { EMPTY_VIEW_STATUS, type ViewSettled } from '../viewStatus/viewStatus';
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('createRenderThread', () => {
+  it("logs a line the worker logged with the page's logger", () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const worker = fakeRenderWorker();
+    createRenderThread(worker);
+
+    worker.emit({
+      kind: 'event',
+      name: 'log',
+      payload: { level: 'warn', message: '[material] a line', details: [] },
+    });
+
+    expect(warn).toHaveBeenCalledWith('[material] a line');
+  });
+
   it('sends the worker the page’s environment before anything else', () => {
     const worker = fakeRenderWorker();
 

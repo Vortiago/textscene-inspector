@@ -16,6 +16,7 @@ import { applySceneCommand } from '../../scene/sceneCommands.js';
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { stageDprOf, stageGlOf, useStageCanvas } from '../viewStage/viewStage.js';
+import { setLogAdapter } from '@textscene/utils/logger';
 import { DEFAULT_QUALITY, withQuality } from '@textscene/utils/viewShow';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
 import { ViewScope } from '../ViewScope.js';
@@ -51,6 +52,7 @@ import { drawnStatusReport } from './drawnStatusReport.js';
 import { shownFence } from './shownFence.js';
 import { assertLoadedCamera } from '../viewCamera.js';
 import { serveWorkerJobRecording } from './jobRecordingRelay.js';
+import { pageLogAdapter } from './logRelay.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
 import type { RenderProtocol, StageMount, StageSize, WorkerViewOptions } from './renderThreadMessages.js';
@@ -134,6 +136,7 @@ export function serveRenderWorker(
     endpoint,
     workerMessageCounter(() => countChange())
   );
+  setLogAdapter(pageLogAdapter(channel));
   const ownFrames = followPageFrames(endpoint, channel);
   const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
   const cameras = relayEditorCameras(channel, createEditorCameras());

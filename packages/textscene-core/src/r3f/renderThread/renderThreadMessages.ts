@@ -13,6 +13,7 @@ import type { CaptureProtocol } from './captureRelay.js';
 import type { EditorCameraProtocol } from './editorCameraRelay.js';
 import type { FrameRecorderProtocol } from './frameRecorderRelay.js';
 import type { JobRecordingProtocol } from './jobRecordingRelay.js';
+import type { LogRelayProtocol } from './logRelay.js';
 import type { PlaybackProtocol } from './playbackRelay.js';
 import type { ProviderReach, RemoteProviderProtocol } from './remoteProvider.js';
 import type { WorkerStatusReport } from './remoteViewStatus.js';
@@ -117,6 +118,7 @@ export type RenderProtocol = ViewProtocol &
   EditorCameraProtocol &
   FrameRecorderProtocol &
   JobRecordingProtocol &
+  LogRelayProtocol &
   PlaybackProtocol &
   RemoteProviderProtocol &
   World2DProtocol;

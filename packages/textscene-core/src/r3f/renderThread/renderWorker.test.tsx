@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageChannel } from 'node:worker_threads';
+import * as logger from '@textscene/utils/logger';
 import { createPortChannel, type MessageEndpoint } from './portChannel';
 import type { RenderProtocol } from './renderThreadMessages';
 import type { AnimationFrames } from './pageFramePacing';
@@ -7,7 +8,10 @@ import { NO_COUNT } from './portChannel.testkit';
 import { serveRenderWorker } from './renderWorker';
 
 const opened: { close(): void }[] = [];
-afterEach(() => opened.splice(0).forEach((closable) => closable.close()));
+afterEach(() => {
+  opened.splice(0).forEach((closable) => closable.close());
+  logger.setLogAdapter(null);
+});
 
 /** The page's end of a channel to a served worker, and the worker's scope, which `scope` adds frames to. */
 function servedWorkerWith(scope: Partial<AnimationFrames>) {
@@ -25,6 +29,15 @@ function servedWorkerWith(scope: Partial<AnimationFrames>) {
 const servedWorker = () => servedWorkerWith({}).page;
 
 describe('serveRenderWorker', () => {
+  it('sends the page each line its logger logs', async () => {
+    const page = servedWorker();
+    const logged = new Promise((resolve) => page.on('log', resolve));
+
+    logger.warn('[material] a line');
+
+    await expect(logged).resolves.toEqual({ level: 'warn', message: '[material] a line', details: [] });
+  });
+
   it('rejects a capture while no stage is mounted, naming what it expected', async () => {
     const page = servedWorker();
 
