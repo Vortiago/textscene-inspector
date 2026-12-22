@@ -65,7 +65,9 @@ the limit. A single larger atlas uses the pool alone at the requested resolution
 When views share a target, the backing texture fits the largest of them. Each view still
 allocates slots in its requested atlas size. The draw and the lookup both divide the slot
 coordinates by the physical side, so a 128-texel slot occupies exactly 128 texels even in a
-larger texture. Only adding or removing a view, or editing its settings, can resize a target.
+larger texture. The caster shader's `SCREEN_UV` uses the requesting view's atlas size
+(`render_forward_clustered.cpp:2782`, `scene_forward_clustered.glsl:1294`). Only adding or
+removing a view, or editing its settings, can resize a target.
 
 Switching writers invalidates the maps in that target. The next view redraws its slots without
 asking three to allocate a framebuffer. A departing view can release the storage only when

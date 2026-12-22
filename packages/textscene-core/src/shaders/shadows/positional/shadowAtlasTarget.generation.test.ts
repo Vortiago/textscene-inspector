@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { readCasterScreen } from '../../pipeline/casterScreen';
 import {
   holdPositionalShadowAtlas,
   positionalShadowAtlas,
@@ -39,6 +41,21 @@ describe('positionalShadowAtlasGeneration', () => {
     releasePositionalShadowAtlas(first);
     holdPositionalShadowAtlas(second, 4096);
     expect(positionalShadowAtlasGeneration()).toBe(contents);
+  });
+
+  it('gives a caster the current viewport’s screen size while two views share storage', () => {
+    const size = new THREE.Vector2();
+    holdPositionalShadowAtlas(first, 8192);
+    const atlas = positionalShadowAtlas();
+    for (let tick = 0; tick < 3; tick++) {
+      holdPositionalShadowAtlas(second, 1024);
+      expect(positionalShadowAtlas()).toBe(atlas);
+      readCasterScreen(atlas, size);
+      expect(size.toArray()).toEqual([1024, 1024]);
+      holdPositionalShadowAtlas(first, 8192);
+      readCasterScreen(atlas, size);
+      expect(size.toArray()).toEqual([8192, 8192]);
+    }
   });
 
   it('invalidates the remaining writer when the backing texture shrinks', () => {

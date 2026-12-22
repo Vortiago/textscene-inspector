@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
+import { readCasterScreen } from './casterScreen.js';
 import { drawsGodotRows } from './godotRows.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { setNodeObject } from './nodeObject.js';
@@ -91,7 +92,7 @@ export function drawShadowCaster(
   const { z: width, w: height } = viewportOf(renderer);
   casterViewport.set(width, height);
   const target = renderer.getRenderTarget();
-  if (target) casterScreen.set(target.width, target.height);
+  if (target) readCasterScreen(target, casterScreen);
   casterCamera = camera;
   try {
     setNodeObject(renderer, object, caster);

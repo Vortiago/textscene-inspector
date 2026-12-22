@@ -8,6 +8,7 @@ import {
   ROOT_POSITIONAL_SHADOW_ATLAS,
   VIEWPORT_POSITIONAL_SHADOW_ATLAS,
 } from '../../../godot/scene/viewport.js';
+import { setCasterScreenSide } from '../../pipeline/casterScreen.js';
 import { createShadowAtlas } from '../filter/atlasTarget.js';
 import type { LightShadowInternals } from '../sharedAtlasShadow.js';
 
@@ -126,10 +127,11 @@ function resize(atlas: Atlas, side: number): void {
   atlas.writer = null;
 }
 
-function select(atlas: Atlas, holder: object): void {
+function select(atlas: Atlas, holder: object, side: number): void {
   active = atlas;
   if (atlas.writer !== holder) {
     atlas.writer = holder;
+    setCasterScreenSide(atlas.target, side);
     atlas.generation = ++generations;
   }
 }
@@ -143,7 +145,7 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
     if (held === undefined) continue;
     // A shared view can keep its maps again once a larger viewport leaves.
     if (held === side && (atlas.sizes.size === 1 || availableTexels() < charge(side))) {
-      return select(atlas, holder);
+      return select(atlas, holder, side);
     }
     detach(atlas, index, holder, held);
     break;
@@ -152,7 +154,7 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
   atlas.sizes.set(holder, side);
   atlas.counts.set(side, (atlas.counts.get(side) ?? 0) + 1);
   if (side > atlas.target.width) resize(atlas, side);
-  select(atlas, holder);
+  select(atlas, holder, side);
 }
 
 /** @notPerFrame only when a viewport drops its last light, leaves, or takes a different target */
