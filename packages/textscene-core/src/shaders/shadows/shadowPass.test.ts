@@ -137,6 +137,17 @@ describe('installShadowPass', () => {
     expect(renderer.setRenderTarget).toHaveBeenCalledTimes(1);
   });
 
+  it('allocates the atlas in the next pass when an allocation throws (error case)', () => {
+    const { renderer } = fakeRenderer();
+    installPreviewerShadowPass(renderer);
+    vi.mocked(renderer.initRenderTarget).mockImplementationOnce(() => {
+      throw new Error('context lost');
+    });
+    expect(() => runPass(renderer, [])).toThrow('context lost');
+    runPass(renderer, []);
+    expect(renderer.initRenderTarget).toHaveBeenCalledTimes(2);
+  });
+
   it('builds the atlas again once it is resized (edge case)', async () => {
     vi.resetModules();
     const pass = await import('./shadowPass');

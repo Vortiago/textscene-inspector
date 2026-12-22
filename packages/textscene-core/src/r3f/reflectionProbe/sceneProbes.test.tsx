@@ -12,7 +12,7 @@ import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
 import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas';
 import { ReflectionProbeObject } from './reflectionProbeObject';
 import { noteRealTimeSkyState, takeRealTimeCaptureRenders } from './realTimeCaptures';
-import { SceneProbes } from './sceneProbes';
+import { SceneProbes, type ProbeFrame } from './sceneProbes';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { shownProbes } from './probeSlots';
 import { SCENE_ROW_TEXELS } from '../sceneRows/sceneRowTexels';
@@ -87,6 +87,16 @@ function probeObject(properties: Record<string, string> = {}, treeOrder = [0]): 
   object.treeOrder = treeOrder;
   return object;
 }
+
+/** A frame whose bake into the atlas throws, after the capture has drawn its faces. */
+const FAILING_BAKE_FRAME: ProbeFrame = {
+  clearColor: CLEAR,
+  viewport: rootViewportDescription(null),
+  fastFilterQuality: 'low',
+  bakeAtlasLayers: () => {
+    throw new Error('context lost');
+  },
+};
 
 async function sceneWith(...probes: ReflectionProbeObject[]) {
   return probesIn(new THREE.Scene(), ...probes);
@@ -215,20 +225,26 @@ describe('SceneProbes.update', () => {
     facesDrawn();
     probe.position.x = 3;
     probe.updateMatrixWorld();
-    const failingFrame = {
-      clearColor: CLEAR,
-      viewport: rootViewportDescription(null),
-      fastFilterQuality: 'low' as const,
-      bakeAtlasLayers: () => {
-        throw new Error('context lost');
-      },
-    };
-    expect(() => sceneProbes.update(0, failingFrame)).toThrow('context lost');
+    expect(() => sceneProbes.update(0, FAILING_BAKE_FRAME)).toThrow('context lost');
 
     probe.position.x = 0;
     probe.updateMatrixWorld();
 
     expect(facesDrawn()).toBe(6);
+  });
+
+  it('shows no probe whose bake threw to a render at another exposure', async () => {
+    const probe = probeObject();
+    const { scene, sceneProbes, facesDrawn, settle } = await sceneWith(probe);
+    settle();
+    facesDrawn();
+    probe.position.x = 3;
+    probe.updateMatrixWorld();
+    expect(() => sceneProbes.update(0, FAILING_BAKE_FRAME)).toThrow('context lost');
+
+    drawAtExposure(scene, 4, () => fireSceneRender(scene, new THREE.PerspectiveCamera()));
+
+    expect(shownProbes[0]).toBe(0);
   });
 
   it('captures every probe again once new content settles (edge case)', async () => {

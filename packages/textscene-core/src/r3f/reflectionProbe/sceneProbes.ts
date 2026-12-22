@@ -197,16 +197,28 @@ export class SceneProbes {
     const bake = frame.bakeAtlasLayers;
     if (!this.settle.hasSettled || !bake) return false;
     this.markCapturesStale(frame);
-    const drawn = this.staleLayers(probes, frame);
-    if (drawn.length > 0) this.captureStale(probes, atlas, frame, bake);
+    const isStale = this.staleLayers(probes, frame).length > 0;
+    try {
+      if (isStale) this.captureStale(probes, atlas, frame, bake);
+    } finally {
+      // After a bake that throws too: a packed probe without its capture has no layer to show.
+      this.packCaptured(probes, isStale);
+    }
+    return isStale;
+  }
+
+  /**
+   * Packs the probes of `probes` that hold a capture, when they changed or one captured again.
+   * @perFrame
+   */
+  private packCaptured(probes: readonly ReflectionProbeObject[], isCapturedAgain: boolean): void {
     const captured = this.capturedProbes;
     let capturedCount = 0;
     for (let index = 0; index < probes.length; index++) {
       if (this.captures.has(probes[index]!)) captured[capturedCount++] = probes[index]!;
     }
     truncate(captured, capturedCount);
-    if (drawn.length > 0 || !sameElements(captured, this.packed)) this.pack(captured);
-    return drawn.length > 0;
+    if (isCapturedAgain || !sameElements(captured, this.packed)) this.pack(captured);
   }
 
   /**

@@ -51,7 +51,7 @@ export interface SkyRender {
   brightness: number;
 }
 
-/** One sky's radiance update, which `stepSkyRadiance` alone writes. */
+/** One sky's radiance update, which the functions of this file alone write. */
 export interface SkyRadianceUpdate {
   /** `processing_layer`: the next layer an incremental sky filters, 0 before the first bake. */
   processingLayer: number;
@@ -89,29 +89,33 @@ const NO_STEP: SkyRadianceStep = { kind: 'none' };
 const EVERY_LAYER: SkyRadianceStep = { kind: 'bake', isFirstLayerOnly: false };
 const FIRST_LAYER: SkyRadianceStep = { kind: 'bake', isFirstLayerOnly: true };
 
-/**
- * Runs `render` of the sky through Godot's update, `isDirtied` when the render changed what the sky
- * draws. An incremental sky bakes its first render in one frame (`sky.cpp:1265-1269`), and its other
- * layers follow from its first. The caller owns `render`, which a bake copies.
- */
-export function stepSkyRadiance(
+/** The step a render draws (`sky.cpp:1265-1369`). It comes again until `finishSkyRadianceStep` counts it. */
+export function beginSkyRadianceStep(
   update: SkyRadianceUpdate,
   { mode, layers }: SkyUpdatePlan,
-  render: SkyRender,
   isDirtied: boolean
 ): SkyRadianceStep {
   if (isDirtied) update.isDirty = true;
   const isSingleFrame = mode !== 'incremental' || update.processingLayer === 0;
-  if (update.isDirty && (update.processingLayer >= layers || isSingleFrame)) {
-    update.baked = { ...render };
-    if (mode !== 'real-time') update.processingLayer = 1;
-    update.isDirty = false;
-    update.isFilteringFirstLayer = !isSingleFrame;
+  if (update.isDirty && (update.processingLayer >= layers || isSingleFrame))
     return isSingleFrame ? EVERY_LAYER : FIRST_LAYER;
-  }
   if (mode !== 'incremental' || update.processingLayer >= layers) return NO_STEP;
-  update.processingLayer += 1;
-  return { kind: 'filter', layer: update.processingLayer - 1 };
+  return { kind: 'filter', layer: update.processingLayer };
+}
+
+/** Counts `step` once `render` has drawn it (`sky.cpp:1354-1367`). A bake copies `render`. */
+export function finishSkyRadianceStep(
+  update: SkyRadianceUpdate,
+  { mode }: SkyUpdatePlan,
+  render: SkyRender,
+  step: SkyRadianceStep
+): void {
+  if (step.kind === 'filter') update.processingLayer = step.layer + 1;
+  if (step.kind !== 'bake') return;
+  update.baked = { ...render };
+  if (mode !== 'real-time') update.processingLayer = 1;
+  update.isDirty = false;
+  update.isFilteringFirstLayer = step.isFirstLayerOnly;
 }
 
 /** Whether the radiance lags a change: one waits for the next bake, or layers lag a layer 0 bake. */

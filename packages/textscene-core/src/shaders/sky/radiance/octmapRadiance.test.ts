@@ -123,6 +123,38 @@ describe('OctmapRadiance kept layers', () => {
     expect([freed.mock.calls.length, sky.draw.mock.calls.length - draws]).toEqual([1, 2]);
   });
 
+  describe('after a bake that throws', () => {
+    /** Runs `bake` with a sky whose draw throws. */
+    function failing(sky: ReturnType<typeof recordedSky>['sky'], bake: () => void): void {
+      sky.draw.mockImplementationOnce(() => {
+        throw new Error('context lost');
+      });
+      expect(bake).toThrow('context lost');
+    }
+
+    it('still holds the array of the key before, which the bake did not draw over', async () => {
+      const { radiance, sky, drawnForB } = await bakedTwice();
+      failing(sky, () => radiance.bakeAgain(ORIGIN, 1, 'C'));
+      radiance.bakeAgain(ORIGIN, 1, 'C');
+      const draws = sky.draw.mock.calls.length;
+
+      radiance.bakeAgain(ORIGIN, 4, 'B');
+
+      expect([radiance.layers.target, sky.draw.mock.calls.length]).toEqual([drawnForB, draws]);
+    });
+
+    it('draws the key it held again, whose array a bake of layer 0 drew over', async () => {
+      const { radiance, sky } = await bakedTwice();
+      failing(sky, () => radiance.bakeFirstLayerAgain(ORIGIN, 1));
+      radiance.bakeAgain(ORIGIN, 1, 'C');
+      const draws = sky.draw.mock.calls.length;
+
+      radiance.bakeAgain(ORIGIN, 4, 'B');
+
+      expect(sky.draw.mock.calls.length - draws).toBe(1);
+    });
+  });
+
   it('frees the kept layers with the radiance', async () => {
     const { radiance, drawnForA } = await bakedTwice();
     const freed = vi.spyOn(drawnForA, 'dispose');
