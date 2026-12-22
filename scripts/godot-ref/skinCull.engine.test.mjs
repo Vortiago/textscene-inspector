@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { skinnedRigGlb } from '../../packages/textscene-core/src/resources/formats/glb/testing/skinnedRigGlb.ts';
+import { mixedSkinScene } from '../../packages/textscene-core/src/nodes/3d/testing/mixedSkin.testkit.ts';
 import {
   ribbonBonesText,
   ribbonScene,
@@ -83,6 +84,40 @@ func _ready():
     short_mesh.extra_cull_margin = 0.0
     short_mesh.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
     states["custom"] = await picture() != empty
+    short_rig.free()
+
+    var mixed = load("res://mixed.tscn").instantiate()
+    mixed.get_node("Mesh").material_override = material
+    camera.position = Vector3(0, 0, 11)
+    add_child(mixed)
+    var joint = mixed.get_node("Rig")
+    var upper = await picture()
+    states["posed"] = upper != empty
+    var mixed_mesh = mixed.get_node("Mesh")
+    mixed_mesh.visibility_range_end = 11.15
+    states["merged_range"] = await picture() == empty
+    mixed_mesh.visibility_range_end = 0.0
+    joint.set_bone_pose_position(0, Vector3.ZERO)
+    states["rest"] = await picture() == empty
+    joint.set_bone_pose_position(0, Vector3(6, 0, 0))
+    states["reposed"] = await picture() == upper
+    camera.position.x = -6
+    states["no_instance_buffer"] = await picture() == empty
+    mixed_mesh.skeleton = NodePath("")
+    var unbound = await picture()
+    states["unbound"] = unbound != empty and unbound != upper
+    mixed.free()
+
+    camera.position.x = 6
+    for which in ["first", "last"]:
+        var pair = load("res://" + which + ".tscn").instantiate()
+        var pair_mesh = pair.get_node("Mesh")
+        pair_mesh.material_override = material
+        add_child(pair)
+        states[which + "_posed"] = await picture() == upper
+        pair_mesh.visibility_range_end = 11.2
+        states[which + "_visible"] = await picture() == upper
+        pair.free()
     print("STATES ", JSON.stringify(states))
     get_tree().quit()
 `;
@@ -94,6 +129,9 @@ it(
       'rig.glb': new Uint8Array(skinnedRigGlb([0, 0, -30])),
       'ribbon.tscn': ribbonScene(),
       'short.tscn': ribbonScene({ bones: ribbonBonesText(3) }),
+      'mixed.tscn': mixedSkinScene(),
+      'first.tscn': mixedSkinScene(12, true, 'first'),
+      'last.tscn': mixedSkinScene(12, true, 'last'),
     };
     const output = await runGodotScript(probe, files, {
       arguments: ['--rendering-method', 'forward_plus', '--disable-vsync', '--quit-after', '120'],
@@ -113,6 +151,16 @@ it(
       no_bounds: true,
       grown: true,
       custom: true,
+      posed: true,
+      merged_range: true,
+      rest: true,
+      reposed: true,
+      no_instance_buffer: true,
+      unbound: true,
+      first_posed: true,
+      first_visible: false,
+      last_posed: true,
+      last_visible: true,
     });
   },
   2 * SPAWN_BACKSTOP_MS

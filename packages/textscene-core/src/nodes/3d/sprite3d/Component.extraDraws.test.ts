@@ -5,8 +5,59 @@ import { cameraCull } from '../../../r3f/testing/cameraCull.js';
 import { mountScene } from '../../../r3f/testing/framedTarget.js';
 import { drawnMeshes, instanceAs } from '../testing/reactThreeTestInstance.js';
 import { untilTranslated } from '../testing/translatedMaterial.js';
-import './index.r3f.js';
-import '../animatedsprite3d/index.r3f.js';
+import '../../../r3f/nodes/index.js';
+
+it('keeps a loaded empty frame on the live node as its depth changes', async () => {
+  const renderer = await mountScene(`[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Ramp"]
+
+[sub_resource type="GradientTexture2D" id="Texture"]
+gradient = SubResource("Ramp")
+width = 16
+height = 16
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Sprite" type="Sprite3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0, 0)
+texture = SubResource("Texture")
+region_enabled = true
+region_rect = Rect2(0, 0, 0, 8)
+billboard = 1
+fixed_size = true
+custom_aabb = AABB(0, 0, 1, 1, 1, 1)
+visibility_range_begin = 10.5
+
+[node name="Detail" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+visibility_parent = NodePath("../Sprite")
+`);
+  onTestFinished(() => renderer.unmount());
+  const scene = instanceAs<THREE.Scene>(renderer.scene);
+  const node = scene.getObjectByName('Sprite')!;
+  const [detail] = drawnMeshes(renderer.scene);
+  expect(detail?.name).toBe('Detail');
+  const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 20);
+  camera.position.z = 11;
+  const visible = cameraCull(scene, camera);
+  const transforms = new WorldTransforms(scene);
+  transforms.update();
+  const right = new THREE.Vector3();
+  await renderer.advanceFrames(2, 16);
+  transforms.update();
+  expect(right.setFromMatrixColumn(node.matrixWorld, 0).z).toBeCloseTo(-1);
+  expect(visible(detail!)).toBe(false);
+  node.position.set(0, 0, 2);
+  await renderer.advanceFrames(2, 16);
+  transforms.update();
+  expect(right.setFromMatrixColumn(node.matrixWorld, 0).z).toBeCloseTo(-1);
+  expect(new THREE.Vector3().setFromMatrixPosition(node.matrixWorld).toArray()).toEqual([0, 0, 2]);
+  expect(visible(detail!)).toBe(true);
+  expect(transforms.update()).toBe(0);
+});
 
 async function spriteWithPasses(flags: string, type = 'Sprite3D') {
   const renderer = await mountScene(`[gd_scene format=3]

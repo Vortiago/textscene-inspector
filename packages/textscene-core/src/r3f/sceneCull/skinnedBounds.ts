@@ -3,9 +3,11 @@ import { perObject } from '@textscene/utils/perObject';
 import type { Aabb } from '../../godot/math/aabb.js';
 import { CMP_EPSILON } from '../../godot/math/math.js';
 import { placedMeshFrame } from '../../resources/formats/glb/skinnedMeshSpace.js';
-import { surfaceSkinBounds } from '../../resources/meshes/godotSurface.js';
+import { surfaceBoneCounts, surfaceSkinBounds } from '../../resources/meshes/godotSurface.js';
+import { surfaceStartsOf, vertexStageBones } from '../../shaders/spatial/meshAttributes.js';
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { copyAabb } from '../visibilityRange/placements.js';
+import type { SurfacedPart } from '../meshes/meshContent.js';
 
 interface Surface {
   readonly base: THREE.Box3;
@@ -19,40 +21,67 @@ function boxOf(aabb: Aabb): THREE.Box3 {
 }
 
 /** Every nonzero influence contributes the whole vertex to its bone (rendering_server.cpp:923-977). */
-function generatedSurface(geometry: THREE.BufferGeometry): Surface {
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
+function generatedSurface(
+  geometry: THREE.BufferGeometry,
+  start: number,
+  end: number,
+  count?: number
+): Surface {
   const positions = geometry.getAttribute('position');
-  const joints = geometry.getAttribute('skinIndex');
-  const weights = geometry.getAttribute('skinWeight');
-  const bones: THREE.Box3[] = [];
+  const skin = count === 0 ? undefined : vertexStageBones(geometry);
+  const bones: THREE.Box3[] = new Array(count ?? 0);
+  const base = new THREE.Box3();
   const point = new THREE.Vector3();
-  if (joints && weights) {
-    for (let i = 0; i < positions.count; i++) {
-      point.fromBufferAttribute(positions, i);
+  for (let i = start; i < end; i++) {
+    point.fromBufferAttribute(positions, i);
+    base.expandByPoint(point);
+    if (skin) {
+      const { indices, weights } = skin;
       for (let lane = 0; lane < weights.itemSize; lane++) {
         if (weights.getComponent(i, lane) === 0) continue;
-        const index = joints.getComponent(i, lane);
+        const index = indices.getComponent(i, lane);
         const box = bones[index];
         if (box) box.expandByPoint(point);
         else bones[index] = new THREE.Box3(point.clone(), point.clone().addScalar(CMP_EPSILON));
       }
     }
   }
-  return { base: geometry.boundingBox!, bones };
+  return { base, bones };
 }
 
 /** Only the bind pose belongs to the shared geometry. */
 const surfacesOf = perObject((geometry: THREE.BufferGeometry): Surface[] => {
   const stored = surfaceSkinBounds(geometry);
-  if (!stored) return [generatedSurface(geometry)];
-  return stored.map(({ surface, bones }) => ({
-    base: boxOf(surface),
-    bones: bones.map((bone) => {
-      const { x, y, z } = bone.size;
-      return x === -1 && y === -1 && z === -1 ? undefined : boxOf(bone);
-    }),
-  }));
+  const starts = surfaceStartsOf(geometry);
+  const counts = surfaceBoneCounts(geometry);
+  return starts.map((start, i) => {
+    const saved = stored?.[i];
+    if (!saved) {
+      const end = starts[i + 1] ?? geometry.getAttribute('position').count;
+      return generatedSurface(geometry, start, end, counts?.[i]);
+    }
+    return {
+      base: boxOf(saved.surface),
+      bones: saved.bones.map((bone) => {
+        const { x, y, z } = bone.size;
+        return x === -1 && y === -1 && z === -1 ? undefined : boxOf(bone);
+      }),
+    };
+  });
 });
+
+/** Restore the mesh's surface order after grouping by primitive and skin. */
+function meshSurfaces(source: THREE.BufferGeometry | readonly SurfacedPart[]): Surface[] {
+  if ('attributes' in source) return surfacesOf(source);
+  if (source.length === 1) return surfacesOf(source[0]!.geometry);
+  const ordered: Surface[] = [];
+  for (const { geometry, surfaceIndices } of source) {
+    surfacesOf(geometry).forEach((surface, i) => {
+      ordered[surfaceIndices[i]!] = surface;
+    });
+  }
+  return ordered.filter(Boolean);
+}
 
 /** Written by SkinnedBounds.current and valid until its next measurement. */
 const matrix = new THREE.Matrix4();
@@ -72,12 +101,12 @@ export class SkinnedBounds {
   private hasMeasured = false;
 
   constructor(
-    geometry: THREE.BufferGeometry,
+    source: THREE.BufferGeometry | readonly SurfacedPart[],
     private readonly skeleton: THREE.Skeleton,
     private readonly bindCount: number,
     glb?: { mesh: THREE.SkinnedMesh; owner: THREE.Object3D }
   ) {
-    this.surfaces = surfacesOf(geometry);
+    this.surfaces = meshSurfaces(source);
     this.inputs = skeleton.bones.map((bone) => bone.matrixWorld);
     if (glb) {
       const { mesh, owner } = glb;
@@ -114,7 +143,14 @@ export class SkinnedBounds {
     }
     for (let i = 0; i < this.surfaces.length; i++) {
       const { base, bones } = this.surfaces[i]!;
-      if (this.bindCount && bones.length > this.bindCount) continue;
+      if (this.bindCount && bones.length > this.bindCount) {
+        // Only surface zero assigns the box. Later ones merge into AABB() if it was skipped (:812-816).
+        if (i === 0) {
+          this.box.min.setScalar(0);
+          this.box.max.setScalar(0);
+        }
+        continue;
+      }
       surfaceBox.makeEmpty();
       for (let j = 0; this.bindCount && j < bones.length; j++) {
         const box = bones[j];

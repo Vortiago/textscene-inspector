@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
+  surfaceStartsOf,
   withGodotAttributes,
   withSurfaceStarts,
 } from './meshAttributes.js';
@@ -28,6 +29,11 @@ describe('VERTEX_ID', () => {
   };
   const vertexIds = (geometry: THREE.BufferGeometry) => [...geometry.getAttribute(VERTEX_ID_ATTRIBUTE).array];
   const withStarts = (starts: readonly number[]) => withSurfaceStarts(sixVertices(), starts);
+
+  it('keeps the source vertex ranges through cloning and defaults to one surface', () => {
+    expect(surfaceStartsOf(withStarts([0, 2, 3]).clone())).toEqual([0, 2, 3]);
+    expect(surfaceStartsOf(sixVertices())).toEqual([0]);
+  });
 
   it('counts each vertex from 0 in its own surface, as Godot draws each surface from its own array', () => {
     expect(vertexIds(withGodotAttributes(withStarts([0, 2, 3]), 'points'))).toEqual([0, 1, 0, 0, 1, 2]);

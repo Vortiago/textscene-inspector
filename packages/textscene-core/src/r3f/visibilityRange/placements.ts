@@ -77,9 +77,10 @@ function unionOfBoxes(
   target: THREE.Box3,
   skin?: SkinnedBounds
 ): boolean {
+  if (skin) return !target.copy(skin.current()).isEmpty();
   target.makeEmpty();
   for (let i = 0; i < geometries.length; i++) {
-    const box = i === 0 && skin ? skin.current() : geometryBox(geometries[i]!);
+    const box = geometryBox(geometries[i]!);
     if (box) target.union(box);
   }
   return !target.isEmpty();

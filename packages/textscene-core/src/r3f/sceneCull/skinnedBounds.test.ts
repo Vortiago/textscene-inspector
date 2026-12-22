@@ -13,14 +13,35 @@ function surface(stored?: string) {
     bones: {
       indices: new Uint16Array([0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0]),
       weights: new Float32Array([1, 0, 0, 0, 0.8, 0.2, 0, 0, 0.5, 0.5, 0, 0]),
-      bounds: stored ? storedSkinBounds(stored) : undefined,
     },
+    bounds: stored ? storedSkinBounds(stored) : undefined,
   };
 }
 
 function rig() {
   return new THREE.Skeleton([new THREE.Bone(), new THREE.Bone(), new THREE.Bone()]);
 }
+
+it('skips only the generated surface that addresses a missing bind', () => {
+  const far = surface();
+  far.positions = far.positions.map((x, i) => (i % 3 === 0 ? x + 100 : x));
+  far.bones.indices[0] = 7;
+  const geometry = godotSurfacesGeometry([surface(), far]);
+  const skeleton = rig();
+  skeleton.bones[1]!.matrixWorld.makeTranslation(4, 0, 0);
+  const box = new SkinnedBounds(geometry, skeleton, 3).current();
+  expect(box.min.x).toBe(0);
+  expect(box.max.x).toBeCloseTo(5);
+});
+
+it('retains a stored surface box beside one computed from vertex weights', () => {
+  const geometry = godotSurfacesGeometry([surface('{ "aabb": AABB(-9, 0, 0, 1, 1, 1) }'), surface()]);
+  const skeleton = rig();
+  skeleton.bones[1]!.matrixWorld.makeTranslation(4, 0, 0);
+  const box = new SkinnedBounds(geometry, skeleton, 3).current();
+  expect(box.min.x).toBe(-9);
+  expect(box.max.x).toBeCloseTo(5);
+});
 
 it('grows the posed box in local space and keeps two poses of one geometry independent', () => {
   const geometry = godotSurfacesGeometry([surface()]);
@@ -64,7 +85,8 @@ it('uses the stored bone boxes, skips unused bones and retains surfaces with no 
   expect(both.current().min.x).toBe(-5);
   expect(both.current().max.x).toBe(7);
   const short = new SkinnedBounds(geometry, skeleton, 1);
-  expect(short.current().max.x).toBe(-4);
+  expect(short.current().min.x).toBe(-5);
+  expect(short.current().max.x).toBe(0);
   const unbound = new SkinnedBounds(geometry, skeleton, 0);
   expect(unbound.current().max.x).toBe(1);
 });

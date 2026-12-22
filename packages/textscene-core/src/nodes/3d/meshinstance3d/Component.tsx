@@ -25,6 +25,7 @@ import { useGeometryInstance } from '../../../r3f/visibilityRange/geometryInstan
 import { boxPlacement, partsPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
 import { SkinnedBounds } from '../../../r3f/sceneCull/skinnedBounds';
 import { EMPTY_AABB } from '../../../godot/math/aabb';
+import { hasInstanceVertices } from '../../../resources/meshes/godotSurface';
 
 /** What a MeshInstance3D mounts: a mesh draws triangles, a PointMesh draws points. */
 type DrawnMesh = THREE.Mesh | THREE.Points;
@@ -83,13 +84,12 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
     [drawnParts, bindCount, meshBox, properties.customAabb]
   );
   const isUnplaced = skipsAll && !properties.extraCullMargin;
-  // A surface with no bone arrays stays unskinned even when the node is bound.
-  const skeleton = useSkinSkeleton(isUnplaced ? undefined : drawnParts[0]?.geometry, skin);
+  const skeleton = useSkinSkeleton(isUnplaced ? NO_SURFACED_PARTS : drawnParts, skin);
   const placement = useMemo(() => {
     if (meshBox) return boxPlacement(meshRef, meshBox);
     if (skipsAll) return boxPlacement(meshRef, EMPTY_AABB);
     const geometries = drawnParts.map((part) => part.geometry);
-    const posed = skeleton ? new SkinnedBounds(geometries[0]!, skeleton, bindCount) : undefined;
+    const posed = skeleton ? new SkinnedBounds(drawnParts, skeleton, bindCount) : undefined;
     return partsPlacement(meshRef, geometries, posed);
   }, [drawnParts, meshBox, skipsAll, skeleton, bindCount]);
   // The placeholder box is not the mesh's, so the cull cannot measure the instance.
@@ -104,17 +104,18 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
     ) : (
       children
     );
-  const parts = useMemo(
-    () => drawnParts.map((part) => overriddenPart(part, surfaceOverrides)),
-    [drawnParts, surfaceOverrides]
-  );
+  const parts = useMemo(() => {
+    // Even a surface with no instance vertex buffer contributes its box (mesh_storage.cpp:805,1051).
+    const drawn = skeleton ? drawnParts.filter((part) => hasInstanceVertices(part.geometry)) : drawnParts;
+    return drawn.map((part) => overriddenPart(part, surfaceOverrides));
+  }, [drawnParts, surfaceOverrides, skeleton]);
   // One drawer in every branch: the body keeps the node's descendants mounted while the mesh
   // loads, since they do not depend on the `.tres`.
   return (
     <SurfacedMeshDrawer
       parts={parts}
       body={{ ref: meshRef, name: node.name, transform }}
-      skeleton={skeleton}
+      skeleton={parts[0]?.geometry.hasAttribute('skinIndex') ? skeleton : null}
       // The skin leaves the instance without bounds.
       isUnplaced={isUnplaced}
     >

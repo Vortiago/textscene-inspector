@@ -11,6 +11,7 @@ import {
   godotSurfaceParts,
   godotSurfacesGeometry,
   godotTriangleVertices,
+  hasInstanceVertices,
   surfaceSkinBounds,
   type GodotSurface,
 } from './godotSurface';
@@ -69,7 +70,7 @@ describe('godotSurfacesGeometry', () => {
     ];
     const geometry = godotSurfacesGeometry(
       stored.map((bounds) =>
-        triangle({ bones: { indices: new Uint16Array(12), weights: new Float32Array(12), bounds } })
+        triangle({ bounds, bones: { indices: new Uint16Array(12), weights: new Float32Array(12) } })
       )
     );
     expect(surfaceSkinBounds(geometry)).toEqual(stored);
@@ -398,6 +399,18 @@ describe('godotSurfacesGeometry of points surfaces', () => {
 });
 
 describe('godotSurfaceParts', () => {
+  it('preserves original surface indices when the body needs a skinned draw', () => {
+    const rigid = triangle({ surfaceIndex: 0 });
+    const skin = triangle({
+      surfaceIndex: 1,
+      bones: { indices: new Uint16Array(12), weights: new Float32Array(12) },
+    });
+    const parts = godotSurfaceParts([rigid, skin]);
+    expect(parts.map((p) => p.surfaces.map((s) => s.surfaceIndex))).toEqual([[1], [0]]);
+    expect(parts.map((p) => hasInstanceVertices(p.geometry))).toEqual([true, false]);
+    expect(hasInstanceVertices(godotSurfacesGeometry([triangle({ hasBlendShapes: true })]))).toBe(true);
+  });
+
   const point = (tag: string): GodotSurface & { tag: string } => ({
     positions: new Float32Array([0, 0, 0]),
     indices: [0],

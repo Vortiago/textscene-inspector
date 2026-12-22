@@ -15,7 +15,7 @@ const viewSpaceOrigin = new THREE.Vector3();
  * camera's class.
  * @perFrame
  */
-export function scalesWithDepth(camera: THREE.Camera): boolean {
+function scalesWithDepth(camera: THREE.Camera): boolean {
   return camera.projectionMatrix.elements[15] === 0;
 }
 

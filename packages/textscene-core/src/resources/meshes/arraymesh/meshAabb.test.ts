@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_AABB } from '../../../godot/math/aabb';
-import { arrayMeshAabb, storedSkinBounds } from './meshAabb';
+import { arrayMeshAabb, storedSkinBounds, surfaceAabb } from './meshAabb';
+import { readAabb } from './surfaceFields';
 
 const surface = (aabb: string) => `{ "aabb": ${aabb}, "format": 34359742465, "primitive": 3 }`;
+
+describe('surfaceAabb', () => {
+  it('keeps the stored box of a flat rigid surface', () => {
+    expect(surfaceAabb(readAabb(surface('AABB(-2, 1, 0, 7, 4, 1e-5)')))).toEqual({
+      position: { x: -2, y: 1, z: 0 },
+      size: { x: 7, y: 4, z: 1e-5 },
+    });
+  });
+
+  it.each(['{}', surface('null')])('uses the empty box without a readable AABB in %s', (block) => {
+    expect(surfaceAabb(readAabb(block))).toEqual(EMPTY_AABB);
+  });
+});
 
 describe('storedSkinBounds', () => {
   const boxes = '[AABB(0, 0, 0, -1, -1, -1), AABB(1, 2, 3, 1e-5, 4, 5),]';

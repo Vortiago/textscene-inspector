@@ -17,6 +17,7 @@ import { loaderServing } from '../../../resources/testing/servingResourceLoader'
 import { transform3DToMatrix } from '../../../r3f/nodeTreeTransforms';
 import { findMesh, instanceAs } from '../testing/reactThreeTestInstance';
 import { albedoHex } from '../testing/surfaceUniforms';
+import { mixedSkinScene } from '../testing/mixedSkin.testkit';
 import {
   RIBBON_BONE_Y,
   ribbonBonesText,
@@ -84,6 +85,56 @@ function vertexOf(mesh: THREE.SkinnedMesh, index: number): number[] {
 }
 
 describe('MeshInstance3D bound to a Skeleton3D', () => {
+  it.each(['first', 'last'] as const)('skips the %s surface when a joint exceeds the skin', async (which) => {
+    const renderer = await renderContent(mixedSkinScene(12, true, which) + 'visibility_range_end = 11.2\n');
+    onTestFinished(() => renderer.unmount());
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+    camera.position.set(6, 0, 11);
+    const visible = cameraCull(instanceAs<THREE.Scene>(renderer.scene), camera);
+    expect(visible(skinnedMeshes(renderer)[0]!)).toBe(which === 'last');
+  });
+
+  it('counts the rigid triangle for range as the second surface follows its joint', async () => {
+    const loader = loaderServing();
+    const view = (x: number, range = 0, bound = true) => (
+      <DispatchedScene
+        sceneGraph={parsed(mixedSkinScene(x, bound) + `visibility_range_end = ${range}\n`)}
+        loader={loader}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(6));
+    onTestFinished(() => renderer.unmount());
+    await settleLoads();
+    const scene = instanceAs<THREE.Scene>(renderer.scene);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+    camera.position.z = 11;
+    const visible = cameraCull(scene, camera);
+    const body = () => scene.getObjectByName('Mesh') as THREE.Mesh;
+    expect(visible(body())).toBe(true);
+    const [posed] = skinnedMeshes(renderer);
+    expect(vertexOf(posed!, 0)[0]).toBeCloseTo(0);
+    // Forward+ gives the rigid surface no instance vertex buffer. Its box still moves the centre.
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    await renderer.update(view(6, 11.15));
+    await settleLoads();
+    expect(visible(body())).toBe(false);
+    await renderer.update(view(0));
+    await settleLoads();
+    expect(visible(body())).toBe(false);
+    await renderer.update(view(6));
+    await settleLoads();
+    expect(visible(body())).toBe(true);
+    await renderer.update(view(6, 0, false));
+    await settleLoads();
+    camera.position.x = -6;
+    expect(visible(body())).toBe(true);
+    expect(skinnedMeshes(renderer)).toHaveLength(0);
+    const rigid = renderer.scene.findAllByType('Mesh').map((m) => instanceAs<THREE.Mesh>(m));
+    const corners = rigid.map((mesh) => mesh.getVertexPosition(0, new THREE.Vector3()));
+    expect(corners).toHaveLength(2);
+    expect(corners.every((point) => point.x === -6)).toBe(true);
+  });
+
   it.each([0, 4])('applies an extra cull margin of %i to the skinned mesh', async (margin) => {
     const renderer = await render({
       meshLines: `skeleton = NodePath("../Skeleton3D")
