@@ -8,12 +8,14 @@ import {
 } from '../template/programLimits.testkit.js';
 import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
 import { specialiseSpatial } from './spatialBindings.js';
+import type { SpecialisedRender } from './packedSpecialisation.js';
 import { transpileSpatial } from './transpileSpatial.js';
 
+const WHITE_SURFACE = 'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n';
+const NO_FEATURE: SpecialisedRender = { drawsDirectionalSoftShadows: false, directionalLights: [] };
+
 describe('the lit colour pass of a spatial shader', () => {
-  const program = generatedMaterialProgram(
-    transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n').material
-  );
+  const program = generatedMaterialProgram(transpileSpatial(WHITE_SURFACE).material);
 
   it('reads at most the 16 samplers WebGL 2 promises in the fragment stage', () => {
     expect(samplersOf(program.fragment)).toBeLessThanOrEqual(MIN_SAMPLERS);
@@ -37,7 +39,7 @@ describe('the lit colour pass of a spatial shader', () => {
 });
 
 describe('the lit colour pass of a render with every screen-space effect and volumetric fog', () => {
-  const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
+  const spatial = transpileSpatial(WHITE_SURFACE);
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: true,
     directionalLights: [],
@@ -56,7 +58,10 @@ describe('the lit colour pass of a lightmapped draw', () => {
   const program = lightmappedProgram();
 
   it('reads the lightmap and the shadowmask through one unit each', () => {
-    expect(program.fragment.match(/uniform sampler2DArray /g)).toHaveLength(3);
+    const unlightmapped = specialisedProgram(NO_FEATURE);
+    const textureArraysOf = (stage: string) => stage.match(/uniform sampler2DArray /g)?.length ?? 0;
+
+    expect(textureArraysOf(program.fragment) - textureArraysOf(unlightmapped.fragment)).toBe(2);
   });
 
   it('leaves a material 9 of the 16 fragment units', () => {
@@ -64,18 +69,18 @@ describe('the lit colour pass of a lightmapped draw', () => {
   });
 });
 
-function lightmappedProgram() {
-  const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
-  specialiseSpatial(spatial, {
-    drawsDirectionalSoftShadows: false,
-    directionalLights: [],
-    usesLightmap: true,
-  });
+function specialisedProgram(render: SpecialisedRender) {
+  const spatial = transpileSpatial(WHITE_SURFACE);
+  specialiseSpatial(spatial, render);
   return generatedMaterialProgram(spatial.material);
 }
 
+function lightmappedProgram() {
+  return specialisedProgram({ ...NO_FEATURE, usesLightmap: true });
+}
+
 describe('the lit colour pass of a draw paired with a projector and a soft shadow', () => {
-  const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
+  const spatial = transpileSpatial(WHITE_SURFACE);
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
     directionalLights: [],
@@ -89,7 +94,7 @@ describe('the lit colour pass of a draw paired with a projector and a soft shado
 });
 
 describe('the lit colour pass of a scene that holds a reflection probe, in a render that shows none', () => {
-  const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
+  const spatial = transpileSpatial(WHITE_SURFACE);
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
     directionalLights: [],
@@ -103,7 +108,7 @@ describe('the lit colour pass of a scene that holds a reflection probe, in a ren
 });
 
 describe('the lit colour pass of a scene that holds decals, in a render that shows none', () => {
-  const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
+  const spatial = transpileSpatial(WHITE_SURFACE);
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
     directionalLights: [],

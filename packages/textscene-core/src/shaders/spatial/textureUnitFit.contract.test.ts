@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { SpecialisedRender } from './packedSpecialisation.js';
+import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
 import { textureUnitDropOf } from './textureUnitFit.js';
 import {
   BARE,
@@ -54,23 +55,23 @@ function documentedCount(pattern: RegExp): number {
 }
 
 describe('the texture units that directionalShadow.md documents', () => {
-  it('counts the units of a default StandardMaterial3D in a scene that shows no feature', () => {
-    expect(documentedCount(/default StandardMaterial3D reads (\d+) units/)).toBe(litSamplers(BARE));
+  it('counts the samplers of a default StandardMaterial3D in a scene that shows no feature', () => {
+    expect(documentedCount(/default StandardMaterial3D declares (\d+) samplers/)).toBe(litSamplers(BARE));
   });
 
-  it('lists each feature with its units, in the order a program drops them', () => {
-    const rows = [...UNITS_SECTION.matchAll(/^\| ([^|]+) \| (\d+) \|$/gm)].map(([, name, units]) => [
+  it('lists each feature with its samplers, in the order a program drops them', () => {
+    const rows = [...UNITS_SECTION.matchAll(/^\| ([^|]+) \| (\d+) \|$/gm)].map(([, name, samplers]) => [
       name,
-      Number(units),
+      Number(samplers),
     ]);
 
     expect(rows).toEqual(DROP_TABLE);
   });
 
-  it('counts the units that a lightmap adds to a draw', () => {
-    const lightmapUnits = litSamplers({ ...BARE, usesLightmap: true }) - litSamplers(BARE);
+  it('counts the samplers that a lightmap adds to a draw', () => {
+    const lightmapSamplers = litSamplers({ ...BARE, usesLightmap: true }) - litSamplers(BARE);
 
-    expect(documentedCount(/lightmapped draw reads (\d+) more units/)).toBe(lightmapUnits);
+    expect(documentedCount(/lightmapped draw declares (\d+) more samplers/)).toBe(lightmapSamplers);
   });
 });
 
@@ -89,7 +90,10 @@ describe('the fixtures past the texture units of the reference harness', () => {
     expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(THREE_MAPS), HARNESS_UNITS))).toBeNull();
   });
 
-  it('drops features from that ball on a 16-unit device', () => {
-    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(THREE_MAPS)))).not.toBeNull();
+  it('drops the first features in their order from that ball on a 16-unit device', () => {
+    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(THREE_MAPS)))).toEqual({
+      features: ['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals'],
+      limit: MIN_SAMPLERS,
+    });
   });
 });

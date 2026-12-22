@@ -12,7 +12,7 @@ import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
 
 /** A renderer that records each handler it is given: the install needs no GL context. */
-function recordingRenderer(onShaderError: unknown = null) {
+function recordingRenderer(onShaderError: unknown = null, maxTextures = MIN_SAMPLERS) {
   const setNodesHandler = vi.fn();
   const programs = new Map<object, { currentProgram: { program: object } }>();
   const renderer = {
@@ -23,7 +23,7 @@ function recordingRenderer(onShaderError: unknown = null) {
       get: (material: object) => programs.get(material),
     },
     info: { programs: [] as { program: object; name: string; type: string }[] },
-    capabilities: { maxTextures: MIN_SAMPLERS },
+    capabilities: { maxTextures },
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
 }
@@ -368,9 +368,9 @@ function buildsDeclaringStages(...builds: { vertex: BuiltUniform[]; fragment: Bu
   });
 }
 
-/** Builds a program for `material` with the handler a 16-unit renderer installs. */
-function buildOnDevice(material: THREE.Material): void {
-  const recording = recordingRenderer();
+/** Builds a program for `material` with the handler a renderer of `maxTextures` units installs. */
+function buildOnDevice(material: THREE.Material, maxTextures = MIN_SAMPLERS): void {
+  const recording = recordingRenderer(null, maxTextures);
   installNodesHandler(recording.renderer);
   const handler = recording.setNodesHandler.mock.calls[0]![0] as WebGLNodesHandler;
   handler.build(material, new THREE.Mesh(), {} as Parameters<WebGLNodesHandler['build']>[2]);
@@ -385,6 +385,9 @@ function materialRebuilding(rebuilds: number): BoundNodeMaterial {
   });
   return material;
 }
+
+/** The texture units of the reference harness, past the 16 WebGL 2 promises. */
+const HARNESS_UNITS = 32;
 
 /** The samplers and the units the nodes handler handed `material`, without the rebuild. */
 const countsHandedTo = (material: BoundNodeMaterial) =>
@@ -404,12 +407,12 @@ describe('a program past the texture units of the device', () => {
   });
 
   it("hands the material the samplers of the build and the device's units", () => {
-    buildsDeclaring(samplers(18), samplers(16));
+    buildsDeclaring(samplers(HARNESS_UNITS + 2), samplers(HARNESS_UNITS));
     const material = materialRebuilding(1);
 
-    buildOnDevice(material);
+    buildOnDevice(material, HARNESS_UNITS);
 
-    expect(countsHandedTo(material)).toEqual([[18, MIN_SAMPLERS]]);
+    expect(countsHandedTo(material)).toEqual([[HARNESS_UNITS + 2, HARNESS_UNITS]]);
   });
 
   it('counts the samplers of each program it builds again', () => {

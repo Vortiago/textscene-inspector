@@ -286,9 +286,9 @@ binding (`light_storage.cpp:2572-2621`, `scene_forward_clustered_inc.glsl:374`).
 
 WebGL 2 promises only 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNITS`), and Chrome gives 16 on Direct3D 11 and on Metal. So the suns share the one unit of the sun shadow atlas, and the omni and spot shadows share the one unit of the positional shadow atlas (`../positional/positionalShadow.md`). A sampler for each sun would pass 16 units with few suns.
 
-A Forward+ program of a default StandardMaterial3D reads 8 units in a scene that shows no feature. They hold the sky radiance, the frame rows, the DFG table and the two shadow atlases. They also hold the albedo, metallic and roughness samplers that Godot's generated shader always declares (`material.cpp:969`, `:1024`, `:1030-1042`). Each feature the render shows adds units. The warning names each feature as the table does:
+A Forward+ or Mobile program of a default StandardMaterial3D declares 8 samplers in a scene that shows no feature. They read the sky radiance, the frame rows, the DFG table and the two shadow atlases. They also read the albedo, metallic and roughness maps that Godot's generated shader always declares (`material.cpp:969`, `:1024`, `:1030-1042`). Each feature the render shows adds samplers. SSR, SSIL and SSAO are screen-space reflection, indirect lighting and ambient occlusion. The previewer's warning names each feature as the table does:
 
-| Feature | Units |
+| Feature | Samplers |
 |---|--:|
 | SSR | 2 |
 | SSIL | 1 |
@@ -301,11 +301,11 @@ A Forward+ program of a default StandardMaterial3D reads 8 units in a scene that
 | positional soft shadows | 1 |
 | directional soft shadows | 1 |
 
-A lightmapped draw reads 2 more units: the lightmap and its shadowmask. No program drops them.
+A lightmapped draw declares 2 more samplers: the lightmap and its shadowmask. No program drops them.
 
-three numbers the samplers of both stages in one sequence, and warns on each draw past `maxTextures` (r187 `WebGLTextures.js:572-586`). So the fit counts the samplers of both stages against that limit, and the warning stays one for each material. A skinned, blend-shape or MultiMesh draw also reads samplers in its vertex stage, so it can drop a feature that its GPU could draw.
+three numbers the samplers of both stages in one sequence, and warns on each draw past `maxTextures` (r187 `WebGLTextures.js:572-586`). So the fit counts the samplers of both stages against that limit, and three does not warn for a fitted program. A skinned, blend-shape or MultiMesh draw also reads samplers in its vertex stage, so it can drop a feature that its GPU could draw.
 
-A program that declares more samplers than the device has drops scene features for its material in the order of the table, until it fits. The lightmap, the shadow atlases, the sky radiance, the DFG table and the material's own maps stay, so hard shadows remain. The previewer logs one warning for each material, which names the features its first fitted program drops and the device's limit. A program that fits drops nothing. ADR-0125 holds the decision.
+A program that declares more samplers than the device has texture units drops scene features for its material in the order of the table, until it fits. The lightmap, the shadow atlases, the sky radiance, the frame rows, the DFG table and the material's own maps stay, so hard shadows remain. The previewer's warning comes once for each material, which names the features its first fitted program drops and the device's limit. A program that fits drops nothing. ADR-0125 holds the decision.
 
 `textureUnitFit.contract.test.ts` (`shaders/spatial/`) checks the counts and the table of this section against the samplers of generated programs.
 

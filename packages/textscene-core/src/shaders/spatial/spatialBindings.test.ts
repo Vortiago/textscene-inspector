@@ -11,6 +11,7 @@ import {
   writeSpatialBindings,
 } from './spatialBindings.js';
 import { EVERY_SCREEN_SPACE_EFFECT } from './sceneFeatures.testkit.js';
+import { textureUnitDropOf } from './textureUnitFit.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
 import { renderInGodotRows } from '../pipeline/godotRows.js';
@@ -357,18 +358,6 @@ describe('the fog bindings', () => {
     expect(spatial.material.fragmentNode).not.toBe(before);
   });
 
-  it('keeps the staged program of a lit material in a scene that holds no decal or probe', () => {
-    const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n');
-    const before = spatial.material.fragmentNode;
-    specialiseSpatial(spatial, {
-      drawsDirectionalSoftShadows: false,
-      directionalLights: [],
-      holdsDecals: false,
-      holdsReflectionProbes: false,
-    });
-    expect(spatial.material.fragmentNode).toBe(before);
-  });
-
   it('ends a depth fog with no end at the far plane', () => {
     const { value } = written({ fog: DEPTH_FOG });
     expect([value('fog_depth_begin'), value('fog_depth_end')]).toEqual([10, 4000]);
@@ -399,6 +388,20 @@ const SUN: DirectionalLight = {
   volumetricFogEnergy: 3,
 };
 
+describe('the decal and probe folds', () => {
+  it('keeps the staged program of a lit material in a scene that holds no decal or probe', () => {
+    const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n');
+    const before = spatial.material.fragmentNode;
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      directionalLights: [],
+      holdsDecals: false,
+      holdsReflectionProbes: false,
+    });
+    expect(spatial.material.fragmentNode).toBe(before);
+  });
+});
+
 describe('fitForward', () => {
   const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
 
@@ -419,14 +422,16 @@ describe('fitForward', () => {
 
     expect(fitForward(spatial, 17, 16, () => 16)).toBe(true);
     expect(spatial.material.fragmentNode).not.toBe(before);
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
   });
 
   it('drops again while the program it builds again stays past the limit', () => {
     const rebuild = vi.fn().mockReturnValueOnce(17).mockReturnValueOnce(16);
+    const spatial = spatialShowingEffects();
 
-    fitForward(spatialShowingEffects(), 18, 16, rebuild);
+    fitForward(spatial, 18, 16, rebuild);
 
-    expect(rebuild).toHaveBeenCalledTimes(2);
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR', 'SSIL']);
   });
 
   it('refuses a spatial with no render yet', () => {

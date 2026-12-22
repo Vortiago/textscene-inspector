@@ -272,6 +272,7 @@ describe('SceneProbes.holdsProbes', () => {
   it('holds no probe once its last probe leaves the scene', async () => {
     const probe = probeObject();
     const { scene, sceneProbes } = await sceneWith(probe);
+    sceneProbes.holdsProbes();
 
     scene.remove(probe);
 

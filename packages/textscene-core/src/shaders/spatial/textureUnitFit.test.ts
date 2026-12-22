@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import { specialiseSpatial } from './spatialBindings.js';
@@ -10,7 +10,7 @@ import {
   EVERY_FEATURE,
   fitted,
   litSamplers,
-  samplersAfterDrops,
+  samplersAfterEachDrop,
   samplersNow,
 } from './textureUnitFit.testkit.js';
 import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
@@ -35,6 +35,12 @@ function droppedFor(render: SpecialisedRender, ...overLimit: number[]): Transpil
 }
 
 describe('the features a lit program drops', () => {
+  let samplersAfter: number[] = [];
+  // One sweep: a program for each drop takes about 1 s to generate.
+  beforeAll(() => {
+    samplersAfter = samplersAfterEachDrop();
+  });
+
   it('drops one feature in their order for each build one sampler over the limit', () => {
     const overByOne = DROP_TABLE.map(() => 1);
 
@@ -44,12 +50,24 @@ describe('the features a lit program drops', () => {
   it.each(DROP_TABLE.map(([name, units], index) => [name, units, index] as const))(
     'frees the samplers %s adds to the program',
     (_name, units, index) => {
-      expect(samplersAfterDrops(index) - samplersAfterDrops(index + 1)).toBe(units);
+      expect(samplersAfter[index]! - samplersAfter[index + 1]!).toBe(units);
+    }
+  );
+
+  it.each(DROP_TABLE.map(([name, units], index) => [name, units, index] as const))(
+    'counts the samplers %s frees as %i, no more and no fewer',
+    (_name, units, index) => {
+      const prefix = DROP_TABLE.slice(0, index).map(() => 1);
+      const droppedOver = (over: number) =>
+        textureUnitDropOf(droppedFor(EVERY_FEATURE, ...prefix, over))?.features;
+
+      expect(droppedOver(units)).toEqual(DROP_ORDER_NAMES.slice(0, index + 1));
+      expect(droppedOver(units + 1)).toEqual(DROP_ORDER_NAMES.slice(0, index + 2));
     }
   );
 
   it('reads with every feature dropped what a render that shows none reads', () => {
-    expect(samplersAfterDrops(DROP_TABLE.length)).toBe(litSamplers(BARE));
+    expect(samplersAfter[DROP_TABLE.length]).toBe(litSamplers(BARE));
   });
 });
 
@@ -121,12 +139,20 @@ describe('fittedRenderOf', () => {
 
   it('keeps the fields no feature reads', () => {
     const fog = { mode: 1, color: new THREE.Color(), sunScatter: 0 } as unknown as SpecialisedRender['fog'];
-    const render = { ...EVERY_FEATURE, fog, usesLightmap: true, quality: undefined };
+    const sky = { radianceSize: 256 } as unknown as SpecialisedRender['sky'];
+    const quality = {
+      decalsUseMipmaps: false,
+      usesLightmapBicubicFilter: false,
+      projectorsUseMipmaps: false,
+    };
+    const render = { ...EVERY_FEATURE, fog, sky, quality, usesLightmap: true };
 
     const kept = fittedRenderOf(droppedFor(render, 24), render);
 
-    expect([kept.fog, kept.usesLightmap, kept.directionalLights]).toEqual([
+    expect([kept.fog, kept.sky, kept.quality, kept.usesLightmap, kept.directionalLights]).toEqual([
       fog,
+      sky,
+      quality,
       true,
       render.directionalLights,
     ]);
@@ -163,6 +189,14 @@ describe('a lit program past the texture units of a 16-unit device', () => {
     specialiseSpatial(spatial, EVERY_FEATURE);
 
     expect(samplersNow(spatial)).toBeLessThanOrEqual(MIN_SAMPLERS);
+  });
+
+  it('keeps the drops of a draw with no lightmap apart from the drops of a lightmapped draw', () => {
+    const spatial = fitted({ ...EVERY_FEATURE, usesLightmap: true }, fitted(EVERY_FEATURE));
+
+    specialiseSpatial(spatial, EVERY_FEATURE);
+
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals']);
   });
 
   it('fits a lightmapped draw of the same features apart, as its lightmap takes two more units', () => {

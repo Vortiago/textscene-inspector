@@ -7,6 +7,7 @@ import { specialiseSpatial } from './spatialBindings.js';
 import { dropNextFeatures } from './textureUnitFit.js';
 import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
 
+/** A render that shows no feature a lit program can drop. */
 export const BARE: SpecialisedRender = { drawsDirectionalSoftShadows: false, directionalLights: [] };
 
 /** A render that shows every feature a lit program can drop. */
@@ -70,12 +71,16 @@ export const DROP_TABLE = [
   ['directional soft shadows', 1],
 ] as const;
 
-/** The samplers of a lit program of `EVERY_FEATURE` once it drops its first `count` features. */
-export function samplersAfterDrops(count: number): number {
+/** The samplers of a lit program of `EVERY_FEATURE` with no drop, then after each drop in order. */
+export function samplersAfterEachDrop(): number[] {
   const spatial = litSpatial();
   specialiseSpatial(spatial, EVERY_FEATURE);
-  // One sampler over the limit drops the next shown feature alone.
-  for (let step = 0; step < count; step++) dropNextFeatures(spatial, 1, 0);
-  specialiseSpatial(spatial, EVERY_FEATURE);
-  return samplersNow(spatial);
+  const counts = [samplersNow(spatial)];
+  for (let step = 0; step < DROP_TABLE.length; step++) {
+    // One sampler over the limit drops the next shown feature alone.
+    dropNextFeatures(spatial, 1, 0);
+    specialiseSpatial(spatial, EVERY_FEATURE);
+    counts.push(samplersNow(spatial));
+  }
+  return counts;
 }
