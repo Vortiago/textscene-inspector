@@ -6,8 +6,11 @@ import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import { float } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
+import { builtProgram } from './generatedShader.testkit';
 import { installNodesHandler } from './nodesHandler';
-import { MIN_SAMPLERS } from './template/programLimits.testkit';
+import { specialiseSpatial } from './spatial/spatialBindings';
+import { EVERY_FEATURE, litSpatial } from './spatial/textureUnitFit.testkit';
+import { MIN_SAMPLERS, samplersOf } from './template/programLimits.testkit';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
 
@@ -463,6 +466,22 @@ describe('a program past the texture units of the device', () => {
     buildOnDevice(material);
 
     expect(countsHandedTo(material)).toEqual([[18, MIN_SAMPLERS]]);
+  });
+
+  it('counts the samplers that the GLSL of a transpiled lit program declares', () => {
+    const spatial = litSpatial();
+    specialiseSpatial(spatial, EVERY_FEATURE);
+    spatial.material.onOverTextureUnits = vi.fn(() => true);
+    let declared = 0;
+    vi.spyOn(WebGLNodesHandler.prototype, 'build').mockImplementation((built) => {
+      const builder = builtProgram(built);
+      declared = samplersOf(builder.vertexShader ?? '') + samplersOf(builder.fragmentShader ?? '');
+      Object.assign(built, { _latestBuilder: builder });
+    });
+
+    buildOnDevice(spatial.material);
+
+    expect(countsHandedTo(spatial.material)).toEqual([[declared, MIN_SAMPLERS]]);
   });
 
   it('builds a transpiled material with nothing to drop once (edge case)', () => {

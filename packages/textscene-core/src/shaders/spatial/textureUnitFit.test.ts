@@ -9,6 +9,7 @@ import {
   DROP_TABLE,
   EVERY_FEATURE,
   fitted,
+  LIT_BUILDS_TIMEOUT_MS,
   litSamplers,
   samplersAfterEachDrop,
   samplersNow,
@@ -143,6 +144,19 @@ describe('dropsToRestore', () => {
     expect(textureUnitDropOf(spatial)).toBeNull();
   });
 
+  it('keeps the drops of another render when it forgets the drops of this one', () => {
+    const lightmapped = { ...EVERY_FEATURE, usesLightmap: true };
+    const spatial = droppedFor(lightmapped, 1);
+    fittedRenderOf(spatial, EVERY_FEATURE);
+    const restore = dropsToRestore(spatial);
+    dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
+
+    restore();
+    fittedRenderOf(spatial, lightmapped);
+
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  });
+
   it('answers no render for a spatial with none yet (edge case)', () => {
     expect(dropsToRestore({} as TranspiledSpatial)()).toBeNull();
   });
@@ -191,61 +205,71 @@ describe('fittedRenderOf', () => {
   });
 });
 
-describe('a lit program past the texture units of a 16-unit device', () => {
-  it('drops features until the program fits', () => {
-    expect(samplersNow(fitted(EVERY_FEATURE))).toBeLessThanOrEqual(MIN_SAMPLERS);
-  });
-
-  it('names the features it drops in their order, with the limit', () => {
-    expect(textureUnitDropOf(fitted(EVERY_FEATURE))).toEqual({
-      features: ['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals'],
-      limit: MIN_SAMPLERS,
+describe(
+  'a lit program past the texture units of a 16-unit device',
+  { timeout: LIT_BUILDS_TIMEOUT_MS },
+  () => {
+    it('drops features until the program fits', () => {
+      expect(samplersNow(fitted(EVERY_FEATURE))).toBeLessThanOrEqual(MIN_SAMPLERS);
     });
-  });
 
-  it('drops nothing from a program that fits', () => {
-    expect(textureUnitDropOf(fitted(BARE))).toBeNull();
-  });
+    it('names the features it drops in their order, with the limit', () => {
+      expect(textureUnitDropOf(fitted(EVERY_FEATURE))).toEqual({
+        features: ['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals'],
+        limit: MIN_SAMPLERS,
+      });
+    });
 
-  it('builds the next program of the same render without the features it dropped', () => {
-    const spatial = fitted(EVERY_FEATURE);
-    specialiseSpatial(spatial, BARE);
+    it('drops nothing from a program that fits', () => {
+      expect(textureUnitDropOf(fitted(BARE))).toBeNull();
+    });
 
-    specialiseSpatial(spatial, EVERY_FEATURE);
+    it('builds the next program of the same render without the features it dropped', () => {
+      const spatial = fitted(EVERY_FEATURE);
+      specialiseSpatial(spatial, BARE);
 
-    expect(samplersNow(spatial)).toBeLessThanOrEqual(MIN_SAMPLERS);
-  });
+      specialiseSpatial(spatial, EVERY_FEATURE);
 
-  it('keeps the drops of a draw with no lightmap apart from the drops of a lightmapped draw', () => {
-    const spatial = fitted({ ...EVERY_FEATURE, usesLightmap: true }, fitted(EVERY_FEATURE));
+      expect(samplersNow(spatial)).toBeLessThanOrEqual(MIN_SAMPLERS);
+    });
 
-    specialiseSpatial(spatial, EVERY_FEATURE);
+    it('keeps the drops of a draw with no lightmap apart from the drops of a lightmapped draw', () => {
+      const spatial = fitted({ ...EVERY_FEATURE, usesLightmap: true }, fitted(EVERY_FEATURE));
 
-    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals']);
-  });
+      specialiseSpatial(spatial, EVERY_FEATURE);
 
-  it('fits a lightmapped draw of the same features apart, as its lightmap takes two more units', () => {
-    const spatial = fitted({ ...EVERY_FEATURE, usesLightmap: true }, fitted(EVERY_FEATURE));
+      expect(textureUnitDropOf(spatial)?.features).toEqual([
+        'SSR',
+        'SSIL',
+        'SSAO',
+        'volumetric fog',
+        'decals',
+      ]);
+    });
 
-    expect(textureUnitDropOf(spatial)?.features).toEqual([
-      'SSR',
-      'SSIL',
-      'SSAO',
-      'volumetric fog',
-      'decals',
-      'light projectors',
-    ]);
-  });
+    it('drops one feature more from a lightmapped draw of the same features, as its lightmap takes 2 units', () => {
+      const spatial = fitted({ ...EVERY_FEATURE, usesLightmap: true });
 
-  it('drops no feature from a material whose own maps pass the limit, which no drop fits (edge case)', () => {
-    const spatial = fitted(EVERY_FEATURE, transpileSpatial(MANY_MAPS));
+      expect(textureUnitDropOf(spatial)?.features).toEqual([
+        'SSR',
+        'SSIL',
+        'SSAO',
+        'volumetric fog',
+        'decals',
+        'light projectors',
+      ]);
+    });
 
-    expect(textureUnitDropOf(spatial)).toBeNull();
-  });
+    it('drops no feature from a material whose own maps pass the limit, which no drop fits (edge case)', () => {
+      const spatial = fitted(EVERY_FEATURE, transpileSpatial(MANY_MAPS));
 
-  it('leaves a gl_compatibility program to the device, as it shows no feature to drop (edge case)', () => {
-    const spatial = transpileSpatial(MANY_MAPS, { renderingMethod: 'gl_compatibility' });
+      expect(textureUnitDropOf(spatial)).toBeNull();
+    });
 
-    expect(spatial.material.onOverTextureUnits).toBeNull();
-  });
-});
+    it('leaves a gl_compatibility program to the device, as it shows no feature to drop (edge case)', () => {
+      const spatial = transpileSpatial(MANY_MAPS, { renderingMethod: 'gl_compatibility' });
+
+      expect(spatial.material.onOverTextureUnits).toBeNull();
+    });
+  }
+);

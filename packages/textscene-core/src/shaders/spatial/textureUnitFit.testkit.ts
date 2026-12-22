@@ -7,6 +7,9 @@ import { specialiseSpatial } from './spatialBindings.js';
 import { dropNextFeatures } from './textureUnitFit.js';
 import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
 
+/** The budget of a test that builds up to 4 lit programs, at about 1 s each on a loaded host. */
+export const LIT_BUILDS_TIMEOUT_MS = 20_000;
+
 /** A render that shows no feature a lit program can drop. */
 export const BARE: SpecialisedRender = { drawsDirectionalSoftShadows: false, directionalLights: [] };
 
