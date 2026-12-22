@@ -1,8 +1,8 @@
 import { perObject } from '@textscene/utils/perObject';
-import type { TscnInternalResource } from '../../../parser/types.js';
-import { resolveSubResourceRef } from '../../SubResourceResolver.js';
-import { loadedSprite, type LoadingSprite } from './loadingSprite.js';
-import { storedAnimations, type StoredAnimation } from './storedAnimations.js';
+import type { TscnInternalResource } from '../../../../parser/types.js';
+import { resolveSubResourceRef } from '../../../SubResourceResolver.js';
+import { loadedSprite, type LoadingSprite } from '../loadingSprite.js';
+import { storedAnimations, type StoredAnimation } from '../storedAnimations.js';
 
 // Many sprites of a scene share one SpriteFrames, and each read parses its whole list.
 const animationsOf = perObject(({ data }: TscnInternalResource) => storedAnimations(data.animations));

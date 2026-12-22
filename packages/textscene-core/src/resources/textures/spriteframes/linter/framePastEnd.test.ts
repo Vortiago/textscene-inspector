@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { groundedArm } from '../../../linter/ruleArms';
-import type { RawNode, TscnInternalResource } from '../../../parser/types';
-import { framePastEndReport } from './linterFramePastEnd';
-import { resetFrameReport } from './linterFrameReset';
+import { groundedArm } from '../../../../linter/ruleArms';
+import type { RawNode, TscnInternalResource } from '../../../../parser/types';
+import { framePastEndReport } from './framePastEnd';
+import { resetFrameReport } from './frameReset';
 
 const ARM = groundedArm('test-arm', { kind: 'configuration-warning' });
 const HELD = { sprite_frames: 'SubResource("1")' };

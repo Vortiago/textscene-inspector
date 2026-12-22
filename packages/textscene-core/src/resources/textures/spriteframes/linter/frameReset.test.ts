@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { groundedArm } from '../../../linter/ruleArms';
-import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
-import type { RawNode, TscnInternalResource } from '../../../parser/types';
-import { resetFrameReport } from './linterFrameReset';
+import { groundedArm } from '../../../../linter/ruleArms';
+import { overlayPropertyWrites } from '../../../../parser/overridePropertyWrites';
+import type { RawNode, TscnInternalResource } from '../../../../parser/types';
+import { resetFrameReport } from './frameReset';
 
 const ARM = groundedArm('test-arm', { kind: 'configuration-warning' });
 const FRAMES = { sprite_frames: 'SubResource("1")' };

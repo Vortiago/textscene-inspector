@@ -1,11 +1,11 @@
-import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation.js';
-import { heldResource } from '../../../godot/scene/resourceLiteral.js';
-import { literalText } from '../../../godot/string/string.js';
-import { ruleInt } from '../../../godot/variant/intSlots.js';
-import { armDiagnostic } from '../../../linter/ruleArms.js';
-import type { Diagnostic, RuleArm } from '../../../linter/types.js';
-import type { RawNode } from '../../../parser/types.js';
-import { spriteFramesWhenApplied } from './spriteFramesWhenApplied.js';
+import { DEFAULT_ANIMATION_NAME } from '../../../../godot/scene/animation.js';
+import { heldResource } from '../../../../godot/scene/resourceLiteral.js';
+import { literalText } from '../../../../godot/string/string.js';
+import { ruleInt } from '../../../../godot/variant/intSlots.js';
+import { armDiagnostic } from '../../../../linter/ruleArms.js';
+import type { Diagnostic, RuleArm } from '../../../../linter/types.js';
+import type { RawNode } from '../../../../parser/types.js';
+import { spriteFramesWhenApplied } from '../spriteFramesWhenApplied.js';
 
 /** @canonical The warning of an AnimatedSprite2D or AnimatedSprite3D that holds no SpriteFrames */
 export function missingFramesReport(node: RawNode, arm: RuleArm): Diagnostic[] {

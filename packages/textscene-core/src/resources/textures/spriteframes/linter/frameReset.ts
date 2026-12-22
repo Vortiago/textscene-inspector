@@ -1,8 +1,8 @@
-import { armDiagnostic } from '../../../linter/ruleArms.js';
-import type { Diagnostic, RuleArm } from '../../../linter/types.js';
-import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
-import type { RawNode, TscnInternalResource } from '../../../parser/types.js';
-import { spriteFramesWhenApplied } from './spriteFramesWhenApplied.js';
+import { armDiagnostic } from '../../../../linter/ruleArms.js';
+import type { Diagnostic, RuleArm } from '../../../../linter/types.js';
+import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
+import type { RawNode, TscnInternalResource } from '../../../../parser/types.js';
+import { spriteFramesWhenApplied } from '../spriteFramesWhenApplied.js';
 import { spriteInFile } from './spriteInFile.js';
 
 /** Each playhead property, the field that holds it, and the properties whose setters reset it. */

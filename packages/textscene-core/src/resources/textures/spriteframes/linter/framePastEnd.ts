@@ -1,9 +1,9 @@
-import { ruleInt } from '../../../godot/variant/intSlots.js';
-import { armDiagnostic } from '../../../linter/ruleArms.js';
-import type { Diagnostic, RuleArm } from '../../../linter/types.js';
-import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
-import type { RawNode, TscnInternalResource } from '../../../parser/types.js';
-import { spriteFramesWhenApplied } from './spriteFramesWhenApplied.js';
+import { ruleInt } from '../../../../godot/variant/intSlots.js';
+import { armDiagnostic } from '../../../../linter/ruleArms.js';
+import type { Diagnostic, RuleArm } from '../../../../linter/types.js';
+import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
+import type { RawNode, TscnInternalResource } from '../../../../parser/types.js';
+import { spriteFramesWhenApplied } from '../spriteFramesWhenApplied.js';
 import { spriteInFile } from './spriteInFile.js';
 
 /** @canonical The error of a `frame` line past the last frame of the animation that an animated sprite loads */

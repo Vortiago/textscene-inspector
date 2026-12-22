@@ -5,9 +5,9 @@ import {
   clearedAnimationReport,
   droppedFrameReport,
   missingFramesReport,
-} from '../../../resources/textures/spriteframes/linterEmptySlot.js';
-import { framePastEndReport } from '../../../resources/textures/spriteframes/linterFramePastEnd.js';
-import { resetFrameReport } from '../../../resources/textures/spriteframes/linterFrameReset.js';
+} from '../../../resources/textures/spriteframes/linter/emptySlot.js';
+import { framePastEndReport } from '../../../resources/textures/spriteframes/linter/framePastEnd.js';
+import { resetFrameReport } from '../../../resources/textures/spriteframes/linter/frameReset.js';
 
 const arms = {
   missingSpriteFrames: groundedArm('animatedsprite3d-requires-spriteframes', {

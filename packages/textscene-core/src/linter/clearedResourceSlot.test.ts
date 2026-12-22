@@ -89,7 +89,7 @@ const SLOTS: Slot[] = [
       expected: ['warning navigationregion3d-requires-navigation-mesh'],
     },
   ]),
-  ...at('resources/textures/spriteframes/linterEmptySlot.ts', [
+  ...at('resources/textures/spriteframes/linter/emptySlot.ts', [
     {
       type: 'AnimatedSprite2D',
       prop: 'sprite_frames',
@@ -325,7 +325,7 @@ const PROPERTY_KEY_RE = /^[a-z][a-z0-9_]*$/;
 function sourceFiles(): string[] {
   return allSourceFiles()
     .map((f) => relative(srcRoot, f))
-    .filter((file) => file.startsWith('linter/') || /linter[^/]*\.ts$/i.test(file));
+    .filter((file) => /(^|\/)linter(\/|[^/]*\.ts$)/i.test(file));
 }
 
 /** The `.tscn` property keys among an expression's string literals, ascending. */

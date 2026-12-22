@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TscnInternalResource } from '../../../parser/types';
+import type { TscnInternalResource } from '../../../../parser/types';
 import { spriteInFile } from './spriteInFile';
 
 const FRAMES: TscnInternalResource = {
