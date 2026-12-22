@@ -307,7 +307,7 @@ three numbers the samplers of both stages in one sequence, and warns on each dra
 
 A program past the device's texture units drops scene features for its material in the order of the table, until it fits. The lightmap, the shadow atlases, the sky radiance, the frame rows, the DFG table and the material's own maps stay, so hard shadows remain. The previewer warns once for each set of features that a material drops, and names those features and the device's limit. A program that fits drops nothing. ADR-0125 holds the decision.
 
-`textureUnitFit.contract.test.ts` (`shaders/spatial/`) checks the counts and the table of this section against the samplers of generated programs.
+`textureUnitFit.contract.test.ts` (`shaders/spatial/`) checks the counts of this section against the samplers of generated programs, and its table against the table that `textureUnitFit.test.ts` measures.
 
 ### The other designs
 
