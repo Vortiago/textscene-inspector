@@ -337,6 +337,39 @@ describe('computeCanvasTextCanvasLayout', () => {
     expect(canvasGlyphRects(infinite, 32, 0, canvasLayout)).toEqual([]);
   });
 
+  it.each([Infinity, NaN])('spans and places the glyphs before a tab to a stop at %d alone', (stop) => {
+    const shapedAs = (text: string) =>
+      shapeText(text, {
+        fontSizePx: 16,
+        boxWidthPx: 0,
+        autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+        fontMetrics: CANVAS_METRICS,
+        lineSpacingPx: 3,
+        tabStopsPx: [stop],
+      });
+    const [tabbed, plain] = [shapedAs('A\tB'), shapedAs('A')];
+    const canvasLayout = computeCanvasTextCanvasLayout(tabbed, 0);
+    expect(canvasLayout).toEqual(computeCanvasTextCanvasLayout(plain, 0));
+    expect(canvasGlyphRects(tabbed, 16, 0, canvasLayout)).toEqual(
+      canvasGlyphRects(plain, 16, 0, canvasLayout)
+    );
+  });
+
+  it('sizes a raster and places no glyph where an infinite tab stop comes first', () => {
+    const layout = shapeText('\tB', {
+      fontSizePx: 16,
+      boxWidthPx: 0,
+      autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+      fontMetrics: CANVAS_METRICS,
+      lineSpacingPx: 3,
+      tabStopsPx: [Infinity],
+    });
+    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    expect(canvasLayout.canvasWidthPx).toBeGreaterThan(0);
+    expect(canvasLayout.canvasWidthPx).toBeLessThan(Infinity);
+    expect(canvasGlyphRects(layout, 16, 0, canvasLayout)).toEqual([]);
+  });
+
   it('canvas height always exceeds the layout height by the same fixed vertical pad, independent of skew', () => {
     const layout = layoutFor('AB');
     const straight = computeCanvasTextCanvasLayout(layout, 0);

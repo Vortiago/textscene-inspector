@@ -22,6 +22,7 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import {
   clampAutowrapMode,
   shapeText,
+  hasFiniteWidth,
   shapedTextSizeWidthPx,
   soloLineLayout,
   startsParagraph,
@@ -311,7 +312,7 @@ function wrapForImageObject(base: FontMetrics): FontMetrics {
  */
 function contentWidthPx(layout: TextLayoutResult): number {
   let widestPx = 0;
-  for (const line of layout.lines) {
+  for (const line of layout.lines.filter(hasFiniteWidth)) {
     widestPx = Math.max(widestPx, Math.trunc((line.indentPx ?? 0) + shapedTextSizeWidthPx(line.widthPx)));
   }
   return widestPx;

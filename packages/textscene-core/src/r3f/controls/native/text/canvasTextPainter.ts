@@ -11,7 +11,13 @@ import { canvasGlyphPenXPx, faceStrikeSize, subpixelHalfStepPx, type FontMetrics
 import type { TextLayoutResult } from './textLayout';
 import { lineBaselinesPx, tallestAscentPx } from './lineExtent';
 import { isCanvasFontMetrics, type CanvasFontMetrics } from './runtimeFontMetrics';
-import { hasOwnGlyph, type GlyphPainter, type PlacedGlyph, type RasterFrame } from './glyphPainter';
+import {
+  hasFinitePen,
+  hasOwnGlyph,
+  type GlyphPainter,
+  type PlacedGlyph,
+  type RasterFrame,
+} from './glyphPainter';
 import { hasOutlines, outlineGlyphPainter } from './outlineGlyphPainter';
 import { browserTextPainter } from './browserTextPainter';
 import { blankGlyphPainter } from './blankGlyphPainter';
@@ -115,13 +121,15 @@ function drawnExtentPx(layout: TextLayoutResult, skew: number): { startPx: numbe
   const penBoxOf = blankGlyphPainter.reachReader(skew, lineAscentPx);
   for (const { glyphs } of layout.lines) {
     for (const glyph of glyphs) {
+      if (!hasFinitePen(glyph)) continue;
       const { leftPx, rightPx } = hasOwnGlyph(glyph) ? reachOf(glyph) : penBoxOf(glyph);
       const originX = glyph.x + (glyph.xOffset ?? 0);
       startPx = Math.min(startPx, originX - leftPx - INK_SLACK_LEFT_PX);
       endPx = Math.max(endPx, originX + rightPx + INK_SLACK_RIGHT_PX);
     }
   }
-  return startPx === Infinity ? { startPx: 0, endPx: layout.widthPx } : { startPx, endPx };
+  if (startPx !== Infinity) return { startPx, endPx };
+  return { startPx: 0, endPx: Number.isFinite(layout.widthPx) ? layout.widthPx : 0 };
 }
 
 /** The vertex, UV and index buffers of the one quad of a raster. */
@@ -286,8 +294,9 @@ function placeGlyphs(
       (snapsGlyphs ? Math.floor(phase.y + lineBaselinePx + yOffsetPx) : lineBaselinePx + yOffsetPx);
     const itemOriginsPx = snapsGlyphs ? glyphOriginsPx(line, itemOriginPx.x, penSum) : [];
     return line.glyphs.flatMap((placement, index) => {
+      if (!hasOwnGlyph(placement) || !hasFinitePen(placement)) return [];
       // A glyph at an infinite `baseline_offset` lands nowhere on Godot's canvas.
-      if (!hasOwnGlyph(placement) || !Number.isFinite(placement.yOffset ?? 0)) return [];
+      if (!Number.isFinite(placement.yOffset ?? 0)) return [];
       const penX =
         canvasLayout.offsetXPx +
         (snapsGlyphs

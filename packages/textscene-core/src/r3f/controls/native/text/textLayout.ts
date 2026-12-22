@@ -1569,5 +1569,10 @@ function clusterPlacements(placed: GlyphPlacement, glyphs: readonly ClusterGlyph
 
 /** The width of the widest of `lines`, or 0 for none. */
 export function widestLineWidthPx(lines: readonly TextLineLayout[]): number {
-  return lines.reduce((max, line) => Math.max(max, line.widthPx), 0);
+  return lines.filter(hasFiniteWidth).reduce((max, line) => Math.max(max, line.widthPx), 0);
+}
+
+/** A tab to an infinite stop leaves a NaN width, which no comparison takes (text_server_adv.cpp:5734). */
+export function hasFiniteWidth({ widthPx }: TextLineLayout): boolean {
+  return Number.isFinite(widthPx);
 }

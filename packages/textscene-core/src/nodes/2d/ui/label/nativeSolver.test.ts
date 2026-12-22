@@ -100,6 +100,14 @@ describe('labelMinimumSize (label.cpp:973-998)', () => {
     expect(result.y).toBe(23);
   });
 
+  it.each([Infinity, NaN])(
+    'takes no width from a line with a tab stop at %d, as Godot 4.6.3 measures it',
+    (stop) => {
+      const label = node({ text: 'A\tBcd', autowrapMode: 0, tabStopsPx: [stop] });
+      expect(minSize(label, ctx())).toEqual({ x: 0, y: 23 });
+    }
+  );
+
   it('autowrap OFF, explicit hard break: height sums per-line (asc+dsc+spacing) then drops ONE trailing spacing (label.cpp:379-387) — 2*26-3=49, not the naive 2*26=52', () => {
     const result = minSize(node({ text: 'A\nAB', autowrapMode: 0 }), ctx());
     expect(result.y).toBe(49);

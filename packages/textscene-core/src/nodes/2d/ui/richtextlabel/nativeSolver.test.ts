@@ -155,6 +155,16 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
     });
   });
 
+  it('fit_content takes the width of the lines with no infinite tab stop, whose width is a NaN in Godot', () => {
+    const lines = (text: string) =>
+      richTextLabelMinimumSize(
+        node({ fitContent: true, text, autowrapMode: 0, tabStopsPx: [Infinity] }),
+        ctx()
+      );
+    expect(lines('A\tBcd').x).toBe(0);
+    expect(lines('A\tBcd\nAB').x).toBe(lines('AB').x);
+  });
+
   it('fit_content + autowrap OFF: width is the natural line width, height is ONE line at 23px (not 26 — no line_separation)', () => {
     const result = richTextLabelMinimumSize(node({ fitContent: true, text: 'AB', autowrapMode: 0 }), ctx());
     expect(result.x).toBeCloseTo(AB_SHAPED_WIDTH, 6);

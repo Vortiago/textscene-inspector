@@ -4,7 +4,7 @@
  * the same number. The last suite pins where the two diverge against real Godot advances.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { shapeText, shapedTextSizeWidthPx, soloLineLayout } from './textLayout';
+import { hasFiniteWidth, shapeText, shapedTextSizeWidthPx, soloLineLayout } from './textLayout';
 import { OPEN_SANS_METRICS } from './openSansMetrics';
 import { withVariation, type FontMetrics } from './fontMetrics';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
@@ -1065,6 +1065,12 @@ describe('shapeText — tab_stops (ShapeTextOptions.tabStopsPx, label.cpp:196-19
     const [a, tab, b] = shapeText('A\tB', opts).lines[0]!.glyphs;
     expect(tab!.advance).toBe(0);
     expect(b!.x).toBe(a!.x + a!.advance);
+  });
+
+  it('takes the width of a line past an infinite stop into no widest line', () => {
+    const { lines, widthPx } = shapeText('A\tB\nB', { ...opts, tabStopsPx: [Infinity] });
+    expect(lines.map(hasFiniteWidth)).toEqual([false, true]);
+    expect(widthPx).toBe(lines[1]!.widthPx);
   });
 
   it('no stops is a no-op, matching every caller before this option existed', () => {
