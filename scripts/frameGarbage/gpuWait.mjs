@@ -1,10 +1,5 @@
-import {
-  FRAME_HOOK_SITES,
-  fileVersion,
-  isFunction,
-  perFrameFunctions,
-  rootCollector,
-} from './frameGarbage.mjs';
+import { isFunction } from '../eslintAst.mjs';
+import { FRAME_HOOK_SITES, fileVersion, perFrameFunctions, rootCollector } from './frameGarbage.mjs';
 
 /** WebGL2 calls that read back from the GPU process, so Chrome runs each as a synchronous round trip. */
 const GPU_WAITS = new Set([

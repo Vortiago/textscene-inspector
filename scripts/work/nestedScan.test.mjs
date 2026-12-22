@@ -474,6 +474,15 @@ const FORMS = [
     'for (const x of xs) if ((flag ? list : other).includes(x)) n++;',
     REPORTED,
   ],
+  ['scan: a global callback', 'for (const x of xs) n += list.filter(Boolean).length;', REPORTED],
+  ['scan: a member of a global', 'for (const x of xs) if (list.some(Number.isNaN)) n++;', REPORTED],
+  ['scan: a find by undefined', 'for (const x of xs) if (list.find(undefined)) n++;', ALLOWED],
+  ['scan: a find by the value of a member', 'for (const x of xs) if (list.find(x.name)) n++;', ALLOWED],
+  [
+    'list: an Array.from of a user length',
+    'for (const x of xs) if (Array.from({ length: list.length }).some((_, i) => i === x)) n++;',
+    REPORTED,
+  ],
   ['list: a spread of a user list', 'for (const x of xs) if ([...list].includes(x)) n++;', REPORTED],
   ['list: a template filled in place', 'for (const x of xs) if (`${a}${b}`.includes(x)) n++;', REPORTED],
   [

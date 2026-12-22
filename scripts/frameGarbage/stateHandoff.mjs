@@ -1,9 +1,9 @@
+import { isFunction } from '../eslintAst.mjs';
 import {
   FRAME_HOOK_SITES,
   fileVersion,
   findVariable,
   functionOf,
-  isFunction,
   nameOf,
   perFrameFunctions,
   rootCollector,

@@ -1,12 +1,11 @@
+import { isFunction, variableOf } from '../eslintAst.mjs';
 import {
   LIST_SCANS,
   enclosingRepeat,
   hasFixedLength,
-  isFunction,
   methodNameOf,
   readsOuterList,
   readsMovedPosition,
-  variableOf,
 } from './repeats.mjs';
 
 /** The scans that take a value and a start position, so a loop can walk a text once across its passes. */
@@ -19,13 +18,19 @@ function resumesScan(call, repeat, scope) {
   return readsMovedPosition(start, repeat, scope);
 }
 
+/** A scan given a global, as `Boolean` or `Number.isNaN`, takes a callback. `undefined` is a value. */
+const isGlobalName = (node, scope) =>
+  node.type === 'Identifier' && node.name !== 'undefined' && !variableOf(node, scope)?.defs.length;
+
 /** A `find` given a value, not a callback, is a lookup of some other type, such as a scope chain. */
 function takesScanArgument(call, method, scope) {
   if (VALUE_SCANS.has(method)) return true;
   const [argument] = call.arguments;
   if (!argument) return false;
   if (isFunction(argument)) return true;
+  if (argument.type === 'MemberExpression') return isGlobalName(argument.object, scope);
   if (argument.type !== 'Identifier') return false;
+  if (isGlobalName(argument, scope)) return true;
   const definition = variableOf(argument, scope)?.defs[0];
   if (!definition) return false;
   if (definition.type === 'FunctionName' || definition.type === 'ImportBinding') return true;

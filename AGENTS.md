@@ -81,7 +81,8 @@ CI job fails, fix the cause.
   each variable. The golden's `.tscn` header has a `; The one variable: …` or `; The variables: …`
   line, the test file for each variable, and a `; No other golden: …` line on why no other golden
   shows a regression in them. Its chapter entry opens with `// The one variable: …` or
-  `// The variables: …`. `pnpm check:goldens` checks both for a new golden.
+  `// The variables: …`, after a `// Chapter: …` note where it has one. `pnpm check:goldens` checks
+  both for a new golden.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
   names. Two pull requests then rarely edit one file. `pnpm check:goldens` fails any golden whose

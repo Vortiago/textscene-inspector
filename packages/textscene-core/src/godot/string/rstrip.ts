@@ -3,9 +3,13 @@
  * @canonical Trim a trailing run of characters, without a backtracking regex
  */
 export function rstrip(text: string, chars: string): string {
-  // UTF-16 units, as `text[end - 1]` reads them: a pair is stripped one half at a time.
-  const stripped = new Set(chars.split(''));
+  const stripped = new Set(chars);
   let end = text.length;
-  while (end > 0 && stripped.has(text[end - 1]!)) end--;
+  while (end > 0) {
+    // Godot compares code points, so a surrogate pair is stripped whole or kept.
+    const last = [...text.slice(Math.max(0, end - 2), end)].at(-1)!;
+    if (!stripped.has(last)) break;
+    end -= last.length;
+  }
   return text.slice(0, end);
 }

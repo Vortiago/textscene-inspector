@@ -1,76 +1,32 @@
-import { parseForESLint } from '@typescript-eslint/parser';
 import { describe, expect, it } from 'vitest';
+import { parsedCode } from '../eslintAstHarness.mjs';
 import {
   LIST_SCANS,
   PER_ELEMENT_CALLBACKS,
   enclosingRepeat,
   hasFixedLength,
-  isFunction,
   methodNameOf,
   readsOuterList,
   readsMovedPosition,
-  variableOf,
 } from './repeats.mjs';
-
-function linkParents(node, visitorKeys) {
-  for (const key of visitorKeys[node.type] ?? []) {
-    for (const child of [node[key]].flat()) {
-      if (!child) continue;
-      child.parent = node;
-      linkParents(child, visitorKeys);
-    }
-  }
-}
-
-function findAll(node, visitorKeys, predicate) {
-  const children = (visitorKeys[node.type] ?? []).flatMap((key) => [node[key]].flat()).filter(Boolean);
-  const below = children.flatMap((child) => findAll(child, visitorKeys, predicate));
-  return predicate(node) ? [node, ...below] : below;
-}
-
-const sizeOf = ({ range }) => range[1] - range[0];
-
-const contains = (outer, node) => outer.range[0] <= node.range[0] && outer.range[1] >= node.range[1];
-
-// `<=` lets the module scope win over the global scope, which has the same block.
-const scopeAt = (scopeManager, node) =>
-  scopeManager.scopes
-    .filter((scope) => contains(scope.block, node))
-    .reduce((inner, scope) => (sizeOf(scope.block) <= sizeOf(inner.block) ? scope : inner));
-
-function parse(code) {
-  const { ast, scopeManager, visitorKeys } = parseForESLint(code, {
-    range: true,
-    loc: true,
-    sourceType: 'module',
-    ecmaVersion: 'latest',
-  });
-  linkParents(ast, visitorKeys);
-  const find = (predicate) => {
-    const [found] = findAll(ast, visitorKeys, predicate);
-    if (!found) throw new Error(`expected a node that matches ${predicate} in: ${code}`);
-    return found;
-  };
-  return { find, scopeAt: (node) => scopeAt(scopeManager, node) };
-}
 
 const callOf = (method) => (node) => methodNameOf(node) === method;
 
 function repeatAround(code) {
-  const { find, scopeAt } = parse(code);
+  const { find, scopeAt } = parsedCode(code);
   const probe = find(callOf('probe'));
   return enclosingRepeat(probe, scopeAt(probe))?.type;
 }
 
 function fixedLengthOfProbed(code) {
-  const { find, scopeAt } = parse(code);
+  const { find, scopeAt } = parsedCode(code);
   const [target] = find(callOf('probe')).arguments;
   return hasFixedLength(target, scopeAt(target));
 }
 
 // The code marks the expression under test as `probe(...)`, inside the repeat that reads it.
 function readInRepeat(read, code) {
-  const { find, scopeAt } = parse(code);
+  const { find, scopeAt } = parsedCode(code);
   const probe = find(callOf('probe'));
   const [target] = probe.arguments;
   const scope = scopeAt(target);
@@ -97,25 +53,8 @@ describe('PER_ELEMENT_CALLBACKS', () => {
   });
 });
 
-describe('isFunction', () => {
-  const typeIsFunction = (code, type) => isFunction(parse(code).find((node) => node.type === type));
-
-  it('accepts an arrow function', () => {
-    expect(typeIsFunction('const f = () => 1;', 'ArrowFunctionExpression')).toBe(true);
-  });
-
-  it('rejects a call of a function', () => {
-    expect(typeIsFunction('f();', 'CallExpression')).toBe(false);
-  });
-
-  it('accepts a function declaration and a function expression', () => {
-    expect(typeIsFunction('function f() {}', 'FunctionDeclaration')).toBe(true);
-    expect(typeIsFunction('const f = function () {};', 'FunctionExpression')).toBe(true);
-  });
-});
-
 describe('methodNameOf', () => {
-  const nameOfCall = (code) => methodNameOf(parse(code).find((node) => node.type === 'CallExpression'));
+  const nameOfCall = (code) => methodNameOf(parsedCode(code).find((node) => node.type === 'CallExpression'));
 
   it('names the method a call reads from an object', () => {
     expect(nameOfCall('list.includes(x);')).toBe('includes');
@@ -127,28 +66,6 @@ describe('methodNameOf', () => {
 
   it('names nothing for a computed method', () => {
     expect(nameOfCall('list[includes](x);')).toBeUndefined();
-  });
-});
-
-describe('variableOf', () => {
-  function lookUp(code) {
-    const { find, scopeAt } = parse(code);
-    const [identifier] = find(callOf('probe')).arguments;
-    return variableOf(identifier, scopeAt(identifier));
-  }
-
-  it('finds a variable an outer scope declares', () => {
-    const variable = lookUp('const list = []; function f() { log.probe(list); }');
-    expect(variable.defs[0].parent.kind).toBe('const');
-  });
-
-  it('finds nothing for a name no scope declares', () => {
-    expect(lookUp('log.probe(missing);')).toBeUndefined();
-  });
-
-  it('finds the innermost of two variables with one name', () => {
-    const variable = lookUp('const list = []; function f(list) { log.probe(list); }');
-    expect(variable.defs[0].type).toBe('Parameter');
   });
 });
 

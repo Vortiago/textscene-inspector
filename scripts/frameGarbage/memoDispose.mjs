@@ -1,4 +1,5 @@
-import { fileVersion, findVariable, isFunction, nameOf } from './frameGarbage.mjs';
+import { isFunction } from '../eslintAst.mjs';
+import { fileVersion, findVariable, nameOf } from './frameGarbage.mjs';
 
 const EFFECTS = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect']);
 const WRAPPERS = new Set(['ChainExpression', 'TSNonNullExpression', 'TSAsExpression', 'TSTypeAssertion']);

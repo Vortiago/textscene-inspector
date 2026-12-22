@@ -1,11 +1,12 @@
+import { isFunction, variableOf } from '../eslintAst.mjs';
 import {
   LIST_SCANS,
   callsPerElement,
   enclosingRepeat,
-  isFunction,
+  lengthKeyOf,
   methodNameOf,
   readsOuterList,
-  variableOf,
+  unwrapped,
   walkedListOf,
 } from './repeats.mjs';
 
@@ -38,7 +39,10 @@ function constantValueOf(identifier, scope) {
 /** The lists that set a loop's pass count. A counted loop to a number walks a shape, such as a matrix. */
 function lengthsOf(loop, scope) {
   if (loop.type === 'ForOfStatement' || loop.type === 'ForInStatement') return [loop.right];
-  if (loop.type === 'CallExpression') return [walkedListOf(loop)];
+  if (loop.type === 'CallExpression') {
+    const walked = unwrapped(walkedListOf(loop));
+    return walked.type === 'ObjectExpression' ? listsCounted(lengthKeyOf(walked), scope) : [walked];
+  }
   if (loop.type === 'ForStatement') return listsCounted(loop.init, scope, listsCounted(loop.test, scope));
   return listsCounted(loop.test, scope);
 }

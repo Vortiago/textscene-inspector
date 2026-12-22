@@ -1,3 +1,5 @@
+import { isFunction, variableOf } from '../eslintAst.mjs';
+
 /** The calls that walk a list, each in one pass over its elements. */
 export const LIST_SCANS = new Set([
   'find',
@@ -52,12 +54,7 @@ const TYPE_WRAPPERS = new Set([
   'ChainExpression',
 ]);
 
-const unwrapped = (node) => (TYPE_WRAPPERS.has(node.type) ? unwrapped(node.expression) : node);
-
-export const isFunction = (node) =>
-  node.type === 'ArrowFunctionExpression' ||
-  node.type === 'FunctionExpression' ||
-  node.type === 'FunctionDeclaration';
+export const unwrapped = (node) => (TYPE_WRAPPERS.has(node.type) ? unwrapped(node.expression) : node);
 
 const isWithin = (node, outer) => node.range[0] >= outer.range[0] && node.range[1] <= outer.range[1];
 
@@ -83,14 +80,6 @@ export const walkedListOf = (call) => (isArrayFrom(call) ? call.arguments[0] : c
 
 /** A name in capitals is a table the source text fixes, not a list a user program grows. */
 const isConstantTable = (name) => /^[A-Z][A-Z0-9_]*$/.test(name);
-
-export function variableOf(identifier, scope) {
-  for (let at = scope; at; at = at.upper) {
-    const variable = at.set.get(identifier.name);
-    if (variable) return variable;
-  }
-  return undefined;
-}
 
 /** The calls that add entries to a list, a map or a set. */
 const GROWING_CALLS = new Set(['push', 'unshift', 'splice', 'set', 'add']);
@@ -218,11 +207,14 @@ function isFixedNumber(bound, scope) {
   );
 }
 
-/** The `{ length: 4 }` that `Array.from` takes for a count. */
-const hasFixedLengthKey = (object, scope) =>
-  object.properties.some(
-    ({ key, value }) => key?.name === 'length' && !!value && isFixedNumber(unwrapped(value), scope)
-  );
+/** The count in the `{ length: 4 }` that `Array.from` takes. */
+export const lengthKeyOf = (object) =>
+  object.properties.find(({ key }) => key?.name === 'length' || key?.value === 'length')?.value;
+
+function hasFixedLengthKey(object, scope) {
+  const count = lengthKeyOf(object);
+  return !!count && isFixedNumber(unwrapped(count), scope);
+}
 
 /** A step of a fixed size: `i++`, `++i`, or `i += <a fixed number>`. */
 function stepsByFixedAmount(update, scope) {
@@ -308,6 +300,7 @@ function builtFrom(target) {
     return target.elements.filter((element) => element?.type === 'SpreadElement');
   if (target.type === 'NewExpression') return target.arguments;
   if (target.type === 'TemplateLiteral') return target.expressions;
+  if (target.type === 'ObjectExpression') return [lengthKeyOf(target)];
   return [];
 }
 
@@ -375,7 +368,7 @@ function isDeclaredOrWrittenIn(name, repeat, scope) {
   );
 }
 
-/** A position a pass moves to a place it computes. A declared `const from = at` moves only as `at` does. */
+/** A position a pass moves to a place it computes. A declared start moves only as the one it reads does. */
 function isMovedByPass(variable, repeat, scope, seen) {
   if (!variable || seen.has(variable)) return false;
   const read = new Set([...seen, variable]);

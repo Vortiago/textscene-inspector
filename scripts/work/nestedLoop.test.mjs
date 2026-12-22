@@ -299,6 +299,36 @@ const FORMS = [
     REPORTED,
   ],
   [
+    'loop: an Array.from callback over an outer length',
+    'for (const c of calls) Array.from({ length: fns.length }, (_, i) => { n += fns[i].length; });',
+    REPORTED,
+  ],
+  [
+    'loop: an Array.from callback over an outer length with a type',
+    'for (const c of calls) Array.from({ length: fns.length } as ArrayLike<number>, (_, i) => { n += i; });',
+    REPORTED,
+  ],
+  [
+    'loop: an Array.from callback over an outer length with a quoted key',
+    "for (const c of calls) Array.from({ 'length': fns.length }, (_, i) => { n += i; });",
+    REPORTED,
+  ],
+  [
+    'loop: a forEach on an Array.from of an outer length',
+    'for (const c of calls) Array.from({ length: fns.length }).forEach((_, i) => { n += i; });',
+    REPORTED,
+  ],
+  [
+    'loop: a forEach on an Array.from of a number',
+    'for (const c of calls) Array.from({ length: 4 }).forEach((_, i) => { n += i; });',
+    ALLOWED,
+  ],
+  [
+    'loop: an Array.from callback over a number',
+    'for (const c of calls) Array.from({ length: 4 }, (_, i) => { n += i; });',
+    ALLOWED,
+  ],
+  [
     'length: a spread of an outer list',
     'for (const c of calls) for (const f of [...fns]) n += f.length;',
     REPORTED,
