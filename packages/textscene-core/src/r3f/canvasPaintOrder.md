@@ -35,5 +35,6 @@ pre-order rank among the canvas's roots instead, from the end of the enclosing r
 Godot adds some children itself, in no `.tscn` child list. A TileMap adds one TileMapLayer
 per layer with `INTERNAL_MODE_FRONT` (`scene/2d/tile_map.cpp:279`), and `get_index()` gives
 those the lowest draw indices (`scene/main/node.h:585-600`). `internalFrontRoom` counts them,
-and `allocatePaintRange` gives them the `front` run, between the node and its authored
-children. So an authored child of a TileMap draws over its layers at an equal `z_final`.
+and `allocatePaintRange` gives them the `front` run, before the authored children. The run
+follows the node, or precedes it when the node draws every child first, as a clipping TileMap
+does. So an authored child of a TileMap draws over its layers at an equal `z_final`.

@@ -322,13 +322,10 @@ export interface PaintRangeLayout {
   listedOrder?: readonly number[];
 }
 
-/**
- * Splits `range` between its node and the children, in draw order.
- * `_cull_canvas_item` (lines 477-490) visits the `show_behind_parent` children,
- * then the node, then the other children, each group in index order, which `listedOrder` gives when the parent moves its children. Internal
- * front children have the lowest indices, so they draw first of the others, and internal back
- * children the highest, so they draw last.
- */
+/** The place of the internal front children among a parent's children, beside `LISTED_LAYER`. */
+const INTERNAL_FRONT = -2;
+
+/** Splits `range` between its node and the children, in `_cull_canvas_item`'s draw order (lines 471-490). */
 export function allocatePaintRange(
   range: PaintRange,
   children: readonly TscnNode[],
@@ -340,12 +337,14 @@ export function allocatePaintRange(
     listedOrder,
   }: PaintRangeLayout = {}
 ): AllocatedPaintRange {
-  const order = listedOrder ?? children.map((_, index) => index);
+  // Internal front children have the lowest indices (`node.h:585-602`).
+  const order = [INTERNAL_FRONT, ...(listedOrder ?? children.map((_, index) => index))];
   const layerRoom = order.includes(LISTED_LAYER) ? 1 : 0;
   // A `y_sort_enabled` parent takes `_collect_ysort_children` instead, so it has
   // no behind split. With one, its sequence moves past `range.base` and the
   // y-sort pass overruns into the next sibling's range.
-  const behind = children.map((child) => !sortsChildren && (drawsChildrenFirst || drawsBehindParent(child)));
+  const drawsBeforeParent = (place: number): boolean =>
+    !sortsChildren && (drawsChildrenFirst || (place >= 0 && drawsBehindParent(children[place]!)));
   // Fitted with the children, since a squeezed range shrinks the front as well.
   const fitted = fitToRange([frontRoom, backRoom, layerRoom, ...children.map(paintRangeSize)], range.size);
   const frontSize = frontRoom > 0 ? fitted[0]! : 0;
@@ -364,22 +363,23 @@ export function allocatePaintRange(
     return { base, size: taken };
   };
 
-  for (const i of order) {
-    if (i !== LISTED_LAYER && behind[i]) allocated[i] = take(sizes[i]!);
-  }
+  let front: PaintRange = { base: range.base, size: 0 };
+  let layer: number | undefined;
+  const allocate = (place: number): void => {
+    if (place === INTERNAL_FRONT) front = take(frontSize);
+    else if (place === LISTED_LAYER) layer = take(layerSize).base;
+    else allocated[place] = take(sizes[place]!);
+  };
+
+  for (const place of order) if (drawsBeforeParent(place)) allocate(place);
   const self = Math.min(cursor, Math.max(range.base, end - 1));
   cursor = self + 1;
-  const front = take(frontSize);
-  let layer = self;
-  for (const i of order) {
-    if (i === LISTED_LAYER) layer = take(layerSize).base;
-    else if (!behind[i]) allocated[i] = take(sizes[i]!);
-  }
+  for (const place of order) if (!drawsBeforeParent(place)) allocate(place);
   return {
     self,
     front,
     children: allocated,
-    layer,
+    layer: layer ?? self,
     back: { base: backSize > 0 ? end : lastPaintSequence(range), size: backSize },
     tail: { base: Math.min(cursor, end), size: Math.max(0, end - cursor) },
   };
