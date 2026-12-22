@@ -148,6 +148,7 @@ describe('resolveTreeRoot — blend tree nodes with three inputs', () => {
         kind: 'transition',
         name: 'mix',
         isSynced,
+        repairsIndex: false,
         inputs: [
           { name: 'stand', node: { kind: 'animation', clip: 'a' } },
           { name: 'go', node: { kind: 'animation', clip: 'b' } },
@@ -156,6 +157,16 @@ describe('resolveTreeRoot — blend tree nodes with three inputs', () => {
       });
     }
   );
+
+  it('gives a Transition the inputs that only its count adds, and the repair of its index', () => {
+    expect(outputWithInputs('AnimationNodeTransition', { input_count: '1' })).toEqual({
+      kind: 'transition',
+      name: 'mix',
+      isSynced: false,
+      repairsIndex: true,
+      inputs: [{ name: 'state_0', node: { kind: 'animation', clip: 'a' } }],
+    });
+  });
 });
 
 describe('resolveTreeRoot — state machine', () => {

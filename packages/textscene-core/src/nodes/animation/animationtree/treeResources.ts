@@ -13,6 +13,7 @@ import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { subResourceRefAnywhere } from '../../../godot/variant/resourceRef.js';
+import { transitionPorts } from './transitionPorts';
 
 /** One node of a resolved AnimationTree. A null node is one this cannot resolve, such as one in a file. */
 export type AnimNode =
@@ -94,6 +95,8 @@ export interface TransitionNode extends NamedNode {
   kind: 'transition';
   /** Whether it also processes the inputs it does not play (`sync`). */
   isSynced: boolean;
+  /** Whether a saved index that names no input becomes the first. */
+  repairsIndex: boolean;
   /** In port order. */
   inputs: TransitionInput[];
 }
@@ -206,13 +209,16 @@ function resolveInnerNode(
       return { kind: 'add3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
     case 'AnimationNodeBlend3':
       return { kind: 'blend3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
-    case 'AnimationNodeTransition':
+    case 'AnimationNodeTransition': {
+      const { names, repairsIndex } = transitionPorts(resource.data);
       return {
         kind: 'transition',
         name,
         isSynced: boolSlotValue(resource.data['sync']) === true,
-        inputs: transitionInputs(resource.data, inputs),
+        repairsIndex,
+        inputs: names.map((inputName, port) => ({ name: inputName, node: inputs(port) })),
       };
+    }
     case 'AnimationNodeTimeScale':
       return { kind: 'timescale', name, input: inputs(0) };
     case 'AnimationNodeBlendTree':
@@ -232,16 +238,6 @@ function resolveInnerNode(
         input: input?.kind === 'invalid' ? null : input,
       };
     }
-  }
-}
-
-function transitionInputs(data: Readonly<Record<string, string>>, inputs: InputPorts): TransitionInput[] {
-  const named: TransitionInput[] = [];
-  // animation_blend_tree.cpp:1104: only the next free port takes a name.
-  for (let port = 0; ; port++) {
-    const name = data[`input_${port}/name`];
-    if (name === undefined) return named;
-    named.push({ name: unquoteLiteral(name.trim()), node: inputs(port) });
   }
 }
 

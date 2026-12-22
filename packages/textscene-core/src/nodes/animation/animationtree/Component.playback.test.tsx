@@ -118,6 +118,20 @@ const RESOURCES: TscnInternalResource[] = [
       node_connections: '[&"output", 0, &"mix", &"mix", 0, &"a"]',
     },
   },
+  {
+    id: 'transition',
+    type: 'AnimationNodeTransition',
+    data: { 'input_0/name': '"stand"' },
+  },
+  {
+    id: 'tree_transition',
+    type: 'AnimationNodeBlendTree',
+    data: {
+      'nodes/a/node': 'SubResource("left")',
+      'nodes/state/node': 'SubResource("transition")',
+      node_connections: '[&"output", 0, &"state", &"state", 0, &"a"]',
+    },
+  },
   // The Blend2 tree as the node `inner` of another tree.
   {
     id: 'tree_nested',
@@ -413,6 +427,11 @@ describe('AnimationTree — a clip the driver does not hold', () => {
       'an input with nothing connected to it',
       'SubResource("tree_open")',
       '"Tree" reaches input 1 of "mix", which nothing is connected to',
+    ],
+    [
+      'a Transition that stands on no input',
+      'SubResource("tree_transition")',
+      '"Tree" leaves the Transition "state" on no input',
     ],
     ['no root node', undefined, '"Tree" has no tree_root'],
     ['a root in a file', 'ExtResource("1_file")', '"Tree" reaches no clip that the previewer reads'],

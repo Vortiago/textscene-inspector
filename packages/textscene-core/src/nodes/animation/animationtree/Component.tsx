@@ -35,7 +35,7 @@ import {
 import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { snapshotPose, restoreSnapshot } from '../../../r3f/animation/poseSnapshot';
 import { resolveTreeRoot } from './treeResources';
-import { evaluateTree, invalidReason, reachedClips } from './evaluateTree';
+import { evaluateTree, reachedClips, treeStopReason } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
@@ -96,10 +96,10 @@ function noteDrawn(this: Map<string, DrawnPlayhead>, action: AnimationAction, cl
 }
 
 /** Why a tree plays nothing, whatever clips its driver holds. */
-function unplayedReason(treeRoot: string | undefined, invalid: string | null): string {
+function unplayedReason(treeRoot: string | undefined, treeReason: string | null): string {
   // animation_tree.cpp:719
   if (!treeRoot) return 'has no tree_root';
-  return invalid ?? 'reaches no clip that the previewer reads';
+  return treeReason ?? 'reaches no clip that the previewer reads';
 }
 
 export function AnimationTree({ node, children }: NodeComponentProps) {
@@ -119,7 +119,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     return {
       program: evaluateTree(root, properties.parameters),
       reached: reachedClips(root, properties.parameters),
-      invalid: invalidReason(root, properties.parameters),
+      stopReason: treeStopReason(root, properties.parameters),
     };
   }, [properties.tree_root, properties.parameters, internalResources]);
 
@@ -145,7 +145,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     if (program.length > 0) return undefined;
     const reason = missingClip
       ? `reaches the clip "${missingClip}", which "${targetPath}" does not hold`
-      : unplayedReason(properties.tree_root, evaluated.invalid);
+      : unplayedReason(properties.tree_root, evaluated.stopReason);
     return `"${node.name}" ${reason}, so it plays nothing`;
   }, [program, missingClip, targetPath, properties.tree_root, evaluated, node.name]);
 

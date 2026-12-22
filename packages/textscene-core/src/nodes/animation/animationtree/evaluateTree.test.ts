@@ -6,8 +6,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { evaluateTree, invalidReason, reachedClips } from './evaluateTree';
-import { resolveTreeRoot, type AnimNode } from './treeResources';
+import { evaluateTree, reachedClips, treeStopReason } from './evaluateTree';
+import { resolveTreeRoot, type AnimNode, type TransitionNode } from './treeResources';
 import type { AnimationTreeProperties } from './types';
 import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnInternalResource } from '../../../parser/types';
@@ -121,45 +121,83 @@ describe('evaluateTree — Blend3', () => {
 });
 
 describe('evaluateTree — Transition', () => {
-  const tree: AnimNode = {
-    kind: 'transition',
-    name: 'state',
-    isSynced: false,
-    inputs: [
-      { name: 'stand', node: leaf('idle') },
-      { name: 'go', node: leaf('walk') },
-      { name: 'fly', node: leaf('fly') },
-    ],
-  };
-
-  function playedClips(parameters: Record<string, string>): string[] {
-    return evaluateTree(tree, parameters).map(({ clip }) => clip);
+  /** A Transition over `stand`, `go` and `fly`, whose file does or does not make Godot repair its index. */
+  function transition(repairsIndex: boolean): TransitionNode {
+    return {
+      kind: 'transition',
+      name: 'state',
+      isSynced: false,
+      repairsIndex,
+      inputs: [
+        { name: 'stand', node: leaf('idle') },
+        { name: 'go', node: leaf('walk') },
+        { name: 'fly', node: leaf('fly') },
+      ],
+    };
   }
 
-  // animation_blend_tree.cpp:1304-1350
+  function playedClips(repairsIndex: boolean, parameters: Record<string, string>): string[] {
+    return evaluateTree(transition(repairsIndex), parameters).map(({ clip }) => clip);
+  }
+
+  // animation_blend_tree.cpp:1328-1350
+  describe.each([
+    ['repairs', true],
+    ['keeps', false],
+  ])('whose file %s its index', (_what, repairsIndex) => {
+    it.each([
+      ['a saved index', { 'state/current_index': '1' }, 'walk'],
+      [
+        'a saved name against a saved index',
+        { 'state/current_state': '"go"', 'state/current_index': '2' },
+        'fly',
+      ],
+      ['a request alone', { 'state/transition_request': '"go"' }, 'walk'],
+      [
+        'a request against an index',
+        { 'state/transition_request': '"go"', 'state/current_index': '2' },
+        'walk',
+      ],
+      [
+        'a request against an index past the inputs',
+        { 'state/transition_request': '"go"', 'state/current_index': '9' },
+        'walk',
+      ],
+      [
+        'a request that names no input',
+        { 'state/transition_request': '"swim"', 'state/current_index': '2' },
+        'fly',
+      ],
+      ['an empty request', { 'state/transition_request': '""', 'state/current_index': '1' }, 'walk'],
+    ])('plays one input for %s', (_case, parameters, clip) => {
+      expect(playedClips(repairsIndex, parameters)).toEqual([clip]);
+    });
+  });
+
+  // animation_blend_tree.cpp:1304-1318, and :1373 for an index it leaves.
   it.each([
-    ['no saved index', {}, 'idle'],
-    ['a saved index', { 'state/current_index': '1' }, 'walk'],
-    ['an index the inputs do not reach', { 'state/current_index': '7' }, 'idle'],
-    ['a negative index', { 'state/current_index': '-1' }, 'idle'],
+    ['no saved index', {}],
+    ['an index of -1', { 'state/current_index': '-1' }],
+    ['an index one past the inputs', { 'state/current_index': '3' }],
+    ['a saved name alone', { 'state/current_state': '"go"' }],
     [
-      'a saved name against a saved index',
-      { 'state/current_state': '"go"', 'state/current_index': '2' },
-      'fly',
+      'a request that names no input, and no index',
+      { 'state/transition_request': '"swim"', 'state/current_index': '-1' },
     ],
-    ['a request that names an input', { 'state/transition_request': '"go"' }, 'walk'],
-    [
-      'a request that names no input',
-      { 'state/transition_request': '"swim"', 'state/current_index': '2' },
-      'fly',
-    ],
-    ['an empty request', { 'state/transition_request': '""', 'state/current_index': '1' }, 'walk'],
-  ])('plays one input for %s', (_case, parameters, clip) => {
-    expect(playedClips(parameters)).toEqual([clip]);
+  ])('plays its first input for %s only where its file repairs the index', (_case, parameters) => {
+    expect(playedClips(true, parameters)).toEqual(['idle']);
+    expect(playedClips(false, parameters)).toEqual([]);
   });
 
   it('plays nothing with no inputs', () => {
-    expect(evaluateTree({ ...tree, inputs: [] }, {})).toEqual([]);
+    expect(evaluateTree({ ...transition(true), inputs: [] }, {})).toEqual([]);
+  });
+
+  it('leaves the rest of the tree playing where it stands on no input', () => {
+    const add2: AnimNode = { kind: 'add2', name: 'lean', base: leaf('run'), add: transition(false) };
+    expect(evaluateTree(add2, { 'lean/add_amount': '1' })).toEqual([
+      { clip: 'run', weight: 1, timeScale: 1 },
+    ]);
   });
 });
 
@@ -286,8 +324,8 @@ describe('evaluateTree — the parameters of a nested tree', () => {
     ['AnimationNodeAdd2', 'add_amount', '0.75', ['still', 'right'], 0, 0.75],
     ['AnimationNodeAdd3', 'add_amount', '-0.5', ['left', 'still', 'right'], 0, -0.5],
     ['AnimationNodeBlend3', 'blend_amount', '-0.5', ['left', 'still', 'right'], 0, -0.5],
-    ['AnimationNodeTransition', 'current_index', '1', ['left', 'right'], -1, 1],
-    ['AnimationNodeTransition', 'transition_request', '"state_1"', ['left', 'right'], -1, 1],
+    ['AnimationNodeTransition', 'current_index', '1', ['left', 'right'], 0, 1],
+    ['AnimationNodeTransition', 'transition_request', '"state_1"', ['left', 'right'], 0, 1],
     ['AnimationNodeTimeScale', 'scale', '2.0', ['right'], 1, 2],
   ])('the %s parameter %s', (type, parameter, value, clips, unset, set) => {
     const root = resolved('root', [
@@ -424,14 +462,14 @@ describe('evaluateTree — the parameters of a nested tree', () => {
   });
 
   it.each([
-    ['inner/mix/current_index', 'right'],
-    ['mix/current_index', 'left'],
-  ])('reaches the input that %s names in a nested Transition', (key, clip) => {
+    ['inner/mix/current_index', ['right']],
+    ['mix/current_index', []],
+  ])('reaches the input that %s names in a nested Transition', (key, clips) => {
     const root = resolved('root', [
       ...mixTree('nested', 'AnimationNodeTransition', ['left', 'right']),
       treeHolding('root', 'inner', 'nested'),
     ]);
-    expect(reachedClips(root, { [key]: '1' })).toEqual([clip]);
+    expect(reachedClips(root, { [key]: '1' })).toEqual(clips);
   });
 
   it('reads a key that the scene stores in quotes', () => {
@@ -511,6 +549,11 @@ describe('reachedClips', () => {
     expect(evaluateTree(transition(true), parameters)).toEqual([{ clip: 'right', weight: 1, timeScale: 1 }]);
   });
 
+  // animation_blend_tree.cpp:1373
+  it('holds no input of a Transition with `sync` on that stands on none', () => {
+    expect(reachedClips(transition(true), {})).toEqual([]);
+  });
+
   it('holds only the current state of a state machine', () => {
     const machine: AnimNode = {
       kind: 'statemachine',
@@ -533,6 +576,7 @@ describe('reachedClips', () => {
       kind: 'transition',
       name: 'state',
       isSynced,
+      repairsIndex: false,
       inputs: [
         { name: 'stand', node: leaf('left') },
         { name: 'go', node: leaf('right') },
@@ -555,14 +599,6 @@ describe('evaluateTree — a node Godot refuses to play', () => {
     expect(evaluateTree(invalidAtZero, {})).toEqual([]);
   });
 
-  it('gives the reason of the one the tree reaches', () => {
-    expect(invalidReason(invalidAtZero, {})).toBe('reaches input 1');
-  });
-
-  it('gives no reason where the tree reaches none', () => {
-    expect(invalidReason(leaf('left'), {})).toBeNull();
-  });
-
   it('plays on where the tree does not reach it', () => {
     const machine: AnimNode = {
       kind: 'statemachine',
@@ -574,6 +610,34 @@ describe('evaluateTree — a node Godot refuses to play', () => {
       ],
     };
     expect(evaluateTree(machine, {})).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
+  });
+});
+
+describe('treeStopReason', () => {
+  const invalid: AnimNode = { kind: 'invalid', reason: 'reaches input 1' };
+  const onNoInput: AnimNode = {
+    kind: 'transition',
+    name: 'state',
+    isSynced: false,
+    repairsIndex: false,
+    inputs: [{ name: 'stand', node: leaf('left') }],
+  };
+
+  it('names the node Godot refuses to play', () => {
+    expect(treeStopReason(invalid, {})).toBe('reaches input 1');
+  });
+
+  it('names a Transition that stands on no input', () => {
+    expect(treeStopReason(onNoInput, {})).toBe('leaves the Transition "state" on no input');
+  });
+
+  it('prefers the node that stops the whole tree', () => {
+    const add2: AnimNode = { kind: 'add2', name: 'lean', base: onNoInput, add: invalid };
+    expect(treeStopReason(add2, {})).toBe('reaches input 1');
+  });
+
+  it('is null where the tree reaches neither', () => {
+    expect(treeStopReason(leaf('left'), {})).toBeNull();
   });
 });
 
