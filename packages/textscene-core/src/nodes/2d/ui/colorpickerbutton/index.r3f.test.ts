@@ -1,13 +1,10 @@
-/**
- * ColorPickerButton self-registration: importing `index.r3f` must wire the
- * native (WebGL canvas) painter and Button's reused minimum-size solver and texture slots.
- */
 import { describe, expect, it } from 'vitest';
 import './index.r3f';
 import { controlComponentRegistry } from '../../../../r3f/controls/ControlComponentRegistry';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
-import { buttonMinimumSize, buttonTextureSlots } from '../button/nativeSolver';
+import { buttonMinimumSize } from '../button/nativeSolver';
 import { ColorPickerButton } from './Component';
+import { colorPickerButtonTextureSlots } from './nativeSolver';
 
 describe('ColorPickerButton index.r3f self-registration', () => {
   it('registers the native painter', () => {
@@ -18,7 +15,7 @@ describe('ColorPickerButton index.r3f self-registration', () => {
     expect(controlSolverRegistry.minimumSize('ColorPickerButton')).toBe(buttonMinimumSize);
   });
 
-  it("registers Button's texture slots, so the theme icon `icon` has a size (button.cpp:37-40)", () => {
-    expect(controlSolverRegistry.textureSlots('ColorPickerButton')).toBe(buttonTextureSlots);
+  it('registers its texture slots, so the theme icons have a size', () => {
+    expect(controlSolverRegistry.textureSlots('ColorPickerButton')).toBe(colorPickerButtonTextureSlots);
   });
 });
