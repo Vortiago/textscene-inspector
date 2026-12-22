@@ -23,7 +23,7 @@ import { useGlbRegistry } from '../../../r3f/contexts/GlbRegistryContext';
 import { useOptionalSelection } from '../../../r3f/contexts/SelectionContext';
 import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
 import { usePlaybackLoop } from '../../../r3f/animation/usePlaybackLoop';
-import { applyLoopOverride, loopSettingsFor } from '../../../r3f/animation/loopOverride';
+import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { useAnimationDriverMount } from '../../../r3f/animation/useAnimationDriverMount';
 import { restoreSnapshot, snapshotPose, type PoseSnapshot } from '../../../r3f/animation/poseSnapshot';
 import {
@@ -143,12 +143,6 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // viewport's own scene.
   const mixerRoot = useThree((state) => state.scene);
 
-  // Loop modes indexed by clip name; configureAction below closes over the
-  // memo (usePlaybackLoop reads the latest closure each frame).
-  const loopModes = useMemo(
-    () => new Map<string, number>(animations.map((a) => [a.name, a.loopMode])),
-    [animations]
-  );
   const loops = useMemo(
     () => Object.fromEntries(animations.map((a) => [a.name, a.loopMode !== AnimationLoopMode.NONE])),
     [animations]
@@ -255,11 +249,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
         : undefined,
     mixerRef,
     actionsRef,
-    configureAction: (action, clipName) => {
-      // 'auto' keeps the clip's authored Godot loop_mode (through loopSettingsFor).
-      const authoredMode = loopModes.get(clipName) ?? AnimationLoopMode.NONE;
-      applyLoopOverride(action, transport.loopOverride, loopSettingsFor(authoredMode));
-    },
+    configureAction: (action) => applyLoopOverride(action, transport.loopOverride),
     reconfigureKey: transport.loopOverride,
     reportTime: transport.reportTime,
     restore,

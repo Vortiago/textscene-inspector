@@ -20,6 +20,8 @@ import {
   type AnimationTransport,
 } from '../../contexts/AnimationTransportContext';
 import { AnimationDriverProvider } from '../../contexts/AnimationDriverContext';
+import { setClipLoopMode } from '../../animation/clipLoopMode';
+import { AnimationLoopMode } from '../../../godot/scene/animation';
 
 // Register node-type components (Node3D / GLBSceneRoot / …).
 import '../../nodes/index';
@@ -37,9 +39,9 @@ function makeAnimatedGlb(): THREE.Object3D {
   return root;
 }
 
-function makeLoader(): ResourceLoader {
+function makeLoader(glb = makeAnimatedGlb()): ResourceLoader {
   const fake = createFakeResourceLoader();
-  seedGlbInstance(fake, GLB_PATH, makeAnimatedGlb());
+  seedGlbInstance(fake, GLB_PATH, glb);
   return fake.loader;
 }
 
@@ -119,11 +121,11 @@ active = true
 `;
 
 describe('AnimationTree — the GLB animation driver through the real dispatcher', () => {
-  async function mountTreeScene(source: string) {
+  async function mountTreeScene(source: string, loader = makeLoader()) {
     const scene = new TscnParser().parse(source);
     const renderer = await ReactThreeTestRenderer.create(
       <SceneStack
-        loader={makeLoader()}
+        loader={loader}
         scene={{ internalResources: scene.internalResources, externalResources: scene.externalResources }}
       >
         <AnimationTransportProvider>
@@ -144,6 +146,21 @@ describe('AnimationTree — the GLB animation driver through the real dispatcher
     // The tree measures the scrubber from the clip of the driver it found, 1 s long.
     expect(transport.duration).toBe(1);
 
+    await renderer.unmount();
+  });
+
+  it('runs an imported ping-pong clip back from its end', async () => {
+    const glb = makeAnimatedGlb();
+    const slide = new THREE.AnimationClip('idle', 1, [
+      new THREE.VectorKeyframeTrack('Scene.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+    ]);
+    setClipLoopMode(slide, AnimationLoopMode.PINGPONG);
+    glb.animations = [slide];
+    const renderer = await mountTreeScene(TREE_SCENE, makeLoader(glb));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(5, 0.25);
+    const sceneRoot = (renderer.scene.instance as THREE.Object3D).getObjectByName('Scene');
+    expect(sceneRoot?.position.x).toBeCloseTo(7.5);
     await renderer.unmount();
   });
 

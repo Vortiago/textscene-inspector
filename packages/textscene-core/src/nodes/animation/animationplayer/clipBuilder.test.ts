@@ -8,6 +8,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { AnimationMixer, Object3D, type AnimationClip } from 'three';
 import * as logger from '@textscene/utils/logger';
 import { bindClip } from '../../../r3f/animation/trackTargets';
+import { clipLoopMode } from '../../../r3f/animation/clipLoopMode';
+import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { resolveRelativePath } from '../../../godot/string/nodePath';
 import { buildClip } from './clipBuilder';
 import { resolveAnimations, type GodotAnimation } from './animationResolver';
@@ -50,6 +52,11 @@ describe('buildClip — clip metadata', () => {
     const clip = build(anim('idle', 2.5, []));
     expect(clip.name).toBe('idle');
     expect(clip.duration).toBe(2.5);
+  });
+
+  it('gives the clip the loop mode of the animation', () => {
+    const clip = build({ ...anim('idle', 1, []), loopMode: AnimationLoopMode.PINGPONG });
+    expect(clipLoopMode(clip)).toBe(AnimationLoopMode.PINGPONG);
   });
 });
 

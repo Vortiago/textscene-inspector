@@ -52,8 +52,8 @@ import {
 import { useNodePath } from '../../contexts/NodePathContext';
 import { useOptionalSelection } from '../../contexts/SelectionContext';
 import { usePlaybackLoop } from '../../animation/usePlaybackLoop';
-import { applyLoopOverride, loopSettingsFor } from '../../animation/loopOverride';
-import { importedLoopMode } from '../../../resources/formats/glb/importedLoopMode';
+import { applyLoopOverride } from '../../animation/loopOverride';
+import { clipLoopMode } from '../../animation/clipLoopMode';
 import { AnimationLoopMode } from '../../../godot/scene/animation.js';
 import {
   restoreSnapshot,
@@ -222,7 +222,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     return {
       clips: list,
       durations: Object.fromEntries(list.map((c) => [c.name, c.duration])),
-      loops: Object.fromEntries(list.map((c) => [c.name, importedLoopMode(c) !== AnimationLoopMode.NONE])),
+      loops: Object.fromEntries(list.map((c) => [c.name, clipLoopMode(c) !== AnimationLoopMode.NONE])),
     };
   }, [object]);
 
@@ -289,10 +289,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     speedScale: transport.playbackSpeed,
     mixerRef,
     actionsRef,
-    // 'auto' keeps the loop mode Godot's importer gave the clip. The preview loop override can
-    // force one clamped pass or a repeat.
-    configureAction: (action) =>
-      applyLoopOverride(action, transport.loopOverride, loopSettingsFor(importedLoopMode(action.getClip()))),
+    configureAction: (action) => applyLoopOverride(action, transport.loopOverride),
     reconfigureKey: transport.loopOverride,
     reportTime: transport.reportTime,
     restore,

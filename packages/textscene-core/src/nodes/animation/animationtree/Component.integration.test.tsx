@@ -21,6 +21,7 @@ import {
   type AnimationTransport,
 } from '../../../r3f/contexts/AnimationTransportContext';
 import { AnimationDriverProvider } from '../../../r3f/contexts/AnimationDriverContext';
+import { AnimationLoopMode } from '../../../godot/scene/animation';
 
 import '../../../r3f/nodes/index';
 
@@ -103,6 +104,20 @@ describe('AnimationTree integration — unit-animation-tree-state-machine.tscn',
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(1, 0.25); // idle: y goes 0.5 -> 0.7 -> 0.5 over 1s
     expect(meshY(renderer)).toBeGreaterThan(0.5);
+    await renderer.unmount();
+  });
+
+  // The idle clip rises to y 0.7 at 0.5 s and is back on y 0.5 at its end.
+  it.each([
+    ['holds the end of an idle clip that does not loop', AnimationLoopMode.NONE, 0.5],
+    ['wraps an idle clip that loops', AnimationLoopMode.LINEAR, 0.7],
+  ])('%s', async (_what, loopMode, y) => {
+    const source = readFileSync(resolve(fixturesDir(), 'unit-animation-tree-state-machine.tscn'), 'utf8');
+    const scene = new TscnParser().parse(source.replaceAll('loop_mode = 1', `loop_mode = ${loopMode}`));
+    const renderer = await mountScene(scene);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(6, 0.25);
+    expect(meshY(renderer)).toBeCloseTo(y);
     await renderer.unmount();
   });
 

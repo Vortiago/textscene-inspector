@@ -23,6 +23,7 @@ import { SelectionProvider } from '../../../r3f/contexts/SelectionContext';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { AnimationDriverProvider, useRegisterDriver } from '../../../r3f/contexts/AnimationDriverContext';
 import { subtreeObjects } from '../../../r3f/animation/poseSnapshot';
+import { setClipLoopMode } from '../../../r3f/animation/clipLoopMode';
 import { applyGlbNodeOverrides } from '../../../r3f/internal/glb-scene-root/glbNodeOverrides';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { blendShapesGlb } from '../../../resources/formats/glb/testing/blendShapesGlb';
@@ -31,6 +32,7 @@ import {
   AnimationCallbackModeProcess,
   AnimationCallbackModeDiscrete,
   AnimationCallbackModeMethod,
+  AnimationLoopMode,
 } from '../../../godot/scene/animation';
 
 const TREE_PATH = 'Root/Tree';
@@ -42,8 +44,8 @@ interface Driver {
   hasUnreadClips?: boolean;
 }
 
-/** Driver object: a root group with a movable child, plus two opposing clips. */
-function makeDriver(): Driver {
+/** Driver object: a root group with a movable child, plus two opposing clips of `loopMode`. */
+function makeDriver(loopMode: number = AnimationLoopMode.NONE): Driver {
   const object = new THREE.Group();
   object.name = 'DriverRoot';
   const mover = new THREE.Object3D();
@@ -56,6 +58,7 @@ function makeDriver(): Driver {
   const right = new THREE.AnimationClip('right', 1, [
     new THREE.VectorKeyframeTrack('Mover.position', [0, 1], [0, 0, 0, 10, 0, 0]),
   ]);
+  for (const clip of [left, right]) setClipLoopMode(clip, loopMode);
   return { object, clips: [left, right] };
 }
 
@@ -632,5 +635,116 @@ describe('AnimationTree — a seek while it plays', () => {
     await renderer.advanceFrames(1, 0.05);
     expect(x()).toBeCloseTo(-7.5);
     await renderer.unmount();
+  });
+});
+
+// Each expected x is the one Godot 4.6.3 gives a tree over the same clip, advanced by the same step.
+describe('AnimationTree — the loop mode of a clip', () => {
+  const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
+  const STEP_SECONDS = 0.25;
+  const act = (change: () => void) => ReactThreeTestRenderer.act(async () => change());
+
+  /** Plays `right`, a one-second slide from x 0 to 10, through a TimeScale of `scale`. */
+  async function playing(loopMode: number, scale = 1) {
+    const driver = makeDriver(loopMode);
+    const node = makeTreeNode({
+      tree_root: 'SubResource("tree_ts")',
+      parameters: { 'scale/scale': String(scale) },
+    });
+    const renderer = await mountTree(driver, node);
+    await act(() => transport.play());
+    return {
+      renderer,
+      /** Registers fresh clips of the same names, as a load does that rebinds them. */
+      rebuildMixer: () => renderer.update(sceneOf({ ...driver, clips: makeDriver(loopMode).clips }, node)),
+      /** The x after each of `steps` frames. */
+      async walk(steps: number): Promise<number[]> {
+        const xs: number[] = [];
+        for (let step = 0; step < steps; step++) {
+          await renderer.advanceFrames(1, STEP_SECONDS);
+          await act(() => {});
+          xs.push(moverX(driver.object));
+        }
+        return xs;
+      },
+    };
+  }
+
+  const near = (xs: number[]) => xs.map((x) => expect.closeTo(x, 4) as number);
+
+  it.each([
+    ['holds the end of a LOOP_NONE clip', NONE, 1, [2.5, 5, 7.5, 10, 10, 10]],
+    ['wraps a LOOP_LINEAR clip', LINEAR, 1, [2.5, 5, 7.5, 0, 2.5, 5]],
+    ['runs a LOOP_PINGPONG clip there and back', PINGPONG, 1, [2.5, 5, 7.5, 10, 7.5, 5, 2.5, 0, 2.5]],
+    ['holds the start of a LOOP_NONE clip at a scale of -1', NONE, -1, [0, 0, 0]],
+    ['wraps a LOOP_LINEAR clip back at a scale of -1', LINEAR, -1, [7.5, 5, 2.5, 0, 7.5]],
+    ['turns a LOOP_PINGPONG clip at its start at a scale of -1', PINGPONG, -1, [2.5, 5, 7.5, 10, 7.5]],
+  ])('%s', async (_what, loopMode, scale, xs) => {
+    const { renderer, walk } = await playing(loopMode, scale);
+    expect(await walk(xs.length)).toEqual(near(xs));
+    await renderer.unmount();
+  });
+
+  it.each([
+    ['once', LINEAR, [7.5, 10, 10]],
+    ['loop', NONE, [7.5, 0, 2.5]],
+  ] as const)('takes the %s override while it plays', async (override, loopMode, xs) => {
+    const { renderer, walk } = await playing(loopMode);
+    await walk(2);
+    await act(() => transport.setLoopOverride(override));
+    expect(await walk(xs.length)).toEqual(near([...xs]));
+    await renderer.unmount();
+  });
+
+  it('shows the clip time on the return pass of a ping-pong clip', async () => {
+    const { renderer, walk } = await playing(PINGPONG);
+    await walk(5);
+    await act(() => transport.pause());
+    await walk(1);
+    expect(transport.time).toBeCloseTo(0.75);
+    await renderer.unmount();
+  });
+
+  // AnimationNodeAnimation keeps `backward` over a seek (animation_blend_tree.cpp:145).
+  it('runs on back from a seek on the return pass of a ping-pong clip', async () => {
+    const { renderer, walk } = await playing(PINGPONG);
+    await walk(6);
+    await act(() => transport.seek(0.5));
+    expect(await walk(4)).toEqual(near([2.5, 0, 2.5, 5]));
+    await renderer.unmount();
+  });
+
+  it('runs on back when a ping-pong clip resumes from a pause on its return pass', async () => {
+    const { renderer, walk } = await playing(PINGPONG);
+    await walk(5);
+    await act(() => transport.pause());
+    expect(await walk(2)).toEqual(near([7.5, 7.5]));
+    await act(() => transport.play());
+    expect(await walk(1)).toEqual(near([5]));
+    await renderer.unmount();
+  });
+
+  describe.each([
+    ['its return pass', 1, 6, 5, 2.5],
+    ['the pass after its first turn at a scale of -1', -1, 2, 5, 7.5],
+  ])('with a mixer rebuilt while a ping-pong clip is on %s', (_pass, scale, steps, drawn, next) => {
+    it('plays on along that pass', async () => {
+      const { renderer, rebuildMixer, walk } = await playing(PINGPONG, scale);
+      await walk(steps);
+      await rebuildMixer();
+      expect(await walk(1)).toEqual(near([next]));
+      await renderer.unmount();
+    });
+
+    it('holds the drawn pose under a pause, and resumes along that pass', async () => {
+      const { renderer, rebuildMixer, walk } = await playing(PINGPONG, scale);
+      await walk(steps);
+      await act(() => transport.pause());
+      await rebuildMixer();
+      expect(await walk(2)).toEqual(near([drawn, drawn]));
+      await act(() => transport.play());
+      expect(await walk(1)).toEqual(near([next]));
+      await renderer.unmount();
+    });
   });
 });

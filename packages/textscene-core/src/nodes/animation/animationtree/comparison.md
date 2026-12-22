@@ -9,9 +9,9 @@ renders_as: no geometry of its own, a working blend-tree driver
 
 # AnimationTree
 
-AnimationTree drives another node's clips through a blend tree and draws no geometry of its own. The previewer evaluates the tree while playing, so two clips from its `AnimationPlayer` are mixed and applied at once (ADR-0019). The stills show the rest pose only.
+AnimationTree drives another node's clips through a blend tree and draws no geometry of its own. The previewer evaluates the tree while playing, so two clips from its `AnimationPlayer` are mixed and applied at once (ADR-0019). Each clip plays once, wraps or runs there and back, as its `loop_mode` says. The stills show the rest pose only.
 
-A tree that reaches a clip its `AnimationPlayer` lacks, or an input with nothing connected to it, moves nothing. A clip at weight 0 counts as reached. The inputs that an `AnimationNodeTransition` does not play, and the states that a `StateMachine` is not in, do not count.
+A tree that reaches a clip its `AnimationPlayer` lacks, or an input with nothing connected to it, moves nothing. A clip at weight 0 counts as reached. The states that a `StateMachine` is not in do not count, nor do the inputs that an `AnimationNodeTransition` with `sync` off does not play.
 
 ## Linting
 
@@ -40,6 +40,7 @@ Strict parsing format-checks these `AnimationTree` properties, plus 13 inherited
 ## Known limitations
 
 - **Approximated** Blend weights are per clip, not per bone, so a filtered `AnimationNodeBlend2` moves the whole skeleton.
+- **Approximated** An `AnimationNodeAnimation` plays its clip forward at the length and the `loop_mode` of the clip, whatever its `play_mode` and its custom timeline.
 - **Approximated** An `AnimationNodeSub2` plays its `in` input without the subtraction.
 - **Resource gap** A clip from a library in a file does not play, and the other clips of the blend play without it.
 - **Needs runtime** An `AnimationNodeTransition` stays on its saved input, with no auto-advance and no cross-fade.

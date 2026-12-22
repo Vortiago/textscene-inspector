@@ -14,6 +14,8 @@ The AnimationTree is a **transport driver** like the others. It is selection-dri
 
 A tree that reaches a clip its driver lacks plays nothing, as in Godot. `AnimationNodeAnimation` marks the whole tree invalid (`animation_blend_tree.cpp:125-135`), and an invalid tree applies no track (`animation_mixer.cpp:1003`). A node counts as reached at any weight. A driver entry carries `hasUnreadClips` for a player with clips in files, so a clip that the previewer cannot read never counts as missing.
 
+Each clip carries its Godot loop mode (`clipLoopMode.ts`), so the mode reaches the tree through the registry with the clip. `applyLoopOverride` turns it into the loop of an action for all three drivers. The tree keeps the pass of a ping-pong clip over a seek, a pause and a rebuilt mixer, because `AnimationNodeAnimation` keeps `backward` between frames.
+
 ## Considered options
 
 - **Honour `active` strictly, even though the platformer demo authors `active = false`.** Chosen. The tree of the platformer is inert in the previewer, which is correct: its script sets `active` at runtime. The `unit-animationtree-blend.tscn` fixture authors `active = true` and shows playback. Rejected: "treat a selected AnimationTree as active". It animates the platformer out of the box but diverges from Godot's runtime gate and misleads about what `active` means.

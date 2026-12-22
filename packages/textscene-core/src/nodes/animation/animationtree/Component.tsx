@@ -24,7 +24,15 @@ import { useAnimationDriver, type BoundClips } from '../../../r3f/contexts/Anima
 import { useRebindKey } from '../../../r3f/animation/useRebindKey';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
-import { startAction, seekAction } from '../../../r3f/animation/actionHelpers';
+import {
+  clipTimeOf,
+  isOnReturnPass,
+  seekAction,
+  standAt,
+  startAction,
+  switchLoopForward,
+} from '../../../r3f/animation/actionHelpers';
+import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { snapshotPose, restoreSnapshot } from '../../../r3f/animation/poseSnapshot';
 import { resolveTreeRoot } from './treeResources';
 import { evaluateTree, reachedClips } from './evaluateTree';
@@ -40,29 +48,54 @@ function pauseAction(action: AnimationAction): void {
   action.paused = true;
 }
 
+/** The clip time an action drew, and the pass of a ping-pong loop it drew it on. */
+interface DrawnPlayhead {
+  time: number;
+  isOnReturnPass: boolean;
+}
+
+/**
+ * Seeks on the pass the action runs: AnimationNodeAnimation keeps `backward` (animation_blend_tree.cpp:145).
+ * @perFrame
+ */
+function seekOnPass(
+  action: AnimationAction,
+  time: number,
+  opts: { weight: number; timeScale: number }
+): void {
+  const drawn = { time, isOnReturnPass: isOnReturnPass(action) };
+  seekAction(action, time, opts);
+  standAt(action, drawn);
+}
+
 /**
  * Stands each action of a rebuilt mixer where the last mixer drew its clip, else on `undrawnTime`.
  * @perFrame
  */
-function standOnDrawnTimes(
+function standWhereDrawn(
   program: readonly { readonly clip: string }[],
   actions: ReadonlyMap<string, AnimationAction>,
-  drawnTimes: ReadonlyMap<string, number>,
+  playheads: ReadonlyMap<string, DrawnPlayhead>,
   undrawnTime: number
 ): void {
   for (let i = 0; i < program.length; i++) {
     const { clip } = program[i]!;
     const action = actions.get(clip);
-    if (action) action.time = drawnTimes.get(clip) ?? undrawnTime;
+    const drawn = playheads.get(clip);
+    if (action && drawn) standAt(action, drawn);
+    else if (action) action.time = undrawnTime;
   }
 }
 
 /**
- * Notes the clip time of `clip` in the map it is called with as `this`.
+ * Notes the playhead of `clip` in the map it is called with as `this`.
  * @perFrame
  */
-function noteDrawnTime(this: Map<string, number>, action: AnimationAction, clip: string): void {
-  this.set(clip, action.time);
+function noteDrawn(this: Map<string, DrawnPlayhead>, action: AnimationAction, clip: string): void {
+  const playhead = this.get(clip) ?? { time: 0, isOnReturnPass: false };
+  playhead.time = clipTimeOf(action);
+  playhead.isOnReturnPass = isOnReturnPass(action);
+  this.set(clip, playhead);
 }
 
 export function AnimationTree({ node, children }: NodeComponentProps) {
@@ -181,8 +214,10 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   const prevSeeksRef = useRef(0);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
-  /** Written only by the frame below, and empty while stopped: the time it last drew each clip at. */
-  const drawnTimesRef = useRef(new Map<string, number>());
+  /** Written only by the frame below, and empty while stopped: where it last drew each clip. */
+  const drawnRef = useRef(new Map<string, DrawnPlayhead>());
+  /** Written only by the frame below: the override the actions of its mixer loop under. */
+  const prevLoopOverrideRef = useRef(transport.loopOverride);
   const writePose = useWriteMixerPose();
   /** Written only by the frame below: the step the mixer update of the same frame advances by. */
   const frameDeltaRef = useRef(0);
@@ -190,6 +225,11 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     () => mixerRef.current?.update(frameDeltaRef.current * transport.playbackSpeed),
     [transport.playbackSpeed]
   );
+  const setLoop = useCallback(
+    (action: AnimationAction) => applyLoopOverride(action, transport.loopOverride),
+    [transport.loopOverride]
+  );
+  const switchLoop = useCallback((action: AnimationAction) => switchLoopForward(action, setLoop), [setLoop]);
   const seekMixer = useCallback(() => mixerRef.current?.update(0), []);
   const restoreMixer = useCallback(() => {
     mixerRef.current?.stopAllAction();
@@ -199,21 +239,24 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   useFrame((_, delta) => {
     const mixer = mixerRef.current;
     const state: PlayState = isActive ? transport.playState : 'stopped';
-    const drawnTimes = drawnTimesRef.current;
-    if (state === 'stopped') drawnTimes.clear();
+    const drawn = drawnRef.current;
+    if (state === 'stopped') drawn.clear();
     if (!mixer) {
       prevStateRef.current = state;
       return;
     }
-    const mixerRebuilt = prevMixerRef.current !== null && mixer !== prevMixerRef.current;
+    const isNewMixer = mixer !== prevMixerRef.current;
+    const mixerRebuilt = prevMixerRef.current !== null && isNewMixer;
     prevMixerRef.current = mixer;
     const actions = actionsRef.current;
+    if (isNewMixer || transport.loopOverride !== prevLoopOverrideRef.current) actions.forEach(switchLoop);
+    prevLoopOverrideRef.current = transport.loopOverride;
     frameDeltaRef.current = delta;
 
     const isPlayheadSet = transport.seeks !== prevSeeksRef.current;
     // A stopped tree draws no seek, so the play that follows starts from it.
     if (state !== 'stopped') prevSeeksRef.current = transport.seeks;
-    if (mixerRebuilt) standOnDrawnTimes(program, actions, drawnTimes, transport.time);
+    if (mixerRebuilt) standWhereDrawn(program, actions, drawn, transport.time);
 
     const liveTime = dominantActionTime(dominant, actions);
     const step = stepPlayback({
@@ -236,19 +279,16 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
           const { clip, weight, timeScale } = program[i]!;
           const action = actions.get(clip);
           if (!action) continue;
-          if (isPlayheadSet) seekAction(action, transport.time, { weight, timeScale });
+          if (isPlayheadSet) seekOnPass(action, transport.time, { weight, timeScale });
           // The weight and the time scale are authored parameters, so only a start or a seek sets them.
           if (!action.isRunning()) startAction(action, { weight, timeScale });
         }
-        // The global preview speed multiplier applies here too. The loop override does not: a
-        // blend program drives N weighted actions with their own timeScale and weight, and Godot
-        // has no single loop mode for a blend tree or state machine preview.
         writePose(
           actions,
           advanceMixer,
           isPlayheadSet ? undefined : delta * Math.abs(transport.playbackSpeed)
         );
-        actions.forEach(noteDrawnTime, drawnTimes);
+        actions.forEach(noteDrawn, drawn);
         const dominantTime = dominantActionTime(dominant, actions);
         if (dominantTime !== null) transport.reportTime(dominantTime);
         break;
@@ -260,10 +300,10 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
           const { clip, weight, timeScale } = program[i]!;
           const action = actions.get(clip);
           if (!action) continue;
-          seekAction(action, isPlayheadSet ? transport.time : action.time, { weight, timeScale });
+          seekOnPass(action, isPlayheadSet ? transport.time : clipTimeOf(action), { weight, timeScale });
         }
         writePose(actions, seekMixer);
-        actions.forEach(noteDrawnTime, drawnTimes);
+        actions.forEach(noteDrawn, drawn);
         break;
       }
       case 'hold-paused': {
