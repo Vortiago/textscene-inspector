@@ -187,6 +187,7 @@ The LightmapGI a node takes its light from, with the node's entry in that bake: 
 **Project settings**:
 `project.godot` at a project's `res://` root, read under the names `ProjectSettings.get_setting()` uses.
 Only settings the previewer honours get a typed reader, and a scene without the file renders at Godot's defaults.
+A reader takes a setting through its feature overrides (`projectSetting`), such as `rendering_method.pc`. The features are those of a game that the desktop editor runs, in the web previewer too.
 _Avoid_: "config file" for a `.tscn`. A general settings store.
 
 **Project default font** (`resources/fonts/font/projectFonts.ts`):

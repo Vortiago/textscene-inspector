@@ -10,6 +10,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
+import { projectSetting } from '../../../parser/projectSetting.js';
 import type { ProjectSettings } from '../../../parser/projectSettingsParser.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import {
@@ -38,7 +39,7 @@ export function snapControlsToPixelsEnabled(settings: ProjectSettings | null): b
   // `_GLOBAL_DEF` keeps the type the file wrote (`project_settings.cpp:1320-1325`),
   // so the read is `!is_zero()` (`variant_op.cpp:1114-1122`): `=0` disables it as
   // `=false` does. A missing, empty or unconvertible value keeps the default.
-  return boolSlotValue(settings?.[SNAP_CONTROLS_TO_PIXELS_SETTING]) !== false;
+  return boolSlotValue(projectSetting(settings, SNAP_CONTROLS_TO_PIXELS_SETTING)) !== false;
 }
 
 /**

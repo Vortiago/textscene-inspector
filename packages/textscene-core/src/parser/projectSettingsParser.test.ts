@@ -109,6 +109,11 @@ describe('parseProjectSettings', () => {
     expect(settings?.['rendering/renderer/rendering_method.mobile']).toBe('gl_compatibility');
   });
 
+  it('drops a setting a later null erases, and keeps the string "null"', () => {
+    const settings = parseProjectSettings('[test]\na=1\na=null\nb="null"\n');
+    expect(settings).toEqual({ 'test/b': 'null' });
+  });
+
   it('unquotes strings and leaves every other value form verbatim', () => {
     const settings = parseProjectSettings(GUI_IN_3D);
     expect(settings?.['application/config/name']).toBe('GUI in 3D');
@@ -554,11 +559,13 @@ describe('projectMsaaModes', () => {
     });
   });
 
-  it('ignores a feature-tagged override, which the desktop editor does not take', () => {
-    expect(projectMsaaModes({ 'rendering/anti_aliasing/quality/msaa_3d.web': '2' })).toEqual({
-      msaa2D: 0,
-      msaa3D: 0,
-    });
+  it('reads an override for a desktop feature, and none for the web', () => {
+    expect(
+      projectMsaaModes({
+        'rendering/anti_aliasing/quality/msaa_2d.web': '2',
+        'rendering/anti_aliasing/quality/msaa_3d.pc': '2',
+      })
+    ).toEqual({ msaa2D: 0, msaa3D: 2 });
   });
 });
 
@@ -742,6 +749,13 @@ describe('declaredAutoloads', () => {
       '[autoload]\n\nGlobals="*res://globals.gd"\nImporter="res://importer.tscn"\n'
     );
     expect(declaredAutoloads(settings)).toEqual(['Globals', 'Importer']);
+  });
+
+  it('names each override of an entry as an entry of its own, as Godot adds one node for each', () => {
+    const settings = parseProjectSettings(
+      '[autoload]\nGame="*res://a.gd"\nGame.pc="*res://b.gd"\nOnly.pc="*res://c.gd"\nWebby.web="*res://d.gd"\n'
+    );
+    expect(declaredAutoloads(settings)).toEqual(['Game', 'Game.pc', 'Only.pc', 'Webby.web']);
   });
 
   it('is empty for a project without an [autoload] section, and for none at all', () => {
@@ -996,11 +1010,15 @@ describe('projectRenderingMethod', () => {
     expect(methods).toEqual(['vulkan', '', 'Forward_Plus']);
   });
 
-  it('reads no feature override, as a mobile one never applies on a desktop', () => {
+  it.each([
+    ['keeps the plain method beside a mobile override', '.mobile="mobile"', 'forward_plus'],
+    ['keeps the plain method beside a web override', '.web="gl_compatibility"', 'forward_plus'],
+    ['takes a desktop override', '.pc="mobile"', 'mobile'],
+  ])('%s', (_case, override, method) => {
     const settings = parseProjectSettings(
-      '[rendering]\n\nrenderer/rendering_method="forward_plus"\nrenderer/rendering_method.mobile="gl_compatibility"\n'
+      `[rendering]\n\nrenderer/rendering_method="forward_plus"\nrenderer/rendering_method${override}\n`
     );
-    expect(projectRenderingMethod(settings)).toBe('forward_plus');
+    expect(projectRenderingMethod(settings)).toBe(method);
   });
 });
 

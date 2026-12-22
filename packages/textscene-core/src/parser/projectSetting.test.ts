@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { stripComments } from '@textscene/dev-kit';
+import { allSourceFiles, srcLabel } from '../linter/testing/ruleNameScrape.js';
+import { projectSetting } from './projectSetting';
+import { parseProjectSettings } from './projectSettingsParser';
+
+const settingOf = (lines: string, name = 'a') =>
+  projectSetting(parseProjectSettings(`[test]\n${lines}\n`), `test/${name}`);
+
+describe('projectSetting', () => {
+  // Godot 4.6.3 printed each value under xvfb, through `get_setting_with_override`.
+  it.each([
+    ['the plain value with no override', 'a=1', '1'],
+    ['the first override in the file whose feature is on', 'a=1\na.pc=2\na.linuxbsd=3', '2'],
+    ['the same two overrides in the other order', 'a=1\na.linuxbsd=3\na.pc=2', '3'],
+    ['no override for the web, a phone or another desktop', 'a=1\na.web=2\na.mobile=3\na.windows=4', '1'],
+    ['no override for the editor itself or an exported game', 'a=1\na.editor_hint=2\na.template=3', '1'],
+    ['an override for the game an editor runs', 'a=1\na.release=2\na.editor_runtime=3', '3'],
+    ['an override written before its plain key', 'a.pc=1\na=2', '1'],
+    ['an override with no plain key', 'a.pc=4', '4'],
+    ['an override with several features, one of them on', 'a=1\na.web.pc=6', '6'],
+    ['no override with several features, all of them off', 'a=1\na.web.mobile=7', '1'],
+    ['no override whose feature differs in case', 'a=1\na.PC=8', '1'],
+    ['an override whose feature has spaces around it', 'a=1\n"a. pc "=15', '15'],
+    ['no override whose feature goes on past a slash', 'a=1\na.pc/x=17', '1'],
+    ['the last value of an override written twice', 'a=1\na.pc=9\na.pc=10', '10'],
+    ['the next override after one a null erases', 'a=1\na.pc=null\na.linuxbsd=11', '11'],
+    ['a string', 'a="plain"\na.linux="lin"', 'lin'],
+  ])('reads %s', (_case, lines, value) => {
+    expect(settingOf(lines)).toBe(value);
+  });
+
+  it('reads an override as written under its own name', () => {
+    expect(settingOf('a=1\na.web=2\na.pc=3', 'a.web')).toBe('2');
+  });
+
+  it('gives undefined for a setting the file does not name, and for no project', () => {
+    expect(settingOf('a.web=2')).toBeUndefined();
+    expect(projectSetting(null, 'test/a')).toBeUndefined();
+  });
+
+  it('reads an override for each feature that _custom_features names, untrimmed', () => {
+    const settings = parseProjectSettings(
+      '_custom_features="demo, late"\n[test]\na=1\na.demo=2\nb=1\nb.late=2\n'
+    );
+    expect(projectSetting(settings, 'test/a')).toBe('2');
+    expect(projectSetting(settings, 'test/b')).toBe('1');
+  });
+
+  it('reads no feature from custom_features, which Godot takes as a setting like any other', () => {
+    const settings = parseProjectSettings('custom_features="demo"\n[test]\na=1\na.demo=2\n');
+    expect(projectSetting(settings, 'test/a')).toBe('1');
+  });
+});
+
+describe('the readers of a project setting', () => {
+  const files = allSourceFiles()
+    .map((file) => ({ label: srcLabel(file), source: stripComments(readFileSync(file, 'utf8')) }))
+    .filter(
+      ({ label, source }) => /\bProjectSettings\b/.test(source) && !label.endsWith('/projectSetting.ts')
+    );
+
+  it('finds the files that hold settings, so an empty sweep cannot pass', () => {
+    expect(files.map(({ label }) => label)).toContain('parser/projectBootSplash.ts');
+  });
+
+  it('go through projectSetting, as an indexed read misses the feature overrides', () => {
+    const indexed = files.flatMap(({ label, source }) =>
+      [...source.matchAll(/\b(?:\w*S|s)ettings(?:\?\.)?\[(?!\]).*/g)].map(([read]) => `${label}: ${read}`)
+    );
+    expect(indexed).toEqual([]);
+  });
+});
