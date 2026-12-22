@@ -391,6 +391,12 @@ describe('textEditRowOriginXPx (text_edit.cpp:1490-1494)', () => {
     expect(textEditRowOriginXPx(26, 300, 120, true, 18)).toBe(136);
   });
 
+  it('truncates to a whole pixel, as `int char_margin` does (text_edit.cpp:1374,1491-1493)', () => {
+    expect(textEditRowOriginXPx(26, 300, 120, false, 16.625)).toBe(42);
+    expect(textEditRowOriginXPx(26, 300, 120, true, 16.625)).toBe(137);
+    expect(textEditRowOriginXPx(26, 300.5, 120, true)).toBe(154);
+  });
+
   it('measures the row at its CEILED shaped size, as shaped_text_get_size does (edge case)', () => {
     expect(textEditRowOriginXPx(26, 300, 119.25, true)).toBe(154);
   });

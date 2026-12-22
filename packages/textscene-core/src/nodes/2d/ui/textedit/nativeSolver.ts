@@ -450,11 +450,7 @@ export function textEditFirstIndentRow(lineText: string, rowStartIndices: readon
   return firstWrap;
 }
 
-/**
- * One drawn row's left edge, `char_margin` (`text_edit.cpp:1490-1494`). LTR takes the band start
- * plus `wrap_indent`. RTL mirrors the band start and steps back by the row's shaped width and
- * that indent, so each row sits by its own extent.
- */
+/** A drawn row's left edge, `int char_margin` (text_edit.cpp:1374,1490-1494). */
 export function textEditRowOriginXPx(
   xMarginBeginPx: number,
   rectWidthPx: number,
@@ -462,8 +458,8 @@ export function textEditRowOriginXPx(
   rtl: boolean,
   wrapIndentPx = 0
 ): number {
-  if (!rtl) return xMarginBeginPx + wrapIndentPx;
-  return rectWidthPx - xMarginBeginPx - shapedTextSizeWidthPx(rowWidthPx) - wrapIndentPx;
+  if (!rtl) return Math.trunc(xMarginBeginPx + wrapIndentPx);
+  return Math.trunc(rectWidthPx - xMarginBeginPx - shapedTextSizeWidthPx(rowWidthPx) - wrapIndentPx);
 }
 
 /**
