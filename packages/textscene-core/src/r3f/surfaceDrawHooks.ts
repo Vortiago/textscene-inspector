@@ -14,6 +14,7 @@ import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
 import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
+import { repeatedDrawOf, type RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
 import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
@@ -94,12 +95,16 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
-      if (!drawsColour(rule, instance)) {
+      // The sort settled a run for every member, and a render nested since may have culled the first alone.
+      const run = repeatedDrawOf(geometry);
+      if (!run && !drawsColour(rule, instance)) {
         noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
         skipDraw(renderer, geometry);
         return;
       }
-      const lod = colourLodOf(instance, geometry, drawnGroup, renderer.domElement?.width ?? 0);
+      const lod = run
+        ? sortedLodOf(run, drawnGroup)
+        : colourLodOf(instance, geometry, drawnGroup, renderer.domElement?.width ?? 0);
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
@@ -164,6 +169,11 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
 
 function drawsColour(rule: CastRule, instance: DrawnInstance): boolean {
   return rule.drawsColour && instance.isVisible && !instance.isOccluded;
+}
+
+/** @perFrame */
+function sortedLodOf({ geometry, lodIndex }: RepeatedDraw, group: THREE.GeometryGroup | null) {
+  return lodIndex > 0 ? drawnSurfaceLods(geometry, group)![lodIndex - 1]! : null;
 }
 
 function colourLodOf(

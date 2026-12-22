@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 
 /** Written only by `RepeatedDraw`'s constructor: each draw by the geometry it draws. */
@@ -10,6 +11,8 @@ export class RepeatedDraw {
   readonly geometry = new THREE.InstancedBufferGeometry();
   /** The instances in draw order: the first is the object three draws, the others leave the list. */
   readonly members: THREE.Object3D[] = [];
+  /** The LOD every member draws, as the sort picked it: 0 for the full surface, else its place plus 1. */
+  lodIndex = 0;
 
   constructor(readonly source: THREE.BufferGeometry) {
     drawsByGeometry.set(this.geometry, this);
@@ -19,8 +22,9 @@ export class RepeatedDraw {
    * Starts a new run of `first`, drawing the source's range as it stands.
    * @perFrame
    */
-  start(first: THREE.Object3D): void {
+  start(first: THREE.Object3D, lodIndex: number): void {
     truncate(this.members, 0);
+    this.lodIndex = lodIndex;
     this.members.push(first);
     this.geometry.index = this.source.index;
     // `copy`, `clearGroups` and a `userData` write replace the object, so a run reads each anew.
@@ -192,37 +196,50 @@ export function repeatedDrawOf(geometry: THREE.BufferGeometry | null): RepeatedD
   return geometry ? drawsByGeometry.get(geometry) : undefined;
 }
 
-/** The repeated draws of one list, kept from frame to frame so each keeps its geometry's GL state. */
-export class RepeatedDraws {
-  /** Written only by `take` and `reset`: the draws of each source, and how many this list took. */
-  private readonly bySource = new WeakMap<THREE.BufferGeometry, RepeatedDraw[]>();
-  private readonly taken = new Map<THREE.BufferGeometry, number>();
+/** The draws of one source with one material, and how many of them the list took since its reset. */
+class RunPool {
+  readonly draws: RepeatedDraw[] = [];
+  taken = 0;
+
+  constructor(private readonly source: THREE.BufferGeometry) {}
 
   /** @perFrame */
-  reset(): void {
-    this.taken.forEach(this.releaseMembers, this);
-    this.taken.clear();
+  take(): RepeatedDraw {
+    return (this.draws[this.taken++] ??= new RepeatedDraw(this.source));
   }
 
   /** @perFrame */
-  private releaseMembers(count: number, source: THREE.BufferGeometry): void {
-    const draws = this.bySource.get(source)!;
-    for (let index = 0; index < count; index++) {
-      const draw = draws[index]!;
+  release(): void {
+    for (let index = 0; index < this.taken; index++) {
+      const draw = this.draws[index]!;
       truncate(draw.members, 0);
       draw.geometry.instanceCount = 0;
     }
+    this.taken = 0;
+  }
+}
+
+/** The repeated draws of one list, pooled by source and material so a run keeps its block's words. */
+export class RepeatedDraws {
+  private readonly poolsOf = perObject((source: THREE.BufferGeometry) =>
+    perObject((_material: THREE.Material) => new RunPool(source))
+  );
+  /** Written only by `take` and `reset`: the pools with a draw taken. */
+  private readonly inUse: RunPool[] = [];
+
+  /** @perFrame */
+  reset(): void {
+    for (let index = 0; index < this.inUse.length; index++) this.inUse[index]!.release();
+    truncate(this.inUse, 0);
   }
 
   /**
-   * A draw of `source` that no run of this list holds since `reset`.
+   * A draw of `source` with `material` that no run of this list holds since `reset`.
    * @perFrame
    */
-  take(source: THREE.BufferGeometry): RepeatedDraw {
-    const index = this.taken.get(source) ?? 0;
-    this.taken.set(source, index + 1);
-    let draws = this.bySource.get(source);
-    if (!draws) this.bySource.set(source, (draws = []));
-    return (draws[index] ??= new RepeatedDraw(source));
+  take(source: THREE.BufferGeometry, material: THREE.Material): RepeatedDraw {
+    const pool = this.poolsOf(source)(material);
+    if (pool.taken === 0) this.inUse.push(pool);
+    return pool.take();
   }
 }

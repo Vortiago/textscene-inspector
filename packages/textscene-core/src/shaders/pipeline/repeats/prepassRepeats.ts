@@ -30,6 +30,7 @@ export class PrepassRepeats {
     surfaces.sort(compareOpaqueOrder);
     repeated.reset();
     mergeRepeats(surfaces, repeated);
+    view.scene = null;
   }
 
   /** @perFrame */
@@ -37,9 +38,12 @@ export class PrepassRepeats {
     this.drawing++;
   }
 
-  /** @perFrame */
+  /**
+   * Lets go of the runs drawn, as a nested level may never merge again.
+   * @perFrame
+   */
   endDrawing(): void {
-    this.drawing--;
+    this.levels[--this.drawing]!.repeated.reset();
   }
 }
 

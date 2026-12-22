@@ -366,7 +366,7 @@ describe('a node update that draws', () => {
     handler.programCache.set(material, new Map([[currentProgram, { updateNodes: [] }]]));
     const run = new RepeatedDraw(new THREE.BoxGeometry());
     const first = new THREE.Object3D();
-    run.start(first);
+    run.start(first, 0);
     run.add(new THREE.Object3D());
     let isNested = false;
     let seenAfterNested: readonly THREE.Object3D[] | null = null;

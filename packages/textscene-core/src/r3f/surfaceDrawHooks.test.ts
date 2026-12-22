@@ -12,6 +12,7 @@ import {
 } from './testing/threePasses';
 import { surfaceDrawHooks, UNRANGED_INSTANCE, type CastRule, type DrawnInstance } from './surfaceDrawHooks';
 import { repeatInstanceOf } from '../shaders/pipeline/repeats/repeatSources';
+import { RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
 import { appendSurfaceLods } from '../resources/meshes/surfaceLods';
 import { countUncountedDraws, subtractUncountedDraws } from './frameProfile/uncountedDraws';
 
@@ -233,5 +234,37 @@ describe('an instance with no range', () => {
 
     expect(box.isEmpty()).toBe(true);
     expect(UNRANGED_INSTANCE.worldBox).toBeUndefined();
+  });
+});
+
+describe('a repeated draw whose first member a nested render culled or refitted after the sort', () => {
+  const RENDERER = {
+    domElement: { width: 100 },
+    getRenderTarget: () => null,
+  } as unknown as THREE.WebGLRenderer;
+
+  function drawnRangeOf(instance: DrawnInstance, sortedLodIndex: number): number {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    geometry.setIndex([0, 2, 1, 1, 2, 3]);
+    appendSurfaceLods(geometry, [[{ edgeLength: 1, indices: [0, 1, 2] }]], [0]);
+    const material = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(geometry, material);
+    const run = new RepeatedDraw(geometry);
+    run.start(mesh, sortedLodIndex);
+    const hooks = surfaceDrawHooks({ drawsColour: true, shadowSide: () => {} }, instance);
+    const scene = new THREE.Scene();
+    hooks.onBeforeRender.call(mesh, RENDERER, scene, camera, run.geometry, material, null!);
+    const { count } = run.geometry.drawRange;
+    hooks.onAfterRender.call(mesh, RENDERER, scene, camera, run.geometry, material, null!);
+    return count;
+  }
+
+  it('still draws every member the sort kept', () => {
+    expect(drawnRangeOf({ ...UNRANGED_INSTANCE, isVisible: false }, 0)).toBe(6);
+  });
+
+  it('draws the LOD the sort grouped them by', () => {
+    expect(drawnRangeOf({ ...UNRANGED_INSTANCE, pickColourLod: () => null }, 1)).toBe(3);
   });
 });

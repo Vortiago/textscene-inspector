@@ -102,7 +102,7 @@ describe('surfaceAtlasInputs', () => {
       return mesh;
     });
     const run = new RepeatedDraw(geometry);
-    run.start(members[0]!);
+    run.start(members[0]!, 0);
     for (const member of members.slice(1)) run.add(member);
     let seen!: T;
     const renderer = {

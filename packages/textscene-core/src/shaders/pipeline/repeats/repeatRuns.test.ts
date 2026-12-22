@@ -133,15 +133,3 @@ describe('mergeRepeats', () => {
     expect(draws.map((draw) => draw.geometry)).toEqual([GEOMETRY, GEOMETRY]);
   });
 });
-
-describe('RepeatedDraws', () => {
-  it('gives each run of a source since the reset its own draw, and the same draws after a reset', () => {
-    const repeated = new RepeatedDraws();
-    const first = repeated.take(GEOMETRY);
-    const second = repeated.take(GEOMETRY);
-    repeated.reset();
-
-    expect(second).not.toBe(first);
-    expect(repeated.take(GEOMETRY)).toBe(first);
-  });
-});

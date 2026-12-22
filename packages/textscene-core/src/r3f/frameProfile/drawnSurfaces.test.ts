@@ -49,8 +49,8 @@ describe('countDrawnSurfaces', () => {
 
   it('counts each member of a repeated draw as an object (render_forward_clustered.cpp:816)', () => {
     const [first, second] = [box(), box()];
-    const run = new RepeatedDraws().take(first.geometry);
-    run.start(first);
+    const run = new RepeatedDraws().take(first.geometry, new THREE.MeshBasicMaterial());
+    run.start(first, 0);
     run.add(second);
     const list = {
       opaque: [{ object: first, geometry: run.geometry, group: null }],

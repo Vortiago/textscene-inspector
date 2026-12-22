@@ -124,6 +124,21 @@ describe('the prepass order', () => {
   });
 });
 
+describe('a drawn prepass', () => {
+  it('lets go of its members when its drawing ends', () => {
+    const material = repeatingMaterial();
+    const repeats = new PrepassRepeats();
+    const surfaces = [surfaceAt(0, material), surfaceAt(0.1, material)];
+    repeats.merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+    const run = repeatedDrawOf(surfaces[0]!.geometry)!;
+    repeats.startDrawing();
+
+    repeats.endDrawing();
+
+    expect(run.members).toEqual([]);
+  });
+});
+
 describe('a prepass nested in another', () => {
   it("leaves the outer prepass's runs as it merged them", () => {
     const material = repeatingMaterial();
@@ -139,10 +154,7 @@ describe('a prepass nested in another', () => {
     const nestedRun = repeatedDrawOf(nested[0]!.geometry)!;
     expect(nestedRun).not.toBe(outerRun);
     expect(nestedRun.members).toHaveLength(2);
-    repeats.endDrawing();
-
     repeats.startDrawing();
-    repeats.merge([], RENDERER, new THREE.Scene(), CAMERA);
     repeats.endDrawing();
 
     expect(nestedRun.members).toEqual([]);

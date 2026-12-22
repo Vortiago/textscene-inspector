@@ -227,7 +227,7 @@ describe('drawsInstances', () => {
   it('does not hold for a member of a repeated draw while three draws its source instanced', () => {
     const member = new THREE.Mesh(unitBoxGeometry());
     const run = new RepeatedDraw(member.geometry);
-    run.start(member);
+    run.start(member, 0);
     let isInstanced = true;
     const renderer = {
       renderBufferDirect: () => void (isInstanced = drawsInstances(member)),

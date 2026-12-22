@@ -35,8 +35,8 @@ export function mergeRepeats(draws: RepeatableDraw[], repeated: RepeatedDraws): 
 
 /** @perFrame */
 function startRun(first: RepeatableDraw, repeated: RepeatedDraws): RepeatedDraw {
-  const run = repeated.take(first.geometry!);
-  run.start(first.object);
+  const run = repeated.take(first.geometry!, first.material);
+  run.start(first.object, first.repeat!.key.lodIndex);
   first.geometry = run.geometry;
   return run;
 }
@@ -46,5 +46,5 @@ function repeatsDraw(previous: RepeatableDraw, draw: RepeatableDraw, repeats: nu
   const before = previous.repeat;
   const repeat = draw.repeat;
   if (!before || !repeat || previous.material !== draw.material) return false;
-  return repeatsPrevious(before, repeat, repeats, Math.min(MAX_REPEATS, repeat.rule!.capacity));
+  return repeatsPrevious(before, repeat, repeats, Math.min(MAX_REPEATS, repeat.capacity));
 }
