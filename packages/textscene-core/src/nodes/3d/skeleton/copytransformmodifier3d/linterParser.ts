@@ -17,31 +17,28 @@ import { familyValidator } from '../../../../linter/validators/indexedFamily.js'
 import { COPY_TRANSFORM_MODIFIER_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { boneConstraintBaseLeaves } from '../boneconstraint3d/linterParser.js';
 
-/** Godot casts each flags leaf to `int` before the setter (copy_transform_modifier_3d.cpp:42-46). */
-const FLAGS_WIDTH = 'int32';
-
 /**
  * The five leaves CopyTransformModifier3D adds to `settings/<i>/`
  * (copy_transform_modifier_3d.cpp:90-94). Keyed by leaf name.
  */
 const OWN_LEAVES: Readonly<Record<string, PropertyValidator>> = {
-  // Bare assignment: copy_transform_modifier_3d.cpp:120
+  // Bare assignment: copy_transform_modifier_3d.cpp:120. `_set` casts each flags leaf to `int` (:42-46).
   copy: hintedBitField('copy', {
     hinted: 'copy_transform_modifier_3d.cpp:90',
     labels: COPY_TRANSFORM_FLAG_NAMES,
-    width: FLAGS_WIDTH,
+    width: 'int32',
   }),
   // Bare assignment: copy_transform_modifier_3d.cpp:133
   axes: hintedBitField('axes', {
     hinted: 'copy_transform_modifier_3d.cpp:91',
     labels: AXIS_FLAG_NAMES,
-    width: FLAGS_WIDTH,
+    width: 'int32',
   }),
   // Bare assignment: copy_transform_modifier_3d.cpp:146
   invert: hintedBitField('invert', {
     hinted: 'copy_transform_modifier_3d.cpp:92',
     labels: AXIS_FLAG_NAMES,
-    width: FLAGS_WIDTH,
+    width: 'int32',
   }),
   // copy_transform_modifier_3d.cpp:93, BOOL, no hint, and set_relative assigns
   // (copy_transform_modifier_3d.cpp:303). The key is hidden while the setting references a node
