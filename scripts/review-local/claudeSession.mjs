@@ -6,6 +6,19 @@ import { REPO_ROOT } from '../repoRoot.mjs';
 /** On Windows an npm install writes a script, and Node starts none without a shell. */
 const NOT_FOUND = 'expected `claude` on the PATH, on Windows the `claude.exe` of the native install';
 
+/** Why the session of a JSON answer failed: some answers hold a list of errors and no result. */
+export const failureReason = ({ result, errors, subtype }) => result ?? errors?.join(', ') ?? subtype;
+
+/** The reason stands behind the numbers of the session's use, so the start of an answer does not show it. */
+function reasonIn(answer) {
+  try {
+    return failureReason(JSON.parse(answer));
+  } catch {
+    // A session that fails before its review writes plain words.
+    return answer.slice(0, 300);
+  }
+}
+
 /** What `session` writes. A child of it can hold its output open, so the limit also ends the wait. */
 async function outputOf(session, limitMs) {
   const limit = AbortSignal.timeout(limitMs);
@@ -14,7 +27,7 @@ async function outputOf(session, limitMs) {
       text(session.stdout),
       once(session, 'close', { signal: limit }),
     ]);
-    if (code !== 0) throw new Error(`claude ended with ${signal ?? code}: ${answer.slice(0, 300)}`);
+    if (code !== 0) throw new Error(`claude ended with ${signal ?? code}: ${reasonIn(answer)}`);
     return answer;
   } catch (error) {
     if (limit.aborted)

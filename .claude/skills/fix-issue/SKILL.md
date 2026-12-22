@@ -47,11 +47,12 @@ Resolve these before any code:
 
 Create one task for each item below, and keep the list current:
 
-1. One task for each red-green cycle (one behaviour each).
-2. Clean Code pass.
-3. STE pass.
-4. Checks.
-5. Commit, push and pull request.
+1. If the change ports engine code, the family table of `scripts/pr-state/README.md`, before any code.
+2. One task for each red-green cycle (one behaviour each).
+3. Clean Code pass.
+4. STE pass.
+5. Checks.
+6. Commit, push and pull request.
 
 ## 5. Red, green, refactor
 
@@ -94,9 +95,9 @@ Check these first, because they are the ones that escape:
 The Clean Code rules say: fix a problem you find now, in this change. So:
 
 - Fix a bug, a wrong comment or dead code that you find on the way, in this pull request.
-- Never open a follow-up issue on your own.
-- If a problem is truly outside the issue's scope, ask the user. Open an issue only when
-  the user agrees.
+- Open an issue on your own only for a review finding that main has too. AGENTS.md says when.
+- If another problem is truly outside the issue's scope, ask the user. Open an issue for it only
+  when the user agrees.
 
 ## 9. Checks
 
@@ -110,11 +111,12 @@ request. If a hook or a CI job fails, fix the cause and push again.
 3. If you fix an important or a pre-existing finding, commit the fix and go back to step 2.
 4. Push the branch.
 5. If the branch has no pull request, open one with `Closes #<n>` in the body.
-6. Reply to each comment of the Claude review and resolve it. See the `pr-description` skill.
-7. If the review leads to a fix, commit it, go back to step 2 and ask for a review of the new head.
-8. Run `pnpm pr:state --pr <n> --out <file>` and close what it lists. See `scripts/pr-state/README.md`.
-9. If step 8 leads to a commit, go back to step 2.
-10. Report the result to the user: for a rendering change, the measurement against Godot first. Do
+6. If no Claude review of the head started, take the `claude-review` label off and add it again.
+7. Reply to each comment of the Claude review and resolve it. See the `pr-description` skill.
+8. If a comment leads to a fix, commit it and go back to step 2.
+9. Run `pnpm pr:state --pr <n> --out <file>` and close what it lists. See `scripts/pr-state/README.md`.
+10. If step 9 leads to a commit, go back to step 2.
+11. Report the result to the user: for a rendering change, the measurement against Godot first. Do
     not start the next issue.
 
 Keep the `in-progress` label while the pull request is open, so that no other session

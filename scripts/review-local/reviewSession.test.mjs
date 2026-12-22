@@ -129,9 +129,28 @@ describe('parseReviewAnswer', () => {
     expect(parseReviewAnswer(answer({ result }))[0].severity).toBe(read);
   });
 
-  it('gives the words of every finding when one of them does not read', () => {
-    const result = report([reported, { file: 'b.ts' }]);
+  it.each([
+    ['finding', report([reported, { file: 'b.ts' }])],
+    ['quote', report([{ ...reported, summary: 'a '.repeat(200) }, reported]).replace('Two', '"Two"')],
+  ])('gives the words of every finding when one %s does not read', (_, result) => {
     expect(() => parseReviewAnswer(answer({ result }))).toThrow('It counts twice. Fix: count once.');
+  });
+
+  it.each([
+    ['on an indented line', `[\n  ${JSON.stringify(reported)}]\n\nRead every file.`],
+    ['before a space', `[\n  ${JSON.stringify(reported)}\n] \n\nRead every file.`],
+    [
+      'below a line that ends with a bracket',
+      '[\n  {"file": "a.ts", "severity": "nit", "summary": "a", "at": [1]\n}]',
+    ],
+  ])('reads a list whose last bracket stands %s (edge case)', (_, result) => {
+    expect(parseReviewAnswer(answer({ result }))).toHaveLength(1);
+  });
+
+  it('reads a review that was refused another command on the fetched commit', () => {
+    const command = 'git show refs/code-review/origin-head:AGENTS.md > /tmp/agents.md';
+    const denials = [{ tool_name: 'Bash', tool_input: { command } }];
+    expect(parseReviewAnswer(answer({ permission_denials: denials }))).toHaveLength(1);
   });
 
   it.each([`${REPO_ROOT}/a/one.ts`, './a/one.ts'])('gives the file %s its path in the repository', (file) => {
@@ -157,6 +176,11 @@ describe('parseReviewAnswer', () => {
   };
   it.each([
     ['a review that stopped', answer({ is_error: true, result: 'usage limit' }), 'usage limit'],
+    [
+      'a review that stopped with no result',
+      answer({ subtype: 'error_max_turns', result: undefined, errors: ['Reached maximum number of turns'] }),
+      'Reached maximum number of turns',
+    ],
     ['a review with no list of findings', answer({ result: 'Looks good.' }), 'no list of findings'],
     [
       'a last list that does not read, whatever list comes before it',

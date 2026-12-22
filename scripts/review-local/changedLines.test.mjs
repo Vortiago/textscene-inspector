@@ -11,6 +11,10 @@ const DIFF = [
   '@@ -40,2 +40,0 @@',
   '-if (!mesh) return;',
   '-',
+  '@@ -60,2 +58 @@',
+  '-if (!mesh) return;',
+  '-const a = 1;',
+  '+const a = 2;',
   '--- a/gone.ts',
   '+++ /dev/null',
   '@@ -1 +0,0 @@',
@@ -18,7 +22,7 @@ const DIFF = [
 ].join('\n');
 
 describe('changedLineTest', () => {
-  const isChanged = changedLineTest(['a.ts', 'gone.ts'], DIFF);
+  const isChanged = changedLineTest({ changed: ['a.ts', 'mode.ts'], deleted: ['gone.ts'] }, DIFF);
   const isChangedAt = (path) => (line) => isChanged({ path, line });
 
   it('tells the lines a hunk adds from the ones around it', () => {
@@ -27,6 +31,14 @@ describe('changedLineTest', () => {
 
   it('counts the line on each side of a removed one, where a review reports what is now missing', () => {
     expect([39, 40, 41, 42].map(isChangedAt('a.ts'))).toEqual([false, true, true, false]);
+  });
+
+  it('counts the line on each side of a hunk that removes more than it adds', () => {
+    expect([56, 57, 58, 59, 60].map(isChangedAt('a.ts'))).toEqual([false, true, true, true, false]);
+  });
+
+  it('counts no line of a file whose mode alone changed (edge case)', () => {
+    expect(isChanged({ path: 'mode.ts', line: 7 })).toBe(false);
   });
 
   it('counts a finding on a whole file as one on a changed line', () => {

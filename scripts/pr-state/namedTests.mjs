@@ -16,7 +16,7 @@ export function testReference(cell) {
 const isEngineTest = ({ path }) => path.endsWith('.engine.test.mjs');
 
 /** Vitest tests a pattern against the full name of a case, in the form that a table writes it. */
-const patternOf = ({ name }) => RegExp.escape(name);
+const patternOf = ({ name }) => `^${RegExp.escape(name)}(?: > |$)`;
 
 function runOf(references, options) {
   return {

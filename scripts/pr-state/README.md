@@ -11,8 +11,9 @@ tables name, also a test that starts Godot.
 ## The family
 
 One row for each case of the engine code that the change ports: an overload, a light type, an import
-form, or an input of a sort or of a cache key. Write the table before the code. A change that ports no
-engine code has one row, which says why with `does not apply:`.
+form, or an input of a sort or of a cache key. Write the table before the code: `pnpm pr:state --out <file>`
+writes the empty one with no pull request. A change that ports no engine code has one row, which says why
+with `does not apply:`.
 
 ```markdown
 ## Family
@@ -50,7 +51,7 @@ review needs none: the report lists it.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason
   alone does not decline a finding.
 - `filed` names the issue and the line on main that holds the fault. A fault on a line that the pull
-  request adds is never filed: fix it.
+  request adds, or next to one that it only removes, is never filed: fix it.
 - `duplicate` names a finding on the same commit whose row is `fixed`, `declined` or `filed`. The same
   finding on a later commit is no duplicate, because the fix did not hold. A fault on a line that the
   pull request adds is no duplicate of a filed one either.

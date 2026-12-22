@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { PLAIN_DIFF } from '../gitDiff.mjs';
-import { git, treeHolds } from '../githooks/changes.mjs';
+import { git, parseNameStatus, treeHolds } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { changedLineTest } from './changedLines.mjs';
 import { answerOf } from './claudeSession.mjs';
@@ -79,7 +79,7 @@ const session = {
   code,
   args: reviewArguments(readFileSync(join(REPO_ROOT, GITHUB_REVIEW), 'utf8'), branch),
   isOnChangedLine: changedLineTest(
-    git('diff', '--name-only', '--no-renames', code.base, code.commit).split('\n'),
+    parseNameStatus(git('diff', '--name-status', '--no-renames', code.base, code.commit)),
     git('diff', '-U0', '--no-renames', ...PLAIN_DIFF, code.base, code.commit)
   ),
 };

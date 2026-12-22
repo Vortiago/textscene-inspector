@@ -30,7 +30,7 @@ describe('vitestRuns', () => {
 
   it('runs the tests that need Godot with their own configuration', () => {
     const [plain, engine] = vitestRuns([reference('a.test.ts', 'a'), ENGINE]);
-    expect(plain).toEqual({ options: ['--testNamePattern', RegExp.escape('a')], paths: ['a.test.ts'] });
+    expect(plain).toEqual({ options: ['--testNamePattern', expect.any(String)], paths: ['a.test.ts'] });
     expect(engine.options.slice(-2)).toEqual(['--config', 'scripts/godot-ref/vitest.config.ts']);
     expect(engine.paths).toEqual([ENGINE.path]);
   });
@@ -53,6 +53,12 @@ describe('vitestRuns', () => {
       false,
     ]);
     expect(paths).toEqual(['a.test.ts']);
+  });
+
+  it('runs each case of a named suite, and none of a suite whose name only holds the same words', () => {
+    const [{ options }] = vitestRuns([reference('a.test.ts', 'hooks')]);
+    const names = ['hooks > keeps a', 'hooks of a frame > keeps a', 'draw hooks > keeps a'];
+    expect(names.filter((fullName) => new RegExp(options[1]).test(fullName))).toEqual(['hooks > keeps a']);
   });
 
   it('starts none for no file at all (edge case)', () => {

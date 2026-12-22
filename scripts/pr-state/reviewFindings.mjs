@@ -18,11 +18,24 @@ const REVIEWER_BOTS = new Set(['claude[bot]', CODEX_LOGIN]);
 const isReviewer = ({ user, author_association: association }) =>
   REVIEWER_BOTS.has(user?.login) || association === 'OWNER';
 
+const isUntouched = (line) => line.startsWith(' ');
+
 /** The header of a hunk, and git's note on a file with no last newline. */
 const NO_LINE_OF_THE_FILE = /^(?:@@|\\)/;
 
-/** The lines a comment covers: the last ones of its hunk, with each line the change removed between them. */
-function coveredLines({ diff_hunk: hunk, original_line: last, original_start_line: first }) {
+const countOf = (lines, sign) => lines.filter((line) => line.startsWith(sign)).length;
+
+/** Whether the change right above `lines[start]` removes more than it adds: a line is now missing there. */
+function isBelowGap(lines, start) {
+  const change = lines.slice(
+    lines.findLastIndex((line, index) => index < start && isUntouched(line)) + 1,
+    start
+  );
+  return countOf(change, '-') > countOf(change, '+');
+}
+
+/** Whether the change left alone the last lines of the hunk, which a comment covers, and the place above. */
+function isLeftAlone({ diff_hunk: hunk, original_line: last, original_start_line: first }) {
   const lines = hunk.split('\n').filter((line) => !NO_LINE_OF_THE_FILE.test(line));
   let left = last && first ? last - first + 1 : 1;
   let start = lines.length;
@@ -30,10 +43,8 @@ function coveredLines({ diff_hunk: hunk, original_line: last, original_start_lin
     start -= 1;
     if (!lines[start].startsWith('-')) left -= 1;
   }
-  return lines.slice(start);
+  return lines.slice(start).every(isUntouched) && !isBelowGap(lines, start);
 }
-
-const isUntouched = (line) => line.startsWith(' ');
 
 /** From a removed line to an added one, the numbers count lines of two files, with the change between. */
 const isAcrossSides = ({ side, start_side: startSide }) => Boolean(startSide) && startSide !== side;
@@ -60,7 +71,7 @@ export function parseReviewComments(text, count) {
         place: line ? `${path}:${line}` : path,
         commit,
         isOnGitHub: true,
-        isOnAddedLine: isAcrossSides(comment) || !coveredLines(comment).every(isUntouched),
+        isOnAddedLine: isAcrossSides(comment) || !isLeftAlone(comment),
         needsRow: true,
         url,
       };

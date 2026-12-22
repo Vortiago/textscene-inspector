@@ -49,6 +49,10 @@ describe('logPathOf', () => {
     expect(logPathOf('claude/draws')).not.toBe(logPathOf('claude-draws'));
   });
 
+  it('gives a detached HEAD none, since every change on one would share it', () => {
+    expect(() => logPathOf('HEAD')).toThrow('expected a branch to be checked out');
+  });
+
   it('puts the file of a branch with a slash in the folder itself (edge case)', () => {
     expect(dirname(logPathOf('claude/draws'))).toBe(dirname(logPathOf('main')));
   });

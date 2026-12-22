@@ -16,20 +16,22 @@ const linesOf = (text) => text.split('\n').map((line) => line.trim());
 
 const REPORT_HEADING = '# Pull request state\n';
 
-/** The first heading of a hand-written table, and the text below it. */
-const FROM_FIRST_TABLE = new RegExp(
-  `^(?:${Object.values(TABLES)
-    .map(({ heading }) => heading)
-    .join('|')})\\s*$[^]*`,
-  'm'
-);
+/** A report quotes the words of a review, which can hold the text of the line that ends it. */
+const END_OF_REPORT_LINE = new RegExp(`^${RegExp.escape(END_OF_REPORT)}\\s*$`, 'm');
+
+const holdsTable = (stateFile) =>
+  Object.values(TABLES).some(({ heading }) => linesOf(stateFile).includes(heading));
 
 /** The text of a state file below its report. A file with no report is all written by hand. */
 export function handWrittenPart(stateFile) {
-  const end = stateFile.indexOf(END_OF_REPORT);
-  if (end !== -1) return stateFile.slice(end + END_OF_REPORT.length).trimStart();
+  const end = END_OF_REPORT_LINE.exec(stateFile);
+  if (end) return stateFile.slice(end.index + end[0].length).trimStart();
   if (!stateFile.startsWith(REPORT_HEADING)) return stateFile;
-  return FROM_FIRST_TABLE.exec(stateFile)?.[0] ?? '';
+  // With no line between them, nothing tells the notes of a person from the report that a run writes again.
+  if (holdsTable(stateFile)) {
+    throw new Error(`expected this line above the first note of the state file: ${END_OF_REPORT}`);
+  }
+  return '';
 }
 
 const emptyTable = ({ heading, columns }) =>
@@ -71,7 +73,13 @@ function readTable(lines, { heading, columns }) {
     return { rows: [], faults: [`No \`${heading}\` table with the columns ${titles}.`] };
   }
   const rows = [];
-  const faults = strayRows.map((row) => `A blank line ends the \`${heading}\` table before this row: ${row}`);
+  const headings = lines.filter((line) => line === heading).length;
+  const faults = [
+    ...(headings > 1
+      ? [`Expected one \`${heading}\` heading, found ${headings}: put its rows in one table.`]
+      : []),
+    ...strayRows.map((row) => `A blank line ends the \`${heading}\` table before this row: ${row}`),
+  ];
   for (const row of body) {
     const cells = splitRow(row);
     const filled = cells.filter(Boolean).length;

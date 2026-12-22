@@ -1,6 +1,7 @@
 import { relative, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
 import { REPO_ROOT } from '../repoRoot.mjs';
+import { failureReason } from './claudeSession.mjs';
 
 /** `--flag value` and `--flag "a value"`, the two forms in the workflow's `claude_args`. */
 const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
@@ -73,18 +74,35 @@ function splitReport(report) {
   const lines = report.split('\n');
   const start = lines.findLastIndex((line) => LIST_START.test(line));
   if (start === -1) return { words: report };
-  const length = lines.slice(start).findIndex((line) => line.endsWith(']') && !line.startsWith(' ')) + 1;
-  const list = lines.splice(start, length).join('\n');
+  const list = lines.splice(start, listLength(lines.slice(start))).join('\n');
   return { list, words: lines.join('\n') };
 }
 
-function parseJson(text, what) {
+/** How many lines the list on the first one takes: all of them for a list that does not read. */
+function listLength(lines) {
+  const isEnd = (line, index) => line.trimEnd().endsWith(']') && isJson(lines.slice(0, index + 1).join('\n'));
+  return lines.findIndex(isEnd) + 1 || lines.length;
+}
+
+function isJson(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseAnswer(text) {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Error(`expected ${what}, got: ${text.slice(0, 200)}`, { cause: error });
+    throw new Error(`expected a JSON answer, got: ${text.slice(0, 200)}`, { cause: error });
   }
 }
+
+/** The answer does not say whether the session tried a refused read of the bar again. */
+const READS_THE_BAR = /git fetch\b.*refs\/code-review\/|refs\/code-review\/[\w-]+:REVIEW\.md/;
 
 /**
  * The findings of a completed review. Another review throws, so that it never reads as a clean one.
@@ -93,28 +111,28 @@ function parseJson(text, what) {
  * @returns {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnAddedLine'>[]}
  */
 export function parseReviewAnswer(text) {
-  const {
-    is_error: isError,
-    subtype,
-    result,
-    permission_denials: denials = [],
-  } = parseJson(text, 'a JSON answer');
-  if (isError || subtype !== 'success') throw new Error(`the review did not complete: ${result ?? subtype}`);
-  // The answer does not say whether the session tried the refused fetch again, so its group runs again.
-  const isBarRefused = denials.some(({ tool_input: input }) => input?.command?.includes('refs/code-review/'));
+  const answer = parseAnswer(text);
+  const { is_error: isError, subtype, result, permission_denials: denials = [] } = answer;
+  if (isError || subtype !== 'success') {
+    throw new Error(`the review did not complete: ${failureReason(answer)}`);
+  }
+  const isBarRefused = denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command));
   const { list, words } = splitReport(result);
-  if (isBarRefused || BAR_LEFT_OUT.test(words)) throw new Error('the review did not follow REVIEW.md');
+  if (isBarRefused || BAR_LEFT_OUT.test(words)) {
+    throw new Error(`the review did not follow REVIEW.md: ${result}`);
+  }
   if (!list) throw new Error(`the review ended with no list of findings: ${result.slice(0, 200)}`);
   return findingsOf(list);
 }
 
 /** A list that does not read is in no log, so its error holds the words of the review. */
 function findingsOf(list) {
-  const reported = parseJson(list, 'a JSON array of findings');
   try {
-    return reported.map(findingOf);
+    return JSON.parse(list).map(findingOf);
   } catch (error) {
-    throw new Error(`${error.message}, in this list:\n${list}`, { cause: error });
+    throw new Error(`expected a JSON array of findings: ${error.message}, in this list:\n${list}`, {
+      cause: error,
+    });
   }
 }
 

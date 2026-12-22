@@ -41,15 +41,25 @@ describe('parseReviewComments', () => {
     expect(finding.isOnAddedLine).toBe(false);
   });
 
-  const HUNK = '@@ -1,3 +1,4 @@\n+  added();\n   first();\n-  removed();\n   second();\n   third();';
+  const HUNK =
+    '@@ -1,3 +1,4 @@\n+  added();\n   first();\n-  removed();\n   second();\n   third();\n   fourth();';
 
   it.each([
-    ['its last line alone', { original_line: 4 }, false],
-    ['two lines the change left alone', { original_start_line: 3, original_line: 4 }, false],
-    ['a range the change removed a line from', { original_start_line: 2, original_line: 4 }, true],
-    ['a range that starts on an added line', { original_start_line: 1, original_line: 4 }, true],
+    ['its last line alone', { original_line: 5 }, false],
+    ['two lines the change left alone', { original_start_line: 4, original_line: 5 }, false],
+    ['a range right below a removed line', { original_start_line: 3, original_line: 5 }, true],
+    ['a range the change removed a line from', { original_start_line: 2, original_line: 5 }, true],
+    ['a range that starts on an added line', { original_start_line: 1, original_line: 5 }, true],
   ])('reads every line a comment covers: %s', (_, lines, isOnAddedLine) => {
     expect(findingsOf(comment({ diff_hunk: HUNK, ...lines }))[0].isOnAddedLine).toBe(isOnAddedLine);
+  });
+
+  it.each([
+    ['removes more than it adds', '-  if (!mesh) return;\n-  const a = 1;\n+  const a = 2;', true],
+    ['puts a line in the place of each it removes', '-  const a = 1;\n+  const a = 2;', false],
+  ])('reads the change right above a comment that %s', (_, change, isOnAddedLine) => {
+    const hunk = `@@ -10,3 +10,2 @@\n${change}\n   draw();`;
+    expect(findingsOf(comment({ diff_hunk: hunk }))[0].isOnAddedLine).toBe(isOnAddedLine);
   });
 
   it('counts a range from a removed line to an added one as one on an added line', () => {

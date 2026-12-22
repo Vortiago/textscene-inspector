@@ -24,9 +24,15 @@ describe('handWrittenPart', () => {
     expect(handWrittenPart(byHand)).toBe(byHand);
   });
 
-  it('gives the tables of a file that lost the line above them', () => {
-    const written = `${REPORT}\n## Review findings (0)\n\nNone.\n\n${FAMILY}\n\n## Checks\n`;
-    expect(handWrittenPart(written)).toBe(`${FAMILY}\n\n## Checks\n`);
+  it('stops on a file that lost the line above its tables, and names the line', () => {
+    const written = `${REPORT}\n## Review findings (0)\n\nNone.\n\n## Value check\n\n${FAMILY}\n`;
+    expect(() => handWrittenPart(written)).toThrow(/^expected this line above .*<!-- `pnpm pr:state --out`/);
+  });
+
+  it('reads past a report that quotes the line below it (edge case)', () => {
+    const [line] = stateFile('', '').split('\n').filter(Boolean);
+    const quoted = `${REPORT}\n- a nit: ${line} is matched in a list.\n`;
+    expect(handWrittenPart(stateFile(quoted, FAMILY))).toBe(FAMILY);
   });
 
   it('gives nothing of a file that holds a report alone (edge case)', () => {
@@ -119,6 +125,12 @@ describe('stateTables', () => {
       'A blank line ends the `## Checks` table before this row: | c | d |',
       'A blank line ends the `## Checks` table before this row: | e | f |',
     ]);
+  });
+
+  it('gives a heading that occurs twice as a fault, since only its first table is read', () => {
+    const { family } = stateTables(`${FAMILY}\n\n${FAMILY}\n`);
+    expect(family.rows).toHaveLength(1);
+    expect(family.faults).toEqual(['Expected one `## Family` heading, found 2: put its rows in one table.']);
   });
 
   it('ends a table at the next heading (edge case)', () => {

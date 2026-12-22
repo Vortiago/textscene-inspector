@@ -24,6 +24,14 @@ describe('answerOf', () => {
     );
   });
 
+  it.each([
+    ['its errors', { subtype: 'error_max_turns', usage: 'a'.repeat(400), errors: ['too many turns'] }],
+    ['its result', { usage: 'a'.repeat(400), result: 'too many turns' }],
+  ])('gives the reason of a failed session from %s, wherever its answer holds it', async (_, answer) => {
+    const script = `console.log(${JSON.stringify(JSON.stringify(answer))}); process.exitCode = 1`;
+    await expect(sessionOf(script)).rejects.toThrow('claude ended with 1: too many turns');
+  });
+
   it('says that a session passed its limit', async () => {
     await expect(sessionOf('setInterval(() => {}, 1000)', { limitMs: 100 })).rejects.toThrow(
       'claude passed its limit of 0.1 seconds'
