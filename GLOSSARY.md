@@ -1194,7 +1194,7 @@ One camera's depth of the **occluders**, cast as one ray per pixel at a few thou
 _Avoid_: "depth buffer", which is the GPU's, and "HZB" alone.
 
 **Repeated draw** (`RepeatedDraw` in `shaders/pipeline/repeats/repeatedDraw.ts`):
-One instanced draw of a run of equal surfaces: consecutive draws in a sorted list with one material, mesh, surface, depth layer, light flags, LOD and mirror. Godot calls a run's members repeats. The colour, alpha and depth prepass passes draw them, and each member keeps its own instance record (ADR-0125).
+One instanced draw of a run of equal surfaces. A run is consecutive draws in a sorted list with one material, mesh, surface, depth layer, lightmap, projector and soft-shadow flags, LOD and mirror. Godot calls a run's members repeats. The colour pass, the alpha pass and the depth prepass draw them. Each member keeps its own instance record (ADR-0125).
 _Avoid_: "batch" and "joined batch", which name 2D canvas draws, and "MultiMesh", whose instances one node owns.
 
 **Arena range** (`BlockArena` in `shaders/uniforms/blockArena.ts`):
