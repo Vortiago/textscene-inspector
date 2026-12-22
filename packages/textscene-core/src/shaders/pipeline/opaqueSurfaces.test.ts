@@ -20,12 +20,31 @@ const box = () => new THREE.BoxGeometry();
 const isAny = () => true;
 
 describe('visibleSurfaces', () => {
+  it("gives each surface its nearest Group's render order, as three's list holds it", () => {
+    const [outer, inner, holder] = [new THREE.Group(), new THREE.Group(), new THREE.Object3D()];
+    outer.renderOrder = 1;
+    inner.renderOrder = 2;
+    holder.renderOrder = 9;
+    const [loose, grouped, deep] = [0, 1, 2].map(() => new THREE.Mesh(box(), new THREE.MeshBasicMaterial()));
+    outer.add(grouped!, inner);
+    inner.add(holder);
+    holder.add(deep!);
+
+    const surfaces = visibleSurfaces(scene(loose!, outer), camera(), isAny);
+
+    expect(surfaces.map(({ object, groupOrder }) => [object, groupOrder])).toEqual([
+      [loose, 0],
+      [grouped, 1],
+      [deep, 2],
+    ]);
+  });
+
   it('keeps each surface the filter keeps', () => {
     const kept = new THREE.MeshBasicMaterial();
     const mesh = new THREE.Mesh(box(), kept);
 
     expect(visibleSurfaces(scene(mesh), camera(), (material) => material === kept)).toEqual([
-      { object: mesh, material: kept, group: null, geometry: mesh.geometry },
+      { object: mesh, material: kept, group: null, geometry: mesh.geometry, groupOrder: 0 },
     ]);
   });
 
@@ -85,7 +104,7 @@ describe('drawsOutsideList', () => {
     mesh.onBeforeRender = () => during.push(drawsOutsideList());
     const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
 
-    const surface = { object: mesh, material, group: null, geometry: mesh.geometry };
+    const surface = { object: mesh, material, group: null, geometry: mesh.geometry, groupOrder: 0 };
     drawSurface(renderer, scene(mesh), camera(), surface, material);
 
     expect([...during, drawsOutsideList()]).toEqual([true, false]);

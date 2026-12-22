@@ -3,10 +3,11 @@ import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
-import { compareMaterialOrder, groupOrderOf, installGodotOpaqueOrder } from './opaqueOrder';
+import { compareMaterialOrder, installGodotOpaqueOrder } from './opaqueOrder';
 import { drawOrderUserData } from './drawOrder';
 import type { OpaqueDrawKey } from '../../godot/rendering/drawSort';
 import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
+import { nearestGroupOrder } from '../../r3f/testing/paintOrder';
 
 const CAMERA = new THREE.PerspectiveCamera();
 
@@ -43,7 +44,15 @@ function sortedOpaqueList(scene: THREE.Scene, order: OpaqueOrder | null): THREE.
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
     const z = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).z;
-    list.push(mesh, mesh.geometry, mesh.material as THREE.Material, groupOrderOf(mesh), -z, null, CAMERA);
+    list.push(
+      mesh,
+      mesh.geometry,
+      mesh.material as THREE.Material,
+      nearestGroupOrder(mesh),
+      -z,
+      null,
+      CAMERA
+    );
   });
   list.sort(order, null);
   return list.opaque.map((item) => item.object);
@@ -171,36 +180,5 @@ describe('compareMaterialOrder', () => {
     const order = { priority: 0, shaderRank: 1, materialRank: 1 };
 
     expect(compareMaterialOrder(ranked(order), ranked(order))).toBe(0);
-  });
-});
-
-describe('groupOrderOf', () => {
-  it("reads the nearest Group's render order", () => {
-    const [outer, inner, mesh] = [new THREE.Group(), new THREE.Group(), new THREE.Mesh()];
-    outer.renderOrder = 1;
-    inner.renderOrder = 2;
-    outer.add(inner);
-    inner.add(mesh);
-
-    expect(groupOrderOf(mesh)).toBe(2);
-  });
-
-  it('reads zero for an object under no Group', () => {
-    const scene = new THREE.Scene();
-    const mesh = new THREE.Mesh();
-    scene.add(mesh);
-
-    expect(groupOrderOf(mesh)).toBe(0);
-  });
-
-  it("skips an ancestor that is not a Group, and the object's own render order", () => {
-    const [group, holder, mesh] = [new THREE.Group(), new THREE.Object3D(), new THREE.Mesh()];
-    group.renderOrder = 3;
-    holder.renderOrder = 9;
-    mesh.renderOrder = 7;
-    group.add(holder);
-    holder.add(mesh);
-
-    expect(groupOrderOf(mesh)).toBe(3);
   });
 });

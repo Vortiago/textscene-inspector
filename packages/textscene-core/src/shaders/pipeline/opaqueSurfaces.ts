@@ -13,8 +13,8 @@ export interface Surface {
   readonly group: THREE.GeometryGroup | null;
   geometry: THREE.BufferGeometry;
   repeat?: SurfaceRepeat | null;
-  /** three's `groupOrder` of the object, written by a pass before it sorts its surfaces. */
-  groupOrder?: number;
+  /** three's `groupOrder`: the nearest Group's render order (r187 `WebGLRenderer.js:1872-1882`). */
+  readonly groupOrder: number;
 }
 
 /** Scratch for one walk: three renders one scene at a time. */
@@ -48,7 +48,7 @@ export function visibleSurfaces<Arg = undefined>(
   walk.isDrawn = isDrawn as typeof walk.isDrawn;
   walk.arg = arg;
   walk.surfaces = [];
-  scene.traverseVisible(collectSurfaces);
+  walkVisible(scene, 0);
   return walk.surfaces;
 }
 
@@ -58,25 +58,39 @@ const isDrawnObject = (object: THREE.Object3D): object is DrawnObject => {
   return isMesh === true || isPoints === true || isLine === true;
 };
 
-/** @perFrame */
-function collectSurfaces(child: THREE.Object3D): void {
-  if (!isDrawnObject(child) || !child.layers.test(walk.camera!.layers)) return;
-  if (child.frustumCulled && !frustum.intersectsObject(child)) return;
-  collectObjectSurfaces(child);
+/**
+ * `traverseVisible` with the group order three carries down its own walk (r187 `WebGLRenderer.js:1872-1882`).
+ * @perFrame
+ */
+function walkVisible(object: THREE.Object3D, groupOrder: number): void {
+  if (!object.visible) return;
+  const isGroupSeen = (object as THREE.Group).isGroup && object.layers.test(walk.camera!.layers);
+  const order = isGroupSeen ? object.renderOrder : groupOrder;
+  collectSurfaces(object, order);
+  const { children } = object;
+  for (let index = 0; index < children.length; index++) walkVisible(children[index]!, order);
 }
 
 /** @perFrame */
-function collectObjectSurfaces(object: DrawnObject): void {
+function collectSurfaces(child: THREE.Object3D, groupOrder: number): void {
+  if (!isDrawnObject(child) || !child.layers.test(walk.camera!.layers)) return;
+  if (child.frustumCulled && !frustum.intersectsObject(child)) return;
+  collectObjectSurfaces(child, groupOrder);
+}
+
+/** @perFrame */
+function collectObjectSurfaces(object: DrawnObject, groupOrder: number): void {
   const { geometry, material } = object;
   if (!Array.isArray(material)) {
-    if (isShown(material)) walk.surfaces.push({ object, material, group: null, geometry });
+    if (isShown(material)) walk.surfaces.push({ object, material, group: null, geometry, groupOrder });
     return;
   }
   const { groups } = geometry;
   for (let index = 0; index < groups.length; index++) {
     const group = groups[index]!;
     const surface = material[group.materialIndex ?? 0];
-    if (surface && isShown(surface)) walk.surfaces.push({ object, material: surface, group, geometry });
+    if (surface && isShown(surface))
+      walk.surfaces.push({ object, material: surface, group, geometry, groupOrder });
   }
 }
 

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { groupOrderOf } from '../../../../shaders/pipeline/opaqueOrder';
+import { nearestGroupOrder } from '../../../../r3f/testing/paintOrder';
 import { painterEnv } from '../../../../r3f/controls/native/testing/painterProps';
 import { emptyIcon } from '../../../../r3f/controls/native/testing/ownIcon';
 import { useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
@@ -218,7 +218,7 @@ describe('<GraphEdit> connections (graph_edit.cpp:1614-1660 _update_connections)
     renderer.scene.instance.traverse((object) => {
       if ((object as THREE.Mesh).isMesh && object.renderOrder === 7) ribbons.push(object as THREE.Mesh);
     });
-    expect(ribbons.map(groupOrderOf)).toEqual([7]);
+    expect(ribbons.map(nearestGroupOrder)).toEqual([7]);
   });
 
   it('draws nothing extra when an endpoint node is missing', async () => {
@@ -331,7 +331,9 @@ describe('<GraphEdit> chrome paint order', () => {
     const inversions = meshes.flatMap((early, i) =>
       meshes
         .slice(i + 1)
-        .filter((late) => late.renderOrder > early.renderOrder && groupOrderOf(early) > groupOrderOf(late))
+        .filter(
+          (late) => late.renderOrder > early.renderOrder && nearestGroupOrder(early) > nearestGroupOrder(late)
+        )
         .map((late) => `${early.renderOrder} drawn after ${late.renderOrder}`)
     );
     expect(inversions).toEqual([]);

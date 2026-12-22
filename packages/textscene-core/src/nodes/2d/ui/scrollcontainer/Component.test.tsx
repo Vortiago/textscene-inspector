@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
-import { groupOrderOf } from '../../../../shaders/pipeline/opaqueOrder';
+import { nearestGroupOrder } from '../../../../r3f/testing/paintOrder';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
@@ -160,10 +160,10 @@ describe('<ScrollContainer> — vertical scrollbar geometry (real-fixture number
     const descendant = allMeshes.find((m) => m.name === 'deepest-descendant')!;
     const bars = allMeshes.filter((m) => m.name !== 'deepest-descendant');
     // Read as three does: from each bar's nearest enclosing group (`canvasPaintOrder.ts`).
-    const orders = bars.map(groupOrderOf).sort((a, b) => a - b);
+    const orders = bars.map(nearestGroupOrder).sort((a, b) => a - b);
     expect(new Set(orders).size).toBe(2);
     // Strictly above every descendant this node ever draws...
-    expect(orders[0]!).toBeGreaterThan(groupOrderOf(descendant));
+    expect(orders[0]!).toBeGreaterThan(nearestGroupOrder(descendant));
     // ...and strictly below the next sibling's own paint slot.
     expect(orders[1]!).toBeLessThan(backKey + 1);
   });
@@ -469,7 +469,7 @@ describe('<ScrollContainer> — scroll hints', () => {
     // `projectObject` sorts by `groupOrder`, the nearest Group's `renderOrder`,
     // first, so a hint group on this node's key paints behind its content.
     const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, { x: 100, y: 500 }));
-    expect(groupOrderOf(meshes[0]!)).toBe(meshes[0]!.renderOrder);
+    expect(nearestGroupOrder(meshes[0]!)).toBe(meshes[0]!.renderOrder);
   });
 
   it('draws the horizontal hint flipped on X at the trailing edge (scroll_container.cpp:647-655)', async () => {

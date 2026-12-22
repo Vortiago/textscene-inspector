@@ -5,10 +5,17 @@
  * Every 2D canvas material skips depth writes, so this comparator decides what covers what.
  */
 import * as THREE from 'three';
-import { groupOrderOf } from '../../shaders/pipeline/opaqueOrder';
 import { isMesh } from './threeNarrow';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../canvasPaintOrder';
 import { WORLD_CANVAS_LAYER } from '../lighting2d/canvasItemPlacement';
+
+/** three's `groupOrder`: the nearest `Group` ancestor's render order, or 0 (r187 `WebGLRenderer.js:1882`). */
+export function nearestGroupOrder(object: THREE.Object3D): number {
+  for (let ancestor = object.parent; ancestor; ancestor = ancestor.parent) {
+    if ((ancestor as THREE.Group).isGroup) return ancestor.renderOrder;
+  }
+  return 0;
+}
 
 /**
  * The key `reversePainterSortStable` (`WebGLRenderLists.js`) sorts by, smallest first:
@@ -19,7 +26,7 @@ import { WORLD_CANVAS_LAYER } from '../lighting2d/canvasItemPlacement';
 export function paintKey(object: THREE.Object3D): [number, number, number] {
   const world = new THREE.Vector3();
   object.getWorldPosition(world);
-  return [groupOrderOf(object), object.renderOrder, -world.z];
+  return [nearestGroupOrder(object), object.renderOrder, -world.z];
 }
 
 /** Orders two `paintKey`s as an array sort does: negative when `a` draws first. */

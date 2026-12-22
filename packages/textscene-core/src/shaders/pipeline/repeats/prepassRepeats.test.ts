@@ -16,7 +16,7 @@ function repeatingMaterial(): THREE.Material {
   return material;
 }
 
-function surfaceAt(x: number, material: THREE.Material): Surface {
+function surfaceAt(x: number, material: THREE.Material, groupOrder = 0): Surface {
   const mesh = new THREE.Mesh(GEOMETRY, material);
   mesh.onBeforeRender = () => {};
   setRepeatInstance(mesh.onBeforeRender, {
@@ -26,7 +26,7 @@ function surfaceAt(x: number, material: THREE.Material): Surface {
   });
   mesh.position.set(x, 0, -5);
   mesh.updateMatrixWorld();
-  return { object: mesh, material, group: null, geometry: GEOMETRY };
+  return { object: mesh, material, group: null, geometry: GEOMETRY, groupOrder };
 }
 
 describe('PrepassRepeats', () => {
@@ -78,14 +78,11 @@ describe('PrepassRepeats', () => {
 });
 
 describe('the prepass order', () => {
-  it("orders by the nearest Group's render order first, as three's list does", () => {
+  it("orders by the group order first, as three's list does", () => {
     const [early, late] = [repeatingMaterial(), repeatingMaterial()];
     Object.assign(early.userData, drawOrderUserData({ priority: 0, shaderRank: 1, materialRank: 1 }));
     Object.assign(late.userData, drawOrderUserData({ priority: 0, shaderRank: 2, materialRank: 1 }));
-    const [grouped, loose] = [surfaceAt(0, early), surfaceAt(1, late)];
-    const group = new THREE.Group();
-    group.renderOrder = 1;
-    group.add(grouped.object);
+    const [grouped, loose] = [surfaceAt(0, early, 1), surfaceAt(1, late)];
     const surfaces = [grouped, loose];
 
     new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
