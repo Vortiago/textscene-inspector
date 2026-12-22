@@ -25,7 +25,13 @@ describe('projectSetting', () => {
     ['an override whose feature has spaces around it', 'a=1\n"a. pc "=15', '15'],
     ['no override whose feature goes on past a slash', 'a=1\na.pc/x=17', '1'],
     ['the last value of an override written twice', 'a=1\na.pc=9\na.pc=10', '10'],
-    ['the next override after one a null erases', 'a=1\na.pc=null\na.linuxbsd=11', '11'],
+    ['the next override after one a null erases', 'a=1\na.pc=9\na.linuxbsd=11\na.pc=null', '11'],
+    [
+      'an override at its first place, erased and written again',
+      'a=1\na.pc=7\na.linux=8\na.pc=null\na.pc=9',
+      '9',
+    ],
+    ['no place for an override from a null before it', 'a=1\na.pc=null\na.linux=8\na.pc=9', '8'],
     ['a string', 'a="plain"\na.linux="lin"', 'lin'],
   ])('reads %s', (_case, lines, value) => {
     expect(settingOf(lines)).toBe(value);
@@ -46,6 +52,15 @@ describe('projectSetting', () => {
     );
     expect(projectSetting(settings, 'test/a')).toBe('2');
     expect(projectSetting(settings, 'test/b')).toBe('1');
+  });
+
+  it.each([
+    ['each write of _custom_features', '_custom_features="demo"\n_custom_features="late"'],
+    ['_custom_features after a null', '_custom_features="demo,late"\n_custom_features=null'],
+  ])('keeps the features of %s', (_case, lines) => {
+    const settings = parseProjectSettings(`${lines}\n[test]\na=1\na.demo=2\nb=1\nb.late=3\n`);
+    expect(projectSetting(settings, 'test/a')).toBe('2');
+    expect(projectSetting(settings, 'test/b')).toBe('3');
   });
 
   it('reads no feature from custom_features, which Godot takes as a setting like any other', () => {

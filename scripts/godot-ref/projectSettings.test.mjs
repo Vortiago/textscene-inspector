@@ -22,6 +22,10 @@ describe('readSetting', () => {
     expect(readSetting('[a]\nb=1\nb=null', 'a/b')).toBeUndefined();
   });
 
+  it('keeps the place of an override that a null erases and a later line writes again', () => {
+    expect(readSetting('[a]\nb=1\nb.pc=7\nb.linux=8\nb.pc=null\nb.pc=9', 'a/b')).toBe('9');
+  });
+
   it('reads no setting from a line inside a string or an array', () => {
     expect(readSetting('[a]\nb="\nc=1\n"\nd=[\n"[e]", ; ]\n]\nf=2', 'a/c')).toBeUndefined();
     expect(readSetting('[a]\nb="\nc=1\n"\nd=[\n"[e]", ; ]\n]\nf=2', 'a/f')).toBe('2');

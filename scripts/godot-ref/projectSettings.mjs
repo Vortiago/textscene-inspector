@@ -1,4 +1,7 @@
-import { featureOverrides } from '../../packages/textscene-core/src/godot/project/features.ts';
+import {
+  featureOverrides,
+  storedSettings,
+} from '../../packages/textscene-core/src/godot/project/features.ts';
 import {
   INITIAL_SCAN_STATE,
   isIncompleteState,
@@ -41,14 +44,15 @@ function writtenSettings(ini) {
 
 /** `name` as the running project reads it, a string without its quotes, or undefined where `ini` has none. */
 export function readSetting(ini, name) {
-  const settings = {};
-  for (const written of writtenSettings(ini)) {
-    const value = written.value.trim();
-    // A null erases the setting (project_settings.cpp:295).
-    if (value === 'null' || value === 'nil') delete settings[written.name];
-    else settings[written.name] = value.replace(/^"([\s\S]*)"$/, '$1');
-  }
+  const settings = storedSettings(
+    writtenSettings(ini).map((written) => [written.name, settingValue(written.value.trim())])
+  );
   return featureOverrides(settings).get(name) ?? settings[name];
+}
+
+/** A string without its quotes, and null for a Nil. */
+function settingValue(value) {
+  return value === 'null' || value === 'nil' ? null : value.replace(/^"([\s\S]*)"$/, '$1');
 }
 
 /** `ini` with no heading and without the settings `isDropped` names, each with all its feature overrides. */

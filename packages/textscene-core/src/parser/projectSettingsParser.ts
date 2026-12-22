@@ -52,6 +52,7 @@ import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
+import { storedSettings } from '../godot/project/features.js';
 import { projectSetting } from './projectSetting.js';
 import { enumOr, parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../godot/rendering/roughnessLimiter.js';
@@ -112,15 +113,10 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
   if (refusal) logger.warn(`[ProjectSettings] Godot stops at line ${refusal.line}: ${refusal.message}`);
   if (assignments.length === 0) return null;
 
-  const written: Record<string, string> = {};
-  for (const { section, key, value } of assignments) {
-    // Godot splits a name across heading and key, and `get_setting` takes it whole.
-    const name = section ? `${section}/${key}` : key;
-    // A null erases the setting (project_settings.cpp:295).
-    if (value === null) delete written[name];
-    else written[name] = value;
-  }
-  return written;
+  // Godot splits a name across heading and key, and `get_setting` takes it whole.
+  return storedSettings(
+    assignments.map(({ section, key, value }) => [section ? `${section}/${key}` : key, value])
+  );
 }
 
 /** Godot's default when the project does not set the scale. */
