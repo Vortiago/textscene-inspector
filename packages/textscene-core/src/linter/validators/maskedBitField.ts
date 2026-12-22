@@ -1,32 +1,24 @@
-/**
- * `BitField` validators. A setter that writes `x = p_flags & MASK` drops bits
- * outside the mask, the error tier, where `layerBitmask` only warns. Membership
- * is not a range: `BREAK_TRIM_MASK` is 224 (`servers/text/text_server.h:120`),
- * so `autowrap_trim_flags = 4` stores 0 though `{ max: 224 }` would pass it.
- */
-
 import { propertyError } from './propertyError.js';
-import { unrepresentableInt } from './intSlot.js';
 import { accepts } from './v.js';
 import type { PropertyValidator } from '../ValidatorRegistry.js';
 import type { Severity } from '../types.js';
-import { markIntSlot, storedNotWritten } from './intSlot.js';
+import { markIntSlot, storedNotWritten, unrepresentableInt } from './intSlot.js';
 import { readIntSlot } from '../../godot/variant/intSlots.js';
+import type { IntWidth } from '../../godot/variant/intWidth.js';
 import { formatCode, valueCode } from './v/codes.js';
 
-/**
- * Bit arithmetic that survives the slot's own width. JS `&`/`|`/`~` coerce
- * through ToInt32, and a `BitField<T>` is int64 with labels up to bit 35
- * (`RenderingServer::ArrayFormat`). BigInt is exact over the whole slot.
- */
-const outsideMask = (num: number, bits: number): boolean => (BigInt(num) & ~BigInt(bits)) !== 0n;
-const insideMask = (num: number, bits: number): number => Number(BigInt(num) & BigInt(bits));
-const bitIsSet = (bit: number, bits: number): boolean => (BigInt(bit) & BigInt(bits)) !== 0n;
+/** A `BitField<T>` holds 64 bits, but the write goes through its 32-bit enum (variant.h:501). */
+type FlagsWidth = Extract<IntWidth, 'int32' | 'uint32'>;
+
+const BIT_FIELD_WIDTH: FlagsWidth = 'uint32';
+
+const bitsOutside = (num: number, bits: number): number => (num & ~bits) >>> 0;
+const bitsInside = (num: number, bits: number): number => (num & bits) >>> 0;
 
 /** `LABEL (bit) | LABEL (bit)` for whichever of `labels` appear in `bits`. */
 function describeBits(labels: Record<number, string>, bits: number): string {
   return Object.entries(labels)
-    .filter(([bit]) => bitIsSet(Number(bit), bits))
+    .filter(([bit]) => bitsInside(Number(bit), bits) !== 0)
     .map(([bit, label]) => `${label} (${bit})`)
     .join(' | ');
 }
@@ -36,8 +28,8 @@ interface BitFieldArm {
   /** The OR of every bit this arm permits. */
   bits: number;
   severity: Severity;
-  /** The diagnostic, given the value Godot reads from the literal. */
-  message: (num: number) => string;
+  /** The diagnostic, given the value Godot reads from the literal and the literal. */
+  message: (num: number, written: string) => string;
 }
 
 /**
@@ -54,15 +46,13 @@ function bitField(
     labels: Record<number, string>;
     arms: readonly [BitFieldArm, ...BitFieldArm[]];
     grounding: { kind: 'enforced' | 'hinted'; cite: string };
+    width: FlagsWidth;
   }
 ): PropertyValidator {
   const validator = accepts(
     (key, value, line) => {
-      // `readIntSlot`, not `IS_VALID_INT_RE`, the grammar of an index inside a key:
-      // Godot reads any number token into an INT slot, so `justification_flags =
-      // 3.0` and `= 2e1` load. `'int64'`, since `BitField<T>` is int64_t and keeps
-      // 4294967295 and 2^32 + 1 intact.
-      const read = readIntSlot(value, undefined, 'int64');
+      // Not `IS_VALID_INT_RE`: an INT slot also takes `3.0` and `2e1`.
+      const read = readIntSlot(value, undefined, opts.width);
       const num = read.stored;
       if (num === null) {
         return propertyError(
@@ -74,15 +64,11 @@ function bitField(
       }
       // A non-finite reads but does not fit, and every bit test below is false
       // for NaN.
-      const refused = unrepresentableInt(name, key, value, line, valueCode(name), num, 'int64');
+      const refused = unrepresentableInt(name, key, value, line, valueCode(name), num, opts.width);
       if (refused) return refused;
       for (const arm of opts.arms) {
-        // `num > arm.bits` first only as a cheap reject: a value whose bits all
-        // lie inside the set cannot exceed it. `outsideMask` is what catches the
-        // in-range non-subsets a max bound would wave through, and it is exact at
-        // every width the slot holds.
-        if (num < 0 || num > arm.bits || outsideMask(num, arm.bits)) {
-          return propertyError(key, line, arm.message(num), valueCode(name), arm.severity);
+        if (bitsOutside(num, arm.bits) !== 0) {
+          return propertyError(key, line, arm.message(num, value.trim()), valueCode(name), arm.severity);
         }
       }
       // Last, after every arm: a value that is both stored differently and
@@ -94,7 +80,7 @@ function bitField(
 
   validator.grounding = opts.grounding;
   // An INT slot: a bit field refuses a literal the tokenizer reads.
-  return markIntSlot(validator, 'int64');
+  return markIntSlot(validator, opts.width);
 }
 
 interface MaskedBitFieldOptions {
@@ -128,11 +114,8 @@ export function maskedBitField(name: string, mask: number, opts: MaskedBitFieldO
   const maskArm: BitFieldArm = {
     bits: mask,
     severity: 'error',
-    // The stored value for a negative spelling and a wide one alike.
-    // `readIntSlot` has already refused anything past 2^53, where the double
-    // stops being the integer the file spells.
-    message: (num) =>
-      `Property '${name}' accepts only the bits ${allNames}; ${num} sets bits outside the mask, which Godot drops on assignment (Godot stores ${insideMask(num, mask)})`,
+    message: (num, written) =>
+      `Property '${name}' accepts only the bits ${allNames}; ${written} sets bits outside the mask, which Godot drops on assignment (Godot stores ${bitsInside(num, mask)})`,
   };
   const arms: [BitFieldArm, ...BitFieldArm[]] = [maskArm];
   if (hintedBits !== undefined) {
@@ -140,7 +123,7 @@ export function maskedBitField(name: string, mask: number, opts: MaskedBitFieldO
       bits: hintedBits,
       severity: 'warning',
       message: (num) =>
-        `Property '${name}' sets ${describe(Number(BigInt(num) & ~BigInt(hintedBits)))}, which the engine keeps but the inspector's flag list does not offer (it lists only ${describe(hintedBits)})`,
+        `Property '${name}' sets ${describe(bitsOutside(num, hintedBits))}, which the engine keeps but the inspector's flag list does not offer (it lists only ${describe(hintedBits)})`,
     });
   }
 
@@ -150,6 +133,7 @@ export function maskedBitField(name: string, mask: number, opts: MaskedBitFieldO
     // The error branch is the stronger claim, so it carries the tag; a narrower
     // `hintedBits` cites its ADD_PROPERTY in the comment at the call site.
     grounding: { kind: 'enforced', cite: opts.enforced },
+    width: BIT_FIELD_WIDTH,
   });
 }
 
@@ -158,6 +142,8 @@ interface HintedBitFieldOptions {
   hinted: string;
   /** Bit value to constant name, for the message and the sheet's Accepts column. */
   labels: Record<number, string>;
+  /** Given where the setter takes an `int` in place of a `BitField<T>`. */
+  width?: FlagsWidth;
 }
 
 /**
@@ -167,9 +153,7 @@ interface HintedBitFieldOptions {
  * though 4 and 16 exist and load (`servers/text/text_server.h:78-88`).
  */
 export function hintedBitField(name: string, opts: HintedBitFieldOptions): PropertyValidator {
-  // OR-ed as BigInt: JS `|` coerces to int32, which turns a label at or past
-  // bit 31 negative.
-  const hintedBits = Number(Object.keys(opts.labels).reduce((acc, bit) => acc | BigInt(bit), 0n));
+  const hintedBits = Object.keys(opts.labels).reduce((bits, bit) => bits | Number(bit), 0);
   const allNames = describeBits(opts.labels, hintedBits);
 
   return bitField(name, {
@@ -183,5 +167,6 @@ export function hintedBitField(name: string, opts: HintedBitFieldOptions): Prope
       },
     ],
     grounding: { kind: 'hinted', cite: opts.hinted },
+    width: opts.width ?? BIT_FIELD_WIDTH,
   });
 }

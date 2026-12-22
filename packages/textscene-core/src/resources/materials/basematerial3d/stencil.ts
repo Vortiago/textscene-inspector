@@ -20,6 +20,8 @@ function stencilFlags(): PropertyValidator {
   const listed = hintedBitField('stencil_flags', {
     hinted: 'material.cpp:3776',
     labels: STENCIL_FLAG_NAMES,
+    // material.h:847
+    width: 'int32',
   });
 
   const validator: PropertyValidator = (key, value, line) => {

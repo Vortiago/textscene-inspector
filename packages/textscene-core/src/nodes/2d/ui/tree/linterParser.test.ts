@@ -198,10 +198,9 @@ describe('Tree strict validators', () => {
       expect(check('drop_mode_flags', '-1')).toBeAtTier('warning');
     });
 
-    // Read at the BitField width `hintedBitField` declares: 2^32 is a value the
-    // slot holds, so it is the hint's warning and not an unstorable-int error.
-    it('warns on a bit past int32 rather than refusing it', () => {
-      expect(check('drop_mode_flags', '4294967296')).toBeAtTier('warning');
+    it('errors on a bit past int32, which the int setter drops', () => {
+      // Godot 4.6.3 stores 0 (tree.h:933).
+      expectError(check('drop_mode_flags', '4294967296'), 'cannot be stored in an integer slot');
     });
 
     it('rejects a non-numeric mask as a format error', () => {

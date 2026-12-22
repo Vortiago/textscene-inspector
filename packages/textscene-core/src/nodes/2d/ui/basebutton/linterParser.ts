@@ -21,11 +21,8 @@ validatorRegistry.registerAll('BaseButton', {
   // base_button.cpp:586-587. set_action_mode (base_button.cpp:386-387) assigns
   // unconditionally, no ERR_FAIL.
   action_mode: v.enumInt('action_mode', BASE_BUTTON_ACTION_MODE_NAMES, { hinted: 'base_button.cpp:570' }),
-  // base_button.cpp:571, PROPERTY_HINT_FLAGS names 3 bits (1, 2, 4), but set_button_mask
-  // (base_button.cpp:394-396) assigns with no clamp and MouseButtonMask reaches XBUTTON1/2
-  // = 128/256 (doc/classes/@GlobalScope.xml). A FLAGS hint is no range, so no floor either:
-  // format-only, any integer.
-  button_mask: v.int('button_mask'),
+  // No flag check: the hint (base_button.cpp:571) leaves out the two X buttons, which also press it.
+  button_mask: v.int('button_mask', { width: 'uint32' }),
   // base_button.cpp:572
   keep_pressed_outside: v.boolean('keep_pressed_outside'),
   // base_button.cpp:573, a ButtonGroup resource.

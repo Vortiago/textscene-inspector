@@ -212,9 +212,10 @@ chooses, and `boundGrounding.test.ts` fails on it.
 `intSlot` is a classification only for a validator with no bounds of its own. Otherwise
 a bounded combinator would inherit a citation that vouches for a type conversion, not for
 its range. It also records the slot's `width`, because the refusable set depends on it.
-`4294967296` is unstorable in an int32 slot and stored exactly in an int64 one, so
-`BitField<T>` properties read at `'int64'`, and all others at `'int32'` or `'uint32'` as
-the setter's signature dictates.
+`4294967296` is unstorable in an int32 slot and stored exactly in an int64 one. The setter's
+signature dictates the width. A `BitField<T>` keeps the bits of its enum (`variant.h:501`), so a
+32-bit enum reads at `'uint32'`, though `BitField<T>` itself holds 64 bits. No property has a
+`BitField<T>` of a 64-bit enum such as `Mesh.ArrayFormat`.
 
 **The stored value and the alteration finding are two questions.** The shared integer reader
 (`godot/variant/intReader.ts`) answers what Godot stores. An INT literal wraps to the slot's
