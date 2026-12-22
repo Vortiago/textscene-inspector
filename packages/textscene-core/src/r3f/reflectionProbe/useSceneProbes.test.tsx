@@ -5,18 +5,20 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ResourceLoader } from '../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import type { ViewWork } from '../../resources/viewWork';
-import { useSceneProbes } from './useSceneProbes';
+import { sceneHoldsReflectionProbes, useSceneProbes } from './useSceneProbes';
 import { ViewportDescriptionProvider } from '../viewportRender/viewportDescriptionContext';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import type { ProbeFrame } from './sceneProbes';
 
 const updates = vi.hoisted(() => [] as number[]);
 const frames = vi.hoisted(() => [] as ProbeFrame[]);
+const holding = vi.hoisted(() => ({ probes: false }));
 
 vi.mock('./sceneProbes', () => ({
   SceneProbes: class {
@@ -27,6 +29,9 @@ vi.mock('./sceneProbes', () => ({
     }
     hasUncapturedProbe(): boolean {
       return false;
+    }
+    holdsProbes(): boolean {
+      return holding.probes;
     }
     dispose(): void {}
   },
@@ -105,5 +110,27 @@ describe('useSceneProbes in a SubViewport', () => {
     await renderer.unmount();
 
     expect(frames.at(-1)?.viewport).toBe(own);
+  });
+});
+
+describe('sceneHoldsReflectionProbes', () => {
+  it('holds the probes of the holder that holds the scene', async () => {
+    holding.probes = true;
+    const renderer = await ReactThreeTestRenderer.create(<Holder />);
+
+    expect(sceneHoldsReflectionProbes(renderer.scene.instance as THREE.Scene)).toBe(true);
+    await renderer.unmount();
+  });
+
+  it('holds no probe once the holder of the scene holds none', async () => {
+    holding.probes = false;
+    const renderer = await ReactThreeTestRenderer.create(<Holder />);
+
+    expect(sceneHoldsReflectionProbes(renderer.scene.instance as THREE.Scene)).toBe(false);
+    await renderer.unmount();
+  });
+
+  it('holds no probe in a scene no holder holds (edge case)', () => {
+    expect(sceneHoldsReflectionProbes(new THREE.Scene())).toBe(false);
   });
 });

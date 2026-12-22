@@ -22,6 +22,9 @@ export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
 /** A scene with no decals reads no decal atlas, as Godot's mobile `sc_decals` folds. */
 const DRAWS_DECALS = 'sc_draws_decals';
 
+/** A scene with no probes reads no reflection atlas, as Godot's mobile `sc_reflection_probes` folds. */
+const DRAWS_REFLECTION_PROBES = 'sc_draws_reflection_probes';
+
 /** As `_update_shader_quality_settings` folds them in (`render_forward_clustered.cpp:4968-4987`). */
 export interface ShaderQuality {
   /** A `rendering/textures/decals/filter` with mipmaps. */
@@ -53,7 +56,13 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 /** What the packed constants read from a render. */
 export interface SpecialisedRender extends Pick<
   SpatialScene,
-  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals'
+  | 'fog'
+  | 'directionalLights'
+  | 'sky'
+  | 'screenSpaceEffects'
+  | 'volumetricFog'
+  | 'holdsDecals'
+  | 'holdsReflectionProbes'
 > {
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
@@ -100,5 +109,10 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
     uniform: DRAWS_DECALS,
     godot: 'scene_forward_mobile_inc.glsl:203-209',
     value: ({ holdsDecals = false }) => holdsDecals,
+  },
+  {
+    uniform: DRAWS_REFLECTION_PROBES,
+    godot: 'scene_forward_mobile_inc.glsl:193-196',
+    value: ({ holdsReflectionProbes = true }) => holdsReflectionProbes,
   },
 ];

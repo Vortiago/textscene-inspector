@@ -107,6 +107,20 @@ describe('the lit colour pass of a draw paired with a projector and a soft shado
   });
 });
 
+describe('the lit colour pass of a scene that holds no reflection probe', () => {
+  const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
+  specialiseSpatial(spatial, {
+    drawsDirectionalSoftShadows: false,
+    directionalLights: [],
+    holdsReflectionProbes: false,
+  });
+  const program = generatedMaterialProgram(spatial.material);
+
+  it('reads no reflection atlas, which a scene with a probe reads', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(11);
+  });
+});
+
 describe('the lit colour pass of a scene that holds decals, in a render that shows none', () => {
   const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
   specialiseSpatial(spatial, {

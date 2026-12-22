@@ -65,6 +65,16 @@ describe('templateText', () => {
     expect(offset(text)).toBe(offset(TEMPLATE_FILES[file]!));
   });
 
+  it('gates just the probe block and keeps the line of its first accumulator', () => {
+    const file = 'forward_clustered/scene_forward_clustered.glsl';
+    const text = templateText(file)!;
+    const accumulator = (code: string) =>
+      code.split('\n').findIndex((line) => line.includes('vec4 reflection_accum ='));
+    expect(text.match(/if \(sc_draws_reflection_probes\)/g)).toHaveLength(1);
+    expect(text).toContain('if (sc_draws_reflection_probes) {\n\n\t\tvec4 reflection_accum');
+    expect(accumulator(text)).toBe(accumulator(TEMPLATE_FILES[file]!));
+  });
+
   it("reads 4.7.2's area lights after the spot lights, ahead of the decals and the probes in the cluster", () => {
     const text = templateText('forward_clustered/scene_forward_clustered.glsl')!;
     const at = (part: string) => text.indexOf(part);

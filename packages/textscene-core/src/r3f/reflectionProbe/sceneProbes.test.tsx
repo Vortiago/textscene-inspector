@@ -262,6 +262,23 @@ describe('SceneProbes.update', () => {
   });
 });
 
+describe('SceneProbes.holdsProbes', () => {
+  it('holds a probe that no render shows yet, so each render of the scene picks one program', async () => {
+    const { sceneProbes } = await sceneWith(probeObject());
+
+    expect(sceneProbes.holdsProbes()).toBe(true);
+  });
+
+  it('holds no probe once its last probe leaves the scene', async () => {
+    const probe = probeObject();
+    const { scene, sceneProbes } = await sceneWith(probe);
+
+    scene.remove(probe);
+
+    expect(sceneProbes.holdsProbes()).toBe(false);
+  });
+});
+
 describe('SceneProbes ALWAYS renders', () => {
   it("counts the six faces of each ALWAYS probe for the sky's radiance update", async () => {
     const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1' }));

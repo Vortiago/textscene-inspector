@@ -3,7 +3,7 @@ import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
-import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
+import { sceneHoldsReflectionProbes, sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
@@ -112,6 +112,7 @@ interface SurfaceDrawState {
   pairedLights: PairedLights | undefined;
   drawsAreaLights: boolean;
   holdsDecals: boolean;
+  holdsReflectionProbes: boolean;
 }
 
 /**
@@ -149,6 +150,7 @@ export function spatialSurfaceOf(
     pairedLights: undefined,
     drawsAreaLights: false,
     holdsDecals: false,
+    holdsReflectionProbes: false,
   };
   spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
@@ -190,6 +192,7 @@ function specialiseSurface(state: SurfaceDrawState): void {
     pairedLights: state.pairedLights,
     drawsAreaLights: state.drawsAreaLights,
     holdsDecals: state.holdsDecals,
+    holdsReflectionProbes: state.holdsReflectionProbes,
   };
   specialiseSpatial(state.spatial, render);
 }
@@ -253,6 +256,7 @@ function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene
   state.pairedLights = pairedLightsOfObject(drawn);
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
   state.holdsDecals = scene.holdsDecals === true;
+  state.holdsReflectionProbes = scene.holdsReflectionProbes === true;
   specialiseSurface(state);
 }
 
@@ -318,6 +322,7 @@ function sceneOf(
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
     holdsDecals: sceneHoldsDecals(scene),
+    holdsReflectionProbes: sceneHoldsReflectionProbes(scene),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,

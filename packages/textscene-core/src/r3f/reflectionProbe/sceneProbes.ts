@@ -210,6 +210,14 @@ export class SceneProbes {
   }
 
   /**
+   * Whether the scene holds a probe, captured and shown in this render or not.
+   * @perFrame
+   */
+  holdsProbes(): boolean {
+    return this.probes.current().length > 0;
+  }
+
+  /**
    * Whether a probe the last `update` saw visible holds no capture.
    * @perFrame
    */
