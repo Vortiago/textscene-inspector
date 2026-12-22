@@ -22,9 +22,10 @@ interface RenderList {
   sort(opaqueSort?: unknown, transparentSort?: unknown): void;
 }
 
-/** A list's own state: the scene and camera its items were pushed for, and its repeated draws. */
+/** A list's own state: the scene its items were pushed for, and its repeated draws. */
 interface ListRepeats {
   readonly view: RepeatView;
+  /** Written by `push` and cleared by `sort`. */
   camera: THREE.Camera | null;
   readonly repeated: RepeatedDraws;
 }
@@ -96,6 +97,8 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
     state.repeated.reset();
     mergeRepeats(list.opaque, state.repeated);
     mergeRepeats(list.transparent, state.repeated);
+    // The next render pushes its own, and a nested list may never sort again.
+    state.camera = null;
   };
 }
 

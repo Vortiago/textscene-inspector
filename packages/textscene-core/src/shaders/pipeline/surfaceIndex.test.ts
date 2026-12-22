@@ -23,6 +23,15 @@ describe('surfaceIndexOf', () => {
     expect(surfaceIndexOf(groups, groups[2]!)).toBe(2);
   });
 
+  it('finds a group moved after an earlier lookup', () => {
+    const groups = groupsOf(3);
+    const [first] = groups;
+    surfaceIndexOf(groups, first!);
+    groups.reverse();
+
+    expect(surfaceIndexOf(groups, first!)).toBe(2);
+  });
+
   it('gives -1 for a group the geometry does not hold (edge case)', () => {
     expect(surfaceIndexOf(groupsOf(2), { start: 0, count: 3 })).toBe(-1);
   });
