@@ -1,4 +1,4 @@
-import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
+import type { CountedFamily, IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import { ruleCount } from '../godot/variant/intSlots.js';
 import type { RawNode } from '../parser/types.js';
 import type { ResourceRule } from './ResourceRuleRegistry.js';
@@ -57,9 +57,6 @@ export function droppedWriteMessages(
     ...(early.size > 0 ? [report(early, `stand above ${key} in the file, where the array is empty`)] : []),
   ];
 }
-
-/** A family whose length a property of its own object sets. */
-export type CountedFamily = IndexedFamily & { readonly countKey: { readonly key: string } };
 
 const HELPER_REFUSAL =
   'PropertyListHelper::_get_property returns null for an index at or past the array length (property_list_helper.cpp:58)';

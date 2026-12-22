@@ -4,7 +4,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { declaredLeafResolver, firstSegment, indexedElements, visitIndexedKeys } from './indexedKey.js';
+import {
+  declaredLeafResolver,
+  firstSegment,
+  indexedElements,
+  visitIndexedKey,
+  visitIndexedKeys,
+} from './indexedKey.js';
 
 /** A class that declares no leaf, so every leaf keeps its own text. */
 const NO_DECLARED_LEAVES = declaredLeafResolver([]);
@@ -61,6 +67,23 @@ describe('visitIndexedKeys', () => {
   it('applies an index that saturates to INT64_MIN to element 0', () => {
     const [visit] = visits({ 'item_-9999999999999999999999/text': '"a"' }, 'item_', 'is_valid_int');
     expect(visit?.slice(1, 3)).toEqual(['-9999999999999999999999', 0]);
+  });
+});
+
+describe('visitIndexedKey', () => {
+  const visits = (key: string) => {
+    const seen: unknown[][] = [];
+    visitIndexedKey(key, '1', 'item_', 'is_valid_int', (...visit) => seen.push(visit));
+    return seen;
+  };
+
+  it('visits a key that names an element', () => {
+    expect(visits('item_+2/text')).toEqual([['item_+2/text', '+2', 2, 'text', '1']]);
+  });
+
+  it('visits no key of another family, and no negative index', () => {
+    expect(visits('tab_0/title')).toEqual([]);
+    expect(visits('item_-1/text')).toEqual([]);
   });
 });
 

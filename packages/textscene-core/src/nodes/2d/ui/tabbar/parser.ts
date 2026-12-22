@@ -3,7 +3,7 @@
 import { type ParsedHeading, unquoteString } from '../../../../parser/utils';
 import { parseOptionalInt } from '../../../../parser/valueParsers';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
-import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { countedElements } from '../../../../parser/countedWrites';
 import { TAB_BAR_TABS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { slotCount } from '../../../../godot/variant/intSlots.js';
 import { parseControl } from '../control/parser';
@@ -31,7 +31,7 @@ export function parseTabBar(heading: ParsedHeading, properties: Record<string, s
   // `current_tab` can point past the last NAMED index, and alignment with it
   // matters more than trimming a tail nothing reads.
   const tabCount = slotCount(properties[TAB_BAR_TABS.countKey.key]) ?? 0;
-  const declared = indexedElements(properties, TAB_BAR_TABS.prefix, TAB_BAR_TABS.indexParse);
+  const declared = countedElements(properties, TAB_BAR_TABS);
   let observed = -1;
   for (const index of declared.keys()) if (index > observed) observed = index;
   if (result.currentTab !== undefined && result.currentTab > observed) observed = result.currentTab;

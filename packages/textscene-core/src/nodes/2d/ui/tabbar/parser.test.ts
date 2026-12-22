@@ -46,6 +46,15 @@ describe('parseTabBar', () => {
     expect(p.tabs?.[p.currentTab!]?.title).toBe('Second');
   });
 
+  it('drops a tab_N/* write above tab_count, where the bar is empty (measured on 4.6.3)', () => {
+    const p = parseTabBar(h({ name: 'Early', type: 'TabBar' }), {
+      'tab_0/title': '"First"',
+      tab_count: '2',
+      'tab_1/title': '"Second"',
+    });
+    expect(p.tabs?.map((tab) => tab.title)).toEqual(['', 'Second']);
+  });
+
   it('reads a tab index the way PropertyListHelper resolves it (is_valid_int, not left-to-right)', () => {
     // property_list_helper.cpp:53-55: the gate is is_valid_int(), so `tab_00`
     // and `tab_+0` both resolve to index 0.

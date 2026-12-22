@@ -10,7 +10,7 @@ import type { OptionItem, OptionButtonProperties } from './types';
 import { parseToggleButton } from '../button/parser';
 import { maxOf } from '../../../../godot/math/extremes.js';
 import { slotCount, slotInt } from '../../../../godot/variant/intSlots.js';
-import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { countedElements } from '../../../../parser/countedWrites';
 import { OPTION_BUTTON_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { MAX_WALKED_ELEMENTS } from '../shared/countWalk';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
@@ -30,7 +30,7 @@ export function parseOptionButton(
   result.selected = parseOptionalInt(properties.selected);
   // Grouped by the item `_get_property` resolves each key to: the gate is `is_valid_int()` and the read is
   // `to_int()` (property_list_helper.cpp:53-55), so `popup/item_00/text` and `popup/item_+0/text` are item 0.
-  const declared = indexedElements(properties, OPTION_BUTTON_ITEMS.prefix, OPTION_BUTTON_ITEMS.indexParse);
+  const declared = countedElements(properties, OPTION_BUTTON_ITEMS);
   // Dense only as far as observed: past the last index named or selected, an item renders blank.
   let observed = Math.max(-1, maxOf(declared.keys()));
   const selected = result.selected;

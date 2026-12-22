@@ -4,7 +4,7 @@ import type { OverrideLayer } from '../../../core/NodeRegistry';
 import type { ParsedHeading } from '../../../parser/utils';
 import { unquoteString } from '../../../parser/utils';
 import { boolOr, intOr } from '../../../parser/valueParsers';
-import { indexedElements } from '../../../godot/classdb/indexedKey';
+import { countedElements } from '../../../parser/countedWrites';
 import { POPUP_MENU_ITEMS } from '../../../godot/classdb/propertyListFamilies';
 import { ITEM_CHECKABLE_TYPE_NAMES, ItemCheckableType } from '../../../godot/scene/popupMenu';
 import { holdsResource } from '../../../godot/scene/resourceLiteral';
@@ -19,7 +19,7 @@ import type { PopupMenuItem, PopupMenuProperties } from './types';
  */
 function parseItems(properties: Record<string, string>, context: string): PopupMenuItem[] {
   const count = Math.min(slotCount(properties[POPUP_MENU_ITEMS.countKey.key]) ?? 0, MAX_WALKED_ELEMENTS);
-  const declared = indexedElements(properties, POPUP_MENU_ITEMS.prefix, POPUP_MENU_ITEMS.indexParse);
+  const declared = countedElements(properties, POPUP_MENU_ITEMS);
   const items: PopupMenuItem[] = [];
   for (let index = 0; index < count; index++) {
     const leaves = declared.get(index);

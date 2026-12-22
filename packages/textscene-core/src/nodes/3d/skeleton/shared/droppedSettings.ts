@@ -1,10 +1,7 @@
 import type { Diagnostic, RuleArm } from '../../../../linter/types.js';
 import type { RawNode } from '../../../../parser/types.js';
-import {
-  droppedByIndexGuard,
-  droppedWriteReport,
-  type CountedFamily,
-} from '../../../../linter/droppedWrites.js';
+import type { CountedFamily } from '../../../../godot/classdb/indexedFamily.js';
+import { droppedByIndexGuard, droppedWriteReport } from '../../../../linter/droppedWrites.js';
 
 /**
  * @canonical Report the writes a SkeletonModifier3D family drops, from the class whose `_set` refuses first
