@@ -8,8 +8,9 @@ const BARE_NAME = /(?<![\w$`.'"-])(?:[a-z]+[A-Z][\w$]*|[A-Z][a-z\d]+[A-Z][\w$]*)
 const REJECTED_NAME = /\bnot `([A-Za-z_$][\w$]*)/g;
 /** The path of a JSDoc type names a file, and the type itself comes before or after it. */
 const TYPE_PATH = /\bimport\((['"])[^'"]*\1\)|@import\b[^'"]*(['"])[^'"]*\2/g;
-/** A path or a file name in a sentence. The extension tells it from two names with a slash between them. */
-const FILE_PATH = /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|md|css|gdshader|tscn)\b(?!\()/g;
+/** A path or a file name in a sentence. The extension tells it from a field and from `a/b`. */
+const FILE_PATH =
+  /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|ya?ml|md|html|css|gd|gdshader(?:inc)?|tscn|tres|cpp|h|glsl|py|png|svg|glb|gltf)\b(?!\()/g;
 const WORD = /[A-Za-z_$][\w$]*/g;
 
 /** Calls `visit` with `node` and with each node below it. */
@@ -21,13 +22,17 @@ function walk(node, visit) {
 const isDeclaredName = (node) =>
   ts.isIdentifier(node) && ts.isDeclaration(node.parent) && node.parent.name === node;
 
-/** The names that JSDoc declares or imports. A `@param` only repeats one of the code. */
+const isImportedName = (node) => ts.isIdentifier(node) && ts.isImportSpecifier(node.parent);
+
+/** A `@param` of a function repeats a name of the code. The one of a `@callback` has no code. */
+const isCallbackParameter = (node) =>
+  ts.isIdentifier(node) && ts.isJSDocParameterTag(node.parent) && ts.isJSDocSignature(node.parent.parent);
+
+/** The names that JSDoc declares or imports. */
 function jsDocNames(sourceFile) {
   const names = [];
   const visit = (node) => {
-    const isImported = ts.isIdentifier(node) && ts.isImportSpecifier(node.parent);
-    const isNew = isDeclaredName(node) && !ts.isJSDocParameterTag(node.parent);
-    if (isImported || isNew) names.push(node.text);
+    if (isDeclaredName(node) || isImportedName(node) || isCallbackParameter(node)) names.push(node.text);
   };
   // The tree holds the blocks of a node apart from the code below it.
   walk(sourceFile, ({ jsDoc = [] }) => jsDoc.forEach((block) => walk(block, visit)));

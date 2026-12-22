@@ -66,20 +66,3 @@ function addedIn({ path, start, body }) {
  * @canonical Read the lines a unified diff adds
  */
 export const addedLines = (diff) => hunksOf(diff).flatMap(addedIn);
-
-/** One line of `git diff --raw`: the modes, git's hashes of the two contents, the status and the path. */
-const RAW_CHANGE = /^:\d+ \d+ (\w+) (\w+) \w+\t(.*)$/;
-
-/**
- * The hashes of each changed file before and after, which name its edit whatever commits hold it.
- *
- * @canonical Name the edit of each file in a `git diff --raw --no-abbrev`
- */
-export const contentEdits = (diff) =>
-  new Map(
-    diff
-      .split('\n')
-      .map((line) => RAW_CHANGE.exec(line))
-      .filter(Boolean)
-      .map(([, before, after, path]) => [path, `${before}..${after}`])
-  );

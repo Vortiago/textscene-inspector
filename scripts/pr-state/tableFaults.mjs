@@ -11,6 +11,7 @@ import { localFindings, lostFindingOf } from '../review-local/reviewLog.mjs';
  * @property {Map<string, string[]>} passedCases - the full name of each passed case, by file.
  * @property {string[]} testFaults - a sentence for each named file that failed, and for a run that did.
  * @property {(commit: string) => boolean} isKnownCommit - whether this clone holds it.
+ * @property {(commit: string) => boolean} isInHistory - whether the head builds on it, for a known commit.
  * @property {(path: string) => boolean} isChangedByPullRequest
  * @property {(finding: Finding) => boolean} isOnChangedLine - for a finding of GitHub.
  * @property {(commit: string, path: string) => boolean} isChangedSince - for a commit this clone holds.
@@ -107,11 +108,16 @@ const PROOF_FAULT_OF = {
 const unknownCommitFault = ({ commit }) =>
   `this clone does not hold ${commit}, which the reviewer read: run \`git fetch origin ${commit}\`.`;
 
+const rewrittenFault = ({ commit }) =>
+  `the branch no longer holds ${commit}, which the reviewer read. A fix is a new commit: undo the amend or the rebase.`;
+
 function rowFault(row, context) {
   const finding = context.findingOf(row.ref);
   if (!finding) return 'no review finding has this reference.';
-  // An amend can take the commit of a local review away before the push, so no fetch finds it.
-  if (finding.isOnGitHub && !context.facts.isKnownCommit(finding.commit)) return unknownCommitFault(finding);
+  const isKnown = context.facts.isKnownCommit(finding.commit);
+  // The commit of a local review can be gone with its clone, so no fetch finds it.
+  if (finding.isOnGitHub && !isKnown) return unknownCommitFault(finding);
+  if (isKnown && !context.facts.isInHistory(finding.commit)) return rewrittenFault(finding);
   if (!Object.hasOwn(PROOF_FAULT_OF, row.outcome)) {
     return `expected the outcome fixed, declined, filed or duplicate, found "${row.outcome}".`;
   }

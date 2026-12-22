@@ -1,22 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addedLines, contentEdits, hunksOf } from './gitDiff.mjs';
+import { addedLines, hunksOf } from './gitDiff.mjs';
 
 const at = (diff) => addedLines(diff).map(({ path, line }) => `${path}:${line}`);
-
-describe('contentEdits', () => {
-  it('gives the hashes of each changed file, and reads past the counts of the same diff', () => {
-    const diff =
-      ':100644 100644 aa11 bb22 M\tsrc/a.ts\n:000000 100644 0000 cc33 A\ta box.png\n3\t1\tsrc/a.ts';
-    expect([...contentEdits(diff)]).toEqual([
-      ['src/a.ts', 'aa11..bb22'],
-      ['a box.png', '0000..cc33'],
-    ]);
-  });
-
-  it('gives none for a diff with no change (edge case)', () => {
-    expect(contentEdits('').size).toBe(0);
-  });
-});
 
 describe('hunksOf', () => {
   it('gives the place of each hunk in the new file, with its body', () => {

@@ -73,15 +73,15 @@ const LIST_START = /^\s*\[\s*(?:[{\]]|$)/;
 /** What `/code-review` says of a review with no bar. */
 const BAR_LEFT_OUT = /REVIEW\.md (?:wasnt|was not) followed/;
 /** A report about this file quotes that sentence, and the quote ends with it. */
-const QUOTED_BAR_LEFT_OUT = /["“'‘`]REVIEW\.md (?:wasn['’]t|was not) followed["”'’`]/g;
+const QUOTED_BAR_LEFT_OUT = /["“'‘`]REVIEW\.md (?:wasn['’]t|was not) followed[.:,]?["”'’`]/g;
 const MARKUP = /[*_`"“”'‘’]/g;
 
 const isBarLeftOut = (words) => BAR_LEFT_OUT.test(words.replace(QUOTED_BAR_LEFT_OUT, '').replace(MARKUP, ''));
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
 
-/** A line of a list with a finding, which a report can also quote inside a sentence. */
-const LISTS_A_FINDING = /^\s*(?:[[{].*)?"severity"\s*:/m;
+/** The two fields of each finding, in a list, in a bullet or alone. A sentence can quote one of them. */
+const listsAFinding = (words) => /"severity"\s*:/.test(words) && /"summary"\s*:/.test(words);
 
 /** The last list of a report, which can quote another one before it, and the words around it. */
 function splitReport(report) {
@@ -108,19 +108,23 @@ function isJson(text) {
 }
 
 /** With `verbose` on in a user's own settings, the answer is every message, and its result is the last. */
-const resultOf = (answer) =>
-  Array.isArray(answer) ? (answer.findLast(({ type }) => type === 'result') ?? {}) : answer;
+function resultOf(answer) {
+  if (!Array.isArray(answer)) return answer;
+  const result = answer.findLast(({ type }) => type === 'result');
+  if (result) return result;
+  throw new Error(`expected a message with the result, found ${answer.map(({ type }) => type).join(', ')}`);
+}
 
 function parseAnswer(text) {
   try {
-    return resultOf(JSON.parse(text));
+    return JSON.parse(text);
   } catch (error) {
     throw new Error(`expected a JSON answer, got: ${text}`, { cause: error });
   }
 }
 
 /** The answer does not say whether the session tried a refused read of the bar again. */
-const READS_THE_BAR = /\bfetch\b.*refs\/code-review\/|\bshow\b.*:REVIEW\.md/;
+const READS_THE_BAR = /\bfetch\b[^&|;]*refs\/code-review\/|\bshow\b.*:REVIEW\.md/;
 
 /**
  * The findings of a completed review. Another review throws, so that it never reads as a clean one.
@@ -129,7 +133,7 @@ const READS_THE_BAR = /\bfetch\b.*refs\/code-review\/|\bshow\b.*:REVIEW\.md/;
  * @returns {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnChangedLine'>[]}
  */
 export function parseReviewAnswer(text) {
-  const answer = parseAnswer(text);
+  const answer = resultOf(parseAnswer(text));
   const { is_error: isError, subtype, result, permission_denials: denials = [] } = answer;
   if (isError || subtype !== 'success') {
     throw new Error(`the review did not complete: ${failureReason(answer)}`);
@@ -140,7 +144,7 @@ export function parseReviewAnswer(text) {
     throw new Error(`the review did not follow REVIEW.md: ${result}`);
   }
   if (!list) throw new Error(`the review ended with no list of findings: ${result}`);
-  if (LISTS_A_FINDING.test(words)) {
+  if (listsAFinding(words)) {
     throw new Error(`expected every finding in the last list, found others before it: ${result}`);
   }
   return findingsOf(list);

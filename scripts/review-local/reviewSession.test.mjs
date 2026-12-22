@@ -126,13 +126,15 @@ describe('parseReviewAnswer', () => {
     expect(parseReviewAnswer(answer({ result: report([{ ...reported, summary }]) }))).toHaveLength(1);
   });
 
-  it.each([`"REVIEW.md wasn't followed"`, `'REVIEW.md wasn't followed'`, "`REVIEW.md wasn't followed`"])(
-    'reads a report that quotes the sentence in its words, as %s (edge case)',
-    (quote) => {
-      const result = `The parser looks for ${quote}.\n${report([])}`;
-      expect(parseReviewAnswer(answer({ result }))).toEqual([]);
-    }
-  );
+  it.each([
+    `"REVIEW.md wasn't followed."`,
+    `"REVIEW.md wasn't followed"`,
+    `'REVIEW.md wasn't followed'`,
+    "`REVIEW.md wasn't followed`",
+  ])('reads a report that quotes the sentence in its words, as %s (edge case)', (quote) => {
+    const result = `The parser looks for ${quote}.\n${report([])}`;
+    expect(parseReviewAnswer(answer({ result }))).toEqual([]);
+  });
 
   it('reads a report whose words quote the severity of a finding (edge case)', () => {
     const result = `The test expects \`got {"severity":"nit"}\`.\n${report([reported])}`;
@@ -175,14 +177,17 @@ describe('parseReviewAnswer', () => {
   });
 
   it('reads a review that was refused another command on the fetched commit', () => {
-    const command = 'git show refs/code-review/origin-head:AGENTS.md > /tmp/agents.md';
+    const command =
+      'git fetch origin main && git show refs/code-review/origin-head:AGENTS.md > /tmp/agents.md';
     expect(parseReviewAnswer(answer({ permission_denials: [refused(command)] }))).toHaveLength(1);
   });
 
   it('reads the result out of the messages that a verbose session writes', () => {
     const messages = [{ type: 'system' }, { type: 'result', ...JSON.parse(answer({})) }];
     expect(parseReviewAnswer(JSON.stringify(messages))).toHaveLength(1);
-    expect(() => parseReviewAnswer('[{ "type": "system" }]')).toThrow('the review did not complete');
+    expect(() => parseReviewAnswer('[{ "type": "system" }]')).toThrow(
+      'expected a message with the result, found system'
+    );
   });
 
   it.each([`${REPO_ROOT}/a/one.ts`, './a/one.ts'])('gives the file %s its path in the repository', (file) => {
@@ -240,6 +245,11 @@ describe('parseReviewAnswer', () => {
     [
       'a report with findings on one line before its last list',
       answer({ result: `${JSON.stringify([reported])}\n\nNo other finding:\n\n[]` }),
+      'It counts twice.',
+    ],
+    [
+      'a report with its findings as bullets before its last list',
+      answer({ result: `- ${JSON.stringify(reported)}\n\nNo other finding:\n\n[]` }),
       'It counts twice.',
     ],
     ['no answer', '', 'expected a JSON answer'],

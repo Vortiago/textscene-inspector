@@ -28,6 +28,7 @@ const FACTS = {
     ['a/nested.test.ts', ['a render inside a render > keeps a', 'a render inside a render > keeps b']],
   ]),
   isKnownCommit: () => true,
+  isInHistory: () => true,
   isChangedByPullRequest: () => true,
   isChangedSince: () => true,
   isLaterCommit: (commit, sha) => commit !== '46cbf032' && sha === '46cbf032',
@@ -137,6 +138,13 @@ describe('the row of a review finding', () => {
     ]);
   });
 
+  it('fails when the branch no longer holds the commit the reviewer read, since no order tells its fix', () => {
+    const facts = { isInHistory: () => false };
+    expect(faultsOfRow('fixed | 46cbf032', { facts })).toEqual([
+      '11: the branch no longer holds c1, which the reviewer read. A fix is a new commit: undo the amend or the rebase.',
+    ]);
+  });
+
   it('is missing for a finding of the log whose reference the table mistypes', () => {
     const findings = ['| 0292412a-11484922-00000000 | a scene is kept | memory | fixed | 46cbf032 |'];
     const kept = { path: 'a/map.ts', line: 3, severity: 'important', summary: 'It keeps a scene.' };
@@ -150,7 +158,9 @@ describe('the row of a review finding', () => {
     const findings = [
       '| 0292412a-11484922-9f86d081 | the outer draw is lost | nested render | fixed | 46cbf032 |',
     ];
-    expect(faultsOf({ rows: { findings }, facts: { isKnownCommit: () => false } })).toEqual([]);
+    expect(
+      faultsOf({ rows: { findings }, facts: { isKnownCommit: () => false, isInHistory: () => false } })
+    ).toEqual([]);
   });
 
   it('fails on an outcome outside the four', () => {

@@ -45,7 +45,8 @@ review needs none: the report lists it.
 | 4985002485 | The same LOD fault | merge rule | duplicate | 4985001866 |
 ```
 
-- `fixed` names a commit that the pull request adds after the one the reviewer read.
+- `fixed` names a commit that the pull request adds after the one the reviewer read. A fix is a new commit:
+  after an amend or a rebase the branch no longer holds that one, and the row fails.
 - `declined` names a test that passes, or a measurement, which is a command, a colon and its number:
   `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason

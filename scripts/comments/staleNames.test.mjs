@@ -60,6 +60,12 @@ describe('staleNameFindings', () => {
     expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toEqual([]);
   });
 
+  it('passes the parameter that a callback type declares', () => {
+    const head =
+      '/**\n * @callback OnFrame\n * @param {number} frameCount\n */\nexport const draw = () => send();\n';
+    expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toEqual([]);
+  });
+
   it('fails a removed parameter that a tag still names', () => {
     const head = '/** @param {number} frameCount */\nexport const draw = () => send();\n';
     expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toHaveLength(1);
@@ -71,22 +77,23 @@ describe('staleNameFindings', () => {
     expect(staleNameFindings('file.mjs', base, head)).toHaveLength(1);
   });
 
-  it.each(['scripts/paintScene.mjs', 'paintScene.test.ts', '@textscene/core/src/paintScene.tsx'])(
-    'passes the path %s in a comment, which names a file',
-    (path) => {
-      const head = `// Draws in the order of ${path}.\nfunction draw(scene) {\n  return render(scene);\n}\n`;
-      expect(staleNamesIn(head)).toEqual([]);
-    }
-  );
+  it.each([
+    ...['scripts/paintScene.mjs', 'paintScene.test.ts', '@textscene/core/src/paintScene.tsx'],
+    ...['res://paintScene.tres', 'paintScene.gd', 'scene/paintScene.cpp', 'paintScene.yml'],
+  ])('passes the path %s in a comment, which names a file', (path) => {
+    const head = `// Draws in the order of ${path}.\nfunction draw(scene) {\n  return render(scene);\n}\n`;
+    expect(staleNamesIn(head)).toEqual([]);
+  });
 
   it('fails a removed name before a stop, a slash or a method call (edge case)', () => {
     const comments = [
       'Draws as paintScene.',
       'Draws as paintScene/drawScene do.',
       'Reads paintScene.json() once.',
+      'Reads paintScene.width.',
     ];
     const head = `${comments.map((text) => `// ${text}\n\n`).join('')}function draw(scene) {}\n`;
-    expect(staleNamesIn(head).map(({ line }) => line)).toEqual([1, 3, 5]);
+    expect(staleNamesIn(head).map(({ line }) => line)).toEqual([1, 3, 5, 7]);
   });
 
   it('passes a name the code still holds', () => {

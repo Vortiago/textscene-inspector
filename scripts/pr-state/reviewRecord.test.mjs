@@ -21,6 +21,7 @@ const FACTS = {
   passedCases: new Map(),
   testFaults: [],
   isKnownCommit: () => true,
+  isInHistory: () => true,
   isLaterCommit: () => true,
   isOnChangedLine: () => true,
 };

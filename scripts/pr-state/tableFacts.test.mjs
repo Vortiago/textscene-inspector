@@ -138,25 +138,6 @@ describe('gitFacts', () => {
     expect(factsNow().isChangedSince(reviewed, 'both.ts')).toBe(false);
   });
 
-  it('counts no edit of the reviewed commit itself after a rebase', () => {
-    const { git, commit, reviewed, factsNow } = pullRequest();
-    git('checkout', '-q', '-B', 'topic', 'main');
-    commit('c.ts');
-    git('cherry-pick', reviewed);
-    const { isChangedSince } = factsNow();
-    expect(['a.test.ts', 'c.ts'].map((path) => isChangedSince(reviewed, path))).toEqual([false, true]);
-  });
-
-  it('counts no file that an amend of the reviewed commit leaves as it was', () => {
-    const { git, commit, reviewed, factsNow } = pullRequest();
-    git('checkout', '-q', '-B', 'topic', reviewed);
-    commit('c.ts');
-    git('reset', '-q', '--soft', 'HEAD~1');
-    git('commit', '-q', '--amend', '--no-edit');
-    const { isChangedSince } = factsNow();
-    expect(['a.test.ts', 'c.ts'].map((path) => isChangedSince(reviewed, path))).toEqual([false, true]);
-  });
-
   it('counts none when the reviewer read the head (edge case)', () => {
     const { fix, factsNow } = pullRequest();
     expect(factsNow().isChangedSince(fix, 'b.ts')).toBe(false);
@@ -186,86 +167,19 @@ describe('gitFacts', () => {
     expect([reviewed, base].map((sha) => isLaterCommit('0292412a', sha))).toEqual([true, false]);
   });
 
-  it('counts no commit that holds the reviewed change under a new hash', () => {
-    const { git, commit, reviewed, factsNow } = pullRequest();
-    git('checkout', '-q', '-B', 'topic', 'main');
-    commit('c.ts');
-    git('cherry-pick', reviewed);
-    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
-    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD~1'))).toBe(true);
-  });
-
-  it('counts neither the rebased copy nor its check as new when main changed a line beside the edit', () => {
+  it('counts a check whose one changed line only moved', () => {
     const { git, commit, factsNow } = pullRequest();
-    const lines = (second, fourth) => ['one', second, 'three', fourth, 'five', ''].join('\n');
-    git('checkout', '-q', 'main');
-    commit('near.test.ts', lines('two', 'four'));
-    git('checkout', '-q', '-B', 'topic');
-    const reviewed = commit('near.test.ts', lines('edited', 'four'));
-    git('checkout', '-q', 'main');
-    git('update-ref', 'refs/remotes/origin/main', commit('near.test.ts', lines('two', 'moved')));
-    git('checkout', '-q', '-B', 'topic', 'main');
-    git('cherry-pick', reviewed);
-    const { isLaterCommit, isChangedSince } = factsNow();
-    expect(isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
-    expect(isChangedSince(reviewed, 'near.test.ts')).toBe(false);
+    git('checkout', '-q', 'topic');
+    const reviewed = commit('rule.test.ts', 'valid\ncall\ninvalid\n');
+    commit('rule.test.ts', 'valid\ninvalid\ncall\n');
+    expect(factsNow().isChangedSince(reviewed, 'rule.test.ts')).toBe(true);
   });
 
-  it('counts a check that only main edits after a rebase as not extended', () => {
-    const { git, commit, factsNow } = pullRequest();
-    const lines = (first, last) => `${first}\n${'the same\n'.repeat(9)}${last}\n`;
-    git('checkout', '-q', 'main');
-    commit('both.test.ts', lines('one', 'two'));
-    git('checkout', '-q', '-B', 'topic');
-    const reviewed = commit('both.test.ts', lines('one', 'the branch'));
-    git('checkout', '-q', 'main');
-    git('update-ref', 'refs/remotes/origin/main', commit('both.test.ts', lines('main', 'two')));
-    git('checkout', '-q', '-B', 'topic', 'main');
-    git('cherry-pick', reviewed);
-    commit('c.ts');
-    git('reset', '-q', '--soft', 'HEAD~1');
-    git('commit', '-q', '--amend', '--no-edit');
-    expect(factsNow().isChangedSince(reviewed, 'both.test.ts')).toBe(false);
-  });
-
-  it('counts no squash of the reviewed commits, and one that holds a fix too', () => {
-    const { git, commit, base, fix: reviewed, factsNow } = pullRequest();
-    git('checkout', '-q', '-B', 'topic', reviewed);
-    git('reset', '-q', '--soft', base);
-    git('commit', '-q', '-m', 'one commit');
-    const squash = git('rev-parse', 'HEAD');
-    expect(factsNow().isLaterCommit(reviewed, squash)).toBe(false);
-    const fix = commit('b.ts', 'export const isFixed = true;\n');
-    expect(factsNow().isLaterCommit(reviewed, fix)).toBe(true);
-  });
-
-  it('counts no squash of the last reviewed commits above one that stays', () => {
-    const { git, commit, fix: kept, factsNow } = pullRequest();
-    commit('b.ts', 'export const isDrawn = true;\n');
-    const reviewed = commit('c.ts');
-    git('checkout', '-q', '-B', 'topic', reviewed);
-    git('reset', '-q', '--soft', kept);
-    git('commit', '-q', '-m', 'one commit');
-    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
-  });
-
-  it('counts no rebased copy of a commit that changes no text', () => {
-    const { git, commit, factsNow } = pullRequest();
-    const reviewed = commit('box.png', '\0one');
-    git('checkout', '-q', '-B', 'topic', 'main');
-    git('cherry-pick', `${reviewed}~2..${reviewed}`);
-    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
-  });
-
-  it('counts an amend of the reviewed commit that holds a fix', () => {
-    const { git, commit, reviewed, factsNow } = pullRequest();
-    git('checkout', '-q', '-B', 'topic', reviewed);
-    commit('a.test.ts', 'export const isFixed = true;\n');
-    git('reset', '-q', '--soft', 'HEAD~1');
-    git('commit', '-q', '--amend', '--no-edit');
-    const { isLaterCommit, isChangedSince } = factsNow();
-    expect(isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(true);
-    expect(isChangedSince(reviewed, 'a.test.ts')).toBe(true);
+  it('finds a reviewed commit in the history of the head, and none that an amend took out of it', () => {
+    const { git, reviewed, fix, factsNow } = pullRequest();
+    expect([reviewed.slice(0, 8), fix].map(factsNow().isInHistory)).toEqual([true, true]);
+    git('commit', '-q', '--amend', '-m', 'another message');
+    expect([reviewed, fix].map(factsNow().isInHistory)).toEqual([true, false]);
   });
 
   it('knows a commit of this clone by its short hash, and none it does not hold', () => {
