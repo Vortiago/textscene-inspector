@@ -9,8 +9,6 @@ export interface DroppableFeature {
   readonly bit: number;
   /** The samplers the feature adds to a lit program that shows every other feature. */
   readonly units: number;
-  /** Where Godot's template reads the feature's textures. */
-  readonly godot: string;
   readonly isShownIn: (render: SpecialisedRender) => boolean;
 }
 
@@ -31,73 +29,73 @@ const PAIRED_LIGHTS = LIGHT_PROJECTORS | POSITIONAL_SOFT_SHADOWS;
 /** The order a program drops them in (ADR-0125): screen effects first, soft shadows last. */
 export const DROP_ORDER: readonly DroppableFeature[] = [
   {
+    // scene_forward_clustered.glsl:2184-2195
     name: 'SSR',
     bit: SSR,
     units: 2,
-    godot: 'scene_forward_clustered.glsl:2184-2195',
     isShownIn: ({ screenSpaceEffects }) => Boolean(screenSpaceEffects?.reflection),
   },
   {
+    // scene_forward_clustered.glsl:2169-2171
     name: 'SSIL',
     bit: SSIL,
     units: 1,
-    godot: 'scene_forward_clustered.glsl:2169-2171',
     isShownIn: ({ screenSpaceEffects }) => Boolean(screenSpaceEffects?.indirectLight),
   },
   {
+    // scene_forward_clustered.glsl:2035-2037
     name: 'SSAO',
     bit: SSAO,
     units: 1,
-    godot: 'scene_forward_clustered.glsl:2035-2037',
     isShownIn: ({ screenSpaceEffects }) => screenSpaceEffects?.showsOcclusion === true,
   },
   {
+    // scene_forward_clustered.glsl:1099
     name: 'volumetric fog',
     bit: VOLUMETRIC_FOG,
     units: 1,
-    godot: 'scene_forward_clustered.glsl:1099',
     isShownIn: ({ volumetricFog }) => volumetricFog !== undefined,
   },
   {
+    // scene_forward_clustered.glsl:1554-1645
     name: 'decals',
     bit: DECALS,
     units: 2,
-    godot: 'scene_forward_clustered.glsl:1554-1645',
     isShownIn: ({ holdsDecals }) => holdsDecals === true,
   },
   {
+    // scene_forward_lights_inc.glsl:641-693, 877-896
     name: 'light projectors',
     bit: LIGHT_PROJECTORS,
     units: 1,
-    godot: 'scene_forward_lights_inc.glsl:641-693, 877-896',
     isShownIn: ({ pairedLights }) => pairedLights?.hasProjector === true,
   },
   {
+    // 4.7.2 scene_forward_lights_inc.glsl:957-1313
     name: 'area lights',
     bit: AREA_LIGHTS,
     units: 3,
-    godot: '4.7.2 scene_forward_lights_inc.glsl:957-1313',
     isShownIn: ({ drawsAreaLights }) => drawsAreaLights === true,
   },
   {
+    // scene_forward_lights_inc.glsl:963, 988
     name: 'reflection probes',
     bit: REFLECTION_PROBES,
     units: 1,
-    godot: 'scene_forward_lights_inc.glsl:963, 988',
     isShownIn: ({ holdsReflectionProbes }) => holdsReflectionProbes === true,
   },
   {
+    // scene_forward_lights_inc.glsl:464-491, 770-789
     name: 'positional soft shadows',
     bit: POSITIONAL_SOFT_SHADOWS,
     units: 1,
-    godot: 'scene_forward_lights_inc.glsl:464-491, 770-789',
     isShownIn: ({ pairedLights }) => pairedLights?.hasSoftShadows === true,
   },
   {
+    // scene_forward_clustered.glsl:2310, 2617
     name: 'directional soft shadows',
     bit: DIRECTIONAL_SOFT_SHADOWS,
     units: 1,
-    godot: 'scene_forward_clustered.glsl:2310, 2617',
     isShownIn: ({ drawsDirectionalSoftShadows }) => drawsDirectionalSoftShadows,
   },
 ];
