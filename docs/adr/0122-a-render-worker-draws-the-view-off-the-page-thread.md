@@ -92,7 +92,8 @@ page's own canvas.**
   in the worker says so in place of the function table, and `?renderThread=page` records one.
 - **The worker's log prints on the page.** The host installs its log adapter on the page, and the
   worker's module graph has none. So the worker sends each log line with its level, its arguments as
-  texts, and the page logs it at that level.
+  texts, and the page logs it at that level. Both threads can parse one scene text. So the warnings
+  of a parse cross with the name of that text, and the page prints them once.
 - **A restored context draws as before.** A context the browser restores keeps no object or state
   of the lost one, on either thread. Code that patches three's state patches the new state, and an
   object that may outlive a restore deletes through `deletionOf`, which a lint rule enforces. The

@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 import { TscnParser } from '../parser/TscnParser';
+import { printWorkerParseWarnings, sendParseWarnings, type ParseWarnings } from '../parser/parseWarnings';
 import { layerRawOverride } from './layerRawOverride';
 import { parsedNode, translated } from '../parser/testing/parserKit';
 import type { Camera3DProperties } from '../nodes/3d/camera3d/types';
@@ -10,6 +12,24 @@ import '../nodes/3d/camera3d/index';
 import '../nodes/windows/window/index';
 
 describe('layerRawOverride', () => {
+  afterEach(() => setLogAdapter(null));
+
+  it('warns once of an override that the page and its render worker each lay on', () => {
+    const warn = vi.fn();
+    setLogAdapter({ warn } as Partial<LogAdapter> as LogAdapter);
+    const base = parsedNode({ name: 'Cam', type: 'Camera3D' }, {});
+    const layOn = () => layerRawOverride(base, base, { transform: 'Transform3D(1, 2)' });
+    const sent: ParseWarnings[] = [];
+    const stop = sendParseWarnings((parse) => sent.push(parse));
+    layOn();
+    stop();
+
+    layOn();
+    sent.forEach(printWorkerParseWarnings);
+
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
   it('applies canonical and deprecated spellings in their authored order, including repeated writes', () => {
     const override = new TscnParser().parse(`[gd_scene format=3]
 [ext_resource type="PackedScene" path="res://sprite.tscn" id="scene"]

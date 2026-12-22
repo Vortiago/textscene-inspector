@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { messageOf, setLogAdapter, warnOfCameraFailure, type LogAdapter } from './logger.js';
+import {
+  holdWarnings,
+  messageOf,
+  setLogAdapter,
+  warn,
+  warnOfCameraFailure,
+  type LogAdapter,
+  type Warning,
+} from './logger.js';
 
 afterEach(() => setLogAdapter(null));
 
@@ -27,5 +35,49 @@ describe('warnOfCameraFailure', () => {
 
   it('logs nothing with no adapter', () => {
     expect(() => warnOfCameraFailure('stage refused')).not.toThrow();
+  });
+});
+
+describe('holdWarnings', () => {
+  /** Runs `run` with its warnings held, and gives what printed and what the caller got. */
+  function held(run: () => void) {
+    const printed = vi.fn();
+    setLogAdapter({ warn: printed } as Partial<LogAdapter> as LogAdapter);
+    const got: Warning[] = [];
+    const hold = () => holdWarnings(run, (warnings) => got.push(...warnings));
+    return { hold, printed, got };
+  }
+
+  it('gives the caller each warning of the call, which prints nowhere', () => {
+    const { hold, printed, got } = held(() => {
+      warn('[Parser] no root', 3);
+      warn('[Parser] no parent');
+    });
+    hold();
+    expect(got).toEqual([['[Parser] no root', 3], ['[Parser] no parent']]);
+    expect(printed).not.toHaveBeenCalled();
+  });
+
+  it('gives the caller what a call that throws warned of, and prints the next warning (error case)', () => {
+    const { hold, printed, got } = held(() => {
+      warn('[Parser] no root');
+      throw new Error('bad section');
+    });
+    expect(hold).toThrow('bad section');
+    warn('[Parser] no parent');
+    expect(got).toEqual([['[Parser] no root']]);
+    expect(printed).toHaveBeenCalledExactlyOnceWith('[Parser] no parent');
+  });
+
+  it('hands a warning the caller prints to the hold around it (edge case)', () => {
+    const { hold, printed, got } = held(() =>
+      holdWarnings(
+        () => warn('[Parser] no root'),
+        (warnings) => warnings.forEach((warning) => warn(...warning))
+      )
+    );
+    hold();
+    expect(got).toEqual([['[Parser] no root']]);
+    expect(printed).not.toHaveBeenCalled();
   });
 });

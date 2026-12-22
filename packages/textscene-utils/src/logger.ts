@@ -8,7 +8,11 @@ export interface LogAdapter {
   error(message: string, ...args: unknown[]): void;
 }
 
+export type Warning = readonly [message: string, ...args: unknown[]];
+
 let adapter: LogAdapter | null = null;
+/** The warnings of the innermost `holdWarnings` that runs now. Written only by it, and null outside one. */
+let held: Warning[] | null = null;
 
 export function setLogAdapter(newAdapter: LogAdapter | null): void {
   adapter = newAdapter;
@@ -27,11 +31,25 @@ export function info(message: string, ...args: unknown[]): void {
 }
 
 export function warn(message: string, ...args: unknown[]): void {
-  adapter?.warn(message, ...args);
+  if (held) held.push([message, ...args]);
+  else adapter?.warn(message, ...args);
 }
 
 export function error(message: string, ...args: unknown[]): void {
   adapter?.error(message, ...args);
+}
+
+/** Runs `run`, then gives `release` each warning it logged, one that throws too. None of them prints here. */
+export function holdWarnings<T>(run: () => T, release: (warnings: readonly Warning[]) => void): T {
+  const outer = held;
+  const warnings: Warning[] = [];
+  held = warnings;
+  try {
+    return run();
+  } finally {
+    held = outer;
+    release(warnings);
+  }
 }
 
 /**

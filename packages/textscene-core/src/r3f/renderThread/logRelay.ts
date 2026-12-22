@@ -1,5 +1,10 @@
 import * as logger from '@textscene/utils/logger';
 import type { LogLevel } from '@textscene/utils/logger';
+import {
+  printWorkerParseWarnings,
+  sendParseWarnings,
+  type ParseWarnings,
+} from '../../parser/parseWarnings.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
 
 /** One log call of the worker. Its arguments cross as texts, since a caught value may not clone. */
@@ -11,7 +16,14 @@ interface WorkerLogLine {
 
 export interface LogProtocol {
   page: { events: Record<never, never>; serves: Record<never, never> };
-  worker: { events: { log: WorkerLogLine }; serves: Record<never, never> };
+  worker: {
+    events: {
+      log: WorkerLogLine;
+      /** Apart from the log, since the page may parse the same text and print the same warnings. */
+      parseWarnings: ParseWarnings;
+    };
+    serves: Record<never, never>;
+  };
 }
 
 /** The host's log adapter is on the page, so a worker's own log prints nowhere. Returns the stop. */
@@ -27,9 +39,19 @@ export function sendLogToPage(channel: WorkerChannel<LogProtocol>): () => void {
     warn: sendAt('warn'),
     error: sendAt('error'),
   });
-  return () => logger.setLogAdapter(null);
+  const stopParseWarnings = sendParseWarnings(({ source, warnings }) =>
+    channel.send('parseWarnings', {
+      source,
+      warnings: warnings.map(([message, ...args]) => [message, ...args.map(String)] as const),
+    })
+  );
+  return () => {
+    stopParseWarnings();
+    logger.setLogAdapter(null);
+  };
 }
 
 export function printWorkerLog(channel: PageChannel<LogProtocol>): void {
   channel.on('log', ({ level, message, args }) => logger[level](message, ...args));
+  channel.on('parseWarnings', printWorkerParseWarnings);
 }

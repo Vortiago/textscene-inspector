@@ -12,6 +12,7 @@ import {
   mapPropertyWrites,
   overlayPropertyWrites,
 } from '../parser/overridePropertyWrites.js';
+import { withParseWarnings } from '../parser/parseWarnings.js';
 import type { TscnNode } from '../parser/types.js';
 import type { ParsedHeading } from '../parser/utils.js';
 import { nodeRegistry, type NodeTypeRegistration } from '../core/NodeRegistry.js';
@@ -38,15 +39,19 @@ export function layerRawOverride(
   // A spread alone leaves a rewritten key in its old position among aliases.
   const rawProperties = readsRepeatedWrites ? overlayPropertyWrites(held, written) : { ...held, ...written };
   keepHeadingLine(seat.rawProperties, rawProperties);
-  return {
-    rawProperties,
-    properties: parser(headingOf(seat, base.type), rawProperties, {
+  const line = headingLine(overrideRaw);
+  const properties = withParseWarnings(`${seat.parent ?? ''}/${seat.name}:${line}`, () =>
+    parser(headingOf(seat, base.type), rawProperties, {
       held: base.properties,
       written,
       ...phase,
-      line: headingLine(overrideRaw),
+      line,
       file: headingFile(overrideRaw),
-    }),
+    })
+  );
+  return {
+    rawProperties,
+    properties,
     // An override that writes keys leaves neither file's order, so a file-order-sensitive
     // resolver falls back to editor save order (ADR-0035). One that writes none keeps the base's.
     rawPropertiesOrderReliable:

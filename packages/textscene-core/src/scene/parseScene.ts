@@ -1,4 +1,5 @@
 import { TscnParser } from '../parser/TscnParser.js';
+import { withParseWarnings } from '../parser/parseWarnings.js';
 import { tscnSceneToParsedScene, buildSceneGraph } from '../core/SceneGraph.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import type { TscnScene } from '../parser/types.js';
@@ -29,6 +30,17 @@ export function parseSceneSource(
   keepFileGraph?: (graph: SceneGraph) => void
 ): ParseResult {
   if (content === null) return { sceneGraph: null, error: null };
+  return withParseWarnings(file ?? DEFAULT_ROOT_SCENE_PATH, () =>
+    parseSceneText(content, file, provider, keepFileGraph)
+  );
+}
+
+function parseSceneText(
+  content: string,
+  file: string | undefined,
+  provider: ResourceProvider | undefined,
+  keepFileGraph: ((graph: SceneGraph) => void) | undefined
+): ParseResult {
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   // A .glb/.gltf is not TSCN text, so one GLBSceneRoot stands in and fetches the bytes itself.
   if (isGltfPath(rootScenePath)) {
