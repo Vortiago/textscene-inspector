@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { radToDeg } from '../../../godot/math/math.js';
 import { GLES3_LIGHT_DATA_ROW, GLES3_LIGHT_DATA_WORDS } from '../../../godot/rendering/lightData.js';
 import { lightAt } from '../positionalLights.testkit.js';
 import type { PositionalLight } from '../positionalLights.js';
 import { RenderedLights } from './compatibilityPairing.js';
 
 /** A camera at the origin that sees x and y within 0.5 of its axis at each unit down -Z. */
-const CAMERA = new THREE.PerspectiveCamera(2 * THREE.MathUtils.radToDeg(Math.atan(0.5)), 1, 0.1, 100);
+const CAMERA = new THREE.PerspectiveCamera(2 * radToDeg(Math.atan(0.5)), 1, 0.1, 100);
 CAMERA.updateMatrixWorld();
 
 const boxAt = (x: number, y: number, z: number, side = 1) =>
