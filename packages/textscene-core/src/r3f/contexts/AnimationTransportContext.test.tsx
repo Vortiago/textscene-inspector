@@ -188,6 +188,20 @@ describe('AnimationTransportContext — controls (F2/F3)', () => {
     expect(result.current.seeks).not.toBe(before);
   });
 
+  it('counts a stop, which moves the playhead to 0, as a seek', () => {
+    const { result } = setup();
+    const before = result.current.seeks;
+    act(() => result.current.stop());
+    expect(result.current.seeks).not.toBe(before);
+  });
+
+  it('counts a new player, which starts at 0, as a seek', () => {
+    const { result } = setup();
+    const before = result.current.seeks;
+    act(() => void result.current.registerPlayer(REG));
+    expect(result.current.seeks).not.toBe(before);
+  });
+
   it('reportTime updates the playhead for the scrubber readout', () => {
     const { result } = setup();
     act(() => result.current.reportTime(0.25));
