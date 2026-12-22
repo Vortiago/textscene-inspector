@@ -201,3 +201,37 @@ describe('commentFindings: a source line cite', () => {
     expect(rulesWide('// Kept apart from shader_language.cpp, which parses.')).toEqual([[]]);
   });
 });
+
+/** Each cite form a review raised, and whether `retold-cite` fails it. */
+const CITE_FORMS = [
+  ['a bare Godot cite', '// label.cpp:272', false],
+  ['a cite with its function in backticks', '// `Label::shape` label.cpp:272', false],
+  ['a cite in a code span', '// `label.cpp:272`', false],
+  ['a Godot cite with prose', '// Godot sums the lines here (label.cpp:272).', true],
+  ['a line range with prose', '// The loop at label.cpp:272-290 sums the lines.', true],
+  ['a FreeType C cite with prose', '// The driver takes the strike first (`ttgload.c:2385`).', true],
+  ['a HarfBuzz header cite with prose', '// The shaper skips it here (`hb-ot-layout.hh:120`).', true],
+  ['a GLSL cite with prose', '// The shader clamps it (scene_forward_clustered.glsl:900).', true],
+  [
+    'a cite another project names first',
+    '// Mesa `lp_bld_sample.c:948` halves log2(0) on this driver.',
+    false,
+  ],
+  [
+    'a retold Godot cite beside another project',
+    '// Godot sums the lines here (label.cpp:272), unlike three.js.',
+    true,
+  ],
+  ['a source file named with no line', '// Kept apart from shader_language.cpp, which parses.', false],
+];
+
+describe('retold-cite over every form the reviews raised', () => {
+  const rules = (text) =>
+    commentBlocks('file.ts', `const first = 1;\n${text}\nconst last = 2;\n`).flatMap((block) =>
+      commentFindings(block, 110).map((finding) => finding.rule)
+    );
+
+  it.each(CITE_FORMS)('%s', (_form, comment, isRetold) => {
+    expect(rules(comment).includes('retold-cite')).toBe(isRetold);
+  });
+});

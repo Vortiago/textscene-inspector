@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import { occluderMesh } from '../../godot/scene/occluder';
 import { fireSceneRender } from '../testing/fireSceneRender';
 import { manualCameraAt } from '../testing/renderScene';
@@ -154,7 +154,10 @@ describe('the occlusion cull in a frame profile', () => {
 });
 
 describe('occludeInstances', () => {
-  const camera = manualCameraAt({ x: 0, y: 0, z: 10 });
+  let camera: ReturnType<typeof manualCameraAt>;
+  beforeEach(() => {
+    camera = manualCameraAt({ x: 0, y: 0, z: 10 });
+  });
 
   it('clears the mark of an instance outside any viewport render', async () => {
     const scene = await walledScene();

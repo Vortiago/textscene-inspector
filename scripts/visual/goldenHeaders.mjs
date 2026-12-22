@@ -106,6 +106,9 @@ const ENTRY_NAME = /name: '([^']+)'/g;
 
 const firstWord = (name) => name.split('-')[0];
 
+/** Enough goldens to show the chapter, few enough for one line. */
+const KIN_SHOWN = 3;
+
 /** Each golden of the chapter texts by path whose first word only goldens of other chapters share. */
 export function chapterPrefixErrors(chapters) {
   const chapterOf = new Map();
@@ -118,7 +121,7 @@ export function chapterPrefixErrors(chapters) {
     if (kin.length === 0 || kinChapters.has(path) || hasChapterNote(chapters.get(path), name)) return [];
     const chapterList = [...kinChapters].join(' or ');
     return [
-      `${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, 3).join(', ')}, ` +
+      `${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, KIN_SHOWN).join(', ')}, ` +
         'or says why its chapter holds it on a "// Chapter: …" line',
     ];
   });

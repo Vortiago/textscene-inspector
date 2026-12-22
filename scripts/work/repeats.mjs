@@ -139,6 +139,26 @@ function isGrown(variable) {
   );
 }
 
+/** A list whose every entry has a length the source fixes, so `list[0]` or `list[0].name` does too. */
+function hasFixedElements(list, scope) {
+  const bare = unwrapped(list);
+  if (bare.type === 'ArrayExpression')
+    return bare.elements.every((element) => !!element && hasFixedLength(element, scope));
+  if (bare.type === 'MemberExpression') return hasFixedElements(bare.object, scope);
+  if (bare.type === 'NewExpression') return hasFixedLength(bare, scope);
+  if (bare.type !== 'Identifier') return false;
+  const variable = variableOf(bare, scope);
+  if (isGrown(variable)) return false;
+  if (isConstantTable(bare.name)) return true;
+  const definition = variable?.defs[0];
+  return (
+    definition?.type === 'Variable' &&
+    definition.parent.kind === 'const' &&
+    !!definition.node.init &&
+    hasFixedElements(definition.node.init, scope)
+  );
+}
+
 /** A literal, an entry of a constant table, or a constant made from either has a length the source fixes. */
 export function hasFixedLength(target, scope) {
   const bare = unwrapped(target);
@@ -148,7 +168,7 @@ export function hasFixedLength(target, scope) {
   if (bare.type === 'TemplateLiteral') return bare.expressions.length === 0;
   if (bare.type === 'LogicalExpression')
     return hasFixedLength(bare.left, scope) && hasFixedLength(bare.right, scope);
-  if (bare.type === 'MemberExpression') return hasFixedLength(bare.object, scope);
+  if (bare.type === 'MemberExpression') return hasFixedElements(bare.object, scope);
   if (bare.type === 'NewExpression')
     return bare.arguments.every((argument) => hasFixedLength(argument, scope));
   if (bare.type === 'CallExpression')
@@ -307,11 +327,11 @@ function isPassKey(key, repeat, scope) {
   return !!definition && distinctKeysOf(repeat).includes(definition.name);
 }
 
-/** A name set each pass, a function, an import or a global is no list from outside. */
+/** A name set each pass, a function or a global is no list from outside. An imported list is one. */
 function isPassLocal(name, repeat, scope) {
   if (name.type === 'ThisExpression') return false;
   const definition = variableOf(name, scope)?.defs[0];
-  if (!definition || definition.type === 'FunctionName' || definition.type === 'ImportBinding') return true;
+  if (!definition || definition.type === 'FunctionName') return true;
   return isDeclaredOrWrittenIn(name, repeat, scope);
 }
 
@@ -359,5 +379,8 @@ export function readsOuterList(target, repeat, scope) {
   if (isKeyedByPass(bare, repeat, scope)) return false;
   if (bare.type === 'LogicalExpression')
     return readsOuterList(bare.left, repeat, scope) || readsOuterList(bare.right, repeat, scope);
-  return namesRead(bare).some((name) => !isPassLocal(name, repeat, scope) && !hasFixedLength(name, scope));
+  // An entry read, as `sources[0]`, is fixed only when every entry of its list is.
+  const isFixed = (name) =>
+    hasFixedLength(name, scope) && (bare.type !== 'MemberExpression' || hasFixedElements(name, scope));
+  return namesRead(bare).some((name) => !isPassLocal(name, repeat, scope) && !isFixed(name));
 }

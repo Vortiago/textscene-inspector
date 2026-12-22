@@ -318,10 +318,10 @@ function templateTableRows(template) {
   return Math.max(rows, 1);
 }
 
-/** A case's body: its function, else the helper named second, as `it(name, run, TIMEOUT)` passes. */
+/** A case's body: its function, else a helper or namespace member second, as `it(name, run, TIMEOUT)`. */
 const caseBody = ({ arguments: args }) =>
   args.findLast((argument) => ts.isFunctionLike(argument)) ??
-  (args[1] && ts.isIdentifier(args[1]) ? args[1] : undefined);
+  (args[1] && (ts.isIdentifier(args[1]) || ts.isPropertyAccessExpression(args[1])) ? args[1] : undefined);
 
 /** Each case counts once for each run of the `describe` blocks around it, as `describe.each` repeats. */
 function countCases(sourceFile, bindings, counts) {

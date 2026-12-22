@@ -333,3 +333,107 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(0);
   });
 });
+
+/** Rows only a run knows meet the floor of three. */
+const ENOUGH = Infinity;
+
+/** Each syntax form a review raised, by what it varies: the case call, its body, its table and its names. */
+const FORMS = [
+  ['call: it', "it('a', () => mix(1));", 1],
+  ['call: test', "test('a', () => mix(1));", 1],
+  ['call: it.only', "it.only('a', () => mix(1));", 1],
+  ['call: it.skip', "it.skip('a', () => mix(1));", 0],
+  ['call: it.todo', "it.todo('a');", 0],
+  ['call: it.runIf', "it.runIf(OK)('a', () => mix(1));", 1],
+  ['call: it.skipIf', "it.skipIf(OK)('a', () => mix(1));", 1],
+  ['call: describe.skip', "describe.skip('s', () => { it('a', () => mix(1)); });", 0],
+  ['call: describe.runIf', "describe.runIf(OK)('s', () => { it('a', () => mix(1)); });", 1],
+  [
+    'call: describe.skip in a loop',
+    "for (const k of KS) describe.skip(k, () => { it('a', () => mix(1)); });",
+    0,
+  ],
+  ['body: a helper name', "const run = () => mix(1); it('a', run);", 1],
+  ['body: a namespace member', "it('a', paints.mix);", 1],
+  ['body: a function before a timeout', "it('a', () => mix(1), TIMEOUT);", 1],
+  ['body: a helper name before a timeout', "const run = () => mix(1); it('a', run, 5000);", 1],
+  ['table: an inline it.each', "it.each([[1], [2], [3]])('a %s', (v) => mix(v));", 3],
+  ['table: a declared it.each', "const ROWS = [[1], [2]]; it.each(ROWS)('a %s', (v) => mix(v));", 2],
+  [
+    'table: the innermost of two declared',
+    "describe('x', () => { const R = [[1]]; it.each(R)('a', (v) => mix(v)); }); describe('y', () => { const R = [[1], [2], [3], [4]]; it.each(R)('b', (v) => v); });",
+    1,
+  ],
+  ['table: a template', "it.each`\n  a\n  ${1}\n  ${2}\n`('a', ({ a }) => mix(a));", 2],
+  ['table: a spread', "it.each([...CASES])('a %s', (v) => mix(v));", ENOUGH],
+  ['table: a call', "it.each(Object.entries(T))('a %s', (_, v) => mix(v));", ENOUGH],
+  [
+    'table: a declared one the file grows',
+    "const R = [[1]]; R.push([2]); it.each(R)('a', (v) => mix(v));",
+    ENOUGH,
+  ],
+  ['table: a describe.each', "describe.each([[1], [2], [3]])('s %s', (v) => { it('a', () => mix(v)); });", 3],
+  ['table: a for loop', 'for (const v of VS) it(`a ${v}`, () => mix(v));', ENOUGH],
+  ['table: a forEach', 'VS.forEach((v) => it(`a ${v}`, () => mix(v)));', ENOUGH],
+  [
+    'table: a helper that declares a case',
+    'function itMixes(v: number) { it(`a ${v}`, () => mix(v)); } itMixes(1);',
+    ENOUGH,
+  ],
+  ['name: a helper of the file', "const mixed = (a: number) => mix(a, a); it('a', () => mixed(1));", 1],
+  [
+    'name: a helper a beforeEach assigns',
+    "let m: number; beforeEach(() => { m = mix(1); }); it('a', () => m);",
+    1,
+  ],
+  ['name: a destructured helper', "const { m } = { m: mix(1) }; it('a', () => m);", 1],
+  [
+    'name: a helper a beforeEach destructures',
+    "let m: number; beforeEach(() => { ({ m } = { m: mix(1) }); }); it('a', () => m);",
+    1,
+  ],
+  ['name: a subclass of the export', "class Fake extends Mixer {} it('a', () => new Fake());", 1, 'Mixer'],
+  [
+    'name: a dynamic import in the case',
+    "it('a', async () => { const { mix } = await import('./paint'); mix(1); });",
+    1,
+  ],
+  [
+    'name: a dynamic namespace in the case',
+    "it('a', async () => { const p = await import('./paint'); p.mix(1); });",
+    1,
+  ],
+  [
+    'name: a dynamic import never called',
+    "it('a', async () => { const { mix } = await import('./paint'); });",
+    0,
+  ],
+  [
+    'name: a case local that shadows a helper',
+    "const run = () => mix(1); it('a', () => { const run = () => 1; run(); });",
+    0,
+  ],
+  ['name: a case local that shadows the import', "it('a', () => { const mix = () => 1; mix(); });", 0],
+  [
+    'name: a describe stand-in for the import',
+    "describe('s', () => { const mix = vi.fn(); it('a', () => mix(1)); });",
+    0,
+  ],
+  [
+    'name: an inner parameter beside a real call',
+    "it('a', () => { [1].forEach((mix) => mix); mix(1); });",
+    1,
+  ],
+  ['name: a property read', "it('a', () => JSON.mix);", 0],
+  ['name: a property key', "it('a', () => ({ mix: 1 }));", 0],
+  ['name: a method name', "it('a', () => ({ mix() { return 1; } }));", 0],
+  ['name: a renamed destructuring key', "it('a', () => { const { mix: alias } = OBJ; return alias; });", 0],
+  ['name: a type', "let m: Mixer; it('a', () => m);", 0, 'Mixer'],
+];
+
+describe('every syntax form the reviews raised', () => {
+  it.each(FORMS)('%s', (_form, body, expected, name = 'mix') => {
+    const text = `import { mix, Mixer } from './paint';\nimport * as paints from './paint';\n${body}`;
+    expect(count(text, name)).toBe(expected);
+  });
+});

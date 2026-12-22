@@ -323,3 +323,167 @@ describe('the files the rule reads', () => {
     expect(await reports(code, testPath)).toEqual([]);
   });
 });
+
+const REPORTED = [{ messageId: 'nestedScan' }];
+const ALLOWED = [];
+
+/** Each syntax form a review raised, by what it varies: the loop, the key, the list, the start of a scan. */
+const FORMS = [
+  ['loop: for-of over a parameter', 'for (const x of xs) if (list.includes(x)) n++;', REPORTED],
+  ['loop: for-in over a parameter', 'for (const k in map) if (list.includes(k)) n++;', REPORTED],
+  [
+    'loop: while to a parameter',
+    'let i = 0; while (i < count) { if (list.includes(xs[i])) n++; i++; }',
+    REPORTED,
+  ],
+  ['loop: do-while', 'let i = 0; do { if (list.includes(xs[i])) n++; } while (++i < count);', REPORTED],
+  ['loop: filter callback', 'n = xs.filter((x) => list.includes(x)).length;', REPORTED],
+  ['loop: reduce callback', 'n = xs.reduce((sum, x) => sum + (list.includes(x) ? 1 : 0), 0);', REPORTED],
+  ['loop: counted to a literal', 'for (let i = 0; i < 4; i++) if (list.includes(xs[i])) n++;', ALLOWED],
+  [
+    'loop: counted to a const',
+    'const MAX = 8; for (let i = 0; i < MAX; i++) if (list.includes(xs[i])) n++;',
+    ALLOWED,
+  ],
+  [
+    'loop: counted to a parameter in capitals',
+    'for (let i = 0; i < N; i++) if (list.includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted from a user start',
+    'for (let i = -count; i < 0; i++) if (list.includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted by a user step',
+    'for (let t = 0; t < 1; t += 1 / count) if (list.includes(t)) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted inside a user loop',
+    'for (const x of xs) for (let i = 0; i < 4; i++) if (list.includes(x)) n++;',
+    REPORTED,
+  ],
+  ['loop: over a fixed list', "for (const w of ['a', 'b']) if (list.includes(w)) n++;", ALLOWED],
+  ['key: a for counter', 'for (let i = 0; i < xs.length; i++) if (lists[i].includes(xs[i])) n++;', ALLOWED],
+  ['key: a callback index', 'n = xs.filter((x, i) => lists[i].includes(x)).length;', ALLOWED],
+  [
+    'key: the key of an entries() walk',
+    'for (const [k] of map.entries()) if (byKey.get(k).includes(k)) n++;',
+    ALLOWED,
+  ],
+  [
+    'key: the key of a keys() walk',
+    'for (const k of map.keys()) if (byKey.get(k).includes(k)) n++;',
+    ALLOWED,
+  ],
+  ['key: a for-of element value', 'for (const x of xs) if (byKey.get(x).includes(x)) n++;', REPORTED],
+  ['key: a part of the element', 'for (const x of xs) if (byKey.get(x.kind).includes(x)) n++;', REPORTED],
+  [
+    'key: a const made from the element',
+    'for (const x of xs) { const k = x.kind; if (byKey.get(k).includes(x)) n++; }',
+    REPORTED,
+  ],
+  [
+    'key: an inner counted loop counter',
+    'for (const x of xs) for (let i = 0; i < 4; i++) if (lists[i].includes(x)) n++;',
+    REPORTED,
+  ],
+  [
+    'key: a for head name no update steps',
+    'for (let i = 0, e = 1; i < xs.length; i++) if (lists[e].includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  ['key: an imported constant', 'for (const x of xs) if (byKey.get(KIND).includes(x)) n++;', REPORTED],
+  [
+    'key: a tree visitor second parameter',
+    'mapScoped(block, params, (e, hidden) => byKey.get(hidden).includes(e));',
+    REPORTED,
+  ],
+  ['list: an imported list in lower case', 'for (const x of xs) if (registry.includes(x)) n++;', REPORTED],
+  ['list: an imported table in capitals', 'for (const x of xs) if (TABLE.includes(x)) n++;', ALLOWED],
+  [
+    'list: a const literal',
+    "const axes = ['x', 'y']; for (const x of xs) if (axes.includes(x)) n++;",
+    ALLOWED,
+  ],
+  [
+    'list: a literal a push grows',
+    'const seen = []; for (const x of xs) if (!seen.includes(x)) seen.push(x);',
+    REPORTED,
+  ],
+  [
+    'list: a literal an index write grows',
+    'const seen = []; let c = 0; for (const x of xs) if (!seen.includes(x)) seen[c++] = x;',
+    REPORTED,
+  ],
+  [
+    'list: a literal truncate grows',
+    'const seen = []; truncate(seen, 0); for (const x of xs) if (seen.includes(x)) n++;',
+    REPORTED,
+  ],
+  [
+    'list: a capitals table a call grows',
+    'const PENDING = []; PENDING.push(1); for (const x of xs) if (PENDING.includes(x)) n++;',
+    REPORTED,
+  ],
+  [
+    'list: a typed array sized by a const',
+    'const W = 4; const words = new Uint32Array(W); for (const x of xs) if (words.includes(x)) n++;',
+    ALLOWED,
+  ],
+  [
+    'list: a template with substitutions',
+    'const key = `${a}${b}`; for (const x of xs) if (key.includes(x)) n++;',
+    REPORTED,
+  ],
+  [
+    'list: a tuple element that holds a user list',
+    'const sources = [list, other]; for (const x of xs) if (sources[0].includes(x)) n++;',
+    REPORTED,
+  ],
+  [
+    'list: a tuple of fixed lists',
+    "const pairs = [['a'], ['b']]; for (const x of xs) if (pairs[0].includes(x)) n++;",
+    ALLOWED,
+  ],
+  [
+    'list: chosen by a condition',
+    'for (const x of xs) if ((flag ? list : other).includes(x)) n++;',
+    REPORTED,
+  ],
+  [
+    'scan: resumed from a computed position',
+    "for (let at = text.indexOf('a'); at >= 0; at = text.indexOf('a', at + 1)) n++;",
+    ALLOWED,
+  ],
+  [
+    'scan: started from a counter step',
+    'for (let i = 0; i < xs.length; i++) if (xs.indexOf(xs[i], i + 1) >= 0) n++;',
+    REPORTED,
+  ],
+  [
+    'scan: started from a global',
+    'for (const x of xs) if (text.indexOf(x, Math.max(0, count)) >= 0) n++;',
+    REPORTED,
+  ],
+];
+
+describe('every syntax form the reviews raised', () => {
+  it.each(FORMS)('%s', async (_form, body, expected) => {
+    const code = `
+      import { KIND, TABLE, registry, truncate } from './kinds.js';
+      import { mapScoped } from '../../language/lowering/rewrite.js';
+      declare const N: number;
+      export function f(xs: any[], list: any[], other: any[], lists: any[][], byKey: Map<any, any[]>,
+        map: Map<any, any>, count: number, text: string, flag: boolean, a: string, b: string,
+        block: never, params: never) {
+        let n = 0;
+        ${body}
+        return n;
+      }`;
+    const messages = await reports(code);
+    expect(messages.map(({ messageId }) => ({ messageId }))).toEqual(expected);
+  });
+});

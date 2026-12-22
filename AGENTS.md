@@ -297,11 +297,12 @@ comment no change touches stands until one does.
   A design reason goes in its ADR.
 - Write no issue or PR number. Git holds the history.
 - Cite Godot, or a library it ships such as FreeType or HarfBuzz, as a bare reference, such as
-  `label.cpp:272`, and do not retell what the cited code does there.
+  `label.cpp:272`. Do not retell what the cited code does there.
   A cite may name the Godot function in backticks, and holds no other prose. Ported behaviour and a
-  setter fact keep their cite: the name of the code states the fact, and the bare cite stands on the
-  line above it. A departure from Godot goes in a comment of its own. A cite of a project Godot does not
-  ship, such as Mesa or Chromium, may keep the note that explains it.
+  setter fact keep their cite. The name of the code states the fact, and the bare cite stands on the
+  line above it. A departure from Godot goes in a comment of its own. A cite of a project Godot does
+  not ship may keep the note that explains it, when the project's name opens the cite in one clause,
+  as in `Mesa lp_bld_sample.c:948`.
 - State what is true now. "Previously", "moved from" and "no longer" go in the commit message.
 - Repeat no name or type that the code states.
 

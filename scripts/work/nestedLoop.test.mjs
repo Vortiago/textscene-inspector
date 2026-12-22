@@ -225,3 +225,108 @@ describe('loops the rule allows', () => {
     expect(await reports(code, scenePath)).toEqual([]);
   });
 });
+
+const REPORTED = [{ messageId: 'nestedLoop' }];
+const ALLOWED = [];
+
+/** Each syntax form a review raised, by what it varies: the inner loop, its bound, and where it spends. */
+const FORMS = [
+  [
+    'inner: for-of over an outer list',
+    'for (const c of calls) for (const f of fns) n += f.length;',
+    REPORTED,
+  ],
+  [
+    'inner: counted to an outer length',
+    'for (const c of calls) for (let i = 0; i < fns.length; i++) n += i;',
+    REPORTED,
+  ],
+  [
+    'inner: reverse from an outer length',
+    'for (const c of calls) for (let i = fns.length - 1; i >= 0; i--) n += i;',
+    REPORTED,
+  ],
+  [
+    'inner: bound through Math.min',
+    'for (const c of calls) for (let i = 0; i < Math.min(fns.length, 9); i++) n += i;',
+    REPORTED,
+  ],
+  [
+    'inner: bound through a const',
+    'for (const c of calls) { const total = fns.length; for (let i = 0; i < total; i++) n += i; }',
+    REPORTED,
+  ],
+  [
+    'inner: bound behind a condition',
+    'for (const c of calls) for (let i = 0; i < (wide ? fns.length : rows.length); i++) n += i;',
+    REPORTED,
+  ],
+  [
+    'inner: while to an outer length',
+    'for (const c of calls) { let i = 0; while (i < fns.length) i++; n += i; }',
+    REPORTED,
+  ],
+  [
+    'inner: while to a number parameter',
+    'for (const c of calls) { let i = 0; while (i < end) i++; n += i; }',
+    ALLOWED,
+  ],
+  [
+    'inner: forEach over an outer list',
+    'for (const c of calls) fns.forEach((f) => { n += f.length; });',
+    REPORTED,
+  ],
+  ['inner: counted to a literal', 'for (const c of calls) for (let i = 0; i < 4; i++) n += i;', ALLOWED],
+  ["inner: the element's own list", 'for (const c of calls) for (const a of c.args) n += a.length;', ALLOWED],
+  [
+    'inner: the entry a counter selects',
+    'for (let i = 0; i < calls.length; i++) for (const s of slots[i]) n += s.length;',
+    ALLOWED,
+  ],
+  [
+    'spend: compile work in the body',
+    'for (const c of calls) for (const f of fns) { spendCompileWork(1, at); n += f.length; }',
+    ALLOWED,
+  ],
+  [
+    'spend: lines of a text in the body',
+    'for (const c of calls) for (const f of fns) { spendLinesOf(f, at); n += f.length; }',
+    ALLOWED,
+  ],
+  [
+    'spend: compile work in a per-element callback',
+    'for (const c of calls) fns.forEach((f) => { spendCompileWork(1, at); n += f.length; });',
+    ALLOWED,
+  ],
+  [
+    'spend: a run budget, not the compile one',
+    'for (const c of calls) for (const f of fns) { spendSteps(run, 1, at); n += f.length; }',
+    REPORTED,
+  ],
+  [
+    'spend: only in the loop head',
+    'for (const c of calls) for (let i = (spendCompileWork(1, at), 0); i < fns.length; i++) n += i;',
+    REPORTED,
+  ],
+  [
+    'spend: only in a function the body never calls',
+    'for (const c of calls) for (const f of fns) { const s = () => spendCompileWork(1, at); n += f.length; }',
+    REPORTED,
+  ],
+];
+
+describe('every syntax form the reviews raised', () => {
+  it.each(FORMS)('%s', async (_form, body, expected) => {
+    const code = `
+      import { spendCompileWork, spendLinesOf } from './compileWork.js';
+      import { spendSteps } from '../compute/cpu/frame.js';
+      export function f(calls: any[], fns: string[], rows: string[], slots: string[][], wide: boolean,
+        end: number, at: never, run: never) {
+        let n = 0;
+        ${body}
+        return n;
+      }`;
+    const messages = await reports(code);
+    expect(messages.map(({ messageId }) => ({ messageId }))).toEqual(expected);
+  });
+});
