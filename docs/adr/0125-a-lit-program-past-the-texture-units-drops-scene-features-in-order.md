@@ -13,7 +13,7 @@ A Forward+ program reads units for the sky radiance, the frame rows, the DFG tab
 
 **A Forward+ program that declares more samplers than the device has texture units builds again without scene features, in a fixed order, until it fits.**
 
-- The nodes handler counts the samplers of both stages of each build against `renderer.capabilities.maxTextures`. three numbers the samplers of both stages in one sequence (r187 `WebGLTextures.js:572-586`). It warns on each draw past that limit, so a count of the fragment stage alone would bring that warning back. A build past the limit asks its material to drop features, then builds again.
+- The nodes handler counts the samplers of both stages of each build against `renderer.capabilities.maxTextures`. three numbers the samplers of both stages in one sequence, and warns on each draw past that limit (r187 `WebGLTextures.js:572-586`). So a count of the fragment stage alone would bring that warning back. A build past the limit asks its material to drop features, then builds again.
 - The order: SSR, SSIL, SSAO, volumetric fog, decals, light projectors, area lights, reflection probes, positional soft shadows, then directional soft shadows. Each feature clears a specialisation constant that folds its textures out of the program.
 - The material's own maps, the sky radiance, the DFG table, the shadow atlases and the lightmap stay. A program that does not fit with every feature dropped fails, as in Godot's Compatibility renderer.
 - A scene with no reflection probe folds the probe loop out, as Godot's mobile `sc_reflection_probes` does (`scene_forward_mobile.glsl:1770`). So a probe costs a unit only where a scene holds one.
