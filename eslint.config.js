@@ -9,7 +9,7 @@ import { lifetimePlugin } from './scripts/frameGarbage/memoDispose.mjs';
 import { projectedKeyPlugin } from './scripts/frameGarbage/projectedKey.mjs';
 import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
-import { shaderWorkPlugin } from './scripts/shaderWork/nestedScan.mjs';
+import { workPlugin } from './scripts/work/workPlugin.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
 const REACT_AND_THREE_IMPORTS = [
@@ -124,14 +124,15 @@ const SHADER_MODULE_IMPORTS = {
     ...CORE_DIRECTORIES_OUTSIDE_SHADERS.flatMap((directory) => [`**/${directory}`, `**/${directory}/**`]),
     // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
     '!three/**',
-    // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
+    // These files of utils import nothing, so the bundle inlines them (ADR-0072).
     '!@textscene/utils',
+    '!@textscene/utils/byKey',
     '!@textscene/utils/perObject',
     '!@textscene/utils/truncate',
     '!@textscene/utils/logger',
   ],
   message:
-    'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+    'The shader module imports only three.js, godot/, @textscene/utils/{byKey,perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
 };
 
 /** The CPU evaluator builds or copies a typed value only through meteredValues.ts, which spends its lanes. */
@@ -731,12 +732,25 @@ export default [
       ],
     },
   },
-  // A user program sets the lengths of a loop and of a scan inside it, so the pair costs their product.
+  // A scene or a shader sets the lengths of a loop and of a scan inside it, so the pair costs their product.
   {
-    files: ['packages/textscene-core/src/shaders/**/*.ts'],
-    ignores: ['**/*.test.ts'],
-    plugins: { work: shaderWorkPlugin },
+    files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', '**/*.testkit.{ts,tsx}', '**/testing/**'],
+    plugins: { work: workPlugin },
     rules: { 'work/no-nested-scan': 'error' },
+  },
+  // The compile work budget bounds a shader's compile, so a product of two lengths it sets spends from it.
+  {
+    files: ['packages/textscene-core/src/shaders/{language,preprocessor,template,compute}/**/*.ts'],
+    ignores: [
+      '**/*.test.ts',
+      '**/*.testkit.ts',
+      // These run at dispatch time, where the compile budget is closed and a spend from it bounds nothing.
+      'packages/textscene-core/src/shaders/compute/computeSession.ts',
+      'packages/textscene-core/src/shaders/template/compute/tilePairs.ts',
+    ],
+    plugins: { work: workPlugin },
+    rules: { 'work/nested-loop-spends-work': 'error' },
   },
   {
     files: ['packages/textscene-core/src/{resources,r3f/canvasShader,r3f/textureAtlas}/**/*.{ts,tsx}'],

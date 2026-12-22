@@ -92,7 +92,8 @@ export function keptWhileAnswered<K extends object, V, S extends Sources, T>({
       })
     ) as S;
     const value = build(recording);
-    const others = stored.filter((entry) => !same.includes(entry));
+    const sameEntries = new Set(same);
+    const others = stored.filter((entry) => !sameEntries.has(entry));
     const younger = same.slice(Math.max(0, same.length - (perVariant - 1)));
     kept.set(key, [...others, ...younger, { variant, reads, value }]);
     return value;

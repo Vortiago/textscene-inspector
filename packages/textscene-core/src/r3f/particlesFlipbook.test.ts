@@ -62,6 +62,26 @@ describe('a vertex in a flipbook cell', () => {
     expect([cellV(cell, 1), cellV(cell, 0)]).toEqual([0.5, 0]);
   });
 
+  it('keeps the sign of a negative vertex when it shrinks', () => {
+    expect([cellX(cell, -4), cellY(cell, -4)]).toEqual([-1, -2]);
+  });
+
+  it('shrinks a vertex at the origin to the origin', () => {
+    expect([cellX(cell, 0), cellY(cell, 0)]).toEqual([0, 0]);
+  });
+
+  it('windows a U below the cell back to the cell offset minus the shrunk span', () => {
+    expect(cellU(cell, -1)).toBe(0);
+  });
+
+  it('windows the middle of V to a quarter of the sheet', () => {
+    expect(cellV(cell, 0.5)).toBe(0.25);
+  });
+
+  it('windows a V above the cell past the top of the texture', () => {
+    expect(cellV(cell, 2)).toBe(1);
+  });
+
   it('leaves a vertex of the whole texture unchanged', () => {
     const whole = flipbookCell(null, 0);
     expect([cellX(whole, 3), cellY(whole, -3), cellU(whole, 0.4), cellV(whole, 0.4)]).toEqual([

@@ -22,7 +22,9 @@ const ALLOWED_DIRECTORIES = ['shaders', 'godot'].map((name) => join(srcRoot, nam
 const utilsSrc = resolve(srcRoot, '../../textscene-utils/src');
 
 /** The files of `@textscene/utils` the module may import. The walk follows them, so their imports count. */
-const ALLOWED_UTILS_FILES = ['perObject.ts', 'truncate.ts', 'logger.ts'].map((name) => join(utilsSrc, name));
+const ALLOWED_UTILS_FILES = ['byKey.ts', 'perObject.ts', 'truncate.ts', 'logger.ts'].map((name) =>
+  join(utilsSrc, name)
+);
 
 /** Each file of the module, test kits included: a test file imports what it tests, so it is left out. */
 const moduleFiles = readdirSync(shadersDir, { recursive: true, encoding: 'utf8' })

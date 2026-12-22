@@ -141,4 +141,19 @@ describe('LoadingSprite', () => {
     sprite.setFrameAndProgress(-1, 0.5);
     expect([sprite.frame, sprite.progress]).toEqual([0, 0.5]);
   });
+
+  it('clamps a frame past the end to the last frame of the animation', () => {
+    const sprite = new LoadingSprite();
+    sprite.setSpriteFrames('SubResource("frames")', FRAMES);
+    sprite.setFrameAndProgress(9, 0);
+    expect(sprite.frame).toBe(2);
+  });
+
+  it('gives the clip of its animation, and none once a null SpriteFrames is set', () => {
+    const sprite = new LoadingSprite();
+    sprite.setSpriteFrames('SubResource("frames")', FRAMES);
+    const held = sprite.clip()?.name;
+    sprite.setSpriteFrames(undefined, null);
+    expect([held, sprite.clip()]).toEqual(['run', undefined]);
+  });
 });

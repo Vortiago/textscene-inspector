@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { isFunction, variableOf } from '../eslintAst.mjs';
+import { pluginVersion } from '../pluginVersion.mjs';
 
 const TAG = /@perFrame\b/;
 /** Marks a function that a per-frame one calls only on a cache miss, with the reason after the tag. */
@@ -10,8 +10,6 @@ const DRAW_HOOKS = new Set(['onBeforeRender', 'onAfterRender']);
 const FRAME_CALLBACK_HOSTS = new Set(['useFrame', 'onFrameUpdate', 'onRenderUpdate', 'onObjectUpdate']);
 /** three's renderer calls these methods of a node once a frame, render or object its update types name. */
 const NODE_UPDATES = new Set(['update', 'updateBefore', 'updateAfter']);
-const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
-
 /** The nodes whose leading comment may tag the function inside them, from the function outward. */
 const TAG_HOLDERS = new Set([
   'VariableDeclarator',
@@ -29,8 +27,6 @@ export const mayHoldRoots = (text) =>
   [...DRAW_HOOKS, ...FRAME_CALLBACK_HOSTS, 'updateType', 'updateBeforeType', 'updateAfterType'].some((name) =>
     text.includes(name)
   );
-
-export const isFunction = (node) => FUNCTION_TYPES.has(node?.type);
 
 export const nameOf = (node) => node?.name ?? node?.key?.name ?? node?.property?.name;
 
@@ -196,13 +192,8 @@ export function perFrameFunctions(sourceCode, hookValues) {
   return perFrame;
 }
 
-export function findVariable(sourceCode, identifier) {
-  for (let scope = sourceCode.getScope(identifier); scope; scope = scope.upper) {
-    const variable = scope.set.get(identifier.name);
-    if (variable) return variable;
-  }
-  return null;
-}
+export const findVariable = (sourceCode, identifier) =>
+  variableOf(identifier, sourceCode.getScope(identifier));
 
 /** Collects the per-frame roots of a module while ESLint or a walk visits its nodes. */
 export function rootCollector(sourceCode) {
@@ -776,18 +767,10 @@ const noSceneTraversal = {
   },
 };
 
-/** A hash of the file at `url`: a rule's version, so ESLint's cache lints again when the rule changes. */
-export function fileVersion(url) {
-  return createHash('sha256')
-    .update(readFileSync(new URL(url)))
-    .digest('hex')
-    .slice(0, 12);
-}
-
 export const frameGarbagePlugin = {
   meta: {
     name: 'frame',
-    version: fileVersion(import.meta.url),
+    version: pluginVersion(import.meta.url),
   },
   rules: {
     'no-garbage': noGarbage,

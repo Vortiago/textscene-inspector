@@ -1,4 +1,5 @@
-import { groupedBy } from './groupedBy.js';
+import { spendCompileWork } from '../../language/compileWork.js';
+import { groupedBy } from '@textscene/utils/byKey';
 import { writtenNames } from '../../language/assignment.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import {
@@ -144,6 +145,7 @@ export function groupTileMains(
     if (phase === phases.length - 1) continue;
     const entriesOf = groupedBy(written.entries, (entry) => entry.array);
     for (const array of arrays) {
+      spendCompileWork(1, main.position);
       const entries = entriesOf.get(array);
       if (!entries) continue;
       const target = { kind: 'tile', array, phase } as const;

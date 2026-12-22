@@ -80,4 +80,17 @@ describe('PoseCopy', () => {
 
     expect(copied.rows.version).toBe(1);
   });
+
+  it('copies again for each further version', async () => {
+    const live: LiveGpuPose = { pose: oneParticleAt(2), version: 0 };
+    const { copied, advance } = await mounted(live);
+
+    for (const x of [3, 4]) {
+      live.pose = oneParticleAt(x);
+      live.version++;
+      await advance();
+    }
+
+    expect([originX(copied.rows.rows, 0), copied.rows.version]).toEqual([4, 3]);
+  });
 });
