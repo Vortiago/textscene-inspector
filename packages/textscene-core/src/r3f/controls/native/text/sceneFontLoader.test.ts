@@ -9,9 +9,14 @@ import { fixtureFontBytes, fontFile, systemFont } from './sfntOutlines.testkit';
 import { peekSceneFontMetrics, peekSettledChainFaces, peekSettledSceneFontMetrics } from './sceneFontLoader';
 import { createSettledFonts, type SettledFonts } from './settledFonts';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
-import { FACELESS_FONT, fontFaceSpacing, fontHeightSpacingPx } from './sceneFontResolution';
+import { FACELESS_FONT, fontFaceSpacing, fontReportedSpacing } from './sceneFontResolution';
 import type { CanvasFontMetrics } from './runtimeFontMetrics';
-import { getFontAscentPx, getFontRunGlyphAdvancePx, getFontLinePitchPx } from './fontMetrics';
+import {
+  getFontAscentPx,
+  getFontRunGlyphAdvancePx,
+  getFontLinePitchPx,
+  getFontTabWidthPx,
+} from './fontMetrics';
 import * as logger from '@textscene/utils/logger';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 
@@ -283,24 +288,30 @@ describe('peekSceneFontMetrics — FontVariation spacing and baseline offset', (
     expect([metrics.spacing?.glyph, metrics.baselineOffset]).toEqual([4, undefined]);
   });
 
-  it("adds the variation's top and bottom spacing to the height of the font", () => {
+  it('reports the spacing of the variation', () => {
     const metrics = peekSceneFontMetrics(fonts, variation(null, SPACED), 'Root/Bare');
-    expect(metrics.heightSpacingPx).toBe(16);
+    expect(metrics.reportedSpacing).toEqual({ top: 10, bottom: 6, space: 12, glyph: 4 });
   });
 
-  it('adds the height spacing of a variation whose base draws no face of its own', () => {
+  it('widens a tab by the space spacing of the variation (rich_text_label.cpp:481)', () => {
+    const tabPx = (font: FontResource) =>
+      getFontTabWidthPx(peekSceneFontMetrics(fonts, font, 'Root/Bare'), 4, 16);
+    expect(tabPx(variation(null, SPACED))).toBeCloseTo(tabPx(variation(null, {})) + 4 * 12, 6);
+  });
+
+  it('reports the spacing of a variation whose base draws no face of its own', () => {
     const wrapper: FontResource = { ...systemFont(), fallbacks: [variation(null, {})] };
     const metrics = peekSceneFontMetrics(fonts, variation(wrapper, SPACED), 'Root/Wrapped');
-    expect(metrics.heightSpacingPx).toBe(16);
+    expect(metrics.reportedSpacing).toEqual({ top: 10, bottom: 6, space: 12, glyph: 4 });
   });
 
-  it('draws a FontFile face with its own cache/0 spacing, which the height of the font leaves out', () => {
+  it('draws a FontFile face with its own cache/0 spacing, which the font does not report (font.h:144)', () => {
     const file = {
       ...fontFile(fontBytes()),
       properties: { 'cache/0/spacing_glyph': '3', 'cache/0/spacing_top': '5' },
     };
     expect(fontFaceSpacing(file).spacing).toEqual({ top: 5, bottom: 0, space: 0, glyph: 3 });
-    expect(fontHeightSpacingPx(file)).toBe(0);
+    expect(fontReportedSpacing(file)).toEqual({ top: 0, bottom: 0, space: 0, glyph: 0 });
   });
 
   it("takes a variation's values over the cache/0 spacing of the FontFile under it", () => {

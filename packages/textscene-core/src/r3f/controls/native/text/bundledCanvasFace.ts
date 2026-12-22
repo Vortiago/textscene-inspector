@@ -4,7 +4,7 @@
  * (ADR-0069).
  */
 import { useCallback } from 'react';
-import { faceSpacingOf, withHeightSpacing, withSpacing } from './fontSpacing';
+import { faceSpacingOf, NO_SPACING, withReportedSpacing, withSpacing } from './fontSpacing';
 import { withVariation, type FontMetrics } from './fontMetrics';
 import { OPEN_SANS_CANVAS_FONT_METRICS } from './openSansCanvasFontMetrics';
 import type { CanvasFontMetrics } from './runtimeFontMetrics';
@@ -50,5 +50,6 @@ function peekBundledCanvasFace(
     opentype: bundledFace.opentype,
     outlines,
   });
-  return withHeightSpacing(withSpacing(varied, faceSpacingOf(bundledFace)), bundledFace.heightSpacingPx ?? 0);
+  const spaced = withSpacing(varied, faceSpacingOf(bundledFace));
+  return withReportedSpacing(spaced, bundledFace.reportedSpacing ?? NO_SPACING);
 }

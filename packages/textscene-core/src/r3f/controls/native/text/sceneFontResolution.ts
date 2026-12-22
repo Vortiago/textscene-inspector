@@ -15,8 +15,8 @@ import { boolSlotValue } from '../../../../godot/variant/variantBool';
 import { fontHintingOf, type FontHinting } from '../../../../godot/text/textServerEnums';
 import { parseOptionalInt } from '../../../../parser/valueParsers';
 import { dictNumberEntries } from '../../../../godot/variant/variantParser';
-import type { OpentypeCoordinates } from './fontMetrics';
-import { NO_FACE_SPACING, type FaceSpacing } from './fontSpacing';
+import type { FontSpacing, OpentypeCoordinates } from './fontMetrics';
+import { NO_FACE_SPACING, NO_SPACING, type FaceSpacing } from './fontSpacing';
 import { perObject } from '@textscene/utils/perObject';
 import { FONT_MAX_FALLBACK_DEPTH } from '../../../../godot/scene/font';
 
@@ -141,12 +141,10 @@ export function fontFaceSpacing(font: FontResource | null | undefined): FaceSpac
   return font?.kind === 'file' ? spacingIn(font.properties, 'cache/0/') : NO_FACE_SPACING;
 }
 
-/** What `Font::get_height` adds (`font.cpp:219`): a variation's top and bottom spacing, 0 for a FontFile. */
-export function fontHeightSpacingPx(font: FontResource | null | undefined): number {
+/** `Font::get_spacing`: none for a FontFile, whatever its face draws (`font.h:144`, `font.cpp:3104,3643`). */
+export function fontReportedSpacing(font: FontResource | null | undefined): FontSpacing {
   const variation = drawnVariation(font);
-  if (!variation) return 0;
-  const { spacing } = spacingIn(variation.properties, '');
-  return spacing.top + spacing.bottom;
+  return variation ? spacingIn(variation.properties, '').spacing : NO_SPACING;
 }
 
 function spacingIn(properties: Record<string, string>, prefix: string): FaceSpacing {

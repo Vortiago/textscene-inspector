@@ -141,7 +141,8 @@ character takes the space icon, and a tab takes it too while `draw_tabs` is off.
 `indent_size` (`CodeEdit` only, `set_tab_size`) re-aligns every tab glyph to a
 repeating stop `indent_size` space-widths wide (`nativeSolver.ts`'s
 `textEditTabStopsPx`). A bare `TextEdit` has no `.tscn` property for it and
-always shapes at the class default of 4.
+always shapes at the class default of 4. The `spacing_space` of a `FontVariation` widens each
+space of the stop (`text_edit.cpp:351`).
 
 ## Known limitations
 

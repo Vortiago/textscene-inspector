@@ -127,8 +127,8 @@ export interface FontMetrics {
   readonly spacing?: FontSpacing;
   /** `FontVariation.baseline_offset`: a glyph moves down this share of ascent plus descent. Absent is 0. */
   readonly baselineOffset?: number;
-  /** The top plus bottom spacing `Font::get_height` adds, from the named font (`font.cpp:219`). */
-  readonly heightSpacingPx?: number;
+  /** What `Font::get_spacing` answers, which a `FontFile` keeps at 0 (`font.h:144`). Absent is none. */
+  readonly reportedSpacing?: FontSpacing;
   /**
    * The glyph outlines that the text of an emboldened, sheared or varied canvas face follows. Absent
    * for a face that needs none. Null for a font whose outlines this previewer cannot read: its text
@@ -686,7 +686,7 @@ export function getFontChainHeightPx(face: FontMetrics, fontSizePx: number): num
       (entry) => getFontAscentPx(entry, fontSizePx) + getFontDescentPx(entry, fontSizePx)
     )
   );
-  return tallestPx + (face.heightSpacingPx ?? 0);
+  return tallestPx + (face.reportedSpacing?.top ?? 0) + (face.reportedSpacing?.bottom ?? 0);
 }
 
 /** The first face of the **Fallback chain** of `face` that has a glyph for `ch`, or null for none. */
@@ -730,12 +730,11 @@ export function getFontEmboldenedAdvancePx(metrics: FontMetrics, ch: string, fon
   return fontUsesSubpixelPositioning(fontSizePx, metrics) ? advance : Math.round(advance);
 }
 
-/**
- * The width of `tab_size` spaces, at least 1: `MAX(1, tab_size * (space width + SPACING_SPACE))`, a
- * TextEdit tab stop and a RichTextLabel tab stop or indent level. `SPACING_SPACE` is 0 for every loaded font.
- */
+/** A default tab stop or an indent level (`text_edit.cpp:351`, `rich_text_label.cpp:481,3434`). */
 export function getFontTabWidthPx(metrics: FontMetrics, tabSize: number, fontSizePx: number): number {
-  return Math.max(1, tabSize * getFontEmboldenedAdvancePx(metrics, ' ', fontSizePx));
+  const spaceWidthPx =
+    getFontEmboldenedAdvancePx(metrics, ' ', fontSizePx) + (metrics.reportedSpacing?.space ?? 0);
+  return Math.max(1, tabSize * spaceWidthPx);
 }
 
 /** One repeating stop of `getFontTabWidthPx`, or none: `tab_size <= 0` skips tab alignment. */

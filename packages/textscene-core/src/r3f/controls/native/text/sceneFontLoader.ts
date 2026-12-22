@@ -14,7 +14,7 @@ import {
   fontVariationOpentype,
   fontVariationSkew,
   fontFaceSpacing,
-  fontHeightSpacingPx,
+  fontReportedSpacing,
   hasBitmap,
 } from './sceneFontResolution';
 import { createBitmapFontMetrics } from './bitmapFontMetrics';
@@ -30,7 +30,7 @@ import {
   type SettledFonts,
 } from './settledFonts';
 import { UNOPENED_FACE_METRICS } from './unopenedFaceMetrics';
-import { withHeightSpacing, withSpacing } from './fontSpacing';
+import { withReportedSpacing, withSpacing } from './fontSpacing';
 import { drawLoad, peekOutlines } from './sceneFontOutlines';
 
 /** One `BitmapFontMetrics` for each decoded BMFont, so a layout memoised on its identity keeps its hits. */
@@ -87,7 +87,7 @@ const NO_LOADS: ReadonlySet<object> = new Set();
 function composedFont(font: FontResource, chain: readonly SettledChainFace[]): ComposedFont {
   const [face, ...fallbacks] = chain.map(({ metrics }) => metrics);
   const composed = withFallbacks(face!, fallbacks);
-  return { status: 'settled', face: withHeightSpacing(composed, fontHeightSpacingPx(font)), chain };
+  return { status: 'settled', face: withReportedSpacing(composed, fontReportedSpacing(font)), chain };
 }
 
 /** What no font draws: the bundled font's face, alone in its chain. */

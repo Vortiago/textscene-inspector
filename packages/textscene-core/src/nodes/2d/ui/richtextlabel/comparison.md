@@ -36,7 +36,8 @@ shares the rule's line. A line with no text, object or list item has no height, 
 before a `[p]` adds no line (`_find_layout_subitem`, `:3712-3727`).
 
 `[indent]`, `[ul]` and `[ol]` inset each line they hold by `tab_size` spaces of the font around them
-(`_find_margin`, `rich_text_label.cpp:3407-3460`). A `[ul]` or `[ol]` line also draws a marker. The marker is
+(`_find_margin`, `rich_text_label.cpp:3407-3460`). The `spacing_space` of a `FontVariation` widens each of those
+spaces, and each space of a `tab_size` tab stop (`:481,3434,3453`). A `[ul]` or `[ol]` line also draws a marker. The marker is
 the `bullet` option or `•` for `[ul]`, and for `[ol]` the number in the `type` option (`1`, `a`, `A`, `i`, `I`).
 It takes the font of the item and the outermost colour of the item. It sits right-aligned in the inset, which
 is as wide as the widest marker of the list (`:242-372,1017-1039`). A nested `[ol]` writes the outer number
