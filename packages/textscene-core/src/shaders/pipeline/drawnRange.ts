@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { scopeToDraw, type DrawScope } from './drawScope.js';
+import { StatePerRender } from './statePerRender.js';
 
 /** A run of indices, as a geometry's draw range and its groups each hold one. */
 type IndexRange = Pick<THREE.GeometryGroup, 'start' | 'count'>;
@@ -15,9 +16,8 @@ interface DrawnRange {
   readonly heldGroup: IndexRange;
 }
 
-/** One for each render inside a render. Written by the functions below, and empty between frames. */
-const rangeAtDepth: DrawnRange[] = [];
-let depth = 0;
+/** Written by the functions below, and empty between frames. */
+const drawnRanges = new StatePerRender(emptyRange);
 
 /**
  * Makes the next draw of `geometry`, or of its `group`, read `range`, until `restoreDrawnRange`.
@@ -25,7 +25,7 @@ let depth = 0;
  * @perFrame
  */
 export function drawRange(geometry: THREE.BufferGeometry, group: IndexRange | null, range: IndexRange): void {
-  const drawn = rangeInProgress();
+  const drawn = drawnRanges.now();
   drawn.geometry = geometry;
   drawn.group = group;
   drawn.isSkipped = false;
@@ -40,7 +40,7 @@ export function drawRange(geometry: THREE.BufferGeometry, group: IndexRange | nu
  * @perFrame
  */
 export function skipDraw(geometry: THREE.BufferGeometry): void {
-  const drawn = rangeInProgress();
+  const drawn = drawnRanges.now();
   if (drawn.geometry !== geometry) drawRange(geometry, null, geometry.drawRange);
   drawn.isSkipped = true;
   // The empty range tells a draw hook installed over the pass-over that the draw draws nothing.
@@ -53,16 +53,11 @@ export function skipDraw(geometry: THREE.BufferGeometry): void {
  * @perFrame
  */
 export function restoreDrawnRange(): void {
-  const drawn = rangeInProgress();
+  const drawn = drawnRanges.now();
   swapRange(drawn);
   drawn.geometry = null;
   drawn.group = null;
   drawn.isSkipped = false;
-}
-
-/** @perFrame */
-function rangeInProgress(): DrawnRange {
-  return (rangeAtDepth[depth] ??= emptyRange());
 }
 
 /** @notPerFrame a depth builds its range once */
@@ -117,7 +112,7 @@ export function installDrawnRange(renderer: THREE.WebGLRenderer): void {
 function passOverSkippedDraws(renderer: THREE.WebGLRenderer): void {
   const draw = renderer.renderBufferDirect.bind(renderer);
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
-    const drawn = rangeInProgress();
+    const drawn = drawnRanges.now();
     if (drawn.isSkipped && drawn.geometry === geometry) return;
     draw(camera, scene, geometry, material, object, group);
   };
@@ -127,13 +122,13 @@ function passOverSkippedDraws(renderer: THREE.WebGLRenderer): void {
 const RANGE_SCOPE: DrawScope = {
   /** @perFrame */
   leaveDraw() {
-    swapRange(rangeInProgress());
-    depth++;
+    swapRange(drawnRanges.now());
+    drawnRanges.enter();
   },
   /** @perFrame */
   returnToDraw() {
     restoreDrawnRange();
-    depth--;
-    swapRange(rangeInProgress());
+    drawnRanges.leave();
+    swapRange(drawnRanges.now());
   },
 };

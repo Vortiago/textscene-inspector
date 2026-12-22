@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { drawSurface, drawsOutsideList, visibleSurfaces } from './opaqueSurfaces';
+import { scopeToDraw } from './drawScope';
+import { drawSurface, drawsOutsideList, OUTSIDE_LIST_SCOPE, visibleSurfaces } from './opaqueSurfaces';
 
 function camera(): THREE.PerspectiveCamera {
   const view = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
@@ -78,15 +79,39 @@ describe('visibleSurfaces', () => {
 });
 
 describe('drawsOutsideList', () => {
-  it("holds over the before-hook of a surface drawn outside three's list, and only there", () => {
+  /** What `note` sees in both hooks of a surface drawn outside three's list by `renderer`. */
+  function drawOutsideList(note: () => void, renderer: Partial<THREE.WebGLRenderer> = {}) {
     const material = new THREE.MeshBasicMaterial();
     const mesh = new THREE.Mesh(box(), material);
+    mesh.onBeforeRender = note;
+    mesh.onAfterRender = note;
+    const drawing = { renderBufferDirect: () => {}, ...renderer } as unknown as THREE.WebGLRenderer;
+    drawSurface(drawing, scene(mesh), camera(), { object: mesh, material, group: null }, material);
+  }
+
+  it("holds over both hooks of a surface drawn outside three's list, and only there", () => {
     const during: boolean[] = [];
-    mesh.onBeforeRender = () => during.push(drawsOutsideList());
-    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+    drawOutsideList(() => during.push(drawsOutsideList()));
+    expect([...during, drawsOutsideList()]).toEqual([true, true, false]);
+  });
 
-    drawSurface(renderer, scene(mesh), camera(), { object: mesh, material, group: null }, material);
+  it('holds for no draw of a render inside a hook, and again after it', () => {
+    const during: boolean[] = [];
+    const note = () => void during.push(drawsOutsideList());
+    const renderer = { render: note } as unknown as THREE.WebGLRenderer;
+    scopeToDraw(renderer, OUTSIDE_LIST_SCOPE);
+    drawOutsideList(() => {
+      renderer.render(new THREE.Scene(), camera());
+      note();
+    });
+    expect(during).toEqual([false, true, false, true]);
+  });
 
-    expect([...during, drawsOutsideList()]).toEqual([true, false]);
+  it('ends with a draw that throws (error path)', () => {
+    const renderBufferDirect = () => {
+      throw new Error('a lost context');
+    };
+    expect(() => drawOutsideList(() => {}, { renderBufferDirect })).toThrow('a lost context');
+    expect(drawsOutsideList()).toBe(false);
   });
 });

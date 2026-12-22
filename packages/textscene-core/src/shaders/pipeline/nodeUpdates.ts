@@ -2,11 +2,13 @@ import type * as THREE from 'three';
 import type { Node, NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import type { DrawScope } from './drawScope.js';
+import { StatePerRender } from './statePerRender.js';
 
 /** The parts of three's nodes handler that hold the draw in progress (r187 `WebGLNodesHandler.js`). */
 interface HandlerDraw {
   readonly nodeFrame: NodeFrame;
-  readonly renderStack: unknown[];
+  readonly renderStack: readonly unknown[];
+  renderEnd(): void;
 }
 
 type DrawnFrame = Pick<NodeFrame, 'object' | 'material' | 'camera' | 'scene'>;
@@ -22,7 +24,6 @@ interface DrawUpdate {
 interface OuterDraw {
   readonly drawn: DrawnFrame;
   readonly renderDepth: number;
-  readonly update: DrawUpdate;
 }
 
 const NO_NODES: readonly Node[] = [];
@@ -33,12 +34,13 @@ const NOTHING_DRAWN: DrawnFrame = { object: null, material: null, camera: null, 
 /** The update nodes of a program, which a build fixes. */
 const nodesInOrder = perObject((nodes: ReadonlySet<Node>) => [...nodes]);
 
+/** @notPerFrame a depth of renders builds its update once */
 const noUpdate = (): DrawUpdate => ({ nodes: NO_NODES, index: 0, renders: new Set() });
 
 /** Updates the nodes of each draw, and gives a draw its values back after a render inside it. */
 export class NodeUpdates implements DrawScope {
   private readonly outer: OuterDraw[] = [];
-  private update = noUpdate();
+  private readonly updates = new StatePerRender(noUpdate);
   /** The last id given. No two draws share one, so a block knows the draw it was last bound for. */
   private draws = 0;
 
@@ -50,7 +52,10 @@ export class NodeUpdates implements DrawScope {
   /** @perFrame */
   updateNodes(nodes: ReadonlySet<Node>): void {
     const { nodeFrame } = this.handler;
-    const { update } = this;
+    // A node can draw with a new program, and three updates the nodes of that one at once.
+    const isInsideUpdate = this.updates.now().nodes.length > 0;
+    if (isInsideUpdate) this.updates.enter();
+    const update = this.updates.now();
     nodeFrame.renderId = ++this.draws;
     update.nodes = nodesInOrder(nodes);
     update.renders.clear();
@@ -59,6 +64,7 @@ export class NodeUpdates implements DrawScope {
         nodeFrame.updateNode(update.nodes[update.index]!);
     } finally {
       update.nodes = NO_NODES;
+      if (isInsideUpdate) this.updates.leave();
     }
   }
 
@@ -66,24 +72,24 @@ export class NodeUpdates implements DrawScope {
     const { nodeFrame, renderStack } = this.handler;
     const { object, material, camera, scene } = nodeFrame;
     const drawn = renderStack.length > 0 ? { object, material, camera, scene } : NOTHING_DRAWN;
-    this.outer.push({ drawn, renderDepth: renderStack.length, update: this.update });
-    this.update = noUpdate();
+    this.outer.push({ drawn, renderDepth: renderStack.length });
+    this.updates.enter();
   }
 
   returnToDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
-    const { drawn, renderDepth, update } = this.outer.pop()!;
+    const { drawn, renderDepth } = this.outer.pop()!;
+    // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).
+    while (renderStack.length > renderDepth) this.handler.renderEnd();
     Object.assign(nodeFrame, drawn);
     // Not its old id: the rows of the next draw upload only when its id is one more than this one's.
     nodeFrame.renderId = ++this.draws;
-    // three leaves the entry of a render that throws, and with it the scene (`WebGLNodesHandler.js:440`).
-    renderStack.length = renderDepth;
-    this.update = update;
+    this.updates.leave();
   }
 
   /** The draws inside write to the same nodes, and three uploads their groups once a count of `frame`. */
   resumeDraw(): void {
-    const { update } = this;
+    const update = this.updates.now();
     const { nodes, index: rendered, renders } = update;
     if (nodes.length === 0) return;
     this.info.render.frame++;

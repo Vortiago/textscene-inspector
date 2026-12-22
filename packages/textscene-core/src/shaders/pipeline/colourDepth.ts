@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { DrawScope } from './drawScope.js';
+import { StatePerRender } from './statePerRender.js';
 
 /** The depth state of an opaque material's colour pass. */
 interface ColourDepth {
@@ -10,19 +11,8 @@ interface ColourDepth {
 /** Materials that a colour pass tests against its prepass, each with its own state. */
 type TestedMaterials = Map<THREE.Material, ColourDepth>;
 
-/** One for each render inside a render, each empty once its render ends. */
-const testedAtDepth: TestedMaterials[] = [];
-let depth = 0;
-
-/** @perFrame */
-function testedMaterials(): TestedMaterials {
-  return (testedAtDepth[depth] ??= noMaterials());
-}
-
-/** @notPerFrame a depth builds its map once */
-function noMaterials(): TestedMaterials {
-  return new Map();
-}
+/** Each is empty once its render ends. */
+const testedMaterials = new StatePerRender((): TestedMaterials => new Map());
 
 /** @perFrame */
 export const colourDepthNow = ({ depthFunc, depthWrite }: THREE.Material): ColourDepth => ({
@@ -36,14 +26,14 @@ export const colourDepthNow = ({ depthFunc, depthWrite }: THREE.Material): Colou
  * @perFrame
  */
 export const colourDepthOf = (material: THREE.Material): ColourDepth =>
-  testedMaterials().get(material) ?? colourDepthNow(material);
+  testedMaterials.now().get(material) ?? colourDepthNow(material);
 
 /**
  * The colour pass tests the prepass's depth and writes none (`scene_shader_forward_clustered.cpp:448`).
  * @perFrame
  */
 export function testAgainstPrepass(material: THREE.Material, depthFunc: THREE.DepthModes): void {
-  const tested = testedMaterials();
+  const tested = testedMaterials.now();
   if (tested.has(material)) return;
   tested.set(material, colourDepthNow(material));
   Object.assign(material, { depthFunc, depthWrite: false });
@@ -51,7 +41,7 @@ export function testAgainstPrepass(material: THREE.Material, depthFunc: THREE.De
 
 /** Gives each material that `testAgainstPrepass` changed its own depth state back. @perFrame */
 export function restoreColourDepth(): void {
-  const tested = testedMaterials();
+  const tested = testedMaterials.now();
   tested.forEach(setColourDepth);
   tested.clear();
 }
@@ -71,13 +61,13 @@ function swapColourDepth(other: ColourDepth, material: THREE.Material, tested: T
 export const COLOUR_DEPTH_SCOPE: DrawScope = {
   /** @perFrame */
   leaveDraw() {
-    testedMaterials().forEach(swapColourDepth);
-    depth++;
+    testedMaterials.now().forEach(swapColourDepth);
+    testedMaterials.enter();
   },
   /** @perFrame */
   returnToDraw() {
     restoreColourDepth();
-    depth--;
-    testedMaterials().forEach(swapColourDepth);
+    testedMaterials.leave();
+    testedMaterials.now().forEach(swapColourDepth);
   },
 };

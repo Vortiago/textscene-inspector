@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NodeFrame, type Node } from 'three/webgpu';
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createDepthPrepass } from '../../shaders/pipeline/depthPrepass';
 import { cameraLookingAt } from '../testing/threePasses';
 import type { GlDraw } from './glDraws.testkit';
@@ -195,51 +195,53 @@ beforeAll(async () => {
   frames = new NestingFrames(await mountWholeFrame(EVERY_SURFACE));
 }, WHOLE_FRAME_TIMEOUT);
 
-// three keeps one shadow pass under way (`WebGLShadowMap.js:36-41`), so the scene inside casts no shadow.
-it(
-  'leaves every draw as it is around a render after its before-hook',
-  () => {
-    const plain = frames.settled();
+describe('a render inside a draw', () => {
+  // three keeps one shadow pass under way (`WebGLShadowMap.js:36-41`), so the scene inside casts no shadow.
+  it(
+    'leaves every draw as it is around a render after its before-hook',
+    () => {
+      const plain = frames.settled();
 
-    const { outer, inner } = frames.around(noteEachHook);
+      const { outer, inner } = frames.around(noteEachHook);
 
-    expect(inner.length).toBeGreaterThan(plain.length);
-    expect(firstChange(plain, outer)).toBeNull();
-    expect(firstChange(plain, frames.settled())).toBeNull();
-  },
-  WHOLE_FRAME_TIMEOUT
-);
+      expect(inner.length).toBeGreaterThan(plain.length);
+      expect(firstChange(plain, outer)).toBeNull();
+      expect(firstChange(plain, frames.settled())).toBeNull();
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
 
-it(
-  'leaves every draw as it is around and inside a render in its node update',
-  () => {
-    const plain = frames.settled();
+  it(
+    'leaves every draw as it is around and inside a render in its node update',
+    () => {
+      const plain = frames.settled();
 
-    const { outer, inner } = frames.around(noteEachNodeUpdate);
+      const { outer, inner } = frames.around(noteEachNodeUpdate);
 
-    expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
-    expect(firstChange(plain, outer)).toBeNull();
-    expect(new Set([...inner, frames.copy()].map(statesOf)).size).toBe(1);
-    // A block of the scene holds the size of the target, which a caster draws in the atlas.
-    const viewportOf = ([draw]: readonly GlDraw[]) => String(draw!.state.viewport);
-    const looks = new Set(inner.map((draws) => `${viewportOf(draws)}: ${valuesOf(draws)}`));
-    expect(looks.size).toBe(new Set(inner.map(viewportOf)).size);
-  },
-  WHOLE_FRAME_TIMEOUT
-);
+      expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
+      expect(firstChange(plain, outer)).toBeNull();
+      expect(new Set([...inner, frames.copy()].map(statesOf)).size).toBe(1);
+      // A block of the scene holds the size of the target, which a caster draws in the atlas.
+      const viewportOf = ([draw]: readonly GlDraw[]) => String(draw!.state.viewport);
+      const looks = new Set(inner.map((draws) => `${viewportOf(draws)}: ${valuesOf(draws)}`));
+      expect(looks.size).toBe(new Set(inner.map(viewportOf)).size);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
 
-it(
-  'leaves every draw as it is around a render between two of its nodes',
-  () => {
-    const plain = frames.settled();
-    const noteEach = notingBeforeANode(new WeakSet());
+  it(
+    'leaves every draw as it is around a render between two of its nodes',
+    () => {
+      const plain = frames.settled();
+      const noteEach = notingBeforeANode(new WeakSet());
 
-    let renders = 0;
-    for (let frame = frames.around(noteEach); frame.inner.length > 0; frame = frames.around(noteEach)) {
-      expect(firstChange(plain, frame.outer)).toBeNull();
-      renders += frame.inner.length;
-    }
-    expect(renders).toBeGreaterThan(SURFACE_NODES.size);
-  },
-  WHOLE_FRAME_TIMEOUT
-);
+      let renders = 0;
+      for (let frame = frames.around(noteEach); frame.inner.length > 0; frame = frames.around(noteEach)) {
+        expect(firstChange(plain, frame.outer)).toBeNull();
+        renders += frame.inner.length;
+      }
+      expect(renders).toBeGreaterThan(SURFACE_NODES.size);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+});

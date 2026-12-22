@@ -120,6 +120,17 @@ describe('DrawHooks', () => {
     expect({ written, renders }).toEqual({ written: 'outer', renders: [1, 1, 1] });
   });
 
+  it('runs every hook of a program with more than 32, the first of which renders', () => {
+    const { hooks, frame, render } = hooksOfAFrame();
+    hooks.add(render);
+    const others = Array.from({ length: 32 }, () => vi.fn());
+    for (const hook of others) hooks.add(hook);
+
+    hooks.run(frame);
+
+    expect(others.map((hook) => hook.mock.calls.length)).toEqual(Array(32).fill(2));
+  });
+
   it('runs the hooks again before one that renders only at its second run (edge case)', () => {
     const { hooks, frame, render, place } = hooksOfAFrame();
     let written = '';

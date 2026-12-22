@@ -63,6 +63,34 @@ describe('renderInGodotRows', () => {
     expect(drawsGodotRows(camera)).toBe(false);
   });
 
+  it.each(['a stand-in', 'a copy'])(
+    'draws as it is through %s of a camera that is turned already',
+    (kind) => {
+      const camera = perspective();
+      const scales: number[][] = [];
+      const scalesOf = (...cameras: THREE.Camera[]) =>
+        cameras.flatMap(({ projectionMatrix, projectionMatrixInverse }) => [
+          Math.sign(projectionMatrix.elements[5]!),
+          Math.sign(projectionMatrixInverse.elements[5]!),
+        ]);
+      const gl = {
+        render: (_scene: THREE.Object3D, drawn: THREE.Camera) => {
+          scales.push(scalesOf(drawn, camera));
+          if (scales.length > 1) return;
+          const other =
+            kind === 'a copy' ? camera.clone() : (Object.create(camera) as THREE.PerspectiveCamera);
+          other.projectionMatrix = camera.projectionMatrix.clone();
+          renderInGodotRows(gl, new THREE.Scene(), other);
+        },
+      } as unknown as THREE.WebGLRenderer;
+
+      renderInGodotRows(gl, new THREE.Scene(), camera);
+
+      expect(scales).toEqual([Array(4).fill(-1), Array(4).fill(-1)]);
+      expect(scalesOf(camera)).toEqual([1, 1]);
+    }
+  );
+
   it('gives the camera back upright, even when the render throws', () => {
     const camera = perspective();
     const upright = camera.projectionMatrix.clone();
@@ -243,8 +271,27 @@ describe('installGodotRowFaces', () => {
     expect(frontFaces).toEqual([true, true]);
   });
 
+  it('turns the front face of a draw through a camera that copied the turned lens, as a mirror does', () => {
+    const camera = perspective();
+    const inside = [
+      () => {
+        const mirrored = new THREE.PerspectiveCamera();
+        mirrored.projectionMatrix.copy(camera.projectionMatrix);
+        // three's `Reflector` moves the near plane onto the mirror, which leaves the clip y as it is.
+        mirrored.projectionMatrix.elements[10] = 0.5;
+        renderer.render(new THREE.Scene(), mirrored);
+      },
+    ];
+    const { renderer, frontFaces } = faceRecordingRenderer(undefined, () => inside.pop()?.());
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), camera);
+
+    expect(frontFaces).toEqual([true, true]);
+  });
+
   it("keeps the front face of a 2D frame's camera inside a render in Godot rows", () => {
-    const canvasCamera = perspective();
+    const canvasCamera = new THREE.OrthographicCamera(-1, 1, 1, -1);
     canvasCamera.projectionMatrix.elements[5] = -canvasCamera.projectionMatrix.elements[5]!;
     const inside = [() => renderer.render(new THREE.Scene(), canvasCamera)];
     const { renderer, frontFaces } = faceRecordingRenderer(undefined, () => inside.pop()?.());

@@ -48,6 +48,23 @@ describe('scopeToDraw', () => {
     ]);
   });
 
+  it('puts each state away around a compile too, which keeps its arguments and its answer', () => {
+    const calls: unknown[] = [];
+    const materials = new Set<THREE.Material>();
+    const compile = (...given: unknown[]) => {
+      calls.push(given);
+      return materials;
+    };
+    const renderer = { render: () => {}, compile } as unknown as THREE.WebGLRenderer;
+    scopeToDraw(renderer, {
+      leaveDraw: () => void calls.push('leave'),
+      returnToDraw: () => void calls.push('return'),
+    });
+    const given = [new THREE.Scene(), new THREE.Camera(), new THREE.Scene()] as const;
+    expect(renderer.compile(...given)).toBe(materials);
+    expect(calls).toEqual(['leave', given, 'return']);
+  });
+
   it('puts a state away once when its scope is given twice', () => {
     const renderer = { render: () => {} } as unknown as THREE.WebGLRenderer;
     let puts = 0;

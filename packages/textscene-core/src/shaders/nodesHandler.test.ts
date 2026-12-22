@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import type { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import { float } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
@@ -365,5 +366,27 @@ describe('a render inside the node update of a draw', () => {
     const target = nodeThat(() => renderer.render(new THREE.Scene(), new THREE.Camera()));
     handler.updateNodes(new Set([writer, target]));
     expect(shared).toBe('outer');
+  });
+
+  it('leaves three no lights of a render that throws (error path)', () => {
+    const { renderer, setNodesHandler } = recordingRenderer();
+    vi.mocked(renderer.render).mockImplementation(() => {
+      beginRender();
+      throw new Error('a render that fails');
+    });
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0] as WebGLNodesHandler;
+    const lightsOfRenders: unknown[] = [];
+    const finishRender = () => lightsOfRenders.pop();
+    Object.assign(handler, { renderer: { lighting: { finishRender } } });
+    /** What `renderStart` keeps of a render until its `renderEnd` (r187 `WebGLNodesHandler.js:417-441`). */
+    const beginRender = () => {
+      lightsOfRenders.push([]);
+      const { renderStack } = handler as unknown as { renderStack: unknown[] };
+      renderStack.push({ sceneContext: { scene: new THREE.Scene() }, camera: new THREE.Camera() });
+    };
+    beginRender();
+    expect(() => renderer.render(new THREE.Scene(), new THREE.Camera())).toThrow('a render that fails');
+    expect(lightsOfRenders).toHaveLength(1);
   });
 });

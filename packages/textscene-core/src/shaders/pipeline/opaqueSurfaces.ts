@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { cameraFrustum } from './cameraFrustum.js';
+import type { DrawScope } from './drawScope.js';
 import { setNodeObject } from './nodeObject.js';
+import { StatePerRender } from './statePerRender.js';
 
 /** An object three draws through a material: a mesh, points or lines. */
 export type DrawnObject = THREE.Mesh | THREE.Points | THREE.Line;
@@ -80,15 +82,21 @@ function isShown(material: THREE.Material): boolean {
   return material.visible && walk.isDrawn(material, walk.arg);
 }
 
-/** Written only by `drawSurface`, true over its surface's before-hook. */
-let isOutsideListHook = false;
+/** Written only by `drawSurface`, for the draw it makes. */
+const drawPlaces = new StatePerRender(() => ({ isOutsideList: false }));
+
+/** A render inside a draw outside three's list draws a list of its own. */
+export const OUTSIDE_LIST_SCOPE: DrawScope = {
+  leaveDraw: () => drawPlaces.enter(),
+  returnToDraw: () => drawPlaces.leave(),
+};
 
 /**
  * Whether the surface hook in progress belongs to a draw outside three's render list, such as a prepass.
  * @perFrame
  */
 export function drawsOutsideList(): boolean {
-  return isOutsideListHook;
+  return drawPlaces.now().isOutsideList;
 }
 
 /**
@@ -104,16 +112,27 @@ export function drawSurface(
   surface: Surface,
   drawn: THREE.Material
 ): void {
-  const { object, material, group } = surface;
+  const place = drawPlaces.now();
+  place.isOutsideList = true;
+  try {
+    drawBetweenHooks(renderer, scene, camera, surface, drawn);
+  } finally {
+    place.isOutsideList = false;
+  }
+}
+
+/** @perFrame */
+function drawBetweenHooks(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  { object, material, group }: Surface,
+  drawn: THREE.Material
+): void {
   // three's hooks and draw take a null group for an object of one material, typed as a group.
   const hookGroup = group as unknown as THREE.Group;
   setNodeObject(renderer, object, drawn);
-  isOutsideListHook = true;
-  try {
-    object.onBeforeRender(renderer, scene, camera, object.geometry, material, hookGroup);
-  } finally {
-    isOutsideListHook = false;
-  }
+  object.onBeforeRender(renderer, scene, camera, object.geometry, material, hookGroup);
   object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
   object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
   drawn.onBeforeRender(renderer, scene, camera, object.geometry, object, hookGroup);

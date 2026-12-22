@@ -3,6 +3,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { readCasterScreen } from './casterScreen.js';
 import type { DrawScope } from './drawScope.js';
 import { drawsGodotRows } from './godotRows.js';
+import { StatePerRender } from './statePerRender.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { setNodeObject } from './nodeObject.js';
 
@@ -46,14 +47,7 @@ interface CasterPass {
   readonly screen: THREE.Vector2;
 }
 
-/** One for each render inside a render. */
-const casterPassAtDepth: CasterPass[] = [];
-let depth = 0;
-
-/** @perFrame */
-function casterPass(): CasterPass {
-  return (casterPassAtDepth[depth] ??= emptyCasterPass());
-}
+const casterPasses = new StatePerRender(emptyCasterPass);
 
 /** @notPerFrame a depth builds its pass once */
 function emptyCasterPass(): CasterPass {
@@ -62,8 +56,8 @@ function emptyCasterPass(): CasterPass {
 
 /** A render inside a caster draw draws through its own camera, and casts into its own maps. */
 export const CASTER_SCOPE: DrawScope = {
-  leaveDraw: () => void depth++,
-  returnToDraw: () => void depth--,
+  leaveDraw: () => casterPasses.enter(),
+  returnToDraw: () => casterPasses.leave(),
 };
 
 /**
@@ -71,7 +65,7 @@ export const CASTER_SCOPE: DrawScope = {
  * @perFrame
  */
 export function setPassCast(cast: ShadowCast | null): void {
-  casterPass().cast = cast;
+  casterPasses.now().cast = cast;
 }
 
 /**
@@ -79,7 +73,7 @@ export function setPassCast(cast: ShadowCast | null): void {
  * @perFrame
  */
 export function passCastNow(): ShadowCast | null {
-  return casterPass().cast;
+  return casterPasses.now().cast;
 }
 
 /**
@@ -112,7 +106,7 @@ export function drawShadowCaster(
   // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
   const scene = null as unknown as THREE.Scene;
   const { z: width, w: height } = viewportOf(renderer);
-  const pass = casterPass();
+  const pass = casterPasses.now();
   pass.viewport.set(width, height);
   const target = renderer.getRenderTarget();
   if (target) readCasterScreen(target, pass.screen);
@@ -131,7 +125,7 @@ export function drawShadowCaster(
  * @perFrame
  */
 export function casterCameraNow(): THREE.Camera | null {
-  return casterPass().camera;
+  return casterPasses.now().camera;
 }
 
 /**
@@ -139,7 +133,7 @@ export function casterCameraNow(): THREE.Camera | null {
  * @perFrame
  */
 export function drawsInGodotRows(frameCamera: THREE.Camera): boolean {
-  return drawsGodotRows(casterPass().camera ?? frameCamera);
+  return drawsGodotRows(casterPasses.now().camera ?? frameCamera);
 }
 
 /**
@@ -147,7 +141,7 @@ export function drawsInGodotRows(frameCamera: THREE.Camera): boolean {
  * @perFrame
  */
 export function casterViewportNow(): THREE.Vector2 | null {
-  const { camera, viewport } = casterPass();
+  const { camera, viewport } = casterPasses.now();
   return camera && viewport;
 }
 
@@ -156,7 +150,7 @@ export function casterViewportNow(): THREE.Vector2 | null {
  * @perFrame
  */
 export function casterScreenNow(): THREE.Vector2 | null {
-  const { camera, screen } = casterPass();
+  const { camera, screen } = casterPasses.now();
   return camera && screen;
 }
 
@@ -166,7 +160,7 @@ export function casterScreenNow(): THREE.Vector2 | null {
  */
 export function castCullOf(material: THREE.Material): THREE.Side {
   const side = material.shadowSide ?? material.side;
-  return casterPass().cast?.paraboloidSide === -1 ? oppositeSide(side) : side;
+  return casterPasses.now().cast?.paraboloidSide === -1 ? oppositeSide(side) : side;
 }
 
 /** @perFrame */

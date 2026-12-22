@@ -7,7 +7,8 @@ import { RowStore } from '../template/rowStore.js';
 
 /** Node updates of a renderer whose render runs `draw`, with what three keeps of the draw in progress. */
 function updatesAround(draw: () => void) {
-  const handler = { nodeFrame: new NodeFrame(), renderStack: [] as unknown[] };
+  const renderStack: unknown[] = [];
+  const handler = { nodeFrame: new NodeFrame(), renderStack, renderEnd: vi.fn(() => void renderStack.pop()) };
   const renderer = {
     // three leaves the entry of a render that throws.
     render: () => {
@@ -87,13 +88,20 @@ describe('NodeUpdates around a render inside a draw', () => {
     );
   });
 
-  it('drops the entry of a render that throws from the stack, and keeps the one around it', () => {
-    const { renderStack, render } = updatesAround(() => {
+  it('ends a render that throws, and not the one around it', () => {
+    const { renderStack, renderEnd, render } = updatesAround(() => {
       throw new Error('a render that fails');
     });
     renderStack.push('the render around it');
     expect(render).toThrow('a render that fails');
+    expect(renderEnd).toHaveBeenCalledOnce();
     expect(renderStack).toEqual(['the render around it']);
+  });
+
+  it('ends no render that three ended itself (edge case)', () => {
+    const { renderEnd, render } = updatesAround(() => {});
+    render();
+    expect(renderEnd).not.toHaveBeenCalled();
   });
 });
 
@@ -189,6 +197,16 @@ describe('NodeUpdates around a render inside a node', () => {
     updates.updateNodes(new Set([fetch]));
 
     expect(texSubImage2D).toHaveBeenCalledOnce();
+  });
+
+  it('goes on with the nodes of a draw after one that updates the nodes of another program', () => {
+    const { updates } = updatesAround(() => {});
+    const updated: string[] = [];
+    const inner = nodeThat(() => updated.push('inner'));
+    const builder = nodeThat(() => updates.updateNodes(new Set([inner])));
+    const [before, after] = ['before', 'after'].map((name) => nodeThat(() => updated.push(name)));
+    updates.updateNodes(new Set([before!, builder, after!]));
+    expect(updated).toEqual(['before', 'inner', 'after']);
   });
 
   it('updates each node once in a draw with no render inside (edge case)', () => {

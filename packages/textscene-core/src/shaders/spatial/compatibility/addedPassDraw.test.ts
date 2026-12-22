@@ -4,6 +4,7 @@ import type { DirectionalLight } from '../directionalLights.js';
 import { specialiseSpatial } from '../spatialBindings.js';
 import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
 import { drawRange, restoreDrawnRange } from '../../pipeline/drawnRange.js';
+import { drawSurface } from '../../pipeline/opaqueSurfaces.js';
 import { followWithAddedPasses } from './addedPassDraw.js';
 
 type DrawArgs = Parameters<THREE.WebGLRenderer['renderBufferDirect']>;
@@ -106,6 +107,40 @@ describe('followWithAddedPasses', () => {
     mesh.onAfterRender = replaced;
     followWithAddedPasses(mesh, spatial);
     expect(addedDrawsAfter(mesh, [spatial.material])).toEqual([spatial.addedPassMaterial]);
+  });
+
+  it('draws nothing after a prepass draw, which hands the hooks the material of the surface', () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh();
+    followWithAddedPasses(mesh, spatial);
+    const drawn: THREE.Material[] = [];
+    const renderer = {
+      renderBufferDirect: (...[, , , material]: DrawArgs) => drawn.push(material),
+    } as unknown as THREE.WebGLRenderer;
+    const surface = { object: mesh, material: spatial.material, group: null };
+    const depthDraw = new THREE.MeshBasicMaterial();
+
+    drawSurface(renderer, new THREE.Scene(), new THREE.Camera(), surface, depthDraw);
+
+    expect(drawn).toEqual([depthDraw]);
+  });
+
+  it('draws the mesh that holds a hook copied from another mesh, and once', () => {
+    const spatial = mulUnderTwoSuns();
+    const [mesh, copy] = [new THREE.Mesh(), new THREE.Mesh()];
+    followWithAddedPasses(mesh, spatial);
+    copy.onAfterRender = mesh.onAfterRender;
+    followWithAddedPasses(copy, spatial);
+    const drawn: THREE.Object3D[] = [];
+    const renderer = {
+      renderBufferDirect: (...[, , , , object]: DrawArgs) => drawn.push(object),
+    } as unknown as THREE.WebGLRenderer;
+
+    const { geometry } = copy;
+    copy.onAfterRender(renderer, new THREE.Scene(), new THREE.Camera(), geometry, spatial.material, null!);
+
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toBe(copy);
   });
 
   it('draws nothing after a draw of another material, such as a depth draw (edge case)', () => {

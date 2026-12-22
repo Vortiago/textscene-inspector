@@ -10,26 +10,43 @@ export function renderInGodotRows(
   scene: THREE.Object3D,
   camera: THREE.Camera
 ): void {
-  if (turnedCameras.has(camera)) return gl.render(scene, camera);
-  turnedCameras.add(camera);
+  if (isTurnedForRender(camera)) return gl.render(scene, camera);
+  turnedCameras.push(camera);
   turnClipRows(camera);
   try {
     gl.render(scene, camera);
   } finally {
     turnClipRows(camera);
-    turnedCameras.delete(camera);
+    turnedCameras.pop();
   }
 }
 
 /** Written only by `renderInGodotRows`, during its render: a 2D frame's camera also turns clip y. */
-const turnedCameras = new Set<THREE.Camera>();
+const turnedCameras: THREE.Camera[] = [];
 
-/** Whether `camera`, or the camera that a stand-in inherits from, is turned for a render. @perFrame */
+/** Whether `camera` is turned for a render, or took its lens from a camera that is. @perFrame */
 function isTurnedForRender(camera: THREE.Camera): boolean {
   if (!drawsGodotRows(camera)) return false;
-  let source: THREE.Camera | null = camera;
-  while (source && !turnedCameras.has(source)) source = Object.getPrototypeOf(source) as THREE.Camera | null;
-  return source !== null;
+  for (let index = 0; index < turnedCameras.length; index++)
+    if (hasLensOf(turnedCameras[index]!, camera)) return true;
+  return false;
+}
+
+/**
+ * A jittered sample's stand-in inherits from the camera, and three's mirrors copy its projection.
+ * @perFrame
+ */
+function hasLensOf(source: THREE.Camera, camera: THREE.Camera): boolean {
+  return (
+    camera === source || Object.prototype.isPrototypeOf.call(source, camera) || hasClipYOf(source, camera)
+  );
+}
+
+/** @perFrame */
+function hasClipYOf(source: THREE.Camera, camera: THREE.Camera): boolean {
+  const a = source.projectionMatrix.elements;
+  const b = camera.projectionMatrix.elements;
+  return a[1] === b[1] && a[5] === b[5] && a[9] === b[9] && a[13] === b[13];
 }
 
 /** Written only by `installGodotRowFaces`. An entry goes with its renderer. */

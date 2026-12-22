@@ -42,8 +42,9 @@ interface GeometryHook {
 
 interface NodeUpdateHook {
   updateNodes(nodes: ReadonlySet<Node>): void;
+  renderEnd(): void;
   readonly nodeFrame: NodeFrame;
-  readonly renderStack: unknown[];
+  readonly renderStack: readonly unknown[];
 }
 
 /**
