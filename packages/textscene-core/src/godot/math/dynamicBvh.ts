@@ -89,7 +89,7 @@ export class DynamicBvh {
     }
   }
 
-  /** dynamic_bvh.h:112-115 */
+  /** dynamic_bvh.h:118-121 */
   private distance(a: number, b: number): number {
     return Math.fround(
       Math.fround(this.distanceAlong(a, b, 0) + this.distanceAlong(a, b, 1)) + this.distanceAlong(a, b, 2)

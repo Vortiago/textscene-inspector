@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { objectLightScore, ObjectLights } from './objectLights.js';
+import { boxesOverlap, objectLightScore, ObjectLights } from './objectLights.js';
 
 /** The lights an object keeps when each index of `scores` is offered in turn. */
 function kept(scores: readonly number[]): number[] {
@@ -7,6 +7,11 @@ function kept(scores: readonly number[]): number[] {
   scores.forEach((score, light) => lights.offer(light, score));
   return [...lights.lights.subarray(0, lights.count)];
 }
+
+const boxAt = (x: number, y: number, z: number, half = 1) => ({
+  min: { x: x - half, y: y - half, z: z - half },
+  max: { x: x + half, y: y + half, z: z + half },
+});
 
 describe('ObjectLights', () => {
   it('keeps every light in order up to 8', () => {
@@ -43,11 +48,30 @@ describe('ObjectLights', () => {
   });
 });
 
-describe('objectLightScore', () => {
-  const boxAt = (x: number, y: number, z: number, half = 1) => ({
-    min: { x: x - half, y: y - half, z: z - half },
-    max: { x: x + half, y: y + half, z: z + half },
+describe('boxesOverlap', () => {
+  it('meets a box that reaches into the object on each axis', () => {
+    expect(boxesOverlap(boxAt(0, 0, 0), boxAt(0.5, 0.5, 0.5))).toBe(true);
   });
+
+  it.each([
+    ['x', boxAt(3, 0, 0)],
+    ['y', boxAt(0, 3, 0)],
+    ['z', boxAt(0, 0, 3)],
+  ])('misses a box past the object on %s, on either side', (_, box) => {
+    expect([boxesOverlap(boxAt(0, 0, 0), box), boxesOverlap(box, boxAt(0, 0, 0))]).toEqual([false, false]);
+  });
+
+  it('misses a box that only touches the object (edge case)', () => {
+    const [object, touching] = [boxAt(0, 0, 0), boxAt(2, 0, 0)];
+    expect([boxesOverlap(object, touching), boxesOverlap(touching, object)]).toEqual([false, false]);
+  });
+
+  it('meets every box with a box of no bounds (edge case)', () => {
+    expect(boxesOverlap(boxAt(0, 0, 0, Infinity), boxAt(0, 0, 0))).toBe(true);
+  });
+});
+
+describe('objectLightScore', () => {
   const OBJECT = boxAt(0, 0, 0);
 
   it('grows with the distance between the centres and shrinks with the range and the energy', () => {

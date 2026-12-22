@@ -11,6 +11,7 @@ import {
   unDrawnMessage,
   type ShaderUnDrawn,
 } from '../../shaders/fault/shaderRefusal.js';
+import { writePosedBox } from '../../shaders/spatial/posedBox.js';
 import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { isEmulatedPoints } from './pointSurface.js';
 import { withGodotSurface } from './godotSurfaceWrite.js';
@@ -410,11 +411,14 @@ function sceneOf(
 const worldBox = new THREE.Box3();
 
 /**
- * The world box of the whole instance `object` draws a surface of, as each surface pairs by it.
+ * The world box of the whole instance `object` draws a surface of, or of a skinned surface alone.
  * @perFrame
  */
 function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   if (!(object as Partial<THREE.Mesh>).geometry) return undefined;
+  // The instance holds the box of the rest pose, which a pose can leave.
+  const { isSkinnedMesh } = object as THREE.SkinnedMesh;
+  if (isSkinnedMesh && writePosedBox(object as THREE.SkinnedMesh, worldBox)) return worldBox;
   if (instanceWorldBox(object, worldBox)) return worldBox;
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
 }

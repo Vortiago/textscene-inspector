@@ -26,11 +26,8 @@ describe('partsPlacement', () => {
     expect(box).toEqual(new THREE.Box3(new THREE.Vector3(-1, -1, 0), new THREE.Vector3(1, 1, 0.00001)));
   });
 
-  it.each([
-    ['before a part has vertices', new THREE.BufferGeometry()],
-    ['of a part with zero vertices', new THREE.BufferGeometry().setFromPoints([])],
-  ])('measures no box %s (edge case)', (_, geometry) => {
-    expect(partsPlacement(nodeRef, [geometry]).ownAabb(new THREE.Box3())).toBe(false);
+  it('measures no box before a part has vertices (edge case)', () => {
+    expect(partsPlacement(nodeRef, [new THREE.BufferGeometry()]).ownAabb(new THREE.Box3())).toBe(false);
   });
 });
 

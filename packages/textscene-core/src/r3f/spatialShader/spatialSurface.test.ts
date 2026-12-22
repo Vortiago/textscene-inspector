@@ -138,6 +138,25 @@ describe('surfaceAtlasInputs', () => {
     expect(surfaceAtlasInputs.bounds(drawnByInstance(instanceBox))).toEqual(instanceBox);
   });
 
+  it('bounds a skinned draw by its pose, which its instance does not follow', () => {
+    const { geometry, onBeforeRender } = drawnByInstance(
+      new THREE.Box3(new THREE.Vector3(), new THREE.Vector3())
+    );
+    const vertices = geometry.getAttribute('position').count;
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(vertices * 4), 4));
+    const weights = Float32Array.from({ length: vertices * 4 }, (_, lane) => Number(lane % 4 === 0));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    const mesh = Object.assign(new THREE.SkinnedMesh(geometry), { onBeforeRender });
+    const bone = new THREE.Bone();
+    bone.matrixWorld.makeTranslation(7, 0, 0);
+    mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4());
+    mesh.skeleton.update();
+
+    const box = surfaceAtlasInputs.bounds(mesh)!;
+
+    expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
+  });
+
   it('bounds a draw by its own geometry while its instance has no box', () => {
     const box = surfaceAtlasInputs.bounds(drawnByInstance(new THREE.Box3()))!;
 

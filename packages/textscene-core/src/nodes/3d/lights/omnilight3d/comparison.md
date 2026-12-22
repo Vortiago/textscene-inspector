@@ -40,7 +40,7 @@ Godot's positional shadow atlas gives the light two slots for the camera, and ea
 
 `light_negative` makes the light subtract with a negative three intensity, as in Godot. `shadow_opacity` mixes the shadow towards unshadowed through three's `shadow.intensity`. With `distance_fade_enabled`, the light and its shadow fade by Godot's smoothstep over the distance from the rendering camera. Each drops out past its fade end.
 
-In a gl_compatibility project, Godot's GLES3 scene shader lights each object with at most 8 omni lights, and the previewer takes the same 8. A light counts when its box meets the object's box and its `light_cull_mask` meets the object's layers. The lights with the best mix of distance, range and `light_energy` win, and the order of the lights in the scene settles a tie. One view holds at most 32 omni lights. A `light_projector` colours nothing there, as in Godot.
+In a gl_compatibility project, Godot's GLES3 scene shader lights each object with at most 8 omni lights, and the previewer takes the same 8. A light counts when its box meets the object's box and its `light_cull_mask` meets the object's layers. The lights with the best mix of distance, range and `light_energy` win, and the order in which Godot pairs the lights settles a tie. That order comes from their places in the scene tree and in space. One view holds at most 32 omni lights. A `light_projector` colours nothing there, as in Godot.
 
 ## Known limitations
 

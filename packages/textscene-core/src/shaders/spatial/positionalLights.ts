@@ -13,6 +13,7 @@ import {
   type GLES3_LIGHT_DATA_ROW,
 } from '../../godot/rendering/lightData.js';
 import { areaLightBounds } from '../../godot/rendering/lights/areaLightShadow.js';
+import { boxesOverlap } from '../../godot/rendering/lights/objectLights.js';
 import { LightBounds } from '../../godot/rendering/lights/lightBounds.js';
 import { positionalLightBounds } from '../../godot/rendering/lights/positionalShadow.js';
 
@@ -483,7 +484,7 @@ export function pairedLightsOfFlags(flags: number): PairedLights {
   };
 }
 
-/** @perFrame renderer_scene_cull.cpp:166-185,1786 */
+/** @perFrame renderer_scene_cull.cpp:1786, renderer_scene_cull.h:828 */
 function pairedFlagsIn(
   lights: readonly PositionalLight[],
   box: THREE.Box3,
@@ -498,7 +499,7 @@ function pairedFlagsIn(
       (light.projectorRect !== undefined ? PAIRED_PROJECTOR : 0);
     if (!(adds & ~flags) || !(light.cullMask & layers)) continue;
     const world = boxes ? boxes[index]! : lightBox(light, localBox);
-    if (!world.intersectsBox(box)) continue;
+    if (!boxesOverlap(world, box)) continue;
     flags |= adds;
     if (flags === PAIRED_ALL) break;
   }

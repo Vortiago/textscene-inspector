@@ -5,7 +5,11 @@ import {
   GLES3_LIGHT_DATA_WORDS as ROW_WORDS,
 } from '../../../godot/rendering/lightData.js';
 import { MAX_LIGHTS_PER_OBJECT, MAX_RENDERABLE_LIGHTS } from '../../../godot/rendering/forwardLimits.js';
-import { objectLightScore, ObjectLights } from '../../../godot/rendering/lights/objectLights.js';
+import {
+  boxesOverlap,
+  objectLightScore,
+  ObjectLights,
+} from '../../../godot/rendering/lights/objectLights.js';
 import { cameraFrustum } from '../../pipeline/cameraFrustum.js';
 import { BlockWords, SLOT_WORDS } from '../../uniforms/uniformBlock.js';
 import { growBoxes, lightBox, writeLightRow, type PositionalLight } from '../positionalLights.js';
@@ -65,7 +69,7 @@ export class RenderedLights {
 
   /**
    * Picks the lights of the object in `box` on `layers`, which `lightsBefore` lights precede in the scene.
-   * @perFrame renderer_scene_cull.cpp:178-181, 1890, 2959-3036, rasterizer_scene_gles3.cpp:1331-1378
+   * @perFrame renderer_scene_cull.cpp:178-181, 2959-3036, rasterizer_scene_gles3.cpp:1331-1378
    */
   pairWith(box: THREE.Box3, layers: number, lightsBefore: number): void {
     const { kept, ranked, sceneIndexOf } = this;
@@ -88,7 +92,7 @@ export class RenderedLights {
   private offer(index: number, box: THREE.Box3, layers: number): void {
     const light = this.lights[index]!;
     const lit = this.boxes[index]!;
-    if (this.reaching === MAX_RENDERABLE_LIGHTS || !(light.cullMask & layers) || !lit.intersectsBox(box))
+    if (this.reaching === MAX_RENDERABLE_LIGHTS || !(light.cullMask & layers) || !boxesOverlap(lit, box))
       return;
     this.reaching++;
     const energy = light.lightEnergy ?? Math.abs(light.energy);

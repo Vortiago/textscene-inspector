@@ -87,7 +87,7 @@ export interface SpatialScene {
   readonly positionalLights?: readonly PositionalLight[];
   /** The omni and spot lights the scene holds, which Compatibility folds. Both types when left out. */
   readonly heldLights?: HeldLights;
-  /** The drawn object, for Compatibility's light pairing. One that every light reaches when left out. */
+  /** The drawn object, for Compatibility's light pairing. One on layer 1 with no bounds when left out. */
   readonly pairedObject?: PairedObject;
   /** The textures the area lights read, left out when the render shows no area light. */
   readonly areaLightTextures?: AreaLightTextures;

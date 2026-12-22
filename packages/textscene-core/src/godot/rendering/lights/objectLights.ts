@@ -49,8 +49,31 @@ export function objectLightScore(object: Box, light: Box, range: number, energy:
   );
 }
 
+/**
+ * Whether an object pairs with a light. Two boxes that only touch do not overlap.
+ * @canonical Whether two boxes pair in Godot's scene cull
+ * @perFrame renderer_scene_cull.h:828, aabb.h:160-177
+ */
+export function boxesOverlap({ min, max }: Box, other: Box): boolean {
+  return (
+    fround(min.x) < endOf(other.min.x, other.max.x) &&
+    fround(other.min.x) < endOf(min.x, max.x) &&
+    fround(min.y) < endOf(other.min.y, other.max.y) &&
+    fround(other.min.y) < endOf(min.y, max.y) &&
+    fround(min.z) < endOf(other.min.z, other.max.z) &&
+    fround(other.min.z) < endOf(min.z, max.z)
+  );
+}
+
 /** Rounds as an `AABB` does (aabb.h:131-133), or lights set out evenly tie where Godot's do not. */
 function centreOf(min: number, max: number): number {
-  const start = fround(min);
-  return fround(start + fround(fround(fround(max) - start) * 0.5));
+  return fround(fround(min) + fround(sizeOf(min, max) * 0.5));
+}
+
+function endOf(min: number, max: number): number {
+  return max === Infinity ? max : fround(fround(min) + sizeOf(min, max));
+}
+
+function sizeOf(min: number, max: number): number {
+  return fround(fround(max) - fround(min));
 }

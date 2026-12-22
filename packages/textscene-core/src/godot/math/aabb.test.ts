@@ -14,6 +14,7 @@ import {
   mergeAabb,
   mergeAabbInto,
   surfaceAabbOfPoints,
+  surfaceBoxEnd,
   transformAabb,
   transformAabbInto,
   type Aabb,
@@ -129,6 +130,16 @@ describe('aabbOfPoints', () => {
 
   it('is AABB() for no points (edge case)', () => {
     expect(aabbOfPoints([])).toBe(EMPTY_AABB);
+  });
+});
+
+describe('surfaceBoxEnd', () => {
+  it('leaves a thick side as it is', () => {
+    expect(surfaceBoxEnd(-1, 2)).toBe(2);
+  });
+
+  it('gives a flat side a thickness (edge case)', () => {
+    expect(surfaceBoxEnd(3, 3)).toBe(3.00001);
   });
 });
 

@@ -96,6 +96,11 @@ describe('the lights of one object', () => {
     expect(paired(lights)).toEqual([1]);
   });
 
+  it('pairs no light whose box only touches the box of the object (edge case)', () => {
+    expect(paired([lightAt(0, 5.5, -10)])).toEqual([]);
+    expect(paired([lightAt(0, 5.4, -10)])).toEqual([0]);
+  });
+
   it('reads the box of a spot light, which lies down its -Z', () => {
     const lights = [
       lightAt(0, 0, -10.6, { isSpot: true, range: 3 }),

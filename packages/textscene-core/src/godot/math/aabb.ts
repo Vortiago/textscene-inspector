@@ -179,11 +179,20 @@ export function aabbOfPoints(points: ArrayLike<number>): Aabb {
   };
 }
 
-/** The box of a mesh surface with these `points`, never flat (rendering_server.cpp:456-458). */
+/**
+ * Where the box of a mesh surface ends on an axis its vertices span from `min` to `max`: it is never flat.
+ * @canonical The least thickness of a mesh surface's box
+ * @perFrame rendering_server.cpp:456-458
+ */
+export function surfaceBoxEnd(min: number, max: number): number {
+  return Math.max(max, min + CMP_EPSILON);
+}
+
+/** The box of a mesh surface with these `points`. */
 export function surfaceAabbOfPoints(points: ArrayLike<number>): Aabb {
   const { position, size } = aabbOfPoints(points);
-  const thick = (side: number) => Math.max(side, CMP_EPSILON);
-  return { position, size: { x: thick(size.x), y: thick(size.y), z: thick(size.z) } };
+  const end = (side: number) => surfaceBoxEnd(0, side);
+  return { position, size: { x: end(size.x), y: end(size.y), z: end(size.z) } };
 }
 
 /** `AABB::has_point` (`aabb.h:328-354`): each test is negated, so a NaN coordinate is inside. */
