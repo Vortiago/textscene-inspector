@@ -20,6 +20,16 @@ describe('transitionPorts', () => {
     ['a count that is no number', { ...FIRST, ...count('Vector2(1, 2)') }, [], true],
     ['a refused name for a new input', { 'input_0/name': '"s.0"', ...SECOND }, [], false],
     ['a refused name for an input', { ...count('1'), 'input_0/name': '"s/0"' }, ['state_0'], true],
+    [
+      'an index with a leading zero',
+      { 'input_00/name': '"stand"', 'input_01/name': '"go"' },
+      ['stand', 'go'],
+      false,
+    ],
+    ['a name with a deeper path', { 'input_0/name/x': '"stand"' }, ['stand'], false],
+    ['an index with a letter', { 'input_x0/name': '"stand"' }, ['stand'], false],
+    ['a negative index', { 'input_-1/name': '"stand"' }, [], false],
+    ['no index', { 'input_/name': '"stand"' }, ['stand'], false],
     ['no inputs', {}, [], false],
   ])('reads %s', (_what, data, names, repairsIndex) => {
     expect(transitionPorts(data)).toEqual({ names, repairsIndex });

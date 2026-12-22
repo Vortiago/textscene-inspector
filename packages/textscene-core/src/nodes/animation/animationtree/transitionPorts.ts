@@ -1,4 +1,5 @@
 import { unquoteLiteral } from '../../../parser/utils';
+import { firstSegment, visitIndexedKey } from '../../../godot/classdb/indexedKey.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 
 interface TransitionPorts {
@@ -7,8 +8,6 @@ interface TransitionPorts {
   /** Whether a saved index that names no input becomes the first (animation_blend_tree.cpp:1304-1318). */
   repairsIndex: boolean;
 }
-
-const INPUT_NAME_KEY = /^input_(\d+)\/name$/;
 
 /** The inputs of an AnimationNodeTransition. Godot sets each key in the order of the file. */
 export function transitionPorts(data: Readonly<Record<string, string>>): TransitionPorts {
@@ -21,7 +20,7 @@ export function transitionPorts(data: Readonly<Record<string, string>>): Transit
       repairsIndex = true;
       continue;
     }
-    const port = namedPort(key);
+    const port = namedPort(key, value);
     // animation_blend_tree.cpp:1111 refuses a port past the next free one.
     if (port === null || port > names.length) continue;
     // animation_blend_tree.cpp:1230: a new name sets `pending_update`, where a new input does not.
@@ -31,9 +30,13 @@ export function transitionPorts(data: Readonly<Record<string, string>>): Transit
   return { names, repairsIndex };
 }
 
-function namedPort(key: string): number | null {
-  const port = INPUT_NAME_KEY.exec(key)?.[1];
-  return port === undefined ? null : Number(port);
+/** animation_blend_tree.cpp:1101-1102 */
+function namedPort(key: string, value: string): number | null {
+  let port: number | null = null;
+  visitIndexedKey(key, value, 'input_', 'to_int', (_key, _indexText, index, leaf) => {
+    if (firstSegment(leaf) === 'name') port = index;
+  });
+  return port;
 }
 
 /** animation_blend_tree.cpp:1202-1208 */
