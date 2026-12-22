@@ -299,7 +299,8 @@ comment no change touches stands until one does.
 - Cite Godot, or a library it ships such as FreeType or HarfBuzz, as a bare reference, such as
   `label.cpp:272`, and do not retell what the cited code does there.
   A cite may name the Godot function in backticks, and holds no other prose. Ported behaviour and a
-  setter fact keep their cite. A departure from Godot goes in a comment of its own.
+  setter fact keep their cite: the name of the code states the fact, and the bare cite stands on the
+  line above it. A departure from Godot goes in a comment of its own.
 - State what is true now. "Previously", "moved from" and "no longer" go in the commit message.
 - Repeat no name or type that the code states.
 

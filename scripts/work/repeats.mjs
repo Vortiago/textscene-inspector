@@ -79,6 +79,22 @@ export function variableOf(identifier, scope) {
   return undefined;
 }
 
+/** The calls that add entries to a list, a map or a set. */
+const GROWING_CALLS = new Set(['push', 'unshift', 'splice', 'set', 'add']);
+
+/** A list some call grows, as `seen.push(x)` grows `const seen = []`, has no fixed length. */
+const isGrown = (variable) =>
+  !!variable?.references.some(({ identifier }) => {
+    const member = identifier.parent;
+    return (
+      member.type === 'MemberExpression' &&
+      member.object === identifier &&
+      member.parent.type === 'CallExpression' &&
+      member.parent.callee === member &&
+      GROWING_CALLS.has(methodNameOf(member.parent))
+    );
+  });
+
 /** A literal, an entry of a constant table, or a constant made from either has a length the source fixes. */
 export function hasFixedLength(target, scope) {
   const bare = unwrapped(target);
@@ -94,8 +110,10 @@ export function hasFixedLength(target, scope) {
     return LENGTH_KEEPING_CALLS.has(methodNameOf(bare)) && hasFixedLength(bare.callee.object, scope);
   if (bare.type !== 'Identifier') return false;
   if (isConstantTable(bare.name)) return true;
-  const definition = variableOf(bare, scope)?.defs[0];
+  const variable = variableOf(bare, scope);
+  const definition = variable?.defs[0];
   return (
+    !isGrown(variable) &&
     definition?.type === 'Variable' &&
     definition.parent.kind === 'const' &&
     !!definition.node.init &&
@@ -220,8 +238,11 @@ function iteratedKeysOf(loop) {
 /** Where a callback takes the index of its element: third for `reduce`, second for the other calls. */
 const INDEX_PARAMETER = { reduce: 2, reduceRight: 2, sort: -1 };
 
+/** A tree visitor callback takes no index. Its second parameter, as `mapScoped`'s hidden names, is shared. */
 function indexParametersOf(call) {
-  const position = INDEX_PARAMETER[methodNameOf(call)] ?? 1;
+  const method = methodNameOf(call);
+  if (!PER_ELEMENT_CALLBACKS.has(method)) return [];
+  const position = INDEX_PARAMETER[method] ?? 1;
   return call.arguments.filter(isFunction).flatMap((callback) => asName(callback.params[position]));
 }
 

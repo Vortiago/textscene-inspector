@@ -79,6 +79,12 @@ describe('chapterEntryErrors', () => {
     expect(chapterEntryErrors(['box'], chapter(text))).toEqual([]);
   });
 
+  it('accepts a new entry whose chapter note comes before its one variable', () => {
+    const text =
+      "  // Chapter: a mesh golden kept with its kin.\n  // The one variable: size.\n  { name: 'box', scene: 'a' },";
+    expect(chapterEntryErrors(['box'], chapter(text))).toEqual([]);
+  });
+
   it('fails a new entry with no comment above it', () => {
     const text = "  { name: 'cone', file: 'unit-cone.tscn' },\n  { name: 'box', file: 'unit-box.tscn' },\n";
     expect(chapterEntryErrors(['box'], chapter(text))).toEqual([

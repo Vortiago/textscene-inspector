@@ -10,14 +10,17 @@ const CI_CHROMIUM_VARIABLES = {
   CHROMIUM_HEADLESS_SHELL: 'playwright',
 };
 
-/** A CI runner shares its cores with other jobs, so one core shows the waits that a fast host hides. */
-const CI_CORE = '0';
+/** A container may leave out core 0, which taskset then refuses. Core 0 where `status` lists none. */
+export function firstAllowedCore(status) {
+  const allowed = /^Cpus_allowed_list:\s*(\d+)/m.exec(status);
+  return allowed ? allowed[1] : '0';
+}
 
-/** The command that runs `gate` as CI does: on one core, with the Chromium and SwiftShader that CI has. */
-export function ciLikeRun(gate, env) {
+/** A CI runner shares its cores with other jobs, so one core shows the waits that a fast host hides. */
+export function ciLikeRun(gate, env, core) {
   if (gate.length === 0) throw new Error('expected a gate command, such as `pnpm test:visual`, got none');
   const ciEnv = Object.fromEntries(
     Object.entries(env).filter(([name]) => !CONTAINER_RENDERER_VARIABLES.includes(name))
   );
-  return { command: 'taskset', args: ['-c', CI_CORE, ...gate], env: { ...ciEnv, ...CI_CHROMIUM_VARIABLES } };
+  return { command: 'taskset', args: ['-c', core, ...gate], env: { ...ciEnv, ...CI_CHROMIUM_VARIABLES } };
 }

@@ -116,7 +116,7 @@ function untestedFindings(files, { read, siblings }) {
         const count = cases.get(name);
         if (count >= CASES_PER_EXPORT) return [];
         return [
-          `${file.path}: export \`${name}\` has ${count} test cases beside it that call it, expected at least ` +
+          `${file.path}: export \`${name}\` has ${count} test ${count === 1 ? 'case' : 'cases'} beside it that call it, expected at least ` +
             `${CASES_PER_EXPORT}: a happy, an error and an edge case`,
         ];
       });

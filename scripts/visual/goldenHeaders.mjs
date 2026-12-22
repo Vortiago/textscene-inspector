@@ -73,7 +73,9 @@ function commentLinesAbove(lines, index) {
   return lines.slice(start, end).map((line) => line.trim());
 }
 
-const commentAbove = (lines, index) => commentLinesAbove(lines, index)[0];
+/** The opening line of an entry's comment, past any `// Chapter: …` line, which may come first. */
+const commentAbove = (lines, index) =>
+  commentLinesAbove(lines, index).find((line) => !line.startsWith('// Chapter:'));
 
 /** An entry filed away from the goldens its first word names says why on a `// Chapter: …` line. */
 function hasChapterNote(text, name) {

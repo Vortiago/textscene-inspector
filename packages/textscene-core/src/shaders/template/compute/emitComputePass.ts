@@ -109,6 +109,7 @@ function reachedFunctions(pass: ComputePass): FunctionNode[] {
   }
   const reached = new Set(['main']);
   for (const name of reached)
+    // eslint-disable-next-line work/nested-loop-spends-work -- each name enters `reached` once, so each body is walked once.
     for (const declaration of overloads.get(name) ?? [])
       for (const expression of everyExpressionIn(declaration.body))
         if (isCall(expression) && expression.row.id === 'OP_CALL') reached.add(expression.function);

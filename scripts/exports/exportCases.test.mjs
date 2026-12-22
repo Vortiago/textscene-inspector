@@ -222,6 +222,24 @@ describe('casesCalling', () => {
     expect(count(text, 'Mixer')).toBe(1);
   });
 
+  it('counts an it.each table that is not a literal as enough cases', () => {
+    const text = `import { mix } from './paint';
+      it.each(Object.entries(TABLE))('mixes %s', (_, value) => expect(mix(value, 0)).toBe(value));`;
+    expect(count(text)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('counts the cases a loop declares as enough cases', () => {
+    const text = `import { mix } from './paint';
+      for (const value of VALUES) it(\`mixes \${value}\`, () => expect(mix(value, 0)).toBe(value));`;
+    expect(count(text)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('counts no case inside a skipped describe.each over an unknown table', () => {
+    const text = `import { mix } from './paint';
+      describe.skip.each(rows)('with %s', (a) => { it.each(more)('mixes', () => expect(mix(a, a)).toBe(2 * a)); });`;
+    expect(count(text)).toBe(0);
+  });
+
   it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {
     const text = `import { mix } from './paint';
       describe('one', () => { const ROWS = [[1]]; it.each(ROWS)('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a)); });

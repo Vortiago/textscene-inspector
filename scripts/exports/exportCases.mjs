@@ -6,6 +6,12 @@ const CASE_CALLS = new Set(['it', 'test']);
 const SUITE_CALLS = new Set(['describe', 'suite']);
 const SKIPPED_CASES = new Set(['skip', 'todo']);
 
+/** Rows only a run knows, as in `it.each(Object.entries(TABLE))`. Counting them low fails a tested export. */
+const UNKNOWN_ROWS = Infinity;
+
+/** The calls that run a callback per element, so the cases they declare repeat a number only a run knows. */
+const CASE_LOOPS = new Set(['forEach', 'map', 'flatMap']);
+
 /** The names and namespaces a test binds the module's exports to, and its dynamic imports of it. */
 function bindingsOf(sourceFile, isModule) {
   const bindings = { locals: new Map(), namespaces: new Set(), imports: new Set() };
@@ -238,11 +244,21 @@ function declaredArray(identifier) {
   return found;
 }
 
-/** The rows of an `.each` table, a literal or an array the file declares, else one. */
+/** The rows of an `.each` table: a literal or an array the file declares, else rows only a run knows. */
 function tableRows(table) {
-  const rows = table && ts.isIdentifier(table) ? declaredArray(table) : table && withoutTypes(table);
-  return rows && ts.isArrayLiteralExpression(rows) ? rows.elements.length : 1;
+  if (!table) return 1;
+  const rows = ts.isIdentifier(table) ? declaredArray(table) : withoutTypes(table);
+  return rows && ts.isArrayLiteralExpression(rows) ? rows.elements.length : UNKNOWN_ROWS;
 }
+
+/** A loop around a case runs it once per pass, a number only a run knows. */
+const loopRuns = (node) =>
+  ts.isIterationStatement(node, false) ||
+  (ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    CASE_LOOPS.has(node.expression.name.text))
+    ? UNKNOWN_ROWS
+    : 1;
 
 /** The rows of an `it.each` template table: each non-blank line after its header, and at least one. */
 function templateTableRows(template) {
@@ -260,10 +276,11 @@ const caseBody = ({ arguments: args }) =>
 function countCases(sourceFile, bindings, counts) {
   const helpers = helpersOf(sourceFile, bindings);
   const visit = (node, runs) => {
+    if (runs === 0) return;
     const cases = ts.isCallExpression(node) ? caseCount(node) : 0;
     const body = cases ? caseBody(node) : undefined;
     if (!body) {
-      const innerRuns = runs * suiteRuns(node);
+      const innerRuns = runs * suiteRuns(node) * loopRuns(node);
       ts.forEachChild(node, (child) => visit(child, innerRuns));
       return;
     }

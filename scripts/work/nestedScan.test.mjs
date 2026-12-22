@@ -141,6 +141,25 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toEqual([]);
   });
 
+  it('rejects a scan of a list the loop grows', async () => {
+    const code = `
+      export function unique(items: string[]) {
+        const seen: string[] = [];
+        for (const item of items) if (!seen.includes(item)) seen.push(item);
+        return seen;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an entry a tree visitor callback looks up by its shared second parameter', async () => {
+    const code = `
+      import { mapScoped } from '../../language/lowering/rewrite.js';
+      export const hidden = (block: never, params: never, lists: Map<Set<string>, string[]>) =>
+        mapScoped(block, params, (expression: { name: string }, names: Set<string>) =>
+          lists.get(names)!.includes(expression.name) ? expression : expression);`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
   it('allows a scan of a list the source text fixes', async () => {
     const code = `
       const AXES = ['x', 'y', 'z'];
