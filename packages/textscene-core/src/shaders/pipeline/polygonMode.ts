@@ -31,7 +31,7 @@ interface PolygonModeDraw {
   readonly renderer: THREE.WebGLRenderer;
   readonly draw: BufferDraw;
   readonly extension: () => PolygonModeExtension | null;
-  /** The mode of the draw in progress. Written only by `drawLines` and `fillPolygons`. */
+  /** The mode of the draw in progress. Written only by `setLineMode` and `setFillMode`. */
   isLineMode: boolean;
 }
 
@@ -73,10 +73,10 @@ function fillsInside(state: PolygonModeDraw): DrawScope {
   return {
     leaveDraw() {
       outerModes.push(state.isLineMode);
-      if (state.isLineMode) fillPolygons(state);
+      if (state.isLineMode) setFillMode(state);
     },
     returnToDraw() {
-      if (outerModes.pop()) drawLines(state);
+      if (outerModes.pop()) setLineMode(state);
     },
   };
 }
@@ -151,23 +151,23 @@ function polygonModeExtension(renderer: THREE.WebGLRenderer): () => PolygonModeE
 
 /** @perFrame */
 function drawInLineMode(state: PolygonModeDraw, draw: () => void): void {
-  drawLines(state);
+  setLineMode(state);
   try {
     draw();
   } finally {
-    fillPolygons(state);
+    setFillMode(state);
   }
 }
 
 /** @perFrame */
-function drawLines(state: PolygonModeDraw): void {
+function setLineMode(state: PolygonModeDraw): void {
   const polygonMode = state.extension()!;
   polygonMode.polygonModeWEBGL(state.renderer.getContext().FRONT_AND_BACK, polygonMode.LINE_WEBGL);
   state.isLineMode = true;
 }
 
 /** @perFrame */
-function fillPolygons(state: PolygonModeDraw): void {
+function setFillMode(state: PolygonModeDraw): void {
   const polygonMode = state.extension()!;
   polygonMode.polygonModeWEBGL(state.renderer.getContext().FRONT_AND_BACK, polygonMode.FILL_WEBGL);
   state.isLineMode = false;
