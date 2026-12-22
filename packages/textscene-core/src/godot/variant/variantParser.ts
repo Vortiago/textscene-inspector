@@ -24,7 +24,7 @@ import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
 import { canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
-import { VARIANT_TYPE } from './variantType.js';
+import { VARIANT_TYPE, variantTypeOfName } from './variantType.js';
 import type { VariantValue } from './variantValue.js';
 import { hasAssignedDictionaryEntries } from './fileContainers.js';
 import type { Vector2 } from '../math/vector.js';
@@ -70,6 +70,23 @@ export function arrayLiteralBody(value: string): string | null {
   // `Array[` + the captured element type + `](`, then the bare literal, then `)`.
   const bare = wrapped ? text.slice('Array['.length + wrapped[1]!.length + ']('.length, -1).trim() : text;
   return ARRAY_LITERAL_RE.exec(bare)?.[1] ?? null;
+}
+
+// variant_parser.cpp:1347
+const SCRIPT_TYPE_RE = compositeCallPrefix('Resource', 'SubResource', 'ExtResource');
+
+/** Whether an element type names a script, whose base class stands in the script's own file. */
+export const isScriptType = (elementType: string): boolean => SCRIPT_TYPE_RE.test(elementType);
+
+/**
+ * Null too for a class Godot does not know, which leaves the array untyped (variant_parser.cpp:1371).
+ *
+ * @canonical The element type that an `Array[T]([…])` literal gives its array, or null for an untyped array
+ */
+export function arrayElementType(value: string): string | null {
+  const name = TYPED_WRAPPER_RE.exec(value.trim())?.[1]!.trim();
+  if (name === undefined) return null;
+  return variantTypeOfName(name) || isScriptType(name) || classExists(name) ? name : null;
 }
 
 /**

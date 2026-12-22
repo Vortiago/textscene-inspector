@@ -16,11 +16,13 @@ import {
   JACKETED_STRING_RE,
   NODE_PATH_LITERAL_RE,
   TYPED_WRAPPER_RE,
+  arrayElementType,
   arrayLiteralBody,
+  isScriptType,
 } from '../../../godot/variant/variantParser.js';
 import { unquoteString } from '../../../parser/utils.js';
 import { codePointCount } from '../../../godot/string/codePoints.js';
-import { classInheritanceChain } from '../../../godot/classdb/classBaseTypes.js';
+import { classExists, classInheritanceChain } from '../../../godot/classdb/classBaseTypes.js';
 import { readVariant } from '../../../godot/variant/strToVar.js';
 import { canAssignTypedElement, canConvertStrict } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE, variantTypeName, variantTypeOfName } from '../../../godot/variant/variantType.js';
@@ -179,8 +181,9 @@ function typedArrayLiteral(
 }
 
 function otherWrapper(value: string, { typedAs, enforced }: TypedArraySlot): string | null {
-  const wrapper = TYPED_WRAPPER_RE.exec(value.trim())?.[1]!.trim();
-  if (wrapper === undefined || isRelatedClass(wrapper, typedAs)) return null;
+  const wrapper = arrayElementType(value);
+  if (wrapper === null || isRelatedClass(wrapper, typedAs)) return null;
+  if (isScriptType(wrapper) && classExists(typedAs)) return null;
   if (enforced !== undefined && isConvertedBuiltin(wrapper, typedAs)) return null;
   return `an Array[${wrapper}]`;
 }
@@ -199,7 +202,7 @@ function isConvertedBuiltin(wrapper: string, element: string): boolean {
 
 // One refused element empties the whole array (array.cpp:237-238, :260-261).
 function refusedElement(value: string, element: string): string | null {
-  const read = readVariant(value);
+  const read = readVariant(value, { classExists });
   if (!('value' in read) || read.value.type !== VARIANT_TYPE.ARRAY) return null;
   const builtin = variantTypeOfName(element);
   const target = builtin ? { builtin: VARIANT_TYPE[builtin] } : { className: element };

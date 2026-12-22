@@ -7,6 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  arrayElementType,
+  isScriptType,
   NODE_PATH_LITERAL_RE,
   dictBoolField,
   dictCallField,
@@ -358,5 +360,32 @@ describe('dictNumberEntries', () => {
     expect(dictNumberEntries('{}')).toEqual([]);
     expect(dictNumberEntries('{ 1: 2, }')).toEqual([[1, 2]]);
     expect(dictNumberEntries('[1, 2]')).toBeNull();
+  });
+});
+
+describe('arrayElementType', () => {
+  it.each([
+    ['Array[int]([])', 'int'],
+    ['Array[ Texture2D ]([null])', 'Texture2D'],
+    ['Array[ExtResource("1")]([])', 'ExtResource("1")'],
+  ])('reads the type of %s', (literal, type) => {
+    expect(arrayElementType(literal)).toBe(type);
+  });
+
+  it('is null for a bare array and for text that is no array', () => {
+    expect(arrayElementType('[1, 2]')).toBeNull();
+    expect(arrayElementType('5')).toBeNull();
+  });
+
+  it('is null for a class Godot does not know, whose array it leaves untyped', () => {
+    expect(arrayElementType('Array[Nonexistent]([])')).toBeNull();
+  });
+});
+
+describe('isScriptType', () => {
+  it('is true for a reference call and false for a class name', () => {
+    expect(isScriptType('ExtResource("1")')).toBe(true);
+    expect(isScriptType('SubResource ( "1" )')).toBe(true);
+    expect(isScriptType('Resource')).toBe(false);
   });
 });

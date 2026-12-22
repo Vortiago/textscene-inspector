@@ -14,6 +14,7 @@ import { expectAccepted, expectError, expectWarning } from '../testing/validator
 
 const untyped = v.arrayLiteral('st_args');
 const enforced = v.arrayLiteral('connections', { typedAs: 'Dictionary', enforced: 'array.cpp:275-277' });
+const images = v.arrayLiteral('_images', { typedAs: 'Image', enforced: 'image_texture.cpp:278' });
 const hinted = v.arrayLiteral('custom_effects', {
   typedAs: 'RichTextEffect',
   hinted: 'rich_text_label.cpp:7773',
@@ -74,7 +75,6 @@ describe('v.arrayLiteral (typed, enforced by the setter)', () => {
   });
 
   it('takes any resource reference as an object element, and null (array.cpp:237)', () => {
-    const images = v.arrayLiteral('_images', { typedAs: 'Image', enforced: 'image_texture.cpp:278' });
     expectAccepted(images('_images', '[SubResource("1"), ExtResource("2"), null]', 1));
     expectError(images('_images', '[SubResource("1"), "a"]', 1), 'got String at index 1');
   });
@@ -83,6 +83,32 @@ describe('v.arrayLiteral (typed, enforced by the setter)', () => {
     const floats = v.arrayLiteral('weights', { typedAs: 'float', enforced: 'array.cpp:267' });
     expectAccepted(floats('weights', 'Array[int]([1])', 1));
     expectError(floats('weights', 'Array[String](["1"])', 1), 'Array[String]');
+  });
+
+  // Godot 4.6.3 keeps the array where the script extends the element class, and only its own file says so.
+  it.each(['Array[ExtResource("1")]([SubResource("2"), null])', 'Array[SubResource("1")]([])'])(
+    'takes %s in an object slot, whose script may extend the element class',
+    (literal) => {
+      expectAccepted(images('_images', literal, 1));
+    }
+  );
+
+  it('errors on an element of a script wrapper that is no object (array.cpp:237)', () => {
+    expectError(images('_images', 'Array[ExtResource("1")]([5])', 1), 'got int at index 0');
+  });
+
+  it('errors on a script wrapper in a builtin slot, whatever the script extends (array.cpp:244-245)', () => {
+    expectError(enforced('connections', 'Array[ExtResource("1")]([])', 1), 'Array[ExtResource("1")]');
+  });
+
+  it('leaves the elements to decide for a wrapper class Godot does not know (variant_parser.cpp:1371)', () => {
+    expectAccepted(images('_images', 'Array[Nonexistent]([SubResource("1")])', 1));
+    expectAccepted(enforced('connections', 'Array[Nonexistent]([{}])', 1));
+    expectError(images('_images', 'Array[Nonexistent]([5])', 1), 'got int at index 0');
+  });
+
+  it('errors on a wrapper of an unrelated class, even an empty one (array.cpp:244-245)', () => {
+    expectError(images('_images', 'Array[Node]([])', 1), 'Array[Node]');
   });
 
   it('still errors on a value that is no array at all, as a format error', () => {
@@ -104,6 +130,14 @@ describe('v.arrayLiteral (typed, stated by the hint only)', () => {
 
   it('says nothing on a bare element of another type, which the bare setter stores', () => {
     expectAccepted(hinted('custom_effects', '[5]', 1));
+  });
+
+  it('says nothing on a script wrapper, whose script may extend the element class', () => {
+    expectAccepted(hinted('custom_effects', 'Array[ExtResource("1")]([SubResource("2")])', 1));
+  });
+
+  it('says nothing on a wrapper class Godot does not know, which it stores untyped', () => {
+    expectAccepted(hinted('custom_effects', 'Array[Nonexistent]([5])', 1));
   });
 
   it('accepts its own element type', () => {
