@@ -1,0 +1,48 @@
+[gd_scene load_steps=3 format=3]
+
+; The variables: visible, top_level and a RemoteTransform3D, each on the root of an instanced GLB.
+; glbRootClass.test.tsx checks each of them on a GLB with and without a skeleton.
+; The left column stands at x = -1.2 in the world, whatever Moved says. The right column stands where its
+; relay puts it. A cube or a figure in the middle column is a hidden root that draws. A cube or a figure at
+; x = 0.6 is a root that its relay did not move.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-cube.glb" id="1_cube"]
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-skeleton.glb" id="2_rigged"]
+
+[node name="GlbRootProperties" type="Node3D"]
+
+[node name="Moved" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0, 0)
+
+[node name="HiddenCube" parent="Moved" instance=ExtResource("1_cube")]
+transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, -0.6, 0.6, 0)
+visible = false
+
+[node name="HiddenFigure" parent="Moved" instance=ExtResource("2_rigged")]
+transform = Transform3D(0.4, 0, 0, 0, 0.4, 0, 0, 0, 0.4, -0.6, -0.6, 0)
+visible = false
+
+[node name="TopLevelCube" parent="Moved" instance=ExtResource("1_cube")]
+transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, -1.2, 0.6, 0)
+top_level = true
+
+[node name="TopLevelFigure" parent="Moved" instance=ExtResource("2_rigged")]
+transform = Transform3D(0.4, 0, 0, 0, 0.4, 0, 0, 0, 0.4, -1.2, -0.6, 0)
+top_level = true
+
+[node name="RelayedCube" parent="Moved" instance=ExtResource("1_cube")]
+transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0.6, 0)
+
+[node name="RelayedFigure" parent="Moved" instance=ExtResource("2_rigged")]
+transform = Transform3D(0.4, 0, 0, 0, 0.4, 0, 0, 0, 0.4, 0, -0.6, 0)
+
+[node name="CubeRelay" type="RemoteTransform3D" parent="Moved"]
+transform = Transform3D(0.21, 0.21, 0, -0.21, 0.21, 0, 0, 0, 0.3, 0.6, 0.6, 0)
+remote_path = NodePath("../RelayedCube")
+
+[node name="FigureRelay" type="RemoteTransform3D" parent="Moved"]
+transform = Transform3D(0.28, 0.28, 0, -0.28, 0.28, 0, 0, 0, 0.4, 0.6, -0.6, 0)
+remote_path = NodePath("../RelayedFigure")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

@@ -447,3 +447,17 @@ describe('a heading whose parent= enters an instance and finds nothing there', (
     expect(pathsEnding(inheriting, 'Cap', { 'res://base.tscn': base })).toEqual(['Main/Cap']);
   });
 });
+
+describe('a parent_id_path that enters a base which inherits a GLB', () => {
+  it('re-roots the heading, as no heading of the base has the id and the GLB states none', () => {
+    const base = parseScene(`[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://model.glb" id="model"]
+
+[node name="Base" instance=ExtResource("model") unique_id=1]
+`);
+    const host = playerHost(capWithTrail(PLAYER_ID, 9999));
+
+    expect(pathsEnding(host, 'Cap', { 'res://player.tscn': base })).toEqual(['Main/Missing#Cap']);
+  });
+});

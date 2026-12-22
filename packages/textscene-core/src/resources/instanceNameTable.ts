@@ -5,7 +5,8 @@
  */
 
 import type { LiveNode } from './liveNode';
-import { nodeAt, replacedAt } from './liveTreeIndex';
+import { mayNameGlbObject, nodesAlong } from './childSeat';
+import { replacedAtIndices } from './liveTreeIndex';
 import { joinPath, pathBetween, pathUnder } from '../utils/nodePath';
 import {
   UNIQUE_NODE_PREFIX,
@@ -41,11 +42,13 @@ export interface UniqueNameTable {
   paths(): UniqueNamePaths;
 }
 
-/**
- * The finished table of the nested instance node at a path below the sub-scene root, as it
- * collapses now, or undefined where its scene is not known yet.
- */
-type NestedTable = (path: string) => UniqueNamePaths | undefined;
+/** What a walk below an instance root reads beside the tree. */
+interface WalkedNames {
+  readonly claimed: ClaimedPath;
+  readonly nested?: InstanceNames['nested'];
+  /** As in {@link InstanceNames}: a name the tree lacks may be an object of the GLB, so the walk goes on. */
+  readonly hasGlbBase?: boolean;
+}
 
 /** The `%Name` facts a graft reads for one instance. */
 export interface InstanceNames {
@@ -61,6 +64,8 @@ export interface InstanceNames {
    * and the children are not final then: a walk that fails here may still succeed over the base.
    */
   readonly hasUnloadedBase?: boolean;
+  /** Whether the sub-scene root inherits a GLB, so a walk to one of its objects finds no heading here. */
+  readonly hasGlbBase?: boolean;
   /**
    * The table of a nested instance node, which a `%Name` walk reads before the owner's
    * (node.cpp:1930-1938). Absent where the graft cannot collapse a nested instance.
@@ -68,11 +73,8 @@ export interface InstanceNames {
   readonly nested?: (node: LiveNode) => UniqueNamePaths | undefined;
   /** Follows the rest of an id trail in the sub-scene. */
   readonly followTrail: FollowTrail;
-  /**
-   * Whether the instance node is the root of the file that wrote the host children, which inherits
-   * the sub-scene as its base: a trail that names no heading of that file continues in it.
-   */
-  readonly isInheritedRoot?: boolean;
+  /** The last name of the path an id trail enters by. Absent where the file of the host follows the trail. */
+  readonly trailEntry?: string;
 }
 
 /**
@@ -85,6 +87,7 @@ export class InstanceNameTable implements UniqueNameTable {
   private readonly own: () => UniqueNamePaths;
   private readonly settings: readonly InstanceNameSetting[];
   private readonly nested?: InstanceNames['nested'];
+  private readonly hasGlbBase: boolean;
   private readonly followTrail: FollowTrail;
   /** Written only by `landUpTo`: how many of `settings` have landed. */
   private landed = 0;
@@ -98,12 +101,13 @@ export class InstanceNameTable implements UniqueNameTable {
    *   `uniqueParentPlacements` keys it, filled in as the graft seats them
    */
   constructor(
-    { own, settings, nested, followTrail }: InstanceNames,
+    { own, settings, nested, hasGlbBase = false, followTrail }: InstanceNames,
     private readonly placements: ReadonlyMap<string, string>
   ) {
     this.own = own;
     this.settings = settings;
     this.nested = nested;
+    this.hasGlbBase = hasGlbBase;
     this.followTrail = followTrail;
   }
 
@@ -112,14 +116,12 @@ export class InstanceNameTable implements UniqueNameTable {
    * the table of each nested instance the walk stands on read first.
    */
   walk(subPath: string, tree: readonly LiveNode[]): string[] | null {
-    const { nested } = this;
-    const nestedTable: NestedTable | undefined =
-      nested &&
-      ((path) => {
-        const node = nodeAt(tree, path.split('/'));
-        return node && nested(node);
-      });
-    return subPathSegments(this.placedTrailSeat(subPath), tree, this.claimed, nestedTable);
+    return subPathSegments(this.placedTrailSeat(subPath), tree, { ...this.names, nested: this.nested });
+  }
+
+  /** What a walk below this instance reads, a nested instance staying opaque. */
+  private get names(): WalkedNames {
+    return { claimed: this.claimed, hasGlbBase: this.hasGlbBase };
   }
 
   /**
@@ -173,10 +175,15 @@ export class InstanceNameTable implements UniqueNameTable {
       }
       return handOutside(tree, setting.ownerInInstance.split('/'), setting.pathInInstance, setting);
     }
-    const segments = settingSegments(tree, setting.pathInInstance, this.claimed);
+    const segments = settingSegments(tree, setting.pathInInstance, this.names);
     if (!segments) return tree;
     const owner = tableOwner(tree, segments, setting.ownerInInstance);
-    if (owner === null) return tree;
+    if (owner === null) {
+      // The path may name an object of the GLB, which no heading states.
+      const isListed = !this.hasGlbBase || !mayNameGlbObject(tree, segments);
+      if (!isListed && !setting.ownerInInstance) this.land(segments.join('/'), setting.isUnique);
+      return tree;
+    }
     if (owner === OUTSIDE_THE_OWNER) {
       return handOutside(tree, setting.ownerInInstance!.split('/'), segments.join('/'), setting);
     }
@@ -216,7 +223,7 @@ export class InstanceNameTable implements UniqueNameTable {
   ): InstanceNameSetting | null | typeof OWNER_PENDING {
     const followed = withOwnerTrailFollowed(setting, this.followTrail);
     if (followed === OWNER_PENDING) return followed;
-    return followed && withOwnerWalked(tree, followed, this.claimed);
+    return followed && withOwnerWalked(tree, followed, this.names);
   }
 
   /** The table once the node at `path` sets or clears its name. */
@@ -274,11 +281,11 @@ function withOwnerTrailFollowed(
 function withOwnerWalked(
   tree: readonly LiveNode[],
   setting: InstanceNameSetting,
-  claimed: ClaimedPath
+  names: WalkedNames
 ): InstanceNameSetting | null {
   const { ownerInInstance } = setting;
   if (!ownerInInstance) return setting;
-  const segments = subPathSegments(ownerInInstance, tree, claimed);
+  const segments = subPathSegments(ownerInInstance, tree, names);
   return segments && { ...setting, ownerInInstance: segments.join('/') };
 }
 
@@ -286,10 +293,10 @@ function withOwnerWalked(
 function settingSegments(
   tree: readonly LiveNode[],
   pathInInstance: string,
-  claimed: ClaimedPath
+  names: WalkedNames
 ): string[] | null {
   const authored = pathInInstance.split('/');
-  const parent = authored.length > 1 ? subPathSegments(authored.slice(0, -1).join('/'), tree, claimed) : [];
+  const parent = authored.length > 1 ? subPathSegments(authored.slice(0, -1).join('/'), tree, names) : [];
   return parent && [...parent, authored.at(-1)!];
 }
 
@@ -312,31 +319,36 @@ function tableOwner(
   segments: readonly string[],
   ownerInInstance: string | undefined
 ): TableOwner | null {
-  const nestedAt = instanceDepth(tree, segments.slice(0, -1));
-  if (nestedAt === null || !namesNodeBelow(tree, segments, nestedAt)) return null;
+  const place = placeOf(tree, segments);
+  if (!place) return null;
+  const { nestedAt } = place;
   if (ownerInInstance === '') return THIS_INSTANCE;
   if (ownerInInstance === undefined) return nestedAt === undefined ? THIS_INSTANCE : { nestedAt };
   const ownerSegments = ownerInInstance.split('/');
   const ownerAt = instanceDepth(tree, ownerSegments);
-  if (typeof ownerAt !== 'number') return null;
+  if (ownerAt === undefined) return null;
   return ownerSegments.every((name, index) => segments[index] === name)
     ? { nestedAt: ownerAt }
     : OUTSIDE_THE_OWNER;
 }
 
-/**
- * The depth of the first instance node along `path`: undefined where none is one, and null where
- * `path` names nothing before one.
- */
-function instanceDepth(tree: readonly LiveNode[], path: readonly string[]): number | undefined | null {
-  let siblings = tree;
-  for (const [depth, name] of path.entries()) {
-    const found = siblings.find((n) => n.name === name);
-    if (!found) return null;
-    if (found.instance) return depth;
-    siblings = found.children;
-  }
-  return undefined;
+/** The node at `segments`, or the last found and the depth of the nested instance that holds the rest. */
+function placeOf(
+  tree: readonly LiveNode[],
+  segments: readonly string[]
+): { readonly node: LiveNode; readonly nestedAt?: number } | null {
+  const along = nodesAlong(tree, segments);
+  const last = along.at(-1);
+  if (!last) return null;
+  const nested = along.find(({ node, length }) => node.instance && length < segments.length);
+  if (nested) return { node: last.node, nestedAt: nested.length - 1 };
+  return last.length === segments.length ? { node: last.node } : null;
+}
+
+/** The depth of the first instance node along `path`, or undefined where `path` reaches none. */
+function instanceDepth(tree: readonly LiveNode[], path: readonly string[]): number | undefined {
+  const instance = nodesAlong(tree, path).find(({ node }) => node.instance);
+  return instance && instance.length - 1;
 }
 
 /**
@@ -351,7 +363,7 @@ function handOutside(
   setting: InstanceNameSetting
 ): LiveNode[] {
   const nestedAt = instanceDepth(tree, owner);
-  if (typeof nestedAt !== 'number') return tree;
+  if (nestedAt === undefined) return tree;
   const instancePath = owner.slice(0, nestedAt + 1);
   const { isUnique, hostChildrenBefore, ownerHandOff } = setting;
   return handTo(tree, instancePath, {
@@ -370,20 +382,9 @@ function handOutside(
  */
 function nodePlace(tree: readonly LiveNode[], subPath: string): 'here' | 'nested' | 'absent' {
   if (subPath === '' || subPath.startsWith(OUTSIDE)) return 'here';
-  const segments = subPath.split('/');
-  const nestedAt = instanceDepth(tree, segments.slice(0, -1));
-  if (nestedAt === null) return 'absent';
-  if (nestedAt !== undefined) return 'nested';
-  return nodeAt(tree, segments) === undefined ? 'absent' : 'here';
-}
-
-/** Whether `segments` names a node of `tree`, or lies in the nested instance at `nestedAt` (`instanceDepth` of its parent path). */
-function namesNodeBelow(
-  tree: readonly LiveNode[],
-  segments: readonly string[],
-  nestedAt: number | undefined
-): boolean {
-  return nestedAt !== undefined || nodeAt(tree, segments) !== undefined;
+  const place = placeOf(tree, subPath.split('/'));
+  if (!place) return 'absent';
+  return place.nestedAt === undefined ? 'here' : 'nested';
 }
 
 /**
@@ -420,7 +421,8 @@ function rebased(setting: InstanceNameSetting, segments: readonly string[], at: 
  * instance holds now, as file order places it for that instance's graft.
  */
 function handTo(tree: readonly LiveNode[], at: readonly string[], setting: InstanceNameSetting): LiveNode[] {
-  return replacedAt(tree, at, (target) => ({
+  const indices = nodesAlong(tree, at).map(({ index }) => index);
+  return replacedAtIndices(tree, indices, (target) => ({
     ...target,
     instanceNameSettings: [
       ...(target.instanceNameSettings ?? []),
@@ -438,12 +440,11 @@ function handTo(tree: readonly LiveNode[], at: readonly string[], setting: Insta
 export function subPathSegments(
   subPath: string,
   tree: readonly LiveNode[],
-  claimed: ClaimedPath,
-  nested?: NestedTable
+  names: WalkedNames
 ): string[] | null {
   const segments = subPath.split('/');
   if (!segments.some((segment) => segment.startsWith(UNIQUE_NODE_PREFIX))) return segments;
-  const path = walkedPath(walkFromRoot(subPath, subSceneWalkTables(tree, claimed, nested)));
+  const path = walkedPath(walkFromRoot(subPath, subSceneWalkTables(tree, names)));
   if (path === null) return null;
   return path === '' ? [] : path.split('/');
 }
@@ -467,18 +468,15 @@ const INSIDE_INSTANCE = 'inside a nested instance';
 /** The walk's tables over the sub-scene: a nested instance is opaque, and so is anything below it. */
 function subSceneWalkTables(
   tree: readonly LiveNode[],
-  claimed: ClaimedPath,
-  nested?: NestedTable
+  { claimed, nested, hasGlbBase }: WalkedNames
 ): RootWalkTables {
   const reach = (path: string): LiveNode | typeof INSIDE_INSTANCE | undefined => {
     if (path === '') return undefined;
-    const segments = path.split('/');
-    const nestedAt = instanceDepth(tree, segments.slice(0, -1));
-    if (nestedAt === null) return undefined;
-    return nestedAt === undefined ? nodeAt(tree, segments) : INSIDE_INSTANCE;
+    const place = placeOf(tree, path.split('/'));
+    return place?.nestedAt === undefined ? place?.node : INSIDE_INSTANCE;
   };
   return {
-    exists: (path) => path === '' || reach(path) !== undefined,
+    exists: (path) => path === '' || hasGlbBase || reach(path) !== undefined,
     isOpaque: (path) => {
       const at = reach(path);
       return at === INSIDE_INSTANCE || Boolean(at?.instance);
@@ -487,7 +485,7 @@ function subSceneWalkTables(
     // Only an instance root has a table of its own: a node below it reads that instance's.
     instanceTable: (path) => {
       const at = reach(path);
-      return at === INSIDE_INSTANCE || !at?.instance ? undefined : nested?.(path);
+      return at === INSIDE_INSTANCE || !at?.instance ? undefined : nested?.(at);
     },
   };
 }

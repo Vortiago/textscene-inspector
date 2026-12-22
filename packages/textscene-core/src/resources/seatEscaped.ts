@@ -184,7 +184,7 @@ function placeAt(
   if (walkEnd.startsWith(OUTSIDE)) return null;
   const seat = withoutSubPath(child, scope);
   if (walkEnd === SCENE_ROOT_PATH) return { tree: addAtIndex(tree, seat), path: child.name };
-  const segments = subPathSegments(walkEnd, tree, claimed);
+  const segments = subPathSegments(walkEnd, tree, { claimed });
   const grafted = segments && graftAt(tree, segments, seat, frameScope);
   return grafted && { tree: grafted, path: joinPath(segments.join('/'), child.name) };
 }

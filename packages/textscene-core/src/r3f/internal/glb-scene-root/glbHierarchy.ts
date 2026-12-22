@@ -290,13 +290,9 @@ function buildGlbSceneRootChildren(
 }
 
 /**
- * A `GLBSceneRoot`'s tree children: the GLB hierarchy, with `attached` (as `splitAttachedChildren`
- * returns them) below the objects their parent paths name, plus an `AnimationPlayer` when it has
- * clips, and `hostChildren` added to the root after them, each moved to its `index=`. The live
- * tree's step calls it, and so does the viewport's draw order, so the tree's rows,
- * `resolveLiveEntry` and the viewport place the same children the same way.
+ * The live tree and the viewport's draw order both call this, so a row and its object keep one place.
  *
- * @canonical The children of a GLB scene root
+ * @canonical The children of a GLB root
  */
 export function glbSceneRootChildren(
   root: THREE.Object3D,

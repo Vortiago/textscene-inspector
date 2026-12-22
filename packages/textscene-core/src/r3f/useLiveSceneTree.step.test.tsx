@@ -13,6 +13,7 @@ import type { TscnExternalResource, TscnNode, TscnScene } from '../parser/types.
 import { useInstancedScene } from './hooks/useInstancedScene.js';
 import { useLiveStepOf } from './useLiveSceneTree.js';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
+import { synthesiseGLBScene } from '../resources/glbRoot.js';
 // The Instance root merge parses a sub-scene root with the Node parser when its type has none.
 import '../nodes/node/index';
 
@@ -20,9 +21,7 @@ const externalResources: TscnExternalResource[] = [{ id: '1', path: 'res://kid.t
 const scope = { externalResources, internalResources: [] };
 
 const instance = makeNode('Kid', 'Node3D', { instance: 'ExtResource("1")' });
-const model = makeNode('Model', 'GLBSceneRoot', {
-  properties: { glbPath: 'res://model.glb' } as Record<string, unknown>,
-});
+const model = synthesiseGLBScene('res://model.glb').nodes[0]!;
 
 const kid: TscnScene = {
   ...INSTANTIABLE_SCENE,

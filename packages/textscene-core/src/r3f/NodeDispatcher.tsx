@@ -3,7 +3,7 @@ import { ControlCanvasSpace } from './ControlCanvasSpace.js';
 import { Fragment, memo, useCallback, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { SceneScope, TscnNode } from '../parser/types.js';
-import { instanceHeadingOf, type LiveNode } from '../resources/liveNode.js';
+import type { LiveNode } from '../resources/liveNode.js';
 import { belowRoot, joinPath } from '../utils/nodePath.js';
 import { canvasLayerRanks, ysortsChildren } from './canvasPaintOrder.js';
 import { isCanvasLayerType } from './canvasItemClass.js';
@@ -231,16 +231,18 @@ function PlainNode({ node: authored, path, groups, children: extraChildren }: Pl
   // A RemoteTransform target and a path-mode CSGPolygon3D read what the live scene passes bind
   // at their path, since a sub-scene's node is shared by every instance of it (ADR-0060).
   const { node: componentNode, followsRelay } = useDispatchedNode(authored, path);
-  // The host heading keeps its parent space and the inline order that index= gives it.
+  // The component of a GLB root mounts the children it addresses into the glTF. The rest draw here.
   const node = useMemo(() => {
-    if (!authored.glbHost || !groups) return componentNode;
-    const children = groups.filter(isAuthored).flatMap((group) => group.children.filter(isDirectChild));
-    return instanceHeadingOf(componentNode, children);
-  }, [componentNode, authored.glbHost, groups]);
+    if (!authored.glbPath) return componentNode;
+    const held = groups
+      ? groups.filter(isAuthored).flatMap((group) => group.children)
+      : componentNode.children;
+    return { ...componentNode, children: held.filter(isDirectChild) };
+  }, [componentNode, authored.glbPath, groups]);
   const ownOrder = useTreeOrder();
   const groupOrders = useMemo(
-    () => (authored.glbHost ? childOrders(ownOrder, 2) : null),
-    [ownOrder, authored.glbHost]
+    () => (authored.glbPath ? childOrders(ownOrder, 2) : null),
+    [ownOrder, authored.glbPath]
   );
   const inlineBase = groupOrders?.[INSTANCING_SCENE_NODES] ?? ownOrder;
   const inlineOrders = useMemo(
@@ -291,16 +293,7 @@ function PlainNode({ node: authored, path, groups, children: extraChildren }: Pl
     // The world walk sorts the children of any `y_sort_enabled` item, as `CanvasItem` does
     // (`canvas_item.cpp:706-709`), with the rows and children a TileMap or TileMapLayer adds.
     const inline = sortsChildren ? <YSortDispatcher node={node} /> : inlineChildren;
-    // Direct children take the heading's scope. Imported objects resolve visibility as Node3D.
-    children.push(
-      authored.glbHost ? (
-        <VisibilityParentScope key="__inline" node={node} path={path}>
-          {inline}
-        </VisibilityParentScope>
-      ) : (
-        <Fragment key="__inline">{inline}</Fragment>
-      )
-    );
+    children.push(<Fragment key="__inline">{inline}</Fragment>);
   }
   if (extraChildren) {
     // Injected sub-scene roots draw after the authored children, in the room
@@ -401,14 +394,12 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
   // Registered here, not in a parent: React runs a parent's effect after this
   // component's load effect.
   const result = useInstancedScene(instanceRef, externalResources, loadPath);
-  const loadedScene = result.status === 'loaded' ? (result.value ?? null) : null;
 
   const scope = useMemo<SceneScope>(
     () => ({ ...ambientScope, instancedScenePaths: enclosingScenePaths }),
     [ambientScope, enclosingScenePaths]
   );
   const step = useLiveStepOf(node, scope);
-  const effective = step.node;
 
   const isRefused = isCyclic || step.isRefusedInstance;
   useEffect(() => {
@@ -420,32 +411,22 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
       node.children.every(isDirectChild) ? node : { ...node, children: node.children.filter(isDirectChild) },
     [node]
   );
-  // Unresolvable ref, cycle, refused scene or failed load: keep the node visible with a magenta
-  // placeholder child, matching the missing-texture UX. Godot's editor makes a `MissingNode` here
-  // (`packed_scene.cpp:267-269`), which the host's own children hang below.
-  if (!loadPath || result.status === 'unavailable' || step.isRefusedInstance) {
+  // Taken before the load state: the component of a GLB root draws each load state itself.
+  if (step.isMerged) {
+    // The merged node carries the sub-scene's scope, which `DispatchedNode` provides.
     return (
-      <PlainNode node={held} path={path}>
-        <MissingResourcePlaceholder shape="box" />
-      </PlainNode>
-    );
-  }
-  // Still loading: render the instancing node's own subtree; the merged
-  // result swaps in once the sub-scene arrives.
-  if (result.status === 'pending' || !loadedScene) {
-    return <PlainNode node={held} path={path} />;
-  }
-
-  // The merged node carries the sub-scene's scope, which `DispatchedNode` provides.
-  if (effective !== node) {
-    return (
-      <InstanceOwnerProvider path={belowRoot(path)} editablePaths={loadedScene.editableInstances}>
-        <DispatchedNode node={effective} path={path} groups={step.groups} />
+      <InstanceOwnerProvider path={belowRoot(path)} editablePaths={step.editableInstances}>
+        <DispatchedNode node={step.node} path={path} groups={step.groups} />
       </InstanceOwnerProvider>
     );
   }
-
-  return <PlainNode node={held} path={path} />;
+  // Godot's editor makes a `MissingNode`, which holds the children of the host (packed_scene.cpp:267-269).
+  const isUnavailable = !loadPath || result.status === 'unavailable' || step.isRefusedInstance;
+  return (
+    <PlainNode node={held} path={path}>
+      {isUnavailable && <MissingResourcePlaceholder shape="box" />}
+    </PlainNode>
+  );
 }
 
 /** `children` in `frame`, or as they are where they read the paint pass themselves. */

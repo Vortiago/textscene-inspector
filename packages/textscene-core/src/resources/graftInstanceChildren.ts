@@ -8,6 +8,7 @@
 import type { SceneScope } from '../parser/types';
 import type { HandOffDecision } from '../parser/nodeOwner';
 import { hostChildOf, scopeOf, withFallbackScope, type EscapedChild, type LiveNode } from './liveNode';
+import { deepestSeated, mayNameGlbObject } from './childSeat';
 import { layerRawOverride } from './layerRawOverride';
 import { rehomeOverride } from './rehomeOverride';
 import { warn } from '@textscene/utils/logger';
@@ -79,10 +80,8 @@ class Graft {
   private readonly table: InstanceNameTable;
   private readonly placements = new Map<string, string>();
   private readonly escaped: EscapedChild[] = [];
-  // A child that stays in the instance: an override that matches no node, as Godot's drop is not
-  // modelled, and a child over a base the cache has not composed, whose next collapse seats it. Kept
-  // out of `grafted` until the end, so no later sub-path, fold or setting lands on it.
-  private readonly misplaced: LiveNode[] = [];
+  // Added last, so no later heading lands on one: an unmatched override, or a child its base finds later.
+  private readonly unseated: LiveNode[] = [];
 
   constructor(
     rootChildren: readonly LiveNode[],
@@ -99,7 +98,7 @@ class Graft {
 
   finish(settingCount: number): GraftedInstance {
     return {
-      children: [...this.table.landUpTo(this.grafted, settingCount), ...this.misplaced],
+      children: [...this.table.landUpTo(this.grafted, settingCount), ...this.unseated],
       uniqueNames: this.table,
       uniqueParentPlacements: this.placements,
       escaped: this.escaped,
@@ -112,20 +111,20 @@ class Graft {
     const { child, status } = followedChild(hosted, this.names.followTrail);
     // A child re-anchored at a nested instance keeps the scene it was authored in.
     const stamped = withFallbackScope(child, this.scopes.outer);
-    if (status === 'waiting') this.misplaced.push(stamped);
+    if (status === 'waiting') this.unseated.push(stamped);
     else if (status === 'missing') this.escaped.push({ child, scope: stamped.scope!, end: null });
     else if (child.instanceSubPath) this.seatAtSubPath(child, stamped, key);
     else this.seatDirect(child, stamped, key);
   }
 
   private seatDirect(child: LiveNode, stamped: LiveNode, key: string | undefined): void {
-    const folded = child.overridesExistingNode
-      ? foldOrWarn(this.grafted, stamped, this.scopes.content)
-      : null;
+    const folded = child.overridesExistingNode ? this.foldedAt([child.name], stamped) : null;
     if (folded) this.grafted = folded;
-    else if (child.overridesExistingNode) this.misplaced.push(stamped);
+    else if (child.overridesExistingNode) this.unseated.push(stamped);
     else {
-      insertAtIndex(this.grafted, stamped);
+      // A GLB root applies `index=` itself, among the objects of the GLB.
+      if (this.names.hasGlbBase) this.grafted.push(stamped);
+      else insertAtIndex(this.grafted, stamped);
       if (key) this.placements.set(key, child.name);
     }
   }
@@ -134,7 +133,7 @@ class Graft {
     const subPath = child.instanceSubPath!;
     const segments = this.table.walk(subPath, this.grafted);
     const inside = segments?.[0] === OUTSIDE ? null : segments;
-    const next = inside && graftAt(this.grafted, inside, stamped, this.scopes.content);
+    const next = inside && this.seatedBelow(inside, stamped);
     if (!inside || !next) {
       this.seatUnwalked(child, stamped, segments, key);
       return;
@@ -143,25 +142,56 @@ class Graft {
     if (key) this.placements.set(key, joinPath(inside.join('/'), child.name));
   }
 
-  /** A child whose `parent=` walk found nothing, so its `parent_id_path=` is tried (packed_scene.cpp:161-163). */
+  private seatedBelow(parent: readonly string[], stamped: LiveNode): LiveNode[] | null {
+    const { grafted, names, scopes } = this;
+    if (!names.hasGlbBase) return graftAt(grafted, parent, stamped, scopes.content);
+    // The list holds a node that the base adds below a GLB object, so its seat names it, not its place.
+    const reached = deepestSeated(grafted, parent, (sibling) => !sibling.overridesExistingNode);
+    if (reached) {
+      const rest = parent.slice(reached.length);
+      return graftBelow(grafted, reached.index, rest, stamped, scopes.content);
+    }
+    return stamped.overridesExistingNode ? this.foldedAt([...parent, stamped.name], stamped) : null;
+  }
+
+  /** The children with the override `stamped` folded onto the one at `path`, or null where none sits. */
+  private foldedAt(path: readonly string[], stamped: LiveNode): LiveNode[] | null {
+    const { grafted, names, scopes } = this;
+    if (!names.hasGlbBase) return foldOrWarn(grafted, stamped, scopes.content);
+    const reached = deepestSeated(grafted, path);
+    if (reached?.length !== path.length) return null;
+    return foldOverride(grafted, stamped, scopes.content, reached.index);
+  }
+
+  /** A child below an object of the GLB, which the GLB root finds by the path it is spelt with here. */
+  private leaveToGlb(stamped: LiveNode, parent: readonly string[], key: string | undefined): void {
+    const instanceSubPath = parent.join('/');
+    if (key) this.placements.set(key, joinPath(instanceSubPath, stamped.name));
+    this.unseated.push({ ...stamped, instanceSubPath });
+  }
+
+  /** A child whose `parent=` walk failed, so `parent_id_path=` is next (packed_scene.cpp:161-163). */
   private seatUnwalked(
     child: LiveNode,
     stamped: LiveNode,
     segments: readonly string[] | null,
     key: string | undefined
   ): void {
-    const { hasUnloadedBase } = this.names;
+    const { hasUnloadedBase, hasGlbBase } = this.names;
+    const inside = segments?.[0] === OUTSIDE ? null : segments;
     const entered = hasUnloadedBase ? undefined : enteredThroughBase(child, this.names);
-    if (entered?.status === 'waiting') this.misplaced.push(stamped);
+    if (entered?.status === 'waiting') this.unseated.push(stamped);
     else if (entered) this.seat(entered.child, key ?? joinPath(child.instanceSubPath!, child.name));
+    else if (inside && hasGlbBase && mayNameGlbObject(this.grafted, inside))
+      this.leaveToGlb(stamped, inside, key);
     else if (child.overridesExistingNode || hasUnloadedBase) {
-      // A base still loading seats the child at its next collapse, so only an override warns.
+      // The next collapse seats a child of a base still loading.
       if (child.overridesExistingNode) {
         warn(
           `[graftInstanceChildren] "${child.name}" targets "${child.instanceSubPath}", which the instanced scene does not contain — appending at its root`
         );
       }
-      this.misplaced.push(stamped);
+      this.unseated.push(stamped);
     } else {
       this.escaped.push({
         child,
@@ -212,8 +242,17 @@ export function graftAt(
   const [head, ...rest] = segments;
   // An unmatched override remains visible but cannot be a parent (packed_scene.cpp:306-310).
   const index = siblings.findIndex((n) => n.name === head && !n.overridesExistingNode);
-  if (index === -1) return null;
+  return index === -1 ? null : graftBelow(siblings, index, rest, child, siblingScope);
+}
 
+/** {@link graftAt} at `rest` below the sibling at `index`. */
+function graftBelow(
+  siblings: readonly LiveNode[],
+  index: number,
+  rest: readonly string[],
+  child: LiveNode,
+  siblingScope: SceneScope
+): LiveNode[] | null {
   const target = siblings[index]!;
   const targetScope = scopeOf(target, siblingScope);
   let replacement: LiveNode | null;
@@ -262,29 +301,21 @@ function foldOrWarn(
   override: LiveNode,
   siblingScope: SceneScope
 ): LiveNode[] | null {
-  const folded = foldOverride(siblings, override, siblingScope);
-  if (!folded) {
-    warn(
-      `[graftInstanceChildren] override "${override.name}" matches no node inside the instanced scene — adding it instead`
-    );
-  }
-  return folded;
+  const index = siblings.findIndex(({ name }) => name === override.name);
+  if (index !== -1) return foldOverride(siblings, override, siblingScope, index);
+  warn(
+    `[graftInstanceChildren] override "${override.name}" matches no node inside the instanced scene — adding it instead`
+  );
+  return null;
 }
 
-/**
- * `siblings` with the override's raw properties layered onto the node of its name,
- * and the override's children attached under it, or `null` when none has the name.
- * Each reference resolves in the scene that wrote it: the override's and its
- * children's in the override's scope, the node's own and its children's in theirs.
- */
+/** `siblings` with `override` folded onto the one at `index`. A reference keeps the scope that wrote it. */
 function foldOverride(
   siblings: readonly LiveNode[],
   override: LiveNode,
-  siblingScope: SceneScope
-): LiveNode[] | null {
-  const index = siblings.findIndex((n) => n.name === override.name);
-  if (index === -1) return null;
-
+  siblingScope: SceneScope,
+  index: number
+): LiveNode[] {
   const existing = siblings[index]!;
   const existingScope = scopeOf(existing, siblingScope);
   const overrideScope = scopeOf(override, existingScope);

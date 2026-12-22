@@ -32,18 +32,14 @@ export function followedChild(hosted: LiveNode, follow: FollowTrail): FollowedCh
   return { child: reanchoredAt(hosted, walk.path), status: 'placed' };
 }
 
-/**
- * `child` re-aimed at the sub-path its `parent_id_path=` finds in the base the root inherits, for a
- * `parent=` walk that found nothing there (packed_scene.cpp:1960-1979). Undefined for a child with
- * no such trail, an instance below the root, or a base that finds nothing. Waiting where a scene
- * the trail enters is not loaded yet.
- */
+/** `child` where its id trail into this instance ends, undefined with none (packed_scene.cpp:1960-1979). */
 export function enteredThroughBase(
   child: LiveNode,
-  { isInheritedRoot, followTrail }: Pick<InstanceNames, 'isInheritedRoot' | 'followTrail'>
+  { trailEntry, followTrail }: Pick<InstanceNames, 'trailEntry' | 'followTrail'>
 ): FollowedChild | undefined {
   const { parentTrailFallback } = child;
-  if (!isInheritedRoot || parentTrailFallback?.path !== SCENE_ROOT_PATH) return undefined;
+  if (trailEntry === undefined || parentTrailFallback?.path.split('/').at(-1) !== trailEntry)
+    return undefined;
   const walk = parentTrailFallback.contentTrail && followTrail(parentTrailFallback.contentTrail);
   if (walk?.status === 'pending') return { child, status: 'waiting' };
   return walk?.status === 'found' ? { child: reanchoredAt(child, walk.path), status: 'placed' } : undefined;

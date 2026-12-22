@@ -7,12 +7,11 @@ import { parseTresFile } from '../../../parser/parsedResource';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type { TscnNode, TscnScene } from '../../../parser/types';
+import type { TscnNode } from '../../../parser/types';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
 import { tagImportMaterial } from '../../../resources/formats/glb/glbProcessing';
 import { tagImportedMaterial } from '../../../resources/formats/glb/importedMaterials';
 import { albedoHex, uniformScalar } from '../../../nodes/3d/testing/surfaceUniforms';
@@ -20,7 +19,7 @@ import { untilTranslated } from '../../../nodes/3d/testing/translatedMaterial';
 
 import '../../nodes/index';
 import { MAGENTA_HEX } from '../../../nodes/3d/meshinstance3d/testing/magenta';
-import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 const GLB_PATH = 'res://assets/town.glb';
 const TRES_PATH = 'res://assets/road.tres';
@@ -51,23 +50,6 @@ function seedGlb(fake: ReturnType<typeof createFakeResourceLoader>, importPath?:
     properties: { albedo_color: GLTF_ALBEDO },
     textures: {},
   });
-}
-
-function makeSynthesisedGlbScene(): TscnScene {
-  return {
-    ...INSTANTIABLE_SCENE,
-    nodes: [
-      {
-        rawProperties: {},
-        name: 'town',
-        type: GLB_SCENE_ROOT_TYPE,
-        children: [],
-        properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-      },
-    ],
-    externalResources: [],
-    internalResources: [],
-  };
 }
 
 /** The instancing node, with one override child carrying only a material, or none without a ref. */
@@ -143,7 +125,7 @@ async function translatedRoad(renderer: Renderer): Promise<THREE.Material> {
 
 function seeded(importPath?: string) {
   const fake = createFakeResourceLoader();
-  fake.scenes.seed(GLB_PATH, makeSynthesisedGlbScene());
+  fake.scenes.seed(GLB_PATH, synthesiseGLBScene(GLB_PATH));
   seedGlb(fake, importPath);
   return fake;
 }

@@ -21,7 +21,6 @@ import type { BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
 import { LiveTree } from '../../liveSceneTree';
 import { placedPropertiesOf } from '../../placedProperty';
-import { instanceHeadingOf, liveClassOf } from '../../../resources/liveNode';
 
 it('places an untyped rigged instance as a Node3D in the pose tree', async () => {
   const { tree } = await rigScene(`[node name="Relay" type="RemoteTransform3D" parent="."]
@@ -33,9 +32,7 @@ remote_path = NodePath("../Model")`);
   expect(placed(model, null, 'transform')).toMatchObject({
     value: [1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0],
   });
-  expect(liveClassOf(projected)).toBe('Node3D');
-  expect(instanceHeadingOf(projected)).toBe(projected);
-  expect(liveClassOf(model.step.node)).toBe('Node');
+  expect([model.step.node.type, projected.type]).toEqual(['Node3D', 'Node3D']);
 });
 
 it('retains the projected and displayed patch across a layout walk', async () => {

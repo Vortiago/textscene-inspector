@@ -1,9 +1,3 @@
-/**
- * The live scene tree: one traversal that composes the root nodes, instancing
- * (Instance root merge, ADR-0013) and GLBSceneRoot internals into one node-path
- * space, each sub-scene's refs scoped to its own tables. It walks a snapshot of
- * the loader's caches, so the React consumers re-run it when a sub-scene loads.
- */
 import type * as THREE from 'three';
 import type {
   SceneScope,
@@ -12,14 +6,10 @@ import type {
   TscnInternalResource,
   TscnScene,
 } from '../parser/types.js';
-import {
-  instanceHeadingOf,
-  liveInstancePath,
-  scopeOf,
-  withFallbackScope,
-  type LiveNode,
-} from '../resources/liveNode.js';
+import { liveInstancePath, scopeOf, withFallbackScope, type LiveNode } from '../resources/liveNode.js';
 import { mergeInstanceRoot } from '../resources/mergeInstanceRoot.js';
+import { failedGlbRoot, glbRootAt, synthesiseGLBScene } from '../resources/glbRoot.js';
+import { isGltfPath } from '../godot/import/gltf.js';
 import { followTrailIn } from '../resources/sceneTrail.js';
 import type { TrailWalk } from '../godot/scene/packedScene.js';
 import type { ProjectTreeSettings } from '../parser/projectSettingsParser.js';
@@ -28,7 +18,6 @@ import { withRootFallbacksDecided } from '../resources/ownerHandOff.js';
 import { cachedUniqueNamesBelowRoot } from '../utils/uniqueNames.js';
 // Re-exported here, where every walker already reaches for it.
 export type { SceneScope };
-import { GLB_SCENE_ROOT_TYPE, glbPathOf, loneGlbRootPath } from '../resources/glbSceneRoot.js';
 import { glbSceneRootChildren } from './internal/glb-scene-root/glbHierarchy.js';
 import { splitAttachedChildren } from './internal/glb-scene-root/glbNodeOverrides.js';
 import { joinPath } from '../utils/nodePath.js';
@@ -112,27 +101,29 @@ const snapshotScenes = perObject((ctx: LiveTreeContext): CachedSceneSource => an
 /**
  * An inherited root composes over its base before host settings land (packed_scene.cpp:227-231).
  * @param scope The enclosing scenes also bound the chain so a cycle stops.
- * @returns The merged .tscn root, a GLB root with the host children, or the host for unavailable or refused scenes.
+ * @returns The merged .tscn root, a GLB root with the host children, or the host for a .tscn that is unavailable or refused.
  */
 function collapseLiveNode(node: LiveNode, scope: SceneScope, sceneCache: CachedSceneSource): LiveNode {
   const own = scopeOf(node, scope);
-  return collapseInstance(
-    node,
-    own,
-    loadedInstance(lookupInstance(node, own, sceneCache), own, sceneCache),
-    sceneCache
-  );
+  const lookup = lookupInstance(node, own, sceneCache);
+  return collapseInstance(node, own, lookup, isRefusedInstance(lookup, own, sceneCache), sceneCache);
 }
 
 /** The collapse of `node` over the scene it instances, unchanged where there is none or Godot refuses it. */
 function collapseInstance(
   node: LiveNode,
   own: SceneScope,
-  instanced: LoadedInstance | null,
+  { scenePath, cached }: InstanceLookup,
+  isRefused: boolean,
   sceneCache: CachedSceneSource
 ): LiveNode {
-  if (!instanced || instanced.isRefused) return node;
-  return collapseOver(node, own, instanced.scenePath, instanced.cached, sceneCache);
+  // The path alone says what the root is, so a GLB that still loads or failed to load has its class.
+  if (scenePath && isGltfPath(scenePath)) {
+    const root = glbRootAt(node, scenePath);
+    return cached === null ? failedGlbRoot(root) : root;
+  }
+  if (!scenePath || !cached || isRefused) return node;
+  return collapseOver(node, own, scenePath, cached, sceneCache);
 }
 
 /**
@@ -146,14 +137,6 @@ function loadableScenePath(node: LiveNode, own: SceneScope): string | null {
   return scenePath && !enclosingScenePaths.includes(scenePath) ? scenePath : null;
 }
 
-/** The scene a node instances, once loaded. */
-interface LoadedInstance {
-  scenePath: string;
-  cached: CachedScene;
-  /** Whether Godot refuses to instantiate the scene, which makes the instance a failed load. */
-  isRefused: boolean;
-}
-
 /** What the cache answers for the scene `node` instances: null is a failed load, undefined is no answer yet. */
 interface InstanceLookup {
   scenePath: string | null;
@@ -165,14 +148,13 @@ function lookupInstance(node: LiveNode, own: SceneScope, sceneCache: CachedScene
   return { scenePath, cached: scenePath ? sceneCache.getCached(scenePath) : undefined };
 }
 
-/** The loaded scene a lookup found, or null where `node` instances none, an enclosing scene, or one not loaded. */
-function loadedInstance(
+/** Whether Godot refuses to instantiate the scene a lookup found, which makes the instance a failed load. */
+function isRefusedInstance(
   { scenePath, cached }: InstanceLookup,
   own: SceneScope,
   sceneCache: CachedSceneSource
-): LoadedInstance | null {
-  if (!scenePath || !cached) return null;
-  return { scenePath, cached, isRefused: isRefusedScene(cached, scenePath, own, sceneCache) };
+): boolean {
+  return !!scenePath && !!cached && isRefusedScene(cached, scenePath, own, sceneCache);
 }
 
 /**
@@ -204,8 +186,7 @@ function holdsRefusedInstance(
   const isRefusedAt = (node: TscnNode): boolean => {
     const own = scopeOf(node, content);
     return (
-      (loadedInstance(lookupInstance(node, own, scenes), own, scenes)?.isRefused ?? false) ||
-      node.children.some(isRefusedAt)
+      isRefusedInstance(lookupInstance(node, own, scenes), own, scenes) || node.children.some(isRefusedAt)
     );
   };
   return cached.nodes.some(isRefusedAt);
@@ -221,28 +202,10 @@ function collapseOver(
 ): LiveNode {
   const content = contentScopeOf(cached, [...(outer.instancedScenePaths ?? []), scenePath]);
   const composed = composedSubScene(cached, content, sceneCache);
-  const glbPath = loneGlbRootPath(composed.nodes);
-  const root = composed.nodes[0];
-  const host = root?.glbHost;
-  // A GLB has no headings to graft. An inheriting .tscn does (packed_scene.cpp:261-264).
-  if (glbPath !== undefined && !host) return collapsedGlb(node, glbPath);
-  const subScene = root && host ? { nodes: [instanceHeadingOf(root)] } : composed;
   // A composed root's nodes resolve in its base's scope, which its own `scope` carries.
-  const rootContent = subScene.nodes.length === 1 ? scopeOf(subScene.nodes[0]!, content) : content;
+  const rootContent = composed.nodes.length === 1 ? scopeOf(composed.nodes[0]!, content) : content;
   const cache = { collapse: collapserOver(sceneCache), followTrail: followTrailIn(cached, sceneCache) };
-  const merged = mergeInstanceRoot(node, subScene, { outer, content: rootContent }, cache);
-  if (!merged) return node;
-  return glbPath === undefined ? merged : collapsedGlb(merged, glbPath);
-}
-
-function collapsedGlb(host: LiveNode, glbPath: string): LiveNode {
-  return {
-    ...host,
-    glbHost: { instance: host.instance, type: host.type, properties: host.properties },
-    type: GLB_SCENE_ROOT_TYPE,
-    instance: undefined,
-    properties: { ...host.properties, glbPath } as Record<string, unknown>,
-  };
+  return mergeInstanceRoot(node, composed, { outer, content: rootContent }, cache) ?? node;
 }
 
 /**
@@ -309,9 +272,15 @@ function composedOverBases(
   content: SceneScope,
   sceneCache: CachedSceneSource
 ): { nodes: readonly LiveNode[] } {
-  const collapsed = collapseLiveNode(root, content, sceneCache);
+  const collapsed = withFileNames(collapseLiveNode(root, content, sceneCache), cached.nodes);
   const [seated] = seatedFile([collapsed], content, sceneCache, cached.nodes);
   return seated === root ? cached : { nodes: [seated!] };
+}
+
+/** A GLB root with the `%Name` table of the file that inherits the GLB, as the GLB brings none of its own. */
+function withFileNames(root: LiveNode, seating: readonly LiveNode[]): LiveNode {
+  if (root.glbPath === undefined || root.uniqueNames) return root;
+  return { ...root, uniqueNames: { paths: () => cachedUniqueNamesBelowRoot(seating) } };
 }
 
 /**
@@ -389,8 +358,7 @@ function liveChildGroups(
   merged: boolean,
   glbCache: CachedGlbSource
 ): LiveChildGroup[] {
-  const path = glbPathOf(node);
-  const object = path ? glbCache.getCached(path) : undefined;
+  const object = node.glbPath && !node.isFailedGlb ? glbCache.getCached(node.glbPath) : undefined;
   if (object) return glbInstanceGroups(object, node.children, scope, merged ? 'merged' : 'glb');
   // A .tscn graft always carries its name table, even while its inherited GLB has no object.
   if (merged && node.uniqueNames) return [{ origin: 'merged', children: node.children, scope }];
@@ -440,6 +408,8 @@ export interface LiveStep {
   readonly instancePath: string | null;
   /** A .tscn supplies its own resource pools. A GLB keeps the pool of its host heading. */
   readonly scope: SceneScope;
+  /** The `[editable]` paths of the scene the node instances. */
+  readonly editableInstances: readonly string[] | undefined;
   /** Whether the node instances a scene that Godot refuses to instantiate, which draws as a failed load. */
   readonly isRefusedInstance: boolean;
   /** Whether the loader failed to load the scene the node instances, as opposed to not having loaded it yet. */
@@ -460,8 +430,8 @@ function liveStep(node: LiveNode, groupScope: SceneScope, sources: TreeSources):
   const instancePath = liveInstancePath(node, groupScope);
   const own = scopeOf(node, groupScope);
   const lookup = lookupInstance(node, own, sceneCache);
-  const instanced = loadedInstance(lookup, own, sceneCache);
-  const merged = collapseInstance(node, own, instanced, sceneCache);
+  const isRefused = isRefusedInstance(lookup, own, sceneCache);
+  const merged = collapseInstance(node, own, lookup, isRefused, sceneCache);
   const root = merged !== node && node.sceneTile ? placedSceneTileRoot(merged, node.sceneTile) : merged;
   const scope = scopeOf(root, own);
   return withSceneTiles(
@@ -470,7 +440,8 @@ function liveStep(node: LiveNode, groupScope: SceneScope, sources: TreeSources):
       isMerged: merged !== node,
       instancePath,
       scope,
-      isRefusedInstance: instanced?.isRefused ?? false,
+      editableInstances: lookup.cached?.editableInstances,
+      isRefusedInstance: isRefused,
       isFailedInstance: lookup.scenePath !== null && lookup.cached === null,
       groups: liveChildGroups(root, scope, merged !== node, glbCache),
     }),
@@ -539,11 +510,6 @@ export function isAuthored(group: LiveChildGroup): boolean {
   return group.origin !== 'front' && !isInjected(group);
 }
 
-/** Whether `group` is what the node instances, which the instance node owns as the root of it. */
-export function holdsInstanceContent(group: LiveChildGroup): boolean {
-  return group.origin === 'merged';
-}
-
 /** The first child called `name` across `groups`, as a path walk descends, with the group it sits in. */
 function liveChildNamed(
   groups: readonly LiveChildGroup[],
@@ -603,6 +569,14 @@ export interface LiveLink {
   readonly group: LiveChildGroup;
 }
 
+/** `scenes`, answering for a GLB that still loads or failed to load with the scene its path gives. */
+const withGlbScenes = (scenes: CachedSceneSource): CacheSource<LoadedScene> => ({
+  getCached: (path) => {
+    const scene = scenes.getCached(path);
+    return !scene && isGltfPath(path) ? synthesiseGLBScene(path) : scene;
+  },
+});
+
 /**
  * The live tree over one cache snapshot, each node's step taken once however many paths pass
  * through it. Every question over one context gets the tree {@link liveTreeOf} returns.
@@ -621,6 +595,8 @@ export class LiveTree {
   /** Written only by `at`. A null marks a path the loaded tree does not contain. */
   private readonly links = new Map<string, LiveLink | null>();
   private readonly scenes: CachedSceneSource;
+  /** `scenes`, with the scene of each GLB, whose path alone gives the owner of a node below it. */
+  private readonly ownerScenes: CacheSource<LoadedScene>;
   private readonly sources: TreeSources;
 
   constructor(
@@ -636,6 +612,7 @@ export class LiveTree {
         getCached: (ref) => snapshotOver(ctx.parsedFiles ?? NOTHING_CACHED).read(ref, TILE_SET).value,
       },
     };
+    this.ownerScenes = answeredOnce(withGlbScenes(this.scenes));
     const scope = rootScope(ctx);
     this.seatedRoots = seatedFile(roots, scope, this.scenes, roots);
     this.rootGroups = [inlineGroup(this.seatedRoots, scope)];
@@ -643,12 +620,12 @@ export class LiveTree {
 
   /** The root nodes of the loaded scene at `scenePath`, or undefined while it is not loaded. */
   sceneNodes(scenePath: string): readonly TscnNode[] | undefined {
-    return this.scenes.getCached(scenePath)?.nodes;
+    return this.ownerScenes.getCached(scenePath)?.nodes;
   }
 
   /** The `[editable]` paths of the loaded scene at `scenePath`, none while it is not loaded. */
   sceneEditablePaths(scenePath: string): readonly string[] {
-    return this.scenes.getCached(scenePath)?.editableInstances ?? [];
+    return this.ownerScenes.getCached(scenePath)?.editableInstances ?? [];
   }
 
   /**
@@ -656,7 +633,7 @@ export class LiveTree {
    * `owner_uid_path=` names. A scene that is not loaded yet makes the trail wait.
    */
   followTrail(scenePath: string, trail: readonly number[]): TrailWalk {
-    const scene = this.scenes.getCached(scenePath);
+    const scene = this.ownerScenes.getCached(scenePath);
     return scene
       ? followTrailIn(scene, this.scenes)(trail)
       : { status: scene === null ? 'missing' : 'pending' };

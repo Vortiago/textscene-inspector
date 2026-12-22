@@ -16,7 +16,7 @@ import { collectLiveNodes } from './testing/liveTreeNodes';
 import { liveNodeAt, contextOver, sceneCacheOver, stepOver } from './liveSceneTree.testkit';
 import { NOTHING_CACHED } from './cacheSources';
 import type { TscnNode, TscnScene, TscnExternalResource, TscnInternalResource } from '../parser/types';
-import { synthesiseGLBScene } from '../resources/processors/createSceneProcessor';
+import { synthesiseGLBScene } from '../resources/glbRoot';
 import { subResource } from '../testing/subResource';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
 // The Instance root merge parses a sub-scene root with the Node parser when its type has none.
@@ -85,16 +85,12 @@ describe('collectLiveNodes', () => {
     expect(found.map((c) => c.path)).toEqual(['Root/Cam', 'Root/Light']);
   });
 
-  it('descends into GLB internals (walks a GLBSceneRoot hierarchy)', () => {
+  it('descends into the objects of a GLB root', () => {
     const glb = new THREE.Group();
     const mesh = new THREE.Mesh();
     mesh.name = 'body';
     glb.add(mesh);
-    const roots = [
-      makeNode('m', 'GLBSceneRoot', {
-        properties: { glbPath: 'res://m.glb' } as Record<string, unknown>,
-      }),
-    ];
+    const roots = [synthesiseGLBScene('res://m.glb').nodes[0]!];
     const ctx = contextOver(NO_POOLS, {}, { 'res://m.glb': glb });
     const meshes = collectLiveNodes(roots, ctx, (n) => n.type === 'GLBMesh');
     expect(meshes.map((c) => c.path)).toEqual(['m/body']);
@@ -196,7 +192,6 @@ describe('the step node — identity contract', () => {
     const host = makeNode('Model', 'Node', {
       instance: 'ExtResource("1")',
       rawProperties: { visible: 'false' },
-      properties: { visible: false },
       children: inherited ? [] : children,
     });
     const ctx = contextOver(scopeOf([ext('1', inherited ? scene : path)]), {
@@ -208,20 +203,23 @@ describe('the step node — identity contract', () => {
     expect(entry.node.instance).toBeUndefined();
     expect(entry.node).toMatchObject({
       name: 'Model',
-      type: 'GLBSceneRoot',
+      type: 'Node3D',
+      glbPath: path,
       rawProperties: host.rawProperties,
-      properties: { glbPath: path, visible: false },
+      properties: { visible: false },
       children,
     });
     if (!inherited) expect(entry.node.children).toBe(children);
   });
 
-  it('keeps the host when the synthetic root has no GLB path', () => {
-    const node = makeNode('X', 'Node3D', { instance: 'ExtResource("1")' });
+  it.each([
+    ['still loads', undefined],
+    ['failed to load', null],
+  ])('is a GLB root while the GLB %s', (_, cached) => {
+    const node = makeNode('X', 'Node', { instance: 'ExtResource("1")' });
     const res = [ext('1', 'res://m.glb')];
-    expect(stepOver(node, scopeOf(res), sceneCacheOver({ 'res://m.glb': single('GLBSceneRoot') })).node).toBe(
-      node
-    );
+    const step = stepOver(node, scopeOf(res), { getCached: () => cached });
+    expect(step.node).toMatchObject({ name: 'X', type: 'Node3D', glbPath: 'res://m.glb' });
   });
 
   it('returns a FRESH merged node (adopting the root type) for a single-root .tscn instance', () => {
@@ -296,12 +294,8 @@ describe('resolveLiveEntry, the live-tree node at one path', () => {
     expect(node?.name).toBe('Table');
   });
 
-  it('descends into a GLBSceneRoot to resolve an internal GLB node', () => {
-    const roots = [
-      makeNode('player', 'GLBSceneRoot', {
-        properties: { glbPath: 'res://player.glb' } as Record<string, unknown>,
-      }),
-    ];
+  it('descends into a GLB root to resolve one of its objects', () => {
+    const roots = [synthesiseGLBScene('res://player.glb').nodes[0]!];
     const glbRoot = new THREE.Group();
     const armature = new THREE.Group();
     armature.name = 'Armature';
@@ -597,16 +591,14 @@ describe('the step — origin-tagged child groups with per-group scope', () => {
     expect(groups[0]!.scope.externalResources).toBe(outer);
   });
 
-  it('GLBSceneRoot → one glb group in OUTER scope', () => {
+  it('gives a GLB root one glb group in the outer scope', () => {
     const glb = new THREE.Group();
     const mesh = new THREE.Mesh();
     mesh.name = 'body';
     glb.add(mesh);
     const glbCache: CachedGlbSource = { getCached: (p) => (p === 'res://m.glb' ? glb : undefined) };
     const outer = [ext('1', 'res://something.tscn')];
-    const node = makeNode('m', 'GLBSceneRoot', {
-      properties: { glbPath: 'res://m.glb' } as Record<string, unknown>,
-    });
+    const node = synthesiseGLBScene('res://m.glb').nodes[0]!;
     const groups = stepOver(node, scopeOf(outer), NOTHING_CACHED, glbCache).groups;
     expect(groups).toHaveLength(1);
     expect(groups[0]!.origin).toBe('glb');

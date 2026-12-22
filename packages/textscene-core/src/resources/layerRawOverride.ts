@@ -15,6 +15,7 @@ import {
 import type { TscnNode } from '../parser/types.js';
 import type { ParsedHeading } from '../parser/utils.js';
 import { nodeRegistry, type NodeTypeRegistration } from '../core/NodeRegistry.js';
+import type { LiveNode } from './liveNode.js';
 
 type Layered = Pick<TscnNode, 'properties' | 'rawProperties' | 'rawPropertiesOrderReliable'>;
 
@@ -52,6 +53,23 @@ export function layerRawOverride(
     rawPropertiesOrderReliable:
       Object.keys(overrideRaw).length === 0 ? base.rawPropertiesOrderReliable : false,
   };
+}
+
+/**
+ * `root` with each property layer of the instance node `host` on it (packed_scene.cpp:492,541).
+ * @param rehomed Each layer with its resource references as `root` resolves them.
+ */
+export function layerInstanceHeading(
+  host: LiveNode,
+  root: LiveNode,
+  rehomed: (raw: Record<string, string>) => Record<string, string> = (raw) => raw
+): Layered {
+  const { type } = root;
+  let layered: Layered = root;
+  for (const [index, raw] of (host.instancePropertyLayers ?? [host.rawProperties]).entries()) {
+    layered = layerRawOverride(host, { type, ...layered }, rehomed(raw), { beforeParenting: index === 0 });
+  }
+  return layered;
 }
 
 /** The heading `seat` was written under, typed as `type`. */
