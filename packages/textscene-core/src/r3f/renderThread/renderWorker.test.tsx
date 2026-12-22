@@ -4,6 +4,7 @@ import { createPortChannel, type MessageEndpoint } from './portChannel';
 import type { RenderProtocol } from './renderThreadMessages';
 import type { AnimationFrames } from './pageFramePacing';
 import { NO_COUNT } from './portChannel.testkit';
+import { warn } from '@textscene/utils/logger';
 import { serveRenderWorker } from './renderWorker';
 
 const opened: { close(): void }[] = [];
@@ -96,6 +97,15 @@ describe('serveRenderWorker', () => {
     page.send('pageFrame', null);
 
     await vi.waitFor(() => expect(ownFrame).toHaveBeenCalledOnce());
+  });
+
+  it('sends the page each warning its drawing logs', async () => {
+    const page = servedWorker();
+    const warning = new Promise((resolve) => page.on('warning', resolve));
+
+    warn('[material] two declarations');
+
+    expect(await warning).toEqual(['[material] two declarations']);
   });
 
   it('leaves a scope without frames unpaced', async () => {

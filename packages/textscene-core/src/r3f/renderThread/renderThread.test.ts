@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRenderThread } from './renderThread';
 import { fakeRenderWorker } from './renderThread.testkit';
 import { pageEnvironment } from '../../utils/pageEnvironment';
+import { warningsOf } from '../testing/logWarnings';
 import { EMPTY_VIEW_STATUS, type ViewSettled } from '../viewStatus/viewStatus';
 
 describe('createRenderThread', () => {
@@ -50,6 +51,17 @@ describe('createRenderThread', () => {
       name: 'view2D',
       payload: { pan: { x: 3, y: 4 }, zoom: 2 },
     });
+  });
+
+  it('logs each warning the worker sends on the page', () => {
+    const worker = fakeRenderWorker();
+    createRenderThread(worker);
+
+    const warnings = warningsOf(() =>
+      worker.emit({ kind: 'event', name: 'warning', payload: ['[material] two declarations'] })
+    );
+
+    expect(warnings).toEqual(['[material] two declarations']);
   });
 
   it('tells the page’s 2D chrome each view the worker has drawn', () => {

@@ -3,6 +3,7 @@ import { servePageTransport } from './animationTransportRelay.js';
 import type { Scene } from '../../scene/openScene.js';
 import { watchSceneCommands } from '../../scene/sceneCommands.js';
 import { servePageJobRecording } from './jobRecordingRelay.js';
+import { printWorkerWarnings } from './warningRelay.js';
 import type { ViewportMode } from '../viewportMode.js';
 import { createPortChannel } from './portChannel.js';
 import { pageMessageCounter } from './messageCounter.js';
@@ -92,6 +93,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   let stopMirroring = () => {};
   let failed = (reason: string): void => void reason;
   channel.send('environment', pageEnvironment());
+  printWorkerWarnings(channel);
   const stopRecording = recordWorkerFrames(channel);
   const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));
   channel.on('askFrame', pageFrames.ask);

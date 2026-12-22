@@ -51,6 +51,7 @@ import { drawnStatusReport } from './drawnStatusReport.js';
 import { shownFence } from './shownFence.js';
 import { assertLoadedCamera } from '../viewCamera.js';
 import { serveWorkerJobRecording } from './jobRecordingRelay.js';
+import { sendWarningsToPage } from './warningRelay.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
 import type { RenderProtocol, StageMount, StageSize, WorkerViewOptions } from './renderThreadMessages.js';
@@ -134,6 +135,7 @@ export function serveRenderWorker(
     endpoint,
     workerMessageCounter(() => countChange())
   );
+  const stopWarnings = sendWarningsToPage(channel);
   const ownFrames = followPageFrames(endpoint, channel);
   const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
   const cameras = relayEditorCameras(channel, createEditorCameras());
@@ -247,6 +249,7 @@ export function serveRenderWorker(
     newText();
     scene?.dispose();
     scene = null;
+    stopWarnings();
     channel.close();
   });
 

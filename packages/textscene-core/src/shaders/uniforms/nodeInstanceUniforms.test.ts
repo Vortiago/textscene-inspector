@@ -3,6 +3,7 @@ import { parsedShader } from '../language/parseShader.js';
 import { GlobalShaderUniforms } from './globalShaderUniforms.js';
 import { NodeInstanceUniforms } from './nodeInstanceUniforms.js';
 import { OVERLAY_SURFACE } from './materialOrder.js';
+import { warningsOf } from '../../r3f/testing/logWarnings.js';
 
 const uniformsOf = (head: string) => parsedShader(`shader_type spatial;\n${head}\n`).tree.uniforms;
 
@@ -85,6 +86,19 @@ describe('NodeInstanceUniforms', () => {
     node.addMaterial(uniformsOf('instance uniform float speed = 1.0;'), { surface: 3, pass: 0 });
 
     expect(firstFloat(storage, node)).toBe(1);
+  });
+
+  it('warns once for each node of a name its surfaces declare differently, over every rebuild', () => {
+    const storage = new GlobalShaderUniforms();
+    const nodes = [new NodeInstanceUniforms(storage), new NodeInstanceUniforms(storage)];
+    for (const node of nodes) {
+      node.addMaterial(uniformsOf('instance uniform float speed;'), { surface: 0, pass: 0 });
+      node.addMaterial(uniformsOf('instance uniform int speed;'), { surface: 1, pass: 0 });
+    }
+
+    expect(warningsOf(() => storage.updateDirty())).toHaveLength(nodes.length);
+    for (const node of nodes) node.setValues({ speed: '4.0' });
+    expect(warningsOf(() => storage.updateDirty())).toEqual([]);
   });
 
   it('keeps the slots while another surface still holds the same material', () => {
