@@ -54,18 +54,8 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
   /** How many slots draw a split: 1, 2 or 4. */
   splitCount = SPLIT_SLOTS;
 
-  /**
-   * One vec4 per slot, read by name into `sunShadowCascade` (r187 `WebGLLights.js:315`). The fitter
-   * writes them, in the layout `fitDirectionalShadowSplits.ts` documents, before the shadow's
-   * first render.
-   */
+  /** three reads one vec4 for each slot by this name: the split's far end in x, its normal bias in z. */
   readonly _cascadeData: THREE.Vector4[] = [];
-
-  /**
-   * Each slot's range start, which the blocker search measures from (`sunShadowUniforms.ts`), in the
-   * layout `fitDirectionalShadowSplits.ts` documents. The fitter writes it with `_cascadeData`.
-   */
-  readonly rangeBegins = new THREE.Vector4();
 
   /** Godot's `shadow_bias` of each slot in world units, which the fitter writes with `_cascadeData`. */
   readonly depthBiases = new THREE.Vector4();

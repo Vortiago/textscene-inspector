@@ -98,8 +98,8 @@ three calls `updateMatrices` before it binds and clears the atlas for the light
 1. Turns its camera to the light's own axes, as Godot's spot camera takes the light's transform
    (`renderer_scene_cull.cpp:2582`). three aims at the target with the world's up, which rolls the
    slot's texels about the light's axis.
-2. Builds its matrix with the slot's rectangle, so the lookup reads the slot, as Godot's
-   `atlas_rect` places it (`scene_forward_lights_inc.glsl:846`).
+2. Builds its matrix with the slot's rectangle, so the volumetric fog's lookup reads the slot, as
+   Godot's `atlas_rect` places it (`scene_forward_lights_inc.glsl:846`).
 3. Sets the atlas's scissor to the slot. three binds a target with its own scissor
    (r187 `WebGLRenderer.js:3067-3097`), so the light's draws stay inside the slot.
 

@@ -191,20 +191,12 @@ describe('<AreaLight3D>', () => {
     expect(areaShadowOf(renderer).bias).toBe(0.1);
   });
 
-  it('declares its shadow to the fitter, a penumbra of its size times the blur alone', async () => {
+  it('declares its shadow to the fitter, with its blur and its normal bias', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <AreaLight3D node={makeNode({ shadow_enabled: true, shadow_blur: 1.5, shadow_normal_bias: 2 })} />
     );
     const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, softShadowRadius: -0.75 });
-  });
-
-  it('filters a light without a size at the blur times the quality radius (edge case)', async () => {
-    const renderer = await ReactThreeTestRenderer.create(
-      <AreaLight3D node={makeNode({ shadow_enabled: true, light_size: 0 })} />
-    );
-    const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)?.softShadowRadius).toBe(2);
+    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, blur: 1.5 });
   });
 
   it('carries area_range, area_attenuation and light_specular to the shader', async () => {

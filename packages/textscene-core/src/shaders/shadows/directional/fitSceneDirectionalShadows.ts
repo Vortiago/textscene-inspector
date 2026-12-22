@@ -147,8 +147,6 @@ function fitDeclaredLight(
     releaseSplitSun(light);
     return;
   }
-  // Godot's PCF kernel spans `soft_shadow_scale` atlas texels (`scene_forward_clustered.glsl:2443`).
-  light.shadow.radius = declaration.filterRadius;
   fitSplitLight({ light, declaration, lightRect }, camera, view);
   const sun = splitSunOf(light);
   if (sun) sun.shadow.isDrawnFirst = lists.first === light;
@@ -231,9 +229,9 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
     splitCamera.updateMatrixWorld();
   }
   for (let index = 0; index < splits.slots.length; index++) {
-    sun.shadow._cascadeData[index]!.fromArray(splits.slots[index]!);
+    const { splitEnd, normalBias } = splits.slots[index]!;
+    sun.shadow._cascadeData[index]!.set(splitEnd, 0, normalBias, 0);
   }
-  sun.shadow.rangeBegins.fromArray(splits.rangeBegins);
   sun.shadow.depthBiases.fromArray(splits.depthBiases);
   sun.shadow.godotRangeBegins.fromArray(splits.godotRangeBegins);
   sun.shadow.zRanges.fromArray(splits.zRanges);

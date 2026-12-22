@@ -3,7 +3,10 @@ import { transformBox } from '../pipeline/transformBox.js';
 import { truncate } from '@textscene/utils/truncate';
 import { CMP_EPSILON, degToRad } from '../../godot/math/math.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
-import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
+import {
+  positionalShadowNormalBias,
+  positionalSoftShadowScale,
+} from '../../godot/rendering/lights/positionalShadow.js';
 import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
 import type { ClusterBox } from './cluster/cluster.js';
 import type { PairedLights } from './packedSpecialisation.js';
@@ -262,13 +265,13 @@ class LightRows {
     const { at, floats } = this;
     const { atlasRect } = shadow;
     floats[at + ROW.shadowOpacity] = shadow.opacity;
-    floats[at + ROW.shadowNormalBias] = (shadow.normalBias * 10) / shadow.slotTexels;
+    floats[at + ROW.shadowNormalBias] = positionalShadowNormalBias(shadow.normalBias, shadow.slotTexels);
     floats[at + ROW.transmittanceBias] = shadow.transmittanceBias;
     atlasRect.toArray(floats, at + ROW.atlasRect);
     const toLight = lightView.copy(shadow.lightToWorld).invert().multiply(cameraWorld);
     // PCSS only with a blur: a size without one costs the search and draws the same.
     const searches = light.size > 0 && shadow.blur > 0;
-    const scale = searches ? shadow.blur : shadow.blur * SOFT_LOW_QUALITY_RADIUS;
+    const scale = positionalSoftShadowScale(light.size, shadow.blur);
     floats[at + ROW.softShadowScale] = scale;
     if (light.isSpot) {
       const projection = shadow.projection ?? identity;

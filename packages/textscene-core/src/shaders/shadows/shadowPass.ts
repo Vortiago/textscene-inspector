@@ -279,7 +279,6 @@ class WrappedShadowPass {
     }
     // After the slot draws, whose clear erases a copy (render_forward_clustered.cpp:2722 copies first).
     copyOmniShadows(this.renderer, this.copy, copied);
-    writeLookupMatrices(paraboloids);
   }
 
   /**
@@ -347,13 +346,7 @@ function copyOmniShadows(
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
     copy.copy(renderer, light, light.shadow.slot!);
-    light.shadow.writeLookupMatrix(light);
   }
-}
-
-/** @perFrame */
-function writeLookupMatrices(lights: readonly OmniLight[]): void {
-  for (let index = 0; index < lights.length; index++) lights[index]!.shadow.writeLookupMatrix(lights[index]!);
 }
 
 /** Read before the pass, which clears `needsUpdate` (r187 `WebGLShadowMap.js:95`, `:170`, `:372`). */

@@ -5,7 +5,7 @@ import {
   omniShadowCubeSize,
   type PositionalShadowSlot,
 } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
-import { lightPoseMatrix, viewToLightPose } from './lightPose.js';
+import { viewToLightPose } from './lightPose.js';
 import { PositionalCasterVolume } from '../casterVolume.js';
 import type { LightShadowInternals } from '../sharedAtlasShadow.js';
 import { OmniCubeCamera } from './omniCubeCamera.js';
@@ -16,9 +16,6 @@ import { ParaboloidHalf, ParaboloidHalfLight } from './dualParaboloidShadow.js';
 /** three exports no `PointLightShadow` class, so it comes from a point light's own shadow. */
 const ThreePointLightShadow = new THREE.PointLight().shadow.constructor as new () => PointLightShadow &
   LightShadowInternals;
-
-/** Written only by `writeLookupMatrix`, and valid only inside that call. */
-const scratchRect = new THREE.Vector4();
 
 export class AtlasOmniShadow extends ThreePointLightShadow implements ParaboloidShadow {
   /** The light's slot in the atlas of the viewport that renders now, or null for none. */
@@ -97,18 +94,6 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
   /** Writes the matrix from the space of `view` into the light's own, without its scale. */
   viewToLookup(view: THREE.Camera, target: THREE.Matrix4, light: THREE.Object3D): THREE.Matrix4 {
     return viewToLightPose(light, view, target);
-  }
-
-  /** Writes `pointShadowMatrix` (`light_storage.cpp:989-991`) and the paraboloids' rect in its bottom row. */
-  writeLookupMatrix(light: THREE.Object3D): void {
-    lightPoseMatrix(light, this.matrix).invert();
-    const rect = this.slotRect(scratchRect);
-    if (!rect) return;
-    const e = this.matrix.elements;
-    e[3] = rect.x;
-    e[7] = rect.y;
-    e[11] = rect.z;
-    e[15] = rect.w;
   }
 
   /** The first paraboloid's corner and step to the second, in atlas units (`light_storage.cpp:981-1003`). */

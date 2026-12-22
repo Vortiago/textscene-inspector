@@ -179,7 +179,6 @@ describe('installShadowPass', () => {
     runPass(renderer, [held, unheld, spot]);
     expect(threePass).toHaveBeenCalledOnce();
     expect(copy.mock.calls.map(([, light]) => light)).toEqual([held]);
-    expect(held.shadow.matrix.elements[11]).toBe(512 / 4096);
     copy.mockRestore();
   });
 

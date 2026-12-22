@@ -1,7 +1,6 @@
 import type { Frustum } from 'three';
 import {
   blendsSplits,
-  directionalShadowBlendStart,
   directionalShadowFade,
   directionalShadowSplitDistances,
   directionalShadowSplitEnds,
@@ -23,11 +22,11 @@ export interface DirectionalShadowSplitFitInput extends Omit<DirectionalShadowFi
   lightRect: DirectionalShadowAtlasRect;
 }
 
-// A real blend start is negative for a negative split offset, so the marker sits far below any depth.
-const NO_BLEND = -1e30;
-
-/** One slot of `sunShadowCascade[slot]`: a normalised depth bias, and a normal bias in world units. */
-export type SplitSlot = [splitEnd: number, depthBias: number, normalBias: number, blendStart: number];
+export interface SplitSlot {
+  splitEnd: number;
+  /** In world units. */
+  normalBias: number;
+}
 
 export interface DirectionalShadowSplits {
   /** One box per drawn split, nearest first. */
@@ -36,8 +35,6 @@ export interface DirectionalShadowSplits {
   fade: DirectionalShadowFade;
   /** Always four: a light with two splits repeats its last split in the slots past it. */
   slots: SplitSlot[];
-  /** Four: `shadow_range_begin` per slot, moved by the depth bias (`scene_forward_clustered.glsl:2304`). */
-  rangeBegins: number[];
   /** Godot's `shadow_bias` of each of the four slots, in world units (`light_storage.cpp:723`). */
   depthBiases: number[];
   /** Always four: each slot box's light side along the light's +Z, as Godot's template reads it. */
@@ -80,15 +77,12 @@ export function fitDirectionalShadowSplits(
   const lastSplit = splitCount - 1;
   const splitEnds = directionalShadowSplitEnds(distances, splitCount);
   const slots: SplitSlot[] = [];
-  const rangeBegins: number[] = [];
   const depthBiases: number[] = [];
   const godotRangeBegins: number[] = [];
   const zRanges: number[] = [];
   for (let slot = 0; slot < splitEnds.length; slot++) {
     const box = boxes[Math.min(slot, lastSplit)]!;
-    const blendStart = blends && slot < lastSplit ? directionalShadowBlendStart(splitEnds[slot]!) : NO_BLEND;
-    slots.push([splitEnds[slot]!, box.bias, box.normalBias, blendStart]);
-    rangeBegins.push(box.rangeBegin - godotDepthBias(box));
+    slots.push({ splitEnd: splitEnds[slot]!, normalBias: box.normalBias });
     depthBiases.push(godotDepthBias(box));
     godotRangeBegins.push(box.rangeBegin);
     zRanges.push(box.zRange);
@@ -97,7 +91,6 @@ export function fitDirectionalShadowSplits(
     boxes,
     fade: directionalShadowFade(distances[splitCount]!, declaration.fadeStart),
     slots,
-    rangeBegins,
     depthBiases,
     godotRangeBegins,
     zRanges,
