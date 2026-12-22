@@ -69,7 +69,7 @@ describe('reviewRecordReport', () => {
     const report = reviewRecordReport({
       unreviewed: ['b.ts'],
       nitsWithNoRow: [
-        { ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'It reads twice, e.g. a.ts. Fix: read once.' },
+        { ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'It reads twice, e.g. a.ts.\nFix: read once.' },
       ],
       repeated: [
         { kind: 'memory', count: 2, check: '`a.test.ts > a`' },

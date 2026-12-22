@@ -19,11 +19,11 @@ import { cameraLookingAt } from '../testing/threePasses';
 import { GlRecorder } from './glDraws.testkit';
 import '../nodes/index';
 
-/** A quad with one LOD of its first triangle alone, which a camera ten metres off picks. */
+/** A quad with one LOD of its first triangle alone, which a camera picks at ten metres and not at three. */
 const quadWithLod = (material: string): string =>
   wallQuadSurface({ material: `SubResource("${material}")` }).replace(
     '"index_data"',
-    '"lods": [0.001, PackedByteArray("AgAAAAMA")],\n"index_data"'
+    '"lods": [0.005, PackedByteArray("AgAAAAMA")],\n"index_data"'
   );
 
 const at = (x: number, y: number, mirror = 1): string =>

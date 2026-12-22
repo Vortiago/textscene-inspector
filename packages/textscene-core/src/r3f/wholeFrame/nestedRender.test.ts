@@ -93,8 +93,8 @@ interface NestedFrame {
 /** Draws one scene alone, or with a copy of its surfaces rendered inside its draws. */
 class NestingFrames {
   readonly #camera = cameraOnScene();
-  /** A camera of its own, so that a value the two scenes share differs between them. */
-  readonly #copyCamera = cameraLookingAt({ x: 1, y: 0, z: 10 });
+  /** A near camera of its own: each value the two scenes share differs, and each LOD. */
+  readonly #copyCamera = cameraLookingAt({ x: 1, y: 0, z: 3 });
   readonly #copy: THREE.Scene;
 
   constructor(private readonly canvas: WholeFrame) {

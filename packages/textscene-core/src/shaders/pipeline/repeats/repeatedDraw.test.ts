@@ -71,6 +71,36 @@ function recordingRenderer() {
   return { drawn, ranges, drawOf };
 }
 
+/** What a draw reads of `geometry`: whether it is instanced, its instances and its range. */
+function drawFieldsOf(geometry: THREE.BufferGeometry) {
+  const { isInstancedBufferGeometry, instanceCount } = geometry as InstancedFields;
+  const { start, count } = geometry.drawRange;
+  return [Boolean(isInstancedBufferGeometry), instanceCount, start, count];
+}
+
+/** Draws `run` with a render inside the draw, which runs `inside`. Returns the fields drawn after it. */
+function drawAround(run: RepeatedDraw, inside: (draw: (geometry: THREE.BufferGeometry) => void) => void) {
+  let fieldsAfter: ReturnType<typeof drawFieldsOf> | undefined;
+  let isInside = false;
+  const drawOf = (geometry: THREE.BufferGeometry, object = new THREE.Object3D()) =>
+    renderer.renderBufferDirect(null!, null!, geometry, null!, object, null!);
+  const renderer = {
+    render: () => inside(drawOf),
+    renderBufferDirect() {
+      if (isInside) return;
+      isInside = true;
+      try {
+        renderer.render(null!, null!);
+      } finally {
+        fieldsAfter = drawFieldsOf(run.source);
+      }
+    },
+  } as unknown as THREE.WebGLRenderer;
+  drawRepeatsThroughSources(renderer);
+  drawOf(run.geometry, run.members[0]);
+  return fieldsAfter;
+}
+
 describe('drawRepeatsThroughSources', () => {
   it('draws a run through its source, instanced once for each member', () => {
     const source = new THREE.BoxGeometry();
@@ -113,51 +143,53 @@ describe('drawRepeatsThroughSources', () => {
     expect([seenWhileDrawing, drawnRepeatOf(run.members[0]!)]).toEqual([run.members, null]);
   });
 
-  it('puts back the outer run when a render nested in its draw ends', () => {
-    const [outer, nested] = [runOf(2), runOf(2)];
-    let seenAfterNested: readonly THREE.Object3D[] | null = null;
-    const nesting = {
-      renderBufferDirect(_c: unknown, _s: unknown, geometry: THREE.BufferGeometry) {
-        if (geometry !== outer.source) return;
-        nesting.renderBufferDirect(null!, null!, nested.geometry, null!, new THREE.Mesh(), null!);
-        seenAfterNested = drawnRepeatOf(outer.members[0]!);
-      },
-    } as unknown as THREE.WebGLRenderer;
-    drawRepeatsThroughSources(nesting);
-
-    nesting.renderBufferDirect(null!, null!, outer.geometry, null!, new THREE.Mesh(), null!);
-
-    expect(seenAfterNested).toBe(outer.members);
-  });
-
-  it("draws a lone draw of the source, nested in the run's draw, with the source's own fields", () => {
+  it('gives a render inside its draw the source as it is, and draws the run after it', () => {
     const run = runOf(3);
     run.geometry.setDrawRange(6, 12);
-    let drawnAlone: [boolean | undefined, number, number] | null = null;
-    const nesting = {
-      renderBufferDirect(
-        _c: unknown,
-        _s: unknown,
-        geometry: THREE.BufferGeometry,
-        _m: unknown,
-        object: unknown
-      ) {
-        if (object !== run.members[0]) {
-          drawnAlone = [
-            (geometry as InstancedFields).isInstancedBufferGeometry,
-            geometry.drawRange.start,
-            geometry.drawRange.count,
-          ];
-          return;
-        }
-        nesting.renderBufferDirect(null!, null!, run.source, null!, new THREE.Mesh(), null!);
-      },
-    } as unknown as THREE.WebGLRenderer;
-    drawRepeatsThroughSources(nesting);
+    let fieldsInside: ReturnType<typeof drawFieldsOf> | undefined;
 
-    nesting.renderBufferDirect(null!, null!, run.geometry, null!, run.members[0]!, null!);
+    const fieldsAfter = drawAround(run, () => (fieldsInside = drawFieldsOf(run.source)));
 
-    expect(drawnAlone).toEqual([undefined, 0, Infinity]);
+    expect(fieldsInside).toEqual([false, undefined, 0, Infinity]);
+    expect(fieldsAfter).toEqual([true, 3, 6, 12]);
+    expect(drawFieldsOf(run.source)).toEqual(fieldsInside);
+  });
+
+  it('starts a run of the same source inside its draw with the own range of the source', () => {
+    const outer = runOf(2);
+    outer.geometry.setDrawRange(6, 12);
+    const inner = new RepeatedDraw(outer.source);
+
+    const fieldsAfter = drawAround(outer, (draw) => {
+      inner.start(new THREE.Object3D(), 0);
+      draw(inner.geometry);
+    });
+
+    expect(inner.geometry.drawRange).toEqual({ start: 0, count: Infinity });
+    expect(fieldsAfter).toEqual([true, 2, 6, 12]);
+  });
+
+  it('makes the run the draw under way again after a draw inside it', () => {
+    const run = runOf(2);
+    let seenAfter: readonly THREE.Object3D[] | null = null;
+
+    drawAround(run, (draw) => {
+      draw(new THREE.BoxGeometry());
+      seenAfter = drawnRepeatOf(run.members[0]!);
+    });
+
+    expect(seenAfter).toBe(run.members);
+  });
+
+  it('gives the source its own fields back when a render inside its draw throws (error path)', () => {
+    const run = runOf(2);
+    const throwing = () =>
+      drawAround(run, () => {
+        throw new Error('a render that fails');
+      });
+
+    expect(throwing).toThrow('a render that fails');
+    expect(drawFieldsOf(run.source)).toEqual([false, undefined, 0, Infinity]);
   });
 
   it('passes any other draw through unchanged', () => {

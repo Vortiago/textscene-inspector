@@ -12,7 +12,6 @@ import {
 import { surfaceIndexOf } from '../surfaceIndex.js';
 import { transformBox } from '../transformBox.js';
 import { isMirrored } from '../mirrored.js';
-import { isDrawnAsRun } from './repeatedDraw.js';
 import {
   repeatInstanceOf,
   type RepeatFlags,
@@ -159,9 +158,7 @@ function hasNoOwnBuffers(object: THREE.Object3D, geometry: THREE.BufferGeometry)
   if (isSkinnedMesh || isInstancedMesh || isBatchedMesh) return false;
   const { morphAttributes } = geometry;
   if (morphAttributes.position !== undefined || morphAttributes.normal !== undefined) return false;
-  return (
-    (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry !== true || isDrawnAsRun(geometry)
-  );
+  return (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry !== true;
 }
 
 /**

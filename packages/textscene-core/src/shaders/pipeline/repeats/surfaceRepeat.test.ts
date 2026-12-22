@@ -174,8 +174,10 @@ describe('fillSurfaceRepeat', () => {
   it('repeats a surface in a render nested in a run that draws through its geometry', () => {
     const mesh = instanceAt(-5, material());
     const canRepeat: boolean[] = [];
-    const renderBufferDirect = () => void canRepeat.push(filled(mesh, PERSPECTIVE).canRepeat);
-    const renderer = { renderBufferDirect } as unknown as THREE.WebGLRenderer;
+    const renderer = {
+      render: () => void canRepeat.push(filled(mesh, PERSPECTIVE).canRepeat),
+      renderBufferDirect: () => renderer.render(null!, null!),
+    } as unknown as THREE.WebGLRenderer;
     drawRepeatsThroughSources(renderer);
     const run = new RepeatedDraw(GEOMETRY);
     run.start(mesh, 0);
