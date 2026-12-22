@@ -83,6 +83,7 @@ const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
   'scripts/visual/preview/paths.mjs',
   'scripts/newestMtime.mjs',
   'scripts/repoRoot.mjs',
+  'scripts/workspace.mjs',
 ]);
 
 /** Takes about 6 minutes on 4 cores, so it runs last and only for a change it can catch. */

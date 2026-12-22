@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, normalize } from 'node:path';
+import { dirname, join, normalize, relative } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { REPO_ROOT } from '../../repoRoot.mjs';
+import { workspacePackages } from '../../workspace.mjs';
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn(() => ({ status: 0 })) }));
 
@@ -11,6 +13,7 @@ const BUILT_AT = 200;
 const AFTER_BUILD = 300;
 const UTILS_LOGGER = 'packages/textscene-utils/src/logger.ts';
 const CORE_SOURCE = 'packages/textscene-core/src/scene/sceneListeners.ts';
+const RENDERER_ENTRY = 'apps/textscene-renderer/src/index.ts';
 
 function writeDatedFile(root, path, time) {
   const file = join(root, path);
@@ -19,18 +22,24 @@ function writeDatedFile(root, path, time) {
   utimesSync(file, time, time);
 }
 
+/** The manifest and one source of each package of this workspace, so its real dependencies apply. */
+function copyWorkspace(root) {
+  for (const dir of workspacePackages()) {
+    const copy = join(root, relative(REPO_ROOT, dir));
+    writeDatedFile(copy, 'src/index.ts', BEFORE_BUILD);
+    copyFileSync(join(dir, 'package.json'), join(copy, 'package.json'));
+  }
+}
+
 async function createWebBuildFixture(onTestFinished) {
   const root = mkdtempSync(join(tmpdir(), 'visual-web-build-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  copyWorkspace(root);
   for (const path of [
     'apps/textscene-web/index.html',
     'apps/textscene-web/vite.config.ts',
     'apps/textscene-web/scripts/copy-fixtures.js',
-    'apps/textscene-web/src/main.ts',
-    'packages/textscene-previewer/src/index.ts',
     'scenes/fixtures/example.tscn',
-    CORE_SOURCE,
-    UTILS_LOGGER,
   ]) {
     writeDatedFile(root, path, BEFORE_BUILD);
   }
@@ -64,7 +73,7 @@ it('builds the web app once per run, however many sessions start', async ({ onTe
   expect(spawnSync).toHaveBeenCalledTimes(1);
 });
 
-it.for([UTILS_LOGGER, CORE_SOURCE])(
+it.for([UTILS_LOGGER, CORE_SOURCE, RENDERER_ENTRY])(
   'rejects an older bundle after an edit to %s',
   async (path, { onTestFinished }) => {
     const { root, ensureWebBuilt } = await createWebBuildFixture(onTestFinished);
@@ -78,6 +87,7 @@ it.for([UTILS_LOGGER, CORE_SOURCE])(
 it.for([
   'packages/textscene-utils/src/logger.test.ts',
   'packages/textscene-utils/src/testing/loggerFixture.ts',
+  'apps/textscene-linter/src/index.ts',
 ])('reuses the bundle after an edit to %s', async (path, { onTestFinished }) => {
   const { root, ensureWebBuilt } = await createWebBuildFixture(onTestFinished);
   vi.stubEnv('VISUAL_SKIP_BUILD', '1');

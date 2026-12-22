@@ -209,12 +209,14 @@ describe('planChecks', () => {
     expect(testRunOf(plan(['scripts/x.mjs']))).toEqual([]);
   });
 
-  it.each(['scripts/visual/preview/paths.mjs', 'scripts/newestMtime.mjs', 'scripts/repoRoot.mjs'])(
-    'runs the web build test for a change to %s',
-    (path) => {
-      expect(plan([path])).toContain(`pnpm exec vitest run ${WEB_BUILD_TEST}`);
-    }
-  );
+  it.each([
+    'scripts/visual/preview/paths.mjs',
+    'scripts/newestMtime.mjs',
+    'scripts/repoRoot.mjs',
+    'scripts/workspace.mjs',
+  ])('runs the web build test for a change to %s', (path) => {
+    expect(plan([path])).toContain(`pnpm exec vitest run ${WEB_BUILD_TEST}`);
+  });
 
   it('runs the web build test once when the guard and an import both change', () => {
     const guard = 'scripts/visual/preview/webBuild.mjs';
