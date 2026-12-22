@@ -4,18 +4,13 @@ import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { WORKSPACE_RENDERER_ALIAS } from './scripts/workspaceRenderer.mjs';
 
-/**
- * Tests resolve `@textscene/core` to its TypeScript source through the `@textscene/source` export
- * condition, so a fresh checkout runs `pnpm test` without building `dist/`. Production `vite build`
- * never sets the condition. Apps with a standalone config spread `sourceResolve`, and core and the
- * linter inherit it through the default export.
- */
+/** Names each package's TypeScript source in its exports, so a fresh checkout tests with no `dist/`. */
 const SOURCE_CONDITION = '@textscene/source';
 // Both resolvers carry the condition: a node project resolves through `ssr.resolve.conditions`,
 // and a happy-dom or jsdom project pre-bundles through the client's `resolve.conditions`. Each
 // array replaces Vite's defaults, so `module`, `node` or `browser` and `development|production`
 // are listed again. Vite always applies `import` and `default`.
-export const sourceResolve = {
+const sourceResolve = {
   resolve: {
     conditions: [SOURCE_CONDITION, 'module', 'browser', 'development|production'],
     // No worker bundler runs under vitest (packages/textscene-core/src/workers/bundler/).

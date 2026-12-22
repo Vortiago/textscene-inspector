@@ -1,5 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { maxWorkersFor, vmMemoryLimit, vmMemoryLimitFor } from '../vitest.shared.ts';
+import sharedConfig, { maxWorkersFor, vmMemoryLimit, vmMemoryLimitFor } from '../vitest.shared.ts';
+import { REPO_ROOT } from './repoRoot.mjs';
+import { workspacePackages } from './workspace.mjs';
 
 const GB = 1024 ** 3;
 
@@ -80,4 +84,18 @@ it('shares one memory snapshot across independently loaded project configs', asy
     expect(config.default.test.maxWorkers).toBe(2);
   }
   expect(freemem).toHaveBeenCalledTimes(1);
+});
+
+describe('the config of each Vitest project', () => {
+  const configs = [...workspacePackages(), join(REPO_ROOT, 'scripts')]
+    .map((folder) => join(folder, 'vitest.config.ts'))
+    .filter((path) => existsSync(path));
+
+  it.each(configs.map((path) => [relative(REPO_ROOT, path), path]))(
+    'extends the shared one in %s, so its tests keep the shared time limit',
+    async (_name, path) => {
+      const { default: config } = await import(path);
+      expect(config.test.testTimeout).toBe(sharedConfig.test.testTimeout);
+    }
+  );
 });
