@@ -99,6 +99,15 @@ describe('parseProjectSettings', () => {
     expect(settings?.['application/run/main_scene']).toBe('res://gui_in_3d.tscn');
   });
 
+  it.each([
+    ['[my-plugin]', 'my-plugin/x'],
+    ['[ spaced name ]', 'spaced name/x'],
+    ['[a\\]b] ; note', 'a\\]b/x'],
+    ['[]', 'before/x'],
+  ])('reads the section %s to its closing bracket, as Godot does', (heading, name) => {
+    expect(parseProjectSettings(`[before]\n${heading}\nx=5\n`)).toEqual({ [name]: '5' });
+  });
+
   it('keeps a key above the first heading under its bare name', () => {
     expect(parseProjectSettings(GUI_IN_3D)?.['config_version']).toBe('5');
   });

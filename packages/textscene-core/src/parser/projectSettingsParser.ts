@@ -109,8 +109,8 @@ import {
 
 /** Blanks may precede the `=`, and Godot quotes some keys (variant_parser.cpp:1932, ustring.cpp:5056). */
 const KEY_VALUE = new RegExp(String.raw`^(${STRING_LITERAL_SOURCE}|[^\s="]+)\s*=(.*)$`);
-/** A `[section]` heading, and any `;` comment after it. Godot's section names are bare identifiers. */
-const SECTION = /^\[([A-Za-z_][A-Za-z0-9_]*)\]\s*(?:;.*)?$/;
+/** A heading to the first `]` with no backslash before it, and any comment (variant_parser.cpp:1757). */
+const SECTION = /^\[((?:[^\]]|(?<=\\)\])*)\]\s*(?:;.*)?$/;
 
 /** Each written setting by its full name, a string decoded. `projectSetting` reads one with its overrides. */
 export type ProjectSettings = Readonly<Record<string, string>>;
@@ -133,7 +133,8 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
 
     const heading = SECTION.exec(line);
     if (heading) {
-      section = heading[1]!;
+      // An unnamed heading leaves the section as it is (project_settings.cpp:985).
+      section = heading[1]!.trim() || section;
       continue;
     }
 
