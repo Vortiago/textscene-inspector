@@ -36,6 +36,21 @@ const INT_FLAG_SLOTS = [
   ['StandardMaterial3D', 'stencil_flags'],
 ] as const;
 
+/** Each past the 32 bits both kinds of slot keep, the last three past what a double states. */
+const GROWING_LITERALS = [
+  '4294967296',
+  '9007199254740991',
+  '9007199254740993',
+  '9223372036854775807',
+  '-9223372036854775808',
+];
+
+describe('a value that Godot cuts to 32 bits', () => {
+  it.each([...BIT_FIELD_SLOTS, ...INT_FLAG_SLOTS])('stays an error in %s.%s as it grows', (nodeType, key) => {
+    for (const literal of GROWING_LITERALS) expect(check(nodeType, key, literal)).toBeAtTier('error');
+  });
+});
+
 describe('a BitField slot keeps 32 bits (variant.h:501)', () => {
   it.each(BIT_FIELD_SLOTS)('errors on 4294967297 in %s.%s, which stores 1', (nodeType, key) => {
     expect(check(nodeType, key, '4294967297')).toBeAtTier('error');
