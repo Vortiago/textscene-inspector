@@ -12,6 +12,8 @@ import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { writeInstanceWords, type DrawnInstance } from './instanceData.js';
+import { drawnRepeatOf } from '../pipeline/repeats/repeatedDraw.js';
+import { MemberRecords, RunWords } from './memberRecords.js';
 import { multiMeshBits, PACKED_1, readEachDrawnRows } from './multiMesh.js';
 import { NO_GI, prepareLightmapTextures } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
@@ -98,29 +100,64 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
 };
 
 /**
- * Binds each object's instance words in a block of its own, uploaded only when they change.
+ * A repeated draw's block holds each member's words in draw order (render_forward_clustered.cpp:820-850).
  * @notPerFrame a surface binds its draws once
  */
 function readEachDrawnInstance(
   block: UniformBufferBlock,
   instanceOf: (object: THREE.Object3D, frame: NodeFrame) => DrawnInstance
 ): void {
-  const slots = block.node.slots;
-  const drawnWords = new BlockWords(slots);
-  const wordsOf = perObject((_object: THREE.Object3D) => new BlockWords(slots));
-  block.readEachDraw(
+  const { rowSlots, slots } = block.node;
+  const drawnWords = new BlockWords(rowSlots);
+  const wordsOf = perObject((_object: THREE.Object3D) => new BlockWords(rowSlots));
+  const runWords = new RunWords(rowSlots, slots);
+  const records = new MemberRecords(drawnWords, instanceOf);
+  block.readEachRun(
     /** @perFrame */ (frame) => {
       const object = frame.object!;
+      const members = drawnRepeatOf(object);
+      if (members) {
+        records.start(frame);
+        try {
+          return writeRepeated(runWords.of(members), members, records.wordsOf);
+        } finally {
+          records.end();
+        }
+      }
       writeInstanceWords(drawnWords, instanceOf(object, frame));
       const words = wordsOf(object);
-      if (!sameWords(words.words, drawnWords.words)) words.write(drawnWords.words);
+      if (!sameWordsAt(words.words, 0, drawnWords.words)) words.write(drawnWords.words);
       return words;
     }
   );
 }
 
+/**
+ * Writes each member's words in turn into `words`, marking only those that changed.
+ * @perFrame
+ */
+function writeRepeated(
+  words: BlockWords,
+  members: readonly THREE.Object3D[],
+  memberWords: (member: THREE.Object3D) => Uint32Array
+): BlockWords {
+  let recordWords = 0;
+  for (let index = 0; index < members.length; index++) {
+    const drawn = memberWords(members[index]!);
+    recordWords = drawn.length;
+    const at = index * recordWords;
+    if (sameWordsAt(words.words, at, drawn)) continue;
+    words.words.set(drawn, at);
+    words.markChanged(at, at + recordWords);
+  }
+  const filled = members.length * recordWords;
+  if (words.filledWords === filled) words.commitChanges();
+  else words.refill(filled);
+  return words;
+}
+
 /** @perFrame */
-function sameWords(held: Uint32Array, drawn: Uint32Array): boolean {
-  for (let index = 0; index < drawn.length; index++) if (held[index] !== drawn[index]) return false;
+function sameWordsAt(held: Uint32Array, at: number, drawn: Uint32Array): boolean {
+  for (let index = 0; index < drawn.length; index++) if (held[at + index] !== drawn[index]) return false;
   return true;
 }

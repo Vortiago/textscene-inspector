@@ -1,6 +1,6 @@
 ; A StandardMaterial3D with an albedo, a normal, an AO and an emission map under every Forward+ scene
 ; feature of Godot 4.6.3. Its program needs more than 16 texture units, so a 16-unit device draws it without
-; the features ADR-0125 drops first, as textureUnitFit.contract.test.ts checks.
+; the features ADR-0126 drops first, as textureUnitFit.contract.test.ts checks.
 
 [gd_scene format=3]
 

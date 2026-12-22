@@ -43,7 +43,7 @@ const D3D11_SCENES = [
   { name: 'decal', file: 'unit-decal.tscn' },
   // Its ball's program needs WARP's 16 texture units, which past-16 reaches only through its fit.
   { name: 'standard-material-at-16-units', file: 'unit-standard-material-at-16-units.tscn' },
-  // Its ball's program needs more than WARP's 16 texture units until it drops SSR (ADR-0125).
+  // Its ball's program needs more than WARP's 16 texture units until it drops SSR (ADR-0126).
   {
     name: 'standard-material-past-16-units',
     file: 'unit-standard-material-past-16-units.tscn',

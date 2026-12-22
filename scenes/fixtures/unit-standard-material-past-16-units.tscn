@@ -1,6 +1,6 @@
 ; A StandardMaterial3D with an albedo, a normal, an AO and an emission map under SSR, SSIL, SSAO, volumetric
 ; fog and a decal. Its program needs more than 16 texture units, so the D3D11 WARP job's 16-unit device draws
-; it without SSR (ADR-0125).
+; it without SSR (ADR-0126).
 
 [gd_scene format=3]
 

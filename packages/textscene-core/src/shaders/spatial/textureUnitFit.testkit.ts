@@ -54,7 +54,7 @@ export function fitted(
   return spatial;
 }
 
-/** Each feature in the order ADR-0125 drops it, with the samplers it adds to a lit program. */
+/** Each feature in the order ADR-0126 drops it, with the samplers it adds to a lit program. */
 export const DROP_TABLE = [
   ['SSR', 2],
   ['SSIL', 1],

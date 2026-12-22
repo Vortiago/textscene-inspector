@@ -26,7 +26,7 @@ const DIRECTIONAL_SOFT_SHADOWS = 1 << 9;
 const SCREEN_SPACE = SSR | SSIL | SSAO;
 const PAIRED_LIGHTS = LIGHT_PROJECTORS | POSITIONAL_SOFT_SHADOWS;
 
-/** The order a program drops them in (ADR-0125): screen effects first, soft shadows last. */
+/** The order a program drops them in (ADR-0126): screen effects first, soft shadows last. */
 const DROP_ORDER: readonly DroppableFeature[] = [
   {
     // scene_forward_clustered.glsl:2184-2195

@@ -1,5 +1,7 @@
 /** `file:NAME` of each constant a slice declares with a Godot cite that is not an engine value, and why. */
 export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
+  'shaders/pipeline/repeats/surfaceRepeat.ts:REPEAT_SOFT_SHADOW':
+    "the previewer's own flag bits, which the cite orders as Godot's sort key does",
   'linter/validators/intSlot.ts:INT_SLOT_CITE':
     'the constant is a cite string for a diagnostic, not an engine value',
   'r3f/controls/native/text/strike/png.ts:USER_SIZE_MAX': 'the cite is libpng, which Godot only links',

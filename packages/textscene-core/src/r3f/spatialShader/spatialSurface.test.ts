@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
-import { disposeSpatial, drawnMaterialsOf, spatialSurfaceOf, withGodotSurface } from './spatialSurface';
+import {
+  disposeSpatial,
+  drawnMaterialsOf,
+  spatialSurfaceOf,
+  surfaceAtlasInputs,
+  withGodotSurface,
+} from './spatialSurface';
 import { surfaceShaderOf, type SurfaceShaderSource } from './surfaceShader';
 import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
+import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
 import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
@@ -129,5 +137,44 @@ describe('spatialSurfaceOf', () => {
     disposeSpatial(surface.spatial);
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('without directional soft shadows:'));
+  });
+});
+
+describe('surfaceAtlasInputs', () => {
+  /** What `read` gives of the members while a run of boxes at `places` draws, as three keys its program. */
+  function readWhileDrawing<T>(places: number[], read: (members: THREE.Mesh[]) => T): T {
+    const geometry = new THREE.BoxGeometry();
+    const members = places.map((x) => {
+      const mesh = new THREE.Mesh(geometry);
+      mesh.position.x = x;
+      mesh.updateMatrixWorld();
+      return mesh;
+    });
+    const run = new RepeatedDraw(geometry);
+    run.start(members[0]!, 0);
+    for (const member of members.slice(1)) run.add(member);
+    let seen!: T;
+    const renderer = {
+      renderBufferDirect: () => void (seen = read(members)),
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+    renderer.renderBufferDirect(null!, null!, run.geometry, null!, members[0]!, null!);
+    return seen;
+  }
+
+  it("bounds a repeated draw by every member's box", () => {
+    const box = readWhileDrawing([0, 10], ([first]) => surfaceAtlasInputs.bounds(first!)!.clone());
+
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 10.5]);
+  });
+
+  it("gives a repeated draw every member's layers", () => {
+    const layers = readWhileDrawing([0, 10], ([first, second]) => {
+      setVisualLayers(first!, 1);
+      setVisualLayers(second!, 4);
+      return surfaceAtlasInputs.layers(first!);
+    });
+
+    expect(layers).toBe(5);
   });
 });
