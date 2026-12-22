@@ -40,7 +40,7 @@ export class NodeFrameScope implements DrawScope {
   leaveDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
     const outer = this.outerDraws.now();
-    if (renderStack.length > 0) copyDrawn(nodeFrame, outer);
+    copyDrawn(renderStack.length > 0 ? nodeFrame : NOTHING_DRAWN, outer);
     outer.renderDepth = renderStack.length;
     this.outerDraws.enter();
   }
@@ -54,7 +54,7 @@ export class NodeFrameScope implements DrawScope {
     // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).
     while (renderStack.length > renderDepth) this.handler.renderEnd();
     copyDrawn(outer, nodeFrame);
-    // The entry stays for the next render, and would keep the scene.
+    // The entry outlives the render, and would keep its scene.
     copyDrawn(NOTHING_DRAWN, outer);
     if (renderDepth === 0) return;
     // A new count of each: a node that updates once a draw or once a frame wrote the values of a draw inside.

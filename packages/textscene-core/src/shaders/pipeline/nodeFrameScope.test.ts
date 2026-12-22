@@ -99,6 +99,16 @@ describe('NodeFrameScope', () => {
     expect(info.render.frame).toBeGreaterThan(innerFrame);
   });
 
+  it('holds nothing after a later render outside every other one, as before it (edge case)', () => {
+    const { nodeFrame, renderStack, render } = frameAround(() => {});
+    renderStack.push('the compile');
+    Object.assign(nodeFrame, drawOf());
+    render();
+    renderStack.pop();
+    render();
+    expect(nodeFrame).toMatchObject({ object: null, material: null, camera: null, scene: null });
+  });
+
   it('counts no frame of nodes or of uploads after a render outside every other one (edge case)', () => {
     const { info, nodeFrame, render } = frameAround(() => {});
     const { renderId, frameId } = nodeFrame;
