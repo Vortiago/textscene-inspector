@@ -106,7 +106,7 @@ function seatOf(
   patches: NodePatches,
   placed: Map<string, NodePatch>,
   globalAt: (path: string) => Transform3D,
-  parentInverseAt: (path: string) => Transform3D,
+  inverseGlobalAt: (path: string) => Transform3D,
   seats: Map<string, PlacedSeat>,
   attachments: ReturnType<typeof attachmentBindings>
 ): void {
@@ -155,7 +155,7 @@ function seatOf(
   // `set_global_transform(skeleton_global * bone_global_pose)` (:305), read as a local under the
   // parent the scene puts the node in, seated ancestors in place.
   const skeletonGlobal = globalAt(skeleton.path);
-  const parentInverse = parent ? parentInverseAt(parent) : null;
+  const parentInverse = parent ? inverseGlobalAt(parent) : null;
   const externalSpace = [skeletonGlobal, parentInverse] as const;
   const { local, global } = captured
     ? { local: captured, global: parent ? multiplyTransform3D(globalAt(parent), captured) : captured }
