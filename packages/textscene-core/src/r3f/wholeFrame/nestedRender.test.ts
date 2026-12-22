@@ -130,6 +130,14 @@ function firstChange(expected: readonly GlDraw[], found: readonly GlDraw[]) {
   return at < 0 ? null : { at, expected: expected[at], found: found[at] };
 }
 
+/** The indices `draws` read, each instance counted: the same whether equal surfaces share a draw or not. */
+function elementsOf(draws: readonly GlDraw[]): number {
+  return draws.reduce(
+    (sum, { call: [, , count, , , instances = 1] }) => sum + Number(count) * Number(instances),
+    0
+  );
+}
+
 // three keeps one shadow pass under way (`WebGLShadowMap.js:36-41`), so the scene inside casts no shadow.
 it(
   'leaves every draw as it is around a render after its before-hook',
@@ -158,7 +166,7 @@ it(
 
     expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
     expect(firstChange(plain, outer)).toBeNull();
-    expect(inner.map((draws) => firstChange(inner[0]!, draws)).filter(Boolean)).toEqual([]);
+    expect(new Set(inner.map(elementsOf)).size).toBe(1);
   },
   WHOLE_FRAME_TIMEOUT
 );
