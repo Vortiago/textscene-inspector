@@ -2,15 +2,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizePath } from 'vite';
 import { startVitest } from 'vitest/node';
+import { VITEST_GLOBAL_SETUPS } from '../../vitestGlobalSetups.mjs';
 import { countedExportsPlugin } from './countedExportsPlugin.mjs';
 
 const SETUP = fileURLToPath(new URL('countCases.setup.mjs', import.meta.url));
-
-/** What the root config runs once before the tests of every package. */
-const GLOBAL_SETUP = [
-  '../../build-core-dist/vitestGlobalSetup.mjs',
-  '../../generate-fixtures/vitestGlobalSetup.mjs',
-].map((file) => fileURLToPath(new URL(file, import.meta.url)));
 
 /** Vite names a module by its path with forward slashes, on Windows too. */
 const moduleIdOf = (base, path) => normalizePath(join(base, path));
@@ -22,7 +17,7 @@ const moduleIdOf = (base, path) => normalizePath(join(base, path));
  * @returns {Promise<{ counts: Map<string, number>, notRun: string[] }>} the cases by `path#name`, and
  *   the test files that ran no case because of an error, or that Vitest did not run.
  */
-export async function countCases(root, modules, { base, globalSetup = GLOBAL_SETUP }) {
+export async function countCases(root, modules, { base, globalSetup = VITEST_GLOBAL_SETUPS }) {
   if (modules.length === 0) return { counts: new Map(), notRun: [] };
   const byFile = new Map(
     modules.map(({ path, names, tests }) => [

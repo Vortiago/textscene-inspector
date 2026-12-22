@@ -742,7 +742,13 @@ export default [
   // The compile work budget bounds a shader's compile, so a product of two lengths it sets spends from it.
   {
     files: ['packages/textscene-core/src/shaders/{language,preprocessor,template,compute}/**/*.ts'],
-    ignores: ['**/*.test.ts', '**/*.testkit.ts'],
+    ignores: [
+      '**/*.test.ts',
+      '**/*.testkit.ts',
+      // These run at dispatch time, where the compile budget is closed and a spend from it bounds nothing.
+      'packages/textscene-core/src/shaders/compute/computeSession.ts',
+      'packages/textscene-core/src/shaders/template/compute/tilePairs.ts',
+    ],
     plugins: { work: workPlugin },
     rules: { 'work/nested-loop-spends-work': 'error' },
   },

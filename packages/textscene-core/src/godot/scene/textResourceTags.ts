@@ -48,8 +48,8 @@ const REQUIRED_FIELDS: ReadonlyMap<string, readonly string[]> = new Map(
 
 /** The first field the loader requires of a `type` tag that `keys` lacks, or undefined. */
 export function missingField(type: string, keys: readonly string[]): string | undefined {
-  const present = new Set(keys);
-  return REQUIRED_FIELDS.get(type)?.find((field) => !present.has(field));
+  // eslint-disable-next-line work/no-nested-scan -- a tag type requires at most 4 fields.
+  return REQUIRED_FIELDS.get(type)?.find((field) => !keys.includes(field));
 }
 
 /** Whether the loader reads a body after a `type` tag (resource_format_text.cpp:40, :1185). */

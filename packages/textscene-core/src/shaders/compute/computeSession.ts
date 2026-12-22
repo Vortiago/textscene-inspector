@@ -76,7 +76,6 @@ export class ComputeSession {
     let resultBytes = 0;
     try {
       for (const dispatch of revision.dispatches) {
-        // eslint-disable-next-line work/nested-loop-spends-work -- a run, not a compile: `checkDispatch` bounds the slots.
         for (const binding of bindingsBySlot(program.slots, dispatch))
           if (binding) resources.set(keyOf(binding), binding);
         const bound = { ...dispatch, bindings: boundOf(program, resources) };

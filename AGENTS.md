@@ -81,8 +81,8 @@ CI job fails, fix the cause.
   each variable. The golden's `.tscn` header has a `; The one variable: …` or `; The variables: …`
   line, the test file for each variable, and a `; No other golden: …` line on why no other golden
   shows a regression in them. Its chapter entry opens with `// The one variable: …` or
-  `// The variables: …`, after a `// Chapter: …` note where it has one. `pnpm check:goldens` checks
-  both for a new golden.
+  `// The variables: …`. A `// Chapter: …` note may stand before or after that line. For a new
+  golden, `pnpm check:goldens` checks the header and the entry.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
   names. Two pull requests then rarely edit one file. `pnpm check:goldens` fails any golden whose
@@ -272,8 +272,9 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
   parameter with `_`. `pnpm exports:check` fails a new export under a package's `src/` that
   fewer than three test cases beside it call. It checks a function, a class, and a constant that
   `perObject`, `firstWith`, `lastWith`, `firstIndexWith`, `memo` or `forwardRef` builds, called bare
-  or as `React.memo`. List an export that a package test covers through its entry
-  point in `scripts/exports/exportsTestedElsewhere.mjs`, with the reason.
+  or as `React.memo`. A call outside a case, as in a `beforeAll`, counts for each later case of its
+  file, so check that those cases test the export. List an export that a package test covers through
+  its entry point in `scripts/exports/exportsTestedElsewhere.mjs`, with the reason.
 - Assert a diagnostic's tier with `toBeAtTier` or a `tierLists.ts` helper, never
   `expect(d.severity)`.
 - Keep the web previewer and the VS Code extension at parity through the shared core.
