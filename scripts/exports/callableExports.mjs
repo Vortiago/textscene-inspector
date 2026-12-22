@@ -42,7 +42,9 @@ function callableNames(statement) {
 function exportedNames(statement, callables) {
   if (ts.isExportAssignment(statement)) {
     const value = statement.expression;
-    return isCallableExpression(value) || (ts.isIdentifier(value) && callables.has(value.text))
+    return isCallableExpression(value) ||
+      wrapsFunction(value) ||
+      (ts.isIdentifier(value) && callables.has(value.text))
       ? ['default']
       : [];
   }

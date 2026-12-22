@@ -346,6 +346,12 @@ const FORMS = [
   ['call: it.todo', "it.todo('a');", 0],
   ['call: it.runIf', "it.runIf(OK)('a', () => mix(1));", 1],
   ['call: it.skipIf', "it.skipIf(OK)('a', () => mix(1));", 1],
+  ['call: it.runIf over a table', "it.runIf(OK).each([[1], [2]])('a %s', (v) => mix(v));", 2],
+  [
+    'call: describe.skipIf over a table',
+    "describe.skipIf(OK).each([[1], [2]])('s %s', (v) => { it('a', () => mix(v)); });",
+    2,
+  ],
   ['call: describe.skip', "describe.skip('s', () => { it('a', () => mix(1)); });", 0],
   ['call: describe.runIf', "describe.runIf(OK)('s', () => { it('a', () => mix(1)); });", 1],
   [
@@ -417,6 +423,17 @@ const FORMS = [
   [
     'name: a describe stand-in for the import',
     "describe('s', () => { const mix = vi.fn(); it('a', () => mix(1)); });",
+    0,
+  ],
+  [
+    'name: a describe class that stands in for the import',
+    "describe('s', () => { class Mixer {} it('a', () => new Mixer()); });",
+    0,
+    'Mixer',
+  ],
+  [
+    'name: a switch local that shadows the import',
+    "it('a', () => { switch (1) { case 1: const mix = () => 1; mix(); } });",
     0,
   ],
   [

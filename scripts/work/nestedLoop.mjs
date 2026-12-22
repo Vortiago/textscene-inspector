@@ -1,11 +1,12 @@
 import {
   LIST_SCANS,
-  PER_ELEMENT_CALLBACKS,
+  callsPerElement,
   enclosingRepeat,
   isFunction,
   methodNameOf,
   readsOuterList,
   variableOf,
+  walkedListOf,
 } from './repeats.mjs';
 
 /** The calls that charge the compile work budget. `spendSteps` charges a run's budget, not this one. */
@@ -37,22 +38,18 @@ function constantValueOf(identifier, scope) {
 /** The lists that set a loop's pass count. A counted loop to a number walks a shape, such as a matrix. */
 function lengthsOf(loop, scope) {
   if (loop.type === 'ForOfStatement' || loop.type === 'ForInStatement') return [loop.right];
-  if (loop.type === 'CallExpression') return [loop.callee.object];
+  if (loop.type === 'CallExpression') return [walkedListOf(loop)];
   if (loop.type === 'ForStatement') return listsCounted(loop.init, scope, listsCounted(loop.test, scope));
   return listsCounted(loop.test, scope);
 }
 
 /** A per-element call that is not a scan, which `work/no-nested-scan` covers. */
-const isPerElementWalk = (call) => {
-  const method = methodNameOf(call);
-  return PER_ELEMENT_CALLBACKS.has(method) && !LIST_SCANS.has(method) && call.arguments.some(isFunction);
-};
+const isPerElementWalk = (call) =>
+  callsPerElement(call) && !LIST_SCANS.has(methodNameOf(call)) && call.arguments.some(isFunction);
 
 /** A function runs once per element only as the callback of a per-element call; else it may never run. */
 const runsPerElement = (fn) =>
-  fn.parent?.type === 'CallExpression' &&
-  fn.parent.arguments.includes(fn) &&
-  PER_ELEMENT_CALLBACKS.has(methodNameOf(fn.parent));
+  fn.parent?.type === 'CallExpression' && fn.parent.arguments.includes(fn) && callsPerElement(fn.parent);
 
 function spendsWork(node, visitorKeys) {
   if (!node) return false;

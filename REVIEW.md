@@ -22,7 +22,7 @@ A defect the change introduces and CI does not catch:
 - Anything CI checks: ESLint, Prettier, `tsc`, `type-check:tests`, the conformance guards, `lint:scenes` and the golden images.
 - A rule a script checks. CI and the push run each one:
   - The comment rules, a comment that names removed code, and a `@param` that names no parameter: `pnpm comments:check`.
-  - A new function or class export with no test beside it that imports it: `pnpm exports:check`.
+  - A new function or class export that fewer than three test cases beside it call: `pnpm exports:check`.
   - A shared helper without a `@canonical` tag, and a copy of a canonical helper: `pnpm exports:check`.
   - A `@canonical` tag on no export: `pnpm canonical --check`.
   - A new golden's header lines and its chapter entry: `pnpm check:goldens`.

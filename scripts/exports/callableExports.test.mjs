@@ -37,6 +37,10 @@ describe('callableExports', () => {
     expect(callableExports('file.ts', text)).toEqual(['Panel', 'Field']);
   });
 
+  it('lists a default export that a wrapper builds', () => {
+    expect(callableExports('file.ts', 'export default memo(() => null);\n')).toEqual(['default']);
+  });
+
   it('leaves out a type, which no test runs', () => {
     expect(callableExports('file.ts', 'export type Scene = {};\nexport interface Node {}\n')).toEqual([]);
   });

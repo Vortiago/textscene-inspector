@@ -339,6 +339,27 @@ const FORMS = [
   ['loop: do-while', 'let i = 0; do { if (list.includes(xs[i])) n++; } while (++i < count);', REPORTED],
   ['loop: filter callback', 'n = xs.filter((x) => list.includes(x)).length;', REPORTED],
   ['loop: reduce callback', 'n = xs.reduce((sum, x) => sum + (list.includes(x) ? 1 : 0), 0);', REPORTED],
+  [
+    'loop: Array.from callback over a parameter',
+    'n = Array.from(xs, (x) => list.includes(x)).length;',
+    REPORTED,
+  ],
+  [
+    'loop: Array.from callback over a user count',
+    'n = Array.from({ length: count }, (_, i) => list.includes(i)).length;',
+    REPORTED,
+  ],
+  [
+    'loop: Array.from callback over a fixed count',
+    'n = Array.from({ length: 4 }, (_, i) => list.includes(i)).length;',
+    ALLOWED,
+  ],
+  ['loop: toSorted callback', 'n = xs.toSorted((x, y) => list.indexOf(x) - list.length).length;', REPORTED],
+  [
+    'key: an Array.from callback index',
+    'n = Array.from(xs, (x, i) => lists[i].includes(x)).length;',
+    ALLOWED,
+  ],
   ['loop: counted to a literal', 'for (let i = 0; i < 4; i++) if (list.includes(xs[i])) n++;', ALLOWED],
   [
     'loop: counted to a const',
@@ -452,6 +473,29 @@ const FORMS = [
     'list: chosen by a condition',
     'for (const x of xs) if ((flag ? list : other).includes(x)) n++;',
     REPORTED,
+  ],
+  ['list: a spread of a user list', 'for (const x of xs) if ([...list].includes(x)) n++;', REPORTED],
+  ['list: a template filled in place', 'for (const x of xs) if (`${a}${b}`.includes(x)) n++;', REPORTED],
+  [
+    'list: a typed array a set call writes',
+    'const words = new Uint32Array(4); words.set([1]); for (const x of xs) if (words.includes(x)) n++;',
+    ALLOWED,
+  ],
+  ['scan: started from an element', "for (const at of xs) if (text.indexOf('a', at) >= 0) n++;", REPORTED],
+  [
+    'scan: started from a constant no pass moves',
+    'for (const x of xs) { const from = count + 1; if (text.indexOf(x, from) >= 0) n++; }',
+    REPORTED,
+  ],
+  [
+    'scan: started from two declarations that read each other',
+    'for (const x of xs) { var from = to; var to = from; if (text.indexOf(x, from) >= 0) n++; }',
+    REPORTED,
+  ],
+  [
+    'scan: started from a constant made of a moved position',
+    "let at = 0; while (at >= 0) { const from = at + 1; at = text.indexOf('a', from); }",
+    ALLOWED,
   ],
   [
     'scan: resumed from a computed position',

@@ -93,17 +93,17 @@ const namesBoundBy = (name) =>
 
 const declarationsIn = (list) => (list && ts.isVariableDeclarationList(list) ? list.declarations : []);
 
-/** The variables and functions a scope node declares itself: its parameters, statements or loop head. */
+const statementDeclarations = (statement) => {
+  if (ts.isVariableStatement(statement)) return declarationsIn(statement.declarationList);
+  return ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) ? [statement] : [];
+};
+
+/** The names a scope node declares itself: its parameters, statements or loop head. */
 function scopeDeclarations(node) {
   if (ts.isFunctionLike(node)) return node.parameters;
-  if (ts.isBlock(node))
-    return node.statements.flatMap((statement) =>
-      ts.isVariableStatement(statement)
-        ? declarationsIn(statement.declarationList)
-        : ts.isFunctionDeclaration(statement)
-          ? [statement]
-          : []
-    );
+  if (ts.isBlock(node)) return node.statements.flatMap(statementDeclarations);
+  if (ts.isCaseBlock(node))
+    return node.clauses.flatMap(({ statements }) => statements.flatMap(statementDeclarations));
   if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node))
     return declarationsIn(node.initializer);
   if (ts.isCatchClause(node)) return node.variableDeclaration ? [node.variableDeclaration] : [];
@@ -216,24 +216,27 @@ function calleeOf({ expression }) {
   return ts.isCallExpression(expression) ? expression.expression : expression;
 }
 
-/** Whether `callee`, as `it.only.each`, calls one of `names` with any modifiers. */
-function callsOneOf(callee, names) {
-  let at = callee;
-  while (ts.isPropertyAccessExpression(at)) at = at.expression;
-  return ts.isIdentifier(at) && names.has(at.text);
-}
-
-function isSkipped(callee) {
-  for (let at = callee; ts.isPropertyAccessExpression(at); at = at.expression)
-    if (SKIPPED_CASES.has(at.name.text)) return true;
-  return false;
-}
-
 /** The modifiers that take a condition, not a table, as `it.runIf(isLinux)`. */
 const CONDITIONS = new Set(['runIf', 'skipIf']);
 
 const takesCondition = (call) =>
   ts.isPropertyAccessExpression(call.expression) && CONDITIONS.has(call.expression.name.text);
+
+/** The name and the modifiers of a callee, as `it`, `runIf` and `each` of `it.runIf(isLinux).each`. */
+function calleeNames(callee) {
+  const modifiers = [];
+  let at = callee;
+  while (ts.isPropertyAccessExpression(at) || (ts.isCallExpression(at) && takesCondition(at))) {
+    if (ts.isPropertyAccessExpression(at)) modifiers.push(at.name.text);
+    at = at.expression;
+  }
+  return { name: ts.isIdentifier(at) ? at.text : undefined, modifiers };
+}
+
+/** Whether `callee`, as `it.only.each`, calls one of `names` with any modifiers. */
+const callsOneOf = (callee, names) => names.has(calleeNames(callee).name);
+
+const isSkipped = (callee) => calleeNames(callee).modifiers.some((modifier) => SKIPPED_CASES.has(modifier));
 
 /** How many times a call to `it` or `describe` runs its body: each row of its `.each` table, else one. */
 function runCount(call) {

@@ -294,6 +294,26 @@ const FORMS = [
     ALLOWED,
   ],
   [
+    'loop: an Array.from callback over an outer list',
+    'for (const c of calls) Array.from(fns, (f) => { n += f.length; });',
+    REPORTED,
+  ],
+  [
+    'length: a spread of an outer list',
+    'for (const c of calls) for (const f of [...fns]) n += f.length;',
+    REPORTED,
+  ],
+  [
+    'length: a set built of an outer list',
+    'for (const c of calls) for (const f of new Set(fns)) n += f.length;',
+    REPORTED,
+  ],
+  [
+    'length: a literal of outer names',
+    'for (const c of calls) for (const f of [fns, rows]) n += f.length;',
+    ALLOWED,
+  ],
+  [
     'spend: compile work in a per-element callback',
     'for (const c of calls) fns.forEach((f) => { spendCompileWork(1, at); n += f.length; });',
     ALLOWED,

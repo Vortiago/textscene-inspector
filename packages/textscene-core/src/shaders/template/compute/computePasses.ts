@@ -244,13 +244,13 @@ function groupTilePasses(
   });
   // A phase's stores read the tiles of the phases before it, so they draw before its own fills.
   const phases = maxOf(storing.map(({ phase }) => phase)) + 1;
+  const storingOf = groupedBy(storing, ({ phase }) => phase);
+  const fillsOf = groupedBy(fillPasses, ({ target }) => (target.kind === 'tile' ? target.phase : undefined));
   return Array.from({ length: phases }, (_, phase) => [
-    ...storing
-      .filter((stores) => stores.phase === phase)
-      .flatMap(({ main: stores }) =>
-        storingPasses(tiledStage, stores, groupSize, () => mostStores(stores.body))
-      ),
-    ...fillPasses.filter(({ target }) => target.kind === 'tile' && target.phase === phase),
+    ...(storingOf.get(phase) ?? []).flatMap(({ main: stores }) =>
+      storingPasses(tiledStage, stores, groupSize, () => mostStores(stores.body))
+    ),
+    ...(fillsOf.get(phase) ?? []),
   ]).flat();
 }
 

@@ -33,7 +33,9 @@ describe('ciLikeRun', () => {
       CHROMIUM_LAZY_SOURCE_POSITIONS: '1',
       CHROMIUM_LATE_FRAME_SINK: '1',
       CHROMIUM_NO_DEV_SHM: '1',
+      CHROMIUM_KEEP_XSLT: '1',
       CHROMIUM_HEADLESS_SHELL: 'playwright',
+      CHROMIUM_FULL_AS_SHIPPED: '1',
     });
   });
 

@@ -8,9 +8,9 @@ import { multiplyModulate } from '../../../../r3f/canvasItemModulate';
 import type { Rgba } from '../../../../godot/math/math';
 import type { SceneTileCell } from '../../../../resources/tileset/sceneTileCells';
 import type { TileSetModel } from '../../../../resources/tileset/types';
+import { groupedBy } from '@textscene/utils/byKey';
 import { ScenePlaceholders } from '../shared/ScenePlaceholders';
 import type { TileMapLayerData } from './types';
-import { groupedBy } from '@textscene/utils/byKey';
 
 interface LayerPlaceholdersProps {
   grid: TileSetModel;
@@ -25,7 +25,9 @@ interface LayerPlaceholdersProps {
 function tilesOfEachLayer(
   layers: readonly TileMapLayerData[],
   tiles: readonly SceneTileCell[]
-): SceneTileCell[][] {
+): (readonly SceneTileCell[])[] {
+  // Most TileMaps have no scene tile: an index of 100,000 cells takes about 60 ms.
+  if (tiles.length === 0) return layers.map(() => tiles);
   const holdings = layers.flatMap((layer, index) =>
     [...new Set(layer.cells)].map((cell) => ({ cell, index }))
   );

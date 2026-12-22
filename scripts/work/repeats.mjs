@@ -20,6 +20,7 @@ export const PER_ELEMENT_CALLBACKS = new Set([
   'reduce',
   'reduceRight',
   'sort',
+  'toSorted',
 ]);
 
 /** The shader tree walks that run a callback once per node of a tree a user program sets. */
@@ -68,6 +69,18 @@ export const methodNameOf = (call) =>
     ? call.callee.property.name
     : undefined;
 
+/** `Array.from(list, callback)`, or a typed array's `from`, runs its callback once per element. */
+const isArrayFrom = (call) =>
+  methodNameOf(call) === 'from' &&
+  call.callee.object.type === 'Identifier' &&
+  /Array$/.test(call.callee.object.name);
+
+/** Whether a call runs the callback it takes once per element of a list. */
+export const callsPerElement = (call) => PER_ELEMENT_CALLBACKS.has(methodNameOf(call)) || isArrayFrom(call);
+
+/** The list a per-element call walks: its first argument for `Array.from`, else what it is called on. */
+export const walkedListOf = (call) => (isArrayFrom(call) ? call.arguments[0] : call.callee.object);
+
 /** A name in capitals is a table the source text fixes, not a list a user program grows. */
 const isConstantTable = (name) => /^[A-Z][A-Z0-9_]*$/.test(name);
 
@@ -81,6 +94,9 @@ export function variableOf(identifier, scope) {
 
 /** The calls that add entries to a list, a map or a set. */
 const GROWING_CALLS = new Set(['push', 'unshift', 'splice', 'set', 'add']);
+
+/** `new Uint32Array(4)` keeps its length for life, so its `set` writes and grows nothing. */
+const isTypedArray = (init) => init.type === 'NewExpression' && /^\w+Array$/.test(init.callee.name ?? '');
 
 /** A call such as `seen.push(x)` on the list. */
 const isGrowingCall = (identifier) => {
@@ -127,8 +143,9 @@ const isTruncated = (identifier) =>
 
 /** A list a call grows, as `seen.push(x)` grows `const seen = []`, has no fixed length. */
 function isGrown(variable) {
-  // An index or `length` write grows a plain array only: a typed array keeps its length.
   const init = unwrapped(variable?.defs[0]?.node.init ?? {});
+  if (isTypedArray(init)) return false;
+  // An index write to any other object, as a record or a parameter, may set a key and grow no list.
   const isArray =
     init.type === 'ArrayExpression' || (init.type === 'NewExpression' && init.callee.name === 'Array');
   return !!variable?.references.some(
@@ -165,6 +182,7 @@ export function hasFixedLength(target, scope) {
   if (bare.type === 'ArrayExpression')
     return bare.elements.every((element) => element?.type !== 'SpreadElement');
   if (bare.type === 'Literal') return true;
+  if (bare.type === 'ObjectExpression') return hasFixedLengthKey(bare, scope);
   if (bare.type === 'TemplateLiteral') return bare.expressions.length === 0;
   if (bare.type === 'LogicalExpression')
     return hasFixedLength(bare.left, scope) && hasFixedLength(bare.right, scope);
@@ -199,6 +217,12 @@ function isFixedNumber(bound, scope) {
     isFixedNumber(unwrapped(definition.node.init), scope)
   );
 }
+
+/** The `{ length: 4 }` that `Array.from` takes for a count. */
+const hasFixedLengthKey = (object, scope) =>
+  object.properties.some(
+    ({ key, value }) => key?.name === 'length' && !!value && isFixedNumber(unwrapped(value), scope)
+  );
 
 /** A step of a fixed size: `i++`, `++i`, or `i += <a fixed number>`. */
 function stepsByFixedAmount(update, scope) {
@@ -237,9 +261,7 @@ function passesOverUserList(loop, scope) {
 }
 
 const isPerElementCallback = (fn) =>
-  fn.parent?.type === 'CallExpression' &&
-  fn.parent.arguments.includes(fn) &&
-  PER_ELEMENT_CALLBACKS.has(methodNameOf(fn.parent));
+  fn.parent?.type === 'CallExpression' && fn.parent.arguments.includes(fn) && callsPerElement(fn.parent);
 
 const isTreeVisitorCallback = (fn) =>
   fn.parent?.type === 'CallExpression' &&
@@ -256,7 +278,7 @@ export function enclosingRepeat(node, scope) {
     if (!isFunction(parent)) continue;
     if (isTreeVisitorCallback(parent)) return parent.parent;
     if (!isPerElementCallback(parent)) return undefined;
-    if (!hasFixedLength(parent.parent.callee.object, scope)) return parent.parent;
+    if (!hasFixedLength(walkedListOf(parent.parent), scope)) return parent.parent;
   }
   return undefined;
 }
@@ -275,8 +297,18 @@ function namesRead(target, found = []) {
   } else {
     for (const key of ['expression', 'left', 'right', 'argument', 'object', 'consequent', 'alternate'])
       namesRead(target[key], found);
+    for (const part of builtFrom(target)) namesRead(part, found);
   }
   return found;
+}
+
+/** The parts that set the length of a value built in place, as `list` in `[...list]` or `new Set(list)`. */
+function builtFrom(target) {
+  if (target.type === 'ArrayExpression')
+    return target.elements.filter((element) => element?.type === 'SpreadElement');
+  if (target.type === 'NewExpression') return target.arguments;
+  if (target.type === 'TemplateLiteral') return target.expressions;
+  return [];
 }
 
 const declaredIds = (declaration) =>
@@ -301,13 +333,12 @@ function iteratedKeysOf(loop) {
 }
 
 /** Where a callback takes the index of its element: third for `reduce`, second for the other calls. */
-const INDEX_PARAMETER = { reduce: 2, reduceRight: 2, sort: -1 };
+const INDEX_PARAMETER = { reduce: 2, reduceRight: 2, sort: -1, toSorted: -1 };
 
 /** A tree visitor callback takes no index. Its second parameter, as `mapScoped`'s hidden names, is shared. */
 function indexParametersOf(call) {
-  const method = methodNameOf(call);
-  if (!PER_ELEMENT_CALLBACKS.has(method)) return [];
-  const position = INDEX_PARAMETER[method] ?? 1;
+  if (!callsPerElement(call)) return [];
+  const position = INDEX_PARAMETER[methodNameOf(call)] ?? 1;
   return call.arguments.filter(isFunction).flatMap((callback) => asName(callback.params[position]));
 }
 
@@ -344,21 +375,24 @@ function isDeclaredOrWrittenIn(name, repeat, scope) {
   );
 }
 
-/** A position a pass moves to a place it computes, as `at = end + 1`, not by a counter's fixed step. */
-function isMovedByPass(variable, repeat, scope) {
-  return !!variable?.references.some(
+/** A position a pass moves to a place it computes. A declared `const from = at` moves only as `at` does. */
+function isMovedByPass(variable, repeat, scope, seen) {
+  if (!variable || seen.has(variable)) return false;
+  const read = new Set([...seen, variable]);
+  return variable.references.some(
     (reference) =>
       reference.isWrite() &&
       !!reference.writeExpr &&
       isWithin(reference.identifier, repeat) &&
-      !isFixedNumber(unwrapped(reference.writeExpr), scope)
+      !isFixedNumber(unwrapped(reference.writeExpr), scope) &&
+      (!reference.init || readsMovedPosition(reference.writeExpr, repeat, scope, read))
   );
 }
 
-/** A start a pass takes from where it stopped, so the scans together walk the text once. */
-export const readsMovedPosition = (target, repeat, scope) =>
+/** A start a pass takes from where it stopped. `seen` ends a walk over two `var`s that read each other. */
+export const readsMovedPosition = (target, repeat, scope, seen = new Set()) =>
   namesRead(target).some(
-    (name) => name.type === 'Identifier' && isMovedByPass(variableOf(name, scope), repeat, scope)
+    (name) => name.type === 'Identifier' && isMovedByPass(variableOf(name, scope), repeat, scope, seen)
   );
 
 /** An entry a pass looks up by its own key, as `lists[index]` or `lists.get(name)`, is that pass's list. */

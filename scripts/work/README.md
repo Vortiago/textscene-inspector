@@ -23,7 +23,7 @@ Each rule reads one function. These forms pass, by design:
   name itself grows it.
 - A name in capitals, or an import named in capitals, is a constant table, even when another module
   grows it.
-- A scan whose start the pass moves by any computed amount, as `start = start + step`, counts as a
+- A scan whose start a pass assigns to any computed place, as `start = start + step`, counts as a
   resumed scan that walks its text once.
 - A recursion that scans once per call.
 - `work/nested-loop-spends-work` reads a loop's bound from `.length` reads in the bound, its start,

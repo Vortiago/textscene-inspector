@@ -73,9 +73,13 @@ function commentLinesAbove(lines, index) {
   return lines.slice(start, end).map((line) => line.trim());
 }
 
-/** The opening line of an entry's comment, past any `// Chapter: …` line, which may come first. */
-const commentAbove = (lines, index) =>
-  commentLinesAbove(lines, index).find((line) => !line.startsWith('// Chapter:'));
+/** Whether an entry's comment opens with its variables, or with a `// Chapter: …` note and then them. */
+function opensWithVariables(comment) {
+  const [first = ''] = comment;
+  return first.startsWith('// Chapter:')
+    ? comment.some((line) => ENTRY_VARIABLE_LINE.test(line))
+    : ENTRY_VARIABLE_LINE.test(first);
+}
 
 /** An entry filed away from the goldens its first word names says why on a `// Chapter: …` line. */
 function hasChapterNote(text, name) {
@@ -92,7 +96,7 @@ export function chapterEntryErrors(names, chapters) {
       const lines = text.split('\n');
       const index = lines.findIndex((line) => line.includes(`name: '${name}'`));
       if (index === -1) continue;
-      if (!ENTRY_VARIABLE_LINE.test(commentAbove(lines, index) ?? '')) {
+      if (!opensWithVariables(commentLinesAbove(lines, index))) {
         errors.push(
           `${name}: its entry in ${path} must open with "// The one variable: …" or "// The variables: …"`
         );

@@ -1,13 +1,15 @@
 /** The cloud container's fast SwiftShader: it compiles in seconds a shader CI's takes minutes on. */
 const CONTAINER_RENDERER_VARIABLES = ['CHROMIUM_WEBGL_RENDERER', 'CHROMIUM_WEBGL_RENDERER_FIRST'];
 
-/** The container wrapper's opt-outs: CI's Chromium keeps its GL switches, flags, `/dev/shm` use and shell. */
+/** The container wrappers' opt-outs: the headless shell's one by one, and the full Chromium's as a whole. */
 const CI_CHROMIUM_VARIABLES = {
   CHROMIUM_KEEP_GL_SWITCHES: '1',
   CHROMIUM_LAZY_SOURCE_POSITIONS: '1',
   CHROMIUM_LATE_FRAME_SINK: '1',
   CHROMIUM_NO_DEV_SHM: '1',
+  CHROMIUM_KEEP_XSLT: '1',
   CHROMIUM_HEADLESS_SHELL: 'playwright',
+  CHROMIUM_FULL_AS_SHIPPED: '1',
 };
 
 /** A container may leave out core 0, which taskset then refuses. Core 0 where `status` lists none. */
