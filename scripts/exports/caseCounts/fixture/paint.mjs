@@ -1,4 +1,3 @@
-/** One export for each way a case reaches one, so one run of `paint.cases.mjs` counts them all. */
 export const direct = () => 1;
 export const inTableRow = () => 1;
 export const inLoopValue = () => 1;

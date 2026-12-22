@@ -13,6 +13,10 @@ scene or shader sets the length of each list they read.
 `nestedScan.test.mjs` and `nestedLoop.test.mjs` hold one table of the syntax forms each rule decides:
 the loop, the key of a lookup, the list and the start of a scan.
 
+In a `@perFrame` function, index a list of objects with `StampedSet` from `@textscene/utils/stampedSet`.
+A `Set` that a frame clears allocates a new table each frame. `StampedSet` holds no string or number.
+A file in `packages/textscene-core/src/shaders` cannot import it (ADR-0072).
+
 ## Forms the rules do not catch
 
 Each rule reads one function. These forms pass, by design:

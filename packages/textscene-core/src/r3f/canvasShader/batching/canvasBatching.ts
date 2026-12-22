@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { StampedSet } from '@textscene/utils/stampedSet';
 import { truncate } from '@textscene/utils/truncate';
 import { aroundCanvasDraws } from '../../world2D/canvasFrameSequence';
 import { joinsBatch, type BatchMember, type ProgramOf } from './batchMember';
@@ -198,14 +199,14 @@ function buildBatch(items: readonly RenderItem[], start: number, end: number): J
 /** Written only by `sortedRun`: the objects of the run it merges. */
 const runObjects: THREE.Object3D[] = [];
 /** Written only by `findHolding`: the objects it searches. */
-const searched = new Set<THREE.Object3D>();
+const searched = new StampedSet<THREE.Object3D>();
 /** Written only by `findHolding`: the batches that hold a searched object, and the first member of each. */
 const holdingBatches: JoinedBatch[] = [];
 const holdingFirsts: THREE.Object3D[] = [];
 
 /** @perFrame */
 function findHolding(objects: readonly THREE.Object3D[]): void {
-  searched.clear();
+  searched.empty();
   for (let index = 0; index < objects.length; index++) searched.add(objects[index]!);
   truncate(holdingBatches, 0);
   truncate(holdingFirsts, 0);

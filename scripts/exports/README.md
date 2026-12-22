@@ -8,6 +8,9 @@ beside it call. `caseCounts/` runs those tests with Vitest and counts the cases:
 - `countedExport.mjs` records a call, a construction, a static call or an `instanceof` on the running case.
 - `countCases.mjs` runs the tests of one package and adds up the cases.
 
+`fixture/paint.mjs` has one export for each way a running case reaches one, so one run counts them all.
+`fixture/primer.mjs` has the export that a `beforeAll` calls.
+
 A failed case counts, since the test gate reports the failure. A skipped case does not run, so it
 does not count. A test file that runs no case because of an error is a finding of its own.
 

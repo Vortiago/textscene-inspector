@@ -35,6 +35,7 @@ import {
   newSceneGroups,
   type GroupNesting,
 } from './groupNesting';
+import { StampedSet } from '@textscene/utils/stampedSet';
 import { truncate } from '@textscene/utils/truncate';
 import { canvasScreenOf, type CanvasScreen } from '../canvasBackBuffer/canvasScreen';
 import { newScreenPlan, planScreen } from '../canvasBackBuffer/screenPlan';
@@ -84,7 +85,7 @@ class GroupPass {
   readonly inertOwners: InertOwner[] = [];
   readonly clipping: ClippingEntry[] = [];
   /** Written only by `collectClipping`: the members of `clipping`, for a lookup. */
-  readonly clippingMembers = new Set<ClippingEntry>();
+  readonly clippingMembers = new StampedSet<ClippingEntry>();
   /** Clip owners whose shader leaves their buffer unread, but whose buffer a later reader reads. */
   readonly clipsForBackBuffer: ClippingEntry[] = [];
   /** `clipping`, then `clipsForBackBuffer`: the groups whose regions the frame finds. */
@@ -228,7 +229,7 @@ function writeInertOwners(
 function collectClipping({ clipping, clippingMembers, nesting, drawing }: GroupPass): void {
   let count = 0;
   const { outermost } = nesting;
-  clippingMembers.clear();
+  clippingMembers.empty();
   for (let i = 0; i < outermost.length; i++) {
     const group = outermost[i]!;
     if (group.kind !== 'clip' || !group.readsBuffer || !drawing.has(group)) continue;

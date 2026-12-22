@@ -35,6 +35,11 @@
       "types": "./dist/byKey.d.ts",
       "import": "./dist/byKey.js"
     },
+    "./stampedSet": {
+      "@textscene/source": "./src/stampedSet.ts",
+      "types": "./dist/stampedSet.d.ts",
+      "import": "./dist/stampedSet.js"
+    },
     "./truncate": {
       "@textscene/source": "./src/truncate.ts",
       "types": "./dist/truncate.d.ts",
