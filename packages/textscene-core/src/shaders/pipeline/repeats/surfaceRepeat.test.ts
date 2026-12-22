@@ -189,7 +189,7 @@ describe('fillSurfaceRepeat', () => {
 
   it('repeats no instanced geometry of its own', () => {
     const mesh = instanceAt(-5, material());
-    mesh.geometry = new THREE.InstancedBufferGeometry().copy(GEOMETRY as THREE.InstancedBufferGeometry);
+    mesh.geometry = new THREE.InstancedBufferGeometry();
 
     expect(filled(mesh, PERSPECTIVE).canRepeat).toBe(false);
   });

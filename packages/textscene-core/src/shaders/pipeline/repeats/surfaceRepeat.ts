@@ -19,7 +19,7 @@ import {
   type RepeatMaterial,
 } from './repeatSources.js';
 
-/** `sort_key1` (`render_forward_clustered.h:506-509`). */
+/** `RepeatFlags` bits, which are not Godot's: they only keep the order of `sort_key1`. */
 export const REPEAT_SOFT_SHADOW = 1;
 export const REPEAT_PROJECTOR = 2;
 export const REPEAT_LIGHTMAP = 4;

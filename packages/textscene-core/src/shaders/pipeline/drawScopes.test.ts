@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { COLOUR_DEPTH_SCOPE } from './colourDepth';
+import { DEPTH_ONLY_SCOPE } from './depthPrepass';
 import { restoreDrawnRange, skipDraw } from './drawnRange';
 import { installDrawScopes } from './drawScopes';
-import { passCastNow, setPassCast } from './shadowCasters';
+import { OUTSIDE_LIST_SCOPE } from './opaqueSurfaces';
+import { CASTER_SCOPE, passCastNow, setPassCast } from './shadowCasters';
 
 const CAST = { atlasColour: 'float', paraboloidSide: 0, usesPancake: false } as const;
 
@@ -23,6 +26,7 @@ const IN_DRAW = [0, CAST];
 const OUTSIDE_DRAW = [Infinity, null];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   setPassCast(null);
   restoreDrawnRange();
 });
@@ -45,12 +49,13 @@ describe('installDrawScopes', () => {
     expect(stateNow()).toEqual(IN_DRAW);
   });
 
-  it('puts each state away once when a renderer installs its scopes twice (edge case)', () => {
-    let inside: unknown[] = [];
-    const { renderer, render, stateNow } = drawInPass(() => (inside = stateNow()));
+  it('installs each scope, and only once when a renderer installs its scopes twice (edge case)', () => {
+    const scopes = [DEPTH_ONLY_SCOPE, COLOUR_DEPTH_SCOPE, CASTER_SCOPE, OUTSIDE_LIST_SCOPE];
+    const leaves = scopes.map((scope) => vi.spyOn(scope, 'leaveDraw'));
+    const { renderer, render } = drawInPass();
     installDrawScopes(renderer);
     installDrawScopes(renderer);
     render();
-    expect([inside, stateNow()]).toEqual([OUTSIDE_DRAW, IN_DRAW]);
+    expect(leaves.map((leave) => leave.mock.calls.length)).toEqual([1, 1, 1, 1]);
   });
 });

@@ -4,7 +4,7 @@ import type { DirectionalLight } from '../directionalLights.js';
 import { specialiseSpatial } from '../spatialBindings.js';
 import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
 import { drawRange, restoreDrawnRange } from '../../pipeline/drawnRange.js';
-import { drawSurface } from '../../pipeline/opaqueSurfaces.js';
+import { drawSurface, visibleSurfaces } from '../../pipeline/opaqueSurfaces.js';
 import { followWithAddedPasses } from './addedPassDraw.js';
 
 type DrawArgs = Parameters<THREE.WebGLRenderer['renderBufferDirect']>;
@@ -111,16 +111,18 @@ describe('followWithAddedPasses', () => {
 
   it('draws nothing after a prepass draw, which hands the hooks the material of the surface', () => {
     const spatial = mulUnderTwoSuns();
-    const mesh = new THREE.Mesh();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), spatial.material);
+    const scene = new THREE.Scene().add(mesh);
+    const camera = new THREE.PerspectiveCamera();
     followWithAddedPasses(mesh, spatial);
     const drawn: THREE.Material[] = [];
     const renderer = {
       renderBufferDirect: (...[, , , material]: DrawArgs) => drawn.push(material),
     } as unknown as THREE.WebGLRenderer;
-    const surface = { object: mesh, material: spatial.material, group: null };
+    const [surface] = visibleSurfaces(scene, camera, () => true);
     const depthDraw = new THREE.MeshBasicMaterial();
 
-    drawSurface(renderer, new THREE.Scene(), new THREE.Camera(), surface, depthDraw);
+    drawSurface(renderer, scene, camera, surface!, depthDraw);
 
     expect(drawn).toEqual([depthDraw]);
   });
