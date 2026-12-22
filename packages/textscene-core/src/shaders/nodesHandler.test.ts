@@ -357,9 +357,14 @@ const samplers = (count: number): BuiltUniform[] =>
 
 /** Makes each build three runs declare the next uniforms of `builds` in its fragment stage. */
 function buildsDeclaring(...builds: BuiltUniform[][]) {
+  return buildsDeclaringStages(...builds.map((fragment) => ({ vertex: [], fragment })));
+}
+
+/** Makes each build three runs declare the next uniforms of `builds` in each stage. */
+function buildsDeclaringStages(...builds: { vertex: BuiltUniform[]; fragment: BuiltUniform[] }[]) {
   return vi.spyOn(WebGLNodesHandler.prototype, 'build').mockImplementation((material) => {
-    const fragment = builds.shift() ?? [];
-    Object.assign(material, { _latestBuilder: { uniforms: { vertex: [], fragment } } });
+    const uniforms = builds.shift() ?? { vertex: [], fragment: [] };
+    Object.assign(material, { _latestBuilder: { uniforms } });
   });
 }
 
@@ -391,7 +396,7 @@ describe('a program past the texture units of the device', () => {
     expect(builds).toHaveBeenCalledTimes(2);
   });
 
-  it("hands the material the fragment samplers of the build and the device's units", () => {
+  it("hands the material the samplers of the build and the device's units", () => {
     buildsDeclaring(samplers(18), samplers(16));
     const material = materialDropping(() => true);
 
@@ -423,6 +428,21 @@ describe('a program past the texture units of the device', () => {
     buildOnDevice(material);
 
     expect(material.onOverTextureUnits).not.toHaveBeenCalled();
+  });
+
+  it('counts a sampler of the vertex stage, which takes a unit of its own', () => {
+    const builds = buildsDeclaringStages(
+      { vertex: samplers(1), fragment: samplers(MIN_SAMPLERS) },
+      { vertex: samplers(1), fragment: samplers(MIN_SAMPLERS - 1) }
+    );
+    const material = materialDropping(() => true);
+
+    buildOnDevice(material);
+
+    expect([vi.mocked(material.onOverTextureUnits!).mock.calls, builds.mock.calls.length]).toEqual([
+      [[MIN_SAMPLERS + 1, MIN_SAMPLERS]],
+      2,
+    ]);
   });
 
   it('counts each kind of sampler three declares, and no other uniform', () => {

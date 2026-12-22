@@ -104,18 +104,22 @@ function fitTextureUnits(handler: BuildHook, renderer: THREE.WebGLRenderer): voi
     const refit = material instanceof BoundNodeMaterial ? material.onOverTextureUnits : null;
     if (!refit) return;
     const limit = renderer.capabilities.maxTextures;
-    let samplers = fragmentSamplersOf(material);
+    let samplers = programSamplersOf(material);
     while (samplers > limit && refit(samplers, limit)) {
       build(material, object, parameters);
-      samplers = fragmentSamplersOf(material);
+      samplers = programSamplersOf(material);
     }
   };
 }
 
-/** The samplers the fragment stage of the material's last build declares. */
-function fragmentSamplersOf(material: THREE.Material): number {
+// Both stages: three gives each sampler of a program its own unit (r187 `WebGLTextures.js:572-586`).
+function programSamplersOf(material: THREE.Material): number {
   const { _latestBuilder: builder } = material as unknown as { _latestBuilder: UniformGroupsBuilder };
-  return builder.uniforms.fragment.filter(({ type }) => SAMPLER_TYPES.has(type)).length;
+  return samplersIn(builder.uniforms.vertex) + samplersIn(builder.uniforms.fragment);
+}
+
+function samplersIn(uniforms: readonly BuiltUniform[]): number {
+  return uniforms.filter(({ type }) => SAMPLER_TYPES.has(type)).length;
 }
 
 /** A uniform of a build: the node it reads, and its stage's block for a buffer. */

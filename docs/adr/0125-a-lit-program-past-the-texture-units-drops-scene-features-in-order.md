@@ -9,9 +9,9 @@ WebGL 2 promises 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNIT
 
 ## Decision
 
-**A Forward+ program that declares more fragment samplers than the device has builds again without scene features, in a fixed order, until it fits.**
+**A Forward+ program that declares more samplers than the device has texture units builds again without scene features, in a fixed order, until it fits.**
 
-- The nodes handler counts the fragment samplers of each build against `renderer.capabilities.maxTextures`. A build past the limit asks its material to drop features, then builds again.
+- The nodes handler counts the samplers of both stages of each build against `renderer.capabilities.maxTextures`, as three gives each sampler of a program its own unit. A skinned or MultiMesh draw reads one in its vertex stage. A build past the limit asks its material to drop features, then builds again.
 - The order: SSR, SSIL, SSAO, volumetric fog, decals, light projectors, area lights, reflection probes, the soft shadows of omni and spot lights, then the soft shadows of suns. Each feature clears a specialisation constant that folds its textures out of the program.
 - The material's own maps, the sky radiance, the DFG table, the shadow atlases and the lightmap stay. A program that does not fit with every feature dropped fails, as in Godot's Compatibility renderer.
 - A scene with no reflection probe folds the probe loop out, as Godot's mobile `sc_reflection_probes` does (`scene_forward_mobile.glsl:1770`). So a probe costs a unit only where a scene holds one.
