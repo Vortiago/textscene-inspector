@@ -142,6 +142,10 @@ describe('sceneHeldLights', () => {
 
     expect(sceneHeldLights(scene)).toEqual({ omni: true, spot: false });
   });
+
+  it('names none in a scene whose lights no frame published (edge case)', () => {
+    expect(sceneHeldLights(new THREE.Scene())).toEqual({ omni: false, spot: false });
+  });
 });
 
 describe('sceneLightsBefore', () => {

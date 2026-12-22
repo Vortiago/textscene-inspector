@@ -43,13 +43,14 @@ export class RenderedLights {
   constructor(private readonly holds: (light: PositionalLight) => boolean) {}
 
   /**
-   * Takes the lights a render through `camera` shows, last in the scene first (renderer_scene_cull.cpp:531).
+   * Takes the lights a render through `camera` shows, last in the scene first.
    * @perFrame
    */
   show(lights: readonly PositionalLight[], camera: THREE.Camera): void {
     cameraFrustum(camera, frustum);
     let count = 0;
     let rowCount = 0;
+    // renderer_scene_cull.cpp:531
     for (let index = lights.length - 1; index >= 0; index--) {
       const light = lights[index]!;
       if (!this.holds(light)) continue;
@@ -106,7 +107,8 @@ export class RenderedLights {
   }
 }
 
-/** Past its fade a light takes no row, while one of no energy does (rasterizer_scene_gles3.cpp:1791-1800). */
+/** Past its fade a light takes no row, while one of no energy does. */
 function isFadedOut({ energy, lightEnergy = 0 }: PositionalLight): boolean {
+  // rasterizer_scene_gles3.cpp:1791-1800
   return energy === 0 && lightEnergy !== 0;
 }

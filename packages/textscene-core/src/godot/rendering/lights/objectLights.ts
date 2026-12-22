@@ -65,8 +65,9 @@ export function boxesOverlap({ min, max }: Box, other: Box): boolean {
   );
 }
 
-/** Rounds as an `AABB` does (aabb.h:131-133), or lights set out evenly tie where Godot's do not. */
+/** Rounded to 32 bits at each step: without that, lights set out evenly tie where Godot's do not. */
 function centreOf(min: number, max: number): number {
+  // aabb.h:131-133
   return fround(fround(min) + fround(sizeOf(min, max) * 0.5));
 }
 

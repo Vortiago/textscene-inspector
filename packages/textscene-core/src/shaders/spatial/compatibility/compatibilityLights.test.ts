@@ -156,11 +156,28 @@ describe('the light types a program reads', () => {
 });
 
 describe('heldLightDefines', () => {
-  it('leaves out both types until a render tells which the scene holds', () => {
+  /** The defines of a program once the scene holds the types whose `disable` constants are off. */
+  function definesWithout(...disabled: readonly string[]) {
     const uniforms = new TemplateUniforms();
     declareHeldLights(uniforms);
-    expect(heldLightDefines(uniforms.specialisations)).toBe(
-      '#define DISABLE_LIGHT_OMNI\n#define DISABLE_LIGHT_SPOT\n'
-    );
+    for (const name of disabled) uniforms.specialisations.get(name)!.value = false;
+    return heldLightDefines(uniforms.specialisations);
+  }
+
+  it('leaves out both types until a render tells which the scene holds', () => {
+    expect(definesWithout()).toBe('#define DISABLE_LIGHT_OMNI\n#define DISABLE_LIGHT_SPOT\n');
+  });
+
+  it('leaves out the type the scene holds none of', () => {
+    expect(definesWithout('disable_light_omni')).toBe('#define DISABLE_LIGHT_SPOT\n');
+    expect(definesWithout('disable_light_spot')).toBe('#define DISABLE_LIGHT_OMNI\n');
+  });
+
+  it('leaves out nothing in a scene that holds both', () => {
+    expect(definesWithout('disable_light_omni', 'disable_light_spot')).toBe('');
+  });
+
+  it('leaves out nothing for a program that declared no types (edge case)', () => {
+    expect(heldLightDefines(new Map())).toBe('');
   });
 });

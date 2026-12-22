@@ -152,16 +152,32 @@ function shadowOf(overrides: Partial<PositionalShadow> = {}): PositionalShadow {
 }
 
 describe('writeLightRow', () => {
-  it('writes each member where the layout puts it, from the row it is given', () => {
-    const light = lightAt(1, 2, -3, { range: 4, size: 0.5, bakeMode: 1, specular: 0.75, spotAngle: 60 });
+  /** Two rows of GLES3's layout, with `light` in the second. */
+  function secondRowOf(light: PositionalLight) {
     const words = new Uint32Array(2 * GLES3_LIGHT_DATA_WORDS);
     const target = { floats: new Float32Array(words.buffer), words };
     writeLightRow(light, AT_ORIGIN, target, GLES3_LIGHT_DATA_ROW, GLES3_LIGHT_DATA_WORDS);
-    const row = target.floats.subarray(GLES3_LIGHT_DATA_WORDS);
+    return { words, row: target.floats.subarray(GLES3_LIGHT_DATA_WORDS) };
+  }
+
+  it('writes each member where the layout puts it, from the row it is given', () => {
+    const { words, row } = secondRowOf(
+      lightAt(1, 2, -3, { range: 4, size: 0.5, bakeMode: 1, specular: 0.75, spotAngle: 60 })
+    );
 
     expect(words.subarray(0, GLES3_LIGHT_DATA_WORDS).every((word) => word === 0)).toBe(true);
     expect([...row.subarray(0, 8)]).toEqual([1, 2, -3, 0.25, 0, 0, -1, 0.5]);
     expect([row[13], row[14], words[GLES3_LIGHT_DATA_WORDS + 19]]).toEqual([f(0.5), 1.5, 1]);
+  });
+
+  it('scales the colour by the energy times PI, below zero for a negative light', () => {
+    const { row } = secondRowOf(lightAt(0, 0, 0, { energy: -2, color: new THREE.Color(1, 0.5, 0) }));
+    const { color } = GLES3_LIGHT_DATA_ROW;
+    expect([...row.subarray(color, color + 3)]).toEqual([f(-2 * Math.PI), f(-Math.PI), -0]);
+  });
+
+  it('takes a range of 0 as 0.001 (edge case)', () => {
+    expect(secondRowOf(lightAt(0, 0, 0, { range: 0 })).row[GLES3_LIGHT_DATA_ROW.invRadius]).toBe(1000);
   });
 });
 
@@ -174,8 +190,20 @@ describe('EVERYWHERE', () => {
 describe('growBoxes', () => {
   it('adds the box it returns to the pool', () => {
     const pool: THREE.Box3[] = [];
-    expect([growBoxes(pool), growBoxes(pool)]).toEqual(pool);
+    expect(growBoxes(pool)).toBe(pool[0]);
+  });
+
+  it('keeps the boxes the pool holds', () => {
+    const held = new THREE.Box3();
+    const pool = [held];
+    growBoxes(pool);
+    expect(pool[0]).toBe(held);
     expect(pool).toHaveLength(2);
+  });
+
+  it('returns a box of its own on each call (edge case)', () => {
+    const pool: THREE.Box3[] = [];
+    expect(growBoxes(pool)).not.toBe(growBoxes(pool));
   });
 });
 

@@ -30,6 +30,12 @@ describe('rankRows', () => {
     expect(rankedRing()).toEqual([8, 1, 0, 7, 6, 5, 4, 3, 2]);
   });
 
+  it('ranks a lone lamp first', () => {
+    const rows: Writable<PositionalLight>[] = [lightAt(0, 0, 0)];
+    rankRows(rows);
+    expect(rows[0]!.pairingRank).toBe(0);
+  });
+
   it('ranks nothing in a scene with no light (edge case)', () => {
     expect(() => rankRows([])).not.toThrow();
   });

@@ -31,10 +31,10 @@ export const LIGHT_DATA_ROW = {
   projectorRect: 52,
 } as const;
 
-/** GLES3's `LightData` in std140 words (`rasterizer_scene_gles3.h:183-200`). */
+/** `LightData`: `rasterizer_scene_gles3.h:183-200` */
 export const GLES3_LIGHT_DATA_WORDS = 20;
 
-/** Each member's first word in a row of GLES3's `LightData` (`rasterizer_scene_gles3.h:183-200`). */
+/** The first word of each member in a std140 row. */
 export const GLES3_LIGHT_DATA_ROW = {
   position: 0,
   invRadius: 3,

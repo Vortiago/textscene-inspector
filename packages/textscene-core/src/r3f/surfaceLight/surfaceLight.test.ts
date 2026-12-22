@@ -293,10 +293,22 @@ describe('renderedSuns', () => {
 });
 
 describe('surfaceLightEnergy', () => {
-  it('reads the declared light_energy, and nothing for a light without one', () => {
+  /** The energy read back from a light that declares `lightEnergy`. */
+  function energyOf(lightEnergy?: number) {
     const light = new THREE.PointLight(0xffffff, 5);
-    expect(surfaceLightEnergy(light)).toBeUndefined();
-    Object.assign(light.userData, surfaceLightUserData({ ...OWN, lightEnergy: -2 }));
-    expect(surfaceLightEnergy(light)).toBe(-2);
+    Object.assign(light.userData, surfaceLightUserData({ ...OWN, lightEnergy }));
+    return surfaceLightEnergy(light);
+  }
+
+  it.each([-2, 0])('reads a declared light_energy of %d', (energy) => {
+    expect(energyOf(energy)).toBe(energy);
+  });
+
+  it('is undefined for a light that declares none (edge case)', () => {
+    expect(energyOf()).toBeUndefined();
+  });
+
+  it('is undefined for a light that declares nothing at all (error case)', () => {
+    expect(surfaceLightEnergy(new THREE.PointLight(0xffffff, 5))).toBeUndefined();
   });
 });

@@ -54,7 +54,7 @@ const shown = {
   projection: new THREE.Matrix4(),
 };
 
-/** The light list of one draw (rasterizer_scene_gles3.cpp:3608-3617). */
+// rasterizer_scene_gles3.cpp:3608-3617
 const DRAWN_LIGHT_BINDINGS: readonly Binding<undefined>[] = [
   /** @perFrame */
   { uniform: 'omni_light_count', godot: 'rasterizer_scene_gles3.cpp:3610', value: () => omni.count },

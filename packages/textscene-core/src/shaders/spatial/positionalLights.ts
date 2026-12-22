@@ -205,7 +205,7 @@ export function writeLightRow(
 ): void {
   position.setFromMatrixPosition(light.transform).applyMatrix4(view);
   direction.set(0, 0, -1).transformDirection(light.transform).transformDirection(view);
-  // Without physical light units, the energy takes PI (`light_storage.cpp:865-885`).
+  // `light_storage.cpp:865-885`
   const energy = light.energy * Math.PI;
   const { r, g, b } = light.color;
   position.toArray(floats, at + row.position);
