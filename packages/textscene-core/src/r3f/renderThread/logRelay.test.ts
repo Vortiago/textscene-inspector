@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
 import { setLogAdapter, type LogAdapter, type LogLevel } from '@textscene/utils/logger';
 import { channelPair } from './portChannel.testkit';
-import { logWorkerLines, pageLogAdapter, type LogRelayProtocol } from './logRelay.js';
+import { logWorkerLines, PAGE_LINES_KEPT, pageLogAdapter, type LogRelayProtocol } from './logRelay.js';
 
 const delivered = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -10,11 +11,16 @@ function relayed() {
   const page: LogAdapter = { trace: vi.fn(), debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   setLogAdapter(page);
   const channel = channelPair<LogRelayProtocol>();
-  logWorkerLines(channel.page);
-  return { page, worker: pageLogAdapter(channel.worker), channel };
+  const stop = logWorkerLines(channel.page);
+  stops.push(stop);
+  return { page, worker: pageLogAdapter(channel.worker), channel, stop };
 }
 
-afterEach(() => setLogAdapter(null));
+const stops: (() => void)[] = [];
+afterEach(() => {
+  stops.splice(0).forEach((stop) => stop());
+  setLogAdapter(null);
+});
 
 describe('the log relay', () => {
   it.each<LogLevel>(['trace', 'debug', 'info', 'warn', 'error'])(
@@ -79,6 +85,81 @@ describe('the log relay', () => {
   it('drops a line the worker logs after its channel closes (edge case)', async () => {
     const { page, worker, channel } = relayed();
     channel.worker.close();
+
+    worker.warn('[material] a line');
+    await delivered();
+
+    expect(page.warn).not.toHaveBeenCalled();
+  });
+
+  it("logs no copy of a line the page logged, as the worker's scene runs the page's scene code again", async () => {
+    const { page, worker } = relayed();
+    logger.warn('[Parser] Orphaned node');
+
+    worker.warn('[Parser] Orphaned node');
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledOnce();
+  });
+
+  it('logs each copy past the lines of that text the page logged', async () => {
+    const { page, worker } = relayed();
+    logger.warn('[Parser] Orphaned node');
+
+    worker.warn('[Parser] Orphaned node');
+    worker.warn('[Parser] Orphaned node');
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs each line the worker logs twice, when the page logged none of that text', async () => {
+    const { page, worker } = relayed();
+
+    worker.warn('[material] a line');
+    worker.warn('[material] a line');
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a worker line the page logged at another level', async () => {
+    const { page, worker } = relayed();
+    logger.info('[Parser] Orphaned node');
+
+    worker.warn('[Parser] Orphaned node');
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledOnce();
+  });
+
+  it('forgets the oldest line the page logged past the lines it keeps (edge case)', async () => {
+    const { page, worker } = relayed();
+    logger.warn('[Parser] Orphaned node');
+    for (let line = 0; line < PAGE_LINES_KEPT; line++) logger.info(`[Panel] line ${line}`);
+
+    worker.warn('[Parser] Orphaned node');
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a line the page logged again past the lines it logged since the first (edge case)', async () => {
+    const { page, worker } = relayed();
+    logger.warn('[Parser] Orphaned node');
+    for (let line = 1; line < PAGE_LINES_KEPT; line++) logger.info(`[Panel] line ${line}`);
+    logger.warn('[Parser] Orphaned node');
+    logger.info('[Panel] one line more');
+
+    worker.warn('[Parser] Orphaned node');
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs nothing the worker sends after its stop (edge case)', async () => {
+    const { page, worker, stop } = relayed();
+    stop();
 
     worker.warn('[material] a line');
     await delivered();

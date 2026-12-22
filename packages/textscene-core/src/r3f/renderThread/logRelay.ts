@@ -47,7 +47,7 @@ function errorText({ name, message, stack }: Error): string {
   return stack.startsWith(heading) ? stack : `${heading}\n${stack}`;
 }
 
-/** An array or a plain object, which JSON writes whole. A node of three would write its geometry. */
+/** An array or a plain object, which JSON writes as data. A node of three or other class instance is not. */
 function isPlainData(detail: unknown): boolean {
   if (Array.isArray(detail)) return true;
   if (typeof detail !== 'object' || detail === null) return false;
@@ -55,7 +55,48 @@ function isPlainData(detail: unknown): boolean {
   return prototype === Object.prototype || prototype === null;
 }
 
-/** Logs each line the worker sends with the page's logger. */
-export function logWorkerLines(channel: PageChannel<LogRelayProtocol>): void {
-  channel.on('log', ({ level, message, details }) => logger[level](message, ...details));
+/** A page line that no worker line copies, such as a panel's, would otherwise stay for the view's life. */
+export const PAGE_LINES_KEPT = 256;
+
+/** Logs each worker line with the page's logger, but a copy of a page line, until the returned stop. */
+export function logWorkerLines(channel: PageChannel<LogRelayProtocol>): () => void {
+  const pageLines = new Map<string, number>();
+  let isRelaying = false;
+  const stopListening = logger.listenToLog((level, message) => {
+    if (!isRelaying) keepLine(pageLines, lineKey(level, message));
+  });
+  const stopRelaying = channel.on('log', ({ level, message, details }) => {
+    // A copy: the worker's scene runs the page's scene code on the same commands.
+    if (takeLine(pageLines, lineKey(level, message))) return;
+    isRelaying = true;
+    try {
+      logger[level](message, ...details);
+    } finally {
+      isRelaying = false;
+    }
+  });
+  return () => {
+    stopListening();
+    stopRelaying();
+  };
+}
+
+// The level and the text alone: an Error's stack differs between the page's bundle and the worker's.
+const lineKey = (level: LogLevel, message: string): string => `${level} ${message}`;
+
+function keepLine(pageLines: Map<string, number>, key: string): void {
+  const count = pageLines.get(key) ?? 0;
+  // Deleted first, as a Map keeps a key at its first place: the line forgotten is the one logged longest ago.
+  pageLines.delete(key);
+  pageLines.set(key, count + 1);
+  if (pageLines.size > PAGE_LINES_KEPT) pageLines.delete(pageLines.keys().next().value!);
+}
+
+/** Whether `pageLines` held a line of `key`, which this takes. */
+function takeLine(pageLines: Map<string, number>, key: string): boolean {
+  const count = pageLines.get(key);
+  if (count === undefined) return false;
+  if (count === 1) pageLines.delete(key);
+  else pageLines.set(key, count - 1);
+  return true;
 }

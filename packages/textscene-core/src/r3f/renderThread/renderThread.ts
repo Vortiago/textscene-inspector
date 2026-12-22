@@ -94,7 +94,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   let failed = (reason: string): void => void reason;
   channel.send('environment', pageEnvironment());
   const stopRecording = recordWorkerFrames(channel);
-  logWorkerLines(channel);
+  const stopLogging = logWorkerLines(channel);
   const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));
   channel.on('askFrame', pageFrames.ask);
   const transport = servePageTransport(channel);
@@ -172,6 +172,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       failed = listener;
     },
     dispose() {
+      stopLogging();
       stopRecording();
       jobs.dispose();
       transport.dispose();

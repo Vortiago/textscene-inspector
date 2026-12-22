@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { messageOf, setLogAdapter, warnOfCameraFailure, type LogAdapter } from './logger.js';
+import {
+  listenToLog,
+  messageOf,
+  setLogAdapter,
+  warn,
+  warnOfCameraFailure,
+  type LogAdapter,
+} from './logger.js';
 
 afterEach(() => setLogAdapter(null));
 
@@ -27,5 +34,36 @@ describe('warnOfCameraFailure', () => {
 
   it('logs nothing with no adapter', () => {
     expect(() => warnOfCameraFailure('stage refused')).not.toThrow();
+  });
+});
+
+describe('listenToLog', () => {
+  it('hands the listener each line, with its level and details', () => {
+    const listener = vi.fn();
+    const stop = listenToLog(listener);
+
+    warn('[Parser] a line', 'a detail');
+    stop();
+
+    expect(listener).toHaveBeenCalledWith('warn', '[Parser] a line', ['a detail']);
+  });
+
+  it('hands the listener a line no adapter takes (edge case)', () => {
+    const listener = vi.fn();
+    const stop = listenToLog(listener);
+
+    warn('[Parser] a line');
+    stop();
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('hands the listener no line after its stop', () => {
+    const listener = vi.fn();
+    listenToLog(listener)();
+
+    warn('[Parser] a line');
+
+    expect(listener).not.toHaveBeenCalled();
   });
 });

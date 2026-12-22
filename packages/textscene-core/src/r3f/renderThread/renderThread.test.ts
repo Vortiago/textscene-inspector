@@ -24,6 +24,15 @@ describe('createRenderThread', () => {
     expect(warn).toHaveBeenCalledWith('[material] a line');
   });
 
+  it("stops listening to the page's lines once disposed", () => {
+    const stop = vi.fn();
+    vi.spyOn(logger, 'listenToLog').mockReturnValue(stop);
+
+    createRenderThread(fakeRenderWorker()).dispose();
+
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it('sends the worker the page’s environment before anything else', () => {
     const worker = fakeRenderWorker();
 

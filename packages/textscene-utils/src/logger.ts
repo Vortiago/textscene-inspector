@@ -14,24 +14,43 @@ export function setLogAdapter(newAdapter: LogAdapter | null): void {
   adapter = newAdapter;
 }
 
+export type LogListener = (level: LogLevel, message: string, details: readonly unknown[]) => void;
+
+/** Written only by `listenToLog` and the stop it returns. */
+const listeners = new Set<LogListener>();
+
+/**
+ * Hands `listener` each line from now on, whatever the adapter, until the returned stop.
+ * @canonical Hear every line the logger logs
+ */
+export function listenToLog(listener: LogListener): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function log(level: LogLevel, message: string, details: unknown[]): void {
+  for (const listener of listeners) listener(level, message, details);
+  adapter?.[level](message, ...details);
+}
+
 export function trace(message: string, ...args: unknown[]): void {
-  adapter?.trace(message, ...args);
+  log('trace', message, args);
 }
 
 export function debug(message: string, ...args: unknown[]): void {
-  adapter?.debug(message, ...args);
+  log('debug', message, args);
 }
 
 export function info(message: string, ...args: unknown[]): void {
-  adapter?.info(message, ...args);
+  log('info', message, args);
 }
 
 export function warn(message: string, ...args: unknown[]): void {
-  adapter?.warn(message, ...args);
+  log('warn', message, args);
 }
 
 export function error(message: string, ...args: unknown[]): void {
-  adapter?.error(message, ...args);
+  log('error', message, args);
 }
 
 /**
