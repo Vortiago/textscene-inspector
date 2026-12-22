@@ -21,7 +21,7 @@ import { useTiledUpload } from './tiledUpload/useTiledUpload';
 import { useDisposeOnRelease } from './useDisposeOnRelease';
 import { isLiveTarget } from './liveTargets';
 import { useUvWindow } from './useUvWindow';
-import { FULL_UV_WINDOW, regionUvWindow, type UvWindow } from './uvWindow';
+import { canvasRegionUvWindow, FULL_UV_WINDOW, type UvWindow } from './uvWindow';
 import type { Rect2 } from '../godot/math/rect2';
 import type { Vector2 } from '../godot/math/vector';
 
@@ -74,7 +74,7 @@ function resolveWindow(
 ) {
   if (!window || 'repeat' in window) return window;
   const size = retainedImageSize(source, view) ?? imageSize(source?.image);
-  return size ? regionUvWindow(window, { x: size.width, y: size.height }) : FULL_UV_WINDOW;
+  return size ? canvasRegionUvWindow(window, { x: size.width, y: size.height }) : FULL_UV_WINDOW;
 }
 
 /**

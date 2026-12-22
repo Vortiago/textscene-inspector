@@ -6,6 +6,7 @@
  */
 
 import { maxOf } from '../../../../godot/math/extremes.js';
+import { roundf } from '../../../../godot/math/realMath.js';
 import { perObject } from '@textscene/utils/perObject';
 import { identityKey } from '../../../../utils/identityKey';
 import { recentlyRead } from '../../../../utils/recentlyRead';
@@ -831,7 +832,7 @@ function pairKerning26_6(kerning: PairKerning, unitsPerEm: number, xScale16_16: 
   let kerning26_6 = 0;
   for (const { units, deltaUnits } of kerning) {
     kerning26_6 += Math.floor((units * xMult + 32768) / FIXED_16_16_ONE);
-    if (deltaUnits !== 0) kerning26_6 += roundHalfAwayFromZero(Math.fround(Math.fround(deltaUnits) * xMultf));
+    if (deltaUnits !== 0) kerning26_6 += roundf(Math.fround(Math.fround(deltaUnits) * xMultf));
   }
   return kerning26_6;
 }
@@ -846,11 +847,6 @@ function harfBuzzScale(unitsPerEm: number, xScale16_16: number): { xMult: number
     xMult: Math.trunc((xScale * FIXED_16_16_ONE) / unitsPerEm),
     xMultf: Math.fround(xScale / unitsPerEm),
   };
-}
-
-/** C's `roundf`: to the nearest whole number, a half away from zero. */
-function roundHalfAwayFromZero(value: number): number {
-  return Math.sign(value) * Math.round(Math.abs(value));
 }
 
 /** The design units of `kerning` with its deltas, for a face that scales by its own `pxPerUnit`. */

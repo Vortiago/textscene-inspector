@@ -24,6 +24,10 @@ describe('radialRelativeCenter (texture_progress_bar.cpp:245-256)', () => {
     expect(radialRelativeCenter({ x: 10, y: 10 }, { x: 100, y: 100 })).toEqual({ x: 1, y: 1 });
   });
 
+  it('centres within a negative size, as its midpoint over its own size is positive', () => {
+    expect(radialRelativeCenter({ x: -64, y: 16 }, { x: 8, y: 0 })).toEqual({ x: 24 / 64, y: 0.5 });
+  });
+
   it('is the origin for an invalid (zero-size) texture (progress.is_null() guard, :246-248)', () => {
     expect(radialRelativeCenter({ x: 0, y: 0 }, { x: 5, y: 5 })).toEqual({ x: 0, y: 0 });
   });

@@ -218,6 +218,27 @@ describe('textureButtonDraw — STRETCH_KEEP_ASPECT (4) / STRETCH_KEEP_ASPECT_CE
   });
 });
 
+// texture_button.cpp:181-220 has no test of the size, so each mode takes the signed one.
+describe('textureButtonDraw — a PlaceholderTexture2D of negative size', () => {
+  const RECT = { x: 300, y: 100 };
+  const NEGATIVE = { x: -48, y: 32 };
+
+  it('keeps the signed size, which mirrors, under STRETCH_KEEP and STRETCH_KEEP_CENTERED', () => {
+    expect(textureButtonDraw(RECT, NEGATIVE, 2)).toMatchObject({ offset: { x: 0, y: 0 }, size: NEGATIVE });
+    expect(textureButtonDraw(RECT, NEGATIVE, 3)).toMatchObject({ offset: { x: 174, y: 34 }, size: NEGATIVE });
+  });
+
+  it('fits the signed aspect under STRETCH_KEEP_ASPECT', () => {
+    expect(textureButtonDraw(RECT, NEGATIVE, 4).size).toEqual({ x: -150, y: 100 });
+  });
+
+  it('crops a negative region under STRETCH_KEEP_ASPECT_COVERED', () => {
+    // scale = max(300/-48, 100/-32) = -3.125: region.y = abs((100 - 100) / scale) / 2, size = rect / scale.
+    const { region } = textureButtonDraw(RECT, { x: -48, y: -32 }, 6);
+    expect(region).toEqual({ x: 24, y: 0, w: -96, h: -32 });
+  });
+});
+
 describe('textureButtonDraw — STRETCH_KEEP_ASPECT_COVERED (6)', () => {
   it('fills the control rect and crops a texture-pixel-space region', () => {
     // textureSize (100,50), rectSize (60,60): scaleX=0.6, scaleY=1.2, scale=1.2.

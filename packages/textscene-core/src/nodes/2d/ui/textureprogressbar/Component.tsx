@@ -10,7 +10,6 @@ import * as THREE from 'three';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { controlLayoutOrder, painterView } from '../../../../r3f/controls/native/solveTree';
-import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { multiplyModulate, WHITE_MODULATE, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
 import {
   useCanvasItemViewSampler,
@@ -24,7 +23,7 @@ import { retainedImageSize, useDrawnPixelWindow } from '../../../../r3f/useTextu
 import { hasChangingBacking } from '../../../../shaders/uniforms/changingBacking';
 import { fractionOfAtlas } from '../../../../r3f/textureAtlas/atlasFraction';
 import { atlasTextureSize } from '../../../../resources/textures/atlastexture/decode';
-import { FULL_UV_WINDOW, regionUvWindow } from '../../../../r3f/uvWindow';
+import { canvasRegionUvWindow, FULL_UV_WINDOW, regionUvWindow } from '../../../../r3f/uvWindow';
 import { useUvWindow } from '../../../../r3f/useUvWindow';
 import { rangeRatio } from '../shared/range';
 import { ninePatchGeometry } from '../../../../r3f/controls/native/ninePatchGeometry';
@@ -169,7 +168,7 @@ function useNinePatch(
 function useCroppedTexture(layer: Layer, region: Rect2 | undefined): THREE.Texture | null {
   const { texture, textureSize, direct } = layer;
   const { textureColorSpace } = useCanvasColorSpace();
-  const window = region && textureSize && regionUvWindow(region, textureSize);
+  const window = region && textureSize && canvasRegionUvWindow(region, textureSize);
   useUvWindow(direct ? texture : null, window ?? FULL_UV_WINDOW);
   const view = useRectTextureView(
     direct ? null : layer,
@@ -195,27 +194,17 @@ function ImageLayer({
   renderOrder: number;
 }) {
   const { texture, size, icon } = layer;
-  if (!texture) return null;
-  return icon ? (
+  const rect = icon ?? (size && { x: 0, y: 0, w: size.x, h: size.y });
+  if (!rect) return null;
+  return (
     <PositionedIcon
-      rect={icon}
+      rect={rect}
       texture={texture}
-      clipUv={layer.sheetCell?.filterClip}
+      clipUv={icon && layer.sheetCell?.filterClip}
       color={color}
       opacity={opacity}
       renderOrder={renderOrder}
     />
-  ) : (
-    size && (
-      <ControlQuad
-        width={size.x}
-        height={size.y}
-        map={texture}
-        color={color}
-        opacity={opacity}
-        renderOrder={renderOrder}
-      />
-    )
   );
 }
 

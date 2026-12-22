@@ -120,21 +120,22 @@ function imageSizePx(
   naturalSize?: Vector2 | null
 ): Vector2 | null {
   const hasRegion = region !== undefined && region.w > 0 && region.h > 0; // Rect2::has_area().
+  // `add_image` refuses an image that is zero on a side (:4211-4212).
+  const image = naturalSize && naturalSize.x !== 0 && naturalSize.y !== 0 ? naturalSize : null;
   if (widthPx > 0) {
     if (heightPx > 0) return { x: widthPx, y: heightPx };
     if (hasRegion) return { x: widthPx, y: (region!.h * widthPx) / region!.w };
-    if (naturalSize && naturalSize.x > 0) return { x: widthPx, y: (naturalSize.y * widthPx) / naturalSize.x };
+    // The texture's own aspect is integer arithmetic, a region's is not (:4131-4133,4142-4144).
+    if (image) return { x: widthPx, y: Math.trunc((image.y * widthPx) / image.x) };
     return null;
   }
   if (heightPx > 0) {
     if (hasRegion) return { x: (region!.w * heightPx) / region!.h, y: heightPx };
-    if (naturalSize && naturalSize.y > 0)
-      return { x: (naturalSize.x * heightPx) / naturalSize.y, y: heightPx };
+    if (image) return { x: Math.trunc((image.x * heightPx) / image.y), y: heightPx };
     return null;
   }
   if (hasRegion) return { x: region!.w, y: region!.h };
-  if (naturalSize) return { x: naturalSize.x, y: naturalSize.y };
-  return null;
+  return image;
 }
 
 /**

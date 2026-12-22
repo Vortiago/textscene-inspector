@@ -301,6 +301,13 @@ describe('lineEditRightIconSize: LineEdit::_get_right_icon_size (line_edit.cpp:3
     ).toEqual({ x: 40, y: 20 });
   });
 
+  it('FIT_TO_LINE_EDIT keeps the sign of a negative natural size', () => {
+    // icon_width = -32*30/16 = -60, never over the control width; icon_height = 30.
+    expect(
+      lineEditRightIconSize({ x: -32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 40, y: 30 }, 1)
+    ).toEqual({ x: -60, y: 30 });
+  });
+
   it('FIT_TO_LINE_EDIT applies right_icon_scale to its own result only', () => {
     expect(
       lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 100, y: 30 }, 0.5)

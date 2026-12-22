@@ -46,11 +46,9 @@ describe('textureRectMinimumSize (texture_rect.cpp:107-133)', () => {
     expect(textureRectMinimumSize(node({ expandMode: 0 }, TEXTURE), ctx())).toEqual({ x: 320, y: 160 });
   });
 
-  // A texture whose image never got dimensions caches as a real 0x0 entry, so the null check
-  // lets it through. FIT_*_PROPORTIONAL divides by it, and `combinedMinimumSize` would spread
-  // the NaN into the parent's minimum and every sibling's rect.
-  it('treats a degenerate 0x0 texture as no texture, in the branches that divide by it', () => {
-    for (const expandMode of [2, 3, 4, 5]) {
+  // FIT_*_PROPORTIONAL divides by the size, and the NaN would spread into every sibling's rect.
+  it('is a finite size for a texture that reports size 0', () => {
+    for (const expandMode of [0, 1, 2, 3, 4, 5]) {
       expect(textureRectMinimumSize(node({ expandMode }, { x: 0, y: 0 }), ctx())).toEqual({ x: 0, y: 0 });
     }
   });
@@ -136,6 +134,19 @@ describe('textureRectMinimumSize — SolveContext.tentativeRect closes the self-
       ctxWithTentative({ x: 0, y: 0, w: 50, h: 10 })
     );
     expect(result).toEqual({ x: 0, y: 25 });
+  });
+
+  // `TextureRect.get_minimum_size()` in Godot 4.6.3, for a PlaceholderTexture2D in a control 90 px high.
+  it.each([
+    [{ x: -48, y: 32 }, [-48, 90, -135]],
+    [{ x: 48, y: -32 }, [48, 90, -135]],
+    [{ x: -48, y: -32 }, [-48, 90, 135]],
+    [{ x: 0, y: 0 }, [0, 90, 0]],
+    [{ x: 0, y: 32 }, [0, 90, 0]],
+  ])('is as wide as Godot says for a texture of size %o', (size, widths) => {
+    const tall = ctxWithTentative({ x: 0, y: 0, w: 0, h: 90 });
+    const width = (expandMode: number) => textureRectMinimumSize(node({ expandMode }, size), tall).x;
+    expect([width(0), width(2), width(3)]).toEqual(widths);
   });
 
   it('EXPAND_KEEP_SIZE (0) and EXPAND_IGNORE_SIZE (1) never consult the tentative rect at all', () => {
@@ -303,6 +314,40 @@ describe('textureRectDraw (texture_rect.cpp:33-100, NOTIFICATION_DRAW)', () => {
     const draw = textureRectDraw(RECT, { x: 0, y: 160 }, 4);
     expect(Number.isFinite(draw.size.x)).toBe(true);
     expect(Number.isFinite(draw.size.y)).toBe(true);
+  });
+});
+
+describe('textureRectDraw — a PlaceholderTexture2D of negative size', () => {
+  const RECT = { x: 300, y: 100 };
+
+  it('keeps the signed size, which mirrors, under STRETCH_KEEP and STRETCH_KEEP_CENTERED (:53-58)', () => {
+    expect(textureRectDraw(RECT, { x: -48, y: 32 }, 2)).toMatchObject({
+      offset: { x: 0, y: 0 },
+      size: { x: -48, y: 32 },
+    });
+    expect(textureRectDraw(RECT, { x: -48, y: 32 }, 3)).toMatchObject({
+      offset: { x: 174, y: 34 },
+      size: { x: -48, y: 32 },
+    });
+  });
+
+  it('fits the signed aspect under STRETCH_KEEP_ASPECT (:59-77)', () => {
+    expect(textureRectDraw(RECT, { x: -48, y: 32 }, 4).size).toEqual({ x: -150, y: 100 });
+  });
+
+  it('draws the whole texture where the covered region has no area (:95-99)', () => {
+    // scale = max(300/-48, 100/-32) = -3.125, so the region is (-96, -32) big.
+    expect(textureRectDraw(RECT, { x: -48, y: -32 }, 6)).toEqual({
+      offset: { x: 0, y: 0 },
+      size: RECT,
+      region: undefined,
+      tile: false,
+    });
+  });
+
+  it('crops the texture where one negative side leaves the covered region an area (:79-89)', () => {
+    // scale = max(300/-48, 100/32) = 3.125. region = (abs(-150-300), 0) / 3.125 / 2, (300, 100) / 3.125.
+    expect(textureRectDraw(RECT, { x: -48, y: 32 }, 6).region).toEqual({ x: 72, y: 0, w: 96, h: 32 });
   });
 });
 

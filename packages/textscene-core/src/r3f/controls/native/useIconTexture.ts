@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useWindowedCanvas2DTexture } from '../../canvas2DTextureDecode';
-import { FULL_UV_WINDOW, regionUvWindow } from '../../uvWindow';
+import { canvasRegionUvWindow, FULL_UV_WINDOW } from '../../uvWindow';
 import { atlasDraw, atlasRectRegion } from '../../canvasShader/canvasCommands';
 import { applyViewSampler } from '../../../resources/textures/textureView';
 import { retainedImageSize, useWindowedTextureView } from '../../useTextureView';
@@ -176,7 +176,7 @@ export function useIconRectVariant(icon: IconView | null): IconView | null {
     // A margin can extend outside the reported size. Only draw_rect cuts it, atlas_texture.cpp:158-178.
     const clipped = draw.source.w !== cell.region.w || draw.source.h !== cell.region.h;
     const image = clipped && imageSize(source.image);
-    const window = image ? regionUvWindow(draw.source, { x: image.width, y: image.height }) : null;
+    const window = image ? canvasRegionUvWindow(draw.source, { x: image.width, y: image.height }) : null;
     return { window, size, atlas: { cell, rect: draw.rect, scaleFrom, clipUv: draw.clipUv } };
   }, [cell, source]);
   const copy = variant?.window ? source : null;

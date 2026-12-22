@@ -174,14 +174,14 @@ export function ninePatchGeometry(input: NinePatchInput): NinePatchGeometryBuffe
   if (textureSize.x <= 0 || textureSize.y <= 0) return buffers;
   if (regionSize.x === 0 && regionSize.y === 0) return buffers;
 
-  if (rectSize.x <= 0 || rectSize.y <= 0 || regionSize.x < 0 || regionSize.y < 0) return buffers;
+  if (rectSize.x <= 0 || rectSize.y <= 0) return buffers;
   if (!drawCenter && !(margin.left || margin.right || margin.top || margin.bottom)) return buffers;
   const columns = middleCount(rectSize.x, regionSize.x, margin.left, margin.right, axisH);
   const rows = middleCount(rectSize.y, regionSize.y, margin.top, margin.bottom, axisV);
   if (columns === null || rows === null) {
     pushQuad(buffers, 0, rectSize.x, 0, rectSize.y, 0, 1, 1, 0);
     buffers.tiled = input;
-    return buffers;
+    return mirrored(buffers, input);
   }
 
   const xCells = solveAxisCells(
@@ -218,5 +218,18 @@ export function ninePatchGeometry(input: NinePatchInput): NinePatchGeometryBuffe
     }
   }
 
+  return mirrored(buffers, input);
+}
+
+/** A negative source size mirrors the vertices, and the margins count from that edge (canvas.glsl:199). */
+function mirrored(
+  buffers: NinePatchGeometryBuffers,
+  { rectSize, regionSize }: NinePatchInput
+): NinePatchGeometryBuffers {
+  const { positions } = buffers;
+  for (let i = 0; i < positions.length; i += 3) {
+    if (regionSize.x < 0) positions[i] = rectSize.x - positions[i]!;
+    if (regionSize.y < 0) positions[i + 1] = rectSize.y - positions[i + 1]!;
+  }
   return buffers;
 }

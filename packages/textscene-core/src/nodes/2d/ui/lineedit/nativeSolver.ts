@@ -166,7 +166,8 @@ export function lineEditRightIconSize(
       // nothing invalidates its cache (control.cpp:1744-1757). So this is always `(0, 0)` here, and
       // only the draw-time call from `Component.tsx` sees a real `controlSize`.
       if (!controlSize) return { x: 0, y: 0 };
-      if (naturalSize.x <= 0 || naturalSize.y <= 0) return { x: 0, y: 0 }; // never divide by a degenerate natural size.
+      // Both sides are divisors.
+      if (naturalSize.x === 0 || naturalSize.y === 0) return { x: 0, y: 0 };
       let iconWidth = (naturalSize.x * controlSize.y) / naturalSize.y;
       let iconHeight = controlSize.y;
       if (iconWidth > controlSize.x) {

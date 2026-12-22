@@ -311,6 +311,42 @@ describe('ninePatchGeometry — region_rect windowing', () => {
   });
 });
 
+// canvas.glsl:199 mirrors the vertices, and :435-467 runs with the negative pixel size.
+describe('ninePatchGeometry — a negative source size', () => {
+  const input: NinePatchInput = {
+    ...BASE,
+    rectSize: { x: 100, y: 80 },
+    textureSize: { x: 40, y: 40 },
+    regionSize: { x: 40, y: 40 },
+  };
+
+  it('draws the whole source in reverse on that axis without margins', () => {
+    const plain = quads(ninePatchGeometry(input));
+    const mirrored = quads(ninePatchGeometry({ ...input, regionSize: { x: -40, y: 40 } }));
+    expect(mirrored).toHaveLength(1);
+    expect(plain[0]).toMatchObject({ x0: 0, x1: 100, y0: 0, y1: 80 });
+    expect(mirrored[0]).toMatchObject({ x0: 100, x1: 0, y0: 0, y1: 80 });
+  });
+
+  it('counts the margins from the mirrored edge, and the tail margin before the source', () => {
+    const margin = { left: 4, top: 0, right: 4, bottom: 0 };
+    const [head, middle, tail] = quads(
+      ninePatchGeometry({ ...input, regionSize: { x: -40, y: 40 }, margin })
+    );
+    // The tail samples texel -40 - (100 - pixel), and the middle spans the 4 to -44 between the margins.
+    expectQuadCloseTo(head!, { ...head!, x0: 100, x1: 96, u0: 0, u1: 0.1 });
+    expectQuadCloseTo(middle!, { ...middle!, x0: 96, x1: 4, u0: 0.1, u1: -1.1 });
+    expectQuadCloseTo(tail!, { ...tail!, x0: 4, x1: 0, u0: -1.1, u1: -1 });
+  });
+
+  it('mirrors the one quad whose margins the fragment stage maps', () => {
+    const margin = { left: -4, top: 0, right: 4, bottom: 0 };
+    const draw = ninePatchGeometry({ ...input, regionSize: { x: -40, y: -40 }, margin });
+    expect(quads(draw)).toMatchObject([{ x0: 100, x1: 0, y0: 80, y1: 0 }]);
+    expect(draw.tiled?.regionSize).toEqual({ x: -40, y: -40 });
+  });
+});
+
 describe('ninePatchGeometry — degenerate and error inputs', () => {
   it('a zero-width dest rect draws nothing', () => {
     const buf = ninePatchGeometry({

@@ -334,6 +334,32 @@ describe.each([
     await renderer.unmount();
   });
 
+  // A negative size mirrors at the same position, renderer_canvas_cull.cpp:1542-1549,1638-1653.
+  it.each([
+    [TextureStretchMode.STRETCH_KEEP, 0, 0],
+    [TextureStretchMode.STRETCH_KEEP_CENTERED, 88, 16],
+  ])('keeps a placeholder of negative width in place under stretch mode %s', async (stretchMode, x, y) => {
+    const props = { [button ? 'textureNormal' : 'texture']: source, stretchMode };
+    const solved = {
+      ...solveNode(controlNode('Icon', name, props)),
+      resources: {
+        internalResources: [subResource('PlaceholderTexture2D', 'sheet', { size: 'Vector2(-48, 32)' })],
+        externalResources: [],
+      },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <Painter {...painterEnv()} solveNode={solved} rect={rect} renderOrder={0} />
+    );
+    const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh<THREE.PlaneGeometry>;
+    mesh.updateWorldMatrix(true, false);
+    const box = new THREE.Box3().setFromObject(mesh);
+    expect([box.min.x, box.max.x, box.max.y, box.min.y]).toEqual([x, x + 48, 0 - y, -32 - y]);
+    // The TextureButton's region is negative too, so its two mirrors cancel.
+    const isMirrored = map(renderer).repeat.x * mesh.matrixWorld.elements[0]! < 0;
+    expect(isMirrored).toBe(!button);
+    await renderer.unmount();
+  });
+
   it('applies the aspect crop before placing a cell and skips crops wholly in its margin', async () => {
     const options = { stretchMode: TextureStretchMode.STRETCH_KEEP_ASPECT_COVERED };
     const cell = { region: 'Rect2(4, 8, 8, 8)' };

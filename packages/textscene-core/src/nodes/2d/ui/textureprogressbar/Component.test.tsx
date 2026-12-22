@@ -221,6 +221,30 @@ describe.each([false, true])('empty progress texture, nine patch %s', (ninePatch
     await renderer.unmount();
   });
 
+  it('draws each layer of a PlaceholderTexture2D of negative width over the box of the positive one', async () => {
+    const texture = 'SubResource("sheet")';
+    const internalResources = [subResource('PlaceholderTexture2D', 'sheet', { size: 'Vector2(-64, 48)' })];
+    const layers = { textureUnder: texture, textureProgress: texture, textureOver: texture };
+    const solved = solveNode(node({ ...layers, value: 100, ninePatchStretch }));
+    const renderer = await ReactThreeTestRenderer.create(
+      <TextureProgressBar
+        {...painterEnv()}
+        solveNode={{ ...solved, resources: { externalResources: [], internalResources } }}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    const boxes = renderer.scene.findAllByType('Mesh').map(({ instance }) => {
+      const mesh = instance as THREE.Mesh;
+      mesh.updateWorldMatrix(true, false);
+      const { min, max } = new THREE.Box3().setFromObject(mesh);
+      return [min.x, max.x, max.y, min.y];
+    });
+    const drawn = ninePatchStretch ? RECT : { w: 64, h: 48 };
+    expect(boxes).toEqual(Array(3).fill([0, drawn.w, 0, -drawn.h]));
+    await renderer.unmount();
+  });
+
   it.each([
     ['Rect2(0, 0, -0.5, 0)', [0, 1, 0, 1, 0, 0.75, 0, 0.75]],
     ['Rect2(0, 0, 0, -0.5)', [0, 1, 0.25, 1, 0.25, 1, 0, 1]],

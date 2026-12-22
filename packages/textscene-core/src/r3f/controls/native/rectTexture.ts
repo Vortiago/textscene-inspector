@@ -101,9 +101,10 @@ export function drawOnSheet(
   };
   const draw = atlasRectRegion({ rect, source: region, clipUv: false }, cell);
   if (!draw) return null;
+  // The caller applies `flip` to the UV window, so the size keeps only the sign that the draw gave it.
   return {
     offset: { x: draw.rect.x, y: draw.rect.y },
-    size: { x: Math.abs(draw.rect.w), y: Math.abs(draw.rect.h) },
+    size: { x: flip?.flipH ? 0 - draw.rect.w : draw.rect.w, y: flip?.flipV ? 0 - draw.rect.h : draw.rect.h },
     region: draw.source,
   };
 }

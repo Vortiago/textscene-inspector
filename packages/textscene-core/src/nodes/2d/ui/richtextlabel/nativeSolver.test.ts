@@ -865,6 +865,22 @@ describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_si
     expect(imageRunSize(' height=20', { x: 80, y: 40 })).toEqual({ x: 40, y: 20 });
   });
 
+  it("truncates a side that keeps the texture's own aspect (:4133,4144, `int` arithmetic)", () => {
+    expect(imageRunSize('=50', { x: 48, y: 32 })).toEqual({ x: 50, y: 33 });
+    expect(imageRunSize(' height=50', { x: 32, y: 48 })).toEqual({ x: 33, y: 50 });
+  });
+
+  it('keeps the signs of a negative natural size in the aspect', () => {
+    expect(imageRunSize('=50', { x: -48, y: -32 })).toEqual({ x: 50, y: 33 });
+    expect(imageRunSize('=50', { x: 48, y: -32 })).toEqual({ x: 50, y: -33 });
+    expect(imageRunSize('', { x: -48, y: 32 })).toEqual({ x: -48, y: 32 });
+  });
+
+  it('drops an image that is zero on a side (:4211-4212, ERR_FAIL_COND)', () => {
+    expect(imageRunSize('', { x: 48, y: 0 })).toBeNull();
+    expect(imageRunSize('=50', { x: 48, y: 0 })).toBeNull();
+  });
+
   it("neither dimension nor a region, naturalSize known: the texture's own size verbatim (:4150-4154, p_image->get_size())", () => {
     expect(imageRunSize('', { x: 64, y: 32 })).toEqual({ x: 64, y: 32 });
   });

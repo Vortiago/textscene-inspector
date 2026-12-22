@@ -44,6 +44,7 @@ import {
   iconUploads,
   oversizedIcon,
 } from '../../../../r3f/controls/native/testing/ownIcon';
+import { subResource } from '../../../../testing/subResource';
 import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
 
 // A run of the bundled face is a stub mesh that carries its props, so no test decodes the font.
@@ -562,6 +563,24 @@ describe('<LineEdit> — right_icon', () => {
       (m) => (m.material as THREE.MeshBasicMaterial).map
     );
     expect(icon!.parent!.position.y).toBe(-26.5);
+    await renderer.unmount();
+  });
+
+  it('mirrors an icon of negative width at its position past the right margin', async () => {
+    const sheet = subResource('PlaceholderTexture2D', 'sheet', { size: 'Vector2(-48, 32)' });
+    const n = {
+      ...solveNode({ rightIcon: 'SubResource("sheet")', text: 'x' }, { normal: styleBox() }),
+      resources: { internalResources: [sheet], externalResources: [] },
+      textureSlots: { right_icon: { x: -48, y: 32 } },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <LineEdit {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 200, h: 68 }} renderOrder={0} />
+    );
+    const [mesh] = findControlQuadMeshes(renderer.scene);
+    mesh!.updateWorldMatrix(true, false);
+    const { min, max } = new THREE.Box3().setFromObject(mesh!);
+    // line_edit.cpp:1457: x = width - icon width - right margin (4) = 200 + 48 - 4.
+    expect([min.x, max.x, max.y, min.y]).toEqual([244, 292, -18, -50]);
     await renderer.unmount();
   });
 

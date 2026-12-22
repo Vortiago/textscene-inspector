@@ -530,11 +530,47 @@ describe('layoutButtonContent: icon_max_width clamps the FINAL icon size', () =>
   });
 });
 
-describe('layoutButtonContent: no icon at all', () => {
-  it('returns icon: null and leaves text layout exactly as the no-icon case', () => {
+// button.cpp:347 reserves for any icon, and :369 draws one that is wider than zero.
+describe('layoutButtonContent: an icon of zero or negative size', () => {
+  it('draws no icon of size 0 and still moves the text by the separation', () => {
     const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 0, y: 0 } });
     expect(icon).toBeNull();
-    expect(text!.offset.x).toBe(4);
+    expect(text!.offset.x).toBe(8);
+  });
+
+  it('moves the text back by a negative width, which draws no icon', () => {
+    const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: -48, y: 32 } });
+    expect(icon).toBeNull();
+    expect(text!.offset.x).toBe(4 - 48 + 4);
+  });
+
+  it('keeps the signed height of an icon that is wider than zero', () => {
+    const { icon } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 48, y: -32 } });
+    // iconY = 4 + (24 + 32) / 2 = 32.
+    expect(icon).toEqual({ rect: { x: 4, y: 32, w: 48, h: -32 } });
+  });
+
+  it('draws no text beside an expanded icon of size 0x0, whose width is NaN (button.cpp:355)', () => {
+    const facts = { ...BASE_INPUT, iconNaturalSize: { x: 0, y: 0 }, expandIcon: true };
+    expect(layoutButtonContent(facts)).toMatchObject({ icon: null, text: null, labelBox: null });
+    const centred = layoutButtonContent({ ...facts, iconAlignment: HORIZONTAL_ALIGNMENT_CENTER });
+    expect(centred.text!.offset.x).toBe(4);
+  });
+
+  it('draws no text beside an expanded icon whose height is infinite (button.cpp:359-361)', () => {
+    const layout = layoutButtonContent({
+      ...BASE_INPUT,
+      iconNaturalSize: { x: 0, y: 32 },
+      expandIcon: true,
+      textNaturalSize: { x: BASE_INPUT.rectSize.x * 2, y: 10 },
+      verticalIconAlignment: VERTICAL_ALIGNMENT_TOP,
+    });
+    expect(layout).toMatchObject({ icon: null, text: null });
+  });
+
+  it('rounds a negative half away from zero, as `Vector2::round` does (button.cpp:366)', () => {
+    const facts = { ...BASE_INPUT, iconNaturalSize: { x: 48, y: -30 }, iconMaxWidth: 20 };
+    expect(layoutButtonContent(facts).icon!.rect).toMatchObject({ w: 20, h: -13 });
   });
 });
 
@@ -767,6 +803,22 @@ describe('buttonContentMinimumSize: the text and icon terms (button.cpp:492-523)
       x: 80,
       y: 20,
     });
+  });
+
+  // `Button.get_minimum_size()` in Godot 4.6.3 less its margins, for a 19x21 label of a 16 px high font.
+  it.each([
+    [{ x: 0, y: 0 }, [23, 21], [19, 21], 37],
+    [{ x: -48, y: 32 }, [-25, 32], [19, 32], 69],
+    [{ x: 48, y: -32 }, [71, 21], [48, 21], 5],
+    [{ x: -48, y: -32 }, [-25, 21], [19, 21], 5],
+  ])('counts the signed size of a %o icon', (iconNaturalSize, side, centred, topHeight) => {
+    const size = (facts: Partial<ButtonContentInput>) => {
+      const { x, y } = contentSize({ iconNaturalSize, ...facts }, { x: 19, y: 21 }, 16);
+      return [x, y];
+    };
+    expect(size({ iconAlignment: left })).toEqual(side);
+    expect(size({ iconAlignment: center })).toEqual(centred);
+    expect(size({ verticalIconAlignment: VERTICAL_ALIGNMENT_TOP })[1]).toBe(topHeight);
   });
 
   it('is the text alone without an icon', () => {

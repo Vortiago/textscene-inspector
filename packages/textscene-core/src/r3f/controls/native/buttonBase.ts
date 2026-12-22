@@ -38,6 +38,7 @@ import type { TextBidiOptions } from './text/textBidiOptions';
 import type { Rect2 } from '../../../godot/math/rect2';
 import { type Rgba } from '../../../godot/math/math';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
+import { roundf } from '../../../godot/math/realMath.js';
 import { vector2Max, type Vector2 } from '../../../godot/math/vector';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
@@ -247,9 +248,8 @@ export function largestThemedIconSize(
   names: readonly string[],
   fallback: Vector2
 ): Vector2 {
-  let largest: Vector2 = { x: 0, y: 0 };
-  for (const name of names) largest = vector2Max(largest, textureSlots[name] ?? fallback);
-  return largest;
+  const sizes = names.map((name) => textureSlots[name] ?? fallback);
+  return sizes.reduce((largest, size) => vector2Max(largest, size));
 }
 
 /** `_set_internal_margin` of one side (`check_box.cpp:96-101`, `check_button.cpp:96-104`): the other stays zero. */
@@ -350,7 +350,7 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
   let drawableHeight = customElementSize.y;
 
   let iconSize: Vector2 | null = null;
-  if (iconNaturalSize && iconNaturalSize.x > 0 && iconNaturalSize.y > 0) {
+  if (iconNaturalSize) {
     let size: Vector2 = iconNaturalSize;
     if (expandIcon) {
       let w = customElementSize.x;
@@ -370,7 +370,7 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
       size = { x: iw, y: ih };
     }
     size = fitIconSize(size, iconMaxWidth);
-    size = { x: Math.round(size.x), y: Math.round(size.y) };
+    size = { x: roundf(size.x), y: roundf(size.y) };
     iconSize = size;
   }
 
@@ -433,7 +433,10 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
     if (iconSize && verticalIconAlignment === V_TOP) {
       textOffsetY += customElementSize.y - drawableHeight;
     }
-    textLayout = { offset: { x: textOffsetX, y: textOffsetY }, boxLeftPx };
+    // An expanded icon divides by its zero side (`button.cpp:355,361`), and text at the result does not draw.
+    if (Number.isFinite(textOffsetX + textOffsetY)) {
+      textLayout = { offset: { x: textOffsetX, y: textOffsetY }, boxLeftPx };
+    }
   }
 
   const labelBox = textLayout && {
@@ -627,16 +630,13 @@ function buttonContentSize(input: ButtonContentSizeInput): Vector2 {
   return { x: width, y: height };
 }
 
-/**
- * The icon `Button::get_minimum_size_for_text_and_icon` counts (`button.cpp:497-499`): the fitted icon, and
- * none for an `expand_icon`, whose size the box decides, or for an icon with no area.
- */
+/** The icon that the minimum size counts (`button.cpp:497-499`). The box sizes an `expand_icon`. */
 function buttonMinimumIconSize(
   naturalSize: Vector2 | null,
   expandIcon: boolean,
   iconMaxWidth: number
 ): Vector2 | null {
-  if (expandIcon || !naturalSize || naturalSize.x <= 0 || naturalSize.y <= 0) return null;
+  if (expandIcon || !naturalSize) return null;
   return fitIconSize(naturalSize, iconMaxWidth);
 }
 

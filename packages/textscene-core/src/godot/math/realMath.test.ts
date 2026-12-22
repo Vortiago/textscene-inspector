@@ -8,6 +8,7 @@ import {
   fposmodf,
   isEqualApproxf,
   isZeroApproxf,
+  roundf,
   sinf,
   sqrtf,
 } from './realMath.js';
@@ -93,6 +94,23 @@ describe('asinf and acosf', () => {
   it('give NaN for NaN', () => {
     expect(asinf(NaN)).toBeNaN();
     expect(acosf(NaN)).toBeNaN();
+  });
+});
+
+describe('roundf', () => {
+  it('rounds to the nearest whole number', () => {
+    expect(roundf(2.4)).toBe(2);
+    expect(roundf(-2.6)).toBe(-3);
+  });
+
+  it('rounds a half away from zero on both sides', () => {
+    expect(roundf(2.5)).toBe(3);
+    expect(roundf(-2.5)).toBe(-3);
+  });
+
+  it('keeps NaN and an infinity', () => {
+    expect(roundf(NaN)).toBeNaN();
+    expect(roundf(-Infinity)).toBe(-Infinity);
   });
 });
 
