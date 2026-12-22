@@ -22,6 +22,8 @@ import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d
 import { LiveTree } from '../../liveSceneTree';
 import { placedPropertiesOf } from '../../placedProperty';
 import { instanceHeadingOf, liveClassOf } from '../../../resources/liveNode';
+import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index';
+import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index.r3f';
 
 it('places an untyped rigged instance as a Node3D in the pose tree', async () => {
   const { tree } = await rigScene(`[node name="Relay" type="RemoteTransform3D" parent="."]
@@ -36,6 +38,20 @@ remote_path = NodePath("../Model")`);
   expect(liveClassOf(projected)).toBe('Node3D');
   expect(instanceHeadingOf(projected)).toBe(projected);
   expect(liveClassOf(model.step.node)).toBe('Node');
+});
+
+// skeleton_3d.cpp:274-285, physical_bone_simulator_3d.cpp:366-380
+it.each([
+  ['a simulator', 'Model/Skeleton3D/Simulator'],
+  ["the skeleton's own simulator", 'Model/Skeleton3D'],
+])('runs the pose pass of an imported rig where %s seats a body', async (_, parent) => {
+  const { tree } =
+    await rigScene(`[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Model/Skeleton3D"]
+[node name="Hip" type="PhysicalBone3D" parent="${parent}"]
+bone_name = "Hip"`);
+  const projected = poseTree(tree);
+  const rig = projected.at('Root/Model/Skeleton3D')!;
+  expect(posedSkeletonOf(rig, projected, runPass(liveNodePatches, tree)).hasModifiers).toBe(true);
 });
 
 it('retains the projected and displayed patch across a layout walk', async () => {

@@ -669,6 +669,9 @@ settings/0/relative = true`
 describe('the modifiers a posed skeleton counts', () => {
   const COPY = `[node name="Copy" type="CopyTransformModifier3D" parent="Skeleton3D"]\n${COPY_B2_ROTATION_TO_B1}`;
   const SIMULATOR = '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Skeleton3D"]\n';
+  const HELD_BODY =
+    '[node name="Body" type="PhysicalBone3D" parent="Skeleton3D/Simulator"]\nbone_name = "b1"\n';
+  const OWN_BODY = '[node name="Body" type="PhysicalBone3D" parent="Skeleton3D"]\nbone_name = "b1"\n';
 
   function treeWith(child: string) {
     const main = parse(`[gd_scene format=3]
@@ -691,6 +694,20 @@ ${child}`);
   // skeleton_3d.cpp:326
   it('counts a simulator, which reads the pose at its place in the pass', () => {
     expect(posedWith(SIMULATOR).hasModifiers).toBe(true);
+  });
+
+  it('leaves out an inactive simulator (edge case)', () => {
+    expect(posedWith(SIMULATOR + 'active = false\n' + HELD_BODY).hasModifiers).toBe(false);
+  });
+
+  // skeleton_3d.cpp:274-285
+  it("counts the skeleton's own simulator, which seats a body straight under the skeleton", () => {
+    expect(posedWith(OWN_BODY).hasModifiers).toBe(true);
+  });
+
+  // skeleton_3d.cpp:1369-1375
+  it("leaves out the skeleton's own simulator while animate_physical_bones is off", () => {
+    expect(posedWith('animate_physical_bones = false\n' + OWN_BODY).hasModifiers).toBe(false);
   });
 
   it('reads a global pose from before the modifiers', () => {

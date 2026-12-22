@@ -7,6 +7,7 @@ import { resolveRelativePath } from '../../../godot/string/nodePath.js';
 import { uniquePathsOfLiteral } from '../../../r3f/nodePathUniqueNames.js';
 import type { PatchLookup } from '../../../r3f/nodePatch.js';
 import { warnOnce } from '../../../utils/warnOnce.js';
+import { liveClassOf } from '../../../resources/liveNode.js';
 import type { Skeleton3DProperties } from './types.js';
 import type { PoseModifierReader } from './poseModifier.js';
 import { animationPass, type AnimatedPose, type PoseModifier } from './skeletonPose.js';
@@ -91,7 +92,18 @@ export function modifiersOf(
     if (edit?.play) edit.source = { path: modifierPath, properties: step.node.properties };
     if (edit) modifiers.edits.push(edit);
   }
+  if (ownSimulatorSeats(skeleton, tree)) modifiers.edits.push(OWN_SIMULATOR);
   return modifiers;
+}
+
+/** The simulator each Skeleton3D adds as its last child (`skeleton_3d.cpp:274-285`): it moves no bone. */
+const OWN_SIMULATOR: PoseModifier = { influence: 1, readsOnly: true, edit() {} };
+
+/** Whether the own simulator is active and holds a body, which reads the pose after every modifier. */
+function ownSimulatorSeats(skeleton: LiveLink, tree: LiveTree): boolean {
+  if (!(skeleton.step.node.properties as Skeleton3DProperties).animatePhysicalBones) return false;
+  const isBody = (link: LiveLink) => liveClassOf(link.step.node) === 'PhysicalBone3D';
+  return tree.fold<void, boolean>(undefined, isBody, skeleton).includes(true);
 }
 
 export function readsHold(
