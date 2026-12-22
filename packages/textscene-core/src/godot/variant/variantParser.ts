@@ -406,7 +406,9 @@ export function packedArrayBody(forms: readonly RegExp[], value: string): Packed
     const match = forms[i]!.exec(value);
     if (match) return { flat: i === 0, body: match[1]!.trim() };
   }
-  return null;
+  // variant_parser.cpp:1371
+  const untyped = arrayElementType(value) === null ? arrayLiteralBody(value) : null;
+  return untyped === null ? null : { flat: false, body: untyped.trim() };
 }
 
 /** {@link packedArrayForms} for `PackedStringArray`, built once for every reader of a string-array slot. */

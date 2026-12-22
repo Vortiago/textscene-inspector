@@ -1,32 +1,4 @@
-/**
- * The spellings CodeEdit's array properties arrive in, shared by `linterParser.ts` (the validator)
- * and `linter.ts` (the delimiter-collision rule). They must agree: a form the rule cannot parse
- * finds no start keys and never fires, and nothing reports it.
- */
 import { packedArrayForms } from '../../../../godot/variant/variantParser.js';
 
-/**
- * `PackedInt32Array(24)`, `Array[int]([24])` or `[24]`. `line_length_guidelines` has a
- * `TypedArray<int>` getter (code_edit.cpp:2504) behind PACKED_INT32_ARRAY, so Godot writes
- * `Array[int]([24])`, as `scenes/demos/gui/control_gallery` does.
- */
+/** `line_length_guidelines`, which Godot writes as `Array[int]([24])` (code_edit.cpp:2504). */
 export const INT_ARRAY_FORMS = packedArrayForms('PackedInt32Array');
-
-/**
- * The one int-array spelling the parser narrows (`_parse_construct<int32_t>`, variant_parser.cpp:1428-1430).
- * Measured on 4.6.3, `Array[int]([4294967296, 1])` stores `[4294967296, 1]` and
- * `PackedInt32Array(4294967296, 1)` stores `[0, 1]`: the element width depends on the spelling.
- */
-export const PACKED_INT32_ARRAY_RE = INT_ARRAY_FORMS[0]!;
-
-/**
- * The element list inside whichever form matches, trimmed, or `undefined` when none matches.
- * An empty string is an empty array, a different answer from `undefined`.
- */
-export function arrayBody(value: string, forms: readonly RegExp[]): string | undefined {
-  for (const form of forms) {
-    const match = form.exec(value);
-    if (match) return match[1]!.trim();
-  }
-  return undefined;
-}
