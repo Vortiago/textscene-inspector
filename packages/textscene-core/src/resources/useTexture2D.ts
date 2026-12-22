@@ -337,6 +337,9 @@ function sizeWithNoImage(source: Texture2DSource | null): ImageSize | null {
       return source.texture;
     case 'gradient':
       return source.gradient ? null : source.texture;
+    case 'gradient1D':
+      // gradient_texture.h:63
+      return source.gradient ? null : { width: source.texture.width, height: 1 };
     default:
       return null;
   }
@@ -362,7 +365,7 @@ export function useDecodedTexture2DSlot(
   const isViewport = decoded?.form === 'viewport';
   const isSetUp = isViewport && decoded.isSetUp;
   const viewport = useViewportTextureSlot(isSetUp ? decoded.viewportPath : null, view);
-  const declaredSize = sizeWithNoImage(decoded);
+  const declaredSize = useMemo(() => sizeWithNoImage(decoded), [decoded]);
   const hasNoImage = (isViewport && !isSetUp) || declaredSize !== null;
   const unconfigured = hasNoImage ? texture2DPlaceholder() : null;
 

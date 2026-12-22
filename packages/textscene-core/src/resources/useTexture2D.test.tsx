@@ -211,6 +211,7 @@ describe('useTexture2D — reference forms', () => {
   it.each([
     ['GradientTexture2D', { width: '200', height: '120' }, { width: 200, height: 120 }],
     ['PlaceholderTexture2D', { size: 'Vector2(64, 48)' }, { width: 64, height: 48 }],
+    ['GradientTexture1D', { width: '200' }, { width: 200, height: 1 }],
   ])('gives the placeholder and the declared size for a %s with no image', (type, data, size) => {
     const reference = referenceIn('SubResource("T")', [], [{ id: 'T', type, data }]);
     const { result } = renderHook(() => useTexture2D(reference), { wrapper: withLoader() });
