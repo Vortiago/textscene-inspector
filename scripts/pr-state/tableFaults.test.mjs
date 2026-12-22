@@ -1,28 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { stateTables } from './stateTables.mjs';
+import { stateText } from './stateText.testkit.mjs';
 import { repeatedKinds, tableFaults } from './tableFaults.mjs';
 
 const NESTED = '`a/nested.test.ts > a render inside a render`';
 
 const FAMILY_ROW = `| the outer draw | WebGLRenderer.js:2171 | ${NESTED} |`;
-
-/** A state file's text with these rows in its three tables. */
-function stateText({ family = [FAMILY_ROW], findings = [], checks = [] }) {
-  return [
-    '## Family',
-    '| Case | Source | Covered by |',
-    '| --- | --- | --- |',
-    ...family,
-    '## Review findings',
-    '| Comment | Finding | Kind | Outcome | Proof |',
-    '| --- | --- | --- | --- | --- |',
-    ...findings,
-    '## Checks',
-    '| Kind | Check |',
-    '| --- | --- |',
-    ...checks,
-  ].join('\n');
-}
 
 const finding = (ref, fields = {}) => ({
   ref,
@@ -47,7 +30,7 @@ const FACTS = {
 
 function faultsOf({ rows, comments = [], facts = {} }) {
   return tableFaults({
-    tables: stateTables(stateText(rows)),
+    tables: stateTables(stateText({ family: [FAMILY_ROW], ...rows })),
     reviewFindings: comments,
     facts: { ...FACTS, ...facts },
   });

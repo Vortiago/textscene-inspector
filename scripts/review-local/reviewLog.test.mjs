@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localFindings, logPathOf, logWith, unreviewedFiles } from './reviewLog.mjs';
+import { localFindingOf, localFindings, localReference, logWith, unreviewedFiles } from './reviewLog.mjs';
 
 const RUN = { tree: 't1', base: 'b1', commit: '0292412aba20edaad97f87a4e85ecff6825136b1' };
 const finding = (fields) => ({
@@ -76,8 +76,16 @@ describe('localFindings', () => {
   });
 });
 
-describe('logPathOf', () => {
-  it('gives each branch a file of its own', () => {
-    expect(logPathOf('claude/draws')).toMatch(/\.review-local[\\/]claude-draws\.json$/);
+describe('localFindingOf', () => {
+  it('reads the commit a local review read from the reference of its finding', () => {
+    expect(localFindingOf(localReference(RUN.commit, 2, 2))).toEqual({
+      ref: '0292412a-2.3',
+      commit: '0292412a',
+      isOnAddedLine: true,
+    });
+  });
+
+  it.each(['4985001866', '0292412a', '0292412a-2', 'local'])('refuses %s', (ref) => {
+    expect(localFindingOf(ref)).toBeUndefined();
   });
 });

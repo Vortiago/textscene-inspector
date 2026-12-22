@@ -47,7 +47,7 @@ const castGodotShadow: ShadowHook = (
   depthMaterial.side = castCullOf(material);
   // Godot's render list leaves out a surface that casts none (`render_forward_clustered.cpp:4078-4088`).
   if (!castsShadowOf(material)) {
-    skipDraw(renderer, geometry);
+    skipDraw(geometry);
     return;
   }
   // three's depth material draws no atlas, so every transpiled surface draws its own depth variant.
@@ -63,7 +63,7 @@ const castGodotShadow: ShadowHook = (
       surfaceCasterOf
     )
   )
-    skipDraw(renderer, geometry);
+    skipDraw(geometry);
 };
 
 /** Makes `object`'s transpiled surfaces cast their shadows with their depth variants, as Godot's do. */

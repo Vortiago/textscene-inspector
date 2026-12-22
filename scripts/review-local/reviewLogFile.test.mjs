@@ -1,8 +1,7 @@
 import { rmSync } from 'node:fs';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { logPathOf } from './reviewLog.mjs';
-import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
+import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 
 const branch = `test/review-log-${process.pid}`;
 const run = (tree) => ({
@@ -28,5 +27,11 @@ describe('the review log of a branch', () => {
     writeReviewLog(branch, [run('t1'), run('t2')]);
     writeReviewLog(branch, [run('t3')]);
     expect(readReviewLog(branch)).toEqual([run('t3')]);
+  });
+});
+
+describe('logPathOf', () => {
+  it('gives each branch a file of its own', () => {
+    expect(logPathOf('claude/draws')).toMatch(/\.review-local[\\/]claude-draws\.json$/);
   });
 });

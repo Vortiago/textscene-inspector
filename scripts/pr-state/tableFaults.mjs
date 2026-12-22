@@ -1,5 +1,5 @@
 import { casesNamed, testReference } from './namedTests.mjs';
-import { localFindingOf } from './reviewFindings.mjs';
+import { localFindingOf } from '../review-local/reviewLog.mjs';
 
 /** @typedef {import('./reviewFindings.mjs').Finding} Finding */
 /** @typedef {ReturnType<typeof import('./stateTables.mjs').stateTables>} StateTables */
@@ -11,7 +11,7 @@ import { localFindingOf } from './reviewFindings.mjs';
  * @property {Map<string, string[]>} passedCases - the full name of each passed case, by file.
  * @property {(path: string) => boolean} isChangedByPullRequest
  * @property {(commit: string, path: string) => boolean} isChangedSince
- * @property {(commit: string, sha: string) => boolean} isLaterCommit - whether the pull request adds `sha` after `commit`.
+ * @property {(commit: string, sha: string) => boolean} isLaterCommit - whether the change adds `sha` later.
  * @property {(path: string, line: number) => boolean} isLineOnBase
  * @property {string[]} scripts - the names of the root scripts.
  */
@@ -51,39 +51,37 @@ function familyFaults({ rows, faults }, facts) {
 
 /** The fault of a row by its outcome, or null for one whose proof holds. */
 const PROOF_FAULT_OF = {
-  fixed: ({ proof }, { commit }, { isLaterCommit }) =>
-    isLaterCommit(commit, proof.replaceAll('`', ''))
+  fixed: ({ proof }, { commit }, { facts }) =>
+    facts.isLaterCommit(commit, proof.replaceAll('`', ''))
       ? null
       : `a fixed finding names a commit the pull request adds after ${commit.slice(0, 8)}, found "${proof}".`,
 
-  declined: ({ proof }, _finding, facts) =>
+  declined: ({ proof }, _finding, { facts }) =>
     passedCasesOf(proof, facts).length > 0 || isMeasurement(proof, facts)
       ? null
       : `a declined finding names a passed test, or a \`pnpm\` measurement with its number, found "${proof}".`,
 
-  filed: ({ proof }, { isOnAddedLine }, { isLineOnBase }) => {
+  filed: ({ proof }, { isOnAddedLine }, { facts }) => {
     if (isOnAddedLine) return 'the finding is on a line this pull request adds, so fix it here.';
     const [, path, line] = FILED_ON_MAIN.exec(proof) ?? [];
-    return path && isLineOnBase(path, Number(line))
+    return path && facts.isLineOnBase(path, Number(line))
       ? null
       : `a filed finding names its issue and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
   },
 
-  duplicate: ({ ref, proof }, { commit }, _facts, findingOf) =>
+  duplicate: ({ ref, proof }, { commit }, { findingOf }) =>
     proof !== ref && findingOf(proof)?.commit === commit
       ? null
       : `a duplicate names another finding of the same commit, found "${proof}".`,
 };
 
-const OUTCOMES = Object.keys(PROOF_FAULT_OF);
-
-function rowFault(row, { findingOf, facts }) {
-  const finding = findingOf(row.ref);
+function rowFault(row, context) {
+  const finding = context.findingOf(row.ref);
   if (!finding) return 'no review finding has this reference.';
-  if (!OUTCOMES.includes(row.outcome)) {
+  if (!Object.hasOwn(PROOF_FAULT_OF, row.outcome)) {
     return `expected the outcome fixed, declined, filed or duplicate, found "${row.outcome}".`;
   }
-  return PROOF_FAULT_OF[row.outcome](row, finding, facts, findingOf);
+  return PROOF_FAULT_OF[row.outcome](row, finding, context);
 }
 
 function findingRowFaults(rows, context) {

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 /** One field of a sort key: two values, `first` the one Godot draws first, and the line that holds it. */
-export interface SortKeyField<Value> {
+interface SortKeyField<Value> {
   readonly godot: string;
   readonly first: Value;
   readonly second: Value;
 }
 
 /** A row for each field, most significant first. A field with no row does not compile. */
-export type SortKeyFields<Key> = { readonly [Field in keyof Key]-?: SortKeyField<Key[Field]> };
+type SortKeyFields<Key> = { readonly [Field in keyof Key]-?: SortKeyField<Key[Field]> };
 
 /**
  * Proves each field of a sort key read in Godot's place: alone, and against every field below it.

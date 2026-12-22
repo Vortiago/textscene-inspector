@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { logWith } from '../review-local/reviewLog.mjs';
 import { reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
 import { stateTables } from './stateTables.mjs';
+import { stateText } from './stateText.testkit.mjs';
 
 const CODE = { tree: 't2', base: 'b1', commit: '46cbf032aaaa' };
 
@@ -11,23 +12,11 @@ const important = { ...nit('It leaks.'), severity: 'important' };
 /** A log of one review of `code` that read `a.ts`. */
 const logOf = (code, findings) => logWith([], code, { index: 1, files: ['a.ts'], findings });
 
-const TABLES = (rows = []) =>
-  stateTables(
-    [
-      '## Family',
-      '| Case | Source | Covered by |',
-      '| a | a.cpp:1 | does not apply: a |',
-      '## Review findings',
-      '| Comment | Finding | Kind | Outcome | Proof |',
-      ...rows,
-      '## Checks',
-      '| Kind | Check |',
-    ].join('\n')
-  );
+const FAMILY = ['| a | a.cpp:1 | does not apply: a |'];
 
 const recordOf = ({ rows, log, githubFindings = [] }) =>
   reviewRecord({
-    tables: TABLES(rows),
+    tables: stateTables(stateText({ family: FAMILY, findings: rows })),
     githubFindings,
     log,
     reviewed: { code: CODE, files: [{ path: 'a.ts' }, { path: 'b.ts' }] },

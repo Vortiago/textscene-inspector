@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { git, parseNameStatus } from '../githooks/changes.mjs';
+import { git, parseNameStatus, treeHolds } from '../githooks/changes.mjs';
 import { PLAIN_DIFF } from '../gitDiff.mjs';
 import { readGitHub } from '../readGitHub.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
@@ -134,7 +134,7 @@ function readBranchChange(baseRef) {
     nameStatus,
     documents: readChangedDocuments(nameStatus),
     diff: git('diff', '-U0', ...PLAIN_DIFF, baseSha, headSha),
-    hasUncommittedChanges: git('status', '--porcelain') !== '',
+    hasUncommittedChanges: !treeHolds('HEAD'),
   };
 }
 

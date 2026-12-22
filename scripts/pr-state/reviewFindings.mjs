@@ -2,7 +2,7 @@ import { CODEX_LOGIN } from './prState.mjs';
 
 /**
  * @typedef {object} Finding
- * @property {string} ref - what the `Comment` cell of its row holds: the id of a GitHub comment, or a local reference.
+ * @property {string} ref - the `Comment` cell of its row: a GitHub comment's id, or a local reference.
  * @property {string} [author]
  * @property {string} [place]
  * @property {string} commit - the commit the reviewer read.
@@ -21,7 +21,7 @@ const isReviewer = ({ user, author_association: association }) =>
  * The findings of the reviewers' comments, replies left out. The words of a comment stay on GitHub.
  *
  * @param {string} text - the comments, as `gh api --paginate --slurp` gives them.
- * @param {number} count - how many GitHub says the pull request holds: a page that does not arrive gives no error.
+ * @param {number} count - how many GitHub says there are: a page that does not arrive gives no error.
  * @returns {Finding[]}
  */
 export function parseReviewComments(text, count) {
@@ -42,17 +42,4 @@ export function parseReviewComments(text, count) {
         url: html_url,
       })
     );
-}
-
-/** `<commit>-<group>.<number>`, which `pnpm review:local` gives a finding. */
-const LOCAL_REFERENCE = /^([0-9a-f]{8})-\d+\.\d+$/;
-
-/**
- * The finding a local reference names, for a row whose log went with its container.
- *
- * @returns {Finding | undefined}
- */
-export function localFindingOf(ref) {
-  const commit = LOCAL_REFERENCE.exec(ref)?.[1];
-  return commit && { ref, commit, isOnAddedLine: true };
 }

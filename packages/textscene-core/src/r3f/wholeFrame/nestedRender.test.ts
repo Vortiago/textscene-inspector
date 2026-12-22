@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NodeFrame } from 'three/webgpu';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { createDepthPrepass } from '../../shaders/pipeline/depthPrepass';
 import type { GlDraw } from './glDraws.testkit';
 import {
@@ -23,6 +23,10 @@ function wrapMethod<Owner, Name extends keyof Owner>(
   return () => void (owner[name] = method);
 }
 
+/** The material three's shadow pass draws with, which a caster of Godot's leaves for its own. */
+const isShadowPassMaterial = (material: THREE.Material): boolean =>
+  'isMeshDepthMaterial' in material || 'isMeshDistanceMaterial' in material;
+
 /** Runs `note` after each before-hook of `canvas`, where an app's own hook would render. */
 function noteEachHook({ scene, renderer }: WholeFrame, note: () => void): () => void {
   const restores: (() => void)[] = [];
@@ -35,10 +39,10 @@ function noteEachHook({ scene, renderer }: WholeFrame, note: () => void): () => 
       })
     )
   );
-  // three's own shadow pass poses before its hook, and draws with no scene.
+  // three's own shadow pass poses before its hook. A hook's own draw is no place an app renders at.
   restores.push(
     wrapMethod(renderer, 'renderBufferDirect', (draw) => (...drawn) => {
-      if (drawn[1] === null) note();
+      if (isShadowPassMaterial(drawn[3])) note();
       draw.apply(renderer, drawn);
     })
   );
@@ -92,8 +96,12 @@ class NestingFrames {
 
   constructor(private readonly canvas: WholeFrame) {
     this.#copy = unlitCopyOf(canvas.scene, SURFACE_NODES);
-    // Each program and each light's map settles over the first frames.
+  }
+
+  /** The draws of a frame that builds no program and draws no kept shadow map again. */
+  settled(): GlDraw[] {
     for (let frame = 0; frame < 3; frame++) this.plain();
+    return this.plain();
   }
 
   plain(): GlDraw[] {
@@ -138,29 +146,31 @@ function elementsOf(draws: readonly GlDraw[]): number {
   );
 }
 
+let frames: NestingFrames;
+
+beforeAll(async () => {
+  frames = new NestingFrames(await mountWholeFrame(EVERY_SURFACE));
+}, WHOLE_FRAME_TIMEOUT);
+
 // three keeps one shadow pass under way (`WebGLShadowMap.js:36-41`), so the scene inside casts no shadow.
 it(
   'leaves every draw as it is around a render after its before-hook',
-  async () => {
-    const frames = new NestingFrames(await mountWholeFrame(EVERY_SURFACE));
-    const plain = frames.plain();
+  () => {
+    const plain = frames.settled();
 
     const { outer, inner } = frames.around(noteEachHook);
 
     expect(inner.length).toBeGreaterThan(plain.length);
     expect(firstChange(plain, outer)).toBeNull();
-    // A render with other lights has the next frame draw each kept shadow map again.
-    frames.plain();
-    expect(firstChange(plain, frames.plain())).toBeNull();
+    expect(firstChange(plain, frames.settled())).toBeNull();
   },
   WHOLE_FRAME_TIMEOUT
 );
 
 it(
   'leaves every draw as it is around and inside a render in its node update',
-  async () => {
-    const frames = new NestingFrames(await mountWholeFrame(EVERY_SURFACE));
-    const plain = frames.plain();
+  () => {
+    const plain = frames.settled();
 
     const { outer, inner } = frames.around(noteEachNodeUpdate);
 

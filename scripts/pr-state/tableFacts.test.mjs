@@ -1,23 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { stateTables } from './stateTables.mjs';
+import { stateText } from './stateText.testkit.mjs';
 import { gitFacts, namedTestFiles } from './tableFacts.mjs';
 
 describe('namedTestFiles', () => {
   it('gives the test files of the three tables, once each', () => {
     const tables = stateTables(
-      [
-        '## Family',
-        '| Case | Source | Covered by |',
-        '| a | a.cpp:1 | `a.test.ts > a` |',
-        '| b | a.cpp:2 | does not apply: b |',
-        '## Review findings',
-        '| Comment | Finding | Kind | Outcome | Proof |',
-        '| 1 | a | b | declined | `b.test.ts > b` |',
-        '| 2 | a | b | fixed | 46cbf032 |',
-        '## Checks',
-        '| Kind | Check |',
-        '| b | `a.test.ts > b` |',
-      ].join('\n')
+      stateText({
+        family: ['| a | a.cpp:1 | `a.test.ts > a` |', '| b | a.cpp:2 | does not apply: b |'],
+        findings: ['| 1 | a | b | declined | `b.test.ts > b` |', '| 2 | a | b | fixed | 46cbf032 |'],
+        checks: ['| b | `a.test.ts > b` |'],
+      })
     );
     expect(namedTestFiles(tables)).toEqual(['a.test.ts', 'b.test.ts']);
   });
@@ -33,10 +26,12 @@ describe('gitFacts', () => {
     });
   }
 
+  const changedPathsSince = (commit) => `-c core.quotePath=false diff --name-only --no-renames ${commit} h1`;
+
   it('tells a file the change touches from one it leaves alone, from the base or a later commit', () => {
     const facts = factsWith({
-      'diff --name-only b1 h1 -- a.ts': 'a.ts',
-      'diff --name-only c1 h1 -- a.ts': '',
+      [changedPathsSince('b1')]: 'a.ts\nb/ø.ts',
+      [changedPathsSince('c1')]: 'b/ø.ts',
     });
     expect(facts.isChangedByPullRequest('a.ts')).toBe(true);
     expect(facts.isChangedSince('c1', 'a.ts')).toBe(false);
@@ -46,6 +41,16 @@ describe('gitFacts', () => {
     const facts = factsWith({ 'rev-list h1 ^b1 ^c1': '46cbf0321\n89a96e021' });
     expect(facts.isLaterCommit('c1', '89a96e02')).toBe(true);
     expect(facts.isLaterCommit('c1', 'c1c1c1c1')).toBe(false);
+  });
+
+  it('asks git once for the findings of one commit', () => {
+    let asked = 0;
+    const facts = gitFacts({ base: 'b1', head: 'h1' }, () => {
+      asked += 1;
+      return '46cbf0321';
+    });
+    for (const sha of ['46cbf032', '89a96e02']) facts.isLaterCommit('c1', sha);
+    expect(asked).toBe(1);
   });
 
   it('takes no word for a commit (error path)', () => {

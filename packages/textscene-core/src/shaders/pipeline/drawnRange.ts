@@ -1,5 +1,4 @@
 import type * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
 
 /** A run of indices, as a geometry's draw range and its groups each hold one. */
 type IndexRange = Pick<THREE.GeometryGroup, 'start' | 'count'>;
@@ -10,9 +9,9 @@ interface DrawnRange {
   geometry: THREE.BufferGeometry | null;
   group: IndexRange | null;
   isSkipped: boolean;
-  /** The ranges `swapRange` puts on the geometry and the group next, and takes back after. */
-  readonly nextRange: IndexRange;
-  readonly nextGroup: IndexRange;
+  /** The ranges not on the geometry and the group now: `swapRange` changes each with the one that is. */
+  readonly heldRange: IndexRange;
+  readonly heldGroup: IndexRange;
 }
 
 /** One for each render inside a render. Written by the functions below, and empty between frames. */
@@ -24,30 +23,24 @@ let depth = 0;
  * @canonical Draw a part of a geometry's indices
  * @perFrame
  */
-export function drawRange(
-  renderer: THREE.WebGLRenderer,
-  geometry: THREE.BufferGeometry,
-  group: IndexRange | null,
-  range: IndexRange
-): void {
-  scopesOf(renderer);
+export function drawRange(geometry: THREE.BufferGeometry, group: IndexRange | null, range: IndexRange): void {
   const drawn = rangeInProgress();
   drawn.geometry = geometry;
   drawn.group = group;
   drawn.isSkipped = false;
-  copyRange(drawn.nextRange, range);
-  copyRange(drawn.nextGroup, range);
+  copyRange(drawn.heldRange, range);
+  copyRange(drawn.heldGroup, range);
   swapRange(drawn);
 }
 
 /**
- * Makes `renderer`'s next draw of `geometry` no draw at all, until `restoreDrawnRange`.
+ * Makes the next draw of `geometry` no draw at all, until `restoreDrawnRange`.
  * @canonical Pass over one draw of three's
  * @perFrame
  */
-export function skipDraw(renderer: THREE.WebGLRenderer, geometry: THREE.BufferGeometry): void {
+export function skipDraw(geometry: THREE.BufferGeometry): void {
   const drawn = rangeInProgress();
-  if (drawn.geometry !== geometry) drawRange(renderer, geometry, null, geometry.drawRange);
+  if (drawn.geometry !== geometry) drawRange(geometry, null, geometry.drawRange);
   drawn.isSkipped = true;
   // The empty range tells a draw hook installed over the pass-over that the draw draws nothing.
   geometry.drawRange.count = 0;
@@ -77,8 +70,8 @@ function emptyRange(): DrawnRange {
     geometry: null,
     group: null,
     isSkipped: false,
-    nextRange: { start: 0, count: 0 },
-    nextGroup: { start: 0, count: 0 },
+    heldRange: { start: 0, count: 0 },
+    heldGroup: { start: 0, count: 0 },
   };
 }
 
@@ -89,9 +82,9 @@ function copyRange(target: IndexRange, { start, count }: IndexRange): void {
 }
 
 /** @perFrame */
-function swapRange({ geometry, group, nextRange, nextGroup }: DrawnRange): void {
-  if (geometry) swapIndices(geometry.drawRange, nextRange);
-  if (group) swapIndices(group, nextGroup);
+function swapRange({ geometry, group, heldRange, heldGroup }: DrawnRange): void {
+  if (geometry) swapIndices(geometry.drawRange, heldRange);
+  if (group) swapIndices(group, heldGroup);
 }
 
 /** @perFrame */
@@ -102,12 +95,19 @@ function swapIndices(a: IndexRange, b: IndexRange): void {
   b.count = count;
 }
 
-/** Installs, once for each renderer, what a drawn range needs of its draws and its renders. */
-const scopesOf = perObject((renderer: THREE.WebGLRenderer) => {
+/** Written only by `installDrawnRange`. An entry goes with its renderer. */
+const installedRenderers = new WeakSet<THREE.WebGLRenderer>();
+
+/**
+ * Makes `renderer` pass over a skipped draw, and keep a draw's range from a render inside it.
+ * @notPerFrame a renderer installs its drawn range once
+ */
+export function installDrawnRange(renderer: THREE.WebGLRenderer): void {
+  if (installedRenderers.has(renderer)) return;
+  installedRenderers.add(renderer);
   passOverSkippedDraws(renderer);
   scopeRangesToRender(renderer);
-  return true;
-});
+}
 
 /**
  * three sets a program and binds attributes for an empty range too (r187 `WebGLRenderer.js:1252-1258`).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { drawRange, restoreDrawnRange, skipDraw } from './drawnRange';
+import { drawRange, installDrawnRange, restoreDrawnRange, skipDraw } from './drawnRange';
 
 /** Four triangles in two groups. */
 function twoGroups() {
@@ -35,6 +35,7 @@ function rendererThat(during: () => void = () => {}) {
     renderBufferDirect: (_camera: unknown, _scene: unknown, geometry: THREE.BufferGeometry) =>
       void drawn.push(geometry),
   } as unknown as THREE.WebGLRenderer;
+  installDrawnRange(renderer);
   const draw = (geometry: THREE.BufferGeometry) =>
     renderer.renderBufferDirect(
       CAMERA,
@@ -50,7 +51,7 @@ function rendererThat(during: () => void = () => {}) {
 describe('drawRange', () => {
   it('points the geometry and the drawn group at the range, and leaves the other group', () => {
     const geometry = twoGroups();
-    drawRange(rendererThat().renderer, geometry, geometry.groups[1]!, LOD);
+    drawRange(geometry, geometry.groups[1]!, LOD);
     const drawn = rangesOf(geometry);
     restoreDrawnRange();
     expect(drawn).toEqual([
@@ -62,7 +63,7 @@ describe('drawRange', () => {
 
   it('points the geometry alone at the range for a draw of no group', () => {
     const geometry = twoGroups();
-    drawRange(rendererThat().renderer, geometry, null, LOD);
+    drawRange(geometry, null, LOD);
     const drawn = rangesOf(geometry);
     restoreDrawnRange();
     expect(drawn).toEqual([[9, 3], ...WHOLE.slice(1)]);
@@ -72,7 +73,7 @@ describe('drawRange', () => {
     const geometry = twoGroups();
     let nested: number[][] = [];
     const { renderer } = rendererThat(() => (nested = rangesOf(geometry)));
-    drawRange(renderer, geometry, geometry.groups[0]!, LOD);
+    drawRange(geometry, geometry.groups[0]!, LOD);
     const before = rangesOf(geometry);
     renderer.render(SCENE, CAMERA);
     const after = rangesOf(geometry);
@@ -85,8 +86,8 @@ describe('drawRange', () => {
 describe('skipDraw', () => {
   it('keeps the next draw of the geometry from three, and of no other', () => {
     const [skipped, other] = [twoGroups(), twoGroups()];
-    const { renderer, drawn, draw } = rendererThat();
-    skipDraw(renderer, skipped);
+    const { drawn, draw } = rendererThat();
+    skipDraw(skipped);
     draw(skipped);
     draw(other);
     restoreDrawnRange();
@@ -96,9 +97,9 @@ describe('skipDraw', () => {
 
   it('skips a draw that already reads an LOD, and gives the whole ranges back', () => {
     const geometry = twoGroups();
-    const { renderer, drawn, draw } = rendererThat();
-    drawRange(renderer, geometry, geometry.groups[0]!, LOD);
-    skipDraw(renderer, geometry);
+    const { drawn, draw } = rendererThat();
+    drawRange(geometry, geometry.groups[0]!, LOD);
+    skipDraw(geometry);
     draw(geometry);
     restoreDrawnRange();
     expect(drawn).toEqual([]);
@@ -108,11 +109,11 @@ describe('skipDraw', () => {
   it('stays skipped after a render inside the draw that skips and draws the same geometry', () => {
     const geometry = twoGroups();
     const { renderer, drawn, draw } = rendererThat(() => {
-      skipDraw(renderer, geometry);
+      skipDraw(geometry);
       restoreDrawnRange();
       draw(geometry);
     });
-    skipDraw(renderer, geometry);
+    skipDraw(geometry);
     renderer.render(SCENE, CAMERA);
     draw(geometry);
     restoreDrawnRange();
@@ -131,12 +132,9 @@ describe('restoreDrawnRange', () => {
   it('gives a geometry its ranges back at the end of a render that threw inside its draw (error path)', () => {
     const geometry = twoGroups();
     const { renderer } = rendererThat(() => {
-      drawRange(renderer, geometry, geometry.groups[0]!, LOD);
+      drawRange(geometry, geometry.groups[0]!, LOD);
       throw new Error('a hook of the app');
     });
-    // The first draw of a renderer installs the scope that a render inside it takes.
-    skipDraw(renderer, geometry);
-    restoreDrawnRange();
     expect(() => renderer.render(SCENE, CAMERA)).toThrow('a hook of the app');
     expect(rangesOf(geometry)).toEqual(WHOLE);
   });

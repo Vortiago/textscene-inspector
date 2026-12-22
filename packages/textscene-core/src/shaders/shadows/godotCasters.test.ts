@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { castsShadowUserData } from '../pipeline/castsShadow';
+import { installDrawnRange } from '../pipeline/drawnRange';
 import { castGodotShadows } from './godotCasters';
 
 /** A renderer whose own draw records each call, as three's shadow map makes it after the hook. */
 function recordingRenderer() {
   const ownDraw = vi.fn();
   const renderer = { render: () => {}, renderBufferDirect: ownDraw } as unknown as THREE.WebGLRenderer;
+  installDrawnRange(renderer);
   return { renderer, ownDraw };
 }
 

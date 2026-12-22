@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localFindingOf, parseReviewComments } from './reviewFindings.mjs';
+import { parseReviewComments } from './reviewFindings.mjs';
 
 /** A top-level comment as GitHub gives it, on a line the change adds. */
 function comment(fields) {
@@ -59,19 +59,5 @@ describe('parseReviewComments', () => {
     expect(() => parseReviewComments(JSON.stringify([[comment()]]), 138)).toThrow(
       'expected the 138 review comments of the pull request, read 1'
     );
-  });
-});
-
-describe('localFindingOf', () => {
-  it('reads the commit a local review read from the reference of its finding', () => {
-    expect(localFindingOf('0292412a-2.3')).toEqual({
-      ref: '0292412a-2.3',
-      commit: '0292412a',
-      isOnAddedLine: true,
-    });
-  });
-
-  it.each(['4985001866', '0292412a', '0292412a-2', 'local'])('refuses %s', (ref) => {
-    expect(localFindingOf(ref)).toBeUndefined();
   });
 });

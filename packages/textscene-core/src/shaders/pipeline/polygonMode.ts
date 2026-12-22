@@ -32,7 +32,7 @@ interface PolygonModeDraw {
   readonly extension: () => PolygonModeExtension | null;
 }
 
-/** The draw in progress, for `drawPending`. Written only by `drawInPolygonMode`. */
+/** The draw in progress, for `drawPending`. Written only by `drawInPolygonMode`, which empties it. */
 const pending = {
   draw: null as BufferDraw | null,
   camera: null as THREE.Camera | null,
@@ -83,9 +83,24 @@ function drawInPolygonMode(
   pending.drawnMaterial = material;
   pending.object = object;
   pending.group = group;
-  const polygonMode = extension();
-  if (polygonMode) drawInLineMode(renderer.getContext(), polygonMode, drawPending);
-  else drawAsGlLines(material, drawPending);
+  try {
+    const polygonMode = extension();
+    if (polygonMode) drawInLineMode(renderer.getContext(), polygonMode, drawPending);
+    else drawAsGlLines(material, drawPending);
+  } finally {
+    emptyPending();
+  }
+}
+
+/** @perFrame */
+function emptyPending(): void {
+  pending.draw = null;
+  pending.camera = null;
+  pending.scene = null;
+  pending.geometry = null;
+  pending.drawnMaterial = null;
+  pending.object = null;
+  pending.group = null;
 }
 
 /** @perFrame */

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import type { GLProps } from '@react-three/fiber';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
@@ -13,7 +13,9 @@ import { SelectionProvider } from '../contexts/SelectionContext';
 import { ViewportPassProvider } from '../contexts/ViewportPassRegistryContext';
 import { ViewportTextureProvider } from '../contexts/ViewportTextureContext';
 import { TscnSceneContents } from '../SceneContents';
+import { patchesContext } from '../testing/patchesContext';
 import { settleLoads } from '../testing/settleLoads';
+import { cameraLookingAt } from '../testing/threePasses';
 import { GlRecorder } from './glDraws.testkit';
 import '../nodes/index';
 
@@ -38,6 +40,14 @@ albedo_color = Color(1, 0, 0, 1)
 [sub_resource type="StandardMaterial3D" id="Glass"]
 transparency = 1
 albedo_color = Color(0.3, 0.6, 0.9, 0.5)
+
+[sub_resource type="Shader" id="LinesCode"]
+code = "shader_type spatial;
+render_mode unshaded, wireframe;
+"
+
+[sub_resource type="ShaderMaterial" id="Lines"]
+shader = SubResource("LinesCode")
 
 [sub_resource type="ArrayMesh" id="TwoSurfaces"]
 _surfaces = [${quadWithLod('Plain')}, ${quadWithLod('Red')}]
@@ -86,6 +96,11 @@ surface_material_override/0 = SubResource("Glass")
 ${at(1, -1)}
 mesh = SubResource("Box")
 surface_material_override/0 = SubResource("Glass")
+
+[node name="Edges" type="MeshInstance3D" parent="."]
+${at(2, 1)}
+mesh = SubResource("Box")
+surface_material_override/0 = SubResource("Lines")
 
 [node name="ShadowOnly" type="MeshInstance3D" parent="."]
 ${at(0, -1)}
@@ -156,15 +171,12 @@ function grantLimits(context: WebGL2RenderingContext): void {
 /** A root's renderer, and the recorder that follows its context from before three's first call. */
 function recordedRenderer(): { gl: GLProps; recorder: () => GlRecorder } {
   let recorder: GlRecorder | undefined;
+  const patch = patchesContext((context) => {
+    grantLimits(context);
+    recorder = new GlRecorder(context);
+  });
   const gl: GLProps = (props) => {
-    const canvas = props.canvas as HTMLCanvasElement;
-    const getContext = canvas.getContext.bind(canvas) as (id: string) => WebGL2RenderingContext;
-    canvas.getContext = ((id: string) => {
-      const context = getContext(id);
-      grantLimits(context);
-      recorder = new GlRecorder(context);
-      return context;
-    }) as HTMLCanvasElement['getContext'];
+    patch(props.canvas as HTMLCanvasElement);
     return (withRenderTargets as (props: unknown) => THREE.WebGLRenderer)(props);
   };
   return { gl, recorder: () => recorder! };
@@ -224,9 +236,4 @@ function Canvas({ source, onRenderer }: CanvasProps) {
 }
 
 /** A camera ten metres off, which sees every node of `EVERY_SURFACE` and picks each LOD. */
-export function cameraOnScene(): THREE.PerspectiveCamera {
-  const camera = new THREE.PerspectiveCamera();
-  camera.position.z = 10;
-  camera.updateMatrixWorld();
-  return camera;
-}
+export const cameraOnScene = (): THREE.PerspectiveCamera => cameraLookingAt({ x: 0, y: 0, z: 10 });

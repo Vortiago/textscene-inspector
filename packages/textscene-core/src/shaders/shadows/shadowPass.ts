@@ -150,7 +150,7 @@ type ShadowRenderArgs = Parameters<THREE.WebGLShadowMap['render']>;
  * @perFrame
  */
 function emptyArguments(kept: { lights?: unknown; scene: unknown; camera: unknown }): void {
-  if (kept.lights) kept.lights = undefined;
+  if ('lights' in kept) kept.lights = undefined;
   kept.scene = undefined;
   kept.camera = undefined;
 }

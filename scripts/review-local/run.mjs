@@ -6,11 +6,11 @@ import process from 'node:process';
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 import { addedLines, PLAIN_DIFF } from '../gitDiff.mjs';
-import { git } from '../githooks/changes.mjs';
+import { git, treeHolds } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { groupFiles } from './fileGroups.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
-import { localFindings, logWith, unreviewedFiles } from './reviewLog.mjs';
+import { localReference, logWith, unreviewedFiles } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 import { parseReviewAnswer, reviewArguments, reviewPrompt } from './reviewSession.mjs';
 
@@ -41,11 +41,10 @@ function addedLineTest({ base, commit }) {
   return ({ path, line }) => added.has(`${path}:${line}`);
 }
 
-function printFindings(run, group) {
-  const refs = localFindings([{ ...run, groups: [group] }]).map(({ ref }) => ref);
-  console.log(`\nGroup ${group.index}: ${group.files.length} files, ${group.findings.length} findings.`);
-  group.findings.forEach(({ path, line, severity, summary }, position) =>
-    console.log(`- ${refs[position]} ${severity} ${path}:${line} ${summary}`)
+function printFindings({ commit }, { index, files, findings }) {
+  console.log(`\nGroup ${index}: ${files.length} files, ${findings.length} findings.`);
+  findings.forEach(({ path, line, severity, summary }, position) =>
+    console.log(`- ${localReference(commit, index, position)} ${severity} ${path}:${line} ${summary}`)
   );
 }
 
@@ -60,7 +59,7 @@ async function reviewGroup(files, index, { code, args, isOnAddedLine }) {
 }
 
 const { values } = parseArgs({ options: { base: { type: 'string', default: 'origin/main' } } });
-if (git('status', '--porcelain') !== '') {
+if (!treeHolds('HEAD')) {
   throw new Error('expected a clean working tree, since the log names the code by its commit: commit first');
 }
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
@@ -71,7 +70,8 @@ const session = {
   isOnAddedLine: addedLineTest(code),
 };
 const groups = groupFiles(files).map((group, position) => ({ group, index: position + 1 }));
-const open = groups.filter(({ group }) => unreviewedFiles(readReviewLog(branch), code, group).length > 0);
+const log = readReviewLog(branch);
+const open = groups.filter(({ group }) => unreviewedFiles(log, code, group).length > 0);
 console.log(
   `Reviewing ${files.length} files of ${code.commit} in ${open.length} of ${groups.length} groups.`
 );

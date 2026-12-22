@@ -89,7 +89,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
       if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) {
         noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
       const lods = drawnSurfaceLods(geometry, drawnGroup);
@@ -97,7 +97,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
-        drawRange(renderer, geometry, drawnGroup, lod);
+        drawRange(geometry, drawnGroup, lod);
       }
     },
     onAfterRender: restoreDrawnRange,
@@ -108,25 +108,25 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       rule.shadowSide(depthMaterial, material);
       // three gives only a DirectionalLight's shadow an orthographic camera.
       if (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera) {
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
       // Godot's render list leaves such a surface out (`render_forward_clustered.cpp:4078-4088`).
       if (!castsShadowOf(material)) {
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
       const lods = drawnSurfaceLods(geometry, drawnGroup);
       const lod = lods ? instance.pickShadowLod(lods, renderer.domElement.width) : null;
-      if (lod) drawRange(renderer, geometry, drawnGroup, lod);
+      if (lod) drawRange(geometry, drawnGroup, lod);
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
       if (
         drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
       ) {
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
     },

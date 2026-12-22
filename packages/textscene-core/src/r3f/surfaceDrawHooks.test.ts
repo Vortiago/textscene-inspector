@@ -112,8 +112,6 @@ describe('surfaceDrawHooks — mesh LOD', () => {
     const renderer = {
       domElement: { width: 100 },
       getRenderTarget: () => null,
-      render: () => {},
-      renderBufferDirect: () => {},
     } as unknown as THREE.WebGLRenderer;
 
     countUncountedDraws(scene, null);
@@ -178,7 +176,6 @@ function colourPassCounts(mesh: THREE.Mesh): { objects: number; primitives: numb
   const scene = new THREE.Scene();
   const renderer = {
     getRenderTarget: () => null,
-    render: () => {},
     renderBufferDirect: () => {},
   } as unknown as THREE.WebGLRenderer;
   const group = mesh.geometry.groups[CASTING]! as never;

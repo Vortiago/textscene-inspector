@@ -9,7 +9,7 @@ import { repeatedKinds, tableFaults } from './tableFaults.mjs';
  * @param {import('./tableFaults.mjs').StateTables} input.tables
  * @param {import('./reviewFindings.mjs').Finding[]} input.githubFindings
  * @param {import('../review-local/reviewLog.mjs').ReviewRun[]} input.log
- * @param {{ code: Omit<import('../review-local/reviewLog.mjs').ReviewRun, 'groups'>, files: { path: string }[] }} input.reviewed
+ * @param {ReturnType<typeof import('../review-local/reviewedCode.mjs').reviewedCode>} input.reviewed
  * @param {import('./tableFaults.mjs').Facts} input.facts
  */
 export function reviewRecord({ tables, githubFindings, log, reviewed: { code, files }, facts }) {

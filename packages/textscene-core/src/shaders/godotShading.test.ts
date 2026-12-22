@@ -22,7 +22,9 @@ function rendererWithSlots(varyingSlots: number) {
   const renderBufferDirect = vi.fn();
   const shadowMap = { render: vi.fn() };
   const setMaterial = vi.fn();
+  const render = vi.fn();
   const renderer = {
+    render,
     state: { setMaterial },
     setNodesHandler,
     setOpaqueSort,
@@ -34,6 +36,7 @@ function rendererWithSlots(varyingSlots: number) {
   };
   return {
     renderer: renderer as unknown as THREE.WebGLRenderer,
+    render,
     renderBufferDirect,
     getParameter,
     setNodesHandler,
@@ -84,6 +87,12 @@ describe('installGodotShading', () => {
     const { renderer, setMaterial } = rendererWithSlots(16);
     installGodotShading(renderer);
     expect(renderer.state.setMaterial).not.toBe(setMaterial);
+  });
+
+  it('wraps the renderer’s render, so a render inside a draw leaves the draw its range', () => {
+    const { renderer, render } = rendererWithSlots(16);
+    installGodotShading(renderer);
+    expect(renderer.render).not.toBe(render);
   });
 
   it("refuses varyings past the GL context's slots on a compatibility project", () => {
