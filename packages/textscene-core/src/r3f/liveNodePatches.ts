@@ -175,12 +175,14 @@ const relayPoses: LiveTreeDerivation<
     mixed ?? (inventory.hasDriver ? attachmentBindings(tree, locals, followers) : undefined);
   const seats = attachments?.updates?.affectedSeats;
   const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
+  const sceneBindings = () =>
+    attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES);
   return {
-    placed: withPhysicalBoneResets(tree, placed),
+    // The bodies read the BoneAttachment3D seats the scene draws, so a reset lands where the body draws.
+    placed: withPhysicalBoneResets(tree, placed, sceneBindings),
     drawn: poses.drawn,
     targets: mixed?.updates?.relayPaths && new Set(mixed.updates.relayPaths),
-    attachments: () =>
-      attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
+    attachments: sceneBindings,
   };
 };
 

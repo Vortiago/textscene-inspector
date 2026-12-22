@@ -16,6 +16,7 @@ export const readPhysicalBoneSimulator: PoseModifierReader = (node) => {
     // No body simulates here, so the simulator writes no pose back (ADR-0005).
     readsOnly: true,
     edit(poses) {
+      // Every bone, as `_pose_updated` copies each global pose (`physical_bone_simulator_3d.cpp:71-90`).
       globalPosesAtSimulator(poses).set(node, poses.globalPoses());
     },
   };

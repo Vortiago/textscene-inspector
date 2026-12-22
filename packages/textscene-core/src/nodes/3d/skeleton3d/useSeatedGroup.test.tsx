@@ -37,12 +37,12 @@ function Seated({
   return <group ref={group} {...node3dGroupSpread(parts)} />;
 }
 
-/** The seated group, a push on the skeleton's store, and a render on another seat. */
+/** The seated group, a push on the skeleton's store, and a render on another seat or transform. */
 async function renderSeated(seat: BoneSeat | undefined, authored = at(9)) {
   let bonePoses: PushStore<BoneSample> | null = null;
-  const scene = (on: BoneSeat | undefined) => (
+  const scene = (on: BoneSeat | undefined, placed = authored) => (
     <AnimatedBonePosesProvider>
-      <Seated seat={on} authored={authored} onStore={(store) => (bonePoses = store)} />
+      <Seated seat={on} authored={placed} onStore={(store) => (bonePoses = store)} />
     </AnimatedBonePosesProvider>
   );
   const renderer = await ReactThreeTestRenderer.create(scene(seat));
@@ -50,7 +50,8 @@ async function renderSeated(seat: BoneSeat | undefined, authored = at(9)) {
   const push = (pose: BoneSample | null, skeleton = SKELETON) =>
     ReactThreeTestRenderer.act(async () => bonePoses!.set(skeleton, pose));
   const reseat = (on: BoneSeat | undefined) => renderer.update(scene(on));
-  return { group, push, reseat };
+  const reauthor = (placed: Transform3D) => renderer.update(scene(seat, placed));
+  return { group, push, reseat, reauthor };
 }
 
 describe('useSeatedGroup', () => {
@@ -80,6 +81,13 @@ describe('useSeatedGroup', () => {
     const { group, push } = await renderSeated(seatOn(null));
     await push(animatedPose('b0', { position: { x: 0, y: 5, z: 0 } }));
     expect(group.position.y).toBeCloseTo(1, 6);
+  });
+
+  it('keeps the pushed pose when the authored transform changes under a kept seat', async () => {
+    const { group, push, reauthor } = await renderSeated(seatOn(SKELETON));
+    await push(animatedPose('b0', { position: { x: 0, y: 5, z: 0 } }));
+    await reauthor(at(7));
+    expect(group.position.y).toBeCloseTo(3, 6);
   });
 
   it('stands the group back on the file pose when a new seat stops following the pushed pose', async () => {

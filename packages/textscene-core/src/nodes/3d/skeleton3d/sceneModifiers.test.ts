@@ -50,6 +50,12 @@ describe('modifiersOf', () => {
     const { tree, skeleton } = skeletonWith('');
     expect(modifiersOf(skeleton, tree, NO_PATCHES).edits).toEqual([]);
   });
+
+  // skeleton_3d.cpp:1369-1375
+  it('runs no edit for the own simulator while animate_physical_bones is off', () => {
+    const { tree, skeleton } = skeletonWith(BODY, 'animate_physical_bones = false');
+    expect(modifiersOf(skeleton, tree, NO_PATCHES).edits).toEqual([]);
+  });
 });
 
 describe('modifierNodesOf', () => {
@@ -61,9 +67,9 @@ describe('modifierNodesOf', () => {
     expect(paths).toEqual(['Root/Skeleton3D/Copy', 'Root/Skeleton3D']);
   });
 
-  // skeleton_3d.cpp:1369-1375
-  it('leaves out the own simulator while animate_physical_bones is off', () => {
+  // skeleton_3d.cpp:274-285 adds the simulator on entry, and animate_physical_bones only turns it off.
+  it('keeps the own simulator in pass order while animate_physical_bones is off', () => {
     const { tree, skeleton } = skeletonWith(BODY, 'animate_physical_bones = false');
-    expect(modifierNodesOf(skeleton, tree)).toEqual([]);
+    expect(modifierNodesOf(skeleton, tree).map(({ link }) => link.path)).toEqual(['Root/Skeleton3D']);
   });
 });

@@ -61,14 +61,14 @@ export function modifierNodesOf(skeleton: LiveLink, tree: LiveTree): ModifierNod
     },
     skeleton
   );
-  const { animatePhysicalBones } = skeleton.step.node.properties as Skeleton3DProperties;
-  if (holdsBody && animatePhysicalBones) children.push({ link: skeleton, reader: readOwnSimulator });
+  if (holdsBody) children.push({ link: skeleton, reader: readOwnSimulator });
   return children;
 }
 
 const OWN_SIMULATOR: PoseModifier = { influence: 1, readsOnly: true, edit() {} };
-/** The simulator each Skeleton3D adds as its last child (`skeleton_3d.cpp:274-285`), on its bodies. */
-const readOwnSimulator: PoseModifierReader = () => OWN_SIMULATOR;
+/** The simulator each Skeleton3D adds as its last child (`skeleton_3d.cpp:274-285`, `:1369-1375`). */
+const readOwnSimulator: PoseModifierReader = (skeleton) =>
+  (skeleton.properties as Skeleton3DProperties).animatePhysicalBones ? OWN_SIMULATOR : null;
 readOwnSimulator.readsOnly = true;
 
 /** @canonical The pose modifiers of a live Skeleton3D and the transforms they read */
@@ -89,13 +89,14 @@ export function modifiersOf(
     link: { step, path: modifierPath },
     reader,
   } of children) {
+    let skeletonGlobal = identityTransform3D();
     if (!reader.readsOnly) {
       modifiers.hasPoseWriter = true;
-      modifiers.skeletonGlobal ??=
+      skeletonGlobal = modifiers.skeletonGlobal ??=
         liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
     }
     const edit = reader(step.node, {
-      skeletonGlobal: modifiers.skeletonGlobal ?? identityTransform3D(),
+      skeletonGlobal,
       nodeGlobal: (target) => {
         const earlier = nodeReadOf(modifiers.reads, modifierPath, target);
         if (earlier) return earlier.global;

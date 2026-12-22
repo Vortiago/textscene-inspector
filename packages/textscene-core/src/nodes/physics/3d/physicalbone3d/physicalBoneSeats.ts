@@ -44,14 +44,27 @@ export const seatPhysicalBones: LiveScenePass<BoneSeat> = (tree, snapshot) => {
 
 /** `placed` with each PhysicalBone3D at the seat it takes on entry (`physical_bone_3d.cpp:757-760`). */
 export const withPhysicalBoneEntrySeats = (tree: LiveTree, placed: NodePatches): NodePatches =>
-  withSeats(tree, placed, () => true);
+  withSeats(
+    tree,
+    placed,
+    () => attachmentBindings(tree, placed, placed),
+    () => true
+  );
 
 /** `placed` with each body that an active simulator resets back on its seat, over any relay write. */
-export const withPhysicalBoneResets = (tree: LiveTree, placed: NodePatches): NodePatches =>
-  withSeats(tree, placed, follows);
+export const withPhysicalBoneResets = (
+  tree: LiveTree,
+  placed: NodePatches,
+  sceneBindings: () => AttachmentBindings
+): NodePatches => withSeats(tree, placed, sceneBindings, follows);
 
-function withSeats(tree: LiveTree, placed: NodePatches, laysSeat: (seat: BoneSeat) => boolean): NodePatches {
-  const seats = seatsOver(tree, placed, () => attachmentBindings(tree, placed, placed), laysSeat);
+function withSeats(
+  tree: LiveTree,
+  placed: NodePatches,
+  attachments: () => AttachmentBindings,
+  laysSeat: (seat: BoneSeat) => boolean
+): NodePatches {
+  const seats = seatsOver(tree, placed, attachments, laysSeat);
   if (seats.size === 0) return placed;
   const seated = new Map(placed);
   for (const [{ path }, seat] of seats)

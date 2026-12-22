@@ -5,6 +5,8 @@ import type { BoneSeat } from '../../../3d/skeleton3d/useSeatedGroup';
 import { NO_PATCHES, type NodePatches } from '../../../../r3f/nodePatch';
 import { identityTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
 import { seatPhysicalBones, withPhysicalBoneEntrySeats, withPhysicalBoneResets } from './physicalBoneSeats';
+import { attachmentBindings } from '../../../3d/skeleton/boneattachment3d/attachmentBindings';
+import { liveNodePatches } from '../../../../r3f/liveNodePatches';
 import {
   B1,
   BODY,
@@ -182,7 +184,7 @@ describe('the simulator a PhysicalBone3D finds', () => {
 });
 
 describe('a PhysicalBone3D on a skeleton that a BoneAttachment3D carries', () => {
-  const CARRIED = `[gd_scene format=3]
+  const carried = (simulator: string, bodyParent: string, skeleton: string) => `[gd_scene format=3]
 [node name="Root" type="Node3D"]
 [node name="Arm" type="Skeleton3D" parent="."]
 bones/0/name = "hand"
@@ -191,17 +193,26 @@ bones/0/position = Vector3(0, 4, 0)
 [node name="Grip" type="BoneAttachment3D" parent="Arm"]
 bone_name = "hand"
 [node name="Skeleton3D" type="Skeleton3D" parent="Arm/Grip"]
-${BONES}[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Arm/Grip/Skeleton3D"]
-[node name="Body" type="PhysicalBone3D" parent="Arm/Grip/Skeleton3D/Simulator"]
+${skeleton}${BONES}${simulator}[node name="Body" type="PhysicalBone3D" parent="Arm/Grip/Skeleton3D${bodyParent}"]
 bone_name = "b0"
 top_level = true
 `;
 
   // hand (0, 4, 0) * b0 (0, 1.5, 0)
-  it('seats on the global the attachment gives the skeleton', () => {
-    const seats = runPass(seatPhysicalBones, treeOf(CARRIED));
-    expectLocal(seats.get('Root/Arm/Grip/Skeleton3D/Simulator/Body'), IDENTITY, [0, 5.5, 0]);
-  });
+  const simulator = '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Arm/Grip/Skeleton3D"]\n';
+  it.each([
+    ['an active simulator', simulator, '/Simulator', ''],
+    ['an inactive simulator', simulator + 'active = false\n', '/Simulator', ''],
+    ["the skeleton's own simulator", '', '', ''],
+    ["the skeleton's own simulator, turned off", '', '', 'animate_physical_bones = false\n'],
+  ])(
+    'stands on the global the attachment gives the skeleton through %s',
+    (_, simulator, bodyParent, skeleton) => {
+      const placed = runPass(liveNodePatches, treeOf(carried(simulator, bodyParent, skeleton)));
+      const body = placed.get(`Root/Arm/Grip/Skeleton3D${bodyParent}/Body`)?.transform as Transform3D;
+      expectTransform(body, IDENTITY, [0, 5.5, 0]);
+    }
+  );
 });
 
 /** A transform at `origin` with no turn. */
@@ -236,7 +247,8 @@ describe('the patches with each PhysicalBone3D at its entry seat', () => {
 // physical_bone_simulator_3d.cpp:366-380 resets each bound body on every pass of an active simulator.
 describe('the patches with each body that an active simulator resets', () => {
   function resetPatches(parts: SceneParts, placed: NodePatches): NodePatches {
-    return withPhysicalBoneResets(treeOf(scene(parts)), placed);
+    const tree = treeOf(scene(parts));
+    return withPhysicalBoneResets(tree, placed, () => attachmentBindings(tree, placed));
   }
 
   it('puts the body back on its seat over a transform a relay wrote', () => {
@@ -257,5 +269,29 @@ describe('the patches with each body that an active simulator resets', () => {
     const placed: NodePatches = new Map([['Root/Skeleton3D', { transform: at(5, 0, 0) }]]);
     const parts = { bone: 'bone_name = "b0"\ntop_level = true\n' };
     expectTransform(resetPatches(parts, placed).get(BODY)?.transform as Transform3D, IDENTITY, [5, 1.5, 0]);
+  });
+
+  it('resets the body where it draws on a skeleton that an attachment carries past a relay (edge case)', () => {
+    const tree = treeOf(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Arm" type="Skeleton3D" parent="."]
+bones/0/name = "hand"
+bones/0/position = Vector3(0, 4, 0)
+[node name="Grip" type="BoneAttachment3D" parent="."]
+use_external_skeleton = true
+external_skeleton = NodePath("../Arm")
+bone_name = "hand"
+[node name="Skeleton3D" type="Skeleton3D" parent="Grip"]
+${BONES}[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Grip/Skeleton3D"]
+[node name="Body" type="PhysicalBone3D" parent="Grip/Skeleton3D/Simulator"]
+bone_name = "b0"
+top_level = true
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+remote_path = NodePath("../Arm")
+`);
+    const path = 'Root/Grip/Skeleton3D/Simulator/Body';
+    const drawn = runPass(seatPhysicalBones, tree).get(path)!.localUnder(null);
+    expect(runPass(liveNodePatches, tree).get(path)?.transform).toEqual(drawn);
   });
 });
