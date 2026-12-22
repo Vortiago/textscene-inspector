@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { git, parseNameStatus, planForFiles, readAt, treeHolds } from './changes.mjs';
+import {
+  git,
+  holdsCommit,
+  isAncestor,
+  parseNameStatus,
+  planForFiles,
+  readAt,
+  treeHolds,
+} from './changes.mjs';
+import { gitRepository } from './gitRepository.testkit.mjs';
 import { STATIC_GATE } from './prePushPlan.mjs';
 
 describe('parseNameStatus', () => {
@@ -68,6 +77,27 @@ describe('readAt', () => {
       throw new Error('fatal: path does not exist');
     };
     expect(readAt('abc', 'src/new.ts', run)).toBeUndefined();
+  });
+});
+
+describe('the history of a commit', () => {
+  function twoCommits() {
+    const { git, commit } = gitRepository();
+    return { git, older: commit('a.ts'), newer: commit('b.ts') };
+  }
+
+  it('tells a commit that another one builds on, or is, from a later one', () => {
+    const { git, older, newer } = twoCommits();
+    expect(isAncestor(older, newer, git)).toBe(true);
+    expect(isAncestor(newer, newer, git)).toBe(true);
+    expect(isAncestor(newer, older, git)).toBe(false);
+  });
+
+  it('knows a commit of the clone by its short hash, and neither builds on nor holds an unknown one', () => {
+    const { git, newer } = twoCommits();
+    expect(holdsCommit(newer.slice(0, 8), git)).toBe(true);
+    expect(holdsCommit('0'.repeat(40), git)).toBe(false);
+    expect(isAncestor('0'.repeat(40), newer, git)).toBe(false);
   });
 });
 

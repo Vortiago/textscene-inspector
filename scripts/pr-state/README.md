@@ -40,6 +40,7 @@ review needs none: the report lists it.
 | Comment | Finding | Kind | Outcome | Proof |
 | --- | --- | --- | --- | --- |
 | 4985001866 | A run ignores its LOD | merge rule | fixed | 46cbf032 |
+| 4985002490 | A run ignores its light mask | merge rule | fixed | 46cbf032 |
 | 4985003794 | A block takes short words | block size | declined | `packages/a/src/block.test.ts > refuses short words` |
 | 0292412a-11484922-5e884898 | A map keeps a scene | memory | filed | #12, on main at `packages/a/src/map.ts:67` |
 | 4985002485 | The same LOD fault | merge rule | duplicate | 4985001866 |
@@ -51,9 +52,9 @@ review needs none: the report lists it.
   `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason
   alone does not decline a finding.
-- `filed` names the issue and the line on main that holds the fault. Fix a fault on a line that the pull
-  request adds, or next to one that it removes without a new one in its place. Such a fault is filed only
-  when a Claude review calls it pre-existing.
+- `filed` names the issue and the line that holds the fault on main, in the commit of main that the branch
+  grows from. Fix a fault on a line that the pull request adds, or next to one that it removes without a
+  new one in its place. Such a fault is filed only when a Claude review calls it pre-existing.
 - `duplicate` names a finding whose row is `fixed`, `declined` or `filed`. Both are on one commit, or the
   fix came after both. The same finding on a commit that holds the fix is no duplicate, because the fix
   did not hold. A fault that you cannot file is no duplicate of a filed one either.
@@ -64,7 +65,8 @@ check, because no test reads them.
 
 ## The checks
 
-One row for each kind with two faults or more, of which the pull request fixes at least one.
+One row for each kind with two faults or more, of which the pull request fixes at least one. A declined
+finding and a duplicate are no fault of their own.
 
 ```markdown
 ## Checks
@@ -75,18 +77,21 @@ One row for each kind with two faults or more, of which the pull request fixes a
 ```
 
 The check is a suite with at least one passed case for each fixed fault of its kind. The pull request
-adds or extends it after the last fault that it did not find. For a lint rule or a script, name its test.
+adds or extends it after the last fault that it did not find, a duplicate included. For a lint rule or a script, name its test.
 A named test that fails is a fault of the state file, whatever row names it.
 
 ## The local review
 
 `pnpm review:local` starts one `/code-review` for each group of changed files, with the bar, the model and
 the effort of `.github/workflows/claude-review.yml`. A session has the read-only git and file tools of
-that workflow, and the one fetch that brings it `REVIEW.md`. It writes nothing on GitHub. The command logs each finished group in `.review-local/`,
-with git's hashes of each file before and after the change. `pr:state` fails while a changed text file
+that workflow, and the one fetch that brings it `REVIEW.md`. It writes nothing on GitHub. The command logs
+each finished group in `.review-local/`, with git's hashes of each file before and after the change.
+`pr:state` fails while a changed text file
 that REVIEW.md covers has no finished review of its present text. Run `pnpm review:local` after the last
 commit, before you ask for a Claude or a Codex review.
 
-A fix is a new commit. The next run reviews the whole change of each file that the fix touched, and none
-of the others. You are done when each important and each pre-existing finding is fixed, declined with its
+The first review of a file reads its whole change. After a fix, the next run reads only what changed in the
+file since its last review, and asks what the fix breaks or leaves half done. A second review of a whole
+file finds something new each time in code that the fix did not touch, so it never ends. A fix is a new
+commit: after an amend or a rebase the run reads the whole change again. You are done when each important and each pre-existing finding is fixed, declined with its
 proof or filed, and no file waits for a review. A nit needs no fix.

@@ -10,7 +10,7 @@ const REJECTED_NAME = /\bnot `([A-Za-z_$][\w$]*)/g;
 const TYPE_PATH = /\bimport\((['"])[^'"]*\1\)|@import\b[^'"]*(['"])[^'"]*\2/g;
 /** A path or a file name in a sentence. The extension tells it from a field and from `a/b`. */
 const FILE_PATH =
-  /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|ya?ml|md|html|css|gd|gdshader(?:inc)?|tscn|tres|cpp|h|glsl|py|png|svg|glb|gltf)\b(?!\()/g;
+  /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|ya?ml|md|html|css|gd|gdshader(?:inc)?|tscn|tres|cpp|glsl|py|png|svg|glb|gltf)\b(?!\()/g;
 const WORD = /[A-Za-z_$][\w$]*/g;
 
 /** Calls `visit` with `node` and with each node below it. */
@@ -22,17 +22,23 @@ function walk(node, visit) {
 const isDeclaredName = (node) =>
   ts.isIdentifier(node) && ts.isDeclaration(node.parent) && node.parent.name === node;
 
-const isImportedName = (node) => ts.isIdentifier(node) && ts.isImportSpecifier(node.parent);
+const isImportedName = (node) => ts.isImportSpecifier(node.parent);
 
 /** A `@param` of a function repeats a name of the code. The one of a `@callback` has no code. */
 const isCallbackParameter = (node) =>
-  ts.isIdentifier(node) && ts.isJSDocParameterTag(node.parent) && ts.isJSDocSignature(node.parent.parent);
+  ts.isJSDocParameterTag(node.parent) && node.parent.name === node && ts.isJSDocSignature(node.parent.parent);
+
+/** The `frameCount` of `@param {number} options.frameCount`. */
+const isParameterField = (node) =>
+  ts.isQualifiedName(node.parent) && node.parent.right === node && ts.isJSDocParameterTag(node.parent.parent);
+
+const JSDOC_NAMES = [isDeclaredName, isImportedName, isCallbackParameter, isParameterField];
 
 /** The names that JSDoc declares or imports. */
 function jsDocNames(sourceFile) {
   const names = [];
   const visit = (node) => {
-    if (isDeclaredName(node) || isImportedName(node) || isCallbackParameter(node)) names.push(node.text);
+    if (ts.isIdentifier(node) && JSDOC_NAMES.some((isName) => isName(node))) names.push(node.text);
   };
   // The tree holds the blocks of a node apart from the code below it.
   walk(sourceFile, ({ jsDoc = [] }) => jsDoc.forEach((block) => walk(block, visit)));

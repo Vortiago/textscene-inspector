@@ -9,12 +9,20 @@ const NOT_FOUND = 'expected `claude` on the PATH, on Windows the `claude.exe` of
 /** Why the session of a JSON answer failed: some answers hold a list of errors and no result. */
 export const failureReason = ({ result, errors, subtype }) => result ?? errors?.join(', ') ?? subtype;
 
+/** With `verbose` on in a user's own settings, the answer is every message, and its result is the last. */
+export function resultOf(answer) {
+  if (!Array.isArray(answer)) return answer;
+  const result = answer.findLast(({ type }) => type === 'result');
+  if (result) return result;
+  throw new Error(`expected a message with the result, found ${answer.map(({ type }) => type).join(', ')}`);
+}
+
 /** The reason stands behind the numbers of the session's use, so the start of an answer does not show it. */
 function reasonIn(answer) {
   try {
-    return failureReason(JSON.parse(answer));
+    return failureReason(resultOf(JSON.parse(answer)));
   } catch {
-    // A session that fails before its review writes plain words.
+    // A session that fails before its review writes plain words, or no result.
     return answer.slice(0, 300);
   }
 }

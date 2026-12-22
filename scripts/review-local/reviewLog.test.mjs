@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { localFindings, lostFindingOf, presentFindings, unreviewedFiles } from './reviewLog.mjs';
+import {
+  lastReviewOf,
+  localFindings,
+  lostFindingOf,
+  presentFindings,
+  unreviewedFiles,
+} from './reviewLog.mjs';
 
 const ONE = { path: 'a/one.ts', edit: '1..2' };
 const TWO = { path: 'b/two.ts', edit: '1..2' };
@@ -36,9 +42,30 @@ describe('unreviewedFiles', () => {
     expect(unreviewedFiles([review()], [rebased])).toEqual([rebased]);
   });
 
+  it('leaves out a file whose first text and each fix since a review read', () => {
+    const fixes = ['2..3', '3..4'].map((edit) => review({ files: [{ ...ONE, edit }] }));
+    const fixed = { ...ONE, edit: '1..4' };
+    expect(unreviewedFiles([review(), ...fixes], [fixed])).toEqual([]);
+    expect(unreviewedFiles([review(), fixes[1]], [fixed])).toEqual([fixed]);
+    expect(unreviewedFiles(fixes, [fixed])).toEqual([fixed]);
+  });
+
   it('gives every file for an empty log, and none for a change with no text file (edge case)', () => {
     expect(unreviewedFiles([], [ONE])).toEqual([ONE]);
     expect(unreviewedFiles([], [])).toEqual([]);
+  });
+});
+
+describe('lastReviewOf', () => {
+  const fix = review({ commit: '46cbf032', files: [{ ...ONE, edit: '2..3' }] });
+
+  it('gives the last review whose text the next fix starts from', () => {
+    expect(lastReviewOf([review(), fix, review({ files: [TWO] })], { ...ONE, edit: '1..4' })).toBe(fix);
+  });
+
+  it('gives none for a file with no review, or with another text before the change', () => {
+    expect(lastReviewOf([review()], TWO)).toBeUndefined();
+    expect(lastReviewOf([review(), fix], { ...ONE, edit: '0..4' })).toBeUndefined();
   });
 });
 
@@ -98,6 +125,11 @@ describe('presentFindings', () => {
       }),
     ];
     expect(summariesOf(log, [{ ...ONE, edit: '1..3' }, TWO])).toEqual(['It leaks.']);
+  });
+
+  it('gives the findings of the review that read the last fix', () => {
+    const fix = review({ files: [{ ...ONE, edit: '2..3' }], findings: [finding({ summary: 'It leaks.' })] });
+    expect(summariesOf([review(), fix], [{ ...ONE, edit: '1..3' }])).toEqual(['It leaks.']);
   });
 
   it('gives none on a file outside the change (edge case)', () => {

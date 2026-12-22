@@ -9,8 +9,9 @@ import { REPO_ROOT } from '../repoRoot.mjs';
 import { readChangedLines } from './changedLines.mjs';
 import { answerOf } from './claudeSession.mjs';
 import { groupFiles } from './fileGroups.mjs';
+import { openRanges } from './openRanges.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
-import { localFindings, presentFindings, unreviewedFiles } from './reviewLog.mjs';
+import { localFindings, presentFindings } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 import { parseReviewAnswer, REVIEW_BAR_FETCH, reviewArguments, reviewPrompt } from './reviewSession.mjs';
 
@@ -49,8 +50,8 @@ function report(branch, code, review) {
   writeReviewLog(branch, [...readReviewLog(branch), review]);
 }
 
-async function reviewFiles(files, { code: { base, commit }, args, isOnChangedLine }) {
-  const prompt = reviewPrompt({ base, head: commit, files: files.map(({ path }) => path) });
+async function reviewGroup({ base, files }, { code: { base: branchBase, commit }, args, isOnChangedLine }) {
+  const prompt = reviewPrompt({ base, head: commit, files: files.map(({ path }) => path), branchBase });
   const findings = parseReviewAnswer(await answerOf({ args, prompt, limitMs: SESSION_LIMIT_MS }));
   return {
     base,
@@ -72,20 +73,22 @@ const session = {
   isOnChangedLine: readChangedLines(code.base, code.commit),
 };
 const log = readReviewLog(branch);
-const open = unreviewedFiles(log, files);
-const groups = groupFiles(open);
-print(presentFindings(log, files));
-console.log(
-  `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups.`
+const ranges = openRanges(code, log);
+const groups = ranges.flatMap(({ base, files: open }) =>
+  groupFiles(open).map((group) => ({ base, files: group }))
 );
-if (open.length > 0) fetchReviewBar();
+print(presentFindings(log, files));
+for (const { base, files: open } of ranges) {
+  console.log(`Reviewing ${open.length} of ${files.length} files of ${code.commit}, changed since ${base}.`);
+}
+if (groups.length > 0) fetchReviewBar();
 
 await Promise.all(
   groups.map(async (group) => {
     try {
-      report(branch, code, await reviewFiles(group, session));
+      report(branch, code, await reviewGroup(group, session));
     } catch (error) {
-      const paths = group.map(({ path }) => path).join(', ');
+      const paths = group.files.map(({ path }) => path).join(', ');
       console.error(`\nRun the command again for ${paths}: ${error.message}`);
       process.exitCode = 1;
     }

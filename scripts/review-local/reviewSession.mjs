@@ -1,7 +1,7 @@
 import { relative, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { failureReason } from './claudeSession.mjs';
+import { failureReason, resultOf } from './claudeSession.mjs';
 
 /** `--flag value` and `--flag "a value"`, the two forms in the workflow's `claude_args`. */
 const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
@@ -52,8 +52,21 @@ export function reviewArguments(workflow, branch) {
   ];
 }
 
-/** What one review session reads: the skill's command, then the files of its group. */
-export function reviewPrompt({ base, head, files }) {
+/** A second look at a whole file always finds something new, so the review of a fix reads the fix alone. */
+const fixScope = (branchBase) => [
+  `These changes fix a branch that starts at ${branchBase}, and earlier reviews read the rest of the branch.`,
+  'Report what these changes break or leave half fixed.',
+  `Call a fault pre-existing only when ${branchBase} has it too.`,
+  '',
+];
+
+/**
+ * What one review session reads: the skill's command, then the files of its group.
+ *
+ * @param {{ base: string, head: string, files: string[], branchBase: string }} range - from the base of the
+ *   branch, or from the commit that the last review of the files read.
+ */
+export function reviewPrompt({ base, head, files, branchBase }) {
   return [
     `/code-review high --include-nits --max-findings all ${base}...${head}`,
     '',
@@ -61,6 +74,7 @@ export function reviewPrompt({ base, head, files }) {
     '',
     ...files.map((file) => `- ${file}`),
     '',
+    ...(base === branchBase ? [] : fixScope(branchBase)),
     // A nit past the limit of five comes back in the next review, as one more round.
     'Report every nit and every pre-existing fault: the limits of REVIEW.md on their number do not apply here.',
     'End with one ```json block that holds the array of the findings, or `[]` when you find none.',
@@ -107,14 +121,6 @@ function isJson(text) {
   }
 }
 
-/** With `verbose` on in a user's own settings, the answer is every message, and its result is the last. */
-function resultOf(answer) {
-  if (!Array.isArray(answer)) return answer;
-  const result = answer.findLast(({ type }) => type === 'result');
-  if (result) return result;
-  throw new Error(`expected a message with the result, found ${answer.map(({ type }) => type).join(', ')}`);
-}
-
 function parseAnswer(text) {
   try {
     return JSON.parse(text);
@@ -124,7 +130,7 @@ function parseAnswer(text) {
 }
 
 /** The answer does not say whether the session tried a refused read of the bar again. */
-const READS_THE_BAR = /\bfetch\b[^&|;]*refs\/code-review\/|\bshow\b.*:REVIEW\.md/;
+const READS_THE_BAR = /\bfetch\b[^&|;]*refs\/code-review\/|\bshow\b[^&|;]*:REVIEW\.md/;
 
 /**
  * The findings of a completed review. Another review throws, so that it never reads as a clean one.
@@ -164,8 +170,13 @@ function findingsOf(list) {
 /** A session reads files by their whole path, and can name one that way. */
 const repositoryPath = (file) => relative(REPO_ROOT, resolve(REPO_ROOT, file)).split(sep).join('/');
 
-/** REVIEW.md writes a severity as `Pre-existing`, and the skill as `pre_existing`. */
-const severityOf = ({ severity }) => String(severity).toLowerCase().replace(/[- ]/g, '_');
+/** REVIEW.md writes a severity as `🟣 **Pre-existing**`, and the skill as `pre_existing`. */
+const severityOf = ({ severity }) =>
+  String(severity)
+    .replace(/[^\w -]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[- ]/g, '_');
 
 function findingOf(reported) {
   const { file, line, summary, failure_scenario: scenario } = reported;

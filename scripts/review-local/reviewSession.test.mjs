@@ -51,25 +51,33 @@ describe('reviewArguments', () => {
 });
 
 describe('reviewPrompt', () => {
+  const promptFor = (files) => reviewPrompt({ base: 'b1', head: 'h1', files, branchBase: 'b1' });
+
   it('asks for the level of the GitHub review', () => {
-    const [level] = /\/code-review \w+/.exec(reviewPrompt({ base: 'b1', head: 'h1', files: [] }));
+    const [level] = /\/code-review \w+/.exec(promptFor([]));
     expect(workflow).toContain(`prompt: '${level} --comment`);
   });
 
   it('asks for the small findings too, over the files of one group', () => {
-    const prompt = reviewPrompt({ base: 'b1', head: 'h1', files: ['a/one.ts', 'b/two.ts'] });
+    const prompt = promptFor(['a/one.ts', 'b/two.ts']);
     expect(prompt.split('\n')[0]).toBe('/code-review high --include-nits --max-findings all b1...h1');
     expect(prompt).toContain('- a/one.ts\n- b/two.ts');
   });
 
+  it('asks of a fix what it breaks, and names the base that a pre-existing fault stands on', () => {
+    const prompt = reviewPrompt({ base: 'r1', head: 'h1', files: ['a.ts'], branchBase: 'b1' });
+    expect(prompt).toContain('r1...h1');
+    expect(prompt).toContain('Report what these changes break or leave half fixed');
+    expect(prompt).toContain('only when b1 has it too');
+    expect(promptFor(['a.ts'])).not.toContain('half fixed');
+  });
+
   it('asks for the block that the answer is read from', () => {
-    expect(reviewPrompt({ base: 'b1', head: 'h1', files: [] })).toContain('```json');
+    expect(promptFor([])).toContain('```json');
   });
 
   it('lifts the limits of REVIEW.md, so that no nit waits for the next review', () => {
-    expect(reviewPrompt({ base: 'b1', head: 'h1', files: ['a.ts'] })).toContain(
-      'Report every nit and every pre-existing fault'
-    );
+    expect(promptFor(['a.ts'])).toContain('Report every nit and every pre-existing fault');
   });
 });
 
@@ -144,6 +152,7 @@ describe('parseReviewAnswer', () => {
   it.each([
     ['Important', 'important'],
     ['Pre-existing', 'pre_existing'],
+    ['🟣 **Pre-existing**', 'pre_existing'],
   ])('reads the severity %s as REVIEW.md writes it', (severity, read) => {
     const result = report([{ ...reported, severity }]);
     expect(parseReviewAnswer(answer({ result }))[0].severity).toBe(read);
@@ -179,6 +188,11 @@ describe('parseReviewAnswer', () => {
   it('reads a review that was refused another command on the fetched commit', () => {
     const command =
       'git fetch origin main && git show refs/code-review/origin-head:AGENTS.md > /tmp/agents.md';
+    expect(parseReviewAnswer(answer({ permission_denials: [refused(command)] }))).toHaveLength(1);
+  });
+
+  it('reads a review that was refused a command that only holds the name of the bar', () => {
+    const command = 'git show 11484922:scripts/a.mjs > /tmp/a.mjs && grep ":REVIEW.md" /tmp/a.mjs';
     expect(parseReviewAnswer(answer({ permission_denials: [refused(command)] }))).toHaveLength(1);
   });
 

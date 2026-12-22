@@ -1,4 +1,4 @@
-import { git, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
+import { git, holdsCommit, isAncestor, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
 import { readChangedLines } from '../review-local/changedLines.mjs';
 import { testReference } from './namedTests.mjs';
 
@@ -27,16 +27,6 @@ function perCommit(read) {
     if (!known.has(commit)) known.set(commit, read(commit));
     return known.get(commit);
   };
-}
-
-function holdsCommit(commit, run) {
-  try {
-    run('cat-file', '-e', `${commit}^{commit}`);
-    return true;
-  } catch {
-    // Git exits with an error for a commit that this clone does not hold.
-    return false;
-  }
 }
 
 function lineCountOnMain(path, head, run) {
@@ -80,7 +70,7 @@ export function gitFacts({ base, head }, run = git) {
   const isRangeChanged = perCommit((commit) => changedRangeTest(base, commit, run));
   return {
     isKnownCommit,
-    isInHistory: (commit) => run('rev-list', '--max-count=1', commit, `^${head}`) === '',
+    isInHistory: (commit) => isAncestor(commit, head, run),
     isOnChangedLine: ({ commit, lines }) => !lines || !isKnownCommit(commit) || isRangeChanged(commit)(lines),
     // A merge of main changes the text of a file, and a revert leaves it as the reviewer read it.
     isChangedSince: (commit, path) => pathsEditedAfter(commit).has(path) && pathsDiffering(commit).has(path),

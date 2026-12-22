@@ -205,6 +205,7 @@ describe('a declined finding', () => {
     ['a command the repository does not have', '`pnpm perf:guess`: 3 ms'],
     ['a command with no number', '`pnpm ref:diff scenes/a.tscn`: no difference'],
     ['a word that starts with a digit', '`pnpm ref:diff scenes/a.tscn`: 2D scenes look the same'],
+    ['that word in lower case', '`pnpm ref:diff scenes/a.tscn`: 2d scenes look the same'],
     ['a number that is not the result', '`pnpm ref:diff scenes/a.tscn` is not run, see #2650'],
   ])('fails with %s', (_, proof) => {
     const [fault] = faultsOfRow(`declined | ${proof}`);
@@ -366,6 +367,16 @@ describe('a kind with two findings', () => {
     ]);
   });
 
+  it('fails with a check no commit extends after a later review found a fault of the kind again', () => {
+    const again = '| 13 | the same | nested render | duplicate | 11 |';
+    const facts = { isChangedSince: (commit) => commit === 'c1' };
+    const reviews = [finding('11'), finding('12'), finding('13', { commit: 'c2' })];
+    const rows = { findings: [...findings, again], checks: [check] };
+    expect(faultsOf({ rows, comments: reviews, facts })).toEqual([
+      'The check of "nested render" did not find 13, and a/nested.test.ts has no change since.',
+    ]);
+  });
+
   it('fails when the kind has two rows, of which only one would count', () => {
     expect(faultsOf({ rows: { findings, checks: [check, check] }, comments })).toEqual([
       '"nested render" has two rows under `## Checks`: name one suite that holds each case.',
@@ -423,11 +434,12 @@ describe('repeatedKinds', () => {
       '| 13 | c | nested render | fixed | 46cbf032 |',
       '| 14 | d | memory | fixed | 46cbf032 |',
       '| 15 | e | text | fixed | 46cbf032 |',
+      '| 16 | f | outer draw | duplicate | `13` |',
     ];
     const tables = stateTables(stateText({ findings, checks: [`| nested render | ${NESTED} |`] }));
     expect(repeatedKinds(tables)).toEqual([
-      { kind: 'nested render', count: 2, fixedRefs: ['11', '13'], check: NESTED },
-      { kind: 'text', count: 2, fixedRefs: ['12', '15'], check: undefined },
+      { kind: 'nested render', count: 2, fixedRefs: ['11', '13'], duplicateRefs: ['16'], check: NESTED },
+      { kind: 'text', count: 2, fixedRefs: ['12', '15'], duplicateRefs: [], check: undefined },
     ]);
   });
 

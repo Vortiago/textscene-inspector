@@ -44,6 +44,23 @@ export function readAt(revision, path, run = git) {
   }
 }
 
+/** Whether a git command that answers with its exit status alone says yes. */
+function succeeds(run, ...args) {
+  try {
+    run(...args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** @canonical Whether this clone holds a commit */
+export const holdsCommit = (commit, run = git) => succeeds(run, 'cat-file', '-e', `${commit}^{commit}`);
+
+/** @canonical Whether `rev` is `ancestor` or builds on it */
+export const isAncestor = (ancestor, rev, run = git) =>
+  succeeds(run, 'merge-base', '--is-ancestor', ancestor, rev);
+
 /**
  * Whether `rev` is checked out in a tree with no edit and no untracked file, so the disk holds it whole.
  *

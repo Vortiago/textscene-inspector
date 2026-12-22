@@ -38,7 +38,7 @@ const PROVEN = ['fixed', 'declined', 'filed'];
 const MEASURES = /^(?:ref|perf):|^(?:test:perf|check:bundle-size)$/;
 
 /** A command, then its number: `2D` is a word, and a digit further on can be that of an issue. */
-const MEASUREMENT = /^`pnpm (?:-\S+ |run )*([\w:-]+)[^`]*`: \d+(?!\d|D\b)/;
+const MEASUREMENT = /^`pnpm (?:-\S+ |run )*([\w:-]+)[^`]*`: [-+]?\d+(?!\d|d\b)/i;
 
 const plain = (cell) => cell.replaceAll('`', '');
 
@@ -141,18 +141,22 @@ function missingRowFaults(rows, reviewFindings) {
 }
 
 /**
- * Each kind with two faults or more, with its check. A declined finding is no fault, and a filed one stays.
+ * Each kind with two faults or more, and its check. A declined finding and a duplicate are no fault more.
  *
  * @param {StateTables} tables
  */
 export function repeatedKinds({ findings, checks }) {
+  const refsOf = (rows, name) => rows.filter(({ outcome }) => outcome === name).map(({ ref }) => ref);
   const faults = findings.rows.filter(({ outcome }) => outcome === 'fixed' || outcome === 'filed');
+  const duplicatesOf = (refs) =>
+    findings.rows.filter(({ outcome, proof }) => outcome === 'duplicate' && refs.includes(plain(proof)));
   return [...Map.groupBy(faults, kindOf)]
     .filter(([, rows]) => rows.length > 1)
     .map(([kind, rows]) => ({
       kind,
       count: rows.length,
-      fixedRefs: rows.filter(({ outcome }) => outcome === 'fixed').map(({ ref }) => ref),
+      fixedRefs: refsOf(rows, 'fixed'),
+      duplicateRefs: duplicatesOf(refsOf(rows, 'fixed')).map(({ ref }) => ref),
       check: checks.rows.find((row) => kindOf(row) === kind)?.check,
     }));
 }
@@ -165,7 +169,7 @@ function secondCheckFaults(rows) {
 
 const counted = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-function checkFault({ kind, count, fixedRefs, check }, { findingOf, facts }) {
+function checkFault({ kind, count, fixedRefs, duplicateRefs, check }, { findingOf, facts }) {
   if (check === undefined) return `"${kind}" has ${count} findings and no row under \`## Checks\`.`;
   const cases = passedCasesOf(check, facts).length;
   if (cases < fixedRefs.length) {
@@ -175,7 +179,7 @@ function checkFault({ kind, count, fixedRefs, check }, { findingOf, facts }) {
   if (!facts.isChangedByPullRequest(path)) {
     return `The check of "${kind}" is ${path}, which this pull request does not change.`;
   }
-  const missed = fixedRefs.find((ref) => {
+  const missed = [...fixedRefs, ...duplicateRefs].find((ref) => {
     const commit = findingOf(ref)?.commit;
     return commit && facts.isKnownCommit(commit) && !facts.isChangedSince(commit, path);
   });

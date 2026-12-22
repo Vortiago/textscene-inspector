@@ -66,6 +66,20 @@ describe('staleNameFindings', () => {
     expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toEqual([]);
   });
 
+  it('passes the field that a tag of a parameter declares', () => {
+    const head =
+      '/**\n * @param {object} options\n * @param {number} options.frameCount - `frameCount` starts at 1.\n */\n' +
+      'const draw = (options) => send(options);\n';
+    expect(staleNamesIn(head, 'function draw({ frameCount }) {}\n')).toEqual([]);
+  });
+
+  it('passes a word that only a tag of the base held', () => {
+    const base =
+      '/**\n * @callback OnFrame\n * @param {number} frameCount\n */\nexport const draw = () => send();\n';
+    const head = '// Each `param` of the shader is a uniform.\nexport const draw = () => send();\n';
+    expect(staleNamesIn(head, base)).toEqual([]);
+  });
+
   it('fails a removed parameter that a tag still names', () => {
     const head = '/** @param {number} frameCount */\nexport const draw = () => send();\n';
     expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toHaveLength(1);
@@ -91,9 +105,10 @@ describe('staleNameFindings', () => {
       'Draws as paintScene/drawScene do.',
       'Reads paintScene.json() once.',
       'Reads paintScene.width.',
+      'Reads paintScene.h.',
     ];
     const head = `${comments.map((text) => `// ${text}\n\n`).join('')}function draw(scene) {}\n`;
-    expect(staleNamesIn(head).map(({ line }) => line)).toEqual([1, 3, 5, 7]);
+    expect(staleNamesIn(head).map(({ line }) => line)).toEqual([1, 3, 5, 7, 9]);
   });
 
   it('passes a name the code still holds', () => {
