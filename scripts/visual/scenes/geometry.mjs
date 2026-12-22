@@ -270,6 +270,8 @@ export const GEOMETRY_SCENES = [
     file: 'gridmap-octant-lod/unit-gridmap-octant-lod.tscn',
     camera: 'Root/Camera3D',
   },
+  // The one variable: equal surfaces of equal instances drawn as one instanced draw: mirrored, tinted, glass.
+  { name: 'repeated-draws', file: 'unit-repeated-draws.tscn', camera: 'Root/Camera3D' },
   // The one variable: the frustum of CameraAttributesPhysical on the scene camera.
   { name: 'camera3d-physical-frustum', file: 'unit-camera3d-physical-frustum.tscn', camera: 'Root/Camera3D' },
 ];

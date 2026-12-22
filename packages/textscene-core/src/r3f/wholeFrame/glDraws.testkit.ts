@@ -1,4 +1,6 @@
 import type * as THREE from 'three';
+import { INSTANCE_DATA_BYTES } from '../../godot/rendering/surfaceRepeats';
+import { INSTANCES_PER_DRAW } from '../../shaders/spatial/instanceData';
 
 /** One draw call, its state and its uniform blocks. The stand-in context lists no uniform, no sampler. */
 export interface GlDraw {
@@ -95,7 +97,7 @@ export class GlRecorder {
       node: this.#node,
       call,
       state: this.#stateRead(),
-      blocks: this.#blocks.digestsOf(this.#program!),
+      blocks: this.#blocks.digestsOf(this.#program!, instancesOf(call)),
     });
   }
 
@@ -116,6 +118,13 @@ export class GlRecorder {
     return this.#handles.get(arg);
   }
 }
+
+/** How many instances a draw call of `DRAWS` draws. */
+const instancesOf = ([name, ...args]: readonly unknown[]): number =>
+  String(name).endsWith('Instanced') ? Number(args.at(-1)) : 1;
+
+/** What a material that can repeat binds for each draw, however few instances it draws. */
+const INSTANCE_BLOCK_BYTES = INSTANCES_PER_DRAW * INSTANCE_DATA_BYTES;
 
 /** The words of each uniform buffer, the part of one bound at each point, and the points a program reads. */
 class UniformBlocks {
@@ -146,11 +155,14 @@ class UniformBlocks {
     });
   }
 
-  digestsOf(program: object): Record<string, number> {
+  /** Leaves out the instances past the last one drawn, which an earlier draw wrote and no shader reads. */
+  digestsOf(program: object, instances: number): Record<string, number> {
     const digests: Record<string, number> = {};
     for (const [name, point] of this.#pointsOf.get(program) ?? []) {
       const { buffer, start, end } = this.#bound.get(point)!;
-      digests[name] = digestOf(this.#words.get(buffer)!.subarray(start, end));
+      const isInstanceBlock = end !== undefined && end - start === INSTANCE_BLOCK_BYTES;
+      const drawnEnd = isInstanceBlock ? start + instances * INSTANCE_DATA_BYTES : end;
+      digests[name] = digestOf(this.#words.get(buffer)!.subarray(start, drawnEnd));
     }
     return digests;
   }

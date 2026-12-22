@@ -2,6 +2,8 @@ import type * as THREE from 'three';
 import { rendererShaderOptions, type RendererShaderOptions } from './rendererShaderOptions.js';
 import { installNodesHandler, type NodeOutput } from './nodesHandler.js';
 import { installGodotOpaqueOrder } from './pipeline/opaqueOrder.js';
+import { installListRepeats } from './pipeline/repeats/listRepeats.js';
+import { drawRepeatsThroughSources } from './pipeline/repeats/repeatedDraw.js';
 import { installGodotPolygonMode } from './pipeline/polygonMode.js';
 import { installGodotRowFaces } from './pipeline/godotRows.js';
 import { installDrawScopes } from './pipeline/drawScopes.js';
@@ -27,13 +29,15 @@ export interface GodotShading {
   sky(source: string, options?: OwnOptions<SkyOptions>): TranspiledSky;
 }
 
-/** Gives `renderer` its nodes handler, and the order, faces, ranges and shadow pass of Godot's draws. */
+/** Gives `renderer` Godot's draw hooks: nodes, order, repeats, polygon mode, faces, ranges and shadows. */
 export function installGodotShading(
   renderer: THREE.WebGLRenderer,
   { output, renderingMethod = 'forward_plus' }: GodotShadingOptions = {}
 ): GodotShading {
   installNodesHandler(renderer, output);
   installGodotOpaqueOrder(renderer);
+  installListRepeats(renderer);
+  drawRepeatsThroughSources(renderer);
   installGodotPolygonMode(renderer);
   installGodotRowFaces(renderer);
   installDrawScopes(renderer);

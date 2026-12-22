@@ -15,6 +15,7 @@ const groupIndexes = perObject(
  * @perFrame
  */
 export function surfaceIndexOf(groups: readonly THREE.GeometryGroup[], group: THREE.GeometryGroup): number {
-  const index = groupIndexes(groups).get(group) ?? -1;
-  return groups[index] === group ? index : groups.indexOf(group);
+  const index = groupIndexes(groups).get(group);
+  // A reorder keeps the length, so the kept index holds only while its place still holds the group.
+  return index !== undefined && groups[index] === group ? index : groups.indexOf(group);
 }

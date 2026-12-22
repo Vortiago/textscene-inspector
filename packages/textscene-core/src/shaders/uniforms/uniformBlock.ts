@@ -4,6 +4,8 @@ import { intNode, tsl } from '../language/compositeParts.js';
 import { Node, NodeUpdateType, UniformArrayNode, type NodeBuilder, type NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { deletionOf, restoresOf } from '../contextRestores.js';
+import { allocated } from './uniformBuffer.js';
+import { BlockArena } from './blockArena.js';
 
 /** A uniform block's words, which a GL buffer holds until they change. */
 export class BlockWords {
@@ -30,6 +32,13 @@ export class BlockWords {
       throw new Error(`expected at most ${this.words.length} words in the block, got ${words.length}`);
     this.words.set(words);
     this.filledWords = words.length;
+    this.changes.fromVersion = -1;
+    this.version += 1;
+  }
+
+  /** Marks the first `filledWords` words as rewritten in place: a draw uploads all of them. */
+  refill(filledWords: number): void {
+    this.filledWords = filledWords;
     this.changes.fromVersion = -1;
     this.version += 1;
   }
@@ -97,6 +106,9 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   private boundProgram: WebGLProgram | null = null;
   /** Written only by `pointsIn`, at a program's first draw. */
   private readonly points = new WeakMap<WebGLProgram, readonly number[]>();
+
+  /** Written only by the block's owner: true where a draw fills a runtime-sized array in part. */
+  takesShortWords = false;
 
   /** The words each draw binds: none until a caller sets it. */
   wordsOf: BlockWordsOf = () => null;
@@ -174,16 +186,21 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     const words = this.wordsOf(frame);
     const points = this.pointsIn(gl, context, program);
     if (!words || !points) return;
-    if (words.slots !== this.slots)
+    if (words.slots > this.slots)
+      throw new Error(`expected at most ${this.slots} slots for the block, got ${words.slots}`);
+    if (words.slots < this.slots && !this.takesShortWords)
       throw new Error(`expected ${this.slots} slots for the block, got ${words.slots}`);
-    const held = uploaded(gl, context, words);
+    const blockBytes = this.slots * SLOT_BYTES;
+    const held = uploaded(gl, context, words, blockBytes);
     if (frame.material) keepWhileBound(context, words, held, frame.material);
-    const { buffer } = held;
+    const buffer = bufferOf(held);
     for (let index = 0; index < points.length; index++) {
       const point = points[index]!;
-      if (context.bound[point] === buffer) continue;
-      gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
+      if (context.bound[point] === buffer && context.boundAt[point] === held.at) continue;
+      if (held.arena) gl.bindBufferRange(gl.UNIFORM_BUFFER, point, buffer, held.at, blockBytes);
+      else gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
       context.bound[point] = buffer;
+      context.boundAt[point] = held.at;
     }
   }
 
@@ -303,16 +320,30 @@ export interface ContextBlocks {
   /** Above every point three binds: three binds a block at its own index (r187 `WebGLState.js:1185`). */
   readonly topPoint: number;
   readonly buffers: WeakMap<BlockWords, HeldBuffer>;
-  /** The buffer bound at each point, by point. */
+  /** The buffer bound at each point, by point, and the byte its range starts at. */
   readonly bound: (WebGLBuffer | undefined)[];
+  readonly boundAt: number[];
+  /** Holds every block's words that fill fewer slots than the block, made at the first. */
+  arena: BlockArena | null;
+  /** Frees the buffer of words collected while a material that binds them lives on. */
+  readonly collected: FinalizationRegistry<HeldBuffer>;
 }
 
 const contextBlocksOf = perObject(
-  (gl: WebGL2RenderingContext): ContextBlocks => ({
-    topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
-    buffers: new WeakMap(),
-    bound: [],
-  }),
+  (gl: WebGL2RenderingContext): ContextBlocks => {
+    const blocks: ContextBlocks = {
+      topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
+      buffers: new WeakMap(),
+      bound: [],
+      boundAt: [],
+      arena: null,
+      collected: new FinalizationRegistry((held) => {
+        forgetReleases(held);
+        free(blocks, held);
+      }),
+    };
+    return blocks;
+  },
   /** @perFrame */
   { stamp: (gl) => restoresOf(gl).count }
 );
@@ -320,20 +351,31 @@ const contextBlocksOf = perObject(
 /** Each block name of a program at its binding point, given at its first draw. */
 const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>());
 
-/** A block's buffer on one context, and the materials whose draws bind it. */
+/** A block's words on one context: their buffer or an arena range, and each binding material's release. */
 interface HeldBuffer {
-  readonly buffer: WebGLBuffer;
+  readonly buffer: WebGLBuffer | null;
+  /** The arena that holds the words in its range from byte `at`, or null for a buffer of their own. */
+  readonly arena: BlockArena | null;
+  readonly at: number;
   readonly remove: () => void;
   version: number;
-  readonly materials: Set<THREE.Material>;
+  /** Weak: `collected` holds this record while the words live, and a material can reach its words. */
+  readonly materials: Set<WeakRef<THREE.Material>>;
+  readonly releases: WeakMap<THREE.Material, () => void>;
 }
 
 /**
  * The buffer of `words` on `gl`, its filled words uploaded again when their version moved.
  * @perFrame
  */
-function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): HeldBuffer {
-  const held = blocks.buffers.get(words) ?? holdBuffer(gl, blocks, words);
+function uploaded(
+  gl: WebGL2RenderingContext,
+  blocks: ContextBlocks,
+  words: BlockWords,
+  blockBytes: number
+): HeldBuffer {
+  const held = blocks.buffers.get(words) ?? hold(gl, blocks, words, blockBytes);
+  held.arena?.holdTail(blockBytes);
   if (held.version === words.version) return held;
   // A length of 0 would upload the whole array (WebGL 2 `bufferSubData`), and no draw reads an empty fill.
   if (words.filledWords > 0) {
@@ -346,25 +388,72 @@ function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: Bloc
       end <= words.filledWords;
     const start = partial ? first : 0;
     const length = partial ? end - first : words.filledWords;
-    gl.bindBuffer(gl.UNIFORM_BUFFER, held.buffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, start * Uint32Array.BYTES_PER_ELEMENT, words.words, start, length);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+    upload(gl, held, words.words, start, length);
   }
   held.version = words.version;
   return held;
 }
 
-/** @notPerFrame a block allocates its buffer once on each context */
-function holdBuffer(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): HeldBuffer {
-  const buffer = allocated(gl, words.words.byteLength);
-  const held: HeldBuffer = {
+/** @perFrame */
+function upload(
+  gl: WebGL2RenderingContext,
+  held: HeldBuffer,
+  words: Uint32Array,
+  start: number,
+  length: number
+) {
+  const at = held.at + start * Uint32Array.BYTES_PER_ELEMENT;
+  if (held.arena) {
+    held.arena.upload(at, words, start, length);
+    return;
+  }
+  gl.bindBuffer(gl.UNIFORM_BUFFER, held.buffer);
+  gl.bufferSubData(gl.UNIFORM_BUFFER, at, words, start, length);
+  gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+}
+
+/** @perFrame */
+const bufferOf = (held: HeldBuffer): WebGLBuffer => held.arena?.buffer ?? held.buffer!;
+
+/**
+ * Words that fill the block get a buffer of their own; fewer take a range of the arena.
+ * @notPerFrame a block's words take their buffer once on each context
+ */
+function hold(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords, blockBytes: number) {
+  const bytes = words.words.byteLength;
+  const held =
+    bytes < blockBytes ? holdRange((blocks.arena ??= new BlockArena(gl)), bytes) : holdBuffer(gl, bytes);
+  blocks.buffers.set(words, held);
+  blocks.collected.register(words, held, held);
+  return held;
+}
+
+/** @notPerFrame a block's words take their buffer once */
+function holdBuffer(gl: WebGL2RenderingContext, bytes: number): HeldBuffer {
+  const buffer = allocated(gl, bytes);
+  return {
     buffer,
+    arena: null,
+    at: 0,
     remove: deletionOf(gl, 'deleteBuffer', buffer),
     version: Number.NaN,
     materials: new Set(),
+    releases: new WeakMap(),
   };
-  blocks.buffers.set(words, held);
-  return held;
+}
+
+/** @notPerFrame a block's words take their range once */
+function holdRange(arena: BlockArena, bytes: number): HeldBuffer {
+  const at = arena.place(bytes);
+  return {
+    buffer: null,
+    arena,
+    at,
+    remove: () => arena.release(at, bytes),
+    version: Number.NaN,
+    materials: new Set(),
+    releases: new WeakMap(),
+  };
 }
 
 /**
@@ -377,9 +466,8 @@ function keepWhileBound(
   held: HeldBuffer,
   material: THREE.Material
 ): void {
-  if (held.materials.has(material)) return;
-  held.materials.add(material);
-  releaseOnDispose(blocks, words, held, material);
+  if (held.releases.has(material)) return;
+  held.releases.set(material, releaseOnDispose(blocks, words, held, material));
 }
 
 /**
@@ -391,27 +479,47 @@ function releaseOnDispose(
   words: BlockWords,
   held: HeldBuffer,
   material: THREE.Material
-): void {
+): () => void {
+  // Weak, so a material that outlives the words leaves them to `collected`.
+  const wordsRef = new WeakRef(words);
+  const materialRef = new WeakRef(material);
+  held.materials.add(materialRef);
   const release = () => {
     material.removeEventListener('dispose', release);
-    held.materials.delete(material);
-    if (held.materials.size > 0) return;
-    held.remove();
-    blocks.buffers.delete(words);
-    blocks.bound.forEach((buffer, point) => {
-      if (buffer === held.buffer) blocks.bound[point] = undefined;
-    });
+    held.releases.delete(material);
+    if (!held.materials.delete(materialRef) || isBoundByAny(held)) return;
+    blocks.collected.unregister(held);
+    const kept = wordsRef.deref();
+    if (kept) blocks.buffers.delete(kept);
+    free(blocks, held);
   };
   material.addEventListener('dispose', release);
+  return release;
 }
 
-/** A uniform buffer of `bytes`, allocated once so an upload never reallocates the store a draw may read. */
-export function allocated(gl: WebGL2RenderingContext, bytes: number): WebGLBuffer {
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-  gl.bufferData(gl.UNIFORM_BUFFER, bytes, gl.DYNAMIC_DRAW);
-  gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-  return buffer;
+/** Whether a material that lives on binds the words: one dropped without a dispose binds nothing. */
+function isBoundByAny({ materials }: HeldBuffer): boolean {
+  for (const material of materials) if (material.deref()) return true;
+  return false;
+}
+
+/** @notPerFrame a collected buffer forgets its materials once */
+function forgetReleases({ materials, releases }: HeldBuffer): void {
+  for (const materialRef of materials) {
+    const material = materialRef.deref();
+    const release = material && releases.get(material);
+    if (release) material.removeEventListener('dispose', release);
+  }
+  materials.clear();
+}
+
+/** @notPerFrame a buffer is freed once */
+function free(blocks: ContextBlocks, held: HeldBuffer): void {
+  held.remove();
+  const buffer = bufferOf(held);
+  blocks.bound.forEach((bound, point) => {
+    if (bound === buffer && blocks.boundAt[point] === held.at) blocks.bound[point] = undefined;
+  });
 }
 
 /** The binding point of block `name` of `program`: from the top down, one for each block of the program. */

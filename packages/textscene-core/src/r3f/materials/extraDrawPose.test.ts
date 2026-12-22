@@ -19,6 +19,7 @@ function posedScene(nodeMatrix: THREE.Matrix4 | null) {
       isOccluded: false,
       pickColourLod: () => null,
       pickShadowLod: () => null,
+      worldBox: (box: THREE.Box3) => void box.makeEmpty(),
       nodeMatrixWorld: (target) => {
         if (nodeMatrix) target.copy(nodeMatrix);
         return nodeMatrix !== null;

@@ -14,6 +14,8 @@ import { drawRange, restoreDrawnRange, skipDraw } from '../shaders/pipeline/draw
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
 import { drawnSurfaceLods } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
+import { repeatedDrawOf, type RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
+import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -87,13 +89,16 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup | null;
-      if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) {
+      // The sort settled a run for every member, and a render nested since may have culled the first alone.
+      const run = repeatedDrawOf(geometry);
+      if (!run && !drawsColour(rule, instance)) {
         noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
         skipDraw(geometry);
         return;
       }
-      const lods = drawnSurfaceLods(geometry, drawnGroup);
-      const lod = lods ? instance.pickColourLod(lods, renderer.domElement.width) : null;
+      const lod = run
+        ? sortedLodOf(run, drawnGroup)
+        : colourLodOf(instance, geometry, drawnGroup, renderer.domElement?.width ?? 0);
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
@@ -119,7 +124,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
       const lods = drawnSurfaceLods(geometry, drawnGroup);
-      const lod = lods ? instance.pickShadowLod(lods, renderer.domElement.width) : null;
+      const lod = lods ? instance.pickShadowLod(lods, renderer.domElement?.width ?? 0) : null;
       if (lod) drawRange(geometry, drawnGroup, lod);
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
@@ -133,5 +138,44 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onAfterShadow: restoreDrawnRange,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
+  setRepeatInstance(hooks.onBeforeRender, repeatOf(rule, instance));
   return hooks;
+}
+
+/** What the repeat rule reads of `instance`: the draws its hooks skip, its box and each LOD pick. */
+function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
+  return {
+    /** @perFrame */
+    isDrawn: () => drawsColour(rule, instance),
+    /** @perFrame */
+    worldBox(target) {
+      if (instance.worldBox) instance.worldBox(target);
+      else target.makeEmpty();
+    },
+    /** @perFrame */
+    lodIndex(geometry, group, width) {
+      const lods = drawnSurfaceLods(geometry, group);
+      const lod = lods ? instance.pickColourLod(lods, width) : null;
+      return lod ? lods!.indexOf(lod) + 1 : 0;
+    },
+  };
+}
+
+function drawsColour(rule: CastRule, instance: DrawnInstance): boolean {
+  return rule.drawsColour && instance.isVisible && !instance.isOccluded;
+}
+
+/** @perFrame */
+function sortedLodOf({ geometry, lodIndex }: RepeatedDraw, group: THREE.GeometryGroup | null) {
+  return lodIndex > 0 ? drawnSurfaceLods(geometry, group)![lodIndex - 1]! : null;
+}
+
+function colourLodOf(
+  instance: DrawnInstance,
+  geometry: THREE.BufferGeometry,
+  group: THREE.GeometryGroup | null,
+  width: number
+) {
+  const lods = drawnSurfaceLods(geometry, group);
+  return lods ? instance.pickColourLod(lods, width) : null;
 }
