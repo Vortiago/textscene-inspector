@@ -87,6 +87,27 @@ describe('useSpatialSurface', () => {
     await settle();
   });
 
+  // Each build fits its own texture units, so a draw's own samplers never drop features from another draw.
+  it.each([
+    ['skinned', { skinned: true }],
+    ['blend-shape', { blendShapes: true }],
+    ['MultiMesh', { multiMesh: { is2D: false, usesColors: false, usesCustomData: false } }],
+  ] as const)(
+    'builds a %s surface apart from a static one of the same material',
+    async (_kind, drawOptions) => {
+      const input = inputs(true);
+      const staticDraw = renderHook(useSpatialSurface, { initialProps: input });
+      const ownSamplersDraw = renderHook(useSpatialSurface, {
+        initialProps: { ...input, options: { ...input.options, ...drawOptions } },
+      });
+
+      expect(compiled(ownSamplersDraw.result.current)).not.toBe(compiled(staticDraw.result.current));
+
+      [staticDraw, ownSamplersDraw].forEach((view) => view.unmount());
+      await settle();
+    }
+  );
+
   it('shares a build between surfaces of one material values object, and splits on another', async () => {
     const input = { ...inputs(true), materialValues: {} };
     const first = renderHook(useSpatialSurface, { initialProps: input });
