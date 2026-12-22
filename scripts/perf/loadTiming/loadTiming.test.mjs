@@ -19,7 +19,8 @@ describe('recordLoadTimingWhenOn', () => {
   it('installs the page recorder with the prefix it reads when the switch is on', async () => {
     const context = fakeContext();
     await recordLoadTimingWhenOn(context, ON, () => {});
-    expect(context.addInitScript).toHaveBeenCalledWith(expect.any(Function), LOAD_TIMING_PREFIX);
+    const [{ content }] = context.addInitScript.mock.calls[0];
+    expect(content).toContain(LOAD_TIMING_PREFIX);
   });
 
   it('installs nothing unless the switch is 1', async () => {

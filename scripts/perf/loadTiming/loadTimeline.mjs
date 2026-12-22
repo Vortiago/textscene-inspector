@@ -16,7 +16,7 @@ export function eventLine(event) {
     case 'load':
       return `${event.at} ms load`;
     case 'first-draw':
-      return `${event.at} ms first draw ${event.ms} ms, shader lengths ${event.shaderLengths.join(' + ')}`;
+      return `${event.at} ms ${event.worker ? 'worker ' : ''}first draw ${event.ms} ms, shader lengths ${event.shaderLengths.join(' + ')}`;
     case 'long-task':
       return `${event.at} ms main-thread task ${event.ms} ms from ${event.from} ms`;
     default:

@@ -17,6 +17,14 @@ describe('eventLine', () => {
     expect(eventLine(COMPILE_TASK)).toBe('14000 ms main-thread task 12047 ms from 1934 ms');
   });
 
+  it('distinguishes a worker draw from a page draw on the same clock', () => {
+    const worker = { ...LIT_DRAW, worker: true };
+    expect(eventLine(worker)).toContain('3000 ms worker first draw');
+    const timeline = new LoadTimeline();
+    for (const event of [NAVIGATE, CANVAS, SKY_DRAW, worker]) timeline.add(event);
+    expect(timeline.summary()).toContain('2 programs drawn, the slowest first draw 650 ms');
+  });
+
   it('refuses an event kind the recorder does not write', () => {
     expect(() => eventLine({ at: 0, kind: 'paint' })).toThrow('got kind paint');
   });

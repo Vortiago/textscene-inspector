@@ -1,4 +1,5 @@
 import { PERFORMANCE_TESTIDS, SHOW_PERFORMANCE_STORAGE_KEY } from '../visual/preview/appContract.mjs';
+import { viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
 
@@ -43,6 +44,8 @@ export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewp
 export async function recordPerformanceRun(browser, baseUrl, options) {
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
   try {
+    const loading = await viewStillOpening(page);
+    if (loading) throw new Error(`[${options.fixture}] ${loading}`);
     const panel = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
     const layout = await options.preparePanel?.(panel);
     return { ...(await recordedIssue(panel)), diagnostics, layout };

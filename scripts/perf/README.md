@@ -464,6 +464,22 @@ display range. A single channel appears in grayscale with its positive maximum
 at white. The index gives the source value of white. Magenta marks non-finite
 colour samples. The raw file keeps HDR and alpha.
 
+## Time the first draw
+
+```sh
+TEXTSCENE_LOAD_TIMING=1 pnpm test:visual --scene platformer-game
+TEXTSCENE_LOAD_TIMING=1 pnpm test:vscode:csp
+```
+
+The load log counts the first draw of each WebGL program, including draws on an
+OffscreenCanvas. Lines marked `worker first draw` use the clock of the page or webview
+frame that started the worker. Compare the end of a draw with the canvas insert and
+the main thread's long tasks. The summary counts page and worker programs together.
+Shader lengths help identify the expensive programs without logging their source.
+
+The recorder reads back one pixel to wait for the GPU on each program's first draw.
+That wait can include queued work. Leave the switch off when measuring FPS or save times.
+
 ## Keep a frame recording
 
 ```sh

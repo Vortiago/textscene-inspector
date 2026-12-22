@@ -1,17 +1,24 @@
+import { callSource, runFirstInWorkers } from '../../e2e/runFirstInWorkers.mjs';
 import { LoadTimeline, eventLine, isPrinted } from './loadTimeline.mjs';
-import { installPageRecorder, LOAD_TIMING_PREFIX } from './pageRecorder.mjs';
+import { installDrawRecorder, installPageRecorder, LOAD_TIMING_PREFIX } from './pageRecorder.mjs';
+
+// Playwright's worker event can arrive after the opening draw. Install before the worker's module.
+function startRecorder(target) {
+  const args = [JSON.stringify(LOAD_TIMING_PREFIX), installDrawRecorder, runFirstInWorkers, callSource];
+  return target.addInitScript({ content: `(${installPageRecorder})(${args.join(', ')});` });
+}
 
 /** Prints how `context`'s pages load when `TEXTSCENE_LOAD_TIMING=1`. Off by default: it slows first draws. */
 export async function recordLoadTimingWhenOn(context, env, print = console.log) {
   if (env.TEXTSCENE_LOAD_TIMING !== '1') return;
-  await context.addInitScript(installPageRecorder, LOAD_TIMING_PREFIX);
+  await startRecorder(context);
   context.on('page', (page) => printLoadTiming(page, print));
 }
 
 /** As `recordLoadTimingWhenOn`, for a page already open: its frames loaded after this are recorded. */
 export async function recordPageLoadTimingWhenOn(page, env, print = console.log) {
   if (env.TEXTSCENE_LOAD_TIMING !== '1') return;
-  await page.addInitScript(installPageRecorder, LOAD_TIMING_PREFIX);
+  await startRecorder(page);
   printLoadTiming(page, print);
 }
 
