@@ -50,6 +50,8 @@ export function useRectTexture(
     placeholderSheetSize,
     sheetCell: placeholderSheetSize && atlasCell,
     isPlaceholder: !!placeholderSheetSize,
+    // A CanvasTexture around the AtlasTexture draws itself, so it keeps the tile flag.
+    isAtlas: !!atlasCell && (!canvasTexture || !!canvasTexture.atlas),
     canvas: placeholderSheetSize || drawPolygon ? canvasTexture?.texture : undefined,
   };
 }
@@ -112,12 +114,14 @@ export function sampledDraw(
   texture: THREE.Texture | null,
   reported: ImageSize | undefined,
   layOut: (reportedSize: Vector2) => TextureRectDraw,
-  options?: Partial<RectFlip> & { sheetCell?: AtlasCell; asRegion?: boolean }
+  options?: Partial<RectFlip> & { sheetCell?: AtlasCell; asRegion?: boolean; isAtlas?: boolean }
 ): SampledDraw | null {
   const sampled = imageSize(texture?.image);
   if (!sampled || !reported) return null;
   const textureSize = { x: sampled.width, y: sampled.height };
-  const draw = layOut({ x: reported.width, y: reported.height });
+  const laidOut = layOut({ x: reported.width, y: reported.height });
+  // `AtlasTexture::draw_rect` drops `p_tile` (atlas_texture.cpp:166-178).
+  const draw = options?.isAtlas ? { ...laidOut, tile: false } : laidOut;
   // texture_rect.cpp:95-99, texture_button.cpp:181-188,233-237, atlas_texture.cpp:166-189
   if (!options?.sheetCell && (!options?.asRegion || draw.tile)) return { textureSize, ...draw };
   const region = draw.region ?? { x: 0, y: 0, w: reported.width, h: reported.height };

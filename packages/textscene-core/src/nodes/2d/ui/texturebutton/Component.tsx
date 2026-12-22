@@ -54,6 +54,7 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
   const size = drawn?.size;
   const sheetCell = drawn?.sheetCell;
   const asRegion = drawn?.isPlaceholder;
+  const isAtlas = drawn?.isAtlas;
 
   const draw = useMemo(
     () =>
@@ -61,9 +62,20 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
         rawTexture,
         size,
         (reported) => textureButtonDraw({ x: rect.w, y: rect.h }, reported, props.stretchMode),
-        { sheetCell, asRegion, flipH: props.flipH, flipV: props.flipV }
+        { sheetCell, asRegion, isAtlas, flipH: props.flipH, flipV: props.flipV }
       ),
-    [rawTexture, size, rect.w, rect.h, props.stretchMode, sheetCell, asRegion, props.flipH, props.flipV]
+    [
+      rawTexture,
+      size,
+      rect.w,
+      rect.h,
+      props.stretchMode,
+      sheetCell,
+      asRegion,
+      isAtlas,
+      props.flipH,
+      props.flipV,
+    ]
   );
 
   const viewSampler = useRectTextureSampler(draw, sampler, drawn?.canvas, props);

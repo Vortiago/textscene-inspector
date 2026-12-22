@@ -231,6 +231,23 @@ describe.each([
     await renderer.unmount();
   });
 
+  it.each(['', 'inside'])('stretches the cell of a tiled atlas (CanvasTexture %s)', async (canvas) => {
+    const cell = { region: 'Rect2(2, 1, 8, 4)' };
+    const options = { stretchMode: TextureStretchMode.STRETCH_TILE, gradient: true, filled: true, canvas };
+    const renderer = await ReactThreeTestRenderer.create(scene(cell, options));
+    // `AtlasTexture::draw_rect` never passes `p_tile` on (atlas_texture.cpp:166-178).
+    expect(map(renderer).image).toMatchObject({ width: 8, height: 4 });
+    expect(map(renderer).repeat.toArray()).toEqual([1, 1]);
+    expect(map(renderer).offset.toArray()).toEqual([0, 0]);
+    expect(map(renderer).wrapS).toBe(THREE.ClampToEdgeWrapping);
+    await renderer.update(scene(cell, { ...options, flip: true }));
+    expect(map(renderer).repeat.toArray()).toEqual([-1, -1]);
+    await renderer.update(scene(undefined, { ...options, width: 32, height: 32 }));
+    expect(map(renderer).repeat.toArray()).toEqual([4, 2]);
+    expect(map(renderer).wrapS).toBe(THREE.RepeatWrapping);
+    await renderer.unmount();
+  });
+
   it('uses the normal cell texture again when an empty gradient gets its source', async () => {
     const cell = { region: 'Rect2(2, 1, 8, 4)' };
     const empty = () => scene(cell, { gradient: true });
