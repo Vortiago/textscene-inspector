@@ -48,7 +48,7 @@ describe('warnOfDroppedFeatures', () => {
     expect(warn.mock.calls).toEqual([
       [
         '[material] The previewer draws the shader Godot generates for this StandardMaterial3D ' +
-          'without decals, area lights: its program needs more than the 16 texture units this device has.',
+          'without decals and area lights: its program needs more than the 16 texture units this device has.',
       ],
     ]);
   });

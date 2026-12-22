@@ -18,13 +18,16 @@ export function warnOfDroppedFeatures(shader: SurfaceShader, spatial: Transpiled
   };
 }
 
+const FEATURE_LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
 function warnOfDrop(shader: SurfaceShader, spatial: TranspiledSpatial): void {
   const drop = textureUnitDropOf(spatial);
   if (!drop) return;
+  const features = FEATURE_LIST.format(drop.features);
   warnOnce(
     shader,
     'texture units',
-    `[material] The previewer draws ${spatialShaderName(shader.generatedFor)} without ${drop.features.join(', ')}: ` +
+    `[material] The previewer draws ${spatialShaderName(shader.generatedFor)} without ${features}: ` +
       `its program needs more than the ${drop.limit} texture units this device has.`
   );
 }
