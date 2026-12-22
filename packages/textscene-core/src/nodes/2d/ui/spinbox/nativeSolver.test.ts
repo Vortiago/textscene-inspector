@@ -185,6 +185,11 @@ describe('spinBoxArrowSize', () => {
     expect(spinBoxArrowSize({ textureSlots: { down: { x: 9, y: 5 } } }, 'up', 2)).toEqual({ x: 32, y: 16 });
     expect(spinBoxArrowSize({ textureSlots: { up: null } }, 'up', 1)).toEqual({ x: 16, y: 8 });
   });
+
+  it.each([1.1, 1.15])('rounds each side of the default arrow at a theme scale of %s', (scale) => {
+    // The size of the theme's `up` icon in Godot 4.6.3.
+    expect(spinBoxArrowSize({ textureSlots: {} }, 'up', scale)).toEqual({ x: 18, y: 9 });
+  });
 });
 
 describe('spinBoxIconRect (spin_box.cpp:475-478)', () => {
@@ -197,6 +202,15 @@ describe('spinBoxIconRect (spin_box.cpp:475-478)', () => {
   it('cuts an odd gap towards the button, outside it too', () => {
     expect(spinBoxIconRect(button, { x: 11, y: 8 })).toEqual({ x: 102, y: 23, w: 11, h: 8 });
     expect(spinBoxIconRect(button, { x: 21, y: 20 })).toEqual({ x: 98, y: 18, w: 21, h: 20 });
+  });
+
+  it.each([
+    [34, -3],
+    [38, -1],
+    [39, 0],
+  ])('places an updown taller than its %s px block at %s', (h, y) => {
+    // Where a Texture2D with its own `_draw` lands in Godot 4.6.3.
+    expect(spinBoxIconRect({ x: 99, y: 0, w: 21, h }, { x: 21, y: 40 })).toEqual({ x: 99, y, w: 21, h: 40 });
   });
 });
 

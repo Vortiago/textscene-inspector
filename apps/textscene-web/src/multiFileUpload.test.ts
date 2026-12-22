@@ -41,6 +41,10 @@ describe('fileNamedAs', () => {
   it('is undefined where no file has the name', () => {
     expect(fileNamedAs('res://a.cfg/b', files)).toBeUndefined();
   });
+
+  it('takes a path with no folder', () => {
+    expect(fileNamedAs('A.CFG', files)).toBe(files[0]);
+  });
 });
 
 describe('pickRootMostTscn', () => {

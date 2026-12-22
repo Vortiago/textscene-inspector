@@ -26,4 +26,13 @@ describe('overbrightIndicatorSize', () => {
     expect(overbrightIndicatorSize({}, 2)).toEqual({ x: 32, y: 32 });
     expect(overbrightIndicatorSize({ overbright_indicator: null }, 1)).toEqual({ x: 16, y: 16 });
   });
+
+  it.each([
+    [1.1, 18],
+    [1.15, 18],
+    [1.25, 20],
+  ])('rounds the vendored icon at a theme scale of %s', (scale, side) => {
+    // The size of the theme's `overbright_indicator` in Godot 4.6.3.
+    expect(overbrightIndicatorSize({}, scale)).toEqual({ x: side, y: side });
+  });
 });

@@ -51,6 +51,16 @@ describe('isResourceFile', () => {
 
     expect(files.filter(isMatch).sort()).toEqual(matched(RESOURCE_FILES_PATTERN, files));
   });
+
+  it('is false for a file whose folder alone has the extension of a resource', () => {
+    expect(isResourceFile({ path: '/workspace/ship.glb/notes.txt' } as Uri)).toBe(false);
+  });
+
+  it('is true for a file whose name is the extension alone', () => {
+    const file = 'models/.glb';
+    expect(isResourceFile({ path: `/workspace/${file}` } as Uri)).toBe(true);
+    expect(matched(RESOURCE_FILES_PATTERN, [file], { dot: true })).toEqual([file]);
+  });
 });
 
 describe('RESOURCE_FILES_PATTERN', () => {

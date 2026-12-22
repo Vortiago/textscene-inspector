@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { openScene } from '../../scene/openScene';
@@ -20,8 +21,8 @@ const pathsWithNoComponent = (store: ViewStatusStore) =>
     .undrawn.filter((node) => node.hasNoComponent)
     .map((node) => node.path);
 
-/** A view of `nodes` with no stage, so nothing the scene holds mounts. */
-function viewOf(nodes: string, files: Record<string, string> = {}) {
+/** `content` in a view of `nodes` with no stage, so nothing the scene holds mounts. */
+function viewOf(nodes: string, files: Record<string, string> = {}, content = <NoComponentReport />) {
   const scene = openScene({
     source: `[gd_scene format=3]\n\n${nodes}`,
     provider: { loadResource: async (path) => files[path] ?? null },
@@ -29,15 +30,13 @@ function viewOf(nodes: string, files: Record<string, string> = {}) {
   const store = createViewStatusStore();
   const heard: string[][] = [];
   store.subscribe(() => heard.push(pathsWithNoComponent(store)));
-  const view = (mode: ViewportMode) => (
+  const view = (shown: ReactElement) => (
     <TscnSceneProvider scene={scene}>
-      <ViewStatusProvider store={store}>
-        <ViewScope mode={mode}>{null}</ViewScope>
-      </ViewStatusProvider>
+      <ViewStatusProvider store={store}>{shown}</ViewStatusProvider>
     </TscnSceneProvider>
   );
-  const { rerender, unmount } = render(view('3D'));
-  return { store, heard, scene, show: (mode: ViewportMode) => rerender(view(mode)), unmount };
+  const { rerender, unmount } = render(view(content));
+  return { store, heard, scene, show: (shown: ReactElement) => rerender(view(shown)), unmount };
 }
 
 async function namesIn(nodes: string, files?: Record<string, string>): Promise<string[]> {
@@ -77,12 +76,13 @@ describe('the no-component report of a view', () => {
     expect(await namesIn(nodes)).toEqual([PROBE_PATH, '/root/Main/Probe']);
   });
 
-  it('keeps the report through a change of the view', async () => {
-    const { heard, store, show, unmount } = viewOf(PROBE_IN_A_VIEWPORT_BELOW_A_CONTROL);
+  it('keeps the report of a view scope through a change of its mode', async () => {
+    const scope = (mode: ViewportMode) => <ViewScope mode={mode}>{null}</ViewScope>;
+    const { heard, store, show, unmount } = viewOf(PROBE_IN_A_VIEWPORT_BELOW_A_CONTROL, {}, scope('3D'));
     await settle();
     heard.length = 0;
     for (const mode of ['2D', 'in-game', '3D'] as const) {
-      show(mode);
+      show(scope(mode));
       await settle();
       expect(pathsWithNoComponent(store)).toEqual([PROBE_PATH]);
     }
@@ -175,7 +175,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
     render(
       <TscnSceneProvider scene={scene}>
         <ViewStatusProvider store={later}>
-          <ViewScope mode="3D">{null}</ViewScope>
+          <NoComponentReport />
         </ViewStatusProvider>
       </TscnSceneProvider>
     );

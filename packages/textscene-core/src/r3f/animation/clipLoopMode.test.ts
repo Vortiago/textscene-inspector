@@ -14,6 +14,13 @@ describe('clipLoopMode', () => {
     expect(clipLoopMode(new THREE.AnimationClip('walk', 1, []))).toBe(AnimationLoopMode.NONE);
   });
 
+  it('reads the mode set last, as an import sets its own over the one of the file', () => {
+    const clip = new THREE.AnimationClip('walk', 1, []);
+    setClipLoopMode(clip, AnimationLoopMode.LINEAR);
+    setClipLoopMode(clip, AnimationLoopMode.NONE);
+    expect(clipLoopMode(clip)).toBe(AnimationLoopMode.NONE);
+  });
+
   it('survives a clip clone', () => {
     const clip = new THREE.AnimationClip('walk', 1, []);
     setClipLoopMode(clip, AnimationLoopMode.LINEAR);
