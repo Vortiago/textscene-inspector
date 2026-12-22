@@ -58,6 +58,12 @@ describe('objectLightScore', () => {
     expect(objectLightScore(OBJECT, boxAt(1, 0, 0), 5, 0)).toBeCloseTo(100, 4);
   });
 
+  it('multiplies the range and the energy as 32-bit floats, as Godot stores them (edge case)', () => {
+    const scoreOf = (range: number, energy: number) =>
+      Math.fround(objectLightScore(OBJECT, boxAt(1, 0, 0), range, energy));
+    expect(scoreOf(0.1, 0.9)).toBeGreaterThan(scoreOf(0.3, 0.3));
+  });
+
   it('parts two mirrored lights by how their boxes round, as Godot does (edge case)', () => {
     const near = objectLightScore(OBJECT, boxAt(-1.1, 1.2, 1.9053, 3), 3, 1);
     const far = objectLightScore(OBJECT, boxAt(-1.1, 1.2, -1.9053, 3), 3, 1);

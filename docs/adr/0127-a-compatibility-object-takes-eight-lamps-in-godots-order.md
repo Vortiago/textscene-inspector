@@ -26,5 +26,5 @@ GLES3 folds `DISABLE_LIGHT_OMNI` and `DISABLE_LIGHT_SPOT` per object (`rasterize
 - An object that no lamp reaches still runs the light loop of a scene with lamps, zero times.
 - The tree holds lights only. In Godot, reflection probes, decals and fog volumes take places in it too, so a scene with those can break a tie differently.
 - A lamp that moves gets its rank from a fresh tree. Godot keeps the tree and moves the leaf, so a moving lamp can break a tie differently.
-- The preview sun comes before the scene, so the lamps of a scene without a sun pair as they do in the game.
+- A sun takes no place in the tree, because its box has no size (`renderer_scene_cull.cpp:1679`). So the preview sun changes no pair.
 - The fullest program reads 12 uniform blocks in the fragment stage, which is the least a WebGL 2 device offers. A new block needs a free place first.

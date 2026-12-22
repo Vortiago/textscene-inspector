@@ -18,10 +18,10 @@ const RING = [
   [1.6853, 1.2, -1.4141],
 ] as const;
 
-/** The lamps in the order an object before them all pairs with them, where `suns` end the scene. */
-function rankedRing(suns: readonly THREE.DirectionalLight[] = []): number[] {
+/** The lamps in the order an object before them all pairs with them. */
+function rankedRing(): number[] {
   const rows: Writable<PositionalLight>[] = RING.map(([x, y, z]) => lightAt(x, y, z, { range: 3 }));
-  rankRows(rows, [...RING.map(() => new THREE.PointLight()), ...suns]);
+  rankRows(rows);
   return RING.map((_, index) => index).sort((a, b) => rows[a]!.pairingRank! - rows[b]!.pairingRank!);
 }
 
@@ -30,12 +30,8 @@ describe('rankRows', () => {
     expect(rankedRing()).toEqual([8, 1, 0, 7, 6, 5, 4, 3, 2]);
   });
 
-  it('gives a sun a place in the tree, which moves the lamps after it', () => {
-    expect(rankedRing([new THREE.DirectionalLight()])).toEqual([4, 3, 2, 1, 8, 0, 7, 6, 5]);
-  });
-
   it('ranks nothing in a scene with no light (edge case)', () => {
-    expect(() => rankRows([], [])).not.toThrow();
+    expect(() => rankRows([])).not.toThrow();
   });
 });
 

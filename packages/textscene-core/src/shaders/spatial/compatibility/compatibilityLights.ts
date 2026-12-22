@@ -74,8 +74,9 @@ export function bindPositionalLights(spatial: TranspiledSpatial, scene: SpatialS
   const omniRows = spatial.blocks.get('OmniLightData');
   const spotRows = spatial.blocks.get('SpotLightData');
   if (scene.drawsColour === false || !(omniRows || spotRows)) return;
-  showLights(scene.positionalLights ?? NO_LIGHTS, scene.camera);
+  // Read before `showLights`, which sorts by the ranks the scene writes as it counts `lightsBefore`.
   const { box, layers, lightsBefore } = scene.pairedObject ?? ANY_OBJECT;
+  showLights(scene.positionalLights ?? NO_LIGHTS, scene.camera);
   if (omniRows) omni.pairWith(box, layers, lightsBefore);
   if (spotRows) spot.pairWith(box, layers, lightsBefore);
   omniRows?.readEachDraw(omni.wordsOf);

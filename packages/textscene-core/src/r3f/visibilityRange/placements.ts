@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { RefObject } from 'react';
 import type { Aabb } from '../../godot/math/aabb';
+import { CMP_EPSILON } from '../../godot/math/math';
 import type { Transform3D } from '../../godot/math/transform3d';
 import { transform3DToMatrix } from '../nodeTreeTransforms';
 import { visibleInTree } from '../visibleInTree';
@@ -48,10 +49,7 @@ export function livePlacement(
     nodeMatrixWorld: livePose(nodeRef),
     isVisibleInTree: liveVisibility(nodeRef),
     ownAabb(target) {
-      const box = meshRef.current && geometryBox(meshRef.current.geometry);
-      if (!box) return false;
-      target.copy(box);
-      return true;
+      return meshRef.current !== null && writeSurfaceBox(meshRef.current.geometry, target);
     },
   };
 }
@@ -75,17 +73,29 @@ export function partsPlacement(
 function unionOfBoxes(geometries: readonly THREE.BufferGeometry[], target: THREE.Box3): boolean {
   target.makeEmpty();
   for (let i = 0; i < geometries.length; i++) {
-    const box = geometryBox(geometries[i]!);
-    if (box) target.union(box);
+    if (writeSurfaceBox(geometries[i]!, surfaceBox)) target.union(surfaceBox);
   }
   return !target.isEmpty();
 }
 
-/** The box of `geometry`, or null while it holds no vertices. */
-function geometryBox(geometry: THREE.BufferGeometry): THREE.Box3 | null {
-  if (!geometry.getAttribute('position')) return null;
+/** Scratch for one part of `unionOfBoxes`. */
+const surfaceBox = new THREE.Box3();
+
+/**
+ * Writes the box of the mesh surface `geometry` holds. False while it holds no vertices.
+ * @perFrame rendering_server.cpp:456-458
+ */
+function writeSurfaceBox(geometry: THREE.BufferGeometry, target: THREE.Box3): boolean {
+  if (!geometry.getAttribute('position')) return false;
   if (!geometry.boundingBox) geometry.computeBoundingBox();
-  return geometry.boundingBox;
+  const { min, max } = target.copy(geometry.boundingBox!);
+  if (target.isEmpty()) return false;
+  max.set(
+    Math.max(max.x, min.x + CMP_EPSILON),
+    Math.max(max.y, min.y + CMP_EPSILON),
+    Math.max(max.z, min.z + CMP_EPSILON)
+  );
+  return true;
 }
 
 /** An instance whose box its data gives, or none, under the node object's live pose. */

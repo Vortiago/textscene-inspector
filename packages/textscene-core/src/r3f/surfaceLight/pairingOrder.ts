@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { DynamicBvh } from '../../godot/math/dynamicBvh.js';
-import { isDirectionalLight } from '../../shaders/shadows/directional/lightLists.js';
 import { lightBox, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
 import type { Writable } from '../../utils/writable.js';
 
@@ -10,22 +9,18 @@ const box = new THREE.Box3();
 const ranks: number[] = [];
 
 /**
- * Ranks `rows` by the tree Godot fills last in the scene first. The suns of `lights` take a place in it too.
- * @perFrame renderer_scene_cull.cpp:531, 1747-1752
+ * Ranks `rows` by the tree Godot fills last in the scene first. A sun has no box, so it takes no place in it.
+ * @perFrame renderer_scene_cull.cpp:531, 1679, 1747-1752
  */
-export function rankRows(rows: readonly Writable<PositionalLight>[], lights: readonly THREE.Light[]): void {
+export function rankRows(rows: readonly Writable<PositionalLight>[]): void {
+  const last = rows.length - 1;
   tree.clear();
-  let row = rows.length;
-  for (let index = lights.length - 1; index >= 0; index--) {
-    const light = lights[index]!;
-    if (isDirectionalLight(light)) box.max.copy(box.min.setFromMatrixPosition(light.matrixWorld));
-    else lightBox(rows[--row]!, box);
+  for (let index = last; index >= 0; index--) {
+    lightBox(rows[index]!, box);
     tree.insert(box.min, box.max);
   }
   tree.writeRanks(ranks);
-  row = rows.length;
-  for (let index = lights.length - 1; index >= 0; index--)
-    if (!isDirectionalLight(lights[index]!)) rows[--row]!.pairingRank = ranks[lights.length - 1 - index]!;
+  for (let index = last; index >= 0; index--) rows[index]!.pairingRank = ranks[last - index]!;
 }
 
 /**

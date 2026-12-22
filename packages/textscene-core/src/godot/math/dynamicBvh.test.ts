@@ -13,8 +13,8 @@ function orderOf(cubes: readonly Cube[]): number[] {
   return cubes.map((_, box) => box).sort((a, b) => ranks[a]! - ranks[b]!);
 }
 
-/** The preview sun, then nine lamps in a ring, the last in the scene first. */
-const SUN_AND_RING: readonly Cube[] = [
+/** A box with no size, then nine cubes in a ring round it. */
+const POINT_AND_RING: readonly Cube[] = [
   [0, 0, 0, 0],
   [1.6853, 1.2, -1.4141, 3],
   [0.382, 1.2, -2.1666, 3],
@@ -87,8 +87,8 @@ describe('DynamicBvh', () => {
     ).toEqual([0, 1, 2]);
   });
 
-  it('orders a ring of equal lamps round a sun', () => {
-    expect(orderOf(SUN_AND_RING)).toEqual([0, 5, 6, 7, 8, 1, 9, 2, 3, 4]);
+  it('orders a ring of equal cubes round a box with no size', () => {
+    expect(orderOf(POINT_AND_RING)).toEqual([0, 5, 6, 7, 8, 1, 9, 2, 3, 4]);
   });
 
   it('holds nothing after a clear', () => {

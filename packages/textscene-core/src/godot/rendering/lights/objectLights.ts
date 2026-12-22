@@ -43,7 +43,10 @@ export function objectLightScore(object: Box, light: Box, range: number, energy:
   const x = centreOf(object.min.x, object.max.x) - centreOf(light.min.x, light.max.x);
   const y = centreOf(object.min.y, object.max.y) - centreOf(light.min.y, light.max.y);
   const z = centreOf(object.min.z, object.max.z) - centreOf(light.min.z, light.max.z);
-  return vector3Length(fround(x), fround(y), fround(z)) / Math.max(LEAST_REACH, fround(range * energy));
+  return (
+    vector3Length(fround(x), fround(y), fround(z)) /
+    Math.max(LEAST_REACH, fround(fround(range) * fround(energy)))
+  );
 }
 
 /** Rounds as an `AABB` does (aabb.h:131-133), or lights set out evenly tie where Godot's do not. */

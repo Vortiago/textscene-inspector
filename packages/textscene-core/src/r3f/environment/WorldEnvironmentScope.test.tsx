@@ -269,20 +269,6 @@ describe('<WorldEnvironmentScope world="root">', () => {
   });
 });
 
-describe('<WorldEnvironmentScope world="root"> preview sun', () => {
-  it('comes before the lights of the scene, also when it is shown later', async () => {
-    const lights = <pointLight name="Lamp" />;
-    const renderer = await ReactThreeTestRenderer.create(inRoot(lights, true, false));
-    await renderer.update(inRoot(lights));
-    const { scene } = await ReactThreeTestRenderer.create(inRoot(lights));
-
-    for (const root of [renderer.scene, scene]) {
-      const named = root.findAll((node) => ['PreviewSun', 'Lamp'].includes(node.props.name));
-      expect(named.map((node) => node.props.name)).toEqual(['PreviewSun', 'Lamp']);
-    }
-  });
-});
-
 describe('<WorldEnvironmentScope world="root"> compositor', () => {
   it('tonemaps the canvas with no Environment', async () => {
     expect(compositorCount(await ReactThreeTestRenderer.create(inRoot(null, false)))).toBe(1);

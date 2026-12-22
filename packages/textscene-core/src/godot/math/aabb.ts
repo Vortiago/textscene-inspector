@@ -1,5 +1,7 @@
 /** Godot's `AABB`: a box from its least corner, with a size that is never negative once built. */
 
+import { CMP_EPSILON } from './math.js';
+
 interface AabbCorner {
   x: number;
   y: number;
@@ -175,6 +177,13 @@ export function aabbOfPoints(points: ArrayLike<number>): Aabb {
     position: { x: min[0]!, y: min[1]!, z: min[2]! },
     size: { x: max[0]! - min[0]!, y: max[1]! - min[1]!, z: max[2]! - min[2]! },
   };
+}
+
+/** The box of a mesh surface with these `points`, never flat (rendering_server.cpp:456-458). */
+export function surfaceAabbOfPoints(points: ArrayLike<number>): Aabb {
+  const { position, size } = aabbOfPoints(points);
+  const thick = (side: number) => Math.max(side, CMP_EPSILON);
+  return { position, size: { x: thick(size.x), y: thick(size.y), z: thick(size.z) } };
 }
 
 /** `AABB::has_point` (`aabb.h:328-354`): each test is negated, so a NaN coordinate is inside. */

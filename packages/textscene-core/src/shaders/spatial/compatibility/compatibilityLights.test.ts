@@ -40,7 +40,7 @@ const sceneOf = (positionalLights: readonly PositionalLight[], drawn: Partial<Sp
 
 /** The rows the last bound draw of `surface` reads, by the light's x in view space. */
 function drawnLights(surface: ReturnType<typeof surfaceOf>, type: 'omni' | 'spot'): number[] {
-  const count = (surface.uniforms.get(`${type}_light_count`) as UniformNode<number>).value;
+  const count = (surface.uniforms.get(`${type}_light_count`) as UniformNode<'uint', number>).value;
   const indices = (surface.uniforms.get(`${type}_light_indices`) as unknown as { array: number[] }).array;
   const block = surface.blocks.get(type === 'omni' ? 'OmniLightData' : 'SpotLightData')!;
   const { floats } = block.node.wordsOf({} as NodeFrame)!;
@@ -95,6 +95,22 @@ describe('bindPositionalLights', () => {
     bindPositionalLights(surface, sceneOf(lights, { camera: other }));
 
     expect(drawnLights(surface, 'omni')).toEqual([2]);
+  });
+
+  it('sorts the lights by the ranks the scene writes as the draw reads its object', () => {
+    const surface = surfaceOf();
+    const lights = Array.from({ length: 9 }, (_, index) => lightAt(index, 0, 0, { range: 20 }));
+    const pairedObject: PairedObject = {
+      box: new THREE.Box3(new THREE.Vector3(0, -5, 0), new THREE.Vector3(8, 5, 0)),
+      layers: 1,
+      get lightsBefore() {
+        lights.forEach((light, index) => Object.assign(light, { pairingRank: index }));
+        return 0;
+      },
+    };
+    bindPositionalLights(surface, sceneOf(lights, { pairedObject }));
+
+    expect(drawnLights(surface, 'omni')).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
   it('leaves the lights of the colour draw to a depth draw between two', () => {

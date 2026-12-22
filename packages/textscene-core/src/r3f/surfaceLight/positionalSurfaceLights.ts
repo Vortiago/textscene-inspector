@@ -11,7 +11,7 @@ import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/lig
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { HeldLights } from '../../shaders/spatial/packedSpecialisation.js';
-import { isDirectionalLight, type SceneLight } from '../../shaders/shadows/directional/lightLists.js';
+import type { SceneLight } from '../../shaders/shadows/directional/lightLists.js';
 import { readFogLightDeclaration } from '../fog/fogLightDeclaration.js';
 import { readLightSpecularDeclaration } from '../lightSpecular/lightSpecular.js';
 import { readLightSizeDeclaration } from '../lightSize/lightSize.js';
@@ -106,8 +106,6 @@ function areaLightOf(light: THREE.RectAreaLight): SurfaceLightRow {
 /** Publish sets the lights, and each reader below sets its own cache from them. Release clears all. */
 class PublishedLights {
   readonly lights: SurfaceLight[] = [];
-  /** `lights` with the visible suns among them, in scene order. */
-  readonly withSuns: THREE.Light[] = [];
   readonly held: Writable<HeldLights> = { omni: false, spot: false };
   /** The rows as the list sort pairs them. The first draw adds each shadow slot and makes them `rows`. */
   unplaced: SurfaceLightRow[] | null = null;
@@ -120,20 +118,14 @@ class PublishedLights {
   /** @perFrame */
   hold(lights: readonly SceneLight[]): void {
     let count = 0;
-    let countWithSuns = 0;
     this.held.omni = this.held.spot = false;
     for (let index = 0; index < lights.length; index++) {
       const { light, isVisible } = lights[index]!;
       this.held.omni ||= isPointLight(light);
       this.held.spot ||= isSpotLight(light);
-      if (!isVisible) continue;
-      if (isDirectionalLight(light)) this.withSuns[countWithSuns++] = light;
-      if (!isSurfaceLight(light)) continue;
-      this.withSuns[countWithSuns++] = light;
-      this.lights[count++] = light;
+      if (isVisible && isSurfaceLight(light)) this.lights[count++] = light;
     }
     truncate(this.lights, count);
-    truncate(this.withSuns, countWithSuns);
     this.unplaced = this.rows = null;
   }
 }
@@ -175,10 +167,10 @@ export function sceneHeldLights(scene: THREE.Scene): HeldLights {
  * @perFrame
  */
 export function sceneLightsBefore(scene: THREE.Scene, object: THREE.Object3D): number {
-  const { unplaced, lights, withSuns, lightsBefore } = publishedOf(scene);
+  const { unplaced, lights, lightsBefore } = publishedOf(scene);
   if (!unplaced || unplaced.length <= MAX_LIGHTS_PER_OBJECT) return 0;
   if (unplaced[0]!.pairingRank === undefined) {
-    rankRows(unplaced, withSuns);
+    rankRows(unplaced);
     countBefore(lights, scene, lightsBefore);
   }
   return lightsBefore.get(object) ?? 0;
