@@ -342,6 +342,25 @@ The report includes `replaySha256` for the initial project contents, scene path 
 file targets. The comparison also checks the edited bytes and canvas hashes. Each output
 directory contains the live and fresh screenshots and the editor logs.
 
+### Replay changes to mesh visibility
+
+The VS Code end-to-end test (`pnpm test:vscode:csp`) exercises six scene saves, including
+removing and restoring a mesh. Run `pnpm test:godot-ref instanceCull` to check the same
+inputs in Godot. For a longer recording in either host, generate a ten-save plan from
+`hot-reload-light-shader`. It moves a parent, sets `top_level`, changes the custom bounds
+and margin, edits a shared mesh and shader, removes the child, then restores all three files.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+node scripts/perf/cullPlan.mjs "$run/culling"
+pnpm perf:edits "$run/culling/plan.json" --host web --out "$run/web"
+pnpm perf:edits "$run/culling/plan.json" --host vscode --out "$run/vscode"
+```
+
+Each host checks its own live frames against fresh renders. Reuse this plan with
+`perf:compare` to compare two builds of the same host.
+
 ### Consecutive saves to the same file
 
 Give a step a `before` array to write one or more intermediate versions without
