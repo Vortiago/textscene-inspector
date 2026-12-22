@@ -134,6 +134,13 @@ describe('withWorkerJobs', () => {
     expect(withWorkerJobs(pageProbe, [renderWorkerProbe]).replyTimes).toEqual([60]);
   });
 
+  it('keeps the gap between two replies to the last digit (edge case)', () => {
+    const page = { ...pageProbe, timeOrigin: 1797962126066.7 };
+    const worker = { ...renderWorkerProbe, timeOrigin: 1797962126166.9, replyTimes: [0.1, 0.3] };
+    const [first, second] = withWorkerJobs(page, [worker]).replyTimes;
+    expect(second - first).toBeCloseTo(0.2, 9);
+  });
+
   it('reads the counts the render worker shared, and the page alone where none did', () => {
     const heard = { ...pageProbe, inWorkers: { a: renderWorkerProbe } };
     expect(withSharedWorkerJobs(heard)).toMatchObject({ workers: 2, replies: 3 });

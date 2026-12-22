@@ -26,7 +26,11 @@ Omit both flags for a control with `profile.mode` set to `off` and a null trace.
 An active recorder on the plain rectangle returns a versioned trace with `summary.jobs`
 equal to zero. A missing recorder or revision mismatch fails a requested recording.
 
-The separate [upload probe](textureUploads.md) still measures the whole page's 2D uploads and
+A render worker draws the view and records its jobs on its own clock. `perf:compare` reads the
+jobs, the uploads and the page's status on one clock, and refuses a trace on another. Add
+`--render-thread page` to each recording of an opening that you compare.
+
+The separate [upload probe](textureUploads.md) still measures all 2D uploads of the preview and
 the long-task window from the first successful worker reply through the final status detach.
 A padded atlas can account for only part of that total. A 3D job submits texels through other
 WebGL calls. A synchronous first image can have a job and zero worker replies.
@@ -377,9 +381,9 @@ Keep screenshots and the host's own logs private as appropriate.
 
 ## Interpret a trace
 
-All times are milliseconds. Marks use the page performance clock with `timeOrigin` identifying
-that clock. `startMs` and `endMs` bound a snapshot. A null timing means no measurement was
-available. A measured interval can round to zero.
+All times are milliseconds. Marks use the performance clock of the thread that draws the view,
+with `timeOrigin` identifying that clock. `startMs` and `endMs` bound a snapshot. A null timing
+means no measurement was available. A measured interval can round to zero.
 
 | Record | How to read it |
 | --- | --- |
@@ -461,8 +465,8 @@ For an implementation change enable the same detail on both sides. An off/on com
 uses common metrics only. A missing stage contributes no timing comparison.
 
 ```sh
-pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --out "$run/off.json"
-pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --jobs --job-events --out "$run/on.json"
+pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --render-thread page --out "$run/off.json"
+pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --render-thread page --jobs --job-events --out "$run/on.json"
 pnpm perf:compare "$run/off.json" "$run/on.json" --out "$run/overhead.json"
 pnpm perf:edits "$run/mixed/plan.json" --host web --out "$run/web-control"
 pnpm perf:compare "$run/web-control/edits.json" "$run/web-mixed/edits.json"

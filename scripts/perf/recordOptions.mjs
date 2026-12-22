@@ -41,14 +41,23 @@ export function recordOptions(argv) {
   if (values['play-shaders'] && !values.allocations && !profile)
     throw new Error('--play-shaders needs --allocations or --frames');
   if (values['render-thread'] !== undefined) {
-    if (!values.allocations && !profile) throw new Error('--render-thread needs --allocations or --frames');
+    if (!values.allocations && !values.uploads && !profile)
+      throw new Error('--render-thread needs --allocations, --uploads or --frames');
     if (values['render-thread'] !== 'page')
       throw new Error(`expected --render-thread page, got ${values['render-thread']}`);
   }
+  const drawnOn = values['render-thread'] ? { renderThread: 'page' } : {};
   if (values.uploads) {
     if (values.allocations || values.frames !== undefined)
       throw new Error('--uploads records the load separately from --allocations and --frames');
-    return { fixture, uploads: true, cpu: values.cpu, out: values.out, ...(values.jobs && { mode, width }) };
+    return {
+      fixture,
+      uploads: true,
+      cpu: values.cpu,
+      ...drawnOn,
+      out: values.out,
+      ...(values.jobs && { mode, width }),
+    };
   }
   if (!values.allocations && !profile) throw new Error('expected --allocations, --frames or --uploads');
   const frames = Number(values.frames ?? DEFAULT_FRAMES);
@@ -60,7 +69,7 @@ export function recordOptions(argv) {
     frames,
     gesture: values.gesture,
     ...(values['play-shaders'] && { playShaders: true }),
-    ...(values['render-thread'] && { renderThread: 'page' }),
+    ...drawnOn,
     out: values.out,
   };
 }

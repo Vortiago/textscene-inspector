@@ -13,8 +13,11 @@ pnpm perf:record unit-sky-panorama.tscn --uploads --out /tmp/sky.json
 pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --out /tmp/noise.json
 ```
 
-The probe starts before navigation and stops after the opening screenshot. It observes
-WebGL 2 contexts on the page, including separate contexts used to read image pixels.
+The probe starts before navigation and stops after the opening screenshot. It observes the
+WebGL 2 contexts of the page and of the render worker that draws the view, including separate
+contexts used to read image pixels. Add `--render-thread page` to draw the view on the page's
+thread instead. The report then names that thread, and `perf:compare` accepts only a pair that
+drew on the same one.
 The steady frame and heap measurements run with this probe off.
 
 Print the large submissions in order. Look for rows of the same texture and level whose
@@ -25,11 +28,13 @@ node --input-type=module -e '
   import { readFileSync } from "node:fs"
   const report = JSON.parse(readFileSync(process.argv[1], "utf8"))
   const rows = report.uploads.filter(row => row.width >= 1024)
-  console.table(rows, ["context","texture","method","source","level","y","width","height","bytes","ms"])
+  console.table(rows, ["thread","context","texture","method","source","level","y","width","height","bytes","ms"])
 ' /tmp/noise.json
 ```
 
-- `context` and `texture` are local IDs in order of first binding. A texture keeps its ID
+- `thread` is `page` or a numbered worker, such as `worker 1`.
+- `context` and `texture` are local IDs in order of first binding on their thread. No two
+  threads share an ID. A texture keeps its ID
   across texture units and cube faces. A null texture means there was no observed binding.
   `target`, `format` and `type` are WebGL enum numbers.
 - `source` distinguishes an image source, an array view and a pixel unpack buffer offset.
@@ -37,8 +42,8 @@ node --input-type=module -e '
   pixel formats. It excludes alignment padding, skips and unused portions of the source.
   `knownBytes` sums the known payloads. `largestBytes` is the largest of these.
   `unknownCalls` counts submissions whose size could not be computed.
-- `atMs` is the start on the page's performance clock. `ms` is time spent inside the
-  WebGL call on the main thread. It can include image conversion or waiting on the GPU.
+- `atMs` is the start on the page's performance clock, for a worker's call too. `ms` is time
+  spent inside the WebGL call on its thread. It can include image conversion or waiting on the GPU.
   The probe adds overhead and does not time GPU completion.
 - The probe counts calls to `texImage2D` and `texSubImage2D` that return with a non-null
   source. It leaves GL error flags alone. The payload excludes storage reservations,
@@ -67,7 +72,7 @@ node --input-type=module -e '
 ' /tmp/atlas.json /tmp/field.json
 ```
 
-`textureWork.workers` counts all workers the page started. `textureWork.jobs` has one row
+`textureWork.workers` counts the workers that the drawing thread started. `textureWork.jobs` has one row
 each for `noise-texture-2d`, `noise-texture-3d` and `padded-atlas`. The probe matches
 each reply to a request by worker and ID. It retains no input or pixel data.
 
@@ -101,10 +106,11 @@ call makes the payload comparison incomplete, so the command rejects it. It repo
 medians for the number, total time and longest duration of the WebGL calls, the total
 known bytes and the largest payload. The raw samples remain in `series`.
 
-The same page records long tasks from navigation through the opening capture in
+The page's thread records its long tasks from navigation through the opening capture in
 `textureWork.longTasks`. The comparison gives their count, total time and worst
 duration separately. A long task can include setup, parsing, image processing,
-shader compilation or screenshot work. Use its start and duration with each
+shader compilation or screenshot work. A call of a worker holds up no task of the page. In a
+recording with `--render-thread page`, use the task's start and duration with each
 submission's `atMs` to check which calls ran during it. A smaller peak upload can
 span more frames, even when it leaves the editor responsive between bands.
 
@@ -132,12 +138,14 @@ The timing ends at the WebGL call's return. The GPU can still be drawing.
 
 ## Find what ran during a long task
 
-Add `--cpu` to sample the page's main thread during loading. It adds profiling overhead.
+Add `--cpu` to sample the page's main thread during loading. With `--render-thread page` the
+samples hold the drawing too. Sampling adds profiling overhead.
 Use ordinary `--uploads` recordings to check timings. The comparison requires the same
 sampling setting on both sides.
 
 ```sh
-pnpm perf:record unit-noisetexture2d-4096-seamless.tscn --uploads --cpu --out /tmp/work.json
+pnpm perf:record unit-noisetexture2d-4096-seamless.tscn --uploads --cpu --render-thread page \
+  --out /tmp/work.json
 node --input-type=module -e '
   import { readFileSync } from "node:fs"
   const { textureWork } = JSON.parse(readFileSync(process.argv[1], "utf8"))
