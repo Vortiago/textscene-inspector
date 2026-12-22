@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
-import type { SpecialisedRender } from './packedSpecialisation.js';
+import type { EverySpecialisedField, SpecialisedRender } from './packedSpecialisation.js';
 import { specialiseSpatial } from './spatialBindings.js';
 import { dropNextFeatures, dropsToRestore, fittedRenderOf, textureUnitDropOf } from './textureUnitFit.js';
 import {
@@ -14,6 +14,7 @@ import {
   samplersAfterEachDrop,
   samplersNow,
 } from './textureUnitFit.testkit.js';
+import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
 import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
 
 const DROP_ORDER_NAMES = DROP_TABLE.map(([name]) => name);
@@ -26,6 +27,26 @@ const MANY_MAPS = [
   ...Array.from({ length: 20 }, (_, index) => `\tALBEDO += texture(map_${index}, UV).rgb;`),
   '}',
 ].join('\n');
+
+/** A render of every feature and every field, `draw` in each field no shown feature fixes. */
+function renderOfDraw(draw: number): EverySpecialisedField {
+  const quality = { decalsUseMipmaps: false, usesLightmapBicubicFilter: false, projectorsUseMipmaps: false };
+  return {
+    ...EVERY_FEATURE,
+    fog: { mode: draw, color: new THREE.Color(draw, 0, 0) } as unknown as SpecialisedRender['fog'],
+    directionalLights: [{ draw }] as unknown as SpecialisedRender['directionalLights'],
+    sky: { radianceSize: draw } as unknown as SpecialisedRender['sky'],
+    screenSpaceEffects: { ...EVERY_SCREEN_SPACE_EFFECT, lightAffect: draw, aoChannelAffect: draw },
+    volumetricFog: { ...VOLUMETRIC_FOG, draw } as unknown as SpecialisedRender['volumetricFog'],
+    quality: { ...quality, decalsUseMipmaps: draw % 2 === 0 },
+    usesLightmap: true,
+    pairedLights: { hasSoftShadows: true, hasProjector: true },
+    drawsAreaLights: true,
+    holdsDecals: true,
+    holdsReflectionProbes: true,
+    drawsDirectionalSoftShadows: true,
+  };
+}
 
 /** A spatial with no program, after `render` drops features for each count of samplers in `overLimit`. */
 function droppedFor(render: SpecialisedRender, ...overLimit: number[]): TranspiledSpatial {
@@ -176,25 +197,39 @@ describe('fittedRenderOf', () => {
     ]);
   });
 
-  it('keeps the fields no feature reads', () => {
-    const fog = { mode: 1, color: new THREE.Color(), sunScatter: 0 } as unknown as SpecialisedRender['fog'];
-    const sky = { radianceSize: 256 } as unknown as SpecialisedRender['sky'];
-    const quality = {
-      decalsUseMipmaps: false,
-      usesLightmapBicubicFilter: false,
-      projectorsUseMipmaps: false,
-    };
-    const render = { ...EVERY_FEATURE, fog, sky, quality, usesLightmap: true };
+  it('keeps the fields of the render that no dropped feature reads', () => {
+    const render = renderOfDraw(1);
 
-    const kept = fittedRenderOf(droppedFor(render, 24), render);
+    const kept = fittedRenderOf(droppedFor(render, 2), render);
 
-    expect([kept.fog, kept.sky, kept.quality, kept.usesLightmap, kept.directionalLights]).toEqual([
-      fog,
-      sky,
-      quality,
-      true,
-      render.directionalLights,
-    ]);
+    expect(kept).toEqual({
+      ...render,
+      screenSpaceEffects: { ...render.screenSpaceEffects, reflection: null },
+    });
+  });
+
+  it("writes each kept field of a later draw's render, not the earlier draw's", () => {
+    const spatial = droppedFor(renderOfDraw(1), 2);
+    const render = renderOfDraw(2);
+
+    const kept = fittedRenderOf(spatial, render);
+
+    expect(kept).toEqual({
+      ...render,
+      screenSpaceEffects: { ...render.screenSpaceEffects, reflection: null },
+    });
+  });
+
+  it('rewrites one fitted render of a spatial in place for each draw, so a fitted draw makes no garbage', () => {
+    const spatial = droppedFor(renderOfDraw(1), 24);
+    const first = fittedRenderOf(spatial, renderOfDraw(1));
+    const parts = [first, first.screenSpaceEffects, first.pairedLights];
+
+    const next = fittedRenderOf(spatial, renderOfDraw(2));
+
+    expect([next, next.screenSpaceEffects, next.pairedLights].every((part, at) => part === parts[at])).toBe(
+      true
+    );
   });
 
   it('keeps a render of other shown features whole (edge case)', () => {

@@ -130,27 +130,64 @@ function featuresToDrop(render: SpecialisedRender, dropped: number, unitsOver: n
   return toDrop;
 }
 
+type Writable<T> = { -readonly [Field in keyof T]: T[Field] };
+
+/** The render a spatial's fitted draws write in place, so a fitted draw makes no garbage. */
+interface FittedRender {
+  readonly render: Writable<EverySpecialisedField>;
+  readonly screenSpaceEffects: Writable<ScreenSpaceEffects>;
+  readonly pairedLights: Writable<PairedLights>;
+}
+
+/** @notPerFrame once for each spatial */
+const newFittedRender = (): FittedRender => ({
+  render: {
+    fog: undefined,
+    directionalLights: [],
+    sky: undefined,
+    screenSpaceEffects: undefined,
+    volumetricFog: undefined,
+    holdsDecals: false,
+    holdsReflectionProbes: false,
+    drawsDirectionalSoftShadows: false,
+    quality: undefined,
+    usesLightmap: false,
+    pairedLights: undefined,
+    drawsAreaLights: false,
+  },
+  screenSpaceEffects: {
+    showsOcclusion: false,
+    occlusion: null,
+    lightAffect: 0,
+    aoChannelAffect: 0,
+    indirectLight: null,
+    reflection: null,
+    reflectionMipLevel: null,
+    resolvesReflection: false,
+  },
+  pairedLights: { hasProjector: false, hasSoftShadows: false },
+});
+
 /**
- * `render` without the features of `dropped`, or `render` itself when it drops none.
+ * `render` without the features of `dropped`, written into `into`, or `render` itself when it drops none.
  * @perFrame
  */
-function fittedRender(render: SpecialisedRender, dropped: number): SpecialisedRender {
+function fittedRender(render: SpecialisedRender, dropped: number, into: FittedRender): SpecialisedRender {
   if (dropped === 0) return render;
-  const fitted: EverySpecialisedField = {
-    fog: render.fog,
-    directionalLights: render.directionalLights,
-    sky: render.sky,
-    screenSpaceEffects: fittedScreenSpace(render.screenSpaceEffects, dropped),
-    volumetricFog: (dropped & VOLUMETRIC_FOG) === 0 ? render.volumetricFog : undefined,
-    holdsDecals: (dropped & DECALS) === 0 && render.holdsDecals,
-    holdsReflectionProbes: (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes === true,
-    drawsDirectionalSoftShadows:
-      (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows,
-    quality: render.quality,
-    usesLightmap: render.usesLightmap,
-    pairedLights: fittedPairedLights(render.pairedLights, dropped),
-    drawsAreaLights: (dropped & AREA_LIGHTS) === 0 && render.drawsAreaLights,
-  };
+  const fitted = into.render;
+  fitted.fog = render.fog;
+  fitted.directionalLights = render.directionalLights;
+  fitted.sky = render.sky;
+  fitted.screenSpaceEffects = fittedScreenSpace(render.screenSpaceEffects, dropped, into.screenSpaceEffects);
+  fitted.volumetricFog = (dropped & VOLUMETRIC_FOG) === 0 ? render.volumetricFog : undefined;
+  fitted.holdsDecals = (dropped & DECALS) === 0 && render.holdsDecals;
+  fitted.holdsReflectionProbes = (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes === true;
+  fitted.drawsDirectionalSoftShadows =
+    (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows;
+  fitted.quality = render.quality;
+  fitted.usesLightmap = render.usesLightmap;
+  fitted.pairedLights = fittedPairedLights(render.pairedLights, dropped, into.pairedLights);
+  fitted.drawsAreaLights = (dropped & AREA_LIGHTS) === 0 && render.drawsAreaLights;
   return fitted;
 }
 
@@ -160,28 +197,31 @@ function fittedRender(render: SpecialisedRender, dropped: number): SpecialisedRe
  */
 function fittedScreenSpace(
   effects: ScreenSpaceEffects | undefined,
-  dropped: number
+  dropped: number,
+  into: Writable<ScreenSpaceEffects>
 ): ScreenSpaceEffects | undefined {
   if (!effects || (dropped & SCREEN_SPACE) === 0) return effects;
-  return {
-    showsOcclusion: (dropped & SSAO) === 0 && effects.showsOcclusion,
-    occlusion: effects.occlusion,
-    lightAffect: effects.lightAffect,
-    aoChannelAffect: effects.aoChannelAffect,
-    indirectLight: (dropped & SSIL) === 0 ? effects.indirectLight : null,
-    reflection: (dropped & SSR) === 0 ? effects.reflection : null,
-    reflectionMipLevel: effects.reflectionMipLevel,
-    resolvesReflection: effects.resolvesReflection,
-  };
+  into.showsOcclusion = (dropped & SSAO) === 0 && effects.showsOcclusion;
+  into.occlusion = effects.occlusion;
+  into.lightAffect = effects.lightAffect;
+  into.aoChannelAffect = effects.aoChannelAffect;
+  into.indirectLight = (dropped & SSIL) === 0 ? effects.indirectLight : null;
+  into.reflection = (dropped & SSR) === 0 ? effects.reflection : null;
+  into.reflectionMipLevel = effects.reflectionMipLevel;
+  into.resolvesReflection = effects.resolvesReflection;
+  return into;
 }
 
 /** @perFrame */
-function fittedPairedLights(lights: PairedLights | undefined, dropped: number): PairedLights | undefined {
+function fittedPairedLights(
+  lights: PairedLights | undefined,
+  dropped: number,
+  into: Writable<PairedLights>
+): PairedLights | undefined {
   if (!lights || (dropped & PAIRED_LIGHTS) === 0) return lights;
-  return {
-    hasProjector: (dropped & LIGHT_PROJECTORS) === 0 && lights.hasProjector,
-    hasSoftShadows: (dropped & POSITIONAL_SOFT_SHADOWS) === 0 && lights.hasSoftShadows,
-  };
+  into.hasProjector = (dropped & LIGHT_PROJECTORS) === 0 && lights.hasProjector;
+  into.hasSoftShadows = (dropped & POSITIONAL_SOFT_SHADOWS) === 0 && lights.hasSoftShadows;
+  return into;
 }
 
 /** A lightmap is never dropped, but its two units change what the other features must free. */
@@ -195,12 +235,15 @@ interface TextureUnitFit {
   render: SpecialisedRender | null;
   /** Written only by `dropNextFeatures`: the texture units of the device that refused a program. */
   limit: number;
+  /** Written only by `fittedRender`, and read before the next draw of the spatial writes it again. */
+  readonly fitted: FittedRender;
 }
 
 const fitOf = perObject((_spatial: TranspiledSpatial): TextureUnitFit => ({
   dropped: new Map(),
   render: null,
   limit: 0,
+  fitted: newFittedRender(),
 }));
 
 /** @perFrame */
@@ -215,7 +258,7 @@ export function fittedRenderOf(spatial: TranspiledSpatial, render: SpecialisedRe
   const fit = fitOf(spatial);
   fit.render = render;
   if (fit.dropped.size === 0) return render;
-  return fittedRender(render, fit.dropped.get(renderKeyOf(render)) ?? 0);
+  return fittedRender(render, fit.dropped.get(renderKeyOf(render)) ?? 0, fit.fitted);
 }
 
 /**
