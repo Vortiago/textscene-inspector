@@ -19,8 +19,8 @@ const EDITOR_RUN_FEATURES: ReadonlySet<string> = new Set([
 
 const CUSTOM_FEATURES = '_custom_features';
 
-/** A setting's full name and its value, null for a Nil. */
-export type SettingWrite = readonly [name: string, value: string | null];
+/** A setting's full name, its value, null for a Nil, and the text of the value in the file that writes it. */
+export type SettingWrite = readonly [name: string, value: string | null, written?: string];
 
 /**
  * An erased setting is absent, and an override keeps its first place (project_settings.cpp:295, :332).

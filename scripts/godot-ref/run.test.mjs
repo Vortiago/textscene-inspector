@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
 import { DEFAULT_PREVIEW_SEED } from '../../packages/textscene-core/src/nodes/shared/cpuparticles/process.ts';
+import { parseSettingsFile } from '../../packages/textscene-core/src/parser/projectSettingsParser.ts';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
@@ -35,7 +36,7 @@ import {
   godotSpawnPlan,
   gpuTimeSizeMessage,
   canvas2DSizeFor,
-  projectViewportSizeFromIni,
+  projectViewportSizeOf,
   frameSizeOf,
   gpuTimeFramesAt,
   rootWindowTimedSizeMessage,
@@ -63,7 +64,7 @@ import {
   harnessWarnings,
   parseCall,
   parseSet,
-  projectWindowSizeFromIni,
+  projectWindowSizeOf,
   renderReference,
 } from './run.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
@@ -95,6 +96,9 @@ function bootstrap(overrides = {}) {
  * hand. Only this test pins the copies together: a one-sided edit makes `ref:godot` and `ref:ours`
  * frame different pictures while both appear to work, such as fov 75 against fov 70.
  */
+/** What a `project.godot` of the text `ini` writes. */
+const writesOf = (ini) => parseSettingsFile(ini).writes;
+
 describe('editor-camera constants mirror the previewer', () => {
   it('matches godotEditorCamera.ts', async () => {
     const { editorCameraDirection, editorCameraPosition, EDITOR_CAMERA_FOV } =
@@ -170,7 +174,7 @@ describe('projectConfig — an autoload is a script too', () => {
    * every widget while the scene file names no theme.
    */
   it('drops the autoloads when the scene is rendered as the editor shows it', () => {
-    const ini = projectConfig(withAutoloads, { width: 400, height: 300, runScripts: false });
+    const ini = projectConfig(writesOf(withAutoloads), { width: 400, height: 300, runScripts: false });
     expect(ini).not.toMatch(/theme_manager\.gd/);
     expect(ini).not.toMatch(/WindowManager/);
     // Everything else the project set still travels.
@@ -180,13 +184,13 @@ describe('projectConfig — an autoload is a script too', () => {
 
   it('drops those that load before the others, which a section of their own holds', () => {
     const source = '[autoload_prepend]\nFirst="*res://first.gd"\n[application]\nconfig/name="Tool"';
-    const ini = projectConfig(source, { width: 400, height: 300, runScripts: false });
+    const ini = projectConfig(writesOf(source), { width: 400, height: 300, runScripts: false });
     expect(ini).not.toMatch(/first\.gd/);
     expect(ini).toMatch(/config\/name="Tool"/);
   });
 
   it('keeps them for a runtime render, which is a running game', () => {
-    const ini = projectConfig(withAutoloads, { width: 400, height: 300, runScripts: true });
+    const ini = projectConfig(writesOf(withAutoloads), { width: 400, height: 300, runScripts: true });
     expect(ini).toMatch(/theme_manager\.gd/);
   });
 });
@@ -512,27 +516,30 @@ describe('projectConfig', () => {
   ].join('\n');
 
   it('drops a default_environment the source project declares', () => {
-    const ini = projectConfig(withDefaultEnv, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(withDefaultEnv), { width: 400, height: 300 });
     expect(ini).not.toMatch(/default_environment/);
   });
 
   it('keeps the source project’s other rendering settings', () => {
-    const ini = projectConfig(withDefaultEnv, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(withDefaultEnv), { width: 400, height: 300 });
     expect(ini).toMatch(/anti_aliasing\/quality\/msaa_3d=2/);
   });
 
   it('imports on one thread, because the parallel font import deadlocks', () => {
-    const ini = projectConfig(null, { width: 640, height: 480 });
+    const ini = projectConfig([], { width: 640, height: 480 });
     expect(ini).toMatch(/^editor\/import\/use_multiple_threads=false$/m);
   });
 
   it('overrides a source project that turns threaded import on', () => {
-    const ini = projectConfig('[editor]\nimport/use_multiple_threads=true', { width: 640, height: 480 });
+    const ini = projectConfig(writesOf('[editor]\nimport/use_multiple_threads=true'), {
+      width: 640,
+      height: 480,
+    });
     expect(ini).not.toMatch(/use_multiple_threads=true/);
   });
 
   it('pins the viewport size so a reference render is reproducible', () => {
-    const ini = projectConfig(null, { width: 640, height: 480 });
+    const ini = projectConfig([], { width: 640, height: 480 });
     expect(ini).toMatch(/window\/size\/viewport_width=640/);
     expect(ini).toMatch(/window\/size\/viewport_height=480/);
   });
@@ -544,14 +551,14 @@ describe('projectConfig', () => {
    */
   it('drops low_processor_mode, which stops the frame the capture awaits', () => {
     const source = '[application]\nconfig/name="Tool"\nrun/low_processor_mode=true';
-    const ini = projectConfig(source, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(source), { width: 400, height: 300 });
     expect(ini).not.toMatch(/low_processor_mode/);
     expect(ini).toMatch(/config\/name="Tool"/);
   });
 
   it('overrides a source viewport size rather than emitting the key twice', () => {
     const source = '[display]\nwindow/size/viewport_width=1152\nwindow/size/viewport_height=648';
-    const ini = projectConfig(source, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(source), { width: 400, height: 300 });
     expect(ini.match(/window\/size\/viewport_width=/g)).toHaveLength(1);
     expect(ini).toMatch(/window\/size\/viewport_width=400/);
   });
@@ -559,20 +566,20 @@ describe('projectConfig', () => {
   it('drops the feature overrides of a setting it pins, which beat the pinned value', () => {
     const source =
       '[display]\nwindow/size/viewport_height.x86_64=200\n"window/size/viewport_width. pc "=100\nwindow/size/mode.linux=3';
-    const ini = projectConfig(source, { width: 400, height: 300, pinWindowToViewport: true });
+    const ini = projectConfig(writesOf(source), { width: 400, height: 300, pinWindowToViewport: true });
     expect(ini).not.toMatch(/x86_64|pc|mode/);
     expect(ini).toMatch(/window\/size\/viewport_height=300/);
   });
 
   it('drops a pinned setting under every heading that gives its name', () => {
     const source = '[display/window]\nsize/viewport_height=200\n[application/run]\nlow_processor_mode=true';
-    const ini = projectConfig(source, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(source), { width: 400, height: 300 });
     expect(ini).not.toMatch(/=200|low_processor_mode/);
   });
 
   it('keeps the custom features, which turn overrides of other settings on', () => {
     const source = 'config_version=5\n_custom_features="demo"\n\n[gui]\ntheme/default_theme_scale.demo=2.0';
-    const ini = projectConfig(source, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(source), { width: 400, height: 300 });
     expect(ini.slice(0, ini.indexOf('_custom_features="demo"'))).not.toMatch(/^\[/m);
     expect(ini).toMatch(/theme\/default_theme_scale\.demo=2\.0/);
   });
@@ -580,7 +587,7 @@ describe('projectConfig', () => {
   it('keeps a value over several lines whole, whatever its lines look like', () => {
     const description = 'config/description="A tool\n[autoload]\nwindow/size/viewport_width=9"';
     const input = 'jump={\n"deadzone": 0.2,\n"events": []\n}';
-    const ini = projectConfig(`[application]\n${description}\n[input]\n${input}`, {
+    const ini = projectConfig(writesOf(`[application]\n${description}\n[input]\n${input}`), {
       width: 400,
       height: 300,
     });
@@ -590,7 +597,7 @@ describe('projectConfig', () => {
 
   it('turns override.cfg off, which Godot loads over the pinned settings', () => {
     const source = '[application]\nconfig/disable_project_settings_override=false';
-    const ini = projectConfig(source, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(source), { width: 400, height: 300 });
     expect(ini.match(/config\/disable_project_settings_override=\w+/g)).toEqual([
       'config/disable_project_settings_override=true',
     ]);
@@ -609,7 +616,7 @@ describe('projectConfig', () => {
   ].join('\n');
 
   it('drops the window-size overrides when the window IS the capture', () => {
-    const ini = projectConfig(windowOverrides, {
+    const ini = projectConfig(writesOf(windowOverrides), {
       width: 1152,
       height: 648,
       pinWindowToViewport: true,
@@ -621,13 +628,13 @@ describe('projectConfig', () => {
   });
 
   it('keeps them otherwise, so no render that does not capture the window moves', () => {
-    const ini = projectConfig(windowOverrides, { width: 400, height: 300 });
+    const ini = projectConfig(writesOf(windowOverrides), { width: 400, height: 300 });
     expect(ini).toMatch(/window_width_override=1920/);
     expect(ini).toMatch(/window\/size\/mode=3/);
   });
 
   describe('for the game', () => {
-    const gameIni = projectConfig(`${withDefaultEnv}\n${windowOverrides}`, {
+    const gameIni = projectConfig(writesOf(`${withDefaultEnv}\n${windowOverrides}`), {
       width: 1152,
       height: 648,
       inGame: true,
@@ -645,11 +652,13 @@ describe('projectConfig', () => {
   });
 });
 
-describe('projectWindowSizeFromIni', () => {
+describe('projectWindowSizeOf', () => {
   it('is the viewport size when the project sets no override', () => {
-    expect(projectWindowSizeFromIni(null)).toEqual({ width: 1152, height: 648 });
+    expect(projectWindowSizeOf([])).toEqual({ width: 1152, height: 648 });
     expect(
-      projectWindowSizeFromIni('[display]\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300')
+      projectWindowSizeOf(
+        writesOf('[display]\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300')
+      )
     ).toEqual({
       width: 400,
       height: 300,
@@ -658,11 +667,11 @@ describe('projectWindowSizeFromIni', () => {
 
   it('is the override when both axes set one, even a smaller one', () => {
     const ini = '[display]\nwindow/size/window_width_override=320\nwindow/size/window_height_override=200';
-    expect(projectWindowSizeFromIni(ini)).toEqual({ width: 320, height: 200 });
+    expect(projectWindowSizeOf(writesOf(ini))).toEqual({ width: 320, height: 200 });
   });
 
   it('truncates a fractional override, as the engine reads an INT setting', () => {
-    expect(projectWindowSizeFromIni('[display]\nwindow/size/window_width_override=800.6')).toEqual({
+    expect(projectWindowSizeOf(writesOf('[display]\nwindow/size/window_width_override=800.6'))).toEqual({
       width: 800,
       height: 648,
     });
@@ -677,11 +686,11 @@ describe('projectWindowSizeFromIni', () => {
       'window/size/viewport_width.demo=600 ; the demo booth',
       'window/size/viewport_height.x86_64=200',
     ].join('\n');
-    expect(projectWindowSizeFromIni(ini)).toEqual({ width: 600, height: 200 });
+    expect(projectWindowSizeOf(writesOf(ini))).toEqual({ width: 600, height: 200 });
   });
 
   it('takes an override on one axis alone, as the engine does', () => {
-    expect(projectWindowSizeFromIni('[display]\nwindow/size/window_width_override=1920')).toEqual({
+    expect(projectWindowSizeOf(writesOf('[display]\nwindow/size/window_width_override=1920'))).toEqual({
       width: 1920,
       height: 648,
     });
@@ -1239,29 +1248,29 @@ describe('--rendering-driver', () => {
  */
 describe('a renderer fallback', () => {
   it('asks for Forward+ when neither the flag nor the project names a method', () => {
-    expect(requestedRenderingMethod(null, null)).toBe(DEFAULT_RENDERING_METHOD);
+    expect(requestedRenderingMethod([], null)).toBe(DEFAULT_RENDERING_METHOD);
     expect(DEFAULT_RENDERING_METHOD).toBe('forward_plus');
   });
 
   it("asks for the source project's method", () => {
     const ini = '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n';
-    expect(requestedRenderingMethod(ini, null)).toBe('gl_compatibility');
+    expect(requestedRenderingMethod(writesOf(ini), null)).toBe('gl_compatibility');
   });
 
   it('asks for the method of an override that the desktop run reads', () => {
     const ini =
       '[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.linuxbsd="gl_compatibility"\n';
-    expect(requestedRenderingMethod(ini, null)).toBe('gl_compatibility');
+    expect(requestedRenderingMethod(writesOf(ini), null)).toBe('gl_compatibility');
   });
 
   it("asks for the method of the driver the flag names, over the project's", () => {
     const ini = '[rendering]\nrenderer/rendering_method="mobile"\n';
-    expect(requestedRenderingMethod(ini, 'opengl3')).toBe('gl_compatibility');
+    expect(requestedRenderingMethod(writesOf(ini), 'opengl3')).toBe('gl_compatibility');
   });
 
   it("ignores the project's per-platform override, which a desktop run does not read (edge case)", () => {
     const ini = '[rendering]\nrenderer/rendering_method.mobile="gl_compatibility"\n';
-    expect(requestedRenderingMethod(ini, null)).toBe(DEFAULT_RENDERING_METHOD);
+    expect(requestedRenderingMethod(writesOf(ini), null)).toBe(DEFAULT_RENDERING_METHOD);
   });
 
   it('answers when the engine drew with the method asked for', () => {
@@ -1474,7 +1483,7 @@ describe('--gpu-time measures Godot on the host GPU', () => {
 
   it("draws a reference 2D arm at the project's viewport size", () => {
     const ini = '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=480';
-    expect(projectViewportSizeFromIni(ini)).toEqual({ width: 640, height: 480 });
+    expect(projectViewportSizeOf(writesOf(ini))).toEqual({ width: 640, height: 480 });
   });
 
   const DEFAULT_LAYOUT = { width: 1152, height: 648 };

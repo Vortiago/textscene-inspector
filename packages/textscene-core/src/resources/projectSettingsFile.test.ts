@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import { projectSetting } from '../parser/projectSetting';
-import { overrideFilePaths, readGameSettings, readProjectSettings, recordAsked } from './projectSettingsFile';
+import {
+  overrideFilePaths,
+  readGameSettings,
+  readGameWrites,
+  readProjectSettings,
+  recordAsked,
+} from './projectSettingsFile';
 
 const NAMED = 'config/project_settings_override';
 const DISABLED = 'config/disable_project_settings_override';
@@ -185,6 +191,20 @@ describe('readGameSettings', () => {
   it('names the file and the line where Godot stops', async () => {
     await readGameSettings(filesOf('[t]\na=1\n', { 'override.cfg': '[t]\na=]\n' }));
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('res://override.cfg at line 2'));
+  });
+});
+
+describe('readGameWrites', () => {
+  it('keeps each write of the project and of its override file, in load order', async () => {
+    const files = filesOf('[t]\na="1"\n', { 'override.cfg': '[t]\na=null\n' });
+    expect(await readGameWrites(files)).toEqual([
+      ['t/a', '1', '"1"'],
+      ['t/a', null, 'null'],
+    ]);
+  });
+
+  it('is null where no override file changes the project', async () => {
+    expect(await readGameWrites(filesOf('[t]\na=1\n'))).toBeNull();
   });
 });
 

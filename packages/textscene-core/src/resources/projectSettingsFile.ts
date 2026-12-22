@@ -31,6 +31,12 @@ export async function readProjectSettings(files: SettingsFiles): Promise<Project
 
 /** The settings a game of the project runs with, or null where no override file is over the project's own. */
 export async function readGameSettings(files: SettingsFiles): Promise<ProjectSettings | null> {
+  const writes = await readGameWrites(files);
+  return writes && storedSettings(writes);
+}
+
+/** What a game of the project loads, in load order, or null where {@link readGameSettings} is null. */
+export async function readGameWrites(files: SettingsFiles): Promise<readonly SettingWrite[] | null> {
   const content = await readText(files, PROJECT_FILE_PATH);
   if (content === null) return null;
   const { writes: project, refusal } = untilNewerVersion(parseSettingsFile(content));
@@ -44,7 +50,7 @@ export async function readGameSettings(files: SettingsFiles): Promise<ProjectSet
       return override ? [...writes, ...override] : writes;
     },
   });
-  return loaded === project ? null : storedSettings(loaded);
+  return loaded === project ? null : loaded;
 }
 
 /** The files a game of the project loads over its project file, held or not. */

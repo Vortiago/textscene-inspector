@@ -35,7 +35,7 @@ import {
   parseGpuTime,
 } from './gpuTime.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
-import { gameSettings, readSetting, withoutSettings } from './projectSettings.mjs';
+import { gameWrites, projectWrites, readSetting, withoutSettings } from './projectSettings.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
 import { restoreScript } from './viewRestore.mjs';
@@ -163,9 +163,9 @@ export const RENDERING_DRIVERS = {
 };
 
 /** The method of `--rendering-driver`, else of the source project, else the default. */
-export function requestedRenderingMethod(sourceIni, renderingDriver) {
+export function requestedRenderingMethod(writes, renderingDriver) {
   if (renderingDriver) return RENDERING_DRIVERS[renderingDriver];
-  return readSetting(sourceIni, 'rendering/renderer/rendering_method') ?? DEFAULT_RENDERING_METHOD;
+  return readSetting(writes, 'rendering/renderer/rendering_method') ?? DEFAULT_RENDERING_METHOD;
 }
 
 /**
@@ -621,25 +621,25 @@ function refuseUntimed({ probes, renderingDriver }) {
  * stay comparable run to run, but an override here would lay a 2D scene out differently. It reads
  * the keys of `projectViewportSize` (`parser/projectSettingsParser.ts`) without a build step.
  */
-export function projectViewportSizeFromIni(sourceIni) {
+export function projectViewportSizeOf(writes) {
   return {
-    width: windowSizeSetting(sourceIni, 'viewport_width') ?? CANVAS_2D_CAPTURE.width,
-    height: windowSizeSetting(sourceIni, 'viewport_height') ?? CANVAS_2D_CAPTURE.height,
+    width: windowSizeSetting(writes, 'viewport_width') ?? CANVAS_2D_CAPTURE.width,
+    height: windowSizeSetting(writes, 'viewport_height') ?? CANVAS_2D_CAPTURE.height,
   };
 }
 
 /** A `display/window/size/<key>` pixel count, or null when it is unset, not a number or not above 0. */
-function windowSizeSetting(sourceIni, key) {
-  const whole = Math.trunc(Number(readSetting(sourceIni, `display/window/size/${key}`)));
+function windowSizeSetting(writes, key) {
+  const whole = Math.trunc(Number(readSetting(writes, `display/window/size/${key}`)));
   return Number.isFinite(whole) && whole > 0 ? whole : null;
 }
 
 /** The window the project opens: each axis its override above 0, else the viewport's (main.cpp:2635-2644). */
-export function projectWindowSizeFromIni(sourceIni) {
-  const viewport = projectViewportSizeFromIni(sourceIni);
+export function projectWindowSizeOf(writes) {
+  const viewport = projectViewportSizeOf(writes);
   return {
-    width: windowSizeSetting(sourceIni, 'window_width_override') ?? viewport.width,
-    height: windowSizeSetting(sourceIni, 'window_height_override') ?? viewport.height,
+    width: windowSizeSetting(writes, 'window_width_override') ?? viewport.width,
+    height: windowSizeSetting(writes, 'window_height_override') ?? viewport.height,
   };
 }
 
@@ -654,13 +654,13 @@ const WINDOW_MODE_SETTING = 'display/window/size/mode';
 
 /** The generated `project.godot`. `inGame` keeps the default environment and the window settings. */
 export function projectConfig(
-  sourceIni,
+  writes,
   { width, height, pinWindowToViewport = false, unstretched = false, runScripts = true, inGame = false }
 ) {
   const pinned = {
     config_version: 5,
     'application/run/main_scene': '"res://__ref_main.tscn"',
-    // Godot loads override.cfg over this file, so the settings of a game's one arrive in `sourceIni`.
+    // Godot loads override.cfg over this file, so the settings of a game's one arrive in `writes`.
     'application/config/disable_project_settings_override': true,
     'display/window/size/viewport_width': width,
     'display/window/size/viewport_height': height,
@@ -693,7 +693,7 @@ export function projectConfig(
   if (!runScripts) droppedFolders.push('autoload/', 'autoload_prepend/');
 
   const kept = withoutSettings(
-    sourceIni,
+    writes,
     (name) => dropped.has(name) || droppedFolders.some((folder) => name.startsWith(folder))
   );
   const pins = Object.entries(pinned).map(([name, value]) => `${name}=${value}`);
@@ -1960,10 +1960,6 @@ export async function renderReference({
   }
 }
 
-async function textAt(path) {
-  return existsSync(path) ? readFile(path, 'utf8') : null;
-}
-
 async function renderInto(
   work,
   {
@@ -2003,27 +1999,23 @@ async function renderInto(
   const inGame = mode === IN_GAME_MODE;
 
   // Only a game loads an override file (main.cpp:2056), so the previewed editor view reads none.
-  const projectIni = await textAt(join(root, 'project.godot'));
-  const sourceIni =
-    previews && !inGame
-      ? projectIni
-      : await gameSettings(projectIni, (path) => textAt(resolve(root, path.replace(/^res:\/\//, ''))));
-  const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
+  const writes = await (previews && !inGame ? projectWrites(root) : gameWrites(root));
+  const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(writes, renderingDriver));
   if (untimed) throw new Error(untimed);
-  if (viewCapture && requestedRenderingMethod(sourceIni, renderingDriver) !== 'forward_plus')
+  if (viewCapture && requestedRenderingMethod(writes, renderingDriver) !== 'forward_plus')
     throw new Error('--capture-dir requires Forward+ on Vulkan');
-  const layout2DSize = projectViewportSizeFromIni(sourceIni);
+  const layout2DSize = projectViewportSizeOf(writes);
   const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
-  const windowSize = projectWindowSizeFromIni(sourceIni);
+  const windowSize = projectWindowSizeOf(writes);
   const stage = async () => {
     await rm(work, { recursive: true, force: true });
     await cp(root, work, { recursive: true, dereference: true });
     if (viewCapture) await viewCapture.recordInputs(work);
     await writeFile(
       join(work, 'project.godot'),
-      projectConfig(sourceIni, {
+      projectConfig(writes, {
         ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
         ...(priorSizes && {
           ...frameSizeOf(priorSizes[0] ?? { width, height }),
@@ -2119,7 +2111,7 @@ async function renderInto(
 
   const rendererReport = existsSync(rendererOut) ? JSON.parse(await readFile(rendererOut, 'utf8')) : null;
   const fallback = renderingMethodFallbackMessage(
-    requestedRenderingMethod(sourceIni, renderingDriver),
+    requestedRenderingMethod(writes, renderingDriver),
     rendererReport
   );
   if (fallback) await refuse(fallback, { renderingMethodFallback: true });

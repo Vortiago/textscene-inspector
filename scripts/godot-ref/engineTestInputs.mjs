@@ -11,8 +11,12 @@ import { ENGINE_TEST_FILE } from './engineTools.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
 
 const HARNESS_DIR = 'scripts/godot-ref';
-/** The configuration of the engine run and the global setup it names, which no test imports. */
-const ENGINE_RUN_ENTRIES = [`${HARNESS_DIR}/vitest.config.ts`, `${HARNESS_DIR}/engineTestSetup.mjs`];
+/** What no test imports: the engine run's configuration, its global setup and the reader that Vite loads. */
+const ENGINE_RUN_ENTRIES = [
+  `${HARNESS_DIR}/vitest.config.ts`,
+  `${HARNESS_DIR}/engineTestSetup.mjs`,
+  'packages/textscene-core/src/resources/projectSettingsFile.ts',
+];
 /** Where a test finds a scene it names without a folder: its own scenes first, then the fixtures. */
 const SCENE_DIRS = [`${HARNESS_DIR}/scenes`, 'scenes/fixtures'];
 /** A text resource, which can load further resources. Any other file is a leaf. */

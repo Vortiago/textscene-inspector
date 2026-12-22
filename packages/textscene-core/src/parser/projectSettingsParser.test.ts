@@ -256,17 +256,17 @@ describe('parseSettingsFile', () => {
   it('keeps each write in file order, an erasure and a second write of a name included', () => {
     expect(parseSettingsFile('v=5\n[t]\na=1\na=null\na="x"\n')).toEqual({
       writes: [
-        ['v', '5'],
-        ['t/a', '1'],
-        ['t/a', null],
-        ['t/a', 'x'],
+        ['v', '5', '5'],
+        ['t/a', '1', '1'],
+        ['t/a', null, 'null'],
+        ['t/a', 'x', '"x"'],
       ],
     });
   });
 
   it('gives the writes before the text Godot refuses, and where that is', () => {
     expect(parseSettingsFile('[t]\na=1\nb=]\nc=2\n')).toEqual({
-      writes: [['t/a', '1']],
+      writes: [['t/a', '1', '1']],
       refusal: expect.stringMatching(/^line 3: /),
     });
   });

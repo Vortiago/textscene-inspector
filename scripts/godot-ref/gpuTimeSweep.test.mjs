@@ -2,6 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseSettingsFile } from '../../packages/textscene-core/src/parser/projectSettingsParser.ts';
 import { hasHostDisplay, parseGpuTime } from './gpuTime.mjs';
 import {
   godotSpawnPlan,
@@ -16,6 +17,9 @@ import {
 } from './run.mjs';
 
 const OK = null;
+
+/** What a `project.godot` of the text `ini` writes. */
+const writesOf = (ini) => parseSettingsFile(ini).writes;
 
 describe('--gpu-time flags', () => {
   it.each([
@@ -82,7 +86,7 @@ describe('--gpu-time render outcome', () => {
     ],
     ['[rendering]\nrenderer/rendering_method="gl_compatibility"', 'vulkan', OK],
   ])('untimed method for project %j and driver %s', (ini, driver, refusal) => {
-    const message = untimedMethodMessage(requestedRenderingMethod(ini, driver));
+    const message = untimedMethodMessage(requestedRenderingMethod(writesOf(ini), driver));
     if (refusal === OK) expect(message).toBeNull();
     else expect(message).toContain(refusal);
   });
@@ -112,7 +116,7 @@ describe('--gpu-time window', () => {
   ].join('\n');
   const timed = (onHostGpu) =>
     projectConfig(
-      STRETCHED,
+      writesOf(STRETCHED),
       projectSize({ rootWindow: false, inGame: false, onHostGpu, width: 955, height: 756 })
     );
 

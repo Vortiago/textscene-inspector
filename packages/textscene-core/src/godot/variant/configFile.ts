@@ -12,6 +12,8 @@ export interface ConfigAssignment {
   readonly key: string;
   /** A string decoded, any other value as written without its comments, and null for a Nil. */
   readonly value: string | null;
+  /** The value as written, a string with its quotes. */
+  readonly written: string;
 }
 
 export interface ConfigFile {
@@ -46,7 +48,7 @@ export function readConfigFile(text: string): ConfigFile {
       const tokens = new Tokens(text, name.afterEquals, line);
       try {
         const value = readValue(text, tokens);
-        if (name.key !== '') assignments.push({ section, key: name.key, value });
+        if (name.key !== '') assignments.push({ section, key: name.key, ...value });
       } finally {
         at = tokens.offset;
         line = tokens.line;
@@ -65,18 +67,19 @@ function readSimpleTag(text: string, open: number): { name: string; end: number 
   return { name: stripEdges(text.slice(open + 1, close)), end: close + 1 };
 }
 
-function readValue(text: string, tokens: Tokens): string | null {
+function readValue(text: string, tokens: Tokens): Pick<ConfigAssignment, 'value' | 'written'> {
   const first = tokens.next();
   const start = tokens.tokenStart.offset;
   const value = new ValueReader(tokens, {}).value(first);
+  const written = withoutComments(text.slice(start, tokens.offset));
   switch (value.type) {
     case VARIANT_TYPE.NIL:
-      return null;
+      return { value: null, written };
     case VARIANT_TYPE.STRING:
     case VARIANT_TYPE.STRING_NAME:
-      return value.value;
+      return { value: value.value, written };
     default:
-      return withoutComments(text.slice(start, tokens.offset));
+      return { value: written, written };
   }
 }
 

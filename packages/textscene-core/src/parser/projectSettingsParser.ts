@@ -117,9 +117,10 @@ export interface SettingsFile {
 export function parseSettingsFile(content: string): SettingsFile {
   const { assignments, refusal } = readConfigFile(content);
   // Godot splits a name across heading and key, and `get_setting` takes it whole.
-  const writes = assignments.map(({ section, key, value }): SettingWrite => [
+  const writes = assignments.map(({ section, key, value, written }): SettingWrite => [
     section ? `${section}/${key}` : key,
     value,
+    written,
   ]);
   return refusal ? { writes, refusal: `line ${refusal.line}: ${refusal.message}` } : { writes };
 }

@@ -93,6 +93,11 @@ describe('isEngineTestInput', () => {
     expect(isEngineTestInput('scripts/visual/preview/appContract.mjs')).toBe(true);
   });
 
+  it('takes the reader of core that the harness loads through Vite', () => {
+    expect(isEngineTestInput('packages/textscene-core/src/resources/projectSettingsFile.ts')).toBe(true);
+    expect(isEngineTestInput('packages/textscene-core/src/godot/variant/configFile.ts')).toBe(true);
+  });
+
   it('takes the scenes the tests render, among the harness scenes and the fixtures', () => {
     expect(isEngineTestInput('scripts/godot-ref/scenes/preview-lighting.tscn')).toBe(true);
     expect(isEngineTestInput('scenes/fixtures/unit-line2d.tscn')).toBe(true);
