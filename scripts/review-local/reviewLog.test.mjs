@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findingsOnFiles, localFindings, lostFindingOf, reviewsOf, unreviewedFiles } from './reviewLog.mjs';
+import { localFindings, lostFindingOf, reviewsOf, unreviewedFiles } from './reviewLog.mjs';
 
 const ONE = { path: 'a/one.ts', edit: '1..2' };
 const TWO = { path: 'b/two.ts', edit: '1..2' };
@@ -106,34 +106,6 @@ describe('localFindings', () => {
     ['nit', { needsRow: false, isPreExisting: false }],
   ])('says of the severity %s whether it needs a row and whether main has the fault', (severity, fields) => {
     expect(localFindings([review({ findings: [finding({ severity })] })])[0]).toMatchObject(fields);
-  });
-});
-
-describe('findingsOnFiles', () => {
-  const summariesOf = (log, files) => findingsOnFiles(log, files).map(({ summary }) => summary);
-  const FIXED = { ...ONE, edit: '1..3' };
-
-  it('gives the findings of the first review and of the review of each fix', () => {
-    const fix = review({ files: [{ ...ONE, edit: '2..3' }], findings: [finding({ summary: 'It leaks.' })] });
-    expect(summariesOf([review(), fix], [FIXED])).toEqual(['It counts twice.', 'It leaks.']);
-  });
-
-  it('keeps the findings on a file that a commit changed since: a fix can close one of them alone', () => {
-    expect(summariesOf([review()], [FIXED])).toEqual(['It counts twice.']);
-  });
-
-  it('gives none of a review with another base', () => {
-    expect(summariesOf([review({ files: [{ ...ONE, edit: '0..2' }] })], [ONE])).toEqual([]);
-  });
-
-  it('gives none on a file outside the change (edge case)', () => {
-    const log = [
-      review({
-        files: [ONE, TWO],
-        findings: [finding({ path: 'b/two.ts' }), finding({ path: 'a/caller.ts' })],
-      }),
-    ];
-    expect(summariesOf(log, [ONE])).toEqual([]);
   });
 });
 

@@ -110,20 +110,3 @@ const findingsOf = (review) =>
  * @param {Review[]} log
  */
 export const localFindings = (log) => log.flatMap(findingsOf);
-
-/**
- * The findings on `files` of the reviews of their change, also those that a later commit may have closed.
- *
- * @canonical The local review findings on the files of a change
- * @param {Review[]} log
- * @param {ReadFile[]} files
- */
-export function findingsOnFiles(log, files) {
-  const reviewsByPath = new Map(files.map((file) => [file.path, new Set(reviewsOf(log, file))]));
-  return log.flatMap((review) =>
-    findingsOf({
-      ...review,
-      findings: review.findings.filter(({ path }) => reviewsByPath.get(path)?.has(review)),
-    })
-  );
-}

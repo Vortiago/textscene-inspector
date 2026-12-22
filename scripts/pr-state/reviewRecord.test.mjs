@@ -57,6 +57,11 @@ describe('reviewRecord', () => {
     expect(nitsWithNoRow.map(({ summary }) => summary)).toEqual(['A long name.']);
     expect(recordOf({ log: logOf(OLD_A, [nit('A typo.')]) }).nitsWithNoRow).toHaveLength(1);
   });
+
+  it('gives a nit on a file that its review did not read (edge case)', () => {
+    const log = logOf(A, [{ ...nit('A typo.'), path: 'caller.ts' }]);
+    expect(recordOf({ log }).nitsWithNoRow.map(({ place }) => place)).toEqual(['caller.ts:3']);
+  });
 });
 
 describe('reviewRecordReport', () => {
@@ -64,7 +69,7 @@ describe('reviewRecordReport', () => {
     const report = reviewRecordReport({
       unreviewed: ['b.ts'],
       nitsWithNoRow: [
-        { ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'It reads a.ts twice. Fix: read once.' },
+        { ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'It reads twice, e.g. a.ts. Fix: read once.' },
       ],
       repeated: [
         { kind: 'memory', count: 2, check: '`a.test.ts > a`' },
@@ -73,7 +78,7 @@ describe('reviewRecordReport', () => {
       faults: ['11: no review finding has this reference.'],
     });
     expect(report).toContain('## Changed files with no local review of their present text (1)\n\n- `b.ts`\n');
-    expect(report).toContain('- 46cbf032-b1-1.2 `a.ts:3` It reads a.ts twice.\n');
+    expect(report).toContain('- 46cbf032-b1-1.2 `a.ts:3` It reads twice, e.g. a.ts.\n');
     expect(report).toContain(
       '- memory: 2 findings, checked by `a.test.ts > a`\n- text: 3 findings, checked by nothing'
     );

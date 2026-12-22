@@ -1,4 +1,4 @@
-import { findingsOnFiles, unreviewedFiles } from '../review-local/reviewLog.mjs';
+import { localFindings, unreviewedFiles } from '../review-local/reviewLog.mjs';
 import { isRefOfBranch } from './prState.mjs';
 import { section } from './section.mjs';
 import { repeatedKinds, tableFaults } from './tableFaults.mjs';
@@ -17,16 +17,14 @@ export function reviewRecord({ tables, githubFindings, log, files, facts }) {
   const refsWithRow = new Set(tables.findings.rows.map(({ ref }) => ref));
   return {
     unreviewed: unreviewedFiles(log, files).map(({ path }) => path),
-    nitsWithNoRow: findingsOnFiles(log, files).filter(
-      ({ ref, needsRow }) => !needsRow && !refsWithRow.has(ref)
-    ),
+    nitsWithNoRow: localFindings(log).filter(({ ref, needsRow }) => !needsRow && !refsWithRow.has(ref)),
     repeated: repeatedKinds(tables),
     faults: tableFaults({ tables, githubFindings, log, facts }),
   };
 }
 
 /** A nit asks for no answer, so its line holds the fault, and the log of the review the fix. */
-const nitEntry = ({ ref, place, summary }) => `${ref} \`${place}\` ${summary.split(/(?<=[.!?])\s/)[0]}`;
+const nitEntry = ({ ref, place, summary }) => `${ref} \`${place}\` ${summary.split(' Fix: ')[0]}`;
 
 const kindEntry = ({ kind, count, check }) => `${kind}: ${count} findings, checked by ${check ?? 'nothing'}`;
 
