@@ -21,6 +21,18 @@ describe('writesRefusedByMode', () => {
     expect(refusedKeys({ ...above, ...LISTED, ...below })).toEqual(['settings/0/exclude_collisions/0']);
   });
 
+  it('refuses a joint value above individual_config, and not below it', () => {
+    const above = { 'settings/0/joints/0/radius': '0.5' };
+    const below = { 'settings/0/joints/0/drag': '0.7' };
+    expect(refusedKeys({ ...above, ...INDIVIDUAL, ...below })).toEqual(['settings/0/joints/0/radius']);
+  });
+
+  it('refuses a collision above the line that turns the flag off, and not below it', () => {
+    const above = { 'settings/0/collision_count': '1' };
+    const below = { 'settings/0/collisions/0': 'NodePath("A")' };
+    expect(refusedKeys({ ...above, ...LISTED, ...below })).toEqual(['settings/0/collision_count']);
+  });
+
   it('names the block, and the setting by its text and its index', () => {
     const properties = { 'settings/0/individual_config': 'true', 'settings/00/drag/value': '0.7' };
     expect([...writesRefusedByMode(properties, 1).values()]).toEqual([

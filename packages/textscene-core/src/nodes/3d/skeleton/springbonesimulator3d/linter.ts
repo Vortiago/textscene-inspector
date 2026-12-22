@@ -65,19 +65,18 @@ const MODE_REPORTS: readonly ModeReport[] = [
     block: 'jointConfig',
     arm: arms.jointConfigIgnored,
     fault:
-      'tune settings/<i>/joints/<j>/… while individual_config is false. set_joint_radius and ' +
-      'its siblings return before assigning unless the config is individual ' +
-      '(spring_bone_simulator_3d.cpp:914), and _update_joints then overwrites the joint ' +
-      'list from the shared block, so these values never reach the simulation.',
+      'tune settings/<i>/joints/<j>/… values with no individual_config = true above them. ' +
+      'set_joint_radius and its siblings return before assigning unless the config is individual ' +
+      '(spring_bone_simulator_3d.cpp:914), so these values are dropped on load.',
   },
   {
     block: 'collisions',
     arm: arms.collisionListIgnored,
     fault:
-      'carry an explicit collision list while enable_all_child_collisions is true (its default, ' +
-      'spring_bone_simulator_3d.h:145). set_collision_path returns before storing the ' +
-      'path in that state (spring_bone_simulator_3d.cpp:1150-1152), so the list is ' +
-      'dropped. Set exclude_collisions instead, or turn the flag off.',
+      'carry an explicit collision list with no enable_all_child_collisions = false above it. The flag ' +
+      'starts as true (spring_bone_simulator_3d.h:145), and set_collision_path returns before storing ' +
+      'the path in that state (spring_bone_simulator_3d.cpp:1150-1152), so the list is dropped on ' +
+      'load. Set exclude_collisions instead, or turn the flag off above the list.',
   },
   {
     block: 'excludedCollisions',

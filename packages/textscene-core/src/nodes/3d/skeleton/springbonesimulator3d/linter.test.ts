@@ -186,6 +186,27 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       );
     });
 
+    it.each([
+      ['rotation_axis', '1'],
+      ['radius', '0.5'],
+      ['stiffness', '2.5'],
+      ['drag', '0.7'],
+      ['gravity', '3.0'],
+      ['gravity_direction', 'Vector3(1, 0, 0)'],
+    ])('errors on a joint %s above individual_config, which Godot 4.6.3 drops', (leaf, value) => {
+      const properties = {
+        setting_count: 1,
+        'settings/0/joint_count': 1,
+        [`settings/0/joints/0/${leaf}`]: value,
+        'settings/0/individual_config': true,
+      };
+      expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
+        ruleName: 'springbonesimulator3d-joint-config-ignored',
+        severity: 'error',
+        contains: ['setting(s) 0 tune', 'no individual_config = true above them'],
+      });
+    });
+
     it('exempts joints/<j>/bone and bone_name, which Godot writes in that mode', () => {
       expectNoDiagnostic(scene(node('SpringBoneSimulator3D', SHARED_SETTING)), {
         ruleName: 'springbonesimulator3d-joint-config-ignored',
@@ -262,6 +283,22 @@ describe('SpringBoneSimulator3D semantic rules', () => {
         ),
         { ruleName: 'springbonesimulator3d-collision-list-ignored' }
       );
+    });
+
+    it.each([
+      ['settings/0/collision_count', '1'],
+      ['settings/0/collisions/0', 'NodePath("Sphere")'],
+    ])('errors on %s above the line that turns the flag off, which Godot 4.6.3 drops', (key, value) => {
+      const properties = {
+        setting_count: 1,
+        [key]: value,
+        'settings/0/enable_all_child_collisions': false,
+      };
+      expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
+        ruleName: 'springbonesimulator3d-collision-list-ignored',
+        severity: 'error',
+        contains: ['setting(s) 0 carry', 'no enable_all_child_collisions = false above it'],
+      });
     });
 
     it('warns on an exclude list while the flag is false', () => {
@@ -542,6 +579,15 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
       'settings/0/joints/0/radius': 0.5,
       'settings/0/collision_count': 1,
       'settings/0/collisions/0': 'NodePath("Sphere")',
+    };
+    expect(nestedErrors(properties)).toEqual([]);
+  });
+
+  it('leaves a collision whose count the mode drops to the report on the mode', () => {
+    const properties = {
+      'settings/0/collision_count': 1,
+      ...LISTED,
+      'settings/0/collisions/0': 'NodePath("A")',
     };
     expect(nestedErrors(properties)).toEqual([]);
   });

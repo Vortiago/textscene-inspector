@@ -71,46 +71,34 @@ function modesAfter(modes: SettingModes, leaf: string, value: string): SettingMo
   return modes;
 }
 
-function modesAtEnd(properties: Properties): ReadonlyMap<number, SettingModes> {
-  const modes = new Map<number, SettingModes>();
-  for (const [key, value] of Object.entries(properties)) {
-    const [, indexText = '', leaf] = SETTING_KEY_RE.exec(key) ?? [];
-    if (leaf === undefined) continue;
-    const index = stringToInt(indexText);
-    modes.set(index, modesAfter(modes.get(index) ?? INITIAL_MODES, leaf, value));
-  }
-  return modes;
-}
-
-function refusingBlock(leaf: string, atLine: SettingModes, atEnd: SettingModes): ModeBlock | null {
+function refusingBlock(leaf: string, modes: SettingModes): ModeBlock | null {
   const joint = JOINT_KEY_RE.exec(leaf);
-  if (joint) return !atEnd.isIndividual && isJointConfigLeaf(joint[1]!) ? 'jointConfig' : null;
+  if (joint) return !modes.isIndividual && isJointConfigLeaf(joint[1]!) ? 'jointConfig' : null;
   const what = firstSegment(leaf);
   // `_set` refuses `radius/extra` before a setter reads the mode (:85).
   if (SHARED_CONFIG_SEGMENTS.has(what) && resolveSettingLeaf(leaf) !== null)
-    return atLine.isIndividual ? 'sharedConfig' : null;
-  if (COLLISION_SEGMENTS.has(what)) return atEnd.takesAllChildren ? 'collisions' : null;
-  if (EXCLUDED_COLLISION_SEGMENTS.has(what)) return atLine.takesAllChildren ? null : 'excludedCollisions';
+    return modes.isIndividual ? 'sharedConfig' : null;
+  if (COLLISION_SEGMENTS.has(what)) return modes.takesAllChildren ? 'collisions' : null;
+  if (EXCLUDED_COLLISION_SEGMENTS.has(what)) return modes.takesAllChildren ? null : 'excludedCollisions';
   return null;
 }
 
-/** Each write, by its key, that a setter of an existing setting drops for the mode of that setting. */
+/** Each write, by its key, that a setter of an existing setting drops for the mode at its own line. */
 export function writesRefusedByMode(
   properties: Properties,
   settingCount: number
 ): ReadonlyMap<string, RefusedWrite> {
-  const atEnd = modesAtEnd(properties);
-  const atLine = new Map<number, SettingModes>();
+  const modesOf = new Map<number, SettingModes>();
   const refused = new Map<string, RefusedWrite>();
   for (const [key, value] of Object.entries(properties)) {
     const [, indexText = '', leaf] = SETTING_KEY_RE.exec(key) ?? [];
     if (leaf === undefined) continue;
     const index = stringToInt(indexText);
     if (index < 0 || index >= settingCount) continue;
-    const modes = atLine.get(index) ?? INITIAL_MODES;
-    const block = refusingBlock(leaf, modes, atEnd.get(index)!);
+    const modes = modesOf.get(index) ?? INITIAL_MODES;
+    const block = refusingBlock(leaf, modes);
     if (block) refused.set(key, { block, indexText, index });
-    atLine.set(index, modesAfter(modes, leaf, value));
+    modesOf.set(index, modesAfter(modes, leaf, value));
   }
   return refused;
 }
