@@ -27,3 +27,4 @@ A Forward+ program reads units for the sky radiance, the frame rows, the DFG tab
 - The first program past the limit builds once more for each step of the drop. The next draw compiles the fitted program under its own key, once for each set of shown features.
 - A skinned, blend-shape or MultiMesh draw also reads samplers in its vertex stage, so it can drop a feature that its GPU could draw.
 - The normal-roughness prepass still runs while another material reads SSR or SSAO.
+- A caller of the shader package that binds reflection probes passes `holdsReflectionProbes: true` to `specialiseSpatial`, as it passes `holdsDecals: true` for decals. Without it, its surfaces reflect no probe.
