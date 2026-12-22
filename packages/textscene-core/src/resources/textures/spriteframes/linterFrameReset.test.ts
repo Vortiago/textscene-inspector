@@ -10,6 +10,8 @@ const FRAMES = { sprite_frames: 'SubResource("1")' };
 const FRAME = '{ "duration": 1.0, "texture": null }';
 const clip = (name: string, frameCount: number) =>
   `{ "frames": [${Array(frameCount).fill(FRAME).join(', ')}], "loop": true, "name": &"${name}", "speed": 5.0 }`;
+const LACKS_LOOP = '{ "frames": [], "name": &"walk", "speed": 5.0 }';
+const UNREADABLE_NAME = '{ "frames": [], "loop": true, "name": 5, "speed": 5.0 }';
 const spriteFrames = (animations: string): TscnInternalResource => ({
   id: '1',
   type: 'SpriteFrames',
@@ -62,6 +64,27 @@ describe('resetFrameReport', () => {
     expect(reports(overlayPropertyWrites(file, { frame: '3' }))).toEqual([]);
   });
 
+  it.each(['[]', 'Array[Dictionary]([])', `[${LACKS_LOOP}]`, '[1]', 'null', '{}'])(
+    'names a frame above animation where %s stores no animation',
+    (animations) => {
+      expect(reports({ ...FRAMES, frame: '2', animation: '&"walk"' }, spriteFrames(animations))).toEqual([
+        expect.stringMatching(/'frame' is set to 2 .* loads with frame 0/),
+      ]);
+    }
+  );
+
+  it('names a frame progress above sprite_frames where it stores no animation', () => {
+    expect(reports({ frame_progress: '0.5', ...FRAMES }, spriteFrames('[]'))).toEqual([
+      expect.stringMatching(/'frame_progress' is set to 0.5 .* loads with frame_progress 0/),
+    ]);
+  });
+
+  it('reports nothing where an empty list leaves the frame', () => {
+    const written = { ...FRAMES, animation: '&"walk"', frame: '2' };
+    expect(reports(written, spriteFrames('[]'))).toEqual([]);
+    expect(reports({ ...FRAMES, frame: '2', animation: '&""' }, spriteFrames('[]'))).toEqual([]);
+  });
+
   it('leaves a frame above sprite_frames to the report on the empty slot', () => {
     expect(reports({ frame: '2', ...FRAMES, animation: '&"walk"' })).toEqual([]);
   });
@@ -71,5 +94,6 @@ describe('resetFrameReport', () => {
     expect(reports({ sprite_frames: 'ExtResource("1")', ...lines })).toEqual([]);
     expect(reports({ sprite_frames: 'SubResource("2")', ...lines })).toEqual([]);
     expect(reports({ ...FRAMES, ...lines }, spriteFrames('nonsense'))).toEqual([]);
+    expect(reports({ ...FRAMES, ...lines }, spriteFrames(`[${UNREADABLE_NAME}]`))).toEqual([]);
   });
 });

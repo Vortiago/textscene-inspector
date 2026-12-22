@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { strToVar } from './strToVar';
 import { varToStr } from './varToStr';
-import { canConvertStrict, castVariant } from './variantCast';
+import { arrayElements, canConvertStrict, castVariant } from './variantCast';
 import { VARIANT_TYPE as T } from './variantType';
 
 // Each expected value is what a Godot 4.6.3 setter of that type received, read back after `Object.set`.
@@ -50,6 +50,19 @@ describe('castVariant', () => {
     expect(castText('Basis(0, -1, 0, 1, 0, 0, 0, 0, 1)', T.QUATERNION)).toBe(
       'Quaternion(0, 0, 0.70710677, 0.70710677)'
     );
+  });
+});
+
+describe('arrayElements', () => {
+  const elementTexts = (input: string) => arrayElements(strToVar(input)).map((element) => varToStr(element));
+
+  it('gives the elements of an Array and of a packed array', () => {
+    expect(elementTexts('Array[Dictionary]([{}, {}])')).toEqual(['{}', '{}']);
+    expect(elementTexts('PackedStringArray("a", "b")')).toEqual(['"a"', '"b"']);
+  });
+
+  it.each(['[]', 'null', '{}', '"text"', '5'])('gives no element for %s (edge case)', (input) => {
+    expect(elementTexts(input)).toEqual([]);
   });
 });
 

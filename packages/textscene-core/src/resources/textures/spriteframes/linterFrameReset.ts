@@ -1,3 +1,7 @@
+import { SPRITE_FRAMES_ANIMATION_KEYS } from '../../../godot/scene/spriteFramesResource.js';
+import { missingKey } from '../../../godot/variant/dictionaryKeys.js';
+import { readVariant } from '../../../godot/variant/strToVar.js';
+import { arrayElements } from '../../../godot/variant/variantCast.js';
 import { armDiagnostic } from '../../../linter/ruleArms.js';
 import type { Diagnostic, RuleArm } from '../../../linter/types.js';
 import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
@@ -21,11 +25,20 @@ function isAboveReset(writes: Writes, key: string, resetBy: readonly string[]): 
   return at >= 0 && resetBy.some((name) => written.lastIndexOf(name) > at);
 }
 
-/** Null where the file does not hold the animations. */
+// sprite_frames.cpp:195-203
+function storesNoAnimation(text: string): boolean {
+  const read = readVariant(text);
+  if (!('value' in read)) return false;
+  return arrayElements(read.value).every((animation) => missingKey(animation, SPRITE_FRAMES_ANIMATION_KEYS));
+}
+
+/** Null where the file does not hold the animations, or holds one that the decoder cannot read. */
 function animationsOf(ref: string, resources: readonly TscnInternalResource[]): Animations | null {
   const frames = resolveSubResourceRef(ref, resources);
   if (frames?.type !== 'SpriteFrames') return null;
-  return decodeSpriteFrames(frames.data, () => null)?.animations ?? null;
+  const decoded = decodeSpriteFrames(frames.data, () => null);
+  if (decoded) return decoded.animations;
+  return storesNoAnimation(frames.data.animations!) ? new Map() : null;
 }
 
 /** @canonical The errors of a `frame` or `frame_progress` line that a later line of an animated sprite resets */
