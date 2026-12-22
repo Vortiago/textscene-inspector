@@ -223,8 +223,9 @@ interface GraphEditElementView {
   minimapElements: MinimapElement[];
 }
 
-/** The fill of an element's rect (`graph_edit.cpp:1835-1842,1861-1865`), null for the `node` box's own. */
+/** The fill of an element's rect, null for the `node` box's own. */
 function minimapElementColor(element: SolveNode): Rgba | null {
+  // `graph_edit.cpp:1835-1842,1861-1865`
   const props = element.node.properties as GraphFrameProperties;
   const panel = requiredThemeItem(element.styleBoxes, props.selected === true ? 'panel_selected' : 'panel');
   if (!isStyleBoxFlat(panel)) return null;

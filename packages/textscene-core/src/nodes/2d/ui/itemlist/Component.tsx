@@ -209,7 +209,7 @@ export function ItemList({
           chromeSlot={slot}
         />
       )}
-      {/* The bars are child Controls (`item_list.cpp:2472,2476`), so `self_modulate` stays off them. */}
+      {/* `item_list.cpp:2472,2476` */}
       <ScrollBarChrome
         bar={scrollBars.horizontal}
         boxes={scrollBarBoxes.horizontal}

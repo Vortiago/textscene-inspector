@@ -70,7 +70,7 @@ export function itemListIconSlotKey(index: number): string {
   return `item_${index}`;
 }
 
-/** One slot for each row that names an `item_N/icon` (`item_list.cpp:2464`), and one for `scroll_hint`. */
+/** `item_list.cpp:2464` */
 const itemListTextureSlots: TextureSlotsFn = (node: TscnNode, themedIcons = {}) => {
   const props = node.properties as ItemListRuntimeProperties;
   const requests: TextureSlotRequest[] = [];

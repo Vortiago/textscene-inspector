@@ -20,7 +20,7 @@ function bindCanvasPickListeners(
   handlers: ViewportPointerHandlers,
   isPreviewing: () => boolean
 ): () => void {
-  /** A preview drops every input (node_3d_editor_plugin.cpp:1826-1829). */
+  /** `node_3d_editor_plugin.cpp:1826-1829` */
   const unlessPreviewing = (handle: (e: PointerEvent) => void) => (e: PointerEvent) => {
     if (!isPreviewing()) handle(e);
   };

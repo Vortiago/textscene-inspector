@@ -172,7 +172,7 @@ export function tabMinimumWidth(bar: TabBarFacts, facts: TabFacts, textWidthPx: 
 
 function tabWidths(bar: TabBarFacts, facts: TabFacts, naturalTextWidth: number): TabWidths {
   const naturalWidth = tabWidthAt(bar, facts, facts.naturalStyleWidth, naturalTextWidth);
-  // `get_minimum_size` adds the `size_text` that `_update_cache` trimmed: tab_bar.cpp:80, tab_bar.cpp:1220.
+  // `get_minimum_size` tab_bar.cpp:80, `_update_cache` tab_bar.cpp:1220
   const { textBudgetPx } = measureTabSize({ naturalWidth, naturalTextWidth }, bar.layoutInput.maxTabWidthPx);
   return { minimumWidth: tabMinimumWidth(bar, facts, textBudgetPx), naturalWidth };
 }

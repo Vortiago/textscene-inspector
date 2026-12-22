@@ -253,7 +253,7 @@ export type TabSize = Pick<TabLayoutItem, 'width' | 'textBudgetPx' | 'truncated'
 
 type TabTextWidths = Pick<TabLayoutInput, 'naturalWidth' | 'naturalTextWidth'>;
 
-/** `max_width` 0 truncates no tab (`tab_bar.cpp:1215-1223`). */
+/** `tab_bar.cpp:1215-1223` */
 export function measureTabSize(tab: TabTextWidths, maxTabWidthPx: number): TabSize {
   const { naturalWidth, naturalTextWidth } = tab;
   const truncated = maxTabWidthPx > 0 && naturalWidth > maxTabWidthPx;

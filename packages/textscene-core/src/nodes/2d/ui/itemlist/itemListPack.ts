@@ -205,7 +205,7 @@ export function packItemListRows(input: ItemListPackInput): ItemListPackResult {
   const n = input.itemSizes.length;
   let fitSize = Math.trunc(input.fitSize);
   let currentColumns = input.maxColumns > 0 ? input.maxColumns : 0x7fffffff;
-  // One set for every pass: each starts from the sizes the last one wrote (`item_list.cpp:1828,1844`).
+  // One set for every pass: each starts from the sizes the last one wrote.
   const sizes: Vector2[] = input.itemSizes.map((size) => ({ ...size }));
 
   for (;;) {
@@ -227,12 +227,13 @@ export function packItemListRows(input: ItemListPackInput): ItemListPackResult {
       }
 
       if (input.sameColumnWidth) {
+        // `item_list.cpp:1828`
         sizes[i]!.x = input.maxColumnWidth + Math.max(0, input.hSeparation);
       }
       positions[i] = { x: ofsX, y: ofsY };
       columns[i] = col;
 
-      // `max_h` and `max_w` are `int` (`item_list.cpp:1814-1815`), and the offsets keep their fractions.
+      // `item_list.cpp:1814-1815`
       maxH = Math.trunc(Math.max(maxH, sizes[i]!.y));
       ofsX = float32(ofsX + sizes[i]!.x);
       maxW = Math.trunc(Math.max(maxW, ofsX));
@@ -240,6 +241,7 @@ export function packItemListRows(input: ItemListPackInput): ItemListPackResult {
       col++;
       if (col === currentColumns) {
         if (i < n - 1) separators.push(ofsY + maxH);
+        // `item_list.cpp:1844`
         for (let j = i; j >= 0 && col > 0; j--, col--) sizes[j]!.y = maxH;
         ofsX = 0;
         ofsY += maxH;

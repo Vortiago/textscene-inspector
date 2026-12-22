@@ -12,7 +12,7 @@ export function parseProgressBar(
   const control = parseControl(heading, properties);
   return {
     ...control,
-    // Godot leaves a class default out of the file: progress_bar.cpp:291.
+    // progress_bar.cpp:291
     sizeFlagsVertical: control.sizeFlagsVertical ?? SIZE_SHRINK_BEGIN,
     // ProgressBar's default `step` is 0.01, measured with
     // `ClassDB.class_get_property_default_value` (4.6.3). `_calc_value` snaps

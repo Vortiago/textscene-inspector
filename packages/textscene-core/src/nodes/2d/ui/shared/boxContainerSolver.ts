@@ -95,10 +95,11 @@ export function makeBoxContainerLayout(vertical: boolean): ContainerLayoutFn {
   };
 }
 
-/** A box hidden in the tree sorts no child but still counts each one here (`box_container.cpp:246`). */
+/** A box hidden in the tree sorts no child but still counts each one here. */
 export function makeBoxContainerMinimumSize(vertical: boolean): MinimumSizeFn {
   return (n, ctx) => {
     const separation = separationOf(n);
+    // `box_container.cpp:246`
     const childMinSizes = n.children.filter(isSortableControl).map((child) => ctx.combinedMinimumSize(child));
     return boxContainerMinimumSize(vertical, separation, childMinSizes);
   };

@@ -60,7 +60,7 @@ export function fitChildInRect(
   return { x, y, w, h };
 }
 
-/** `SortableVisibilityMode::VISIBLE`, which most minimum sizes read (`container.cpp:148`). */
+/** `SortableVisibilityMode::VISIBLE` (`container.cpp:148`) */
 export function isSortableControl(node: SolveNode): boolean {
   // A promoted child is a grandchild that `get_child(i)` never yields. A `top_level` one fails
   // `if (!c || c->is_set_as_top_level())` ahead of every visibility mode (`container.cpp:144-146`),

@@ -10,7 +10,7 @@ import { sourceServer } from '../sourceServer.mjs';
 
 const CORE = '/packages/textscene-core/src';
 
-/** A name the engine reads without quotes (ustring.cpp:5061). */
+/** ustring.cpp:5061 */
 const BARE_NAME = /^(?:(?!["=;[\]])[!-~])+$/;
 
 /** Written by the first read. Vite takes a second to load core, so each later read shares it. */

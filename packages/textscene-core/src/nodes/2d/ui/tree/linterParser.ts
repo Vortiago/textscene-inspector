@@ -13,7 +13,7 @@ import {
   TREE_SELECT_MODE_NAMES,
 } from '../../../../godot/scene/tree.js';
 
-/** The setter takes an `int` (tree.h:933) and masks nothing (tree.cpp:6653-6663). */
+/** tree.h:933, tree.cpp:6653-6663 */
 const dropModeFlagsValidator = hintedBitField('drop_mode_flags', {
   hinted: 'tree.cpp:6816',
   labels: TREE_DROP_MODE_FLAG_NAMES,

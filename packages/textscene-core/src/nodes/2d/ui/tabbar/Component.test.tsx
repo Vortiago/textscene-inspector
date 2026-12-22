@@ -370,9 +370,10 @@ tab_0/icon = SubResource("icon")`);
     expect(icon.material.map!.source).toBe(texture2DPlaceholder().source);
     expect(icon.material.map!.repeat.toArray()).toEqual([1, 1]);
     expect(icon.geometry.parameters).toMatchObject({ width: 16, height: 16 });
-    // tab_bar.cpp:658,668-671: the margin of 10, then the icon and an h_separation of 4.
-    expect(worldPosition(icon).x).toBe(10 + 16 / 2);
-    expect(worldPosition(title).x).toBe(10 + 16 + 4);
+    const [styleMargin, iconSide, hSeparation] = [10, 16, 4];
+    // tab_bar.cpp:658,668-671
+    expect(worldPosition(icon).x).toBe(styleMargin + iconSide / 2);
+    expect(worldPosition(title).x).toBe(styleMargin + iconSide + hSeparation);
   });
 
   it('trims the title of a capped tab to the room the icon leaves', async () => {

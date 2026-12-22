@@ -61,7 +61,8 @@ validatorRegistry.registerAll('GraphEdit', {
   }),
   // graph_edit.cpp:3082: bare BOOL.
   connection_lines_antialiased: v.boolean('connection_lines_antialiased'),
-  // graph_edit.cpp:2533 takes a TypedArray<Dictionary>, and gives each missing key of an element its default.
+  /** No key check: a key that an element lacks takes its default. */
+  // graph_edit.cpp:2533
   connections: v.arrayLiteral('connections', { typedAs: 'Dictionary', enforced: 'array.cpp:275-277' }),
 
   // "Zoom" group, graph_edit.cpp:3085-3089, all PROPERTY_HINT_NONE. graph_edit.cpp:3086:

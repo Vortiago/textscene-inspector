@@ -586,7 +586,7 @@ describe('<ItemList> — scrollbars', () => {
   });
 });
 
-/** The list draws the hint itself, with its own `self_modulate` (`item_list.cpp:1708-1721`). */
+/** `item_list.cpp:1708-1721` */
 describe('<ItemList> — scroll hint', () => {
   const HINTED = {
     items: Array.from({ length: 12 }, () => ({ text: 'Sword' })),

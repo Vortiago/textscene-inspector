@@ -515,7 +515,7 @@ describe('the page band under RTL', () => {
   });
 
   it('counts PAGES, not children, when deciding whether a header exists at all (tab_container.cpp:52)', () => {
-    // `_get_tab_controls` drops a `top_level` child (`container.cpp:145`), so it is no tab.
+    // `_get_tab_controls` (`container.cpp:145`)
     const p = page('Floating', { topLevel: true } as never);
     const n = tabContainer('T', { tabsVisible: true }, [p], tabbarBackgroundStyleBoxes());
     const entries = [{ node: p, minSize: { x: 0, y: 0 } }];

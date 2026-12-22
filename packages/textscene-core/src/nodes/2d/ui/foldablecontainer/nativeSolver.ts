@@ -213,8 +213,9 @@ export const foldableContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   return { x: Math.max(width, title.size.x), y: height + title.size.y };
 };
 
-/** Unfolded, it sorts its children even while hidden in the tree (`foldable_container.cpp:377-385`). */
+/** No visibility check, unlike the other containers: it sorts its children even while hidden in the tree. */
 export const foldableContainerLayout: ContainerLayoutFn = (n, children, rect, ctx) => {
+  // `foldable_container.cpp:377-385`
   const title = foldableContainerTitle(n, ctx);
   const out = new Map<string, Rect2>();
   if (title.folded) return out;

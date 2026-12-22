@@ -5,7 +5,7 @@ import type { HSliderProperties } from './types';
 
 export function parseHSlider(heading: ParsedHeading, properties: Record<string, string>): HSliderProperties {
   const result = parseSlider(heading, properties);
-  // Godot leaves a class default out of the file: slider.h:121.
+  // slider.h:121
   result.sizeFlagsVertical ??= SIZE_SHRINK_BEGIN;
   return result;
 }

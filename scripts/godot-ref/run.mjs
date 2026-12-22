@@ -689,8 +689,8 @@ export function projectConfig(
   const droppedFolders = [];
   // A `viewport` stretch with a scale draws the 3D below the window size: 160 x 120 for 320 x 240 at 2.
   if (unstretched) droppedFolders.push('display/window/stretch/');
-  // Only a game runs an autoload (main.cpp:4397). One that sets the root theme themes every widget.
-  if (!runScripts) droppedFolders.push('autoload/', 'autoload_prepend/');
+  // An autoload that sets the root theme themes every widget.
+  if (!runScripts) droppedFolders.push('autoload/', 'autoload_prepend/'); // main.cpp:4397
 
   const kept = withoutSettings(
     writes,
@@ -1998,7 +1998,7 @@ async function renderInto(
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
 
-  // Only a game loads an override file (main.cpp:2056), so the previewed editor view reads none.
+  // main.cpp:2056
   const writes = await (previews && !inGame ? projectWrites(root) : gameWrites(root));
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(writes, renderingDriver));
   if (untimed) throw new Error(untimed);

@@ -79,7 +79,7 @@ const aspectRatioContainerLayout: ContainerLayoutFn = (n, children, contentRect,
   // (`aspect_ratio_container.cpp:98-173`), not only the first.
   for (const { node: child, minSize } of children) {
     if (!isSortableInTree(child)) continue;
-    // Godot warns and does not sort it (`aspect_ratio_container.cpp:109-116`).
+    // `aspect_ratio_container.cpp:109-116`
     if (isUnsupportedTextureRect(child)) continue;
 
     let scaleFactor = 1.0;

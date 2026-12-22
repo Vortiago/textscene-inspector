@@ -295,7 +295,7 @@ interface Okhsl {
   l: number;
 }
 
-/** `Color::get_ok_hsl_h/s/l` (`color.cpp:498-534`) through one `srgb_to_okhsl` (`ok_color.h:542-593`). */
+/** `Color::get_ok_hsl_h/s/l` (`color.cpp:498-534`), `srgb_to_okhsl` (`ok_color.h:542-593`) */
 export function srgbToOkhsl(color: Pick<Rgba, 'r' | 'g' | 'b'>): Okhsl {
   if (color.r === 0 && color.g === 0 && color.b === 0) return { h: 0, s: 0, l: 0 };
 

@@ -398,7 +398,7 @@ interface SplitContainerBoundary {
  */
 export const splitContainerBoundaryChannel = defineChannel<SplitContainerBoundary>('SplitContainer.boundary');
 
-/** `_resort` returns while the container is not visible in the tree (`split_container.cpp:711`). */
+/** `_resort` (`split_container.cpp:711`) */
 export function makeSplitContainerLayout(vertical: boolean): ContainerLayoutFn {
   return (n, children, contentRect, ctx) => {
     const props = n.node.properties as SplitContainerProperties;

@@ -218,7 +218,7 @@ describe('textureButtonDraw — STRETCH_KEEP_ASPECT (4) / STRETCH_KEEP_ASPECT_CE
   });
 });
 
-// texture_button.cpp:181-220 has no test of the size, so each mode takes the signed one.
+// texture_button.cpp:181-220
 describe('textureButtonDraw — a PlaceholderTexture2D of negative size', () => {
   const RECT = { x: 300, y: 100 };
   const NEGATIVE = { x: -48, y: 32 };

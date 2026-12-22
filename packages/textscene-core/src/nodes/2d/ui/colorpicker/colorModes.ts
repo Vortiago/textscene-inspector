@@ -70,7 +70,7 @@ function colorIntensity(color: Rgba): number {
   return Math.log2(intensityMultiplier(sRGBColorToLinearF32(color)));
 }
 
-/** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`), a float: Linear's 0.001 is not the double. */
+/** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`) */
 export function colorModeStep(mode: number): number {
   return mode === ColorPickerColorMode.MODE_LINEAR ? storedReal(0.001) : 1;
 }
@@ -86,7 +86,7 @@ export interface ColorModeChannel {
   max: number;
 }
 
-/** The picker gives each Range a float (`color_mode.h:49,52`, `color_picker.h:306`), which `step` snaps. */
+/** `color_mode.h:49,52`, `color_picker.h:306` */
 function sliderChannel(label: string, value: number, max: number): ColorModeChannel {
   return { label, value: storedReal(value), max };
 }

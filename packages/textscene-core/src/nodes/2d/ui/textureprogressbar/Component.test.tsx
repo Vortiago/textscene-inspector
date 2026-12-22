@@ -630,7 +630,7 @@ describe('<TextureProgressBar>', () => {
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(2);
   });
 
-  // texture_progress_bar.cpp:421 compares the texture, not the layer.
+  // texture_progress_bar.cpp:421
   it.each([
     ['ExtResource("2")', [6, -5]],
     ['ExtResource("4")', [6, -5]],

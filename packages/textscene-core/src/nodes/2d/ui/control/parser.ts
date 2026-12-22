@@ -54,9 +54,10 @@ export function parseControlCanvasItem(
   };
 }
 
-/** `undefined` lets the anchors preset answer, as after a value the setter refuses (`control.cpp:861`). */
+/** `undefined` lets the anchors preset answer, as after a value the setter refuses. */
 function parseGrowDirection(value: string | undefined): number | undefined {
   const direction = parseOptionalInt(value);
+  // `control.cpp:861`
   return direction === undefined ? undefined : (enumMember(GrowDirection, direction) ?? undefined);
 }
 

@@ -59,8 +59,9 @@ export const textureRectMinimumSize: MinimumSizeFn = (n, ctx) => {
   }
 };
 
-/** Godot drops a NaN in `max` (vector2.h:102) and keeps an infinity, which no quad here can draw. */
+/** Zero for an infinity too, which Godot keeps: no quad here can draw it. */
 function finiteOrZero(px: number): number {
+  // vector2.h:102
   return Number.isFinite(px) ? px : 0;
 }
 
@@ -155,7 +156,7 @@ export function textureRectDraw(
         w: rectSize.x / scale,
         h: rectSize.y / scale,
       };
-      // texture_rect.cpp:95-99: a region with no area draws the whole texture.
+      // texture_rect.cpp:95-99
       return region.w > 0 && region.h > 0 ? { ...fullRect, region } : fullRect;
     }
 

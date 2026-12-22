@@ -33,12 +33,13 @@ import { lightened } from '../../../../godot/math/color';
 import { GRAPH_FRAME_DEFAULT_TINT } from '../../../../godot/scene/graphFrame.js';
 import type { Rgba } from '../../../../godot/math/math';
 
-/** The body box, null where `draw_style_box` gets no box (`graph_frame.cpp:113-127`). */
+/** The body box, null where `draw_style_box` gets no box. */
 function bodyPanel(
   panel: ResolvedStyleBox,
   tintColor: Rgba | null,
   isSelected: boolean
 ): ResolvedStyleBox | null {
+  // `graph_frame.cpp:113-127`
   if (tintColor && isStyleBoxTexture(panel)) {
     return { ...panel, texture: { ...panel.texture, modulateColor: tintColor } };
   }

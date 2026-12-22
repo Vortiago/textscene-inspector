@@ -21,8 +21,8 @@ validatorRegistry.registerAll('BaseButton', {
   // base_button.cpp:586-587. set_action_mode (base_button.cpp:386-387) assigns
   // unconditionally, no ERR_FAIL.
   action_mode: v.enumInt('action_mode', BASE_BUTTON_ACTION_MODE_NAMES, { hinted: 'base_button.cpp:570' }),
-  // No flag check: the hint (base_button.cpp:571) leaves out the two X buttons, which also press it.
-  button_mask: v.int('button_mask', { width: 'uint32' }),
+  // No flag check: the hint leaves out the two X buttons, which also press it.
+  button_mask: v.int('button_mask', { width: 'uint32' }), // base_button.cpp:571
   // base_button.cpp:572
   keep_pressed_outside: v.boolean('keep_pressed_outside'),
   // base_button.cpp:573, a ButtonGroup resource.

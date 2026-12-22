@@ -199,7 +199,7 @@ describe('Tree strict validators', () => {
     });
 
     it('errors on a bit past int32, which the int setter drops', () => {
-      // Godot 4.6.3 stores 0 (tree.h:933).
+      // tree.h:933
       expectError(check('drop_mode_flags', '4294967296'), 'cannot be stored in an integer slot');
     });
 

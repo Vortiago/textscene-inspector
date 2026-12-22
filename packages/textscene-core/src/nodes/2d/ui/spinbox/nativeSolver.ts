@@ -39,7 +39,7 @@ import { maxOf } from '../../../../godot/math/extremes';
 /** `value_up.svg`/`value_down.svg` (`scene/theme/icons/`) declare `width="16" height="8"`. */
 const SPIN_BOX_ARROW_ICON_SIZE: Vector2 = { x: 16, y: 8 };
 
-/** An icon in the middle of `box`, centred in integers (spin_box.cpp:475-478,490-491). */
+/** `spin_box.cpp:475-478,490-491` */
 export function spinBoxIconRect(box: Rect2, { x: w, y: h }: Vector2): Rect2 {
   return { x: box.x + Math.trunc((box.w - w) / 2), y: box.y + Math.trunc((box.h - h) / 2), w, h };
 }
@@ -66,7 +66,7 @@ const SPIN_BOX_ICON_NAMES = ['updown', ...ARROW_ICON_NAMES] as const;
 export const spinBoxTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
   themedSlotRequests(SPIN_BOX_ICON_NAMES, themedIcons);
 
-/** The theme item of the arrow a button draws (spin_box.cpp:446-449,460-463). */
+/** `spin_box.cpp:446-449,460-463` */
 export function spinBoxArrowIcon(direction: SpinBoxDirection, state: SpinBoxButtonState): SpinBoxArrowIcon {
   return state === 'disabled' ? `${direction}_disabled` : direction;
 }
@@ -79,8 +79,9 @@ export function spinBoxArrowSize(
   return themedIconSize(n.textureSlots, name, SPIN_BOX_ARROW_ICON_SIZE, scale);
 }
 
-/** Null while the deprecated `updown` is unassigned: its default is empty (spin_box.cpp:530). */
+/** Null while the deprecated `updown` is unassigned: its default is empty. */
 export function spinBoxUpdownSize({ textureSlots }: Pick<SolveNode, 'textureSlots'>): Vector2 | null {
+  // `spin_box.cpp:530`
   const size = textureSlots.updown;
   return size && (size.x !== 0 || size.y !== 0) ? size : null;
 }
@@ -100,7 +101,7 @@ interface SpinBoxButtonsBlock {
   gapWidth: number;
 }
 
-/** A negative `buttons_width` takes the icon width, whatever the flag says (`spin_box.cpp:382-391,401`). */
+/** `spin_box.cpp:382-391,401` */
 function spinBoxButtonsBlock(n: SpinBoxThemed, scale: number): SpinBoxButtonsBlock {
   const wantedWidth = requiredThemeItem(n.constants, 'buttons_width');
   const fitsIcons =
@@ -120,13 +121,13 @@ interface SpinBoxLayout {
   downRect: Rect2;
   /** Both buttons and the gap between them. */
   buttonsRect: Rect2;
-  /** The gap between the two buttons (`spin_box.cpp:408,481`), of no height by default. */
+  /** `spin_box.cpp:408,481` */
   upAndDownButtonsSeparatorRect: Rect2;
-  /** The full-height gap between the field and the buttons (`spin_box.cpp:409-410,482`). */
+  /** `spin_box.cpp:409-410,482` */
   fieldAndButtonsSeparatorRect: Rect2;
 }
 
-/** The buttons read a truncated `Size2i`, and the field keeps its fraction (`spin_box.cpp:394-411`). */
+/** `spin_box.cpp:394-411` */
 export function spinBoxLayout(
   n: SpinBoxThemed & Pick<SolveNode, 'rtl'>,
   rectSize: Vector2,

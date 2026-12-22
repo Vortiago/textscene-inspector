@@ -8,7 +8,7 @@ export function parseVScrollBar(
   properties: Record<string, string>
 ): VScrollBarProperties {
   const result = parseScrollBar(heading, properties);
-  // Godot leaves a class default out of the file: scroll_bar.h:155.
+  // scroll_bar.h:155
   result.sizeFlagsHorizontal ??= SIZE_SHRINK_BEGIN;
   return result;
 }

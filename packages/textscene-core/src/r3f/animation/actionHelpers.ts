@@ -92,10 +92,11 @@ export function startForwardPass(action: AnimationAction): void {
 }
 
 /**
- * Puts a backwards `LoopPingPong` that has not run on a forward pass (`animation_player.cpp:190-200`).
+ * Puts a backwards `LoopPingPong` that has not run on a forward pass.
  * @perFrame
  */
 export function startBackwardPass(action: AnimationAction): void {
+  // `animation_player.cpp:190-200`
   if (action.loop !== LoopPingPong || action.timeScale >= 0) return;
   // On a first step back THREE keeps the count at -1, whose odd parity mirrors the pose.
   if ((action as unknown as CountsPasses)._loopCount === -1) setPingPongPass(action, 0);

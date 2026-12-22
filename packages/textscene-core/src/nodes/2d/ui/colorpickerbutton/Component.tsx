@@ -35,8 +35,8 @@ export function ColorPickerButton(props: NativeControlComponentProps) {
   const normalStyle = pickButtonStyleBox(solveNode.styleBoxes, 'normal');
   const swatch = contentRect({ x: 0, y: 0, w: rect.w, h: rect.h }, normalStyle);
 
-  // Looked up under the type ColorPicker, so no override on this node reaches it (`color_picker.cpp:2546`).
   const isOverbright = isColorOverbright(fill);
+  // `color_picker.cpp:2546`
   const overbrightTexture = useNodeIcon(
     isOverbright ? themeItemsOfType(solveNode, 'ColorPicker').icons.overbright_indicator : undefined,
     isOverbright ? COLOR_PICKER_OVERBRIGHT_ICON : null

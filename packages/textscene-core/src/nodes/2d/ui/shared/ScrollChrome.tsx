@@ -41,7 +41,7 @@ interface ScrollHintChromeProps {
   chromeSlot: CanvasSlot;
 }
 
-/** A negative size mirrors the quad, repeat and all (texture_rect.cpp:92-93, item_list.cpp:1718). */
+/** texture_rect.cpp:92-93, item_list.cpp:1718 */
 function mirroredHintRect({ rect, flipH, flipV }: ScrollHintPlacement): Rect2 {
   return { ...rect, w: flipH ? -rect.w : rect.w, h: flipV ? -rect.h : rect.h };
 }

@@ -8,7 +8,7 @@ export function parseOpenXRInteractionProfileEditor(
   properties: Record<string, string>
 ): HBoxContainerProperties {
   const result = parseHBoxContainer(heading, properties);
-  // Godot leaves a class default out of the file: openxr_interaction_profile_editor.cpp:166-167.
+  // openxr_interaction_profile_editor.cpp:166-167
   result.sizeFlagsHorizontal ??= SIZE_EXPAND_FILL;
   result.sizeFlagsVertical ??= SIZE_EXPAND_FILL;
   return result;

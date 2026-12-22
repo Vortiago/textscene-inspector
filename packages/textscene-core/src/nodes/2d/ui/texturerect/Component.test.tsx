@@ -235,7 +235,7 @@ describe.each([
     const cell = { region: 'Rect2(2, 1, 8, 4)' };
     const options = { stretchMode: TextureStretchMode.STRETCH_TILE, gradient: true, filled: true, canvas };
     const renderer = await ReactThreeTestRenderer.create(scene(cell, options));
-    // `AtlasTexture::draw_rect` never passes `p_tile` on (atlas_texture.cpp:166-178).
+    // `AtlasTexture::draw_rect` (atlas_texture.cpp:166-178)
     expect(map(renderer).image).toMatchObject({ width: 8, height: 4 });
     expect(map(renderer).repeat.toArray()).toEqual([1, 1]);
     expect(map(renderer).offset.toArray()).toEqual([0, 0]);
@@ -351,7 +351,7 @@ describe.each([
     await renderer.unmount();
   });
 
-  // A negative size mirrors at the same position, renderer_canvas_cull.cpp:1542-1549,1638-1653.
+  // renderer_canvas_cull.cpp:1542-1549,1638-1653
   it.each([
     [TextureStretchMode.STRETCH_KEEP, 0, 0],
     [TextureStretchMode.STRETCH_KEEP_CENTERED, 88, 16],

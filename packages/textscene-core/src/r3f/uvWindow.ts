@@ -47,11 +47,12 @@ export function flippedUvWindow({ repeat, offset }: UvWindow, flipH: boolean, fl
 }
 
 /**
- * A negative side reads the texels after the position in reverse (`renderer_canvas_cull.cpp:1642-1653`).
+ * A negative side reads the texels after the position in reverse.
  *
  * @canonical A UV window on a texture
  */
 export function canvasRegionUvWindow(region: Rect2, size: Vector2): UvWindow {
+  // `renderer_canvas_cull.cpp:1642-1653`
   const absolute = { ...region, w: Math.abs(region.w), h: Math.abs(region.h) };
   return flippedUvWindow(regionUvWindow(absolute, size), region.w < 0, region.h < 0);
 }

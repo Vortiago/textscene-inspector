@@ -127,7 +127,7 @@ const tabContainerLayout: ContainerLayoutFn = (n, children, contentRect, ctx) =>
     h: band.h - panelStyle.contentMargin.top - panelStyle.contentMargin.bottom,
   };
 
-  // `_repaint` sets only the anchors and offsets of the shown page (`tab_container.cpp:380-395`).
+  // `_repaint` (`tab_container.cpp:380-395`)
   const shown = children.filter(({ node: child }) => isSortableControl(child));
   const rects = new Map(shown.map(({ node: child }) => [child.path, pageRect]));
   return { rects, meta: tabHeaderHeightChannel.seal(headerHeight), resetsChildTransform: false };

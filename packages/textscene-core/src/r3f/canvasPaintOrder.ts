@@ -337,7 +337,7 @@ export function allocatePaintRange(
     listedOrder,
   }: PaintRangeLayout = {}
 ): AllocatedPaintRange {
-  // Internal front children have the lowest indices (`node.h:585-602`).
+  // `node.h:585-602`
   const order = [INTERNAL_FRONT, ...(listedOrder ?? children.map((_, index) => index))];
   const layerRoom = order.includes(LISTED_LAYER) ? 1 : 0;
   // A `y_sort_enabled` parent takes `_collect_ysort_children` instead, so it has
