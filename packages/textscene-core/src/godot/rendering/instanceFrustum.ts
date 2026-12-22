@@ -3,10 +3,13 @@ interface Plane {
   readonly constant: number;
 }
 
+/** One xyz minimum and one xyz maximum (renderer_scene_cull.h:199-209). */
+export const INSTANCE_BOUNDS_STRIDE = 6;
+
 // Four sides plus near and far, each with an extreme corner (renderer_scene_cull.h:157-226).
 const CAMERA_PLANES = 6;
 const PLANE_COMPONENTS = 4;
-const CORNER_AXES = 3;
+const CORNER_AXES = INSTANCE_BOUNDS_STRIDE / 2;
 
 export class InstanceFrustum {
   private readonly planes = new Float64Array(CAMERA_PLANES * PLANE_COMPONENTS);

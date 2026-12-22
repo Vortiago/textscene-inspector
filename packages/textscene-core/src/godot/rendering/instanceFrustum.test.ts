@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InstanceFrustum } from './instanceFrustum.js';
+import { INSTANCE_BOUNDS_STRIDE, InstanceFrustum } from './instanceFrustum.js';
 
 const plane = (x: number, y: number, z: number, constant: number) => ({ normal: { x, y, z }, constant });
 const planes = [
@@ -19,11 +19,11 @@ describe('InstanceFrustum', () => {
       -1, -1, -1, 1, 1, 1, 1, 0, 0, 2, 1, 1, -2, -1, -1, -1, 0, 0, -5, -5, -5, 5, 5, 5,
     ]);
     expect(frustum.intersects(boxes, 0)).toBe(true);
-    expect(frustum.intersects(boxes, 6)).toBe(false);
-    expect(frustum.intersects(boxes, 12)).toBe(false);
-    expect(frustum.intersects(boxes, 18)).toBe(true);
-    boxes[6] = 1 - 1e-8;
-    expect(frustum.intersects(boxes, 6)).toBe(true);
+    expect(frustum.intersects(boxes, INSTANCE_BOUNDS_STRIDE)).toBe(false);
+    expect(frustum.intersects(boxes, 2 * INSTANCE_BOUNDS_STRIDE)).toBe(false);
+    expect(frustum.intersects(boxes, 3 * INSTANCE_BOUNDS_STRIDE)).toBe(true);
+    boxes[INSTANCE_BOUNDS_STRIDE] = 1 - 1e-8;
+    expect(frustum.intersects(boxes, INSTANCE_BOUNDS_STRIDE)).toBe(true);
   });
 
   it('changes plane signs between views without changing the packed coordinates', () => {

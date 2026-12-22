@@ -1,13 +1,11 @@
 import type * as THREE from 'three';
-import { InstanceFrustum } from '../../godot/rendering/instanceFrustum.js';
+import { INSTANCE_BOUNDS_STRIDE, InstanceFrustum } from '../../godot/rendering/instanceFrustum.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import type { InstanceBounds } from './instanceBounds.js';
 
-/** One xyz minimum and one xyz maximum (renderer_scene_cull.h:196-209). */
-const FLOATS_PER_ROW = 6;
 /** Reserve a small block on first use so mounting a handful of meshes takes one allocation. */
 const MIN_ROWS = 16;
-const MIN_CAPACITY = FLOATS_PER_ROW * MIN_ROWS;
+const MIN_CAPACITY = INSTANCE_BOUNDS_STRIDE * MIN_ROWS;
 
 interface Row {
   index: number;
@@ -27,7 +25,7 @@ export class PackedBounds {
   add(bounds: InstanceBounds): () => void {
     const row = { index: this.rows.length, bounds, version: -1 };
     this.rows.push(row);
-    if (this.rows.length * FLOATS_PER_ROW > this.data.length) {
+    if (this.rows.length * INSTANCE_BOUNDS_STRIDE > this.data.length) {
       const larger = new Float64Array(Math.max(this.data.length * 2, MIN_CAPACITY));
       larger.set(this.data);
       this.data = larger;
@@ -46,7 +44,7 @@ export class PackedBounds {
     }
     row.index = -1;
     row.bounds.isInView = undefined;
-    if (this.data.length > MIN_CAPACITY && this.rows.length * FLOATS_PER_ROW <= this.data.length / 4)
+    if (this.data.length > MIN_CAPACITY && this.rows.length * INSTANCE_BOUNDS_STRIDE <= this.data.length / 4)
       this.data = this.data.slice(0, this.data.length / 2);
   }
 
@@ -71,7 +69,7 @@ export class PackedBounds {
         bounds.isInView = undefined;
         continue;
       }
-      const offset = FLOATS_PER_ROW * i;
+      const offset = INSTANCE_BOUNDS_STRIDE * i;
       // A shadow or LOD query may have measured this change before the camera scan.
       if (row.version !== bounds.version) {
         bounds.world.min.toArray(data, offset);
