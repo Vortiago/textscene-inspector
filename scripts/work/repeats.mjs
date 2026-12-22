@@ -82,18 +82,46 @@ export function variableOf(identifier, scope) {
 /** The calls that add entries to a list, a map or a set. */
 const GROWING_CALLS = new Set(['push', 'unshift', 'splice', 'set', 'add']);
 
-/** A list some call grows, as `seen.push(x)` grows `const seen = []`, has no fixed length. */
-const isGrown = (variable) =>
-  !!variable?.references.some(({ identifier }) => {
-    const member = identifier.parent;
-    return (
-      member.type === 'MemberExpression' &&
-      member.object === identifier &&
-      member.parent.type === 'CallExpression' &&
-      member.parent.callee === member &&
-      GROWING_CALLS.has(methodNameOf(member.parent))
-    );
-  });
+/** A call such as `seen.push(x)` on the list. */
+const isGrowingCall = (identifier) => {
+  const member = identifier.parent;
+  return (
+    member.type === 'MemberExpression' &&
+    member.object === identifier &&
+    member.parent.type === 'CallExpression' &&
+    member.parent.callee === member &&
+    GROWING_CALLS.has(methodNameOf(member.parent))
+  );
+};
+
+/** A write through an index, as `seen[count++] = x`, the idiom the frame garbage rules ask for. */
+const isIndexWrite = (identifier) => {
+  const member = identifier.parent;
+  return (
+    member.type === 'MemberExpression' &&
+    member.computed &&
+    member.object === identifier &&
+    member.parent.type === 'AssignmentExpression' &&
+    member.parent.left === member
+  );
+};
+
+/** `truncate(list, length)`, which sets the length of a list a frame refills. */
+const isTruncated = (identifier) =>
+  identifier.parent.type === 'CallExpression' &&
+  identifier.parent.callee.type === 'Identifier' &&
+  identifier.parent.callee.name === 'truncate' &&
+  identifier.parent.arguments[0] === identifier;
+
+/** A list a call grows, as `seen.push(x)` grows `const seen = []`, has no fixed length. */
+function isGrown(variable) {
+  // An index write grows a plain array only: a typed array keeps its length.
+  const isArray = unwrapped(variable?.defs[0]?.node.init ?? {}).type === 'ArrayExpression';
+  return !!variable?.references.some(
+    ({ identifier }) =>
+      isGrowingCall(identifier) || isTruncated(identifier) || (isArray && isIndexWrite(identifier))
+  );
+}
 
 /** A literal, an entry of a constant table, or a constant made from either has a length the source fixes. */
 export function hasFixedLength(target, scope) {

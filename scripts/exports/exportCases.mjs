@@ -152,9 +152,21 @@ const scopeOf = (node) => (ts.isBlock(node) || ts.isSourceFile(node) ? node : sc
 
 /** A `name = value` outside the cases, as a `beforeEach` writes a shared `let`. */
 const isAssignment = (node) =>
-  ts.isBinaryExpression(node) &&
-  node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-  ts.isIdentifier(node.left);
+  ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+
+/** The names an assignment writes: a plain name, or each name of `({ mixed } = …)` or `[a, b] = …`. */
+function assignedNames(target) {
+  if (ts.isIdentifier(target)) return [target];
+  if (ts.isArrayLiteralExpression(target)) return target.elements.flatMap(assignedNames);
+  if (!ts.isObjectLiteralExpression(target)) return [];
+  return target.properties.flatMap((property) =>
+    ts.isShorthandPropertyAssignment(property)
+      ? [property.name]
+      : ts.isPropertyAssignment(property)
+        ? assignedNames(property.initializer)
+        : []
+  );
+}
 
 /** Each function, class or variable a test file declares outside its cases, and the exports it reaches. */
 function helpersOf(sourceFile, bindings) {
@@ -164,20 +176,21 @@ function helpersOf(sourceFile, bindings) {
     // A case's own locals count through its body: shared, one name would carry its export to every case.
     if (ts.isCallExpression(node) && caseCount(node) > 0) return;
     if (isAssignment(node)) assignments.push(node);
-    if (
-      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isVariableDeclaration(node)) &&
-      node.name &&
-      ts.isIdentifier(node.name)
-    ) {
-      const named = helpers.get(node.name.text) ?? [];
+    const isDeclaration =
+      ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isVariableDeclaration(node);
+    // Each name of `const { mixed } = setup()` reaches what the whole value reaches.
+    for (const name of isDeclaration && node.name ? namesBoundBy(node.name) : []) {
+      const named = helpers.get(name) ?? [];
       const value = ts.isClassDeclaration(node) ? node : (node.body ?? node.initializer);
       named.push({ scope: scopeOf(node.parent), sources: value ? [value] : [], reached: new Set() });
-      helpers.set(node.name.text, named);
+      helpers.set(name, named);
     }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  for (const assignment of assignments) helperNamed(assignment.left, helpers)?.sources.push(assignment.right);
+  for (const assignment of assignments)
+    for (const name of assignedNames(assignment.left))
+      helperNamed(name, helpers)?.sources.push(assignment.right);
   for (let isGrowing = true; isGrowing;) {
     isGrowing = false;
     for (const helper of [...helpers.values()].flat()) {
@@ -211,12 +224,19 @@ function isSkipped(callee) {
   return false;
 }
 
+/** The modifiers that take a condition, not a table, as `it.runIf(isLinux)`. */
+const CONDITIONS = new Set(['runIf', 'skipIf']);
+
+const takesCondition = (call) =>
+  ts.isPropertyAccessExpression(call.expression) && CONDITIONS.has(call.expression.name.text);
+
 /** How many times a call to `it` or `describe` runs its body: each row of its `.each` table, else one. */
 function runCount(call) {
   const { expression } = call;
   if (isSkipped(calleeOf(call))) return 0;
   if (ts.isTaggedTemplateExpression(expression)) return templateTableRows(expression.template);
-  return ts.isCallExpression(expression) ? tableRows(expression.arguments[0]) : 1;
+  if (!ts.isCallExpression(expression) || takesCondition(expression)) return 1;
+  return tableRows(expression.arguments[0]);
 }
 
 const caseCount = (call) => (callsOneOf(calleeOf(call), CASE_CALLS) ? runCount(call) : 0);

@@ -240,6 +240,44 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(0);
   });
 
+  it('counts a conditional case once', () => {
+    const text = `import { mix } from './paint';
+      it.runIf(IS_LINUX)('mixes', () => expect(mix(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts a case that a condition may skip once', () => {
+    const text = `import { mix } from './paint';
+      it.skipIf(IS_WINDOWS)('mixes', () => expect(mix(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('multiplies no case by a conditional describe', () => {
+    const text = `import { mix } from './paint';
+      describe.runIf(IS_LINUX)('linux', () => { it('mixes', () => expect(mix(1, 2)).toBe(3)); });`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts the cases that read a destructured helper', () => {
+    const text = `import { mix } from './paint';
+      const setup = () => ({ mixed: mix(1, 2) });
+      describe('setup', () => {
+        const { mixed } = setup();
+        it('a', () => expect(mixed).toBe(3));
+        it('b', () => expect(mixed).toBeGreaterThan(0));
+      });`;
+    expect(count(text)).toBe(2);
+  });
+
+  it('counts the cases that read a helper a beforeEach destructures', () => {
+    const text = `import { mix } from './paint';
+      const setup = () => ({ mixed: mix(1, 2) });
+      let mixed: number;
+      beforeEach(() => { ({ mixed } = setup()); });
+      it('a', () => expect(mixed).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
   it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {
     const text = `import { mix } from './paint';
       describe('one', () => { const ROWS = [[1]]; it.each(ROWS)('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a)); });
