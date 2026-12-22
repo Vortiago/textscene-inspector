@@ -122,7 +122,8 @@ describe('drawsOutsideList', () => {
     drawn.onBeforeRender = () => during.push(drawsOutsideList());
     const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
 
-    drawSurface(renderer, scene(mesh), camera(), { object: mesh, material, group: null }, drawn);
+    const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
+    drawSurface(renderer, scene(mesh), camera(), surface!, drawn);
 
     expect(during).toEqual([false]);
   });
@@ -134,9 +135,9 @@ describe('drawsOutsideList', () => {
       throw new Error('hook failed');
     };
     const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
-    const surface = { object: mesh, material, group: null };
+    const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
 
-    expect(() => drawSurface(renderer, scene(mesh), camera(), surface, material)).toThrow('hook failed');
+    expect(() => drawSurface(renderer, scene(mesh), camera(), surface!, material)).toThrow('hook failed');
     expect(drawsOutsideList()).toBe(false);
   });
 });
