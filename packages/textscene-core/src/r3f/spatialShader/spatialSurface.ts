@@ -440,7 +440,7 @@ function repeatOf({ material, uniformBlocks, repeats }: TranspiledSpatial): Repe
       return (
         (paired & PAIRED_SOFT_SHADOWS ? REPEAT_SOFT_SHADOW : 0) |
         (paired & PAIRED_PROJECTOR ? REPEAT_PROJECTOR : 0) |
-        (drawsGi({ scene, object, material }) ? REPEAT_LIGHTMAP : 0)
+        (drawsGi(scene, object, material) ? REPEAT_LIGHTMAP : 0)
       );
     },
   };

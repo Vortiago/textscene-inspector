@@ -15,17 +15,25 @@ const stencilRank = (a: RenderItem, b: RenderItem): number =>
     ? 0
     : Number(usesStencil(a)) - Number(usesStencil(b));
 
-/** Written only by `godotOpaqueOrder`, which fills both before each comparison. */
+/** Written only by `compareMaterialOrder`, which fills both before each comparison. */
 const keyOfA: OpaqueDrawKey = { priority: 0, shaderRank: 0, materialRank: 0 };
 const keyOfB: OpaqueDrawKey = { priority: 0, shaderRank: 0, materialRank: 0 };
 
-/** Copies the draw order of the material of `item` into `key`, so a comparison allocates nothing. */
-function fillKey(key: OpaqueDrawKey, item: RenderItem): OpaqueDrawKey {
-  const { priority, shaderRank, materialRank } = drawOrderOf(item.material);
+/** Copies the draw order of `material` into `key`, so a comparison allocates nothing. */
+function fillKey(key: OpaqueDrawKey, material: THREE.Material): OpaqueDrawKey {
+  const { priority, shaderRank, materialRank } = drawOrderOf(material);
   key.priority = priority;
   key.shaderRank = shaderRank;
   key.materialRank = materialRank;
   return key;
+}
+
+/**
+ * The priority, shader and material ranks of two materials, as Godot's opaque sort key orders them.
+ * @perFrame
+ */
+export function compareMaterialOrder(a: THREE.Material, b: THREE.Material): number {
+  return compareOpaqueDraws(fillKey(keyOfA, a), fillKey(keyOfB, b));
 }
 
 /**
@@ -37,7 +45,7 @@ function godotOpaqueOrder(a: RenderItem, b: RenderItem): number {
   const byStencil = stencilRank(a, b);
   if (byStencil !== 0) return byStencil;
   if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
-  const byMaterial = compareOpaqueDraws(fillKey(keyOfA, a), fillKey(keyOfB, b));
+  const byMaterial = compareMaterialOrder(a.material, b.material);
   if (byMaterial !== 0) return byMaterial;
   if (isOpaqueSentinelOrder(a.renderOrder)) {
     const byStep = sentinelStepOrder(a.object, b.object);
@@ -61,7 +69,7 @@ function compareRepeats(a: RenderItem, b: RenderItem): number {
   return before && after ? compareSurfaceKeys(before.key, after.key) : 0;
 }
 
-/** Replaces any opaque sort, also a host's, and moves any `stencilWrite` material. Prepass order is moot. */
+/** Replaces any opaque sort, also a host's, and moves any `stencilWrite` material. */
 export function installGodotOpaqueOrder(renderer: THREE.WebGLRenderer): void {
   renderer.setOpaqueSort(godotOpaqueOrder);
 }

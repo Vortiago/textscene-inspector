@@ -193,10 +193,10 @@ describe('drawsGi', () => {
     render(scene, TOWARDS_LIGHTMAP);
 
     expect([
-      drawsGi(drawOf(scene, floorMaterial(scene))),
-      drawsGi(drawOf(scene, new THREE.MeshStandardMaterial(), host)),
-      drawsGi(drawOf(scene, glass)),
-      drawsGi(drawOf(scene, new THREE.MeshStandardMaterial())),
+      drawsGi(scene, new THREE.Mesh(), floorMaterial(scene)),
+      drawsGi(scene, host, new THREE.MeshStandardMaterial()),
+      drawsGi(scene, new THREE.Mesh(), glass),
+      drawsGi(scene, new THREE.Mesh(), new THREE.MeshStandardMaterial()),
     ]).toEqual([true, true, false, false]);
   });
 });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { drawOrderUserData } from '../drawOrder';
 import type { Surface } from '../opaqueSurfaces';
 import { PrepassRepeats } from './prepassRepeats';
 import { repeatedDrawOf } from './repeatedDraw';
@@ -36,6 +37,43 @@ describe('PrepassRepeats', () => {
     new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
 
     expect(surfaces.map((surface) => repeatedDrawOf(surface.geometry)?.members.length)).toEqual([2, 2]);
+  });
+
+  it('draws in the opaque order: priority, then shader and material rank, then the material', () => {
+    const ranked = (priority: number, shaderRank: number, materialRank: number) => {
+      const material = repeatingMaterial();
+      Object.assign(material.userData, drawOrderUserData({ priority, shaderRank, materialRank }));
+      return material;
+    };
+    const materials = [ranked(1, 1, 1), ranked(0, 2, 1), ranked(0, 1, 2), ranked(0, 1, 1)];
+    const surfaces = materials.map((material, index) => surfaceAt(index, material));
+
+    new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+
+    expect(surfaces.map((surface) => surface.material)).toEqual([...materials].reverse());
+  });
+
+  it('draws a lower render order first, whatever its material rank', () => {
+    const late = repeatingMaterial();
+    const early = repeatingMaterial();
+    Object.assign(early.userData, drawOrderUserData({ priority: 1, shaderRank: 0, materialRank: 0 }));
+    const surfaces = [surfaceAt(0, late), surfaceAt(1, early)];
+    surfaces[0]!.object.renderOrder = 1;
+
+    new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+
+    expect(surfaces.map((surface) => surface.material)).toEqual([early, late]);
+  });
+
+  it('draws a stencil surface last, as the opaque list does', () => {
+    const stencil = repeatingMaterial();
+    stencil.stencilWrite = true;
+    const plain = repeatingMaterial();
+    const surfaces = [surfaceAt(0, stencil), surfaceAt(1, plain)];
+
+    new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+
+    expect(surfaces.map((surface) => surface.material)).toEqual([plain, stencil]);
   });
 });
 

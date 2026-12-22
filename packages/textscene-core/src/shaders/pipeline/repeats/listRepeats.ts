@@ -9,6 +9,7 @@ import { repeatMaterialOf } from './repeatSources.js';
 interface RenderList {
   readonly opaque: RepeatableDraw[];
   readonly transparent: RepeatableDraw[];
+  readonly transmissive: RepeatableDraw[];
   push(
     object: THREE.Object3D,
     geometry: THREE.BufferGeometry,
@@ -18,6 +19,7 @@ interface RenderList {
     group: THREE.GeometryGroup | null,
     camera: THREE.Camera
   ): void;
+  // Two orders, not the three the types declare (r187 `WebGLRenderLists.js:166`).
   sort(opaqueSort?: unknown, transparentSort?: unknown): void;
 }
 
@@ -79,8 +81,9 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
     push(object, geometry, material, groupOrder, z, group, camera);
   };
   const sort = list.sort.bind(list);
-  list.sort = (...order) => {
+  list.sort = (opaqueSort, transparentSort) => {
     const { view, camera } = state;
+    leaveUnrepeated(list.transmissive);
     if (camera && drawsOwnMaterials(view.scene)) {
       view.width = renderer.domElement?.width ?? 0;
       view.lookThrough(camera);
@@ -90,7 +93,7 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
       leaveUnrepeated(list.opaque);
       leaveUnrepeated(list.transparent);
     }
-    sort(...order);
+    sort(opaqueSort, transparentSort);
     state.repeated.reset();
     mergeRepeats(list.opaque, state.repeated);
     mergeRepeats(list.transparent, state.repeated);

@@ -79,7 +79,7 @@ export function drawnGiOf({ scene, object, material }: GiDraw): DrawnGi | null {
  * Whether `drawnGiOf` gives the draw any GI, with no allocation, for the list sort.
  * @perFrame
  */
-export function drawsGi({ scene, object, material }: GiDraw): boolean {
+export function drawsGi(scene: THREE.Scene, object: THREE.Object3D, material: THREE.Material): boolean {
   if (material.transparent) return false;
   const lightmaps = lightmapsOf(scene);
   const assignment = boundLightmap(material);

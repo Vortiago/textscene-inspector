@@ -1,11 +1,12 @@
 import type * as THREE from 'three';
 import { compareSurfaceKeys } from '../../../godot/rendering/surfaceRepeats.js';
+import { compareMaterialOrder } from '../opaqueOrder.js';
 import type { Surface } from '../opaqueSurfaces.js';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats } from './repeatRuns.js';
 import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
 
-/** Sorting the prepass changes no pixel, and Godot repeats in it (render_forward_clustered.cpp:1884). */
+/** Godot repeats in the prepass too (render_forward_clustered.cpp:1884). */
 export class PrepassRepeats {
   /** One level for each prepass under way: a render nested in a prepass merges into a level of its own. */
   private readonly levels: PrepassLevel[] = [];
@@ -49,10 +50,15 @@ class PrepassLevel {
 }
 
 /**
- * The material first, as Godot's `sort_key2` holds it (`render_forward_clustered.h:516-519`).
+ * The colour pass's opaque order, which Godot's prepass draws (render_forward_clustered.cpp:1882).
  * @perFrame
  */
 function bySurfaceKey(a: Surface, b: Surface): number {
+  const byStencil = Number(a.material.stencilWrite) - Number(b.material.stencilWrite);
+  if (byStencil !== 0) return byStencil;
+  if (a.object.renderOrder !== b.object.renderOrder) return a.object.renderOrder - b.object.renderOrder;
+  const byMaterial = compareMaterialOrder(a.material, b.material);
+  if (byMaterial !== 0) return byMaterial;
   if (a.material.id !== b.material.id) return a.material.id - b.material.id;
   if (!a.repeat || !b.repeat) return 0;
   return compareSurfaceKeys(a.repeat.key, b.repeat.key);

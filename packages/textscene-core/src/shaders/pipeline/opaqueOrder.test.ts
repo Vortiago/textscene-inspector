@@ -3,7 +3,7 @@ import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
-import { installGodotOpaqueOrder } from './opaqueOrder';
+import { compareMaterialOrder, installGodotOpaqueOrder } from './opaqueOrder';
 import { drawOrderUserData } from './drawOrder';
 import type { OpaqueDrawKey } from '../../godot/rendering/drawSort';
 import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
@@ -155,5 +155,30 @@ describe('Godot’s opaque order', () => {
       surface({ z: 0 })
     );
     expect(sortedOpaqueList(scene, godotOpaqueOrder())).toEqual(sortedOpaqueList(scene, null));
+  });
+});
+
+describe('compareMaterialOrder', () => {
+  const ranked = (order: OpaqueDrawKey) =>
+    new THREE.MeshBasicMaterial({ userData: drawOrderUserData(order) });
+
+  it('orders by priority before the shader and material ranks', () => {
+    const first = ranked({ priority: 0, shaderRank: 2, materialRank: 2 });
+    const second = ranked({ priority: 1, shaderRank: 1, materialRank: 1 });
+
+    expect(Math.sign(compareMaterialOrder(first, second))).toBe(-1);
+  });
+
+  it('puts a negative priority after 127, as its unsigned byte does', () => {
+    const highest = ranked({ priority: 127, shaderRank: 1, materialRank: 1 });
+    const negative = ranked({ priority: -1, shaderRank: 1, materialRank: 1 });
+
+    expect(Math.sign(compareMaterialOrder(highest, negative))).toBe(-1);
+  });
+
+  it('ties two materials with equal ranks, whatever their ids', () => {
+    const order = { priority: 0, shaderRank: 1, materialRank: 1 };
+
+    expect(compareMaterialOrder(ranked(order), ranked(order))).toBe(0);
   });
 });

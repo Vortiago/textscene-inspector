@@ -3,6 +3,7 @@ import { WebGLRenderLists } from 'three/src/renderers/webgl/WebGLRenderLists.js'
 import { describe, expect, it } from 'vitest';
 import { installListRepeats } from './listRepeats';
 import { repeatedDrawOf } from './repeatedDraw';
+import type { RepeatableDraw } from './repeatRuns';
 import { setRepeatInstance, setRepeatMaterial } from './repeatSources';
 
 const GEOMETRY = new THREE.BoxGeometry();
@@ -130,6 +131,19 @@ describe('installListRepeats', () => {
 
     expect(list.opaque[0]!.geometry).toBe(run.geometry);
     expect(run.members).toEqual([first, second]);
+  });
+
+  it('clears the repeat fields a pooled item kept when it draws a transmissive surface next', () => {
+    const renderer = rendererWithLists();
+    const scene = new THREE.Scene();
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    sortedList(renderer, scene, [instanceAt(0, material)]);
+
+    const glass = new THREE.MeshPhysicalMaterial({ transmission: 1 });
+    const list = sortedList(renderer, scene, [instanceAt(0, glass)]);
+
+    expect((list.transmissive[0] as RepeatableDraw).repeat).toBeNull();
   });
 
   it('lists the same surfaces again on the next render', () => {

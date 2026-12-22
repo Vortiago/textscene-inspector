@@ -15,8 +15,6 @@ export class RepeatedDraw {
     const { geometry } = this;
     // One object, so an attribute the source gains later draws here too.
     geometry.attributes = source.attributes;
-    geometry.groups = source.groups;
-    geometry.userData = source.userData;
     drawsByGeometry.set(geometry, this);
   }
 
@@ -28,6 +26,9 @@ export class RepeatedDraw {
     truncate(this.members, 0);
     this.members.push(first);
     this.geometry.index = this.source.index;
+    // `clearGroups` and a `userData` write replace the object, so a run reads them anew.
+    this.geometry.groups = this.source.groups;
+    this.geometry.userData = this.source.userData;
     this.geometry.drawRange.start = this.source.drawRange.start;
     this.geometry.drawRange.count = this.source.drawRange.count;
     this.geometry.instanceCount = 1;
