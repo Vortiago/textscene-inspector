@@ -39,7 +39,10 @@ export function error(message: string, ...args: unknown[]): void {
   adapter?.error(message, ...args);
 }
 
-/** Runs `run`, then gives `release` each warning it logged, one that throws too. None of them prints here. */
+/**
+ * `release` gets the warnings of a `run` that throws too.
+ * @canonical The warnings a call logs, held for the caller in place of a print
+ */
 export function holdWarnings<T>(run: () => T, release: (warnings: readonly Warning[]) => void): T {
   const outer = held;
   const warnings: Warning[] = [];
