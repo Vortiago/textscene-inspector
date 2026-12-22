@@ -26,7 +26,7 @@ export interface ModifierWorld {
 export interface PoseModifierReader {
   (node: TscnNode, world: ModifierWorld): PoseModifier | null;
   nodeTargets?(node: TscnNode): readonly string[];
-  /** Its edit, active or not, writes no pose, so its node holds no write of a BoneAttachment3D back. */
+  /** Its edit, active or not, writes no pose and reads no world. */
   readsOnly?: true;
 }
 

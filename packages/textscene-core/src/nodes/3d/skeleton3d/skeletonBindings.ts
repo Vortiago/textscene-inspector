@@ -185,7 +185,7 @@ export function posedSkeletonOf(
     previous &&
     sameLoadedPose(previous.loaded, loaded) &&
     sameElements(previous.modifiers.nodes, modifiers.nodes) &&
-    // A simulator edit has no node here, so a body or an `active` toggle shows only in the count.
+    // An `active` toggle keeps the node and changes only the edit count.
     previous.modifiers.edits.length === modifiers.edits.length &&
     readsHold(previous.modifiers, modifiers, tree, beforeModifiers) &&
     (previous.sampled === sampled ||

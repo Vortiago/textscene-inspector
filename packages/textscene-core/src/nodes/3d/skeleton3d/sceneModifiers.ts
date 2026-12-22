@@ -24,8 +24,10 @@ function nodeReadOf(reads: readonly NodeRead[], modifierPath: string, target: st
 
 export interface Modifiers {
   edits: PoseModifier[];
-  /** The modifier nodes whose pass may write the pose: a reads-only one is left out. */
+  /** Every modifier node in pass order, with the skeleton standing for its own simulator. */
   nodes: TscnNode[];
+  /** Whether a node whose pass may write the pose runs, which holds a BoneAttachment3D write back. */
+  hasPoseWriter: boolean;
   skeletonGlobal: Transform3D | null;
   reads: NodeRead[];
 }
@@ -82,14 +84,19 @@ export function modifiersOf(
     target,
     global: referenceNodeGlobal(tree, placed, modifierPath, target),
   }));
-  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads };
+  const modifiers: Modifiers = { edits: [], nodes: [], hasPoseWriter: false, skeletonGlobal: null, reads };
   for (const {
     link: { step, path: modifierPath },
     reader,
   } of children) {
-    modifiers.skeletonGlobal ??= liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
+    if (!reader.readsOnly) {
+      modifiers.hasPoseWriter = true;
+      modifiers.skeletonGlobal ??=
+        liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
+    }
     const edit = reader(step.node, {
-      skeletonGlobal: modifiers.skeletonGlobal,
+      // A reads-only edit reads no world.
+      skeletonGlobal: modifiers.skeletonGlobal ?? identityTransform3D(),
       nodeGlobal: (target) => {
         const earlier = nodeReadOf(modifiers.reads, modifierPath, target);
         if (earlier) return earlier.global;
@@ -98,7 +105,7 @@ export function modifiersOf(
         return global;
       },
     });
-    if (!reader.readsOnly) modifiers.nodes.push(step.node);
+    modifiers.nodes.push(step.node);
     if (edit?.play) edit.source = { path: modifierPath, properties: step.node.properties };
     if (edit) modifiers.edits.push(edit);
   }

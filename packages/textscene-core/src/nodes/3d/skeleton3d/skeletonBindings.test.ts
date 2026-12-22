@@ -20,6 +20,7 @@ import type { SkinBind } from '../../../resources/skin/types';
 import * as logger from '@textscene/utils/logger';
 import { bindMeshesToSkeletons, posedSkeletonOf, type AutomaticSkin } from './skeletonBindings';
 import { BonePoses } from './skeletonPose';
+import { globalPoseAtSimulator } from '../skeleton/physicalbonesimulator3d/simulatorPose';
 import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
@@ -723,6 +724,24 @@ ${SIMULATOR}active = false`);
     expect(posed().hasModifiers).toBe(false);
     (main.nodes[0]!.children[0]!.children[0]!.properties as { active: boolean }).active = true;
     expect(posed().hasModifiers).toBe(true);
+  });
+
+  it('reads the pose after a modifier once the simulator moves below it (edge case)', () => {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${SIMULATOR}${HELD_BODY}${COPY}`);
+    const skeleton = main.nodes[0]!.children[0]!;
+    const posed = () => {
+      const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+      return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
+    };
+    posed();
+    skeleton.children.reverse();
+    const below = posed();
+    const simulator = skeleton.children[1]!;
+    expect(globalPoseAtSimulator(below.posesUnder(null), simulator, 1)).toEqual(below.globalPose(1));
   });
 
   it('reads a global pose from before the modifiers', () => {

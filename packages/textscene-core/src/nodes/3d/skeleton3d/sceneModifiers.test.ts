@@ -24,21 +24,26 @@ ${children}`);
 }
 
 describe('modifiersOf', () => {
-  it('keeps an inactive modifier that writes the pose among the nodes', () => {
+  it('counts an inactive modifier that writes the pose as a pose writer', () => {
     const { tree, skeleton } = skeletonWith(
       '[node name="Copy" type="CopyTransformModifier3D" parent="Skeleton3D"]\nactive = false\n'
     );
-    expect(modifiersOf(skeleton, tree, NO_PATCHES).nodes.map((node) => node.name)).toEqual(['Copy']);
+    expect(modifiersOf(skeleton, tree, NO_PATCHES).hasPoseWriter).toBe(true);
   });
 
   // skeleton_3d.cpp:274-285, 1152-1164: the own simulator already keeps the pose backup in Godot.
-  it('leaves a simulator out of the nodes, since its pass writes no pose', () => {
+  it('counts a simulator as a node in pass order but not as a pose writer', () => {
     const { tree, skeleton } = skeletonWith(
       '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Skeleton3D"]\n'
     );
     const modifiers = modifiersOf(skeleton, tree, NO_PATCHES);
-    expect(modifiers.nodes).toEqual([]);
-    expect(modifiers.edits.map((edit) => edit.readsOnly)).toEqual([true]);
+    expect(modifiers.nodes.map((node) => node.name)).toEqual(['Simulator']);
+    expect(modifiers.hasPoseWriter).toBe(false);
+  });
+
+  it('reads no skeleton global for a pass that only reads the pose', () => {
+    const { tree, skeleton } = skeletonWith(BODY);
+    expect(modifiersOf(skeleton, tree, NO_PATCHES).skeletonGlobal).toBeNull();
   });
 
   it('runs no edit for a skeleton with no modifier and no body (edge case)', () => {
