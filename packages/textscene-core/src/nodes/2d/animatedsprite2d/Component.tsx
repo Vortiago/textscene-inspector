@@ -84,15 +84,12 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       state: effectiveState,
       prevTime: prevTimeRef.current,
       transportTime,
-      liveTime: lastPlayingTimeRef.current,
       // Treat an animation change as a "clip changed" so resume fires.
       clipChanged: currentAnim.name !== prevAnimRef.current,
       isPlayheadSet: transport.seeks !== prevSeeksRef.current,
     });
     prevSeeksRef.current = transport.seeks;
 
-    // Pause-edge flush. `liveTime` is always a number here, though
-    // `stepPlayback` also accepts null.
     if (step.flushTime) {
       reportTime(lastPlayingTimeRef.current, { immediate: true });
     }

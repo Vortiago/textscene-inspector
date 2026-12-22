@@ -10,12 +10,10 @@ export interface StepPlaybackInput {
   state: PlayState;
   prevTime: number;
   transportTime: number;
-  /** The driver's current live playhead, for potential external use; null means no live playhead. */
-  liveTime: number | null;
   /** True when the selected clip changed this frame. */
   clipChanged: boolean;
   /** True when a call set the playhead to `transportTime` this frame. */
-  isPlayheadSet?: boolean;
+  isPlayheadSet: boolean;
 }
 
 /**
@@ -35,7 +33,7 @@ interface StepPlaybackResult {
 
 /** @perFrame */
 export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
-  const { prevState, state, prevTime, transportTime, clipChanged, isPlayheadSet = false } = input;
+  const { prevState, state, prevTime, transportTime, clipChanged, isPlayheadSet } = input;
 
   switch (state) {
     case 'playing': {

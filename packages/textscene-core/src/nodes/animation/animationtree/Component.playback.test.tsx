@@ -111,7 +111,25 @@ const RESOURCES: TscnInternalResource[] = [
       node_connections: '[&"output", 0, &"scale", &"scale", 0, &"b"]',
     },
   },
+  // Blend2(in0='left', in1=scale -> 'right'), so the two clips can run at different rates.
+  {
+    id: 'tree_rates',
+    type: 'AnimationNodeBlendTree',
+    data: {
+      'nodes/a/node': 'SubResource("left")',
+      'nodes/b/node': 'SubResource("right")',
+      'nodes/scale/node': 'SubResource("ts")',
+      'nodes/mix/node': 'SubResource("blend")',
+      node_connections: '[&"output", 0, &"mix", &"mix", 0, &"a", &"mix", 1, &"scale", &"scale", 0, &"b"]',
+    },
+  },
 ];
+
+/** `left` at weight 0.25, and `right` at weight 0.75 and three times its rate. */
+const TWO_RATES = {
+  tree_root: 'SubResource("tree_rates")',
+  parameters: { 'mix/blend_amount': '0.75', 'scale/scale': '3' },
+};
 
 function makeTreeNode(overrides: Partial<AnimationTreeProperties> = {}): TscnNode {
   const props: AnimationTreeProperties = {
@@ -165,12 +183,10 @@ async function setSelection(path: string | null) {
   await ReactThreeTestRenderer.act(async () => transport.setActivePath(path));
 }
 
-async function mountTree(
-  driver: { object: THREE.Object3D; clips: THREE.AnimationClip[] },
-  node: TscnNode,
-  { select = TREE_PATH }: { select?: string | null } = {}
-) {
-  const renderer = await ReactThreeTestRenderer.create(
+type Driver = ReturnType<typeof makeDriver>;
+
+function sceneOf(driver: Driver, node: TscnNode) {
+  return (
     <SceneResourcesProvider internalResources={RESOURCES}>
       <SelectionProvider>
         <AnimationTransportProvider>
@@ -187,6 +203,14 @@ async function mountTree(
       </SelectionProvider>
     </SceneResourcesProvider>
   );
+}
+
+async function mountTree(
+  driver: Driver,
+  node: TscnNode,
+  { select = TREE_PATH }: { select?: string | null } = {}
+) {
+  const renderer = await ReactThreeTestRenderer.create(sceneOf(driver, node));
   await setSelection(select);
   return renderer;
 }
@@ -433,6 +457,123 @@ describe('AnimationTree — paused readout flush', () => {
     await act(() => transport.pause());
     await frame(renderer, 0);
     expect(transport.time).toBeCloseTo(0.3, 5);
+    await renderer.unmount();
+  });
+});
+
+describe('AnimationTree — a seek while it plays', () => {
+  const act = (change: () => void) => ReactThreeTestRenderer.act(async () => change());
+
+  // A frozen clock keeps every report after the first from the transport, as between two reports.
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A tree that has played `left` at full weight for 0.1 s. */
+  async function playing(overrides: Partial<AnimationTreeProperties> = {}) {
+    const driver = makeDriver();
+    const node = makeTreeNode(overrides);
+    const renderer = await mountTree(driver, node);
+    await act(() => transport.play());
+    await renderer.advanceFrames(1, 0.1);
+    /** Registers a driver with fresh clips of the same names, as a load does that rebinds them. */
+    const rebuildMixer = () => renderer.update(sceneOf({ ...driver, clips: makeDriver().clips }, node));
+    return { renderer, rebuildMixer, x: () => moverX(driver.object) };
+  }
+
+  it('plays on from the time it was set to', async () => {
+    const { renderer, x } = await playing();
+    expect(x()).toBeCloseTo(-1);
+    await act(() => transport.seek(0.7));
+    await renderer.advanceFrames(1, 0.05);
+    expect(x()).toBeCloseTo(-7.5);
+    await renderer.advanceFrames(1, 0.05);
+    expect(x()).toBeCloseTo(-8);
+    await renderer.unmount();
+  });
+
+  // animation_blend_tree.cpp:1028: a TimeScale scales the step, never the seek.
+  it('sets every clip of the blend to that time, whatever its rate', async () => {
+    const { renderer, x } = await playing(TWO_RATES);
+    await act(() => transport.seek(0.2));
+    await renderer.advanceFrames(1, 0.1);
+    // left stands on 0.3 and right on 0.2 + 3 * 0.1.
+    expect(x()).toBeCloseTo(0.25 * -3 + 0.75 * 5);
+    await renderer.unmount();
+  });
+
+  it('holds the time it was set to when the same frame pauses it', async () => {
+    const { renderer, x } = await playing();
+    await act(() => {
+      transport.seek(0.7);
+      transport.pause();
+    });
+    await renderer.advanceFrames(1, 0.05);
+    await act(() => {});
+    await renderer.advanceFrames(1, 0.05);
+    expect(x()).toBeCloseTo(-7);
+    expect(transport.time).toBeCloseTo(0.7);
+    await renderer.unmount();
+  });
+
+  it('starts from the time it was set to while it was stopped', async () => {
+    const driver = makeDriver();
+    const renderer = await mountTree(driver, makeTreeNode());
+    await act(() => transport.seek(0.7));
+    await renderer.advanceFrames(1, 0.05);
+    await act(() => transport.play());
+    await renderer.advanceFrames(1, 0.05);
+    expect(moverX(driver.object)).toBeCloseTo(-7.5);
+    await renderer.unmount();
+  });
+
+  it('keeps each clip of a blend where it stands when it pauses', async () => {
+    const { renderer, x } = await playing(TWO_RATES);
+    await renderer.advanceFrames(1, 0.1);
+    // left stands on 0.2 and right on 0.6.
+    const drawn = 0.25 * -2 + 0.75 * 6;
+    expect(x()).toBeCloseTo(drawn);
+    await act(() => transport.pause());
+    await renderer.advanceFrames(1, 0.1);
+    await act(() => {});
+    await renderer.advanceFrames(1, 0.1);
+    expect(x()).toBeCloseTo(drawn);
+    await renderer.unmount();
+  });
+
+  it('plays each clip on from where it last drew when its mixer is rebuilt', async () => {
+    const { renderer, rebuildMixer, x } = await playing(TWO_RATES);
+    await renderer.advanceFrames(1, 0.1);
+    await rebuildMixer();
+    await renderer.advanceFrames(1, 0.05);
+    // left goes on from 0.2, and right from 0.6.
+    expect(x()).toBeCloseTo(0.25 * -2.5 + 0.75 * 7.5);
+    await renderer.unmount();
+  });
+
+  it('holds each clip where it last drew when a pause and a rebuilt mixer share a frame', async () => {
+    const { renderer, rebuildMixer, x } = await playing(TWO_RATES);
+    await renderer.advanceFrames(1, 0.1);
+    await act(() => transport.pause());
+    await rebuildMixer();
+    await renderer.advanceFrames(1, 0.05);
+    await act(() => {});
+    expect(x()).toBeCloseTo(0.25 * -2 + 0.75 * 6);
+    // The time of `right`, the heavier clip.
+    expect(transport.time).toBeCloseTo(0.6);
+    await renderer.unmount();
+  });
+
+  it('plays from a time set in the frame that rebuilds its mixer', async () => {
+    const { renderer, rebuildMixer, x } = await playing();
+    await act(() => transport.seek(0.7));
+    await rebuildMixer();
+    await renderer.advanceFrames(1, 0.05);
+    expect(x()).toBeCloseTo(-7.5);
     await renderer.unmount();
   });
 });

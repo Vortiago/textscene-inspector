@@ -10,8 +10,8 @@ function input(overrides: Partial<StepPlaybackInput> = {}): StepPlaybackInput {
     state: 'stopped',
     prevTime: 0,
     transportTime: 0,
-    liveTime: null,
     clipChanged: false,
+    isPlayheadSet: false,
     ...overrides,
   };
 }
@@ -61,22 +61,15 @@ describe('stepPlayback — playing → playing', () => {
 
 describe('stepPlayback — playing → paused', () => {
   it('emits hold-paused + flushTime=true so the paused readout is never stale', () => {
-    const result = stepPlayback(input({ prevState: 'playing', state: 'paused', liveTime: 0.42 }));
+    const result = stepPlayback(input({ prevState: 'playing', state: 'paused' }));
     expect(result.command).toBe('hold-paused');
     expect(result.resume).toBe(false);
-    // The flush fires without a liveTime too: the adapter owns the null guard.
-    expect(result.flushTime).toBe(true);
-  });
-
-  it('still emits flushTime=true when liveTime is null (adapter guards the null)', () => {
-    const result = stepPlayback(input({ prevState: 'playing', state: 'paused', liveTime: null }));
-    expect(result.command).toBe('hold-paused');
     expect(result.flushTime).toBe(true);
   });
 
   it('seeks with no flush when the same step sets the playhead, so the live time never replaces the seek', () => {
     const result = stepPlayback(
-      input({ prevState: 'playing', state: 'paused', liveTime: 0.1, transportTime: 1, isPlayheadSet: true })
+      input({ prevState: 'playing', state: 'paused', transportTime: 1, isPlayheadSet: true })
     );
     expect(result.command).toBe('seek');
     expect(result.flushTime).toBe(false);
@@ -129,7 +122,7 @@ describe('stepPlayback — paused → paused', () => {
 
 describe('stepPlayback — playing → stopped', () => {
   it('emits stop-and-restore with flushTime=false (transport already reset the playhead)', () => {
-    const result = stepPlayback(input({ prevState: 'playing', state: 'stopped', liveTime: 0.42 }));
+    const result = stepPlayback(input({ prevState: 'playing', state: 'stopped' }));
     expect(result.command).toBe('stop-and-restore');
     expect(result.resume).toBe(false);
     // Deliberate: stop() resets transport.time to 0; flushing the pre-stop

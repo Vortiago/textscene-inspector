@@ -36,7 +36,7 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   (ADR-0019). `bind()` reads the scene as it stands then. A target inside a sub-scene or glTF
 >   that loads later is missing, so each `scene` or `glb` load asks the binding `isStale()`: whether
 >   a path it missed now resolves. Only then does the driver rebuild its mixer (`useRebindKey`), and
->   playback resumes from the transport's time. A path that stays missing never rebuilds, and
+>   playback resumes from the time each clip last drew. A path that stays missing never rebuilds, and
 >   never warns twice. `trackTargets.ts` finds the object the
 >   dispatcher registered at that path: the named group inside its wrapper. It reaches content that
 >   no path registers, such as a glTF scene, from the longest registered prefix, one name for each

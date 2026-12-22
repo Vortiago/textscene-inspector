@@ -36,6 +36,31 @@ function pauseAction(action: AnimationAction): void {
   action.paused = true;
 }
 
+/**
+ * Stands each action of a rebuilt mixer where the last mixer drew its clip, else on `undrawnTime`.
+ * @perFrame
+ */
+function standOnDrawnTimes(
+  program: readonly { readonly clip: string }[],
+  actions: ReadonlyMap<string, AnimationAction>,
+  drawnTimes: ReadonlyMap<string, number>,
+  undrawnTime: number
+): void {
+  for (let i = 0; i < program.length; i++) {
+    const { clip } = program[i]!;
+    const action = actions.get(clip);
+    if (action) action.time = drawnTimes.get(clip) ?? undrawnTime;
+  }
+}
+
+/**
+ * Notes the clip time of `clip` in the map it is called with as `this`.
+ * @perFrame
+ */
+function noteDrawnTime(this: Map<string, number>, action: AnimationAction, clip: string): void {
+  this.set(clip, action.time);
+}
+
 export function AnimationTree({ node, children }: NodeComponentProps) {
   const properties = node.properties as AnimationTreeProperties;
   const { internalResources } = useSceneResources();
@@ -129,9 +154,12 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   // its command on N weighted actions. Blend weighting stays here, out of usePlaybackLoop, until
   // a second weighted driver exists (ADR-0011/0014/0015/0019).
   const prevStateRef = useRef<PlayState>('stopped');
-  const prevTimeRef = useRef(0);
+  // From 0, so a playhead set before the mount counts as set on the first frame that plays.
+  const prevSeeksRef = useRef(0);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
+  /** Written only by the frame below, and empty while stopped: the time it last drew each clip at. */
+  const drawnTimesRef = useRef(new Map<string, number>());
   const writePose = useWriteMixerPose();
   /** Written only by the frame below: the step the mixer update of the same frame advances by. */
   const frameDeltaRef = useRef(0);
@@ -148,25 +176,31 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   useFrame((_, delta) => {
     const mixer = mixerRef.current;
     const state: PlayState = isActive ? transport.playState : 'stopped';
+    const drawnTimes = drawnTimesRef.current;
+    if (state === 'stopped') drawnTimes.clear();
     if (!mixer) {
       prevStateRef.current = state;
       return;
     }
-    // A rebuilt mixer holds fresh actions at time 0, so it resumes from the transport.
     const mixerRebuilt = prevMixerRef.current !== null && mixer !== prevMixerRef.current;
     prevMixerRef.current = mixer;
     const actions = actionsRef.current;
     frameDeltaRef.current = delta;
 
+    const isPlayheadSet = transport.seeks !== prevSeeksRef.current;
+    // A stopped tree draws no seek, so the play that follows starts from it.
+    if (state !== 'stopped') prevSeeksRef.current = transport.seeks;
+    if (mixerRebuilt) standOnDrawnTimes(program, actions, drawnTimes, transport.time);
+
     const liveTime = dominantActionTime(dominant, actions);
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state,
-      // NaN differs from every time, so a paused rebuild samples its new actions once.
-      prevTime: mixerRebuilt ? Number.NaN : prevTimeRef.current,
+      // NaN samples a rebuilt mixer once. A pause reports one clip's time, which moves no other clip.
+      prevTime: mixerRebuilt ? Number.NaN : transport.time,
       transportTime: transport.time,
-      liveTime,
       clipChanged: false,
+      isPlayheadSet,
     });
 
     if (step.flushTime && liveTime !== null) {
@@ -179,17 +213,19 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
           const { clip, weight, timeScale } = program[i]!;
           const action = actions.get(clip);
           if (!action) continue;
-          if (!action.isRunning()) {
-            // Weights/time scales are static (authored parameter state), so set
-            // them once when the action starts rather than every frame.
-            startAction(action, { weight, timeScale });
-            if (mixerRebuilt) action.time = transport.time;
-          }
+          if (isPlayheadSet) seekAction(action, transport.time, { weight, timeScale });
+          // The weight and the time scale are authored parameters, so only a start or a seek sets them.
+          if (!action.isRunning()) startAction(action, { weight, timeScale });
         }
         // The global preview speed multiplier applies here too. The loop override does not: a
         // blend program drives N weighted actions with their own timeScale and weight, and Godot
         // has no single loop mode for a blend tree or state machine preview.
-        writePose(actions, advanceMixer, delta * Math.abs(transport.playbackSpeed));
+        writePose(
+          actions,
+          advanceMixer,
+          isPlayheadSet ? undefined : delta * Math.abs(transport.playbackSpeed)
+        );
+        actions.forEach(noteDrawnTime, drawnTimes);
         const dominantTime = dominantActionTime(dominant, actions);
         if (dominantTime !== null) transport.reportTime(dominantTime);
         break;
@@ -201,9 +237,10 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
           const { clip, weight, timeScale } = program[i]!;
           const action = actions.get(clip);
           if (!action) continue;
-          seekAction(action, transport.time, { weight, timeScale });
+          seekAction(action, isPlayheadSet ? transport.time : action.time, { weight, timeScale });
         }
         writePose(actions, seekMixer);
+        actions.forEach(noteDrawnTime, drawnTimes);
         break;
       }
       case 'hold-paused': {
@@ -220,7 +257,6 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     }
 
     prevStateRef.current = state;
-    prevTimeRef.current = transport.time;
   });
 
   return (

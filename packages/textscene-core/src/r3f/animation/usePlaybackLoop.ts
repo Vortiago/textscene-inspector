@@ -105,8 +105,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     const timeScale = isBackward(speedScale) ? -1 : 1;
     const mixer = mixerRef.current;
     if (!mixer) return;
-    // A rebuilt mixer, such as one that bound a late target, holds fresh actions at time 0 with
-    // nothing configured, so it resumes from the transport as a clip switch would.
+    // A rebuilt mixer, such as one that bound a late target, holds fresh actions that nothing configured.
     const mixerRebuilt = prevMixerRef.current !== null && mixer !== prevMixerRef.current;
     prevMixerRef.current = mixer;
     const action = selectedClip ? (actionsRef.current.get(selectedClip) ?? null) : null;
@@ -133,7 +132,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     prevReconfigureKeyRef.current = params.reconfigureKey;
 
     const isPlayheadSet = (params.seeks ?? 0) !== prevSeeksRef.current;
-    prevSeeksRef.current = params.seeks ?? 0;
+    // A stopped player draws no seek, so the play that follows starts from it.
+    if (playState !== 'stopped') prevSeeksRef.current = params.seeks ?? 0;
     // Restore the drawn time and pass before a pause holds the discrete key or a resume starts forward.
     const carryDrawn = mixerRebuilt && !clipChanged && !isPlayheadSet && prevStateRef.current !== 'stopped';
     if (action && carryDrawn) {
@@ -146,7 +146,6 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       // NaN differs from every time, so a paused rebuild samples its new action once.
       prevTime: mixerRebuilt ? Number.NaN : prevTimeRef.current,
       transportTime,
-      liveTime: action ? clipTimeOf(action) : null,
       clipChanged,
       isPlayheadSet,
     });
