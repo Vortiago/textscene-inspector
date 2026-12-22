@@ -72,9 +72,12 @@ export function withRootFallbacksDecided(
   collapse: CollapseInstance
 ): readonly LiveNode[] {
   const fallbacks = sceneRootFallbacks(roots);
-  const found = fallbacks.filter(({ handOff }) => outcomeOf(roots, handOff, scope, collapse) === 'kept');
-  if (found.length === 0) return roots;
-  const key = found.map((fallback) => fallbacks.indexOf(fallback)).join(',');
+  const foundIndices = fallbacks.flatMap(({ handOff }, index) =>
+    outcomeOf(roots, handOff, scope, collapse) === 'kept' ? [index] : []
+  );
+  if (foundIndices.length === 0) return roots;
+  const found = foundIndices.map((index) => fallbacks[index]!);
+  const key = foundIndices.join(',');
   let byFound = reseatings.get(roots);
   if (!byFound) reseatings.set(roots, (byFound = new Map()));
   if (!byFound.has(key)) byFound.set(key, reseatedWithTable(roots, found));

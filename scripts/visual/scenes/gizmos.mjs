@@ -18,11 +18,14 @@ export const GIZMO_SCENES = [
   // outline turns red when the bone itself is selected (`skeleton_2d.cpp:189-310`).
   { name: 'bone2d-unselected', file: 'unit-bone2d-gizmo.tscn', gizmos: true, mode: '2d' },
   { name: 'bone2d-selected', file: 'unit-bone2d-gizmo.tscn', gizmos: true, select: 'Bone2DRoot/Skeleton/Upper', mode: '2d' },
+  // Chapter: the selected half of a gizmo pair.
   { name: 'path2d-selected', file: 'unit-path2d.tscn', gizmos: true, select: 'Path2DRoot/ArcPath', mode: '2d' },
+  // Chapter: the selected half of a gizmo pair.
   { name: 'pathfollow2d-selected', file: 'unit-pathfollow2d.tscn', gizmos: true, select: 'PathFollow2DRoot/TrackPath/Follower', mode: '2d' },
   { name: 'marker3d-selected', file: 'unit-marker-3d.tscn', gizmos: true, select: 'Root/MyMarker3D' },
   { name: 'path3d-selected', file: 'unit-pathfollow-3d.tscn', gizmos: true, select: 'PathFollow3DRoot/TrackPath' },
   { name: 'path3d-unselected', file: 'unit-pathfollow-3d.tscn', gizmos: true },
+  // Chapter: the selected half of a gizmo pair.
   { name: 'pathfollow3d-selected', file: 'unit-pathfollow-3d.tscn', gizmos: true, select: 'PathFollow3DRoot/TrackPath/Follower' },
   // The VehicleWheel3D gizmo: radius circle, spring coil, travel line, axle
   // ticks and forward arrow.
@@ -114,6 +117,7 @@ export const GIZMO_SCENES = [
   },
   { name: 'reflectionprobe-selected', file: 'unit-reflectionprobe-gizmo.tscn', gizmos: true, select: 'Root/Probe' },
   { name: 'voxelgi-selected', file: 'unit-voxelgi-gizmo.tscn', gizmos: true, select: 'Root/Voxels' },
+  // Chapter: the selected half of a gizmo pair.
   { name: 'lightmap-gi-selected', file: 'unit-lightmap-gi-baked.tscn', gizmos: true, select: 'Root/LightmapGI' },
   { name: 'fogvolume-selected', file: 'unit-fogvolume-gizmo.tscn', gizmos: true, select: 'Root/Fog' },
   // The GPU particles collision and attractor nodes: a box, three great circles, or a box with the SDF cell grid.
@@ -132,6 +136,7 @@ export const GIZMO_SCENES = [
   { name: 'omni-light-3d', file: 'unit-omni-light-3d.tscn' },
   { name: 'spot-light-3d', file: 'unit-spot-light-3d.tscn' },
   { name: 'occluder-instance-3d-selected', file: 'unit-occluder-instance-3d.tscn', select: 'Root/MyOccluderInstance3D' },
+  // Chapter: the unselected half of a gizmo pair.
   { name: 'camera-basic', file: 'unit-camera-basic.tscn' },
   { name: 'audio-stream-player-3d', file: 'unit-audio-stream-player.tscn' },
   // Selected: the real tree-click → selection → gizmo render for each gate.

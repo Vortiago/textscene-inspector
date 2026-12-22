@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { VITEST_GLOBAL_SETUPS } from './scripts/vitestGlobalSetups.mjs';
 import { maxWorkers, vmMemoryLimit } from './vitest.shared';
 
 /**
@@ -12,10 +13,7 @@ export default defineConfig({
   test: {
     maxWorkers,
     vmMemoryLimit,
-    globalSetup: [
-      'scripts/build-core-dist/vitestGlobalSetup.mjs',
-      'scripts/generate-fixtures/vitestGlobalSetup.mjs',
-    ],
+    globalSetup: VITEST_GLOBAL_SETUPS,
     projects: ['packages/*', 'apps/*', 'scripts'],
   },
 });

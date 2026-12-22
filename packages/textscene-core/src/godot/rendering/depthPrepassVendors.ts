@@ -10,6 +10,7 @@ export function vendorDisablesDepthPrepass(glRenderer: string, disabledVendors: 
   const vendors = disabledVendors.split(',');
   for (let i = 0; i < vendors.length; i++) {
     const vendor = vendors[i]!.trim();
+    // eslint-disable-next-line work/no-nested-scan -- `name` is a driver-reported GPU name, a short string
     if (vendor !== '' && name.includes(vendor.toLowerCase())) return true;
   }
   return false;

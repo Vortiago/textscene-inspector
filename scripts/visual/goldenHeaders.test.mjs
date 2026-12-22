@@ -5,6 +5,7 @@ import { fixtureCheckout } from './fixtureCheckout.testkit.mjs';
 import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
 import {
   chapterEntryErrors,
+  chapterPrefixErrors,
   checkGoldenHeaders,
   checkLocalGoldenHeaders,
   goldenHeaderErrors,
@@ -78,6 +79,23 @@ describe('chapterEntryErrors', () => {
     expect(chapterEntryErrors(['box'], chapter(text))).toEqual([]);
   });
 
+  it('accepts a new entry whose chapter note comes before its one variable', () => {
+    const text =
+      "  // Chapter: a mesh golden kept with its kin.\n  // The one variable: size.\n  { name: 'box', scene: 'a' },";
+    expect(chapterEntryErrors(['box'], chapter(text))).toEqual([]);
+  });
+
+  it('accepts a new entry whose two-line chapter note comes before its one variable', () => {
+    const text =
+      "  // Chapter: a mesh golden,\n  // kept with its kin.\n  // The one variable: size.\n  { name: 'box', scene: 'a' },";
+    expect(chapterEntryErrors(['box'], chapter(text))).toEqual([]);
+  });
+
+  it('fails a new entry whose comment holds a chapter note and no variables', () => {
+    const text = "  // Chapter: a mesh golden kept with its kin.\n  { name: 'box', scene: 'a' },";
+    expect(chapterEntryErrors(['box'], chapter(text))).toHaveLength(1);
+  });
+
   it('fails a new entry with no comment above it', () => {
     const text = "  { name: 'cone', file: 'unit-cone.tscn' },\n  { name: 'box', file: 'unit-box.tscn' },\n";
     expect(chapterEntryErrors(['box'], chapter(text))).toEqual([
@@ -120,4 +138,65 @@ it('checks the first parent explicitly in static CI, propagating Git failures', 
     'scripts/visual/baselines'
   );
   expect(() => checkGoldenHeaders([], '--help')).toThrow('Expected a base revision');
+});
+
+describe('chapterPrefixErrors', () => {
+  const entries = (...names) => names.map((name) => `  { name: '${name}', file: 'x.tscn' },`).join('\n');
+  const GIZMOS = 'scripts/visual/scenes/gizmos.mjs';
+  const GEOMETRY = 'scripts/visual/scenes/geometry.mjs';
+  const chapters = (gizmos, geometry) =>
+    new Map([
+      [GIZMOS, entries(...gizmos)],
+      [GEOMETRY, entries(...geometry)],
+    ]);
+
+  it('accepts a golden beside a golden that shares its first word', () => {
+    expect(
+      chapterPrefixErrors(
+        chapters(['decal-selected', 'decal-gizmo'], ['decal-sizes', 'decal-new', 'box-mesh'])
+      )
+    ).toEqual([]);
+  });
+
+  it('rejects a golden whose first word only another chapter holds', () => {
+    const scenes = chapters(['omni-light-3d', 'omni-light-3d-selected'], ['omni-light-shadow']);
+    expect(chapterPrefixErrors(scenes)).toEqual([
+      `omni-light-shadow: its entry in ${GEOMETRY} belongs in ${GIZMOS}, ` +
+        'beside omni-light-3d, omni-light-3d-selected, or says why its chapter holds it on a "// Chapter: …" line',
+    ]);
+  });
+
+  it('rejects a golden that was already there, not only a new one', () => {
+    const scenes = chapters(['camera-selected', 'camera-gizmo'], ['camera-basic', 'box-mesh']);
+    expect(chapterPrefixErrors(scenes)).toHaveLength(1);
+  });
+
+  it('accepts a golden whose entry says why its chapter holds it', () => {
+    const geometry =
+      "  // Chapter: a light's shadow, not its gizmo.\n  { name: 'omni-light-shadow', file: 'x.tscn' },";
+    const scenes = new Map([
+      [GIZMOS, entries('omni-light-3d', 'omni-light-3d-selected')],
+      [GEOMETRY, geometry],
+    ]);
+    expect(chapterPrefixErrors(scenes)).toEqual([]);
+  });
+
+  it('accepts a golden whose first word no other golden has', () => {
+    expect(chapterPrefixErrors(chapters(['omni-light-3d'], ['torus-mesh', 'box-mesh']))).toEqual([]);
+  });
+});
+
+it('reports a misfiled golden beside the errors of a new golden, in one error', () => {
+  vi.mocked(git)
+    .mockImplementationOnce(() => '')
+    .mockImplementationOnce(() => '');
+  const chapters = new Map([
+    ['scripts/visual/scenes/gizmos.mjs', "  { name: 'omni-light-3d', file: 'x.tscn' },"],
+    [
+      'scripts/visual/scenes/geometry.mjs',
+      "  { name: 'omni-light-shadow', file: 'x.tscn' },\n  { name: 'box-new', file: 'x.tscn' },",
+    ],
+  ]);
+  const check = () => checkGoldenHeaders([{ name: 'box-new', file: 'unit-box-mesh.tscn' }], 'HEAD', chapters);
+  expect(check).toThrow(/omni-light-shadow: its entry[\s\S]*box-new: its entry/);
 });

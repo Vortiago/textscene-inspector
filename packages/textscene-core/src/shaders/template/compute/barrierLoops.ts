@@ -6,6 +6,7 @@ import type {
   Scalar,
   Statement,
 } from '../../language/shaderTree.js';
+import { spendCompileWork } from '../../language/compileWork.js';
 import { everyStatement } from '../../language/treeWalk.js';
 import { remember, valueOf } from './knownScalars.js';
 import { containsBarrier } from './sharedArrays.js';
@@ -48,7 +49,10 @@ function unrolled(loop: ControlFlowNode, known: Map<string, Scalar>): Statement[
         `expected a barrier loop of at most ${MOST_STEPS} steps, at line ${loop.position.line}`
       );
     isFirst = false;
-    for (const statement of body.statements) remember(statement, known);
+    for (const statement of body.statements) {
+      spendCompileWork(1, statement.position);
+      remember(statement, known);
+    }
     steps.push(...body.statements);
   }
   return steps;

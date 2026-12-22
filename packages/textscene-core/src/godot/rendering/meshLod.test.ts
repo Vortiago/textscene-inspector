@@ -72,6 +72,22 @@ describe('the projection and viewport terms', () => {
     expect(lodDistanceMultiplier(1.5)).toBe(f(2 / 1.5));
   });
 
+  it('gives a multiplier of 2 for a unit projection scale', () => {
+    expect(lodDistanceMultiplier(1)).toBe(2);
+  });
+
+  it('gives an infinite multiplier for a zero projection scale', () => {
+    expect(lodDistanceMultiplier(0)).toBe(Infinity);
+  });
+
+  it('gives a zero threshold for a zero pixel threshold', () => {
+    expect(screenMeshLodThreshold(0, 1152)).toBe(0);
+  });
+
+  it('gives an infinite threshold for a zero width', () => {
+    expect(screenMeshLodThreshold(1, 0)).toBe(Infinity);
+  });
+
   it('spreads the threshold over the viewport width', () => {
     expect(screenMeshLodThreshold(1, 1152)).toBe(f(1 / 1152));
   });

@@ -19,6 +19,9 @@ import type { GlbObjectEntry } from './glbHierarchy';
 import { bakedLocal, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { relativeTo } from '../../../utils/nodePath';
 import { findGlbFrame, glbFrames, type GlbFrame } from './glbPathLookup';
+import { firstWith } from '../../../utils/keyedLookup';
+
+const jointOfBone = firstWith((joint: { index: number; target: THREE.Object3D }) => joint.index);
 
 // eslint-disable-next-line no-restricted-syntax -- applyGlbSkeletonOverrides stores each edit until resetGlbBonePoses restores and clears it
 const poseRestores = new WeakMap<THREE.Object3D, Array<() => void>>();
@@ -62,7 +65,7 @@ export function applyGlbSkeletonOverrides(
     const object = frame.entry.object;
     const joint = godotJoint(object)!;
     const joints = prepared.bound.get(joint.skeleton) ?? prepared.bySkeleton.get(joint.skeleton);
-    const target = joints?.find((j) => j.index === seat.bone)?.target;
+    const target = joints && jointOfBone(joints, seat.bone)?.target;
     if (target === group.parent) continue;
     const skeleton = findGlbFrame(entries, joint.skeleton)!;
     // The content of a promoted mesh is a sibling of the empty group until a setter moves the group.

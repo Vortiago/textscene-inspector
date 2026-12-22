@@ -226,3 +226,29 @@ describe('the occluders of a scene', () => {
     expect(sceneOccluders(scene)).toBeNull();
   });
 });
+
+describe('SceneOccluders', () => {
+  it('lets a ray reach as far as it asked while it holds no occluder', () => {
+    expect(new SceneOccluders().closestHit(ORIGIN, FORWARD, 0, 100)).toBe(100);
+  });
+
+  it('updates without an occluder to build', () => {
+    const occluders = new SceneOccluders();
+
+    occluders.update();
+
+    expect(occluders.placed).toHaveLength(0);
+  });
+
+  it('holds one placed occluder for each one registered, and none once they leave', () => {
+    const scene = new THREE.Scene();
+    const leaveFirst = registerSettlingOccluder(scene, QUAD, quadAt(scene, -3));
+    registerSettlingOccluder(scene, QUAD, quadAt(scene, -9));
+    const occluders: SceneOccluders = sceneOccluders(scene)!;
+    const heldBefore = occluders.placed.length;
+
+    leaveFirst();
+
+    expect([heldBefore, occluders.placed.length]).toEqual([2, 1]);
+  });
+});
