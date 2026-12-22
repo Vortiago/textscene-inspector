@@ -11,7 +11,7 @@ import { answerOf } from './claudeSession.mjs';
 import { groupFiles } from './fileGroups.mjs';
 import { openFiles } from './openFiles.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
-import { findingsOnFiles, localFindings } from './reviewLog.mjs';
+import { localFindings } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 import { parseReviewAnswer, REVIEW_BAR_FETCH, reviewArguments, reviewPrompt } from './reviewSession.mjs';
 
@@ -76,7 +76,7 @@ const log = readReviewLog(branch);
 const open = openFiles(code, log);
 const groups = groupFiles(open);
 const fixes = open.filter(({ from }) => from !== code.base).length;
-const earlier = findingsOnFiles(log, files).filter(({ needsRow }) => needsRow);
+const earlier = localFindings(log).filter(({ needsRow }) => needsRow);
 console.log(
   `${earlier.length} important and pre-existing findings of earlier reviews, which a fix may have closed.`
 );

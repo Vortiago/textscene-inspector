@@ -1,5 +1,6 @@
 import { relative, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
+import { commandLine } from '../githooks/runChecks.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { failureReason, resultOf } from './claudeSession.mjs';
 
@@ -67,14 +68,13 @@ const fixScope = (base) => [
  */
 export function reviewPrompt({ base, head, files }) {
   const isFix = ({ from }) => from !== base;
+  const diffOf = ({ from, path }) => commandLine(['git', 'diff', from, head, '--', path]);
   return [
     `/code-review high --include-nits --max-findings all ${base}...${head}`,
     '',
     'Review only these diffs. Other sessions review the other files of the change:',
     '',
-    ...files.map(
-      (file) => `- \`git diff ${file.from} ${head} -- ${file.path}\`${isFix(file) ? ', a fix' : ''}`
-    ),
+    ...files.map((file) => `- \`${diffOf(file)}\`${isFix(file) ? ', a fix' : ''}`),
     '',
     ...(files.some(isFix) ? fixScope(base) : []),
     // A nit past the limit of five comes back in the next review, as one more round.

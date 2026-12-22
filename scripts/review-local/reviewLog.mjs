@@ -6,7 +6,7 @@ const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
  * One finished session of a local review, and the findings it reported.
  *
  * @typedef {object} Review
- * @property {string} base - the commit the diff starts from.
+ * @property {string} base - the commit that the branch starts from.
  * @property {string} commit
  * @property {ReadFile[]} files
  * @property {LoggedFinding[]} findings
@@ -15,7 +15,7 @@ const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
 /**
  * @typedef {object} ReadFile
  * @property {string} path
- * @property {string} edit - git's hashes of the file's content before and after the change.
+ * @property {string} edit - git's hashes of the file's content where its diff starts and at `commit`.
  */
 
 /**

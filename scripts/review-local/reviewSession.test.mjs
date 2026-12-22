@@ -74,6 +74,12 @@ describe('reviewPrompt', () => {
     expect(prompt).toContain('only when b1 has it too');
   });
 
+  it('quotes a path for the shell, where a space would make two of it (edge case)', () => {
+    expect(promptFor({ path: "a/it's one.ts", from: 'b1' })).toContain(
+      `git diff b1 h1 -- 'a/it'\\''s one.ts'`
+    );
+  });
+
   it('asks for the block that the answer is read from', () => {
     expect(promptFor(NEW)).toContain('```json');
   });
@@ -194,8 +200,11 @@ describe('parseReviewAnswer', () => {
     expect(parseReviewAnswer(answer({ permission_denials: [refused(command)] }))).toHaveLength(1);
   });
 
-  it('reads a review that was refused a command that only holds the name of the bar', () => {
-    const command = 'git show 11484922:scripts/a.mjs > /tmp/a.mjs && grep ":REVIEW.md" /tmp/a.mjs';
+  it.each([
+    ['on one line', ' && '],
+    ['on two lines', '\n'],
+  ])('reads a review that was refused a command that only holds the name of the bar, %s', (_, between) => {
+    const command = `git show 11484922:scripts/a.mjs > /tmp/a.mjs${between}grep ":REVIEW.md" /tmp/a.mjs`;
     expect(parseReviewAnswer(answer({ permission_denials: [refused(command)] }))).toHaveLength(1);
   });
 
