@@ -13,7 +13,7 @@ import {
 } from './variantValue.js';
 import { GodotError, ParseError, refusalOf } from './parseError.js';
 import { narrowFloatToInt32 } from './intReader.js';
-import { narrowFloatToInt64, toInt32 } from './intWidth.js';
+import { narrowFloatToInt64, toInt32, toUint8 } from './intWidth.js';
 import {
   EXPECTED_TAG_OPEN,
   expectedValue,
@@ -37,11 +37,6 @@ function namedNumber(text: string): number | undefined {
 /** How a constructor argument is stored: `real_t` and `float` are single precision. */
 type Store = 'real' | 'int32' | 'int64' | 'uint8' | 'double';
 
-/** `(int64_t)` of an infinity or a NaN is INT64_MIN on x86, whose low 8 bits are 0. */
-function truncated(value: number): bigint {
-  return Number.isFinite(value) ? BigInt(Math.trunc(value)) : 0n;
-}
-
 function stored(value: number, isFloat: boolean, store: Store): number {
   switch (store) {
     case 'real':
@@ -53,7 +48,8 @@ function stored(value: number, isFloat: boolean, store: Store): number {
     case 'int32':
       return isFloat ? narrowFloatToInt32(value) : toInt32(value);
     case 'uint8':
-      return Number(BigInt.asUintN(8, truncated(value)));
+      // x86_64 has no float-to-byte cast, so a float goes through an int32 (variant.h:369-370).
+      return toUint8(isFloat ? narrowFloatToInt32(value) : value);
   }
 }
 

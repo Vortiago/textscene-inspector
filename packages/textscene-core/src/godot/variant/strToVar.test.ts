@@ -37,6 +37,15 @@ describe('strToVar', () => {
     expect(roundTrip('PackedByteArray(inf)')).toBe('PackedByteArray(0)');
   });
 
+  it.each([
+    ['257.0, -1.0, 2147483647.0', '1, 255, 255'],
+    ['2147483649.0, 4294967295.0, 4294967297.0, 1e18, 1e30', '0, 0, 0, 0, 0'],
+    ['-2147483647.0, -2147483649.0', '1, 0'],
+    ['2147483649, 4294967297, -4294967295', '1, 1, 1'],
+  ])('narrows the bytes %s through int32 where they are floats', (written, stored) => {
+    expect(roundTrip(`PackedByteArray(${written})`)).toBe(`PackedByteArray(${stored})`);
+  });
+
   it('reads strings, string names and node paths with their escapes', () => {
     expect(roundTrip('"tab\\there \\"q\\" é"')).toBe('"tab\there \\"q\\" é"');
     expect(roundTrip('&"name"')).toBe('&"name"');
