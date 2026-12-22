@@ -8,6 +8,8 @@ const BARE_NAME = /(?<![\w$`.'"-])(?:[a-z]+[A-Z][\w$]*|[A-Z][a-z\d]+[A-Z][\w$]*)
 const REJECTED_NAME = /\bnot `([A-Za-z_$][\w$]*)/g;
 /** The path of a JSDoc type names a file, and the type itself comes before or after it. */
 const TYPE_PATH = /\bimport\((['"])[^'"]*\1\)|@import\b[^'"]*(['"])[^'"]*\2/g;
+/** A path or a file name in a sentence. The extension tells it from two names with a slash between them. */
+const FILE_PATH = /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|md|css|gdshader|tscn)\b/g;
 const WORD = /[A-Za-z_$][\w$]*/g;
 
 /** Calls `visit` with `node` and with each node below it. */
@@ -61,6 +63,7 @@ function namesIn(comment) {
     ...comment
       .replace(/`[^`]*`/g, '')
       .replace(TYPE_PATH, '')
+      .replace(FILE_PATH, '')
       .matchAll(BARE_NAME),
   ].map((match) => match[0]);
   return [...new Set([...backticked, ...bare])].filter((name) => !rejected.has(name));

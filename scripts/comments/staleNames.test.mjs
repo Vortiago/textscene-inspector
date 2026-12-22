@@ -59,6 +59,19 @@ describe('staleNameFindings', () => {
     expect(staleNameFindings('file.mjs', base, head)).toHaveLength(1);
   });
 
+  it.each(['scripts/paintScene.mjs', 'paintScene.test.ts', '@textscene/core/src/paintScene.tsx'])(
+    'passes the path %s in a comment, which names a file',
+    (path) => {
+      const head = `// Draws in the order of ${path}.\nfunction draw(scene) {\n  return render(scene);\n}\n`;
+      expect(staleNamesIn(head)).toEqual([]);
+    }
+  );
+
+  it('fails a removed name at the end of a sentence, or beside another one (edge case)', () => {
+    const head = '// Draws as paintScene.\n\n// Draws as paintScene/drawScene do.\nfunction draw(scene) {}\n';
+    expect(staleNamesIn(head).map(({ line }) => line)).toEqual([1, 3]);
+  });
+
   it('passes a name the code still holds', () => {
     const head =
       '// `paintScene` draws the scene.\nfunction draw(scene) {\n  return paintScene(scene, 1);\n}\n';

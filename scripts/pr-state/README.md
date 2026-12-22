@@ -52,7 +52,7 @@ review needs none: the report lists it.
   alone does not decline a finding.
 - `filed` names the issue and the line on main that holds the fault. Fix a fault on a line that the pull
   request adds, or next to one that it removes without a new one in its place. Such a fault is filed only
-  when the reviewer calls it pre-existing.
+  when a Claude review calls it pre-existing.
 - `duplicate` names a finding whose row is `fixed`, `declined` or `filed`. Both are on one commit, or the
   fix came after both. The same finding on a commit that holds the fix is no duplicate, because the fix
   did not hold. A fault that you cannot file is no duplicate of a filed one either.

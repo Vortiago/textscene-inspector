@@ -121,6 +121,11 @@ describe('parseReviewAnswer', () => {
     }
   );
 
+  it('reads a report whose words quote the severity of a finding (edge case)', () => {
+    const result = `The test expects \`got {"severity":"nit"}\`.\n${report([reported])}`;
+    expect(parseReviewAnswer(answer({ result }))).toHaveLength(1);
+  });
+
   it.each([
     ['Important', 'important'],
     ['Pre-existing', 'pre_existing'],
@@ -217,6 +222,11 @@ describe('parseReviewAnswer', () => {
     [
       'a report with findings before its last list, which holds none',
       answer({ result: `${report([reported])}\n\nNo other finding:\n\n[]` }),
+      'It counts twice.',
+    ],
+    [
+      'a report with findings on one line before its last list',
+      answer({ result: `${JSON.stringify([reported])}\n\nNo other finding:\n\n[]` }),
       'It counts twice.',
     ],
     ['no answer', '', 'expected a JSON answer'],

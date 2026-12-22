@@ -69,8 +69,8 @@ const BAR_LEFT_OUT = /(?<!["“'‘]|`(?=REVIEW\.md ))REVIEW\.md\W{0,3}(?:wasn['
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
 
-/** The field that each finding has, in a list that reads or not. */
-const HOLDS_A_FINDING = /"severity"\s*:/;
+/** A line of a list with a finding, which a report can also quote inside a sentence. */
+const LISTS_A_FINDING = /^\s*(?:[[{].*)?"severity"\s*:/m;
 
 /** The last list of a report, which can quote another one before it, and the words around it. */
 function splitReport(report) {
@@ -129,7 +129,7 @@ export function parseReviewAnswer(text) {
     throw new Error(`the review did not follow REVIEW.md: ${result}`);
   }
   if (!list) throw new Error(`the review ended with no list of findings: ${result}`);
-  if (HOLDS_A_FINDING.test(words)) {
+  if (LISTS_A_FINDING.test(words)) {
     throw new Error(`expected every finding in the last list, found others before it: ${result}`);
   }
   return findingsOf(list);

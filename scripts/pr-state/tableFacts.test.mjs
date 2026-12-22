@@ -195,6 +195,33 @@ describe('gitFacts', () => {
     expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD~1'))).toBe(true);
   });
 
+  it('counts neither the rebased copy nor its check as new when main changed a line beside the edit', () => {
+    const { git, commit, factsNow } = pullRequest();
+    const lines = (second, fourth) => ['one', second, 'three', fourth, 'five', ''].join('\n');
+    git('checkout', '-q', 'main');
+    commit('near.test.ts', lines('two', 'four'));
+    git('checkout', '-q', '-B', 'topic');
+    const reviewed = commit('near.test.ts', lines('edited', 'four'));
+    git('checkout', '-q', 'main');
+    git('update-ref', 'refs/remotes/origin/main', commit('near.test.ts', lines('two', 'moved')));
+    git('checkout', '-q', '-B', 'topic', 'main');
+    git('cherry-pick', reviewed);
+    const { isLaterCommit, isChangedSince } = factsNow();
+    expect(isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
+    expect(isChangedSince(reviewed, 'near.test.ts')).toBe(false);
+  });
+
+  it('counts an amend of the reviewed commit that holds a fix', () => {
+    const { git, commit, reviewed, factsNow } = pullRequest();
+    git('checkout', '-q', '-B', 'topic', reviewed);
+    commit('a.test.ts', 'export const isFixed = true;\n');
+    git('reset', '-q', '--soft', 'HEAD~1');
+    git('commit', '-q', '--amend', '--no-edit');
+    const { isLaterCommit, isChangedSince } = factsNow();
+    expect(isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(true);
+    expect(isChangedSince(reviewed, 'a.test.ts')).toBe(true);
+  });
+
   it('knows a commit of this clone by its short hash, and none it does not hold', () => {
     const { reviewed, factsNow } = pullRequest();
     expect(factsNow().isKnownCommit(reviewed.slice(0, 8))).toBe(true);
@@ -205,6 +232,14 @@ describe('gitFacts', () => {
     const { isLineOnMain } = pullRequest().factsNow();
     expect([0, 4, 5].map((line) => isLineOnMain('old.ts', line))).toEqual([false, true, false]);
     expect(isLineOnMain('a.test.ts', 1)).toBe(false);
+  });
+
+  it('finds no line of an empty file on main (edge case)', () => {
+    const { git, commit, factsNow } = pullRequest();
+    git('checkout', '-q', 'main');
+    git('update-ref', 'refs/remotes/origin/main', commit('empty.ts', ''));
+    git('checkout', '-q', '-B', 'topic');
+    expect(factsNow().isLineOnMain('empty.ts', 1)).toBe(false);
   });
 
   it('finds no line of a folder on main, whose listing is no code (edge case)', () => {
@@ -225,7 +260,10 @@ describe('gitFacts', () => {
       asked.push(args);
       return '46cbf0321';
     });
-    for (const sha of ['46cbf032', '89a96e02']) facts.isLaterCommit('c1', sha);
-    expect(asked.filter((args) => args.includes('rev-list'))).toHaveLength(1);
+    facts.isLaterCommit('c1', '46cbf032');
+    const askedForOne = asked.length;
+    facts.isLaterCommit('c1', '89a96e02');
+    expect(askedForOne).toBeGreaterThan(0);
+    expect(asked).toHaveLength(askedForOne);
   });
 });
