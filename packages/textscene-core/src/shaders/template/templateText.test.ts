@@ -64,7 +64,8 @@ describe('templateText', () => {
   it.each(FOLDED_BLOCKS)('gates just the block %s folds, which opens at its %s', (constant, firstLine) => {
     const text = templateText(FORWARD_FILE)!;
 
-    expect(text.split(`if (${constant}) {\n\n\t\t${firstLine}`)).toHaveLength(2);
+    expect(text.split(`if (${constant})`)).toHaveLength(2);
+    expect(text).toContain(`if (${constant}) {\n\n\t\t${firstLine}`);
   });
 
   it.each(FOLDED_BLOCKS)('keeps the line of the block %s folds, at its %s', (_constant, firstLine) => {

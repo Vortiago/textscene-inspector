@@ -311,7 +311,6 @@ export interface TextureUnitDrop {
  */
 export function textureUnitDropOf(spatial: TranspiledSpatial): TextureUnitDrop | null {
   const { render, dropped, limit } = fitOf(spatial);
-  if (dropped.size === 0) return null;
   const bits = render ? (dropped.get(renderKeyOf(render)) ?? 0) : 0;
   if (bits === 0) return null;
   const features = DROP_ORDER.filter(({ bit }) => (bits & bit) !== 0).map(({ name }) => name);

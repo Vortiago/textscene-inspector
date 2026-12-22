@@ -47,6 +47,22 @@ describe('the separate-specular draw of a translated surface', () => {
     expect(fit).toHaveBeenCalledWith(18, 16, rebuild);
   });
 
+  it.each([true, false])("answers %s where the surface's fit answers it", (fits) => {
+    const material = materialOf(SCATTERS) as BoundNodeMaterial;
+    const separateSpecular = separateSpecularDrawOf(material)!.material as BoundNodeMaterial;
+    material.onOverTextureUnits = () => fits;
+
+    expect(separateSpecular.onOverTextureUnits?.(18, 16, () => 16)).toBe(fits);
+  });
+
+  it('answers that a program of a surface with no fit does not fit (edge case)', () => {
+    const material = materialOf(SCATTERS) as BoundNodeMaterial;
+    const separateSpecular = separateSpecularDrawOf(material)!.material as BoundNodeMaterial;
+    material.onOverTextureUnits = null;
+
+    expect(separateSpecular.onOverTextureUnits?.(18, 16, () => 16)).toBe(false);
+  });
+
   it('leaves out a surface that does not name SSS_STRENGTH', () => {
     expect(separateSpecularDrawOf(materialOf('shader_type spatial;\nvoid fragment() {}'))).toBeNull();
   });

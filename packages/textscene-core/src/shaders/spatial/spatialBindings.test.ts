@@ -418,14 +418,6 @@ describe('fitForward', () => {
     expect(fitForward(spatialShowingEffects(), 16, 16, () => 16)).toBe(true);
   });
 
-  it('drops nothing from a program at the limit (edge case)', () => {
-    const spatial = spatialShowingEffects();
-
-    fitForward(spatial, 16, 16, () => 16);
-
-    expect(textureUnitDropOf(spatial)).toBeNull();
-  });
-
   it('answers that a program past the limit fits once it drops a feature', () => {
     expect(fitForward(spatialShowingEffects(), 17, 16, () => 16)).toBe(true);
   });

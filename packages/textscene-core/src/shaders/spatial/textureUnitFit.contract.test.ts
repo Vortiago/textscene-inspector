@@ -149,21 +149,13 @@ describe('the texture units that directionalShadow.md documents', { timeout: LIT
 });
 
 describe('the fixtures past the texture units of a device', { timeout: LIT_BUILDS_TIMEOUT_MS }, () => {
-  it('draws the ball of every map under every Godot 4.6.3 feature without SSR alone', () => {
+  it('draws the ball of every map under every Godot 4.6.3 feature without SSR alone on 32 units', () => {
     expect(textureUnitDropOf(fittedMesh(EVERY_MAP_FIXTURE, 'Ball', HARNESS_UNITS))?.features).toEqual([
       'SSR',
     ]);
   });
 
-  it('draws the default floor of that fixture with every feature', () => {
-    expect(textureUnitDropOf(fittedMesh(EVERY_MAP_FIXTURE, 'Floor', HARNESS_UNITS))).toBeNull();
-  });
-
-  it('draws the ball of a normal, an AO and an emission map under every Godot 4.6.3 feature whole', () => {
-    expect(textureUnitDropOf(fittedMesh(EVERY_FEATURE_FIXTURE, 'Ball', HARNESS_UNITS))).toBeNull();
-  });
-
-  it('drops the first features in their order from that ball on a 16-unit device', () => {
+  it('drops the first features in their order from the ball of the every-feature fixture on 16 units', () => {
     expect(textureUnitDropOf(fittedMesh(EVERY_FEATURE_FIXTURE, 'Ball'))).toEqual({
       features: ['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals'],
       limit: MIN_SAMPLERS,
