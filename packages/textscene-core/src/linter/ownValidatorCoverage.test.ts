@@ -130,12 +130,9 @@ const UNDECLARED_RESOURCES: readonly string[] = [
   'ArrayMesh',
   'AtlasTexture',
   'BoxMesh',
-  'BoxShape3D',
   'CanvasItemMaterial',
   'CapsuleMesh',
   'CompressedTexture2D',
-  'ConcavePolygonShape3D',
-  'ConvexPolygonShape3D',
   'Curve',
   'Curve2D',
   'Curve3D',
@@ -145,16 +142,13 @@ const UNDECLARED_RESOURCES: readonly string[] = [
   'GradientTexture2D',
   'ImageTexture',
   'NoiseTexture2D',
-  'PackedScene',
   'PanoramaSkyMaterial',
   'PhysicalSkyMaterial',
   'PrismMesh',
   'ProceduralSkyMaterial',
   'QuadMesh',
-  'RectangleShape2D',
   'ShaderMaterial',
   'SphereMesh',
-  'SpriteFrames',
   'StandardMaterial3D',
   'StyleBoxEmpty',
   'StyleBoxFlat',
@@ -223,7 +217,7 @@ describe('own-validator coverage for resource slices', () => {
     // The ratchet, exact rather than a ceiling: a ceiling above the current length is
     // a free slot for the next unvalidated slice. Raising it records slices that draw
     // without validating, and the only correct edit afterwards is lowering it.
-    expect(UNDECLARED_RESOURCES.length).toBe(40);
+    expect(UNDECLARED_RESOURCES.length).toBe(34);
   });
 
   it('resolves every own capture row of a claimed resource to a check', () => {

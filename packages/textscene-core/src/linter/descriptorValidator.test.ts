@@ -277,6 +277,37 @@ describe('the hand row folds into the same check', () => {
     expectAccepted(validator('loop_begin', '4294967296', 1));
   });
 
+  it('bounds each component of a vector at the end the setter states', () => {
+    const cite = 'rectangle_shape_2d.cpp:61';
+    const validator = descriptorValidator({
+      ...descriptorOf('RectangleShape2D', 'size'),
+      facts: { setter: { cite, min: { at: 0 } } },
+    })!;
+    expectError(validator('size', 'Vector2(1, -1)', 1), '>= 0');
+    expectAccepted(validator('size', 'Vector2(1, 0)', 1));
+    expect(validator.grounding).toEqual({ kind: 'enforced', cite });
+  });
+
+  it('raises the hint ends of a vector when the setter refuses outside them', () => {
+    const validator = descriptorValidator({
+      ...descriptorOf('MeshTexture', 'image_size'),
+      facts: { setter: { cite: 'f.cpp:1' } },
+    })!;
+    expectError(validator('image_size', 'Vector2(64, 20000)', 1), '16384');
+  });
+
+  // `v.boundedVector2` holds one inclusive threshold for each end.
+  it.each([
+    ['an exclusive end', 'RectangleShape2D', 'size', { min: { at: 0, exclusive: true } }],
+    ['an end beside a hint range', 'MeshTexture', 'image_size', { min: { at: -1 } }],
+    ['no end, where the hint has none either', 'RectangleShape2D', 'size', {}],
+  ])('refuses a vector setter with %s', (_case, className, key, ends) => {
+    const facts = { setter: { cite: 'f.cpp:1', ...ends } };
+    expect(() => descriptorValidator({ ...descriptorOf(className, key), facts })).toThrow(
+      `${className}.${key}`
+    );
+  });
+
   it('refuses a hand row on a type with no bound to carry it', () => {
     expect(() =>
       descriptorValidator({ ...descriptorOf('BoxMesh', 'size'), facts: { message: 'm' } })

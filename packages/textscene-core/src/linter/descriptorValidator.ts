@@ -182,16 +182,29 @@ function floatValidator(descriptor: PropertyDescriptor): PropertyValidator {
   });
 }
 
+// `v.boundedVector*` holds one inclusive threshold for each end: the hint's, or the setter's without a hint.
+function vectorEnds(descriptor: PropertyDescriptor, hint: Ends): Ends {
+  const setter = descriptor.facts?.setter;
+  if (!setter || (!setter.min && !setter.max)) return hint;
+  const isHinted = hint.min !== undefined || hint.max !== undefined;
+  if (isHinted || setter.min?.exclusive || setter.max?.exclusive) refuseFacts(descriptor, []);
+  return { min: setter.min?.at, max: setter.max?.at };
+}
+
 function floatVectorValidator(
   descriptor: PropertyDescriptor,
   plain: (name: string) => PropertyValidator,
   bounded: typeof v.boundedVector3
 ): PropertyValidator {
-  refuseFacts(descriptor, []);
+  refuseFacts(descriptor, ['setter']);
   const name = descriptor.property.name;
-  const range = rangeOf(descriptor.property);
-  if (!range || (range.min === undefined && range.max === undefined)) return plain(name);
-  return bounded(name, { min: range.min, max: range.max, ...grounding(descriptor, range) });
+  const { min, max } = rangeOf(descriptor.property) ?? {};
+  const ends = vectorEnds(descriptor, { min, max });
+  if (ends.min === undefined && ends.max === undefined) {
+    refuseFacts(descriptor, []);
+    return plain(name);
+  }
+  return bounded(name, { ...ends, ...grounding(descriptor, { min, max }) });
 }
 
 // `24/17:Font` names a class, `27/0:` a Variant type with its own hint, and `Image` a class alone.
