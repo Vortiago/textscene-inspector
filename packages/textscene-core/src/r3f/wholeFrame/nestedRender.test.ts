@@ -221,9 +221,9 @@ it(
     expect(firstChange(plain, outer)).toBeNull();
     expect(new Set([...inner, frames.copy()].map(statesOf)).size).toBe(1);
     // A block of the scene holds the size of the target, which a caster draws in the atlas.
-    const byViewport = Object.values(Object.groupBy(inner, ([draw]) => String(draw!.state.viewport)));
-    const lookCounts = byViewport.map((renders) => new Set(renders!.map(valuesOf)).size);
-    expect(Math.max(...lookCounts)).toBe(1);
+    const viewportOf = ([draw]: readonly GlDraw[]) => String(draw!.state.viewport);
+    const looks = new Set(inner.map((draws) => `${viewportOf(draws)}: ${valuesOf(draws)}`));
+    expect(looks.size).toBe(new Set(inner.map(viewportOf)).size);
   },
   WHOLE_FRAME_TIMEOUT
 );
