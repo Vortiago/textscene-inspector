@@ -124,6 +124,8 @@ export default defineConfig({
     maxWorkers,
     fileParallelism: true,
     maxConcurrency: 15,
+    // A test that parses a source tree takes up to 10 s, and three times that on a loaded machine.
+    testTimeout: 60_000,
     vmMemoryLimit,
     // Keeps each module's transform in node_modules/.vitest-cache, so the next run skips it.
     fsModuleCache: true,

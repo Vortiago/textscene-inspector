@@ -29,6 +29,12 @@ describe('maxWorkersFor', () => {
   });
 });
 
+describe('the shared configuration', () => {
+  it('gives a test a minute, as a scan of a source tree passes 5 s on a loaded machine', ({ task }) => {
+    expect(task.timeout).toBe(60_000);
+  });
+});
+
 describe('vmMemoryLimitFor', () => {
   it('recycles a worker at 70% of the V8 heap limit below the per-worker budget', () => {
     expect(vmMemoryLimitFor(1.5 * GB)).toBe('1075MB');
