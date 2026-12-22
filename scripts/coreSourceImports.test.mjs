@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { coreImportsOf, exportsOf, relativeValueImportsOf } from './coreSourceImports.mjs';
-import { git } from './githooks/changes.mjs';
+import { trackedFiles } from './githooks/changes.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -15,9 +15,9 @@ const BUILT = /\/dist\//;
 const NODE_SCRIPT = /\bnode (?:--[\w-]+ )*([\w./-]+\.m?js)\b/g;
 
 function uncheckedModules() {
-  return git('-C', REPO_ROOT, 'ls-files', '-z')
-    .split('\0')
-    .filter((file) => UNCHECKED_MODULE.test(file) && !/^packages\/[^/]+\/src\//.test(file));
+  return trackedFiles().filter(
+    (file) => UNCHECKED_MODULE.test(file) && !/^packages\/[^/]+\/src\//.test(file)
+  );
 }
 
 /** The core source file a specifier names, or nothing when no file exists there. */

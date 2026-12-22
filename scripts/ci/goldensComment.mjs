@@ -5,7 +5,8 @@
  * Cloudflare Pages deploy. CI passes `git diff --name-status --no-renames` on stdin.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
 import { PREVIEW_URL } from '../compare-docs/gallery/vocabulary.mjs';
 import { CHANGES, changedEntries } from '../gitNameStatus.mjs';
@@ -88,17 +89,17 @@ function fold(table, goldens) {
   return `<details><summary>${goldens.length} goldens: ${counts.join(', ')}</summary>\n\n${table}\n\n</details>`;
 }
 
-function main() {
+async function main() {
   const [outputPath] = process.argv.slice(2);
   const pullRequest = {
     repository: process.env.REPOSITORY,
     number: Number(process.env.PR_NUMBER),
     branch: process.env.BRANCH,
   };
-  const comment = goldensComment(readFileSync(0, 'utf8'), GOLDEN_SCENES, pullRequest);
+  const comment = goldensComment(await text(process.stdin), GOLDEN_SCENES, pullRequest);
   // An empty file tells the workflow to delete a comment an earlier push left.
   writeFileSync(outputPath, comment ?? '');
   console.error(`[goldensComment] ${comment ? 'wrote' : 'no goldens touched,'} ${outputPath}`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

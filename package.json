@@ -18,6 +18,7 @@
     "test:unit": "vitest run",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
+    "test:documents": "node scripts/ci/documentTests.mjs",
     "test:godot-ref": "vitest run --config scripts/godot-ref/vitest.config.ts",
     "preview:test": "pnpm --filter @textscene/web-previewer preview",
     "lint": "eslint --cache .",

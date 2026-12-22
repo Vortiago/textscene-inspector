@@ -5,8 +5,8 @@
  * `FULL_VALIDATE=1 git push` runs the full `pnpm validate` instead, tests and packaging included.
  */
 
-import { readFileSync } from 'node:fs';
 import process from 'node:process';
+import { text } from 'node:stream/consumers';
 import { git, planForFiles } from './changes.mjs';
 import { pushedRanges } from './pushedRanges.mjs';
 import { runChecks } from './runChecks.mjs';
@@ -14,6 +14,6 @@ import { runChecks } from './runChecks.mjs';
 if (process.env.FULL_VALIDATE === '1') {
   process.exitCode = runChecks('pre-push', [['pnpm', 'validate']]);
 } else {
-  const plan = planForFiles(pushedRanges(readFileSync(0, 'utf8'), git));
+  const plan = planForFiles(pushedRanges(await text(process.stdin), git));
   process.exitCode = runChecks('pre-push', plan, 'pnpm check');
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { CHECKOUT_CONTROLS, ENV_CONTROLS } from './godot-source-decoupling.controls.mjs';
-import { git } from './githooks/changes.mjs';
+import { trackedFiles } from './githooks/changes.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -90,11 +90,7 @@ const SKIP_EXT = new Set([
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
-/** Every tracked file: the guard is about the repo as shipped, not the worktree. */
-function trackedFiles() {
-  return git('-C', REPO_ROOT, 'ls-files', '-z').split('\0').filter(Boolean);
-}
-
+/** The guard is about the repo as shipped, so it reads the tracked files and not the worktree. */
 function scannableFiles() {
   return trackedFiles().filter((rel) => {
     if (SKIP_EXT.has(extname(rel).toLowerCase())) return false;

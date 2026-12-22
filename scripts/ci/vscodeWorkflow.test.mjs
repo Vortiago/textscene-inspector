@@ -54,9 +54,8 @@ function runStep(step, env) {
 }
 
 describe('VS Code CI versions', () => {
-  it('runs one standalone lookup unless the change is shader-only', () => {
+  it('runs one standalone lookup', () => {
     expect(dependencies(lookup)).toEqual(['changes']);
-    expect(lookup.if).toBe("needs.changes.outputs.shader-only != 'true'");
     expect(lookup.strategy).toBeUndefined();
     expect(lookup.steps).toMatchObject([
       { uses: expect.stringMatching(/^actions\/checkout@/) },
@@ -69,10 +68,6 @@ describe('VS Code CI versions', () => {
   it('limits lookup dependencies to the two editor jobs and the CI gate', () => {
     const consumers = Object.keys(jobs).filter((key) => dependencies(jobs[key]).includes('vscode-stable'));
     expect(new Set(consumers)).toEqual(new Set(['integration', 'installed', 'ci-ok']));
-  });
-
-  it('allows the CI gate to skip the lookup only for shader changes', () => {
-    expect(jobs['ci-ok'].steps[0].run).toContain('"vscode-stable": $shaderOnly');
   });
 
   it('keeps the stable platforms and both Linux minimum builds', () => {
@@ -103,7 +98,6 @@ describe('VS Code CI versions', () => {
 
     it('allows min on lookup failure while requiring the other dependencies', () => {
       expect(job.if).toContain('!cancelled()');
-      expect(job.if).toContain("needs.changes.outputs.shader-only != 'true'");
       expect(job.if).not.toContain('needs.vscode-stable');
       expect(job.strategy['fail-fast']).toBe(false);
       for (const need of dependencies(job).filter((key) => key !== 'vscode-stable')) {

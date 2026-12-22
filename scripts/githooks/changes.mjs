@@ -8,6 +8,7 @@ import { isBundleInput } from '../check-bundle-size/bundleInputs.mjs';
 import { changedEntries } from '../gitNameStatus.mjs';
 import { isEngineTestInput } from '../godot-ref/engineTestInputs.mjs';
 import { hasEngine } from '../godot-ref/engineTools.mjs';
+import { REPO_ROOT } from '../repoRoot.mjs';
 import { readTestsBeside } from './colocatedTests.mjs';
 import { isNegativeFixture } from './negativeFixtures.mjs';
 import { planChecks, STATIC_GATE } from './prePushPlan.mjs';
@@ -25,6 +26,11 @@ export function git(...args) {
     stdio: ['ignore', 'pipe', 'ignore'],
     maxBuffer: MAX_OUTPUT_BYTES,
   }).trim();
+}
+
+/** The repo-relative path of each file git tracks. */
+export function trackedFiles() {
+  return git('-C', REPO_ROOT, 'ls-files', '-z').split('\0').filter(Boolean);
 }
 
 /**

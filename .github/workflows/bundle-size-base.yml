@@ -1,9 +1,9 @@
 name: Bundle size of the base
 
-# Measures each push to a branch that pull requests target, for bundle-size-comment.yml (ADR-0090).
+# Measures each push to main, for bundle-size-comment.yml (ADR-0090).
 on:
   push:
-    branches: [main, feature/shader-translator]
+    branches: [main]
 
 # No concurrency group: a pull request compares with its own base commit, so each push keeps its measure.
 

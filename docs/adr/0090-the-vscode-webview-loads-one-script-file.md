@@ -39,15 +39,13 @@ webview script and the public web previewer's first paint. These budgets replace
   budget, as a change to `budgets.mjs` alone, at most once per milestone.
 - Each pull request gets a "Bundle size" comment (`.github/workflows/bundle-size-comment.yml`) with
   the bytes each bundle adds against its base, the budget and the headroom. The base's measures come
-  from `.github/workflows/bundle-size-base.yml`, which runs on each push to `main` and
-  `feature/shader-translator`. When the base commit has no measure yet, the comment compares with the
-  newest older measure and says so. The comment works for a pull request from a fork.
+  from `.github/workflows/bundle-size-base.yml`, which runs on each push to `main`. When the base
+  commit has no measure yet, the comment compares with the newest older measure and says so. The
+  comment works for a pull request from a fork.
 - The comment reads the budgets from the pull request's own CI run, which a fork controls. The
   change to `budgets.mjs` in the diff is what shows a raised budget.
 - A pull request that adds bytes says in its description what it tried to remove them. A review
   fails growth that has no reason.
-- Each branch keeps its own budgets. A merge between the branches keeps the budgets of the branch
-  it merges into, and the owner sets new budgets when the shader port reaches `main`.
 
 A budget is the measured size when the owner sets it, plus the planned growth of the milestone. The
 planned growth is the number of planned changes times the median growth of one change. On

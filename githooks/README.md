@@ -12,7 +12,8 @@ printed order.
 
 The pre-push hook runs the tests beside each pushed file: `Name.test.ts` and `Name.*.test.ts`
 beside `Name.ts`, and each pushed test file. CI runs the whole suite, the builds and the packaging
-on each pull request and on `main`. To run every test that imports a file, run
+on each pull request and on `main`. For a pull request that changes documents alone, it runs the
+static checks and `pnpm test:documents`. To run every test that imports a file, run
 `pnpm exec vitest related --run <files>`.
 
 A push also runs each test that scans a whole tree when it changes or deletes a file in that tree.

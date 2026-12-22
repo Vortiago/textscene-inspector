@@ -445,6 +445,12 @@ const RAW_SEVERITY_ASSERTION = {
     "Assert a tier with expect(diagnostic).toBeAtTier(tier). A raw severity read records no tier, so the test title's tier goes unchecked.",
 };
 
+/** Any import of `node:process` opens stdin without blocking, and a read before the writer throws EAGAIN. */
+const SYNC_STDIN_READ = {
+  selector: "CallExpression[callee.name='readFileSync'][arguments.0.value=0]",
+  message: "Read stdin with `await text(process.stdin)` from 'node:stream/consumers'.",
+};
+
 /**
  * The ESLint configuration for the monorepo. The TypeScript parser runs without type information:
  * no rule here reads types, and a type-aware parse costs a whole TypeScript program per run.
@@ -956,6 +962,7 @@ export default [
         ...globals.node,
       },
     },
+    rules: { 'no-restricted-syntax': ['error', SYNC_STDIN_READ] },
   },
 
   // A render worker answers a click or a key after its frame, which a fixed wait outlasts only on a fast GPU.
@@ -965,6 +972,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
+        SYNC_STDIN_READ,
         {
           selector:
             "CallExpression[callee.property.name='waitForTimeout'][arguments.0.name='SELECT_SETTLE_MS']",

@@ -6,7 +6,8 @@
  * `key=<hash>` to $GITHUB_OUTPUT.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import process from 'node:process';
+import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
 import { rendersGoldens } from './visualScope.mjs';
 
@@ -21,8 +22,8 @@ export function renderInputsKey(treeListing) {
   return createHash('sha256').update(renderingLines.join('\n')).digest('hex');
 }
 
-function main() {
-  console.log(`key=${renderInputsKey(readFileSync(0, 'utf8'))}`);
+async function main() {
+  console.log(`key=${renderInputsKey(await text(process.stdin))}`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
