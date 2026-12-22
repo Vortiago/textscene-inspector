@@ -84,7 +84,7 @@ export const DROP_ORDER: readonly DroppableFeature[] = [
     bit: REFLECTION_PROBES,
     units: 1,
     godot: 'scene_forward_lights_inc.glsl:963, 988',
-    isShownIn: ({ holdsReflectionProbes }) => holdsReflectionProbes !== false,
+    isShownIn: ({ holdsReflectionProbes }) => holdsReflectionProbes === true,
   },
   {
     name: 'positional soft shadows',
@@ -145,7 +145,7 @@ export function fittedRender(render: SpecialisedRender, dropped: number): Specia
     screenSpaceEffects: fittedScreenSpace(render.screenSpaceEffects, dropped),
     volumetricFog: (dropped & VOLUMETRIC_FOG) === 0 ? render.volumetricFog : undefined,
     holdsDecals: (dropped & DECALS) === 0 && render.holdsDecals,
-    holdsReflectionProbes: (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes !== false,
+    holdsReflectionProbes: (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes === true,
     drawsDirectionalSoftShadows:
       (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows,
     quality: render.quality,
@@ -156,23 +156,24 @@ export function fittedRender(render: SpecialisedRender, dropped: number): Specia
   return fitted;
 }
 
-/** @perFrame */
+/**
+ * Only the members `screenSpaceFlags` reads change: the textures bind from the scene, not from a render.
+ * @perFrame
+ */
 function fittedScreenSpace(
   effects: ScreenSpaceEffects | undefined,
   dropped: number
 ): ScreenSpaceEffects | undefined {
   if (!effects || (dropped & SCREEN_SPACE) === 0) return effects;
-  const keepsOcclusion = (dropped & SSAO) === 0;
-  const keepsReflection = (dropped & SSR) === 0;
   return {
-    showsOcclusion: keepsOcclusion && effects.showsOcclusion,
-    occlusion: keepsOcclusion ? effects.occlusion : null,
+    showsOcclusion: (dropped & SSAO) === 0 && effects.showsOcclusion,
+    occlusion: effects.occlusion,
     lightAffect: effects.lightAffect,
     aoChannelAffect: effects.aoChannelAffect,
     indirectLight: (dropped & SSIL) === 0 ? effects.indirectLight : null,
-    reflection: keepsReflection ? effects.reflection : null,
-    reflectionMipLevel: keepsReflection ? effects.reflectionMipLevel : null,
-    resolvesReflection: keepsReflection && effects.resolvesReflection,
+    reflection: (dropped & SSR) === 0 ? effects.reflection : null,
+    reflectionMipLevel: effects.reflectionMipLevel,
+    resolvesReflection: effects.resolvesReflection,
   };
 }
 
@@ -252,6 +253,7 @@ export interface TextureUnitDrop {
  */
 export function textureUnitDropOf(spatial: TranspiledSpatial): TextureUnitDrop | null {
   const { render, dropped, limit } = fitOf(spatial);
+  if (dropped.size === 0) return null;
   const bits = render ? (dropped.get(renderKeyOf(render)) ?? 0) : 0;
   if (bits === 0) return null;
   const features = DROP_ORDER.filter(({ bit }) => (bits & bit) !== 0).map(({ name }) => name);

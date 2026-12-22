@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
 import { baseMaterialSurface } from '../material/baseMaterialShader.js';
-import { samplersOf } from '../template/programLimits.testkit.js';
+import { MIN_SAMPLERS, samplersOf } from '../template/programLimits.testkit.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
+import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
 import { specialiseSpatial } from './spatialBindings.js';
 import {
   DROP_ORDER,
+  dropNextFeatures,
   featuresToDrop,
   fittedRender,
+  fittedRenderOf,
   shownFeatures,
   textureUnitDropOf,
 } from './textureUnitFit.js';
@@ -16,29 +19,12 @@ import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js'
 
 const BARE: SpecialisedRender = { drawsDirectionalSoftShadows: false, directionalLights: [] };
 
-const NOTHING_SHOWN: SpecialisedRender = { ...BARE, holdsReflectionProbes: false };
-
 /** A render that shows every feature a lit program can drop. */
 const EVERY_FEATURE: SpecialisedRender = {
   drawsDirectionalSoftShadows: true,
   directionalLights: [],
-  screenSpaceEffects: {
-    showsOcclusion: true,
-    occlusion: new THREE.Texture(),
-    lightAffect: 0,
-    aoChannelAffect: 0,
-    indirectLight: new THREE.Texture(),
-    reflection: new THREE.Texture(),
-    reflectionMipLevel: new THREE.Texture(),
-    resolvesReflection: true,
-  },
-  volumetricFog: {
-    volume: new THREE.Data3DTexture(),
-    inverseLength: 1,
-    inverseDetailSpread: 1,
-    skyAffect: 1,
-    isLegacyBlending: false,
-  },
+  screenSpaceEffects: EVERY_SCREEN_SPACE_EFFECT,
+  volumetricFog: VOLUMETRIC_FOG,
   holdsDecals: true,
   pairedLights: { hasSoftShadows: true, hasProjector: true },
   drawsAreaLights: true,
@@ -46,9 +32,6 @@ const EVERY_FEATURE: SpecialisedRender = {
 };
 
 const EVERY_BIT = DROP_ORDER.reduce((bits, feature) => bits | feature.bit, 0);
-
-/** The texture units of the devices WebGL 2 promises the least, as ANGLE on Direct3D 11 gives. */
-const DEVICE_UNITS = 16;
 
 /** A lit StandardMaterial3D with no map. */
 const litSpatial = (): TranspiledSpatial =>
@@ -64,12 +47,13 @@ function litSamplers(render: SpecialisedRender): number {
   return samplersNow(spatial);
 }
 
-/** The samplers of the program `spatial` builds once it refits as the nodes handler asks it to. */
-function fittedSamplers(spatial: TranspiledSpatial): number {
+/** `spatial` specialised for `render`, then refitted as the nodes handler asks on a 16-unit device. */
+function fitted(render: SpecialisedRender, spatial = litSpatial()): TranspiledSpatial {
+  specialiseSpatial(spatial, render);
   let samplers = samplersNow(spatial);
-  while (samplers > DEVICE_UNITS && spatial.material.onOverTextureUnits?.(samplers, DEVICE_UNITS))
+  while (samplers > MIN_SAMPLERS && spatial.material.onOverTextureUnits?.(samplers, MIN_SAMPLERS))
     samplers = samplersNow(spatial);
-  return samplers;
+  return spatial;
 }
 
 /** A spatial shader whose own 20 maps pass the device's units with no scene feature shown. */
@@ -101,7 +85,7 @@ describe('each feature a lit program drops', () => {
   );
 
   it('reads with every feature dropped what a render that shows none reads', () => {
-    expect(litSamplers(fittedRender(EVERY_FEATURE, EVERY_BIT))).toBe(litSamplers(NOTHING_SHOWN));
+    expect(litSamplers(fittedRender(EVERY_FEATURE, EVERY_BIT))).toBe(litSamplers(BARE));
   });
 });
 
@@ -110,12 +94,8 @@ describe('shownFeatures', () => {
     expect(shownFeatures(EVERY_FEATURE)).toBe(EVERY_BIT);
   });
 
-  it('shows the reflection probes of a render that leaves out whether the scene holds one', () => {
-    expect(shownFeatures(BARE)).toBe(bitOf('reflection probes'));
-  });
-
-  it('shows no feature of a render whose scene holds no probe and shows nothing else (edge case)', () => {
-    expect(shownFeatures(NOTHING_SHOWN)).toBe(0);
+  it('shows no feature of a render that leaves each one out (edge case)', () => {
+    expect(shownFeatures(BARE)).toBe(0);
   });
 });
 
@@ -158,9 +138,9 @@ describe('fittedRender', () => {
     const fog = { mode: 1, color: new THREE.Color(), sunScatter: 0 } as unknown as SpecialisedRender['fog'];
     const render = { ...EVERY_FEATURE, fog, usesLightmap: true, quality: undefined };
 
-    const fitted = fittedRender(render, EVERY_BIT);
+    const kept = fittedRender(render, EVERY_BIT);
 
-    expect([fitted.fog, fitted.usesLightmap, fitted.directionalLights]).toEqual([
+    expect([kept.fog, kept.usesLightmap, kept.directionalLights]).toEqual([
       fog,
       true,
       render.directionalLights,
@@ -168,50 +148,76 @@ describe('fittedRender', () => {
   });
 });
 
+describe('fittedRenderOf', () => {
+  it('hands on the render itself for a spatial that dropped nothing', () => {
+    expect(fittedRenderOf({} as TranspiledSpatial, EVERY_FEATURE)).toBe(EVERY_FEATURE);
+  });
+
+  it('hides the features dropped for the render', () => {
+    const spatial = {} as TranspiledSpatial;
+    fittedRenderOf(spatial, EVERY_FEATURE);
+    dropNextFeatures(spatial, MIN_SAMPLERS + 2, MIN_SAMPLERS);
+
+    expect(shownFeatures(fittedRenderOf(spatial, EVERY_FEATURE))).toBe(EVERY_BIT & ~bitOf('SSR'));
+  });
+
+  it('keeps a render of other shown features whole (edge case)', () => {
+    const spatial = {} as TranspiledSpatial;
+    fittedRenderOf(spatial, EVERY_FEATURE);
+    dropNextFeatures(spatial, MIN_SAMPLERS + 2, MIN_SAMPLERS);
+    const withoutFog = { ...EVERY_FEATURE, volumetricFog: undefined };
+
+    expect(fittedRenderOf(spatial, withoutFog)).toBe(withoutFog);
+  });
+});
+
+describe('dropNextFeatures', () => {
+  it('hands back the last render, to specialise again', () => {
+    const spatial = {} as TranspiledSpatial;
+    fittedRenderOf(spatial, EVERY_FEATURE);
+
+    expect(dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS)).toBe(EVERY_FEATURE);
+  });
+
+  it('drops nothing from a spatial with no render yet', () => {
+    expect(dropNextFeatures({} as TranspiledSpatial, MIN_SAMPLERS + 1, MIN_SAMPLERS)).toBeNull();
+  });
+
+  it('drops nothing from a render that shows no feature (edge case)', () => {
+    const spatial = {} as TranspiledSpatial;
+    fittedRenderOf(spatial, BARE);
+
+    expect(dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS)).toBeNull();
+  });
+});
+
 describe('a lit program past the texture units of a 16-unit device', () => {
   it('drops features until the program fits', () => {
-    const spatial = litSpatial();
-    specialiseSpatial(spatial, EVERY_FEATURE);
-
-    expect(fittedSamplers(spatial)).toBeLessThanOrEqual(DEVICE_UNITS);
+    expect(samplersNow(fitted(EVERY_FEATURE))).toBeLessThanOrEqual(MIN_SAMPLERS);
   });
 
   it('names the features it drops in their order, with the limit', () => {
-    const spatial = litSpatial();
-    specialiseSpatial(spatial, EVERY_FEATURE);
-    fittedSamplers(spatial);
-
-    expect(textureUnitDropOf(spatial)).toEqual({
+    expect(textureUnitDropOf(fitted(EVERY_FEATURE))).toEqual({
       features: ['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals'],
-      limit: DEVICE_UNITS,
+      limit: MIN_SAMPLERS,
     });
   });
 
   it('drops nothing from a program that fits', () => {
-    const spatial = litSpatial();
-    specialiseSpatial(spatial, NOTHING_SHOWN);
-    fittedSamplers(spatial);
-
-    expect(textureUnitDropOf(spatial)).toBeNull();
+    expect(textureUnitDropOf(fitted(BARE))).toBeNull();
   });
 
   it('builds the next program of the same render without the features it dropped', () => {
-    const spatial = litSpatial();
-    specialiseSpatial(spatial, EVERY_FEATURE);
-    fittedSamplers(spatial);
-    specialiseSpatial(spatial, NOTHING_SHOWN);
+    const spatial = fitted(EVERY_FEATURE);
+    specialiseSpatial(spatial, BARE);
 
     specialiseSpatial(spatial, EVERY_FEATURE);
 
-    expect(samplersNow(spatial)).toBeLessThanOrEqual(DEVICE_UNITS);
+    expect(samplersNow(spatial)).toBeLessThanOrEqual(MIN_SAMPLERS);
   });
 
   it('fits a lightmapped draw of the same features apart, as its lightmap takes two more units', () => {
-    const spatial = litSpatial();
-    specialiseSpatial(spatial, EVERY_FEATURE);
-    fittedSamplers(spatial);
-    specialiseSpatial(spatial, { ...EVERY_FEATURE, usesLightmap: true });
-    fittedSamplers(spatial);
+    const spatial = fitted({ ...EVERY_FEATURE, usesLightmap: true }, fitted(EVERY_FEATURE));
 
     expect(textureUnitDropOf(spatial)?.features).toEqual([
       'SSR',
@@ -224,9 +230,7 @@ describe('a lit program past the texture units of a 16-unit device', () => {
   });
 
   it('drops every feature from a material whose own maps pass the limit (edge case)', () => {
-    const spatial = transpileSpatial(MANY_MAPS);
-    specialiseSpatial(spatial, EVERY_FEATURE);
-    fittedSamplers(spatial);
+    const spatial = fitted(EVERY_FEATURE, transpileSpatial(MANY_MAPS));
 
     expect(textureUnitDropOf(spatial)?.features).toEqual(DROP_ORDER.map((feature) => feature.name));
   });
@@ -235,13 +239,5 @@ describe('a lit program past the texture units of a 16-unit device', () => {
     const spatial = transpileSpatial(MANY_MAPS, { renderingMethod: 'gl_compatibility' });
 
     expect(spatial.material.onOverTextureUnits).toBeNull();
-  });
-
-  it('asks for no other build once it has nothing left to drop (edge case)', () => {
-    const spatial = transpileSpatial(MANY_MAPS);
-    specialiseSpatial(spatial, EVERY_FEATURE);
-    const samplers = fittedSamplers(spatial);
-
-    expect(spatial.material.onOverTextureUnits?.(samplers, DEVICE_UNITS)).toBe(false);
   });
 });

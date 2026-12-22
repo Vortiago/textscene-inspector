@@ -6,9 +6,11 @@ import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import {
   SCENE_BINDINGS,
   beforeEachDraw,
+  refitForward,
   specialiseSpatial,
   writeSpatialBindings,
 } from './spatialBindings.js';
+import { EVERY_SCREEN_SPACE_EFFECT } from './sceneFeatures.testkit.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
 import { renderInGodotRows } from '../pipeline/godotRows.js';
@@ -355,6 +357,18 @@ describe('the fog bindings', () => {
     expect(spatial.material.fragmentNode).not.toBe(before);
   });
 
+  it('keeps the staged program of a lit material in a scene that holds no decal or probe', () => {
+    const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n');
+    const before = spatial.material.fragmentNode;
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      directionalLights: [],
+      holdsDecals: false,
+      holdsReflectionProbes: false,
+    });
+    expect(spatial.material.fragmentNode).toBe(before);
+  });
+
   it('ends a depth fog with no end at the far plane', () => {
     const { value } = written({ fog: DEPTH_FOG });
     expect([value('fog_depth_begin'), value('fog_depth_end')]).toEqual([10, 4000]);
@@ -384,6 +398,34 @@ const SUN: DirectionalLight = {
   bakeMode: 1,
   volumetricFogEnergy: 3,
 };
+
+describe('refitForward', () => {
+  const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
+
+  it('specialises a program past the limit again, without its first scene feature', () => {
+    const spatial = transpileSpatial(LIT);
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      directionalLights: [],
+      screenSpaceEffects: EVERY_SCREEN_SPACE_EFFECT,
+    });
+    const before = spatial.material.fragmentNode;
+
+    expect(refitForward(spatial, 17, 16)).toBe(true);
+    expect(spatial.material.fragmentNode).not.toBe(before);
+  });
+
+  it('refuses a spatial with no render yet', () => {
+    expect(refitForward(transpileSpatial(LIT), 17, 16)).toBe(false);
+  });
+
+  it('refuses a render that shows no scene feature (edge case)', () => {
+    const spatial = transpileSpatial(LIT);
+    specialiseSpatial(spatial, { drawsDirectionalSoftShadows: false, directionalLights: [] });
+
+    expect(refitForward(spatial, 17, 16)).toBe(false);
+  });
+});
 
 describe('the directional light bindings', () => {
   it('counts the lights that light surfaces', () => {

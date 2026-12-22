@@ -24,7 +24,7 @@ function separateSpecularMaterial(
 ): BoundNodeMaterial {
   const drawn = prepassMaterial(material, shader, 'separate-specular');
   // It reads the surface's specialisations, so a refit of the surface's render fits both programs.
-  drawn.onOverTextureUnits = (samplers, limit) => material.onOverTextureUnits?.(samplers, limit) ?? false;
+  drawn.onOverTextureUnits = material.onOverTextureUnits;
   drawn.stageWith((draw) => {
     const stages = separateSpecularStages();
     setPosition(draw, stages);

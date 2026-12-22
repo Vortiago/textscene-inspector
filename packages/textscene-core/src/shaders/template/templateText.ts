@@ -82,7 +82,7 @@ const DRAWN_ELEMENT_CONSTANTS: TemplateEdit = {
   edited:
     'layout(constant_id = 2) const bool sc_emulate_point_size = false; ' +
     'layout(constant_id = 3) const bool sc_draws_decals = false; ' +
-    'layout(constant_id = 4) const bool sc_draws_reflection_probes = true;\n',
+    'layout(constant_id = 4) const bool sc_draws_reflection_probes = false;\n',
 };
 
 /** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */

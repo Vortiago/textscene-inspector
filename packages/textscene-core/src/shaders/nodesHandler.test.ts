@@ -7,11 +7,9 @@ import { float } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
 import { installNodesHandler } from './nodesHandler';
+import { MIN_SAMPLERS } from './template/programLimits.testkit';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
-
-/** The texture units of the devices WebGL 2 promises the least, as ANGLE on Direct3D 11 gives. */
-const DEVICE_UNITS = 16;
 
 /** A renderer that records each handler it is given: the install needs no GL context. */
 function recordingRenderer(onShaderError: unknown = null) {
@@ -25,7 +23,7 @@ function recordingRenderer(onShaderError: unknown = null) {
       get: (material: object) => programs.get(material),
     },
     info: { programs: [] as { program: object; name: string; type: string }[] },
-    capabilities: { maxTextures: DEVICE_UNITS },
+    capabilities: { maxTextures: MIN_SAMPLERS },
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
 }
@@ -399,7 +397,7 @@ describe('a program past the texture units of the device', () => {
 
     buildOnDevice(material);
 
-    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, DEVICE_UNITS]]);
+    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, MIN_SAMPLERS]]);
   });
 
   it('builds again for each feature the material drops until the program fits', () => {
@@ -419,7 +417,7 @@ describe('a program past the texture units of the device', () => {
   });
 
   it('asks nothing of a material whose program fits', () => {
-    buildsDeclaring(samplers(DEVICE_UNITS));
+    buildsDeclaring(samplers(MIN_SAMPLERS));
     const material = materialDropping(() => true);
 
     buildOnDevice(material);
@@ -434,7 +432,15 @@ describe('a program past the texture units of the device', () => {
 
     buildOnDevice(material);
 
-    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, DEVICE_UNITS]]);
+    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, MIN_SAMPLERS]]);
+  });
+
+  it('builds a transpiled material with nothing to drop once (edge case)', () => {
+    const builds = buildsDeclaring(samplers(18));
+
+    buildOnDevice(new BoundNodeMaterial());
+
+    expect(builds).toHaveBeenCalledTimes(1);
   });
 
   it('builds a material that is not transpiled once (edge case)', () => {

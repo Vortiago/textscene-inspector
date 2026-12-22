@@ -101,15 +101,13 @@ function fitTextureUnits(handler: BuildHook, renderer: THREE.WebGLRenderer): voi
   const build = handler.build.bind(handler);
   handler.build = (material, object, parameters) => {
     build(material, object, parameters);
-    if (!(material instanceof BoundNodeMaterial)) return;
+    const refit = material instanceof BoundNodeMaterial ? material.onOverTextureUnits : null;
+    if (!refit) return;
     const limit = renderer.capabilities.maxTextures;
-    for (
-      let samplers = fragmentSamplersOf(material);
-      samplers > limit;
-      samplers = fragmentSamplersOf(material)
-    ) {
-      if (!material.onOverTextureUnits?.(samplers, limit)) return;
+    let samplers = fragmentSamplersOf(material);
+    while (samplers > limit && refit(samplers, limit)) {
       build(material, object, parameters);
+      samplers = fragmentSamplersOf(material);
     }
   };
 }

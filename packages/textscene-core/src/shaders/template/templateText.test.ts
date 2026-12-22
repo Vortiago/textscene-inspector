@@ -55,24 +55,16 @@ describe('templateText', () => {
     }
   );
 
-  it('gates just the decal block and keeps the line of its offset calculation', () => {
+  it.each([
+    ['sc_draws_decals', 'uint cluster_decal_offset'],
+    ['sc_draws_reflection_probes', 'vec4 reflection_accum'],
+  ])('gates just the block %s folds, and keeps the line of its %s', (constant, firstLine) => {
     const file = 'forward_clustered/scene_forward_clustered.glsl';
     const text = templateText(file)!;
-    const offset = (code: string) =>
-      code.split('\n').findIndex((line) => line.includes('uint cluster_decal_offset'));
-    expect(text.match(/if \(sc_draws_decals\)/g)).toHaveLength(1);
-    expect(text).toContain('if (sc_draws_decals) {\n\n\t\tuint cluster_decal_offset');
-    expect(offset(text)).toBe(offset(TEMPLATE_FILES[file]!));
-  });
-
-  it('gates just the probe block and keeps the line of its first accumulator', () => {
-    const file = 'forward_clustered/scene_forward_clustered.glsl';
-    const text = templateText(file)!;
-    const accumulator = (code: string) =>
-      code.split('\n').findIndex((line) => line.includes('vec4 reflection_accum ='));
-    expect(text.match(/if \(sc_draws_reflection_probes\)/g)).toHaveLength(1);
-    expect(text).toContain('if (sc_draws_reflection_probes) {\n\n\t\tvec4 reflection_accum');
-    expect(accumulator(text)).toBe(accumulator(TEMPLATE_FILES[file]!));
+    const lineOf = (code: string) => code.split('\n').findIndex((line) => line.includes(firstLine));
+    expect(text.split(`if (${constant})`)).toHaveLength(2);
+    expect(text).toContain(`if (${constant}) {\n\n\t\t${firstLine}`);
+    expect(lineOf(text)).toBe(lineOf(TEMPLATE_FILES[file]!));
   });
 
   it("reads 4.7.2's area lights after the spot lights, ahead of the decals and the probes in the cluster", () => {

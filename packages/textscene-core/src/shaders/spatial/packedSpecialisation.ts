@@ -113,6 +113,6 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   {
     uniform: DRAWS_REFLECTION_PROBES,
     godot: 'scene_forward_mobile_inc.glsl:193-196',
-    value: ({ holdsReflectionProbes = true }) => holdsReflectionProbes,
+    value: ({ holdsReflectionProbes = false }) => holdsReflectionProbes,
   },
 ];

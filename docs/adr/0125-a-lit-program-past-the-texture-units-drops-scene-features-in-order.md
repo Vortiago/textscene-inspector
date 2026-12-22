@@ -5,7 +5,7 @@
 
 ## Context
 
-WebGL 2 promises 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNITS`). Chrome gives 16 on Direct3D 11 and on Metal, and the reference harness gives 32. A Forward+ program of a StandardMaterial3D with no map reads 9 units in a scene that shows no feature: the sky radiance, the frame rows, the reflection atlas, the DFG table, the two shadow atlases and three maps. Each scene feature adds units, so the same program reads 22 under every feature and 24 with a lightmap. A program past the limit fails to link and draws nothing. Godot's Vulkan devices give more units, and its Compatibility renderer has the same limit and no fallback (`config.cpp:112`).
+WebGL 2 promises 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNITS`). Chrome gives 16 on Direct3D 11 and on Metal, and the reference harness gives 32. A Forward+ program of a StandardMaterial3D with no map reads 8 units in a scene that shows no feature: the sky radiance, the frame rows, the DFG table, the two shadow atlases and three maps. Each scene feature adds units, so the same program reads 22 under every feature and 24 with a lightmap. A program past the limit fails to link and draws nothing. Godot's Vulkan devices give more units, and its Compatibility renderer has the same limit and no fallback (`config.cpp:112`).
 
 ## Decision
 
@@ -20,7 +20,7 @@ WebGL 2 promises 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNIT
 
 ## Consequences
 
-- A device with the units a program needs draws the same pixels as before. The harness, at 32 units, needs no drop.
+- A device with the units a program needs draws the same pixels as before. At 32 units, the harness drops SSR only from a material that reads nearly every map under every feature.
 - On a 16-unit device, a heavy scene draws each material lit, without the effects that material dropped. A material that fits keeps every effect.
 - The first program past the limit builds once more for each step of the drop. The next draw compiles the fitted program under its own key, once for each set of shown features.
 - The normal-roughness prepass still runs while another material reads SSR or SSAO.
