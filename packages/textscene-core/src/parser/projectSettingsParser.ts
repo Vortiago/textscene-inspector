@@ -6,12 +6,7 @@
 import { STRING_ARRAY_FORMS, packedArrayBody } from '../godot/variant/variantParser.js';
 import { DEFAULT_MESH_LOD_THRESHOLD } from '../godot/rendering/meshLod.js';
 import { OCCLUSION_RAYS_PER_THREAD_DEFAULT } from '../godot/rendering/occlusion/raycastBuffer.js';
-import {
-  STRING_LITERAL_RE,
-  STRING_LITERAL_SOURCE,
-  dropTrailingComma,
-  splitTopLevel,
-} from '../godot/string/string.js';
+import { STRING_LITERAL_RE, dropTrailingComma, splitTopLevel } from '../godot/string/string.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../godot/rendering/lights/shadowCasterCull.js';
 import {
@@ -51,11 +46,11 @@ import {
   DEFAULT_TIME_ROLLOVER_SECONDS,
 } from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
-import { INITIAL_SCAN_STATE, scanValueChunk, stripLineComment } from '../godot/variant/valueScan.js';
-import { unquoteLiteral } from './utils.js';
+import { readConfigFile } from '../godot/variant/configFile.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
 import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';
+import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { projectSetting } from './projectSetting.js';
 import { enumOr, parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
@@ -108,63 +103,24 @@ import {
   type CanvasItemTextureDefaults,
 } from '../godot/scene/viewport.js';
 
-/** Blanks may precede the `=`, and Godot quotes some keys (variant_parser.cpp:1932, ustring.cpp:5056). */
-const KEY_VALUE = new RegExp(String.raw`^(${STRING_LITERAL_SOURCE}|[^\s="]+)\s*=(.*)$`);
-/** A heading to the first `]` with no backslash before it, and any comment (variant_parser.cpp:1757). */
-const SECTION = /^\[((?:[^\]]|(?<=\\)\])*)\]\s*(?:;.*)?$/;
-
 /** Each written setting by its full name, a string decoded. `projectSetting` reads one with its overrides. */
 export type ProjectSettings = Readonly<Record<string, string>>;
 
-/**
- * A `project.godot`'s settings, or null when the text is not one. Null, not a throw: absence and
- * malformedness are both ordinary, and the caller uses Godot's defaults either way. Not
- * `TscnParserCore`: bare `[section]` headings and plain `key=value` lines, the INI shape of
- * `importParser.ts`, leave nothing to diagnose.
- */
+/** A `project.godot`'s settings up to the text Godot refuses (project_settings.cpp:970), or null for none. */
 export function parseProjectSettings(content: string): ProjectSettings | null {
+  const { assignments, refusal } = readConfigFile(content);
+  if (refusal) logger.warn(`[ProjectSettings] Godot stops at line ${refusal.line}: ${refusal.message}`);
+  if (assignments.length === 0) return null;
+
   const written: Record<string, string> = {};
-  let section: string | null = null;
-  let sawSetting = false;
-
-  const lines = content.split('\n');
-  for (let at = 0; at < lines.length; at++) {
-    const line = lines[at]!.trim();
-    if (line === '' || line.startsWith(';')) continue;
-
-    const heading = SECTION.exec(line);
-    if (heading) {
-      // An unnamed heading leaves the section as it is (project_settings.cpp:985).
-      section = heading[1]!.trim() || section;
-      continue;
-    }
-
-    // A wrapped quoted value keeps its first line: no setting this previewer reads is a multi-line string.
-    const pair = KEY_VALUE.exec(line);
-    if (!pair) continue;
-    const [, rawKey, firstLine] = pair;
-    const valueLines = [stripLineComment(firstLine!).trim()];
-    for (
-      let state = scanValueChunk(valueLines[0]!, INITIAL_SCAN_STATE);
-      state.depth > 0 && at + 1 < lines.length;
-    ) {
-      const next = stripLineComment(lines[++at]!, state.inString).trim();
-      valueLines.push(next);
-      state = scanValueChunk(next, state);
-    }
-    const key = unquoteLiteral(rawKey!);
-    // Godot splits a name across heading and key: `theme/default_theme_scale` under
-    // `[gui]` is `gui/theme/default_theme_scale`, as `ProjectSettings.get_setting()`
-    // takes it. `config_version` above the first heading keeps its bare name.
+  for (const { section, key, value } of assignments) {
+    // Godot splits a name across heading and key, and `get_setting` takes it whole.
     const name = section ? `${section}/${key}` : key;
-    const value = valueLines.join('\n');
     // A null erases the setting (project_settings.cpp:295).
-    if (value === 'null' || value === 'nil') delete written[name];
-    else written[name] = unquoteLiteral(value);
-    sawSetting = true;
+    if (value === null) delete written[name];
+    else written[name] = value;
   }
-
-  return sawSetting ? written : null;
+  return written;
 }
 
 /** Godot's default when the project does not set the scale. */

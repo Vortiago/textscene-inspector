@@ -1,6 +1,6 @@
 import { stringArrayBodies } from '../godot/variant/variantParser';
 import { decodeStringBody } from '../godot/variant/stringBody.js';
-import { readQuotedAssignment } from '../godot/variant/quotedAssignment.js';
+import { readAssignmentName } from '../godot/variant/assignmentName.js';
 import { isTokenGap } from '../godot/variant/tokenGap.js';
 import { stripLineComment } from '../godot/variant/valueScan.js';
 
@@ -354,7 +354,7 @@ export function parseProperty(
   let valueLineStart = start;
   let afterEquals = assignment + 1;
   if (quote < keyLimit) {
-    const name = readQuotedAssignment(source, start + quote, godotLine);
+    const name = readAssignmentName(source, start + quote, godotLine);
     if (!('afterEquals' in name)) return name;
     // The delimiter occurs outside the name's quotes, so its value starts a fresh comment scan.
     const newline = source.indexOf('\n', name.afterEquals);

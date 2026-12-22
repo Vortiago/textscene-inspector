@@ -4,7 +4,8 @@
  * (`ThemeDB::initialize_theme()` in `scene/theme/theme_db.cpp`), clamped to 0.5-8 by
  * `make_default_theme` (`scene/theme/default_theme.cpp:1369`).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
 import { PositionalShadowAtlas } from '../godot/rendering/lights/positionalShadowAtlas';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window';
 import {
@@ -144,22 +145,49 @@ describe('parseProjectSettings', () => {
     expect(settings?.['input/ui_default']).toBe('ui_accept');
   });
 
-  it('keeps a value whose trailing quote is escaped as written, since it never closes', () => {
-    const settings = parseProjectSettings('[application]\n\nconfig/name="unclosed\\"\n');
-    expect(settings?.['application/config/name']).toBe('"unclosed\\"');
+  it('reads a string that wraps over lines whole, whatever each line looks like', () => {
+    const settings = parseProjectSettings(
+      '[application]\nconfig/description="A demo.\n\n[Press F1 for help]\nEnjoy."\nrun/main_scene="res://main.tscn"\n'
+    );
+    expect(settings).toEqual({
+      'application/config/description': 'A demo.\n\n[Press F1 for help]\nEnjoy.',
+      'application/run/main_scene': 'res://main.tscn',
+    });
   });
 
-  it('keeps only the first line of a wrapped quoted value, and does not crash on it', () => {
-    // Godot wraps `config/description` without escaping the newline. The
-    // continuation has no `=`, so it is skipped: no setting this previewer reads is
-    // multi-line.
-    const settings = parseProjectSettings(GUI_IN_3D);
-    expect(settings?.['application/config/description']).toBe(
-      '"A demo showing a GUI instanced within a 3D scene using viewports,'
-    );
-    expect(Object.keys(settings ?? {})).not.toContain(
-      'as well as forwarding mouse and keyboard input to the GUI."'
-    );
+  // Godot 4.6.3 printed each value through `get_setting_with_override`.
+  it.each([
+    ['an escaped quote', 'a="say \\"\n[x]\nb=1\n\\" end"', 'say "\n[x]\nb=1\n" end'],
+    ['a StringName', 'a=&"one\n[x]\ntwo"', 'one\n[x]\ntwo'],
+    ['a constructor', 'a=NodePath("x\n[y]\n")', 'NodePath("x\n[y]\n")'],
+    ['a comment sign', 'a="x ; y\n; [z]\nb=5"', 'x ; y\n; [z]\nb=5'],
+    ['an open bracket', 'a="x { [ ("', 'x { [ ('],
+    ['an array', 'a=["]\n[q]\n"]', '["]\n[q]\n"]'],
+    ['an indented line', 'a=["x\n  y ; z", ; note ]\n 2]', '["x\n  y ; z", \n 2]'],
+  ])('reads a string to its end: %s', (_case, assignment, a) => {
+    expect(parseProjectSettings(`[t]\n${assignment}\nc=2\n`)).toEqual({ 't/a': a, 't/c': '2' });
+  });
+
+  it.each([
+    ['two settings and a heading on one line', '[t] a=1 b=2 [u] c=3', { 't/a': '1', 't/b': '2', 'u/c': '3' }],
+    ['a key, its = and its value on lines of their own', '[t]\na\n=\n5', { 't/a': '5' }],
+    ['a heading over two lines', '[a\nb]\nc=2', { 'a\nb/c': '2' }],
+    ['a value with no key', '[t]\na=1\n=5\nb=2', { 't/a': '1', 't/b': '2' }],
+    ['a heading after a word with no =', '[t]\njunk\n[u]\nb=2', { 't/junk[u]b': '2' }],
+  ])('reads %s as Godot does', (_case, content, settings) => {
+    expect(parseProjectSettings(content)).toEqual(settings);
+  });
+
+  it.each([
+    ['a value Godot refuses', 'b=foo', "line 3: Unexpected identifier 'foo'"],
+    ['a string that never closes', 'b="foo\\"', "line 5: Expected value, got 'ERROR'"],
+    ['a quoted key that never closes', '"b=1', 'line 5: Unterminated string'],
+    ['a heading that never closes', '[u', 'line 3: Unexpected EOF while parsing simple tag'],
+  ])('keeps the settings before %s, none after it, and warns', (_case, refused, warning) => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    expect(parseProjectSettings(`[t]\na=1\n${refused}\nc=2\n`)).toEqual({ 't/a': '1' });
+    expect(warn.mock.calls).toEqual([[`[ProjectSettings] Godot stops at ${warning}`]]);
+    warn.mockRestore();
   });
 
   it('reads a value whose brackets stay open at the end of a line on to the line that closes them', () => {
@@ -209,7 +237,7 @@ describe('parseProjectSettings', () => {
 
   it('reads a value without the comment after it', () => {
     const settings = parseProjectSettings('[a]\nb=500 ; the booth\nc="x;y";z\nd=[ ; ]\n1]\ne=2');
-    expect(settings).toEqual({ 'a/b': '500', 'a/c': 'x;y', 'a/d': '[\n1]', 'a/e': '2' });
+    expect(settings).toEqual({ 'a/b': '500', 'a/c': 'x;y', 'a/d': '[ \n1]', 'a/e': '2' });
   });
 
   it('returns null for text that carries no setting at all', () => {

@@ -1,14 +1,18 @@
 import { isTokenGap } from './tokenGap.js';
 import { Tokens } from './tokens.js';
 
-type QuotedAssignment =
+type AssignmentName =
   | { key: string; keyEnd: number; afterEquals: number; godotLine: number }
   | { headingAt: number; godotLine: number }
   | { error: string; offset: number; godotLine: number }
   | { stoppedAt: number };
 
-/** Starting at the first quote, reads an assignment name as `parse_tag_assign_eof` does. */
-export function readQuotedAssignment(text: string, at: number, godotLine: number): QuotedAssignment {
+/**
+ * From `at`, the name before the next `=`, quoted or not, or the heading there (variant_parser.cpp:1890).
+ *
+ * @canonical Read an assignment's name as Godot's tag parser does
+ */
+export function readAssignmentName(text: string, at: number, godotLine: number): AssignmentName {
   let key = '';
   let keyEnd = at;
   while (at < text.length) {
