@@ -26,6 +26,15 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/sky/materials/panoramaSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`PanoramaSkyMaterial::_update_shader`) |
 | `packages/textscene-core/src/shaders/sky/materials/physicalSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`PhysicalSkyMaterial::_update_shader`) |
 | `packages/textscene-core/src/shaders/sky/materials/clearColorSky.ts` | `servers/rendering/renderer_rd/environment/sky.cpp` (the sky shader of a clear colour background) |
+| `packages/textscene-core/src/shaders/material/renderModes.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the `render_mode` and `stencil_mode` lines) |
+| `packages/textscene-core/src/shaders/material/materialUniforms.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the uniforms of the generated shader) |
+| `packages/textscene-core/src/shaders/material/vertexFunction.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the generated shader's `vertex()`) |
+| `packages/textscene-core/src/shaders/material/fragmentFunction.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the generated shader's helper functions and the first part of `fragment()`) |
+| `packages/textscene-core/src/shaders/material/fragmentEffects.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the alpha, refraction, fade, surface layer, scattering and detail parts of `fragment()`) |
+| `packages/textscene-core/src/shaders/material/stencilEffect.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_prepare_stencil_effect`) |
+| `packages/textscene-core/src/shaders/canvas/canvasItemMaterialShader.ts` | `scene/resources/canvas_item_material.cpp` (`CanvasItemMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/template/templateText.ts` | `canvas.glsl`, `canvas_uniforms_inc.glsl`, `scene_forward_lights_inc.glsl` and `forward_clustered/scene_forward_clustered*.glsl` of `servers/rendering/renderer_rd/shaders/` (the lines that each edit replaces) |
+| `packages/textscene-core/src/godot/rendering/defaultCanvasShader.ts` | `servers/rendering/renderer_rd/renderer_canvas_render_rd.cpp` (the default CanvasGroup shader and the default clip children shader) |
 | `packages/textscene-core/src/shaders/fog/volumetric/volumetricFogProcess.ts` | `servers/rendering/renderer_rd/environment/fog.cpp` (`VolumetricFog::update`, the frame's parameters and pass order) |
 | `packages/textscene-core/src/godot/rendering/environment/skyCoords.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`atan2_approx` and `SKY_COORDS`) |
 | `packages/textscene-core/src/godot/rendering/acosApprox.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`acos_approx`) |
