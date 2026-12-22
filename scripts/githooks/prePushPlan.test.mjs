@@ -408,6 +408,11 @@ describe('planChecks', () => {
     expect(plan(['package.json', 'scenes/fixtures/unit-box.tscn'])).toContain('pnpm check:goldens');
   });
 
+  it('checks the fixtures when a test they can cite goes', () => {
+    expect(plan([], ['packages/textscene-core/src/a.test.ts'])).toContain('pnpm check:goldens');
+    expect(plan(['packages/textscene-core/src/a.test.ts'])).not.toContain('pnpm check:goldens');
+  });
+
   it('reads no @canonical tags for code outside the roots the list reads', () => {
     expect(plan(['tools/x.mjs'])).toEqual([
       'npx eslint --cache tools/x.mjs',

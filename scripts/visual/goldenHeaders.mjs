@@ -40,7 +40,26 @@ function headerLabelErrors(name, file, lines) {
   return errors;
 }
 
-export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) {
+const testsCited = (lines) => lines.flatMap((line) => line.match(TEST) ?? []);
+
+/** Each test a fixture's comments cite that is not in `tracked`: a test can go after its golden is in. */
+export function unknownTestCites(tracked, root = REPO_ROOT) {
+  const dir = join(root, 'scenes', 'fixtures');
+  const isTracked = (test) => {
+    const ref = test.replace(/^\.\//, '');
+    return tracked.some((path) => path === ref || path.endsWith('/' + ref));
+  };
+  return readdirSync(dir, { recursive: true })
+    .filter((name) => name.endsWith('.tscn'))
+    .flatMap((name) => {
+      const lines = readFileSync(join(dir, name), 'utf8').split('\n');
+      return testsCited(lines.filter((line) => line.startsWith(';')))
+        .filter((test) => !isTracked(test))
+        .map((test) => `scenes/fixtures/${name.replaceAll(sep, '/')} cites unknown test ${test}`);
+    });
+}
+
+export function goldenHeaderErrors(scenes, existing, root = REPO_ROOT) {
   const errors = [];
   for (const { name, file } of scenes) {
     if (existing.has(name) || isNegativeFixture(file)) continue;
@@ -52,14 +71,7 @@ export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) 
     if (!path.startsWith(join(root, 'scenes', 'fixtures') + sep)) continue;
     const lines = headerLines(readFileSync(path, 'utf8'));
     errors.push(...headerLabelErrors(name, file, lines));
-    const tests = lines.flatMap((line) => line.match(TEST) ?? []);
-    if (!tests.length) errors.push(`${name}: ${file} header must cite a tracked test file`);
-    for (const test of tests) {
-      const ref = test.replace(/^\.\//, '');
-      if (!tracked.some((entry) => entry === ref || entry.endsWith('/' + ref))) {
-        errors.push(`${name}: ${file} header cites unknown test ${test}`);
-      }
-    }
+    if (!testsCited(lines).length) errors.push(`${name}: ${file} header must cite a tracked test file`);
   }
   return errors;
 }
@@ -111,13 +123,13 @@ export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? '
   // scenes.test.mjs enforces one baseline per registration, even when several share one fixture.
   const previous = git('ls-tree', '-r', '--name-only', base, '--', BASELINE_DIR);
   const existing = new Set(previous.split('\n').map(goldenNameOf));
-  if (scenes.every(({ name }) => existing.has(name))) return;
   const tracked = git('ls-files', '-z', '--', '*.test.*', '*.spec.*')
     .split('\0')
     .filter((path) => path && existsSync(join(REPO_ROOT, path)));
   const added = scenes.filter(({ name }) => !existing.has(name)).map(({ name }) => name);
   const errors = [
-    ...goldenHeaderErrors(scenes, existing, tracked),
+    ...unknownTestCites(tracked),
+    ...goldenHeaderErrors(scenes, existing),
     ...chapterEntryErrors(added, readChapters()),
   ];
   if (errors.length) throw new Error(`[visual] Invalid golden headers\n${errors.join('\n')}`);

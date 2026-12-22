@@ -56,7 +56,8 @@ runs the tests beside the pushed files. A push that changes code under a package
 that changes code runs `comments:check`, which fails on a comment the push adds or changes that breaks
 the Comments rules in `AGENTS.md`, and `exports:check`, which fails on a new export with no test
 beside it, a shared helper without a `@canonical` tag, or a copy of a canonical helper. A push that
-changes a chapter file under `scripts/visual/scenes/` or a fixture scene runs `check:goldens`.
+changes a chapter file under `scripts/visual/scenes/` or a fixture scene, or deletes a test that a
+fixture can cite, runs `check:goldens`.
 
 A push that changes a source of a package the VS Code webview bundles, or the lockfile, runs
 `check:bundle-size:push`. It builds the webview in about 10 seconds, fails over the budget, and prints

@@ -149,7 +149,7 @@ function bundleSizeChecks(all, pushed, isBundleInput) {
   return pushed.map(({ head }) => ['pnpm', 'check:bundle-size:push', '--head', head]);
 }
 
-/** A chapter registers a golden and a fixture holds its header, which `check:goldens` reads. */
+/** A chapter registers a golden and a fixture holds its header: `check:goldens` reads both. */
 const GOLDEN_INPUT = /^scripts\/visual\/scenes\/[^/]+\.mjs$|^scenes\/fixtures\/.+\.tscn$/;
 
 export function isGoldenInput(path, isNegativeFixture) {
@@ -229,9 +229,9 @@ export function planChecks({
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];
   const bundleSize = bundleSizeChecks(all, pushed, isBundleInput);
-  const goldens = changed.some((path) => isGoldenInput(path, isNegativeFixture))
-    ? [['pnpm', 'check:goldens']]
-    : [];
+  const needsGoldenCheck =
+    changed.some((path) => isGoldenInput(path, isNegativeFixture)) || deleted.some((path) => TEST.test(path));
+  const goldens = needsGoldenCheck ? [['pnpm', 'check:goldens']] : [];
   if (all.some((path) => TOOLCHAIN.test(path))) {
     return [...STATIC_GATE, ...changeChecks(pushed), ...runTests, ...goldens, ...bundleSize, ...engineTests];
   }
