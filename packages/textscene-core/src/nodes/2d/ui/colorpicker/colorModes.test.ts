@@ -5,6 +5,7 @@ import {
   colorModeAlphaChannel,
   colorModeChannels,
   colorModeIntensityChannel,
+  colorModeStep,
   colorNormalized,
   extractHsv,
   hexFieldText,
@@ -68,6 +69,33 @@ describe('colorModeChannels', () => {
     expect(h.max).toBe(359);
     expect(s.max).toBe(100);
     expect(l.max).toBe(100);
+  });
+});
+
+describe('the float a slider takes from its mode', () => {
+  const COLOR = { r: 0.3, g: 0.6, b: 0.9, a: 0.9 };
+
+  it.each(Object.entries(ColorPickerColorMode))(
+    'is what get_slider_value and get_alpha_slider_value return in %s',
+    (_name, mode) => {
+      const channels = colorModeChannels(mode, colorNormalized(COLOR));
+      const values = [...channels, colorModeAlphaChannel(mode, COLOR)].map((channel) => channel.value);
+      expect(values).toEqual(values.map(Math.fround));
+    }
+  );
+
+  it('rounds 0.9 up to 229.5 of 255, which the step then takes to 230', () => {
+    expect(colorModeChannels(ColorPickerColorMode.MODE_RGB, colorNormalized(COLOR))[2].value).toBe(229.5);
+    expect(colorModeAlphaChannel(ColorPickerColorMode.MODE_RGB, COLOR).value).toBe(229.5);
+  });
+
+  it('holds the intensity the picker stores (color_picker.cpp:601)', () => {
+    const { value } = colorModeIntensityChannel({ r: 2, g: 0.4, b: 0.1, a: 1 });
+    expect(value).toBe(Math.fround(value));
+  });
+
+  it('holds the step of the Linear mode (color_mode.h:120, color_picker.cpp:718)', () => {
+    expect(colorModeStep(ColorPickerColorMode.MODE_LINEAR)).toBe(Math.fround(0.001));
   });
 });
 

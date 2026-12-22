@@ -191,6 +191,10 @@ describe("the field's text", () => {
     expect(fieldText({ step: 0.01, value: 0.25 })).toBe('0.25');
   });
 
+  it('prints nine decimals for a step of a billionth, the last threshold (math_funcs.cpp:73)', () => {
+    expect(fieldText({ step: 0.000000001, value: 0.123456789 })).toBe('0.123456789');
+  });
+
   it('prints every digit for a zero step, under the 1e-13 floor', () => {
     expect(fieldText({ step: 0, value: 0.123 })).toBe('0.123');
   });

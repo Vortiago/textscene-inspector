@@ -10,7 +10,15 @@
 import { linearColorToSRGBF32, sRGBColorToLinearF32 } from '../../../../utils/colorSpace';
 import { isColorOverbright } from '../shared/colorOverbright';
 import { stringNum } from '../../../../godot/string/stringNumber';
-import { colorHue, colorSaturation, hsvToRgb } from '../../../../godot/math/color';
+import {
+  colorHue,
+  colorHuef,
+  colorSaturation,
+  colorSaturationf,
+  colorValue,
+  hsvToRgb,
+} from '../../../../godot/math/color';
+import { storedReal } from '../../../../godot/math/real';
 import { okhslToSrgb, srgbToOkhsl } from './okhsl';
 import { COLOR_HUE_STOPS } from './svGradient';
 import type { Rgba } from '../../../../godot/math/math';
@@ -69,9 +77,9 @@ function colorIntensity(color: Rgba): number {
   return Math.log2(intensityMultiplier(sRGBColorToLinearF32(color)));
 }
 
-/** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`): 0.001 for Linear, 1 for every other mode. */
+/** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`), a float: Linear's 0.001 is not the double. */
 export function colorModeStep(mode: number): number {
-  return mode === ColorPickerColorMode.MODE_LINEAR ? 0.001 : 1;
+  return mode === ColorPickerColorMode.MODE_LINEAR ? storedReal(0.001) : 1;
 }
 
 /** `ColorMode::get_allow_greater` (`color_mode.h:99,124`): only the RGB and Linear modes let a channel pass its max. */
@@ -85,6 +93,11 @@ export interface ColorModeChannel {
   max: number;
 }
 
+/** The picker gives each Range a float (`color_mode.h:49,52`, `color_picker.h:306`), which `step` snaps. */
+function sliderChannel(label: string, value: number, max: number): ColorModeChannel {
+  return { label, value: storedReal(value), max };
+}
+
 /**
  * The 3 channel rows for `mode` (`color_mode.h`). A loaded node has had no edit, so `cached_hue`
  * and `cached_saturation` hold their default 0 (`color_mode.h:69-70,144-145`),
@@ -96,35 +109,36 @@ export function colorModeChannels(
 ): [ColorModeChannel, ColorModeChannel, ColorModeChannel] {
   switch (mode) {
     case ColorPickerColorMode.MODE_HSV: {
-      const { h, s, v } = extractHsv(normalized);
+      const s = colorSaturationf(normalized);
+      const v = colorValue(normalized);
       return [
-        { label: 'H', value: s > 0 ? h * 360 : 0, max: 359 },
-        { label: 'S', value: v > 0 ? s * 100 : 0, max: 100 },
-        { label: 'V', value: v * 100, max: 100 },
+        sliderChannel('H', s > 0 ? colorHuef(normalized) * 360 : 0, 359),
+        sliderChannel('S', v > 0 ? s * 100 : 0, 100),
+        sliderChannel('V', v * 100, 100),
       ];
     }
     case ColorPickerColorMode.MODE_LINEAR: {
       const linear = sRGBColorToLinearF32(normalized);
       return [
-        { label: 'R', value: linear.r, max: 1 },
-        { label: 'G', value: linear.g, max: 1 },
-        { label: 'B', value: linear.b, max: 1 },
+        sliderChannel('R', linear.r, 1),
+        sliderChannel('G', linear.g, 1),
+        sliderChannel('B', linear.b, 1),
       ];
     }
     case ColorPickerColorMode.MODE_OKHSL: {
       const { h, s, l } = srgbToOkhsl(normalized);
       return [
-        { label: 'H', value: s > 0 ? h * 360 : 0, max: 359 },
-        { label: 'S', value: l > 0 ? s * 100 : 0, max: 100 },
-        { label: 'L', value: l * 100, max: 100 },
+        sliderChannel('H', s > 0 ? h * 360 : 0, 359),
+        sliderChannel('S', l > 0 ? s * 100 : 0, 100),
+        sliderChannel('L', l * 100, 100),
       ];
     }
     case ColorPickerColorMode.MODE_RGB:
     default:
       return [
-        { label: 'R', value: normalized.r * 255, max: 255 },
-        { label: 'G', value: normalized.g * 255, max: 255 },
-        { label: 'B', value: normalized.b * 255, max: 255 },
+        sliderChannel('R', normalized.r * 255, 255),
+        sliderChannel('G', normalized.g * 255, 255),
+        sliderChannel('B', normalized.b * 255, 255),
       ];
   }
 }
@@ -132,14 +146,14 @@ export function colorModeChannels(
 /** `ColorMode::get_alpha_slider_max/value` (`color_mode.h:51-52`). Linear overrides both (`:127-128`). */
 export function colorModeAlphaChannel(mode: number, color: Rgba): ColorModeChannel {
   if (mode === ColorPickerColorMode.MODE_LINEAR) {
-    return { label: 'A', value: color.a, max: 1 };
+    return sliderChannel('A', color.a, 1);
   }
-  return { label: 'A', value: color.a * 255, max: 255 };
+  return sliderChannel('A', storedReal(color.a) * 255, 255);
 }
 
 /** The fixed range of `SLIDER_INTENSITY` (`color_picker.cpp:2184-2186`) in every `color_mode`. */
 export function colorModeIntensityChannel(color: Rgba): ColorModeChannel {
-  return { label: 'I', value: colorIntensity(color), max: 10 };
+  return sliderChannel('I', colorIntensity(color), 10);
 }
 
 /**

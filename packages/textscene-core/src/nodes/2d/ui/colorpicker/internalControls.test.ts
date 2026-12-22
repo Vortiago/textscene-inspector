@@ -214,11 +214,11 @@ describe('the slider grid', () => {
     expect(value.alignment).toBe(2);
   });
 
-  it('runs alpha to 1 at step 0.001 in Linear mode (color_mode.h:120,127)', () => {
+  it('runs alpha to 1 at the float step 0.001 in Linear mode (color_mode.h:120,127)', () => {
     const alpha = propsOf<HSliderProperties>(
       at(picker({ colorMode: ColorPickerColorMode.MODE_LINEAR }), 'slider_gc', 'slider_4')
     );
-    expect([alpha.maxValue, alpha.step, alpha.allowGreater]).toEqual([1, 0.001, false]);
+    expect([alpha.maxValue, alpha.step, alpha.allowGreater]).toEqual([1, Math.fround(0.001), false]);
   });
 
   it('runs intensity from -10 to 10 with a "+" prefix at 0 (:2183-2187, :729)', () => {
@@ -273,6 +273,48 @@ describe('the slider grid', () => {
     expect(slider.defaultIcons).toBeUndefined();
     expect(slider.constants.grabber_offset).toBe(0);
     expect(slider.draws).toBeUndefined();
+  });
+});
+
+// Each text is that of the value box in Godot 4.6.3, for the row's `color` and `color_mode`.
+const VALUE_BOX_TEXTS = [
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_RGB', texts: ['77', '153', '230', '+ 0.0', '230'] },
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_HSV', texts: ['210', '67', '90', '+ 0.0', '230'] },
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_LINEAR', texts: ['0.073', '0.319', '0.787', '+ 0.0', '0.9'] },
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_OKHSL', texts: ['251', '79', '62', '+ 0.0', '230'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_RGB', texts: ['26', '178', '89', '+ 0.0', '179'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_HSV', texts: ['145', '86', '70', '+ 0.0', '179'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_LINEAR', texts: ['0.01', '0.448', '0.1', '+ 0.0', '0.7'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_OKHSL', texts: ['151', '98', '62', '+ 0.0', '179'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_RGB', texts: ['255', '46', '7', '+ 2.309', '77'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_HSV', texts: ['9', '97', '100', '+ 2.309', '77'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_LINEAR', texts: ['1.0', '0.027', '0.002', '+ 2.309', '0.3'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_OKHSL', texts: ['32', '100', '59', '+ 2.309', '77'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_RGB', texts: ['128', '128', '128', '+ 0.0', '128'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_HSV', texts: ['0', '0', '50', '+ 0.0', '128'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_LINEAR', texts: ['0.214', '0.214', '0.214', '+ 0.0', '0.5'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_OKHSL', texts: ['0', '0', '53', '+ 0.0', '128'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_RGB', texts: ['230', '77', '178', '+ 0.0', '26'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_HSV', texts: ['320', '67', '90', '+ 0.0', '26'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_LINEAR', texts: ['0.787', '0.073', '0.448', '+ 0.0', '0.1'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_OKHSL', texts: ['344', '83', '61', '+ 0.0', '26'] },
+  { color: '0.123, 0.456, 0.789, 0.55', mode: 'MODE_RGB', texts: ['31', '116', '201', '+ 0.0', '140'] },
+  { color: '0.123, 0.456, 0.789, 0.55', mode: 'MODE_HSV', texts: ['210', '84', '79', '+ 0.0', '140'] },
+  {
+    color: '0.123, 0.456, 0.789, 0.55',
+    mode: 'MODE_LINEAR',
+    texts: ['0.014', '0.176', '0.585', '+ 0.0', '0.55'],
+  },
+  { color: '0.123, 0.456, 0.789, 0.55', mode: 'MODE_OKHSL', texts: ['253', '88', '49', '+ 0.0', '140'] },
+] as const;
+
+describe('the text of the value boxes', () => {
+  it.each(VALUE_BOX_TEXTS)("is Godot's for Color($color) in $mode", ({ color, mode, texts }) => {
+    const grid = at(picker({ color: `Color(${color})`, colorMode: ColorPickerColorMode[mode] }), 'slider_gc');
+    const shown = grid.children
+      .filter((child) => child.node.type === 'SpinBox')
+      .map((box) => propsOf<LineEditProperties>(internalControlsOf(box, THEME)[0]!.node).text);
+    expect(shown).toEqual(texts);
   });
 });
 

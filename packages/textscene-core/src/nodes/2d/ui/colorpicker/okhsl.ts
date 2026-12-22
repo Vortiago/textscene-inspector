@@ -295,11 +295,7 @@ interface Okhsl {
   l: number;
 }
 
-/**
- * `Color::get_ok_hsl_h/s/l` (`core/math/color.cpp:498-534`) through
- * `srgb_to_okhsl` (`ok_color.h:542-593`) in one call. Each value is clamped
- * to 0..1, and NaN becomes 0, as each getter does.
- */
+/** `Color::get_ok_hsl_h/s/l` (`color.cpp:498-534`) through one `srgb_to_okhsl` (`ok_color.h:542-593`). */
 export function srgbToOkhsl(color: Pick<Rgba, 'r' | 'g' | 'b'>): Okhsl {
   if (color.r === 0 && color.g === 0 && color.b === 0) return { h: 0, s: 0, l: 0 };
 
@@ -337,6 +333,6 @@ export function srgbToOkhsl(color: Pick<Rgba, 'r' | 'g' | 'b'>): Okhsl {
 
   const l = toe(L);
 
-  const clamp01 = (x: number) => (Number.isNaN(x) ? 0 : Math.min(1, Math.max(0, x)));
-  return { h: clamp01(h), s: clamp01(s), l: clamp01(l) };
+  const getterValue = (x: number) => (Number.isNaN(x) ? 0 : f32(Math.min(1, Math.max(0, x))));
+  return { h: getterValue(h), s: getterValue(s), l: getterValue(l) };
 }
