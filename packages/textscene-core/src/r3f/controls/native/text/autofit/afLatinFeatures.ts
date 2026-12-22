@@ -343,6 +343,30 @@ export function appendToEdge(edge: Edge, segment: Segment): void {
 }
 
 /**
+ * The first edge within `distance` of `pos` that runs `dir` when given: a bisection, as edges sort by `fpos`.
+ */
+function firstNearEdge(
+  edges: readonly Edge[],
+  pos: number,
+  distance: number,
+  isTopToBottom: boolean,
+  dir?: number
+): Edge | undefined {
+  const sign = isTopToBottom ? -1 : 1;
+  let low = 0;
+  let high = edges.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sign * (pos - edges[middle]!.fpos) >= distance) low = middle + 1;
+    else high = middle;
+  }
+  for (let at = low; at < edges.length && sign * (edges[at]!.fpos - pos) < distance; at++) {
+    if (dir === undefined || edges[at]!.dir === dir) return edges[at];
+  }
+  return undefined;
+}
+
+/**
  * `af_latin_hints_compute_edges`: groups the segments of `dim` at nearly one position into edges,
  * links the edges as their segments link, and marks an edge round when most of its segments are.
  */
@@ -355,8 +379,6 @@ export function computeEdges(
   const axis = hints.axis[dim];
   axis.edges = [];
   const thresholds = edgeThresholds(hints, dim, edgeDistanceThreshold);
-  const isNear = (segment: Segment, edge: Edge): boolean =>
-    Math.abs(segment.pos - edge.fpos) < thresholds.edgeDistance;
   for (const segment of axis.segments) {
     if (
       segment.height < thresholds.segmentLength ||
@@ -365,7 +387,7 @@ export function computeEdges(
     )
       continue;
     if (segment.serif && 2 * segment.height < 3 * thresholds.segmentLength) continue;
-    const found = axis.edges.find((edge) => isNear(segment, edge) && edge.dir === segment.dir);
+    const found = firstNearEdge(axis.edges, segment.pos, thresholds.edgeDistance, isTopToBottom, segment.dir);
     if (found) {
       appendToEdge(found, segment);
       continue;
@@ -377,7 +399,7 @@ export function computeEdges(
   }
   for (const segment of axis.segments) {
     if (segment.dir !== Direction.NONE) continue;
-    const found = axis.edges.find((edge) => isNear(segment, edge));
+    const found = firstNearEdge(axis.edges, segment.pos, thresholds.edgeDistance, isTopToBottom);
     if (found) appendToEdge(found, segment);
   }
   indexEdges(axis);

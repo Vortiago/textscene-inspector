@@ -6,6 +6,7 @@ import {
   placeSkinnedMeshInSkeletonSpace,
   skeletonFrame,
 } from './skinnedMeshSpace';
+import { markFrameGroup } from './godotNodes';
 
 const rounded = (matrix: THREE.Matrix4): number[] =>
   matrix.elements.map((v) => Math.round(v * 1e6) / 1e6 + 0);
@@ -121,5 +122,31 @@ describe('skeletonFrame', () => {
     mesh.bind(new THREE.Skeleton([]), new THREE.Matrix4());
 
     expect(skeletonFrame(mesh)).toBeNull();
+  });
+
+  it('is the group the joint names, when more objects than the skin names sit above its bone', () => {
+    const skeletonGroup = new THREE.Group();
+    markFrameGroup(skeletonGroup, 'Skeleton3D');
+    const unnamedAncestor = new THREE.Group();
+    const bone = new THREE.Bone();
+    bone.userData.textsceneGodot = { joint: { skeleton: 'Skeleton3D', index: 0 } };
+    skeletonGroup.add(unnamedAncestor);
+    unnamedAncestor.add(bone);
+    const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    mesh.bind(new THREE.Skeleton([bone]), new THREE.Matrix4());
+
+    expect(skeletonFrame(mesh)).toBe(skeletonGroup);
+  });
+
+  it('starts from the bone nearest the root when the skin lists a deeper bone first', () => {
+    const frame = new THREE.Group();
+    const root = new THREE.Bone();
+    const child = new THREE.Bone();
+    frame.add(root);
+    root.add(child);
+    const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    mesh.bind(new THREE.Skeleton([child, root]), new THREE.Matrix4());
+
+    expect(skeletonFrame(mesh)).toBe(frame);
   });
 });

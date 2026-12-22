@@ -703,6 +703,22 @@ describe('replacingSiblings', () => {
       new Map()
     );
   });
+
+  it('maps nothing for a scene with no headings', () => {
+    expect(replacingSiblings(seatScene(originsOf([])))).toEqual(new Map());
+  });
+
+  it('maps each copy of a thrice-repeated name to the copy after it', () => {
+    const seating = seatScene(originsOf([node('Root'), at('A', '.', 1), at('A', '.', 2), at('A', '.', 3)]));
+    const replaced = [...replacingSiblings(seating)].map(([earlier, later]) => [
+      positionOf(earlier),
+      positionOf(later),
+    ]);
+    expect(replaced.sort()).toEqual([
+      ['1', '2'],
+      ['2', '3'],
+    ]);
+  });
 });
 
 describe('seatScene: a sibling that repeats a name', () => {

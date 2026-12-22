@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { drawnMaterialsOf, withGodotSurface } from './spatialSurface';
+import { drawnMaterialsOf, surfaceAtlasInputs, withGodotSurface } from './spatialSurface';
+import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
 
@@ -86,5 +88,44 @@ describe('drawnMaterialsOf', () => {
     const material = new THREE.MeshBasicMaterial();
 
     expect(drawnMaterialsOf({ material } as unknown as TranspiledSpatial)).toEqual([material]);
+  });
+});
+
+describe('surfaceAtlasInputs', () => {
+  /** What `read` gives of the members while a run of boxes at `places` draws, as three keys its program. */
+  function readWhileDrawing<T>(places: number[], read: (members: THREE.Mesh[]) => T): T {
+    const geometry = new THREE.BoxGeometry();
+    const members = places.map((x) => {
+      const mesh = new THREE.Mesh(geometry);
+      mesh.position.x = x;
+      mesh.updateMatrixWorld();
+      return mesh;
+    });
+    const run = new RepeatedDraw(geometry);
+    run.start(members[0]!, 0);
+    for (const member of members.slice(1)) run.add(member);
+    let seen!: T;
+    const renderer = {
+      renderBufferDirect: () => void (seen = read(members)),
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+    renderer.renderBufferDirect(null!, null!, run.geometry, null!, members[0]!, null!);
+    return seen;
+  }
+
+  it("bounds a repeated draw by every member's box", () => {
+    const box = readWhileDrawing([0, 10], ([first]) => surfaceAtlasInputs.bounds(first!)!.clone());
+
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 10.5]);
+  });
+
+  it("gives a repeated draw every member's layers", () => {
+    const layers = readWhileDrawing([0, 10], ([first, second]) => {
+      setVisualLayers(first!, 1);
+      setVisualLayers(second!, 4);
+      return surfaceAtlasInputs.layers(first!);
+    });
+
+    expect(layers).toBe(5);
   });
 });

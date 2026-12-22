@@ -21,13 +21,13 @@ export function targetsBeforeLatestTrigger(
   targets: readonly string[],
   triggers: readonly string[]
 ): string[] {
-  const keys = Object.keys(properties);
-  const triggerIndices = triggers.map((trigger) => keys.indexOf(trigger)).filter((index) => index !== -1);
+  const indexOfKey = new Map(Object.keys(properties).map((key, index) => [key, index]));
+  const triggerIndices = triggers.flatMap((trigger) => indexOfKey.get(trigger) ?? []);
   if (triggerIndices.length === 0) return [];
 
   const latestTriggerIndex = maxOf(triggerIndices);
   return targets.filter((target) => {
-    const index = keys.indexOf(target);
-    return index !== -1 && index < latestTriggerIndex;
+    const index = indexOfKey.get(target);
+    return index !== undefined && index < latestTriggerIndex;
   });
 }

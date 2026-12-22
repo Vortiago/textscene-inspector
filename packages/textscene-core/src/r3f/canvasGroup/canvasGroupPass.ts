@@ -35,6 +35,7 @@ import {
   newSceneGroups,
   type GroupNesting,
 } from './groupNesting';
+import { StampedSet } from '@textscene/utils/stampedSet';
 import { truncate } from '@textscene/utils/truncate';
 import { canvasScreenOf, type CanvasScreen } from '../canvasBackBuffer/canvasScreen';
 import { newScreenPlan, planScreen } from '../canvasBackBuffer/screenPlan';
@@ -83,6 +84,8 @@ class GroupPass {
   readonly drawing = new Set<CanvasGroupEntry>();
   readonly inertOwners: InertOwner[] = [];
   readonly clipping: ClippingEntry[] = [];
+  /** Written only by `collectClipping`: the members of `clipping`, for a lookup. */
+  readonly clippingMembers = new StampedSet<ClippingEntry>();
   /** Clip owners whose shader leaves their buffer unread, but whose buffer a later reader reads. */
   readonly clipsForBackBuffer: ClippingEntry[] = [];
   /** `clipping`, then `clipsForBackBuffer`: the groups whose regions the frame finds. */
@@ -223,12 +226,15 @@ function writeInertOwners(
 }
 
 /** The outermost clipping groups that read their buffer and draw, by window start. */
-function collectClipping({ clipping, nesting, drawing }: GroupPass): void {
+function collectClipping({ clipping, clippingMembers, nesting, drawing }: GroupPass): void {
   let count = 0;
   const { outermost } = nesting;
+  clippingMembers.empty();
   for (let i = 0; i < outermost.length; i++) {
     const group = outermost[i]!;
-    if (group.kind === 'clip' && group.readsBuffer && drawing.has(group)) clipping[count++] = group;
+    if (group.kind !== 'clip' || !group.readsBuffer || !drawing.has(group)) continue;
+    clipping[count++] = group;
+    clippingMembers.add(group);
   }
   truncate(clipping, count);
   clipping.sort(byWindowStart);
@@ -238,12 +244,12 @@ function collectClipping({ clipping, nesting, drawing }: GroupPass): void {
  * Godot fills a clip owner's buffer whatever its material (`renderer_canvas_render_rd.cpp:853`).
  * @perFrame
  */
-function collectClipsForBackBuffer({ clipsForBackBuffer, clipping, screenPlan }: GroupPass): void {
+function collectClipsForBackBuffer({ clipsForBackBuffer, clippingMembers, screenPlan }: GroupPass): void {
   let count = 0;
   const { steps } = screenPlan;
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i]!;
-    if (step.kind !== 'group' || step.group.kind !== 'clip' || clipping.includes(step.group)) continue;
+    if (step.kind !== 'group' || step.group.kind !== 'clip' || clippingMembers.has(step.group)) continue;
     clipsForBackBuffer[count++] = step.group;
   }
   truncate(clipsForBackBuffer, count);

@@ -6,6 +6,7 @@
 
 export const SCENE_COMPOSITION_SCENES = [
   // No nodes: the grid and the prompt the empty canvas draws.
+  // Chapter: what the whole view draws with no nodes, not a canvas item.
   { name: 'empty-scene-prompt', file: 'unit-empty-scene.tscn' },
   { name: 'mixed-nodes', file: 'integration-mixed-nodes.tscn' },
   { name: 'hallway-mockup', file: 'example-hallway-mockup.tscn' },
@@ -185,7 +186,9 @@ export const SCENE_COMPOSITION_SCENES = [
   // The variables: the same five rotation modes with the tilt off, so only the curve frame turns the fin.
   { name: 'pathfollow3d-tilt-off', file: 'unit-pathfollow-3d-tilt-off.tscn' },
   // The two follow scenes with the curve in a `.tres`: each must match its inline twin.
+  // Chapter: a curve from a .tres file, beside the follow scenes it must match.
   { name: 'path2d-curve-file', file: 'unit-path2d-curve-file.tscn', mode: '2d' },
+  // Chapter: a curve from a .tres file, beside the follow scenes it must match.
   { name: 'path3d-curve-file', file: 'unit-path3d-curve-file.tscn' },
   // Where a Node3D's parent link ends (ADR-0008): a plain Node between two
   // Node3Ds drops the transform, and a hidden one no longer hides; top_level
@@ -197,6 +200,7 @@ export const SCENE_COMPOSITION_SCENES = [
   { name: 'node3d-below-node2d', file: 'unit-node3d-below-node2d.tscn' },
   // A `parent="Gone"` that does not walk, and a `parent_id_path` naming `Moved`: the orange box sits
   // under Moved at x = 1.5, right of the grey reference, not under the root at x = 0.5.
+  // Chapter: where the parent link ends, not a node icon.
   { name: 'node-parent-id-path', file: 'unit-node-parent-id-path.tscn' },
   // A hidden AudioListener3D over an orange box: a type that draws nothing of
   // its own still hides its subtree, so only the grey reference draws.

@@ -101,6 +101,7 @@ function constructed(type: ValueType, operands: readonly Lanes[], shapes: readon
   if (shape.columns !== undefined && shapes.length === 1 && shapes[0]!.columns !== undefined)
     return matrixOfMatrix(shape, operands[0]!, shapes[0]!);
   const lanes = operands.flatMap((operand, index) =>
+    // eslint-disable-next-line work/nested-loop-spends-work -- a constructor fills at most 16 lanes.
     operand
       .slice(0, shapes[index]!.lanes)
       .map((lane) => convertedLane(lane, shapes[index]!.scalar, shape.scalar))
@@ -161,6 +162,7 @@ function matrixProduct(left: Lanes, leftShape: TypeShape, right: Lanes, rightSha
   for (let column = 0; column < columns; column += 1)
     for (let row = 0; row < rows; row += 1) {
       let sum = 0;
+      // eslint-disable-next-line work/nested-loop-spends-work -- a matrix has at most 4 rows, 4 columns and 4 terms.
       for (let term = 0; term < inner; term += 1)
         sum += (left[term * rows + row] as number) * (right[column * inner + term] as number);
       lanes.push(sum);

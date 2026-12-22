@@ -26,6 +26,6 @@ describe('the fixture manifest entry points', () => {
   });
 
   it('writes the manifest before the root test run', () => {
-    expect(config.test.globalSetup).toContain('scripts/generate-fixtures/vitestGlobalSetup.mjs');
+    expect(config.test.globalSetup).toContain(join(import.meta.dirname, 'vitestGlobalSetup.mjs'));
   });
 });

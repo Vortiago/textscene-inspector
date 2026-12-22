@@ -20,12 +20,31 @@ const box = () => new THREE.BoxGeometry();
 const isAny = () => true;
 
 describe('visibleSurfaces', () => {
+  it("gives each surface its nearest Group's render order, as three's list holds it", () => {
+    const [outer, inner, holder] = [new THREE.Group(), new THREE.Group(), new THREE.Object3D()];
+    outer.renderOrder = 1;
+    inner.renderOrder = 2;
+    holder.renderOrder = 9;
+    const [loose, grouped, deep] = [0, 1, 2].map(() => new THREE.Mesh(box(), new THREE.MeshBasicMaterial()));
+    outer.add(grouped!, inner);
+    inner.add(holder);
+    holder.add(deep!);
+
+    const surfaces = visibleSurfaces(scene(loose!, outer), camera(), isAny);
+
+    expect(surfaces.map(({ object, groupOrder }) => [object, groupOrder])).toEqual([
+      [loose, 0],
+      [grouped, 1],
+      [deep, 2],
+    ]);
+  });
+
   it('keeps each surface the filter keeps', () => {
     const kept = new THREE.MeshBasicMaterial();
     const mesh = new THREE.Mesh(box(), kept);
 
-    expect(visibleSurfaces(scene(mesh), camera(), (material) => material === kept)).toEqual([
-      { object: mesh, material: kept, group: null },
+    expect(visibleSurfaces(scene(mesh), camera(), (material) => material === kept)).toMatchObject([
+      { object: mesh, material: kept, group: null, geometry: mesh.geometry, groupOrder: 0 },
     ]);
   });
 
@@ -85,8 +104,40 @@ describe('drawsOutsideList', () => {
     mesh.onBeforeRender = () => during.push(drawsOutsideList());
     const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
 
-    drawSurface(renderer, scene(mesh), camera(), { object: mesh, material, group: null }, material);
+    const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
+    drawSurface(renderer, scene(mesh), camera(), surface!, material);
 
     expect([...during, drawsOutsideList()]).toEqual([true, false]);
+  });
+
+  it('does not hold before any surface is drawn', () => {
+    expect(drawsOutsideList()).toBe(false);
+  });
+
+  it('does not hold over the hook of the material the surface is drawn with', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const drawn = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(box(), material);
+    const during: boolean[] = [];
+    drawn.onBeforeRender = () => during.push(drawsOutsideList());
+    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+
+    const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
+    drawSurface(renderer, scene(mesh), camera(), surface!, drawn);
+
+    expect(during).toEqual([false]);
+  });
+
+  it('stops holding when the before-hook of the surface throws', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(box(), material);
+    mesh.onBeforeRender = () => {
+      throw new Error('hook failed');
+    };
+    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+    const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
+
+    expect(() => drawSurface(renderer, scene(mesh), camera(), surface!, material)).toThrow('hook failed');
+    expect(drawsOutsideList()).toBe(false);
   });
 });
