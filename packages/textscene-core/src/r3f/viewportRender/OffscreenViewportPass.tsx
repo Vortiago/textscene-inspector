@@ -66,7 +66,7 @@ import type { SubViewportProperties } from '../../nodes/viewport/subviewport/typ
 import type { Vector2 } from '../../godot/math/vector';
 import { useProjectClearColor } from '../useProjectClearColor.js';
 import type { ViewportDescription } from './viewportDescription';
-import { renderInGodotRows } from '../../shaders/pipeline/godotRows';
+import { renderScene3D } from '../sceneCull/renderScene3D';
 import { drawWorld, type WorldRender } from './worldRender';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';
@@ -370,6 +370,17 @@ export function OffscreenViewportPass({
     if (kind === '3d' && !toneMapStage.current) return;
     if (kind === '2d') frameCanvas(passScene);
     if (canvasScene) frameCanvas(canvasScene);
+    // Only the 3D pass needs these matrices. A canvas frame would walk the whole world first.
+    if (
+      kind === '3d' &&
+      !canvasScene &&
+      !frameSteps.lightPass &&
+      !frameSteps.recordWriters.size &&
+      !frameSteps.shadowSamplers.size
+    ) {
+      drawWorld(canvasRender, drawPass);
+      return;
+    }
     drawWorld(canvasRender, () => runCanvasFrame(gl, frameSteps, canvasScene ?? passScene, drawPass));
   }, [kind, frameCanvas, passScene, canvasScene, frameSteps, drawPass, canvasRender, gl]);
 
@@ -510,7 +521,7 @@ function drawCountedView(pass: WorldPass): void {
 
 /** @perFrame */
 function drawScene({ gl, scene, camera }: WorldPass): void {
-  renderInGodotRows(gl, scene, camera);
+  renderScene3D(gl, scene, camera);
 }
 
 /** A canvas lit by its viewport's light pass, or unlit with no `host`: its `steps` run either way. */

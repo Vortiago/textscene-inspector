@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   withFrameStep,
   countSceneRender,
+  countWorldTransforms,
+  countCameraBounds,
+  beginCameraCull,
+  endCameraCull,
   countPositionalShadows,
   countParticleWork,
   innermostStep,
@@ -237,6 +241,41 @@ describe('startFrameProfile', () => {
       ['Shadows', 1],
       ['Other', 1],
     ]);
+  });
+});
+
+describe('scene work', () => {
+  it('adds the packed and render-list stages and separates them from the enclosing draw', () => {
+    const { renderer, clock, window } = cpuOnly();
+    let frame = 0;
+    const stats = window(() => {
+      withFrameStep(renderer, 'Scene draw', () => {
+        withFrameStep(renderer, 'World transforms', () => {
+          countWorldTransforms(renderer, frame++ % 2 === 0 ? 3 : 0);
+          clock.advance(2);
+        });
+        withFrameStep(renderer, 'Camera cull', () => clock.advance(1));
+        countCameraBounds(renderer, 1, 4, 3);
+        const outer = beginCameraCull(renderer);
+        clock.advance(4);
+        endCameraCull(renderer, outer);
+        expect(innermostStep(renderer)).toBe('Scene draw');
+        clock.advance(3);
+      });
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      worldTransformsPerFrame: 1.5,
+      boundsUpdatesPerFrame: 1,
+      boundsTestedPerFrame: 4,
+      boundsInViewPerFrame: 3,
+    });
+    expect(stepCpuMs(stats)).toEqual(
+      expect.arrayContaining([
+        ['World transforms', 2],
+        ['Camera cull', 5],
+        ['Scene draw', 3],
+      ])
+    );
   });
 });
 

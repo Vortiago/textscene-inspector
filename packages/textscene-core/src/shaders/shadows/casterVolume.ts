@@ -8,6 +8,7 @@ import type { CasterPlanes } from './casterPlanes.js';
 /** The owning node knows the bounds of the whole instance, including a custom box and its margin. */
 export interface CasterBounds {
   worldBox?(target: THREE.Box3): void;
+  readonly bounds?: { readonly currentWorldBox: THREE.Box3 | null };
 }
 
 const BOUNDS = Symbol('casterBounds');
@@ -27,6 +28,11 @@ export interface CasterSplits {
 /** The hook follows a surface onto each mesh or draw pass that represents the same node. */
 export function setCasterBounds(hook: CasterHook, source: CasterBounds): void {
   if (source.worldBox) hook[BOUNDS] = { source, pass: 0, slots: 0 };
+}
+
+/** The scene cull also measures off-camera instances (renderer_scene_cull.cpp:2405-2410). */
+export function measuredCasterBox(object: Drawable): THREE.Box3 | null {
+  return (object.onBeforeShadow as CasterHook)[BOUNDS]?.source.bounds?.currentWorldBox ?? null;
 }
 
 /**

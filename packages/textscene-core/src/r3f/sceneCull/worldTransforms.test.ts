@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { placeSkinnedMeshInSkeletonSpace } from '../../resources/formats/glb/skinnedMeshSpace.js';
+import { SpaceAnchoredObject } from '../SpaceAnchoredObject.js';
+import { WorldTransforms } from './worldTransforms.js';
+
+function position(object: THREE.Object3D) {
+  return new THREE.Vector3().setFromMatrixPosition(object.matrixWorld).toArray();
+}
+
+describe('WorldTransforms', () => {
+  it('updates the moved branch and respects top_level under a moving world root', () => {
+    const world = new THREE.Group();
+    const parent = new THREE.Group();
+    const child = new THREE.Mesh();
+    const anchor = new SpaceAnchoredObject(world);
+    const leaf = new THREE.Mesh();
+    const scene = new THREE.Scene().add(world);
+    world.add(parent, new THREE.Mesh());
+    parent.add(child, anchor);
+    anchor.add(leaf);
+    const transforms = new WorldTransforms(scene);
+    expect(transforms.update()).toBe(7);
+    expect(transforms.update()).toBe(0);
+
+    parent.position.x = 4;
+    parent.scale.x = 2;
+    child.position.x = 3;
+    // A pick can consume three's dirty flag before the next render.
+    parent.getWorldPosition(new THREE.Vector3());
+    expect(transforms.update()).toBe(2);
+    expect(position(child)).toEqual([10, 0, 0]);
+    expect(position(leaf)).toEqual([0, 0, 0]);
+    world.position.y = 5;
+    expect(transforms.update()).toBe(6);
+    expect(position(child)).toEqual([10, 5, 0]);
+    expect(position(leaf)).toEqual([0, 5, 0]);
+    expect(transforms.update()).toBe(0);
+  });
+
+  it('handles additions, a removed branch returning, and reparenting on a live scene', () => {
+    const a = new THREE.Group();
+    const b = new THREE.Group();
+    b.position.x = 8;
+    const scene = new THREE.Scene().add(a, b);
+    const transforms = new WorldTransforms(scene);
+    transforms.update();
+    const child = new THREE.Mesh();
+    const branch = new THREE.Group().add(child);
+    a.add(branch);
+    expect(transforms.drawables).toBeNull();
+    expect(transforms.update()).toBe(2);
+    expect(transforms.drawables).toEqual([child]);
+    b.add(branch);
+    expect(transforms.update()).toBe(2);
+    expect(position(child)).toEqual([8, 0, 0]);
+    b.remove(branch);
+    b.position.x = 12;
+    expect(transforms.update()).toBe(1);
+    expect(transforms.drawables).toEqual([]);
+    b.add(branch);
+    expect(transforms.update()).toBe(2);
+    expect(position(child)).toEqual([12, 0, 0]);
+    expect(transforms.update()).toBe(0);
+  });
+
+  it('sees direct matrix writes, external world poses, pivots and quaternion edits', () => {
+    const node = new THREE.Object3D();
+    const child = new THREE.Object3D();
+    const scene = new THREE.Scene().add(node.add(child));
+    const transforms = new WorldTransforms(scene);
+    transforms.update();
+    node.matrixAutoUpdate = false;
+    node.matrix.makeTranslation(3, 4, 5);
+    transforms.update();
+    expect(position(child)).toEqual([3, 4, 5]);
+    node.matrix.elements[12] = 2;
+    expect(transforms.update()).toBe(2);
+    expect(position(child)).toEqual([2, 4, 5]);
+    node.matrixWorldAutoUpdate = false;
+    transforms.update();
+    node.matrixWorld.makeTranslation(6, 2, 1);
+    transforms.update();
+    expect(position(child)).toEqual([6, 2, 1]);
+    node.matrixWorldAutoUpdate = node.matrixAutoUpdate = true;
+    node.pivot = new THREE.Vector3(1, 0, 0);
+    node.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    transforms.update();
+    expect(position(child)[0]).toBeCloseTo(2);
+    node.pivot.x = 2;
+    transforms.update();
+    expect(position(child)[0]).toBeCloseTo(4);
+    node.rotation.set(0, 0, 0);
+    transforms.update();
+    expect(position(child)[0]).toBeCloseTo(0);
+    expect(transforms.update()).toBe(0);
+  });
+
+  it('updates a skinned mesh when its skeleton frame comes later in tree order', () => {
+    const bone = new THREE.Bone();
+    const frame = new THREE.Group().add(bone);
+    const mesh = new THREE.SkinnedMesh();
+    mesh.bind(new THREE.Skeleton([bone]), new THREE.Matrix4());
+    const scene = new THREE.Scene().add(mesh, frame);
+    placeSkinnedMeshInSkeletonSpace(mesh);
+    mesh.position.x = 2;
+    const transforms = new WorldTransforms(scene);
+    transforms.update();
+    frame.rotation.z = Math.PI / 2;
+    transforms.update();
+    expect(position(mesh)[1]).toBeCloseTo(2);
+    expect(transforms.update()).toBe(0);
+  });
+
+  it('preserves camera inverse and child updates on a camera branch', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const child = new THREE.Group();
+    const transforms = new WorldTransforms(new THREE.Scene().add(camera.add(child)));
+    transforms.update();
+    camera.position.y = 3;
+    transforms.update();
+    expect(camera.matrixWorldInverse.elements[13]).toBe(-3);
+    child.position.y = 4;
+    transforms.update();
+    expect(position(child)).toEqual([0, 7, 0]);
+    expect(transforms.update()).toBe(0);
+  });
+});

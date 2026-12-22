@@ -24,20 +24,40 @@ export function renderCountsOf({ sceneRenders }) {
   return { sceneRenders };
 }
 
-/** A skipped pass also draws nothing. Require the visible maps to be present on every frame. */
-export function positionalShadowMismatch(views, frames, expected) {
+function countMismatch(views, frames, label, counts) {
   if (!views.length || views.some((view) => view.stall || view.frames !== frames)) {
-    return 'incomplete positional shadow recording';
+    return `incomplete ${label} recording`;
   }
-  for (const [key, wanted] of [
-    ['positionalShadowUpdatesPerFrame', 0],
-    ['tightShadowUpdatesPerFrame', 0],
-    ['positionalShadowReusesPerFrame', expected],
-  ]) {
+  for (const [key, wanted] of Object.entries(counts)) {
     const total = views.reduce((sum, view) => sum + view.timings?.[key], 0);
     if (total !== wanted) return `expected ${key} = ${wanted}, got ${total}`;
   }
   return null;
+}
+
+/** A skipped pass also draws nothing. Require the visible maps to be present on every frame. */
+export function positionalShadowMismatch(views, frames, expected) {
+  return countMismatch(views, frames, 'positional shadow', {
+    positionalShadowUpdatesPerFrame: 0,
+    tightShadowUpdatesPerFrame: 0,
+    positionalShadowReusesPerFrame: expected,
+  });
+}
+
+/** A moving camera still tests every static box. A single rewrite must survive averaging. */
+export function staticSceneMismatch(views, frames, boxes) {
+  const mismatch = countMismatch(views, frames, 'scene cull', {
+    worldTransformsPerFrame: 0,
+    boundsUpdatesPerFrame: 0,
+    boundsTestedPerFrame: boxes,
+  });
+  if (mismatch) return mismatch;
+  // The canvas can update the whole scene before the world pass and leave its counters at zero.
+  const updates = views.reduce(
+    (sum, view) => sum + (view.timings.steps?.find((s) => s.step === 'World transforms')?.runsPerFrame ?? 0),
+    0
+  );
+  return updates === 1 ? null : `expected one World transforms pass per frame, got ${updates}`;
 }
 
 // Async advances can fall between timed steps. Check the unrounded counts even on a budget update.

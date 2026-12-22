@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { formatPositionalShadows, formatBytes, formatGpuShare } from './formatTimes.js';
+import { formatPositionalShadows, formatSceneWork, formatBytes, formatGpuShare } from './formatTimes.js';
+
+describe('formatSceneWork', () => {
+  const idle = {
+    worldTransformsPerFrame: 0,
+    boundsUpdatesPerFrame: 0,
+    boundsTestedPerFrame: 0,
+    boundsInViewPerFrame: 0,
+  };
+
+  it('omits a view without 3D work and keeps a single update distinguishable from zero', () => {
+    expect(formatSceneWork(idle)).toBeNull();
+    expect(
+      formatSceneWork({
+        ...idle,
+        boundsTestedPerFrame: 3,
+        boundsInViewPerFrame: 2,
+        boundsUpdatesPerFrame: 1 / 60,
+      })
+    ).toBe('3D · 0 transforms, <0.05 bounds updated, 2/3 in frustum');
+  });
+});
 
 describe('formatGpuShare', () => {
   it.each([

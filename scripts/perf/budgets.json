@@ -4,6 +4,18 @@
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -36,6 +48,18 @@
     "sceneRenders": 0,
     "programs": 12,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -68,6 +92,18 @@
     "sceneRenders": 0,
     "programs": 8,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 11,
         "runs": 1
@@ -96,6 +132,18 @@
     "sceneRenders": 0,
     "programs": 8,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 11,
         "runs": 1
@@ -124,6 +172,18 @@
     "sceneRenders": 0,
     "programs": 6,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 27,
         "runs": 1
@@ -152,6 +212,18 @@
     "sceneRenders": 0,
     "programs": 12,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
@@ -180,6 +252,18 @@
     "sceneRenders": 0,
     "programs": 14,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
@@ -212,6 +296,14 @@
     "sceneRenders": 0,
     "programs": 14,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
@@ -240,6 +332,18 @@
     "sceneRenders": 0,
     "programs": 11,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 5,
         "runs": 1
@@ -276,6 +380,18 @@
     "sceneRenders": 0,
     "programs": 17,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 5,
         "runs": 1
@@ -312,6 +428,18 @@
     "sceneRenders": 0,
     "programs": 23,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 5,
         "runs": 1
@@ -348,6 +476,18 @@
     "sceneRenders": 0,
     "programs": 15,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 11,
         "runs": 1
@@ -384,6 +524,18 @@
     "sceneRenders": 0,
     "programs": 22,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 6,
         "runs": 1
@@ -420,6 +572,18 @@
     "sceneRenders": 0,
     "programs": 17,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
@@ -452,6 +616,18 @@
     "sceneRenders": 0,
     "programs": 8,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -476,6 +652,18 @@
     "sceneRenders": 0,
     "programs": 5,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 2,
         "runs": 1
@@ -548,6 +736,18 @@
     "sceneRenders": 0,
     "programs": 32,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
@@ -589,6 +789,18 @@
     "sceneRenders": 0,
     "programs": 32,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Sky radiance": {
         "drawCalls": 0,
         "runs": 1
@@ -950,6 +1162,18 @@
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -982,6 +1206,18 @@
     "sceneRenders": 0,
     "programs": 12,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -1014,6 +1250,18 @@
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -1046,6 +1294,18 @@
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -1078,6 +1338,18 @@
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Scene draw": {
         "drawCalls": 4,
         "runs": 1
@@ -1110,6 +1382,18 @@
     "sceneRenders": 0,
     "programs": 7,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "SubViewports": {
         "drawCalls": 4,
         "runs": 1
@@ -1130,6 +1414,18 @@
     "sceneRenders": 0,
     "programs": 8,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "Particles": {
         "drawCalls": 0,
         "runs": 1
@@ -1154,6 +1450,18 @@
     "sceneRenders": 0,
     "programs": 10,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "SubViewports": {
         "drawCalls": 6,
         "runs": 1
@@ -1178,6 +1486,18 @@
     "sceneRenders": 0,
     "programs": 14,
     "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
       "SubViewports": {
         "drawCalls": 5,
         "runs": 1

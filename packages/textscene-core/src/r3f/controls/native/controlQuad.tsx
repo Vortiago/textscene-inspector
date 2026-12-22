@@ -102,6 +102,7 @@ export function ControlQuad({
     <mesh
       position={[width / 2, -(height / 2), 0]}
       renderOrder={renderOrder}
+      intersectsFrustum={drawHooks?.intersectsFrustum}
       onBeforeRender={drawHooks?.onBeforeRender}
       onAfterRender={drawHooks?.onAfterRender}
       onBeforeShadow={drawHooks?.onBeforeShadow}

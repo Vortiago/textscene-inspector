@@ -2,6 +2,7 @@ import type { FrameStats, FrameTimings } from './frameStats.js';
 import {
   formatCount,
   formatPositionalShadows,
+  formatSceneWork,
   formatBytes,
   formatGpuShare,
   formatPendingMs,
@@ -19,6 +20,7 @@ function gpuTotalText({ hasGpuTimer, gpuMs, gpuBusyShare }: FrameTimings): strin
 }
 
 export function WindowTotals({ stats, loadMs }: { stats: FrameStats; loadMs: number | null }) {
+  const sceneWork = stats.timings && formatSceneWork(stats.timings);
   const shadows = stats.timings && formatPositionalShadows(stats.timings);
   return (
     <div className={styles.totals}>
@@ -44,6 +46,7 @@ export function WindowTotals({ stats, loadMs }: { stats: FrameStats; loadMs: num
           <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
           <span>{formatCount(stats.timings.uniformBufferUploadsPerFrame)} uniform buffer uploads</span>
           <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)} uniform data</span>
+          {sceneWork && <span>{sceneWork}</span>}
           {shadows && <span>{shadows}</span>}
           {(stats.timings.particleStepsPerFrame > 0 || stats.timings.particleReadbacksPerFrame > 0) && (
             <span>

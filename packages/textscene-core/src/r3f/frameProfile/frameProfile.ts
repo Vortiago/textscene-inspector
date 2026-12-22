@@ -77,6 +77,17 @@ export function withFrameStep<A>(
   else draw(arg as A);
 }
 
+/** @perFrame */
+export function beginCameraCull(renderer: THREE.WebGLRenderer): StepKey | null {
+  const profile = profiles.get(renderer);
+  return profile?.isTimed ? profile.beginStep('Camera cull') : null;
+}
+
+/** @perFrame */
+export function endCameraCull(renderer: THREE.WebGLRenderer, outer: StepKey | null): void {
+  if (outer !== null) profiles.get(renderer)?.endStep(outer);
+}
+
 /**
  * The innermost step open on `renderer`, or null with none open or no profile running.
  * @perFrame
@@ -96,6 +107,27 @@ export function jobUploadsOf(renderer: THREE.WebGLRenderer): JobView['uploads'] 
 /** Counts one render of the scene tree on `renderer`, a React commit that runs outside every frame. */
 export function countSceneRender(renderer: THREE.WebGLRenderer): void {
   profiles.get(renderer)?.countEvent('sceneRenders');
+}
+
+type CullEvent = 'worldTransforms' | 'boundsUpdates' | 'boundsTested' | 'boundsInView';
+
+/** @perFrame */
+export function countWorldTransforms(renderer: THREE.WebGLRenderer, writes: number): void {
+  profiles.get(renderer)?.countEvent('worldTransforms', writes);
+}
+
+/** @perFrame */
+export function countCameraBounds(
+  renderer: THREE.WebGLRenderer,
+  updates: number,
+  tested: number,
+  inside: number
+): void {
+  const profile = profiles.get(renderer);
+  if (!profile) return;
+  profile.countEvent('boundsUpdates', updates);
+  profile.countEvent('boundsTested', tested);
+  profile.countEvent('boundsInView', inside);
 }
 
 type ShadowEvent = 'positionalShadowUpdates' | 'positionalShadowReuses' | 'tightShadowUpdates';
@@ -493,15 +525,26 @@ class Profile implements FrameProfile {
 
   /** @perFrame */
   runStep<A>(step: RenderStep, draw: (arg: A) => void, arg: A): void {
-    if (!this.isFrameOpen) return draw(arg);
-    if (this.isTimed) for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).workOf(step).runs++;
-    const outer = this.current;
-    this.switchTo(step);
+    const outer = this.beginStep(step);
     try {
       draw(arg);
     } finally {
-      if (this.isFrameOpen) this.switchTo(outer);
+      if (outer !== null) this.endStep(outer);
     }
+  }
+
+  /** @perFrame */
+  beginStep(step: RenderStep): StepKey | null {
+    if (!this.isFrameOpen) return null;
+    if (this.isTimed) for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).workOf(step).runs++;
+    const outer = this.current;
+    this.switchTo(step);
+    return outer;
+  }
+
+  /** @perFrame */
+  endStep(outer: StepKey): void {
+    if (this.isFrameOpen) this.switchTo(outer);
   }
 
   countShadowDraws(drawCalls: number): void {
@@ -509,7 +552,7 @@ class Profile implements FrameProfile {
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).objects += drawCalls;
   }
 
-  countEvent(event: ParticleEvent | ShadowEvent | 'sceneRenders', count = 1): void {
+  countEvent(event: ParticleEvent | ShadowEvent | CullEvent | 'sceneRenders', count = 1): void {
     if (!this.isTimed) return;
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i)[event] += count;
   }

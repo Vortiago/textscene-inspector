@@ -37,6 +37,7 @@ import {
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
+  staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
 
@@ -175,6 +176,13 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
+  if (scene.staticBoxes) {
+    const views = await profiledViews(page, STEADY_FRAMES);
+    const mismatch = staticSceneMismatch(views, STEADY_FRAMES, scene.staticBoxes);
+    if (mismatch) return { work: null, reason: mismatch };
+    const noun = scene.staticBoxes === 1 ? 'box' : 'boxes';
+    console.log(`[perf]   Tested ${scene.staticBoxes} ${noun} without rewrites for ${STEADY_FRAMES} frames`);
+  }
   if (scene.retainedShadows) {
     const views = await profiledViews(page, STEADY_FRAMES);
     const mismatch = positionalShadowMismatch(views, STEADY_FRAMES, scene.retainedShadows);

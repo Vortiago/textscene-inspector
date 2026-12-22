@@ -7,6 +7,8 @@
  */
 
 import * as THREE from 'three';
+import { ProjectedObjects } from '../shaders/pipeline/projectedObjects';
+import type { InstanceBounds } from './sceneCull/instanceBounds';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
@@ -17,6 +19,7 @@ import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
+  intersectsFrustum: THREE.Object3D['intersectsFrustum'];
   onBeforeRender: THREE.Object3D['onBeforeRender'];
   onAfterRender: THREE.Object3D['onAfterRender'];
   onBeforeShadow: THREE.Object3D['onBeforeShadow'];
@@ -40,6 +43,7 @@ export interface DrawnInstance extends CasterBounds {
   readonly isVisible: boolean;
   /** Whether an occluder hides it from the render in progress, which skips its colour pass alone. */
   readonly isOccluded: boolean;
+  readonly bounds?: InstanceBounds;
   /**
    * Writes the node's world transform as Godot holds it, which a billboard or `fixed_size` on the
    * node never moves. False where the object's own pose is the node's.
@@ -89,6 +93,21 @@ function restoreDraw(): void {
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
   const hooks: SurfaceDrawHooks = {
+    /** @perFrame */
+    intersectsFrustum(this: THREE.Object3D, frustum) {
+      if (ProjectedObjects.collectingView) {
+        if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) return false;
+        const { bounds } = instance;
+        if (
+          bounds?.view === ProjectedObjects.viewId &&
+          bounds.inView !== undefined &&
+          (bounds.custom || !(this as THREE.SkinnedMesh).isSkinnedMesh) &&
+          frustum instanceof THREE.Frustum
+        )
+          return bounds.inView;
+      }
+      return frustum.intersectsObject(this);
+    },
     /** three calls it on the drawn object (r187 `WebGLRenderer.js:2171`). */
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       // three passes the geometry group, or null for one material, typed as a `Group`.

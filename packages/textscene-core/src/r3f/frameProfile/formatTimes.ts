@@ -58,3 +58,24 @@ export function formatPositionalShadows(
     ' reused'
   );
 }
+
+/** @canonical 3D scene updates and camera tests in the Performance panel and a recording */
+export function formatSceneWork(
+  timings: Pick<
+    FrameTimings,
+    'worldTransformsPerFrame' | 'boundsUpdatesPerFrame' | 'boundsTestedPerFrame' | 'boundsInViewPerFrame'
+  >
+): string | null {
+  const {
+    worldTransformsPerFrame: transforms,
+    boundsUpdatesPerFrame: updates,
+    boundsTestedPerFrame: tested,
+    boundsInViewPerFrame: inside,
+  } = timings;
+  if (!transforms && !updates && !tested) return null;
+  return `3D · ${workCount(transforms)} transforms, ${workCount(updates)} bounds updated, ${workCount(inside)}/${workCount(tested)} in frustum`;
+}
+
+function workCount(value: number): string {
+  return value > 0 && value < 0.05 ? '<0.05' : formatCount(value);
+}

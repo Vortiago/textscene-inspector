@@ -37,6 +37,10 @@ export class WindowSums {
   positionalShadowUpdates = 0;
   positionalShadowReuses = 0;
   tightShadowUpdates = 0;
+  worldTransforms = 0;
+  boundsUpdates = 0;
+  boundsTested = 0;
+  boundsInView = 0;
   particleSteps = 0;
   particleReadbacks = 0;
   readonly stepWork = new Map<StepKey, StepWork>();
@@ -113,6 +117,10 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): Fra
     positionalShadowUpdatesPerFrame: sums.positionalShadowUpdates / frames,
     positionalShadowReusesPerFrame: sums.positionalShadowReuses / frames,
     tightShadowUpdatesPerFrame: sums.tightShadowUpdates / frames,
+    worldTransformsPerFrame: sums.worldTransforms / frames,
+    boundsUpdatesPerFrame: sums.boundsUpdates / frames,
+    boundsTestedPerFrame: sums.boundsTested / frames,
+    boundsInViewPerFrame: sums.boundsInView / frames,
     particleStepsPerFrame: sums.particleSteps / frames,
     particleReadbacksPerFrame: sums.particleReadbacks / frames,
     steps,

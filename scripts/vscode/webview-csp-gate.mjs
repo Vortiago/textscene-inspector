@@ -9,7 +9,7 @@ import {
   REPO_ROOT,
   resolveVscodeBinary,
 } from './driveScene.mjs';
-import { blankSceneText, hideSceneNode } from './sceneText.mjs';
+import { blankSceneText, boxCullEdits, hideSceneNode } from './sceneText.mjs';
 import { withSurfaceAlbedo } from './meshEdit.mjs';
 import { diffMask, meanColourUnderMask, missingPlaceholderPixels } from './pixels.mjs';
 import { checkInk } from '../e2e/canvasChecks.mjs';
@@ -231,6 +231,7 @@ function prepareScenes() {
     shaderEdits,
     instanceEdit,
     box,
+    boxEdits: boxCullEdits(boxSource, BOX_NODE),
     boxHidden,
     gltfExternal,
     inGame,
@@ -328,6 +329,7 @@ async function main() {
     shaderEdits,
     instanceEdit,
     box,
+    boxEdits,
     boxHidden,
     gltfExternal,
     inGame,
@@ -370,7 +372,7 @@ async function main() {
     { label: 'instance-fresh', scene: cloth },
     { label: 'include-edit', scene: ribbon, edit: includeEdits },
     { label: 'include-fresh', scene: ribbon },
-    { label: 'box', scene: box },
+    { label: 'box', scene: box, edit: boxEdits.map(({ contents }) => ({ file: box, contents })) },
     { label: 'box-hidden', scene: boxHidden },
     { label: 'gltf-external', scene: gltfExternal },
     {
@@ -464,6 +466,15 @@ async function main() {
   checkHotReload(gate, 'include-restore', missing ?? {}, ribbonRun, restored);
   checkHotReload(gate, 'include-repeat', restored ?? {}, reports['include-fresh'], repeated);
   const boxResult = checkBox(gate, reports.box, reports['box-hidden']);
+  // An independent reference for each state also catches a bug shared by live and cold culling.
+  const captures = reports.box.edits ?? [];
+  gate.check(captures.length === boxEdits.length, '[box] missing or unexpected live saves');
+  let previous = reports.box;
+  for (const [index, { label, visible }] of boxEdits.entries()) {
+    const editedBox = captures[index] ?? null;
+    checkHotReload(gate, label, previous, visible ? reports.box : reports['box-hidden'], editedBox);
+    previous = editedBox ?? {};
+  }
   checkGltfExternal(gate, reports['gltf-external']);
   checkInGame(gate, reports['in-game']);
 
@@ -514,7 +525,7 @@ async function main() {
   }
   console.log(
     '\n[gate] PASSED — a lit box draws in its material colour, glyphs and a worker-built texture paint in the real webview, offline, ' +
-      'under the real CSP, mesh, light, shader and nested include edits redraw in place, a text glTF loads its files, and ' +
+      'under the real CSP, bounds, hierarchy, mesh, light, shader and nested include edits redraw in place, a text glTF loads its files, and ' +
       'the In-game mode opens from its setting'
   );
 }

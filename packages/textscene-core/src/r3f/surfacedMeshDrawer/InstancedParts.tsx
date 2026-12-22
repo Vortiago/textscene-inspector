@@ -216,13 +216,13 @@ function OwnInstancedDraw({
  * link's place in the draw order. It casts nothing of its own, so only the colour hooks mount.
  */
 function ExtraInstancedDraw({ spec, placed }: { spec: ChainDrawSpec; placed: PartAtInstances }) {
-  const { onBeforeRender, onAfterRender } = spec.shadow;
+  const { intersectsFrustum, onBeforeRender, onAfterRender } = spec.shadow;
   return (
     <InstancedDraw
       placed={placed}
       surfaceCount={spec.surfaceCount}
       onMount={orderByPass}
-      settings={{ ...extraDrawProps(spec.ordinal), onBeforeRender, onAfterRender }}
+      settings={{ ...extraDrawProps(spec.ordinal), intersectsFrustum, onBeforeRender, onAfterRender }}
     >
       <SurfaceMaterialSlot source={spec.source} attach={spec.attach} multiMesh={placed.multiMesh} />
     </InstancedDraw>
@@ -263,6 +263,7 @@ function InstancedDraw({
       raycast={settings.raycast}
       castShadow={settings.castShadow}
       receiveShadow={settings.receiveShadow}
+      intersectsFrustum={settings.intersectsFrustum}
       onBeforeRender={settings.onBeforeRender}
       onAfterRender={settings.onAfterRender}
       onBeforeShadow={settings.onBeforeShadow}

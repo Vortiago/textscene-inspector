@@ -304,6 +304,12 @@ function comparableDevice(device) {
   return { ...device, url: url.href };
 }
 
+function sceneWork(timings) {
+  const { worldTransformsPerFrame, boundsUpdatesPerFrame, boundsTestedPerFrame, boundsInViewPerFrame } =
+    timings;
+  return { worldTransformsPerFrame, boundsUpdatesPerFrame, boundsTestedPerFrame, boundsInViewPerFrame };
+}
+
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
 function liveFrameRun(report, index, reports) {
   const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views } = report ?? {};
@@ -351,6 +357,8 @@ function liveFrameRun(report, index, reports) {
         tightShadowUpdatesPerFrame,
       });
     }
+    if (reports.every((run) => run?.views?.[0]?.timings?.worldTransformsPerFrame !== undefined))
+      Object.assign(metrics, sceneWork(timings));
     if (gpuMs !== null) metrics.gpuMs = gpuMs;
     if (!fps || !frameMs || Object.values(metrics).some((n) => !Number.isFinite(n) || n < 0)) throw invalid();
     rows.set(`${fixture} view ${i + 1}`, { metrics });
@@ -360,7 +368,7 @@ function liveFrameRun(report, index, reports) {
 }
 
 /** A host GPU report of one settled capture. Only the preview server port may change between runs. */
-function gpuRun(report, index) {
+function gpuRun(report, index, reports) {
   const { recording, capture, browser } = report ?? {};
   const {
     device,
@@ -419,7 +427,11 @@ function gpuRun(report, index) {
     rows.set(label, { output: sha256, metrics });
   };
   const { lowMs, medianMs, highMs } = gpuSpread;
-  add('GPU frame', { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare });
+  const frame = { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare };
+  if (reports.every((run) => run?.recording?.fps !== undefined)) frame.fps = recording.fps;
+  if (reports.every((run) => run?.recording?.timings?.worldTransformsPerFrame !== undefined))
+    Object.assign(frame, sceneWork(timings));
+  add('GPU frame', frame);
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');
   const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];

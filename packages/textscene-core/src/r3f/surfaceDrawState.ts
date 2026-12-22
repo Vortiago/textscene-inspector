@@ -6,6 +6,7 @@ import { followInstanceFade } from './materials/instanceFade.js';
 /** What every draw of a surface takes from its holder, with its layers, instance uniforms and fade. */
 export const SURFACE_DRAW_STATE = [
   'frustumCulled',
+  'intersectsFrustum',
   'castShadow',
   'onBeforeRender',
   'onAfterRender',

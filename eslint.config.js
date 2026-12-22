@@ -848,6 +848,33 @@ export default [
     },
   },
 
+  // Every 3D viewport must update dirty transforms and reuse the camera's projected objects.
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      '**/*.testkit.{ts,tsx}',
+      '**/testing/**',
+      '**/sceneCull/renderScene3D.ts',
+      '**/nodes/**/index.ts',
+      '**/nodes/**/index.linter.ts',
+    ],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [
+          ...NODE_ONLY_PATTERNS,
+          {
+            group: ['**/pipeline/godotRows', '**/pipeline/godotRows.js'],
+            importNames: ['renderInGodotRows'],
+            message:
+              'Draw the 3D world through renderScene3D so still frames reuse world transforms and bounds.',
+          },
+        ],
+        NODE_BUILTIN_PATHS
+      ),
+    },
+  },
+
   // Core's renderer code imports downward through its layers (ADR-0092). A test mounts any layer.
   {
     files: ['packages/textscene-core/src/**/*.{ts,tsx}'],

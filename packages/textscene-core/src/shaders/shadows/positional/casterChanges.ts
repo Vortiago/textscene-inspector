@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import { isDrawable, type Drawable } from '../../pipeline/drawable.js';
+import { ProjectedObjects } from '../../pipeline/projectedObjects.js';
 import { casterVersionOf } from '../casterInputs.js';
 import { shadowPassHooks } from '../shadowPassHooks.js';
-import { casterWorldBox } from '../casterVolume.js';
+import { casterWorldBox, measuredCasterBox } from '../casterVolume.js';
 
 class Caster {
   seen = 0;
@@ -25,11 +26,22 @@ export class CasterChanges {
   revision = 0;
   previous = 0;
 
-  update(scene: THREE.Scene): void {
+  update(scene: THREE.Scene, volume: THREE.Box3 | null = null): void {
     this.pass++;
     this.count = 0;
     this.previous = this.revision;
-    scene.traverseVisible(this.visit);
+    const sources = ProjectedObjects.casters(scene);
+    const objects = sources?.drawables;
+    if (sources && objects) {
+      for (let i = 0; i < objects.length; i++) {
+        const object = objects[i]!;
+        if (!object.castShadow) continue;
+        // A caster leaving all volumes is removed by the same sweep as a detached caster.
+        const box = measuredCasterBox(object);
+        if (box && volume && !volume.intersectsBox(box)) continue;
+        if (sources.visibleInTree(object)) this.check(object, box);
+      }
+    } else scene.traverseVisible(this.visit);
     let kept = 0;
     for (let index = 0; index < this.present.length; index++) {
       const caster = this.present[index]!;
@@ -58,15 +70,18 @@ export class CasterChanges {
   }
 
   private readonly visit = (object: THREE.Object3D): void => {
-    if (!object.castShadow || !isDrawable(object)) return;
+    if (object.castShadow && isDrawable(object)) this.check(object, null);
+  };
+
+  private check(object: Drawable, measured: THREE.Box3 | null): void {
     const version = casterVersionOf(object);
     if (!version) return;
     const caster = this.casterOf(object);
     const added = caster.seen === 0;
     if (added) this.present.push(caster);
     caster.seen = this.pass;
-    const world = this.world;
-    casterWorldBox(object, world);
+    const world = measured ?? this.world;
+    if (!measured) casterWorldBox(object, world);
     const layers = shadowPassHooks().layers?.(object) ?? object.layers.mask;
     const moved = caster.layers !== layers || !world.equals(caster.bounds);
     if (!added && caster.version === version && !moved) return;
@@ -75,5 +90,5 @@ export class CasterChanges {
     caster.layers = layers;
     caster.version = version;
     caster.bounds.copy(world);
-  };
+  }
 }

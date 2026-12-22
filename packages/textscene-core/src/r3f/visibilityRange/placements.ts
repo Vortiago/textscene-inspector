@@ -8,6 +8,8 @@ import { transform3DToMatrix } from '../nodeTreeTransforms';
 import { visibleInTree } from '../visibleInTree';
 
 export interface InstancePlacement {
+  /** A rigid instance can lend both inputs to the cull without copying either on a still frame. */
+  readonly rigid?: { readonly node: THREE.Object3D; readonly box: THREE.Box3 };
   /** Writes the node's world transform as Godot holds it. False before the node mounts. */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
   /** Writes the instance's own AABB in node space. False before its geometry exists. */

@@ -35,6 +35,27 @@ describe('compareReports', () => {
       views: [view(1), view(5)],
     };
     const next = { ...live, views: [view(1), view(0)] };
+    const withCulling = (updates) => ({
+      ...live,
+      views: live.views.map((v) => ({
+        ...v,
+        timings: {
+          ...v.timings,
+          worldTransformsPerFrame: updates,
+          boundsUpdatesPerFrame: updates,
+          boundsTestedPerFrame: 10,
+          boundsInViewPerFrame: 4,
+        },
+      })),
+    });
+    const work = compareReports([withCulling(1 / 60), withCulling(0)]).results;
+    expect(work.find((row) => row.metric === 'worldTransformsPerFrame')?.percent).toBe(-100);
+    expect(work.filter((row) => row.metric === 'boundsInViewPerFrame').map((row) => row.after)).toEqual([
+      4, 4,
+    ]);
+    expect(
+      compareReports([live, withCulling(0)]).results.some((row) => row.metric === 'boundsTestedPerFrame')
+    ).toBe(false);
     const withShadows = (updates) => ({
       ...live,
       views: live.views.map((v) => ({

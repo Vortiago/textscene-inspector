@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blankSceneText, hideSceneNode } from './sceneText.mjs';
+import { blankSceneText, boxCullEdits, hideSceneNode } from './sceneText.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -67,6 +67,23 @@ describe('blankSceneText', () => {
 
     expect(result.replacements).toBeGreaterThan(0);
     expect(result.source).not.toMatch(/text = "[^"]/);
+  });
+});
+
+describe('boxCullEdits', () => {
+  const fixture = readFileSync(path.join(REPO_ROOT, 'scenes/fixtures/unit-box-mesh.tscn'), 'utf8');
+
+  it('leaves both labels in the box-free state and restores the original scene', () => {
+    const edits = boxCullEdits(fixture, 'Box');
+    const removed = edits.find(({ label }) => label === 'box-remove').contents;
+    expect(removed).not.toContain('type="MeshInstance3D"');
+    expect(removed.match(/type="Label3D"/g)).toHaveLength(2);
+    expect(edits.at(-1).contents).toBe(fixture);
+    expect(edits.every(({ visible }, i) => visible === (i % 2 === 1))).toBe(true);
+  });
+
+  it('rejects a missing target instead of replaying the original file', () => {
+    expect(() => boxCullEdits(fixture, 'Absent')).toThrow(/Absent/);
   });
 });
 

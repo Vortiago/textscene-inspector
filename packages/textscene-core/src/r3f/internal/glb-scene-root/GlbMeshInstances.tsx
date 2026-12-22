@@ -2,7 +2,7 @@ import { createPortal, useThree } from '@react-three/fiber';
 import { Fragment, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { transformBox } from '../../../shaders/pipeline/transformBox';
-import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { godotMatrixWorld, placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { parseSurfaceMaterialOverrides } from '../../../nodes/3d/meshinstance3d/parser';
@@ -159,6 +159,7 @@ function useSurfaceOverrides(
 function glbPlacement(object: THREE.Object3D, surfaces: readonly MeshSurface[]): InstancePlacement {
   const box = surfacesBox(object, surfaces);
   return {
+    rigid: placedMeshFrame(object) ? undefined : { node: object, box },
     nodeMatrixWorld(target) {
       godotMatrixWorld(object, target);
       return true;

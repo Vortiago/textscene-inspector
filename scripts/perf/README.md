@@ -229,9 +229,12 @@ cp scripts/vscode/output/csp-gate/edits.json /tmp/edits-before.json
 
 Run the same check on the next build and save the file under a new name. The driver changes
 files on disk in a disposable project. Its report lists the mesh, scene, shader, instance
-parameter and nested include edits in order. The mesh sequence changes, restores and repeats
-one saved material colour in the same preview. The individual launch reports and images sit
-beside it. A later run replaces the files in that folder.
+parameter, nested include and box visibility edits in order. The mesh sequence changes,
+restores and repeats one saved material colour in the same preview. The box sequence changes
+the custom bounds, cull margin, parent transform and top-level flag, then removes and restores
+the mesh. Each save must match the pixels of a cold launch with the original box visible or
+explicitly hidden. The individual launch reports and images sit beside the report. A later run
+replaces the files in that folder.
 
 Check `passed` first. Each save must deliver an update, change the image and reach a stable,
 ready preview. The gate checks for those events without enforcing a latency threshold.
@@ -498,6 +501,40 @@ On any fixture, `--frames N` records each active view with `textscene.profile()`
 `--in-game` to run the game's cameras with shaders playing. Add `--render-thread page`
 to repeat the run on the main thread. The report keeps the browser version, settings and
 the device for each view. Check the actual driver before comparing frame times.
+
+### Check which 3D work repeats
+
+```sh
+pnpm perf:record unit-depth-fog.tscn --frames 90 --out /tmp/still.json
+pnpm test:perf --scene depth-fog
+pnpm test:perf --scene depth-fog-orbit
+pnpm test:perf --scene in-game-camera3d
+```
+
+The Performance panel and `textscene.profile()` time **World transforms** separately from
+**Camera cull**. The first includes checking three.js transform inputs and updating dirty
+branches. The second sums two intervals in a normal 3D view, testing the packed boxes and
+building three's render list. **Visibility ranges** and **Occlusion culling** have their
+own rows. Compare CPU time per frame in each row. A scene with several viewports can
+visit the same object through several cameras in one frame.
+
+The recording keeps these counts in `views[].timings`. A `ref:ours --gpu-time` report keeps
+them in `recording.timings`. `pnpm perf:compare` compares them when both builds report them.
+
+| Field | Work per frame |
+| --- | --- |
+| `worldTransformsPerFrame` | Objects refreshed by the 3D world update, including descendants of a moved node |
+| `boundsUpdatesPerFrame` | World boxes changed or cleared when preparing a camera view |
+| `boundsTestedPerFrame` | Placed geometry instances tested against a camera frustum |
+| `boundsInViewPerFrame` | Boxes inside or crossing the frustum before visibility ranges and occlusion |
+
+Both depth-fog checks test three boxes every frame. The in-game camera checks one. Each
+requires one world update pass with zero transform or bounds rewrites in the settled
+recording. They use unrounded counts, so one stray update fails the check.
+Use `--render-thread page` to check the same work on the page. For edits, [replay a
+sequence of saves](#replay-your-own-saves) and compare each result with a fresh open.
+
+### Check shadow and particle work
 
 In `views[].timings`, `positionalShadowUpdatesPerFrame` counts omni, spot and area
 maps drawn per frame. A cube with six faces counts as one update. `tightShadowUpdatesPerFrame`

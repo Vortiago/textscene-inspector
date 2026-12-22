@@ -105,6 +105,7 @@ export function drawHookProps(shadow: ShadowCastingEffects) {
   return {
     castShadow: shadow.castShadow,
     receiveShadow: true,
+    intersectsFrustum: shadow.intersectsFrustum,
     onBeforeRender: shadow.onBeforeRender,
     onAfterRender: shadow.onAfterRender,
     onBeforeShadow: shadow.onBeforeShadow,
@@ -115,6 +116,7 @@ export function drawHookProps(shadow: ShadowCastingEffects) {
 /** The JSX props, applied to an object built outside JSX, such as a GLB's meshes. */
 export function applyShadowCasting(object: THREE.Object3D, effects: ShadowCastingEffects): void {
   object.castShadow = effects.castShadow;
+  object.intersectsFrustum = effects.intersectsFrustum;
   object.onBeforeRender = effects.onBeforeRender;
   object.onAfterRender = effects.onAfterRender;
   object.onBeforeShadow = effects.onBeforeShadow;

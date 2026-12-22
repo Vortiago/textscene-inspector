@@ -52,6 +52,29 @@ function sampled(duration = 2) {
   return report;
 }
 
+describe('scene work in GPU reports', () => {
+  it('compares the counts across the same capture and accepts older reports', () => {
+    const full = (updates) => {
+      const run = profile(8);
+      run.recording.fps = 100;
+      Object.assign(run.recording.timings, {
+        worldTransformsPerFrame: updates,
+        boundsUpdatesPerFrame: updates,
+        boundsTestedPerFrame: 10,
+        boundsInViewPerFrame: 4,
+      });
+      return run;
+    };
+    const work = compareReports([full(1), full(0)]).results;
+    expect(work.find((row) => row.metric === 'boundsUpdatesPerFrame')?.percent).toBe(-100);
+    expect(work.find((row) => row.metric === 'fps')?.after).toBe(100);
+    expect(
+      compareReports([profile(8), full(0)]).results.some((row) => row.metric === 'boundsUpdatesPerFrame')
+    ).toBe(false);
+    expect(() => compareReports([full(1), full(-1)])).toThrow(/negative/);
+  });
+});
+
 describe('host activity in GPU reports', () => {
   const recorded = (extra) => {
     const report = profile(8);

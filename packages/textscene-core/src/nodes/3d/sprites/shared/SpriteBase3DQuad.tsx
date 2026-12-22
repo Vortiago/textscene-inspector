@@ -240,6 +240,7 @@ export function SpriteBase3DQuad({
         renderOrder={override ? 0 : properties.render_priority}
         castShadow={shadow.castShadow}
         receiveShadow
+        intersectsFrustum={shadow.intersectsFrustum}
         onBeforeRender={shadow.onBeforeRender}
         onAfterRender={shadow.onAfterRender}
         onBeforeShadow={shadow.onBeforeShadow}

@@ -112,6 +112,7 @@ function ChainDraw({
       args={[geometry, startingMaterial]}
       geometry={geometry}
       {...extraDrawProps(ordinal)}
+      intersectsFrustum={shadow.intersectsFrustum}
       onBeforeRender={shadow.onBeforeRender}
       onAfterRender={shadow.onAfterRender}
       userData={drawnUserData(godotLayers, instanceUniforms)}

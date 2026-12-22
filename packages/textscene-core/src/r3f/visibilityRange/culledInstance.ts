@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { transformBox } from '../../shaders/pipeline/transformBox.js';
+import { InstanceBounds } from '../sceneCull/instanceBounds.js';
 import { geometryFade } from '../../godot/rendering/fadeAlpha';
 import { hasSurface, type Aabb } from '../../godot/math/aabb';
 import {
@@ -18,7 +18,7 @@ import type { DrawnInstance } from '../surfaceDrawHooks';
 import type { FadedSurface, FadedSurfaces } from '../materials/swappedMaterials';
 import type { NodePlace, VisibilityInstance, VisibilityLinks } from './visibilityScene';
 import { compareTreeOrder } from '../contexts/TreeOrderContext';
-import { copyAabb, UNPLACED } from './placements';
+import { UNPLACED } from './placements';
 import { InstanceLod } from '../meshLod/instanceLod';
 import type { SurfaceLod } from '../../resources/meshes/surfaceLods';
 
@@ -56,10 +56,11 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   resolvedBase: boolean | undefined;
   transparency = 0;
   customAabb: Aabb | null = null;
-  private extraCullMargin = 0;
+  extraCullMargin = 0;
   placement = UNPLACED;
   readonly lod = new InstanceLod(this);
   private readonly surfaces = new Set<FadedSurface>();
+  private unfaded = false;
 
   private get hasGeometryBase(): boolean {
     return this.resolvedBase ?? this.hasBase;
@@ -82,7 +83,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
    * indexes no instance without a base, so its box is never read.
    */
   get isPlaced(): boolean {
-    if (!this.hasGeometryBase) return true;
+    if (!this.hasGeometryBase || this.bounds.currentWorldBox) return true;
     if (!this.placement.nodeMatrixWorld(nodeMatrix)) return false;
     return this.customAabb !== null || this.placement.ownAabb(ownBox);
   }
@@ -97,24 +98,19 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   }
 
   get hasIndexableBounds(): boolean {
+    if (this.bounds.currentWorldBox) return this.bounds.hasSurface;
     if (this.customAabb) return this.extraCullMargin > 0 || hasSurface(this.customAabb.size);
     return (
       this.placement.ownAabb(ownBox) && (this.extraCullMargin > 0 || hasSurface(ownBox.getSize(ownSize)))
     );
   }
 
+  readonly bounds = new InstanceBounds(this);
+
+  /** @perFrame */
   worldBox(target: THREE.Box3): void {
-    // `custom_aabb` replaces the instance's own (`renderer_scene_cull.cpp:1988-1992`).
-    if (this.customAabb) copyAabb(target, this.customAabb);
-    // An instance without a box is never indexed: an empty box leaves no stale scratch behind.
-    else if (!this.placement.ownAabb(target)) target.makeEmpty();
-    if (!this.placement.nodeMatrixWorld(nodeMatrix)) {
-      target.makeEmpty();
-      return;
-    }
-    // RendererSceneCull::_update_instance_aabb grows the local bounds (renderer_scene_cull.cpp:2046).
-    if (this.extraCullMargin) target.expandByScalar(this.extraCullMargin);
-    transformBox(target, nodeMatrix);
+    if (!this.bounds.currentWorldBox) this.bounds.measure();
+    target.copy(this.bounds.world);
   }
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {
@@ -132,10 +128,13 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   apply(isVisible: boolean, rangeFade: number): void {
     this.isVisible = isVisible;
     const fade = geometryFade(this.transparency, rangeFade);
+    if (fade === 1 && this.unfaded) return;
+    this.unfaded = fade === 1;
     for (const surface of this.surfaces) surface.applyFade(fade);
   }
 
   add(surface: FadedSurface): () => void {
+    this.unfaded = false;
     this.surfaces.add(surface);
     return () => this.surfaces.delete(surface);
   }

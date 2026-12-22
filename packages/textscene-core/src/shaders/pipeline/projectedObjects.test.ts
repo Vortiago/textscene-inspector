@@ -1,0 +1,80 @@
+import * as THREE from 'three';
+import { WebGLProperties } from 'three/src/renderers/webgl/WebGLProperties.js';
+import { WebGLRenderLists } from 'three/src/renderers/webgl/WebGLRenderLists.js';
+import { describe, expect, it } from 'vitest';
+import { visibleSurfaces } from './opaqueSurfaces.js';
+import { ProjectedObjects } from './projectedObjects.js';
+
+const listsForContext = () => new WebGLRenderLists(new WebGLProperties());
+
+function push(
+  list: THREE.WebGLRenderList,
+  mesh: THREE.Mesh<THREE.BoxGeometry, THREE.Material>,
+  camera: THREE.Camera
+) {
+  // WebGLRenderLists.js:122 takes a camera absent from the types.
+  const pushItem = list.push as (...args: [...Parameters<typeof list.push>, THREE.Camera]) => void;
+  pushItem(mesh, mesh.geometry, mesh.material, 0, 1, null, camera);
+}
+
+describe('ProjectedObjects', () => {
+  it('reuses the current view before sorting, with the original camera and one entry per object', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const lists = listsForContext();
+    const a = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const b = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const c = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    scene.add(a, b, c);
+    const projected = new ProjectedObjects(scene);
+    projected.begin(camera, lists);
+    try {
+      const list = lists.get(scene, 0);
+      list.init();
+      push(list, b, camera);
+      push(list, b, camera);
+      push(list, a, camera);
+      expect(ProjectedObjects.forView(scene, camera)).toBeNull();
+      list.finish();
+      expect(list.opaque).toHaveLength(3);
+      expect(ProjectedObjects.forView(scene, new THREE.PerspectiveCamera())).toBeNull();
+      expect(visibleSurfaces(scene, camera, () => true).map((s) => s.object)).toEqual([b, a]);
+      b.material.visible = false;
+      expect(visibleSurfaces(scene, camera, () => true).map((s) => s.object)).toEqual([a]);
+    } finally {
+      projected.end();
+    }
+    expect(ProjectedObjects.forView(scene, camera)).toBeNull();
+    expect(projected.objects).toHaveLength(0);
+  });
+
+  it('restores an outer view and handles a replaced context and a list aborted mid-projection', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const outer = new ProjectedObjects(scene);
+    const inner = new ProjectedObjects(scene);
+    const lists = listsForContext();
+    outer.begin(camera, lists);
+    try {
+      const list = lists.get(scene, 0);
+      list.init();
+      list.finish();
+      const id = ProjectedObjects.viewId;
+      for (const context of [lists, listsForContext()]) {
+        inner.begin(camera, context);
+        try {
+          context.get(scene, 1).init();
+          expect(ProjectedObjects.collectingView).toBe(true);
+          expect(ProjectedObjects.viewId).not.toBe(id);
+        } finally {
+          inner.end();
+        }
+        expect(ProjectedObjects.collectingView).toBe(false);
+        expect(ProjectedObjects.viewId).toBe(id);
+        expect(ProjectedObjects.forView(scene, camera)).toBe(outer);
+      }
+    } finally {
+      outer.end();
+    }
+  });
+});
