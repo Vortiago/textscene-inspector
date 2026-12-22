@@ -89,21 +89,34 @@ const SLOTS: Slot[] = [
       expected: ['warning navigationregion3d-requires-navigation-mesh'],
     },
   ]),
-  ...at('nodes/2d/animatedsprite2d/linter.ts', [
+  ...at('resources/textures/spriteframes/linterEmptySlot.ts', [
     {
       type: 'AnimatedSprite2D',
       prop: 'sprite_frames',
       expected: ['warning animatedsprite2d-requires-spriteframes'],
     },
     {
-      // `set_animation` ERR_FAILs and clears the name when frames is null
-      // (animated_sprite_2d.cpp), so the named animation is an error, not advice.
+      // The setter clears the name while the slot is null (animated_sprite_2d.cpp:562, sprite_3d.cpp:1440).
       type: 'AnimatedSprite2D',
       prop: 'sprite_frames',
       props: { animation: '&"walk"' },
       expected: [
         'error animatedsprite2d-animation-no-spriteframes',
         'warning animatedsprite2d-requires-spriteframes',
+      ],
+    },
+    {
+      type: 'AnimatedSprite3D',
+      prop: 'sprite_frames',
+      expected: ['warning animatedsprite3d-requires-spriteframes'],
+    },
+    {
+      type: 'AnimatedSprite3D',
+      prop: 'sprite_frames',
+      props: { animation: '&"walk"' },
+      expected: [
+        'error animatedsprite3d-animation-no-spriteframes',
+        'warning animatedsprite3d-requires-spriteframes',
       ],
     },
   ]),
@@ -161,22 +174,6 @@ const SLOTS: Slot[] = [
   // both spellings and not only for the absent key.
   ...at('nodes/2d/ui/container/linter.ts', [
     { type: 'Container', prop: 'script', expected: ['warning container-no-script'] },
-  ]),
-  ...at('nodes/3d/animatedsprite3d/linter.ts', [
-    {
-      type: 'AnimatedSprite3D',
-      prop: 'sprite_frames',
-      expected: ['warning animatedsprite3d-requires-spriteframes'],
-    },
-    {
-      type: 'AnimatedSprite3D',
-      prop: 'sprite_frames',
-      props: { animation: '&"walk"' },
-      expected: [
-        'error animatedsprite3d-animation-no-spriteframes',
-        'warning animatedsprite3d-requires-spriteframes',
-      ],
-    },
   ]),
   ...at('nodes/3d/csg/linter.ts', [
     { type: 'CSGMesh3D', prop: 'mesh', expected: ['info csgmesh3d-requires-mesh'] },

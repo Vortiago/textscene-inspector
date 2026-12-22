@@ -98,8 +98,8 @@ describe('AnimatedSprite3D semantic rule', () => {
       expect(found?.message).not.toContain('&');
     });
 
-    it('stays quiet when both animation and sprite_frames are set', () => {
-      const diagnostics = lint({ animation: '&"walk"', sprite_frames: 'SubResource("frames_1")' });
+    it('stays quiet when sprite_frames stands above animation', () => {
+      const diagnostics = lint({ sprite_frames: 'SubResource("frames_1")', animation: '&"walk"' });
       expect(diagnostics.some((d) => d.ruleName === 'animatedsprite3d-animation-no-spriteframes')).toBe(
         false
       );
@@ -119,6 +119,43 @@ describe('AnimatedSprite3D semantic rule', () => {
         expect(errorsOf(diagnostics)).toHaveLength(0);
       }
     );
+  });
+
+  // Godot 4.6.3 loads each of these bodies on the default animation and frame 0.
+  describe('a write above sprite_frames', () => {
+    const FRAMES = { sprite_frames: 'SubResource("frames_1")' };
+    const errors = (properties: Record<string, string>) =>
+      errorsOf(lint(properties)).map(({ ruleName }) => ruleName);
+
+    it('errors on the animation and the frame it loses', () => {
+      expect(errors({ animation: '&"walk"', frame: '2', ...FRAMES })).toEqual([
+        'animatedsprite3d-animation-no-spriteframes',
+        'animatedsprite3d-frame-no-spriteframes',
+      ]);
+    });
+
+    it('takes the same values below sprite_frames', () => {
+      expect(errors({ ...FRAMES, animation: '&"walk"', frame: '2' })).toEqual([]);
+    });
+  });
+
+  describe('frame-no-spriteframes', () => {
+    const frameErrors = (properties: Record<string, string>) =>
+      reportsOf(lint(properties), 'animatedsprite3d-frame-no-spriteframes', 'error');
+
+    it('errors on a frame above 0 without sprite_frames, which Godot drops', () => {
+      expect(frameErrors({ frame: '2' })).toEqual([
+        expect.objectContaining({ message: expect.stringContaining('the node loads on frame 0') }),
+      ]);
+    });
+
+    it('stays silent on frame 0, the value the node already holds', () => {
+      expect(frameErrors({ frame: '0' })).toEqual([]);
+    });
+
+    it('leaves a negative frame to the validator', () => {
+      expect(frameErrors({ frame: '-1' })).toEqual([]);
+    });
   });
 
   it('produces zero diagnostics for a fully-configured node', () => {
