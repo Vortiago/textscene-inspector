@@ -1,5 +1,5 @@
 import { basisColumn } from '../../math/basis.js';
-import { colorHuef, colorSaturationf, colorValue } from '../../math/color.js';
+import { colorHue, colorSaturation, colorValue } from '../../math/color.js';
 import { round } from '../../math/math.js';
 import { srgbToOkhsl, type Okhsl } from '../../math/okHsl.js';
 import { basisOfTransform3D } from '../../math/transform3d.js';
@@ -86,8 +86,8 @@ const MEMBERS: MemberTable = {
     g8: (c) => channel8(c.g),
     b8: (c) => channel8(c.b),
     a8: (c) => channel8(c.a),
-    h: (c) => real(colorHuef(c)),
-    s: (c) => real(colorSaturationf(c)),
+    h: (c) => real(colorHue(c)),
+    s: (c) => real(colorSaturation(c)),
     v: (c) => real(colorValue(c)),
     ok_hsl_h: (c) => okhslPart(c, 'h'),
     ok_hsl_s: (c) => okhslPart(c, 's'),

@@ -10,14 +10,7 @@
 import { linearColorToSRGBF32, sRGBColorToLinearF32 } from '../../../../utils/colorSpace';
 import { isColorOverbright } from '../shared/colorOverbright';
 import { stringNum } from '../../../../godot/string/stringNumber';
-import {
-  colorHue,
-  colorHuef,
-  colorSaturation,
-  colorSaturationf,
-  colorValue,
-  hsvToRgb,
-} from '../../../../godot/math/color';
+import { colorHue, colorSaturation, colorValue, hsvToRgb } from '../../../../godot/math/color';
 import { storedReal } from '../../../../godot/math/real';
 import { okhslToSrgb, srgbToOkhsl } from './okhsl';
 import { COLOR_HUE_STOPS } from './svGradient';
@@ -46,7 +39,7 @@ export function extractHsv(normalized: Rgba): HsvColor {
   return {
     h: colorHue(normalized),
     s: colorSaturation(normalized),
-    v: Math.max(normalized.r, normalized.g, normalized.b),
+    v: colorValue(normalized),
   };
 }
 
@@ -109,10 +102,10 @@ export function colorModeChannels(
 ): [ColorModeChannel, ColorModeChannel, ColorModeChannel] {
   switch (mode) {
     case ColorPickerColorMode.MODE_HSV: {
-      const s = colorSaturationf(normalized);
+      const s = colorSaturation(normalized);
       const v = colorValue(normalized);
       return [
-        sliderChannel('H', s > 0 ? colorHuef(normalized) * 360 : 0, 359),
+        sliderChannel('H', s > 0 ? colorHue(normalized) * 360 : 0, 359),
         sliderChannel('S', v > 0 ? s * 100 : 0, 100),
         sliderChannel('V', v * 100, 100),
       ];

@@ -1,9 +1,3 @@
-/**
- * The tint of a light's editor icon: the light colour at full HSV value
- * (`light_3d_gizmo_plugin.cpp:150-155`). Each expectation is worked by hand from the HSV model:
- * the brightest channel becomes 1 and the saturation stays.
- */
-
 import { describe, expect, it } from 'vitest';
 import type { TscnNode } from '../../../../parser/types';
 import { lightIconModulate } from './iconModulate';
@@ -22,10 +16,14 @@ describe('lightIconModulate', () => {
     expect(lightIconModulate(light('Color(0.5, 0.25, 0.25, 1)'))).toEqual({ r: 1, g: 0.5, b: 0.5, a: 1 });
   });
 
-  it('keeps the hue of a saturated colour', () => {
-    // Saturation 0.75, so the dimmest channel becomes 0.25. Green sits a third of the way up.
-    const tint = lightIconModulate(light('Color(0.2, 0.4, 0.8, 1)'));
-    expect([tint.r, tint.g, tint.b]).toEqual([0.25, 0.5, 1].map((channel) => expect.closeTo(channel, 10)));
+  // Each tint is what Godot 4.6.3 gives for `Color.from_hsv(color.h, color.s, 1)`.
+  it.each([
+    ['Color(0.2, 0.4, 0.8, 1)', { r: 0.25, g: 0.5000001192092896, b: 1, a: 1 }],
+    ['Color(0.9, 0.3, 0.7, 1)', { r: 1, g: 0.3333333730697632, b: 0.7777776718139648, a: 1 }],
+    ['Color(1, 0.93, 0.8, 1)', { r: 1, g: 0.9300000071525574, b: 0.800000011920929, a: 1 }],
+    ['Color(0.123, 0.456, 0.789, 1)', { r: 0.15589356422424316, g: 0.5779467821121216, b: 1, a: 1 }],
+  ])('keeps the hue of %s', (lightColor, tint) => {
+    expect(lightIconModulate(light(lightColor))).toEqual(tint);
   });
 
   it('gives white for a grey, which has no saturation', () => {
