@@ -2,7 +2,6 @@
  * The painter pieces ScrollContainer and ItemList share: one scrollbar (track and grabber) and one
  * `scroll_hint_*` fade, drawn from a placement a native solver computed.
  */
-import { useMemo } from 'react';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import { BuiltControlPixels } from '../../../../r3f/components/LitCanvasItemPixels';
 import { canvasSubOrder, canvasSubOrders, type CanvasSlot } from '../../../../r3f/canvasItemState';
@@ -12,10 +11,12 @@ import {
 } from '../../../../r3f/controls/native/controlPixelSnap';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import { useIconTexture } from '../../../../r3f/controls/native/useIconTexture';
+import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
+import { useTiledIconWindow } from '../../../../r3f/controls/native/useTiledIconWindow';
+import type { ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { useItemLinearColor } from '../../../../r3f/canvasItemModulate';
-import { SCROLL_HINT_ICONS } from '../../../../r3f/controls/native/themeIcons';
-import { applyUvWindow, flippedUvWindow, FULL_UV_WINDOW } from '../../../../r3f/uvWindow';
+import { SCROLL_HINT_ICON_SIZES, SCROLL_HINT_ICONS } from '../../../../r3f/controls/native/themeIcons';
+import type { Rect2 } from '../../../../godot/math/rect2';
 import type { Rgba } from '../../../../godot/math/math';
 import type { ScrollBarBoxes, ScrollBarPlacement, ScrollHintPlacement } from './scrollBarSolver';
 
@@ -30,35 +31,32 @@ function scrollChromeOrders(chromeSlot: CanvasSlot) {
   return canvasSubOrders(chromeSlot, SCROLL_CHROME_PIECES);
 }
 
-/** `STRETCH_TILE` draws the same pixels, since a gradient is uniform along the axis it tiles. */
-export function ScrollHintChrome({
-  hint,
-  color,
-  chromeSlot,
-}: {
+interface ScrollHintChromeProps {
   hint: ScrollHintPlacement;
+  icon: ThemedIconRef | undefined;
+  isTiled: boolean;
   /** The hint's theme colour times its item's tint, in sRGB. */
   color: Rgba;
   /** See `ScrollBarChromeProps.chromeSlot`. */
   chromeSlot: CanvasSlot;
-}) {
-  const loaded = useIconTexture(hint.vertical ? SCROLL_HINT_ICONS.vertical : SCROLL_HINT_ICONS.horizontal);
-  const linearColor = useItemLinearColor(color);
-  // `set_flip_h`/`set_flip_v` (`:629-630,647-648`) become a negative UV repeat.
-  // Each hook instance has its own texture, so the two hints never share a flip.
-  const { flipH, flipV } = hint;
-  // A memo, not an effect: three refreshes `mapTransform` only when the
-  // material changes, so a flip applied after mount never reaches the GPU.
-  const texture = useMemo(() => {
-    applyUvWindow(loaded, flippedUvWindow(FULL_UV_WINDOW, flipH, flipV));
-    return loaded;
-  }, [loaded, flipH, flipV]);
+}
 
+/** A negative size mirrors the quad, repeat and all (texture_rect.cpp:92-93, item_list.cpp:1718). */
+function mirroredHintRect({ rect, flipH, flipV }: ScrollHintPlacement): Rect2 {
+  return { ...rect, w: flipH ? -rect.w : rect.w, h: flipV ? -rect.h : rect.h };
+}
+
+export function ScrollHintChrome({ hint, icon, isTiled, color, chromeSlot }: ScrollHintChromeProps) {
+  const axis = hint.vertical ? 'vertical' : 'horizontal';
+  const tiledSize = isTiled ? { x: hint.rect.w, y: hint.rect.h } : undefined;
+  const drawnIcon = useNodeIcon(icon, SCROLL_HINT_ICONS[axis], 'draw_rect', tiledSize);
+  useTiledIconWindow(drawnIcon, tiledSize, SCROLL_HINT_ICON_SIZES[axis]);
+  const linearColor = useItemLinearColor(color);
   const renderOrder = scrollChromeOrders(chromeSlot).hints.key;
   return (
     <PositionedIcon
-      rect={hint.rect}
-      texture={texture}
+      rect={mirroredHintRect(hint)}
+      texture={drawnIcon}
       color={linearColor}
       opacity={color.a}
       renderOrder={renderOrder}

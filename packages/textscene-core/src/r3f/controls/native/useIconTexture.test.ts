@@ -13,7 +13,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { subResource } from '../../../testing/subResource';
 import { canvasMapProps } from '../../canvas2DTextureDecode';
 import { canvasColorSpaceOf } from '../../canvasColorSpace';
-import { useIconTexture, useNodeIcon } from './useIconTexture';
+import { tiledRegion, useIconTexture, useNodeIcon } from './useIconTexture';
 import { fakeCanvasRenderer } from '../../testing/fakeCanvasRenderer';
 import { InheritedFrom, inheritedState } from '../../testing/inheritedFrom';
 import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
@@ -280,10 +280,10 @@ describe('useNodeIcon', () => {
     const resources = { externalResources: [], internalResources };
     const icon = { ref: 'SubResource("cell")', resources, isHeldLocally: true };
     const sheet = { ...icon, ref: 'SubResource("sheet")' };
-    const tile = { x: 0, y: 0, w: 64, h: 32 };
+    const tiledSize = { x: 64, y: 32 };
     const { result, rerender } = renderHook(() => ({
-      clipped: useNodeIcon(icon, null, 'draw_rect', tile),
-      tiled: useNodeIcon(sheet, null, 'draw_rect', tile),
+      clipped: useNodeIcon(icon, null, 'draw_rect', tiledSize),
+      tiled: useNodeIcon(sheet, null, 'draw_rect', tiledSize),
     }));
     const clipped = result.current.clipped!;
     const tiled = result.current.tiled!.texture;
@@ -300,6 +300,10 @@ describe('useNodeIcon', () => {
     rerender();
     expect(result.current.clipped!.texture).toBe(clipped.texture);
     expect(result.current.tiled!.texture).toBe(tiled);
+  });
+
+  it('samples a repeated texture from its first texel over the drawn size (renderer_canvas_cull.cpp:1539)', () => {
+    expect(tiledRegion({ x: 64, y: 32 })).toEqual({ x: 0, y: 0, w: 64, h: 32 });
   });
 
   it('draws the vendored default when no theme resolved this icon (`Control::get_theme_icon` — nothing anywhere)', () => {

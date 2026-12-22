@@ -11,7 +11,12 @@ import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import { ControlClipProvider, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import { BuiltControlPixels } from '../../../../r3f/components/LitCanvasItemPixels';
 import type { CanvasSlot } from '../../../../r3f/canvasItemState';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { painterView, type SolveNode } from '../../../../r3f/controls/native/solveTree';
+import {
+  controlDrawTransformOf,
+  snappedControlOrigin,
+} from '../../../../r3f/controls/native/controlPixelSnap';
+import type { ScrollContainerProperties } from './types';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { tintColor } from '../../../../r3f/controls/native/buttonBase';
 import type { Rgba } from '../../../../godot/math/math';
@@ -28,21 +33,27 @@ import {
 interface ScrollHintProps {
   /** Null where Godot hides the TextureRect. */
   hint: ScrollHintPlacement | null;
-  colors: SolveNode['colors'];
+  solveNode: SolveNode;
   tint: Rgba;
   chromeSlot: CanvasSlot;
+  snapToPixels: boolean;
 }
 
 /** The colour is the TextureRect's `modulate` (`scroll_container.cpp:622,632,640,650`). */
-function ScrollHint({ hint, colors, tint, chromeSlot }: ScrollHintProps) {
+function ScrollHint({ hint, solveNode, tint, chromeSlot, snapToPixels }: ScrollHintProps) {
   if (!hint) return null;
-  const color = requiredThemeItem(
-    colors,
-    hint.vertical ? 'scroll_hint_vertical_color' : 'scroll_hint_horizontal_color'
-  );
+  const { icons, colors } = solveNode;
+  const iconName = hint.vertical ? 'scroll_hint_vertical' : 'scroll_hint_horizontal';
+  const origin = snappedControlOrigin(hint.rect, controlDrawTransformOf({}, hint.rect), snapToPixels);
   return (
     <BuiltControlPixels>
-      <ScrollHintChrome hint={hint} color={tintColor(color, tint)} chromeSlot={chromeSlot} />
+      <ScrollHintChrome
+        hint={{ ...hint, rect: { ...hint.rect, ...origin } }}
+        icon={icons[iconName]}
+        isTiled={painterView<ScrollContainerProperties>(solveNode).tileScrollHint === true}
+        color={tintColor(requiredThemeItem(colors, `${iconName}_color`), tint)}
+        chromeSlot={chromeSlot}
+      />
     </BuiltControlPixels>
   );
 }
@@ -84,14 +95,16 @@ export function ScrollContainer({
       <ControlClipProvider value={clip}>
         <ScrollHint
           hint={layout.hints.topLeft}
-          colors={solveNode.colors}
+          solveNode={solveNode}
           tint={childTint.own}
+          snapToPixels={snapToPixels}
           chromeSlot={pieceSlots.get(SCROLL_HINT_TOP_LEFT) ?? chromeSlot}
         />
         <ScrollHint
           hint={layout.hints.bottomRight}
-          colors={solveNode.colors}
+          solveNode={solveNode}
           tint={childTint.own}
+          snapToPixels={snapToPixels}
           chromeSlot={pieceSlots.get(SCROLL_HINT_BOTTOM_RIGHT) ?? chromeSlot}
         />
         {/* `INTERNAL_MODE_BACK` children (`scroll_container.cpp:919,924`): the bars paint after every

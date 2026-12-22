@@ -11,6 +11,7 @@
 import type { TscnNode } from '../../../../parser/types';
 import {
   controlSolverRegistry,
+  themedSlotRequests,
   type MinimumSizeFn,
   type TextureSlotRequest,
   type TextureSlotsFn,
@@ -69,14 +70,14 @@ export function itemListIconSlotKey(index: number): string {
   return `item_${index}`;
 }
 
-/** `item_N/icon` (`item_list.cpp:2464`): one slot request per row that names an icon. */
-const itemListTextureSlots: TextureSlotsFn = (node: TscnNode) => {
+/** One slot for each row that names an `item_N/icon` (`item_list.cpp:2464`), and one for `scroll_hint`. */
+const itemListTextureSlots: TextureSlotsFn = (node: TscnNode, themedIcons = {}) => {
   const props = node.properties as ItemListRuntimeProperties;
   const requests: TextureSlotRequest[] = [];
   (props.items ?? []).forEach((item, index) => {
     if (item.icon) requests.push({ key: itemListIconSlotKey(index), ref: item.icon });
   });
-  return requests;
+  return [...requests, ...themedSlotRequests(['scroll_hint'], themedIcons)];
 };
 
 // --- The layout: force_update_list_size (item_list.cpp:1733-1912) ---------

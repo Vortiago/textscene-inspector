@@ -1,0 +1,270 @@
+; The scroll hint icons of ScrollContainer and ItemList from a theme (scroll_container.cpp:621-655,
+; item_list.cpp:1713-1719). The icon gives the height of a vertical hint and the width of a horizontal one, and
+; `tile_scroll_hint` repeats it. The gradients vary on both axes, so a flip and a repeat show.
+
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="G_Tall"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.35, 0.65)
+colors = PackedColorArray(0.9, 0.3, 0.2, 1, 0.2, 0.6, 0.9, 1, 0.95, 0.85, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Tall"]
+gradient = SubResource("G_Tall")
+width = 30
+height = 40
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Gradient" id="G_Short"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.35, 0.65)
+colors = PackedColorArray(0.3, 0.8, 0.4, 1, 0.8, 0.3, 0.8, 1, 0.95, 0.85, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Short"]
+gradient = SubResource("G_Short")
+width = 26
+height = 9
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Theme" id="Theme_hints"]
+ScrollContainer/icons/scroll_hint_vertical = SubResource("Tall")
+ScrollContainer/icons/scroll_hint_horizontal = SubResource("Tall")
+ScrollContainer/colors/scroll_hint_vertical_color = Color(1, 1, 1, 1)
+ScrollContainer/colors/scroll_hint_horizontal_color = Color(1, 1, 1, 1)
+ItemList/icons/scroll_hint = SubResource("Tall")
+ItemList/colors/scroll_hint_color = Color(1, 1, 1, 1)
+
+[sub_resource type="AtlasTexture" id="Cell"]
+atlas = SubResource("Tall")
+region = Rect2(0, 10, 30, 20)
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = SubResource("Theme_hints")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="Vertical" type="ScrollContainer" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 190.0
+offset_bottom = 160.0
+scroll_vertical = 60
+scroll_hint_mode = 1
+
+[node name="Content" type="ColorRect" parent="Vertical"]
+layout_mode = 2
+custom_minimum_size = Vector2(120, 400)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="VerticalTiled" type="ScrollContainer" parent="."]
+offset_left = 210.0
+offset_top = 20.0
+offset_right = 380.0
+offset_bottom = 160.0
+scroll_vertical = 60
+scroll_hint_mode = 1
+tile_scroll_hint = true
+
+[node name="Content" type="ColorRect" parent="VerticalTiled"]
+layout_mode = 2
+custom_minimum_size = Vector2(120, 400)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="VerticalShort" type="ScrollContainer" parent="."]
+offset_left = 400.0
+offset_top = 20.0
+offset_right = 570.0
+offset_bottom = 160.0
+theme_override_icons/scroll_hint_vertical = SubResource("Short")
+scroll_vertical = 60
+scroll_hint_mode = 1
+
+[node name="Content" type="ColorRect" parent="VerticalShort"]
+layout_mode = 2
+custom_minimum_size = Vector2(120, 400)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="VerticalRtl" type="ScrollContainer" parent="."]
+offset_left = 590.0
+offset_top = 20.0
+offset_right = 760.0
+offset_bottom = 160.0
+layout_direction = 3
+scroll_vertical = 60
+scroll_hint_mode = 1
+tile_scroll_hint = true
+
+[node name="Content" type="ColorRect" parent="VerticalRtl"]
+layout_mode = 2
+custom_minimum_size = Vector2(120, 400)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="VerticalRtlScaled" type="ScrollContainer" parent="."]
+offset_left = 780.0
+offset_top = 20.0
+offset_right = 950.0
+offset_bottom = 160.0
+layout_direction = 3
+scroll_vertical = 60
+scroll_hint_mode = 1
+
+[node name="Content" type="ColorRect" parent="VerticalRtlScaled"]
+layout_mode = 2
+custom_minimum_size = Vector2(120, 400)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="Horizontal" type="ScrollContainer" parent="."]
+offset_left = 20.0
+offset_top = 180.0
+offset_right = 190.0
+offset_bottom = 320.0
+scroll_horizontal = 60
+scroll_hint_mode = 1
+
+[node name="Content" type="ColorRect" parent="Horizontal"]
+layout_mode = 2
+custom_minimum_size = Vector2(500, 100)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="HorizontalTiled" type="ScrollContainer" parent="."]
+offset_left = 210.0
+offset_top = 180.0
+offset_right = 380.0
+offset_bottom = 320.0
+scroll_horizontal = 60
+scroll_hint_mode = 1
+tile_scroll_hint = true
+
+[node name="Content" type="ColorRect" parent="HorizontalTiled"]
+layout_mode = 2
+custom_minimum_size = Vector2(500, 100)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="HorizontalShort" type="ScrollContainer" parent="."]
+offset_left = 400.0
+offset_top = 180.0
+offset_right = 570.0
+offset_bottom = 320.0
+theme_override_colors/scroll_hint_horizontal_color = Color(0.5, 1, 1, 0.8)
+theme_override_icons/scroll_hint_horizontal = SubResource("Short")
+scroll_horizontal = 60
+scroll_hint_mode = 1
+
+[node name="Content" type="ColorRect" parent="HorizontalShort"]
+layout_mode = 2
+custom_minimum_size = Vector2(500, 100)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="HorizontalRtl" type="ScrollContainer" parent="."]
+offset_left = 590.0
+offset_top = 180.0
+offset_right = 760.0
+offset_bottom = 320.0
+layout_direction = 3
+scroll_horizontal = 60
+scroll_hint_mode = 1
+
+[node name="Content" type="ColorRect" parent="HorizontalRtl"]
+layout_mode = 2
+custom_minimum_size = Vector2(500, 100)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="FractionalEnd" type="ScrollContainer" parent="."]
+offset_left = 780.0
+offset_top = 180.0
+offset_right = 950.0
+offset_bottom = 320.5
+scroll_vertical = 60
+scroll_hint_mode = 1
+
+[node name="Content" type="ColorRect" parent="FractionalEnd"]
+layout_mode = 2
+custom_minimum_size = Vector2(120, 400)
+color = Color(0.98, 0.92, 0.72, 1)
+
+[node name="List" type="ItemList" parent="."]
+offset_left = 20.0
+offset_top = 340.0
+offset_right = 190.0
+offset_bottom = 480.0
+item_count = 12
+item_0/text = "Item 0"
+item_1/text = "Item 1"
+item_2/text = "Item 2"
+item_3/text = "Item 3"
+item_4/text = "Item 4"
+item_5/text = "Item 5"
+item_6/text = "Item 6"
+item_7/text = "Item 7"
+item_8/text = "Item 8"
+item_9/text = "Item 9"
+item_10/text = "Item 10"
+item_11/text = "Item 11"
+scroll_hint_mode = 1
+
+[node name="ListTiled" type="ItemList" parent="."]
+offset_left = 210.0
+offset_top = 340.0
+offset_right = 380.0
+offset_bottom = 480.0
+item_count = 12
+item_0/text = "Item 0"
+item_1/text = "Item 1"
+item_2/text = "Item 2"
+item_3/text = "Item 3"
+item_4/text = "Item 4"
+item_5/text = "Item 5"
+item_6/text = "Item 6"
+item_7/text = "Item 7"
+item_8/text = "Item 8"
+item_9/text = "Item 9"
+item_10/text = "Item 10"
+item_11/text = "Item 11"
+scroll_hint_mode = 1
+tile_scroll_hint = true
+
+[node name="ListShort" type="ItemList" parent="."]
+offset_left = 400.0
+offset_top = 340.0
+offset_right = 570.0
+offset_bottom = 480.0
+theme_override_icons/scroll_hint = SubResource("Short")
+item_count = 12
+item_0/text = "Item 0"
+item_1/text = "Item 1"
+item_2/text = "Item 2"
+item_3/text = "Item 3"
+item_4/text = "Item 4"
+item_5/text = "Item 5"
+item_6/text = "Item 6"
+item_7/text = "Item 7"
+item_8/text = "Item 8"
+item_9/text = "Item 9"
+item_10/text = "Item 10"
+item_11/text = "Item 11"
+scroll_hint_mode = 1
+tile_scroll_hint = true
+
+[node name="AtlasTiled" type="ScrollContainer" parent="."]
+offset_left = 590.0
+offset_top = 340.0
+offset_right = 760.0
+offset_bottom = 480.0
+theme_override_icons/scroll_hint_vertical = SubResource("Cell")
+scroll_vertical = 60
+scroll_hint_mode = 1
+tile_scroll_hint = true
+
+[node name="Content" type="ColorRect" parent="AtlasTiled"]
+layout_mode = 2
+custom_minimum_size = Vector2(120, 400)
+color = Color(0.98, 0.92, 0.72, 1)

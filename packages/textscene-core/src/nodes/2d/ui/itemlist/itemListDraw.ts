@@ -16,6 +16,8 @@ import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxF
 import { soloLineLayout, type TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
 import { lineTopsPx } from '../../../../r3f/controls/native/text/lineExtent';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { SCROLL_HINT_ICON_SIZES } from '../../../../r3f/controls/native/themeIcons';
+import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import type { ResolvedStyleBox } from '../../../../r3f/controls/native/parseStyleBox';
 import type { ScrollBarPairBoxes } from '../shared/scrollBarSolver';
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
@@ -267,7 +269,7 @@ function drawnRowsIn(frame: DrawFrame, clip: Rect2): ItemListDrawnRow[] {
   return drawn;
 }
 
-function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout): ItemListDraw {
+function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout, scale: number): ItemListDraw {
   const frame = drawFrame(n, size, layout);
   const { props, origin, contentWidth, barWidth, wraparoundItems } = frame;
   const { packed } = layout;
@@ -291,6 +293,8 @@ function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout): ItemListDr
       boxes: scrollBarBoxes,
       bars: layout.bars,
       scrollHintMode: props.scrollHintMode ?? 0,
+      scrollHintHeight: themedIconSize(n.textureSlots, 'scroll_hint', SCROLL_HINT_ICON_SIZES.vertical, scale)
+        .y,
     }),
     scrollBarBoxes,
     fontSizePx: layout.content.textShape.fontSizePx,
@@ -306,5 +310,5 @@ function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout): ItemListDr
 
 /** The draw at the painted rect, from the layout share at the same size. */
 export const itemListDraw = defineRectShare((n, size, theme): ItemListDraw =>
-  drawAt(n, size, itemListLayout(n, size, theme))
+  drawAt(n, size, itemListLayout(n, size, theme), theme.scale)
 );

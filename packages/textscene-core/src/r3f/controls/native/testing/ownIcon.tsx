@@ -88,25 +88,28 @@ export function emptyIcon(
   };
 }
 
-/** @canonical A loaded icon whose unused atlas cell would cost 32 MiB to crop */
-export function oversizedIcon(): ThemedIconRef {
+/** @canonical A loaded gradient icon of a given size or a region of it */
+export function sizedIcon([width, height]: [number, number], region?: string): ThemedIconRef {
+  const sheet = 'SubResource("sheet")';
   const internalResources = [
     subResource('Gradient', 'ramp'),
     subResource('GradientTexture2D', 'sheet', {
-      width: '4',
-      height: '4',
+      width: String(width),
+      height: String(height),
       gradient: 'SubResource("ramp")',
     }),
-    subResource('AtlasTexture', 'cell', {
-      atlas: 'SubResource("sheet")',
-      region: 'Rect2(0, 0, 4096, 2048)',
-    }),
   ];
+  if (region) internalResources.push(subResource('AtlasTexture', 'cell', { atlas: sheet, region }));
   return {
-    ref: 'SubResource("cell")',
+    ref: region ? 'SubResource("cell")' : sheet,
     resources: { internalResources, externalResources: [] },
     isHeldLocally: true,
   };
+}
+
+/** @canonical A loaded icon whose unused atlas cell would cost 32 MiB to crop */
+export function oversizedIcon(): ThemedIconRef {
+  return sizedIcon([4, 4], 'Rect2(0, 0, 4096, 2048)');
 }
 
 /** Renders `painter` with `OWN_ICON_REF` resolving to a texture of `iconSize`. */

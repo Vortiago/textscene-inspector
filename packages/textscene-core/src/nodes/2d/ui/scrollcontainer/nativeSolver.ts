@@ -14,14 +14,17 @@ import type { ControlProperties } from '../control/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import type {
-  ContainerLayoutFn,
-  MinimumSizeFn,
-  SolveContext,
+import {
+  themedSlotRequests,
+  type ContainerLayoutFn,
+  type MinimumSizeFn,
+  type SolveContext,
+  type TextureSlotsFn,
 } from '../../../../r3f/controls/native/solverRegistry';
+import { SCROLL_HINT_ICON_SIZES } from '../../../../r3f/controls/native/themeIcons';
+import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
 import {
-  SCROLL_HINT_HORIZONTAL_WIDTH,
   scrollBarPlacement,
   scrollBarThicknesses,
   type ScrollBarPlacement,
@@ -34,7 +37,9 @@ import type { Vector2 } from '../../../../godot/math/vector';
 import { SizeFlags } from '../../../../godot/scene/control';
 import { ScrollContainerScrollHintMode, ScrollMode } from '../../../../godot/scene/gui';
 import { clampRangeValue } from '../shared/range';
-import { SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT } from '../../../../godot/scene/scrollContainer';
+
+export const scrollContainerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
+  themedSlotRequests(['scroll_hint_vertical', 'scroll_hint_horizontal'], themedIcons);
 
 /** The four content insets `_get_margins` returns, spelled by side rather than as Godot's `Rect2(left, top, right, bottom)` packing. */
 interface ScrollContainerMargins {
@@ -139,35 +144,48 @@ interface ScrollContainerLayout {
   hints: ScrollContainerHints;
 }
 
+/** What `_update_scroll_hints` compares and places the hints with. */
+interface ScrollHintExtents {
+  size: Vector2;
+  /** The size without the margins. */
+  innerSize: Vector2;
+  largest: Vector2;
+  scroll: Vector2;
+}
+
+/** How far each hint reaches from its edge (scroll_container.cpp:627,636,643,652). */
+function scrollHintDepths(
+  { textureSlots }: SolveNode,
+  scale: number
+): { vertical: number; horizontal: number } {
+  const { vertical, horizontal } = SCROLL_HINT_ICON_SIZES;
+  return {
+    vertical: themedIconSize(textureSlots, 'scroll_hint_vertical', vertical, scale).y,
+    horizontal: themedIconSize(textureSlots, 'scroll_hint_horizontal', horizontal, scale).x,
+  };
+}
+
 /**
  * `ScrollContainer::_update_scroll_hints` (`scroll_container.cpp:606-658`). The arms exclude each
  * other: the vertical arm hides both nodes unless `!show_horizontal_hints` (`:623,633`) and the
  * horizontal arm unless `!show_vertical_hints` (`:641,651`), so overflow on both axes draws no hint.
  */
 function scrollContainerHints(
-  mode: number,
-  rtl: boolean,
-  size: Vector2,
-  innerSize: Vector2,
-  largest: Vector2,
-  scroll: Vector2
+  n: SolveNode,
+  scale: number,
+  { size, innerSize, largest, scroll }: ScrollHintExtents
 ): ScrollContainerHints {
-  // `tile_scroll_hint` only picks `STRETCH_TILE` over `STRETCH_SCALE` (`:751-752`). Both icons are
-  // gradients uniform along the tiled axis and texture-sized on the other, so the modes match.
+  const mode = props(n).scrollHintMode ?? ScrollContainerScrollHintMode.DISABLED;
   if (mode === ScrollContainerScrollHintMode.DISABLED) return { topLeft: null, bottomRight: null };
 
+  const depths = scrollHintDepths(n, scale);
   const vBelowMax = scroll.y < largest.y - innerSize.y - 1;
   const showVertical = scroll.y > 1 || vBelowMax;
   const hBelowMax = scroll.x < largest.x - innerSize.x - 1;
   const showHorizontal = scroll.x > 1 || hBelowMax;
 
   if (showVertical) {
-    const rectAt = (y: number): Rect2 => ({
-      x: 0,
-      y,
-      w: size.x * 2,
-      h: SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
-    });
+    const rectAt = (y: number): Rect2 => ({ x: 0, y, w: size.x * 2, h: depths.vertical });
     const wantsTopLeft =
       mode === ScrollContainerScrollHintMode.ALL || mode === ScrollContainerScrollHintMode.TOP_AND_LEFT;
     const wantsBottomRight =
@@ -179,24 +197,19 @@ function scrollContainerHints(
           : null,
       bottomRight:
         !showHorizontal && wantsBottomRight && vBelowMax
-          ? {
-              rect: rectAt(size.y - SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT),
-              vertical: true,
-              flipH: false,
-              flipV: true,
-            }
+          ? { rect: rectAt(size.y - depths.vertical), vertical: true, flipH: false, flipV: true }
           : null,
     };
   }
 
-  const rectAt = (x: number): Rect2 => ({ x, y: 0, w: SCROLL_HINT_HORIZONTAL_WIDTH, h: size.y });
+  const rectAt = (x: number): Rect2 => ({ x, y: 0, w: depths.horizontal, h: size.y });
   // Each hint is anchored, and the RTL arms of `set_anchor_and_offset` cancel
   // `Control::_size_changed`'s mirror, so RTL keeps the LTR rect. It changes only which end
   // `SCROLL_HINT_MODE_TOP_AND_LEFT` names on this axis (`:641,651`).
-  const leading = rtl
+  const leading = n.rtl
     ? ScrollContainerScrollHintMode.BOTTOM_AND_RIGHT
     : ScrollContainerScrollHintMode.TOP_AND_LEFT;
-  const trailing = rtl
+  const trailing = n.rtl
     ? ScrollContainerScrollHintMode.TOP_AND_LEFT
     : ScrollContainerScrollHintMode.BOTTOM_AND_RIGHT;
   return {
@@ -206,12 +219,7 @@ function scrollContainerHints(
         : null,
     bottomRight:
       (mode === ScrollContainerScrollHintMode.ALL || mode === trailing) && hBelowMax
-        ? {
-            rect: rectAt(size.x - SCROLL_HINT_HORIZONTAL_WIDTH),
-            vertical: false,
-            flipH: true,
-            flipV: false,
-          }
+        ? { rect: rectAt(size.x - depths.horizontal), vertical: false, flipH: true, flipV: false }
         : null,
   };
 }
@@ -314,14 +322,12 @@ export function scrollContainerScrollBars(
   return {
     contentSize,
     scroll,
-    hints: scrollContainerHints(
-      p.scrollHintMode ?? ScrollContainerScrollHintMode.DISABLED,
-      n.rtl,
-      { x: rect.w, y: rect.h },
-      { x: innerW, y: innerH },
+    hints: scrollContainerHints(n, ctx.theme.scale, {
+      size: { x: rect.w, y: rect.h },
+      innerSize: { x: innerW, y: innerH },
       largest,
-      scroll
-    ),
+      scroll,
+    }),
     // `min_value` is never authored, so `range` (largest.x/.y) is `max`.
     horizontal: scrollBarPlacement(
       false,

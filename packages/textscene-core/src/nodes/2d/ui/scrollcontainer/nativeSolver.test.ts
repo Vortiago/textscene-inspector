@@ -21,8 +21,10 @@ import {
   scrollContainerLayout,
   scrollContainerScrollBars,
   scrollContainerLayoutChannel,
+  scrollContainerTextureSlots,
 } from './nativeSolver';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
+import { sizedIcon } from '../../../../r3f/controls/native/testing/ownIcon';
 
 /** The child-rects half of `scrollContainerLayout`. */
 function layoutRects(...args: Parameters<typeof scrollContainerLayout>): ReadonlyMap<string, Rect2> {
@@ -611,6 +613,48 @@ describe('ScrollContainer.scroll_hint_mode (scroll_container.cpp::_update_scroll
     expect(
       hints({ scrollHintMode: 1, drawFocusBorder: true }, { x: 100, y: 194 }).bottomRight
     ).not.toBeNull();
+  });
+
+  describe('with the icons of a theme', () => {
+    /** Different on both axes, so a swapped axis shows. */
+    const ICON_SIZES = {
+      scroll_hint_vertical: { x: 30, y: 40 },
+      scroll_hint_horizontal: { x: 17, y: 50 },
+    };
+
+    function themedHints(props: Partial<ScrollContainerProperties>, minSize: { x: number; y: number }) {
+      const child = leaf('Scroll/Child', { customMinimumSize: minSize });
+      const n = scrollContainer({ scrollHintMode: 1, ...props }, [child], { textureSlots: ICON_SIZES });
+      return scrollContainerScrollBars(n, ctx(), RECT).hints;
+    }
+
+    it('takes the height of scroll_hint_vertical (scroll_container.cpp:627,636)', () => {
+      const { topLeft, bottomRight } = themedHints({ scrollVertical: 100 }, { x: 100, y: 500 });
+      expect(topLeft?.rect).toEqual({ x: 0, y: 0, w: 600, h: 40 });
+      expect(bottomRight?.rect).toEqual({ x: 0, y: 160, w: 600, h: 40 });
+    });
+
+    it('takes the width of scroll_hint_horizontal (scroll_container.cpp:643,652)', () => {
+      const { topLeft, bottomRight } = themedHints({ scrollHorizontal: 100 }, { x: 900, y: 50 });
+      expect(topLeft?.rect).toEqual({ x: 0, y: 0, w: 17, h: 200 });
+      expect(bottomRight?.rect).toEqual({ x: 283, y: 0, w: 17, h: 200 });
+    });
+
+    it('asks for the size of both icons', () => {
+      const themedIcons = {
+        scroll_hint_vertical: sizedIcon([30, 40]),
+        scroll_hint_horizontal: sizedIcon([17, 50]),
+      };
+      const keys = scrollContainerTextureSlots(scrollContainer({}, []).node, themedIcons).map((r) => r.key);
+      expect(keys).toEqual(['scroll_hint_vertical', 'scroll_hint_horizontal']);
+    });
+  });
+
+  it('scales the default icons with the theme (default_theme.cpp:82-84)', () => {
+    const child = leaf('Scroll/Child', { customMinimumSize: { x: 100, y: 500 } });
+    const n = scrollContainer({ scrollHintMode: 1 }, [child]);
+    const { bottomRight } = scrollContainerScrollBars(n, createSolveContext(nativeTheme(2)), RECT).hints;
+    expect(bottomRight?.rect).toEqual({ x: 0, y: 152, w: 600, h: 48 });
   });
 
   it('swaps which end SCROLL_HINT_MODE_TOP_AND_LEFT names on the horizontal axis under RTL (scroll_container.cpp:641,651)', () => {

@@ -54,4 +54,10 @@ describe('parseScrollContainer', () => {
     expect(p.scrollHorizontal).toBeUndefined();
     expect(p.scrollVertical).toBeUndefined();
   });
+
+  it('parses tile_scroll_hint, and leaves it undefined when absent', () => {
+    const heading = h({ name: 'Scroll', type: 'ScrollContainer' });
+    expect(parseScrollContainer(heading, { tile_scroll_hint: 'true' }).tileScrollHint).toBe(true);
+    expect(parseScrollContainer(heading, {}).tileScrollHint).toBeUndefined();
+  });
 });

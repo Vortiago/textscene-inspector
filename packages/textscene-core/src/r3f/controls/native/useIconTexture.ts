@@ -82,25 +82,26 @@ function iconSize(size: Vector2, region: Rect2 | undefined): Vector2 {
     : size;
 }
 
+/** The region of the texture that a repeat over `size` samples (renderer_canvas_cull.cpp:1539). */
+export function tiledRegion({ x: w, y: h }: Vector2): Rect2 {
+  return { x: 0, y: 0, w, h };
+}
+
 /** @canonical An icon override, undefined when absent and null while it cannot draw */
 export function useIconOverride(
   icon: ScopedReference | undefined,
   method: IconDraw = 'draw',
-  options?: { tile: Rect2 } | { region: Rect2 | undefined }
+  options?: { tiledSize: Vector2 } | { region: Rect2 | undefined }
 ): IconView | null | undefined {
   const reference =
     icon && holdsResource(icon.ref)
       ? referenceHeldBy(icon.ref, icon.resources, icon.isHeldLocally, icon.origin)
       : null;
-  const { texture, size, sheetCell, isPlaceholder, canvas, missing, textureOwner } = useRectTexture(
-    reference,
-    {
-      drawBase: true,
-    }
-  );
-  // atlas_texture.cpp:166-178, renderer_canvas_render_rd.cpp:2420-2443
+  const { texture, size, atlasCell, sheetCell, isPlaceholder, canvas, missing, textureOwner } =
+    useRectTexture(reference, { drawBase: true });
+  // An AtlasTexture drops the tile flag, atlas_texture.cpp:166-178, renderer_canvas_render_rd.cpp:2420-2443
   const framed = !!options && 'region' in options;
-  const tiled = sheetCell || framed ? undefined : options?.tile;
+  const tiled = atlasCell || framed || !options ? undefined : tiledRegion(options.tiledSize);
   const repeat = tiled ? CanvasItemTextureRepeat.ENABLED : undefined;
   const sampler = useCanvasTextureSampler(useInheritedTextureSampler(undefined, repeat), canvas);
   const region =
@@ -139,12 +140,12 @@ export function useNodeIcon(
   icon: ScopedReference | undefined,
   vendoredUrl: string | null,
   method: IconDraw = 'draw',
-  tile?: Rect2
+  tiledSize?: Vector2
 ): IconView | null {
-  const override = useIconOverride(icon, method, tile && { tile });
+  const override = useIconOverride(icon, method, tiledSize && { tiledSize });
   const fallback = useOptionalIconTexture(
     override === undefined ? vendoredUrl : null,
-    tile ? CanvasItemTextureRepeat.ENABLED : undefined
+    tiledSize ? CanvasItemTextureRepeat.ENABLED : undefined
   );
   return fallback ? { texture: fallback } : (override ?? null);
 }

@@ -203,6 +203,8 @@ export function ItemList({
       {scrollBars.bottomHint && (
         <ScrollHintChrome
           hint={scrollBars.bottomHint}
+          icon={solveNode.icons.scroll_hint}
+          isTiled={props.tileScrollHint === true}
           color={tintColor(requiredThemeItem(solveNode.colors, 'scroll_hint_color'), tint.own)}
           chromeSlot={slot}
         />
