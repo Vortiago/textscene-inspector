@@ -208,6 +208,29 @@ describe('SceneProbes.update', () => {
     expect(facesDrawn()).toBe(6);
   });
 
+  it('captures a probe back in its old place again once a bake between throws', async () => {
+    const probe = probeObject();
+    const { sceneProbes, facesDrawn, settle } = await sceneWith(probe);
+    settle();
+    facesDrawn();
+    probe.position.x = 3;
+    probe.updateMatrixWorld();
+    const failingFrame = {
+      clearColor: CLEAR,
+      viewport: rootViewportDescription(null),
+      fastFilterQuality: 'low' as const,
+      bakeAtlasLayers: () => {
+        throw new Error('context lost');
+      },
+    };
+    expect(() => sceneProbes.update(0, failingFrame)).toThrow('context lost');
+
+    probe.position.x = 0;
+    probe.updateMatrixWorld();
+
+    expect(facesDrawn()).toBe(6);
+  });
+
   it('captures every probe again once new content settles (edge case)', async () => {
     const { facesDrawn, settle } = await sceneWith(probeObject());
     settle();

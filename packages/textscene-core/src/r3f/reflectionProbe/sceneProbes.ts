@@ -362,6 +362,8 @@ export class SceneProbes {
     };
     drawAsWorld(this.scene, this.drawFaces.bind(this, probe, clearColor, render, cameras));
     const radianceFilter = isRealTimeProbe(object) ? 'fast' : 'importance-sample';
+    // A bake that throws leaves part of a capture in the layer, so none stays kept.
+    this.captures.delete(object);
     bakeAtlasLayers(this.renderer, this.cube.texture, atlas, layer, radianceFilter, fastFilterQuality);
     const { generation } = this;
     this.captures.set(object, {
