@@ -4,6 +4,7 @@ import { MIN_SAMPLERS, samplersOf } from '../template/programLimits.testkit.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
 import { specialiseSpatial } from './spatialBindings.js';
+import { dropNextFeatures } from './textureUnitFit.js';
 import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
 
 export const BARE: SpecialisedRender = { drawsDirectionalSoftShadows: false, directionalLights: [] };
@@ -53,4 +54,28 @@ export function fitted(
   const samplers = samplersNow(spatial);
   if (samplers > limit) spatial.material.onOverTextureUnits?.(samplers, limit, () => samplersNow(spatial));
   return spatial;
+}
+
+/** Each feature in the order ADR-0125 drops it, with the samplers it adds to a lit program. */
+export const DROP_TABLE = [
+  ['SSR', 2],
+  ['SSIL', 1],
+  ['SSAO', 1],
+  ['volumetric fog', 1],
+  ['decals', 2],
+  ['light projectors', 1],
+  ['area lights', 3],
+  ['reflection probes', 1],
+  ['positional soft shadows', 1],
+  ['directional soft shadows', 1],
+] as const;
+
+/** The samplers of a lit program of `EVERY_FEATURE` once it drops its first `count` features. */
+export function samplersAfterDrops(count: number): number {
+  const spatial = litSpatial();
+  specialiseSpatial(spatial, EVERY_FEATURE);
+  // One sampler over the limit drops the next shown feature alone.
+  for (let step = 0; step < count; step++) dropNextFeatures(spatial, 1, 0);
+  specialiseSpatial(spatial, EVERY_FEATURE);
+  return samplersNow(spatial);
 }

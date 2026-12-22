@@ -4,7 +4,7 @@ import type { ScreenSpaceEffects } from './screenSpaceEffects.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 /** A scene feature a lit program draws without when its samplers pass the device's texture units. */
-export interface DroppableFeature {
+interface DroppableFeature {
   readonly name: string;
   readonly bit: number;
   /** The samplers the feature adds to a lit program that shows every other feature. */
@@ -27,7 +27,7 @@ const SCREEN_SPACE = SSR | SSIL | SSAO;
 const PAIRED_LIGHTS = LIGHT_PROJECTORS | POSITIONAL_SOFT_SHADOWS;
 
 /** The order a program drops them in (ADR-0125): screen effects first, soft shadows last. */
-export const DROP_ORDER: readonly DroppableFeature[] = [
+const DROP_ORDER: readonly DroppableFeature[] = [
   {
     // scene_forward_clustered.glsl:2184-2195
     name: 'SSR',
@@ -104,7 +104,7 @@ export const DROP_ORDER: readonly DroppableFeature[] = [
  * The bits of each feature `render` shows.
  * @perFrame
  */
-export function shownFeatures(render: SpecialisedRender): number {
+function shownFeatures(render: SpecialisedRender): number {
   let shown = 0;
   // Indexed, not for...of: no iterator for each draw.
   for (let index = 0; index < DROP_ORDER.length; index++) {
@@ -118,7 +118,7 @@ export function shownFeatures(render: SpecialisedRender): number {
  * The next shown features that free `unitsOver` samplers, or nothing once every shown feature is dropped.
  * @notPerFrame a program past the limit refits once for each build
  */
-export function featuresToDrop(render: SpecialisedRender, dropped: number, unitsOver: number): number {
+function featuresToDrop(render: SpecialisedRender, dropped: number, unitsOver: number): number {
   let freed = 0;
   let toDrop = 0;
   for (const feature of DROP_ORDER) {
@@ -134,7 +134,7 @@ export function featuresToDrop(render: SpecialisedRender, dropped: number, units
  * `render` without the features of `dropped`, or `render` itself when it drops none.
  * @perFrame
  */
-export function fittedRender(render: SpecialisedRender, dropped: number): SpecialisedRender {
+function fittedRender(render: SpecialisedRender, dropped: number): SpecialisedRender {
   if (dropped === 0) return render;
   const fitted: EverySpecialisedField = {
     fog: render.fog,

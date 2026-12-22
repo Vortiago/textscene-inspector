@@ -3,19 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import { specialiseSpatial } from './spatialBindings.js';
+import { dropNextFeatures, fittedRenderOf, textureUnitDropOf } from './textureUnitFit.js';
 import {
-  DROP_ORDER,
-  dropNextFeatures,
-  featuresToDrop,
-  fittedRender,
-  fittedRenderOf,
-  shownFeatures,
-  textureUnitDropOf,
-} from './textureUnitFit.js';
-import { BARE, EVERY_FEATURE, fitted, litSamplers, samplersNow } from './textureUnitFit.testkit.js';
+  BARE,
+  DROP_TABLE,
+  EVERY_FEATURE,
+  fitted,
+  litSamplers,
+  samplersAfterDrops,
+  samplersNow,
+} from './textureUnitFit.testkit.js';
 import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
 
-const EVERY_BIT = DROP_ORDER.reduce((bits, feature) => bits | feature.bit, 0);
+const DROP_ORDER_NAMES = DROP_TABLE.map(([name]) => name);
 
 /** A spatial shader whose own 20 maps pass the device's units with no scene feature shown. */
 const MANY_MAPS = [
@@ -26,113 +26,30 @@ const MANY_MAPS = [
   '}',
 ].join('\n');
 
-const bitOf = (name: string): number => DROP_ORDER.find((feature) => feature.name === name)!.bit;
+/** A spatial with no program, after `render` drops features for each count of samplers in `overLimit`. */
+function droppedFor(render: SpecialisedRender, ...overLimit: number[]): TranspiledSpatial {
+  const spatial = {} as TranspiledSpatial;
+  fittedRenderOf(spatial, render);
+  for (const over of overLimit) dropNextFeatures(spatial, MIN_SAMPLERS + over, MIN_SAMPLERS);
+  return spatial;
+}
 
-describe('each feature a lit program drops', () => {
-  const everySampler = litSamplers(EVERY_FEATURE);
+describe('the features a lit program drops', () => {
+  it('drops one feature in their order for each build one sampler over the limit', () => {
+    const overByOne = DROP_TABLE.map(() => 1);
 
-  it.each(DROP_ORDER.map((feature) => [feature.name, feature] as const))(
-    'frees the units %s takes in the program',
-    (_name, { bit, units }) => {
-      expect(everySampler - litSamplers(fittedRender(EVERY_FEATURE, bit))).toBe(units);
-    }
-  );
+    expect(textureUnitDropOf(droppedFor(EVERY_FEATURE, ...overByOne))?.features).toEqual(DROP_ORDER_NAMES);
+  });
 
-  it.each(DROP_ORDER.map((feature) => [feature.name, feature.bit] as const))(
-    'hides %s alone from a render that shows every feature',
-    (_name, bit) => {
-      expect(shownFeatures(fittedRender(EVERY_FEATURE, bit))).toBe(EVERY_BIT & ~bit);
+  it.each(DROP_TABLE.map(([name, units], index) => [name, units, index] as const))(
+    'frees the samplers %s adds to the program',
+    (_name, units, index) => {
+      expect(samplersAfterDrops(index) - samplersAfterDrops(index + 1)).toBe(units);
     }
   );
 
   it('reads with every feature dropped what a render that shows none reads', () => {
-    expect(litSamplers(fittedRender(EVERY_FEATURE, EVERY_BIT))).toBe(litSamplers(BARE));
-  });
-});
-
-describe('shownFeatures', () => {
-  it('shows every feature of a render that shows them all', () => {
-    expect(shownFeatures(EVERY_FEATURE)).toBe(EVERY_BIT);
-  });
-
-  it('shows no feature of a render that leaves each one out (edge case)', () => {
-    expect(shownFeatures(BARE)).toBe(0);
-  });
-});
-
-describe('featuresToDrop', () => {
-  it('drops nothing from a program that fits', () => {
-    expect(featuresToDrop(EVERY_FEATURE, 0, 0)).toBe(0);
-  });
-
-  it('drops the features in their order until the samplers fit', () => {
-    const dropped = featuresToDrop(EVERY_FEATURE, 0, 4);
-
-    expect(dropped).toBe(bitOf('SSR') | bitOf('SSIL') | bitOf('SSAO'));
-  });
-
-  it('skips a feature the render does not show', () => {
-    const withoutFog = { ...EVERY_FEATURE, volumetricFog: undefined };
-
-    expect(featuresToDrop(withoutFog, bitOf('SSR') | bitOf('SSIL') | bitOf('SSAO'), 1)).toBe(bitOf('decals'));
-  });
-
-  it('drops the next feature when a build after a drop still declares too many', () => {
-    expect(featuresToDrop(EVERY_FEATURE, bitOf('SSR'), 1)).toBe(bitOf('SSIL'));
-  });
-
-  it('drops every shown feature left when even that does not fit (edge case)', () => {
-    expect(featuresToDrop(EVERY_FEATURE, bitOf('SSR'), 24)).toBe(EVERY_BIT & ~bitOf('SSR'));
-  });
-
-  it('drops nothing once every shown feature is dropped, so the caller stops (edge case)', () => {
-    expect(featuresToDrop(EVERY_FEATURE, EVERY_BIT, 4)).toBe(0);
-  });
-});
-
-describe('fittedRender', () => {
-  it('hands on the render itself when it drops nothing', () => {
-    expect(fittedRender(EVERY_FEATURE, 0)).toBe(EVERY_FEATURE);
-  });
-
-  it('keeps the fields no feature reads', () => {
-    const fog = { mode: 1, color: new THREE.Color(), sunScatter: 0 } as unknown as SpecialisedRender['fog'];
-    const render = { ...EVERY_FEATURE, fog, usesLightmap: true, quality: undefined };
-
-    const kept = fittedRender(render, EVERY_BIT);
-
-    expect([kept.fog, kept.usesLightmap, kept.directionalLights]).toEqual([
-      fog,
-      true,
-      render.directionalLights,
-    ]);
-  });
-
-  it('shows no feature that the render does not show (edge case)', () => {
-    expect(shownFeatures(fittedRender(BARE, EVERY_BIT))).toBe(0);
-  });
-});
-
-describe('fittedRenderOf', () => {
-  it('hands on the render itself for a spatial that dropped nothing', () => {
-    expect(fittedRenderOf({} as TranspiledSpatial, EVERY_FEATURE)).toBe(EVERY_FEATURE);
-  });
-
-  it('hides the features dropped for the render', () => {
-    const spatial = {} as TranspiledSpatial;
-    fittedRenderOf(spatial, EVERY_FEATURE);
-    dropNextFeatures(spatial, MIN_SAMPLERS + 2, MIN_SAMPLERS);
-
-    expect(shownFeatures(fittedRenderOf(spatial, EVERY_FEATURE))).toBe(EVERY_BIT & ~bitOf('SSR'));
-  });
-
-  it('keeps a render of other shown features whole (edge case)', () => {
-    const spatial = {} as TranspiledSpatial;
-    fittedRenderOf(spatial, EVERY_FEATURE);
-    dropNextFeatures(spatial, MIN_SAMPLERS + 2, MIN_SAMPLERS);
-    const withoutFog = { ...EVERY_FEATURE, volumetricFog: undefined };
-
-    expect(fittedRenderOf(spatial, withoutFog)).toBe(withoutFog);
+    expect(samplersAfterDrops(DROP_TABLE.length)).toBe(litSamplers(BARE));
   });
 });
 
@@ -144,15 +61,82 @@ describe('dropNextFeatures', () => {
     expect(dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS)).toBe(EVERY_FEATURE);
   });
 
+  it('drops the features in their order until they free the samplers over the limit', () => {
+    expect(textureUnitDropOf(droppedFor(EVERY_FEATURE, 4))?.features).toEqual(['SSR', 'SSIL', 'SSAO']);
+  });
+
+  it('skips a feature the render does not show', () => {
+    const withoutFog = { ...EVERY_FEATURE, volumetricFog: undefined };
+
+    expect(textureUnitDropOf(droppedFor(withoutFog, 4, 1))?.features).toEqual([
+      'SSR',
+      'SSIL',
+      'SSAO',
+      'decals',
+    ]);
+  });
+
+  it('drops the next feature when a build after a drop still declares too many', () => {
+    expect(textureUnitDropOf(droppedFor(EVERY_FEATURE, 1, 1))?.features).toEqual(['SSR', 'SSIL']);
+  });
+
+  it('drops nothing from a program that fits', () => {
+    const spatial = droppedFor(EVERY_FEATURE);
+
+    expect(dropNextFeatures(spatial, MIN_SAMPLERS, MIN_SAMPLERS)).toBeNull();
+  });
+
   it('drops nothing from a spatial with no render yet', () => {
     expect(dropNextFeatures({} as TranspiledSpatial, MIN_SAMPLERS + 1, MIN_SAMPLERS)).toBeNull();
   });
 
-  it('drops nothing from a render that shows no feature (edge case)', () => {
-    const spatial = {} as TranspiledSpatial;
-    fittedRenderOf(spatial, BARE);
+  it('drops every shown feature left when even that does not fit (edge case)', () => {
+    expect(textureUnitDropOf(droppedFor(EVERY_FEATURE, 1, 24))?.features).toEqual(DROP_ORDER_NAMES);
+  });
 
-    expect(dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS)).toBeNull();
+  it('drops nothing once every shown feature is dropped, so the caller stops (edge case)', () => {
+    const spatial = droppedFor(EVERY_FEATURE, 24);
+
+    expect(dropNextFeatures(spatial, MIN_SAMPLERS + 4, MIN_SAMPLERS)).toBeNull();
+  });
+
+  it('drops nothing from a render that shows no feature (edge case)', () => {
+    expect(dropNextFeatures(droppedFor(BARE), MIN_SAMPLERS + 1, MIN_SAMPLERS)).toBeNull();
+  });
+});
+
+describe('fittedRenderOf', () => {
+  it('hands on the render itself for a spatial that dropped nothing', () => {
+    expect(fittedRenderOf({} as TranspiledSpatial, EVERY_FEATURE)).toBe(EVERY_FEATURE);
+  });
+
+  it('hides the features dropped for the render', () => {
+    const effects = fittedRenderOf(droppedFor(EVERY_FEATURE, 2), EVERY_FEATURE).screenSpaceEffects;
+
+    expect([effects?.reflection, effects?.indirectLight]).toEqual([
+      null,
+      EVERY_FEATURE.screenSpaceEffects?.indirectLight,
+    ]);
+  });
+
+  it('keeps the fields no feature reads', () => {
+    const fog = { mode: 1, color: new THREE.Color(), sunScatter: 0 } as unknown as SpecialisedRender['fog'];
+    const render = { ...EVERY_FEATURE, fog, usesLightmap: true, quality: undefined };
+
+    const kept = fittedRenderOf(droppedFor(render, 24), render);
+
+    expect([kept.fog, kept.usesLightmap, kept.directionalLights]).toEqual([
+      fog,
+      true,
+      render.directionalLights,
+    ]);
+  });
+
+  it('keeps a render of other shown features whole (edge case)', () => {
+    const spatial = droppedFor(EVERY_FEATURE, 2);
+    const withoutFog = { ...EVERY_FEATURE, volumetricFog: undefined };
+
+    expect(fittedRenderOf(spatial, withoutFog)).toBe(withoutFog);
   });
 });
 
@@ -197,7 +181,7 @@ describe('a lit program past the texture units of a 16-unit device', () => {
   it('drops every feature from a material whose own maps pass the limit (edge case)', () => {
     const spatial = fitted(EVERY_FEATURE, transpileSpatial(MANY_MAPS));
 
-    expect(textureUnitDropOf(spatial)?.features).toEqual(DROP_ORDER.map((feature) => feature.name));
+    expect(textureUnitDropOf(spatial)?.features).toEqual(DROP_ORDER_NAMES);
   });
 
   it('leaves a gl_compatibility program to the device, as it shows no feature to drop (edge case)', () => {

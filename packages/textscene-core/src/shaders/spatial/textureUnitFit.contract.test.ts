@@ -2,8 +2,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { SpecialisedRender } from './packedSpecialisation.js';
-import { DROP_ORDER, textureUnitDropOf } from './textureUnitFit.js';
-import { BARE, EVERY_FEATURE, fitted, litSamplers, litSpatial } from './textureUnitFit.testkit.js';
+import { textureUnitDropOf } from './textureUnitFit.js';
+import {
+  BARE,
+  DROP_TABLE,
+  EVERY_FEATURE,
+  fitted,
+  litSamplers,
+  litSpatial,
+} from './textureUnitFit.testkit.js';
 
 /** Godot 4.6.3's Forward+ renderer draws no area light. */
 const EVERY_GODOT_FEATURE: SpecialisedRender = { ...EVERY_FEATURE, drawsAreaLights: false };
@@ -57,7 +64,7 @@ describe('the texture units that directionalShadow.md documents', () => {
       Number(units),
     ]);
 
-    expect(rows).toEqual(DROP_ORDER.map((feature) => [feature.name, feature.units]));
+    expect(rows).toEqual(DROP_TABLE);
   });
 
   it('counts the units that a lightmap adds to a draw', () => {
