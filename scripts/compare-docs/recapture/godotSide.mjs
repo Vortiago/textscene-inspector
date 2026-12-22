@@ -3,8 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { renderReference } from '../../godot-ref/run.mjs';
 import { IMAGES_DIR as IMAGES } from '../sheetSources.mjs';
-import { modePath } from '../capture/paths.mjs';
-import { godotScenePath, imgPath } from './targets.mjs';
+import { godotScenePath, imgPath, modePath } from './targets.mjs';
 
 export async function captureGodot(targets) {
   mkdirSync(IMAGES, { recursive: true });

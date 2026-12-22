@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { sheetTargets } from './targets.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { modePath, readRecordedMode, sheetTargets } from './targets.mjs';
 
 const sheet = (body) =>
   `---\ntype: Foo\nimage: unit-a\nfixture: unit-a.tscn\ncamera: Root/Camera3D\n---\n${body}`;
@@ -21,5 +24,31 @@ describe('sheetTargets — the camera an image looks through', () => {
     );
     expect(cameraOf(targets, 'unit-b')).toBe('B/Camera3D');
     expect(cameraOf(targets, 'unit-a')).toBe('Root/Camera3D');
+  });
+});
+
+describe('readRecordedMode: the workspace Godot drew a reference in', () => {
+  let folder;
+  let image;
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'recorded-mode-'));
+    image = join(folder, 'unit-a-godot.png');
+  });
+
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+  it.each(['2d', '3d'])('reads the %s recorded beside the image', (mode) => {
+    writeFileSync(modePath(image), `${mode}\n`);
+    expect(readRecordedMode(image)).toBe(mode);
+  });
+
+  it('gives null for an image with no record', () => {
+    expect(readRecordedMode(image)).toBeNull();
+  });
+
+  it('gives null for a record that names no workspace', () => {
+    writeFileSync(modePath(image), 'unknown\n');
+    expect(readRecordedMode(image)).toBeNull();
   });
 });

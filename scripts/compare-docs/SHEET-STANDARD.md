@@ -4,10 +4,10 @@ A comparison sheet shows how this previewer renders one Godot node type, or one
 resource type (StandardMaterial3D, Environment, …), against real Godot. Resource
 sheets sit under `category: Resources` in the left menu beside the nodes.
 
-A script makes the screenshots (`scripts/compare-docs/capture.mjs`) and commits
-them under `docs/comparison/images/`. A sheet never creates or edits an image. It
-only references the two images the script made, by fixed path. A new run of the
-capture script refreshes every screenshot and changes no sheet.
+`pnpm recapture` makes the screenshots and writes them to `docs/comparison/images/`,
+which Git tracks. A sheet never creates or edits an image. It only references the two
+images the command made, by fixed path. A new run refreshes every screenshot and
+changes no sheet.
 
 A sheet is slice content. It documents the `parser.ts` / `linterParser.ts`
 beside it, so it lives in the slice as

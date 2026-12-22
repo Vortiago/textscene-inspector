@@ -93,7 +93,7 @@ capture setting. Both sides therefore render that rectangle, 1:1:
   that has already claimed the viewport leaves its offset behind.
 
 **Godot decides whether a fixture is 2D or 3D**, because it knows its own class
-hierarchy. Our side must agree. `capture.mjs` asks the page which workspace it
+hierarchy. Our side must agree. `pnpm recapture` asks the page which workspace it
 opened (`readViewportMode`) and fails the pair when the two differ, rather than
 pair two differently framed images. `findCanvas2DFrame` rejects a frame that is not
 its declared project-viewport rectangle at one uniform scale of 1 or less, a
