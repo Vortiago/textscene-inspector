@@ -1,5 +1,6 @@
 import { isFunction } from '../eslintAst.mjs';
-import { FRAME_HOOK_SITES, fileVersion, perFrameFunctions, rootCollector } from './frameGarbage.mjs';
+import { pluginVersion } from '../pluginVersion.mjs';
+import { FRAME_HOOK_SITES, perFrameFunctions, rootCollector } from './frameGarbage.mjs';
 
 /** WebGL2 calls that read back from the GPU process, so Chrome runs each as a synchronous round trip. */
 const GPU_WAITS = new Set([
@@ -67,7 +68,7 @@ const noGpuWait = {
 export const gpuWaitPlugin = {
   meta: {
     name: 'gpu',
-    version: fileVersion(import.meta.url),
+    version: pluginVersion(import.meta.url, new URL('frameGarbage.mjs', import.meta.url)),
   },
   rules: { 'no-wait': noGpuWait },
 };

@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { isFunction, variableOf } from '../eslintAst.mjs';
+import { pluginVersion } from '../pluginVersion.mjs';
 
 const TAG = /@perFrame\b/;
 /** Marks a function that a per-frame one calls only on a cache miss, with the reason after the tag. */
@@ -728,19 +727,10 @@ const noGarbage = {
   },
 };
 
-/** A rule's version hashes the tree helpers too, so ESLint's cache lints again when either changes. */
-export function fileVersion(url) {
-  return createHash('sha256')
-    .update(readFileSync(new URL(url)))
-    .update(readFileSync(new URL('../eslintAst.mjs', import.meta.url)))
-    .digest('hex')
-    .slice(0, 12);
-}
-
 export const frameGarbagePlugin = {
   meta: {
     name: 'frame',
-    version: fileVersion(import.meta.url),
+    version: pluginVersion(import.meta.url),
   },
   rules: { 'no-garbage': noGarbage, 'no-group-copy': noGroupCopy, 'use-box-transform': useBoxTransform },
 };
