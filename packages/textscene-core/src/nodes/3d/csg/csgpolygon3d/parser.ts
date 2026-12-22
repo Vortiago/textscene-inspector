@@ -55,7 +55,7 @@ export function parseCSGPolygon3D(
     ...geometry,
     polygon,
     mode: intOr(properties.mode, DEFAULTS.mode, 'CSGPolygon3D mode'),
-    // csg_shape.cpp:2651, :2681 and :2692
+    // csg_shape.cpp:2651, :2681, :2692
     depth: settableRealOr(properties.depth, DEFAULTS.depth, { min: 0.001 }, 'CSGPolygon3D depth'),
     spinDegrees: settableRealOr(
       properties.spin_degrees,

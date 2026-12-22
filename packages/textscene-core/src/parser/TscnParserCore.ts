@@ -404,7 +404,7 @@ export class TscnParserCore {
       }
       if (!tag.unfinished) return;
       const { start, end, line } = tag.unfinished;
-      // Godot loads a reference before its `)` (variant_parser.cpp:1169, resource_format_text.cpp:147).
+      // variant_parser.cpp:1169, resource_format_text.cpp:147
       addFieldValue(`${withoutComments(content.slice(start, end))})`, line, place, destination);
     };
 
@@ -535,7 +535,7 @@ export class TscnParserCore {
       });
     };
 
-    // A loader that wants another heading stops here (resource_format_text.cpp:531, :645, :1182).
+    // resource_format_text.cpp:531, :645, :1182
     const refuseMissingHeading = (godotLine: number) => {
       if (headings.stop()) return;
       headings.refuse({ error: '', code: GodotError.FileEof, line: godotLine });

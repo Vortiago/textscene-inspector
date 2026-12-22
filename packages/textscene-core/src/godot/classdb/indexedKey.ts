@@ -60,7 +60,7 @@ export function visitIndexedKey(
   visit: IndexedKeyVisitor
 ): void {
   if (!key.startsWith(prefix)) return;
-  // property_list_helper.cpp:47 splits at the last slash. A hand-rolled `get_slicec` counts from the left.
+  // property_list_helper.cpp:47
   const slash = indexParse === 'is_valid_int' ? key.lastIndexOf('/') : key.indexOf('/', prefix.length);
   if (slash < prefix.length) return;
   const indexText = key.slice(prefix.length, slash);
@@ -69,7 +69,7 @@ export function visitIndexedKey(
   // `layer_9/tile_data/x` has the index text `9/tile_data`, which names no layer. `to_int` reads '' as 0.
   if (indexParse === 'is_valid_int' && !IS_VALID_INT_RE.test(indexText)) return;
   const index = stringToInt(indexText);
-  // property_list_helper.cpp:58, and the `ERR_FAIL_INDEX_V` of each hand-rolled `_set`.
+  // property_list_helper.cpp:58
   if (index < 0) return;
   visit(key, indexText, index, leaf, value);
 }

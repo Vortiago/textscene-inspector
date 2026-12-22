@@ -24,7 +24,7 @@ export function parseCSGSphere3D(
 
   const result: CSGSphere3DProperties = {
     ...geometry,
-    // csg_shape.cpp:1478, :1489 and :1499
+    // csg_shape.cpp:1478, :1489, :1499
     radius: settableRealOr(
       properties.radius,
       DEFAULTS.radius,

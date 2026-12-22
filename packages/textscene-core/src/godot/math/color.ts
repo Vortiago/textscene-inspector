@@ -283,7 +283,7 @@ export function inverted<C extends ColorChannels>(color: C): C {
 }
 
 /**
- * 0 for a grey (color.cpp:136-163).
+ * `Color::get_h` color.cpp:136-163
  *
  * @canonical A colour's hue, saturation and conversion from HSV
  */
@@ -312,7 +312,7 @@ export function colorValue({ r, g, b }: ColorChannels): number {
 }
 
 /**
- * 0 for black (color.cpp:165-174).
+ * `Color::get_s` color.cpp:165-174
  *
  * @canonical A colour's hue, saturation and conversion from HSV
  */
@@ -323,7 +323,7 @@ export function colorSaturation(color: ColorChannels): number {
 }
 
 /**
- * `Color::from_hsv` with its default alpha, each step a float (color.cpp:182-234,458-461).
+ * `Color::from_hsv` color.cpp:182-234, :458-461
  *
  * @canonical A colour's hue, saturation and conversion from HSV
  */

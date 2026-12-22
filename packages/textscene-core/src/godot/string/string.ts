@@ -12,7 +12,8 @@ import { toInt32, toUint32 } from '../variant/intWidth.js';
 export const IS_VALID_INT_SOURCE = String.raw`[+-]?\d+`;
 export const IS_VALID_INT_RE = new RegExp(`^${IS_VALID_INT_SOURCE}$`);
 
-// variant_parser.cpp:276. A branch for each character overflows the regex stack past eight million.
+// variant_parser.cpp:276
+/** A branch for each character overflows the regex stack past eight million. */
 export const STRING_BODY_SOURCE = String.raw`[^"\\]*(?:\\[\s\S][^"\\]*)*`;
 
 /** One `"…"` string literal as the tokenizer scans it. */

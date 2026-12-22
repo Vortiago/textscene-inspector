@@ -70,8 +70,8 @@ describe('AnimatedSprite2D Linter', () => {
       {
         prop: 'frame',
         valid: [5, 0],
-        // Godot keeps any frame where the SpriteFrames lacks the animation (animated_sprite_2d.cpp:370).
-        with: { animation: '"walk"' },
+        // The SpriteFrames lacks this animation, so no last frame bounds the value.
+        with: { animation: '"walk"' }, // animated_sprite_2d.cpp:370
         // A reject node names no `sprite_frames`, so the dropped-write rule reports `frame` too.
         invalid: [
           { value: -1, ruleName: 'format:frame', contains: ['frame', 'non-negative'] },

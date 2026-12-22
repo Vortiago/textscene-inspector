@@ -61,7 +61,8 @@ export class InstanceUniforms implements InstanceSlots {
     }
   }
 
-  /** `instance_uniforms.cpp:61-66`, once per message, where Godot prints it at each material change. */
+  // instance_uniforms.cpp:61-66
+  /** Once per message, where Godot prints it at each material change. */
   private warnOfDifference(item: Item, uniform: UniformNode): void {
     const difference = differenceOf(item, uniform);
     if (!difference) return;

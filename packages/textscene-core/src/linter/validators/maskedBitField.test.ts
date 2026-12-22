@@ -88,8 +88,11 @@ describe('maskedBitField', () => {
     });
 
     it('rejects a value past 32 bits, though the bits the enum keeps lie inside the mask', () => {
-      // 2^32 + 32 stores 32 (variant.h:501).
-      expectError(maskOnly('autowrap_trim_flags', '4294967328', 7), 'cannot be stored in an integer slot');
+      // variant.h:501
+      expectError(
+        maskOnly('autowrap_trim_flags', String(2 ** 32 + 32), 7),
+        'cannot be stored in an integer slot'
+      );
     });
 
     it.each(['', ' ', 'abc', '0x20'])('rejects %o as a format error', (value) => {
@@ -174,7 +177,7 @@ describe('hintedBitField', () => {
     expect(run('two')).toBeAtTier('error');
   });
 
-  // Godot 4.6.3 stores 1, 0 and 1 in `Label.justification_flags` (variant.h:501).
+  // variant.h:501
   it.each(['4294967297', '4294967296', '4294967297.0'])(
     'errors on %s, whose bits past 32 the enum drops',
     (value) => {

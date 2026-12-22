@@ -22,19 +22,19 @@ import { boneConstraintBaseLeaves } from '../boneconstraint3d/linterParser.js';
  * (copy_transform_modifier_3d.cpp:90-94). Keyed by leaf name.
  */
 const OWN_LEAVES: Readonly<Record<string, PropertyValidator>> = {
-  // Bare assignment: copy_transform_modifier_3d.cpp:120. `_set` casts each flags leaf to `int` (:42-46).
+  // copy_transform_modifier_3d.cpp:42-46, :120
   copy: hintedBitField('copy', {
     hinted: 'copy_transform_modifier_3d.cpp:90',
     labels: COPY_TRANSFORM_FLAG_NAMES,
     width: 'int32',
   }),
-  // Bare assignment: copy_transform_modifier_3d.cpp:133
+  // copy_transform_modifier_3d.cpp:133
   axes: hintedBitField('axes', {
     hinted: 'copy_transform_modifier_3d.cpp:91',
     labels: AXIS_FLAG_NAMES,
     width: 'int32',
   }),
-  // Bare assignment: copy_transform_modifier_3d.cpp:146
+  // copy_transform_modifier_3d.cpp:146
   invert: hintedBitField('invert', {
     hinted: 'copy_transform_modifier_3d.cpp:92',
     labels: AXIS_FLAG_NAMES,

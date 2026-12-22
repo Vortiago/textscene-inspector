@@ -99,7 +99,7 @@ export const TSCN_FLOAT_RE = new RegExp(`^${TSCN_FLOAT_PATTERN_SOURCE}$`);
 export function parseGodotFloat(value: string): number | null {
   const trimmed = value.trim();
   if (isNonFiniteSpelling(trimmed)) return NON_FINITE_FLOATS[trimmed]!;
-  // Godot ends the number of `75abc` at `a` and adds the rest to the next name (variant_parser.cpp:1948).
+  // variant_parser.cpp:1948
   if (!TSCN_FLOAT_RE.test(trimmed)) return null;
   return numberTokenValue(trimmed);
 }

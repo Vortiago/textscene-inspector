@@ -48,7 +48,7 @@ export function floatLiteral(value: number): string {
 }
 
 /**
- * `rtos_fix` with `p_compat`, as `write_to_string` defaults to it (variant_parser.h:163).
+ * `rtos_fix` `p_compat` (variant_parser.h:163)
  * @perFrame
  */
 export function compatComponentLiteral(value: number): string {

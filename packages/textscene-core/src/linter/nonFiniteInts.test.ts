@@ -25,7 +25,8 @@ const REFUSED = [...NON_FINITE, ...UNSTORABLE];
 /** Past every 32-bit spelling. An int64 slot stores it as written, so the sweep splits on `width`. */
 const PAST_32_BIT = '4294967296';
 
-/** Unsigned spellings of an int32 pattern. variant_parser.cpp:2044-2060 and :2428 write an int32_t signed. */
+// variant_parser.cpp:2044-2060, :2428
+/** Unsigned spellings of an int32 pattern. */
 const PAST_INT32 = ['2147483648', '4294967295'] as const;
 
 /**

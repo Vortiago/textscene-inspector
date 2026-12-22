@@ -63,7 +63,7 @@ export type Texture2DSource =
   | { readonly form: 'image'; readonly image: SavedImage }
   | ViewportTextureSource;
 
-/** A size and no image (`placeholder_textures.cpp:52-61`). */
+// placeholder_textures.cpp:52-61
 export interface PlaceholderTexture2DSource {
   readonly form: 'placeholder';
   readonly texture: ImageSize;

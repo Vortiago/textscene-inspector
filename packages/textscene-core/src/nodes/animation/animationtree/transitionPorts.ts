@@ -5,8 +5,8 @@ import { slotInt } from '../../../godot/variant/intSlots.js';
 interface TransitionPorts {
   /** The name of each input, in port order. */
   names: string[];
-  /** Whether a saved index that names no input becomes the first (animation_blend_tree.cpp:1304-1318). */
-  repairsIndex: boolean;
+  /** Whether a saved index that names no input becomes the first. */
+  repairsIndex: boolean; // animation_blend_tree.cpp:1304-1318
 }
 
 /** The inputs of an AnimationNodeTransition. Godot sets each key in the order of the file. */
@@ -21,9 +21,9 @@ export function transitionPorts(data: Readonly<Record<string, string>>): Transit
       continue;
     }
     const port = namedPort(key, value);
-    // animation_blend_tree.cpp:1111 refuses a port past the next free one.
+    // animation_blend_tree.cpp:1111
     if (port === null || port > names.length) continue;
-    // animation_blend_tree.cpp:1230: a new name sets `pending_update`, where a new input does not.
+    // animation_blend_tree.cpp:1230
     if (port < names.length) repairsIndex = true;
     if (isInputName(literal)) names[port] = literal;
   }

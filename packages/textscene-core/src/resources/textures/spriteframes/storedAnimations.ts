@@ -14,7 +14,7 @@ export interface StoredAnimation {
   readonly frames: readonly VariantValue[];
 }
 
-// A resource is a whole frame (sprite_frames.cpp:212-216).
+// sprite_frames.cpp:212-216
 /** @canonical The key that a frame of a SpriteFrames animation lacks, for which Godot drops the frame */
 export function missingFrameKey(frame: VariantValue): RequiredKey | undefined {
   return frame.type === VARIANT_TYPE.OBJECT ? undefined : missingKey(frame, SPRITE_FRAMES_FRAME_KEYS);

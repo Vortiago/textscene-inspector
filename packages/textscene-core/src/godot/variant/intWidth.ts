@@ -97,7 +97,7 @@ export const ROUND_TRIPS: Record<IntWidth, readonly [number, number]> = {
 const INT64_TRUE_MIN = -(2 ** 63);
 const INT64_TRUE_LIMIT = 2 ** 63;
 
-/** Whether the float-to-int64 cast is defined (variant.h:369-370). The end 2^63 is past INT64_MAX. */
+// variant.h:369-370
 export function isInInt64(value: number): boolean {
   return value >= INT64_TRUE_MIN && value < INT64_TRUE_LIMIT;
 }

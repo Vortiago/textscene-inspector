@@ -107,7 +107,7 @@ describe('OpenXRCompositionLayerEquirect strict validators', () => {
   });
 
   describe('upper_vertical_angle / lower_vertical_angle', () => {
-    // openxr_composition_layer_equirect.cpp:165 and :178 compare a float with the double PI / 2.
+    // openxr_composition_layer_equirect.cpp:165, :178
     it('accepts the last float32 below PI/2', () => {
       expect(check('upper_vertical_angle', '1.5707963')).toBeNull();
       expect(check('lower_vertical_angle', '1.5707963')).toBeNull();

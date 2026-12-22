@@ -71,8 +71,9 @@ const SCRIPT_TYPE_RE = compositeCallPrefix('Resource', 'SubResource', 'ExtResour
 /** Whether an element type names a script, whose base class stands in the script's own file. */
 export const isScriptType = (elementType: string): boolean => SCRIPT_TYPE_RE.test(elementType);
 
+// variant_parser.cpp:1371
 /**
- * Null too for a class Godot does not know, which leaves the array untyped (variant_parser.cpp:1371).
+ * Null too for a class Godot does not know.
  *
  * @canonical The element type that an `Array[T]([…])` literal gives its array, or null for an untyped array
  */

@@ -30,7 +30,7 @@ describe('Timer strict validators', () => {
     });
   });
 
-  // timer.cpp:92-93 keeps 1.0 for each.
+  // timer.cpp:92-93
   it.each(['1.5e-308', '1e-320', '0.0000000000000000001'])(
     'rejects wait_time = %s, which reads as 0',
     (text) => {

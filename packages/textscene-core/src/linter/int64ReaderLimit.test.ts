@@ -48,7 +48,7 @@ describe('int64 slots past the reader’s range', () => {
     }
   );
 
-  // `String::to_int` wraps the first of these past an end, and clamps a longer one (ustring.cpp:2651).
+  // `String::to_int` ustring.cpp:2651
   it.each(['9223372036854775808', '9223372036854775809', '-9223372036854775809', '99999999999999999999'])(
     'errors on %s, which Godot stores as another int64',
     (literal) => {
@@ -63,7 +63,7 @@ describe('int64 slots past the reader’s range', () => {
     expect(check('CodeEdit', 'line_length_guidelines', '[9.2e18]')).toBeAtTier('warning');
   });
 
-  // A FLOAT past 2^63 has no defined conversion (variant.h:369-370).
+  // variant.h:369-370
   it('still errors past int64 itself, where the engine does alter the value', () => {
     expect(check('CodeEdit', 'line_length_guidelines', '[1e20]')).toBeAtTier('error');
     expect(checkInt64('1e20')).toBeAtTier('error');

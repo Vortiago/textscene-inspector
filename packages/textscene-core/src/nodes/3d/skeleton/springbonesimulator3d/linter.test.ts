@@ -599,7 +599,8 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
     );
   });
 
-  // A save omits the shared axis (spring_bone_simulator_3d.cpp:372-378), so a load drops this (:795, :1029).
+  // spring_bone_simulator_3d.cpp:372-378, :795, :1029
+  /** A save of Godot omits the shared axis that a load needs, so a report would name a file it wrote. */
   it('takes the rotation_axis_vector of a joint, which a save of Godot writes and its load drops', () => {
     const joint = {
       'settings/0/joint_count': 3,

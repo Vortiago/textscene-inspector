@@ -9,7 +9,8 @@ import './index.js'; // side-effect: every slice registers its validators
 const check = (nodeType: string, key: string, value: string) =>
   validatorRegistry.findValidator(nodeType, key)!(key, value, 1);
 
-/** Its setter takes an enum, which keeps the low 32 bits as a BitField does (variant.h:499). */
+// variant.h:499
+/** Its setter takes an enum, and an enum keeps the low 32 bits. */
 const ENUM_FLAGS = 'VisualShaderNodeParticleEmit.flags';
 
 /** ClassDB lists no key of a dispatcher's leaf. A packed array's validator declares its element's width. */

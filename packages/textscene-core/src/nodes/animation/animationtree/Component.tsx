@@ -53,7 +53,7 @@ interface DrawnPlayhead {
 }
 
 /**
- * Seeks on the pass the action runs: AnimationNodeAnimation keeps `backward` (animation_blend_tree.cpp:145).
+ * animation_blend_tree.cpp:145
  * @perFrame
  */
 function seekOnPass(
@@ -133,7 +133,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   const driver = useAnimationDriver(targetPath);
 
   const heldClips = useMemo(() => driver && new Set(driver.clips.map(({ name }) => name)), [driver]);
-  // animation_mixer.cpp:1003: a tree that reaches a missing clip applies nothing, whatever the weight.
+  // animation_mixer.cpp:1003
   const missingClip = useMemo(() => {
     if (!heldClips || driver?.hasUnreadClips) return null;
     return evaluated.reached.find((clip) => !heldClips.has(clip)) ?? null;

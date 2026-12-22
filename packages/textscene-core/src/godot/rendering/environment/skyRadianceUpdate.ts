@@ -89,7 +89,8 @@ const NO_STEP: SkyRadianceStep = { kind: 'none' };
 const EVERY_LAYER: SkyRadianceStep = { kind: 'bake', isFirstLayerOnly: false };
 const FIRST_LAYER: SkyRadianceStep = { kind: 'bake', isFirstLayerOnly: true };
 
-/** The step a render draws (`sky.cpp:1265-1369`). It comes again until `finishSkyRadianceStep` counts it. */
+// sky.cpp:1265-1369
+/** The step comes again until `finishSkyRadianceStep` counts it. */
 export function beginSkyRadianceStep(
   update: SkyRadianceUpdate,
   { mode, layers }: SkyUpdatePlan,
@@ -103,7 +104,8 @@ export function beginSkyRadianceStep(
   return { kind: 'filter', layer: update.processingLayer };
 }
 
-/** Counts `step` once `render` has drawn it (`sky.cpp:1354-1367`). A bake copies `render`. */
+// sky.cpp:1354-1367
+/** Call it once `render` has drawn `step`. A bake copies `render`. */
 export function finishSkyRadianceStep(
   update: SkyRadianceUpdate,
   { mode }: SkyUpdatePlan,

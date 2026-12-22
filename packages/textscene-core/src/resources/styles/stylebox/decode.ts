@@ -45,7 +45,7 @@ export function expandMarginOf(
   };
 }
 
-/** `get_style_margin` is 0 (`style_box.h:77`), so an unset `content_margin_<side>` reads 0. */
+// `StyleBox::get_style_margin` style_box.h:77
 function decodeEmpty(data: Record<string, string>): StyleBoxEmptyBox {
   return styleBoxEmptyBox({
     left: contentMarginOr(data.content_margin_left, 0, EMPTY_CONTEXT),

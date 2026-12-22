@@ -246,11 +246,11 @@ export function intArrayElements(forms: readonly RegExp[], value: string): strin
   if (parsed === null) return null;
   if (parsed.body === '') return [];
   const elements = parsed.body.split(',');
-  // Only brackets allow a trailing comma (variant_parser.cpp:562-571).
+  // variant_parser.cpp:562-571
   return parsed.flat ? elements : dropTrailingComma(elements);
 }
 
-// Brackets convert (variant.cpp:780-793).
+// variant.cpp:780-793
 function packedIntArray(
   name: string,
   wrapper: 'PackedInt32Array' | 'PackedInt64Array',

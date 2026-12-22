@@ -1,8 +1,8 @@
 /** Carried across the lines of a value, so each line scans once. */
 export interface ValueScanState {
   inString: boolean;
-  /** A `(` counts too: a nested `Object(…)` ends on a later line (variant_parser.cpp:2234). */
-  depth: number;
+  /** A `(` counts too: a nested `Object(…)` ends on a later line. */
+  depth: number; // variant_parser.cpp:2234
 }
 
 export const INITIAL_SCAN_STATE: ValueScanState = { inString: false, depth: 0 };
@@ -32,8 +32,9 @@ export function isIncompleteState(state: ValueScanState): boolean {
   return state.inString || state.depth > 0;
 }
 
+// variant_parser.cpp:214
 /**
- * The line without its `;` comment (variant_parser.cpp:214). `inString` is the state at the line start.
+ * `inString` is the state at the line start.
  * @canonical a line of a Godot text file without its comment
  */
 export function stripLineComment(line: string, inString = false): string {

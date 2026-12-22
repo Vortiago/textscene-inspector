@@ -20,7 +20,7 @@ import type { SkinBind } from './types';
  */
 const BIND_LEAF = declaredLeafResolver(['bone', 'name', 'pose']);
 
-/** The setters refuse a bind outside the array (skin.cpp:56, :66, :72) and a negative count (:34). */
+// skin.cpp:34, :56, :66, :72
 export function decodeSkin(properties: Record<string, string>): SkinBind[] {
   const count = slotCount(properties[SKIN_BINDS.countKey.key]) ?? 0;
   const written = countedElements(properties, SKIN_BINDS, BIND_LEAF);

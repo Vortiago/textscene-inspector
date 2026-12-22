@@ -28,7 +28,7 @@ const BIT_FIELD_SLOTS = [
   ['XRBodyModifier3D', 'body_update'],
 ] as const;
 
-/** Godot casts these to `int` (copy_transform_modifier_3d.cpp:42-46, tree.h:933, material.h:847). */
+// copy_transform_modifier_3d.cpp:42-46, tree.h:933, material.h:847
 const INT_FLAG_SLOTS = [
   ['CopyTransformModifier3D', 'settings/0/copy'],
   ['CopyTransformModifier3D', 'settings/0/axes'],

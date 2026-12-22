@@ -112,8 +112,8 @@ validatorRegistry.registerAll('SoftBody3D', {
     enforced: { min: 'godot_soft_body_3d.cpp:905' },
   }),
 
-  // soft_body_3d.cpp:176. _set takes an Array (:186-219) and clamps no index, so only the format is checked.
-  pinned_points: v.packedInt32Array('pinned_points'),
+  // `_set` clamps no index, so the validator checks the format alone.
+  pinned_points: v.packedInt32Array('pinned_points'), // soft_body_3d.cpp:176, :186-219
   // soft_body_3d.cpp:178-183 (_get_property_list): see attachmentsValidator.
   [familyRouteKey(SOFT_BODY_3D_ATTACHMENTS)]: attachmentsValidator,
 });

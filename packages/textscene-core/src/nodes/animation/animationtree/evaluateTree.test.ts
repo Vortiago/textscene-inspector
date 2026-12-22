@@ -174,7 +174,7 @@ describe('evaluateTree — Transition', () => {
     });
   });
 
-  // animation_blend_tree.cpp:1304-1318, and :1373 for an index it leaves.
+  // animation_blend_tree.cpp:1304-1318, :1373
   it.each([
     ['no saved index', {}],
     ['an index of -1', { 'state/current_index': '-1' }],
@@ -511,7 +511,7 @@ describe('reachedClips', () => {
     in1: leaf('right'),
   };
 
-  // animation_tree.cpp:189: `blend_input` processes its node whatever the weight or the filter.
+  // `blend_input` animation_tree.cpp:189
   it.each(['0', '0.25', '1'])('holds both inputs of a Blend2 at blend_amount %s', (blendAmount) => {
     expect(reachedClips(blend2, { 'mix/blend_amount': blendAmount })).toEqual(['left', 'right']);
   });
@@ -594,7 +594,7 @@ describe('evaluateTree — a node Godot refuses to play', () => {
     in1: { kind: 'invalid', reason: 'reaches input 1' },
   };
 
-  // animation_tree.cpp:180 clears the state of the whole tree, and :685 then skips the blend.
+  // animation_tree.cpp:180, :685
   it('plays nothing where the tree reaches one, even at no weight', () => {
     expect(evaluateTree(invalidAtZero, {})).toEqual([]);
   });

@@ -74,9 +74,8 @@ function low32Bits(value: bigint): number {
   return Number(BigInt.asUintN(32, value));
 }
 
-/**
- * The 32 bits a number read as `asFloat` leaves in an enum (variant.h:501), or null where no int64 holds it.
- */
+// variant.h:501
+/** Null where no int64 holds the number. */
 export function storedLow32Bits(asFloat: number, literal: string): number | null {
   const token = intTokenValue(literal);
   if (token !== null) return low32Bits(token);
@@ -129,8 +128,9 @@ export function statedFromFloat(asFloat: number, literal: string, width: IntWidt
   return statedWithin(band, asFloat, width);
 }
 
+// variant_parser.cpp:2044-2068, :2428
 /**
- * Its writer spells the C++ type's own sign (variant_parser.cpp:2044-2068, :2428), so -1 has one spelling.
+ * The writer spells the sign of the C++ type, so -1 has one spelling.
  *
  * @canonical The integer an array element or a composite's component states, NaN where Godot stores another
  */

@@ -80,7 +80,7 @@ export function parseLabel3D(heading: ParsedHeading, properties: Record<string, 
       AUTOWRAP_MODES,
       'autowrap_mode'
     ),
-    // The setter keeps `p_flags & BREAK_TRIM_MASK` (label_3d.cpp:920).
+    // label_3d.cpp:920
     autowrap_trim_flags:
       flagsOr(properties.autowrap_trim_flags, DEFAULT_AUTOWRAP_TRIM_FLAGS, 'autowrap_trim_flags') &
       BREAK_TRIM_MASK,

@@ -24,7 +24,7 @@ export function clearedAnimationReport(node: RawNode, arm: RuleArm): Diagnostic[
   const { animation } = node.rawProperties;
   if (!animation || spriteFramesWhenApplied(node.rawProperties, 'animation') !== undefined) return [];
   const name = literalText(animation);
-  // The setter returns first for the name it already holds (animated_sprite_2d.cpp:554, sprite_3d.cpp:1432).
+  // animated_sprite_2d.cpp:554, sprite_3d.cpp:1432
   if (name === DEFAULT_ANIMATION_NAME) return [];
   return [
     armDiagnostic(

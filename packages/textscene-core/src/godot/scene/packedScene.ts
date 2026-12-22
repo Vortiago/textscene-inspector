@@ -20,7 +20,7 @@ import { packedArrayLiteral } from '../variant/variantParser.js';
  */
 export const INSTANCE_PLACEHOLDER_TYPE = 'InstancePlaceholder';
 
-/** The newest `_bundled` version `set_bundled_scene` reads (`packed_scene.cpp:50`). */
+// packed_scene.cpp:50
 export const PACKED_SCENE_VERSION = 3;
 
 /** `set_bundled_scene` refuses a bundle that lacks one. */

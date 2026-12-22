@@ -21,7 +21,7 @@ export interface ConfigFile {
 }
 
 /**
- * A file with bare `[section]` headings, as `parse_tag_assign_eof` reads it (project_settings.cpp:964).
+ * `VariantParser::parse_tag_assign_eof` project_settings.cpp:964
  *
  * @canonical Read a Godot configuration file, such as a project file
  */
@@ -38,7 +38,7 @@ export function readConfigFile(text: string): ConfigFile {
       if ('error' in name) throw new ParseError(name.error);
       if ('headingAt' in name) {
         const heading = readSimpleTag(text, name.headingAt);
-        // An unnamed heading leaves the section as it is (project_settings.cpp:985).
+        // project_settings.cpp:985
         section = heading.name || section;
         at = heading.end;
         continue;
@@ -57,7 +57,7 @@ export function readConfigFile(text: string): ConfigFile {
   }
 }
 
-/** To the first `]` with no backslash before it (variant_parser.cpp:1757). */
+// variant_parser.cpp:1757
 function readSimpleTag(text: string, open: number): { name: string; end: number } {
   let close = text.indexOf(']', open);
   while (text[close - 1] === '\\') close = text.indexOf(']', close + 1);

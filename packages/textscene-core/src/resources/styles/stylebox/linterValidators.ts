@@ -5,7 +5,8 @@ import { registerPropertyFacts } from '../../../godot/classdb/propertyDescriptor
 import { validatorRegistry } from '../../../linter/ValidatorRegistry.js';
 import { v } from '../../../linter/validators/index.js';
 
-/** Hint tier: `style_box.cpp:51` guards the side alone. -1 means the style's own margin (`:81`). */
+// style_box.cpp:51, :81
+/** -1 means the style's own margin. */
 const contentMargin = (name: string, cite: string) =>
   v.float(name, { min: -1, max: 2048, hinted: { min: cite, max: cite } });
 

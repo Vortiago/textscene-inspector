@@ -81,7 +81,8 @@ export function buildCsgSphereGeometry(spec: CsgSphereSpec): THREE.BufferGeometr
     face++;
   };
 
-  // A `Vector3` is single before the radius scales it, and the boolean reads each bit (csg_shape.cpp:1396).
+  // csg_shape.cpp:1396
+  /** Single before the radius scales it, because the boolean reads each bit. */
   const vertexAt = (x: number, y: number, z: number): [number, number, number] => [
     storedReal(x) * radius,
     storedReal(y) * radius,

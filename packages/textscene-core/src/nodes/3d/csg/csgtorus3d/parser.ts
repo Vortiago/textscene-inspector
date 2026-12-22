@@ -25,7 +25,7 @@ export function parseCSGTorus3D(
       CSG_TORUS_3D_DEFAULTS.outerRadius,
       'CSGTorus3D outer_radius'
     ),
-    // csg_shape.cpp:2101 and :2112
+    // csg_shape.cpp:2101, :2112
     sides: settableIntOr(properties.sides, CSG_TORUS_3D_DEFAULTS.sides, { min: 3 }, 'CSGTorus3D sides'),
     ringSides: settableIntOr(
       properties.ring_sides,

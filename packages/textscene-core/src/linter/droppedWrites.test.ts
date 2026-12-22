@@ -117,7 +117,7 @@ describe('droppedWriteReport', () => {
     expect(found?.message).toContain('index(es) 2, +3 fall');
   });
 
-  // `int index = ….to_int()` (property_list_helper.cpp:57) keeps the low 32 bits.
+  // property_list_helper.cpp:57
   it('measures the index Godot stores, not the number the text spells', () => {
     expect(report({ item_count: '1', 'item_4294967296/text': '"a"' })).toEqual([]);
   });

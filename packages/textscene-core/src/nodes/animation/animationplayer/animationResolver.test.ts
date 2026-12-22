@@ -755,7 +755,7 @@ describe('clips in files', () => {
     expect(hasUnreadClips(raw, DEFAULT_LIB, INLINE)).toBe(true);
   });
 
-  // variant_parser.cpp:415-417 discards the space before the parenthesis.
+  // variant_parser.cpp:415-417
   it.each(['ExtResource("1_walk")', 'ExtResource ("1_walk")'])(
     'are those an inline library names as %s',
     (ref) => {

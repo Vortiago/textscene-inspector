@@ -200,7 +200,8 @@ function isConvertedBuiltin(wrapper: string, element: string): boolean {
   return !!from && !!to && canConvertStrict(VARIANT_TYPE[from], VARIANT_TYPE[to]);
 }
 
-// One refused element empties the whole array (array.cpp:237-238, :260-261).
+// array.cpp:237-238, :260-261
+/** The first alone: one refused element empties the whole array. */
 function refusedElement(value: string, element: string): string | null {
   const read = readVariant(value, { classExists });
   if (!('value' in read) || read.value.type !== VARIANT_TYPE.ARRAY) return null;

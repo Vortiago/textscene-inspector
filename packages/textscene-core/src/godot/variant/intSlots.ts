@@ -115,7 +115,8 @@ export function slotCount(raw: string | undefined, whenAbsent = 0): number | nul
   return nonNegativeCount(slotInt(raw, whenAbsent), whenAbsent);
 }
 
-/** A matched component as the int32 Godot stores (vector2i.h:56-57), or null where the cast is undefined. */
+// vector2i.h:56-57
+/** Null where the cast is undefined. */
 export function storedInt(
   text: string | undefined,
   /** See {@link storedFromFloat}: set for a component of a float-typed composite. */

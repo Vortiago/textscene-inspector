@@ -7,7 +7,8 @@ import { readIntSlot } from '../../godot/variant/intSlots.js';
 import type { IntWidth } from '../../godot/variant/intWidth.js';
 import { formatCode, valueCode } from './v/codes.js';
 
-/** A `BitField<T>` holds 64 bits, but the write goes through its 32-bit enum (variant.h:501). */
+// variant.h:501
+/** A `BitField<T>` holds 64 bits, but its write goes through a 32-bit enum. */
 type FlagsWidth = Extract<IntWidth, 'int32' | 'uint32'>;
 
 const BIT_FIELD_WIDTH: FlagsWidth = 'uint32';

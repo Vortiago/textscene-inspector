@@ -50,8 +50,8 @@ function stored(value: number, isFloat: boolean, store: Store): number {
     case 'int32':
       return isFloat ? narrowFloatToInt32(value) : toInt32(value);
     case 'uint8':
-      // x86_64 has no float-to-byte cast, so a float goes through an int32 (variant.h:369-370).
-      return toUint8(isFloat ? narrowFloatToInt32(value) : value);
+      // x86_64 has no float-to-byte cast, so a float goes through an int32.
+      return toUint8(isFloat ? narrowFloatToInt32(value) : value); // variant.h:369-370
   }
 }
 

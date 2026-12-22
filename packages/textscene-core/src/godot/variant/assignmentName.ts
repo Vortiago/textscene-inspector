@@ -7,8 +7,9 @@ type AssignmentName =
   | { error: string; offset: number; godotLine: number }
   | { stoppedAt: number };
 
+// variant_parser.cpp:1890
 /**
- * From `at`, the name before the next `=`, quoted or not, or the heading there (variant_parser.cpp:1890).
+ * From `at`, the name before the next `=`, quoted or not, or the heading there.
  *
  * @canonical Read an assignment's name as Godot's tag parser does
  */

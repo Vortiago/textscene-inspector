@@ -96,7 +96,7 @@ const SLOTS: Slot[] = [
       expected: ['warning animatedsprite2d-requires-spriteframes'],
     },
     {
-      // The setter clears the name while the slot is null (animated_sprite_2d.cpp:562, sprite_3d.cpp:1440).
+      // animated_sprite_2d.cpp:562, sprite_3d.cpp:1440
       type: 'AnimatedSprite2D',
       prop: 'sprite_frames',
       props: { animation: '&"walk"' },

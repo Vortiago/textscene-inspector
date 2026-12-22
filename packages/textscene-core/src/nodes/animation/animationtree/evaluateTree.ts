@@ -116,7 +116,7 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
 
     case 'transition': {
       const current = currentInput(node, params, pathOf(node, place));
-      // animation_blend_tree.cpp:1373 returns before `sync` processes the other inputs.
+      // animation_blend_tree.cpp:1373
       if (!current) return [{ kind: 'idle', reason: `leaves the Transition "${node.name}" on no input` }];
       const reachedInputs = node.isSynced ? node.inputs : node.inputs.filter((input) => input === current);
       return reachedInputs.flatMap((input) =>
@@ -150,12 +150,13 @@ function weighed(place: Place, factor: number): Place {
   return { ...place, weight: place.weight * factor };
 }
 
-/** What Godot puts before the name of each parameter of `node` (animation_tree.cpp:302-309). */
+// animation_tree.cpp:302-309
+/** The prefix of each parameter of `node`. */
 function pathOf({ name }: NamedNode, { treePath }: Place): string {
   return name === '' ? treePath : `${treePath}${name}/`;
 }
 
-/** The input a request names, else the saved index (animation_blend_tree.cpp:1304-1350), or undefined. */
+// animation_blend_tree.cpp:1304-1350
 function currentInput(
   { inputs, repairsIndex }: TransitionNode,
   params: Record<string, string>,
@@ -163,7 +164,7 @@ function currentInput(
 ): TransitionInput | undefined {
   const request = stringParam(params, `${path}transition_request`);
   const requested = request ? inputs.find((input) => input.name === request) : undefined;
-  // animation_blend_tree.cpp:1181: a Transition stands on -1 until something moves it.
+  // animation_blend_tree.cpp:1181
   const saved = inputs[slotInt(params[`${path}current_index`]) ?? -1];
   return requested ?? saved ?? (repairsIndex ? inputs[0] : undefined);
 }

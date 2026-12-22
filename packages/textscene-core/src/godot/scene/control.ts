@@ -2,7 +2,7 @@
 
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
 
-/** `Control::SizeFlags` (`control.h:78-86`), the bits the `size_flags_*` properties store. */
+/** `Control::SizeFlags` (`control.h:78-86`). */
 export const SizeFlags = {
   FILL: 1,
   EXPAND: 2,
@@ -10,7 +10,7 @@ export const SizeFlags = {
   SHRINK_END: 8,
 } as const;
 
-/** `SIZE_SHRINK_BEGIN` (`control.h:79`): no flag set, so a Control keeps its minimum size at the start. */
+/** `SIZE_SHRINK_BEGIN` (`control.h:79`). */
 export const SIZE_SHRINK_BEGIN = 0;
 
 /** `SIZE_EXPAND_FILL` (`control.h:85`), the flags a Control that takes its parent's free room sets. */

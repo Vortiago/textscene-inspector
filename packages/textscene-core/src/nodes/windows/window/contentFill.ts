@@ -29,7 +29,8 @@ export function largestLaidOutChildMinimum(
   return { x, y };
 }
 
-/** Sets the position and size, and never the rotation (`popup.cpp:365-366`, `dialogs.cpp:257-258`). */
+// popup.cpp:365-366, dialogs.cpp:257-258
+/** The rotation of a child stays as it is. */
 export function everyChildFills(
   children: readonly { node: SolveNode }[],
   rect: Rect2

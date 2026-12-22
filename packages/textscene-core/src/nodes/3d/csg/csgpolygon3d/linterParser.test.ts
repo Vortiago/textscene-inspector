@@ -68,8 +68,8 @@ describe('CSGPolygon3D strict validators', () => {
     // csg_shape.cpp:2651, ERR_FAIL_COND(p_depth < 0.001): enforced floor, one
     // step under it.
     ['depth = 0.0009', 'depth'],
-    // csg_shape.cpp:2681: float32 stores 0.01 below the double the setter compares with.
-    ['spin_degrees = 0.01', 'spin_degrees'],
+    // float32 stores 0.01 below the double 0.01 of the bound.
+    ['spin_degrees = 0.01', 'spin_degrees'], // csg_shape.cpp:2681
     ['spin_degrees = 360.1', 'spin_degrees'],
     // csg_shape.cpp:2692, ERR_FAIL_COND(p_spin_sides < 3): enforced floor.
     ['spin_sides = 2', 'spin_sides'],

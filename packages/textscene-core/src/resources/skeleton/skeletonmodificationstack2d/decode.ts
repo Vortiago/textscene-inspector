@@ -76,7 +76,7 @@ function stackOf(data: Readonly<Record<string, string>>, follow: Follow): Modifi
 
 const SLOT_PREFIX = 'modifications/';
 
-/** The reference each `modifications/<i>` key stores (skeleton_modification_stack_2d.cpp:47-49, :183). */
+// skeleton_modification_stack_2d.cpp:47-49, :183
 function storedSlots(data: Readonly<Record<string, string>>): Map<number, string> {
   const stored = new Map<number, string>();
   visitCountedWrites(data, 'modification_count', (key, value, length) => {

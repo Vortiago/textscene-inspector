@@ -37,7 +37,8 @@ const JOINTS: NestedArray = {
   emptying: emptiedByBones('chain_ik_3d.cpp:421-422', arms.jointsEmptied),
 };
 
-/** `get_configuration_warnings()`, which no descendant overrides (iterate_ik_3d.cpp:158-167). */
+// `IterateIK3D::get_configuration_warnings` iterate_ik_3d.cpp:158-167
+/** No descendant overrides this warning, so it covers each of them. */
 function missingTargetReport(node: RawNode): Diagnostic[] {
   const rawProps = node.rawProperties;
 

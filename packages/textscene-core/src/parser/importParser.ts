@@ -233,7 +233,8 @@ export function importCubemap(parsed: ParsedImportFile | null): LayeredImport | 
   return slices ? { slices, hasMipmaps: generatesMipmaps(parsed) } : null;
 }
 
-/** On by default (`resource_importer_layered_texture.cpp:154`). Godot reads no `mipmaps/limit` (`:303`). */
+// resource_importer_layered_texture.cpp:154, :303
+/** Godot reads no `mipmaps/limit`. */
 function generatesMipmaps(parsed: ParsedImportFile): boolean {
   return boolSlotValue(parsed.params['mipmaps/generate']) ?? true;
 }

@@ -263,7 +263,7 @@ function resolveBlendTree(
 
   const resolvePort = (port: string, seen: Set<string>, label: string): AnimNode | null => {
     const from = connections.get(port);
-    // animation_blend_tree.cpp:1616 refuses a connection from a node the tree does not hold.
+    // animation_blend_tree.cpp:1616
     return from === undefined || !nodeIds.has(from) ? unconnected(label) : resolveLocal(from, seen);
   };
 

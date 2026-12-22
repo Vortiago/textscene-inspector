@@ -654,7 +654,7 @@ describe('AnimationTree — a seek while it plays', () => {
     await renderer.unmount();
   });
 
-  // animation_blend_tree.cpp:1028: a TimeScale scales the step, never the seek.
+  // animation_blend_tree.cpp:1028
   it('sets every clip of the blend to that time, whatever its rate', async () => {
     const { renderer, x } = await playing(TWO_RATES);
     await act(() => transport.seek(0.2));
@@ -815,7 +815,7 @@ describe('AnimationTree — the loop mode of a clip', () => {
     await renderer.unmount();
   });
 
-  // AnimationNodeAnimation keeps `backward` over a seek (animation_blend_tree.cpp:145).
+  // animation_blend_tree.cpp:145
   it('runs on back from a seek on the return pass of a ping-pong clip', async () => {
     const { renderer, walk } = await playing(PINGPONG);
     await walk(6);

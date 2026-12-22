@@ -240,7 +240,7 @@ describe('resolveTreeRoot — an input Godot refuses to play', () => {
     expect(outputOf(rootWithConnections('[]'))).toEqual(unconnected('the output of a BlendTree'));
   });
 
-  // animation_blend_tree.cpp:1616 refuses the connection.
+  // animation_blend_tree.cpp:1616
   it('is an input connected to a node the BlendTree does not hold', () => {
     const root = rootWithConnections('[&"output", 0, &"gone"]');
     expect(outputOf(root)).toEqual(unconnected('the output of a BlendTree'));
