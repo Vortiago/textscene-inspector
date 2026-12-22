@@ -29,6 +29,8 @@ export type PaintFrame =
       readonly kind: 'detached';
       readonly range: PaintRange;
       readonly canvasRoots: ReadonlyMap<TscnNode, PaintRange>;
+      /** The run of each internal front child of the root, which mounts in the frame of the root. */
+      readonly front: ReadonlyMap<TscnNode, PaintRange>;
     };
 
 /** The frame of a node that reads the pass at its live path, as the pass's tree order places it. */
