@@ -8,6 +8,7 @@ import { controlComponentRegistry } from '../../../../r3f/controls/ControlCompon
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import { ScrollContainer } from './Component';
 import {
+  isScrollContainerSizeDependent,
   scrollContainerLayout,
   scrollContainerMinimumSize,
   scrollContainerTextureSlots,
@@ -20,6 +21,7 @@ controlComponentRegistry.register({
   wrapsChildren: true,
 });
 controlSolverRegistry.registerMinimumSize('ScrollContainer', scrollContainerMinimumSize);
+controlSolverRegistry.registerSizeDependentMinimum('ScrollContainer', isScrollContainerSizeDependent);
 controlSolverRegistry.registerContainerLayout('ScrollContainer', scrollContainerLayout);
 controlSolverRegistry.registerTextureSlots('ScrollContainer', scrollContainerTextureSlots);
 controlSolverRegistry.registerInternalBackPieces('ScrollContainer', scrollContainerInternalBackPieces);

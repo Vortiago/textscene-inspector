@@ -90,30 +90,45 @@ function largestChildMinSize(n: SolveNode, ctx: SolveContext): Vector2 {
   return { x, y };
 }
 
-/**
- * `ScrollContainer::get_minimum_size` (`scroll_container.cpp:39-77`). Godot reads the current
- * `get_size()` (`scroll_container.cpp:57-71`) to decide whether the other axis' AUTO bar shows,
- * which a bottom-up solve cannot know. So only SHOW_ALWAYS and RESERVE reserve the other bar's
- * thickness, and a disabled axis beside an AUTO axis treats that bar as hidden.
- */
+/** The scroll mode of each axis, `SCROLL_MODE_AUTO` when unset (`scroll_container.h:81-82`). */
+function scrollModes(n: SolveNode): { hMode: number; vMode: number } {
+  const { horizontalScrollMode, verticalScrollMode } = props(n);
+  return { hMode: horizontalScrollMode ?? ScrollMode.AUTO, vMode: verticalScrollMode ?? ScrollMode.AUTO };
+}
+
+/** Only an AUTO bar beside a DISABLED axis reads `get_size()` (`scroll_container.cpp:59,67`). */
+export function isScrollContainerSizeDependent(n: SolveNode): boolean {
+  const { hMode, vMode } = scrollModes(n);
+  return (
+    (hMode === ScrollMode.DISABLED && vMode === ScrollMode.AUTO) ||
+    (vMode === ScrollMode.DISABLED && hMode === ScrollMode.AUTO)
+  );
+}
+
+/** `v_scroll_show` and `h_scroll_show` (`scroll_container.cpp:59,67`). */
+function takesRoom(barMode: number, isOverflowing: boolean): boolean {
+  if (barMode === ScrollMode.AUTO) return isOverflowing;
+  return barMode === ScrollMode.SHOW_ALWAYS || barMode === ScrollMode.RESERVE;
+}
+
+/** `scroll_container.cpp:39-77`. The first pass has no size yet, so no AUTO bar takes room in it. */
 export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
-  const p = props(n);
-  const hMode = p.horizontalScrollMode ?? ScrollMode.AUTO;
-  const vMode = p.verticalScrollMode ?? ScrollMode.AUTO;
+  const { hMode, vMode } = scrollModes(n);
   const largest = largestChildMinSize(n, ctx);
+  const size = ctx.tentativeRect?.(n);
 
   let x = 0;
   let y = 0;
 
   if (hMode === ScrollMode.DISABLED) {
     x = largest.x;
-    if (vMode === ScrollMode.SHOW_ALWAYS || vMode === ScrollMode.RESERVE) {
+    if (takesRoom(vMode, size !== undefined && largest.y > size.h)) {
       x += scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth + scrollBarSeparation(n).x;
     }
   }
   if (vMode === ScrollMode.DISABLED) {
     y = largest.y;
-    if (hMode === ScrollMode.SHOW_ALWAYS || hMode === ScrollMode.RESERVE) {
+    if (takesRoom(hMode, size !== undefined && largest.x > size.w)) {
       y += scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight + scrollBarSeparation(n).y;
     }
   }
@@ -262,8 +277,7 @@ export function scrollContainerScrollBars(
   rect: Rect2
 ): ScrollContainerLayout {
   const p = props(n);
-  const hMode = p.horizontalScrollMode ?? ScrollMode.AUTO;
-  const vMode = p.verticalScrollMode ?? ScrollMode.AUTO;
+  const { hMode, vMode } = scrollModes(n);
   const largest = largestChildMinSize(n, ctx);
   const boxes = internalScrollBarBoxes(n);
   // `_update_scrollbar_position` reserves each bar's combined minimum size (`scroll_container.cpp:291-292`).

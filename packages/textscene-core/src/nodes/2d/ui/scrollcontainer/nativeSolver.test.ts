@@ -17,6 +17,7 @@ import {
 } from '../../../../r3f/controls/native/controlRectSolver';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import {
+  isScrollContainerSizeDependent,
   scrollContainerMinimumSize,
   scrollContainerLayout,
   scrollContainerScrollBars,
@@ -93,6 +94,55 @@ describe('scrollContainerMinimumSize (scene/gui/scroll_container.cpp::get_minimu
     const hidden = leaf('Scroll/C', { customMinimumSize: { x: 999, y: 999 }, visible: false });
     const n = scrollContainer({ horizontalScrollMode: 0, verticalScrollMode: 0 }, [a, b, hidden]);
     expect(scrollContainerMinimumSize(n, ctx())).toEqual({ x: 100, y: 80 });
+  });
+});
+
+describe('scrollContainerMinimumSize beside an AUTO bar (scroll_container.cpp:57-71)', () => {
+  const child = leaf('Scroll/Child', { customMinimumSize: { x: 80, y: 300 } });
+  const minimumAt = (n: SolveNode, w: number, h: number) =>
+    scrollContainerMinimumSize(n, { ...ctx(), tentativeRect: () => ({ x: 0, y: 0, w, h }) });
+  const separated = { constants: { scrollbar_h_separation: 20, scrollbar_v_separation: 20 } };
+
+  it('adds the vertical bar to the width while the content is higher than the container', () => {
+    const n = scrollContainer({ horizontalScrollMode: 0 }, [child]);
+    expect(minimumAt(n, 10, 110)).toEqual({ x: 80 + THICKNESS, y: 0 });
+    expect(minimumAt(n, 10, 300)).toEqual({ x: 80, y: 0 });
+  });
+
+  it('adds the horizontal bar to the height while the content is wider than the container', () => {
+    const n = scrollContainer({ verticalScrollMode: 0 }, [child]);
+    expect(minimumAt(n, 70, 10)).toEqual({ x: 0, y: 300 + THICKNESS });
+    expect(minimumAt(n, 80, 10)).toEqual({ x: 0, y: 300 });
+  });
+
+  it('adds the separation of the bar', () => {
+    const wide = scrollContainer({ horizontalScrollMode: 0 }, [child], separated);
+    const tall = scrollContainer({ verticalScrollMode: 0 }, [child], separated);
+    expect(minimumAt(wide, 10, 110)).toEqual({ x: 80 + THICKNESS + 20, y: 0 });
+    expect(minimumAt(tall, 70, 10)).toEqual({ x: 0, y: 300 + THICKNESS + 20 });
+  });
+
+  it('compares the whole size, not the size inside the focus margins (scroll_container.cpp:55)', () => {
+    const n = scrollContainer({ horizontalScrollMode: 0, drawFocusBorder: true }, [child]);
+    const { left, right, top, bottom } = n.styleBoxes.focus!.contentMargin;
+    expect(minimumAt(n, 10, 300)).toEqual({ x: 80 + left + right, y: top + bottom });
+  });
+
+  it('never adds a SHOW_NEVER bar', () => {
+    const n = scrollContainer({ horizontalScrollMode: 0, verticalScrollMode: 3 }, [child]);
+    expect(minimumAt(n, 10, 110)).toEqual({ x: 80, y: 0 });
+  });
+
+  it('reads the size only where one axis is DISABLED and the other AUTO', () => {
+    const readsSize = (horizontalScrollMode?: number, verticalScrollMode?: number) =>
+      isScrollContainerSizeDependent(scrollContainer({ horizontalScrollMode, verticalScrollMode }, []));
+    expect([readsSize(0), readsSize(undefined, 0), readsSize(0, 1)]).toEqual([true, true, true]);
+    expect([readsSize(), readsSize(0, 0), readsSize(0, 2), readsSize(4, 0)]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 
