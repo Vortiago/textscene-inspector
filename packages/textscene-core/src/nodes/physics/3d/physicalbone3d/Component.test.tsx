@@ -3,7 +3,7 @@ import { skeletonGlb } from '../../../../r3f/internal/glb-scene-root/glbPoseTree
 import { ragdollBytes } from '../../../../resources/testing/ragdollDemo';
 import { realGlobalTransform3D, transform3DToMatrix } from '../../../../r3f/nodeTreeTransforms';
 import { type LineBasicMaterial, type LineSegments, type Object3D, Vector3 } from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import {
   describeGizmoToggle,
@@ -191,6 +191,7 @@ joint_constraints/angular_limit_upper = 60`
         }),
       ],
     });
+    onTestFinished(() => renderer.unmount());
     const upper = namedObject(renderer.scene.instance, 'UpperBody');
     const lower = namedObject(renderer.scene.instance, 'LowerBody');
     expect(upper.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
@@ -221,6 +222,7 @@ describe('PhysicalBone3D on imported bones', () => {
       loader: fake.loader,
       selectedPath: 'Root/Model/Skeleton3D/Simulator/Sword',
     });
+    onTestFinished(() => renderer.unmount());
     return namedObject(renderer.scene.instance, 'Simulator');
   }
 
