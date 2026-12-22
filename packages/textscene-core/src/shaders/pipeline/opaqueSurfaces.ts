@@ -2,15 +2,25 @@ import * as THREE from 'three';
 import { ProjectedObjects } from './projectedObjects.js';
 import { cameraFrustum } from './cameraFrustum.js';
 import { setNodeObject } from './nodeObject.js';
+import type { SurfaceRepeat } from './repeats/surfaceRepeat.js';
 
 /** An object three draws through a material: a mesh, points or lines. */
 export type DrawnObject = THREE.Mesh | THREE.Points | THREE.Line;
 
-/** One draw of an object: its material, and its draw group, null for an object of one material. */
+/** One draw of an object. A run's first surface draws the run's instanced geometry. */
 export interface Surface {
   readonly object: DrawnObject;
   readonly material: THREE.Material;
   readonly group: THREE.GeometryGroup | null;
+  geometry: THREE.BufferGeometry;
+  repeat?: SurfaceRepeat | null;
+  /** three's `groupOrder`: the nearest Group's render order (r187 `WebGLRenderer.js:1872-1882`). */
+  readonly groupOrder: number;
+  readonly renderOrder: number;
+  /** three's `materialVariant` (r187 `WebGLRenderLists.js:73`), zero until `fillSortFields`. */
+  materialVariant: number;
+  /** three's `z` (r187 `WebGLRenderer.js:1935-1952`), zero until `fillSortFields`. */
+  z: number;
 }
 
 /** Scratch for one walk: three renders one scene at a time. */
@@ -45,11 +55,12 @@ export function visibleSurfaces<Arg = undefined>(
   walk.surfaces = [];
   const projected = ProjectedObjects.forView(scene, camera);
   if (projected) {
-    for (let i = 0; i < projected.objects.length; i++) collectObjectSurfaces(projected.objects[i]!);
+    for (let i = 0; i < projected.objects.length; i++) {
+      collectObjectSurfaces(projected.objects[i]!, projected.orders[i]!);
+    }
   } else {
     cameraFrustum(camera, frustum);
-    // eslint-disable-next-line frame/no-scene-traversal -- Standalone shader users supply no camera list.
-    scene.traverseVisible(collectSurfaces);
+    walkVisible(scene, 0);
   }
   return walk.surfaces;
 }
@@ -60,26 +71,59 @@ const isDrawnObject = (object: THREE.Object3D): object is DrawnObject => {
   return isMesh === true || isPoints === true || isLine === true;
 };
 
-/** @perFrame */
-function collectSurfaces(child: THREE.Object3D): void {
-  if (!isDrawnObject(child) || !child.layers.test(walk.camera!.layers)) return;
-  if (child.frustumCulled && !frustum.intersectsObject(child)) return;
-  collectObjectSurfaces(child);
+/**
+ * `traverseVisible` with the group order three carries down its own walk (r187 `WebGLRenderer.js:1872-1882`).
+ * @perFrame
+ */
+function walkVisible(object: THREE.Object3D, groupOrder: number): void {
+  if (!object.visible) return;
+  const isGroupSeen = (object as THREE.Group).isGroup && object.layers.test(walk.camera!.layers);
+  const order = isGroupSeen ? object.renderOrder : groupOrder;
+  collectSurfaces(object, order);
+  const { children } = object;
+  for (let index = 0; index < children.length; index++) walkVisible(children[index]!, order);
 }
 
 /** @perFrame */
-function collectObjectSurfaces(object: DrawnObject): void {
+function collectSurfaces(child: THREE.Object3D, groupOrder: number): void {
+  if (!isDrawnObject(child) || !child.layers.test(walk.camera!.layers)) return;
+  if (child.frustumCulled && !frustum.intersectsObject(child)) return;
+  collectObjectSurfaces(child, groupOrder);
+}
+
+/** @perFrame */
+function collectObjectSurfaces(object: DrawnObject, groupOrder: number): void {
   const { geometry, material } = object;
   if (!Array.isArray(material)) {
-    if (isShown(material)) walk.surfaces.push({ object, material, group: null });
+    if (isShown(material)) pushSurface(object, material, null, groupOrder);
     return;
   }
   const { groups } = geometry;
   for (let index = 0; index < groups.length; index++) {
     const group = groups[index]!;
     const surface = material[group.materialIndex ?? 0];
-    if (surface && isShown(surface)) walk.surfaces.push({ object, material: surface, group });
+    if (surface && isShown(surface)) pushSurface(object, surface, group, groupOrder);
   }
+}
+
+/** @perFrame */
+function pushSurface(
+  object: DrawnObject,
+  material: THREE.Material,
+  group: THREE.GeometryGroup | null,
+  groupOrder: number
+): void {
+  const { geometry, renderOrder } = object;
+  walk.surfaces.push({
+    object,
+    material,
+    group,
+    geometry,
+    groupOrder,
+    renderOrder,
+    materialVariant: 0,
+    z: 0,
+  });
 }
 
 /** @perFrame */
@@ -111,19 +155,19 @@ export function drawSurface(
   surface: Surface,
   drawn: THREE.Material
 ): void {
-  const { object, material, group } = surface;
+  const { object, material, group, geometry } = surface;
   // three's hooks and draw take a null group for an object of one material, typed as a group.
   const hookGroup = group as unknown as THREE.Group;
   setNodeObject(renderer, object, drawn);
   isOutsideListHook = true;
   try {
-    object.onBeforeRender(renderer, scene, camera, object.geometry, material, hookGroup);
+    object.onBeforeRender(renderer, scene, camera, geometry, material, hookGroup);
   } finally {
     isOutsideListHook = false;
   }
   object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
   object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
-  drawn.onBeforeRender(renderer, scene, camera, object.geometry, object, hookGroup);
-  renderer.renderBufferDirect(camera, scene, object.geometry, drawn, object, group as THREE.GeometryGroup);
-  object.onAfterRender(renderer, scene, camera, object.geometry, material, hookGroup);
+  drawn.onBeforeRender(renderer, scene, camera, geometry, object, hookGroup);
+  renderer.renderBufferDirect(camera, scene, geometry, drawn, object, group as THREE.GeometryGroup);
+  object.onAfterRender(renderer, scene, camera, geometry, material, hookGroup);
 }

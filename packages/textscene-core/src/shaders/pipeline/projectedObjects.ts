@@ -24,6 +24,7 @@ export class ProjectedObjects {
   private isReady = false;
   private count = 0;
   readonly objects: Drawable[] = [];
+  readonly orders: number[] = [];
 
   constructor(readonly scene: THREE.Scene) {}
 
@@ -51,8 +52,9 @@ export class ProjectedObjects {
   }
 
   /** @perFrame */
-  push(object: THREE.Object3D): void {
+  push(object: THREE.Object3D, order: number): void {
     if (!this.isCollecting || !isDrawable(object) || this.objects[this.count - 1] === object) return;
+    this.orders[this.count] = order;
     this.objects[this.count++] = object;
   }
 
@@ -60,6 +62,7 @@ export class ProjectedObjects {
   finishList(): void {
     this.isCollecting = false;
     truncate(this.objects, this.count);
+    truncate(this.orders, this.count);
     this.isReady = true;
   }
 
@@ -69,6 +72,7 @@ export class ProjectedObjects {
     ProjectedObjects.active = this.outer;
     this.outer = this.camera = this.sources = null;
     truncate(this.objects, 0);
+    truncate(this.orders, 0);
   }
 
   /** @perFrame */
@@ -124,7 +128,7 @@ function watchList(scene: THREE.Scene, list: THREE.WebGLRenderList): void {
     ProjectedObjects.forScene(scene)?.startList();
   };
   typed.push = (object, geometry, material, order, z, group, camera) => {
-    ProjectedObjects.forScene(scene)?.push(object);
+    ProjectedObjects.forScene(scene)?.push(object, order);
     push(object, geometry, material, order, z, group, camera);
   };
   list.finish = () => {

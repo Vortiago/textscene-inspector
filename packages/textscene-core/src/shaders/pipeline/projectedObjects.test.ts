@@ -10,11 +10,12 @@ const listsForContext = () => new WebGLRenderLists(new WebGLProperties());
 function push(
   list: THREE.WebGLRenderList,
   mesh: THREE.Mesh<THREE.BoxGeometry, THREE.Material>,
-  camera: THREE.Camera
+  camera: THREE.Camera,
+  order = 0
 ) {
   // WebGLRenderLists.js:122 takes a camera absent from the types.
   const pushItem = list.push as (...args: [...Parameters<typeof list.push>, THREE.Camera]) => void;
-  pushItem(mesh, mesh.geometry, mesh.material, 0, 1, null, camera);
+  pushItem(mesh, mesh.geometry, mesh.material, order, 1, null, camera);
 }
 
 describe('ProjectedObjects', () => {
@@ -31,14 +32,15 @@ describe('ProjectedObjects', () => {
     try {
       const list = lists.get(scene, 0);
       list.init();
-      push(list, b, camera);
-      push(list, b, camera);
-      push(list, a, camera);
+      push(list, b, camera, 4);
+      push(list, b, camera, 4);
+      push(list, a, camera, 7);
       expect(ProjectedObjects.forView(scene, camera)).toBeNull();
       list.finish();
       expect(list.opaque).toHaveLength(3);
       expect(ProjectedObjects.forView(scene, new THREE.PerspectiveCamera())).toBeNull();
       expect(visibleSurfaces(scene, camera, () => true).map((s) => s.object)).toEqual([b, a]);
+      expect(visibleSurfaces(scene, camera, () => true).map((s) => s.groupOrder)).toEqual([4, 7]);
       b.material.visible = false;
       expect(visibleSurfaces(scene, camera, () => true).map((s) => s.object)).toEqual([a]);
     } finally {

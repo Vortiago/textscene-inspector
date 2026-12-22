@@ -7,11 +7,13 @@ import { positionalShadowUserData } from '../../shaders/shadows/positional/decla
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
 import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow.js';
 import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
+import { PAIRED_SOFT_SHADOWS } from '../../shaders/spatial/positionalLights.js';
 import {
   publishScenePositionalLights,
   releaseScenePositionalLights,
   scenePositionalLights,
   sceneLightPairs,
+  sortLightPairs,
 } from './positionalSurfaceLights.js';
 import { areaLightUserData } from '../areaLight/areaLightFalloff.js';
 
@@ -137,7 +139,7 @@ describe('sceneLightPairs', () => {
     const light = new THREE.PointLight(0xffffff, 1, 2);
     const box = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
     const publish = () => publishScenePositionalLights(scene, [{ light, isVisible: true }]);
-    const paired = () => sceneLightPairs(scene).forBox(box, 1).hasSoftShadows;
+    const paired = () => (sceneLightPairs(scene).flagsForBox(box, 1) & PAIRED_SOFT_SHADOWS) !== 0;
     publish();
     expect(paired()).toBe(false);
     Object.assign(light.userData, lightSizeUserData(0.3));
@@ -158,5 +160,42 @@ describe('sceneLightPairs', () => {
     expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
     expect(sceneLightPairs(new THREE.Scene()).hasLayer(1)).toBe(false);
     expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
+  });
+});
+
+describe('sortLightPairs', () => {
+  it('pairs the rows the first draw then reads, so one render builds them once', () => {
+    const scene = new THREE.Scene();
+    publishScenePositionalLights(scene, [{ light: new THREE.SpotLight(), isVisible: true }]);
+
+    const [sorted] = sortLightPairs(scene).rows;
+
+    expect(scenePositionalLights(scene)[0]).toBe(sorted);
+  });
+
+  it('leaves the shadow slot to the first draw, as the shadow pass places it after the sort', () => {
+    const scene = new THREE.Scene();
+    const light = new THREE.SpotLight();
+    const shadow = new AtlasSpotShadow();
+    light.shadow = shadow;
+    publishScenePositionalLights(scene, [{ light: slottedShadowLight(light), isVisible: true }]);
+    sortLightPairs(scene);
+    shadow.slot = SLOT;
+
+    expect(scenePositionalLights(scene)[0]!.shadow).toBeDefined();
+    expect(sceneLightPairs(scene).hasShadow).toBe(true);
+  });
+
+  it('pairs the lights of a later publish, and none after a release (edge case)', () => {
+    const scene = new THREE.Scene();
+    const published = [{ light: new THREE.SpotLight(), isVisible: true }];
+    publishScenePositionalLights(scene, published);
+    sortLightPairs(scene);
+    publishScenePositionalLights(scene, [...published, ...published]);
+    expect(sortLightPairs(scene).rows).toHaveLength(2);
+
+    releaseScenePositionalLights(scene);
+
+    expect(sortLightPairs(scene).rows).toEqual([]);
   });
 });

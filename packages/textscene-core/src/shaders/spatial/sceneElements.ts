@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
 import { BLEND_SHAPES } from './blendShapeVertex.js';
+import { INSTANCES_PER_DRAW } from './instanceData.js';
 import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
 import { FrameRows } from '../template/frameRows.js';
@@ -29,13 +30,11 @@ const FRAME_BUFFERS = [
   'lightmap_captures',
 ] as const;
 
-/**
- * The Forward+ buffers apart from a program's rows: the instance is the one `base_index` picks (`:353`).
- */
+/** The Forward+ buffers apart from a program's rows: a draw's instances are a uniform block. */
 export const FORWARD_BUFFERS_APART: BuffersApart = {
   frame: new Set(FRAME_BUFFERS),
   textures: new Set(['transforms', BLEND_SHAPES]),
-  uniformBlocks: new Map([['instances', 1]]),
+  uniformBlocks: new Map([['instances', INSTANCES_PER_DRAW]]),
 };
 
 const DATA = 'implementation_data_block.data';

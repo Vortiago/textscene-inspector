@@ -27,6 +27,7 @@ CAMERA.updateProjectionMatrix();
 function recordingRenderer(drawn: PrepassDrawn[]): THREE.WebGLRenderer {
   const gl = { RENDERER: 0x1f01, getParameter: () => 'Test GPU' };
   return {
+    domElement: { width: 800 },
     getContext: () => gl,
     renderBufferDirect(
       _camera: THREE.Camera,

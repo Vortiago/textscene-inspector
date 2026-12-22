@@ -5,6 +5,7 @@
  * selects by the mesh AABB, not the live pose.
  */
 import * as THREE from 'three';
+import { isDrawnAsRun } from '../shaders/pipeline/repeats/repeatedDraw';
 import { transformBox } from '../shaders/pipeline/transformBox';
 import { godotMatrixWorld } from '../resources/formats/glb/skinnedMeshSpace';
 import { hasSurface, type Aabb } from '../godot/math/aabb';
@@ -96,10 +97,14 @@ const GEOMETRY_BOX_KEY = 'godotGeometryBox';
 export function drawsInstances(object: THREE.Object3D): boolean {
   const bearing = object as BoundsBearing;
   return Boolean(
-    bearing.isInstancedMesh ||
-    bearing.isBatchedMesh ||
-    (bearing.geometry as THREE.InstancedBufferGeometry | undefined)?.isInstancedBufferGeometry
+    bearing.isInstancedMesh || bearing.isBatchedMesh || (bearing.geometry && isInstanced(bearing.geometry))
   );
+}
+
+/** @perFrame */
+function isInstanced(geometry: THREE.BufferGeometry): boolean {
+  // three keys a run's program while its source is patched as instanced, and each member keeps its own box.
+  return (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry && !isDrawnAsRun(geometry);
 }
 
 /**
@@ -185,8 +190,8 @@ function drawnLocalBox(object: THREE.Object3D): THREE.Box3 | null {
   const geometry = bearing.geometry;
   if (!geometry) return null;
   // A draw marked by `setGeometryBoxBound`, as any other mesh, reads the bind-pose `geometry.boundingBox`.
-  const isInstanced = object.userData[GEOMETRY_BOX_KEY] !== true && drawsInstances(object);
-  const src = isInstanced ? bearing : geometry;
+  const isBoxOnObject = object.userData[GEOMETRY_BOX_KEY] !== true && drawsInstances(object);
+  const src = isBoxOnObject ? bearing : geometry;
   if (src.boundingBox === null) src.computeBoundingBox?.();
   return src.boundingBox ?? null;
 }

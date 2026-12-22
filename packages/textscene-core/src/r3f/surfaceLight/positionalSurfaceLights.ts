@@ -50,8 +50,7 @@ function isSurfaceLight(light: THREE.Light): light is SurfaceLight {
  * The three intensity holds the render's exposure and the distance fade, as Godot's energy does.
  * @perFrame
  */
-function positionalLightOf(light: OmniOrSpot): PositionalLight {
-  const shadow = positionalShadowOf(light);
+function positionalLightOf(light: OmniOrSpot): SurfaceLightRow {
   const projectorRect = lightProjectorRect(light);
   const fog = readFogLightDeclaration(light);
   const row: Writable<PositionalLight> = {
@@ -71,20 +70,18 @@ function positionalLightOf(light: OmniOrSpot): PositionalLight {
     bakeMode: readLightBakeModeDeclaration(light)?.bakeMode ?? LIGHT_3D_DEFAULTS.bakeMode,
     volumetricFogEnergy: fog?.energy ?? LIGHT_3D_DEFAULTS.volumetricFogEnergy,
   };
-  if (shadow) row.shadow = shadow;
   if (projectorRect) row.projectorRect = projectorRect;
   return row;
 }
 
 /** @perFrame */
-function areaLightOf(light: THREE.RectAreaLight): PositionalLight {
+function areaLightOf(light: THREE.RectAreaLight): SurfaceLightRow {
   const falloff = readAreaLightFalloff(light)!;
-  const shadow = positionalShadowOf(light);
   const { rect, maxMipmap } = areaTexturePlacement(light);
   const area: Writable<AreaLightShape> = { size: new THREE.Vector2(light.width, light.height) };
   if (rect.width > 0)
     area.texture = { rect: new THREE.Vector4(rect.x, rect.y, rect.width, rect.height), maxMipmap };
-  const row: Writable<PositionalLight> = {
+  return {
     isSpot: false,
     area,
     transform: light.matrixWorld.clone(),
@@ -100,15 +97,16 @@ function areaLightOf(light: THREE.RectAreaLight): PositionalLight {
     bakeMode: readLightBakeModeDeclaration(light)?.bakeMode ?? AREA_LIGHT_3D_DEFAULTS.bakeMode,
     volumetricFogEnergy: readFogLightDeclaration(light)?.energy ?? AREA_LIGHT_3D_DEFAULTS.volumetricFogEnergy,
   };
-  if (shadow) row.shadow = shadow;
-  return row;
 }
 
-// Publish sets lights, scenePositionalLights sets rows, sceneLightPairs sets pairs. Release clears all.
+// Publish sets the lights, and each reader below sets its own cache from them. Release clears all.
 const publishedOf = perObject((_scene: THREE.Scene) => ({
   lights: [] as SurfaceLight[],
-  pairs: new RenderLightPairs(),
+  /** The rows as the list sort pairs them. The first draw adds each shadow slot and makes them `rows`. */
+  unplaced: null as SurfaceLightRow[] | null,
   rows: null as readonly PositionalLight[] | null,
+  pairs: new RenderLightPairs(),
+  sortPairs: new RenderLightPairs(),
 }));
 
 /**
@@ -123,6 +121,7 @@ export function publishScenePositionalLights(scene: THREE.Scene, lights: readonl
     if (isVisible && isSurfaceLight(light)) published.lights[count++] = light;
   }
   truncate(published.lights, count);
+  published.unplaced = null;
   published.rows = null;
 }
 
@@ -135,7 +134,12 @@ export function scenePositionalLights(
   gl?: THREE.WebGLRenderer
 ): readonly PositionalLight[] {
   const published = publishedOf(scene);
-  return (published.rows ??= positionalLightsOf(published.lights, gl && jobUploadsOf(gl)));
+  if (published.rows) return published.rows;
+  const rows = (published.unplaced ??= positionalLightsOf(published.lights));
+  placeShadows(rows, published.lights);
+  const jobs = gl && jobUploadsOf(gl);
+  if (jobs) sourceTextures(rows, published.lights, jobs);
+  return (published.rows = rows);
 }
 
 /** @perFrame */
@@ -146,22 +150,54 @@ export function sceneLightPairs(scene: THREE.Scene): RenderLightPairs {
 }
 
 /** @perFrame */
-function positionalLightsOf(lights: readonly SurfaceLight[], jobs?: JobUploads): PositionalLight[] {
-  const rows: PositionalLight[] = [];
+function positionalLightsOf(lights: readonly SurfaceLight[]): SurfaceLightRow[] {
+  const rows: SurfaceLightRow[] = [];
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
-    const row: SurfaceLightRow = isRectAreaLight(light) ? areaLightOf(light) : positionalLightOf(light);
-    if (jobs && (row.projectorRect || row.area?.texture))
-      row.source = jobs.source(row.area ? areaTexturePlacement(light) : lightProjectorPlacement(light));
-    rows.push(row);
+    rows.push(isRectAreaLight(light) ? areaLightOf(light) : positionalLightOf(light));
   }
   return rows;
+}
+
+/** @perFrame */
+function placeShadows(rows: readonly Writable<SurfaceLightRow>[], lights: readonly SurfaceLight[]): void {
+  for (let index = 0; index < rows.length; index++) {
+    const shadow = positionalShadowOf(lights[index]!);
+    if (shadow) rows[index]!.shadow = shadow;
+  }
+}
+
+/** @perFrame */
+function sourceTextures(
+  rows: readonly SurfaceLightRow[],
+  lights: readonly SurfaceLight[],
+  jobs: JobUploads
+): void {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!;
+    const light = lights[index]!;
+    if (row.projectorRect || row.area?.texture)
+      row.source = jobs.source(row.area ? areaTexturePlacement(light) : lightProjectorPlacement(light));
+  }
+}
+
+/**
+ * The pairs the list sort reads, before the shadow pass has placed any slot.
+ * @perFrame
+ */
+export function sortLightPairs(scene: THREE.Scene): RenderLightPairs {
+  const published = publishedOf(scene);
+  const rows = (published.unplaced ??= positionalLightsOf(published.lights));
+  if (published.sortPairs.rows !== rows) published.sortPairs.update(rows);
+  return published.sortPairs;
 }
 
 /** Clears the lights of `scene` when its light pass stops. */
 export function releaseScenePositionalLights(scene: THREE.Scene): void {
   const published = publishedOf(scene);
   published.lights = [];
-  published.pairs.update([]);
-  published.rows = published.pairs.rows;
+  published.unplaced = [];
+  published.rows = published.unplaced;
+  published.pairs.update(published.rows);
+  published.sortPairs.update(published.unplaced);
 }
