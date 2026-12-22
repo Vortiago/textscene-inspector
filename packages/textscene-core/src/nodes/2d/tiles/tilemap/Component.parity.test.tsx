@@ -4,7 +4,8 @@
  * draw before the TileMap's authored children, and a layer's `z_index` is its own.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { isInZBucket, nearestGroupOrder } from '../../../../r3f/testing/paintOrder';
+import { isInZBucket } from '../../../../r3f/testing/paintOrder';
+import { groupOrderOf } from '../../../../shaders/pipeline/opaqueOrder';
 import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 import { polygonMeshes, renderTileMap, tileMeshes, withTileSet } from './tileMap.testkit';
 
@@ -25,7 +26,7 @@ describe('TileMap render parity', () => {
     );
     const tiles = tileMeshes(renderer);
     expect(tiles).toHaveLength(2);
-    const [layer0, layer1] = tiles.map(nearestGroupOrder);
+    const [layer0, layer1] = tiles.map(groupOrderOf);
     expect(layer0).toBeLessThan(layer1!);
     expect(isInZBucket(layer0!, 0)).toBe(true);
     expect(isInZBucket(layer1!, 1)).toBe(true);
@@ -39,8 +40,8 @@ describe('TileMap render parity', () => {
         'layer_2/tile_data = PackedInt32Array(2, 0, 0)'
       )
     );
-    const layers = tileMeshes(renderer).map(nearestGroupOrder);
-    const [child, after] = polygonMeshes(renderer).map(nearestGroupOrder);
+    const layers = tileMeshes(renderer).map(groupOrderOf);
+    const [child, after] = polygonMeshes(renderer).map(groupOrderOf);
     expect(layers).toHaveLength(3);
     expect(layers).toEqual([...layers].sort((a, b) => a - b));
     expect(Math.max(...layers)).toBeLessThan(child!);
@@ -54,10 +55,10 @@ describe('TileMap render parity', () => {
         'layer_0/tile_data = PackedInt32Array(0, 0, 0, 65536, 0, 0, 131072, 0, 0)'
       )
     );
-    const rows = tileMeshes(renderer).map(nearestGroupOrder);
+    const rows = tileMeshes(renderer).map(groupOrderOf);
     expect(rows).toHaveLength(3);
     expect(new Set(rows).size).toBe(3);
-    const [child] = polygonMeshes(renderer).map(nearestGroupOrder);
+    const [child] = polygonMeshes(renderer).map(groupOrderOf);
     expect(Math.max(...rows)).toBeLessThan(child!);
   });
 

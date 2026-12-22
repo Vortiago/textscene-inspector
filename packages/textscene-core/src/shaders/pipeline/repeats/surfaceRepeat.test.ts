@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import {
   fillSurfaceRepeat,
@@ -119,6 +119,36 @@ describe('fillSurfaceRepeat', () => {
     fillSurfaceRepeat(repeat, draw, geometry, PERSPECTIVE);
 
     expect(repeat.key.surfaceIndex).toBe(3);
+  });
+
+  it('numbers each surface of a geometry without a scan of its groups for each draw', () => {
+    const geometry = new THREE.BoxGeometry();
+    const mesh = new THREE.Mesh(geometry, [material(), material()]);
+    const indexOf = vi.spyOn(geometry.groups, 'indexOf');
+
+    const indexes = geometry.groups.map((group) => {
+      const repeat = new SurfaceRepeat();
+      fillSurfaceRepeat(repeat, { object: mesh, material: material(), group }, geometry, PERSPECTIVE);
+      return repeat.key.surfaceIndex;
+    });
+
+    expect([indexes, indexOf.mock.calls.length]).toEqual([[0, 1, 2, 3, 4, 5], 0]);
+  });
+
+  it('numbers a group added after the first draw, and one put in place of another', () => {
+    const geometry = new THREE.BoxGeometry();
+    const mesh = new THREE.Mesh(geometry, [material(), material()]);
+    const indexOfGroup = (group: THREE.GeometryGroup) => {
+      const repeat = new SurfaceRepeat();
+      fillSurfaceRepeat(repeat, { object: mesh, material: material(), group }, geometry, PERSPECTIVE);
+      return repeat.key.surfaceIndex;
+    };
+    indexOfGroup(geometry.groups[0]!);
+    geometry.addGroup(0, 3, 1);
+    const replaced = { start: 0, count: 3, materialIndex: 0 };
+    geometry.groups[2] = replaced;
+
+    expect([indexOfGroup(geometry.groups[6]!), indexOfGroup(replaced)]).toEqual([6, 2]);
   });
 
   it("numbers a draw of the whole geometry apart from its first group's", () => {

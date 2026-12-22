@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../parser/TscnParser';
-import { nearestGroupOrder } from './testing/paintOrder';
+import { groupOrderOf } from '../shaders/pipeline/opaqueOrder';
 import { parseTresFile } from '../parser/parsedResource';
 import { tileSetInFile } from '../resources/tileset/testing/readTileSet';
 import { mapToLocalPx } from '../resources/tileset/tilePlacement';
@@ -84,7 +84,7 @@ polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
     // canvas key of its own, not its local batch index, shows only here.
     if (o.name?.startsWith('TileGroup_')) {
       o.traverse((m: THREE.Object3D) => {
-        if ((m as THREE.Mesh).isMesh) tileZ.push(nearestGroupOrder(m));
+        if ((m as THREE.Mesh).isMesh) tileZ.push(groupOrderOf(m));
       });
     } else if (o.name === 'Decor') {
       decorZ = o.renderOrder;

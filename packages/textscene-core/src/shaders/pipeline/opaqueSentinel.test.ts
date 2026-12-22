@@ -3,7 +3,7 @@ import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
 import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
-import { nearestGroupOrder } from '../../r3f/testing/paintOrder';
+import { groupOrderOf } from './opaqueOrder';
 
 const CAMERA = new THREE.PerspectiveCamera();
 
@@ -24,7 +24,7 @@ function sortedOpaqueList(scene: THREE.Scene): THREE.Object3D[] {
   scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
-    list.push(mesh, mesh.geometry, mesh.material as THREE.Material, nearestGroupOrder(mesh), 0, null, CAMERA);
+    list.push(mesh, mesh.geometry, mesh.material as THREE.Material, groupOrderOf(mesh), 0, null, CAMERA);
   });
   list.sort(null, null);
   return list.opaque.map((item) => item.object);

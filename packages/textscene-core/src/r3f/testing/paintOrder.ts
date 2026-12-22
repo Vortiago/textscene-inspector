@@ -10,9 +10,6 @@ import { isMesh } from './threeNarrow';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../canvasPaintOrder';
 import { WORLD_CANVAS_LAYER } from '../lighting2d/canvasItemPlacement';
 
-/** The `groupOrder` three sorts this object by (`opaqueOrder.ts`). A canvas item's place lives there. */
-export const nearestGroupOrder = groupOrderOf;
-
 /**
  * The key `reversePainterSortStable` (`WebGLRenderLists.js`) sorts by, smallest first:
  * `groupOrder` of the nearest `Group` (r187 `WebGLRenderer.js:1881-1883`), `renderOrder`,
@@ -22,7 +19,7 @@ export const nearestGroupOrder = groupOrderOf;
 export function paintKey(object: THREE.Object3D): [number, number, number] {
   const world = new THREE.Vector3();
   object.getWorldPosition(world);
-  return [nearestGroupOrder(object), object.renderOrder, -world.z];
+  return [groupOrderOf(object), object.renderOrder, -world.z];
 }
 
 /** Orders two `paintKey`s as an array sort does: negative when `a` draws first. */

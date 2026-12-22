@@ -7,7 +7,6 @@ import { compareMaterialOrder, groupOrderOf, installGodotOpaqueOrder } from './o
 import { drawOrderUserData } from './drawOrder';
 import type { OpaqueDrawKey } from '../../godot/rendering/drawSort';
 import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
-import { nearestGroupOrder } from '../../r3f/testing/paintOrder';
 
 const CAMERA = new THREE.PerspectiveCamera();
 
@@ -44,15 +43,7 @@ function sortedOpaqueList(scene: THREE.Scene, order: OpaqueOrder | null): THREE.
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
     const z = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).z;
-    list.push(
-      mesh,
-      mesh.geometry,
-      mesh.material as THREE.Material,
-      nearestGroupOrder(mesh),
-      -z,
-      null,
-      CAMERA
-    );
+    list.push(mesh, mesh.geometry, mesh.material as THREE.Material, groupOrderOf(mesh), -z, null, CAMERA);
   });
   list.sort(order, null);
   return list.opaque.map((item) => item.object);

@@ -10,7 +10,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NodeDispatcher } from './NodeDispatcher';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../parser/TscnParser';
-import { nearestGroupOrder } from './testing/paintOrder';
+import { groupOrderOf } from '../shaders/pipeline/opaqueOrder';
 import { SceneStack } from './testing/SceneStack';
 
 import './nodes/index';
@@ -272,8 +272,8 @@ ${RECT}
     // `p_z = 0` at `renderer_canvas_cull.cpp:82`: the detached item is at z_final 0,
     // and its earlier sibling inherits the root's 5. z dominates the walk's order,
     // so the later node draws first.
-    const detached = nearestGroupOrder(drawnMeshUnder(root, 'Detached'));
-    const front = nearestGroupOrder(drawnMeshUnder(root, 'Front'));
+    const detached = groupOrderOf(drawnMeshUnder(root, 'Detached'));
+    const front = groupOrderOf(drawnMeshUnder(root, 'Front'));
     expect(detached).toBeLessThan(front);
   });
 });

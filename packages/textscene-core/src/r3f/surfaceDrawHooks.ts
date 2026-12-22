@@ -128,7 +128,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
       const lods = drawnSurfaceLods(geometry, drawnGroup);
-      const lod = lods ? instance.pickShadowLod(lods, renderer.domElement.width) : null;
+      const lod = lods ? instance.pickShadowLod(lods, renderer.domElement?.width ?? 0) : null;
       if (lod) drawLod(geometry, drawnGroup, lod);
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;

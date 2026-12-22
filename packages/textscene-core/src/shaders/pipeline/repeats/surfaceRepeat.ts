@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import * as THREE from 'three';
 import {
   depthLayer,
@@ -95,12 +96,27 @@ export function fillSurfaceRepeat(
   repeat.canRepeat = instance !== undefined && hasNoOwnBuffers(object, geometry);
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
-  key.surfaceIndex = group ? geometry.groups.indexOf(group) : WHOLE_GEOMETRY;
+  key.surfaceIndex = group ? surfaceIndexOf(geometry.groups, group) : WHOLE_GEOMETRY;
   fillWorldBox(repeat.box, instance, object, geometry);
   repeat.isDrawn = instance?.isDrawn() ?? true;
   key.depthLayer = depthLayer(instanceDepth(repeat.box, view), view.zMax);
   key.lodIndex = instance?.lodIndex(geometry, group, view.width) ?? 0;
   return true;
+}
+
+/** Each group's index, built again when groups are added or removed. */
+const groupIndexes = perObject(
+  (groups: readonly THREE.GeometryGroup[]) => new Map(groups.map((group, index) => [group, index])),
+  /** @perFrame */
+  { stamp: (groups) => groups.length }
+);
+
+/**
+ * One lookup, not a scan: a mesh of G surfaces would scan G groups for each of its G draws.
+ * @perFrame
+ */
+function surfaceIndexOf(groups: readonly THREE.GeometryGroup[], group: THREE.GeometryGroup): number {
+  return groupIndexes(groups).get(group) ?? groups.indexOf(group);
 }
 
 /**

@@ -12,7 +12,7 @@ import { createFakeResourceLoader } from '../resources/testing/createFakeResourc
 import { seedGlbInstance } from '../resources/testing/seedGlbInstance';
 import { SceneStack } from './testing/SceneStack';
 import { settleLoads } from './testing/settleLoads';
-import { nearestGroupOrder } from './testing/paintOrder';
+import { groupOrderOf } from '../shaders/pipeline/opaqueOrder';
 
 import './nodes/index';
 
@@ -51,7 +51,7 @@ function paintKeyOf(
     if (!mesh && (o as THREE.Mesh).isMesh) mesh = o;
   });
   if (!mesh) throw new Error(`expected "${name}" to draw a mesh, found none`);
-  return [nearestGroupOrder(mesh), mesh.renderOrder];
+  return [groupOrderOf(mesh), mesh.renderOrder];
 }
 
 /** Whether `first` paints under `second`: three sorts by group order, then render order. */

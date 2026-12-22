@@ -30,6 +30,7 @@ function fillKey(key: OpaqueDrawKey, material: THREE.Material): OpaqueDrawKey {
 
 /**
  * three's `groupOrder` of an object: its nearest Group's render order (r187 `WebGLRenderer.js:1881-1883`).
+ * @canonical three's groupOrder of an object
  * @perFrame
  */
 export function groupOrderOf(object: THREE.Object3D): number {
