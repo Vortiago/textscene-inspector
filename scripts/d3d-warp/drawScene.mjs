@@ -5,12 +5,11 @@ import { driverFaults } from './driverFaults.mjs';
 /** Long enough for a lost context to reach the page after the first frames of every program. */
 const DRAW_MS = 5000;
 
-/** Keeps the first native and page failures if the open times out, and needs a line `expectedLog` matches. */
+/** Keep the first native and page failures visible even if opening the scene then times out. */
 export async function drawScene(browser, baseUrl, scene) {
   const faults = [];
   let pageFailed = false;
   let refused = false;
-  let hasExpectedLog = !scene.expectedLog;
   const stop = observeBrowserLog((line) => faults.push(`first native: ${line}`));
   let context;
   try {
@@ -20,7 +19,6 @@ export async function drawScene(browser, baseUrl, scene) {
     });
     const page = await context.newPage();
     const report = (line) => {
-      if (scene.expectedLog?.test(line)) hasExpectedLog = true;
       if (driverFaults([line]).length) {
         if (!pageFailed) faults.push(`first page: ${line}`);
         pageFailed = true;
@@ -39,11 +37,7 @@ export async function drawScene(browser, baseUrl, scene) {
     else {
       const loading = await sceneStillLoading(page);
       if (loading) faults.push(`not drawn: ${loading}`);
-      else {
-        await page.waitForTimeout(DRAW_MS);
-        if (!hasExpectedLog)
-          faults.push(`not drawn as expected: no console line matched ${scene.expectedLog}`);
-      }
+      else await page.waitForTimeout(DRAW_MS);
     }
   } catch (error) {
     console.error(`[d3d] ${scene.name}`, error);

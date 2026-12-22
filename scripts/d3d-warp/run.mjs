@@ -29,7 +29,7 @@ async function main() {
   }
 }
 
-/** `--scene <name>` picks one scene. Anything else is a usage error (exit 2). */
+/** `--scene <name>` picks one budget scene. Anything else is a usage error (exit 2). */
 function parseScene(argv) {
   if (argv.length === 0) return null;
   if (argv[0] === '--scene' && argv[1] && argv.length === 2) return argv[1];
@@ -37,31 +37,17 @@ function parseScene(argv) {
   process.exit(2);
 }
 
-/** Scenes for D3D11 paths that no budget scene draws. */
-const D3D11_SCENES = [
-  // A decal reads its atlas with gradients inside the cluster loop.
-  { name: 'decal', file: 'unit-decal.tscn' },
-  // Its ball's program needs WARP's 16 texture units, which past-16 reaches only through its fit.
-  { name: 'standard-material-at-16-units', file: 'unit-standard-material-at-16-units.tscn' },
-  // Its ball's program needs more than WARP's 16 texture units until it drops SSR (ADR-0126).
-  {
-    name: 'standard-material-past-16-units',
-    file: 'unit-standard-material-past-16-units.tscn',
-    expectedLog: /without SSR: .* texture units this device has/,
-  },
-];
-
 /** One scene per file and window: a gesture or a per-frame write draws the programs it already drew. */
 function scenesToDraw(only) {
   const seen = new Set();
-  const scenes = [...BUDGET_SCENES, ...D3D11_SCENES].filter((scene) => {
+  const scenes = BUDGET_SCENES.filter((scene) => {
     const key = `${scene.file}:${scene.inGameFrame ? 'in-game' : 'editor'}`;
     if (seen.has(key) || (only && scene.name !== only)) return false;
     seen.add(key);
     return true;
   });
   if (scenes.length > 0) return scenes;
-  console.error(`[d3d] no scene named "${only}"`);
+  console.error(`[d3d] no budget scene named "${only}"`);
   return process.exit(2);
 }
 

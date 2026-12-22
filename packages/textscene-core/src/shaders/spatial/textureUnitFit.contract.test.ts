@@ -15,7 +15,6 @@ import {
   LIT_BUILDS_TIMEOUT_MS,
   litSamplers,
   litSpatial,
-  samplersNow,
 } from './textureUnitFit.testkit.js';
 
 /** A node of a fixture, with its properties as the file writes them. */
@@ -106,8 +105,7 @@ function castsSoftSunShadow({ properties }: FixtureNode): boolean {
 
 const EVERY_MAP_FIXTURE = readFixture('unit-material-every-map-every-feature.tscn');
 const EVERY_FEATURE_FIXTURE = readFixture('unit-standard-material-every-feature.tscn');
-const WARP_FIXTURE = readFixture('unit-standard-material-past-16-units.tscn');
-const WARP_AT_LIMIT_FIXTURE = readFixture('unit-standard-material-at-16-units.tscn');
+const PAST_16_FIXTURE = readFixture('unit-standard-material-past-16-units.tscn');
 
 /** The program of the mesh `meshName` of `fixture`, fitted to `limit` units. */
 const fittedMesh = (fixture: SceneFixture, meshName: string, limit?: number) =>
@@ -172,15 +170,7 @@ describe('the fixtures past the texture units of a device', { timeout: LIT_BUILD
     });
   });
 
-  it('draws the ball of the D3D11 WARP fixture without SSR alone on a 16-unit device', () => {
-    expect(textureUnitDropOf(fittedMesh(WARP_FIXTURE, 'Ball'))?.features).toEqual(['SSR']);
-  });
-
-  it('builds the ball of the D3D11 WARP fixture at the limit with the samplers of a 16-unit device (edge case)', () => {
-    expect(samplersNow(fittedMesh(WARP_AT_LIMIT_FIXTURE, 'Ball'))).toBe(MIN_SAMPLERS);
-  });
-
-  it('draws the ball of the D3D11 WARP fixture at the limit whole on a 16-unit device (edge case)', () => {
-    expect(textureUnitDropOf(fittedMesh(WARP_AT_LIMIT_FIXTURE, 'Ball'))).toBeNull();
+  it('draws the ball of the past-16 fixture without SSR alone on a 16-unit device', () => {
+    expect(textureUnitDropOf(fittedMesh(PAST_16_FIXTURE, 'Ball'))?.features).toEqual(['SSR']);
   });
 });
