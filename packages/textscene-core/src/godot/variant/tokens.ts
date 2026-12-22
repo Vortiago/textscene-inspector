@@ -83,7 +83,7 @@ const INT64_MAX_TENTH = INT64_MAX / 10n;
 const INT64_SAFE_DIGITS = 18;
 
 /**
- * variant_parser.cpp:487-490, ustring.cpp:2653-2669
+ * variant_parser.cpp:487-491, ustring.cpp:2651-2668
  * @canonical The signed 64-bit value of an integer token
  */
 export function integerToken64(text: string): bigint {
