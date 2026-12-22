@@ -5,7 +5,7 @@
  * `core/string/ustring.cpp:1405-1481`).
  */
 import { describe, expect, it } from 'vitest';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { createSolveContext } from '../../../../r3f/controls/native/controlRectSolver';
@@ -13,11 +13,17 @@ import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import type { SpinBoxProperties } from './types';
 import {
+  builtSpinBoxIconRequests,
+  spinBoxArrowIcon,
+  spinBoxArrowSize,
+  spinBoxIconRect,
   spinBoxLayout,
   spinBoxUpButtonState,
   spinBoxDownButtonState,
   spinBoxIconColor,
   spinBoxMinimumSize,
+  spinBoxTextureSlots,
+  spinBoxUpdownSize,
 } from './nativeSolver';
 import { controlProps } from '../control/testing/controlProps';
 import type { ThemeResource } from '../../../../resources/styles/theme/types';
@@ -78,9 +84,24 @@ describe('spinBoxLayout', () => {
     expect(spinBoxLayout(wide, { x: 100, y: 30 }, 1).fieldRect.w).toBe(100 - 30 - 2);
   });
 
-  it('takes the wider of the two icons (spin_box.cpp:413-427)', () => {
-    const wideDown = node({}, { textureSlots: { up: { x: 20, y: 8 }, down: { x: 30, y: 8 } } });
-    expect(spinBoxLayout(wideDown, { x: 100, y: 30 }, 1).downRect.w).toBe(30);
+  it.each([
+    'updown',
+    'up',
+    'up_hover',
+    'up_pressed',
+    'up_disabled',
+    'down',
+    'down_hover',
+    'down_pressed',
+    'down_disabled',
+  ])('takes the width of the widest icon, %s included (spin_box.cpp:413-427)', (name) => {
+    const wide = node({}, { textureSlots: { [name]: { x: 30, y: 8 } } });
+    expect(spinBoxLayout(wide, { x: 100, y: 30 }, 1).downRect.w).toBe(30);
+  });
+
+  it('keeps the width of the default arrows beside an updown narrower than them', () => {
+    const narrow = node({}, { textureSlots: { updown: { x: 5, y: 8 } } });
+    expect(spinBoxLayout(narrow, { x: 100, y: 30 }, 1).downRect.w).toBe(16);
   });
 
   it('widens the buttons to the default icon at the theme scale: 24 at 1.5', () => {
@@ -130,6 +151,88 @@ describe('spinBoxLayout', () => {
 
   it('leaves the field rect empty and pinned to the right edge when the rect is narrower than the buttons block under RTL (error path)', () => {
     expect(spinBoxLayout(RTL, { x: 10, y: 30 }, 1).fieldRect).toEqual({ x: 10, y: 0, w: 0, h: 30 });
+  });
+});
+
+describe('spinBoxTextureSlots', () => {
+  it('asks for the size of each icon the theme gives, those of a state no still frame shows included', () => {
+    const themed = { ref: 'SubResource("a")', resources: solveNode().resources, isHeldLocally: true };
+    const icons = { up_hover: themed, down_disabled: themed, updown: themed, not_an_icon: themed };
+    const keys = spinBoxTextureSlots(node().node, icons).map(({ key }) => key);
+    expect(new Set(keys)).toEqual(new Set(['up_hover', 'down_disabled', 'updown']));
+  });
+});
+
+describe('builtSpinBoxIconRequests', () => {
+  it('asks for each icon the theme gives a SpinBox that a Control builds', () => {
+    const icon = { ref: 'SubResource("i")', resources: solveNode().resources, isHeldLocally: true };
+    const spinBoxIcons: Record<string, ThemedIconRef> = { updown: icon, down_hover: icon };
+    const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
+    expect(builtSpinBoxIconRequests(builtIcons).map((slot) => slot.key)).toEqual([
+      'built:SpinBox:updown',
+      'built:SpinBox:down_hover',
+    ]);
+  });
+
+  it('asks for nothing without a theme', () => {
+    expect(builtSpinBoxIconRequests()).toEqual([]);
+  });
+});
+
+describe('spinBoxArrowIcon', () => {
+  it.each([
+    ['up', 'normal', 'up'],
+    ['down', 'normal', 'down'],
+    ['up', 'disabled', 'up_disabled'],
+    ['down', 'disabled', 'down_disabled'],
+  ] as const)('names the icon of a %s button that is %s', (direction, state, name) => {
+    expect(spinBoxArrowIcon(direction, state)).toBe(name);
+  });
+});
+
+describe('spinBoxArrowSize', () => {
+  it('takes the size of the icon of the theme, whatever the theme scale', () => {
+    expect(spinBoxArrowSize({ textureSlots: { up_disabled: { x: 9, y: 5 } } }, 'up_disabled', 2)).toEqual({
+      x: 9,
+      y: 5,
+    });
+  });
+
+  it('takes the default arrow at the theme scale without one, and while it loads', () => {
+    expect(spinBoxArrowSize({ textureSlots: { down: { x: 9, y: 5 } } }, 'up', 2)).toEqual({ x: 32, y: 16 });
+    expect(spinBoxArrowSize({ textureSlots: { up: null } }, 'up', 1)).toEqual({ x: 16, y: 8 });
+  });
+});
+
+describe('spinBoxIconRect (spin_box.cpp:475-478)', () => {
+  const button = { x: 100, y: 20, w: 16, h: 15 };
+
+  it('centres an icon in its button', () => {
+    expect(spinBoxIconRect(button, { x: 10, y: 5 })).toEqual({ x: 103, y: 25, w: 10, h: 5 });
+  });
+
+  it('cuts an odd gap towards the button, outside it too', () => {
+    expect(spinBoxIconRect(button, { x: 11, y: 8 })).toEqual({ x: 102, y: 23, w: 11, h: 8 });
+    expect(spinBoxIconRect(button, { x: 21, y: 20 })).toEqual({ x: 98, y: 18, w: 21, h: 20 });
+  });
+});
+
+describe('spinBoxUpdownSize', () => {
+  const sized = (updown: SolveNode['textureSlots'][string]) =>
+    spinBoxUpdownSize(node({}, { textureSlots: { updown } }));
+
+  it('gives the size of an updown the theme sets', () => {
+    expect(sized({ x: 22, y: 27 })).toEqual({ x: 22, y: 27 });
+  });
+
+  it('gives an updown with one side of 0, as only both sides at 0 leave it unassigned (spin_box.cpp:530)', () => {
+    expect(sized({ x: 0, y: 27 })).toEqual({ x: 0, y: 27 });
+  });
+
+  it('gives null for no updown, one still loading and an empty one', () => {
+    expect(spinBoxUpdownSize(node())).toBeNull();
+    expect(sized(null)).toBeNull();
+    expect(sized({ x: 0, y: 0 })).toBeNull();
   });
 });
 

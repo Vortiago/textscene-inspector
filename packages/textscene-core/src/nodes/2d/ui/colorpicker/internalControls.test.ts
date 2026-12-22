@@ -5,7 +5,7 @@ import { internalControlsOf } from '../../../../r3f/controls/native/internalCont
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { COLOR_PICKER_BAR_ARROW_ICON } from '../../../../r3f/controls/native/themeIcons';
 import { themeItemsOfType } from '../../../../r3f/controls/native/themeItems';
@@ -18,6 +18,7 @@ import type { HSliderProperties } from '../hslider/types';
 import { ChannelGradientDraw } from './draws/ChannelGradientDraw';
 import { SampleDraw } from './draws/SampleDraw';
 import { themeResource } from '../../../../r3f/controls/native/testing/themeResource';
+import { colorPickerTextureSlots } from './internalControls';
 import type { ColorPickerProperties } from './types';
 import '../../../../parser/TscnParser';
 import '../../../../r3f/controls/index';
@@ -259,6 +260,15 @@ describe('the slider grid', () => {
   it("hands the sample its theme's overbright_indicator size, which draw_texture reads (:1413)", () => {
     const n = { ...picker(), textureSlots: { overbright_indicator: { x: 24, y: 20 } } };
     expect(at(n, 'sample_hbc', 'sample').textureSlots.overbright_indicator).toEqual({ x: 24, y: 20 });
+  });
+
+  it('hands each value box the sizes of the SpinBox icons a Theme gives', () => {
+    const themed = { ref: 'SubResource("a")', resources: solveNode().resources, isHeldLocally: true };
+    const spinBoxIcons: Record<string, ThemedIconRef> = { updown: themed };
+    const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
+    const [request] = colorPickerTextureSlots(picker().node, {}, builtIcons);
+    const n = { ...picker(), textureSlots: { [request!.key]: { x: 40, y: 10 } } };
+    expect(at(n, 'slider_gc', 'value_0').textureSlots).toEqual({ updown: { x: 40, y: 10 } });
   });
 
   it('truncates the scaled grabber_offset, as add_theme_constant_override takes an int (control.h:682)', () => {

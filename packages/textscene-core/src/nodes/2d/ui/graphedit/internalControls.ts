@@ -27,6 +27,7 @@ import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { themedSlotRequests, type TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { GRAPH_EDIT_ICON_SIZE, GRAPH_EDIT_ICONS } from '../../../../r3f/controls/native/themeIcons';
+import { builtSpinBoxIconRequests } from '../spinbox/nativeSolver';
 import { isMinimapEnabled } from './minimap';
 import type { GraphEditProperties } from './types';
 
@@ -186,9 +187,8 @@ export const graphEditInternalLayout: InternalLayoutFn = (graph, internals, rect
     })
   );
 
-/**
- * One slot for each toolbar icon a Theme gives the GraphEdit. Every Button the toolbar builds sets its
- * own icon and the `FlatButton` variation, so none reads the `icon` of the Button class.
- */
-export const graphEditTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
-  themedSlotRequests(Object.keys(BUTTON_ICON_URLS), themedIcons);
+/** No toolbar Button reads the `icon` of its class: each sets its own icon and the `FlatButton` variation. */
+export const graphEditTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
+  ...themedSlotRequests(Object.keys(BUTTON_ICON_URLS), themedIcons),
+  ...builtSpinBoxIconRequests(builtIcons),
+];

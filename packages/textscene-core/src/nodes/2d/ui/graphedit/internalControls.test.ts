@@ -5,7 +5,7 @@ import { internalBackSlotOf, internalControlsOf } from '../../../../r3f/controls
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
 import { TRANSFORM2D_IDENTITY } from '../../../../godot/math/transform2d';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { canvasSubOrders, wholeKeySlot } from '../../../../r3f/canvasItemState';
 import type { ButtonProperties } from '../button/types';
@@ -13,6 +13,7 @@ import { themeResource } from '../../../../r3f/controls/native/testing/themeReso
 import { spinBoxLayout } from '../spinbox/nativeSolver';
 import type { SpinBoxProperties } from '../spinbox/types';
 import type { LabelProperties } from '../label/types';
+import { graphEditTextureSlots } from './internalControls';
 import type { GraphEditProperties } from './types';
 import '../../../../parser/TscnParser';
 import '../../../../r3f/controls/index';
@@ -179,6 +180,19 @@ describe('the toolbar for the GraphEdit properties', () => {
     const g = graphEdit({ zoomMinusDisabled: true });
     expect(propsOf<ButtonProperties>(item(g, 'zoom_minus_button')).disabled).toBe(true);
     expect(propsOf<ButtonProperties>(item(g, 'zoom_plus_button')).disabled).not.toBe(true);
+  });
+});
+
+describe('the snapping SpinBox under a Theme with SpinBox icons', () => {
+  const themed = { ref: 'SubResource("a")', resources: solveNode().resources, isHeldLocally: true };
+
+  it('asks for their sizes, and widens the buttons to the widest', () => {
+    const spinBoxIcons: Record<string, ThemedIconRef> = { down_hover: themed };
+    const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
+    const [request] = graphEditTextureSlots(graphEdit().node, {}, builtIcons);
+    const g = { ...graphEdit(), textureSlots: { [request!.key]: { x: 40, y: 10 } } };
+    const spinBox = withThemeItems(item(g, 'snapping_distance_spinbox'));
+    expect(spinBoxLayout(spinBox, { x: 120, y: 31 }, 1).upRect.w).toBe(40);
   });
 });
 

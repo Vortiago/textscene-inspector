@@ -18,6 +18,7 @@ import {
   solveNode as emptySolveNode,
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
+import { emptyIcon } from '../../../../r3f/controls/native/testing/ownIcon';
 import { SpinBox } from './Component';
 import { countTintSplit, splitTints } from '../../../../r3f/controls/native/testing/tintSplit';
 import type { SpinBoxProperties } from './types';
@@ -176,6 +177,56 @@ describe('<SpinBox> painter: stepper icons', () => {
     const [up, down] = findIconMeshes(renderer.scene);
     expect((up!.material as THREE.MeshBasicMaterial).opacity).toBeCloseTo(0.5, 5);
     expect((down!.material as THREE.MeshBasicMaterial).opacity).toBeCloseTo(0.5, 5);
+  });
+
+  /** The top-left corner of each quad of that size. */
+  function drawnRects(scene: Rendered['scene'], [w, h]: readonly [number, number]) {
+    return scene
+      .findAllByType('Mesh')
+      .map((m) => m.instance as THREE.Mesh)
+      .filter((m) => {
+        const { width, height } = (m.geometry as THREE.PlaneGeometry).parameters ?? {};
+        return width === w && height === h;
+      })
+      .map((m) => [worldBounds(m).min.x, 0 - worldBounds(m).max.y]);
+  }
+
+  /** A SpinBox whose theme gives `name` an icon of `size`. */
+  function withThemedIcon(name: string, size: [number, number], properties: Partial<SpinBoxProperties> = {}) {
+    return {
+      ...solveNode(properties),
+      icons: { [name]: emptyIcon(undefined, 'GradientTexture2D', size) },
+      textureSlots: { [name]: { x: size[0], y: size[1] } },
+    };
+  }
+
+  it('draws up_disabled and the enabled down at the maximum (spin_box.cpp:446-449)', async () => {
+    const renderer = await painted(withThemedIcon('up_disabled', [12, 14], { value: 100 }));
+    expect(drawnRects(renderer.scene, [12, 14])).toEqual([[126, 0]]);
+    expect(findIconMeshes(renderer.scene)).toHaveLength(1);
+  });
+
+  it('draws down_disabled in a SpinBox that is not editable (spin_box.cpp:460-463)', async () => {
+    const renderer = await painted(withThemedIcon('down_disabled', [12, 14], { value: 5, editable: false }));
+    expect(drawnRects(renderer.scene, [12, 14])).toEqual([[126, 15]]);
+  });
+
+  it('draws no icon of a state a still frame never shows', async () => {
+    const renderer = await painted(withThemedIcon('up_hover', [12, 14], { value: 5 }));
+    expect(drawnRects(renderer.scene, [12, 14])).toEqual([]);
+    expect(findIconMeshes(renderer.scene)).toHaveLength(2);
+  });
+
+  it('draws updown in place of both arrows, centred on the whole height (spin_box.cpp:489-494)', async () => {
+    const renderer = await painted(withThemedIcon('updown', [22, 27], { value: 5 }));
+    expect(drawnRects(renderer.scene, [22, 27])).toEqual([[118, 1]]);
+    expect(findIconMeshes(renderer.scene)).toHaveLength(0);
+  });
+
+  it('draws updown without the arrow modulate of a disabled button', async () => {
+    const renderer = await painted(withThemedIcon('updown', [22, 27], { editable: false }));
+    const quad = renderer.scene.findAllByType('Mesh').map((m) => m.instance as THREE.Mesh)[0]!;
+    expect((quad.material as THREE.MeshBasicMaterial).opacity).toBe(1);
   });
 
   it('forwards renderOrder to the arrows', async () => {

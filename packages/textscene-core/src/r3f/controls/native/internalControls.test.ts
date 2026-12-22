@@ -4,7 +4,12 @@ import { nativeTheme } from './nativeTheme';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d';
 import { controlNode, solveNode } from './testing/solveNode';
 import { controlProps, sortableView, type SolveNode, type ThemedIconRef } from './solveTree';
-import { internalControlsOf, registerInternalControls } from './internalControls';
+import {
+  builtIconRequests,
+  internalControlNode,
+  internalControlsOf,
+  registerInternalControls,
+} from './internalControls';
 
 const THEME = nativeTheme(1);
 
@@ -121,6 +126,31 @@ describe('internalControlsOf', () => {
       null,
       null,
     ]);
+  });
+});
+
+describe('the theme icons of a Control the class builds', () => {
+  const labelIcons: Record<string, ThemedIconRef> = { tick: THEMED_GRABBER, unread: THEMED_GRABBER };
+  const requests = builtIconRequests('Label', ['tick', 'dot'], (type) =>
+    type === 'Label' ? labelIcons : {}
+  );
+
+  it('asks for each icon the theme gives, by name', () => {
+    expect(requests.map(({ key }) => key)).toEqual(['built:Label:tick']);
+    expect(builtIconRequests('Label', ['tick'])).toEqual([]);
+  });
+
+  it('gives the Control the sizes by icon name, and those the spec sets over them', () => {
+    const size = { x: 40, y: 10 };
+    const parent = { ...host('HostWithInternals'), textureSlots: { [requests[0]!.key]: size, other: size } };
+    expect(internalControlsOf(parent, THEME)[0]!.node.textureSlots).toEqual({ tick: size });
+    const spec = { type: 'Label', name: 'L', properties: {}, textureSlots: { tick: { x: 1, y: 1 } } };
+    expect(internalControlNode(parent, spec).textureSlots).toEqual({ tick: { x: 1, y: 1 } });
+  });
+
+  it('gives a Control with a variation none, as its icons can differ', () => {
+    const parent = { ...host('HostThatPushes'), textureSlots: { 'built:LineEdit:clear': { x: 9, y: 9 } } };
+    expect(internalControlsOf(parent, THEME)[0]!.node.textureSlots).toEqual({});
   });
 });
 

@@ -1,0 +1,176 @@
+; The icon items of SpinBox beside `up` and `down`. The hover, pressed and disabled icons and `updown` count
+; for the button width (spin_box.cpp:413-427), a disabled button draws its own icon (:446-449,460-463), and an
+; `updown` with a size replaces both arrows, untinted and centred on the whole height (:489-494). A GraphEdit
+; and a ColorPicker give the icons of their Theme to the SpinBoxes they build.
+
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="G_Wide"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.35, 0.65)
+colors = PackedColorArray(0.9, 0.3, 0.2, 1, 0.2, 0.6, 0.9, 1, 0.95, 0.85, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Wide"]
+gradient = SubResource("G_Wide")
+width = 40
+height = 10
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Gradient" id="G_Tall"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.35, 0.65)
+colors = PackedColorArray(0.3, 0.8, 0.4, 1, 0.8, 0.3, 0.8, 1, 0.95, 0.85, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Tall"]
+gradient = SubResource("G_Tall")
+width = 12
+height = 14
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Gradient" id="G_Both"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.35, 0.65)
+colors = PackedColorArray(0.9, 0.6, 0.2, 1, 0.3, 0.4, 0.9, 1, 0.95, 0.85, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Both"]
+gradient = SubResource("G_Both")
+width = 22
+height = 27
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Theme" id="Theme_disabled"]
+SpinBox/icons/up_disabled = SubResource("Tall")
+SpinBox/icons/down_disabled = SubResource("Wide")
+
+[sub_resource type="Theme" id="Theme_updown"]
+SpinBox/icons/updown = SubResource("Both")
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="Default" type="SpinBox" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 190.0
+offset_bottom = 65.0
+value = 5.0
+
+[node name="UpHover" type="SpinBox" parent="."]
+offset_left = 220.0
+offset_top = 20.0
+offset_right = 390.0
+offset_bottom = 65.0
+theme_override_icons/up_hover = SubResource("Wide")
+value = 5.0
+
+[node name="UpPressed" type="SpinBox" parent="."]
+offset_left = 420.0
+offset_top = 20.0
+offset_right = 590.0
+offset_bottom = 65.0
+theme_override_icons/up_pressed = SubResource("Wide")
+value = 5.0
+
+[node name="DownHover" type="SpinBox" parent="."]
+offset_left = 620.0
+offset_top = 20.0
+offset_right = 790.0
+offset_bottom = 65.0
+theme_override_icons/down_hover = SubResource("Wide")
+value = 5.0
+
+[node name="DownPressed" type="SpinBox" parent="."]
+offset_left = 20.0
+offset_top = 90.0
+offset_right = 190.0
+offset_bottom = 135.0
+theme_override_icons/down_pressed = SubResource("Wide")
+value = 5.0
+
+[node name="UpDisabledAtMax" type="SpinBox" parent="."]
+offset_left = 220.0
+offset_top = 90.0
+offset_right = 390.0
+offset_bottom = 135.0
+theme_override_icons/up_disabled = SubResource("Tall")
+value = 100.0
+
+[node name="DownDisabledAtMin" type="SpinBox" parent="."]
+offset_left = 420.0
+offset_top = 90.0
+offset_right = 590.0
+offset_bottom = 135.0
+theme_override_icons/down_disabled = SubResource("Wide")
+
+[node name="NotEditableFromTheme" type="SpinBox" parent="."]
+offset_left = 620.0
+offset_top = 90.0
+offset_right = 790.0
+offset_bottom = 135.0
+theme = SubResource("Theme_disabled")
+value = 5.0
+editable = false
+
+[node name="Updown" type="SpinBox" parent="."]
+offset_left = 20.0
+offset_top = 160.0
+offset_right = 190.0
+offset_bottom = 205.0
+theme_override_icons/updown = SubResource("Both")
+value = 5.0
+
+[node name="UpdownTinted" type="SpinBox" parent="."]
+offset_left = 220.0
+offset_top = 160.0
+offset_right = 390.0
+offset_bottom = 205.0
+self_modulate = Color(0.5, 1, 0.5, 1)
+theme_override_colors/up_icon_modulate = Color(1, 0, 0, 1)
+theme_override_icons/updown = SubResource("Both")
+value = 5.0
+
+[node name="UpdownFixedWidth" type="SpinBox" parent="."]
+offset_left = 420.0
+offset_top = 160.0
+offset_right = 590.0
+offset_bottom = 205.0
+theme_override_constants/buttons_width = 17
+theme_override_constants/set_min_buttons_width_from_icons = 0
+theme_override_icons/updown = SubResource("Both")
+value = 5.0
+
+[node name="UpdownNotEditable" type="SpinBox" parent="."]
+offset_left = 620.0
+offset_top = 160.0
+offset_right = 790.0
+offset_bottom = 205.0
+theme_override_icons/updown = SubResource("Wide")
+value = 5.0
+editable = false
+
+[node name="GraphFromTheme" type="GraphEdit" parent="."]
+offset_left = 20.0
+offset_top = 230.0
+offset_right = 390.0
+offset_bottom = 330.0
+theme = SubResource("Theme_updown")
+minimap_enabled = false
+
+[node name="PickerFromTheme" type="ColorPicker" parent="."]
+offset_left = 820.0
+offset_top = 20.0
+offset_right = 1130.0
+offset_bottom = 580.0
+theme = SubResource("Theme_updown")
+color = Color(0.2, 0.5, 0.8, 1)

@@ -49,6 +49,7 @@ import {
 import { parseColor } from '../../../../utils/colorParser';
 import { boxContainerMinimumSize, makeBoxContainerLayout } from '../shared/boxContainerSolver';
 import { isSortableControl } from '../shared/fitChildInRect';
+import { builtSpinBoxIconRequests } from '../spinbox/nativeSolver';
 import {
   alphaGradient,
   channelGradient,
@@ -580,8 +581,9 @@ export const colorPickerMinimumSize: MinimumSizeFn = (picker, ctx) =>
       .map(({ minSize }) => minSize)
   );
 
-/** One slot for each Button and grabber icon a Theme gives the picker, then the slots of the Buttons it builds without one. */
+/** The icons a Theme gives the picker, then those it gives the Buttons and SpinBoxes the picker builds. */
 export const colorPickerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
   ...themedSlotRequests([...Object.keys(BUTTON_ICON_URLS), 'bar_arrow', ...SIZED_DRAWN_ICONS], themedIcons),
   ...builtButtonIconRequests(['Button'], builtIcons),
+  ...builtSpinBoxIconRequests(builtIcons),
 ];

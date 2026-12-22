@@ -22,7 +22,7 @@ import { sortableView, type SolveNode, type ThemedIconRef } from './solveTree';
 import type { SealedHandoff } from './solveHandoff';
 import type { CanvasSlot } from '../../canvasItemState';
 import {
-  themedSlotRequest,
+  themedSlotRequests,
   type BuiltIconsFn,
   type SolveContext,
   type TextureSlotRequest,
@@ -248,7 +248,7 @@ function buildUnder(owner: SolveNode, spec: InternalControlSpec, parentPath: str
     draws: spec.draws,
     fontOverrides: { ...pushed.fontOverrides },
     textureSize,
-    textureSlots: spec.textureSlots ?? {},
+    textureSlots: { ...builtIconSlots(owner, spec), ...spec.textureSlots },
     labelSettings: null,
     labelSettingsFont: null,
   };
@@ -286,22 +286,41 @@ function builtProperties(
   };
 }
 
-/** The `textureSlots` key of the theme icon `icon` that a Control of `type`, built with no variation, resolves. */
-function builtButtonIconKey(type: string): string {
-  return `built:${type}`;
+/** The slot of the theme icon `name` of a Control of `type`, built with no variation. */
+function builtIconKey(type: string, name: string): string {
+  return `built:${type}:${name}`;
 }
 
-/** One request for the theme icon `icon` of each Button class in `types`, for those the owner's theme chain gives one. */
+/** The requests for those of `names` that the owner's theme chain gives a Control of `type` it builds. */
+export function builtIconRequests(
+  type: string,
+  names: readonly string[],
+  builtIcons?: BuiltIconsFn
+): TextureSlotRequest[] {
+  const themed = builtIcons?.(type) ?? {};
+  return themedSlotRequests(names, themed).map((request) => ({
+    ...request,
+    key: builtIconKey(type, request.key),
+  }));
+}
+
+/** The requests for the theme icon `icon` of each Button class in `types`. */
 export function builtButtonIconRequests(
   types: readonly string[],
   builtIcons?: BuiltIconsFn
 ): TextureSlotRequest[] {
-  const requests: TextureSlotRequest[] = [];
-  for (const type of types) {
-    const themed = builtIcons?.(type).icon;
-    if (themed) requests.push(themedSlotRequest(builtButtonIconKey(type), themed));
-  }
-  return requests;
+  return types.flatMap((type) => builtIconRequests(type, ['icon'], builtIcons));
+}
+
+/** The sizes of the icons `builtIconRequests` asked for, by name. It asks for none of a variation. */
+function builtIconSlots(
+  owner: SolveNode,
+  { type, variation }: InternalControlSpec
+): SolveNode['textureSlots'] {
+  if (variation !== undefined) return {};
+  const prefix = builtIconKey(type, '');
+  const own = Object.entries(owner.textureSlots).filter(([key]) => key.startsWith(prefix));
+  return Object.fromEntries(own.map(([key, size]) => [key.slice(prefix.length), size]));
 }
 
 /**
@@ -315,5 +334,5 @@ function builtButtonTextureSize(
 ): SolveNode['textureSize'] {
   if ((properties as ButtonProperties).icon || !items.icons.icon) return null;
   if (variation !== undefined || !descendsFromClass(type, 'Button')) return null;
-  return owner.textureSlots[builtButtonIconKey(type)] ?? null;
+  return owner.textureSlots[builtIconKey(type, 'icon')] ?? null;
 }
