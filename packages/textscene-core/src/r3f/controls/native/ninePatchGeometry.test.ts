@@ -245,6 +245,7 @@ describe('ninePatchGeometry — TILE', () => {
     expect(shader.fragmentShader).toMatch(
       /varying vec2 vMapUv;[\s\S]*#define vMapUv ninePatchUv\(\)[\s\S]*texture2D\( map, vMapUv \)/
     );
+    expect(shader.fragmentShader).toContain('if (period == 0.0) return beginMargin * pixelSize;');
     expect(shader.fragmentShader).toContain('mod(pixel - beginMargin, period)');
     expect(shader.fragmentShader).toContain('floor(lengthPx / max(period, 0.0000001) + 0.5)');
     expect(shader.fragmentShader).toContain('mod(ratio * scale, 1.0)');
@@ -347,7 +348,7 @@ describe('ninePatchGeometry — degenerate and error inputs', () => {
     expect(q[1]).toMatchObject({ x0: 8, x1: 10, u0: 0.9, u1: 1 });
   });
 
-  it('margins exceeding the source region degrade to a single clamped texel instead of NaN', () => {
+  it('stretches the middle back over a source region that the margins exceed', () => {
     const buf = ninePatchGeometry({
       ...BASE,
       rectSize: { x: 100, y: 10 },
@@ -360,11 +361,9 @@ describe('ninePatchGeometry — degenerate and error inputs', () => {
     const middle = q[1]!;
     expect(middle.x0).toBe(10);
     expect(middle.x1).toBe(90);
+    // canvas.glsl:446-450: (10 + ratio * (15 - 10 - 10)) / 15.
     expect(middle.u0).toBeCloseTo(10 / 15);
-    expect(middle.u1).toBe(middle.u0);
-    for (const value of [...buf.positions, ...buf.uvs]) {
-      expect(Number.isFinite(value)).toBe(true);
-    }
+    expect(middle.u1).toBeCloseTo(5 / 15);
   });
 });
 

@@ -114,37 +114,20 @@ function solveAxisCells(
 
   const midDestLen = endDestStart - beginW;
   if (midDestLen > 0) {
-    const midSourceLen = regionSize - marginBegin - marginEnd;
+    // Margins past the source end the span before its start, so the source runs backwards.
     const midSrcStart = regionOrigin + marginBegin;
     const midSrcEnd = regionOrigin + regionSize - marginEnd;
-
-    if (midSourceLen > 0) {
-      // TILE crops the last repeat. TILE_FIT stretches each full strip to its share of the span.
-      const width = mode === AxisStretchMode.TILE ? midSourceLen : midDestLen / count;
-      for (let i = 0; i < count; i++) {
-        const destStart = beginW + i * width;
-        const destEnd = i + 1 === count ? endDestStart : beginW + (i + 1) * width;
-        cells.push({
-          destStart,
-          destEnd,
-          srcStart: midSrcStart,
-          srcEnd:
-            mode === AxisStretchMode.TILE && i + 1 === count
-              ? midSrcStart + (destEnd - destStart)
-              : midSrcEnd,
-          isMiddle: true,
-        });
-      }
-    } else {
-      // The margins consume the whole source region, so the shader divides by a
-      // non-positive `midSourceLen`, undefined in GLSL. Sample the nearest
-      // valid texel rather than propagate a NaN UV.
-      const clampedSrc = regionOrigin + Math.min(Math.max(marginBegin, 0), regionSize);
+    // TILE crops the last repeat. TILE_FIT stretches each full strip to its share of the span.
+    const width = mode === AxisStretchMode.TILE ? regionSize - marginBegin - marginEnd : midDestLen / count;
+    for (let i = 0; i < count; i++) {
+      const destStart = beginW + i * width;
+      const destEnd = i + 1 === count ? endDestStart : beginW + (i + 1) * width;
+      const isCropped = mode === AxisStretchMode.TILE && i + 1 === count;
       cells.push({
-        destStart: beginW,
-        destEnd: endDestStart,
-        srcStart: clampedSrc,
-        srcEnd: clampedSrc,
+        destStart,
+        destEnd,
+        srcStart: midSrcStart,
+        srcEnd: isCropped ? midSrcStart + (destEnd - destStart) : midSrcEnd,
         isMiddle: true,
       });
     }

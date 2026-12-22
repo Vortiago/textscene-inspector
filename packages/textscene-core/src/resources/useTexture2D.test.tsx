@@ -208,16 +208,15 @@ describe('useTexture2D — reference forms', () => {
     expect(result.current.size).toEqual({ width: 16, height: 16 });
   });
 
-  it('gives the placeholder and the declared size for a GradientTexture2D with no gradient', () => {
-    const noGradient: TscnInternalResource[] = [
-      { id: 'T', type: 'GradientTexture2D', data: { width: '200', height: '120' } },
-    ];
-    const { result } = renderHook(() => useTexture2D(referenceIn('SubResource("T")', [], noGradient)), {
-      wrapper: withLoader(),
-    });
+  it.each([
+    ['GradientTexture2D', { width: '200', height: '120' }, { width: 200, height: 120 }],
+    ['PlaceholderTexture2D', { size: 'Vector2(64, 48)' }, { width: 64, height: 48 }],
+  ])('gives the placeholder and the declared size for a %s with no image', (type, data, size) => {
+    const reference = referenceIn('SubResource("T")', [], [{ id: 'T', type, data }]);
+    const { result } = renderHook(() => useTexture2D(reference), { wrapper: withLoader() });
     expect(result.current.texture).toBe(texture2DPlaceholder());
     expect(result.current).toMatchObject({ hasNoImage: true, missing: false });
-    expect(result.current.size).toEqual({ width: 200, height: 120 });
+    expect(result.current.size).toEqual(size);
   });
 
   describe.each(['NoiseTexture2D', 'GradientTexture2D'])('an atlas over an empty %s', (type) => {
@@ -1093,10 +1092,10 @@ noise = SubResource("FastNoiseLite_huop3")
     const { fake, Wrapper } = withLoader();
     fake.resources.seed(
       'res://textures/procedural.tres',
-      parseTresFile(`[gd_resource type="PlaceholderTexture2D" format=3]
+      parseTresFile(`[gd_resource type="MeshTexture" format=3]
 
 [resource]
-size = Vector2(64, 64)
+image_size = Vector2(64, 64)
 `)
     );
 

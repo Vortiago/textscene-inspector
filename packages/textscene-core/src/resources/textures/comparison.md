@@ -8,6 +8,8 @@ renders_as: a THREE.DataTexture / CanvasTexture
 
 A material's texture slot can point at a Texture2D that the scene or a `.tres` describes. The previewer rasterises or windows a GradientTexture2D, CanvasTexture, AtlasTexture, NoiseTexture2D or saved ImageTexture on the client. Each reaches every consumer as a `THREE.Texture`. A GradientTexture2D `gradient` can name a Gradient saved as a `.tres`. A NoiseTexture `noise` and `color_ramp` can name a FastNoiseLite and a Gradient saved the same way.
 
+A texture with no image draws Godot's 4 by 4 magenta and black checkerboard at the size it declares. That is a PlaceholderTexture2D (`placeholder_textures.cpp:52-61`), a GradientTexture2D with no `gradient` and a NoiseTexture2D with no `noise`.
+
 ## AnimatedTexture
 
 <!-- compare: image=unit-pointlight2d-animated-texture-oneshot status=done fixture=unit-pointlight2d-animated-texture-oneshot.tscn -->
