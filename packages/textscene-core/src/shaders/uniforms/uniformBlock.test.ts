@@ -51,6 +51,29 @@ function contextOf(dropped: readonly string[] = []) {
 
 type Context = ReturnType<typeof contextOf>;
 
+/** A context that keeps each buffer's words and loses `copyBufferSubData`, as an Adreno 840 does. */
+function storingContextOf() {
+  const stores = new Map<object, Uint32Array>();
+  const ranges = new Map<number, { buffer: object; at: number }>();
+  let bound: object | null = null;
+  const gl: Context = {
+    ...contextOf(),
+    bindBuffer: vi.fn((_target: number, buffer: object | null) => (bound = buffer)),
+    bufferData: vi.fn((_target: number, bytes: number) => stores.set(bound!, new Uint32Array(bytes / 4))),
+    bufferSubData: vi.fn((_target: number, at: number, data: Uint32Array, from: number, length: number) =>
+      stores.get(bound!)!.set(data.subarray(from, from + length), at / 4)
+    ),
+    bindBufferRange: vi.fn((_target: number, point: number, buffer: object, at: number) =>
+      ranges.set(point, { buffer, at })
+    ),
+  };
+  const firstWordAt = (point: number) => {
+    const { buffer, at } = ranges.get(point)!;
+    return stores.get(buffer)![at / 4];
+  };
+  return { gl, firstWordAt };
+}
+
 /** A renderer that draws `material` with `program` on `gl`. */
 function rendererOf(gl: Context, material: object, program: WebGLProgram) {
   const properties = new Map([[material, { currentProgram: { program } }]]);
@@ -96,6 +119,31 @@ describe('UniformBlockNode', () => {
       [5, 6, 7, 8],
     ]);
     expect(gl.bufferSubData.mock.calls.map(([, at]) => at)).toEqual([0, 24]);
+  });
+
+  it('keeps the words of every surface when they fill more than one page', () => {
+    const { gl, firstWordAt } = storingContextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], null, 1023);
+    node.takesShortWords = true;
+    const renderer = rendererOf(gl, material, program);
+    const surfaces = Array.from({ length: 600 }, (_, index) => {
+      const words = new BlockWords(11);
+      words.write(new Uint32Array([index + 1]));
+      return words;
+    });
+    const drawnWords = () =>
+      surfaces.map((words) => {
+        node.wordsOf = () => words;
+        draw(node, renderer, material);
+        return firstWordAt(23);
+      });
+
+    const [firstFrame, nextFrame] = [drawnWords(), drawnWords()];
+
+    const everyIndex = surfaces.map((_, index) => index + 1);
+    expect(firstFrame).toEqual(everyIndex);
+    expect(nextFrame).toEqual(everyIndex);
   });
 
   it('uploads its words once for every draw of one version, and again after a write', () => {

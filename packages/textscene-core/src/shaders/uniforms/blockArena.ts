@@ -1,7 +1,7 @@
 import { roundUp } from '../template/blockLayout.js';
 import { allocated, LEAST_UNIFORM_BLOCK_BYTES } from './uniformBuffer.js';
 
-/** Fixed: a draw of the frame may still read a page, so no page grows, copies or moves. */
+/** Fixed: an Adreno driver loses a buffer's copy while a draw of the frame reads it, so no page grows. */
 const PAGE_BYTES = 64 * 1024;
 
 /** A draw binds a whole block from a range's offset, so each page keeps one past its last range. */
