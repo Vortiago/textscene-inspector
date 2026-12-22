@@ -27,6 +27,12 @@ describe('sheetTargets — the camera an image looks through', () => {
   });
 });
 
+describe('sheetTargets on a sheet without a visual', () => {
+  it('gives no target, since the gallery shows a note and no image', () => {
+    expect(sheetTargets(sheet('').replace('type: Foo', 'type: Foo\nvisual: false'), 'foo.md')).toEqual([]);
+  });
+});
+
 describe('readRecordedMode: the workspace Godot drew a reference in', () => {
   let folder;
   let image;

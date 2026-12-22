@@ -3,14 +3,13 @@ type: Timer
 category: Other
 status: linter-only
 fixture: unit-timer.tscn
-image: unit-timer
 visual: false
 renders_as: nothing (a countdown timer node)
 ---
 
 # Timer
 
-Counts down and emits `timeout`, a logic node with no runtime visual. The previewer draws nothing for it, so both images show only the empty preview environment.
+Counts down and emits `timeout`, a logic node with no runtime visual. The previewer draws nothing for it.
 
 ## Linting
 

@@ -3,14 +3,13 @@ type: Node2D
 category: 2D
 status: linter-only
 fixture: unit-area2d.tscn
-image: unit-area2d
 visual: false
 renders_as: a transform-only THREE.Group
 ---
 
 # Node2D
 
-The base of 2D transform objects: a position, rotation, scale, skew and draw-order Z, with no pixels of its own. The previewer maps it to a `<group>` and draws its children inside. Here the root Node2D is bare, so both frames are blank.
+The base of 2D transform objects: a position, rotation, scale, skew and draw-order Z, with no pixels of its own. The previewer maps it to a `<group>` and draws its children inside.
 
 ## Linting
 

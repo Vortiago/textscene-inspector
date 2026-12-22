@@ -158,7 +158,7 @@ optional, and a sheet that needs none of them carries none of them.
 
 | Key | Use |
 | --- | --- |
-| `visual: false` | A plain capture has nothing worth comparing, so the gallery prints "No visual output" instead of an empty image pair, and the sheet is exempt from the image-exists check. |
+| `visual: false` | A plain capture has nothing worth comparing, so the gallery prints "No visual output" instead of an empty image pair. The sheet names no `image:`, because nothing shows one. |
 | `group: Lighting` | Overrides the nav grouping the catalog derives from the ancestor chain. |
 | `camera: 4,3,6` | The capture's camera position, for a scene the default framing suits badly. |
 

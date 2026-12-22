@@ -3,7 +3,6 @@ type: NavigationRegion3D
 category: 3D
 status: limitation
 fixture: unit-navigation-region-3d.tscn
-image: unit-navigation-region-3d
 visual: false
 renders_as: a translucent green navmesh overlay
 ---
@@ -39,4 +38,4 @@ A `navigation_mesh` reads the same from the scene, from a `.tres` and from a sub
 
 ## Known limitations
 
-- **Editor only** Godot draws the navigation mesh only as an editor overlay, so the reference image shows none, while the previewer draws it by default.
+- **Editor only** Godot draws the navigation mesh only as an editor overlay, so its game render shows none, while the previewer draws it by default.
