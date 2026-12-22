@@ -119,8 +119,8 @@ active = true
 `;
 
 describe('AnimationTree — the GLB animation driver through the real dispatcher', () => {
-  it('finds the driver of the GLB its anim_player names by the path Godot gives the AnimationPlayer', async () => {
-    const scene = new TscnParser().parse(TREE_SCENE);
+  async function mountTreeScene(source: string) {
+    const scene = new TscnParser().parse(source);
     const renderer = await ReactThreeTestRenderer.create(
       <SceneStack
         loader={makeLoader()}
@@ -135,10 +135,45 @@ describe('AnimationTree — the GLB animation driver through the real dispatcher
       </SceneStack>
     );
     await ReactThreeTestRenderer.act(async () => transport.setActivePath('Root/Tree'));
+    return renderer;
+  }
+
+  it('finds the driver of the GLB its anim_player names by the path Godot gives the AnimationPlayer', async () => {
+    const renderer = await mountTreeScene(TREE_SCENE);
 
     // The tree measures the scrubber from the clip of the driver it found, 1 s long.
     expect(transport.duration).toBe(1);
 
     await renderer.unmount();
+  });
+
+  describe('with a clip the glTF file does not hold', () => {
+    const WAVE_SCENE = TREE_SCENE.replace('animation = &"idle"', 'animation = &"extra/wave"');
+
+    /** {@link WAVE_SCENE} with `property` set on the AnimationPlayer of the GLB. */
+    function withPlayerOverride(property: string): string {
+      return WAVE_SCENE.replace(
+        '[node name="Tree"',
+        `[node name="AnimationPlayer" parent="Body" index="1"]\n${property}\n\n[node name="Tree"`
+      );
+    }
+
+    it('calls it missing', async () => {
+      const renderer = await mountTreeScene(WAVE_SCENE);
+      expect(transport.clips).toEqual([]);
+      await renderer.unmount();
+    });
+
+    it('calls it missing where the scene overrides another property of the AnimationPlayer', async () => {
+      const renderer = await mountTreeScene(withPlayerOverride('speed_scale = 2.0'));
+      expect(transport.clips).toEqual([]);
+      await renderer.unmount();
+    });
+
+    it('calls it unread where the scene gives the AnimationPlayer a library', async () => {
+      const renderer = await mountTreeScene(withPlayerOverride('libraries/extra = SubResource("Extra")'));
+      expect(transport.clips).toEqual(['extra/wave']);
+      await renderer.unmount();
+    });
   });
 });

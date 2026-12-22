@@ -97,18 +97,25 @@ describe('resolveTreeRoot — blend tree nodes with three inputs', () => {
     });
   });
 
-  it('wires the inputs of a Transition in port order, each with its name', () => {
-    const names = { 'input_0/name': '"stand"', 'input_1/name': '"go"', 'input_2/name': '"fly"' };
-    expect(rootWithInputs('AnimationNodeTransition', names)).toMatchObject({
-      kind: 'transition',
-      name: 'mix',
-      inputs: [
-        { name: 'stand', node: { kind: 'animation', clip: 'a' } },
-        { name: 'go', node: { kind: 'animation', clip: 'b' } },
-        { name: 'fly', node: { kind: 'animation', clip: 'c' } },
-      ],
-    });
-  });
+  it.each([
+    ['true', true],
+    ['false', false],
+  ])(
+    'wires the inputs of a Transition in port order with sync = %s, each with its name',
+    (sync, isSynced) => {
+      const names = { 'input_0/name': '"stand"', 'input_1/name': '"go"', 'input_2/name': '"fly"' };
+      expect(rootWithInputs('AnimationNodeTransition', { ...names, sync })).toEqual({
+        kind: 'transition',
+        name: 'mix',
+        isSynced,
+        inputs: [
+          { name: 'stand', node: { kind: 'animation', clip: 'a' } },
+          { name: 'go', node: { kind: 'animation', clip: 'b' } },
+          { name: 'fly', node: { kind: 'animation', clip: 'c' } },
+        ],
+      });
+    }
+  );
 });
 
 describe('resolveTreeRoot — state machine', () => {
@@ -133,6 +140,77 @@ describe('resolveTreeRoot — state machine', () => {
         { name: 'idle', node: { kind: 'animation', clip: 'idle' } },
         { name: 'walk', node: { kind: 'animation', clip: 'walk' } },
       ],
+    });
+  });
+});
+
+describe('resolveTreeRoot — an input Godot refuses to play', () => {
+  const idle = subResource('AnimationNodeAnimation', 'idle', { animation: '&"idle"' });
+  const INVALID = { kind: 'invalid' };
+
+  /** A BlendTree whose output is `mix`, a node of `type` with nothing on any port. */
+  function rootWithNoInputs(type: string) {
+    return resolveTreeRoot('SubResource("tree")', [
+      subResource(type, 'mix', {}),
+      subResource('AnimationNodeBlendTree', 'tree', {
+        'nodes/mix/node': 'SubResource("mix")',
+        node_connections: '[&"output", 0, &"mix"]',
+      }),
+    ]);
+  }
+
+  /** A BlendTree with `connections`, which holds the clip node `a` and a node `file` from a file. */
+  function rootWithConnections(connections: string) {
+    return resolveTreeRoot('SubResource("tree")', [
+      idle,
+      subResource('AnimationNodeBlendTree', 'tree', {
+        'nodes/a/node': 'SubResource("idle")',
+        'nodes/file/node': 'ExtResource("1_file")',
+        node_connections: connections,
+      }),
+    ]);
+  }
+
+  // animation_blend_tree.cpp:125
+  it.each([['&""'], [undefined]])('is an animation node whose animation is %s', (animation) => {
+    const data: Record<string, string> = animation === undefined ? {} : { animation };
+    const resources = [subResource('AnimationNodeAnimation', 'a', data)];
+    expect(resolveTreeRoot('SubResource("a")', resources)).toEqual(INVALID);
+  });
+
+  it('is the output of a BlendTree with nothing connected to it', () => {
+    expect(rootWithConnections('[]')).toEqual(INVALID);
+  });
+
+  // animation_blend_tree.cpp:1616 refuses the connection.
+  it('is an input connected to a node the BlendTree does not hold', () => {
+    expect(rootWithConnections('[&"output", 0, &"gone"]')).toEqual(INVALID);
+  });
+
+  it('is not an input connected to a node from a file, which is unread', () => {
+    expect(rootWithConnections('[&"output", 0, &"file"]')).toBeNull();
+  });
+
+  it.each([['AnimationNodeOneShot'], ['AnimationNodeTimeSeek']])(
+    'is the unconnected input of an %s',
+    (type) => {
+      expect(rootWithNoInputs(type)).toMatchObject({ kind: 'passthrough', input: INVALID });
+    }
+  );
+
+  it.each([['AnimationNodeBlendSpace1D'], ['AnimationNodeExtension']])(
+    'is not the first port of an %s, which may have no inputs',
+    (type) => {
+      expect(rootWithNoInputs(type)).toMatchObject({ kind: 'passthrough', input: null });
+    }
+  );
+
+  it('is each unconnected input of a Sub2', () => {
+    expect(rootWithNoInputs('AnimationNodeSub2')).toEqual({
+      kind: 'sub2',
+      name: 'mix',
+      base: INVALID,
+      subtracted: INVALID,
     });
   });
 });

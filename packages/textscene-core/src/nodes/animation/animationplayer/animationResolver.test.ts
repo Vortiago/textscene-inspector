@@ -5,7 +5,13 @@
 
 import { describe, it, expect } from 'vitest';
 import type { TscnInternalResource } from '../../../parser/types';
-import { hasUnresolvableClips, resolveAnimations, resolveAudioTrackPaths } from './animationResolver';
+import {
+  hasClipsInFiles,
+  hasUnreadClips,
+  isLibraryKey,
+  resolveAnimations,
+  resolveAudioTrackPaths,
+} from './animationResolver';
 import type { GodotAnimation } from './animationResolver';
 import type { AnimationLibraryRef, AnimationPlayerProperties } from './types';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -720,27 +726,56 @@ describe('a fractional composite keyframe', () => {
   });
 });
 
-/**
- * `hasUnresolvableClips` is a suppression guard: a missed ExtResource lets a caller call a live clip
- * name dangling. Godot's tokenizer discards every character <= 32 before a token
- * (variant_parser.cpp:415-417), and the `ExtResource` branch asks only for the next token to be `(`
- * (:1089-1093), so the padded spelling loads.
- */
-describe('hasUnresolvableClips — the padding Godot discards', () => {
-  const libAt = (data: string): TscnInternalResource[] => [
-    subResource('AnimationLibrary', 'Lib', { _data: data }),
-  ];
+describe('isLibraryKey', () => {
+  it.each([
+    ['libraries', true],
+    ['libraries/', true],
+    ['libraries/extra', true],
+    ['anims/walk', false],
+    ['speed_scale', false],
+  ])('reads %s as %s', (key, expected) => {
+    expect(isLibraryKey(key)).toBe(expected);
+  });
+});
 
-  it('sees the tight spelling', () => {
-    expect(hasUnresolvableClips(DEFAULT_LIB, libAt('{\n"walk": ExtResource("1_walk")\n}'))).toBe(true);
+describe('clips in files', () => {
+  const INLINE = [subResource('AnimationLibrary', 'Lib', { _data: '{\n"walk": SubResource("Walk")\n}' })];
+  const LEGACY_CLIP = { 'anims/walk': 'SubResource("Walk")' };
+
+  function besideInlineLibrary(rawProperties: Record<string, string>): Record<string, string> {
+    return { 'libraries/': 'SubResource("Lib")', ...rawProperties };
+  }
+
+  it.each([
+    ['a library in a file', { 'libraries/extra': 'ExtResource("1_lib")' }],
+    ['the dictionary form of one', { libraries: '{\n"extra": ExtResource("1_lib")\n}' }],
+  ])('are those of %s', (_what, rawProperties) => {
+    const raw = besideInlineLibrary(rawProperties);
+    expect(hasClipsInFiles(raw, DEFAULT_LIB, INLINE)).toBe(true);
+    expect(hasUnreadClips(raw, DEFAULT_LIB, INLINE)).toBe(true);
   });
 
-  it('sees the padded spelling the same way', () => {
-    expect(hasUnresolvableClips(DEFAULT_LIB, libAt('{\n"walk": ExtResource ("1_walk")\n}'))).toBe(true);
+  // variant_parser.cpp:415-417 discards the space before the parenthesis.
+  it.each(['ExtResource("1_walk")', 'ExtResource ("1_walk")'])(
+    'are those an inline library names as %s',
+    (ref) => {
+      const library = subResource('AnimationLibrary', 'Lib', { _data: `{\n"walk": ${ref}\n}` });
+      expect(hasClipsInFiles(besideInlineLibrary({}), DEFAULT_LIB, [library])).toBe(true);
+      expect(hasUnreadClips(besideInlineLibrary({}), DEFAULT_LIB, [library])).toBe(true);
+    }
+  );
+
+  it('are none of an inline library, whatever else the node loads from a file', () => {
+    const raw = besideInlineLibrary({ script: 'ExtResource("2_script")' });
+    expect(hasClipsInFiles(raw, DEFAULT_LIB, INLINE)).toBe(false);
+    expect(hasUnreadClips(raw, DEFAULT_LIB, INLINE)).toBe(false);
   });
 
-  it('still says no for a library holding only SubResource clips', () => {
-    expect(hasUnresolvableClips(DEFAULT_LIB, libAt('{\n"walk": SubResource("Anim_walk")\n}'))).toBe(false);
+  // animation_mixer.cpp:59-71
+  it('leave out a 3.x clip, which is unread and in no file', () => {
+    const raw = besideInlineLibrary(LEGACY_CLIP);
+    expect(hasClipsInFiles(raw, DEFAULT_LIB, INLINE)).toBe(false);
+    expect(hasUnreadClips(raw, DEFAULT_LIB, INLINE)).toBe(true);
   });
 });
 

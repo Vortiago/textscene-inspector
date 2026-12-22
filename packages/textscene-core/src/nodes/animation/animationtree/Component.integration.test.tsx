@@ -174,3 +174,32 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
     await renderer.unmount();
   });
 });
+
+describe('AnimationTree integration — a clip of a library in a file', () => {
+  const EXTRA_CLIP = 'extra/wave';
+
+  /** The blend fixture with its second clip renamed to {@link EXTRA_CLIP}, and `library` on its player. */
+  function sceneWithExtraClip(library: string): TscnScene {
+    const source = readFileSync(resolve(fixturesDir(), 'unit-animation-tree-state-machine.tscn'), 'utf8')
+      .replace(
+        /^(\[gd_scene[^\n]*\]\n)/,
+        '$1\n[ext_resource type="AnimationLibrary" path="res://extra.res" id="1_extra"]\n'
+      )
+      .replace(/animation = &"idle"/, `animation = &"${EXTRA_CLIP}"`)
+      .replace(/(\[node name="AnimationPlayer"[^\n]*\]\n)/, `$1${library}`);
+    expect(source).toContain(EXTRA_CLIP);
+    return new TscnParser().parse(source);
+  }
+
+  it('is listed as unread where the player holds the library', async () => {
+    const renderer = await mountScene(sceneWithExtraClip('libraries/extra = ExtResource("1_extra")\n'));
+    expect(transport.clips).toEqual([EXTRA_CLIP]);
+    await renderer.unmount();
+  });
+
+  it('is missing where the player holds no such library', async () => {
+    const renderer = await mountScene(sceneWithExtraClip(''));
+    expect(transport.clips).toEqual([]);
+    await renderer.unmount();
+  });
+});

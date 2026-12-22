@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { AnimationMixer, type AnimationAction } from 'three';
+import { warn } from '@textscene/utils/logger';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
@@ -26,10 +27,13 @@ import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { startAction, seekAction } from '../../../r3f/animation/actionHelpers';
 import { snapshotPose, restoreSnapshot } from '../../../r3f/animation/poseSnapshot';
 import { resolveTreeRoot } from './treeResources';
-import { evaluateTree } from './evaluateTree';
+import { evaluateTree, reachedClips } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
+
+/** The program of a tree that reaches a clip its driver lacks. Stable, so the mixer effect keeps still. */
+const NOTHING_PLAYED: ReturnType<typeof evaluateTree> = [];
 
 /** @perFrame */
 function pauseAction(action: AnimationAction): void {
@@ -73,9 +77,12 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   // Resolve the tree and evaluate it at the authored `parameters/*` state, since a static
   // previewer has no game script driving the parameters. Both are pure, so the blend program is
   // stable across renders unless the scene or the parameters change.
-  const program = useMemo(() => {
+  const evaluated = useMemo(() => {
     const root = resolveTreeRoot(properties.tree_root, internalResources);
-    return evaluateTree(root, properties.parameters);
+    return {
+      program: evaluateTree(root, properties.parameters),
+      reached: reachedClips(root, properties.parameters),
+    };
   }, [properties.tree_root, properties.parameters, internalResources]);
 
   // Resolve `anim_player` to a node path and look up the driver there.
@@ -86,9 +93,25 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   );
   const driver = useAnimationDriver(targetPath);
 
+  // animation_mixer.cpp:1003: a tree that reaches a missing clip applies nothing, whatever the weight.
+  const missingClip = useMemo(() => {
+    if (!driver || driver.hasUnreadClips) return null;
+    const held = new Set(driver.clips.map(({ name }) => name));
+    return evaluated.reached.find((clip) => !held.has(clip)) ?? null;
+  }, [driver, evaluated]);
+  const program = missingClip === null ? evaluated.program : NOTHING_PLAYED;
+
   // Honour `active` (Godot only processes an active tree) and selection-driven
   // transport (ADR-0012): drive only while this is the selected, active node.
   const isActive = properties.active && isDriven;
+
+  useEffect(() => {
+    if (!isActive || missingClip === null) return;
+    warn(
+      `[AnimationTree] "${node.name}" reaches the clip "${missingClip}", ` +
+        `which "${targetPath}" does not hold, so it plays nothing`
+    );
+  }, [isActive, missingClip, node.name, targetPath]);
 
   // The Animation tab and scrubber show the dominant clip while selected.
   const dominant = useMemo(() => dominantClip(program), [program]);

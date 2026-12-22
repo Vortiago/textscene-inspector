@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AnimationTree } from './Component';
 import type { AnimationTreeProperties } from './types';
+import * as logger from '@textscene/utils/logger';
 
 import type { TscnNode, TscnInternalResource } from '../../../parser/types';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
@@ -35,11 +36,14 @@ import {
 const TREE_PATH = 'Root/Tree';
 const DRIVER_PATH = 'Root/Player';
 
-/** Driver object: a root group with a movable child, plus two opposing clips. */
-function makeDriver(): {
+interface Driver {
   object: THREE.Object3D;
   clips: THREE.AnimationClip[];
-} {
+  hasUnreadClips?: boolean;
+}
+
+/** Driver object: a root group with a movable child, plus two opposing clips. */
+function makeDriver(): Driver {
   const object = new THREE.Group();
   object.name = 'DriverRoot';
   const mover = new THREE.Object3D();
@@ -160,7 +164,7 @@ function Capture() {
   return null;
 }
 
-function RegisterDriver({ object, clips }: { object: THREE.Object3D; clips: THREE.AnimationClip[] }) {
+function RegisterDriver({ object, clips, hasUnreadClips = false }: Driver) {
   const registerDriver = useRegisterDriver();
   // glTF-style ready-made clips, bound by name, as GLBSceneRoot publishes them.
   useEffect(
@@ -168,13 +172,14 @@ function RegisterDriver({ object, clips }: { object: THREE.Object3D; clips: THRE
       registerDriver(DRIVER_PATH, {
         object,
         clips,
+        hasUnreadClips,
         bind: () => ({
           clips,
           targets: subtreeObjects(object),
           isStale: () => false,
         }),
       }),
-    [registerDriver, object, clips]
+    [registerDriver, object, clips, hasUnreadClips]
   );
   return null;
 }
@@ -183,8 +188,6 @@ async function setSelection(path: string | null) {
   await ReactThreeTestRenderer.act(async () => transport.setActivePath(path));
 }
 
-type Driver = ReturnType<typeof makeDriver>;
-
 function sceneOf(driver: Driver, node: TscnNode) {
   return (
     <SceneResourcesProvider internalResources={RESOURCES}>
@@ -192,7 +195,7 @@ function sceneOf(driver: Driver, node: TscnNode) {
         <AnimationTransportProvider>
           <AnimationDriverProvider>
             <Capture />
-            <RegisterDriver object={driver.object} clips={driver.clips} />
+            <RegisterDriver {...driver} />
             <group name="Root">
               <NodePathProvider path={TREE_PATH}>
                 <AnimationTree node={node} />
@@ -268,7 +271,8 @@ describe('AnimationTree — weighted blend playback', () => {
     applyGlbNodeOverrides(object, [], undefined, { 'blend_shapes/lift': '0.25' });
     expect(quad.morphTargetInfluences).toEqual([0.25]);
 
-    const renderer = await mountTree({ object, clips: [clip] }, makeTreeNode());
+    const clips = [clip, new THREE.AnimationClip('right', 1, [])];
+    const renderer = await mountTree({ object, clips }, makeTreeNode());
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(1, 0.5);
     expect(quad.morphTargetInfluences).toEqual([0.5]);
@@ -316,6 +320,59 @@ describe('AnimationTree — weighted blend playback', () => {
     await renderer.advanceFrames(1, 0.25); // 0.25 * 2 = 0.5 -> left x=-5 (full-left blend)
     expect(moverX(driver.object)).toBeCloseTo(-5, 0);
     await renderer.unmount();
+  });
+});
+
+/** Godot 4.6.3 leaves `position.x` at an authored 3 on every step of a tree that reaches a missing clip. */
+describe('AnimationTree — a clip the driver does not hold', () => {
+  const AUTHORED_X = 3;
+  const MISSING_IN1 = 'SubResource("tree_ghost")';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Plays a tree for half a second over a Mover authored at {@link AUTHORED_X}. */
+  async function playHalfSecond(
+    overrides: Partial<AnimationTreeProperties>,
+    driver: Driver = makeDriver()
+  ): Promise<number> {
+    driver.object.getObjectByName('Mover')!.position.x = AUTHORED_X;
+    const renderer = await mountTree(driver, makeTreeNode(overrides));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(2, 0.25);
+    const x = moverX(driver.object);
+    await renderer.unmount();
+    return x;
+  }
+
+  it.each([
+    ['0', -5],
+    ['0.25', -2.5],
+    ['0.75', 2.5],
+  ])('leaves the authored pose at blend_amount %s, where a held clip moves it', async (amount, held) => {
+    const parameters = { 'mix/blend_amount': amount };
+    expect(await playHalfSecond({ tree_root: MISSING_IN1, parameters })).toBe(AUTHORED_X);
+    expect(await playHalfSecond({ parameters })).toBeCloseTo(held);
+  });
+
+  it('lists no clip in the transport', async () => {
+    const renderer = await mountTree(makeDriver(), makeTreeNode({ tree_root: MISSING_IN1 }));
+    expect(transport.clips).toEqual([]);
+    await renderer.unmount();
+  });
+
+  it('warns with the name of the clip', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    await playHalfSecond({ tree_root: MISSING_IN1 });
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[AnimationTree] "Tree" reaches the clip "ghost", which "Root/Player" does not hold, so it plays nothing'
+    );
+  });
+
+  it('plays the clips it holds where the driver has clips it did not read', async () => {
+    const x = await playHalfSecond({ tree_root: MISSING_IN1 }, { ...makeDriver(), hasUnreadClips: true });
+    expect(x).toBeCloseTo(-5);
   });
 });
 
@@ -380,8 +437,8 @@ describe('AnimationTree — playing readout', () => {
     reportTime.mockRestore();
   }
 
-  it('reports no playhead while playing when the dominant clip has no action', async () => {
-    const driver = makeDriver();
+  it('reports no playhead while playing when the dominant clip is one the driver did not read', async () => {
+    const driver = { ...makeDriver(), hasUnreadClips: true };
     const renderer = await mountTree(
       driver,
       makeTreeNode({ tree_root: 'SubResource("tree_ghost")', parameters: { 'mix/blend_amount': '0.75' } })
@@ -445,9 +502,9 @@ describe('AnimationTree — paused readout flush', () => {
     await renderer.unmount();
   });
 
-  it('keeps the paused readout when the dominant clip has no action, never a fabricated 0', async () => {
+  it('keeps the paused readout when the driver did not read the dominant clip, never a fabricated 0', async () => {
     const renderer = await mountTree(
-      makeDriver(),
+      { ...makeDriver(), hasUnreadClips: true },
       makeTreeNode({ tree_root: 'SubResource("tree_ghost")', parameters: { 'mix/blend_amount': '0.75' } })
     );
     await act(() => transport.play());

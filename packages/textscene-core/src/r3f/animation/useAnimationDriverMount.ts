@@ -20,6 +20,8 @@ interface UseAnimationDriverMountParams {
   object: Object3D | null;
   /** The clips the driver owns (built by the caller), for their names and durations. */
   clips: AnimationClip[];
+  /** Whether Godot gives the node more clips than `clips`, so an AnimationTree calls none missing. */
+  hasUnreadClips: boolean;
   /** Stable library order when a target changes the mixer templates without changing the player. */
   library?: readonly { name: string }[];
   /**
@@ -74,7 +76,8 @@ export interface UseAnimationDriverMountResult {
 export function useAnimationDriverMount(
   params: UseAnimationDriverMountParams
 ): UseAnimationDriverMountResult {
-  const { object, clips, bind, nodePath, isActive, autoplay, durations, loops, speedScale } = params;
+  const { object, clips, hasUnreadClips, bind, nodePath, isActive, autoplay, durations, loops, speedScale } =
+    params;
   const { onMixerBuilt, restore } = params;
   const buildMixer = params.buildMixer ?? isActive;
 
@@ -100,8 +103,8 @@ export function useAnimationDriverMount(
   // whose `anim_player` resolves here can root its blended mixer.
   useEffect(() => {
     if (!object || clips.length === 0 || nodePath === null) return;
-    return registerDriver(nodePath, { object, clips, bind });
-  }, [object, clips, bind, nodePath, registerDriver]);
+    return registerDriver(nodePath, { object, clips, hasUnreadClips, bind });
+  }, [object, clips, hasUnreadClips, bind, nodePath, registerDriver]);
 
   // Built only while the driver would use one and is loaded (ADR-0012), and again when a load
   // mounts a target the binding missed. The

@@ -47,7 +47,7 @@ import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
 import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { liveTreeOf } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
-import { resolveAnimations } from './animationResolver';
+import { hasUnreadClips, resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
 import { AnimationCallbackModeProcess, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import { buildClip } from './clipBuilder';
@@ -87,6 +87,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const animations = useMemo(
     () => resolveAnimations(properties.libraries, internalResources),
     [properties.libraries, internalResources]
+  );
+  const holdsUnreadClips = useMemo(
+    () => hasUnreadClips(node.rawProperties, properties.libraries, internalResources),
+    [node.rawProperties, properties.libraries, internalResources]
   );
 
   // The scene path `root_node` names from this player, or null when it leaves the scene.
@@ -190,6 +194,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     object: mixerRoot,
     library: animations,
     clips,
+    hasUnreadClips: holdsUnreadClips,
     bind,
     nodePath,
     // Registration stays on selection: Godot lists an inactive player's animations, and an

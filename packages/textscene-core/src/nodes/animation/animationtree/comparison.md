@@ -11,6 +11,8 @@ renders_as: no geometry of its own, a working blend-tree driver
 
 AnimationTree drives another node's clips through a blend tree and draws no geometry of its own. The previewer evaluates the tree while playing, so two clips from its `AnimationPlayer` are mixed and applied at once (ADR-0019). The stills show the rest pose only.
 
+A tree that reaches a clip its `AnimationPlayer` lacks, or an input with nothing connected to it, moves nothing. A clip at weight 0 counts as reached. The inputs that an `AnimationNodeTransition` does not play, and the states that a `StateMachine` is not in, do not count.
+
 ## Linting
 
 <!-- lint:begin AnimationTree -->
@@ -38,5 +40,7 @@ Strict parsing format-checks these `AnimationTree` properties, plus 13 inherited
 ## Known limitations
 
 - **Approximated** Blend weights are per clip, not per bone, so a filtered `AnimationNodeBlend2` moves the whole skeleton.
+- **Approximated** An `AnimationNodeSub2` plays its `in` input without the subtraction.
+- **Resource gap** A clip from a library in a file does not play, and the other clips of the blend play without it.
 - **Needs runtime** An `AnimationNodeTransition` stays on its saved input, with no auto-advance and no cross-fade.
 - **Needs runtime** A `StateMachine` root evaluates its saved `current_state` or its start state, with no travel or transition timing.

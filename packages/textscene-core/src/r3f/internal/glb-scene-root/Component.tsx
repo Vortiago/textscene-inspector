@@ -62,6 +62,7 @@ import {
   type PoseSnapshot,
 } from '../../animation/poseSnapshot';
 import { useAnimationDriverMount } from '../../animation/useAnimationDriverMount';
+import { isLibraryKey } from '../../../nodes/animation/animationplayer/animationResolver';
 import { useGlbRegistry } from '../../contexts/GlbRegistryContext';
 import { pathUnder } from '../../../utils/nodePath';
 
@@ -225,6 +226,12 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     };
   }, [object]);
 
+  // The clips come from the glTF file alone, so a library the scene adds to its AnimationPlayer is unread.
+  const hasUnreadClips = overrides.some(
+    ({ name, rawProperties }) =>
+      name === GLB_ANIMATION_PLAYER_NAME && Object.keys(rawProperties).some(isLibraryKey)
+  );
+
   const transportPoses = useBoneTransport();
   const mixed = useMemo(
     () =>
@@ -257,6 +264,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     // mixer build on isActive.
     object: object ?? null,
     clips,
+    hasUnreadClips,
     bind,
     // The synthesised AnimationPlayer path, not the GLB root, so an AnimationTree resolving
     // `anim_player` here finds the object and its clips.

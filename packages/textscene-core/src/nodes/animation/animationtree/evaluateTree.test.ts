@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { evaluateTree } from './evaluateTree';
+import { evaluateTree, reachedClips } from './evaluateTree';
 import { resolveTreeRoot, type AnimNode } from './treeResources';
 import type { TscnInternalResource } from '../../../parser/types';
 import { subResource } from '../../../testing/subResource';
@@ -122,6 +122,7 @@ describe('evaluateTree — Transition', () => {
   const tree: AnimNode = {
     kind: 'transition',
     name: 'state',
+    isSynced: false,
     inputs: [
       { name: 'stand', node: leaf('idle') },
       { name: 'go', node: leaf('walk') },
@@ -207,6 +208,111 @@ describe('evaluateTree — StateMachine', () => {
     expect(evaluateTree(nested, { current_state: '&"walk"' })).toEqual([
       { clip: 'idle', weight: 1, timeScale: 1 }, // falls back to startState
     ]);
+  });
+});
+
+describe('reachedClips', () => {
+  const blend2: AnimNode = {
+    kind: 'blend2',
+    name: 'mix',
+    filtered: true,
+    in0: leaf('left'),
+    in1: leaf('right'),
+  };
+
+  // animation_tree.cpp:189: `blend_input` processes its node whatever the weight or the filter.
+  it.each(['0', '0.25', '1'])('holds both inputs of a Blend2 at blend_amount %s', (blendAmount) => {
+    expect(reachedClips(blend2, { 'mix/blend_amount': blendAmount })).toEqual(['left', 'right']);
+  });
+
+  it('holds the added input of an Add2 at add_amount 0', () => {
+    const add2: AnimNode = { kind: 'add2', name: 'lean', base: leaf('left'), add: leaf('right') };
+    expect(reachedClips(add2, {})).toEqual(['left', 'right']);
+  });
+
+  it('holds the subtracted input of a Sub2, which the program does not play', () => {
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
+    expect(reachedClips(sub2, {})).toEqual(['left', 'right']);
+    expect(evaluateTree(sub2, {})).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
+  });
+
+  it.each(['add3', 'blend3'] as const)('holds all three inputs of an %s at an amount of 0', (kind) => {
+    const threeWay: AnimNode = {
+      kind,
+      name: 'turn',
+      minus: leaf('left'),
+      base: leaf('idle'),
+      plus: leaf('right'),
+    };
+    expect(reachedClips(threeWay, {})).toEqual(['left', 'idle', 'right']);
+  });
+
+  it('holds only the current input of a Transition', () => {
+    expect(reachedClips(transition(false), { 'state/current_index': '1' })).toEqual(['right']);
+  });
+
+  // animation_blend_tree.cpp:1377-1384
+  it('holds every input of a Transition with `sync` on, and plays only the current one', () => {
+    const parameters = { 'state/current_index': '1' };
+    expect(reachedClips(transition(true), parameters)).toEqual(['left', 'right']);
+    expect(evaluateTree(transition(true), parameters)).toEqual([{ clip: 'right', weight: 1, timeScale: 1 }]);
+  });
+
+  it('holds only the current state of a state machine', () => {
+    const machine: AnimNode = {
+      kind: 'statemachine',
+      name: '',
+      startState: 'stand',
+      states: [
+        { name: 'stand', node: leaf('left') },
+        { name: 'go', node: leaf('right') },
+      ],
+    };
+    expect(reachedClips(machine, {})).toEqual(['left']);
+  });
+
+  it('holds each clip once', () => {
+    expect(reachedClips({ ...blend2, in1: leaf('left') }, {})).toEqual(['left']);
+  });
+
+  function transition(isSynced: boolean): AnimNode {
+    return {
+      kind: 'transition',
+      name: 'state',
+      isSynced,
+      inputs: [
+        { name: 'stand', node: leaf('left') },
+        { name: 'go', node: leaf('right') },
+      ],
+    };
+  }
+});
+
+describe('evaluateTree — a node Godot refuses to play', () => {
+  const invalidAtZero: AnimNode = {
+    kind: 'blend2',
+    name: 'mix',
+    filtered: false,
+    in0: leaf('left'),
+    in1: { kind: 'invalid' },
+  };
+
+  // animation_tree.cpp:180 clears the state of the whole tree, and :685 then skips the blend.
+  it('plays nothing where the tree reaches one, even at no weight', () => {
+    expect(evaluateTree(invalidAtZero, {})).toEqual([]);
+  });
+
+  it('plays on where the tree does not reach it', () => {
+    const machine: AnimNode = {
+      kind: 'statemachine',
+      name: '',
+      startState: 'stand',
+      states: [
+        { name: 'stand', node: leaf('left') },
+        { name: 'go', node: invalidAtZero },
+      ],
+    };
+    expect(evaluateTree(machine, {})).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
   });
 });
 

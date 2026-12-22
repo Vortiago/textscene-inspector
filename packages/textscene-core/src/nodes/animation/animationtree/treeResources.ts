@@ -14,16 +14,26 @@ import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.j
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { subResourceRefAnywhere } from '../../../godot/variant/resourceRef.js';
 
-/** One node of a resolved AnimationTree. */
+/** One node of a resolved AnimationTree. A null node is one this cannot resolve, such as one in a file. */
 export type AnimNode =
+  | InvalidNode
   | AnimationLeaf
   | Blend2Node
   | Add2Node
+  | Sub2Node
   | ThreeWayNode
   | TransitionNode
   | TimeScaleNode
   | StateMachineNode
   | PassthroughNode;
+
+/** Stops the whole tree where it is reached: an unconnected input, or an animation node with no clip. */
+interface InvalidNode {
+  kind: 'invalid';
+}
+
+// animation_tree.cpp:180
+const INVALID_NODE: InvalidNode = Object.freeze({ kind: 'invalid' });
 
 /** Plays a single named clip from the resolved AnimationPlayer. */
 interface AnimationLeaf {
@@ -52,6 +62,14 @@ interface Add2Node {
   add: AnimNode | null;
 }
 
+/** Takes `subtracted` away from `base` (`AnimationNodeSub2`). */
+interface Sub2Node {
+  kind: 'sub2';
+  name: string;
+  base: AnimNode | null;
+  subtracted: AnimNode | null;
+}
+
 /** The sign of the amount picks which input joins `base` (`AnimationNodeAdd3`, `AnimationNodeBlend3`). */
 interface ThreeWayNode {
   kind: 'add3' | 'blend3';
@@ -65,6 +83,8 @@ interface ThreeWayNode {
 export interface TransitionNode {
   kind: 'transition';
   name: string;
+  /** Whether it also processes the inputs it does not play (`sync`). */
+  isSynced: boolean;
   /** In port order. */
   inputs: TransitionInput[];
 }
@@ -113,6 +133,12 @@ export function resolveTreeRoot(
   return resolveNodeById(id, resources, new Set());
 }
 
+/** The node connected to an input port, `invalid` where nothing is. */
+type InputPorts = (port: number) => AnimNode | null;
+
+/** The ports of a node outside a BlendTree, which holds the connections. */
+const NO_PORTS: InputPorts = () => null;
+
 /** Extract the id from a `SubResource("id")` reference. */
 function extractSubResourceId(ref: string): string | null {
   return subResourceRefAnywhere(ref);
@@ -129,7 +155,7 @@ function resolveNodeById(
   resources: readonly TscnInternalResource[],
   visiting: Set<string>,
   name = '',
-  inputs: (port: number) => AnimNode | null = () => null
+  inputs: InputPorts = NO_PORTS
 ): AnimNode | null {
   if (visiting.has(id)) return null;
   const resource = findSubResource(resources, id);
@@ -148,12 +174,12 @@ function resolveInnerNode(
   name: string,
   resources: readonly TscnInternalResource[],
   visiting: Set<string>,
-  inputs: (port: number) => AnimNode | null = () => null
+  inputs: InputPorts
 ): AnimNode | null {
   switch (resource.type) {
     case 'AnimationNodeAnimation': {
       const clip = unquoteLiteral((resource.data['animation'] ?? '').trim());
-      return clip.length > 0 ? { kind: 'animation', clip } : null;
+      return clip.length > 0 ? { kind: 'animation', clip } : INVALID_NODE;
     }
     case 'AnimationNodeBlend2':
       return {
@@ -165,27 +191,37 @@ function resolveInnerNode(
       };
     case 'AnimationNodeAdd2':
       return { kind: 'add2', name, base: inputs(0), add: inputs(1) };
+    case 'AnimationNodeSub2':
+      return { kind: 'sub2', name, base: inputs(0), subtracted: inputs(1) };
     case 'AnimationNodeAdd3':
       return { kind: 'add3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
     case 'AnimationNodeBlend3':
       return { kind: 'blend3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
     case 'AnimationNodeTransition':
-      return { kind: 'transition', name, inputs: transitionInputs(resource.data, inputs) };
+      return {
+        kind: 'transition',
+        name,
+        isSynced: boolSlotValue(resource.data['sync']) === true,
+        inputs: transitionInputs(resource.data, inputs),
+      };
     case 'AnimationNodeTimeScale':
       return { kind: 'timescale', name, input: inputs(0) };
     case 'AnimationNodeBlendTree':
       return resolveBlendTree(resource, resources, visiting);
     case 'AnimationNodeStateMachine':
       return resolveStateMachine(resource, name, resources, visiting);
-    default:
+    case 'AnimationNodeOneShot':
+    case 'AnimationNodeTimeSeek':
       return { kind: 'passthrough', type: resource.type, name, input: inputs(0) };
+    default: {
+      const input = inputs(0);
+      // A blend space or a scripted node may have no ports, so an empty one stops nothing.
+      return { kind: 'passthrough', type: resource.type, name, input: input === INVALID_NODE ? null : input };
+    }
   }
 }
 
-function transitionInputs(
-  data: Readonly<Record<string, string>>,
-  inputs: (port: number) => AnimNode | null
-): TransitionInput[] {
+function transitionInputs(data: Readonly<Record<string, string>>, inputs: InputPorts): TransitionInput[] {
   const named: TransitionInput[] = [];
   // animation_blend_tree.cpp:1104: only the next free port takes a name.
   for (let port = 0; ; port++) {
@@ -210,31 +246,32 @@ function resolveBlendTree(
 
   const resolveLocal = (localName: string, seen: Set<string>): AnimNode | null => {
     if (seen.has(localName)) return null; // cyclic connection guard
-    const subId = nodeIds.get(localName);
-    if (subId === undefined) return null;
+    const subId = nodeIds.get(localName) ?? null;
+    if (subId === null) return null;
     const nextSeen = new Set(seen).add(localName);
-    return resolveNodeById(subId, resources, visiting, localName, (port) => {
-      const from = connections.get(`${localName}:${port}`);
-      return from === undefined ? null : resolveLocal(from, nextSeen);
-    });
+    return resolveNodeById(subId, resources, visiting, localName, (port) =>
+      resolvePort(`${localName}:${port}`, nextSeen)
+    );
   };
 
-  const rootName = connections.get('output:0');
-  return rootName === undefined ? null : resolveLocal(rootName, new Set());
+  const resolvePort = (port: string, seen: Set<string>): AnimNode | null => {
+    const from = connections.get(port);
+    // animation_blend_tree.cpp:1616 refuses a connection from a node the tree does not hold.
+    return from === undefined || !nodeIds.has(from) ? INVALID_NODE : resolveLocal(from, seen);
+  };
+
+  return resolvePort('output:0', new Set());
 }
 
-/**
- * `nodes/<name>/node = SubResource("id")` → `name → id`. A quoted key reads as the tokenizer reads
- * it, escapes decoded, so a name holding `"` matches the `&"…"` token that wires it.
- */
-function parseBlendTreeNodes(data: Readonly<Record<string, string>>): Map<string, string> {
-  const out = new Map<string, string>();
+/** Each node's sub-resource id by its name, or null for a node in a file. */
+function parseBlendTreeNodes(data: Readonly<Record<string, string>>): Map<string, string | null> {
+  const out = new Map<string, string | null>();
   for (const [rawKey, rawValue] of Object.entries(data)) {
+    // A key that holds `"` is quoted and escaped, as is the token that wires it.
     const key = unquoteLiteral(rawKey);
     const match = /^nodes\/(.+)\/node$/.exec(key);
     if (!match || match[1] === undefined) continue;
-    const id = extractSubResourceId(rawValue);
-    if (id !== null) out.set(match[1], id);
+    out.set(match[1], extractSubResourceId(rawValue));
   }
   return out;
 }
