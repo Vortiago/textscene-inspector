@@ -1,18 +1,18 @@
-/**
- * The camera-preview scenario of the web-app E2E gate. It previews a Camera3D from the
- * Cameras tab, navigates during the preview, and ends it, reading each view matrix the
- * GPU receives (`cameraProbe.mjs`). Godot ignores navigation while it previews a camera,
- * and puts its editor camera back, untouched, when the preview ends.
- */
 import { settleCanvas } from '../visual/previewServer.mjs';
 import { installViewMatrixProbe, matricesEqual, formatMatrix, readViewProbe } from './cameraProbe.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
+import { awaitInputShown, expandAllTreeRows, readSelectedPaths, selectOutlinerNode } from './outliner.mjs';
 import { appearsWithin } from './waits.mjs';
 
 export const CAMERA_PREVIEW_FIXTURE = 'unit-multi-camera.tscn';
 const PREVIEWED_CAMERA = 'TopCamera';
 const EDITOR_CAMERA_ROW = 'Editor camera';
+// Off the middle of both views, so no click below picks it.
+const SELECTED_NODE = 'Root/LabelSideCam';
+const BOX = 'Root/Box';
+// From the middle of the view: on the box in both views, and under the title that TopCamera sees over it.
+const BOX_OFFSET_Y = 24;
 
 // Navigation that moves nothing draws no frame, so it waits a fixed time, as `editorViewScenarios.mjs` does.
 const NAVIGATION_SETTLE_MS = 400;
@@ -56,6 +56,14 @@ export async function navigate(page, canvas) {
   await page.waitForTimeout(NAVIGATION_SETTLE_MS);
 }
 
+/** The selected rows after a click on the box. */
+async function clickBox(page, canvas) {
+  const { width, height } = await canvas.boundingBox();
+  await canvas.click({ position: { x: width / 2, y: height / 2 + BOX_OFFSET_Y } });
+  await awaitInputShown(page);
+  return readSelectedPaths(page);
+}
+
 export async function runCameraPreviewScenario(browser, baseUrl) {
   const { context, page, canvas, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: CAMERA_PREVIEW_FIXTURE,
@@ -65,13 +73,17 @@ export async function runCameraPreviewScenario(browser, baseUrl) {
   });
   await settleCanvas(page, canvas);
   const editor = await readViewMatrix(page);
+  await expandAllTreeRows(page);
+  await selectOutlinerNode(page, SELECTED_NODE);
 
   await page.getByRole('tab', { name: 'Cameras' }).click();
   const preview = await switchView(page, () => clickCameraRow(page, PREVIEWED_CAMERA));
   await navigate(page, canvas);
   const previewAfterNavigation = await readViewMatrix(page);
+  const selectedInPreview = await clickBox(page, canvas);
 
   const editorAfterPreview = await switchView(page, () => clickCameraRow(page, EDITOR_CAMERA_ROW));
+  const selectedAfterPreview = await clickBox(page, canvas);
   const previewAgain = await switchView(page, () => clickCameraRow(page, PREVIEWED_CAMERA));
   const editorAfterReset = await switchView(page, () => page.getByTestId('reset-camera-button').click());
   await navigate(page, canvas);
@@ -84,7 +96,9 @@ export async function runCameraPreviewScenario(browser, baseUrl) {
     editor,
     preview,
     previewAfterNavigation,
+    selectedInPreview,
     editorAfterPreview,
+    selectedAfterPreview,
     previewAgain,
     editorAfterReset,
     editorAfterOrbitReset,
@@ -129,6 +143,13 @@ export function checkCameraPreview(gate, result) {
   sameView(result.preview, result.previewAgain, 'a second preview showed another pose than the first');
   sameView(result.editor, result.editorAfterReset, 'Reset Camera left the preview on screen');
   sameView(result.editor, result.editorAfterOrbitReset, 'Reset Camera left the orbit on screen');
+  const selects = (expected, found, click) =>
+    gate.check(
+      found?.length === 1 && found[0] === expected,
+      `${label} ${click} selects [${found?.join(', ')}], expected [${expected}]`
+    );
+  selects(SELECTED_NODE, result.selectedInPreview, 'a click in the preview');
+  selects(BOX, result.selectedAfterPreview, 'a click on the box after the preview');
   gate.check(result.freelook?.isPressedAfterClick === true, `${label} a click on Freelook did not press it`);
   gate.check(result.freelook?.isPressedAfterEscape === false, `${label} Escape left Freelook pressed`);
   checkDiagnostics(gate, label, result.diagnostics);

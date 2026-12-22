@@ -12,7 +12,9 @@ function passingRun() {
     editor: EDITOR,
     preview: PREVIEW,
     previewAfterNavigation: PREVIEW,
+    selectedInPreview: ['Root/LabelSideCam'],
     editorAfterPreview: EDITOR,
+    selectedAfterPreview: ['Root/Box'],
     previewAgain: PREVIEW,
     editorAfterReset: EDITOR,
     editorAfterOrbitReset: EDITOR,
@@ -68,6 +70,18 @@ describe('checkCameraPreview', () => {
     expect(failuresOf({ ...passingRun(), editorAfterOrbitReset: MOVED }).join('\n')).toMatch(
       /Reset Camera left the orbit on screen/
     );
+  });
+
+  it('fails when a click in the preview picks a node', () => {
+    expect(failuresOf({ ...passingRun(), selectedInPreview: ['Root/Box'] })).toEqual([
+      '[camera preview] a click in the preview selects [Root/Box], expected [Root/LabelSideCam]',
+    ]);
+  });
+
+  it('fails when a click after the preview picks nothing', () => {
+    expect(failuresOf({ ...passingRun(), selectedAfterPreview: ['Root/LabelSideCam'] })).toEqual([
+      '[camera preview] a click on the box after the preview selects [Root/LabelSideCam], expected [Root/Box]',
+    ]);
   });
 
   it('fails when a click on Freelook leaves it unpressed', () => {
