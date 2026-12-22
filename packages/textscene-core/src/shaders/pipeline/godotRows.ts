@@ -103,12 +103,12 @@ function drawWithRowFaces(
   object: THREE.Object3D,
   group: THREE.GeometryGroup
 ): void {
-  const outer = faces.isTurned;
+  const isOuterTurned = faces.isTurned;
   faces.isTurned = isTurnedForRender(camera) && material.name !== CLIP_PLANE_MATERIAL;
   try {
     faces.draw(camera, scene, geometry, material, object, group);
   } finally {
-    faces.isTurned = outer;
+    faces.isTurned = isOuterTurned;
   }
 }
 
