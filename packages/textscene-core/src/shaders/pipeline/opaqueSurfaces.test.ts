@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { collectGarbage } from '../../utils/collectGarbage.testkit';
 import { scopeToDraw } from './drawScope';
 import { drawSurface, drawsOutsideList, OUTSIDE_LIST_SCOPE, visibleSurfaces } from './opaqueSurfaces';
 
@@ -68,6 +69,17 @@ describe('visibleSurfaces', () => {
     mesh.layers.set(3);
 
     expect(visibleSurfaces(scene(mesh), camera(), isAny)).toEqual([]);
+  });
+
+  it('holds neither the scene, the camera nor the filter value of a walk that ended', async () => {
+    const walked = () => {
+      const drawn = { scene: scene(new THREE.Mesh(box())), camera: camera(), arg: {} };
+      expect(visibleSurfaces(drawn.scene, drawn.camera, isAny, drawn.arg)).toHaveLength(1);
+      return Object.entries(drawn).map(([name, held]) => ({ name, ref: new WeakRef<object>(held) }));
+    };
+    const drawn = walked();
+    await collectGarbage(drawn.map(({ ref }) => ref));
+    expect(drawn.filter(({ ref }) => ref.deref()).map(({ name }) => name)).toEqual([]);
   });
 
   it('skips a hidden mesh (edge case)', () => {

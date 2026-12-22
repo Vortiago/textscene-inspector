@@ -120,6 +120,22 @@ describe('DrawHooks', () => {
     expect({ written, renders }).toEqual({ written: 'outer', renders: [1, 1, 1] });
   });
 
+  it('keeps what a hook writes of a render before it, as the target of a later hook draws with it too', () => {
+    const { hooks, frame, render, place } = hooksOfAFrame();
+    let matrix = '';
+    let mirrorMatrix = '';
+    hooks.add(() => {
+      if (place() === 'outer') mirrorMatrix = 'first mirror';
+      render();
+    });
+    hooks.add(() => (matrix = place() === 'outer' ? mirrorMatrix : 'inner'));
+    hooks.add(render);
+
+    hooks.run(frame);
+
+    expect(matrix).toBe('first mirror');
+  });
+
   it('runs every hook of a program with more than 32, the first of which renders', () => {
     const { hooks, frame, render } = hooksOfAFrame();
     hooks.add(render);

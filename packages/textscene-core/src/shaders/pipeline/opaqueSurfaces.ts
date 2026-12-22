@@ -17,15 +17,14 @@ export interface Surface {
 /** Scratch for one walk: three renders one scene at a time. */
 const frustum = new THREE.Frustum();
 
-/** What the walk in progress reads and writes. Written only by `visibleSurfaces`, which sets all of it. */
+type SurfaceFilter = (material: THREE.Material, arg: unknown) => boolean;
+
+/** What the walk in progress reads and writes. Written only by `visibleSurfaces`, which empties it after. */
 const walk = {
   camera: null as THREE.Camera | null,
-  isDrawn: ((_material: THREE.Material, _arg: unknown) => false) as (
-    material: THREE.Material,
-    arg: unknown
-  ) => boolean,
+  isDrawn: null as SurfaceFilter | null,
   arg: undefined as unknown,
-  surfaces: [] as Surface[],
+  surfaces: null as Surface[] | null,
 };
 
 /**
@@ -40,13 +39,16 @@ export function visibleSurfaces<Arg = undefined>(
   isDrawn: (material: THREE.Material, arg: Arg) => boolean,
   arg?: Arg
 ): Surface[] {
+  const surfaces: Surface[] = [];
   cameraFrustum(camera, frustum);
   walk.camera = camera;
-  walk.isDrawn = isDrawn as typeof walk.isDrawn;
+  walk.isDrawn = isDrawn as SurfaceFilter;
   walk.arg = arg;
-  walk.surfaces = [];
+  walk.surfaces = surfaces;
   scene.traverseVisible(collectSurfaces);
-  return walk.surfaces;
+  walk.camera = walk.isDrawn = walk.surfaces = null;
+  walk.arg = undefined;
+  return surfaces;
 }
 
 /** @perFrame */
@@ -66,20 +68,20 @@ function collectSurfaces(child: THREE.Object3D): void {
 function collectObjectSurfaces(object: DrawnObject): void {
   const { geometry, material } = object;
   if (!Array.isArray(material)) {
-    if (isShown(material)) walk.surfaces.push({ object, material, group: null });
+    if (isShown(material)) walk.surfaces!.push({ object, material, group: null });
     return;
   }
   const { groups } = geometry;
   for (let index = 0; index < groups.length; index++) {
     const group = groups[index]!;
     const surface = material[group.materialIndex ?? 0];
-    if (surface && isShown(surface)) walk.surfaces.push({ object, material: surface, group });
+    if (surface && isShown(surface)) walk.surfaces!.push({ object, material: surface, group });
   }
 }
 
 /** @perFrame */
 function isShown(material: THREE.Material): boolean {
-  return material.visible && walk.isDrawn(material, walk.arg);
+  return material.visible && walk.isDrawn!(material, walk.arg);
 }
 
 /** Written only by `drawSurface`, for the draw it makes. */

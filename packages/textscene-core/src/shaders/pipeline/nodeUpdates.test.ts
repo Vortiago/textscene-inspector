@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NodeFrame, type Node } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
+import { collectGarbage } from '../../utils/collectGarbage.testkit';
 import { scopeToDraw } from './drawScope';
 import { NodeUpdates } from './nodeUpdates';
 import { RowStore } from '../template/rowStore.js';
@@ -17,16 +18,27 @@ function updatesAround(draw: () => void) {
       handler.renderStack.pop();
     },
     info: { render: { frame: 0 } },
+    properties: propertiesPerMaterial(),
   };
-  const updates = new NodeUpdates(handler, renderer.info as THREE.WebGLInfo);
+  const updates = new NodeUpdates(handler, renderer as unknown as THREE.WebGLRenderer);
   scopeToDraw(renderer as unknown as THREE.WebGLRenderer, updates);
   const render = () =>
     (renderer.render as (...args: unknown[]) => void)(new THREE.Scene(), new THREE.Camera());
-  return { ...handler, info: renderer.info, updates, render };
+  return { ...handler, info: renderer.info, properties: renderer.properties, updates, render };
 }
 
-const nodeThat = (update: () => void): Node => {
-  const node = { getUpdateType: () => 'object', updateReference: () => node, update };
+/** What three keeps of each material, by the material (r187 `WebGLProperties.js`). */
+function propertiesPerMaterial() {
+  const held = new Map<object, Record<string, unknown>>();
+  return {
+    has: (material: object) => held.has(material),
+    get: (material: object) => held.get(material)!,
+    set: (material: object, properties: Record<string, unknown>) => void held.set(material, properties),
+  };
+}
+
+const nodeThat = (update: () => void, updateType = 'object'): Node => {
+  const node = { getUpdateType: () => updateType, updateReference: () => node, update };
   return node as unknown as Node;
 };
 
@@ -71,6 +83,23 @@ describe('NodeUpdates around a render inside a draw', () => {
     expect(nodeFrame).toMatchObject(outer);
   });
 
+  it('gives its material the program and the uniforms back that a draw inside replaced', () => {
+    const material = new THREE.ShaderMaterial();
+    const lit = { currentProgram: 'lit', uniforms: 'of lit', uniformsList: 'list of lit' };
+    const litGroups = [new THREE.UniformsGroup()];
+    const { nodeFrame, renderStack, properties, render } = updatesAround(() => {
+      Object.assign(properties.get(material), { currentProgram: 'unlit', uniforms: '', uniformsList: '' });
+      material.uniformsGroups = [];
+    });
+    renderStack.push('the render around it');
+    properties.set(material, { ...lit });
+    material.uniformsGroups = litGroups;
+    Object.assign(nodeFrame, { material });
+    render();
+    expect(properties.get(material)).toEqual(lit);
+    expect(material.uniformsGroups).toBe(litGroups);
+  });
+
   it('gives them back after a render that throws (error path)', () => {
     const outer = drawOf();
     const { after } = drawnAfter(outer, () => {
@@ -86,6 +115,23 @@ describe('NodeUpdates around a render inside a draw', () => {
     expect([nodeFrame.object, nodeFrame.material, nodeFrame.camera, nodeFrame.scene]).toEqual(
       Array(4).fill(null)
     );
+  });
+
+  it('updates a node of each frame again for the draws after it, as the draws inside updated it too', () => {
+    let shared = '';
+    const perFrame = nodeThat(() => (shared = nodeFrame.scene!.name), 'frame');
+    const { updates, renderStack, nodeFrame, render } = updatesAround(() => {
+      // three counts two frames at the start of a render (r187 `WebGLNodesHandler.js:407-410`).
+      nodeFrame.frameId += 2;
+      nodeFrame.scene = Object.assign(new THREE.Scene(), { name: 'inner' });
+      updates.updateNodes(new Set([perFrame]));
+    });
+    renderStack.push('the render around it');
+    nodeFrame.scene = Object.assign(new THREE.Scene(), { name: 'outer' });
+    updates.updateNodes(new Set([perFrame]));
+    render();
+    updates.updateNodes(new Set([perFrame]));
+    expect(shared).toBe('outer');
   });
 
   it('ends a render that throws, and not the one around it', () => {
@@ -145,6 +191,19 @@ describe('NodeUpdates around a render inside a node', () => {
     });
     updates.updateNodes(new Set([writer, target]));
     expect(shared).toBe('mirrored');
+  });
+
+  it('keeps what a node writes of a render before it, as the target of a later node draws with it too', () => {
+    let matrix = '';
+    let mirrorMatrix = '';
+    const { updates, render } = updatesAround(() => (matrix = 'inner'));
+    const mirror = nodeThat(() => {
+      render();
+      mirrorMatrix = 'first mirror';
+    });
+    const matrixNode = nodeThat(() => (matrix = mirrorMatrix));
+    updates.updateNodes(new Set([mirror, matrixNode, nodeThat(render)]));
+    expect(matrix).toBe('first mirror');
   });
 
   it('counts a frame, so that three uploads a group that a draw inside uploaded last', () => {
@@ -214,6 +273,18 @@ describe('NodeUpdates around a render inside a node', () => {
     const update = vi.fn();
     updates.updateNodes(new Set([nodeThat(update), nodeThat(() => {})]));
     expect(update).toHaveBeenCalledOnce();
+  });
+
+  it('holds no node that rendered once its draw has updated', async () => {
+    const { updates, render } = updatesAround(() => {});
+    const updated = () => {
+      const node = nodeThat(render);
+      updates.updateNodes(new Set([node]));
+      return new WeakRef(node);
+    };
+    const node = updated();
+    await collectGarbage([node]);
+    expect(node.deref()).toBeUndefined();
   });
 
   it('leaves no node of a draw that failed to the next render (error path)', () => {

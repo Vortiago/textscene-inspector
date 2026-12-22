@@ -75,7 +75,7 @@ function refreshAddedAttributes(handler: GeometryHook): void {
 
 /** three's own loop leaves a draw the values of a render inside it (r187 `WebGLNodesHandler.js:594`). */
 function updateNodesPerDraw(handler: NodeUpdateHook, renderer: THREE.WebGLRenderer): void {
-  const updates = new NodeUpdates(handler, renderer.info);
+  const updates = new NodeUpdates(handler, renderer);
   handler.updateNodes = (nodes) => updates.updateNodes(nodes);
   scopeToDraw(renderer, updates);
 }

@@ -21,9 +21,20 @@ interface DrawUpdate {
   readonly renders: Set<Node>;
 }
 
+/** three gives a node material the groups of its last program. */
+type GroupedMaterial = THREE.Material & { uniformsGroups?: THREE.UniformsGroup[] };
+
+/** The program of a material's last draw, with the uniforms that three uploads next. */
+interface MaterialProgram {
+  readonly material: GroupedMaterial;
+  readonly properties: object;
+  readonly uniformsGroups: THREE.UniformsGroup[] | undefined;
+}
+
 interface OuterDraw {
   readonly drawn: DrawnFrame;
   readonly renderDepth: number;
+  readonly program: MaterialProgram | null;
 }
 
 const NO_NODES: readonly Node[] = [];
@@ -46,7 +57,7 @@ export class NodeUpdates implements DrawScope {
 
   constructor(
     private readonly handler: HandlerDraw,
-    private readonly info: THREE.WebGLInfo
+    private readonly renderer: Pick<THREE.WebGLRenderer, 'info' | 'properties'>
   ) {}
 
   /** @perFrame */
@@ -58,12 +69,12 @@ export class NodeUpdates implements DrawScope {
     const update = this.updates.now();
     nodeFrame.renderId = ++this.draws;
     update.nodes = nodesInOrder(nodes);
-    update.renders.clear();
     try {
       for (update.index = 0; update.index < update.nodes.length; update.index++)
         nodeFrame.updateNode(update.nodes[update.index]!);
     } finally {
       update.nodes = NO_NODES;
+      update.renders.clear();
       if (isInsideUpdate) this.updates.leave();
     }
   }
@@ -72,16 +83,34 @@ export class NodeUpdates implements DrawScope {
     const { nodeFrame, renderStack } = this.handler;
     const { object, material, camera, scene } = nodeFrame;
     const drawn = renderStack.length > 0 ? { object, material, camera, scene } : NOTHING_DRAWN;
-    this.outer.push({ drawn, renderDepth: renderStack.length });
+    const program = drawn.material && this.programOf(drawn.material);
+    this.outer.push({ drawn, renderDepth: renderStack.length, program });
     this.updates.enter();
+  }
+
+  private programOf(material: GroupedMaterial): MaterialProgram | null {
+    const { properties } = this.renderer;
+    if (!properties.has(material)) return null;
+    const held = properties.get(material) as object;
+    return { material, properties: { ...held }, uniformsGroups: material.uniformsGroups };
+  }
+
+  /** A draw inside can take another program, and three uploads by the last one (`WebGLRenderer.js:2583`). */
+  private restoreProgram({ material, properties, uniformsGroups }: MaterialProgram): void {
+    if (!this.renderer.properties.has(material)) return;
+    Object.assign(this.renderer.properties.get(material) as object, properties);
+    material.uniformsGroups = uniformsGroups;
   }
 
   returnToDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
-    const { drawn, renderDepth } = this.outer.pop()!;
+    const { drawn, renderDepth, program } = this.outer.pop()!;
     // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).
     while (renderStack.length > renderDepth) this.handler.renderEnd();
     Object.assign(nodeFrame, drawn);
+    if (program) this.restoreProgram(program);
+    // The draws inside wrote the values of each frame, so the next draw writes its own again.
+    nodeFrame.frameId++;
     // Not its old id: the rows of the next draw upload only when its id is one more than this one's.
     nodeFrame.renderId = ++this.draws;
     this.updates.leave();
@@ -92,7 +121,7 @@ export class NodeUpdates implements DrawScope {
     const update = this.updates.now();
     const { nodes, index: rendered, renders } = update;
     if (nodes.length === 0) return;
-    this.info.render.frame++;
+    this.renderer.info.render.frame++;
     renders.add(nodes[rendered]!);
     // `update.index` moves too: one of these nodes can render for the first time now.
     for (update.index = 0; update.index < rendered; update.index++) {
