@@ -4,7 +4,10 @@ import { basename, join } from 'node:path';
 import { renderReference } from '../godot-ref/run.mjs';
 import { writeChangedImage } from '../visual/preview/capture.mjs';
 
-/** `renderReference` into a scratch folder, so the file at `out` changes only when its pixels do. */
+/**
+ * `renderReference` into a scratch folder, so the file at `out` changes only when its pixels do.
+ * @canonical write Godot's picture of a scene over a committed image only when its pixels changed
+ */
 export async function renderReferenceImage({ out, ...options }) {
   const scratch = await mkdtemp(join(tmpdir(), 'reference-image-'));
   try {

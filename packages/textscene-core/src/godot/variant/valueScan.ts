@@ -7,7 +7,10 @@ export interface ValueScanState {
 
 export const INITIAL_SCAN_STATE: ValueScanState = { inString: false, depth: 0 };
 
-/** Advances the scan over `chunk` alone. A `\n` changes neither field, so a line scans without it. */
+/**
+ * Advances the scan over `chunk` alone. A `\n` changes neither field, so a line scans without it.
+ * @canonical scan a stored value for its open strings and brackets, chunk by chunk
+ */
 export function scanValueChunk(chunk: string, state: ValueScanState): ValueScanState {
   let { inString, depth } = state;
   for (let i = 0; i < chunk.length; i++) {
@@ -24,11 +27,15 @@ export function scanValueChunk(chunk: string, state: ValueScanState): ValueScanS
   return { inString, depth };
 }
 
+/** @canonical whether a scanned value goes on past the text so far */
 export function isIncompleteState(state: ValueScanState): boolean {
   return state.inString || state.depth > 0;
 }
 
-/** The line without its `;` comment (variant_parser.cpp:214). `inString` is the state at the line start. */
+/**
+ * The line without its `;` comment (variant_parser.cpp:214). `inString` is the state at the line start.
+ * @canonical a line of a Godot text file without its comment
+ */
 export function stripLineComment(line: string, inString = false): string {
   // Almost no line holds a `;`, and the loop below costs about 28% of the parse time.
   if (!line.includes(';')) return line;
