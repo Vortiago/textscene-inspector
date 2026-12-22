@@ -26,7 +26,7 @@ export interface Modifiers {
   edits: PoseModifier[];
   /** Every modifier node in pass order, with the skeleton standing for its own simulator. */
   nodes: TscnNode[];
-  /** Whether a node whose pass may write the pose runs, which holds a BoneAttachment3D write back. */
+  /** Whether any modifier may write the pose, active or not: it holds a BoneAttachment3D write back. */
   hasPoseWriter: boolean;
   skeletonGlobal: Transform3D | null;
   reads: NodeRead[];
@@ -95,7 +95,6 @@ export function modifiersOf(
         liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
     }
     const edit = reader(step.node, {
-      // A reads-only edit reads no world.
       skeletonGlobal: modifiers.skeletonGlobal ?? identityTransform3D(),
       nodeGlobal: (target) => {
         const earlier = nodeReadOf(modifiers.reads, modifierPath, target);

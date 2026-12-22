@@ -10,7 +10,7 @@ import type { BonePoses, PoseModifier } from './skeletonPose.js';
 
 /** The scene a modifier reads besides the bones: node transforms in the global space of the scene. */
 export interface ModifierWorld {
-  /** The global transform of the Skeleton3D (`get_global_transform_interpolated`). */
+  /** The Skeleton3D global (`get_global_transform_interpolated`), or identity for a reads-only reader. */
   skeletonGlobal: Transform3D;
   /**
    * The global transform of the Node3D that `path` names from the modifier (`get_node_or_null`), or

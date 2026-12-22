@@ -182,6 +182,43 @@ bone_idx = 0
     expect([0, 1, 2, 3].map((i) => poses.globalPose(i).origin.x)).toEqual([980, 3, 4, 5]);
   });
 
+  const simulator = '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Rig"]\n';
+  const inactiveCopy = `[node name="Copy" type="CopyTransformModifier3D" parent="Rig"]
+active = false
+setting_count = 1
+settings/0/apply_bone_name = "b1"
+settings/0/reference_bone_name = "b0"
+settings/0/copy = 1
+settings/0/axes = 7
+`;
+  it.each([
+    ['no modifier', '', [982, 984, 986]],
+    ['an active simulator', simulator, [982, 984, 986]],
+    ['an inactive simulator', simulator + 'active = false\n', [982, 984, 986]],
+    [
+      "the skeleton's own simulator",
+      '[node name="Hip" type="PhysicalBone3D" parent="Rig"]\n',
+      [982, 984, 986],
+    ],
+    ['an inactive pose writer', inactiveCopy, [982, 983, 984]],
+  ])('keeps a playing self-driven write for the next frame beside %s', (_, modifier, frames) => {
+    const tree = liveTreeOfText(rigWith(2) + fromRider(0).replace('bone_idx = 1', 'bone_idx = 0') + modifier);
+    const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
+    const plan = playbackFrames(tree, treeSnapshot(tree), new Set(['Root/Rig']));
+    const clip = attachmentClips({
+      name: 'move',
+      sample(_t, out) {
+        out.set('Root/Rig', animatedPose('b1', { position: { x: 0, y: 1, z: 0 } }));
+      },
+    })(plan);
+    const played = [0.1, 0.2, 0.3].map((time) => {
+      const out = new Map<string, BoneSample>();
+      clip.sample(time, out, false, { delta: 0.1, restarts: false });
+      return poses.globalPoseUnder(0, out.get('Root/Rig')!).origin.x;
+    });
+    expect(played).toEqual(frames);
+  });
+
   const ribbon =
     readFixture('unit-bone-attachment-3d-override-pose.tscn')
       .replaceAll('Skeleton3D', 'Rig')
