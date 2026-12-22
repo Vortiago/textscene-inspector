@@ -18,6 +18,7 @@ import { captureEditorBuild, REQUIRED_BUILD_OUTPUTS, writeDiskEdit } from '../vs
 import { checkEdit, GateResults } from '../vscode/editChecks.mjs';
 import * as preview from '../visual/previewServer.mjs';
 import { replayEdits } from './edits.mjs';
+import { drawOnPageThread } from './renderThread.mjs';
 import { serveProject } from './webEdits.mjs';
 
 const file = 'textures/ink.png';
@@ -187,6 +188,14 @@ describe('a saved edit replay', () => {
     ]);
     expect(profile.samples.slice(1).map((s) => s.rgbaSha256)).toEqual(profile.fresh.map((s) => s.rgbaSha256));
     expect(recorded.mock.calls.map(([args]) => args.initScripts.length)).toEqual([1, 0, 0, 0]);
+  });
+
+  it('draws the live and each fresh preview on the page thread when asked, and names the thread', async () => {
+    const { run, drive } = player();
+    const report = await run({ renderThread: 'page' });
+    expect(report.renderThread).toBe('page');
+    const drawnOnPage = drive.mock.calls.map(([args]) => args.initScripts);
+    expect(drawnOnPage).toEqual(Array(edits.length + 1).fill([[drawOnPageThread]]));
   });
 
   it('rejects a driver that omits a requested opening, edit or fresh sample', async () => {

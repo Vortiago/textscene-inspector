@@ -280,6 +280,7 @@ webview still awaits at least one response for it.
 Use `--host web` for the browser or `--host vscode` for the default desktop run.
 Add `--jobs` to trace procedural work, and optionally `--job-events` for each WebGL submission.
 With recording on, use `--job-width 1`, `2`, `4` or `auto` to request a worker limit.
+Add `--render-thread page` to both sides of a comparison that records jobs.
 The [job recording guide](jobs.md#replay-single-and-rapid-saves-in-both-hosts) explains how to
 match a job to its edit when several saves share one scene revision.
 

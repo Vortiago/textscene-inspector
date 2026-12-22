@@ -1325,7 +1325,13 @@ describe('versioned job report comparison', () => {
     report.profile.sample.timeOrigin = 500;
     expect(compareReports([report, report]).pairs).toBe(1);
     report.profile.sample.timeOrigin = 460;
-    expect(() => compareReports([report, report])).toThrow(/a render worker recorded/);
+    expect(() => compareReports([report, report])).toThrow(/a render worker recorded.*--render-thread page/);
+  });
+
+  it('refuses edits drawn on the page thread beside edits a render worker drew', () => {
+    const onPage = { ...edits(), renderThread: 'page' };
+    expect(compareReports([onPage, onPage]).setup.renderThread).toBe('page');
+    expect(() => compareReports([edits(), onPage])).toThrow(/different environment.*renderThread/);
   });
 
   it.each(['events', 'jobs'])('rejects a draw after its opening or final edit sample in %s', (mode) => {

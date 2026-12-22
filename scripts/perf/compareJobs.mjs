@@ -546,7 +546,7 @@ function validateTrace({ sample, mode }, assertField) {
   assertField(ms(trace.timeOrigin), 'sample.trace.timeOrigin');
   assertField(
     sample.timeOrigin === undefined || trace.timeOrigin === sample.timeOrigin,
-    'sample.trace.timeOrigin: a render worker recorded the jobs on its own clock'
+    'sample.trace.timeOrigin: a render worker recorded the jobs on its own clock, so record with --render-thread page'
   );
   assertField(ms(trace.startMs) && trace.startMs <= sample.atMs, 'sample.trace.startMs');
   assertField(ms(trace.endMs) && trace.endMs >= sample.atMs, 'sample.trace.endMs');

@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { cameraGesture } from './cameraGestures.mjs';
 import { jobFlags, jobWidth, recordingMode } from './jobRecording.mjs';
+import { renderThreadFlag, renderThreadOption } from './renderThread.mjs';
 
 // Two seconds at 60 Hz, the same target as the Performance panel.
 const DEFAULT_FRAMES = 120;
@@ -15,6 +16,7 @@ export function recordOptions(argv) {
     args,
     options: {
       ...jobFlags,
+      ...renderThreadFlag,
       allocations: { type: 'boolean' },
       uploads: { type: 'boolean' },
       cpu: { type: 'boolean' },
@@ -22,7 +24,6 @@ export function recordOptions(argv) {
       gesture: { type: 'string' },
       'play-shaders': { type: 'boolean' },
       'in-game': { type: 'boolean' },
-      'render-thread': { type: 'string' },
       out: { type: 'string' },
     },
   });
@@ -40,13 +41,10 @@ export function recordOptions(argv) {
     throw new Error('--in-game needs a --frames profile and already plays shaders');
   if (values['play-shaders'] && !values.allocations && !profile)
     throw new Error('--play-shaders needs --allocations or --frames');
-  if (values['render-thread'] !== undefined) {
-    if (!values.allocations && !values.uploads && !profile)
-      throw new Error('--render-thread needs --allocations, --uploads or --frames');
-    if (values['render-thread'] !== 'page')
-      throw new Error(`expected --render-thread page, got ${values['render-thread']}`);
-  }
-  const drawnOn = values['render-thread'] ? { renderThread: 'page' } : {};
+  const renderThread = renderThreadOption(values['render-thread']);
+  if (renderThread && !values.allocations && !values.uploads && !profile)
+    throw new Error('--render-thread needs --allocations, --uploads or --frames');
+  const drawnOn = renderThread ? { renderThread } : {};
   if (values.uploads) {
     if (values.allocations || values.frames !== undefined)
       throw new Error('--uploads records the load separately from --allocations and --frames');
