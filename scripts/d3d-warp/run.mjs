@@ -29,7 +29,7 @@ async function main() {
   }
 }
 
-/** `--scene <name>` picks one budget scene. Anything else is a usage error (exit 2). */
+/** `--scene <name>` picks one scene. Anything else is a usage error (exit 2). */
 function parseScene(argv) {
   if (argv.length === 0) return null;
   if (argv[0] === '--scene' && argv[1] && argv.length === 2) return argv[1];
@@ -37,17 +37,20 @@ function parseScene(argv) {
   process.exit(2);
 }
 
+/** A scene whose programs pass WARP's 16 texture units unless they drop scene features (ADR-0125). */
+const UNIT_LIMIT_SCENES = [{ name: 'every-feature', file: 'unit-standard-material-every-feature.tscn' }];
+
 /** One scene per file and window: a gesture or a per-frame write draws the programs it already drew. */
 function scenesToDraw(only) {
   const seen = new Set();
-  const scenes = BUDGET_SCENES.filter((scene) => {
+  const scenes = [...BUDGET_SCENES, ...UNIT_LIMIT_SCENES].filter((scene) => {
     const key = `${scene.file}:${scene.inGameFrame ? 'in-game' : 'editor'}`;
     if (seen.has(key) || (only && scene.name !== only)) return false;
     seen.add(key);
     return true;
   });
   if (scenes.length > 0) return scenes;
-  console.error(`[d3d] no budget scene named "${only}"`);
+  console.error(`[d3d] no scene named "${only}"`);
   return process.exit(2);
 }
 

@@ -39,6 +39,7 @@ import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
+import { dropNextFeatures, fittedRenderOf } from './textureUnitFit.js';
 import type { PositionalLight } from './positionalLights.js';
 import {
   bindPositionalShadowAtlas,
@@ -390,9 +391,21 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
  * @perFrame
  */
 export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
-  writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
-  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, render);
-  specialiseAreaLights(spatial.specialisations, render.drawsAreaLights === true);
+  const fitted = fittedRenderOf(spatial, render);
+  writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, fitted);
+  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, fitted);
+  specialiseAreaLights(spatial.specialisations, fitted.drawsAreaLights === true);
+}
+
+/**
+ * Specialises `spatial` without its next scene features. False when a program past `limit` has none left.
+ * @notPerFrame a program past the limit refits once for each build
+ */
+export function refitForward(spatial: TranspiledSpatial, samplers: number, limit: number): boolean {
+  const render = dropNextFeatures(spatial, samplers, limit);
+  if (!render) return false;
+  specialiseForward(spatial, render);
+  return true;
 }
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */

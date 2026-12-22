@@ -8,7 +8,7 @@ import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import type { Node, NodeFrame } from 'three/webgpu';
 import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
-import { boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
+import { BoundNodeMaterial, boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -48,6 +48,7 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
   refreshAddedAttributes(handler as unknown as GeometryHook);
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
+  fitTextureUnits(handler as unknown as BuildHook, renderer);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
@@ -81,6 +82,42 @@ function attributesKeyOf(object: THREE.Object3D | null): string {
     )
     .sort()
     .join(',');
+}
+
+/** The uniform types three's builder declares as a sampler (r187 `GLSLNodeBuilder.js:970-1018`). */
+const SAMPLER_TYPES: ReadonlySet<string> = new Set([
+  'texture',
+  'texture3D',
+  'cubeTexture',
+  'cubeDepthTexture',
+]);
+
+interface BuildHook {
+  build(material: THREE.Material, object: THREE.Object3D, parameters: object): void;
+}
+
+/** Builds a transpiled material's program again while it drops a feature for a program past the units. */
+function fitTextureUnits(handler: BuildHook, renderer: THREE.WebGLRenderer): void {
+  const build = handler.build.bind(handler);
+  handler.build = (material, object, parameters) => {
+    build(material, object, parameters);
+    if (!(material instanceof BoundNodeMaterial)) return;
+    const limit = renderer.capabilities.maxTextures;
+    for (
+      let samplers = fragmentSamplersOf(material);
+      samplers > limit;
+      samplers = fragmentSamplersOf(material)
+    ) {
+      if (!material.onOverTextureUnits?.(samplers, limit)) return;
+      build(material, object, parameters);
+    }
+  };
+}
+
+/** The samplers the fragment stage of the material's last build declares. */
+function fragmentSamplersOf(material: THREE.Material): number {
+  const { _latestBuilder: builder } = material as unknown as { _latestBuilder: UniformGroupsBuilder };
+  return builder.uniforms.fragment.filter(({ type }) => SAMPLER_TYPES.has(type)).length;
 }
 
 /** A uniform of a build: the node it reads, and its stage's block for a buffer. */

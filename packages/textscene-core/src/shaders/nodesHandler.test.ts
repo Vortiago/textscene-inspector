@@ -1,13 +1,17 @@
 /** The install of three's nodes handler on a renderer, at most once for each renderer. */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import { float } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
 import { installNodesHandler } from './nodesHandler';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
+
+/** The texture units of the devices WebGL 2 promises the least, as ANGLE on Direct3D 11 gives. */
+const DEVICE_UNITS = 16;
 
 /** A renderer that records each handler it is given: the install needs no GL context. */
 function recordingRenderer(onShaderError: unknown = null) {
@@ -21,6 +25,7 @@ function recordingRenderer(onShaderError: unknown = null) {
       get: (material: object) => programs.get(material),
     },
     info: { programs: [] as { program: object; name: string; type: string }[] },
+    capabilities: { maxTextures: DEVICE_UNITS },
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
 }
@@ -343,5 +348,100 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
     handler.updateNodes(new Set([block, writer]));
 
     expect(order).toEqual(['block update', 'writer update', 'bind']);
+  });
+});
+
+/** A uniform of a build, of the type three's builder reads to declare it. */
+type BuiltUniform = { readonly type: string };
+
+const samplers = (count: number): BuiltUniform[] =>
+  Array.from({ length: count }, () => ({ type: 'texture' }));
+
+/** Makes each build three runs declare the next uniforms of `builds` in its fragment stage. */
+function buildsDeclaring(...builds: BuiltUniform[][]) {
+  return vi.spyOn(WebGLNodesHandler.prototype, 'build').mockImplementation((material) => {
+    const fragment = builds.shift() ?? [];
+    Object.assign(material, { _latestBuilder: { uniforms: { vertex: [], fragment } } });
+  });
+}
+
+/** Builds a program for `material` with the handler a 16-unit renderer installs. */
+function buildOnDevice(material: THREE.Material): void {
+  const recording = recordingRenderer();
+  installNodesHandler(recording.renderer);
+  const handler = recording.setNodesHandler.mock.calls[0]![0] as WebGLNodesHandler;
+  handler.build(material, new THREE.Mesh(), {} as Parameters<WebGLNodesHandler['build']>[2]);
+}
+
+/** A transpiled material that answers each program past the units with `drops`. */
+function materialDropping(drops: () => boolean): BoundNodeMaterial {
+  const material = new BoundNodeMaterial();
+  material.onOverTextureUnits = vi.fn(drops);
+  return material;
+}
+
+describe('a program past the texture units of the device', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('builds again once the material drops a feature for it', () => {
+    const builds = buildsDeclaring(samplers(18), samplers(16));
+
+    buildOnDevice(materialDropping(() => true));
+
+    expect(builds).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands the material the fragment samplers of the build and the device's units", () => {
+    buildsDeclaring(samplers(18), samplers(16));
+    const material = materialDropping(() => true);
+
+    buildOnDevice(material);
+
+    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, DEVICE_UNITS]]);
+  });
+
+  it('builds again for each feature the material drops until the program fits', () => {
+    const builds = buildsDeclaring(samplers(19), samplers(17), samplers(16));
+
+    buildOnDevice(materialDropping(() => true));
+
+    expect(builds).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the build of a material that has no feature left to drop', () => {
+    const builds = buildsDeclaring(samplers(18), samplers(16));
+
+    buildOnDevice(materialDropping(() => false));
+
+    expect(builds).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing of a material whose program fits', () => {
+    buildsDeclaring(samplers(DEVICE_UNITS));
+    const material = materialDropping(() => true);
+
+    buildOnDevice(material);
+
+    expect(material.onOverTextureUnits).not.toHaveBeenCalled();
+  });
+
+  it('counts each kind of sampler three declares, and no other uniform', () => {
+    const kinds = ['texture', 'texture3D', 'cubeTexture', 'cubeDepthTexture', 'vec4', 'buffer'];
+    buildsDeclaring([...samplers(14), ...kinds.map((type) => ({ type }))]);
+    const material = materialDropping(() => false);
+
+    buildOnDevice(material);
+
+    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, DEVICE_UNITS]]);
+  });
+
+  it('builds a material that is not transpiled once (edge case)', () => {
+    const builds = buildsDeclaring(samplers(18));
+
+    buildOnDevice(new THREE.MeshBasicMaterial());
+
+    expect(builds).toHaveBeenCalledTimes(1);
   });
 });

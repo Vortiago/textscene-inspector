@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { drawsSeparateSpecular, separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
+import type { BoundNodeMaterial } from '../uniforms/boundMaterial.js';
 import { transpileSpatial, type SpatialOptions } from './transpileSpatial.js';
 
 const SCATTERS = 'shader_type spatial;\nvoid fragment() { SSS_STRENGTH = 0.5; }';
@@ -32,6 +33,17 @@ describe('the separate-specular draw of a translated surface', () => {
     const draw = separateSpecularDrawOf(materialOf(SCATTERS))!;
 
     expect(draw.material).toBe(draw.material);
+  });
+
+  it("refits a program past the device's texture units through the surface's material", () => {
+    const material = materialOf(SCATTERS) as BoundNodeMaterial;
+    const refit = vi.fn(() => true);
+    material.onOverTextureUnits = refit;
+    const separateSpecular = separateSpecularDrawOf(material)!.material as BoundNodeMaterial;
+
+    separateSpecular.onOverTextureUnits?.(18, 16);
+
+    expect(refit).toHaveBeenCalledWith(18, 16);
   });
 
   it('leaves out a surface that does not name SSS_STRENGTH', () => {

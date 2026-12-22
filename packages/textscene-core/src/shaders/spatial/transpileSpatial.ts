@@ -269,7 +269,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     resources.buffers.byName.get(BLEND_SHAPE_WEIGHTS)?.writeEachDraw(blendShapeWeightWords);
     resources.buffers.byName.get(BLEND_SHAPES)?.readEachDraw(drawnBlendShapes);
   }
-  return {
+  const spatial: TranspiledSpatial = {
     material,
     uniforms: resources.uniforms.byName,
     drawHooks: resources.uniforms.drawHooks,
@@ -285,6 +285,9 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     bindings: template.bindings,
     ...(addedPassMaterial && { addedPassMaterial }),
   };
+  const { refit } = template.bindings;
+  if (refit) material.onOverTextureUnits = (samplers, limit) => refit(spatial, samplers, limit);
+  return spatial;
 }
 
 /** The later passes as one draw after the surface, blended as ADD (rasterizer_scene_gles3.cpp:3274-3276). */

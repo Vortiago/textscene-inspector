@@ -1148,6 +1148,10 @@ _Avoid_: "probe rows" and "decal rows", which name one band of it.
 The one `RGBA32UI` texture that holds Godot's element buffers for a render, which every translated spatial program of the frame reads: the element cluster, the lights, the probes, the decals, the lightmaps and the lightmap captures (ADR-0108).
 _Avoid_: "Scene rows", which is the float texture of the previewer's own 3D programs.
 
+**Texture unit fit** (`shaders/spatial/textureUnitFit.ts`):
+The scene features a Forward+ program drops, in a fixed order, when it declares more fragment samplers than the device has. A material keeps the features it dropped for each set of shown features (ADR-0125).
+_Avoid_: "texture budget", which names no part of the code.
+
 **Element cluster** (`shaders/spatial/cluster/cluster.ts`):
 Godot's `cluster_buffer`: for each 32-pixel tile, a bit per element that touches it and the element range of each of 32 depth slices. The CPU builds it from each omni light, spot light, decal and probe box (ADR-0108).
 _Avoid_: "Cluster", which is a run of text characters.

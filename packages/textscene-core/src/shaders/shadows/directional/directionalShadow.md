@@ -284,11 +284,27 @@ binding (`light_storage.cpp:2572-2621`, `scene_forward_clustered_inc.glsl:374`).
 
 ### Texture units
 
-WebGL 2 guarantees only 16 texture units per program (`MAX_TEXTURE_IMAGE_UNITS`), and a physical material with many maps nears that limit. So the suns share the one unit of the sun shadow atlas, and the omni and spot shadows share the one unit of the positional shadow atlas (`../positional/positionalShadow.md`). A sampler for each sun would exceed 16 units, so the program would fail to link and the scene would draw nothing lit.
+WebGL 2 promises only 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNITS`), and Chrome gives 16 on Direct3D 11 and on Metal. So the suns share the one unit of the sun shadow atlas, and the omni and spot shadows share the one unit of the positional shadow atlas (`../positional/positionalShadow.md`). A sampler for each sun would pass 16 units with few suns.
 
-A program adds a unit for the atlas colour when it compiles with the soft shadow's define, and one for a lightmap atlas, whose alpha holds the shadowmask (`../../../resources/lightmapgidata/build.ts`). Each shared per-scene table takes a unit too: the sky layers, the DFG table, the atlases of the reflection probes and the decals, and the scene rows that those two share. A patch that needs a table reads one that exists, or adds rows to a texture that exists.
+A Forward+ program of a StandardMaterial3D with no map reads 9 units in a scene that shows no feature: the sky radiance, the frame rows, the reflection atlas, the DFG table, the two shadow atlases and three maps. Each feature the render shows adds units:
 
-To count a program's units, call `getActiveUniform` on each uniform of a linked program and count the sampler types, in a page that installs `installShaderPatches`. Count before and after a patch that adds a sampler.
+| Feature | Units |
+|---|--:|
+| SSR | 2 |
+| SSIL | 1 |
+| SSAO | 1 |
+| Volumetric fog | 1 |
+| Decals | 2 |
+| Light projectors | 1 |
+| Area lights | 3 |
+| Reflection probes | 1 |
+| Soft shadows of omni and spot lights | 1 |
+| Soft shadows of suns | 1 |
+| Lightmap | 2 |
+
+A program that declares more samplers than the device has drops scene features for its material in the order of the table, until it fits. The lightmap, the shadow atlases, the sky radiance, the DFG table and the material's own maps stay, so hard shadows remain. The previewer logs one warning for each material, which names the dropped features and the device's limit. A program that fits drops nothing. ADR-0125 holds the decision.
+
+`textureUnitFit.test.ts` (`shaders/spatial/`) checks the units of each feature against the samplers of a generated program, which `samplersOf` counts.
 
 ### The other designs
 

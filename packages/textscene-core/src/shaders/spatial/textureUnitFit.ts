@@ -1,0 +1,259 @@
+import { perObject } from '@textscene/utils/perObject';
+import type { EverySpecialisedField, PairedLights, SpecialisedRender } from './packedSpecialisation.js';
+import type { ScreenSpaceEffects } from './screenSpaceEffects.js';
+import type { TranspiledSpatial } from './transpileSpatial.js';
+
+/** A scene feature a lit program draws without when its samplers pass the device's texture units. */
+export interface DroppableFeature {
+  readonly name: string;
+  readonly bit: number;
+  /** The samplers the feature adds to a lit program that shows every other feature. */
+  readonly units: number;
+  /** Where Godot's template reads the feature's textures. */
+  readonly godot: string;
+  readonly isShownIn: (render: SpecialisedRender) => boolean;
+}
+
+const SSR = 1 << 0;
+const SSIL = 1 << 1;
+const SSAO = 1 << 2;
+const VOLUMETRIC_FOG = 1 << 3;
+const DECALS = 1 << 4;
+const LIGHT_PROJECTORS = 1 << 5;
+const AREA_LIGHTS = 1 << 6;
+const REFLECTION_PROBES = 1 << 7;
+const POSITIONAL_SOFT_SHADOWS = 1 << 8;
+const DIRECTIONAL_SOFT_SHADOWS = 1 << 9;
+
+const SCREEN_SPACE = SSR | SSIL | SSAO;
+const PAIRED_LIGHTS = LIGHT_PROJECTORS | POSITIONAL_SOFT_SHADOWS;
+
+/** The order a program drops them in (ADR-0125): screen effects first, soft shadows last. */
+export const DROP_ORDER: readonly DroppableFeature[] = [
+  {
+    name: 'SSR',
+    bit: SSR,
+    units: 2,
+    godot: 'scene_forward_clustered.glsl:2184-2195',
+    isShownIn: ({ screenSpaceEffects }) => Boolean(screenSpaceEffects?.reflection),
+  },
+  {
+    name: 'SSIL',
+    bit: SSIL,
+    units: 1,
+    godot: 'scene_forward_clustered.glsl:2169-2171',
+    isShownIn: ({ screenSpaceEffects }) => Boolean(screenSpaceEffects?.indirectLight),
+  },
+  {
+    name: 'SSAO',
+    bit: SSAO,
+    units: 1,
+    godot: 'scene_forward_clustered.glsl:2035-2037',
+    isShownIn: ({ screenSpaceEffects }) => screenSpaceEffects?.showsOcclusion === true,
+  },
+  {
+    name: 'volumetric fog',
+    bit: VOLUMETRIC_FOG,
+    units: 1,
+    godot: 'scene_forward_clustered.glsl:1099',
+    isShownIn: ({ volumetricFog }) => volumetricFog !== undefined,
+  },
+  {
+    name: 'decals',
+    bit: DECALS,
+    units: 2,
+    godot: 'scene_forward_clustered.glsl:1554-1645',
+    isShownIn: ({ holdsDecals }) => holdsDecals === true,
+  },
+  {
+    name: 'light projectors',
+    bit: LIGHT_PROJECTORS,
+    units: 1,
+    godot: 'scene_forward_lights_inc.glsl:641-693, 877-896',
+    isShownIn: ({ pairedLights }) => pairedLights?.hasProjector === true,
+  },
+  {
+    name: 'area lights',
+    bit: AREA_LIGHTS,
+    units: 3,
+    godot: '4.7.2 scene_forward_lights_inc.glsl:957-1313',
+    isShownIn: ({ drawsAreaLights }) => drawsAreaLights === true,
+  },
+  {
+    name: 'reflection probes',
+    bit: REFLECTION_PROBES,
+    units: 1,
+    godot: 'scene_forward_lights_inc.glsl:963, 988',
+    isShownIn: ({ holdsReflectionProbes }) => holdsReflectionProbes !== false,
+  },
+  {
+    name: 'positional soft shadows',
+    bit: POSITIONAL_SOFT_SHADOWS,
+    units: 1,
+    godot: 'scene_forward_lights_inc.glsl:464-491, 770-789',
+    isShownIn: ({ pairedLights }) => pairedLights?.hasSoftShadows === true,
+  },
+  {
+    name: 'directional soft shadows',
+    bit: DIRECTIONAL_SOFT_SHADOWS,
+    units: 1,
+    godot: 'scene_forward_clustered.glsl:2310, 2617',
+    isShownIn: ({ drawsDirectionalSoftShadows }) => drawsDirectionalSoftShadows,
+  },
+];
+
+/**
+ * The bits of each feature `render` shows.
+ * @perFrame
+ */
+export function shownFeatures(render: SpecialisedRender): number {
+  let shown = 0;
+  // Indexed, not for...of: no iterator for each draw.
+  for (let index = 0; index < DROP_ORDER.length; index++) {
+    const feature = DROP_ORDER[index]!;
+    if (feature.isShownIn(render)) shown |= feature.bit;
+  }
+  return shown;
+}
+
+/**
+ * The next shown features that free `unitsOver` samplers, or nothing once every shown feature is dropped.
+ * @notPerFrame a program over the limit refits once for each build
+ */
+export function featuresToDrop(render: SpecialisedRender, dropped: number, unitsOver: number): number {
+  let freed = 0;
+  let toDrop = 0;
+  for (const feature of DROP_ORDER) {
+    if (freed >= unitsOver) break;
+    if ((dropped & feature.bit) !== 0 || !feature.isShownIn(render)) continue;
+    toDrop |= feature.bit;
+    freed += feature.units;
+  }
+  return toDrop;
+}
+
+/**
+ * `render` without the features of `dropped`, or `render` itself when it drops none.
+ * @perFrame
+ */
+export function fittedRender(render: SpecialisedRender, dropped: number): SpecialisedRender {
+  if (dropped === 0) return render;
+  const fitted: EverySpecialisedField = {
+    fog: render.fog,
+    directionalLights: render.directionalLights,
+    sky: render.sky,
+    screenSpaceEffects: fittedScreenSpace(render.screenSpaceEffects, dropped),
+    volumetricFog: (dropped & VOLUMETRIC_FOG) === 0 ? render.volumetricFog : undefined,
+    holdsDecals: (dropped & DECALS) === 0 && render.holdsDecals,
+    holdsReflectionProbes: (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes !== false,
+    drawsDirectionalSoftShadows:
+      (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows,
+    quality: render.quality,
+    usesLightmap: render.usesLightmap,
+    pairedLights: fittedPairedLights(render.pairedLights, dropped),
+    drawsAreaLights: (dropped & AREA_LIGHTS) === 0 && render.drawsAreaLights,
+  };
+  return fitted;
+}
+
+/** @perFrame */
+function fittedScreenSpace(
+  effects: ScreenSpaceEffects | undefined,
+  dropped: number
+): ScreenSpaceEffects | undefined {
+  if (!effects || (dropped & SCREEN_SPACE) === 0) return effects;
+  const keepsOcclusion = (dropped & SSAO) === 0;
+  const keepsReflection = (dropped & SSR) === 0;
+  return {
+    showsOcclusion: keepsOcclusion && effects.showsOcclusion,
+    occlusion: keepsOcclusion ? effects.occlusion : null,
+    lightAffect: effects.lightAffect,
+    aoChannelAffect: effects.aoChannelAffect,
+    indirectLight: (dropped & SSIL) === 0 ? effects.indirectLight : null,
+    reflection: keepsReflection ? effects.reflection : null,
+    reflectionMipLevel: keepsReflection ? effects.reflectionMipLevel : null,
+    resolvesReflection: keepsReflection && effects.resolvesReflection,
+  };
+}
+
+/** @perFrame */
+function fittedPairedLights(lights: PairedLights | undefined, dropped: number): PairedLights | undefined {
+  if (!lights || (dropped & PAIRED_LIGHTS) === 0) return lights;
+  return {
+    hasProjector: (dropped & LIGHT_PROJECTORS) === 0 && lights.hasProjector,
+    hasSoftShadows: (dropped & POSITIONAL_SOFT_SHADOWS) === 0 && lights.hasSoftShadows,
+  };
+}
+
+/** A lightmap is never dropped, but its two units change what the other features must free. */
+const LIGHTMAP_KEY = 1 << DROP_ORDER.length;
+
+/** What one spatial's colour programs drop to fit the device's texture units. */
+interface TextureUnitFit {
+  /** Written only by `dropNextFeatures`, never cleared: the features dropped for each render key. */
+  readonly dropped: Map<number, number>;
+  /** Written only by `fittedRenderOf`: the render the spatial's next program builds for. */
+  render: SpecialisedRender | null;
+  /** Written only by `dropNextFeatures`: the texture units of the device that refused a program. */
+  limit: number;
+}
+
+const fitOf = perObject((_spatial: TranspiledSpatial): TextureUnitFit => ({
+  dropped: new Map(),
+  render: null,
+  limit: 0,
+}));
+
+/** @perFrame */
+const renderKeyOf = (render: SpecialisedRender): number =>
+  shownFeatures(render) | (render.usesLightmap === true ? LIGHTMAP_KEY : 0);
+
+/**
+ * `render` without the features dropped for it, kept as the render the next program of `spatial` builds for.
+ * @perFrame
+ */
+export function fittedRenderOf(spatial: TranspiledSpatial, render: SpecialisedRender): SpecialisedRender {
+  const fit = fitOf(spatial);
+  fit.render = render;
+  if (fit.dropped.size === 0) return render;
+  return fittedRender(render, fit.dropped.get(renderKeyOf(render)) ?? 0);
+}
+
+/**
+ * Drops the next features of the last render of `spatial`: the render to specialise again, or null with none.
+ * @notPerFrame a program past the limit refits once for each build
+ */
+export function dropNextFeatures(
+  spatial: TranspiledSpatial,
+  samplers: number,
+  limit: number
+): SpecialisedRender | null {
+  const fit = fitOf(spatial);
+  const { render } = fit;
+  if (!render) return null;
+  const key = renderKeyOf(render);
+  const dropped = fit.dropped.get(key) ?? 0;
+  const toDrop = featuresToDrop(render, dropped, samplers - limit);
+  if (toDrop === 0) return null;
+  fit.dropped.set(key, dropped | toDrop);
+  fit.limit = limit;
+  return render;
+}
+
+/** The features the program of the last render of a spatial draws without, and the device's limit. */
+export interface TextureUnitDrop {
+  readonly features: readonly string[];
+  readonly limit: number;
+}
+
+/**
+ * What the last render of `spatial` drops, or null when it drops nothing.
+ * @notPerFrame read once for each program three keys
+ */
+export function textureUnitDropOf(spatial: TranspiledSpatial): TextureUnitDrop | null {
+  const { render, dropped, limit } = fitOf(spatial);
+  const bits = render ? (dropped.get(renderKeyOf(render)) ?? 0) : 0;
+  if (bits === 0) return null;
+  const features = DROP_ORDER.filter(({ bit }) => (bits & bit) !== 0).map(({ name }) => name);
+  return { features, limit };
+}

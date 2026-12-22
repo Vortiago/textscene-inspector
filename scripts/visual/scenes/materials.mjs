@@ -107,6 +107,8 @@ export const MATERIAL_SCENES = [
   { name: 'material-subsurface-scattering', file: 'unit-material-subsurface-scattering.tscn' },
   // The variables: subsurf_scatter_skin_mode and its transmittance. Godot 4.6.3: 0 px over 2/255, max 1.
   { name: 'material-subsurface-scattering-skin', file: 'unit-material-subsurface-scattering-skin.tscn' },
+  // The variables: every map under every scene feature, 33 samplers on 32 units. Godot 4.6.3: 3506 px, max 15.
+  { name: 'material-every-map-every-feature', file: 'unit-material-every-map-every-feature.tscn' },
   // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255..
   {
     name: 'material-standard-material-shading-lit',

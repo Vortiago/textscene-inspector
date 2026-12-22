@@ -13,6 +13,7 @@ import {
 } from '../../shaders/fault/shaderRefusal.js';
 import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { isEmulatedPoints } from './pointSurface.js';
+import { warnOfDroppedFeatures } from './textureUnitWarning.js';
 import { withGodotSurface } from './godotSurfaceWrite.js';
 import { followWithAddedPasses } from '../../shaders/spatial/compatibility/addedPassDraw.js';
 import {
@@ -152,7 +153,10 @@ export function spatialSurfaceOf(
     holdsDecals: false,
     holdsReflectionProbes: false,
   };
-  spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
+  spatial.material.onBeforeProgram = (draw) => {
+    specialiseKeyedDraw(draw, state);
+    warnOfDroppedFeatures(shader, spatial);
+  };
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
     beforeEachDraw(spatial, drawSurface, state);
