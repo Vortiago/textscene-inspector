@@ -259,17 +259,14 @@ describe('a composite with a per-COMPONENT bound', () => {
     expect(reported?.message).not.toContain('2147483648');
   });
 
-  it('reports an INT component outside the band int32 round-trips', () => {
-    // Nothing writes `4294967296`; the engine holds the wrap of it, which is
-    // the alteration tier and not a value this linter names.
-    const reported = bounded('size', 'Vector3i(4294967296, 1, 1)', 1);
+  it.each(['4294967295', '4294967296'])('reports the INT component %s, which int32 wraps', (component) => {
+    const reported = bounded('size', `Vector3i(${component}, 1, 1)`, 1);
     expect(reported).toBeAtTier('error');
     expect(reported?.code).toBe('INVALID_SIZE_VALUE');
   });
 
   it('leaves an integer spelling every component fits to the bound', () => {
-    // `Vector3i(4294967295, …)` is -1 to the engine, which is below the floor.
-    expect(bounded('size', 'Vector3i(4294967295, 1, 1)', 1)).toBeAtTier('warning');
+    expect(bounded('size', 'Vector3i(-1, 1, 1)', 1)).toBeAtTier('warning');
     expect(bounded('size', 'Vector3i(1, 1, 1)', 1)).toBeNull();
   });
 });

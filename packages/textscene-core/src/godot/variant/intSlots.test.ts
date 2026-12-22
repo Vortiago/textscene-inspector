@@ -15,10 +15,28 @@ import {
   slotComponents,
   slotComponentsAltered,
   slotFlags,
+  statedComponent,
   storedInt,
   storedVector2i,
 } from './intSlots.js';
 import { slotTupleRegex } from './number.js';
+
+describe('statedComponent', () => {
+  it('reads the int32 a component states', () => {
+    expect(statedComponent('5.9')).toBe(5);
+    expect(statedComponent('-2147483648')).toBe(-2147483648);
+  });
+
+  it('is null where Godot stores another number', () => {
+    expect(statedComponent('4294967295')).toBeNull();
+    expect(statedComponent('2147483648')).toBeNull();
+  });
+
+  it('is null for a non-finite and a missing capture', () => {
+    expect(statedComponent('inf')).toBeNull();
+    expect(statedComponent(undefined)).toBeNull();
+  });
+});
 
 describe('storedInt — a capture the composite grammar already matched', () => {
   it('narrows to int32, so the previewer and the linter agree', () => {
@@ -135,10 +153,13 @@ describe('slotComponentsAltered — a composite in a FLOAT slot', () => {
 
   it('is false for an int spelling every component fits', () => {
     expect(altered('Vector3i(3, 4, 5)')).toBe(false);
-    // Wrapping is a spelling Godot's own serialiser writes, not an alteration.
-    expect(altered('Vector3i(4294967295, 0, 0)')).toBe(false);
     // Truncation toward zero is the `truncatedInt` warning's business, not this.
     expect(altered('Vector3i(1.5, 0, 0)')).toBe(false);
+  });
+
+  it('is true for an unsigned spelling, which Godot stores and writes as a negative', () => {
+    // Measured on 4.6.3: Node3D.position = Vector3i(4294967295, 0, 0) stores (-1, 0, 0).
+    expect(altered('Vector3i(4294967295, 0, 0)')).toBe(true);
   });
 
   it('answers only for a spelling the slot converts', () => {
@@ -197,7 +218,7 @@ describe('readSlotTuple — the one read of a composite in a FLOAT slot', () => 
   });
 
   it('narrows a Vector2i spelling to the int32 pair Godot stores', () => {
-    expect(readSlotTuple('Vector2i(4294967295, 0.5)', 'Vector2', VECTOR2)).toEqual({
+    expect(readSlotTuple('Vector2i(-1, 0.5)', 'Vector2', VECTOR2)).toEqual({
       components: [-1, 0],
       altered: false,
     });

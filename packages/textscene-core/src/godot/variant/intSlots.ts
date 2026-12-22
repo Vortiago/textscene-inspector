@@ -8,8 +8,8 @@ import { compositeTypeName, isConvertedSpelling } from './variantConversion.js';
 import { INT32_MAX } from './intWidth.js';
 import type { IntWidth } from './intWidth.js';
 import {
-  isAlteredInt,
   parseSlotInt,
+  statedElement,
   statedFromFloat,
   storedFromFloat,
   storedLow32Bits,
@@ -44,33 +44,20 @@ export interface IntSlotRead {
  * The width goes in, not onto the result: `_to_int`'s FLOAT branch is undefined
  * outside the target type's range, so a uint32 `seed = 4294967295.0` is legal.
  */
-export function readIntSlot(
-  value: string,
-  max?: number | null,
-  width?: IntWidth,
-  /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
-  alwaysFloatBranch = false
-): IntSlotRead {
+export function readIntSlot(value: string, max?: number | null, width?: IntWidth): IntSlotRead {
   const asFloat = scalarSlotValue(value);
   if (asFloat === null) return { asFloat: null, stored: null };
-  return { asFloat, stored: statedFromFloat(asFloat, value, width ?? slotWidth(max), alwaysFloatBranch) };
+  return { asFloat, stored: statedFromFloat(asFloat, value, width ?? slotWidth(max)) };
 }
 
-/**
- * The int a rule may compare, or `null` for anything it must not: an unreadable literal, and one the
- * file does not state ({@link isAlteredInt}), where phase 1 already reports the alteration and a
- * second finding over the wrapped number would repeat it. `whenAbsent` stands for a missing key, where
- * Godot's default is not zero (`hframes` is 1). The renderer reads {@link slotInt}.
- */
+/** The int a rule may compare, or null where the text is unreadable or Godot stores another number. */
 export function ruleInt(
   raw: string | undefined,
   whenAbsent: number | null = null,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
-  alwaysFloatBranch = false
+  width: IntWidth = 'int32'
 ): number | null {
   if (raw === undefined) return whenAbsent;
-  const { stored } = readIntSlot(raw, null, width, alwaysFloatBranch);
+  const { stored } = readIntSlot(raw, null, width);
   return stored === null || Number.isNaN(stored) ? null : stored;
 }
 
@@ -84,12 +71,10 @@ export function ruleInt(
 export function slotInt(
   raw: string | undefined,
   whenAbsent: number | null = null,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
-  alwaysFloatBranch = false
+  width: IntWidth = 'int32'
 ): number | null {
   if (raw === undefined) return whenAbsent;
-  const parsed = parseSlotInt(raw, width, alwaysFloatBranch);
+  const parsed = parseSlotInt(raw, width);
   return parsed === null || Number.isNaN(parsed) ? null : parsed;
 }
 
@@ -130,12 +115,7 @@ export function slotCount(raw: string | undefined, whenAbsent = 0): number | nul
   return nonNegativeCount(slotInt(raw, whenAbsent), whenAbsent);
 }
 
-/**
- * One matched component of an `i`-suffixed composite as the int32 Godot stores (`vector2i.h:56-57`),
- * or `null` when no int32 holds it. Narrowed, so renderer and linter read one number. It takes a
- * capture the finite grammar matched: text from a file goes through {@link parseGodotInt}.
- * Whether the file states that number is {@link isAlteredInt}.
- */
+/** A matched component as the int32 Godot stores (vector2i.h:56-57), or null where the cast is undefined. */
 export function storedInt(
   text: string | undefined,
   /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
@@ -143,6 +123,12 @@ export function storedInt(
 ): number | null {
   const stored = storedFromFloat(matchedFloat(text ?? ''), text ?? '', 'int32', alwaysFloatBranch);
   return Number.isNaN(stored) ? null : stored;
+}
+
+/** @canonical A component of an `i`-suffixed composite for a rule or a bound, null where Godot stores another */
+export function statedComponent(text: string | undefined): number | null {
+  const stated = statedElement(matchedFloat(text ?? ''));
+  return Number.isNaN(stated) ? null : stated;
 }
 
 /** The `Vector2i` slot grammar: every spelling `can_convert_strict` converts into it. */
@@ -203,7 +189,7 @@ export function slotComponentsAltered(
   captures: readonly (string | undefined)[]
 ): boolean {
   if (!isConvertedSpelling(floatTypeName, compositeTypeName(literal))) return false;
-  return captures.some((capture) => isAlteredInt(matchedFloat(capture ?? ''), capture ?? '', 'int32'));
+  return captures.some((capture) => statedComponent(capture) === null);
 }
 
 /** A composite literal in a FLOAT slot, as every reader of one sees it. */

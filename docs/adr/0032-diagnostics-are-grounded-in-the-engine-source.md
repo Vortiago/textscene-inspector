@@ -230,10 +230,13 @@ with a double constant can refuse the constant itself: float32 stores `0.01` bel
 (`godot/variant/intReader.ts`) answers what Godot stores. An INT literal wraps to the slot's
 width (`T(_data._int)`, `variant.h:367-368`), so `Vector2i(4294967296, 5)` stores `(0, 5)`, and the
 renderer draws that. A FLOAT literal converts only inside the width's range, because the
-conversion is undefined outside it (`variant.h:369-370`). `isAlteredInt` answers whether the file
-states the stored number: an INT literal outside the band the slot round-trips is an alteration,
-an error. The linter reads through `statedFromFloat` and `ruleInt`, which give no number for
-an altered literal, so a bound cannot pass it and the alteration finding is the only one reported.
+conversion is undefined outside it (`variant.h:369-370`). `statedFromFloat` answers whether the
+file states the stored number: an INT literal outside the band the slot round-trips is an alteration,
+an error. It gives no number for an altered literal, so a bound cannot pass it and the alteration
+finding is the only one reported. A scalar 32-bit slot round-trips both spellings of a bit pattern,
+because some getters write it unsigned. An array element and a component of `Vector2i`, `Vector3i` and
+`Rect2i` do not: Godot writes each from an `int32_t` (`variant_parser.cpp:2044-2060`, `:2428`), so
+`statedElement` calls `4294967295` there an alteration of the -1 it stores.
 
 The guard counts hand-rolled validators, not only those built through the DSL. A sweep
 keyed on the DSL alone reads zero while a hand-rolled validator ships an invented bound.

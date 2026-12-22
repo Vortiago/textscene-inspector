@@ -7,7 +7,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isAlteredInt, parseGodotInt, readerLimitedInt, storedLow32Bits } from './intReader.js';
+import {
+  parseGodotInt,
+  readerLimitedInt,
+  statedElement,
+  statedFromFloat,
+  storedLow32Bits,
+} from './intReader.js';
 
 describe('an INT-typed literal', () => {
   // `token_text.as_int()` (variant_parser.cpp:489) yields an int64, and
@@ -30,16 +36,30 @@ describe('an INT-typed literal', () => {
 
   it('is an alteration outside the band the slot round-trips, and not inside it', () => {
     // The linter asks whether the file states the stored number (ADR-0032), apart from what is stored.
-    expect(isAlteredInt(4294967296, '4294967296', 'int32')).toBe(true);
-    expect(isAlteredInt(-3000000000, '-3000000000', 'int32')).toBe(true);
-    expect(isAlteredInt(4294967295, '4294967295', 'int32')).toBe(false);
-    expect(isAlteredInt(-1, '-1', 'uint32')).toBe(false);
-    expect(isAlteredInt(4294967297, '4294967297', 'int64')).toBe(false);
+    expect(statedFromFloat(4294967296, '4294967296', 'int32')).toBeNaN();
+    expect(statedFromFloat(-3000000000, '-3000000000', 'int32')).toBeNaN();
+    expect(statedFromFloat(4294967295, '4294967295', 'int32')).toBe(-1);
+    expect(statedFromFloat(-1, '-1', 'uint32')).toBe(4294967295);
+    expect(statedFromFloat(4294967297, '4294967297', 'int64')).toBe(4294967297);
   });
 
   it('is an alteration for a FLOAT outside the range, which stays unreadable', () => {
-    expect(isAlteredInt(3e9, '3e9', 'int32')).toBe(true);
-    expect(isAlteredInt(5.5, '5.5', 'int32')).toBe(false);
+    expect(statedFromFloat(3e9, '3e9', 'int32')).toBeNaN();
+    expect(statedFromFloat(5.5, '5.5', 'int32')).toBe(5);
+  });
+
+  it('is an alteration for an element past int32, whose writer has one spelling of each bit pattern', () => {
+    // Measured on 4.6.3: PackedInt32Array(2147483648, 4294967295) stores (-2147483648, -1).
+    expect(statedElement(2147483648)).toBeNaN();
+    expect(statedElement(4294967295)).toBeNaN();
+    expect(statedElement(2147483647)).toBe(2147483647);
+    expect(statedElement(-2147483648)).toBe(-2147483648);
+  });
+
+  it('keeps an int64 element and refuses a non-finite one', () => {
+    expect(statedElement(4294967295, 'int64')).toBe(4294967295);
+    expect(statedElement(Infinity)).toBeNaN();
+    expect(statedElement(NaN)).toBeNaN();
   });
 
   it('wraps the unsigned spelling Godot writes for a negative', () => {
@@ -132,10 +152,10 @@ describe('a byte slot', () => {
     // No opposite-spelling band here: the writer emits `itos` off a
     // `const uint8_t *` (variant_parser.cpp:2408), so no Godot-written file
     // holds a negative byte and 255 is an alteration of -1, not its spelling.
-    for (const spelling of ['256', '300', '1000000000', '-1']) {
-      expect(isAlteredInt(Number(spelling), spelling, 'uint8')).toBe(true);
+    for (const byte of [256, 300, 1000000000, -1]) {
+      expect(statedElement(byte, 'uint8')).toBeNaN();
     }
-    expect(isAlteredInt(255, '255', 'uint8')).toBe(false);
+    expect(statedElement(255, 'uint8')).toBe(255);
   });
 
   it('refuses a FLOAT literal outside a byte, where the conversion is undefined', () => {

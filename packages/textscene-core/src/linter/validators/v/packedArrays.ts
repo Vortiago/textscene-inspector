@@ -1,7 +1,7 @@
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import { propertyError } from '../propertyError.js';
 import { parseGodotFloat, TSCN_FLOAT_RE } from '../../../godot/variant/number.js';
-import { readerLimitedInt, statedFromFloat } from '../../../godot/variant/intReader.js';
+import { readerLimitedInt, statedElement } from '../../../godot/variant/intReader.js';
 import {
   packedArrayBody,
   packedArrayForms,
@@ -18,6 +18,14 @@ import { markIntSlot } from '../intSlot.js';
 import { formatCode, valueCode } from './codes.js';
 import { accepts, shape } from './grounding.js';
 import { arrayLiteralElements, scalarCombinators } from './scalars.js';
+
+/** What each element width calls its type in a message. */
+const ELEMENT_HOLDERS: Readonly<Record<IntWidth, string>> = {
+  uint8: 'byte',
+  int32: '32-bit integer',
+  uint32: 'unsigned 32-bit integer',
+  int64: '64-bit integer',
+};
 
 /** What is wrong with one element of a packed INT array, and which element. */
 interface BadIntElement {
@@ -65,7 +73,7 @@ function scanIntElements(body: string | readonly string[], width: IntWidth = 'in
     // (`variant_parser.cpp:600`) into a `Vector<uint8_t>` (`:650`) through
     // `Variant::operator uint8_t()` (`variant.cpp:1519-1521`), so Godot alters
     // `300`, `-1` and `1000000000` to 44, 255 and 0.
-    const stored = statedFromFloat(asFloat, text, width);
+    const stored = statedElement(asFloat, width);
     if (Number.isNaN(stored)) {
       const kind = readerLimitedInt(asFloat, text, width) ? 'beyondReader' : 'unstorable';
       return { error: { kind, text }, truncated: null };
@@ -92,7 +100,6 @@ export function badIntElement(
   width: IntWidth = 'int32'
 ): { error: ParseError | null; truncated: ParseError | null } {
   const { error, truncated } = scanIntElements(body, width);
-  const holder = width === 'uint8' ? 'byte' : 'integer';
   return {
     error:
       error === null
@@ -116,7 +123,7 @@ export function badIntElement(
             : propertyError(
                 key,
                 line,
-                `Property '${propertyName}' has an element no ${holder} can hold: "${error.text}"`,
+                `Property '${propertyName}' has an element no ${ELEMENT_HOLDERS[width]} can hold: "${error.text}"`,
                 codes.value,
                 'error'
               ),

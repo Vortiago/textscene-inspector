@@ -22,11 +22,11 @@ const UNSTORABLE = ['1e20'] as const;
 /** Everything an int slot must refuse, whatever its width. */
 const REFUSED = [...NON_FINITE, ...UNSTORABLE];
 
-/**
- * Past every 32-bit spelling, so refusable only by a 32-bit slot. A `BitField<T>` is
- * int64 and stores this exactly, so the population below is split on the tag's `width`.
- */
+/** Past every 32-bit spelling. An int64 slot stores it as written, so the sweep splits on `width`. */
 const PAST_32_BIT = '4294967296';
+
+/** Unsigned spellings of an int32 pattern. variant_parser.cpp:2044-2060 and :2428 write an int32_t signed. */
+const PAST_INT32 = ['2147483648', '4294967295'] as const;
 
 /**
  * Outside a byte, both ways: `_parse_byte_array` (`variant_parser.cpp:600`) reads into a
@@ -125,6 +125,22 @@ describe('a literal an INT slot cannot hold', () => {
       .map(({ at }) => at)
       .sort();
     expect(silent).toEqual([]);
+  });
+
+  it.each(PAST_INT32)('is an error from every int32 element and component (%s)', (spelling) => {
+    const parts = intSlots.filter(
+      ({ validator }) =>
+        validator.intSlot!.width === 'int32' && probe(validator.accepts!, spelling) !== spelling
+    );
+    expect(parts.length).toBeGreaterThan(20);
+
+    const notRefused = parts
+      .filter(
+        ({ key, validator }) => validator(key, probe(validator.accepts!, spelling), 1)?.severity !== 'error'
+      )
+      .map(({ at }) => at)
+      .sort();
+    expect(notRefused).toEqual([]);
   });
 
   it.each(PAST_BYTE)('is an error from every byte slot, outside a byte (%s)', (spelling) => {

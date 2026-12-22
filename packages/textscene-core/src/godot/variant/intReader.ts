@@ -42,13 +42,8 @@ function asStoredInt(num: number): number {
 }
 
 /** The stored integer for a read `asFloat`, or `null` where the tokenizer read nothing. */
-function storedOrNull(
-  asFloat: number | null,
-  literal: string,
-  width: IntWidth,
-  alwaysFloatBranch: boolean
-): number | null {
-  return asFloat === null ? null : storedFromFloat(asFloat, literal, width, alwaysFloatBranch);
+function storedOrNull(asFloat: number | null, literal: string, width: IntWidth): number | null {
+  return asFloat === null ? null : storedFromFloat(asFloat, literal, width);
 }
 
 /**
@@ -60,34 +55,19 @@ function storedOrNull(
  *
  * @canonical An integer from the file
  */
-export function parseGodotInt(
-  value: string,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}. */
-  alwaysFloatBranch = false
-): number | null {
+export function parseGodotInt(value: string, width: IntWidth = 'int32'): number | null {
   // No grammar pre-test or trim: `parseGodotFloat` applies TSCN_FLOAT_RE and trims, and this runs
   // once per packed-array element. `FLOAT_TYPED` looks for `.` or `e`, never whitespace, so the raw
   // text answers it.
-  return storedOrNull(parseGodotFloat(value), value, width, alwaysFloatBranch);
+  return storedOrNull(parseGodotFloat(value), value, width);
 }
 
 /**
  * {@link parseGodotInt} for a property write, which converts a BOOL as 1 or 0 (`variant.h:365-366`):
  * `z_index = true` stores 1.
  */
-export function parseSlotInt(
-  value: string,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}. */
-  alwaysFloatBranch = false
-): number | null {
-  return storedOrNull(scalarSlotValue(value), value, width, alwaysFloatBranch);
-}
-
-/** Whether the tokenizer typed the literal FLOAT, which picks the `_to_int` branch. */
-function isFloatBranch(literal: string, alwaysFloatBranch: boolean): boolean {
-  return alwaysFloatBranch || FLOAT_TYPED.test(literal);
+export function parseSlotInt(value: string, width: IntWidth = 'int32'): number | null {
+  return storedOrNull(scalarSlotValue(value), value, width);
 }
 
 /** The digits of an INT token, which `inf` and `nan` are not. */
@@ -133,7 +113,7 @@ export function storedFromFloat(
 ): number {
   const stored = asStoredInt(asFloat);
   if (!Number.isSafeInteger(stored)) return alwaysFloatBranch ? NaN : wrapLongIntToken(literal, width);
-  if (isFloatBranch(literal, alwaysFloatBranch)) {
+  if (alwaysFloatBranch || FLOAT_TYPED.test(literal)) {
     const [low, high] = REPRESENTABLE[width];
     if (stored < low || stored > high) return NaN;
   }
@@ -146,29 +126,26 @@ export function narrowFloatToInt32(value: number): number {
   return Number.isNaN(stored) ? INT32_MIN : stored;
 }
 
-/** {@link storedFromFloat}, or NaN where the file does not state the number (ADR-0032). */
-export function statedFromFloat(
-  asFloat: number,
-  literal: string,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}. */
-  alwaysFloatBranch = false
-): number {
+/** The integer `asFloat` narrows to at `width`, or NaN outside the band where the file states it. */
+function statedWithin([low, high]: readonly [number, number], asFloat: number, width: IntWidth): number {
   const stored = asStoredInt(asFloat);
   if (!Number.isSafeInteger(stored)) return NaN;
-  const [low, high] = isFloatBranch(literal, alwaysFloatBranch) ? REPRESENTABLE[width] : ROUND_TRIPS[width];
   return stored < low || stored > high ? NaN : wrapToWidth(stored, width);
 }
 
-/** Whether the stored number differs from the one the file states: the finding ADR-0032 reports. */
-export function isAlteredInt(
-  asFloat: number,
-  literal: string,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}. */
-  alwaysFloatBranch = false
-): boolean {
-  return Number.isNaN(statedFromFloat(asFloat, literal, width, alwaysFloatBranch));
+/** {@link storedFromFloat}, or NaN where the file does not state the number (ADR-0032). */
+export function statedFromFloat(asFloat: number, literal: string, width: IntWidth = 'int32'): number {
+  const band = FLOAT_TYPED.test(literal) ? REPRESENTABLE[width] : ROUND_TRIPS[width];
+  return statedWithin(band, asFloat, width);
+}
+
+/**
+ * Its writer spells the C++ type's own sign (variant_parser.cpp:2044-2068, :2428), so -1 has one spelling.
+ *
+ * @canonical The integer an array element or a composite's component states, NaN where Godot stores another
+ */
+export function statedElement(asFloat: number, width: IntWidth = 'int32'): number {
+  return statedWithin(REPRESENTABLE[width], asFloat, width);
 }
 
 /**

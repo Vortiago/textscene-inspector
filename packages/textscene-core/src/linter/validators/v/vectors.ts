@@ -1,7 +1,7 @@
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import { propertyError } from '../propertyError.js';
 import { tupleComponent } from '../commonValidators.js';
-import { slotComponents, slotComponentsAltered, ruleInt } from '../../../godot/variant/intSlots.js';
+import { slotComponents, slotComponentsAltered, statedComponent } from '../../../godot/variant/intSlots.js';
 import { convertedSpelling, markIntSlot, truncatedComponent } from '../intSlot.js';
 import { floatTupleValidator, makeFloatTupleRegex } from '../floatTupleValidator.js';
 import {
@@ -137,13 +137,11 @@ function intTuple(
         );
       }
       const components = match.slice(1, arity + 1);
-      // A float spelling holds doubles, so every component takes the `double -> int32` branch.
-      const converted = isConvertedSpelling(typeName, compositeTypeName(value));
-      if (components.some((component) => ruleInt(component, null, 'int32', converted) === null)) {
+      if (components.some((component) => statedComponent(component) === null)) {
         return propertyError(
           key,
           line,
-          `Property '${name}' has a component no integer can hold, got: ${value}`,
+          `Property '${name}' has a component no 32-bit integer can hold, got: ${value}`,
           valueErrorCode,
           'error'
         );

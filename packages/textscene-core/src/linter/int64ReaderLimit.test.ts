@@ -29,7 +29,7 @@ describe('int64 slots past the reader’s range', () => {
     // The bare `[…]` spelling reads at int64; `PackedInt32Array(…)` is int32.
     const error = check('CodeEdit', 'line_length_guidelines', `[${PAST_DOUBLE}]`);
     expect(error).toBeAtTier('warning');
-    expect(error?.message).not.toContain('no integer can hold');
+    expect(error?.message).not.toContain('integer can hold');
     expect(error?.message).toContain('this linter reads exactly');
   });
 
@@ -66,13 +66,13 @@ describe('int64 slots past the reader’s range', () => {
   // A FLOAT past 2^63 has no defined conversion (variant.h:369-370).
   it('still errors past int64 itself, where the engine does alter the value', () => {
     expect(check('CodeEdit', 'line_length_guidelines', '[1e20]')).toBeAtTier('error');
-    expect(check('Label', 'autowrap_trim_flags', '1e20')).toBeAtTier('error');
+    expect(checkInt64('1e20')).toBeAtTier('error');
   });
 
   it('still errors on a non-finite literal in an int64 slot', () => {
     // `inf` reads (`variant_parser.cpp:701-707`) and is then altered on the
     // write, so this one is a genuine alteration at every width.
-    const error = check('Label', 'autowrap_trim_flags', 'inf');
+    const error = checkInt64('inf');
     expectError(error, 'cannot be stored in an integer slot');
   });
 });
