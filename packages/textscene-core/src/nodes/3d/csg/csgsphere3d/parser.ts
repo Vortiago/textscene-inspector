@@ -4,7 +4,8 @@ import type { ParsedHeading } from '../../../../parser/utils';
 import type { CSGSphere3DProperties } from './types';
 import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
 import { finishCsgParse } from '../sharedParser';
-import { boolOr, floatOr, intOr } from '../../../../parser/valueParsers';
+import { boolOr, settableRealOr } from '../../../../parser/valueParsers';
+import { flooredCount } from '../../../../resources/meshes/meshCounts';
 
 /** Godot CSGSphere3D defaults. */
 const DEFAULTS = {
@@ -23,9 +24,20 @@ export function parseCSGSphere3D(
 
   const result: CSGSphere3DProperties = {
     ...geometry,
-    radius: floatOr(properties.radius, DEFAULTS.radius, 'CSGSphere3D'),
-    radialSegments: intOr(properties.radial_segments, DEFAULTS.radialSegments, 'CSGSphere3D'),
-    rings: intOr(properties.rings, DEFAULTS.rings, 'CSGSphere3D'),
+    // csg_shape.cpp:1478, :1489 and :1499
+    radius: settableRealOr(
+      properties.radius,
+      DEFAULTS.radius,
+      { min: Number.MIN_VALUE },
+      'CSGSphere3D radius'
+    ),
+    radialSegments: flooredCount(
+      properties.radial_segments,
+      4,
+      DEFAULTS.radialSegments,
+      'CSGSphere3D radial_segments'
+    ),
+    rings: flooredCount(properties.rings, 1, DEFAULTS.rings, 'CSGSphere3D rings'),
     smoothFaces: boolOr(properties.smooth_faces, DEFAULTS.smoothFaces, 'CSGSphere3D smooth_faces'),
     flipFaces: boolOr(properties.flip_faces, DEFAULTS.flipFaces, 'CSGSphere3D flip_faces'),
   };

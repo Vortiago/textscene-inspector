@@ -23,6 +23,7 @@ import {
   nonNegativeSizeOr,
   settableIntOr,
   settableFloatOr,
+  settableRealOr,
   parseNonEmptyAabb,
   parseOptionalAabb,
   parseOptionalRect2,
@@ -313,6 +314,24 @@ describe('settableNonNegative / nonNegativeOr', () => {
     expect(nonNegativeOr('nope', 0.5, 'Shape')).toBe(0.5);
     expect(Number.isNaN(nonNegativeOr('nope', 0.5, 'Shape'))).toBe(false);
     expect(warnSpy).toHaveBeenCalled();
+  });
+});
+
+describe('settableRealOr', () => {
+  it('judges the single a `float` setter compares, not the written double', () => {
+    // 0.01 as a float is 0.00999999977, below the double 0.01 of `ERR_FAIL_COND(p < 0.01)`.
+    expect(settableRealOr('0.01', 360, { min: 0.01, max: 360 }, 'spin')).toBe(360);
+    expect(settableRealOr('360.00001', 90, { min: 0.01, max: 360 }, 'spin')).toBe(360);
+    expect(settableRealOr('1e-50', 0.5, { min: Number.MIN_VALUE }, 'radius')).toBe(0.5);
+  });
+
+  it('stores a value in the range at single precision', () => {
+    expect(settableRealOr('0.1', 1, { min: 0.001 }, 'depth')).toBe(Math.fround(0.1));
+  });
+
+  it('keeps the default for an absent and for an unparseable value', () => {
+    expect(settableRealOr(undefined, 0.5, { min: 0 }, 'depth')).toBe(0.5);
+    expect(settableRealOr('nope', 0.5, { min: 0 }, 'depth')).toBe(0.5);
   });
 });
 

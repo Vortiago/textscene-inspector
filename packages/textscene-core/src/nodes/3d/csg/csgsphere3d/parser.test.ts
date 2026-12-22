@@ -49,4 +49,16 @@ describe('parseCSGSphere3D', () => {
     });
     expect(props.radius).toBe(0.5);
   });
+
+  // Godot 4.6.3 printed each stored value after it loaded the written one.
+  it.each([
+    ['radius', 'radius', { 0: 0.5, '-1': 0.5, '1e-50': 0.5, 2.5: 2.5 }],
+    ['radial_segments', 'radialSegments', { '-3': 4, 2: 4, 4.9: 4, 5: 5, 200: 200 }],
+    ['rings', 'rings', { '-3': 1, 0: 1, 1: 1, 2: 2, 200: 200 }],
+  ] as const)('stores %s as its setter does past an end', (property, field, stored) => {
+    for (const [written, value] of Object.entries(stored)) {
+      const props = parseCSGSphere3D(heading('CSGSphere3D', { name: 'S' }), { [property]: written });
+      expect([written, props[field]]).toEqual([written, value]);
+    }
+  });
 });

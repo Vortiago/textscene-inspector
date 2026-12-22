@@ -76,7 +76,7 @@ const DEGENERATE_SPHERE_SCENE = `[gd_scene format=3]
 [node name="Box" type="CSGBox3D" parent="."]
 
 [node name="Sphere" type="CSGSphere3D" parent="."]
-radial_segments = 2
+rings = 1
 `;
 
 const NO_MESH_ROOT_WITH_CHILD_SCENE = `[gd_scene format=3]
@@ -173,7 +173,7 @@ describe('a CSG node with an empty brush', () => {
     expect(seen).toEqual({ Root: false, 'Root/Box': false });
   });
 
-  it('warns on a sphere too coarse to build a face', async () => {
+  it('warns on a sphere with one ring, which has no face (csg_shape.cpp:1329)', async () => {
     const seen = await emptyShapes(DEGENERATE_SPHERE_SCENE, ['Root/Sphere']);
 
     expect(seen['Root/Sphere']).toBe(true);

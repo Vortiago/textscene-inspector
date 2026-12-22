@@ -244,6 +244,16 @@ export function settableFloatOr(
   return unlessRefused(floatOr(value, fallback, context), fallback, range, context);
 }
 
+/** @canonical A `float` setter that refuses a value: {@link settableFloatOr} judged on the single it stores. */
+export function settableRealOr(
+  value: string | undefined,
+  fallback: number,
+  range: SetterRange,
+  context = 'value'
+): number {
+  return unlessRefused(realOr(value, fallback, context), fallback, range, context);
+}
+
 function unlessRefused(
   value: number,
   fallback: number,
