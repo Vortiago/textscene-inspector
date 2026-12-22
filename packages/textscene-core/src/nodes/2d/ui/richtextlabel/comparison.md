@@ -12,10 +12,15 @@ renders_as: a run of shaped text with per-span styling
 RichTextLabel lays out a run of rich text. With `bbcode_enabled` the previewer styles a
 subset of BBCode inline (ADR-0003).
 
+A `normal` StyleBox, from an override or a Theme, draws under the text over the whole control
+(`rich_text_label.cpp:2561`). Its margins inset the text rect, where the lines wrap and align (`:158-160`), and add to the
+minimum size (`:8037-8046`). A `focus` StyleBox draws only on the control that has the focus (`:2563`), so the previewer
+never draws it.
+
 Each `\n` ends a paragraph (`rich_text_label.cpp:4016-4053`). Under FILL, from `horizontal_alignment` or a
 `[fill]` tag, the previewer fits the lines of each paragraph to the text rect by `justification_flags`
 (`text_paragraph.cpp:234-292`). The default flags, 163, skip the last line of a paragraph and fit a
-single-line paragraph (`rich_text_label.h:582`). The fit width is the control's width truncated to a whole
+single-line paragraph (`rich_text_label.h:582`). The fit width is the text rect's width truncated to a whole
 pixel (`rich_text_label.h:672`).
 The pen of a line sums its advances in 32-bit float from the line's offset, across its style runs
 (`rich_text_label.cpp:1155,1508`). So a glyph near a quarter pixel picks the same raster as in Godot (`text_server_adv.cpp:4024`).
@@ -50,11 +55,11 @@ nothing is cut.
 (`rich_text_label.h:195-197`). A negative `line_separation` leaves both out after the last line in the height that
 `fit_content` and `vertical_alignment` read. The scroll range counts them always (`rich_text_label.cpp:555,2606-2612,7498-7503`).
 
-With `scroll_active` true, text taller than the rect shows the vertical scrollbar over the right edge of
-the rect. The text wraps beside the bar (`rich_text_label.cpp:3801-3830`). A right-to-left layout mirrors
-the bar to the left edge and starts every line after it (`:990-996`). `scroll_following` scrolls the text
-to its foot (`:3827-3828`). A line that starts below the rect or ends above it is never drawn
-(`:973,978-981`), whether or not the control clips.
+With `scroll_active` true, text taller than the control shows the vertical scrollbar over the right edge of
+the control. The text wraps beside the bar (`rich_text_label.cpp:3801-3830`). A right-to-left layout mirrors
+the bar to the left edge and starts every line after it (`:990-996`). A page of the bar is as tall as the text rect
+(`:3826`). `scroll_following` scrolls the text to its foot (`:3827-3828`). A line that starts below the text rect or ends
+above the control is never drawn (`:965,973,978-981`), whether or not the control clips.
 
 `[font_size=N]` sizes its text when N is above 0, over the size of an enclosing `[b]` or `[i]` (`rich_text_label.cpp:639-641`).
 Line height and wrapping follow. `[outline_size=N]` and `[outline_color=C]` draw a ring under the glyphs, and a negative

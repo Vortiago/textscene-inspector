@@ -39,8 +39,9 @@ import {
 } from './nativeSolver';
 import { type ParsedImageAlignment, type ParsedImgTag } from './bbcode';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
+import { flatStyleBox } from '../../../../r3f/controls/native/styleBoxFlat';
 import { resolveRichTextFaces, richTextStylesInUse } from './styleFaces';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import type { RichTextReveal } from './visibleCharacters';
 import { AutowrapMode, VisibleCharactersBehavior } from '../../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../../godot/classdb/enumNames.js';
@@ -203,6 +204,39 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
     });
     expect(wrapped.y).toBe(2 * OWN_LINE_PITCH);
     expect(wrapped.x).toBe(1);
+  });
+
+  // Every arm adds the minimum size of the box (`rich_text_label.cpp:8037-8046`).
+  describe('with a normal box that has margins', () => {
+    const normal = flatStyleBox(WHITE, { contentMargin: { left: 10, top: 12, right: 14, bottom: 5 } });
+    const padded = (props: Partial<RichTextLabelProperties>) => node(props, { styleBoxes: { normal } });
+
+    it('adds the margins without fit_content', () => {
+      expect(richTextLabelMinimumSize(padded({ text: 'AB' }), ctx())).toEqual({ x: 24 + 1, y: 17 });
+      expect(richTextLabelMinimumSize(padded({ text: 'AB', autowrapMode: 0 }), ctx())).toEqual({
+        x: 24,
+        y: 17,
+      });
+    });
+
+    it('adds the margins to the text under fit_content, and to no text', () => {
+      const fitted = padded({ text: 'AB', autowrapMode: 0, fitContent: true });
+      expect(richTextLabelMinimumSize(fitted, ctx())).toEqual({
+        x: 24 + AB_SHAPED_WIDTH,
+        y: 17 + OWN_LINE_PITCH,
+      });
+      expect(richTextLabelMinimumSize(padded({ fitContent: true }), ctx())).toEqual({ x: 25, y: 17 });
+    });
+
+    it('wraps the text in the text rect of the resolved width (rich_text_label.cpp:3844,3873)', () => {
+      const heightAt = (w: number) =>
+        richTextLabelMinimumSize(padded({ fitContent: true, text: 'AB AB' }), {
+          ...ctx(),
+          tentativeRect: () => ({ x: 0, y: 0, w, h: 400 }),
+        }).y;
+      expect(heightAt(24 + 50)).toBe(17 + OWN_LINE_PITCH);
+      expect(heightAt(24 + 30)).toBe(17 + 2 * OWN_LINE_PITCH);
+    });
   });
 
   it('fit_content + autowrap ON: the FIRST pass, with no resolved width yet, reports the unwrapped height', () => {
@@ -1557,7 +1591,7 @@ describe('underlineRectPx', () => {
       'quad spans 18.4765625..19.4765625 (rich_text_label.cpp:1243-1244: MAX(1.0, uth) floors ' +
       '0.390625 to a 1px width, centred on the segment), which contains exactly one pixel centre, 18.5.',
     () => {
-      const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1);
+      const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1, VECTOR2_ZERO);
       expect(rect).not.toBeNull();
       expect(rect!.topPx).toBe(18);
       expect(rect!.heightPx).toBe(1);
@@ -1565,25 +1599,25 @@ describe('underlineRectPx', () => {
   );
 
   it('is one row LOWER at 18px, where the same quad spans 18.5986..19.5986 and the only centre inside it is 19.5 — the half-a-stroke rebase (sfobjs.c:1424-1425) is what decides which of the two rows, so dropping it moves the rule visibly', () => {
-    const rect = underlineRectPx(GLYPHS, 18, METRICS_18, 1);
+    const rect = underlineRectPx(GLYPHS, 18, METRICS_18, 1, VECTOR2_ZERO);
     expect(rect!.topPx).toBe(19);
     expect(rect!.heightPx).toBe(1);
   });
 
   it("tracks the line's own baseline exactly — the same offset from it at every line ascent, the invariant a fractional line origin would break", () => {
     for (const ascentPx of [17, 18, 20, 26]) {
-      expect(underlineRectPx(GLYPHS, ascentPx, METRICS_16, 1)!.topPx).toBe(ascentPx);
+      expect(underlineRectPx(GLYPHS, ascentPx, METRICS_16, 1, VECTOR2_ZERO)!.topPx).toBe(ascentPx);
     }
   });
 
   it('scales the stroke by the theme base scale before the 1 px floor (rich_text_label.cpp:1243): at scale 2 and 32 px, 0.78125 grows to 1.5625 and covers two rows', () => {
-    const rect = underlineRectPx(GLYPHS, 35, { positionPx: 1.953125, thicknessPx: 0.78125 }, 2);
+    const rect = underlineRectPx(GLYPHS, 35, { positionPx: 1.953125, thicknessPx: 0.78125 }, 2, VECTOR2_ZERO);
     expect(rect!.topPx).toBe(36);
     expect(rect!.heightPx).toBe(2);
   });
 
   it('snaps a genuinely thick rule to every row its quad covers, never to a fixed 1: a 3px stroke centred at 18.9765625 spans 17.4765625..20.4765625, whose covered centres are 17.5, 18.5 and 19.5 (20.5 falls outside)', () => {
-    const rect = underlineRectPx(GLYPHS, 18, { positionPx: 0.9765625, thicknessPx: 3 }, 1);
+    const rect = underlineRectPx(GLYPHS, 18, { positionPx: 0.9765625, thicknessPx: 3 }, 1, VECTOR2_ZERO);
     expect(rect!.topPx).toBe(17);
     expect(rect!.heightPx).toBe(3);
   });
@@ -1602,15 +1636,28 @@ describe('underlineRectPx', () => {
       ],
       18,
       METRICS_16,
-      1
+      1,
+      VECTOR2_ZERO
     );
     // ceil(10.4-0.5)=10 .. ceil(23.2-0.5)-1=22: columns 10..22 inclusive.
     expect(rect!.x0).toBe(10);
     expect(rect!.x1).toBe(23);
   });
 
+  it('covers the columns the stroke has in the control, where the text rect starts at a fraction', () => {
+    // 16.75 to 29.75 covers the columns 17 to 29, which stand 10.25 to 23.25 past 6.75.
+    const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1, { x: 6.75, y: 0 });
+    expect([rect!.x0, rect!.x1]).toEqual([10.25, 23.25]);
+  });
+
+  it('covers the row the stroke has in the control, where the line starts at a fraction', () => {
+    // 4.75 + 18.4765625 = 23.2265625 to 24.2265625 covers row 23, which stands 18.25 past 4.75.
+    const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1, { x: 0, y: 4.75 });
+    expect([rect!.topPx, rect!.heightPx]).toEqual([18.25, 1]);
+  });
+
   it('returns null for an empty glyph list (nothing to underline)', () => {
-    expect(underlineRectPx([], 18, METRICS_16, 1)).toBeNull();
+    expect(underlineRectPx([], 18, METRICS_16, 1, VECTOR2_ZERO)).toBeNull();
   });
 });
 
@@ -1761,13 +1808,13 @@ describe('RichTextLabel paragraph alignment', () => {
 
     it('halves the slack for CENTER and takes all of it for BOTTOM', () => {
       // 300 - 3 * 23 = 231 of slack.
-      expect(lineTops('A\nB\nC', 1, 300)).toEqual([115, 138, 161]);
+      expect(lineTops('A\nB\nC', 1, 300)).toEqual([115.5, 138.5, 161.5]);
       expect(lineTops('A\nB\nC', 2, 300)).toEqual([231, 254, 277]);
     });
 
     it('spreads the slack between the gaps for FILL, without truncating the gap', () => {
       // `float vsep` (`:1628`), not Label's `int`: 115.5 per gap puts the third line at 46 + 231.
-      expect(lineTops('A\nB\nC', 3, 300)).toEqual([0, 138, 277]);
+      expect(lineTops('A\nB\nC', 3, 300)).toEqual([0, 138.5, 277]);
     });
 
     // `[font_size][/font_size][p]` leaves an empty text buffer: no height, but a line for `lines` (`:1643-1648`).
@@ -1814,6 +1861,28 @@ describe('RichTextLabel paragraph alignment', () => {
         scrollOffsetPx: 29,
       });
       expect(placements.map((p) => p.lineTopPx)).toEqual([-6, 17]);
+    });
+
+    describe('below the top margin of a normal box', () => {
+      const topsBelow = (boxTopPx: number, fields: { boxHeightPx: number; scrollOffsetPx?: number }) => {
+        const { runs, layout } = singleRun('A\nB\nC', 0);
+        return layoutRichTextRuns(runs, layout, { boxWidthPx: 0, boxTopPx, ...fields }).map(
+          (p) => p.lineTopPx
+        );
+      };
+
+      it('starts the lines at the top of the text rect, fraction included', () => {
+        expect(topsBelow(12, { boxHeightPx: 300 })).toEqual([12, 35, 58]);
+        expect(topsBelow(4.75, { boxHeightPx: 300 })).toEqual([4.75, 27.75, 50.75]);
+      });
+
+      it('draws no line at or below the bottom of the text rect (rich_text_label.cpp:965,973)', () => {
+        expect(topsBelow(12, { boxHeightPx: 46 })).toEqual([12, 35]);
+      });
+
+      it('draws a line that has scrolled into the top margin (rich_text_label.cpp:978)', () => {
+        expect(topsBelow(12, { boxHeightPx: 40, scrollOffsetPx: 23 })).toEqual([-11, 12, 35]);
+      });
     });
 
     it('stays TOP-aligned when the text is TALLER than its box, whatever the alignment', () => {
@@ -1865,7 +1934,7 @@ describe('RichTextLabel paragraph alignment', () => {
     });
 
     it('aligns a shown prefix inside the box by the height of the whole text', () => {
-      // CENTER puts the 69px text of three lines at 115 in a 300px box; the one-line prefix alone would sit at 138.
+      // CENTER puts the 69px text of three lines at 115.5 in a 300px box, and one line alone at 138.5.
       const { runs, layout } = singleRun('A', 0);
       const [placement] = layoutRichTextRuns(runs, layout, {
         boxWidthPx: 0,
@@ -1873,7 +1942,7 @@ describe('RichTextLabel paragraph alignment', () => {
         verticalAlignment: 1,
         fullText: { heightPx: 69, lineCount: 3 },
       });
-      expect(placement!.lineTopPx).toBe(115);
+      expect(placement!.lineTopPx).toBe(115.5);
     });
   });
 });
@@ -2176,8 +2245,8 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
     expect(lineTopsOf('A一\nA一', TALL_BOX_PX)).toEqual([0, 32]);
   });
 
-  it('steps the wrapped lines of one paragraph by the bare 31.5 px, drawn at its floor', () => {
-    expect(lineTopsOf('A一 A一', 40)).toEqual([0, 31]);
+  it('steps the wrapped lines of one paragraph by the bare 31.5 px', () => {
+    expect(lineTopsOf('A一 A一', 40)).toEqual([0, 31.5]);
   });
 });
 
@@ -2254,9 +2323,9 @@ describe('line_separation and paragraph_separation', () => {
   it('aligns by the content height (rich_text_label.cpp:2606-2637)', () => {
     // Slack: 300 - 129 = 171 for OPEN, and 300 - 97 = 203 for TIGHT.
     const at = (verticalAlignment: number) => ({ boxHeightPx: 300, verticalAlignment });
-    expect(lineTops('A\nB\nC', OPEN, at(1))).toEqual([85, 128, 171]);
+    expect(lineTops('A\nB\nC', OPEN, at(1))).toEqual([85.5, 128.5, 171.5]);
     expect(lineTops('A\nB\nC', OPEN, at(2))).toEqual([171, 214, 257]);
-    expect(lineTops('A\nB\nC', OPEN, at(3))).toEqual([0, 128, 257]);
+    expect(lineTops('A\nB\nC', OPEN, at(3))).toEqual([0, 128.5, 257]);
     expect(lineTops('A\nB\nC', TIGHT, at(2))).toEqual([203, 240, 277]);
   });
 

@@ -46,17 +46,29 @@ function shapingOf(text: string, separations = NO_SEPARATIONS) {
 
 const shapeAt = shapingOf(TEXT);
 
+type LabelBox = Parameters<typeof shapeBesideScrollBar>[1];
+
+/** A left-to-right label of `size` with an empty `normal` box, that scrolls by no property. */
+function labelBox({ w, h }: { w: number; h: number }, fields: Partial<LabelBox> = {}): LabelBox {
+  return {
+    w,
+    h,
+    textRect: { x: 0, y: 0, w, h },
+    scrollActive: true,
+    rtl: false,
+    scrollFollowing: false,
+    scrollFollowingVisibleCharacters: false,
+    ...fields,
+  };
+}
+
 function wrappedLines(
-  box: { w: number; h: number },
+  size: { w: number; h: number },
   scrollActive: boolean,
   rtl = false,
   scrollFollowing = false
 ) {
-  const shaped = shapeBesideScrollBar(
-    shapeAt,
-    { ...box, scrollActive, rtl, scrollFollowing, scrollFollowingVisibleCharacters: false },
-    BAR
-  );
+  const shaped = shapeBesideScrollBar(shapeAt, labelBox(size, { scrollActive, rtl, scrollFollowing }), BAR);
   return { ...shaped, lines: shaped.layout.lines.map(visualChars) };
 }
 
@@ -121,14 +133,7 @@ describe('shapeBesideScrollBar (rich_text_label.cpp:3801-3830)', () => {
   // rect. `Range` clamps the value to `min` after `max - page` (`range.cpp:192-196`).
   it('keeps the text at its top when the text beside the bar is shorter than the rect', () => {
     const shorterBeside = (wrapWidthPx: number) => shapeAt(wrapWidthPx < 160 ? 1000 : wrapWidthPx);
-    const box = {
-      w: 160,
-      h: 40,
-      scrollActive: true,
-      rtl: false,
-      scrollFollowing: true,
-      scrollFollowingVisibleCharacters: false,
-    };
+    const box = labelBox({ w: 160, h: 40 }, { scrollFollowing: true });
     expect(shapeBesideScrollBar(shorterBeside, box, BAR).scrollOffsetPx).toBe(0);
   });
 
@@ -165,14 +170,7 @@ describe('shapeBesideScrollBar with separations', () => {
   const following = (separations: typeof NO_SEPARATIONS, h: number) =>
     shapeBesideScrollBar(
       shapingOf(TEXT, separations),
-      {
-        w: 160,
-        h,
-        scrollActive: true,
-        rtl: false,
-        scrollFollowing: true,
-        scrollFollowingVisibleCharacters: false,
-      },
+      labelBox({ w: 160, h }, { scrollFollowing: true }),
       BAR
     );
 
@@ -205,18 +203,7 @@ describe('shapeBesideScrollBar with separations', () => {
       showsBar: true,
     },
   ])('gives a label with no text a bar only for its separations: $name', ({ separations, h, showsBar }) => {
-    const { scrollBar } = shapeBesideScrollBar(
-      shapingOf('', separations),
-      {
-        w: 140,
-        h,
-        scrollActive: true,
-        rtl: false,
-        scrollFollowing: false,
-        scrollFollowingVisibleCharacters: false,
-      },
-      BAR
-    );
+    const { scrollBar } = shapeBesideScrollBar(shapingOf('', separations), labelBox({ w: 140, h }), BAR);
     expect(scrollBar !== null).toBe(showsBar);
   });
 });
@@ -229,12 +216,9 @@ describe('shapeBesideScrollBar with separations', () => {
 describe('shapeBesideScrollBar with scroll_following_visible_characters (rich_text_label.cpp:2659-2667)', () => {
   const FIVE_PARAGRAPHS = Array.from({ length: 5 }, () => TEXT).join('\n');
 
-  function followingVisibleCharacters(text: string, box: { w: number; h: number }, scrollActive = true) {
-    return shapeBesideScrollBar(
-      shapingOf(text),
-      { ...box, scrollActive, rtl: false, scrollFollowing: false, scrollFollowingVisibleCharacters: true },
-      BAR
-    );
+  function followingVisibleCharacters(text: string, size: { w: number; h: number }, scrollActive = true) {
+    const box = labelBox(size, { scrollActive, scrollFollowingVisibleCharacters: true });
+    return shapeBesideScrollBar(shapingOf(text), box, BAR);
   }
 
   it('shows the bar and wraps beside it when the text fits the rect', () => {
@@ -262,5 +246,48 @@ describe('shapeBesideScrollBar with scroll_following_visible_characters (rich_te
     );
     expect(scrollBar).toBeNull();
     expect(scrollOffsetPx).toBe(100);
+  });
+});
+
+// The bar reads the size of the control, not of the text rect (`rich_text_label.cpp:3805,3846,8211-8213`).
+describe('shapeBesideScrollBar with a normal box that has margins', () => {
+  /** A 160 px wide text rect 10 px in from the left and 12 px from the top. */
+  const inset = (h: number, fields: Partial<LabelBox> = {}) =>
+    shapeBesideScrollBar(
+      shapeAt,
+      labelBox({ w: 184, h }, { textRect: { x: 10, y: 12, w: 160, h: h - 17 }, ...fields }),
+      BAR
+    );
+
+  it('wraps in the text rect beside the bar, which stays at the edge of the control', () => {
+    const { wrapWidthPx, scrollBar } = inset(60);
+    expect(wrapWidthPx).toBe(152);
+    expect(scrollBar?.rect).toEqual({ x: 176, y: 0, w: 8, h: 60 });
+  });
+
+  it('shows the bar only for a text taller than the control, not than the text rect', () => {
+    expect(inset(69).scrollBar).toBeNull();
+    expect(inset(68).scrollBar).not.toBeNull();
+  });
+
+  it('scrolls by a page as tall as the text rect, bar or no bar', () => {
+    expect(inset(60, { scrollFollowing: true }).scrollOffsetPx).toBe(69 - 43);
+    expect(inset(69, { scrollFollowing: true }).scrollOffsetPx).toBe(69 - 52);
+  });
+
+  it('scrolls by the whole text where the margins leave no page (range.cpp:255)', () => {
+    expect(inset(10, { scrollFollowing: true }).scrollOffsetPx).toBe(69);
+  });
+
+  it('starts the lines at the left margin, after a bar that an RTL layout mirrors to the left', () => {
+    expect(inset(80).textOriginXPx).toBe(10);
+    expect(inset(60, { rtl: true }).textOriginXPx).toBe(18);
+  });
+
+  it('wraps at a whole pixel width', () => {
+    const textRect = { x: 0.5, y: 0, w: 159.5, h: 80 };
+    expect(shapeBesideScrollBar(shapeAt, labelBox({ w: 160, h: 80 }, { textRect }), BAR).wrapWidthPx).toBe(
+      159
+    );
   });
 });

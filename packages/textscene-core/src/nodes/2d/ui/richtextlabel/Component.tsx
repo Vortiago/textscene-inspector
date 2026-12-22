@@ -17,6 +17,7 @@ import {
   useWorldClipPlanes,
 } from '../../../../r3f/controls/native/controlClipping';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
+import { mayDrawStyleBox, StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { useIconOverride } from '../../../../r3f/controls/native/useIconTexture';
 import { useNodeReference } from '../../../../resources/reading';
 import { useByValue } from '../../../../r3f/hooks/useByValue';
@@ -43,6 +44,7 @@ import {
 } from './nativeSolver';
 import { resolveRichTextFaces, richTextStylesInUse } from './styleFaces';
 import { shapeBesideScrollBar } from './scrollBar';
+import { richTextLabelStyleBox, richTextLabelTextRect, richTextWrapWidthPx } from './textRect';
 import { scrollBarMinimumSize } from '../shared/scrollBarSolver';
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
 import { countedCharacters, richTextReveal, truncateRunsToCharacters } from './visibleCharacters';
@@ -130,14 +132,12 @@ interface RichTextBodyProps extends NativeControlComponentProps {
   clippingPlanes: readonly THREE.Plane[];
 }
 
-/**
- * The text of `solveNode` shaped to wrap in `rect`, beside the scrollbar where there is one. The
- * faces are read in the render body, not in a `useMemo`: see Label's Component.tsx.
- */
+/** Reads the faces in the render body, not in a `useMemo`: a loaded font fills its cache in place. */
 function useShapedRichText(
   solveNode: SolveNode,
   props: RichTextLabelProperties,
   rect: Rect2,
+  textRect: Rect2,
   textTheme: ResolvedTextTheme
 ) {
   // Equal runs prove equal input: shaping reads the node only through the runs, faces and options.
@@ -146,14 +146,15 @@ function useShapedRichText(
       styledTextRuns(solveNode, props, textTheme.color, textTheme.fontSizePx, wrapWidthPx),
     [solveNode, props, textTheme.color, textTheme.fontSizePx]
   );
-  const runsAtRectWidth = useByValue(
-    useMemo(() => runsAt(rect.w), [runsAt, rect.w]),
+  const fullWidthPx = richTextWrapWidthPx(textRect, 0);
+  const runsAtFullWidth = useByValue(
+    useMemo(() => runsAt(fullWidthPx), [runsAt, fullWidthPx]),
     sameData
   );
   const verticalBarBoxes = useByValue(internalScrollBarBoxes(solveNode).vertical, sameData);
   // The width `shapeBesideScrollBar` wraps at when the bar shows (`:3805`).
-  const besideBarWidthPx = rect.w - scrollBarMinimumSize(true, verticalBarBoxes).x;
-  const readsBoxWidth = props.scrollActive && runsReadBoxWidth(runsAtRectWidth);
+  const besideBarWidthPx = richTextWrapWidthPx(textRect, scrollBarMinimumSize(true, verticalBarBoxes).x);
+  const readsBoxWidth = props.scrollActive && runsReadBoxWidth(runsAtFullWidth);
   const runsBesideBar = useByValue(
     useMemo(
       () => (readsBoxWidth ? runsAt(besideBarWidthPx) : null),
@@ -163,7 +164,7 @@ function useShapedRichText(
   );
   // RichTextLabel's own default is WORD_SMART (`rich_text_label.h:557`), not Label's OFF.
   const autowrapMode = clampAutowrapMode(props.autowrapMode, RICH_TEXT_LABEL_DEFAULT_AUTOWRAP);
-  const stylesInUse = useMemo(() => richTextStylesInUse(runsAtRectWidth), [runsAtRectWidth]);
+  const stylesInUse = useMemo(() => richTextStylesInUse(runsAtFullWidth), [runsAtFullWidth]);
   const faces = resolveRichTextFaces(solveNode, stylesInUse);
   const { normal, bold, italic, boldItalic } = faces;
   const { lineSeparationPx, paragraphSeparationPx } = richTextSeparations(solveNode);
@@ -172,12 +173,21 @@ function useShapedRichText(
     () => ({
       w: rect.w,
       h: rect.h,
+      textRect,
       scrollActive: props.scrollActive,
       scrollFollowing: props.scrollFollowing,
       scrollFollowingVisibleCharacters: props.scrollFollowingVisibleCharacters,
       rtl,
     }),
-    [rect.w, rect.h, props.scrollActive, props.scrollFollowing, props.scrollFollowingVisibleCharacters, rtl]
+    [
+      rect.w,
+      rect.h,
+      textRect,
+      props.scrollActive,
+      props.scrollFollowing,
+      props.scrollFollowingVisibleCharacters,
+      rtl,
+    ]
   );
 
   const shapeAtWidth = useCallback(
@@ -214,11 +224,11 @@ function useShapedRichText(
   const runsOfWidth = useCallback(
     (wrapWidthPx: number) => {
       // Runs that read no box width serve every width.
-      if (wrapWidthPx === rect.w || !runsBesideBar) return runsAtRectWidth;
+      if (wrapWidthPx === fullWidthPx || !runsBesideBar) return runsAtFullWidth;
       if (wrapWidthPx === besideBarWidthPx) return runsBesideBar;
-      throw new Error(`expected a wrap width of ${rect.w} or ${besideBarWidthPx}, got ${wrapWidthPx}`);
+      throw new Error(`expected a wrap width of ${fullWidthPx} or ${besideBarWidthPx}, got ${wrapWidthPx}`);
     },
-    [rect.w, runsAtRectWidth, besideBarWidthPx, runsBesideBar]
+    [fullWidthPx, runsAtFullWidth, besideBarWidthPx, runsBesideBar]
   );
   const shaped = useMemo(
     () =>
@@ -277,6 +287,9 @@ function RichTextBody({
   const props = painterView<RichTextLabelProperties>(solveNode);
   const toItemLinear = useItemLinearColorOf();
   const textTheme = useMemo(() => richTextLabelTextTheme(solveNode, props), [solveNode, props]);
+  const styleBox = richTextLabelStyleBox(solveNode);
+  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
+  const textRect = useMemo(() => richTextLabelTextRect(styleBox, ownRect), [styleBox, ownRect]);
   const underlineAlpha = richTextLabelUnderlineAlpha(solveNode);
   const underlineOrder = aboveOutlinedRunRenderOrder(renderOrder); // rich_text_label.cpp:1244,1258,1571
 
@@ -291,7 +304,7 @@ function RichTextBody({
     textOriginXPx,
     scrollOffsetPx,
     scrollBar,
-  } = useShapedRichText(solveNode, props, rect, textTheme);
+  } = useShapedRichText(solveNode, props, rect, textRect, textTheme);
 
   // The alignment property and the `[center]`/`[right]`/`[left]`/`[fill]` tags
   // (`rich_text_label.cpp:5681-5696`) resolve through one `_find_alignment`
@@ -300,7 +313,8 @@ function RichTextBody({
     () =>
       layoutRichTextRuns(shown?.runs ?? runs, shown?.layout ?? layout, {
         boxWidthPx: wrapWidthPx,
-        boxHeightPx: rect.h,
+        boxHeightPx: textRect.h,
+        boxTopPx: textRect.y,
         scrollOffsetPx,
         horizontalAlignment: props.horizontalAlignment,
         verticalAlignment: props.verticalAlignment,
@@ -315,7 +329,7 @@ function RichTextBody({
       contentHeightPx,
       reveal,
       wrapWidthPx,
-      rect.h,
+      textRect,
       scrollOffsetPx,
       props.horizontalAlignment,
       props.verticalAlignment,
@@ -324,6 +338,9 @@ function RichTextBody({
 
   return (
     <>
+      {mayDrawStyleBox(styleBox) && (
+        <StyleBoxQuad styleBox={styleBox} color={tint.own} rect={ownRect} renderOrder={renderOrder} />
+      )}
       <CanvasItemGroup position={[textOriginXPx, 0, 0]}>
         {placements.map((placement, index) => {
           const y = placement.lineTopPx;
@@ -357,7 +374,8 @@ function RichTextBody({
                 placement.layout.lines[0]!.glyphs,
                 placement.layout.lines[0]!.ascentPx,
                 placement.underline,
-                theme.scale
+                theme.scale,
+                { x: textOriginXPx, y }
               )
             : null;
           return (

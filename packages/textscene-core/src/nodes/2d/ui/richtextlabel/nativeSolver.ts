@@ -14,11 +14,14 @@ import type { TscnNode } from '../../../../parser/types';
 import { perObject } from '@textscene/utils/perObject';
 import type {
   MinimumSizeFn,
+  SolveContext,
   TextureSlotRequest,
   TextureSlotsFn,
 } from '../../../../r3f/controls/native/solverRegistry';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { contentMarginSize } from '../../../../r3f/controls/native/styleBoxFlat';
+import { richTextLabelStyleBox, richTextLabelTextRect, richTextWrapWidthPx } from './textRect';
 import {
   clampAutowrapMode,
   shapeText,
@@ -318,8 +321,15 @@ function contentWidthPx(layout: TextLayoutResult): number {
   return widestPx;
 }
 
-/** `rich_text_label.cpp:8036-8047`. The default theme's `normal` is empty, so it adds nothing. */
+/** `sb_min_size` plus the text (`rich_text_label.cpp:8036-8047`). */
 export const richTextLabelMinimumSize: MinimumSizeFn = (n, ctx) => {
+  const boxSize = contentMarginSize(richTextLabelStyleBox(n));
+  const { x, y } = richTextMinimumSize(n, ctx);
+  return { x: x + boxSize.x, y: y + boxSize.y };
+};
+
+/** The minimum size of the text alone. */
+function richTextMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   const props = n.node.properties as RichTextLabelProperties;
   const autowrapMode = clampAutowrapMode(props.autowrapMode, RICH_TEXT_LABEL_DEFAULT_AUTOWRAP);
   const wraps = autowrapMode !== AutowrapMode.AUTOWRAP_OFF;
@@ -330,7 +340,9 @@ export const richTextLabelMinimumSize: MinimumSizeFn = (n, ctx) => {
 
   // Read whatever the autowrap: a `%`-form `[img]` resolves against the
   // paragraph width, `undefined` on the first pass.
-  const availableWidthPx = ctx.tentativeRect?.(n)?.w;
+  const tentativeRect = ctx.tentativeRect?.(n);
+  const availableWidthPx =
+    tentativeRect && richTextWrapWidthPx(richTextLabelTextRect(richTextLabelStyleBox(n), tentativeRect), 0);
   const { fontSizePx, color } = richTextLabelTextTheme(n, props);
   const runs = styledTextRuns(n, props, color, fontSizePx, availableWidthPx);
   const text = plainTextOf(runs);
@@ -344,10 +356,7 @@ export const richTextLabelMinimumSize: MinimumSizeFn = (n, ctx) => {
   // and faces do not fit `TextMeasurer`.
   if (!ctx.measureText) return { x: 0, y: 0 };
 
-  // Wrapped at the control's width: `_validate_line_caches` resizes the lines, then
-  // `update_minimum_size()` runs under `fit_content` (`rich_text_label.cpp:3873,3880`).
-  // `tentativeRect` is `undefined` on the first pass, as in Godot's pre-resize state.
-  // The table's empty `RichTextLabel/normal` StyleBox makes the text rect the control's.
+  // The first pass has no `tentativeRect`, as before Godot's first resize (`rich_text_label.cpp:3873,3880`).
   const wrapWidthPx = wraps ? availableWidthPx : undefined;
   const layout = shapeRichText(runs, resolveRichTextFaces(n, richTextStylesInUse(runs)), {
     fontSizePx,
@@ -369,7 +378,7 @@ export const richTextLabelMinimumSize: MinimumSizeFn = (n, ctx) => {
     return { x: 1, y: measured.y };
   }
   return { x: measured.x, y: measured.y };
-};
+}
 
 // ── Draw time: BBCode to styled runs to per-line placements ──
 
@@ -1059,6 +1068,8 @@ function richTextVerticalOffsets(
 interface RichTextAlignment {
   boxWidthPx: number;
   boxHeightPx: number;
+  /** The top margin of the `normal` box above the text rect. Absent is 0. */
+  boxTopPx?: number;
   horizontalAlignment?: number;
   verticalAlignment?: number;
   /** How far the scroll value has moved the text up (`vofs`, `rich_text_label.cpp:1613`). Absent is 0. */
@@ -1103,7 +1114,7 @@ function firstDrawnParagraph(paragraphEndsPx: readonly number[], scrollOffsetPx:
 function drawnLineTopsPx(
   lines: readonly RichTextLineMetrics[],
   layout: RichTextLayout,
-  { boxHeightPx, verticalAlignment, scrollOffsetPx = 0, fullText }: RichTextAlignment
+  { boxHeightPx, boxTopPx = 0, verticalAlignment, scrollOffsetPx = 0, fullText }: RichTextAlignment
 ): (number | undefined)[] {
   const { paragraphEndsPx } = richTextLineTopsPx(lines, layout);
   const firstParagraph = firstDrawnParagraph(paragraphEndsPx, scrollOffsetPx);
@@ -1127,8 +1138,10 @@ function drawnLineTopsPx(
       isParagraphOver = isTextOver;
     }
     isParagraphOver ||= isBelowBox;
-    const isAboveBox = drawnTopPx + ascentPx + descentPx <= 0;
-    return isParagraphOver || isAboveBox ? undefined : drawnTopPx;
+    const topInControlPx = boxTopPx + drawnTopPx;
+    // Not above the text rect: a line can scroll into the top margin (`rich_text_label.cpp:978`).
+    const isAboveControl = topInControlPx + ascentPx + descentPx <= 0;
+    return isParagraphOver || isAboveControl ? undefined : topInControlPx;
   });
 }
 
@@ -1173,10 +1186,9 @@ export function layoutRichTextRuns(
 
   const placements: RichTextRunPlacement[] = [];
   perLine.forEach((segments, lineIndex) => {
-    const exactTopPx = lineTopsPx[lineIndex];
-    if (exactTopPx === undefined) return;
-    // Godot floors the glyph, not the line top (`text_server_adv.cpp:4083`).
-    const lineTopPx = Math.floor(exactTopPx);
+    // Fractional: Godot floors each glyph, not the line top (`text_server_adv.cpp:4083`).
+    const lineTopPx = lineTopsPx[lineIndex];
+    if (lineTopPx === undefined) return;
     const { ascentPx, descentPx, textAscentPx, textDescentPx } = lineMetrics[lineIndex]!;
     const lineWidthPx = shapedTextSizeWidthPx(layout.lines[lineIndex]?.widthPx ?? 0);
     const isRtl = isDrawnRtl(paragraphRunOf(lineIndex)?.bidi ?? {});
@@ -1244,7 +1256,7 @@ export function layoutRichTextRuns(
   return placements;
 }
 
-/** A `[u]` run's stroke rect, px, in `TextRun`'s pen space (Y-down, line-top-relative), on whole pixels. */
+/** In `TextRun`'s pen space (Y-down from the line top), on whole pixels of the control. */
 interface UnderlineRectPx {
   /** Left edge: the first column the first glyph's pen `x` covers, as `rich_text_label.cpp:1216-1244`'s `ul_start` sits at the pen, not the ink. */
   x0: number;
@@ -1266,25 +1278,25 @@ export function underlineRectPx(
   glyphs: readonly GlyphPlacement[],
   lineAscentPx: number,
   metrics: UnderlinePx,
-  baseScale: number
+  baseScale: number,
+  /** The place of the line's pen 0 and top in the control, whose own origin is on a whole pixel. */
+  linePx: Readonly<Vector2>
 ): UnderlineRectPx | null {
   if (glyphs.length === 0) return null;
 
   const first = glyphs[0]!;
   const last = glyphs[glyphs.length - 1]!;
-  const centerY = lineAscentPx + metrics.positionPx;
+  const centerY = linePx.y + lineAscentPx + metrics.positionPx;
   const widthPx = Math.max(1, metrics.thicknessPx * baseScale);
 
-  // Godot's un-antialiased quad on a canvas without MSAA covers whole rows, where
-  // this multisampled canvas would feather two. The snap holds because the origin
-  // (`controlPixelSnap.ts`) and every line top above are whole pixels.
+  // Godot's un-antialiased quad covers whole rows, where this multisampled canvas would feather two.
   const rows = coveredPixelRange(centerY - widthPx / 2, centerY + widthPx / 2);
-  const columns = coveredPixelRange(first.x, last.x + last.advance);
+  const columns = coveredPixelRange(linePx.x + first.x, linePx.x + last.x + last.advance);
 
   return {
-    x0: columns.first,
-    x1: columns.last + 1,
-    topPx: rows.first,
+    x0: columns.first - linePx.x,
+    x1: columns.last + 1 - linePx.x,
+    topPx: rows.first - linePx.y,
     heightPx: rows.last + 1 - rows.first,
   };
 }

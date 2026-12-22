@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { flatStyleBox } from '../../../../r3f/controls/native/styleBoxFlat';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import { ControlCanvasWalker } from '../../../../r3f/controls/native/ControlCanvasWalker';
@@ -695,6 +696,62 @@ describe('<RichTextLabel> — [img]', () => {
     const meshes = renderer.scene.findAllByType('Mesh').map((m) => m.instance as THREE.Mesh);
     expect(bundledRuns(renderer.scene)).toHaveLength(1);
     expect(meshes.some((mesh) => bundledRunOf(mesh) === undefined)).toBe(true);
+  });
+});
+
+describe('<RichTextLabel> with a normal box (rich_text_label.cpp:2561)', () => {
+  const RED = { r: 1, g: 0, b: 0, a: 1 };
+  const normal = flatStyleBox(RED, { contentMargin: { left: 10, top: 12, right: 14, bottom: 5 } });
+  const RECT: Rect2 = { x: 0, y: 0, w: 184, h: 60 };
+
+  /** The world place of the first text run. */
+  const textOriginOf = (renderer: Awaited<ReturnType<typeof render>>) => {
+    const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh) !== undefined)!;
+    const { x, y } = text.getWorldPosition(new THREE.Vector3());
+    return [x, y];
+  };
+
+  it('draws the box over the whole control, before the text', async () => {
+    const renderer = await render({ text: 'Hello' }, RECT, { styleBoxes: { normal } });
+    const [box, text] = meshesOf(renderer);
+    box!.geometry.computeBoundingBox();
+    const { min, max } = box!.geometry.boundingBox!;
+    expect([min.x, min.y, max.x, max.y]).toEqual([0, 0, RECT.w, RECT.h]);
+    expect(bundledRunOf(text!)).toBeDefined();
+  });
+
+  it('draws the box of a label with no text', async () => {
+    expect(meshesOf(await render({ text: '' }, RECT, { styleBoxes: { normal } }))).toHaveLength(1);
+  });
+
+  it('starts the text inside the margins of the box', async () => {
+    const renderer = await render({ text: 'Hello' }, RECT, { styleBoxes: { normal } });
+    expect(textOriginOf(renderer)).toEqual([10, -12]);
+  });
+
+  it('wraps the text beside its bar inside the margins, and keeps the bar at the edge of the control', async () => {
+    const text = 'Wave rift over quiet stone and amber light';
+    const renderer = await render({ text }, RECT, { styleBoxes: { normal } });
+    const lines = bundledRuns(renderer.scene).map((run) => run.layout.lines[0]!.text.trim());
+    expect(lines).toEqual(['Wave rift over', 'quiet stone and']);
+    const [track] = barMeshesOf(meshesOf(renderer)).tracks;
+    expect(track!.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(176, 6);
+  });
+
+  it('draws a rule at the exact place of its line, not on the whole pixel its glyphs floor to', async () => {
+    const fractional = flatStyleBox(RED, { contentMargin: { left: 6.25, top: 4.75, right: 0, bottom: 0 } });
+    const topOf = async (overrides: Partial<SolveNode>) => {
+      const renderer = await render({ text: '[hr align=left]', bbcodeEnabled: true }, RECT, overrides);
+      const rule = meshesOf(renderer).find((mesh) => mesh.geometry.type === 'PlaneGeometry')!;
+      return rule.getWorldPosition(new THREE.Vector3()).y;
+    };
+    expect(await topOf({ styleBoxes: { normal: fractional } })).toBeCloseTo((await topOf({})) - 4.75, 6);
+  });
+
+  it('draws the focus box in no state a scene loads in, since no Control has the focus (rich_text_label.cpp:2563)', async () => {
+    expect(meshesOf(await render({ text: 'Hello' }, RECT, { styleBoxes: { focus: normal } }))).toHaveLength(
+      1
+    );
   });
 });
 
