@@ -53,7 +53,7 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
   const rawTexture = drawn?.texture ?? null;
   const size = drawn?.size;
   const sheetCell = drawn?.sheetCell;
-  const asRegion = drawn?.isPlaceholder;
+  const asRegion = drawn?.isUncut;
   const isAtlas = drawn?.isAtlas;
 
   const draw = useMemo(

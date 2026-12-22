@@ -12,6 +12,7 @@ export function animatedSprite2DRectRegion(
   return {
     rect: spriteDestRect(w, h, props),
     source: { x: 0, y: 0, w, h },
-    clipUv: false,
+    // The default of `draw_rect_region`, which the draw leaves out (`texture.h:70`).
+    clipUv: true,
   };
 }

@@ -25,7 +25,7 @@ import { useProjectSettings } from '../../contexts/ProjectSettingsContext';
 import { themeIconSource } from './themeIconSource';
 import { urlTexture } from '../../../resources/formats/image/urlTexture';
 import type { SolveNode } from './solveTree';
-import { useRectTexture } from './rectTexture';
+import { reportedSizeOf, useRectTexture } from './rectTexture';
 
 /**
  * A vendored icon's pixels come from `themeIconSource` at the project's theme scale, sampled with the
@@ -89,7 +89,7 @@ export function useIconOverride(
     icon && holdsResource(icon.ref)
       ? referenceHeldBy(icon.ref, icon.resources, icon.isHeldLocally, icon.origin)
       : null;
-  const { texture, size, atlasCell, sheetCell, isPlaceholder, canvas, missing, textureOwner } =
+  const { texture, size, atlasCell, sheetCell, isUncut, uncutAtlas, canvas, missing, textureOwner } =
     useRectTexture(reference, { drawBase: true });
   // An AtlasTexture drops the tile flag, atlas_texture.cpp:166-178, renderer_canvas_render_rd.cpp:2420-2443
   const framed = !!options && 'region' in options;
@@ -101,13 +101,13 @@ export function useIconOverride(
   const naturalSize = size && iconSize({ x: size.width, y: size.height }, region);
   const drawSize = naturalSize && iconDrawSize(naturalSize, sheetCell);
   const draw =
-    drawSize && (region || (isPlaceholder && (sheetCell || method === 'draw_rect_region')))
+    drawSize && (region || (isUncut && (sheetCell || method === 'draw_rect_region')))
       ? iconRegion(method, drawSize, sheetCell, region)
       : undefined;
   const view = useWindowedCanvas2DTexture(
     texture,
     sampler,
-    draw?.source ?? tiled ?? (isPlaceholder || framed ? FULL_UV_WINDOW : null),
+    draw?.source ?? tiled ?? (isUncut || framed ? FULL_UV_WINDOW : null),
     textureOwner
   );
   if (!reference || missing) return undefined;
@@ -119,7 +119,7 @@ export function useIconOverride(
       scaleFrom: method === 'draw' ? undefined : drawSize,
       clipUv: draw.clipUv,
     };
-  const held = retainedImageSize(texture, view);
+  const held = reportedSizeOf(retainedImageSize(texture, view), uncutAtlas);
   return {
     texture: view,
     size: held ? iconSize({ x: held.width, y: held.height }, region) : naturalSize,

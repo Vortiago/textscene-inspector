@@ -61,8 +61,8 @@ export interface Texture2DResult {
   hasNoImage?: true;
   /** The declared size of an uncut placeholder sheet when the reader places its own atlas cell. */
   placeholderSheetSize?: ImageSize;
-  /** The original atlas when drawing a polygon directly on its sheet, canvas_item.cpp:970-991. */
-  polygonAtlas?: AtlasTextureData;
+  /** The atlas that `texture` is the uncut sheet of, for a polygon and for an outer CanvasTexture. */
+  uncutAtlas?: AtlasTextureData;
   /** The sheet size at draw time for a polygon whose UVs the atlas remaps. */
   polygonSheetSize?: ImageSize;
   /** The CanvasTexture the slot names, directly or in its resource file. */
@@ -107,6 +107,8 @@ export interface CanvasTextureAtlas {
 interface Texture2DDrawOptions extends TextureDrawOptions {
   /** A region reader can sample a placeholder directly, without rasterizing the logical cell. */
   readonly samplePlaceholderSheet?: boolean;
+  /** A canvas item binds an outer CanvasTexture by its RID, whose diffuse is the whole sheet. */
+  readonly bindsCanvasTexture?: boolean;
   readonly drawPolygon?: boolean;
 }
 
@@ -150,7 +152,9 @@ function useDrawnTexture2D(
   const uncut = options?.samplePlaceholderSheet && declaredSize;
   const polygon = options?.drawPolygon && atlas;
   // An outer CanvasTexture forwards the cell's size and the sheet's RID, canvas_item.cpp:1793.
-  const drawnAtlas = polygon || (uncut && slot.canvasOutsideAtlas) ? null : atlas;
+  const canvasSheet = slot.canvasOutsideAtlas && (uncut || options?.bindsCanvasTexture);
+  const uncutAtlas = polygon || (canvasSheet && !uncut) ? atlas : null;
+  const drawnAtlas = polygon || canvasSheet ? null : atlas;
   const cropped = useAtlasTextureCrop(uncut ? null : drawnAtlas, source, player, drawBase);
   const sheet = slot.result.texture;
   const sampled = drawnAtlas && !uncut ? cropped : sheet;
@@ -177,7 +181,7 @@ function useDrawnTexture2D(
     texture,
     size,
     ...(placeholderSheetSize && { placeholderSheetSize }),
-    ...(polygon && { polygonAtlas: polygon }),
+    ...(uncutAtlas && { uncutAtlas }),
     ...(polygon && !slot.canvasOutsideAtlas && { polygonSheetSize }),
     canvasTexture: slot.canvasTexture,
     ...(atlasCell && { atlasCell }),
@@ -355,12 +359,13 @@ export function useDecodedTexture2DSlot(
 ): Texture2DSlot {
   const peeled = useMemo(() => peelTexture2D(read), [read]);
   const { atlas, source: decoded } = peeled;
+  const canvasOutsideAtlas = !!(atlas && peeled.canvasTexture);
 
   // A ViewportTexture names a node, not a file, so it comes from the live registry. The hook runs
   // for every slot, as the rules of hooks ask, and idles on a null path.
   const animated = useAnimatedTexture(
     decoded?.form === 'animated' ? decoded : null,
-    drawBase === 'cell' ? !atlas : drawBase
+    drawBase === 'cell' ? !atlas || canvasOutsideAtlas : drawBase
   );
   const isViewport = decoded?.form === 'viewport';
   const isSetUp = isViewport && decoded.isSetUp;
@@ -396,7 +401,7 @@ export function useDecodedTexture2DSlot(
     source,
     sheetSize,
     declaredSize,
-    canvasOutsideAtlas: !!(atlas && peeled.canvasTexture),
+    canvasOutsideAtlas,
     namesCanvasTexture,
     canvasTexture,
     sourceForm: decoded?.form,

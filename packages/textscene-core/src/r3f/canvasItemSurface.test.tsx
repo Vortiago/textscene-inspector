@@ -99,6 +99,23 @@ describe('CanvasItemSurfaceSource', () => {
     expect(imageSize(surface?.normalMap.image)).toEqual({ width: 2, height: 4 });
   });
 
+  it('reads the whole sheet of a map that is an AtlasTexture', () => {
+    // `canvas_item.cpp:1807,1821`: the map goes by its `get_rid()`, which is the atlas's.
+    const cell = 'SubResource("AtlasTexture_cell")';
+    const surface = surfaceOf(
+      slot({ normal_texture: cell, specular_texture: cell }, [
+        ...MAP,
+        {
+          id: 'AtlasTexture_cell',
+          type: 'AtlasTexture',
+          data: { atlas: 'SubResource("GradientTexture2D_flat")', region: 'Rect2(1, 1, 2, 2)' },
+        },
+      ])
+    );
+    expect(imageSize(surface?.normalMap.image)).toEqual({ width: 4, height: 4 });
+    expect(imageSize(surface?.specularMap?.image)).toEqual({ width: 4, height: 4 });
+  });
+
   it('reads no normal map from a CanvasTexture, which Godot refuses to nest', () => {
     // `canvas_item.cpp:1801`: `set_normal_texture` refuses a CanvasTexture.
     const nested = slot({ normal_texture: 'SubResource("CanvasTexture_inner")' }, [

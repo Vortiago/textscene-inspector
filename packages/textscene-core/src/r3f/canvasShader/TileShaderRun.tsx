@@ -36,7 +36,10 @@ export function TileShaderRun({
   renderOrder,
   itemOrigin,
 }: TileShaderRunProps) {
-  const drawn = useCanvasItemTextureSampledBy(sampler, source.texture);
+  // Padding copies `get_image()`, the cell of an outer CanvasTexture (`tile_set.cpp:5625,5702`).
+  const drawn = useCanvasItemTextureSampledBy(sampler, source.texture, {
+    readsImage: source.usesTexturePadding,
+  });
   const { texture: runtimeAtlas, drawKey } = useRuntimeAtlasTexture(drawn, source);
   const isUnreadable = runtimeAtlas === 'unreadable';
   // An unpadded AtlasTexture draws its region from its whole atlas (`atlas_texture.cpp:180-191`).

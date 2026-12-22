@@ -18,11 +18,15 @@ import {
   type CanvasItemTextureSampler,
 } from '../../../../r3f/canvasItemTextureSampler';
 import { referenceKey, useNodeReference, type ScopedReference } from '../../../../resources/reading';
-import { drawOnSheet, useRectTexture, useRectTextureView } from '../../../../r3f/controls/native/rectTexture';
+import {
+  drawOnSheet,
+  reportedSizeOf,
+  useRectTexture,
+  useRectTextureView,
+} from '../../../../r3f/controls/native/rectTexture';
 import { retainedImageSize, useDrawnPixelWindow } from '../../../../r3f/useTextureView';
 import { hasChangingBacking } from '../../../../shaders/uniforms/changingBacking';
 import { fractionOfAtlas } from '../../../../r3f/textureAtlas/atlasFraction';
-import { atlasTextureSize } from '../../../../resources/textures/atlastexture/decode';
 import { canvasRegionUvWindow, FULL_UV_WINDOW, regionUvWindow } from '../../../../r3f/uvWindow';
 import { useUvWindow } from '../../../../r3f/useUvWindow';
 import { rangeRatio } from '../shared/range';
@@ -60,10 +64,10 @@ function useLayerTexture(
 ) {
   const drawPolygon = mode === 'polygon';
   const binding = useRectTexture(reference, { redraw, drawPolygon });
-  const { size: reported, sheetCell, isPlaceholder, canvas, polygonAtlas, polygonSheetSize } = binding;
+  const { size: reported, sheetCell, isUncut, canvas, uncutAtlas, polygonSheetSize } = binding;
   // A retained crop cannot stand in for its sheet while the sheet uploads, or vice versa.
   const owner = binding.textureOwner;
-  const cropped = !!binding.atlasCell && !isPlaceholder;
+  const cropped = !!binding.atlasCell && !isUncut;
   const textureOwner = useMemo(() => (cropped ? { owner } : owner), [cropped, owner]);
   const view = useCanvasItemViewSampler(useCanvasTextureSampler(sampler, canvas));
   // atlas_texture.cpp:158-164
@@ -79,7 +83,7 @@ function useLayerTexture(
   const source = binding.texture;
   // A static crop writes its own UVs, so request the final sampler before the upload.
   const direct = source && !source.isRenderTargetTexture && !hasChangingBacking(source);
-  const clamped = mode === 'linear' && direct && !isPlaceholder;
+  const clamped = mode === 'linear' && direct && !isUncut;
   const texture = useRectTextureView(
     { texture: source, textureOwner },
     clamped ? { ...view, wrap: THREE.ClampToEdgeWrapping } : window ? { ...view, window } : view
@@ -88,11 +92,10 @@ function useLayerTexture(
     const image = imageSize(texture?.image);
     const sampled = sizeWithArea(image);
     const held = retainedImageSize(source, texture);
-    const natural =
-      polygonAtlas && held ? (atlasTextureSize(polygonAtlas, held) ?? undefined) : (held ?? reported);
-    const size = mode === 'patch' && !isPlaceholder ? sampled : texture && sizeWithArea(natural);
+    const natural = reportedSizeOf(held, uncutAtlas) ?? reported;
+    const size = mode === 'patch' && !isUncut ? sampled : texture && sizeWithArea(natural);
     const polygonRegion =
-      polygonAtlas && polygonSheetSize && fractionOfAtlas(polygonAtlas.region, held ?? polygonSheetSize);
+      uncutAtlas && polygonSheetSize && fractionOfAtlas(uncutAtlas.region, held ?? polygonSheetSize);
     // A stretched draw takes a source without an area too, texture_progress_bar.cpp:424,479-487.
     const isEmptySource = mode === 'patch' && texture && natural && !sizeWithArea(natural);
     const sourceSize = isEmptySource ? { x: natural.width, y: natural.height } : size;
@@ -103,10 +106,10 @@ function useLayerTexture(
       size,
       sourceSize,
       polygonRegion,
-      textureSize: isPlaceholder ? sampled : size,
+      textureSize: isUncut ? sampled : size,
       sheetCell,
       icon,
-      isPlaceholder,
+      isUncut,
     };
   }, [
     source,
@@ -115,10 +118,10 @@ function useLayerTexture(
     direct,
     reported,
     mode,
-    isPlaceholder,
+    isUncut,
     sheetCell,
     icon,
-    polygonAtlas,
+    uncutAtlas,
     polygonSheetSize,
   ]);
 }
@@ -385,9 +388,9 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
   ]);
   const cropped = useCroppedTexture(
     progress,
-    isRadialMode && !progress.isPlaceholder ? undefined : progressRect?.region
+    isRadialMode && !progress.isUncut ? undefined : progressRect?.region
   );
-  const progressDrawn = isRadialMode && !progress.isPlaceholder ? progressTexture : cropped;
+  const progressDrawn = isRadialMode && !progress.isUncut ? progressTexture : cropped;
 
   return (
     <>

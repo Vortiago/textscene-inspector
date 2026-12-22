@@ -58,8 +58,8 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
   );
   const redraw = useByValue([frameProps, props.centered, props.offset, props.flip_h, props.flip_v], sameData);
   const windowOf = useCallback(
-    ({ source, size, hasNoImage }: LoadedCanvasMeshTexture) => {
-      return frameUvWindow(source ?? undefined, frameProps, hasNoImage ? size : undefined);
+    ({ source, size, isUncut }: LoadedCanvasMeshTexture) => {
+      return frameUvWindow(source ?? undefined, frameProps, isUncut ? size : undefined);
     },
     [frameProps]
   );
