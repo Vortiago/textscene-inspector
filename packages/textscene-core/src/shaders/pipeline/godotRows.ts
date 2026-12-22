@@ -24,6 +24,14 @@ export function renderInGodotRows(
 /** Written only by `renderInGodotRows`, during its render: a 2D frame's camera also turns clip y. */
 const turnedCameras = new Set<THREE.Camera>();
 
+/** Whether `camera`, or the camera that a stand-in inherits from, is turned for a render. @perFrame */
+function isTurnedForRender(camera: THREE.Camera): boolean {
+  if (!drawsGodotRows(camera)) return false;
+  let source: THREE.Camera | null = camera;
+  while (source && !turnedCameras.has(source)) source = Object.getPrototypeOf(source) as THREE.Camera | null;
+  return source !== null;
+}
+
 /** Written only by `installGodotRowFaces`. An entry goes with its renderer. */
 const installedRenderers = new WeakSet<THREE.WebGLRenderer>();
 
@@ -79,8 +87,7 @@ function drawWithRowFaces(
   group: THREE.GeometryGroup
 ): void {
   const outer = faces.isTurned;
-  faces.isTurned =
-    turnedCameras.has(camera) && drawsGodotRows(camera) && material.name !== CLIP_PLANE_MATERIAL;
+  faces.isTurned = isTurnedForRender(camera) && material.name !== CLIP_PLANE_MATERIAL;
   try {
     faces.draw(camera, scene, geometry, material, object, group);
   } finally {

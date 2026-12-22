@@ -21,7 +21,6 @@ interface DrawUpdate {
 
 interface OuterDraw {
   readonly drawn: DrawnFrame;
-  readonly renderId: number;
   readonly renderDepth: number;
   readonly update: DrawUpdate;
 }
@@ -40,7 +39,7 @@ const noUpdate = (): DrawUpdate => ({ nodes: NO_NODES, index: 0, renders: new Se
 export class NodeUpdates implements DrawScope {
   private readonly outer: OuterDraw[] = [];
   private update = noUpdate();
-  /** An id of its own for each draw, so a block tells the draw it was last bound for from every other. */
+  /** The last id given. No two draws share one, so a block knows the draw it was last bound for. */
   private draws = 0;
 
   constructor(
@@ -65,17 +64,18 @@ export class NodeUpdates implements DrawScope {
 
   leaveDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
-    const { object, material, camera, scene, renderId } = nodeFrame;
-    const drawn = this.outer.length > 0 ? { object, material, camera, scene } : NOTHING_DRAWN;
-    this.outer.push({ drawn, renderId, renderDepth: renderStack.length, update: this.update });
+    const { object, material, camera, scene } = nodeFrame;
+    const drawn = renderStack.length > 0 ? { object, material, camera, scene } : NOTHING_DRAWN;
+    this.outer.push({ drawn, renderDepth: renderStack.length, update: this.update });
     this.update = noUpdate();
   }
 
   returnToDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
-    const { drawn, renderId, renderDepth, update } = this.outer.pop()!;
+    const { drawn, renderDepth, update } = this.outer.pop()!;
     Object.assign(nodeFrame, drawn);
-    nodeFrame.renderId = renderId;
+    // Not its old id: the rows of the next draw upload only when its id is one more than this one's.
+    nodeFrame.renderId = ++this.draws;
     // three leaves the entry of a render that throws, and with it the scene (`WebGLNodesHandler.js:440`).
     renderStack.length = renderDepth;
     this.update = update;
@@ -83,11 +83,15 @@ export class NodeUpdates implements DrawScope {
 
   /** The draws inside write to the same nodes, and three uploads their groups once a count of `frame`. */
   resumeDraw(): void {
-    const { nodes, index, renders } = this.update;
+    const { update } = this;
+    const { nodes, index: rendered, renders } = update;
     if (nodes.length === 0) return;
     this.info.render.frame++;
-    for (let before = 0; before < index; before++)
-      if (!renders.has(nodes[before]!)) this.handler.nodeFrame.updateNode(nodes[before]!);
-    renders.add(nodes[index]!);
+    renders.add(nodes[rendered]!);
+    // `update.index` moves too: one of these nodes can render for the first time now.
+    for (update.index = 0; update.index < rendered; update.index++) {
+      const node = nodes[update.index]!;
+      if (!renders.has(node)) this.handler.nodeFrame.updateNode(node);
+    }
   }
 }

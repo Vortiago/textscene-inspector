@@ -76,10 +76,9 @@ function notingBeforeANode(noted: WeakSet<Node>) {
       'updateNode',
       (update) =>
         function (this: NodeFrame, node) {
-          const draw = this.renderId;
-          if (draw !== notedDraw && !noted.has(node) && note()) {
+          if (this.renderId !== notedDraw && !noted.has(node) && note()) {
             noted.add(node);
-            notedDraw = draw;
+            notedDraw = this.renderId;
           }
           update.call(this, node);
         }
@@ -131,6 +130,11 @@ class NestingFrames {
     return this.#draws(this.canvas.scene, this.#camera);
   }
 
+  /** The draws of the copy in one render, inside a draw or alone. */
+  copy(): GlDraw[] {
+    return this.#draws(this.#copy, this.#copyCamera);
+  }
+
   /** A frame with the copy rendered at each point where `noteEach` calls back, and not inside itself. */
   around(noteEach: (canvas: WholeFrame, note: () => boolean) => () => void): NestedFrame {
     const inner: GlDraw[][] = [];
@@ -138,7 +142,7 @@ class NestingFrames {
     const restore = noteEach(this.canvas, () => {
       if (isInside) return false;
       isInside = true;
-      inner.push(this.#draws(this.#copy, this.#copyCamera));
+      inner.push(this.copy());
       isInside = false;
       return true;
     });
@@ -173,13 +177,17 @@ function elementsOf(draws: readonly GlDraw[]): number {
 /** What a render inside a draw takes from the pass around it, or binds for one program. */
 const STATE_OF_PLACE = new Set(['bindFramebuffer', 'bindVertexArray', 'scissor', 'useProgram', 'viewport']);
 
-/** What `draws` put on the screen: how many indices, and each state they read them in. */
-function lookOf(draws: readonly GlDraw[]): string {
+/** Each state that `draws` read their indices in, whether equal surfaces share a draw or not. */
+function statesOf(draws: readonly GlDraw[]): string {
   const states = draws.map(({ state }) =>
     JSON.stringify(Object.entries(state).filter(([name]) => !STATE_OF_PLACE.has(name)))
   );
-  return JSON.stringify([elementsOf(draws), ...new Set(states.sort())]);
+  return JSON.stringify([...new Set(states.sort())]);
 }
+
+/** What `draws` take from the frame under way: their LODs, and in their blocks its sky and its effects. */
+const valuesOf = (draws: readonly GlDraw[]): string =>
+  JSON.stringify([elementsOf(draws), ...draws.map(({ blocks }) => blocks)]);
 
 let frames: NestingFrames;
 
@@ -211,7 +219,11 @@ it(
 
     expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
     expect(firstChange(plain, outer)).toBeNull();
-    expect(new Set(inner.map(lookOf)).size).toBe(1);
+    expect(new Set([...inner, frames.copy()].map(statesOf)).size).toBe(1);
+    // A block of the scene holds the size of the target, which a caster draws in the atlas.
+    const byViewport = Object.values(Object.groupBy(inner, ([draw]) => String(draw!.state.viewport)));
+    const lookCounts = byViewport.map((renders) => new Set(renders!.map(valuesOf)).size);
+    expect(Math.max(...lookCounts)).toBe(1);
   },
   WHOLE_FRAME_TIMEOUT
 );

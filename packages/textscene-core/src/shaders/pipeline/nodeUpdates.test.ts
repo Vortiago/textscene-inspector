@@ -3,11 +3,20 @@ import { NodeFrame, type Node } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { scopeToDraw } from './drawScope';
 import { NodeUpdates } from './nodeUpdates';
+import { RowStore } from '../template/rowStore.js';
 
 /** Node updates of a renderer whose render runs `draw`, with what three keeps of the draw in progress. */
 function updatesAround(draw: () => void) {
   const handler = { nodeFrame: new NodeFrame(), renderStack: [] as unknown[] };
-  const renderer = { render: () => draw(), info: { render: { frame: 0 } } };
+  const renderer = {
+    // three leaves the entry of a render that throws.
+    render: () => {
+      handler.renderStack.push('a render');
+      draw();
+      handler.renderStack.pop();
+    },
+    info: { render: { frame: 0 } },
+  };
   const updates = new NodeUpdates(handler, renderer.info as THREE.WebGLInfo);
   scopeToDraw(renderer as unknown as THREE.WebGLRenderer, updates);
   const render = () =>
@@ -52,7 +61,16 @@ describe('NodeUpdates around a render inside a draw', () => {
     expect(drawnAfter(outer, () => {}).after).toMatchObject(outer);
   });
 
-  it('gives them back after a render that throws, and drops its entry (error path)', () => {
+  it('gives a draw of a compile its object, material, camera and scene back', () => {
+    const outer = drawOf();
+    const { nodeFrame, renderStack, render } = updatesAround(() => {});
+    renderStack.push('the compile');
+    Object.assign(nodeFrame, outer);
+    render();
+    expect(nodeFrame).toMatchObject(outer);
+  });
+
+  it('gives them back after a render that throws (error path)', () => {
     const outer = drawOf();
     const { after } = drawnAfter(outer, () => {
       throw new Error('a render that fails');
@@ -69,13 +87,13 @@ describe('NodeUpdates around a render inside a draw', () => {
     );
   });
 
-  it('cuts the stack of renders that three leaves behind a throw', () => {
+  it('drops the entry of a render that throws from the stack, and keeps the one around it', () => {
     const { renderStack, render } = updatesAround(() => {
-      renderStack.push('the render that fails');
       throw new Error('a render that fails');
     });
+    renderStack.push('the render around it');
     expect(render).toThrow('a render that fails');
-    expect(renderStack).toEqual([]);
+    expect(renderStack).toEqual(['the render around it']);
   });
 });
 
@@ -127,7 +145,20 @@ describe('NodeUpdates around a render inside a node', () => {
     expect(info.render.frame).toBe(1);
   });
 
-  it('gives the draw its own id back, and each other draw a new one', () => {
+  it('updates a node that renders only at its second update twice, and keeps the values before it', () => {
+    let shared = '';
+    let updatesOfLate = 0;
+    const { updates, render } = updatesAround(() => (shared = 'inner'));
+    const writer = nodeThat(() => (shared = 'outer'));
+    const late = nodeThat(() => {
+      updatesOfLate += 1;
+      if (updatesOfLate > 1) render();
+    });
+    updates.updateNodes(new Set([writer, late, nodeThat(render)]));
+    expect({ shared, updatesOfLate }).toEqual({ shared: 'outer', updatesOfLate: 2 });
+  });
+
+  it('gives the draw an id after those of the draws inside it, which the next draw follows', () => {
     const ids: number[] = [];
     const { updates, render, nodeFrame } = updatesAround(() => {
       updates.updateNodes(new Set([note]));
@@ -136,7 +167,28 @@ describe('NodeUpdates around a render inside a node', () => {
     const note = nodeThat(() => ids.push(nodeFrame.renderId));
     updates.updateNodes(new Set([nodeThat(render), note]));
     updates.updateNodes(new Set([note]));
-    expect(ids).toEqual([2, 3, 1, 4]);
+    expect(ids).toEqual([2, 3, 4, 5]);
+  });
+
+  it('uploads the rows of a draw after one with a render inside it, as three uploads none between them', () => {
+    const { updates, render, nodeFrame } = updatesAround(() => updates.updateNodes(new Set()));
+    const texSubImage2D = vi.fn();
+    nodeFrame.renderer = {
+      getContext: () => ({ getParameter: () => null, bindTexture: () => {}, texSubImage2D }),
+      properties: { get: () => ({ __webglTexture: {}, __version: 0 }) },
+      state: { pixelStorei: () => {} },
+    } as never;
+    const store = new RowStore();
+    const region = store.region();
+    const rows = [1, 2];
+    store.writeEachDraw(region, () => Uint32Array.of(rows[0]!));
+    const fetch = store.fetch(region, 0 as never, 0 as never);
+
+    updates.updateNodes(new Set([fetch, nodeThat(render)]));
+    rows.shift();
+    updates.updateNodes(new Set([fetch]));
+
+    expect(texSubImage2D).toHaveBeenCalledOnce();
   });
 
   it('updates each node once in a draw with no render inside (edge case)', () => {

@@ -226,6 +226,23 @@ describe('installGodotRowFaces', () => {
     expect(frontFaces).toEqual([false, true, true]);
   });
 
+  it('turns the front face of a draw through a stand-in of the turned camera, as a jittered sample draws', () => {
+    const camera = perspective();
+    const inside = [
+      () => {
+        const standIn = Object.create(camera) as THREE.PerspectiveCamera;
+        standIn.projectionMatrix = camera.projectionMatrix.clone();
+        renderer.render(new THREE.Scene(), standIn);
+      },
+    ];
+    const { renderer, frontFaces } = faceRecordingRenderer(undefined, () => inside.pop()?.());
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), camera);
+
+    expect(frontFaces).toEqual([true, true]);
+  });
+
   it("keeps the front face of a 2D frame's camera inside a render in Godot rows", () => {
     const canvasCamera = perspective();
     canvasCamera.projectionMatrix.elements[5] = -canvasCamera.projectionMatrix.elements[5]!;

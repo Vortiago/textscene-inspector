@@ -74,41 +74,64 @@ describe('DrawHooks', () => {
     expect(hook).toHaveBeenCalledTimes(2);
   });
 
-  it('runs the hooks before one that draws the same program again, and none of them for a second block', () => {
+  /** Hooks of a frame with a render that draws their program once more, and is no draw inside itself. */
+  function hooksOfAFrame() {
     const hooks = new DrawHooks();
     const frame = { renderId: 1 } as NodeFrame;
-    let written = 0;
-    hooks.add(({ renderId }) => (written = renderId));
-    const rendering = vi.fn(() => {
-      if (frame.renderId === 2) return;
-      frame.renderId = 2;
+    let isInside = false;
+    const render = vi.fn(() => {
+      if (isInside) return;
+      isInside = true;
+      frame.renderId += 1;
       hooks.run(frame);
-      frame.renderId = 1;
+      frame.renderId += 1;
+      isInside = false;
     });
-    hooks.add(rendering);
+    return { hooks, frame, render, place: () => (isInside ? 'inner' : 'outer') };
+  }
+
+  it('runs the hooks before one that draws the same program again, and none of them for a second block', () => {
+    const { hooks, frame, render, place } = hooksOfAFrame();
+    let written = '';
+    const write = vi.fn(() => (written = place()));
+    for (const hook of [write, render]) hooks.add(hook);
 
     hooks.run(frame);
     hooks.run(frame);
 
-    expect(written).toBe(1);
-    expect(rendering).toHaveBeenCalledTimes(2);
+    expect(written).toBe('outer');
+    expect(write).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps the values of a hook before two that render (edge case)', () => {
-    const hooks = new DrawHooks();
-    const frame = { renderId: 1 } as NodeFrame;
-    let written = 0;
-    const render = () => {
-      if (frame.renderId === 2) return;
-      frame.renderId = 2;
-      hooks.run(frame);
-      frame.renderId = 1;
-    };
-    for (const hook of [({ renderId }: NodeFrame) => void (written = renderId), render, () => render()])
-      hooks.add(hook);
+  it('renders once for each of several hooks that render, and keeps the values before them', () => {
+    const { hooks, frame, render, place } = hooksOfAFrame();
+    let written = '';
+    const renders = [0, 0, 0];
+    hooks.add(() => (written = place()));
+    renders.forEach((_, index) =>
+      hooks.add(() => {
+        if (place() === 'outer') renders[index]! += 1;
+        render();
+      })
+    );
 
     hooks.run(frame);
 
-    expect(written).toBe(1);
+    expect({ written, renders }).toEqual({ written: 'outer', renders: [1, 1, 1] });
+  });
+
+  it('runs the hooks again before one that renders only at its second run (edge case)', () => {
+    const { hooks, frame, render, place } = hooksOfAFrame();
+    let written = '';
+    let runsOfLate = 0;
+    hooks.add(() => (written = place()));
+    hooks.add(() => {
+      if (place() === 'outer' && ++runsOfLate === 2) render();
+    });
+    hooks.add(render);
+
+    hooks.run(frame);
+
+    expect({ written, runsOfLate }).toEqual({ written: 'outer', runsOfLate: 2 });
   });
 });

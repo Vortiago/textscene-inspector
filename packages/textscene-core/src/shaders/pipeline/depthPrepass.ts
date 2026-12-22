@@ -252,6 +252,8 @@ export function createDepthPrepass({
     restoreColourDepth
   );
   const dispose = (): void => {
+    // A render that threw never reached `last`, and only a renderer with the draw scopes ends its test.
+    restoreColourDepth();
     first.dispose();
     last.dispose();
   };

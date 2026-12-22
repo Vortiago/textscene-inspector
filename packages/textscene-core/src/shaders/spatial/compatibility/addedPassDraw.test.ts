@@ -93,6 +93,21 @@ describe('followWithAddedPasses', () => {
     expect(calls).toEqual(['added draw', 'own hook']);
   });
 
+  it('draws the added pass once around a hook of the app that calls the one it replaced, without `this`', () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh();
+    followWithAddedPasses(mesh, spatial);
+    const replaced = mesh.onAfterRender as (...drawn: unknown[]) => void;
+    mesh.onAfterRender = (...drawn: unknown[]) => replaced(...drawn);
+    followWithAddedPasses(mesh, spatial);
+
+    expect(addedDrawsAfter(mesh, [spatial.material])).toEqual([spatial.addedPassMaterial]);
+
+    mesh.onAfterRender = replaced;
+    followWithAddedPasses(mesh, spatial);
+    expect(addedDrawsAfter(mesh, [spatial.material])).toEqual([spatial.addedPassMaterial]);
+  });
+
   it('draws nothing after a draw of another material, such as a depth draw (edge case)', () => {
     const spatial = mulUnderTwoSuns();
     const mesh = new THREE.Mesh();

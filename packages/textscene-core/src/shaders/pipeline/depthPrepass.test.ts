@@ -118,6 +118,14 @@ describe('createDepthPrepass', () => {
     expect(material.stencilWrite).toBe(true);
   });
 
+  it('gives the colour pass its own state back on dispose, after a render that never reached the last sentinel', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const { prepass, reach } = prepassScene(FORWARD_PLUS, meshOf(material));
+    reach(prepass.first);
+    prepass.dispose();
+    expect(material).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
+  });
+
   it('gives the colour back when a draw throws', () => {
     const material = new THREE.MeshBasicMaterial();
     const mesh = meshOf(material);

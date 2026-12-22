@@ -37,17 +37,23 @@ export class DrawHooks {
   /** Runs each hook, once for the draw `frame.renderId` counts. */
   run(frame: NodeFrame): void {
     if (this.hasRunFor(frame)) return;
-    this.runFirst(this.hooks.length, frame);
+    this.markRunFor(frame);
+    /** A bit for each hook that rendered in its run. It does not run again: each would render once more. */
+    let rendered = 0;
+    for (let index = 0; index < this.hooks.length; index++) {
+      if (rendered & (1 << index)) continue;
+      this.hooks[index]!(frame);
+      if (this.hasRunFor(frame)) continue;
+      // The render can draw this program, whose every draw writes the same blocks, so the others run again.
+      rendered |= 1 << index;
+      this.markRunFor(frame);
+      index = -1;
+    }
   }
 
-  /** A hook that renders can draw this program, and each draw writes the same blocks. */
-  private runFirst(count: number, frame: NodeFrame): void {
+  private markRunFor(frame: NodeFrame): void {
     this.ranFrame = frame;
     this.ranFor = frame.renderId;
-    for (let index = 0; index < count; index++) {
-      this.hooks[index]!(frame);
-      if (!this.hasRunFor(frame)) this.runFirst(index, frame);
-    }
   }
 
   private hasRunFor(frame: NodeFrame): boolean {

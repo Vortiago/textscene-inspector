@@ -41,16 +41,19 @@ function readsOfFrame({ renderer, scene }: WholeFrame): FrameReads {
   const camera = cameraOnScene();
   for (let frame = 0; frame < 3; frame++) renderer.render(scene, camera);
   const reads: FrameReads = { light: 0, mesh: 0, group: 0 };
+  /** Equal meshes share a geometry, and a second wrap of its groups would count each read twice. */
+  const groupLists = new Set<object>();
   scene.traverse((object) => {
     const { isPointLight } = object as Partial<THREE.PointLight>;
     if (isPointLight) noteReads(object, ['decay'], () => reads.light++);
     if (!object.name.startsWith('Mesh')) return;
-    const { groups } = (object as THREE.Mesh).geometry;
+    groupLists.add((object as THREE.Mesh).geometry.groups);
     noteReads(object, DRAW_FIELDS, () => reads.mesh++);
-    noteReads(groups, Object.keys(groups), () => reads.group++);
   });
+  for (const groups of groupLists) noteReads(groups, Object.keys(groups), () => reads.group++);
+  Object.assign(reads, { light: 0, mesh: 0, group: 0 });
   renderer.render(scene, camera);
-  return reads;
+  return { ...reads };
 }
 
 const SCALE = 3;
