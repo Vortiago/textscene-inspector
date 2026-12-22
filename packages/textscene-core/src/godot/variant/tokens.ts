@@ -1,4 +1,5 @@
 import { DEFAULT_COLOR, htmlColor } from '../math/color.js';
+import { integerToken64, numberTokenValue } from './numberToken.js';
 import { isTokenGap } from './tokenGap.js';
 
 export type Token =
@@ -76,27 +77,6 @@ const ESCAPES: Readonly<Record<string, number>> = { b: 8, t: 9, n: 10, f: 12, r:
 const isDigit = (c: string) => c >= '0' && c <= '9';
 const isHexDigit = (c: string) => isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 const isIdentifierStart = (c: string) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_';
-
-const INT64_MAX = 2n ** 63n - 1n;
-const INT64_MIN = -(2n ** 63n);
-const INT64_MAX_TENTH = INT64_MAX / 10n;
-const INT64_SAFE_DIGITS = 18;
-
-/**
- * variant_parser.cpp:487-491, ustring.cpp:2651-2668
- * @canonical The signed 64-bit value of an integer token
- */
-export function integerToken64(text: string): bigint {
-  const negative = text[0] === '-';
-  const digitStart = negative || text[0] === '+' ? 1 : 0;
-  if (text.length - digitStart <= INT64_SAFE_DIGITS) return BigInt(text);
-  let value = 0n;
-  for (let i = digitStart; i < text.length; i++) {
-    if (value > INT64_MAX_TENTH) return negative ? INT64_MIN : INT64_MAX;
-    value = BigInt.asIntN(64, value * 10n + BigInt(text[i]!));
-  }
-  return negative ? BigInt.asIntN(64, -value) : value;
-}
 
 /**
  * True when a string escapes the newline at `at`, so Godot's counter skips it (variant_parser.cpp:386).
@@ -389,7 +369,7 @@ export class Tokens {
       c = this.char();
     }
     this.unread(c);
-    if (isFloat) return { kind: 'number', value: Number.parseFloat(text), isFloat: true };
+    if (isFloat) return { kind: 'number', value: numberTokenValue(text), isFloat: true };
     const integer64 = integerToken64(text);
     const value = Number(integer64);
     if (Number.isSafeInteger(value)) return { kind: 'number', value, isFloat: false };

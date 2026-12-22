@@ -307,6 +307,11 @@ describe('ValueReader', () => {
     ['Dictionary[int, String]({1: "a", 1.0: "b"})', '{ 1: "b" }'],
     ['Dictionary[int, int]({1.5: 2.5})', '{ 1: 2 }'],
     ['Vector2i(9007199254740993, 0)', '(1, 0)'],
+    ['Vector2i(6.1e-, 1e-320)', '(61, 0)'],
+    ['PackedByteArray(6.1e-)', '[61]'],
+    ['RID(6.1e-)', 'RID(61)'],
+    ['RID(1e30)', 'RID(0)'],
+    ['RID(0e999)', 'RID(-9223372036854775808)'],
     ['PackedByteArray(9007199254740993)', '[1]'],
     ['PackedInt64Array(9223372036854775807)', '[9223372036854775807]'],
   ])('stores %s as the loader assigns it', (input, printed) => {

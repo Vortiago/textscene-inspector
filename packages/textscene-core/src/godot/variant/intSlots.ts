@@ -164,12 +164,7 @@ export function slotComponents(
   /** The slot's own type name, such as `Vector2`, not the spelling in the file. */
   floatTypeName: string,
   captures: readonly (string | undefined)[],
-  /**
-   * How a FLOAT component reads, for the caller's grammar: `matchedFloat` for the finite `slotTupleRegex`.
-   * The linter's `makeFloatTupleRegex` admits `inf`/`nan`, which `parseFloat` reads as NaN. NaN in the
-   * result is a legal non-finite float or an altered int, as `stor_fix` (`variant_parser.cpp:149-159`,
-   * `:577-586`) hands `inf` to `_parse_construct<int32_t>` too: {@link slotComponentsAltered} tells them apart.
-   */
+  /** A NaN is a non-finite float or an altered int. {@link slotComponentsAltered} tells them apart. */
   readFloat: (text: string) => number = matchedFloat
 ): number[] {
   const asInt = isConvertedSpelling(floatTypeName, compositeTypeName(literal));

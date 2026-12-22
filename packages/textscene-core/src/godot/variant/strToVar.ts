@@ -1,6 +1,7 @@
 import { classExists } from '../classdb/classBaseTypes.js';
 import type { RidSourceReading } from './resourceRid.js';
 import { FileContainers } from './fileContainers.js';
+import { doubleToUint64 } from './cInteger.js';
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
 import {
   COMPONENT_COUNTS,
@@ -331,9 +332,8 @@ export class ValueReader {
     if (token.kind === 'parenClose') return { type: T.RID, value: 0 };
     if (token.kind !== 'number') throw new ParseError("Expected number as argument or ')'");
     this.expect('parenClose', "Expected ')'");
-    // variant_parser.cpp:957 reads a uint64; on x86_64 a FLOAT above its range produces zero.
-    const narrowed = token.value >= 2 ** 64 ? 0 : Math.max(-(2 ** 63), Math.trunc(token.value));
-    const id = BigInt.asIntN(64, token.integer64 ?? BigInt(narrowed));
+    // variant_parser.cpp:957
+    const id = BigInt.asIntN(64, token.integer64 ?? doubleToUint64(token.value));
     const value = Number(id);
     return Number.isSafeInteger(value)
       ? { type: T.RID, value }

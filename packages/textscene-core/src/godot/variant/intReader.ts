@@ -10,7 +10,7 @@ import { parseGodotFloat } from './number.js';
 import { scalarSlotValue } from './variantBool.js';
 import { INT32_MIN, isInInt64, REPRESENTABLE, ROUND_TRIPS, toInt32, toUint32, toUint8 } from './intWidth.js';
 import type { IntWidth } from './intWidth.js';
-import { integerToken64 } from './tokens.js';
+import { integerToken64, isFloatToken } from './numberToken.js';
 
 /** `T(int64)`, the integral conversion, defined for every input in both directions. */
 function wrapToWidth(value: number, width: IntWidth): number {
@@ -22,14 +22,6 @@ function wrapToWidth(value: number, width: IntWidth): number {
   if (width === 'uint8') return toUint8(value);
   return value;
 }
-
-/**
- * The tokenizer types a literal FLOAT on a `.` or an exponent
- * (`variant_parser.cpp:442`, `:446-448`), and that choice decides which
- * `_to_int` branch runs. Module level: this is tested once per packed-array
- * element, and a literal in the function would allocate a RegExp for each.
- */
-const FLOAT_TYPED = /[.eE]/;
 
 /**
  * A number as the integer an INT slot stores: truncated toward zero, as `T(_data._float)` does.
@@ -56,9 +48,7 @@ function storedOrNull(asFloat: number | null, literal: string, width: IntWidth):
  * @canonical An integer from the file
  */
 export function parseGodotInt(value: string, width: IntWidth = 'int32'): number | null {
-  // No grammar pre-test or trim: `parseGodotFloat` applies TSCN_FLOAT_RE and trims, and this runs
-  // once per packed-array element. `FLOAT_TYPED` looks for `.` or `e`, never whitespace, so the raw
-  // text answers it.
+  // No trim: `parseGodotFloat` trims, and `isFloatToken` ignores whitespace.
   return storedOrNull(parseGodotFloat(value), value, width);
 }
 
@@ -113,7 +103,7 @@ export function storedFromFloat(
 ): number {
   const stored = asStoredInt(asFloat);
   if (!Number.isSafeInteger(stored)) return alwaysFloatBranch ? NaN : wrapLongIntToken(literal, width);
-  if (alwaysFloatBranch || FLOAT_TYPED.test(literal)) {
+  if (alwaysFloatBranch || isFloatToken(literal)) {
     const [low, high] = REPRESENTABLE[width];
     if (stored < low || stored > high) return NaN;
   }
@@ -135,7 +125,7 @@ function statedWithin([low, high]: readonly [number, number], asFloat: number, w
 
 /** {@link storedFromFloat}, or NaN where the file does not state the number (ADR-0032). */
 export function statedFromFloat(asFloat: number, literal: string, width: IntWidth = 'int32'): number {
-  const band = FLOAT_TYPED.test(literal) ? REPRESENTABLE[width] : ROUND_TRIPS[width];
+  const band = isFloatToken(literal) ? REPRESENTABLE[width] : ROUND_TRIPS[width];
   return statedWithin(band, asFloat, width);
 }
 

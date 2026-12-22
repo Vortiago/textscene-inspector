@@ -62,6 +62,13 @@ describe('CPUParticles3D strict validators', () => {
       expect(check('lifetime', '0')).toBeAtTier('error');
     });
 
+    it.each(['1.5e-308', '1e-320', '0.0000000000000000001'])(
+      'rejects lifetime = %s, which reads as 0',
+      (text) => {
+        expect(check('lifetime', text)).toBeAtTier('error');
+      }
+    );
+
     // set_lifetime (:92) refuses `<= 0` and the hint (:1558) floors at 0.01, so Godot
     // loads (0, 0.01) and the inspector excludes it.
     it('warns between the refused floor and the hinted one', () => {
