@@ -54,6 +54,7 @@ const surfacesOf = perObject((geometry: THREE.BufferGeometry): Surface[] => {
   }));
 });
 
+/** Written by SkinnedBounds.current and valid until its next measurement. */
 const matrix = new THREE.Matrix4();
 const toLocal = new THREE.Matrix4();
 const transformed = new THREE.Box3();
@@ -68,7 +69,7 @@ export class SkinnedBounds {
   private readonly mesh?: THREE.SkinnedMesh;
   private readonly frame?: THREE.Object3D;
   private readonly child?: THREE.SkinnedMesh;
-  private measured = false;
+  private hasMeasured = false;
 
   constructor(
     geometry: THREE.BufferGeometry,
@@ -92,7 +93,7 @@ export class SkinnedBounds {
 
   /** @perFrame */
   private changed(): boolean {
-    if (!this.measured) return true;
+    if (!this.hasMeasured) return true;
     for (let i = 0; i < this.inputs.length; i++) {
       if (!this.previous[i]!.equals(this.inputs[i]!)) return true;
     }
@@ -102,7 +103,7 @@ export class SkinnedBounds {
   /** @perFrame */
   current(): THREE.Box3 {
     if (!this.changed()) return this.box;
-    this.measured = true;
+    this.hasMeasured = true;
     for (let i = 0; i < this.inputs.length; i++) this.previous[i]!.copy(this.inputs[i]!);
     this.box.makeEmpty();
     if (this.mesh) {

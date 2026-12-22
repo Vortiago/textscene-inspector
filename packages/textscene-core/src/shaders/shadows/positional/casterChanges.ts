@@ -78,7 +78,7 @@ export class CasterChanges {
   }
 
   private readonly visit = (object: THREE.Object3D): void => {
-    if (object.castShadow && isDrawable(object)) this.check(object, null);
+    if (object.castShadow && isDrawable(object)) this.check(object, measuredCasterBox(object));
   };
 
   private check(object: Drawable, measured: THREE.Box3 | null): void {

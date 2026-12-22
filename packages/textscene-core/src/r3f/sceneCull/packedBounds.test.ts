@@ -236,6 +236,30 @@ describe('PackedBounds', () => {
     expect(measuredCasterBox(mesh)).toBeNull();
   });
 
+  it('keeps a shadow for an unrelated tree edit and invalidates it when the cull margin changes', () => {
+    const { scene, instance, render } = sceneWithBox();
+    instance.customAabb = { position: { x: 4, y: 0, z: 0 }, size: { x: 1, y: 1, z: 1 } };
+    instance.extraCullMargin = 1;
+    // Only the margin of the custom box reaches this light.
+    const volume = new THREE.Box3(new THREE.Vector3(3, -1, -1), new THREE.Vector3(3.5, 1, 1));
+    const changes = new CasterChanges();
+    const check = (dirty: boolean) => {
+      changes.update(scene, volume);
+      expect(changes.touches(volume, 1)).toBe(dirty);
+    };
+    render(() => check(true));
+    render(() => {
+      // Editing after the camera scan forces the shadow pass to walk the changed tree.
+      scene.add(new THREE.Group());
+      check(false);
+    });
+    render(() => check(false));
+    check(false);
+    instance.extraCullMargin = 0;
+    render(() => check(true));
+    render(() => check(false));
+  });
+
   it('keeps off-camera casters, including exits and returns across the light boundary', () => {
     const { scene, mesh, parent, render } = sceneWithBox();
     const changes = new CasterChanges();
