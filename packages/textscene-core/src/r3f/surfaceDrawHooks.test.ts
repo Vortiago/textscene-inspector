@@ -219,3 +219,19 @@ describe('surfaceDrawHooks — repeats', () => {
     expect(repeat.lodIndex(geometry, null, 100)).toBe(2);
   });
 });
+
+describe('an instance with no range', () => {
+  it('leaves its box to the drawn object, for the repeat rule and for the shadow cull', () => {
+    const mesh = new THREE.Mesh();
+    mesh.onBeforeRender = surfaceDrawHooks(
+      { drawsColour: true, shadowSide: () => {} },
+      UNRANGED_INSTANCE
+    ).onBeforeRender;
+    const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
+
+    repeatInstanceOf(mesh)!.worldBox(box);
+
+    expect(box.isEmpty()).toBe(true);
+    expect(UNRANGED_INSTANCE.worldBox).toBeUndefined();
+  });
+});

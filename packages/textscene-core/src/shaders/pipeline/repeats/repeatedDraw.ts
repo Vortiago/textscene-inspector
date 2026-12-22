@@ -12,10 +12,7 @@ export class RepeatedDraw {
   readonly members: THREE.Object3D[] = [];
 
   constructor(readonly source: THREE.BufferGeometry) {
-    const { geometry } = this;
-    // One object, so an attribute the source gains later draws here too.
-    geometry.attributes = source.attributes;
-    drawsByGeometry.set(geometry, this);
+    drawsByGeometry.set(this.geometry, this);
   }
 
   /**
@@ -26,7 +23,8 @@ export class RepeatedDraw {
     truncate(this.members, 0);
     this.members.push(first);
     this.geometry.index = this.source.index;
-    // `clearGroups` and a `userData` write replace the object, so a run reads them anew.
+    // `copy`, `clearGroups` and a `userData` write replace the object, so a run reads each anew.
+    this.geometry.attributes = this.source.attributes;
     this.geometry.groups = this.source.groups;
     this.geometry.userData = this.source.userData;
     this.geometry.drawRange.start = this.source.drawRange.start;

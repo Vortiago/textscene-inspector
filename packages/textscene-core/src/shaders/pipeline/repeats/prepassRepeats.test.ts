@@ -34,7 +34,7 @@ function surfaceAt(x: number, material: THREE.Material, groupOrder = 0): Surface
     groupOrder,
     renderOrder: 0,
     materialVariant: 0,
-    z: x,
+    z: 0,
   };
 }
 
@@ -100,12 +100,14 @@ describe('the prepass order', () => {
 
   it("breaks a tie by depth, as three's list does", () => {
     const material = new THREE.MeshBasicMaterial();
-    const [far, near] = [surfaceAt(0.9, material), surfaceAt(0.1, material)];
-    const surfaces = [far, near];
+    const [far, near] = [surfaceAt(0, material), surfaceAt(0, material)];
+    far!.object.position.z = -50;
+    far!.object.updateMatrixWorld();
+    const surfaces = [far!, near!];
 
     new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
 
-    expect(surfaces).toEqual([near, far]);
+    expect(surfaces[0]).toBe(near);
   });
 
   it('keeps the last sentinel after a stencil surface, as the opaque list does', () => {

@@ -199,6 +199,20 @@ describe('RepeatView', () => {
     expect(view.zMax).toBeCloseTo(40);
   });
 
+  it.each([
+    ['perspective', new THREE.PerspectiveCamera(60, 1, 2, 42)],
+    ['orthographic', new THREE.OrthographicCamera(-1, 1, 1, -1, 2, 42)],
+  ])('reads the same planes from a reversed %s projection', (_kind, camera) => {
+    Object.assign(camera, { _reversedDepth: true });
+    camera.updateProjectionMatrix();
+    const view = new RepeatView();
+
+    view.lookThrough(camera);
+
+    expect(view.near).toBeCloseTo(2);
+    expect(view.zMax).toBeCloseTo(40);
+  });
+
   it('reads an orthogonal projection from a camera of no orthographic class', () => {
     const camera = new THREE.Camera();
     camera.projectionMatrix.makeOrthographic(-1, 1, 1, -1, 1, 11);

@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { EventDispatcher } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { add, Break, Fn, If, Loop, float, int, uint, uintBitsToFloat, vec4 } from 'three/tsl';
@@ -8,6 +10,14 @@ const INVALID_INDEX = 0xffffffff;
 
 /** A material as the block sees it: something that sends `dispose`. */
 const materialOf = () => new EventDispatcher<{ dispose: object }>();
+
+/** Collects what nothing reaches. A turn first ends the job in which a `WeakRef` keeps its target. */
+async function collectGarbage(): Promise<void> {
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc') as () => void;
+  await new Promise((resolve) => setTimeout(resolve));
+  collect();
+}
 
 /** A WebGL 2 context of 24 binding points that records the uniform block calls and the words uploaded. */
 function contextOf(dropped: readonly string[] = []) {
@@ -360,6 +370,37 @@ describe('UniformBlockNode', () => {
     expect(
       (material as unknown as { _listeners?: { dispose?: unknown[] } })._listeners?.dispose ?? []
     ).toEqual([]);
+  });
+
+  it('lets a material dropped without a dispose be collected with the words it holds', async () => {
+    const gl = contextOf();
+    const dropped = (() => {
+      const [material, program] = [materialOf(), {} as WebGLProgram];
+      const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+      Object.assign(material, { node });
+      draw(node, rendererOf(gl, material, program), material);
+      return new WeakRef(material);
+    })();
+
+    await collectGarbage();
+
+    expect(dropped.deref()).toBeUndefined();
+  });
+
+  it('deletes its buffer at a dispose once every other material that bound it is collected', async () => {
+    const gl = contextOf();
+    const [kept, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+    (() => {
+      const dropped = materialOf();
+      draw(node, rendererOf(gl, dropped, program), dropped);
+    })();
+    draw(node, rendererOf(gl, kept, program), kept);
+
+    await collectGarbage();
+    kept.dispatchEvent({ type: 'dispose' });
+
+    expect(gl.deleteBuffer).toHaveBeenCalledTimes(1);
   });
 
   it('binds again for the same draw number of another renderer', () => {

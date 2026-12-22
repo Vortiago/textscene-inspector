@@ -51,6 +51,22 @@ export class SurfaceRepeat implements RepeatedSurface {
   readonly box = new THREE.Box3();
 }
 
+/** Scratch, written only by `standardProjection`. */
+const unreversed = new THREE.Matrix4();
+
+/**
+ * Godot's plane formulas read a depth of -1 to 1, and a reversed camera's runs from 1 at near to 0 at far.
+ * @perFrame
+ */
+function standardProjection(camera: THREE.Camera): THREE.Matrix4 {
+  if (!camera.reversedDepth) return camera.projectionMatrix;
+  const { elements } = unreversed.copy(camera.projectionMatrix);
+  for (let column = 0; column < 16; column += 4) {
+    elements[column + 2] = elements[column + 3]! - 2 * elements[column + 2]!;
+  }
+  return unreversed;
+}
+
 /** What a fill reads of the render: its scene and drawing width, and the camera's place. */
 export class RepeatView {
   scene: THREE.Scene | null = null;
@@ -65,7 +81,7 @@ export class RepeatView {
 
   /** @perFrame */
   lookThrough(camera: THREE.Camera): void {
-    const projection = camera.projectionMatrix.elements;
+    const projection = standardProjection(camera).elements;
     const near = projectionZNear(projection);
     this.isOrthographic = isOrthogonalProjection(projection);
     this.zMax = Math.fround(projectionZFar(projection) - near);

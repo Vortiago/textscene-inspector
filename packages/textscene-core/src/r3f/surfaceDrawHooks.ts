@@ -50,8 +50,6 @@ export interface DrawnInstance extends CasterBounds {
   pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
   /** The LOD of `lods` this render's shadow passes draw, or null for the full surface. */
   pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
-  /** Writes Godot's `transformed_aabb`, or an empty box where the object's own box stands for it. */
-  worldBox(target: THREE.Box3): void;
 }
 
 /** An instance with no visibility range, posed by its object alone. */
@@ -61,7 +59,6 @@ export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   nodeMatrixWorld: () => false,
   pickColourLod: () => null,
   pickShadowLod: () => null,
-  worldBox: (target: THREE.Box3) => void target.makeEmpty(),
 });
 
 /**
@@ -149,8 +146,14 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
 /** The draws `hooks` skips, and the LOD each draws, as the repeat rule reads them. */
 function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
   return {
+    /** @perFrame */
     isDrawn: () => drawsColour(rule, instance),
-    worldBox: (target) => instance.worldBox(target),
+    /** @perFrame */
+    worldBox(target) {
+      if (instance.worldBox) instance.worldBox(target);
+      else target.makeEmpty();
+    },
+    /** @perFrame */
     lodIndex(geometry, group, width) {
       const lods = drawnSurfaceLods(geometry, group);
       const lod = lods ? instance.pickColourLod(lods, width) : null;

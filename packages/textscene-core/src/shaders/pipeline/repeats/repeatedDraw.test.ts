@@ -212,14 +212,15 @@ describe('RepeatedDraws', () => {
     expect([draws.take(source), draws.take(source)]).toEqual(before);
   });
 
-  it("draws the source's groups and user data as they stand when a run starts", () => {
+  it("draws the source's attributes, groups and user data as they stand when a run starts", () => {
     const source = new THREE.BoxGeometry();
     const draw = new RepeatedDraw(source);
-    source.clearGroups();
+    source.copy(new THREE.PlaneGeometry());
     source.userData = { lod: 1 };
 
     draw.start(new THREE.Mesh(source));
 
+    expect(draw.geometry.attributes).toBe(source.attributes);
     expect(draw.geometry.groups).toBe(source.groups);
     expect(draw.geometry.userData).toBe(source.userData);
   });

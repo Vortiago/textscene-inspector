@@ -39,24 +39,6 @@ describe('visibleSurfaces', () => {
     ]);
   });
 
-  it("gives each surface the render order, variant and depth three's list sorts by", () => {
-    const material = new THREE.MeshBasicMaterial();
-    const [near, far] = [0, 1].map(() => new THREE.Mesh(box(), material));
-    near!.position.z = 4;
-    far!.position.z = -4;
-    far!.renderOrder = 3;
-    const instanced = new THREE.InstancedMesh(box(), material, 1);
-
-    const surfaces = visibleSurfaces(scene(near!, far!, instanced), camera(), isAny);
-
-    expect(surfaces.map(({ renderOrder, materialVariant }) => [renderOrder, materialVariant])).toEqual([
-      [0, 0],
-      [3, 0],
-      [0, 2],
-    ]);
-    expect(surfaces[0]!.z).toBeLessThan(surfaces[1]!.z);
-  });
-
   it('keeps each surface the filter keeps', () => {
     const kept = new THREE.MeshBasicMaterial();
     const mesh = new THREE.Mesh(box(), kept);

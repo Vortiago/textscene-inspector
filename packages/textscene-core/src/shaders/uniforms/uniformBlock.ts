@@ -338,8 +338,7 @@ const contextBlocksOf = perObject(
       boundAt: [],
       arena: null,
       collected: new FinalizationRegistry((held) => {
-        held.releases.forEach(forgetRelease);
-        held.releases.clear();
+        forgetReleases(held);
         free(blocks, held);
       }),
     };
@@ -360,7 +359,9 @@ interface HeldBuffer {
   readonly at: number;
   readonly remove: () => void;
   version: number;
-  readonly releases: Map<THREE.Material, () => void>;
+  /** Weak: `collected` holds this record while the words live, and a material can reach its words. */
+  readonly materials: Set<WeakRef<THREE.Material>>;
+  readonly releases: WeakMap<THREE.Material, () => void>;
 }
 
 /**
@@ -436,7 +437,8 @@ function holdBuffer(gl: WebGL2RenderingContext, bytes: number): HeldBuffer {
     at: 0,
     remove: deletionOf(gl, 'deleteBuffer', buffer),
     version: Number.NaN,
-    releases: new Map(),
+    materials: new Set(),
+    releases: new WeakMap(),
   };
 }
 
@@ -449,7 +451,8 @@ function holdRange(arena: BlockArena, bytes: number): HeldBuffer {
     at,
     remove: () => arena.release(at, bytes),
     version: Number.NaN,
-    releases: new Map(),
+    materials: new Set(),
+    releases: new WeakMap(),
   };
 }
 
@@ -479,9 +482,12 @@ function releaseOnDispose(
 ): () => void {
   // Weak, so a material that outlives the words leaves them to `collected`.
   const wordsRef = new WeakRef(words);
+  const materialRef = new WeakRef(material);
+  held.materials.add(materialRef);
   const release = () => {
     material.removeEventListener('dispose', release);
-    if (!held.releases.delete(material) || held.releases.size > 0) return;
+    held.releases.delete(material);
+    if (!held.materials.delete(materialRef) || isBoundByAny(held)) return;
     blocks.collected.unregister(held);
     const kept = wordsRef.deref();
     if (kept) blocks.buffers.delete(kept);
@@ -491,9 +497,20 @@ function releaseOnDispose(
   return release;
 }
 
-/** @notPerFrame a collected buffer forgets each material once */
-function forgetRelease(release: () => void, material: THREE.Material): void {
-  material.removeEventListener('dispose', release);
+/** Whether a material that lives on binds the words: one dropped without a dispose binds nothing. */
+function isBoundByAny({ materials }: HeldBuffer): boolean {
+  for (const material of materials) if (material.deref()) return true;
+  return false;
+}
+
+/** @notPerFrame a collected buffer forgets its materials once */
+function forgetReleases({ materials, releases }: HeldBuffer): void {
+  for (const materialRef of materials) {
+    const material = materialRef.deref();
+    const release = material && releases.get(material);
+    if (release) material.removeEventListener('dispose', release);
+  }
+  materials.clear();
 }
 
 /** @notPerFrame a buffer is freed once */

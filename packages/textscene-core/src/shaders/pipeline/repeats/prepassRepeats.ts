@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { compareOpaqueOrder } from '../opaqueOrder.js';
 import type { Surface } from '../opaqueSurfaces.js';
+import { fillSortFields } from '../surfaceSortFields.js';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats } from './repeatRuns.js';
 import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
@@ -25,6 +26,7 @@ export class PrepassRepeats {
       const repeat = (repeats[index] ??= new SurfaceRepeat());
       surface.repeat = fillSurfaceRepeat(repeat, surface, surface.geometry, view) ? repeat : null;
     }
+    fillSortFields(surfaces, camera);
     surfaces.sort(compareOpaqueOrder);
     repeated.reset();
     mergeRepeats(surfaces, repeated);

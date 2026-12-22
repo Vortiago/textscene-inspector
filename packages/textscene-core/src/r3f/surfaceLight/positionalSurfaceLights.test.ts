@@ -164,12 +164,38 @@ describe('sceneLightPairs', () => {
 });
 
 describe('sortLightPairs', () => {
-  it('pairs the published lights and leaves the rows to the first draw', () => {
+  it('pairs the rows the first draw then reads, so one render builds them once', () => {
     const scene = new THREE.Scene();
     publishScenePositionalLights(scene, [{ light: new THREE.SpotLight(), isVisible: true }]);
 
-    const sortRows = sortLightPairs(scene).rows;
+    const [sorted] = sortLightPairs(scene).rows;
 
-    expect([sortRows.length, scenePositionalLights(scene) === sortRows]).toEqual([1, false]);
+    expect(scenePositionalLights(scene)[0]).toBe(sorted);
+  });
+
+  it('leaves the shadow slot to the first draw, as the shadow pass places it after the sort', () => {
+    const scene = new THREE.Scene();
+    const light = new THREE.SpotLight();
+    const shadow = new AtlasSpotShadow();
+    light.shadow = shadow;
+    publishScenePositionalLights(scene, [{ light: slottedShadowLight(light), isVisible: true }]);
+    sortLightPairs(scene);
+    shadow.slot = SLOT;
+
+    expect(scenePositionalLights(scene)[0]!.shadow).toBeDefined();
+    expect(sceneLightPairs(scene).hasShadow).toBe(true);
+  });
+
+  it('pairs the lights of a later publish, and none after a release (edge case)', () => {
+    const scene = new THREE.Scene();
+    const published = [{ light: new THREE.SpotLight(), isVisible: true }];
+    publishScenePositionalLights(scene, published);
+    sortLightPairs(scene);
+    publishScenePositionalLights(scene, [...published, ...published]);
+    expect(sortLightPairs(scene).rows).toHaveLength(2);
+
+    releaseScenePositionalLights(scene);
+
+    expect(sortLightPairs(scene).rows).toEqual([]);
   });
 });
