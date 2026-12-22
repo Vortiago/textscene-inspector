@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '../index';
 import { transform2DFromParts } from '../../../godot/math/transform2d';
+import { TextureRectExpandMode } from '../../../godot/scene/gui';
 import { parseBareNode } from '../testing/probeScene';
 import { createSolveContext, solveControlTree, type SolvedControl } from './controlRectSolver';
 import { nativeTheme } from './nativeTheme';
@@ -99,6 +100,14 @@ describe('a child its container does not sort (container.cpp:143-155)', () => {
     const child = control('Box/Child', 'Control', { ...OWN_ANCHORS, visible: false });
     const box = control('Box', 'FoldableContainer', { ...SIZE_200, folded: true }, { children: [child] });
     expect(placed(box)).toEqual({ rect: OWN_ANCHORS_RECT, ...KEPT });
+  });
+
+  it('stays on its own anchors as a proportional TextureRect that an AspectRatioContainer skips', () => {
+    const expandMode = TextureRectExpandMode.EXPAND_FIT_WIDTH_PROPORTIONAL;
+    const anchors = { ...OWN_ANCHORS, customMinimumSize: undefined, anchorBottom: 1, expandMode };
+    const child = control('Box/Child', 'TextureRect', anchors, { textureSize: { x: 64, y: 32 } });
+    const box = control('Box', 'AspectRatioContainer', SIZE_200, { children: [child] });
+    expect(placed(box)).toEqual({ rect: { x: 198, y: 9, w: 382, h: 191 }, ...KEPT });
   });
 
   it('keeps its rotation and scale while it is top_level', () => {
