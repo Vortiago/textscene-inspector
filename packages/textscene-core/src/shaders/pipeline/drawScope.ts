@@ -7,8 +7,6 @@ export interface DrawScope {
   leaveDraw(): void;
   /** Gives the draw its state back after the render or the compile, which can have thrown. */
   returnToDraw(): void;
-  /** Runs once every scope has its state back, for what reads the state of another one. */
-  resumeDraw?(): void;
 }
 
 /** The scopes of each renderer. An entry goes with its renderer. */
@@ -29,7 +27,6 @@ function outsideDraw<Result>(scopes: readonly DrawScope[], run: () => Result): R
     return run();
   } finally {
     for (let index = scopes.length - 1; index >= 0; index--) scopes[index]!.returnToDraw();
-    for (let index = 0; index < scopes.length; index++) scopes[index]!.resumeDraw?.();
   }
 }
 

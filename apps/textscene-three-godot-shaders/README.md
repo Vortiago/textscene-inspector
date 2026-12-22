@@ -100,10 +100,6 @@ Before each draw, a material reads the camera, the lights, the sky and the fog w
 [example page](https://github.com/Vortiago/textscene-inspector/blob/main/apps/textscene-three-godot-shaders/tests/e2e/page/meshPage.js)
 draws each scene of the images above, and shows each of these calls.
 
-A callback of `beforeEachDraw` can render another scene, such as a mirror. If the material needs a value
-of that render, write it in a second callback. Another render inside the same draw replaces what the
-first callback wrote itself.
-
 ### Draw a StandardMaterial3D
 
 `baseMaterialSurface` gives the shader that Godot generates for a `StandardMaterial3D` or an

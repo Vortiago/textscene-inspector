@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NodeFrame, type Node } from 'three/webgpu';
+import { NodeFrame } from 'three/webgpu';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createDepthPrepass } from '../../shaders/pipeline/depthPrepass';
 import { cameraLookingAt } from '../testing/threePasses';
@@ -50,7 +50,7 @@ function noteEachHook({ scene, renderer }: WholeFrame, note: () => void): () => 
   return () => restores.forEach((restore) => restore());
 }
 
-/** Runs `note` in each draw's node update, which also runs inside the draw when its program changes. */
+/** Runs `note` before each draw's node update, which also runs inside the draw when its program changes. */
 function noteEachNodeUpdate(_canvas: WholeFrame, note: () => void): () => void {
   let noted = Number.NaN;
   return wrapMethod(
@@ -66,25 +66,6 @@ function noteEachNodeUpdate(_canvas: WholeFrame, note: () => void): () => void {
 }
 
 const DRAW_HOOKS = ['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow'] as const;
-
-/** Runs `note` before one node of each draw, which most draws have updated others before, and none twice. */
-function notingBeforeANode(noted: WeakSet<Node>) {
-  return (_canvas: WholeFrame, note: () => boolean): (() => void) => {
-    let notedDraw = Number.NaN;
-    return wrapMethod(
-      NodeFrame.prototype,
-      'updateNode',
-      (update) =>
-        function (this: NodeFrame, node) {
-          if (this.renderId !== notedDraw && !noted.has(node) && note()) {
-            noted.add(node);
-            notedDraw = this.renderId;
-          }
-          update.call(this, node);
-        }
-    );
-  };
-}
 
 /** An unlit scene with a prepass of its own, whose meshes share the geometry and materials of `nodes`. */
 function unlitCopyOf(scene: THREE.Scene, nodes: ReadonlySet<string>): THREE.Scene {
@@ -212,7 +193,7 @@ describe('a render inside a draw', () => {
   );
 
   it(
-    'leaves every draw as it is around and inside a render in its node update',
+    'leaves every draw as it is around and inside a render before its node update',
     () => {
       const plain = frames.settled();
 
@@ -225,22 +206,6 @@ describe('a render inside a draw', () => {
       const viewportOf = ([draw]: readonly GlDraw[]) => String(draw!.state.viewport);
       const looks = new Set(inner.map((draws) => `${viewportOf(draws)}: ${valuesOf(draws)}`));
       expect(looks.size).toBe(new Set(inner.map(viewportOf)).size);
-    },
-    WHOLE_FRAME_TIMEOUT
-  );
-
-  it(
-    'leaves every draw as it is around a render between two of its nodes',
-    () => {
-      const plain = frames.settled();
-      const noteEach = notingBeforeANode(new WeakSet());
-
-      let renders = 0;
-      for (let frame = frames.around(noteEach); frame.inner.length > 0; frame = frames.around(noteEach)) {
-        expect(firstChange(plain, frame.outer)).toBeNull();
-        renders += frame.inner.length;
-      }
-      expect(renders).toBeGreaterThan(SURFACE_NODES.size);
     },
     WHOLE_FRAME_TIMEOUT
   );

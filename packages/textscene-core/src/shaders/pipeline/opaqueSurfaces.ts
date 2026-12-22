@@ -45,9 +45,12 @@ export function visibleSurfaces<Arg = undefined>(
   walk.isDrawn = isDrawn as SurfaceFilter;
   walk.arg = arg;
   walk.surfaces = surfaces;
-  scene.traverseVisible(collectSurfaces);
-  walk.camera = walk.isDrawn = walk.surfaces = null;
-  walk.arg = undefined;
+  try {
+    scene.traverseVisible(collectSurfaces);
+  } finally {
+    walk.camera = walk.isDrawn = walk.surfaces = null;
+    walk.arg = undefined;
+  }
   return surfaces;
 }
 

@@ -12,7 +12,7 @@ import { boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
 import { releaseShaderStages, type BuildHook } from './shaderStageRelease.js';
 import { scopeToDraw } from './pipeline/drawScope.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
-import { NodeUpdates } from './pipeline/nodeUpdates.js';
+import { NodeFrameScope, type HandlerDraw } from './pipeline/nodeFrameScope.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
 
@@ -40,13 +40,6 @@ interface GeometryHook {
   ): void;
 }
 
-interface NodeUpdateHook {
-  updateNodes(nodes: ReadonlySet<Node>): void;
-  renderEnd(): void;
-  readonly nodeFrame: NodeFrame;
-  readonly renderStack: readonly unknown[];
-}
-
 /**
  * Gives `renderer` a nodes handler before its first frame. A second call for the same renderer
  * changes nothing, whatever its `output`.
@@ -57,7 +50,7 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
   keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
   refreshAddedAttributes(handler as unknown as GeometryHook);
-  updateNodesPerDraw(handler as unknown as NodeUpdateHook, renderer);
+  scopeToDraw(renderer, new NodeFrameScope(handler as unknown as HandlerDraw, renderer.info));
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   releaseShaderStages(handler as unknown as BuildHook);
   renderer.setNodesHandler(handler);
@@ -71,13 +64,6 @@ function refreshAddedAttributes(handler: GeometryHook): void {
   handler.updateGeometryAttributes = (builder, geometry) => {
     if (builder.bufferAttributes.length) update(builder, geometry);
   };
-}
-
-/** three's own loop leaves a draw the values of a render inside it (r187 `WebGLNodesHandler.js:594`). */
-function updateNodesPerDraw(handler: NodeUpdateHook, renderer: THREE.WebGLRenderer): void {
-  const updates = new NodeUpdates(handler, renderer);
-  handler.updateNodes = (nodes) => updates.updateNodes(nodes);
-  scopeToDraw(renderer, updates);
 }
 
 /** Keys each program on its draw and its attributes: a node reads a missing attribute as a constant. */

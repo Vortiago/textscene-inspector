@@ -22,10 +22,7 @@ function recordingRenderer(onShaderError: unknown = null) {
       has: (material: object) => programs.has(material),
       get: (material: object) => programs.get(material),
     },
-    info: {
-      programs: [] as { program: object; name: string; type: string }[],
-      render: { frame: 0 },
-    },
+    info: { programs: [] as { program: object; name: string; type: string }[], render: { frame: 0 } },
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
 }
@@ -351,23 +348,7 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
   });
 });
 
-describe('a render inside the node update of a draw', () => {
-  it('leaves the draw the values of the nodes before it', () => {
-    const { renderer, setNodesHandler } = recordingRenderer();
-    let shared = '';
-    vi.mocked(renderer.render).mockImplementation(() => void (shared = 'inner'));
-    installNodesHandler(renderer);
-    const handler = setNodesHandler.mock.calls[0]![0] as { updateNodes(nodes: Set<object>): void };
-    const nodeThat = (update: () => void) => {
-      const node = { getUpdateType: () => 'object', updateReference: () => node, update };
-      return node;
-    };
-    const writer = nodeThat(() => (shared = 'outer'));
-    const target = nodeThat(() => renderer.render(new THREE.Scene(), new THREE.Camera()));
-    handler.updateNodes(new Set([writer, target]));
-    expect(shared).toBe('outer');
-  });
-
+describe('a render inside a draw', () => {
   it('leaves three no lights of a render that throws (error path)', () => {
     const { renderer, setNodesHandler } = recordingRenderer();
     vi.mocked(renderer.render).mockImplementation(() => {

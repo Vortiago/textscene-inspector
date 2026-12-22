@@ -31,23 +31,6 @@ describe('scopeToDraw', () => {
     expect(calls).toEqual(ONE_RENDER);
   });
 
-  it('resumes a draw once every scope has its state back', () => {
-    const { calls, renderer } = scopedRenderer();
-    scopeToDraw(renderer, {
-      leaveDraw: () => {},
-      returnToDraw: () => void calls.push('return nodes'),
-      resumeDraw: () => void calls.push('resume nodes'),
-    });
-    renderer.render(new THREE.Scene(), new THREE.Camera());
-    expect(calls).toEqual([
-      'leave range',
-      'leave mode',
-      'return nodes',
-      ...ONE_RENDER.slice(2),
-      'resume nodes',
-    ]);
-  });
-
   it('puts each state away around a compile too, which keeps its arguments and its answer', () => {
     const calls: unknown[] = [];
     const materials = new Set<THREE.Material>();
