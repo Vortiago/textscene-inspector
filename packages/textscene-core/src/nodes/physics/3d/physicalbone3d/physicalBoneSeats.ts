@@ -160,13 +160,13 @@ function seatOf(
     globalPoseAtSimulator(posed.posesUnder(pose), parent.step.node, bone);
   // physical_bone_simulator_3d.cpp:366-380 resets only a bound body, so an unbound one holds its entry seat.
   const isBound = binds(parent.path, bone);
-  const follows = isActive && isBound;
-  const entry = localOn(follows ? atSlot(null) : posed.globalPoseBeforeModifiers(bone));
+  const isFollowing = isActive && isBound;
+  const entry = localOn(isFollowing ? atSlot(null) : posed.globalPoseBeforeModifiers(bone));
   return {
-    posePath: follows ? skeleton.path : null,
+    posePath: isFollowing ? skeleton.path : null,
     posed,
     space,
-    localUnder: (pose) => (pose && follows ? localOn(atSlot(pose)) : entry),
+    localUnder: (pose) => (pose && isFollowing ? localOn(atSlot(pose)) : entry),
   };
 }
 
