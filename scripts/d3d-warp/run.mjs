@@ -37,8 +37,11 @@ function parseScene(argv) {
   process.exit(2);
 }
 
-/** Scenes whose programs need more than WARP's 16 texture units until they drop scene features (ADR-0125). */
-const UNIT_LIMIT_SCENES = [
+/** Scenes for D3D11 paths that no budget scene draws. */
+const D3D11_SCENES = [
+  // A decal reads its atlas with gradients inside the cluster loop.
+  { name: 'decal', file: 'unit-decal.tscn' },
+  // Its programs need more than WARP's 16 texture units until they drop scene features (ADR-0125).
   {
     name: 'standard-material-past-16-units',
     file: 'unit-standard-material-past-16-units.tscn',
@@ -49,7 +52,7 @@ const UNIT_LIMIT_SCENES = [
 /** One scene per file and window: a gesture or a per-frame write draws the programs it already drew. */
 function scenesToDraw(only) {
   const seen = new Set();
-  const scenes = [...BUDGET_SCENES, ...UNIT_LIMIT_SCENES].filter((scene) => {
+  const scenes = [...BUDGET_SCENES, ...D3D11_SCENES].filter((scene) => {
     const key = `${scene.file}:${scene.inGameFrame ? 'in-game' : 'editor'}`;
     if (seen.has(key) || (only && scene.name !== only)) return false;
     seen.add(key);
