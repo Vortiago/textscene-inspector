@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '@textscene/utils/logger';
 import { createRenderThread } from './renderThread';
 import { lineKey } from './logRelay';
 import { fakeRenderWorker } from './renderThread.testkit';
@@ -11,7 +10,11 @@ afterEach(() => {
 });
 
 describe('createRenderThread', () => {
-  it("logs a line the worker logged with the page's logger", () => {
+  it("logs a line the worker logged with the page's logger", async () => {
+    // Fresh modules, as the page counts the worker's lines for its life.
+    vi.resetModules();
+    const logger = await import('@textscene/utils/logger');
+    const { createRenderThread } = await import('./renderThread');
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const worker = fakeRenderWorker();
     createRenderThread(worker);

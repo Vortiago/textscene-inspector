@@ -6,7 +6,7 @@ import type { PageChannel } from './portChannel.js';
 /** A line that the other side never copies, such as a panel's, would otherwise stay for the page's life. */
 export const LINE_KEYS_KEPT = 256;
 
-// One map for each side, so that a run of one side's lines never pushes out the other side's.
+// Written only by `passPageLine` and `logWorkerLine`: a map for each side, so neither pushes out the other.
 /** By key, the page lines that no worker line has copied yet, since the page loaded. */
 const pageLinesAhead = new Map<string, number>();
 /** By key, the worker lines no page line has copied yet: the page's scene may parse after the worker's. */

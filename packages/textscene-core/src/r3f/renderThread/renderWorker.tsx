@@ -125,6 +125,7 @@ function fenceOn(canvas: OffscreenCanvas): GpuFence {
 }
 
 /**
+ * Sends each line the worker's logger logs to the page, in place of any log adapter the worker set.
  * @canonical A render worker's side of the page's channel
  */
 export function serveRenderWorker(
