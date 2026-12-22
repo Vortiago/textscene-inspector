@@ -18,6 +18,7 @@ const FIXTURE_LINT = 'packages/textscene-core/src/linter/fixtureLint.test.ts';
 const DOCUMENTS = 'scripts/scope-cuts/documents.test.mjs';
 const ADR_NUMBERS = 'scripts/adrNumbers.test.mjs';
 const TEMPLATES_WORKFLOW = 'scripts/ci/godotTemplatesWorkflow.test.mjs';
+const FILE_CITES = 'scripts/deadFileCites.test.mjs';
 
 /** The scans of nearly every file, of the scenes and of the documents, which the exact plans leave out. */
 const LEFT_OUT = [
@@ -28,6 +29,7 @@ const LEFT_OUT = [
   DOCUMENTS,
   ADR_NUMBERS,
   TEMPLATES_WORKFLOW,
+  FILE_CITES,
 ];
 const isLeftOut = ({ tests }) => tests.some((test) => LEFT_OUT.includes(test));
 
@@ -185,6 +187,19 @@ describe('planChecks', () => {
 
   it('runs no document scan for a document of a package, which the scan does not read (edge case)', () => {
     expect(testRunOf(planWithEveryScan(['packages/textscene-core/README.md']))).not.toContain(DOCUMENTS);
+  });
+
+  it.each([
+    'packages/textscene-core/src/shaders/shadows/positional/positionalShadow.md',
+    'packages/textscene-core/src/r3f/ySort.ts',
+    'packages/textscene-core/src/r3f/ySort.test.tsx',
+    'scripts/sceneSettings.mjs',
+  ])('runs the scan of the file names in documents when %s goes', (path) => {
+    expect(testRunOf(plan([], [path], undefined, undefined, false, TREE_SCANS))).toContain(FILE_CITES);
+  });
+
+  it('runs the scan of the file names in documents for a change to a guide beside its code', () => {
+    expect(testRunOf(planWithEveryScan(['packages/textscene-core/src/r3f/sort.md']))).toContain(FILE_CITES);
   });
 
   it('runs no source decoupling scan for a deleted file, which cannot bring Godot source in', () => {

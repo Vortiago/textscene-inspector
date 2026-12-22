@@ -111,9 +111,8 @@ _Avoid_: **Imported mip chain** for a saved `Image`, whose levels no importer bu
 The pass Godot's texture importer runs on a roughness map's **Imported mip chain** when its **Import sidecar** names a normal map: each level's roughness rises by the spread of the normals it covers.
 _Avoid_: the bare name for the **Screen-space roughness limiter**.
 
-**Screen-space roughness limiter** (`r3f/godotLightFunction.ts`):
+**Screen-space roughness limiter** (`godot/rendering/roughnessLimiter.ts`):
 The shader step that raises a pixel's roughness by how far its normal differs from the normal of its pixel pair.
-Godot takes a fine derivative. WebGL 2 has none, so a pixel with a normal map reads the map one texel along its pair.
 
 **Scene shading** (`SceneShading`, `godot/rendering/sceneShading.ts`):
 The two project settings a renderer builds every scene shader with. `force_vertex_shading` lights each surface at its vertices, as `render_mode vertex_lighting` does. Specular occlusion `enabled` off acts as `specular_occlusion_disabled` on each surface.
@@ -873,12 +872,9 @@ A material prop that decides which shader program a material draws with, so a ch
 A **uniform**, such as a colour, changes freely and stays out of the remount key.
 _Avoid_: bare "key". "recompile" for a React remount.
 
-**Triplanar mapping** (`r3f/materials/godotTriplanar.ts`):
+**Triplanar mapping** (`shaders/material/fragmentFunction.ts`):
 A UV set that samples each of its textures at the vertex position on the three axis planes and blends the samples by the normal, as Godot's `uv1_triplanar` and `uv2_triplanar` do. The position is the mesh's own, or the world's under `*_world_triplanar`.
 _Avoid_: "triplanar UV", "box mapping".
-
-**Node pose** (`r3f/materials/nodePose.ts`):
-The node's model as Godot holds it, in a program three draws with a moved `modelMatrix`, such as a billboard's. The draw hooks write it before each draw.
 
 **Collision-shape resource**:
 A `[sub_resource]` that carries collision geometry (`BoxShape3D`, `ConvexPolygonShape3D`, `ConcavePolygonShape3D`), referenced by a **CollisionShape3D** Node through `shape`.
@@ -1287,7 +1283,6 @@ _Avoid_: One pass of each modification. A solve that starts from the solved pose
 
 **Override re-homing** (`rehomeOverride`, carried as `LiveNode.scope`):
 The copy of each resource an override names into the scope of the node it reaches, under a fresh id where that id is taken, so each property resolves in the file that wrote it (ADR-0051).
-Each copy keeps the id its own file wrote as `authoredId`, and the inspector shows that id.
 _Avoid_: one scope stamped over a node two files wrote. A scope tag on `TscnNode`.
 
 **Cyclic instancing** (`SceneScope.instancedScenePaths`):
@@ -1310,10 +1305,6 @@ _Avoid_: "default node".
 **Shader module** (`shaders/`, ADR-0072):
 Godot's shaders for a three.js `WebGLRenderer`, with no React: the scene shader as TSL node materials, the passes that feed it, and the transpiler that turns Godot's shading language into TSL for a user's shader. It imports only three.js, `godot/` and its own files, and `@textscene/three-godot-shaders` publishes it.
 _Avoid_: "TSL spike", "node materials folder". A node file under `r3f/`.
-
-**Lit surface form** (`LitSurfaceForm`, `r3f/litSurface/litSurfaceForm.ts`):
-Which materials draw a lit surface: `patched`, the classic materials with their shader patches, or `nodes`, the **Shader module**. With `nodes`, a StandardMaterial3D or an ORMMaterial3D draws the shader text Godot generates for it (ADR-0076). A ShaderMaterial draws through the **Shader module** in both forms. One switch picks it, the page's `?litSurface=` parameter, read once.
-_Avoid_: "renderer mode", "TSL mode". A prop or a context that carries the form.
 
 **Surface outputs** (ADR-0072, ADR-0076):
 The values Godot's `fragment()` writes, such as `ALBEDO`, `ROUGHNESS` and `NORMAL`. The lighting model of the **Shader module** reads only them, whatever surface fills them, until the transpiled scene **Template** reads them under the names Godot's compiler gives.

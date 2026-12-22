@@ -22,7 +22,10 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | File | Derived from |
 |---|---|
 | `packages/textscene-core/src/godot/scene/easingEquations.ts` | `scene/animation/easing_equations.h` and `scene/animation/tween.cpp` |
-| `packages/textscene-core/src/resources/sky/skyShaders.ts` | `scene/resources/3d/sky_material.cpp` |
+| `packages/textscene-core/src/shaders/sky/materials/proceduralSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`ProceduralSkyMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/sky/materials/panoramaSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`PanoramaSkyMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/sky/materials/physicalSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`PhysicalSkyMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/sky/materials/clearColorSky.ts` | `servers/rendering/renderer_rd/environment/sky.cpp` (the sky shader of a clear colour background) |
 | `packages/textscene-core/src/shaders/fog/volumetric/volumetricFogProcess.ts` | `servers/rendering/renderer_rd/environment/fog.cpp` (`VolumetricFog::update`, the frame's parameters and pass order) |
 | `packages/textscene-core/src/godot/rendering/environment/skyCoords.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`atan2_approx` and `SKY_COORDS`) |
 | `packages/textscene-core/src/godot/rendering/acosApprox.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`acos_approx`) |
@@ -30,7 +33,6 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/sky/radiance/radianceCopies.ts` | `servers/rendering/renderer_rd/shaders/oct_inc.glsl` and `effects/cube_to_octmap.glsl` (the cube into the octmap) |
 | `packages/textscene-core/src/resources/sky/cubemapFilterShader.ts` | `drivers/gles3/shaders/effects/cubemap_filter.glsl` |
 | `packages/textscene-core/src/r3f/areaLight/ltcIntegral.ts` | `servers/rendering/renderer_rd/shaders/area_lights_inc.glsl` (the edge fit, the horizon clip and the LTC integrals for diffuse and specular) |
-| `packages/textscene-core/src/r3f/areaLight/areaLightChunk.ts` | `servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl` (`light_process_area` and `get_omni_attenuation`) |
 | `packages/textscene-core/src/r3f/areaLight/areaTextureFetch.ts` | `servers/rendering/renderer_rd/shaders/area_lights_inc.glsl` (`fetch_ltc_lod` and the form-factor texture fetch) |
 | `packages/textscene-core/src/r3f/areaLight/atlasLayout.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (`update_area_light_atlas`: the cell sizes) |
 | `packages/textscene-core/src/r3f/textureAtlas/atlasPacking.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (`update_area_light_atlas` and `update_decal_atlas`: the best-fit skyline packing and the doubling of the width) |
@@ -289,9 +291,13 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/cpuparticles2d/simulate.ts` | `scene/2d/cpu_particles_2d.cpp` (`_particles_process`: the cycle bookkeeping, the restart branch and its emission shapes, the alive branch, the appearance pass, `_update_particle_data_buffer` with `SortLifetime`, and the `_update_internal` preprocess loop) and `core/math/color.cpp` (the YIQ-style hue-rotation basis) |
 | `packages/textscene-core/src/nodes/3d/particles/cpuparticles3d/simulate.ts` | `scene/3d/cpu_particles_3d.cpp` (`_particles_process`, the emission shapes and `_update_particle_data_buffer`) |
 | `packages/textscene-core/src/nodes/shared/cpuparticles/process.ts` | `scene/2d/cpu_particles_2d.cpp` and `scene/3d/cpu_particles_3d.cpp` (the `_update_internal` settle loop, the restart instant and the particle colour) |
-| `packages/textscene-core/src/nodes/shared/gpuparticles/parameters.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `rand_from_seed`, `hash` and the ordered display, dynamics and physical draws of `calculate_initial_*_params`) |
-| `packages/textscene-core/src/nodes/shared/gpuparticles/birth.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `start()`, `calculate_initial_position` and `get_random_direction_from_spread`) |
-| `packages/textscene-core/src/nodes/shared/gpuparticles/step.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `process()`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialUniforms.ts` | `scene/resources/particle_process_material.cpp` (the uniforms of the generated shader) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialStructs.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's parameter structs, `calculate_initial_*_params` and `process_display_param`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialHelpers.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's noise functions, `rand_from_seed` and `hash`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialPosition.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `calculate_initial_position`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialDisplacement.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `get_random_direction_from_spread` and the displacement functions) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialStart.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `start()`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialProcess.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `process()`) |
 | `packages/textscene-core/src/nodes/shared/gpuparticles/frames.ts` | `servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` (`_particles_process` frame parameters) and `servers/rendering/renderer_rd/shaders/particles.glsl` (the restart test) |
 | `packages/textscene-core/src/nodes/shared/gpuparticles/settle.ts` | `servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` (`update_particles` settle loop) and `servers/rendering/renderer_rd/shaders/particles_copy.glsl` (the instance buffer rows) |
 | `packages/textscene-core/src/nodes/shared/gpuparticles/instanceOrder.ts` | `servers/rendering/renderer_rd/shaders/particles_copy.glsl` (the order of the slots) and `servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` (`particles_set_view_axis` lifetime split) |
@@ -328,7 +334,7 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 Beyond the transcriptions above, property defaults, enum values, default colours and
 editor constants are read from Godot source throughout the codebase and cited per file at
 the point of use, for example `nodes/physics/shared/debugColor.ts`,
-`resources/sky/decode.ts`, `resources/textures/gradienttexture2d/parser.ts`,
+`resources/sky/decode.ts`, `resources/textures/gradienttexture2d/decode.ts`,
 `resources/tileset/tilePlacement.ts` and `r3f/editorView/godotEditorCamera.ts`.
 
 ### Vendored theme icons

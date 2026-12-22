@@ -75,8 +75,9 @@ capture setting. Both sides therefore render that rectangle, 1:1:
   `DEFAULT_VIEWPORT_*`, 1152×648, `projectSettingsParser.ts`), with no
   `Camera3D`, no preview sun and no preview environment. Those belong to
   `Node3DEditor`, and 2D lighting is the scene's own business. `run.mjs` picks
-  that path from the scene root (`is CanvasItem`, plus `CanvasLayer`), the rule
-  that `workspaceForScene.ts` mirrors. `--mode 2d|3d` forces it.
+  that path from the scene root (`is CanvasItem`, plus `CanvasLayer`).
+  `WorkspaceAutoSelect.tsx` opens the 2D workspace for a `CanvasItem` root and keeps the
+  current one for a `CanvasLayer`. `--mode 2d|3d` forces it.
 - **Ours** opens the 2D stage at zoom 1, with the world origin at the stage
   origin (`tsi.fitOnOpen2D=false`, the 2D counterpart of frame-on-open). It
   paints out the stage's chrome (grid, viewport outline and dimension label,

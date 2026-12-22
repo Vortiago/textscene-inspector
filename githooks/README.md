@@ -10,8 +10,8 @@ printed order.
 | `commit-msg` | `.claude/skills/conventional-commits/commit-msg.sh` | The commit header: a [Conventional Commit](https://www.conventionalcommits.org/) |
 | `pre-push` | `scripts/githooks/prePush.mjs` | The static checks that match the pushed files and the tests beside them, from `scripts/githooks/prePushPlan.mjs` |
 
-The pre-push hook runs the tests beside each pushed file: `Name.test.ts` and `Name.*.test.ts`
-beside `Name.ts`, and each pushed test file. CI runs the whole suite, the builds and the packaging
+The pre-push hook runs the tests beside each pushed file: `<name>.test.ts` and `<name>.*.test.ts`
+beside `<name>.ts`, and each pushed test file. CI runs the whole suite, the builds and the packaging
 on each pull request and on `main`. To run every test that imports a file, run
 `pnpm exec vitest related --run <files>`.
 
@@ -34,10 +34,11 @@ scans of a narrower or another tree:
 | A `.tscn` or `.tres` file under `scenes/`, or a source file of core | The fixture lint, the parse of every scene and the paint order of the 2D fixtures |
 | A `.glb` fixture, or an `.import` file under `scenes/` | The scan of the GLB node order, or of the import parameters |
 | An ADR, or a document of the root or of `docs/` | The scan of the ADR numbers, and of the scope cuts |
+| A document, or a TypeScript or `.mjs` file that a document can name | `scripts/deadFileCites.test.mjs` |
 | A workflow file | `scripts/ci/godotTemplatesWorkflow.test.mjs` |
 
 A change to a test file runs the code scans of the first two rows, and the decoupling,
-degree-conversion and notices scans. The other rows leave test files out.
+degree-conversion, notices and file name scans. The other rows leave test files out.
 
 A pushed TypeScript file type-checks its package and every package that depends on it. A change
 in `apps/textscene-web` checks only the web previewer. A change in `packages/textscene-core`

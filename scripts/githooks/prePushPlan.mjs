@@ -43,6 +43,8 @@ const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${
 /** The scenes and what lints or parses them, for the tests that run over every stored scene. */
 const SCENE_CORPUS_INPUT = new RegExp(`^scenes/.*\\.(?:tscn|tres)$|${CORE_SOURCE.source}`);
 const DOCUMENT = /^(?:docs\/.*|[^/]+)\.md$/;
+/** Every document, and every file whose name a document can cite. */
+const CITE_INPUT = /\.(?:md|tsx?|mjs)$/;
 
 /** The scans of a tree `readSourceSweeps` cannot tell. `readsTests`: a change to a test file picks it too. */
 export const TREE_SCANS = [
@@ -92,6 +94,7 @@ export const TREE_SCANS = [
   { reads: /^scenes\/.*\.import$/, tests: ['scripts/import-sidecar-allowlist.test.mjs'] },
   { reads: /^docs\/adr\//, tests: ['scripts/adrNumbers.test.mjs'] },
   { reads: DOCUMENT, tests: ['scripts/scope-cuts/documents.test.mjs'] },
+  { reads: CITE_INPUT, readsTests: true, tests: ['scripts/deadFileCites.test.mjs'] },
   { reads: /^\.github\/workflows\//, tests: ['scripts/ci/godotTemplatesWorkflow.test.mjs'] },
 ];
 

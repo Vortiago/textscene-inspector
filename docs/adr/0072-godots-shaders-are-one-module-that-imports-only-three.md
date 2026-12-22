@@ -58,8 +58,8 @@ publishes it.**
   surface outputs, the values Godot's `fragment()` writes, such as `ALBEDO`, are the seam between a
   surface and the lighting model until the transpiled scene template reads them under the names
   Godot's compiler gives.
-- **The React mount stays in the renderer.** ADR-0039's two adapters remain: a plain object for the
-  resource pipeline and a JSX element for React. Both take their material from the module.
+- **The React mount stays in the renderer.** `SurfaceMaterialSlot` and `BaseMaterialSlot`
+  (`r3f/materials/`) mount a surface there, and both take their material from the module.
 
 The first publish is 0.1.0, after the port removes the shader patches. It supports `WebGLRenderer`
 with `WebGLNodesHandler`, as ADR-0055 ports nothing that only `WebGPURenderer` needs.

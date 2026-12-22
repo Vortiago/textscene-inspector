@@ -1,6 +1,7 @@
 # A surface blends the alpha its Godot shader writes
 
-- Status: Accepted (2026-10-07).
+- Status: Superseded by ADR-0076: a surface draws Godot's own shader text, which writes its own
+  alpha. This record keeps where three's stock materials and Godot's shader write different alphas.
 - Related: ADR-0038 (one owner for every program input), ADR-0039 (one StandardMaterial3D
   derivation, two adapters).
 

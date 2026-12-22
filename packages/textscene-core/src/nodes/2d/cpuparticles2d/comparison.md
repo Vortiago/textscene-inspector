@@ -71,8 +71,8 @@ the previewer. An empty frame here is the correct frame.
 
 ## Canvas template
 
-With `?canvasItem=translated`, the emitter draws its particles as one multimesh through the canvas template,
-as Godot does (`cpu_particles_2d.cpp:1293`). Each particle's custom data picks its flipbook cell in the shader.
+The emitter draws its particles as one multimesh through the canvas template, as Godot does
+(`cpu_particles_2d.cpp:1293`). Each particle's custom data picks its flipbook cell in the shader.
 
 ## Linting
 
