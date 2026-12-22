@@ -14,6 +14,59 @@ const shader = (change = {}) => ({
 });
 
 describe('compareReports', () => {
+  it('pairs live frame counts by view, including an idle view and missing GPU timers', () => {
+    const view = (steps) => ({
+      device: { gpu: 'test', canvas: { width: 640, height: 360 }, url: 'http://localhost:4351/' },
+      frames: 60,
+      mode: 'display',
+      fps: 60,
+      frameMs: 16.67,
+      cpuMs: 1,
+      drawCallsPerFrame: 5,
+      timings: { gpuMs: null, particleStepsPerFrame: steps, particleReadbacksPerFrame: steps / 2 },
+    });
+    const live = {
+      fixture: 'cloud.tscn',
+      browser: 'test',
+      warmup: 30,
+      frames: 60,
+      inGame: true,
+      playShaders: true,
+      views: [view(1), view(5)],
+    };
+    const next = { ...live, views: [view(1), view(0)] };
+    const withShadows = (updates) => ({
+      ...live,
+      views: live.views.map((v) => ({
+        ...v,
+        timings: {
+          ...v.timings,
+          positionalShadowUpdatesPerFrame: updates,
+          positionalShadowReusesPerFrame: 8 - updates,
+          tightShadowUpdatesPerFrame: 0,
+        },
+      })),
+    });
+    const maps = compareReports([withShadows(8), withShadows(0)]).results;
+    expect(maps.find((row) => row.metric === 'positionalShadowUpdatesPerFrame')?.percent).toBe(-100);
+    expect(maps.find((row) => row.metric === 'positionalShadowReusesPerFrame')?.after).toBe(8);
+    expect(
+      compareReports([live, withShadows(0)]).results.some(
+        (row) => row.metric === 'tightShadowUpdatesPerFrame'
+      )
+    ).toBe(false);
+    const { results } = compareReports([live, next]);
+    expect(results.filter((r) => r.metric === 'particleStepsPerFrame').map((r) => r.percent)).toEqual([
+      0, -100,
+    ]);
+    expect(results.some((r) => r.metric === 'gpuMs')).toBe(false);
+    expect(() => compareReports([live, { ...next, renderThread: 'page' }])).toThrow(/renderThread/);
+    expect(() => compareReports([live, { ...next, views: [view(1), { ...view(0), frames: 59 }] }])).toThrow(
+      /Invalid live/
+    );
+    expect(() => compareReports([live, { ...next, views: [view(1), view(NaN)] }])).toThrow(/Invalid live/);
+  });
+
   it('compares cluster storage only when the entire light sequence matches', () => {
     const row = (bytes, digest = 'sequence') =>
       light({ clusterSha256: digest, finalRowsSha256: 'same', replacedClusterBytes: bytes });

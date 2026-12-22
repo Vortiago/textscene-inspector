@@ -378,6 +378,19 @@ the same view and dimensions across builds. These hash decoded RGBA pixels, so P
 compression and metadata can differ. The separate `openingSha256` in a GPU recording
 hashes the original PNG bytes.
 
+Run the same capture on both builds with a different report path for each.
+
+```sh
+pnpm ref:compare /tmp/before.json /tmp/after.json --out /tmp/comparison.json
+```
+
+Each view lists whether Godot and the preview changed independently. The deltas are
+the second error minus the first. If the Godot pixels changed, the table shows `n/a`
+and the JSON gives `delta: null`. Sub-emitters can produce different Godot images even
+with a fixed seed. Check the source scene and its resources on both builds. The command
+checks capture settings, dimensions, renderers and cameras. It rejects failed captures
+and stale live frames.
+
 The `peak` field shows the first pixel with the largest channel difference, in
 row order from the top left. `expected` holds Godot's RGBA and `actual` the preview's.
 Equal frames have a null peak. Fresh-frame checks, size mismatches and failed captures
@@ -469,6 +482,47 @@ the GPU may have time to lower its clock, so a change in milliseconds alone can 
 This ratio measures the preview's commands. It cannot tell you the GPU frequency or how busy
 other applications are. Delayed samples can put the ratio above 100%. The share stays
 `null` without GPU results or a positive frame interval.
+
+### Record live GPU particles
+
+```sh
+pnpm perf:record in-game/perf-gpu-particles-cull.tscn --in-game --frames 180 --out /tmp/idle.json
+pnpm perf:record in-game/unit-in-game-particles-play.tscn --in-game --frames 180 --out /tmp/playing.json
+pnpm perf:record unit-gpuparticles2d.tscn --play-shaders --frames 180 --render-thread page --out /tmp/canvas.json
+pnpm test:perf --scene in-game-particle-cull
+pnpm test:perf --scene in-game-particles
+```
+
+On any fixture, `--frames N` records each active view with `textscene.profile()` after
+30 warm-up frames. Choose at least 30 frames. Use `--play-shaders` in the editor or
+`--in-game` to run the game's cameras with shaders playing. Add `--render-thread page`
+to repeat the run on the main thread. The report keeps the browser version, settings and
+the device for each view. Check the actual driver before comparing frame times.
+
+In `views[].timings`, `positionalShadowUpdatesPerFrame` counts omni, spot and area
+maps drawn per frame. A cube with six faces counts as one update. `tightShadowUpdatesPerFrame`
+counts the subset culled to the camera on the first dirty frame. `positionalShadowReusesPerFrame`
+counts visible maps already current in the viewport. The Performance panel shows these
+counts alongside the Shadows step, whose draw calls also include the directional sun.
+`pnpm test:perf --scene omni-spot-lights` requires all eight maps reused at rest, even
+when updating budgets. `pnpm perf:compare` compares these counters when both recordings include them.
+
+In `views[].timings`, `particleStepsPerFrame` counts GPU simulation steps, including
+preprocessing and fixed steps. `particleReadbacksPerFrame` counts requests to read a
+particle pose. One read can cover several steps. Both include work between render frames,
+which the **Particles** timer can miss. The Performance panel displays these rates when
+there is particle work.
+
+The cull scene has four off-screen emitters and two short bursts. Once the bursts finish,
+the box stays visible and both rates should be zero. The playing scene must report both
+steps and reads. The two work budgets check these conditions even when updating the draw
+counts. Use the counts for the regression check and repeat wall-clock timings on an idle host.
+
+Pass alternating before and after files from the same command to
+`pnpm perf:compare before1.json after1.json before2.json after2.json`. This reports the median
+and the change for each pair. It checks the fixture name, playback settings, browser, device
+and canvas sizes. A live animation has no fixed image hash. Check the scene contents and run
+`pnpm ref:diff` separately to compare pixels.
 
 ### Compare two builds under sustained load
 

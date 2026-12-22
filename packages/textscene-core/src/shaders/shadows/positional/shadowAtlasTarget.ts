@@ -1,9 +1,14 @@
-import { maxOf } from '../../../godot/math/extremes.js';
 import * as THREE from 'three';
+import { maxOf } from '../../../godot/math/extremes.js';
 import {
   POSITIONAL_SHADOW_ATLAS_DEPTH_BITS,
   type PositionalShadowSlot,
 } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
+import {
+  ROOT_POSITIONAL_SHADOW_ATLAS,
+  VIEWPORT_POSITIONAL_SHADOW_ATLAS,
+} from '../../../godot/scene/viewport.js';
+import { setCasterScreenSide } from '../../pipeline/casterScreen.js';
 import { createShadowAtlas } from '../filter/atlasTarget.js';
 import type { LightShadowInternals } from '../sharedAtlasShadow.js';
 
@@ -24,75 +29,177 @@ function createAtlas(size: number): THREE.WebGLRenderTarget {
 /** The atlas's side while no viewport holds it: lit programs sample it with no slot drawn. */
 const UNHELD_SIZE = 1;
 
-/** The one atlas every shadow draws into. */
-const atlas = createAtlas(UNHELD_SIZE);
+// Budget one default root plus a SubViewport (scene_tree.cpp:2130, viewport.h:305).
+const SUBVIEWPORT_TEXELS = VIEWPORT_POSITIONAL_SHADOW_ATLAS.size ** 2;
+const MAX_RESIDENT_TEXELS = ROOT_POSITIONAL_SHADOW_ATLAS.size ** 2 + SUBVIEWPORT_TEXELS;
 
-/** Each holder's atlas side. Written only by the hold and the release below. */
-const holders = new Map<object, number>();
+interface Atlas {
+  readonly target: THREE.WebGLRenderTarget;
+  readonly sizes: Map<object, number>;
+  // Removing many views of one size should scan the distinct sizes only once.
+  readonly counts: Map<number, number>;
+  writer: object | null;
+  build: number;
+  generation: number;
+}
 
-/**
- * The depth texture every lit program samples.
- * @perFrame
- */
+let builds = 0;
+let generations = 0;
+
+/** @notPerFrame grows only when a viewport first gets storage */
+function newAtlas(side: number): Atlas {
+  return {
+    target: createAtlas(side),
+    sizes: new Map(),
+    counts: new Map(),
+    writer: null,
+    build: ++builds,
+    generation: 0,
+  };
+}
+
+/** An app can bind the textures before the first fit. The first viewport keeps those bindings. */
+let active = newAtlas(UNHELD_SIZE);
+const pool = [active];
+
+/** @perFrame */
 export function positionalShadowAtlasDepth(): THREE.DepthTexture {
-  return atlas.depthTexture!;
+  return active.target.depthTexture!;
 }
 
-/**
- * The colour every lit program reads the raw depth of an area light's slot from.
- * @perFrame
- */
+/** @perFrame */
 export function positionalShadowAtlasColour(): THREE.Texture {
-  return atlas.texture;
+  return active.target.texture;
 }
 
-/**
- * The atlas every positional shadow draws into. Its side is the largest any holder asks for.
- * @perFrame
- */
+/** @perFrame */
 export function positionalShadowAtlas(): THREE.WebGLRenderTarget {
-  return atlas;
+  return active.target;
 }
 
-/** Holds the atlas for a viewport whose atlas is `size` texels square and whose lights hold slots. */
+/** Charging at least a SubViewport also bounds the number of small targets. */
+function charge(side: number): number {
+  return Math.max(SUBVIEWPORT_TEXELS, side * side);
+}
+
+function availableTexels(): number {
+  let remaining = MAX_RESIDENT_TEXELS;
+  for (let index = 0; index < pool.length; index++) remaining -= charge(pool[index]!.target.width);
+  return remaining;
+}
+
+function takeAtlas(side: number): Atlas {
+  if (!pool[0]!.sizes.size) return pool[0]!;
+  const requested = charge(side);
+  let needed = requested - availableTexels();
+  if (needed <= 0) {
+    const atlas = newAtlas(side);
+    pool.push(atlas);
+    return atlas;
+  }
+  let replacement: Atlas | undefined;
+  for (let index = 0; index < pool.length; index++) {
+    const atlas = pool[index]!;
+    if (atlas.target.width === side) return atlas;
+    if (charge(atlas.target.width) === requested) replacement = atlas;
+  }
+  if (replacement) return replacement;
+
+  // An oversized atlas takes the pool alone. Smaller views use their own texel rectangles in it.
+  while (pool.length > 1) {
+    const last = pool[pool.length - 1]!;
+    needed -= charge(last.target.width);
+    if (needed <= 0) {
+      // The displaced small views can join the remaining small target on their next fits.
+      last.sizes.clear();
+      last.counts.clear();
+      return last;
+    }
+    pool.pop();
+    last.target.dispose();
+  }
+  return pool[0]!;
+}
+
+function resize(atlas: Atlas, side: number): void {
+  atlas.target.setSize(side, side);
+  atlas.build = ++builds;
+  atlas.writer = null;
+}
+
+function select(atlas: Atlas, holder: object, side: number): void {
+  active = atlas;
+  if (atlas.writer !== holder) {
+    atlas.writer = holder;
+    setCasterScreenSide(atlas.target, side);
+    atlas.generation = ++generations;
+  }
+}
+
+/** @perFrame */
 export function holdPositionalShadowAtlas(holder: object, size: number): void {
-  holders.set(holder, size);
-  fitToHolders();
+  const side = Math.max(UNHELD_SIZE, size);
+  for (let index = 0; index < pool.length; index++) {
+    const atlas = pool[index]!;
+    const held = atlas.sizes.get(holder);
+    if (held === undefined) continue;
+    // A shared view can keep its maps again once a larger viewport leaves.
+    if (held === side && (atlas.sizes.size === 1 || availableTexels() < charge(side))) {
+      return select(atlas, holder, side);
+    }
+    detach(atlas, index, holder, held);
+    break;
+  }
+  const atlas = takeAtlas(side);
+  atlas.sizes.set(holder, side);
+  atlas.counts.set(side, (atlas.counts.get(side) ?? 0) + 1);
+  if (side > atlas.target.width) resize(atlas, side);
+  select(atlas, holder, side);
 }
 
-/** The last holder frees the GPU memory and shrinks the atlas, which the shadow pass allocates again. */
+/** @notPerFrame only when a viewport drops its last light, leaves, or takes a different target */
+function detach(atlas: Atlas, index: number, holder: object, side: number): void {
+  atlas.sizes.delete(holder);
+  if (atlas.writer === holder) atlas.writer = null;
+  const left = atlas.counts.get(side)! - 1;
+  if (left) {
+    atlas.counts.set(side, left);
+    return;
+  }
+  atlas.counts.delete(side);
+  if (atlas.sizes.size) {
+    if (side === atlas.target.width) resize(atlas, maxOf(atlas.counts.keys()));
+  } else if (pool.length > 1) {
+    pool[index] = pool[pool.length - 1]!;
+    pool.pop();
+    atlas.target.dispose();
+    if (atlas === active) active = pool[0]!;
+  } else {
+    if (atlas.target.width === UNHELD_SIZE) atlas.target.dispose();
+    resize(atlas, UNHELD_SIZE);
+  }
+}
+
+/** @perFrame */
 export function releasePositionalShadowAtlas(holder: object): void {
-  if (!holders.delete(holder)) return;
-  if (holders.size > 0) fitToHolders();
-  else if (atlas.width === UNHELD_SIZE) free();
-  else resize(UNHELD_SIZE);
+  for (let index = 0; index < pool.length; index++) {
+    const atlas = pool[index]!;
+    const side = atlas.sizes.get(holder);
+    if (side !== undefined) return detach(atlas, index, holder, side);
+  }
 }
 
-function fitToHolders(): void {
-  const size = Math.max(UNHELD_SIZE, maxOf(holders.values()));
-  if (atlas.width !== size) resize(size);
+/** @perFrame */
+export function positionalShadowAtlasBuild(): number {
+  return active.build;
 }
-
-/** Counts the atlas's frees. Written only by `free` and `resize`. */
-let build = 0;
 
 /**
- * Moves each time the atlas frees its GPU memory, so a renderer knows to allocate it again.
+ * A different writer invalidates the slots without rebuilding the framebuffer.
  * @perFrame
  */
-export function positionalShadowAtlasBuild(): number {
-  return build;
-}
-
-function free(): void {
-  atlas.dispose();
-  build++;
-}
-
-/** `setSize` frees the GPU memory of a resized target, and three builds it again at its next use. */
-function resize(size: number): void {
-  atlas.setSize(size, size);
-  build++;
+export function positionalShadowAtlasGeneration(): number {
+  return active.generation;
 }
 
 /** Points `shadow` at `slot` and writes its rectangle into `slotRect` (r187 `WebGLShadowMap.js:172-285`). */

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ROOT_POSITIONAL_SHADOW_ATLAS } from '../../../godot/scene/viewport';
 import { sceneLights, type SceneLight } from '../directional/lightLists';
 import { positionalShadowUserData } from './declaration';
-import { fitScenePositionalShadows } from './fitScenePositionalShadows';
+import { fitScenePositionalShadows, shadowFitOf } from './fitScenePositionalShadows';
 import { ViewportShadowAtlas } from './viewportShadowAtlas';
 import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow';
 
@@ -55,6 +55,7 @@ describe('fitScenePositionalShadows', () => {
   it('fits each declared light to the slot it holds', () => {
     const light = omniAt(0, 'lamp');
     fitScenePositionalShadows(lightsOf(light), camera(), rootAtlas(), 0);
+    expect(shadowFitOf(light).inView).toBe(true);
     expect(light.shadow.mapSize.x).toBe(512);
     expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
   });

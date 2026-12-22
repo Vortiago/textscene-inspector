@@ -31,7 +31,7 @@ import {
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers.js';
 import type { SurfaceShader } from './surfaceShader.js';
 import { warnOnce } from '../../utils/warnOnce.js';
-import type { Writable } from '../../utils/writable.js';
+import { sceneOfDraw, type DrawnScene } from '../../shaders/spatial/drawnScene.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
@@ -65,7 +65,6 @@ import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalSha
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
-import { casterViewportNow, shadowCastOf } from '../../shaders/pipeline/shadowCasters.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneHoldsDecals, sceneShownDecals } from '../decal/useSceneDecals.js';
@@ -237,8 +236,7 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
   const { spatial } = state;
   prepareDrawnSurface(drawn.object);
   const isSurfaceDraw = drawn.material === spatial.material;
-  const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
-  const scene = sceneOf(state, drawn, drawsColour);
+  const scene = sceneOf(state, drawn);
   writeSpatialBindings(spatial, scene);
   // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
   if (!isSurfaceDraw) return;
@@ -262,7 +260,7 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
 function specialiseKeyedDraw(frame: NodeFrame | null, state: SurfaceDrawState): void {
   if (frame?.material !== state.spatial.material || !frame.object) return specialiseSurface(state);
   const drawn = spatialDrawOf(frame);
-  specialiseColourDraw(state, drawn, sceneOf(state, drawn, true));
+  specialiseColourDraw(state, drawn, sceneOf(state, drawn));
 }
 
 /** @perFrame */
@@ -309,11 +307,10 @@ function hasShadow(lights: readonly { readonly shadow?: unknown }[]): boolean {
  * @perFrame
  */
 function sceneOf(
-  { gl, roughnessLimiter, projectorFilter }: SurfaceDrawState,
-  draw: SpatialDraw,
-  drawsColour: boolean
+  { gl, roughnessLimiter, projectorFilter, spatial }: SurfaceDrawState,
+  draw: SpatialDraw
 ): SpatialScene {
-  const { camera, mainCamera, scene, renderId, material } = draw;
+  const { camera, scene, renderId } = draw;
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
@@ -323,9 +320,8 @@ function sceneOf(
   const lightmaps = lightmapsOf(scene);
   const positionalLights = scenePositionalLights(scene, gl);
   const pairs = sceneLightPairs(scene);
-  const drawn: Writable<SpatialScene> = {
+  const drawn: DrawnScene = {
     camera: camera as SpatialScene['camera'],
-    mainCamera,
     width,
     height,
     time: canvasShaderTime(gl).time,
@@ -344,13 +340,8 @@ function sceneOf(
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,
     drawsLightmap: drawnGi !== null,
-    drawsColour,
   };
   if (sky) drawn.sky = sky;
-  const shadowCast = shadowCastOf(material);
-  if (shadowCast) drawn.shadowCast = shadowCast;
-  const shadowViewport = casterViewportNow();
-  if (shadowViewport) drawn.shadowViewport = shadowViewport;
   // The atlas holds GPU memory only while a shadow draws into it.
   if (hasShadow(directionalLights)) {
     drawn.directionalShadowAtlas = {
@@ -369,7 +360,7 @@ function sceneOf(
   const areaLightTextures = pairs.hasAreaLight && shownAreaLightTextures(gl);
   if (areaLightTextures) drawn.areaLightTextures = areaLightTextures;
   if (drawnGi?.textures) drawn.drawnLightmap = drawnGi.textures;
-  return drawn;
+  return sceneOfDraw(spatial, drawn, draw);
 }
 
 /** Scratch for the world box of one draw's object, overwritten by the next. */

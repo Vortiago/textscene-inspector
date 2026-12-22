@@ -1,10 +1,3 @@
-/**
- * One viewport's positional shadow atlas: the slots Godot's atlas gives its lights, laid out in the
- * shared atlas texture (`shadowAtlasTarget.ts`), and the cube each omni light renders for that
- * viewport. A light two viewports render holds a cube for each, as Godot holds a slot in each atlas.
- * One cube per light would reallocate whenever the two slots differ.
- */
-
 import type * as THREE from 'three';
 import {
   PositionalShadowAtlas,
@@ -35,7 +28,6 @@ const boundAtlas = new WeakMap<THREE.LightShadow, ViewportShadowAtlas>();
 export class ViewportShadowAtlas {
   private readonly slots: PositionalShadowAtlas<PositionalLight>;
   private readonly cubes = new Map<THREE.LightShadow, ViewportCube>();
-  private isHoldingTexture = false;
 
   /** The root viewport's atlas at the project defaults when `settings` is left out. */
   constructor(settings: PositionalShadowAtlasSettings = ROOT_POSITIONAL_SHADOW_ATLAS) {
@@ -46,9 +38,12 @@ export class ViewportShadowAtlas {
   allocate(requests: readonly PositionalShadowRequest<PositionalLight>[], tickMsec: number): void {
     this.slots.allocate(requests, tickMsec);
     // Godot allocates an atlas only in a shadow pass (`render_forward_clustered.cpp:2650`).
-    if (this.isHoldingTexture || this.slots.ownersHoldingSlots().next().done) return;
-    holdPositionalShadowAtlas(this, this.slots.size);
-    this.isHoldingTexture = true;
+    if (this.slots.ownerCount) holdPositionalShadowAtlas(this, this.slots.size);
+    else releasePositionalShadowAtlas(this);
+  }
+
+  get ownerCount(): number {
+    return this.slots.ownerCount;
   }
 
   /** The slot the light holds, or null when it holds none. */
@@ -96,7 +91,6 @@ export class ViewportShadowAtlas {
   dispose(): void {
     this.cubes.forEach(this.release, this);
     releasePositionalShadowAtlas(this);
-    this.isHoldingTexture = false;
   }
 
   /** @perFrame */

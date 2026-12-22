@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { emittedGlslTree } from '../language/emittedTree.js';
+import { callInputs } from '../language/lowering/lowering.testkit.js';
 import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess } from './preprocess.js';
 import { printTemplateStage } from './printTemplate.js';
@@ -95,6 +97,19 @@ describe('parseTemplateStage', () => {
 
   it('gives a GLSL bitCount of an unsigned value a signed count', () => {
     expect(inFunction('uint u = 1u;\nuint c = bitCount(u);')).toContain('uint c = uint(bitCount(u));');
+  });
+
+  it('saves only the const input of a template call before a later increment', () => {
+    const stage = parsed(
+      'void read_vals(inout float a, const float b, float c, float d) { a = b + c + d; }\n' +
+        'void main() { float x = 1.0; float y = 0.0; read_vals(y, x, x, x++); }'
+    );
+    const main = stage.declarations.find((d) => d.kind === 'function' && d.name === 'main');
+    if (main?.kind !== 'function') throw new Error('expected main');
+    const { inputs, saved } = callInputs(emittedGlslTree(main).lowered, 'read_vals');
+    expect(inputs[0]).toBe('y');
+    expect(saved(1)).toBe('x');
+    expect(inputs[2]).toBe('x');
   });
 
   it('keeps the slot of a stage function where a material puts its code', () => {

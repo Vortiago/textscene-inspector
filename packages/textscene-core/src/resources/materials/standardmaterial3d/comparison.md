@@ -82,7 +82,13 @@ Godot's `rim` is a Fresnel edge term on a dark sphere. It maps to `sheen` with a
 
 <!-- compare: image=unit-material-anisotropy-flowmap status=done fixture=unit-material-anisotropy-flowmap.tscn -->
 
-`anisotropy_flowmap` carries direction in R/G and strength in alpha. The image is repacked alpha to blue before it reaches `anisotropyMap`. The flowmap turns the SphereMesh's own tangents. Both engines put the bright lobe right of centre on the large sphere, with a crease above it where the direction turns.
+`anisotropy_flowmap` carries direction in red and green and strength in alpha. The PNG has zero blue throughout. Its alpha bands switch the streak on and off across the right sphere. The left sphere has uniform strength.
+
+## ViewportTexture as an anisotropy flowmap
+
+<!-- compare: image=unit-sub-viewport-texture-flowmap status=done fixture=unit-sub-viewport-texture-flowmap.tscn -->
+
+The left quad reads the plain view of a SubViewport. Two opaque ColorRects encode perpendicular directions, so the highlight changes direction halfway down the quad. The right quad has the same anisotropy without a flowmap.
 
 ## Ambient occlusion
 

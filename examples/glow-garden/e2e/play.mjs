@@ -139,18 +139,19 @@ async function checkSwitch(page) {
 }
 
 async function main() {
-  const { port } = previewPort('glowGarden');
+  const { port: preferred, strictPort } = previewPort('glowGarden');
   const server = await preview({
     root: join(import.meta.dirname, '..'),
     configFile: false,
     logLevel: 'error',
-    preview: { port, strictPort: true },
+    preview: { host: '127.0.0.1', port: preferred, strictPort },
   });
+  const { port } = server.httpServer.address();
   const browser = await launchSwiftShaderBrowser();
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 460 } });
     const diagnostics = attachDiagnostics(page);
-    await page.goto(`http://localhost:${port}/`);
+    await page.goto(`http://127.0.0.1:${port}/`);
     await page.waitForFunction(() => window.glowGarden, null, { timeout: START_TIMEOUT_MS });
     for (const step of [checkPulse, checkResize, checkMove, checkCollect, checkSwitch]) await step(page);
     for (const error of loggedErrors(diagnostics)) failures.push(`the page logged: ${error}`);

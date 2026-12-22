@@ -16,6 +16,10 @@ export class NodeInstanceValues implements InstanceSlots {
     return this.uniforms?.uniforms.location ?? -1;
   }
 
+  get version(): number {
+    return this.uniforms?.uniforms.version ?? 0;
+  }
+
   setValues(values: Readonly<Record<string, string>>): void {
     this.values = values;
     this.uniforms?.setValues(values);

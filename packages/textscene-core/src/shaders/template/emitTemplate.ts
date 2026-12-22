@@ -14,14 +14,8 @@ import { EmitScope } from '../language/emitScope.js';
 import { StatementEmitter } from '../language/emitStatement.js';
 import { subgroupVariables } from '../language/subgroupComposites.js';
 import { emittedGlslTree, type EmittedTree } from '../language/emittedTree.js';
-import {
-  copyInto,
-  declareVariables,
-  type StructOf,
-  type StructValue,
-  type Value,
-} from '../language/emitValue.js';
-import type { Expression, FunctionNode, StructNode } from '../language/shaderTree.js';
+import { copyInto, declareVariables, type StructValue, type Value } from '../language/emitValue.js';
+import type { Expression, FunctionNode, StructNode, StructOf } from '../language/shaderTree.js';
 import { isImageType, isSamplerType, isTextureType, type ValueType } from '../language/types.js';
 import { withGlobalParameters } from './globalParameters.js';
 import { withSquareMatrices } from './squareMatrices.js';

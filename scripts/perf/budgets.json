@@ -418,7 +418,7 @@
     "reactCommits": 0
   },
   "omni-spot-lights": {
-    "drawCalls": 214,
+    "drawCalls": 83,
     "sceneRenders": 0,
     "programs": 17,
     "steps": {
@@ -435,7 +435,7 @@
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 200,
+        "drawCalls": 69,
         "runs": 1
       },
       "Compositor": {
@@ -1158,6 +1158,34 @@
     "steps": {
       "SubViewports": {
         "drawCalls": 6,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 1,
+        "runs": 1
+      }
+    },
+    "reactCommits": 0
+  },
+  "in-game-particle-cull": {
+    "drawCalls": 8,
+    "sceneRenders": 0,
+    "programs": 14,
+    "steps": {
+      "SubViewports": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Canvas records": {
+        "drawCalls": 0,
         "runs": 1
       },
       "Depth prepass": {

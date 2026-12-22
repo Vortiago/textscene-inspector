@@ -8,6 +8,7 @@ import type { Node2DProperties } from '../../nodes/base/node2d/types';
 import type { ControlProperties } from '../../nodes/2d/ui/control/types';
 import type { Rgba } from '../../godot/math/math';
 import type { Transform2DColumns } from '../../godot/math/transform2d';
+import { DEFAULT_VISIBILITY_LAYER } from '../../godot/rendering/canvasCull';
 import {
   CanvasItemClipChildrenMode,
   CanvasItemTextureFilter,
@@ -23,6 +24,7 @@ export interface CanvasItemNodeFields {
   /** The item's own transform, or null for a Control: its transform is the solved rect. */
   readonly local: Transform2DColumns | null;
   readonly modulate: Rgba;
+  readonly visibilityLayer: number;
   readonly zIndex: number;
   readonly zAsRelative: boolean;
   /** The `material` reference as the file writes it, which resolves in the item's scope. */
@@ -63,6 +65,7 @@ function controlFieldsOf(node: TscnNode): CanvasItemNodeFields {
   return {
     local: null,
     modulate: props.modulate ?? WHITE_MODULATE,
+    visibilityLayer: props.visibilityLayer ?? DEFAULT_VISIBILITY_LAYER,
     zIndex: props.zIndex ?? 0,
     zAsRelative: props.zAsRelative !== false,
     materialRef: props.materialPath,
@@ -81,6 +84,7 @@ function node2DFieldsOf(node: TscnNode): CanvasItemNodeFields {
   return {
     local: node2DLocalTransform(props),
     modulate: props.modulate ?? WHITE_MODULATE,
+    visibilityLayer: props.visibility_layer ?? DEFAULT_VISIBILITY_LAYER,
     zIndex: props.z_index ?? 0,
     zAsRelative: props.z_as_relative !== false,
     materialRef: props.materialPath,

@@ -2,7 +2,8 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { openTimedFixture, RECORD_TIMEOUT_MS, resourceSummary } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, resourceSummary } from '../e2e/performanceRunScenario.mjs';
+import { profiledViews } from './recordFrameProfile.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
 import {
@@ -26,23 +27,6 @@ export function resourceOptions(args) {
   return { fixture: positionals[0], ...values };
 }
 
-// A stopped renderer may never resolve the recording. Keep the deadline outside the page.
-async function profiledViews(page) {
-  let timer;
-  try {
-    const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Timed out recording render resources')), RECORD_TIMEOUT_MS);
-    });
-    const result = page.evaluate(async () => {
-      const recordings = await globalThis.textscene.profile({ frames: 2 });
-      return recordings.map(({ device, programs, resources }) => ({ device, programs, resources }));
-    });
-    return await Promise.race([result, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /** Wait for scene and texture loads. A live timing overlay can change on every frame. */
 export async function resourceReport(browser, baseUrl, options) {
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
@@ -52,7 +36,8 @@ export async function resourceReport(browser, baseUrl, options) {
     await summary.waitFor();
     const loading = await sceneStillLoading(page);
     if (loading) throw new Error(`[${options.fixture}] ${loading}`);
-    const views = await profiledViews(page);
+    const recordings = await profiledViews(page, 2);
+    const views = recordings.map(({ device, programs, resources }) => ({ device, programs, resources }));
     if (!views.length || views.some((view) => !view.resources)) throw new Error('missing resource profile');
     if (options.panel) {
       await summary.click();

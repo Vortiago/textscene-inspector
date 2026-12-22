@@ -1,5 +1,4 @@
 import { perObject } from '@textscene/utils/perObject';
-import { posePaths } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.js';
 import type { LiveTree } from '../../../../r3f/liveSceneTree.js';
 import type { ResourceSnapshot } from '../../../../resources/reading';
 import { sceneAttachments } from '../../../../r3f/liveNodePatches.js';
@@ -16,39 +15,44 @@ import { relayLocalKey, type BoneTransport, type SampledSkeleton } from '../../s
 import type { AttachmentFrame } from './attachmentPoseWrites.js';
 
 interface MixerTargets {
+  blendsBones?: boolean;
   read(path: string, base: Transform3D, spatial?: boolean): ReturnType<MixerLocal>;
   present: (path: string) => RelayLocal['release'];
 }
 
 type Frames = ReadonlyMap<string, AttachmentFrame>;
-type Playback = { frames: Frames; paths: ReturnType<typeof posePaths> };
-const EMPTY: Playback = { frames: new Map(), paths: posePaths() };
-const withPaths = perObject((paths: Playback['paths']) => perObject((frames: Frames) => ({ frames, paths })));
+type Playback = { frames: Frames };
+const EMPTY: Playback = { frames: new Map() };
+const withFrames = perObject((frames: Frames) => ({ frames }));
 
 export function samePlayback(a: Playback, b: Playback) {
-  return (!a.frames.size && !b.frames.size) || (a.paths === b.paths && sameEntries(a.frames, b.frames));
+  return sameEntries(a.frames, b.frames);
 }
 
 export function playbackFrames(
   tree: LiveTree,
   snapshot: ResourceSnapshot,
   roots?: ReadonlySet<string>,
-  tracks?: readonly string[]
+  tracks?: readonly string[],
+  imported?: ReadonlyMap<string, unknown>
 ): Playback {
-  const updates = sceneAttachments(tree, snapshot).updates;
-  if (!updates) return EMPTY;
-  const paths = posePaths(tree);
-  if (!roots) return withPaths(paths)(updates.frames);
-  const reached = new Set<string>();
-  for (const root of roots) reached.add(paths.toFrame(root));
-  let frames = updates.frames;
-  if (tracks?.length) {
-    let inputs: readonly string[] | undefined;
+  const { updates, spatialFrame } = sceneAttachments(tree, snapshot);
+  if (!roots) return updates ? withFrames(updates.frames) : EMPTY;
+  const reached = new Set(roots);
+  let frames = updates?.frames ?? EMPTY.frames;
+  if (imported && updates) {
+    const riders = updates.riderFrames(roots, imported);
+    if (riders.size) {
+      frames = new Map([...frames, ...riders]);
+      for (const path of riders.keys()) reached.add(path);
+    }
+  }
+  if (tracks?.length && spatialFrame) {
+    const tracked = new Set(tracks);
     let selected: Map<string, AttachmentFrame> | undefined;
     for (const path of reached) {
       if (frames.has(path)) continue;
-      inputs ??= paths.toFrames(tracks);
-      const frame = updates.spatialFrame(path, inputs);
+      const frame = spatialFrame(path, tracked);
       if (frame) (selected ??= new Map(frames)).set(path, frame);
     }
     frames = selected ?? frames;
@@ -62,27 +66,28 @@ export function playbackFrames(
   }
   const selected = new Map<string, AttachmentFrame>();
   for (const [path, frame] of frames) if (reached.has(path)) selected.set(path, frame);
-  return selected.size === frames.size ? withPaths(paths)(frames) : { frames: selected, paths };
+  return selected.size === frames.size ? withFrames(frames) : { frames: selected };
 }
 
 export function mixerPlacementInputs(playback?: Playback, tracks?: readonly string[]) {
   if (!playback?.frames.size || !tracks?.length) return null;
-  const all = [...playback.frames.values()];
-  const relays = new Set(all.flatMap((frame) => frame.relayTargets));
+  const relays = new Set<string>();
+  const bases = new Map<string, Transform3D>();
+  for (const frame of playback.frames.values()) {
+    for (const path of frame.relayTargets) relays.add(path);
+    for (const [path, local] of frame.spatialLocals()) {
+      if (!bases.has(path)) bases.set(path, local);
+    }
+  }
   const paths = new Set<string>();
   const spatial = new Map<string, Transform3D>();
-  for (const track of tracks) {
-    const path = playback.paths.toFrame(track);
-    if (relays.has(path)) paths.add(track);
-    else
-      for (const frame of all) {
-        const local = frame.spatialLocals().get(path);
-        if (local) {
-          paths.add(track);
-          spatial.set(path, local);
-          break;
-        }
-      }
+  for (const path of tracks) {
+    const base = bases.get(path);
+    if (relays.has(path)) paths.add(path);
+    else if (base) {
+      paths.add(path);
+      spatial.set(path, base);
+    }
   }
   return paths.size ? { paths, spatial } : null;
 }
@@ -120,7 +125,9 @@ function playAttachments(
   let { frames } = playback;
   let hasSample = false;
   const tracked: string[] = [];
+  const mixedBones = mixer?.blendsBones ? new Map<string, AnimatedPose['bones']>() : undefined;
   const active = new Map<string, NodePatch>();
+  const spatialWrites = new Map<string, { mixed: NodePatch; previous: NodePatch | undefined }>();
   const played = new Map<string, ModifierPlayback>();
   const persistent = new Map<string, BonePoses>();
   const held = new Map<string, SampledSkeleton>();
@@ -128,9 +135,8 @@ function playAttachments(
   const seen = new Map<string, Transform3D>();
   const writtenTargets = new Set<string>();
   let outputs = new Map<string, RelayLocal>();
-  const planFor = ({ frames: next, paths }: Playback) => {
+  const planFor = ({ frames: next }: Playback) => {
     const all = [...next.values()];
-    const visible = paths.toDisplay;
     const drivers = new Map(all.flatMap((frame) => frame.carried.map((d) => [d.path, d] as const)));
     const targets = new Set(all.flatMap((frame) => frame.relayTargets));
     const observers = new Set(all.flatMap((frame) => frame.relayObservers));
@@ -144,15 +150,14 @@ function playAttachments(
     if (placement)
       for (const [skeleton, frame] of next) {
         if (!frame.modifiers.skeletonGlobal) continue;
-        for (const track of placement.paths) {
-          const path = paths.toFrame(track);
-          if ((path === skeleton || skeleton.startsWith(path + '/')) && frame.spatialLocals().has(path)) {
+        for (const path of frame.spatialLocals().keys()) {
+          if (placement.paths.has(path) && (path === skeleton || skeleton.startsWith(path + '/'))) {
             movedSkeletons.add(skeleton);
             break;
           }
         }
       }
-    return { drivers, relays, treeOrder, movedSkeletons, visible, paths };
+    return { drivers, relays, treeOrder, movedSkeletons };
   };
   let plan = planFor(playback);
   const signalled = new Set<string>();
@@ -166,9 +171,47 @@ function playAttachments(
   };
   const track = (path: string, raw?: BoneTransport) => {
     if (!raw || 'drawn' in raw || 'correction' in raw) return;
+    mixedBones?.set(path, raw.bones);
     frames.get(path)!.applyTracks(raw, poseOf(path));
     tracked.push(path);
   };
+  function releaseBoneChannels(out: ReadonlyMap<string, BoneTransport>) {
+    if (!mixedBones) return;
+    for (const [path, previous] of mixedBones) {
+      const raw = out.get(path);
+      const frame = frames.get(path)!;
+      if (!raw || !('bones' in raw)) {
+        persistent.delete(path);
+        played.delete(path);
+        const sample = held.get(path);
+        held.delete(path);
+        if (sample) {
+          for (const [rider, local] of sample.locals) {
+            if (active.get(rider)?.transform === local) active.delete(rider);
+          }
+          for (const rider of frame.retainedRiders) {
+            if (held.get(rider) === sample) held.delete(rider);
+          }
+        }
+        continue;
+      }
+      const pose = poseOf(path);
+      for (const [name, before] of previous) {
+        const next = raw.bones.get(name);
+        const position = before.position && !next?.position;
+        const rotation = before.rotation && !next?.rotation;
+        const scale = before.scale && !next?.scale;
+        if (!position && !rotation && !scale) continue;
+        const index = pose.findBone(name);
+        if (index < 0) continue;
+        const bone = pose.rig.bones[index]!;
+        if (position) pose.setPosePosition(index, bone.position);
+        if (rotation) pose.setPoseRotation(index, bone.rotation);
+        if (scale) pose.setPoseScale(index, bone.scale);
+      }
+    }
+    mixedBones.clear();
+  }
   type Publish = (path: string, value: BoneTransport) => void;
   const update = (path: string, publish?: Publish, step?: AnimatedPose['step']) => {
     let playback = played.get(path);
@@ -192,14 +235,14 @@ function playAttachments(
     if (sample.drawn.didWrite) {
       for (const rider of frame.retainedRiders) {
         held.set(rider, sample);
-        publish?.(plan.visible(rider), sample);
+        publish?.(rider, sample);
       }
       for (const path of frame.notifications) pending.add(path);
     }
     return sample;
   };
   const forTarget = (path: string, local: RelayLocal) => {
-    const release = !local.correction && mixer?.present(plan.visible(path));
+    const release = !local.correction && mixer?.present(path);
     return release ? { ...local, release } : local;
   };
   const display = (publish?: Publish, release?: (path: string) => void) => {
@@ -212,11 +255,10 @@ function playAttachments(
           previous?.correction !== local.correction ||
           !sameTransform3D(previous.transform, local.transform)
         )
-          publish(relayLocalKey(plan.visible(path)), forTarget(path, local));
+          publish(relayLocalKey(path), forTarget(path, local));
       }
     }
-    if (release)
-      for (const path of outputs.keys()) if (!next.has(path)) release(relayLocalKey(plan.visible(path)));
+    if (release) for (const path of outputs.keys()) if (!next.has(path)) release(relayLocalKey(path));
     outputs = next;
   };
   const advance = (publish?: Publish, release?: (path: string) => void) => {
@@ -248,7 +290,7 @@ function playAttachments(
         !sameEntries(next.locals, last.locals, sameTransform3D)
       ) {
         held.set(path, next);
-        publish?.(plan.visible(path), next);
+        publish?.(path, next);
         changed = true;
       }
       changed ||= !before.samePose(poseOf(path));
@@ -272,6 +314,8 @@ function playAttachments(
         if (!hasSample) return;
         hasSample = false;
         active.clear();
+        spatialWrites.clear();
+        mixedBones?.clear();
         outputs.clear();
         writtenTargets.clear();
         seen.clear();
@@ -285,33 +329,43 @@ function playAttachments(
       }
       hasSample = true;
       if (mixer) {
+        // Release the last mix before reading unkeyed channels, keeping any later attachment write.
+        for (const [path, { mixed, previous }] of spatialWrites) {
+          if (active.get(path) !== mixed) continue;
+          if (previous) active.set(path, previous);
+          else active.delete(path);
+        }
+        spatialWrites.clear();
+        releaseBoneChannels(out);
         if (placement)
           for (const [path, base] of placement.spatial) {
+            const previous = active.get(path);
             const transform = mixer.read(
-              plan.visible(path),
-              (active.get(path)?.transform as Transform3D | undefined) ?? base,
+              path,
+              (previous?.transform as Transform3D | undefined) ?? base,
               true
             );
-            if (transform) active.set(path, { transform });
+            if (!transform) continue;
+            const mixed = { transform };
+            spatialWrites.set(path, { mixed, previous });
+            active.set(path, mixed);
           }
-        plan.relays?.sampleTargets((path, base) => mixer.read(plan.visible(path), base), pending);
+        plan.relays?.sampleTargets((path, base) => mixer.read(path, base), pending);
       }
       advance();
       // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
       tracked.length = 0;
-      for (const path of plan.treeOrder) track(path, out.get(plan.visible(path)));
+      for (const path of plan.treeOrder) track(path, out.get(path));
       if (plan.treeOrder.length !== frames.size) {
-        for (const [key, raw] of out) {
-          const path = plan.paths.toFrame(key);
+        for (const [path, raw] of out) {
           if (frames.get(path)?.followsMixerOrder) track(path, raw);
         }
       }
       for (const path of tracked) held.set(path, update(path, undefined, step));
-      for (const [path, sample] of held) out.set(plan.visible(path), sample);
+      for (const [path, sample] of held) out.set(path, sample);
       if (plan.relays) {
         display();
-        for (const [path, relayLocal] of outputs)
-          out.set(relayLocalKey(plan.visible(path)), forTarget(path, relayLocal));
+        for (const [path, relayLocal] of outputs) out.set(relayLocalKey(path), forTarget(path, relayLocal));
       }
     },
   };

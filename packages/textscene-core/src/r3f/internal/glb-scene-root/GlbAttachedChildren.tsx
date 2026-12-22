@@ -10,14 +10,12 @@ import type * as THREE from 'three';
 import { bakedBoneScale } from '../../../resources/formats/glb/godotNodes';
 import type { LiveNode } from '../../../resources/liveNode';
 import { joinPath, pathUnder } from '../../../utils/nodePath';
-import { InstancedScenePathsProvider } from '../../contexts/InstancedScenePathsContext';
 import { DispatchedNode } from '../../NodeDispatcher';
 import { AttachedToObject, ParentTypeProvider } from '../../parentSpaceScope';
 import { VisibilityParentProvider } from '../../visibilityRange/VisibilityParentContext';
 import { TreeOrderProvider, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
-import type { GlbRoot } from './GlbInstanceContext';
-import { GLB_ROOT_INDEX, glbChildrenBelow, glbSubtreeEnd, type GlbObjectEntry } from './glbHierarchy';
-import type { GlbNodeLink } from './glbNodeLinks';
+import { GLB_ROOT_INDEX, glbChildren, type GlbObjectEntry } from './glbHierarchy';
+import type { GlbNodeLink, GlbRoot } from './glbNodeLinks';
 import { isApplicableGlbOverride, resolveGlbAttachments, type GlbAttachment } from './glbNodeOverrides';
 import { warn } from '@textscene/utils/logger';
 
@@ -57,9 +55,7 @@ export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildre
       <ParentTypeProvider value={GLB_OBJECT_TYPE}>
         <VisibilityParentProvider value={visibilityParent}>
           <TreeOrderProvider order={order}>
-            <InstancedScenePathsProvider paths={root.hostScenePaths}>
-              <DispatchedNode node={node} path={path} />
-            </InstancedScenePathsProvider>
+            <DispatchedNode node={node} path={path} />
           </TreeOrderProvider>
         </VisibilityParentProvider>
       </ParentTypeProvider>
@@ -83,7 +79,7 @@ function attachedChildren(
   const rootPath = root.path;
   const { attached: placed, rest } = resolveGlbAttachments(entries, root.overrides);
   warnUnattached(rest);
-  const orders = attachedOrders(entries, rootOrder, placed);
+  const orders = attachedOrders(entries, rootOrder, root.overrides, placed);
   return placed.map(({ node, target, host, parentPath }) => ({
     node,
     path: joinPath(pathUnder(rootPath, parentPath), node.name),
@@ -109,20 +105,27 @@ function warnUnattached(unattached: readonly LiveNode[]): void {
 function attachedOrders(
   entries: readonly GlbObjectEntry[],
   rootOrder: TreeOrder,
+  overrides: readonly LiveNode[],
   placed: readonly GlbAttachment[]
 ): Map<LiveNode, TreeOrder> {
   const orders = new Map<LiveNode, TreeOrder>();
-  for (const [target, children] of glbChildrenBelow(entries, placed)) {
-    let after = target;
-    let sinceObject = 0;
-    for (const child of children) {
+  const children = glbChildren(
+    entries,
+    overrides,
+    placed.map(({ node }) => node)
+  );
+  // A reparented mesh can precede its logical sibling in the physical draw list.
+  let after = GLB_ROOT_INDEX;
+  function visit(path: string) {
+    for (const child of children.get(path)!) {
       if ('entry' in child) {
-        after = glbSubtreeEnd(entries, child.entry) - 1;
-        sinceObject = 0;
+        after = Math.max(after, child.entry.index);
+        visit(child.path);
       } else {
-        orders.set(child, [...rootOrder, after, sinceObject++]);
+        orders.set(child, [...rootOrder, after, orders.size]);
       }
     }
   }
+  visit('');
   return orders;
 }

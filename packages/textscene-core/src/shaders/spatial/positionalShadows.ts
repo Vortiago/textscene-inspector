@@ -34,7 +34,7 @@ export const POSITIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] 
   {
     uniform: `${SCENE_DATA}.shadow_atlas_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1381-1385',
-    // The texture's texel: every viewport lays its slots out in one texture, from its origin.
+    // A texel of this viewport's atlas.
     value: ({ positionalShadowAtlas }) => {
       const side = (positionalShadowAtlas?.depth.image as { width?: number } | undefined)?.width ?? 1;
       return pixelSize.set(1 / side, 1 / side);

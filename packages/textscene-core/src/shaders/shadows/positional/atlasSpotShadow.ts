@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { SpotLightShadow } from 'three/src/lights/SpotLightShadow.js';
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
+import { PositionalCasterVolume } from '../casterVolume.js';
 import { readLightPose } from './lightPose.js';
 import { drawIntoAtlasSlot, positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type SlottedShadow } from './slotOpacity.js';
@@ -27,6 +28,7 @@ export class AtlasSpotShadow extends ThreeSpotLightShadow implements SlottedShad
   constructor() {
     super();
     this.autoUpdate = false;
+    this._frustum = new PositionalCasterVolume();
     this.map = positionalShadowAtlas();
   }
 

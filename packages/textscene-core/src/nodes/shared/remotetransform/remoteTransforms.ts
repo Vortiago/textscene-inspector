@@ -11,6 +11,7 @@
 import type { BoneAttachment3DProperties } from '../../3d/skeleton/boneattachment3d/types.js';
 import { relativeTo } from '../../../utils/nodePath.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
+import { liveClassOf } from '../../../resources/liveNode.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../r3f/liveGlobalTransform.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
@@ -264,7 +265,7 @@ type ListEntry = Relay | Visual | { kind: 'driver'; link: LiveLink };
 
 /** The live tree as the relay walk reads it. A `%Name` resolves through the tree's unique names. */
 export const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink> => ({
-  typeOf: (link) => link.step.node.type,
+  typeOf: (link) => liveClassOf(link.step.node),
   rawPropertiesOf: (link) => link.step.node.rawProperties,
   childrenOf: (link) => tree.fold<void, LiveLink>(undefined, (child) => child, link),
   isAtOrAbove: (upper, link) => relativeTo(upper.path, link.path) !== undefined,
@@ -291,11 +292,12 @@ export const relayInventory = perObject((tree: LiveTree) => {
     if (parent && isFollowerOf(link, parent, 'PathFollow2D', 'Path2D')) {
       followers2D = withFollower(followers2D, parent, link);
     }
-    if (link.step.node.type === 'BoneAttachment3D') {
+    const type = view.typeOf(link);
+    if (type === 'BoneAttachment3D') {
       hasAttachment = true;
       hasDriver ||= (link.step.node.properties as BoneAttachment3DProperties).overridePose;
     }
-    if (link.step.node.type === 'RemoteTransform3D') spatialSources.push(link);
+    if (type === 'RemoteTransform3D') spatialSources.push(link);
     const relay = relayOf(view, link);
     if (relay) {
       const { target, relayClass, flags } = relay;
@@ -315,7 +317,7 @@ export const relayInventory = perObject((tree: LiveTree) => {
 
 /** A follower binds to a direct parent of its path type only (path_2d.cpp:347, path_3d.cpp:385). */
 function isFollowerOf(link: LiveLink, parent: LiveLink, follower: string, path: string): boolean {
-  return link.step.node.type === follower && parent.step.node.type === path;
+  return liveClassOf(link.step.node) === follower && liveClassOf(parent.step.node) === path;
 }
 
 function withFollower(
@@ -374,7 +376,7 @@ function entriesQueuedBy(
 /** The listener at `link`, or the visual it is, added to `listenerAt` on the first ask. */
 function listenerOrVisualAt(link: LiveLink, listenerAt: Map<string, ListEntry>): ListEntry | undefined {
   const listener = listenerAt.get(link.path);
-  if (listener || !descendsFromClass(link.step.node.type, 'VisualInstance3D')) return listener;
+  if (listener || !descendsFromClass(liveClassOf(link.step.node), 'VisualInstance3D')) return listener;
   const visual: Visual = { kind: 'visual', link };
   listenerAt.set(link.path, visual);
   return visual;

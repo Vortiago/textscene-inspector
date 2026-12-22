@@ -39,6 +39,7 @@ describe('LIGHT_3D_DEFAULTS', () => {
       distanceFade: { begin: 40, shadow: 50, length: 10 },
       bakeMode: 2,
       cullMask: 0xffffffff,
+      shadowCasterMask: 0xffffffff,
     });
   });
 });

@@ -11,7 +11,11 @@ export const treeOf = (source, includes) => parsedShader(source, probeShaderOpti
 /** The tree the emitter walks, which Godot's printed-text check reads too. */
 export const loweredTreeOf = (source, includes) => {
   const tree = treeOf(source, includes);
-  return { ...tree, functions: tree.functions.map((definition) => emittedTree(definition).lowered) };
+  const structOf = (type) => tree.structs.find((struct) => struct.name === type);
+  return {
+    ...tree,
+    functions: tree.functions.map((definition) => emittedTree(definition, structOf).lowered),
+  };
 };
 
 export const shapeOf = (tree) =>

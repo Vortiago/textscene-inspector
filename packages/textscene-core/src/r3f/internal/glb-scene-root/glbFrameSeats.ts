@@ -3,22 +3,25 @@ import { sameData } from '../../../utils/sameData';
 import type * as THREE from 'three';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import type { BoneAttachment3DProperties } from '../../../nodes/3d/skeleton/boneattachment3d/types';
-import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
+import {
+  seatBoneAttachments,
+  type BoneAttachmentSeat,
+} from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
 import type { Skeleton3DProperties } from '../../../nodes/3d/skeleton3d/types';
 import type { Bone } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { projectTreeSettings } from '../../../parser/projectSettingsParser';
 import type { TscnNode } from '../../../parser/types';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { snapshotOver, type ResourceSnapshot } from '../../../resources/reading';
-import { joinPath } from '../../../utils/nodePath';
+import { pathUnder } from '../../../utils/nodePath';
+import { indexGlbPaths } from './glbPathLookup';
 import { NOTHING_CACHED } from '../../cacheSources';
 import { keptPerLivePath } from '../../keptPerLivePath';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
 import { liveScenePassResults, type LiveScenePass } from '../../liveScenePass';
 import { LiveTree } from '../../liveSceneTree';
 import { flattenGlbObjects } from './glbHierarchy';
-import { glbFrames } from './glbPathLookup';
-import { displayPath, glbPoseNodes, poseTree } from './glbPoseTree';
+import { glbPoseNodes, poseTree } from './glbPoseTree';
 
 interface RigPose {
   bones: readonly Bone[];
@@ -29,6 +32,7 @@ interface FrameSeat {
   bone: number;
   local: Transform3D;
   topLevel?: boolean;
+  rider?: BoneAttachmentSeat;
 }
 
 export interface GlbFrameSeats {
@@ -50,8 +54,9 @@ function readSeats(
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const riders = liveScenePassResults(seatBoneAttachments, tree, snapshot);
   const projected = poseTree(tree);
-  for (const frame of glbFrames(flattenGlbObjects(root))) {
-    const key = joinPath(path, frame.path);
+  const tables = indexGlbPaths(flattenGlbObjects(root));
+  for (const frame of tables.frames.values()) {
+    const key = pathUnder(path, frame.path);
     const node = projected.at(key)?.step.node;
     if (!node) continue;
     if (frame.kind === 'skeleton') {
@@ -68,14 +73,11 @@ function readSeats(
       const binding = bindings.bindings.get(key);
       if (!binding) continue;
       const local = rider?.localUnder(null) ?? captured ?? props.transform!;
-      if (props.top_level) {
-        seats.set(frame.path, { bone: -1, local, topLevel: true });
-        continue;
-      }
-      // Captured poses also include modifier and driver updates that must keep following the joint.
+      // Only attachments that ride a joint directly inherit its animated transform.
       const relayed = bindings.updates?.relays?.placed.has(key);
-      const bone = binding.external || relayed ? -1 : (rider?.bone ?? -1);
-      seats.set(frame.path, { bone, local });
+      const detached = props.top_level || binding.external || relayed;
+      const bone = detached ? -1 : (rider?.bone ?? -1);
+      seats.set(frame.path, { bone, local, topLevel: props.top_level, rider: detached ? rider : undefined });
     }
   }
   return poses.size || seats.size ? { poses, seats } : EMPTY_SEATS;
@@ -91,7 +93,7 @@ export const glbFrameSeats: LiveScenePass<GlbFrameSeats> = (tree, snapshot) => {
   projected.fold<void, void>(undefined, ({ raw, step, path }, _, descend) => {
     const root = step.groups.find((group) => group.glb)?.glb;
     if (root && importedBoneTables(root))
-      results.set(displayPath(projected, path), keepSeats(raw, path, readSeats(tree, snapshot, root, path)));
+      results.set(path, keepSeats(raw, path, readSeats(tree, snapshot, root, path)));
     descend();
   });
   return results;

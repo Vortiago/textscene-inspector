@@ -246,7 +246,10 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     options.multiMesh !== undefined ||
     options.skinned === true ||
     options.blendShapes === true;
-  setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth });
+  setShadowCaster(
+    material,
+    casterOf && { casterOf, drawsOwnDepth, animated: pipeline.animatedShadow, parameters: shader.parameters }
+  );
   Object.assign(material.userData, castsShadowUserData(castsShadow(pipeline)));
   const { separateSpecularDefines } = template;
   const separateSpecularStages =

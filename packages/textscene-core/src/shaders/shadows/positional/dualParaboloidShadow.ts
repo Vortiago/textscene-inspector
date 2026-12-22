@@ -12,7 +12,7 @@ import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasS
 import { readLightPose } from './lightPose.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { ParaboloidCamera } from './paraboloidCamera.js';
-import { CasterVolume } from '../casterVolume.js';
+import { PositionalCasterVolume } from '../casterVolume.js';
 
 type Pass = (typeof DUAL_PARABOLOID_PASSES)[number];
 
@@ -27,7 +27,7 @@ export class ParaboloidHalf extends HalfBase {
     super(new ParaboloidCamera());
     this.side = DUAL_PARABOLOID_SIDES[pass];
     this.autoUpdate = false;
-    this._frustum = new CasterVolume();
+    this._frustum = new PositionalCasterVolume();
   }
 
   /** A one-texel map size gives the viewport in texels (r187 `WebGLShadowMap.js:172-176`). */

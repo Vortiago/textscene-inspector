@@ -1,7 +1,8 @@
 import type { InstructionRow } from '../language/instructionTable.generated.js';
 import { instruction, overloadInstructions, signatureInstruction } from '../language/instructions.js';
+import { isOpaqueType } from '../language/types.js';
 import { GLSL_FUNCTION_ROWS } from './glslBuiltIns.js';
-import { canonicalType, convertsImplicitly, glslShapeOf, isOpaqueType, withScalar } from './glslTypes.js';
+import { canonicalType, convertsImplicitly, glslShapeOf, withScalar } from './glslTypes.js';
 
 /** Rows only GLSL has, made once each. Written only by `glslRow`. */
 const GLSL_ROWS = new Map<string, InstructionRow>();

@@ -4,14 +4,23 @@
  * the local scene root (`PROPERTY_USAGE_NODE_PATH_FROM_SCENE_ROOT`). Only a
  * whole-scene mount proves the two meet.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type * as THREE from 'three';
+import { useEffect } from 'react';
+import * as THREE from 'three';
 
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../../../parser/TscnParser';
-import { ViewportTextureProvider } from '../../../r3f/contexts/ViewportTextureContext';
+import { heldLiveTargetCopy } from '../../../r3f/liveTargets';
+import { installTargetCopies } from '../../../shaders/uniforms/textureCopies';
+import { copiesFilledFrom } from '../../../r3f/liveTargets.testkit';
+import { samplerTextures, uniformLanes } from '../../3d/testing/surfaceUniforms';
+import {
+  useViewportTexture,
+  ViewportTextureProvider,
+  type ViewportTextureEntry,
+} from '../../../r3f/contexts/ViewportTextureContext';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
 import { InWorld } from '../../../r3f/testing/InWorld';
 import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
@@ -25,12 +34,13 @@ vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
   (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
 );
 
-async function renderScene(source: string, workspace: '2d' | '3d' = '3d') {
+async function renderScene(source: string, workspace: '2d' | '3d' = '3d', observer?: React.ReactNode) {
   const parsed = new TscnParser().parse(source);
   const fake = createFakeResourceLoader();
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack workspace={workspace} loader={fake.loader} scene={parsed} source={source}>
       <ViewportTextureProvider>
+        {observer}
         <InWorld>
           <NodeDispatcher nodes={parsed.nodes} />
         </InWorld>
@@ -60,7 +70,12 @@ const drawnTextures = (): THREE.Texture[] =>
   mountedSlots().flatMap((slot) => (slot.texture ? [slot.texture] : []));
 
 /** `scenes/fixtures/unit-sub-viewport-texture.tscn`, verbatim in shape. */
-const UNIT_FIXTURE = `[gd_scene format=3]
+function unitFixture(
+  material = `resource_local_to_scene = true
+shading_mode = 0
+albedo_texture = SubResource("ViewportTexture_1")`
+) {
+  return `[gd_scene format=3]
 
 [sub_resource type="QuadMesh" id="QuadMesh_1"]
 size = Vector2(2, 2)
@@ -69,9 +84,7 @@ size = Vector2(2, 2)
 viewport_path = NodePath("SubViewport")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
-resource_local_to_scene = true
-shading_mode = 0
-albedo_texture = SubResource("ViewportTexture_1")
+${material}
 
 [sub_resource type="SphereMesh" id="SphereMesh_1"]
 radius = 0.5
@@ -95,10 +108,70 @@ fov = 75.0
 mesh = SubResource("QuadMesh_1")
 surface_material_override/0 = SubResource("StandardMaterial3D_1")
 `;
+}
 
 describe('ViewportTexture end to end', () => {
+  async function flowmap(local = true) {
+    installTargetCopies(heldLiveTargetCopy);
+    onTestFinished(() => installTargetCopies(() => null));
+    const scene = unitFixture(`resource_local_to_scene = ${local}
+anisotropy_enabled = true
+anisotropy_flowmap = SubResource("ViewportTexture_1")
+anisotropy = 0.8
+uv1_scale = Vector3(2, 3, 1)
+uv1_offset = Vector3(0.25, 0.5, 0)
+texture_filter = 0
+texture_repeat = false`);
+    const published: { target?: ViewportTextureEntry | null } = {};
+    function Observer() {
+      const entry = useViewportTexture('Root/SubViewport');
+      useEffect(() => {
+        published.target = entry;
+      }, [entry]);
+      return null;
+    }
+    const renderer = await renderScene(scene, '3d', <Observer />);
+    onTestFinished(() => renderer.unmount());
+    const screen = renderer.scene.findByProps({ name: 'Screen' }).instance as THREE.Mesh;
+    await vi.waitFor(() => expect(screen.material).toBeInstanceOf(BoundNodeMaterial), { timeout: 20_000 });
+    const material = screen.material as THREE.Material;
+    const [flow] = samplerTextures(material, 'texture_flowmap');
+    const { target } = published;
+    if (!target || !flow) throw new Error('Expected a published viewport and a bound flowmap');
+    return { target, flow, material };
+  }
+
+  it('refills the flowmap sampler from the plain view after each render', async () => {
+    const { target, flow } = await flowmap();
+    for (let frame = 0; frame < 2; frame++) {
+      expect(copiesFilledFrom(target.plain.texture)).toContain(flow);
+    }
+    expect(copiesFilledFrom(target.decoding.texture)).not.toContain(flow);
+  });
+
+  it('binds the placeholder for a flowmap on a material shared between scenes', async () => {
+    const { flow } = await flowmap(false);
+    expect(flow.name).toBe(PLACEHOLDER_NAME);
+  });
+
+  it('applies the UV1 transform of the flowmap material', async () => {
+    const { material } = await flowmap();
+    expect(uniformLanes(material, 'uv1_scale')).toEqual([2, 3, 1]);
+    expect(uniformLanes(material, 'uv1_offset')).toEqual([0.25, 0.5, 0]);
+  });
+
+  it('applies nearest filtering and disabled repeat to the flowmap', async () => {
+    const { flow } = await flowmap();
+    expect(flow).toMatchObject({
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+    });
+  });
+
   it("the quad samples the sub-viewport's published target as its albedo map", async () => {
-    const renderer = await renderScene(UNIT_FIXTURE);
+    const renderer = await renderScene(unitFixture());
     const maps = await sampledMaps(renderer);
     expect(maps.map((map) => map.name)).toContain('SubViewport::target');
   });
@@ -108,7 +181,7 @@ describe('ViewportTexture end to end', () => {
    * so Godot draws the sphere both on the quad and in the main view.
    */
   it('the sub-viewport subject still draws in the main view (shared World3D)', async () => {
-    const renderer = await renderScene(UNIT_FIXTURE);
+    const renderer = await renderScene(unitFixture());
     expect(renderer.scene.findAllByProps({ name: 'Subject' })).toHaveLength(1);
   });
 

@@ -4,7 +4,7 @@ import type { ShaderParticles, ShaderSettle } from '../../../r3f/particlesShader
 import type { ParticleEmissions } from '../../../shaders/particles/particleEmissions';
 
 /** What the stepper reads of a settled run. `advance` reads its deltas before it returns. */
-export type SteppedRun = Pick<ShaderParticles, 'advance' | 'dispose' | 'amount'>;
+export type SteppedRun = Pick<ShaderParticles, 'advance' | 'dispose' | 'amount' | 'inactive'>;
 
 export interface StepperListener {
   readonly onPose: (settle: ShaderSettle) => void;
@@ -34,13 +34,22 @@ export class FrameStepper {
     take: (max: number) => ParticleEmissions | null
   ): void {
     const { signal } = this.controller;
+    if (signal.aborted) return;
+    if (this.inFlight) {
+      if (!this.run.inactive) this.pending.push(delta);
+      return;
+    }
+    const taken = take(this.run.amount);
+    if (this.run.inactive && !taken) {
+      truncate(this.pending, 0);
+      return;
+    }
     this.pending.push(delta);
-    if (this.inFlight || signal.aborted) return;
     const deltas = this.pending;
     this.pending = this.taken;
     this.taken = deltas;
     this.inFlight = this.run
-      .advance(renderer, deltas, time, take(this.run.amount), signal)
+      .advance(renderer, deltas, time, taken, signal)
       .then(this.settled, this.failed)
       .finally(this.finished);
   }

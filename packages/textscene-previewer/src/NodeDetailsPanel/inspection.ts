@@ -5,7 +5,7 @@ import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { useLandedRead, type LandingRead } from '@textscene/utils/sceneRead';
 import { instancedScenePath } from './formatters/base/instanceSection.js';
 import { formatterOf } from './formatters/index.js';
-import { inspectedNode, type PropertySection } from './formatters/inspectedNode.js';
+import { inspectedNode, type InspectedNode, type PropertySection } from './formatters/inspectedNode.js';
 
 export interface Inspection {
   readonly node: NodeHandle;
@@ -31,13 +31,26 @@ export function useInspection(scene: Scene | undefined, node: NodeHandle | null)
 
 async function inspect(scene: Scene, node: NodeHandle): Promise<Inspection> {
   const inspected = inspectedNode(node, scene.fileProperties(node.path));
-  const formatter = formatterOf(node.type);
+  const formatter = node.importedFrame ? frameSections : formatterOf(node.type);
   const [sections, instancedScene, isCamera3D] = await Promise.all([
     formatter ? sectionsOf(node, formatter(inspected)) : [],
     instancedScenePath(inspected),
     node.call('is_class', 'Camera3D'),
   ]);
   return { node, sections, instancedScene, isCamera3D: isCamera3D === true };
+}
+
+async function frameSections(node: InspectedNode): Promise<PropertySection[]> {
+  const values = await node.read(['transform', 'visible']);
+  return [
+    {
+      title: 'Node3D',
+      items: [
+        { label: 'Transform', value: values.text('transform') },
+        { label: 'Visible', value: values.text('visible') },
+      ],
+    },
+  ];
 }
 
 /** A formatter that fails costs only its sections: the header rows and the camera toggle still show. */

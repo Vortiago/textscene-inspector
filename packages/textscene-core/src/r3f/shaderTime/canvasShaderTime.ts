@@ -13,6 +13,7 @@ class CanvasShaderTime {
   private rolloverSeconds: number | undefined;
   /** The frame that last advanced the clock, so each frame advances it once whoever asks. */
   private advancedFrame: number | undefined;
+  frame = 0;
   /** `TIME` of the frame now drawing. */
   time = 0;
   /** Seconds `TIME` moved in the frame now drawing: 0 for a frame that held or set it. */
@@ -42,6 +43,7 @@ class CanvasShaderTime {
   private isNewFrame(frame: number): boolean {
     if (frame === this.advancedFrame) return false;
     this.advancedFrame = frame;
+    this.frame++;
     return true;
   }
 

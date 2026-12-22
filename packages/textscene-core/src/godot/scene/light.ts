@@ -44,6 +44,7 @@ export const LIGHT_3D_DEFAULTS = {
   bakeMode: BakeMode.DYNAMIC, // light_3d.h:85
   /** Every one of the 32 render layers. */
   cullMask: 0xffffffff, // :471
+  shadowCasterMask: 0xffffffff, // light_3d.h:77
 } as const;
 
 /** `DirectionalLight3D()` (`scene/3d/light_3d.cpp:600-608`). */

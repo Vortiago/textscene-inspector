@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { availableParallelism, totalmem, freemem } from 'node:os';
 import { defineConfig } from 'vitest/config';
-import { maxWorkersFor, sourceResolve } from '../../vitest.shared';
+import { maxWorkers, sourceResolve } from '../../vitest.shared';
 import { renderWorkerEntry } from './scripts/renderWorkerEntry.mjs';
 
 export default defineConfig({
@@ -16,9 +15,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    // Same formula as vitest.shared.ts: vitest 4 rejects workspace projects with differing maxWorkers
-    // unless they get distinct groupOrders; keep these three in sync.
-    maxWorkers: maxWorkersFor(totalmem(), freemem(), availableParallelism()),
+    maxWorkers,
     fileParallelism: true,
     maxConcurrency: 15,
     // Same formula as vitest.shared.ts: keeps each module's transform between runs.

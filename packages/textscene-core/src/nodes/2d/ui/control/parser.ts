@@ -12,6 +12,7 @@ import {
 } from '../../../../parser/valueParsers';
 import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../../godot/scene/canvasItem.js';
 import { parseClipChildrenMode } from '../../../canvasitem/shared/clipChildrenMode';
+import { DEFAULT_VISIBILITY_LAYER } from '../../../../godot/rendering/canvasCull';
 import { LayoutDirection } from '../../../../godot/scene/control.js';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
 
@@ -31,6 +32,12 @@ export function parseControlCanvasItem(
     topLevel: boolSlotValue(properties.top_level) === true,
     ySortEnabled: boolSlotValue(properties.y_sort_enabled) === true,
     lightMask: intOr(properties.light_mask, 1, `${label}.light_mask`),
+    visibilityLayer: intOr(
+      properties.visibility_layer,
+      DEFAULT_VISIBILITY_LAYER,
+      `${label}.visibility_layer`,
+      'uint32'
+    ),
     clipChildren: parseClipChildrenMode(properties.clip_children, `${label}.clip_children`),
     useParentMaterial: boolSlotValue(properties.use_parent_material) === true,
     textureFilter: intOr(

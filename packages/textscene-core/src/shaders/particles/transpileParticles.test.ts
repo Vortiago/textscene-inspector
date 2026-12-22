@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { sampledTextures } from '../generatedShader.testkit';
+import { particleProcessMaterialShader } from './particleProcessMaterialShader';
 import { transpileParticles, disposeParticles, type EmissionRoles } from './transpileParticles';
 
 const EMITTING_SHADER = `shader_type particles;
@@ -10,6 +12,20 @@ const stepOf = (roles: EmissionRoles) =>
   transpileParticles(EMITTING_SHADER, { file: 'res://p.gdshader', roles });
 
 describe('transpileParticles', () => {
+  it('builds the initial colour ramp sampled at rand_from_seed in a ParticleProcessMaterial', () => {
+    const { code } = particleProcessMaterialShader({
+      properties: {},
+      textureClasses: { color_ramp: 'GradientTexture1D', color_initial_ramp: 'GradientTexture1D' },
+    });
+    const particles = transpileParticles(code);
+    try {
+      const ramp = particles.parameters.get('color_initial_ramp')!.textureNodes![0];
+      expect(sampledTextures(particles.draw.mesh.material, 'vertex')).toContain(ramp);
+    } finally {
+      disposeParticles(particles);
+    }
+  });
+
   it("captures the emissions of an emitter with a sub-emitter in a pass that writes each particle's element", () => {
     const particles = stepOf({ isParent: true, isSubEmitter: false });
     expect(particles.emissionCapture?.target).toEqual(particles.element);

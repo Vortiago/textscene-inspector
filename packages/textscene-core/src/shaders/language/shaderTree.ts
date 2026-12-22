@@ -104,6 +104,8 @@ export interface CallNode extends OperatorNode {
   readonly rname: string;
   /** The qualifier of each parameter, so a pass sees which operands the call writes. */
   readonly qualifiers: readonly Qualifier[];
+  /** Which parameters are const, omitted when none are. */
+  readonly constInputs?: readonly boolean[];
 }
 
 /** NODE_TYPE_MEMBER: a swizzle, `a.zyx`, with the row of its letter set. */
@@ -208,6 +210,9 @@ export interface StructNode {
   readonly members: readonly StructMember[];
   readonly position: SourcePosition;
 }
+
+/** The struct a type names, or nothing for a value type. */
+export type StructOf = (type: ValueType) => StructNode | undefined;
 
 /** Whether a parameter takes the caller's value, gives one back, or both (`ArgumentQualifier`). */
 export type Qualifier = 'in' | 'out' | 'inout';

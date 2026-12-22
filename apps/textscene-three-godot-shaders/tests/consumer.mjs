@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -63,7 +64,7 @@ const CONTENT_TYPES = {
 
 /** Serves `directory` as static files on `harness`'s port, and answers the server and its URL. */
 export async function serveDirectory(directory, harness) {
-  const { port } = previewPort(harness);
+  const { port, strictPort } = previewPort(harness);
   const root = resolve(directory);
   const server = createServer((request, response) => {
     const path = normalize(join(root, decodeURIComponent(new URL(request.url, 'http://page').pathname)));
@@ -80,8 +81,17 @@ export async function serveDirectory(directory, harness) {
       response.writeHead(404).end();
     }
   });
-  await new Promise((resolveListen) => server.listen(port, '127.0.0.1', resolveListen));
-  return { server, url: `http://127.0.0.1:${port}` };
+  async function listen(requested) {
+    server.listen(requested, '127.0.0.1');
+    await once(server, 'listening');
+  }
+  try {
+    await listen(port);
+  } catch (error) {
+    if (strictPort || error.code !== 'EADDRINUSE') throw error;
+    await listen(0);
+  }
+  return { server, url: `http://127.0.0.1:${server.address().port}` };
 }
 
 /** Runs `work(page)` on an installed consumer's page `module` in the browser `launch` starts. */

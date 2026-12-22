@@ -95,7 +95,30 @@ export function jobUploadsOf(renderer: THREE.WebGLRenderer): JobView['uploads'] 
 
 /** Counts one render of the scene tree on `renderer`, a React commit that runs outside every frame. */
 export function countSceneRender(renderer: THREE.WebGLRenderer): void {
-  profiles.get(renderer)?.countSceneRender();
+  profiles.get(renderer)?.countEvent('sceneRenders');
+}
+
+type ShadowEvent = 'positionalShadowUpdates' | 'positionalShadowReuses' | 'tightShadowUpdates';
+
+/** Count lights separately from the shadow step's caster draws, which also include the sun. */
+export function countPositionalShadows(
+  renderer: THREE.WebGLRenderer,
+  redraws: number,
+  reused: number,
+  tight: number
+): void {
+  const profile = profiles.get(renderer);
+  if (!profile) return;
+  profile.countEvent('positionalShadowUpdates', redraws);
+  profile.countEvent('positionalShadowReuses', reused);
+  profile.countEvent('tightShadowUpdates', tight);
+}
+
+type ParticleEvent = 'particleSteps' | 'particleReadbacks';
+
+/** A fixed step or read can run between frames, outside the timed Particles step. */
+export function countParticleWork(renderer: THREE.WebGLRenderer, event: ParticleEvent): void {
+  profiles.get(renderer)?.countEvent(event);
 }
 
 /** Whether this frame on `renderer` draws without `part`: the page asks by `?without`, or a recording. */
@@ -486,9 +509,9 @@ class Profile implements FrameProfile {
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).objects += drawCalls;
   }
 
-  countSceneRender(): void {
+  countEvent(event: ParticleEvent | ShadowEvent | 'sceneRenders', count = 1): void {
     if (!this.isTimed) return;
-    for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).sceneRenders++;
+    for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i)[event] += count;
   }
 
   openViewDraw(): void {

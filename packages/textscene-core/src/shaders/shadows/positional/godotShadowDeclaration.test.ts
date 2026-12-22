@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { positionalShadowDeclaration } from './godotShadowDeclaration';
 
 describe('positionalShadowDeclaration', () => {
+  it('keeps a zero caster mask separate from the light pairing mask', () => {
+    expect(positionalShadowDeclaration({ light_cull_mask: 2, shadow_caster_mask: 0 })).toMatchObject({
+      cullMask: 2,
+      casterMask: 0,
+    });
+  });
+
   it('declares the authored normal bias, and the blur as the kernel of a light without a size', () => {
     // `soft_shadow_scale` is `shadow_blur` times the Soft Low radius of 2.
     expect(positionalShadowDeclaration({ shadow_normal_bias: 2.5, shadow_blur: 0.5 })).toMatchObject({

@@ -153,6 +153,11 @@ export class PositionalShadowAtlas<Owner> {
     return this.owners.get(owner)?.layout ?? null;
   }
 
+  /** A hidden light can keep its slot until the atlas needs it. */
+  get ownerCount(): number {
+    return this.owners.size;
+  }
+
   /** Frees a light's slots, as freeing the light instance does. */
   release(owner: Owner): void {
     this.lastScenePass.delete(owner);

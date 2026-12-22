@@ -209,6 +209,7 @@ function useControlState(
     // so one fold serves this painter and the descendants.
     sampler: useTextureSamplerOver(props.textureFilter, props.textureRepeat, inherited.sampler),
     lightMask: props.lightMask,
+    visibilityLayer: props.visibilityLayer,
     sequence: paint.own,
   });
 }

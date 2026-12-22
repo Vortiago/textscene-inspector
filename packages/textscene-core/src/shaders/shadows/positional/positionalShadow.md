@@ -24,24 +24,54 @@ through one sampler. It ports Godot 4.6.3's positional shadow atlas: the slot al
 - A light without a slot reads its shadow opacity as zero, and gets its own opacity back with its
   next slot (`slotOpacity.ts`).
 - `<CanvasRendererScope>` (`../../../r3f/canvasRenderer/CanvasRendererScope.tsx`) wraps each canvas
-  renderer's shadow pass (`../shadowPass.ts`), on the 3D and the 2D canvas alike. The pass copies each omni cube into the atlas and draws each spot light and
-  each area light's paraboloid (`atlasDepthPass.ts`).
+  renderer's shadow pass (`../shadowPass.ts`). The pass draws the selected lights into their slots
+  and leaves the other slots intact for the colour pass and the fog.
 - `<SceneShadowFitter>` writes each area light's shadow terms into uniform arrays, in three's order
   of its rect area lights (`../../../r3f/areaLight/areaLightShadowUniforms.ts`).
 - `../../../r3f/positionalShadow/positionalShadowChunk.ts` replaces three's omni and spot lookups with Godot's, and adds the area
   lookup that the area light chunk calls (`../../../r3f/positionalShadow/positionalShadowLookup.ts`). It installs once at import
   of `../../../r3f/TscnCanvas.tsx`, before any program compiles.
 
+## When a light draws
+
+A positional map belongs to its light in one viewport. Moving only the camera leaves the map in
+place unless the light needs a different slot. Directional splits still draw for every view.
+
+- `casterChanges.ts` walks the visible scene once per pass. A caster entering, leaving or moving
+  tests both its former and current bounds against each light's volume and pairing mask. A change
+  to cast mode, geometry, skin, instance data or the shader's depth inputs can change a shadow
+  even when the bounds stay the same.
+- `positionalUpdates.ts` advances the light version when the dirty light reaches the view.
+  On the first draw, extra planes reject casters that cannot shadow the view. The next draw
+  fills the entire map. If two cameras see the light in one frame it uses full draws while
+  that continues and for 60 frames after (`renderer_scene_cull.h:711-756`).
+- Each slot records the version that was actually drawn. A new or reassigned slot needs a draw.
+  A missed light or a map that exceeds the remaining budget keeps its update pending. A frame
+  can draw 512 shadow views including the directional splits. A spot or area costs one, a pair
+  of paraboloids costs two and a cube costs six (`renderer_scene_cull.cpp:2370,2438,2527,3504`).
+- The Performance panel and `textscene.profile()` count updates, tight updates and reuses per
+  visible light per viewport. The Shadows step counts all shadow draws including the sun.
+  `pnpm test:godot-ref positionalShadows` checks the sequence against Godot's Forward+ monitor.
+  `pnpm test:perf --scene omni-spot-lights` verifies reuse on the production browser build.
+
 ## The atlas texture
 
-`shadowAtlasTarget.ts` holds one render target for every viewport. Each `ViewportShadowAtlas` holds
-it at the side of its own atlas, and the target takes the largest side: 4096 for the root, and
-2048 for a SubViewport by default. Each viewport lays its slots out from the texture's origin, in
-texels, so a SubViewport's slots use the texture's lower-left quarter.
+Each viewport owns its slot layout. When a light gets a slot, the fit selects a target for the
+following draw. The preview keeps enough storage for the default root (4096 × 4096) and a
+SubViewport (2048 × 2048), or up to five default SubViewports without a root atlas. That is
+80 MiB for RG8 colour and D16 depth. Smaller targets count as a default SubViewport towards
+the limit. A single larger atlas uses the pool alone at the requested resolution.
 
-One texture serves every viewport because each render draws its own slots before it samples them.
-three runs the shadow pass at the start of each `render` call (r187 `WebGLRenderer.js:1750`). So a
-SubViewport pass draws its slots, samples them, and the main view then draws its own.
+When views share a target, the backing texture fits the largest of them. Each view still
+allocates slots in its requested atlas size. The draw and the lookup both divide the slot
+coordinates by the physical side, so a 128-texel slot occupies exactly 128 texels even in a
+larger texture. The caster shader's `SCREEN_UV` uses the requesting view's atlas size
+(`render_forward_clustered.cpp:2782`, `scene_forward_clustered.glsl:1294`). Only adding or
+removing a view, or editing its settings, can resize a target.
+
+Switching writers invalidates the maps in that target. The next view redraws its slots without
+asking three to allocate a framebuffer. A departing view can release the storage only when
+no other view uses it. Removing the last large request shrinks a shared target.
 
 - The depth is 16-bit, as Godot's atlas stores it by default (`light_storage.cpp:2531-2533`).
 - A linear filter compares it, as Godot's `shadow_sampler` does
@@ -52,8 +82,7 @@ SubViewport pass draws its slots, samples them, and the main view then draws its
   cannot do in one draw. Every depth draw into the atlas writes it (`../../../r3f/positionalShadow/atlasDepthMaterials.ts`), and
   so does the omni copy.
 - The depth texture and the colour texture answer a uniform clone with themselves, so every
-  material samples the one atlas (r187 `UniformsUtils.js:28-41`).
-- The last holder frees the target's GPU memory, and three builds it again at its next use.
+  material samples the active atlas (r187 `UniformsUtils.js:28-41`).
 
 ## Spot shadows
 
@@ -77,11 +106,9 @@ three calls `updateMatrices` before it binds and clears the atlas for the light
 3. Sets the atlas's scissor to the slot. three binds a target with its own scissor
    (r187 `WebGLRenderer.js:3067-3097`), so the light's draws stay inside the slot.
 
-The shadow pass lets only the first clear of the atlas through in a pass, and clears the whole
-atlas with it (`../oneAtlasClear.ts`). Every slotted spot and area light draws in each pass, and the
-omni copies run after them. So the clear erases no slot that the lit draw reads. Godot clears each
-slot on its own (`render_forward_clustered.cpp:1570`), because it keeps the slot of a light whose
-shadow did not change. When an omni light keeps an earlier pass's slot, the pass does the same.
+When every occupied slot is redrawn, `../oneAtlasClear.ts` lets the first projected draw
+clear the entire atlas. Otherwise each projected or paraboloid draw clears its own rectangle
+(`render_forward_clustered.cpp:1570`). Copies of updated omni cubes run after those draws.
 
 ## Omni shadows
 

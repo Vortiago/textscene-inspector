@@ -5,7 +5,7 @@
  * The tile run (`TileSourceMesh`) and the CanvasGroup rect mount `CanvasSurfaceMaterial` alone.
  */
 
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode, type RefObject } from 'react';
 import type * as THREE from 'three';
 import type { TscnNode } from '../../parser/types';
 import type { Node2DProperties } from '../../nodes/base/node2d/types';
@@ -74,6 +74,7 @@ interface CanvasMeshBodyProps<Input> {
   shaderRegion?: TextureRect;
   /** Whether Godot gives the item a command while it draws no surface, false when omitted. */
   hasUndrawnCommands?: boolean;
+  pixelsRef?: RefObject<THREE.Group | null>;
   children?: ReactNode;
 }
 
@@ -86,6 +87,7 @@ export function CanvasMeshBody<Input>({
   surfaces,
   shaderRegion,
   hasUndrawnCommands,
+  pixelsRef,
   children,
 }: CanvasMeshBodyProps<Input>) {
   const { canvasTexture, source, sampler, atlasCell, textureOwner, jobSlot } = texture[DRAWN_TEXTURE];
@@ -125,6 +127,7 @@ export function CanvasMeshBody<Input>({
       canvasTexture={surfaces === null ? undefined : canvasTexture}
       isDrawn={isDrawn}
       hasUndrawnCommands={hasUndrawnCommands}
+      pixelsRef={pixelsRef}
       shadedCommands={isDrawn ? shadedCommands : null}
       body={({ tint, material, pixelMaterial }) => {
         if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;

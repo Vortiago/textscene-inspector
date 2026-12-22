@@ -10,7 +10,12 @@ import { parentPathOf } from '../../../utils/nodePath.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { nodesOnTheWayTo } from '../../../r3f/liveGlobalTransform.js';
 import { NO_PATCHES, type NodePatch, type PatchLookup } from '../../../r3f/nodePatch.js';
-import { globalMatrix3D, localMatrix3D, matrixToTransform3D } from '../../../r3f/nodeTreeTransforms.js';
+import {
+  globalMatrix3D,
+  localMatrix3D,
+  matrixToTransform3D,
+  objectLocalTransform3D,
+} from '../../../r3f/nodeTreeTransforms.js';
 import { transform2DOnCanvas } from '../../../r3f/liveTransform2D.js';
 import { localTransform2D, type Node2DPose } from '../../canvasitem/shared/globalTransform2D.js';
 import {
@@ -104,7 +109,7 @@ export function moveTarget(
 ): boolean {
   if (!flagsAnyPart(relay.flags)) return pushSetsTarget(relay.space, relay.flags);
   if (relay.space === 'Node3D') {
-    const local = newTargetLocal(relay, SPACE_3D, tree, posed3D);
+    const local = newTargetLocal(relay, SPACE_3D, tree, withInitialTarget(relay, posed3D));
     if (local === null) return false;
     placed.set(relay.target.path, { transform: local });
     return true;
@@ -115,6 +120,16 @@ export function moveTarget(
   const { position, rotation, scale, skew } = transform2DDecompose(local);
   placed.set(relay.target.path, { position, rotation, scale, skew });
   return true;
+}
+
+// The imported root supplies the target’s initial pose, but its transform never parents inline children.
+function withInitialTarget({ target, flags }: Push, posed: PatchLookup): PatchLookup {
+  if (flagsEveryPart(flags) || target.step.node.properties.transform || posed.get(target.path)?.transform)
+    return posed;
+  const glb = target.step.groups.find((group) => group.glb)?.glb;
+  if (!glb) return posed;
+  const initial = { transform: objectLocalTransform3D(glb) };
+  return { get: (path) => (path === target.path ? initial : posed.get(path)) };
 }
 
 /**

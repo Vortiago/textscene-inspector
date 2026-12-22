@@ -22,12 +22,16 @@ function withReturn(shader: ShaderNode, change: (value: Expression) => Expressio
   return { ...shader, functions: [{ ...definition, body: { ...definition.body, statements } }] };
 }
 
-/** `shader` with the first declarator of its first function's first statement named `name`. */
-function withDeclared(shader: ShaderNode, name: string): ShaderNode {
+/** `shader` with its first local renamed or retyped. */
+function withDeclared(shader: ShaderNode, name: string, type?: string): ShaderNode {
   const definition = shader.functions[0]!;
   const [first, ...rest] = definition.body.statements;
   const declaration = first as DeclarationNode;
-  const renamed = { ...declaration, declarators: [{ ...declaration.declarators[0]!, name }] };
+  const renamed = {
+    ...declaration,
+    type: type ?? declaration.type,
+    declarators: [{ ...declaration.declarators[0]!, name }],
+  };
   const body = { ...definition.body, statements: [renamed, ...rest] };
   return { ...shader, functions: [{ ...definition, body }] };
 }
@@ -40,6 +44,16 @@ describe('treeFault', () => {
   it('finds no fault in a sampler read and a sampler argument', () => {
     const source =
       'uniform sampler2D s;\nvec4 read(sampler2D t) { return texture(t, vec2(0.5)); }\nvec4 probe() { return read(s); }';
+    expect(treeFault(treeOf(source))).toBeUndefined();
+  });
+
+  it('rejects a local sampler introduced by a lowering pass', () => {
+    const tree = withDeclared(treeOf('float f() { float x; return 0.0; }'), 'x', 'sampler2D');
+    expect(treeFault(tree)).toMatch(/\bdeclaration\b.*\bsampler2D\b/);
+  });
+
+  it('allows a local struct whose name starts with sampler', () => {
+    const source = 'struct samplerSettings { float u; };\nfloat f() { samplerSettings s; return 0.0; }';
     expect(treeFault(treeOf(source))).toBeUndefined();
   });
 
@@ -130,6 +144,12 @@ describe('treeFault', () => {
     it('finds a call of no function before its caller', () => {
       expect(treeFault(withCall((call) => ({ ...call, function: 'later' })))).toMatch(
         /a call of later, which no function before f is/
+      );
+    });
+
+    it('finds an input whose const qualifier differs from the function', () => {
+      expect(treeFault(withCall((call) => ({ ...call, constInputs: [true] })))).toMatch(
+        /\bconst\b.*\btwice\b/
       );
     });
 

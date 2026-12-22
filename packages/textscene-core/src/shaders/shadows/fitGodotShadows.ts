@@ -17,5 +17,5 @@ export function fitGodotShadows(
   tighterCasterCulling?: boolean
 ): void {
   fitSceneDirectionalShadows(scene, camera, lights, tighterCasterCulling);
-  fitScenePositionalShadows(lights, camera, atlas, tickMsec);
+  fitScenePositionalShadows(lights, camera, atlas, tickMsec, tighterCasterCulling);
 }

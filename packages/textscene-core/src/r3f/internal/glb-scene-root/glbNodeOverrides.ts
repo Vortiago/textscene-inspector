@@ -101,7 +101,7 @@ export function resolveGlbAttachments(
       attached.push({
         node,
         target: target.entry.index,
-        parentPath: target.entry.relPath,
+        parentPath: path!,
         host: target.host,
       });
     else rest.push(node);
@@ -113,9 +113,6 @@ export function resolveGlbAttachments(
  * {@link resolveGlbAttachments} for the scene tree, over the instancing node's `children`. A
  * property override is no node: Godot takes the existing node by name and adds none
  * (`packed_scene.cpp:280-283`), so it is in neither list.
- *
- * Each attached node comes back with `glbTargetRelPath` set, so the tree's next step
- * (`glbSceneRootChildren`) finds its row by that key and matches nothing again.
  */
 export function splitAttachedChildren(
   root: THREE.Object3D,
@@ -126,7 +123,7 @@ export function splitAttachedChildren(
   const entries = flattenGlbObjects(root);
   const { attached, rest } = resolveGlbAttachments(entries, nodes);
   return {
-    attached: attached.map(({ node, parentPath }) => ({ ...node, glbTargetRelPath: parentPath })),
+    attached: attached.map(({ node, parentPath }) => ({ ...node, glbTargetPath: parentPath })),
     rest,
   };
 }

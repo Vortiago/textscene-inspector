@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { shadowPassHooks, setShadowPassHooks } from '../../shaders/shadows/shadowPassHooks.js';
+import { casterVersionOf } from '../../shaders/shadows/casterInputs.js';
 import { multiMeshRowsOf, releaseMultiMeshRows, setMultiMeshRows } from './multiMeshRows';
 
 const meshOf = (geometry: THREE.BufferGeometry) => new THREE.Mesh(geometry);
@@ -18,6 +20,24 @@ describe('multiMeshRowsOf', () => {
     const first = multiMeshRowsOf(meshOf(geometry));
     setMultiMeshRows(geometry, Float32Array.of(2));
     expect(multiMeshRowsOf(meshOf(geometry))).toBe(first);
+  });
+
+  it('invalidates a shadow when the row texture changes in place without an attribute upload', () => {
+    const previous = shadowPassHooks();
+    const geometry = new THREE.InstancedBufferGeometry();
+    const mesh = meshOf(geometry);
+    mesh.castShadow = true;
+    setShadowPassHooks({ ...previous, instanceRows: multiMeshRowsOf });
+    try {
+      setMultiMeshRows(geometry, Float32Array.of(1));
+      const before = casterVersionOf(mesh);
+      expect(casterVersionOf(mesh)).toBe(before);
+      setMultiMeshRows(geometry, Float32Array.of(2));
+      expect(casterVersionOf(mesh)).toBeGreaterThan(before);
+    } finally {
+      releaseMultiMeshRows(geometry);
+      setShadowPassHooks(previous);
+    }
   });
 
   it('answers null for a geometry with no instances (error path)', () => {

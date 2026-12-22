@@ -64,12 +64,6 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     reason: GODOT_IGNORES_ANTIALIASED,
   },
 
-  GPUParticles2D: {
-    renderGap: ['visibility_rect'],
-    reason:
-      'visibility_rect is the rect the canvas culls the item by (renderer_canvas_render.cpp:97-101), and the previewer culls no canvas item by its rect.',
-  },
-
   CPUParticles2D: {
     linterOnly: [...PARTICLE_PARAM_KEYS],
     reason:

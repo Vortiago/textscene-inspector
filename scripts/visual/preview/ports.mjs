@@ -1,10 +1,8 @@
 /**
  * The local port each harness serves the page its browser opens, and the variable that moves it.
- * One table, so two harnesses never share a default: `waitForServer` accepts any 200, so a harness
- * on a taken port would measure the other harness's build.
  */
 
-const PREVIEW_PORTS = {
+export const PREVIEW_PORTS = {
   visual: { port: 4317, envName: 'VISUAL_PORT' },
   parity: { port: 4319, envName: 'PARITY_PORT' },
   /** The sheet captures (`capture`, `recapture`, `capture-complex`), which never run together. */
@@ -24,7 +22,7 @@ const PREVIEW_PORTS = {
   rendererConsumer: { port: 4335, envName: 'RENDERER_CONSUMER_PORT' },
   shaderProbes: { port: 4343, envName: 'SHADER_PROBES_PORT' },
   shaderEndToEnd: { port: 4345, envName: 'SHADER_E2E_PORT' },
-  shaderCompute: { port: 4357, envName: 'SHADER_COMPUTE_PORT' },
+  shaderCompute: { port: 4361, envName: 'SHADER_COMPUTE_PORT' },
   perfCompute: { port: 4359, envName: 'PERF_COMPUTE_PORT' },
   glowGarden: { port: 4347, envName: 'GLOW_GARDEN_PORT' },
   showcase: { port: 4188, envName: 'SHOWCASE_PORT' },
@@ -38,5 +36,13 @@ export function previewPort(harness) {
   if (!entry) {
     throw new Error(`expected one of ${Object.keys(PREVIEW_PORTS).join(', ')}, got "${harness}"`);
   }
-  return { port: Number(process.env[entry.envName]) || entry.port, portEnvName: entry.envName };
+  const override = process.env[entry.envName];
+  if (override && (!/^\d+$/.test(override) || Number(override) < 1 || Number(override) > 65535)) {
+    throw new Error(`${entry.envName} must be a port from 1 to 65535`);
+  }
+  return {
+    port: override ? Number(override) : entry.port,
+    portEnvName: entry.envName,
+    strictPort: Boolean(override),
+  };
 }

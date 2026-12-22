@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   followInstanceUniforms,
+  instanceUniformsOf,
   instanceUniformsLocationOf,
   instanceUniformsUserData,
   setInstanceUniforms,
@@ -12,6 +13,7 @@ describe('instance slots in userData', () => {
     const object = new THREE.Object3D();
     setInstanceUniforms(object, { location: 32 });
 
+    expect(instanceUniformsOf(object)?.location).toBe(32);
     expect(instanceUniformsLocationOf(object)).toBe(32);
   });
 

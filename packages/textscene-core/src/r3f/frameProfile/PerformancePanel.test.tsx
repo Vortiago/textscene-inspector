@@ -27,6 +27,11 @@ const TIMINGS: FrameTimings = {
   uniformBufferUploadsPerFrame: 2.5,
   uniformBufferBytesPerFrame: 6144,
   sceneRendersPerFrame: 0.5,
+  positionalShadowUpdatesPerFrame: 2,
+  positionalShadowReusesPerFrame: 4.5,
+  tightShadowUpdatesPerFrame: 1,
+  particleStepsPerFrame: 3.5,
+  particleReadbacksPerFrame: 2,
   steps: [
     {
       step: 'Shadows',
@@ -198,6 +203,8 @@ describe('PerformancePanel', () => {
     expect(screen.getByText('122880 texels')).toBeTruthy();
     expect(screen.getByText('2.5 uniform buffer uploads')).toBeTruthy();
     expect(screen.getByText('6.0 KiB uniform data')).toBeTruthy();
+    expect(screen.getByText('3.5 GPU particle steps, 2 pose readbacks')).toBeTruthy();
+    expect(screen.getByText('Positional shadows · 2 updated (1 tightly culled), 4.5 reused')).toBeTruthy();
   });
 
   it('shows the programs the renderer holds, each one a compile the scene paid for', async () => {

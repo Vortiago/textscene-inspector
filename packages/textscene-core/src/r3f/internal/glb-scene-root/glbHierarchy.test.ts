@@ -1,16 +1,27 @@
 /** `glbSceneRootChildren`: a loaded GLB as tree nodes with stable, disambiguated relative paths. */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
-import { makeNode } from '../../../parser/testing/parserKit';
+import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { fileBytes } from '@textscene/dev-kit';
+import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import {
+  gltfJsonText,
+  requiredGltfExtensions,
+  unsupportedRequiredGltfExtensions,
+} from '../../../godot/import/gltf';
+import { gltfImportNames } from '../../../godot/import/gltfImportNames';
+import { makeNode, fixturesDir } from '../../../parser/testing/parserKit';
 import '../../../nodes/node/index';
 import type { TscnNode } from '../../../parser/types';
 import {
   flattenGlbObjects,
   glbObjectName,
-  glbChildrenBelow,
-  glbHostChildrenInOrder,
+  glbRows,
+  glbChildren,
   glbSceneRootChildren,
-  glbSubtreeEnd,
   GLB_ANIMATION_PLAYER_NAME,
 } from './glbHierarchy';
 import { sliceClip } from '../../../resources/formats/glb/testing/sliceClip';
@@ -20,6 +31,8 @@ function named<T extends THREE.Object3D>(obj: T, name: string): T {
   obj.name = name;
   return obj;
 }
+
+const namesOf = (nodes: readonly TscnNode[]) => nodes.map((node) => node.name);
 
 function relPathOf(node: TscnNode): unknown {
   return (node.properties as Record<string, unknown>).glbRelPath;
@@ -190,8 +203,6 @@ describe('glbSceneRootChildren host children', () => {
     return root;
   }
 
-  const namesOf = (nodes: readonly TscnNode[]) => nodes.map((node) => node.name);
-
   it('puts a host child with no index after the objects and the AnimationPlayer', () => {
     const host = makeNode('Host', 'Node');
 
@@ -242,67 +253,16 @@ describe('glbSceneRootChildren host children', () => {
   });
 });
 
-describe('glbHostChildrenInOrder', () => {
+describe('glbSceneRootChildren host order', () => {
   it('lists the host children in the order they stand among the objects', () => {
     const root = new THREE.Group();
     root.add(named(new THREE.Group(), 'a'), named(new THREE.Group(), 'b'));
     const first = makeNode('First', 'Node');
     const second = { ...makeNode('Second', 'Node'), index: 0 };
 
-    expect(glbHostChildrenInOrder(root, [first, second])).toEqual([second, first]);
-  });
-});
-
-describe('glbChildrenBelow', () => {
-  /** A GLB whose object `body` holds `arm` and `leg`. */
-  function rig() {
-    const root = new THREE.Group();
-    const body = named(new THREE.Group(), 'body');
-    body.add(named(new THREE.Group(), 'arm'), named(new THREE.Group(), 'leg'));
-    root.add(body);
-    return flattenGlbObjects(root);
-  }
-
-  const BODY = 0;
-  const ARM = 1;
-  const LEG = 2;
-
-  it('lists a node with no index after the objects of its target', () => {
-    const node = makeNode('Node', 'Node');
-
-    expect(glbChildrenBelow(rig(), [{ node, target: BODY }]).get(BODY)).toEqual([
-      { entry: ARM },
-      { entry: LEG },
-      node,
-    ]);
-  });
-
-  it('moves a node to its index among the objects of its target', () => {
-    const node = { ...makeNode('Node', 'Node'), index: 1 };
-
-    expect(glbChildrenBelow(rig(), [{ node, target: BODY }]).get(BODY)).toEqual([
-      { entry: ARM },
-      node,
-      { entry: LEG },
-    ]);
-  });
-
-  it('adds the nodes of one target in authored order', () => {
-    const first = makeNode('First', 'Node');
-    const second = { ...makeNode('Second', 'Node'), index: 0 };
-
     expect(
-      glbChildrenBelow(rig(), [
-        { node: first, target: BODY },
-        { node: second, target: BODY },
-      ]).get(BODY)
-    ).toEqual([second, { entry: ARM }, { entry: LEG }, first]);
-  });
-
-  it('lists only the targets that gain a node', () => {
-    const node = makeNode('Node', 'Node');
-
-    expect([...glbChildrenBelow(rig(), [{ node, target: LEG }]).keys()]).toEqual([LEG]);
+      glbSceneRootChildren(root, [], [first, second]).filter((child) => child === first || child === second)
+    ).toEqual([second, first]);
   });
 });
 
@@ -330,7 +290,7 @@ describe('glbSceneRootChildren per GLB', () => {
 
   it('leaves the shared children without a node attached for one call', () => {
     const root = rootWithBody();
-    const marker = { ...makeNode('Marker', 'Node'), glbTargetRelPath: 'body' };
+    const marker = { ...makeNode('Marker', 'Node'), glbTargetPath: 'body' };
 
     expect(glbSceneRootChildren(root, [marker])[0]!.children).toHaveLength(1);
     expect(glbSceneRootChildren(root, [])[0]!.children).toHaveLength(0);
@@ -339,38 +299,12 @@ describe('glbSceneRootChildren per GLB', () => {
 
 describe('flattenGlbObjects', () => {
   it('lists a node, then everything below it, before its next sibling', () => {
-    // `glbSubtreeEnd` finds the end of a node's subtree by scanning on from it.
     const root = new THREE.Group();
     const first = named(new THREE.Group(), 'first');
     first.add(named(new THREE.Group(), 'inner'));
     root.add(first, named(new THREE.Group(), 'second'));
 
     expect(flattenGlbObjects(root).map((entry) => entry.relPath)).toEqual(['first', 'first/inner', 'second']);
-  });
-});
-
-describe('glbSubtreeEnd', () => {
-  /** The entries of `first` (holding `inner`, which holds `deep`), then `second`. */
-  function nestedEntries() {
-    const root = new THREE.Group();
-    const first = named(new THREE.Group(), 'first');
-    const inner = named(new THREE.Group(), 'inner');
-    inner.add(named(new THREE.Group(), 'deep'));
-    first.add(inner);
-    root.add(first, named(new THREE.Group(), 'second'));
-    return flattenGlbObjects(root);
-  }
-
-  it('ends a subtree at the next entry outside it', () => {
-    expect(glbSubtreeEnd(nestedEntries(), 0)).toBe(3);
-  });
-
-  it('ends a nested subtree where its parent ends too', () => {
-    expect(glbSubtreeEnd(nestedEntries(), 1)).toBe(3);
-  });
-
-  it('ends a leaf just after it', () => {
-    expect(glbSubtreeEnd(nestedEntries(), 3)).toBe(4);
   });
 });
 
@@ -394,7 +328,7 @@ describe('one walk per GLB', () => {
     const { root, walks } = countedRoot();
     flattenGlbObjects(root);
     const readsOfOneWalk = walks();
-    const marker = { ...makeNode('Marker', 'Node'), glbTargetRelPath: 'body' };
+    const marker = { ...makeNode('Marker', 'Node'), glbTargetPath: 'body' };
 
     flattenGlbObjects(root);
     glbSceneRootChildren(root, [marker]);
@@ -411,5 +345,80 @@ describe('one walk per GLB', () => {
     flattenGlbObjects(second.root);
     expect(first.walks()).toBeGreaterThan(0);
     expect(second.walks()).toBe(first.walks());
+  });
+});
+
+describe('glbRows', () => {
+  it('keeps the authored name beside a bone without changing another instance of the model', async () => {
+    const glb = nodesGlb([{ name: 'Hand' }], { skins: [{ joints: [0] }] });
+    const root = await createGLBMesh(glb, NO_SIDECAR);
+    const entries = flattenGlbObjects(root);
+    const plain = glbSceneRootChildren(root, []);
+    const attached = [{ ...makeNode('Hand', 'Node'), glbTargetPath: 'Skeleton3D' }];
+    const rows = glbRows(entries, attached);
+    expect(glbRows(entries, attached)).toBe(rows);
+    expect(glbChildren(entries, attached, attached).get('Skeleton3D')).toEqual([rows[1], attached[0]]);
+    expect(rows.map((row) => row.path)).toEqual(['Skeleton3D', 'Skeleton3D/Hand@1']);
+    expect(namesOf(glbSceneRootChildren(root, attached)[0]!.children)).toEqual(['Hand@1', 'Hand']);
+    expect(glbSceneRootChildren(root, [])).toBe(plain);
+    expect(namesOf(plain[0]!.children)).toEqual(['Hand']);
+  });
+
+  it('keeps generated suffixes distinct from literal names in either order', () => {
+    for (const names of [
+      ['Hand', 'Hand', 'Hand@1'],
+      ['Hand@1', 'Hand', 'Hand'],
+    ]) {
+      const root = new THREE.Group();
+      for (const name of names) root.add(named(new THREE.Bone(), name));
+      const entries = flattenGlbObjects(root);
+      expect(new Set(entries.map((entry) => entry.relPath)).size).toBe(3);
+      expect(new Set(glbRows(entries).map((row) => row.path)).size).toBe(3);
+    }
+  });
+
+  it('reserves the plain name for the attachment and nests bones under the disambiguated joint', async () => {
+    const glb = nodesGlb(
+      [{ name: 'Hand', children: [1, 2] }, { name: 'Sword', mesh: 0 }, { name: 'Finger.001' }],
+      { skins: [{ joints: [0, 2] }] }
+    );
+    const rows = glbRows(flattenGlbObjects(await createGLBMesh(glb, NO_SIDECAR)));
+    expect(rows.map(({ path, kind }) => [path, kind])).toEqual([
+      ['Skeleton3D', 'skeleton'],
+      ['Skeleton3D/Hand', 'boneAttachment'],
+      ['Skeleton3D/Hand/Sword', 'node'],
+      ['Skeleton3D/Hand@1', 'bone'],
+      ['Skeleton3D/Hand@1/Finger.001', 'bone'],
+    ]);
+  });
+
+  it('retains unskinned paths including primitives', async () => {
+    const root = await createGLBMesh(nodesGlb([{ name: 'Multi', mesh: 1 }]), NO_SIDECAR);
+    const entries = flattenGlbObjects(root);
+    expect(glbRows(entries).map((row) => row.path)).toEqual(entries.map((entry) => entry.relPath));
+  });
+
+  it('has no rows for an empty graph', () => expect(glbRows([])).toEqual([]));
+
+  it.each(
+    readdirSync(fixturesDir(), { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.glb'))
+  )('matches importer order for %s', async (path) => {
+    using _load = vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation((_, onLoad) => {
+      const texture = new THREE.Texture<HTMLImageElement>();
+      onLoad?.(texture);
+      return texture;
+    });
+    const data = fileBytes(join(fixturesDir(), path));
+    const json = JSON.parse(gltfJsonText(data)!);
+    if (unsupportedRequiredGltfExtensions(requiredGltfExtensions(json)).length) {
+      await expect(createGLBMesh(data, NO_SIDECAR)).rejects.toThrow(/required extension/);
+      return;
+    }
+    const scene = gltfImportNames(json, NO_SIDECAR.naming).scene;
+    const root = await createGLBMesh(data, NO_SIDECAR);
+    const rows = glbRows(flattenGlbObjects(root));
+    expect(
+      rows.filter((row) => row.kind !== 'bone' && row.kind !== 'part').map(({ path, kind }) => [path, kind])
+    ).toEqual(scene.filter((node) => node.kind !== 'animationPlayer').map(({ path, kind }) => [path, kind]));
   });
 });
