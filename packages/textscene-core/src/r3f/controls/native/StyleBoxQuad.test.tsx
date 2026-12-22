@@ -428,7 +428,23 @@ describe('<StyleBoxQuad>', () => {
           <StyleBoxQuad styleBox={textureBox()} rect={{ x: 0, y: 0, w: 100, h: 50 }} renderOrder={0} />
         </ResourceLoaderProvider>
       );
-      expect(() => renderer.scene.findByType('Mesh')).toThrow();
+      expect((renderer.scene.findByType('Mesh').instance as THREE.Mesh).visible).toBe(false);
+    });
+
+    it('stays under a mesh of its own render order that mounts before the texture resolves', async () => {
+      const fake = createFakeResourceLoader();
+      const renderer = await ReactThreeTestRenderer.create(
+        <ResourceLoaderProvider loader={fake.loader}>
+          <StyleBoxQuad styleBox={textureBox()} rect={{ x: 0, y: 0, w: 100, h: 50 }} renderOrder={0} />
+          <mesh name="text" />
+        </ResourceLoaderProvider>
+      );
+      await ReactThreeTestRenderer.act(async () => fake.textures._resolve(TEX, fakeTexture()));
+      const meshes = renderer.scene.findAllByType('Mesh').map((node) => node.instance as THREE.Mesh);
+      const [drawnFirst, drawnLast] = meshes.sort((a, b) => a.id - b.id);
+      expect((drawnFirst!.material as THREE.MeshBasicMaterial).map).toBeTruthy();
+      expect(drawnFirst!.visible).toBe(true);
+      expect(drawnLast!.name).toBe('text');
     });
   });
 });

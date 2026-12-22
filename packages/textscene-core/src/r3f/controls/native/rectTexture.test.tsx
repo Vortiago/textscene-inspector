@@ -446,10 +446,11 @@ describe.each([
       }
       const renderer = await ReactThreeTestRenderer.create(scene(true));
       const maps = () =>
-        renderer.scene.findAllByType('Mesh').map(({ instance }) => {
-          const material = (instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
-          return material.map! as THREE.DataTexture;
-        });
+        renderer.scene
+          .findAllByType('Mesh')
+          .map(({ instance }) => instance as THREE.Mesh)
+          .filter((mesh) => mesh.visible)
+          .map((mesh) => (mesh.material as THREE.MeshBasicMaterial).map! as THREE.DataTexture);
       const first = maps();
       expect(first).toHaveLength(progress ? 3 : 1);
       if (change === 'empty noise') {

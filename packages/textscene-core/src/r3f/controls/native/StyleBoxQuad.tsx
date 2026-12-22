@@ -247,26 +247,32 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
   );
   const linearColor = useItemLinearColor(combinedTint);
 
-  if (!draw || !drawnTexture) return null;
-
-  const program = materialProgramInputs({
-    props: {
-      ...canvasMapProps(drawnTexture, canvasSpace),
-      injection: draw.injection,
-      color: linearColor,
-      opacity: combinedTint.a,
-      transparent: true,
-      depthWrite: false,
-      clippingPlanes,
-    },
-    merge: canvasItemMerge,
-  });
+  const program =
+    draw &&
+    drawnTexture &&
+    materialProgramInputs({
+      props: {
+        ...canvasMapProps(drawnTexture, canvasSpace),
+        injection: draw.injection,
+        color: linearColor,
+        opacity: combinedTint.a,
+        transparent: true,
+        depthWrite: false,
+        clippingPlanes,
+      },
+      merge: canvasItemMerge,
+    });
 
   return (
     <group scale={[1, -1, 1]} renderOrder={renderOrder}>
-      <mesh renderOrder={renderOrder}>
-        <primitive object={draw.geometry} attach="geometry" />
-        <meshBasicMaterial key={program.key} {...program.props} />
+      {/* three draws equal orders by object id, so the mesh mounts before its image lands, under the text. */}
+      <mesh renderOrder={renderOrder} visible={Boolean(program)}>
+        {program && (
+          <>
+            <primitive object={draw.geometry} attach="geometry" />
+            <meshBasicMaterial key={program.key} {...program.props} />
+          </>
+        )}
       </mesh>
     </group>
   );
