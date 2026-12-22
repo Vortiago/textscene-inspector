@@ -213,7 +213,6 @@ The material draws the shader text Godot generates for it (`material.cpp:685`) t
 ## Known limitations
 
 - **Approximated** Under msaa_3d Disabled, alpha to coverage cuts at alpha 0.5, where lavapipe draws a 2 by 2 dither and another driver can differ.
-- **Approximated** Under msaa_3d, the previewer covers other samples than Godot does for an alpha between 0 and 1 (#2027).
 - **Approximated** Under msaa_3d 2X, the browser places the two samples elsewhere than Godot's Vulkan driver, so edges differ, where 4X matches.
 - **Approximated** Under msaa_3d, `ALPHA_TO_COVERAGE_AND_TO_ONE` stores the ramped alpha where Godot stores 1, so a transparent background shows the edge fainter.
 - **Approximated** `ALPHA_HASH` keeps about Godot's share of pixels but not the same pixels, as the ported hash's `fract(1e4 * sin())` rounds differently on each GPU (`scene_forward_aa_inc.glsl:3-39`).
