@@ -28,6 +28,10 @@ describe('SpriteFrames animations', () => {
     expectError(check('animations', value), 'frame 1 of animation 0', `"${key}"`, guard);
   });
 
+  it('errors on an incomplete animation in an array typed as Variants', () => {
+    expectError(check('animations', 'Array[Variant]([{ "name": &"a" }])'), 'animation 0', '"speed"');
+  });
+
   it('errors on an element that is no Dictionary, which reads as an empty one', () => {
     expectError(check('animations', `[5, ${WALK}]`), 'animation 0', '"name"', 'sprite_frames.cpp:200');
   });
@@ -38,6 +42,8 @@ describe('SpriteFrames animations', () => {
     ['StringName keys, which look up as strings', `[${WALK.replaceAll(/"(\w+)":/g, '&"$1":')}]`],
     ['a bare resource as a frame (sprite_frames.cpp:212-216)', `[${animation('[ExtResource("1")]')}]`],
     ['frames that are no array, which read as none', `[${animation('5')}]`],
+    ['an animation typed with a Variant side', `[Dictionary[String, Variant](${WALK})]`],
+    ['frames typed as Variants', `Array[Variant]([${animation('Array[Variant]([])')}])`],
   ])('takes %s', (_case, value) => {
     expectAccepted(check('animations', value));
   });

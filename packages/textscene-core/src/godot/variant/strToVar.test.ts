@@ -89,6 +89,30 @@ describe('strToVar', () => {
     expect(roundTrip('Dictionary[String, int]({"a": 1})')).toBe('Dictionary[String, int]({\n"a": 1\n})');
   });
 
+  // variant_parser.cpp:1237, :1283, :1371
+  it.each(['Variant', 'NoSuchClass'])('leaves a side typed %s, which is no class, untyped', (name) => {
+    expect(roundTrip(`Array[${name}]([1, "a"])`)).toBe('[1, "a"]');
+    expect(roundTrip(`Dictionary[${name}, ${name}]({"a": 1})`)).toBe('{\n"a": 1\n}');
+    expect(strToVar(`Dictionary[String, ${name}]({"a": 1})`)).toEqual({
+      type: T.DICTIONARY,
+      entries: [
+        [
+          { type: T.STRING, value: 'a' },
+          { type: T.INT, value: 1 },
+        ],
+      ],
+      keyType: { builtin: T.STRING },
+    });
+  });
+
+  it('drops an element that is no object from an array of a class', () => {
+    expect(roundTrip('Array[Node]([1])')).toBe('Array[Node]([])');
+  });
+
+  it('reads an object of any class where the caller names none, as an extension can add it', () => {
+    expect(readVariant('Object(ExtensionClass,"a":1)')).toHaveProperty('value');
+  });
+
   it('writes a packed byte array as a list of bytes, whichever form it read', () => {
     expect(roundTrip('PackedByteArray("AQID")')).toBe('PackedByteArray(1, 2, 3)');
   });

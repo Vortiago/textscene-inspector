@@ -1,3 +1,4 @@
+import { classExists } from '../classdb/classBaseTypes.js';
 import type { RidSourceReading } from './resourceRid.js';
 import { FileContainers } from './fileContainers.js';
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
@@ -134,7 +135,7 @@ const BUILTIN_TYPES: ReadonlyMap<string, number> = new Map(
 
 /** What the reader asks its caller: which classes exist, and the file a resource id names. */
 export interface VariantReading {
-  /** Every class exists where it is absent. */
+  /** Absent, `Object()` takes any class, which an extension can add, and a container a class of ClassDB. */
   readonly classExists?: (className: string) => boolean;
   /** The file an `ExtResource` or a `SubResource` id names. Absent reads the id as a path. */
   readonly resourceOf?: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
@@ -151,15 +152,12 @@ export interface VariantReading {
 const SCRIPT_TYPE_CALLS = new Set(['Resource', 'SubResource', 'ExtResource']);
 
 export class ValueReader {
-  private readonly classExists: (className: string) => boolean;
   private fileContainers: FileContainers | undefined;
 
   constructor(
     private readonly tokens: Tokens,
     private readonly reading: VariantReading
-  ) {
-    this.classExists = reading.classExists ?? (() => true);
-  }
+  ) {}
 
   // Lazy: most values hold no container, and the containers keep several maps.
   private get containers(): FileContainers {
@@ -347,7 +345,7 @@ export class ValueReader {
     this.expect('parenOpen', "Expected '('");
     const type = this.tokens.next();
     if (type.kind !== 'identifier') throw new ParseError('Expected identifier with type of object');
-    if (!this.classExists(type.text))
+    if (this.reading.classExists?.(type.text) === false)
       throw new ParseError(`Can't instantiate Object() of type '${type.text}'`);
     this.expect('comma', "Expected ',' after object type");
     const properties: [string, VariantValue][] = [];
@@ -416,7 +414,8 @@ export class ValueReader {
     const builtin = BUILTIN_TYPES.get(token.text);
     if (builtin !== undefined) return { builtin };
     if (SCRIPT_TYPE_CALLS.has(token.text) && this.tokens.opensParen()) return this.scriptType(token);
-    return this.classExists(token.text) ? { className: token.text } : undefined;
+    const isClass = this.reading.classExists ?? classExists;
+    return isClass(token.text) ? { className: token.text } : undefined;
   }
 
   // variant_parser.cpp:1366-1369 checks the script before using it as a type.

@@ -55,6 +55,14 @@ describe('PackedScene _bundled', () => {
     );
   });
 
+  it.each(['String, Variant', 'Variant, Variant'])('takes a bundle typed Dictionary[%s]', (types) => {
+    expectAccepted(check('_bundled', `Dictionary[${types}](${bundled()})`));
+  });
+
+  it('errors on a bundle whose value type takes none of its lists', () => {
+    expectError(check('_bundled', `Dictionary[String, int](${bundled()})`), '"names"');
+  });
+
   it('errors on a value that is no Dictionary', () => {
     expectError(check('_bundled', '[]'), 'Dictionary literal');
   });
