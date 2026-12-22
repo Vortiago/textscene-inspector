@@ -36,10 +36,10 @@ function droppedFor(render: SpecialisedRender, ...overLimit: number[]): Transpil
 
 describe('the features a lit program drops', () => {
   let samplersAfter: number[] = [];
-  // One sweep: a program for each drop takes about 1 s to generate.
+  // One sweep of 11 programs at about 1 s each, past the 10 s hook budget on a loaded host.
   beforeAll(() => {
     samplersAfter = samplersAfterEachDrop();
-  });
+  }, 60_000);
 
   it('drops one feature in their order for each build one sampler over the limit', () => {
     const overByOne = DROP_TABLE.map(() => 1);

@@ -112,12 +112,11 @@ describe('useSpatialSurface', () => {
       specialiseSpatial(ownSamplersSpatial, SOFT_SUN);
 
       dropNextFeatures(ownSamplersSpatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
+      [staticDraw, ownSamplersDraw].forEach((view) => view.unmount());
+      await settle();
 
       expect(textureUnitDropOf(ownSamplersSpatial)).not.toBeNull();
       expect(textureUnitDropOf(staticSpatial)).toBeNull();
-
-      [staticDraw, ownSamplersDraw].forEach((view) => view.unmount());
-      await settle();
     }
   );
 
