@@ -15,7 +15,7 @@ WebGL 2 promises 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNIT
 - The order: SSR, SSIL, SSAO, volumetric fog, decals, light projectors, area lights, reflection probes, the soft shadows of omni and spot lights, then the soft shadows of suns. Each feature clears a specialisation constant that folds its textures out of the program.
 - The material's own maps, the sky radiance, the DFG table, the shadow atlases and the lightmap stay. A program that does not fit with every feature dropped fails, as in Godot's Compatibility renderer.
 - A scene with no reflection probe folds the probe loop out, as Godot's mobile `sc_reflection_probes` does (`scene_forward_mobile.glsl:1770`). So a probe costs a unit only where a scene holds one.
-- A material keeps what it dropped for each set of shown features and lightmap, so its next program of that render builds without them. It logs one warning that names the features and the limit.
+- A material keeps what it dropped for each set of shown features and lightmap, so its next program of that render builds without them. Once a program fits, the material logs one warning that names the features and the limit.
 - A gl_compatibility program has no feature to drop, so it fails as Godot's does.
 
 ## Consequences

@@ -285,8 +285,8 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     bindings: template.bindings,
     ...(addedPassMaterial && { addedPassMaterial }),
   };
-  const { refit } = template.bindings;
-  if (refit) material.onOverTextureUnits = (samplers, limit) => refit(spatial, samplers, limit);
+  const { fit } = template.bindings;
+  if (fit) material.onOverTextureUnits = (samplers, limit, rebuild) => fit(spatial, samplers, limit, rebuild);
   return spatial;
 }
 

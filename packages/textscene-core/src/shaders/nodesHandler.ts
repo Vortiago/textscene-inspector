@@ -96,19 +96,20 @@ interface BuildHook {
   build(material: THREE.Material, object: THREE.Object3D, parameters: object): void;
 }
 
-/** Builds a transpiled material's program again while it drops a feature for a program past the units. */
+/** Hands a transpiled program past the units to its material, which builds it again as it drops features. */
 function fitTextureUnits(handler: BuildHook, renderer: THREE.WebGLRenderer): void {
   const build = handler.build.bind(handler);
   handler.build = (material, object, parameters) => {
     build(material, object, parameters);
-    const refit = material instanceof BoundNodeMaterial ? material.onOverTextureUnits : null;
-    if (!refit) return;
+    const fit = material instanceof BoundNodeMaterial ? material.onOverTextureUnits : null;
+    if (!fit) return;
     const limit = renderer.capabilities.maxTextures;
-    let samplers = programSamplersOf(material);
-    while (samplers > limit && refit(samplers, limit)) {
+    const samplers = programSamplersOf(material);
+    if (samplers <= limit) return;
+    fit(samplers, limit, () => {
       build(material, object, parameters);
-      samplers = programSamplersOf(material);
-    }
+      return programSamplersOf(material);
+    });
   };
 }
 

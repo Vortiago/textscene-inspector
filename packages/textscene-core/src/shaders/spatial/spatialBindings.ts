@@ -398,13 +398,20 @@ export function specialiseForward(spatial: TranspiledSpatial, render: Specialise
 }
 
 /**
- * Specialises `spatial` without its next scene features. False when a program past `limit` has none left.
- * @notPerFrame a program past the limit refits once for each build
+ * Specialises `spatial` without scene features until `rebuild` counts at most `limit`. False if none fits.
+ * @notPerFrame only a program past the limit fits, once for each build
  */
-export function refitForward(spatial: TranspiledSpatial, samplers: number, limit: number): boolean {
-  const render = dropNextFeatures(spatial, samplers, limit);
-  if (!render) return false;
-  specialiseForward(spatial, render);
+export function fitForward(
+  spatial: TranspiledSpatial,
+  samplers: number,
+  limit: number,
+  rebuild: () => number
+): boolean {
+  for (let built = samplers; built > limit; built = rebuild()) {
+    const render = dropNextFeatures(spatial, built, limit);
+    if (!render) return false;
+    specialiseForward(spatial, render);
+  }
   return true;
 }
 

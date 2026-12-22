@@ -277,6 +277,12 @@ describe('SceneProbes.holdsProbes', () => {
 
     expect(sceneProbes.holdsProbes()).toBe(false);
   });
+
+  it('holds no probe in a scene that never held one (edge case)', async () => {
+    const { sceneProbes } = await sceneWith();
+
+    expect(sceneProbes.holdsProbes()).toBe(false);
+  });
 });
 
 describe('SceneProbes ALWAYS renders', () => {

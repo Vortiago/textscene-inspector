@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
+import { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial.js';
 import type { SpecialisedRender } from '../../shaders/spatial/packedSpecialisation.js';
 import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit.js';
 import { dropNextFeatures, fittedRenderOf } from '../../shaders/spatial/textureUnitFit.js';
@@ -15,26 +16,34 @@ const RENDER: SpecialisedRender = {
   drawsAreaLights: true,
 };
 
-/** A spatial whose last render is `RENDER`. */
-function spatialOfRender(): TranspiledSpatial {
-  const spatial = {} as TranspiledSpatial;
+/** A spatial whose last render is `RENDER`, and whose fit drops the next features while `fits` says no. */
+function spatialFitting(fits = () => true): TranspiledSpatial {
+  const spatial = { material: new BoundNodeMaterial() } as TranspiledSpatial;
   fittedRenderOf(spatial, RENDER);
+  spatial.material.onOverTextureUnits = (samplers, limit) => {
+    dropNextFeatures(spatial, samplers, limit);
+    return fits();
+  };
   return spatial;
 }
 
 const generatedShader = (): SurfaceShader => ({ generatedFor: 'StandardMaterial3D' }) as SurfaceShader;
+
+/** Hands `spatial`'s material a program `over` samplers past the 16 units, as the nodes handler does. */
+const fitPast = (spatial: TranspiledSpatial, over: number): boolean | undefined =>
+  spatial.material.onOverTextureUnits?.(MIN_SAMPLERS + over, MIN_SAMPLERS, () => MIN_SAMPLERS);
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('warnOfDroppedFeatures', () => {
-  it('names the features the program draws without and the units of the device', () => {
+  it('names the features a fitted program draws without and the units of the device', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const spatial = spatialOfRender();
-    dropNextFeatures(spatial, MIN_SAMPLERS + 5, MIN_SAMPLERS);
-
+    const spatial = spatialFitting();
     warnOfDroppedFeatures(generatedShader(), spatial);
+
+    fitPast(spatial, 5);
 
     expect(warn.mock.calls).toEqual([
       [
@@ -44,24 +53,40 @@ describe('warnOfDroppedFeatures', () => {
     ]);
   });
 
-  it('warns once for a material, whatever programs it builds after', () => {
+  it('warns once for a material, whatever programs it fits after', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const spatial = spatialOfRender();
-    const shader = generatedShader();
-    dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
-    warnOfDroppedFeatures(shader, spatial);
-    dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
+    const spatial = spatialFitting();
+    warnOfDroppedFeatures(generatedShader(), spatial);
+    fitPast(spatial, 1);
 
-    warnOfDroppedFeatures(shader, spatial);
+    fitPast(spatial, 1);
 
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('logs nothing for a material whose program fits', () => {
+  it('logs nothing for a program that stays past the units with every feature dropped', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const spatial = spatialFitting(() => false);
+    warnOfDroppedFeatures(generatedShader(), spatial);
 
-    warnOfDroppedFeatures(generatedShader(), spatialOfRender());
+    fitPast(spatial, 5);
 
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps the answer of the fit for the nodes handler', () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const spatial = spatialFitting(() => false);
+    warnOfDroppedFeatures(generatedShader(), spatial);
+
+    expect(fitPast(spatial, 5)).toBe(false);
+  });
+
+  it('leaves a material with no fit, as a gl_compatibility program has (edge case)', () => {
+    const spatial = { material: new BoundNodeMaterial() } as TranspiledSpatial;
+
+    warnOfDroppedFeatures(generatedShader(), spatial);
+
+    expect(spatial.material.onOverTextureUnits).toBeNull();
   });
 });

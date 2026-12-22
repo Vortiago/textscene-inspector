@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { ShaderQuality } from './packedSpecialisation.js';
 import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import {
   SCENE_BINDINGS,
   beforeEachDraw,
-  refitForward,
+  fitForward,
   specialiseSpatial,
   writeSpatialBindings,
 } from './spatialBindings.js';
@@ -399,31 +399,45 @@ const SUN: DirectionalLight = {
   volumetricFogEnergy: 3,
 };
 
-describe('refitForward', () => {
+describe('fitForward', () => {
   const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
 
-  it('specialises a program past the limit again, without its first scene feature', () => {
+  /** A lit spatial specialised for a render with every screen-space effect. */
+  function spatialShowingEffects() {
     const spatial = transpileSpatial(LIT);
     specialiseSpatial(spatial, {
       drawsDirectionalSoftShadows: false,
       directionalLights: [],
       screenSpaceEffects: EVERY_SCREEN_SPACE_EFFECT,
     });
+    return spatial;
+  }
+
+  it('specialises a program past the limit again, without its first scene feature', () => {
+    const spatial = spatialShowingEffects();
     const before = spatial.material.fragmentNode;
 
-    expect(refitForward(spatial, 17, 16)).toBe(true);
+    expect(fitForward(spatial, 17, 16, () => 16)).toBe(true);
     expect(spatial.material.fragmentNode).not.toBe(before);
   });
 
+  it('drops again while the program it builds again stays past the limit', () => {
+    const rebuild = vi.fn().mockReturnValueOnce(17).mockReturnValueOnce(16);
+
+    fitForward(spatialShowingEffects(), 18, 16, rebuild);
+
+    expect(rebuild).toHaveBeenCalledTimes(2);
+  });
+
   it('refuses a spatial with no render yet', () => {
-    expect(refitForward(transpileSpatial(LIT), 17, 16)).toBe(false);
+    expect(fitForward(transpileSpatial(LIT), 17, 16, () => 16)).toBe(false);
   });
 
   it('refuses a render that shows no scene feature (edge case)', () => {
     const spatial = transpileSpatial(LIT);
     specialiseSpatial(spatial, { drawsDirectionalSoftShadows: false, directionalLights: [] });
 
-    expect(refitForward(spatial, 17, 16)).toBe(false);
+    expect(fitForward(spatial, 17, 16, () => 16)).toBe(false);
   });
 });
 

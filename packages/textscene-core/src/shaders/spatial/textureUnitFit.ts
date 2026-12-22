@@ -247,7 +247,7 @@ export interface TextureUnitDrop {
 
 /**
  * What the last render of `spatial` drops, or null when it drops nothing.
- * @notPerFrame read once for each program three keys
+ * @notPerFrame read once for each fitted build
  */
 export function textureUnitDropOf(spatial: TranspiledSpatial): TextureUnitDrop | null {
   const { render, dropped, limit } = fitOf(spatial);

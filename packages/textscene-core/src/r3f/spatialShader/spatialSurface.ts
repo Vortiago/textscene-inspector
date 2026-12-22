@@ -153,10 +153,8 @@ export function spatialSurfaceOf(
     holdsDecals: false,
     holdsReflectionProbes: false,
   };
-  spatial.material.onBeforeProgram = (draw) => {
-    specialiseKeyedDraw(draw, state);
-    warnOfDroppedFeatures(shader, spatial);
-  };
+  spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
+  warnOfDroppedFeatures(shader, spatial);
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
     beforeEachDraw(spatial, drawSurface, state);

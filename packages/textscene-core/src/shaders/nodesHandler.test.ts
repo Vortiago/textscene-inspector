@@ -376,54 +376,67 @@ function buildOnDevice(material: THREE.Material): void {
   handler.build(material, new THREE.Mesh(), {} as Parameters<WebGLNodesHandler['build']>[2]);
 }
 
-/** A transpiled material that answers each program past the units with `drops`. */
-function materialDropping(drops: () => boolean): BoundNodeMaterial {
+/** A transpiled material that builds its program again `rebuilds` times for a program past the units. */
+function materialRebuilding(rebuilds: number): BoundNodeMaterial {
   const material = new BoundNodeMaterial();
-  material.onOverTextureUnits = vi.fn(drops);
+  material.onOverTextureUnits = vi.fn((_samplers, _limit, rebuild) => {
+    for (let built = 0; built < rebuilds; built++) rebuild();
+    return true;
+  });
   return material;
 }
+
+/** The samplers and the units the nodes handler handed `material`, without the rebuild. */
+const countsHandedTo = (material: BoundNodeMaterial) =>
+  vi.mocked(material.onOverTextureUnits!).mock.calls.map(([samplers, limit]) => [samplers, limit]);
 
 describe('a program past the texture units of the device', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('builds again once the material drops a feature for it', () => {
-    const builds = buildsDeclaring(samplers(18), samplers(16));
-
-    buildOnDevice(materialDropping(() => true));
-
-    expect(builds).toHaveBeenCalledTimes(2);
-  });
-
-  it("hands the material the samplers of the build and the device's units", () => {
-    buildsDeclaring(samplers(18), samplers(16));
-    const material = materialDropping(() => true);
-
-    buildOnDevice(material);
-
-    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, MIN_SAMPLERS]]);
-  });
-
-  it('builds again for each feature the material drops until the program fits', () => {
+  it('builds again each time the material asks', () => {
     const builds = buildsDeclaring(samplers(19), samplers(17), samplers(16));
 
-    buildOnDevice(materialDropping(() => true));
+    buildOnDevice(materialRebuilding(2));
 
     expect(builds).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps the build of a material that has no feature left to drop', () => {
+  it("hands the material the samplers of the build and the device's units", () => {
+    buildsDeclaring(samplers(18), samplers(16));
+    const material = materialRebuilding(1);
+
+    buildOnDevice(material);
+
+    expect(countsHandedTo(material)).toEqual([[18, MIN_SAMPLERS]]);
+  });
+
+  it('counts the samplers of each program it builds again', () => {
+    buildsDeclaring(samplers(19), samplers(17), samplers(16));
+    const counted: number[] = [];
+    const material = new BoundNodeMaterial();
+    material.onOverTextureUnits = (_samplers, _limit, rebuild) => {
+      counted.push(rebuild(), rebuild());
+      return true;
+    };
+
+    buildOnDevice(material);
+
+    expect(counted).toEqual([17, 16]);
+  });
+
+  it('keeps the build of a material that asks for none again', () => {
     const builds = buildsDeclaring(samplers(18), samplers(16));
 
-    buildOnDevice(materialDropping(() => false));
+    buildOnDevice(materialRebuilding(0));
 
     expect(builds).toHaveBeenCalledTimes(1);
   });
 
   it('asks nothing of a material whose program fits', () => {
     buildsDeclaring(samplers(MIN_SAMPLERS));
-    const material = materialDropping(() => true);
+    const material = materialRebuilding(1);
 
     buildOnDevice(material);
 
@@ -431,28 +444,22 @@ describe('a program past the texture units of the device', () => {
   });
 
   it('counts a sampler of the vertex stage, which takes a unit of its own', () => {
-    const builds = buildsDeclaringStages(
-      { vertex: samplers(1), fragment: samplers(MIN_SAMPLERS) },
-      { vertex: samplers(1), fragment: samplers(MIN_SAMPLERS - 1) }
-    );
-    const material = materialDropping(() => true);
+    buildsDeclaringStages({ vertex: samplers(1), fragment: samplers(MIN_SAMPLERS) });
+    const material = materialRebuilding(0);
 
     buildOnDevice(material);
 
-    expect([vi.mocked(material.onOverTextureUnits!).mock.calls, builds.mock.calls.length]).toEqual([
-      [[MIN_SAMPLERS + 1, MIN_SAMPLERS]],
-      2,
-    ]);
+    expect(countsHandedTo(material)).toEqual([[MIN_SAMPLERS + 1, MIN_SAMPLERS]]);
   });
 
   it('counts each kind of sampler three declares, and no other uniform', () => {
     const kinds = ['texture', 'texture3D', 'cubeTexture', 'cubeDepthTexture', 'vec4', 'buffer'];
     buildsDeclaring([...samplers(14), ...kinds.map((type) => ({ type }))]);
-    const material = materialDropping(() => false);
+    const material = materialRebuilding(0);
 
     buildOnDevice(material);
 
-    expect(vi.mocked(material.onOverTextureUnits!).mock.calls).toEqual([[18, MIN_SAMPLERS]]);
+    expect(countsHandedTo(material)).toEqual([[18, MIN_SAMPLERS]]);
   });
 
   it('builds a transpiled material with nothing to drop once (edge case)', () => {

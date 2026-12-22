@@ -5,10 +5,20 @@ import { warnOnce } from '../../utils/warnOnce.js';
 import type { SurfaceShader } from './surfaceShader.js';
 
 /**
- * Warns once for `shader` when the last render of `spatial` draws without a feature to fit the device.
- * @notPerFrame read once for each program three keys
+ * Has the fit of `spatial` warn once for `shader` when a program fits the device only without features.
+ * @notPerFrame a surface wraps its fit once
  */
 export function warnOfDroppedFeatures(shader: SurfaceShader, spatial: TranspiledSpatial): void {
+  const fit = spatial.material.onOverTextureUnits;
+  if (!fit) return;
+  spatial.material.onOverTextureUnits = (samplers, limit, rebuild) => {
+    const fits = fit(samplers, limit, rebuild);
+    if (fits) warnOfDrop(shader, spatial);
+    return fits;
+  };
+}
+
+function warnOfDrop(shader: SurfaceShader, spatial: TranspiledSpatial): void {
   const drop = textureUnitDropOf(spatial);
   if (!drop) return;
   warnOnce(

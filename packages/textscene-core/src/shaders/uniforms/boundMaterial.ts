@@ -65,8 +65,8 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** What decides the code, so materials of equal code share a program. Null keys on the node graph. */
   codeKey: CodeKey | null = null;
 
-  /** Takes a built program past the device's texture units. True when the material restaged to read fewer. */
-  onOverTextureUnits: ((samplers: number, limit: number) => boolean) | null = null;
+  /** Fits a program past the device's texture units, true once it fits. `rebuild` returns a new count. */
+  onOverTextureUnits: ((samplers: number, limit: number, rebuild: () => number) => boolean) | null = null;
 
   /** Runs with the draw three keys a program for: a first program is keyed before its draw's nodes update. */
   onBeforeProgram: ((draw: NodeFrame | null) => void) | null = null;

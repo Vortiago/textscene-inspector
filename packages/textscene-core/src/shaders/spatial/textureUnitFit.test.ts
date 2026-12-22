@@ -47,12 +47,12 @@ function litSamplers(render: SpecialisedRender): number {
   return samplersNow(spatial);
 }
 
-/** `spatial` specialised for `render`, then refitted as the nodes handler asks on a 16-unit device. */
+/** `spatial` specialised for `render`, then fitted as the nodes handler asks on a 16-unit device. */
 function fitted(render: SpecialisedRender, spatial = litSpatial()): TranspiledSpatial {
   specialiseSpatial(spatial, render);
-  let samplers = samplersNow(spatial);
-  while (samplers > MIN_SAMPLERS && spatial.material.onOverTextureUnits?.(samplers, MIN_SAMPLERS))
-    samplers = samplersNow(spatial);
+  const samplers = samplersNow(spatial);
+  if (samplers > MIN_SAMPLERS)
+    spatial.material.onOverTextureUnits?.(samplers, MIN_SAMPLERS, () => samplersNow(spatial));
   return spatial;
 }
 
@@ -145,6 +145,10 @@ describe('fittedRender', () => {
       true,
       render.directionalLights,
     ]);
+  });
+
+  it('shows no feature that the render does not show (edge case)', () => {
+    expect(shownFeatures(fittedRender(BARE, EVERY_BIT))).toBe(0);
   });
 });
 

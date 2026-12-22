@@ -35,15 +35,16 @@ describe('the separate-specular draw of a translated surface', () => {
     expect(draw.material).toBe(draw.material);
   });
 
-  it("refits a program past the device's texture units through the surface's material", () => {
+  it("fits a program past the device's texture units through the surface's material", () => {
     const material = materialOf(SCATTERS) as BoundNodeMaterial;
-    const refit = vi.fn(() => true);
-    material.onOverTextureUnits = refit;
+    const fit = vi.fn(() => true);
+    material.onOverTextureUnits = fit;
     const separateSpecular = separateSpecularDrawOf(material)!.material as BoundNodeMaterial;
+    const rebuild = () => 16;
 
-    separateSpecular.onOverTextureUnits?.(18, 16);
+    separateSpecular.onOverTextureUnits?.(18, 16, rebuild);
 
-    expect(refit).toHaveBeenCalledWith(18, 16);
+    expect(fit).toHaveBeenCalledWith(18, 16, rebuild);
   });
 
   it('leaves out a surface that does not name SSS_STRENGTH', () => {
