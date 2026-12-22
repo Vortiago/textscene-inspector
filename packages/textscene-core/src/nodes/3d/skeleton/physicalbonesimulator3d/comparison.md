@@ -10,7 +10,7 @@ renders_as: nothing yet, Godot drives its ragdoll through the physics server, th
 
 # PhysicalBoneSimulator3D
 
-The simulator drives a ragdoll. It hands the `PhysicalBone3D` nodes beneath it to the physics server, and each frame it writes their poses back onto its parent Skeleton3D. Godot runs that loop, and the previewer does not simulate it (ADR-0045). The simulator still takes its place among the skeleton's modifiers. While it is `active`, the first body on each bone seats on the pose at that place, as in Godot.
+The simulator drives a ragdoll. It hands the `PhysicalBone3D` nodes beneath it to the physics server, and each frame it writes their poses back onto its parent Skeleton3D. Godot runs that loop, and the previewer does not simulate it (ADR-0045). The simulator still takes its place among the skeleton's modifiers. While it is `active`, each pass puts the first body on each bone back on its seat, on the pose at that place.
 
 ## Linting
 

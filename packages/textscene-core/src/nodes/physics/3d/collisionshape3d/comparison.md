@@ -1,7 +1,7 @@
 ---
 type: CollisionShape3D
 category: 3D
-status: done
+status: limitation
 fixture: unit-rigidbody3d.tscn
 image: unit-rigidbody3d
 renders_as: a toggle-gated collision wireframe
@@ -45,4 +45,4 @@ The wireframe draws in the node's `debug_color` and blends at its alpha, as Godo
 ## Known limitations
 
 - **Editor only** The shape wireframe draws only while the collision-shape toggle is on.
-- **Not supported** The previewer draws no fill, where Godot fills each face at a sixteenth of the `debug_color` alpha while `debug_fill` is on (#2066).
+- **Not supported** The previewer draws no fill, where Godot fills each face at a sixteenth of the `debug_color` alpha while `debug_fill` is on, its default (`shape_3d.cpp:126-127`).
