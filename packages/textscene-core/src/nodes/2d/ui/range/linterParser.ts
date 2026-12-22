@@ -22,7 +22,7 @@ validatorRegistry.registerAll('Range', {
   // range.cpp:255 clamps the page into [0, max - min], and set_min/set_max keep
   // `max >= min` (range.cpp:217/:229), so the low end is 0. The end is the
   // setter's: range.cpp:408 declares no hint.
-  page: v.float('page', { enforcedMin: { at: 0 }, enforced: { min: 'range.cpp:255' } }),
+  page: v.float('page', { width: 'float64', enforcedMin: { at: 0 }, enforced: { min: 'range.cpp:255' } }),
   // scene/gui/range.cpp:409: ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "value"), "set_value", "get_value");
   value: v.float('value'),
   // scene/gui/range.cpp:411: ADD_PROPERTY(PropertyInfo(Variant::BOOL, "exp_edit"), "set_exp_ratio", "is_ratio_exp");

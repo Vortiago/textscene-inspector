@@ -38,7 +38,12 @@ validatorRegistry.registerAll('HTTPRequest', {
   // (or_greater opens the ceiling, so no max here). set_timeout (:615-618)
   // ERR_FAIL_COND(p_timeout < 0), matching the hint's floor exactly, so the
   // floor is an error rather than a warning.
-  timeout: v.float('timeout', { min: 0, enforced: 'http_request.cpp:616', hinted: 'http_request.cpp:675' }),
+  timeout: v.float('timeout', {
+    width: 'float64',
+    min: 0,
+    enforced: 'http_request.cpp:616',
+    hinted: 'http_request.cpp:675',
+  }),
   // http_request.cpp:671, BOOL, no hint. set_use_threads (:538-543) only
   // ERR_FAIL_CONDs on connection state (and no-ops without THREADS_ENABLED);
   // the boolean value itself is never rejected.

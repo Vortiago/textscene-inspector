@@ -25,12 +25,9 @@ validatorRegistry.registerAll('CSGPolygon3D', {
     enforced: { min: 'csg_shape.cpp:2651' },
     hinted: { min: 'csg_shape.cpp:2601' },
   }),
-  // Two tiers on the floor, one on the ceiling. set_spin_degrees:2681 is
-  // `ERR_FAIL_COND(p_spin_degrees < 0.01 || p_spin_degrees > 360)`. The hint (:2602,
-  // "1,360,0.1") floors at 1, so [0.01, 1) loads and only warns. The two agree at 360, where the
-  // setter's tier stands alone.
+  // Exclusive, as csg_shape.cpp:2681 compares a float with the double 0.01, which float32 rounds below.
   spin_degrees: v.float('spin_degrees', {
-    enforcedMin: { at: 0.01 },
+    enforcedMin: { at: 0.01, exclusive: true },
     min: 1,
     max: 360,
     enforced: 'csg_shape.cpp:2681',

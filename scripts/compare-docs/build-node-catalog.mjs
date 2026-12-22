@@ -7,9 +7,11 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import {
-  dumpNodePropertyMethods,
+  doublePropertiesFromApi,
+  dumpExtensionApi,
   enumerateGodotNodes,
   godotVersion,
+  propertyMethodsFromApi,
   supportedTypes,
 } from './build-node-catalog/classdb.mjs';
 import { EXTRA_CLASSES, RESOURCE_CLASSES } from './build-node-catalog/extraClasses.mjs';
@@ -18,6 +20,7 @@ import { attachLinks } from './build-node-catalog/links.mjs';
 import {
   CATALOG_OUT,
   CLASSES_OUT,
+  DOUBLE_PROPERTIES_OUT,
   NODE_DEFAULTS_OUT,
   PROPERTY_METHODS_OUT,
   PROPS_OUT,
@@ -76,7 +79,18 @@ function writeEngineTables(enumerated) {
   writeJson(CLASSES_OUT, classes);
   console.log(`Wrote ${CLASSES_OUT} - ${Object.keys(classes).length} classes.`);
   writeDefaults(enumerated.nodeDefaults);
-  writePropertyMethods(dumpNodePropertyMethods());
+  const api = dumpExtensionApi();
+  writePropertyMethods(propertyMethodsFromApi(api));
+  writeDoubleProperties(doublePropertiesFromApi(api));
+}
+
+/** Each class's names sorted. */
+function writeDoubleProperties(table) {
+  const sorted = Object.fromEntries(
+    Object.entries(sortedByKey(table)).map(([className, names]) => [className, [...names].sort(byName)])
+  );
+  writeJson(DOUBLE_PROPERTIES_OUT, sorted);
+  console.log(`Wrote ${DOUBLE_PROPERTIES_OUT} - ${Object.keys(sorted).length} classes.`);
 }
 
 /** Each class's rows sorted by name. */

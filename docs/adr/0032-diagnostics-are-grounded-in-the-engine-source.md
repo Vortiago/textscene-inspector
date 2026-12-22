@@ -217,6 +217,15 @@ signature dictates the width. A `BitField<T>` keeps the bits of its enum (`varia
 32-bit enum reads at `'uint32'`, though `BitField<T>` itself holds 64 bits. No property has a
 `BitField<T>` of a 64-bit enum such as `Mesh.ArrayFormat`.
 
+**A float bound compares at the width of the setter's argument.** An official build passes a
+`float` or a `real_t`, so Godot rounds the literal to float32 before the guard reads it. The
+validator rounds the literal and the bound alike: `-1e-46` stores 0, and a floor of 0 accepts it. A
+setter that takes a `double` keeps the literal, so the validator compares the double. ClassDB's
+`--dump-extension-api` tells the two apart, `doubleProperties.generated.ts` holds the double ones, and
+`floatWidths.guard.test.ts` holds each bounded validator to it. A guard that compares a float
+with a double constant can refuse the constant itself: float32 stores `0.01` below the double, so
+`CSGPolygon3D.spin_degrees` refuses it (`csg_shape.cpp:2681`). Such an end is `exclusive`.
+
 **The stored value and the alteration finding are two questions.** The shared integer reader
 (`godot/variant/intReader.ts`) answers what Godot stores. An INT literal wraps to the slot's
 width (`T(_data._int)`, `variant.h:367-368`), so `Vector2i(4294967296, 5)` stores `(0, 5)`, and the

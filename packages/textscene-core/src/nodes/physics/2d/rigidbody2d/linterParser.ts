@@ -1,49 +1,14 @@
 /** RigidBody2D strict validators for linting. */
 
-import { scalarSlotValue } from '../../../../godot/variant/variantBool.js';
 import '../../shared/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import { v } from '../../../../linter/validators/index.js';
-import { propertyError } from '../../../../linter/validators/index.js';
-import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
 import {
   CCD_MODE_NAMES,
   CENTER_OF_MASS_MODE_NAMES,
   DAMP_MODE_NAMES,
   FREEZE_MODE_NAMES,
 } from '../../../../godot/scene/physicsBody.js';
-
-/** 2D inertia is a scalar (rotational mass around Z), unlike 3D's Vector3. */
-const inertia2d: PropertyValidator = (key, value, line) => {
-  // `scalarSlotValue`, not `parseFloat`: `inf` and `nan` are literals Godot
-  // writes and reloads, and `rigid_body_2d.cpp:328` refuses neither, so a
-  // format error on one reports a value the engine accepts.
-  const num = scalarSlotValue(value);
-  if (num === null) {
-    return propertyError(
-      key,
-      line,
-      `Property 'inertia' must be a number, got: "${value}". In 2D, inertia is a scalar value.`,
-      'INVALID_INERTIA_FORMAT'
-    );
-  }
-  if (num < 0) {
-    return propertyError(
-      key,
-      line,
-      `Property 'inertia' must be >= 0, got: ${num}. Use 0 for automatic calculation.`,
-      'INVALID_INERTIA_VALUE'
-    );
-  }
-  return null;
-};
-// rigid_body_2d.cpp:328, ERR_FAIL_COND(p_inertia < 0): the setter refuses.
-inertia2d.grounding = { kind: 'enforced', cite: 'rigid_body_2d.cpp:328' };
-// Floor only, and the setter is what refuses it. There is no ceiling.
-inertia2d.tiers = { min: 'error' };
-// rigid_body_2d.cpp:643 hints "0,1000,0.01,or_greater,exp,suffix:kg⋅px²": the
-// `or_greater` opens the max, so only the floor is a bound.
-inertia2d.bounds = { min: 0 };
 
 validatorRegistry.registerAll('RigidBody2D', {
   // Two tiers on the floor. rigid_body_2d.cpp:318
@@ -63,7 +28,7 @@ validatorRegistry.registerAll('RigidBody2D', {
     hinted: 'rigid_body_2d.cpp:746',
   }),
   center_of_mass: v.vector2('center_of_mass'),
-  inertia: inertia2d,
+  inertia: v.nonNegativeFloat('inertia', { enforced: 'rigid_body_2d.cpp:328' }),
   sleeping: v.boolean('sleeping'),
   can_sleep: v.boolean('can_sleep'),
   lock_rotation: v.boolean('lock_rotation'),
@@ -126,6 +91,3 @@ validatorRegistry.registerAll('RigidBody2D', {
   // the physics server with no guard, so no bound.
   constant_torque: v.float('constant_torque'),
 });
-
-// Shown in the generated `## Linting` table of this node's sheet.
-inertia2d.accepts = 'float >= 0';

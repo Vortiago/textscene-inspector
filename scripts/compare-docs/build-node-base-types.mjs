@@ -7,6 +7,7 @@ import { resourceTypeHint } from '../../packages/textscene-core/src/godot/classd
 import {
   CATALOG_OUT,
   CLASSES_OUT,
+  DOUBLE_PROPERTIES_OUT,
   NODE_DEFAULTS_OUT,
   PROPERTY_METHODS_OUT,
   PROPS_OUT,
@@ -29,6 +30,7 @@ export const VARIANT_PROPERTIES_OUT = classdbModule('variantProperties.generated
 export const CLASS_LIST_OUT = classdbModule('classList.generated.ts');
 export const NODE_DEFAULTS_MODULE_OUT = classdbModule('nodeDefaults.generated.ts');
 export const PROPERTY_METHODS_MODULE_OUT = classdbModule('propertyMethods.generated.ts');
+export const DOUBLE_PROPERTIES_MODULE_OUT = classdbModule('doubleProperties.generated.ts');
 
 /**
  * Refuses to write a table a walk cannot leave. Every consumer (`descendsFromClass`, `classBaseChain`,
@@ -344,12 +346,6 @@ ${classes}
  * @param variantProperties - `resource-getters.json`'s `variantProperties`, class → names.
  */
 function renderVariantPropertiesModule(variantProperties, version) {
-  const classes = Object.entries(variantProperties)
-    .map(([className, names]) => {
-      const rows = names.map((name) => `    ${JSON.stringify(name)},`).join('\n');
-      return `  ${JSON.stringify(className)}: [\n${rows}\n  ],`;
-    })
-    .join('\n');
   return `/**
  * The stored properties each instantiable resource class declares as a Variant, with any it adds
  * at run time, derived from Godot ${version}'s captures.
@@ -359,7 +355,31 @@ function renderVariantPropertiesModule(variantProperties, version) {
  */
 
 export const VARIANT_PROPERTIES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-${classes}
+${renderNamesTable(variantProperties)}
+});
+`;
+}
+
+/** One `class: [names]` table, as module source. */
+function renderNamesTable(table) {
+  return Object.entries(table)
+    .map(([className, names]) => {
+      const rows = names.map((name) => `    ${JSON.stringify(name)},`).join('\n');
+      return `  ${JSON.stringify(className)}: [\n${rows}\n  ],`;
+    })
+    .join('\n');
+}
+
+/** The module source for the properties that keep a double. */
+function renderDoublePropertiesModule(table, version) {
+  return `/**
+ * The Node and Resource properties whose setter takes a \`double\`, from Godot ${version}'s
+ * \`--dump-extension-api\`. Every other float setter takes a 32-bit \`float\` or \`real_t\`.
+ * AUTO-GENERATED - Do not edit manually. Run: pnpm nodes:base-types
+ */
+
+export const DOUBLE_PROPERTIES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+${renderNamesTable(table)}
 });
 `;
 }
@@ -507,6 +527,12 @@ export function renderFromPropertyMethodCaptures() {
   return renderPropertyMethodsModule(readJson(PROPERTY_METHODS_OUT), godotVersionOf(catalog));
 }
 
+/** The double property module the committed artifact must equal. */
+export function renderFromDoublePropertyCaptures() {
+  const catalog = readJson(CATALOG_OUT);
+  return renderDoublePropertiesModule(readJson(DOUBLE_PROPERTIES_OUT), godotVersionOf(catalog));
+}
+
 /** The module source the committed artifact must equal. */
 export function renderFromCatalog() {
   const catalog = readJson(CATALOG_OUT);
@@ -580,6 +606,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     ],
     [NODE_DEFAULTS_MODULE_OUT, renderFromNodeDefaultCaptures(), describeNestedRows('default rows')],
     [PROPERTY_METHODS_MODULE_OUT, renderFromPropertyMethodCaptures(), describeProperties],
+    [
+      DOUBLE_PROPERTIES_MODULE_OUT,
+      renderFromDoublePropertyCaptures(),
+      describeNestedRows('double properties'),
+    ],
   ];
   for (const [path, source, describe] of artifacts) {
     writeFileSync(path, source);

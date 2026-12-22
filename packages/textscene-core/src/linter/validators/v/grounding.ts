@@ -6,6 +6,7 @@
  */
 
 import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { storedFloat, type FloatWidth } from '../../../godot/variant/floatWidth.js';
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import type { Severity } from '../../types.js';
 import { propertyError } from '../propertyError.js';
@@ -50,6 +51,9 @@ export interface FiniteGrounding extends Grounding {
   nan?: string;
 }
 
+/** What the literal guards read: the setter's guards, and the width that turns `1e39` into `inf`. */
+type LiteralGuards = FiniteGrounding & { width?: FloatWidth };
+
 /** The citation covering one end of a bound, if the grounding names it. */
 function citeFor(g: string | { min?: string; max?: string } | undefined, end: 'min' | 'max') {
   if (g === undefined) return undefined;
@@ -93,12 +97,13 @@ function withLiteralGuard(
   validator: PropertyValidator,
   name: string,
   cite: string,
-  refuses: (parsed: number) => boolean,
+  width: FloatWidth,
+  refuses: (stored: number) => boolean,
   requirement: string
 ): PropertyValidator {
   const guarded: PropertyValidator = (key, value, line) => {
     const parsed = scalarSlotValue(value);
-    if (parsed !== null && refuses(parsed)) {
+    if (parsed !== null && refuses(storedFloat(parsed, width))) {
       return propertyError(
         key,
         line,
@@ -133,8 +138,13 @@ function withLiteralGuard(
 }
 
 /** Reject all four non-finite spellings: `ERR_FAIL_COND(!is_finite(...))`. */
-function withFiniteGuard(validator: PropertyValidator, name: string, cite: string): PropertyValidator {
-  return withLiteralGuard(validator, name, cite, (n) => !Number.isFinite(n), 'must be finite');
+function withFiniteGuard(
+  validator: PropertyValidator,
+  name: string,
+  cite: string,
+  width: FloatWidth
+): PropertyValidator {
+  return withLiteralGuard(validator, name, cite, width, (n) => !Number.isFinite(n), 'must be finite');
 }
 
 /**
@@ -142,26 +152,29 @@ function withFiniteGuard(validator: PropertyValidator, name: string, cite: strin
  * `!is_finite`. `inf` and `-inf` reach the field unaltered there, so the finite
  * guard cannot stand in: it would reject two values Godot stores.
  */
-function withNanGuard(validator: PropertyValidator, name: string, cite: string): PropertyValidator {
-  return withLiteralGuard(validator, name, cite, Number.isNaN, 'must not be NaN');
+function withNanGuard(
+  validator: PropertyValidator,
+  name: string,
+  cite: string,
+  width: FloatWidth
+): PropertyValidator {
+  return withLiteralGuard(validator, name, cite, width, Number.isNaN, 'must not be NaN');
 }
 
 /** Apply `withFiniteGuard` only when the caller named a guard. */
 export function maybeFinite(
   name: string,
-  opts: FiniteGrounding,
+  opts: LiteralGuards,
   validator: PropertyValidator
 ): PropertyValidator {
-  return opts.finite ? withFiniteGuard(validator, name, opts.finite) : validator;
+  return opts.finite ? withFiniteGuard(validator, name, opts.finite, opts.width ?? 'float32') : validator;
 }
 
 /** Apply `withNanGuard` only when the caller named the narrower guard alone. */
-export function maybeNan(
-  name: string,
-  opts: FiniteGrounding,
-  validator: PropertyValidator
-): PropertyValidator {
-  return opts.nan && !opts.finite ? withNanGuard(validator, name, opts.nan) : validator;
+export function maybeNan(name: string, opts: LiteralGuards, validator: PropertyValidator): PropertyValidator {
+  return opts.nan && !opts.finite
+    ? withNanGuard(validator, name, opts.nan, opts.width ?? 'float32')
+    : validator;
 }
 
 /**

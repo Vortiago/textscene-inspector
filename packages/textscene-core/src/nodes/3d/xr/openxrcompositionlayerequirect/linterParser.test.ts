@@ -107,13 +107,14 @@ describe('OpenXRCompositionLayerEquirect strict validators', () => {
   });
 
   describe('upper_vertical_angle / lower_vertical_angle', () => {
-    // openxr_composition_layer_equirect.cpp:165 / :178, ERR_FAIL_COND(p_angle <= 0 || p_angle > (Math::PI
-    // / 2.0)): a real closed range in radians, where the hint (:78-79) opens
-    // both ends with or_less,or_greater and so grounds neither.
-    it('accepts values up to PI/2', () => {
-      expect(check('upper_vertical_angle', '1')).toBeNull();
-      expect(check('upper_vertical_angle', String(Math.PI / 2))).toBeNull();
-      expect(check('lower_vertical_angle', '1')).toBeNull();
+    // openxr_composition_layer_equirect.cpp:165 and :178 compare a float with the double PI / 2.
+    it('accepts the last float32 below PI/2', () => {
+      expect(check('upper_vertical_angle', '1.5707963')).toBeNull();
+      expect(check('lower_vertical_angle', '1.5707963')).toBeNull();
+    });
+    it('errors at PI/2 itself, which float32 stores above the double', () => {
+      expect(check('upper_vertical_angle', String(Math.PI / 2))).toBeAtTier('error');
+      expect(check('lower_vertical_angle', String(Math.PI / 2))).toBeAtTier('error');
     });
     it('errors at 0 and below', () => {
       expect(check('upper_vertical_angle', '0')).toBeAtTier('error');
@@ -123,7 +124,7 @@ describe('OpenXRCompositionLayerEquirect strict validators', () => {
       expect(check('upper_vertical_angle', '2')).toBeAtTier('error');
       expect(check('lower_vertical_angle', '3.2')).toBeAtTier('error');
     });
-    it("errors just past PI/2 — the ceiling is the predicate's literal, with no epsilon widening it", () => {
+    it('errors at 1.5709, as no round-trip epsilon widens the end', () => {
       expect(check('upper_vertical_angle', '1.5709')).toBeAtTier('error');
       expect(check('lower_vertical_angle', '1.5709')).toBeAtTier('error');
     });
@@ -137,7 +138,7 @@ describe('OpenXRCompositionLayerEquirect strict validators', () => {
         const validator = validatorRegistry.declarationFor('OpenXRCompositionLayerEquirect', property);
         expect(validator?.bounds).toEqual({
           enforcedMin: { at: 0, exclusive: true },
-          enforcedMax: { at: Math.PI / 2 },
+          enforcedMax: { at: Math.PI / 2, exclusive: true },
         });
       }
     );

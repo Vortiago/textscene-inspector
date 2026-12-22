@@ -17,6 +17,7 @@ import {
 } from './grounding.js';
 import type { FloatOpts } from './options.js';
 import { degToRad } from '../../../godot/math/math.js';
+import type { FloatWidth } from '../../../godot/variant/floatWidth.js';
 
 /**
  * How far past a radian bound a value may sit, a tolerance this repo picks:
@@ -41,6 +42,7 @@ export const floatCombinators = {
               propertyName: name,
               min: opts.min ?? null,
               max: opts.max ?? null,
+              floatWidth: opts.width,
               enforcedMin: opts.enforcedMin,
               enforcedMax: opts.enforcedMax,
               message: opts.message,
@@ -67,7 +69,10 @@ export const floatCombinators = {
    * @param opts - the hint's degree extents; omit `minDeg` for a one-sided
    *   range such as `"0,180,…"`.
    */
-  radians(name: string, opts: { minDeg?: number; maxDeg: number } & Grounding): PropertyValidator {
+  radians(
+    name: string,
+    opts: { minDeg?: number; maxDeg: number; width?: FloatWidth } & Grounding
+  ): PropertyValidator {
     const max = degToRad(opts.maxDeg) + RADIAN_ROUNDTRIP_EPSILON;
     const min = opts.minDeg === undefined ? 0 : degToRad(opts.minDeg) - RADIAN_ROUNDTRIP_EPSILON;
     const lowDeg = opts.minDeg ?? 0;
@@ -77,6 +82,7 @@ export const floatCombinators = {
           propertyName: name,
           min,
           max,
+          floatWidth: opts.width,
           message: `Property '${name}' must be between ${min.toFixed(4)} and ${max.toFixed(4)} radians (${lowDeg} to ${opts.maxDeg} degrees)`,
           errorCodeFormat: formatCode(name),
           errorCodeValue: valueCode(name),
@@ -91,7 +97,7 @@ export const floatCombinators = {
   },
 
   /** `float` with a floor of 0. */
-  nonNegativeFloat(name: string, opts: FiniteGrounding = {}): PropertyValidator {
+  nonNegativeFloat(name: string, opts: FiniteGrounding & { width?: FloatWidth } = {}): PropertyValidator {
     return floatCombinators.float(name, { ...opts, min: 0 });
   },
 
@@ -100,7 +106,11 @@ export const floatCombinators = {
    * setter end at 0, never `Number.MIN_VALUE` in the `min` slot. Pass the hint's
    * own floor as `min`, and the band between the two warns.
    */
-  positiveFloat(name: string, message?: string, opts: Grounding & { min?: number } = {}): PropertyValidator {
+  positiveFloat(
+    name: string,
+    message?: string,
+    opts: Grounding & { min?: number; width?: FloatWidth } = {}
+  ): PropertyValidator {
     const enforcedMin = { at: 0, exclusive: true };
     // The setter's end merged into `opts`, so `endSeverity` derives the tier
     // here the same way it does for every other combinator.
@@ -110,6 +120,7 @@ export const floatCombinators = {
         createNumericRangeValidator({
           propertyName: name,
           min: opts.min ?? null,
+          floatWidth: opts.width,
           enforcedMin,
           enforcedMessage: message ?? `Property '${name}' must be greater than 0`,
           errorCodeFormat: formatCode(name),

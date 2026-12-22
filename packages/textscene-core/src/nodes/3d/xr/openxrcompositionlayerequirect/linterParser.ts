@@ -21,21 +21,15 @@ validatorRegistry.registerAll('OpenXRCompositionLayerEquirect', {
   central_horizontal_angle: v.positiveFloat('central_horizontal_angle', undefined, {
     enforced: 'openxr_composition_layer_equirect.cpp:152',
   }),
-  // :78 hints "0,90,0.1,or_less,or_greater,radians_as_degrees", both ends open. set_upper_vertical_angle
-  // (:164-171), ERR_FAIL_COND(p_angle <= 0 || p_angle > (Math::PI / 2.0)), is a closed range in
-  // radians, the stored unit, so both ends are the setter's. The ceiling is the predicate's own
-  // literal, with no round-trip epsilon, since no degree hint is converted.
+  // Exclusive, as the setter compares a float with the double PI / 2, which float32 rounds above.
   upper_vertical_angle: v.float('upper_vertical_angle', {
     enforcedMin: { at: 0, exclusive: true },
-    enforcedMax: { at: Math.PI / 2 },
+    enforcedMax: { at: Math.PI / 2, exclusive: true },
     enforced: 'openxr_composition_layer_equirect.cpp:165',
   }),
-  // :79, same hint shape as upper_vertical_angle. set_lower_vertical_angle
-  // (:177-184), ERR_FAIL_COND(p_angle <= 0 || p_angle > (Math::PI / 2.0)):
-  // the same bound on an independent property.
   lower_vertical_angle: v.float('lower_vertical_angle', {
     enforcedMin: { at: 0, exclusive: true },
-    enforcedMax: { at: Math.PI / 2 },
+    enforcedMax: { at: Math.PI / 2, exclusive: true },
     enforced: 'openxr_composition_layer_equirect.cpp:178',
   }),
   // :80, PROPERTY_HINT_NONE, so there is no hint tier and no outer bound. set_fallback_segments

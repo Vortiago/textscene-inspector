@@ -124,13 +124,14 @@ validatorRegistry.registerAll('IterateIK3D', {
   // iterate_ik_3d.cpp:395, PROPERTY_HINT_RANGE "0,1,0.001,or_greater". Same
   // shape: open ceiling, bare assignment at iterate_ik_3d.cpp:177, and no
   // is_finite guard, so `inf` is accepted above the open end.
-  min_distance: v.float('min_distance', { min: 0, hinted: 'iterate_ik_3d.cpp:395' }),
+  min_distance: v.float('min_distance', { width: 'float64', min: 0, hinted: 'iterate_ik_3d.cpp:395' }),
 
   // iterate_ik_3d.cpp:396, PROPERTY_HINT_RANGE "0,180,0.001,radians_as_degrees": the inspector shows
   // degrees, the .tscn stores radians, so 180 is a stored PI. IterateIK3D.xml's default 0.034906585
   // is deg_to_rad(2) (iterate_ik_3d.h:255), which proves the unit. set_angular_delta_limit (iterate_ik_3d.cpp:185)
   // assigns straight through, so both ends warn.
   angular_delta_limit: v.radians('angular_delta_limit', {
+    width: 'float64',
     minDeg: 0,
     maxDeg: 180,
     hinted: 'iterate_ik_3d.cpp:396',

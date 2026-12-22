@@ -44,4 +44,7 @@ export const NODE_DEFAULTS_OUT = join(here, '../node-defaults.json');
 /** Each Node property whose setter or getter is not `set_` or `get_` and its own name. */
 export const PROPERTY_METHODS_OUT = join(here, '../node-property-methods.json');
 
+/** Each Node and Resource property whose setter takes a `double`. */
+export const DOUBLE_PROPERTIES_OUT = join(here, '../double-properties.json');
+
 export const ENUM_GD = join(REPO_ROOT, 'scripts/godot-ref/enumerate-nodes.gd');

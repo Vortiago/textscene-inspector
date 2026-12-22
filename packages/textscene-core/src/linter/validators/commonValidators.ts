@@ -8,6 +8,7 @@ import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from '../../godot
 import { parseGodotFloat } from '../../godot/variant/number.js';
 import { readIntSlot, slotWidth } from '../../godot/variant/intSlots.js';
 import { type IntWidth } from '../../godot/variant/intWidth.js';
+import { storedFloat, type FloatWidth } from '../../godot/variant/floatWidth.js';
 
 /**
  * One capture group of an already-matched float tuple, as a number. The regex
@@ -145,6 +146,8 @@ interface NumericRangeSpec {
    * without that ceiling needs this declaration.
    */
   width?: IntWidth;
+  /** The C++ float type of a float slot, `float32` when absent. */
+  floatWidth?: FloatWidth;
   /**
    * The setter's floor, below `min`. Anything under it errors whatever
    * `minSeverity` says, and the band up to `min` still reports at that tier.
@@ -179,6 +182,11 @@ function refusalMessage(propertyName: string, end: EnforcedEnd, side: 'min' | 'm
   return `Property '${propertyName}' must be ${relation} ${end.at} (got ${num}); Godot does not store this value.`;
 }
 
+/** A number at the width of its slot. An integer is there already. */
+type Narrowing = (value: number) => number;
+
+const asRead: Narrowing = (value) => value;
+
 /**
  * The setter's refusal at one end, or `null` when the value clears it. The
  * comparison and its wording live together, since an exclusive polarity is
@@ -189,18 +197,14 @@ function enforcedEndRefusal(
   end: EnforcedEnd | undefined,
   side: 'min' | 'max',
   num: number,
+  narrow: Narrowing = asRead,
   override?: string
 ): string | null {
   if (!end) return null;
-  const refused =
-    side === 'min'
-      ? end.exclusive
-        ? num <= end.at
-        : num < end.at
-      : end.exclusive
-        ? num >= end.at
-        : num > end.at;
-  if (!refused) return null;
+  const stored = narrow(num);
+  const at = narrow(end.at);
+  const isPast = side === 'min' ? stored < at : stored > at;
+  if (!isPast && !(end.exclusive && stored === at)) return null;
   return override ?? refusalMessage(propertyName, end, side, num);
 }
 
@@ -219,7 +223,10 @@ export function createNumericRangeValidator(spec: NumericRangeSpec): PropertyVal
     errorCodeValue = 'INVALID_VALUE',
     minSeverity: valueSeverity = 'error',
     maxSeverity = valueSeverity,
+    floatWidth = 'float32',
   } = spec;
+  // Both sides: a float32 `0.01` is below the double `0.01`, though Godot stores one number for the two.
+  const narrow: Narrowing = parseAsInt ? asRead : (value) => storedFloat(value, floatWidth);
   const validator: PropertyValidator = (key, value, line) => {
     // `inf`/`nan` are legal in either slot, so a parsed NaN falls through to
     // the range checks, which it never trips. `read` is null for a float slot,
@@ -255,11 +262,11 @@ export function createNumericRangeValidator(spec: NumericRangeSpec): PropertyVal
     // The setter's own ends first: they are the more severe tier, and the band
     // between them and the hint's ends is what the outer checks below report.
     const refusal =
-      enforcedEndRefusal(propertyName, enforcedMin, 'min', num, enforcedMessage) ??
-      enforcedEndRefusal(propertyName, enforcedMax, 'max', num, enforcedMessage);
+      enforcedEndRefusal(propertyName, enforcedMin, 'min', num, narrow, enforcedMessage) ??
+      enforcedEndRefusal(propertyName, enforcedMax, 'max', num, narrow, enforcedMessage);
     if (refusal) return propertyError(key, line, refusal, errorCodeValue);
 
-    if (min !== null && num < min) {
+    if (min !== null && narrow(num) < narrow(min)) {
       // The per-node linter tests assert this wording.
       let defaultMsg: string;
       if (max !== null) {
@@ -272,7 +279,7 @@ export function createNumericRangeValidator(spec: NumericRangeSpec): PropertyVal
       return propertyError(key, line, customMessage || defaultMsg, errorCodeValue, valueSeverity);
     }
 
-    if (max !== null && num > max) {
+    if (max !== null && narrow(num) > narrow(max)) {
       const defaultMsg =
         min !== null
           ? `Property '${propertyName}' must be between ${min} and ${max} (got ${num})`

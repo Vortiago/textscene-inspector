@@ -4,6 +4,7 @@
  */
 
 import type { EnforcedEnd } from '../commonValidators.js';
+import type { FloatWidth } from '../../../godot/variant/floatWidth.js';
 import type { IntWidth } from '../../../godot/variant/intWidth.js';
 import type { FiniteGrounding, Grounding } from './grounding.js';
 
@@ -26,7 +27,10 @@ interface NumericBounds {
 }
 
 /** The bounds plus a grounding that may cite an `is_finite` guard. */
-export interface FloatOpts extends NumericBounds, FiniteGrounding {}
+export interface FloatOpts extends NumericBounds, FiniteGrounding {
+  /** `float64` where the setter takes a `double`. `floatWidths.guard.test.ts` holds it to ClassDB. */
+  width?: FloatWidth;
+}
 
 /**
  * The same bounds, without `finite`: an INT slot cannot hold a non-finite in

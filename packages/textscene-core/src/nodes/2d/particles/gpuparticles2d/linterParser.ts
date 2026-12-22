@@ -40,6 +40,7 @@ validatorRegistry.registerAll('GPUParticles2D', {
   // ERR_FAILs at `<= 0`, below the hint's floor, so (0, 0.01) loads into Godot
   // and only warns.
   lifetime: v.positiveFloat('lifetime', undefined, {
+    width: 'float64',
     min: 0.01,
     enforced: 'gpu_particles_2d.cpp:78',
     hinted: 'gpu_particles_2d.cpp:947',
@@ -54,11 +55,16 @@ validatorRegistry.registerAll('GPUParticles2D', {
   // gpu_particles_2d.cpp:950 hints "0.00,10.0,0.01,or_greater,exp,suffix:s":
   // `or_greater` opens the ceiling, so only the floor is checked.
   // set_pre_process_time (gpu_particles_2d.cpp:99-101) assigns unconditionally.
-  preprocess: v.nonNegativeFloat('preprocess', { hinted: 'gpu_particles_2d.cpp:950' }),
+  preprocess: v.nonNegativeFloat('preprocess', { width: 'float64', hinted: 'gpu_particles_2d.cpp:950' }),
 
   // gpu_particles_2d.cpp:951 hints "0,64,0.01", closed both ends.
   // set_speed_scale (gpu_particles_2d.cpp:252-254) assigns unconditionally.
-  speed_scale: v.float('speed_scale', { min: 0, max: 64, hinted: 'gpu_particles_2d.cpp:951' }),
+  speed_scale: v.float('speed_scale', {
+    width: 'float64',
+    min: 0,
+    max: 64,
+    hinted: 'gpu_particles_2d.cpp:951',
+  }),
 
   // gpu_particles_2d.cpp:952 hints "0,1,0.01", closed both ends.
   // set_explosiveness_ratio (gpu_particles_2d.cpp:104-106) assigns unconditionally.
@@ -109,6 +115,7 @@ validatorRegistry.registerAll('GPUParticles2D', {
   // (gpu_particles_2d.cpp:188), one epsilon under the hint's floor, so that band
   // loads and only warns.
   trail_lifetime: v.float('trail_lifetime', {
+    width: 'float64',
     enforcedMin: { at: 0.01 - CMP_EPSILON },
     min: 0.01,
     enforced: { min: 'gpu_particles_2d.cpp:188' },

@@ -21,7 +21,12 @@ const SOURCE = 'particle_process_material.cpp';
 
 validatorRegistry.registerAll('ParticleProcessMaterial', {
   // :2207 "0,1,0.01". set_lifetime_randomness:1865 is bare.
-  lifetime_randomness: v.float('lifetime_randomness', { min: 0, max: 1, hinted: `${SOURCE}:2207` }),
+  lifetime_randomness: v.float('lifetime_randomness', {
+    width: 'float64',
+    min: 0,
+    max: 1,
+    hinted: `${SOURCE}:2207`,
+  }),
 
   // :2209-2212: plain BOOL each, through set_particle_flag:1579, which guards the flag index alone.
   particle_flag_align_y: v.boolean('particle_flag_align_y'),
@@ -197,7 +202,12 @@ validatorRegistry.registerAll('ParticleProcessMaterial', {
     hinted: `${SOURCE}:2312`,
   }),
   // :2313 "0.01,100,0.01,suffix:Hz". set_sub_emitter_frequency:1963 is bare.
-  sub_emitter_frequency: v.float('sub_emitter_frequency', { min: 0.01, max: 100, hinted: `${SOURCE}:2313` }),
+  sub_emitter_frequency: v.float('sub_emitter_frequency', {
+    width: 'float64',
+    min: 0.01,
+    max: 100,
+    hinted: `${SOURCE}:2313`,
+  }),
   // :2314-2316 "1,32,1". The three amount setters (:1972, :1981, :1990) are bare.
   sub_emitter_amount_at_end: v.int('sub_emitter_amount_at_end', {
     min: 1,

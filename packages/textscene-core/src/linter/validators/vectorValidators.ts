@@ -5,6 +5,7 @@ import { propertyError } from './propertyError.js';
 import { truncatedComponent } from './intSlot.js';
 import { floatTupleValidator, makeFloatTupleRegex } from './floatTupleValidator.js';
 import { tupleComponent } from './commonValidators.js';
+import { storedReal } from '../../godot/math/real.js';
 import { readSlotTuple, ruleInt } from '../../godot/variant/intSlots.js';
 import { compositeTypeName, isConvertedSpelling } from '../../godot/variant/variantConversion.js';
 
@@ -69,7 +70,7 @@ function matchFloatTuple(raw: string, regex: RegExp, typeName: string): number[]
   const tuple = readSlotTuple(raw, typeName, regex, tupleComponent);
   // Withheld, not NaN: the engine stores a number, but not the one written, and
   // `_to_int`'s float branch is undefined behaviour (variant.h:369-370).
-  return tuple && !tuple.altered ? tuple.components : null;
+  return tuple && !tuple.altered ? tuple.components.map(storedReal) : null;
 }
 
 /** A `Vector2(x, y)` format validator. */

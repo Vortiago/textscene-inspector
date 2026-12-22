@@ -18,6 +18,7 @@ validatorRegistry.registerAll('MultiplayerSynchronizer', {
   // closed). set_replication_interval (:312-315) ERR_FAIL_COND_MSG(p_interval < 0, …) enforces the
   // floor, while the 5-second ceiling is only the hint's, so the two ends differ in severity.
   replication_interval: v.float('replication_interval', {
+    width: 'float64',
     min: 0,
     max: 5,
     enforced: { min: 'multiplayer_synchronizer.cpp:313' },
@@ -26,6 +27,7 @@ validatorRegistry.registerAll('MultiplayerSynchronizer', {
   // multiplayer_synchronizer.cpp:272, same shape; set_delta_interval (:321-324)
   // ERR_FAIL_COND_MSG(p_interval < 0, …).
   delta_interval: v.float('delta_interval', {
+    width: 'float64',
     min: 0,
     max: 5,
     enforced: { min: 'multiplayer_synchronizer.cpp:322' },

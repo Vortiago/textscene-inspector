@@ -65,18 +65,22 @@ export function godotVersion() {
   );
 }
 
-/** Whether `className` is Node or descends from it, by the `inherits` links of the dump. */
-function isNodeClass(className, inheritsOf) {
-  for (let c = className; c; c = inheritsOf.get(c)) if (c === 'Node') return true;
+/** Whether `className` is `ancestor` or descends from it, by the `inherits` links of the dump. */
+function descendsFrom(ancestor, className, inheritsOf) {
+  for (let c = className; c; c = inheritsOf.get(c)) if (c === ancestor) return true;
   return false;
+}
+
+function inheritanceOf(api) {
+  return new Map(api.classes.map((c) => [c.name, c.inherits]));
 }
 
 /** From `--dump-extension-api`: only it holds `ClassDB::get_property_index` (`extension_api_dump.cpp`). */
 export function propertyMethodsFromApi(api) {
-  const inheritsOf = new Map(api.classes.map((c) => [c.name, c.inherits]));
+  const inheritsOf = inheritanceOf(api);
   const table = {};
   for (const c of api.classes) {
-    if (!isNodeClass(c.name, inheritsOf)) continue;
+    if (!descendsFrom('Node', c.name, inheritsOf)) continue;
     const rows = (c.properties ?? [])
       .filter(
         (p) =>
@@ -90,8 +94,23 @@ export function propertyMethodsFromApi(api) {
   return table;
 }
 
-/** The setter and getter names of every Node property, from a second engine run that dumps the API. */
-export function dumpNodePropertyMethods() {
+/** The Node and Resource properties whose setter takes a `double`, which only the dump states. */
+export function doublePropertiesFromApi(api) {
+  const inheritsOf = inheritanceOf(api);
+  const table = {};
+  for (const c of api.classes) {
+    if (!['Node', 'Resource'].some((root) => descendsFrom(root, c.name, inheritsOf))) continue;
+    const methods = new Map((c.methods ?? []).map((method) => [method.name, method]));
+    const names = (c.properties ?? [])
+      .filter((p) => methods.get(p.setter)?.arguments?.at(-1)?.meta === 'double')
+      .map((p) => p.name);
+    if (names.length > 0) table[c.name] = names;
+  }
+  return table;
+}
+
+/** The parsed `--dump-extension-api` of a second engine run. */
+export function dumpExtensionApi() {
   const dir = mkdtempSync(join(tmpdir(), 'godot-api-'));
   const res = spawnSync('godot', ['--headless', '--dump-extension-api'], {
     cwd: dir,
@@ -102,5 +121,5 @@ export function dumpNodePropertyMethods() {
   if (res.status !== 0) {
     throw new Error(`Godot exited ${res.status} while dumping the API:\n${(res.stderr ?? '').slice(-800)}`);
   }
-  return propertyMethodsFromApi(JSON.parse(readFileSync(join(dir, 'extension_api.json'), 'utf8')));
+  return JSON.parse(readFileSync(join(dir, 'extension_api.json'), 'utf8'));
 }

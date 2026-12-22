@@ -15,6 +15,7 @@ import {
 } from '../vectorValidators.js';
 import { compositeTypeName, isConvertedSpelling } from '../../../godot/variant/variantConversion.js';
 import { INT_TOKEN_RE } from '../../../godot/variant/number.js';
+import { storedReal } from '../../../godot/math/real.js';
 import { isColorString } from '../../../godot/math/color.js';
 import { STRING_LITERAL_RE } from '../../../godot/string/string.js';
 import { unquoteString } from '../../../parser/utils.js';
@@ -23,7 +24,7 @@ import { accepts, endSeverity, ground, shape, type Grounding } from './grounding
 
 const UNNAMED_COLOR = 'color.cpp:396-402';
 
-/** A refusal that is not a range, on the stored components. Null passes. */
+/** A refusal that is not a range, on the float32 components the slot holds. Null passes. */
 export type ComponentRule = (
   parts: number[],
   written: string
@@ -45,7 +46,7 @@ function componentRule(
     const match = regex.exec(value);
     if (!match) return first;
     const parts = slotComponents(value, typeName, match.slice(1, arity + 1), tupleComponent);
-    const refusal = rule(parts, value);
+    const refusal = rule(parts.map(storedReal), value.trim());
     if (refusal) return propertyError(key, line, refusal.message, valueCode(name), refusal.severity);
     return first;
   };
@@ -80,7 +81,7 @@ function finiteComponents(
     if (!match) return null;
     if (isConvertedSpelling(typeName, compositeTypeName(value))) return null;
     const components = match.slice(1, arity + 1).map((c) => tupleComponent(c));
-    if (components.some((c) => !Number.isFinite(c))) {
+    if (components.some((c) => !Number.isFinite(storedReal(c)))) {
       return propertyError(
         key,
         line,
@@ -207,8 +208,9 @@ function boundedFloatVector(
         }
         // An integer spelling narrows to int32 before it widens into this slot.
         const parts = slotComponents(value, typeName, captures, tupleComponent);
-        const belowMin = min !== undefined && parts.some((c) => c < min);
-        const aboveMax = max !== undefined && parts.some((c) => c > max);
+        const stored = parts.map(storedReal);
+        const belowMin = min !== undefined && stored.some((c) => c < storedReal(min));
+        const aboveMax = max !== undefined && stored.some((c) => c > storedReal(max));
         if (belowMin || aboveMax) {
           const bound =
             min !== undefined && max !== undefined

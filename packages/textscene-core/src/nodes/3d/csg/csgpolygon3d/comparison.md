@@ -52,7 +52,7 @@ Strict parsing format-checks these `CSGPolygon3D` properties, plus 1 inherited f
 | `path_u_distance` | float >= 0 | warning below |
 | `polygon` | PackedVector2Array(x, y, …) |  |
 | `smooth_faces` | true or false |  |
-| `spin_degrees` | float 1-360 | error below 0.01, warning below 1, error above 360 |
+| `spin_degrees` | float 1-360 | error at or below 0.01, warning below 1, error above 360 |
 | `spin_sides` | integer 3-64 | error below, warning above |
 
 | Rule | Reports | Severity |
