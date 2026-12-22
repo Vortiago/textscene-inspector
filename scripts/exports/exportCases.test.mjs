@@ -204,6 +204,17 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(1);
   });
 
+  it('leaves out cases that call a describe-level stand-in of the imported name', () => {
+    const text = `import { mix } from './paint';
+      describe('stand-in', () => {
+        const mix = vi.fn();
+        it('a', () => mix(1));
+        it('b', () => mix(2));
+        it('c', () => mix(3));
+      });`;
+    expect(count(text)).toBe(0);
+  });
+
   it('counts a case that subclasses the exported class', () => {
     const text = `import { Mixer } from './paint';
       class FakeMixer extends Mixer {}

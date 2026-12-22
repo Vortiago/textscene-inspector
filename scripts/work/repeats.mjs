@@ -117,15 +117,39 @@ function isFixedNumber(bound, scope) {
   );
 }
 
-/** A counted loop to a constant runs a fixed number of passes, as in `round < MAX_ROUNDS`. */
-function countsToConstant(test, scope) {
+/** A step of a fixed size: `i++`, `++i`, or `i += <a fixed number>`. */
+function stepsByFixedAmount(update, scope) {
+  if (update?.type === 'UpdateExpression') return update.operator === '++';
+  return (
+    update?.type === 'AssignmentExpression' &&
+    update.operator === '+=' &&
+    isFixedNumber(unwrapped(update.right), scope)
+  );
+}
+
+/** The number each counter of a `for` head starts at must be fixed too, or the user sets the pass count. */
+function startsAtFixedNumber(init, scope) {
+  const starts =
+    init?.type === 'VariableDeclaration'
+      ? init.declarations.map((declarator) => declarator.init)
+      : [init?.right];
+  return starts.length > 0 && starts.every((start) => !!start && isFixedNumber(unwrapped(start), scope));
+}
+
+/** A counted loop from a fixed number to a constant by a fixed step, as in `round < MAX_ROUNDS`. */
+function countsToConstant(loop, scope) {
+  const { test } = loop;
   if (test?.type !== 'BinaryExpression' || !['<', '<='].includes(test.operator)) return false;
-  return isFixedNumber(unwrapped(test.right), scope);
+  return (
+    isFixedNumber(unwrapped(test.right), scope) &&
+    startsAtFixedNumber(loop.init, scope) &&
+    stepsByFixedAmount(loop.update, scope)
+  );
 }
 
 /** A for-of over a fixed list runs a fixed number of passes, so a scan inside it stays linear. */
 function passesOverUserList(loop, scope) {
-  if (loop.type === 'ForStatement') return !countsToConstant(loop.test, scope);
+  if (loop.type === 'ForStatement') return !countsToConstant(loop, scope);
   return loop.type !== 'ForOfStatement' || !hasFixedLength(loop.right, scope);
 }
 
@@ -166,7 +190,8 @@ function namesRead(target, found = []) {
     if (target.callee.type !== 'Identifier') namesRead(target.callee, found);
     for (const argument of target.arguments) namesRead(argument, found);
   } else {
-    for (const key of ['expression', 'left', 'right', 'argument', 'object']) namesRead(target[key], found);
+    for (const key of ['expression', 'left', 'right', 'argument', 'object', 'consequent', 'alternate'])
+      namesRead(target[key], found);
   }
   return found;
 }
@@ -174,29 +199,46 @@ function namesRead(target, found = []) {
 const declaredIds = (declaration) =>
   declaration?.type === 'VariableDeclaration' ? declaration.declarations.map(({ id }) => id) : [];
 
-const wholeNames = (ids) => ids.filter((id) => id?.type === 'Identifier');
+const asName = (node) => (node?.type === 'Identifier' ? [node] : []);
 
-/** Each part of an `entries()` pair, an index or key and its value, differs each pass as the pair does. */
-const pairParts = (ids) => ids.flatMap((id) => (id.type === 'ArrayPattern' ? id.elements : [id]));
+/** The counters a `for` update steps, as `i` in `i++` or `i += 2`. */
+function countersOf(loop) {
+  const target = loop.update?.type === 'UpdateExpression' ? loop.update.argument : loop.update?.left;
+  return declaredIds(loop.init).filter((id) => id.type === 'Identifier' && id.name === target?.name);
+}
 
-/** The names the repeat binds whole in its head: a loop's binding or counter, or a callback's parameters. */
-function headBindings(repeat) {
-  if (repeat.type === 'ForOfStatement' || repeat.type === 'ForInStatement') {
-    const ids = declaredIds(repeat.left);
-    return wholeNames(methodNameOf(unwrapped(repeat.right)) === 'entries' ? pairParts(ids) : ids);
-  }
-  if (repeat.type === 'ForStatement') return wholeNames(declaredIds(repeat.init));
-  if (repeat.type === 'CallExpression')
-    return wholeNames(repeat.arguments.filter(isFunction).flatMap((callback) => callback.params));
+/** The key of each pass of a for-of: `.keys()` binds it whole, and `.entries()` puts it first in a pair. */
+function iteratedKeysOf(loop) {
+  const method = methodNameOf(unwrapped(loop.right));
+  const ids = declaredIds(loop.left);
+  if (method === 'keys') return ids.flatMap(asName);
+  if (method === 'entries')
+    return ids.flatMap((id) => asName(id.type === 'ArrayPattern' ? id.elements[0] : undefined));
   return [];
 }
 
-/** A key the head binds whole differs each pass. A part of it, as `item.kind`, can repeat across passes. */
+/** Where a callback takes the index of its element: third for `reduce`, second for the other calls. */
+const INDEX_PARAMETER = { reduce: 2, reduceRight: 2, sort: -1 };
+
+function indexParametersOf(call) {
+  const position = INDEX_PARAMETER[methodNameOf(call)] ?? 1;
+  return call.arguments.filter(isFunction).flatMap((callback) => asName(callback.params[position]));
+}
+
+/** The names that differ every pass: a counter, key or index. A list may hold one element many times. */
+function distinctKeysOf(repeat) {
+  if (repeat.type === 'ForStatement') return countersOf(repeat);
+  if (repeat.type === 'ForInStatement') return declaredIds(repeat.left).flatMap(asName);
+  if (repeat.type === 'ForOfStatement') return iteratedKeysOf(repeat);
+  if (repeat.type === 'CallExpression') return indexParametersOf(repeat);
+  return [];
+}
+
 function isPassKey(key, repeat, scope) {
   const bare = unwrapped(key);
   if (bare.type !== 'Identifier') return false;
   const definition = variableOf(bare, scope)?.defs[0];
-  return !!definition && headBindings(repeat).includes(definition.name);
+  return !!definition && distinctKeysOf(repeat).includes(definition.name);
 }
 
 /** A name set each pass, a function, an import or a global is no list from outside. */

@@ -307,13 +307,12 @@ export function languageFeatures(
   return indices;
 }
 
-/** The first feature of `language` with each tag. */
+/** A feature index that `table.features` lacks is skipped. */
 function firstFeatureByTag(table: LayoutTable, language: LanguageSystem): Map<string, number> {
   const tagged = language.features.filter((feature) => table.features[feature] !== undefined);
   return firstBy(tagged, (feature) => table.features[feature]!.tag);
 }
 
-/** The first script of a table's scripts with a tag. */
 export const scriptWithTag = firstWith((script: Script) => script.tag);
 
 /** HarfBuzz skips a script or language system with nothing in it (`hb_collect_features_context_t::visited`). */

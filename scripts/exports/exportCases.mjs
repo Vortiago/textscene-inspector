@@ -99,10 +99,9 @@ function scopeDeclarations(node) {
   return [];
 }
 
-/** A name a scope inside `root` declares again, unless a dynamic import in `imports` binds the export. */
-function isShadowed(identifier, root, imports) {
-  // Only the scopes up to `root`: a root that is the name itself, as `it(name, run)`, has none.
-  for (let at = identifier; at !== root;) {
+/** A name a scope below `top` declares again, unless a dynamic import in `imports` binds the export. */
+function isShadowed(identifier, top, imports) {
+  for (let at = identifier; at !== top && at.parent;) {
     at = at.parent;
     const declarations = scopeDeclarations(at).filter((declaration) => !imports.has(declaration));
     if (declarations.some(({ name }) => name && namesBoundBy(name).includes(identifier.text))) return true;
@@ -110,7 +109,7 @@ function isShadowed(identifier, root, imports) {
   return false;
 }
 
-/** The exports a node reaches, directly or through the test file's own helpers in `helpers`. */
+/** The exports a node reaches, directly or through `helpers`. A local inside `root` hides a helper. */
 function exportsReached(root, bindings, helpers, found = new Set()) {
   const visit = (node) => {
     const name = ts.isIdentifier(node)
@@ -118,11 +117,12 @@ function exportsReached(root, bindings, helpers, found = new Set()) {
       : ts.isPropertyAccessExpression(node)
         ? node.expression
         : undefined;
-    const isRead =
-      !!name && ts.isIdentifier(name) && isBindingRead(name) && !isShadowed(name, root, bindings.imports);
-    const named = isRead ? exportNamed(node, bindings) : undefined;
+    const isRead = !!name && ts.isIdentifier(name) && isBindingRead(name);
+    // Any declaration above a name hides the import, as a describe block's `const mix = vi.fn()`.
+    const isImportRead = isRead && !isShadowed(name, name.getSourceFile(), bindings.imports);
+    const named = isImportRead ? exportNamed(node, bindings) : undefined;
     if (named) found.add(named);
-    if (isRead && ts.isIdentifier(node))
+    if (isRead && ts.isIdentifier(node) && !isShadowed(node, root, bindings.imports))
       for (const reached of helperNamed(node, helpers)?.reached ?? []) found.add(reached);
     ts.forEachChild(node, visit);
   };

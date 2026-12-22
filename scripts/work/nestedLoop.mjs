@@ -8,8 +8,8 @@ import {
   variableOf,
 } from './repeats.mjs';
 
-/** The calls that charge the compile work budget, such as `spendCompileWork` and `spendLinesOf`. */
-const SPEND_NAME = /^spend[A-Z]/;
+/** The calls that charge the compile work budget. `spendSteps` charges a run's budget, not this one. */
+const COMPILE_SPENDS = new Set(['spendCompileWork', 'spendLinesOf']);
 
 const calleeNameOf = (call) => (call.callee.type === 'Identifier' ? call.callee.name : methodNameOf(call));
 
@@ -19,8 +19,8 @@ function listsCounted(node, scope, found = []) {
   if (node.type === 'MemberExpression' && !node.computed && node.property.name === 'length')
     found.push(node.object);
   if (node.type === 'Identifier') listsCounted(constantValueOf(node, scope), scope, found);
-  for (const key of ['left', 'right', 'argument', 'expression', 'init', 'declarations'])
-    for (const child of [node[key]].flat()) listsCounted(child, scope, found);
+  const keys = ['left', 'right', 'argument', 'expression', 'init', 'declarations', 'consequent', 'alternate'];
+  for (const key of keys) for (const child of [node[key]].flat()) listsCounted(child, scope, found);
   if (node.type === 'CallExpression')
     for (const argument of node.arguments) listsCounted(argument, scope, found);
   return found;
@@ -48,9 +48,16 @@ const isPerElementWalk = (call) => {
   return PER_ELEMENT_CALLBACKS.has(method) && !LIST_SCANS.has(method) && call.arguments.some(isFunction);
 };
 
+/** A function runs once per element only as the callback of a per-element call; else it may never run. */
+const runsPerElement = (fn) =>
+  fn.parent?.type === 'CallExpression' &&
+  fn.parent.arguments.includes(fn) &&
+  PER_ELEMENT_CALLBACKS.has(methodNameOf(fn.parent));
+
 function spendsWork(node, visitorKeys) {
   if (!node) return false;
-  if (node.type === 'CallExpression' && SPEND_NAME.test(calleeNameOf(node) ?? '')) return true;
+  if (node.type === 'CallExpression' && COMPILE_SPENDS.has(calleeNameOf(node))) return true;
+  if (isFunction(node) && !runsPerElement(node)) return false;
   for (const key of visitorKeys[node.type] ?? []) {
     const child = node[key];
     const children = Array.isArray(child) ? child : [child];
@@ -58,6 +65,10 @@ function spendsWork(node, visitorKeys) {
   }
   return false;
 }
+
+/** The part of a loop that runs each pass: a loop's body, or the callbacks a per-element call runs. */
+const passBodiesOf = (loop) =>
+  loop.type === 'CallExpression' ? loop.arguments.filter(isFunction) : [loop.body];
 
 export const nestedLoopRule = {
   meta: {
@@ -79,7 +90,8 @@ export const nestedLoopRule = {
       const repeat = enclosingRepeat(loop, scope);
       if (!repeat) return;
       const isProduct = lengthsOf(loop, scope).some((length) => readsOuterList(length, repeat, scope));
-      if (!isProduct || spendsWork(loop, context.sourceCode.visitorKeys)) return;
+      const { visitorKeys } = context.sourceCode;
+      if (!isProduct || passBodiesOf(loop).some((body) => spendsWork(body, visitorKeys))) return;
       context.report({ node: loop, messageId: 'nestedLoop' });
     }
     return {

@@ -249,13 +249,14 @@ export class AnimatedTexturePlayer {
   /** Disposes each replaced texture nothing shows. One a frame still uses leaves the set undisposed. */
   private releaseReplaced(): void {
     if (this.replaced.size === 0) return;
-    const framesInUse = this.framePixelsInUse();
+    let framesInUse: Set<THREE.Texture> | undefined;
     for (const old of this.replaced) {
       if (old === this.shown || old === this.copied || this.views.shows(old) || this.atlasViews.shows(old))
         continue;
       // eslint-disable-next-line work/no-nested-scan -- `shows` tests a pair, so the held crops have no key to index.
       if (Array.from(this.heldCrops.keys()).some((crop) => crop.shows(old))) continue;
-      if (framesInUse.has(old)) {
+      // Built only past the cheap checks: a texture a view still shows keeps `replaced` full for many frames.
+      if ((framesInUse ??= this.framePixelsInUse()).has(old)) {
         this.replaced.delete(old);
         continue;
       }

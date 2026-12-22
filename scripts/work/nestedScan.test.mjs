@@ -49,11 +49,42 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toEqual([]);
   });
 
-  it('allows a scan of the entry a pass looks up by its own key', async () => {
+  it('allows a scan of the entry a pass looks up by its index', async () => {
+    const code = `
+      export const declared = (names: string[], scopes: string[][]) =>
+        names.filter((name, index) => scopes[index]?.includes(name));`;
+    expect(await reports(code)).toEqual([]);
+  });
+
+  it('rejects a scan of an entry keyed by an element value, which a list can hold many times', async () => {
     const code = `
       export const declared = (names: string[], scopes: Map<string, string[]>) =>
         names.filter((name) => scopes.get(name)?.includes(name));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an entry keyed by a for head name that no update steps', async () => {
+    const code = `
+      export function last(calls: string[], groups: string[][]) {
+        for (let i = 0, end = groups.length - 1; i < calls.length; i++) if (groups[end].includes(calls[i])) return i;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('allows a scan of the entry the key of a Map walk selects', async () => {
+    const code = `
+      export function used(lists: Map<string, string[]>, names: Map<string, string[]>) {
+        for (const [key] of lists.entries()) if (names.get(key)?.includes(key)) return key;
+      }`;
     expect(await reports(code)).toEqual([]);
+  });
+
+  it('rejects a scan of a list chosen by a condition', async () => {
+    const code = `
+      export function either(calls: string[], useA: boolean, listA: string[], listB: string[]) {
+        for (const call of calls) if ((useA ? listA : listB).includes(call)) return call;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
   it('rejects a scan of an entry keyed by an imported name, the same entry every pass', async () => {
@@ -141,6 +172,22 @@ describe('scans of an outer list inside a loop', () => {
     const code = `
       export function lanes(calls: string[], images: string[]) {
         for (const call of calls) for (let lane = 0; lane < 4; lane++) if (images.includes(call + lane)) return call;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan inside a counted loop whose step the user sets', async () => {
+    const code = `
+      export function sampled(points: number[], segments: number) {
+        for (let t = 0; t < 1; t += 1 / segments) if (points.includes(t)) return t;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan inside a counted loop whose start the user sets', async () => {
+    const code = `
+      export function tail(items: string[], known: string[]) {
+        for (let i = -items.length; i < 0; i++) if (known.includes(items[items.length + i])) return i;
       }`;
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });

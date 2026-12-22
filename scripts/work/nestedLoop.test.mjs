@@ -24,6 +24,52 @@ describe('a loop over an outer list inside a loop over user input', () => {
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop', severity: 2 }]);
   });
 
+  it('rejects a nested loop that charges a run budget, not the compile budget', async () => {
+    const code = `
+      import { spendSteps } from '../compute/cpu/frame.js';
+      export function pairs(run: never, calls: { position: never }[], functions: string[]) {
+        for (const call of calls) for (const name of functions) spendSteps(run, name.length, call.position);
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop' }]);
+  });
+
+  it('rejects a nested loop that spends only in its head', async () => {
+    const code = `
+      import { spendCompileWork } from './compileWork.js';
+      export function pairs(calls: { position: never }[], functions: string[]) {
+        let count = 0;
+        for (const call of calls)
+          for (let i = (spendCompileWork(1, call.position), 0); i < functions.length; i++) count += i;
+        return count;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop' }]);
+  });
+
+  it('rejects a nested loop that spends only in a function its body never calls', async () => {
+    const code = `
+      import { spendCompileWork } from './compileWork.js';
+      export function pairs(calls: { position: never }[], functions: string[]) {
+        let count = 0;
+        for (const call of calls)
+          for (const name of functions) {
+            const spend = () => spendCompileWork(1, call.position);
+            count += name.length;
+          }
+        return count;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop' }]);
+  });
+
+  it('rejects a counted loop to a length behind a condition', async () => {
+    const code = `
+      export function cells(calls: string[], wide: boolean, columns: string[], rows: string[]) {
+        let count = 0;
+        for (const call of calls) for (let i = 0; i < (wide ? columns.length : rows.length); i++) count += call.length;
+        return count;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedLoop' }]);
+  });
+
   it('rejects a counted loop to the length of an outer list', async () => {
     const code = `
       export function pairs(calls: string[], functions: string[]) {
@@ -136,11 +182,11 @@ describe('loops the rule allows', () => {
     const code = `
       export function values(scopes: string[], declared: Map<string, string[]>, nested: Map<string, Map<string, string[]>>, slots: string[][]) {
         let count = 0;
-        for (const [index, scope] of scopes.entries()) {
+        for (const [scope] of declared.entries()) {
           for (const value of declared.get(scope) ?? []) count += value.length;
           for (const value of nested.get(scope)?.get('name') ?? []) count += value.length;
-          for (const slot of slots[index]!) count += slot.length;
         }
+        for (const [index] of scopes.entries()) for (const slot of slots[index]!) count += slot.length;
         return count;
       }`;
     expect(await reports(code)).toEqual([]);
