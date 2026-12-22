@@ -279,6 +279,14 @@ describe('SceneProbes.holdsProbes', () => {
     expect(sceneProbes.holdsProbes()).toBe(false);
   });
 
+  it('holds no hidden probe, as Godot pairs none with a surface (edge case)', async () => {
+    const probe = probeObject();
+    probe.visible = false;
+    const { sceneProbes } = await sceneWith(probe);
+
+    expect(sceneProbes.holdsProbes()).toBe(false);
+  });
+
   it('holds no probe in a scene that never held one (edge case)', async () => {
     const { sceneProbes } = await sceneWith();
 
