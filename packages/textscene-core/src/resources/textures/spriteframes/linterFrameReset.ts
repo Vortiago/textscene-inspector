@@ -5,18 +5,19 @@ import type { RawNode, TscnInternalResource } from '../../../parser/types.js';
 import { spriteFramesWhenApplied } from './spriteFramesWhenApplied.js';
 import { spriteInFile } from './spriteInFile.js';
 
-type Writes = ReturnType<typeof propertyWrites>;
-
 /** Each playhead property, the field that holds it, and the properties whose setters reset it. */
 const PLAYHEAD = [
   { key: 'frame', field: 'frame', resetBy: ['sprite_frames', 'animation'] },
   { key: 'frame_progress', field: 'progress', resetBy: ['sprite_frames', 'animation', 'frame'] },
 ] as const;
 
-function isAboveReset(writes: Writes, key: string, resetBy: readonly string[]): boolean {
-  const written = writes.map(([property]) => property);
-  const at = written.lastIndexOf(key);
-  return at >= 0 && resetBy.some((name) => written.lastIndexOf(name) > at);
+function isAboveReset(
+  lastLines: ReadonlyMap<string, number>,
+  key: string,
+  resetBy: readonly string[]
+): boolean {
+  const at = lastLines.get(key);
+  return at !== undefined && resetBy.some((name) => (lastLines.get(name) ?? -1) > at);
 }
 
 /** @canonical The errors of a `frame` or `frame_progress` line that a later line of an animated sprite resets */
@@ -27,7 +28,8 @@ export function resetFrameReport(
 ): Diagnostic[] {
   const { rawProperties } = node;
   const writes = propertyWrites(rawProperties);
-  const early = PLAYHEAD.filter(({ key, resetBy }) => isAboveReset(writes, key, resetBy)).filter(
+  const lastLines = new Map(writes.map(([property], line) => [property, line]));
+  const early = PLAYHEAD.filter(({ key, resetBy }) => isAboveReset(lastLines, key, resetBy)).filter(
     // Godot drops a frame above the first SpriteFrames, and `droppedFrameReport` reports that.
     ({ key }) => key !== 'frame' || spriteFramesWhenApplied(rawProperties, key) !== undefined
   );
