@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { handWrittenPart, stateFile, stateTables } from './stateTables.mjs';
+
+const REPORT = '# Pull request state\n\n- Head: `55a649fd`\n';
+
+const FAMILY = [
+  '## Family',
+  '',
+  '| Case | Source | Covered by |',
+  '| --- | --- | --- |',
+  '| LOD of a surface | render_forward_clustered.cpp:866 | `a.test.ts > merges` |',
+].join('\n');
+
+describe('handWrittenPart', () => {
+  it('gives the three empty tables before the first report', () => {
+    const { family, findings, checks } = stateTables(handWrittenPart(undefined));
+    expect([family, findings, checks]).toEqual(Array(3).fill({ rows: [], faults: [] }));
+  });
+
+  it('gives every word below the report of a state file', () => {
+    const notes = `${FAMILY}\n\n## Value check\n\n12 scenes, 0 px over 2/255.\n`;
+    const written = stateFile(REPORT, notes);
+    expect(written.startsWith(REPORT)).toBe(true);
+    expect(handWrittenPart(written)).toBe(notes);
+  });
+
+  it('gives the whole of a file written by hand before the first report (edge case)', () => {
+    const byHand = `# Notes\n\n${FAMILY}\n`;
+    expect(handWrittenPart(byHand)).toBe(byHand);
+  });
+});
+
+describe('stateFile', () => {
+  it('leaves the same hand-written part to the next report, however often it is written', () => {
+    const first = stateFile(REPORT, FAMILY);
+    expect(stateFile(REPORT, handWrittenPart(first))).toBe(first);
+  });
+});
+
+describe('stateTables', () => {
+  it('reads each row by its column, with an escaped pipe', () => {
+    const text = [
+      '## Checks',
+      '',
+      '| Kind | Check |',
+      '| --- | --- |',
+      '| nested \\| render | `a.test.ts > keeps the outer draw` |',
+    ].join('\n');
+    expect(stateTables(text).checks.rows).toEqual([
+      { kind: 'nested | render', check: '`a.test.ts > keeps the outer draw`' },
+    ]);
+  });
+
+  it('gives a missing table, and one with other columns, as a fault', () => {
+    const { family, checks } = stateTables('## Checks\n\n| Kind | Test |\n| --- | --- |\n');
+    expect(family.faults).toEqual(['No `## Family` table with the columns Case, Source, Covered by.']);
+    expect(checks.faults).toEqual(['No `## Checks` table with the columns Kind, Check.']);
+  });
+
+  it('gives a row with a missing, an empty or an extra cell as a fault, and leaves it out', () => {
+    const rows = ['| nested render |', '| memory |  |', '| work | `a.test.ts > b` | c |'];
+    const { checks } = stateTables(['## Checks', '| Kind | Check |', '| --- | --- |', ...rows].join('\n'));
+    expect(checks.rows).toEqual([]);
+    expect(checks.faults).toEqual([
+      'Expected 2 filled cells under `## Checks`, found 1 with 1 filled: | nested render |',
+      'Expected 2 filled cells under `## Checks`, found 2 with 1 filled: | memory |  |',
+      'Expected 2 filled cells under `## Checks`, found 3 with 3 filled: | work | `a.test.ts > b` | c |',
+    ]);
+  });
+
+  it('ends a table at the next heading (edge case)', () => {
+    const text = `${FAMILY}\n\n## Value check\n\n| Scene | Max | Mean |\n| --- | --- | --- |\n| a | 1 | 0 |\n`;
+    expect(stateTables(text).family.rows).toHaveLength(1);
+  });
+});

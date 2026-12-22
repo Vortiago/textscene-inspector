@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parseReviewAnswer, reviewArguments, reviewPrompt } from './reviewSession.mjs';
+
+const workflow = readFileSync(new URL('../../.github/workflows/claude-review.yml', import.meta.url), 'utf8');
+
+/** The value after `flag` in a list of command arguments. */
+const valueOf = (args, flag) => args[args.indexOf(flag) + 1];
+
+describe('reviewArguments', () => {
+  const args = reviewArguments(workflow, 'claude/draws');
+
+  it('takes the bar of the GitHub review from its workflow, for the local branch', () => {
+    const prompt = valueOf(args, '--append-system-prompt');
+    expect(prompt).toContain('REVIEW.md is the bar of this review and overrides your default review habits');
+    expect(prompt).toContain('The branch claude/draws holds the pull request.');
+    expect(prompt).not.toContain('${{');
+  });
+
+  it('takes the model and the effort of the GitHub review', () => {
+    expect(valueOf(args, '--model')).toBe('opus');
+    expect(valueOf(args, '--effort')).toBe('medium');
+  });
+
+  it('allows the read-only tools alone, and no server of the host', () => {
+    const tools = valueOf(args, '--allowedTools').split(',');
+    expect(tools).toContain('Read');
+    expect(tools).toContain('Bash(git diff:*)');
+    expect(tools.filter((tool) => /^(?:mcp__|Bash\((?!git )|Edit|Write)/.test(tool))).toEqual([]);
+    expect(args).toContain('--strict-mcp-config');
+  });
+
+  it('throws on a workflow with no review step', () => {
+    expect(() => reviewArguments('jobs: {}', 'main')).toThrow(
+      'expected the claude_args of the step "claude" in the review workflow'
+    );
+  });
+});
+
+describe('reviewPrompt', () => {
+  it('asks for the small findings too, over the files of one group', () => {
+    const prompt = reviewPrompt({ base: 'b1', head: 'h1', files: ['a/one.ts', 'b/two.ts'] });
+    expect(prompt.split('\n')[0]).toBe('/code-review high --include-nits --max-findings all b1...h1');
+    expect(prompt).toContain('- a/one.ts\n- b/two.ts');
+  });
+
+  it('lifts the limits of REVIEW.md, so that no nit waits for the next review', () => {
+    expect(reviewPrompt({ base: 'b1', head: 'h1', files: ['a.ts'] })).toContain(
+      'Report every nit and every pre-existing fault'
+    );
+  });
+});
+
+describe('parseReviewAnswer', () => {
+  const reported = {
+    file: 'a/one.ts',
+    line: 7,
+    summary: 'It counts twice. Fix: count once.',
+    failure_scenario: 'Two draws of one mesh.',
+    severity: 'nit',
+  };
+  const report = (findings) =>
+    `I read both files.\n\n\`\`\`json\n${JSON.stringify(findings, null, 2)}\n\`\`\``;
+  const answer = (fields) =>
+    JSON.stringify({
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      result: report([reported]),
+      permission_denials: [],
+      ...fields,
+    });
+
+  it('gives the findings of a completed review', () => {
+    expect(parseReviewAnswer(answer())).toEqual([
+      { path: 'a/one.ts', line: 7, severity: 'nit', summary: 'It counts twice. Fix: count once.' },
+    ]);
+  });
+
+  it('gives no finding for a clean review (edge case)', () => {
+    expect(parseReviewAnswer(answer({ result: report([]) }))).toEqual([]);
+  });
+
+  it('reads the last block, not one the report quotes (edge case)', () => {
+    const result = `The config is\n\`\`\`json\n{ "a": 1 }\n\`\`\`\n${report([reported])}`;
+    expect(parseReviewAnswer(answer({ result }))).toHaveLength(1);
+  });
+
+  const refusedFetch = {
+    tool_name: 'Bash',
+    tool_input: { command: 'git fetch origin +HEAD:refs/code-review/origin-head' },
+  };
+  it.each([
+    ['a review that stopped', answer({ is_error: true, result: 'usage limit' }), 'usage limit'],
+    ['a review with no list of findings', answer({ result: 'Looks good.' }), 'no list of findings'],
+    [
+      'a severity outside the three',
+      answer({ result: report([{ ...reported, severity: 'high' }]) }),
+      'got "high"',
+    ],
+    ['no answer', '', 'expected a JSON answer'],
+    ['a review that could not read its bar', answer({ permission_denials: [refusedFetch] }), 'REVIEW.md'],
+    [
+      'a review that left out its bar',
+      answer({ result: "REVIEW.md wasn't followed: this session didn't start in this repository." }),
+      'REVIEW.md',
+    ],
+  ])('throws on %s', (_, text, reason) => {
+    expect(() => parseReviewAnswer(text)).toThrow(reason);
+  });
+});

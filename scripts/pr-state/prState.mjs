@@ -2,6 +2,7 @@ import { addedLines } from '../gitDiff.mjs';
 import { changedEntries } from '../gitNameStatus.mjs';
 import { isScopeCutDocument, unownedScopeCuts } from '../scope-cuts/scopeCuts.mjs';
 import { goldenNameOf } from '../visual/baselinePath.mjs';
+import { section } from './section.mjs';
 
 /** A line that puts work off or switches a test off: a reviewer asks for the reason of each. */
 const DEFERS_WORK = /\b(TODO|FIXME|HACK)\b|\b(it|test|describe)\.(skip|todo|only)\b/;
@@ -99,6 +100,7 @@ export const EXEMPTION_TABLES = new Map([
  * @property {string} headSha
  * @property {string} baseBranch
  * @property {string} body
+ * @property {number} reviewCommentCount - the comments on lines of the diff, replies included.
  * @property {{workflow_id: number, name: string, head_branch: string, html_url: string}[] | null} startupFailures
  * @property {Check[]} checks - the latest run of each check on `headSha`.
  * @property {{ number: number, body: string }[]} closedIssues - each issue the body closes.
@@ -119,9 +121,17 @@ export const EXEMPTION_TABLES = new Map([
 
 /** The states, the head, the base and the body of a pull request, from GitHub's JSON for it. */
 export function parsePullRequest(json) {
-  const { number, draft, mergeable_state: mergeableState, head, base, body } = JSON.parse(json);
-  // GitHub gives null, not an empty string, for a pull request with no body.
-  return { number, draft, mergeableState, headSha: head.sha, baseBranch: base.ref, body: body ?? '' };
+  const pullRequest = JSON.parse(json);
+  return {
+    number: pullRequest.number,
+    draft: pullRequest.draft,
+    mergeableState: pullRequest.mergeable_state,
+    headSha: pullRequest.head.sha,
+    baseBranch: pullRequest.base.ref,
+    // GitHub gives null, not an empty string, for a pull request with no body.
+    body: pullRequest.body ?? '',
+    reviewCommentCount: pullRequest.review_comments,
+  };
 }
 
 export function parseStartupFailures(text) {
@@ -162,7 +172,7 @@ function claudeReviewOf({ checks }) {
   return result === undefined || result === 'skipped' ? null : result;
 }
 
-const CODEX_LOGIN = 'chatgpt-codex-connector[bot]';
+export const CODEX_LOGIN = 'chatgpt-codex-connector[bot]';
 
 /** The state Codex keeps in its summary comment, which it edits for each review. */
 const CODEX_REVIEW_STATE = /<!-- codex-review-state:v1 (\{.*\}) -->/;
@@ -355,12 +365,6 @@ function checksLine(checks) {
   const checksOfResult = Map.groupBy(checks, ({ result }) => result);
   const counts = [...checksOfResult].map(([result, { length }]) => `${length} ${result}`);
   return `- Checks on its head: ${counts.join(', ') || 'none'}`;
-}
-
-/** A titled list with its count, or "None." so an empty section reads as checked, not as missing. */
-function section(title, entries) {
-  const body = entries.length === 0 ? 'None.' : entries.map((entry) => `- ${entry}`).join('\n');
-  return `## ${title} (${entries.length})\n\n${body}\n`;
 }
 
 function baselineEntry({ change, path }) {

@@ -1,0 +1,77 @@
+# The state file of a pull request
+
+`pnpm pr:state --pr <n> --out <file>` writes the state of a pull request to a file and fails while a
+review finding, a repeated kind of fault or a case of the family is open. You keep three tables in that
+file. Each run writes the report above them again and leaves your part as it is. The first run writes
+the empty tables.
+
+Run it on a clean working tree. It runs the tests that the tables name.
+
+## The family
+
+One row for each case of the engine code that the change ports: an overload, a light type, an import
+form, or an input of a sort or of a cache key. Write the table before the code.
+
+```markdown
+## Family
+
+| Case | Source | Covered by |
+| --- | --- | --- |
+| LOD of the surface | render_forward_clustered.cpp:869 | `packages/a/src/run.test.ts > the merge rule > splits on the LOD` |
+| Sky | sky.cpp:12 | does not apply: the sky draws alone |
+| Decal | decal.cpp:3 | #1788 |
+```
+
+`Covered by` holds a test that passes, `does not apply:` with the reason, or the issue that owns the case.
+
+## The review findings
+
+One row for each comment that Claude, Codex or the owner left on the diff, by the id at the end of its
+link. A finding of `pnpm review:local` takes the reference that its report prints. An important finding
+and a pre-existing one need a row. A nit of a local review needs none: the report lists it.
+
+```markdown
+## Review findings
+
+| Comment | Finding | Kind | Outcome | Proof |
+| --- | --- | --- | --- | --- |
+| 4985001866 | A run ignores its LOD | merge rule | fixed | 46cbf032 |
+| 4985003794 | A block takes short words | block size | declined | `packages/a/src/block.test.ts > refuses short words` |
+| 0292412a-2.1 | A map keeps a scene | memory | filed | #12, on main at `packages/a/src/map.ts:67` |
+| 4985002485 | The same LOD fault | merge rule | duplicate | 4985001866 |
+```
+
+- `fixed` names a commit that the pull request adds after the one the reviewer read.
+- `declined` names a test that passes, or a measurement: `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
+  A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason
+  alone does not decline a finding.
+- `filed` names the issue and the line on main that holds the fault. A fault on a line that the pull
+  request adds is never filed: fix it.
+- `duplicate` names another finding on the same commit. The same finding on a later commit is no
+  duplicate, because the fix did not hold.
+
+`Kind` is what a check could find: `merge rule`, `nested render`, `memory`. Give two findings one kind
+when one check would find both. The kind `text` is for the words of a comment or a document. It needs no
+check, because no test reads them.
+
+## The checks
+
+One row for each kind with two faults or more.
+
+```markdown
+## Checks
+
+| Kind | Check |
+| --- | --- |
+| merge rule | `packages/a/src/run.test.ts > the merge rule` |
+```
+
+The check is a suite with at least one passed case for each fault of its kind. The pull request adds or
+extends it after the last fault that it did not find. For a lint rule or a script, name its test.
+
+## The local review
+
+`pnpm review:local` starts one `/code-review` for each group of changed files, with the bar, the model and
+the tools of `.github/workflows/claude-review.yml`. It logs each finished group in `.review-local/`,
+against the hash of the code it read. `pr:state` fails while a changed file has no finished review of the
+exact head and base, so run it after the last commit, and before you ask for a Claude or a Codex review.

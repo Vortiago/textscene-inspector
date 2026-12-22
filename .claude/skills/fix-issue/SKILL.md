@@ -106,10 +106,12 @@ request. If a hook or a CI job fails, fix the cause and push again.
 ## 10. Ship
 
 1. Commit with a conventional message. See the `conventional-commits` skill.
-2. Push the branch.
-3. Open a pull request with `Closes #<n>` in the body.
-4. Reply to each comment of the Claude review and resolve it. See the `pr-description` skill.
-5. Report the result to the user: for a rendering change, the measurement against Godot first. Do
+2. Run `pnpm review:local` and commit the fix of each finding.
+3. Push the branch.
+4. Open a pull request with `Closes #<n>` in the body.
+5. Reply to each comment of the Claude review and resolve it. See the `pr-description` skill.
+6. Run `pnpm pr:state --pr <n> --out <file>` until it passes. See `scripts/pr-state/README.md`.
+7. Report the result to the user: for a rendering change, the measurement against Godot first. Do
    not start the next issue.
 
 Keep the `in-progress` label while the pull request is open, so that no other session
