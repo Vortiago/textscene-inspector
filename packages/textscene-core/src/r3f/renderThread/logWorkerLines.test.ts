@@ -106,6 +106,16 @@ describe('logWorkerLines', () => {
     expect(page.warn).toHaveBeenCalledTimes(2);
   });
 
+  it("logs no copy of a worker line that the page logs after it, as the page's scene may parse last", async () => {
+    const { page, worker, logger } = await relayed();
+    worker.warn('[Parser] Orphaned node');
+    await delivered(worker, page);
+
+    logger.warn('[Parser] Orphaned node');
+
+    expect(page.warn).toHaveBeenCalledOnce();
+  });
+
   it("logs the next worker line of a text whose page copy came after the worker's line", async () => {
     const { page, worker, logger } = await relayed();
     worker.warn('[Parser] Orphaned node');
@@ -115,7 +125,7 @@ describe('logWorkerLines', () => {
     worker.warn('[Parser] Orphaned node');
     await delivered(worker, page);
 
-    expect(page.warn).toHaveBeenCalledTimes(3);
+    expect(page.warn).toHaveBeenCalledTimes(2);
   });
 
   it('logs a worker line the page logged at another level', async () => {

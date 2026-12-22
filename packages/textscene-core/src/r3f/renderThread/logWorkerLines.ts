@@ -11,21 +11,24 @@ export const LINE_KEYS_KEPT = 256;
 const pageLinesAhead = new Map<string, number>();
 /** By key, the worker lines no page line has copied yet: the page's scene may parse after the worker's. */
 const workerLinesAhead = new Map<string, number>();
-/** Written only by `logWorkerLine`, around the line it logs, so that the page keeps no worker line. */
+/** Written only by `logWorkerLine`, around the line it logs, so that the page passes each worker line. */
 let isRelaying = false;
 
 // From the page's load: the page parses a scene before it mounts the view whose worker parses it again.
-logger.listenToLog(keepPageLine);
+logger.setLogFilter(passPageLine);
 
 /** Logs each worker line with the page's logger, but a copy of a page line, until the channel closes. */
 export function logWorkerLines(channel: PageChannel<LogRelayProtocol>): void {
   channel.on('log', logWorkerLine);
 }
 
-function keepPageLine(level: LogLevel, message: string, details: readonly unknown[]): void {
-  if (isRelaying) return;
+/** Answers false for a page line that copies a worker line the page logged. */
+function passPageLine(level: LogLevel, message: string, details: readonly unknown[]): boolean {
+  if (isRelaying) return true;
   const key = lineKey(level, message, details);
-  if (!takeOne(workerLinesAhead, key)) addOne(pageLinesAhead, key);
+  if (takeOne(workerLinesAhead, key)) return false;
+  addOne(pageLinesAhead, key);
+  return true;
 }
 
 function logWorkerLine({ level, message, details, key }: LoggedLine): void {

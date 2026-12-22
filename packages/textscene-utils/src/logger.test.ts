@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  listenToLog,
   messageOf,
   setLogAdapter,
+  setLogFilter,
   warn,
   warnOfCameraFailure,
   type LogAdapter,
@@ -37,33 +37,44 @@ describe('warnOfCameraFailure', () => {
   });
 });
 
-describe('listenToLog', () => {
-  it('hands the listener each line, with its level and details', () => {
-    const listener = vi.fn();
-    const stop = listenToLog(listener);
+describe('setLogFilter', () => {
+  afterEach(() => setLogFilter(null));
+
+  it('hands the filter each line, with its level and details', () => {
+    const filter = vi.fn(() => true);
+    setLogFilter(filter);
 
     warn('[Parser] a line', 'a detail');
-    stop();
 
-    expect(listener).toHaveBeenCalledWith('warn', '[Parser] a line', ['a detail']);
+    expect(filter).toHaveBeenCalledWith('warn', '[Parser] a line', ['a detail']);
   });
 
-  it('hands the listener a line no adapter takes (edge case)', () => {
-    const listener = vi.fn();
-    const stop = listenToLog(listener);
-
-    warn('[Parser] a line');
-    stop();
-
-    expect(listener).toHaveBeenCalledOnce();
-  });
-
-  it('hands the listener no line after its stop', () => {
-    const listener = vi.fn();
-    listenToLog(listener)();
+  it('keeps a line the filter refuses from the adapter', () => {
+    const adapter = { warn: vi.fn() } as Partial<LogAdapter> as LogAdapter;
+    setLogAdapter(adapter);
+    setLogFilter(() => false);
 
     warn('[Parser] a line');
 
-    expect(listener).not.toHaveBeenCalled();
+    expect(adapter.warn).not.toHaveBeenCalled();
+  });
+
+  it('hands the adapter a line the filter passes', () => {
+    const adapter = { warn: vi.fn() } as Partial<LogAdapter> as LogAdapter;
+    setLogAdapter(adapter);
+    setLogFilter(() => true);
+
+    warn('[Parser] a line');
+
+    expect(adapter.warn).toHaveBeenCalledWith('[Parser] a line');
+  });
+
+  it('hands the filter a line no adapter takes (edge case)', () => {
+    const filter = vi.fn(() => true);
+    setLogFilter(filter);
+
+    warn('[Parser] a line');
+
+    expect(filter).toHaveBeenCalledOnce();
   });
 });

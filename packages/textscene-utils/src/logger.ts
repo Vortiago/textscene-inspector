@@ -14,22 +14,22 @@ export function setLogAdapter(newAdapter: LogAdapter | null): void {
   adapter = newAdapter;
 }
 
-export type LogListener = (level: LogLevel, message: string, details: readonly unknown[]) => void;
+/** Answers whether the adapter logs the line. */
+export type LogFilter = (level: LogLevel, message: string, details: readonly unknown[]) => boolean;
 
-/** Written only by `listenToLog` and the stop it returns. */
-const listeners = new Set<LogListener>();
+/** Written only by `setLogFilter`. */
+let filter: LogFilter | null = null;
 
 /**
- * Hands `listener` each line from now on, whatever the adapter, until the returned stop.
- * @canonical Hear every line the logger logs
+ * Hands `newFilter` each line from now on, whatever the adapter, and logs only the lines it passes.
+ * @canonical Choose the lines the logger logs
  */
-export function listenToLog(listener: LogListener): () => void {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
+export function setLogFilter(newFilter: LogFilter | null): void {
+  filter = newFilter;
 }
 
 function log(level: LogLevel, message: string, details: unknown[]): void {
-  for (const listener of listeners) listener(level, message, details);
+  if (filter?.(level, message, details) === false) return;
   adapter?.[level](message, ...details);
 }
 
