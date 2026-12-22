@@ -64,7 +64,7 @@ class FileReads extends Map<string, CachedFile<object>> {
     paths.add(path);
   }
 
-  includes(path: string, view?: WorkCount | null): boolean {
+  holds(path: string, view?: WorkCount | null): boolean {
     return view ? this.views?.get(view)?.has(path) === true : this.has(path);
   }
 }
@@ -192,7 +192,7 @@ export function loaderSnapshots(loader: ResourceLoader, readers?: SnapshotReader
   };
 
   const countReload = (kind: KindReads, key: string, pending: WorkCount, owner: () => void) => {
-    if (kind.reads.get(key) === undefined || (readers && !kind.reads.includes(key, pending))) return;
+    if (kind.reads.get(key) === undefined || (readers && !kind.reads.holds(key, pending))) return;
     reloads ??= new Set();
     beginReload(reloads, kind, key, pending, owner);
   };
@@ -205,10 +205,9 @@ export function loaderSnapshots(loader: ResourceLoader, readers?: SnapshotReader
       const { kind, path } = reload;
       if (pending && reload.pending !== pending) return false;
       const view = readers ? reload.pending : null;
-      if (!kind.reads.includes(path, view) && (confirmed || !kind.previousReads.includes(path, view)))
-        return true;
+      if (!kind.reads.holds(path, view) && (confirmed || !kind.previousReads.holds(path, view))) return true;
       const answer = kind.cache.getCached(path);
-      return answer !== undefined && (!kind.reads.includes(path, view) || kind.reads.get(path) === answer);
+      return answer !== undefined && (!kind.reads.holds(path, view) || kind.reads.get(path) === answer);
     });
   };
   return {
@@ -271,14 +270,14 @@ export function loaderSnapshots(loader: ResourceLoader, readers?: SnapshotReader
       kinds.forEach(({ reads }, fileKind) => {
         if (fileKind === LOAD_OUTCOMES) return;
         reads.forEach((answer, path) => {
-          if (reads.includes(path, view)) files.set(path, answer);
+          if (reads.holds(path, view)) files.set(path, answer);
         });
       });
       if (!view) addresses.forEach((answer, address) => files.set(address, answer));
       // Last, so a file Godot fails to load reports missing whatever else read it.
       const outcomes = kinds.get(LOAD_OUTCOMES)?.reads;
       outcomes?.forEach((answer, path) => {
-        if (outcomes.includes(path, view) && failureOf(answer)) files.set(path, null);
+        if (outcomes.holds(path, view) && failureOf(answer)) files.set(path, null);
       });
       return files;
     },

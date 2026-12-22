@@ -1,4 +1,5 @@
-import { fileVersion, findVariable } from './frameGarbage.mjs';
+import { pluginVersion } from '../pluginVersion.mjs';
+import { findVariable } from './frameGarbage.mjs';
 
 function definition(source, id) {
   if (id.type === 'Identifier') return findVariable(source, id)?.defs[0];
@@ -64,6 +65,9 @@ const noProjectedKey = {
 };
 
 export const projectedKeyPlugin = {
-  meta: { name: 'live', version: fileVersion(import.meta.url) },
+  meta: {
+    name: 'live',
+    version: pluginVersion(import.meta.url, new URL('frameGarbage.mjs', import.meta.url)),
+  },
   rules: { 'no-projected-key': noProjectedKey },
 };

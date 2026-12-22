@@ -1221,6 +1221,22 @@ describe('recordFrames', () => {
     }
   });
 
+  it('names the frames expected, the frames recorded and the reason in its message', () => {
+    const stall = { recordedFrames: 3, expectedFrames: 10, reason: 'the view stopped drawing' };
+
+    expect(new RecordingStalledError(stall).message).toBe(
+      'expected 10 recorded frames, got 3: the view stopped drawing'
+    );
+  });
+
+  it('is an Error that keeps the stall it was made with', () => {
+    const stall = { recordedFrames: 0, expectedFrames: 5, reason: 'no frame' };
+    const error = new RecordingStalledError(stall);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.stall).toBe(stall);
+  });
+
   it('removes the draw hooks once the view of a rejected draw recording draws again', async () => {
     vi.useFakeTimers();
     try {

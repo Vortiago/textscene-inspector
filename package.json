@@ -66,6 +66,7 @@
     "playwright:install": "playwright install chromium",
     "check:goldens": "node scripts/visual/goldenHeaders.mjs",
     "test:visual": "node scripts/visual/run.mjs",
+    "ci-like": "node scripts/ciLike/ci-like.mjs",
     "test:visual:update": "node scripts/visual/run.mjs --update",
     "test:visual:measure": "node scripts/visual/shards/measure.mjs",
     "test:perf": "node scripts/perf/run.mjs",

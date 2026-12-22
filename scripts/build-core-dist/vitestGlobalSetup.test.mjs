@@ -1,5 +1,6 @@
 /** The pre-run core build: its step and its place in the root config. */
 
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 const execSync = vi.hoisted(() => vi.fn());
@@ -16,6 +17,6 @@ describe('the core build global setup', () => {
 
   it('runs first in the root config, before the corpora vendor and any project starts', async () => {
     const { default: config } = await import('../../vitest.config.ts');
-    expect(config.test.globalSetup[0]).toBe('scripts/build-core-dist/vitestGlobalSetup.mjs');
+    expect(config.test.globalSetup[0]).toBe(join(import.meta.dirname, 'vitestGlobalSetup.mjs'));
   });
 });

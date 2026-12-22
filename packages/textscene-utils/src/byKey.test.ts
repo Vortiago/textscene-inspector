@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupedBy } from './groupedBy.js';
+import { firstBy, groupedBy } from './byKey.js';
 
 describe('groupedBy', () => {
   it('collects the items of one key together, in their order', () => {
@@ -22,5 +22,25 @@ describe('groupedBy', () => {
 
   it('gives no group for no items', () => {
     expect(groupedBy([], (value: number) => value).size).toBe(0);
+  });
+});
+
+describe('firstBy', () => {
+  it('keeps the first item of each key, as `find` would answer', () => {
+    const firsts = firstBy(['apple', 'avocado', 'banana'], (word) => word[0]);
+    expect([...firsts]).toEqual([
+      ['a', 'apple'],
+      ['b', 'banana'],
+    ]);
+  });
+
+  it('keeps an object key apart from an equal object', () => {
+    const first = { id: 1 };
+    const firsts = firstBy([1, 2, 3], (value) => (value === 2 ? { id: 1 } : first));
+    expect(firsts.get(first)).toBe(1);
+  });
+
+  it('gives no entry for no items', () => {
+    expect(firstBy([], (value: number) => value).size).toBe(0);
   });
 });

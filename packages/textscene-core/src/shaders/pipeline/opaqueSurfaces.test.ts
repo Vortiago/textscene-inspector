@@ -146,4 +146,35 @@ describe('drawsOutsideList', () => {
     expect(() => drawOutsideList(() => {}, { renderBufferDirect })).toThrow('a lost context');
     expect(drawsOutsideList()).toBe(false);
   });
+
+  it('does not hold before any surface is drawn', () => {
+    expect(drawsOutsideList()).toBe(false);
+  });
+
+  it('holds over the hook of the material the surface is drawn with', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const drawn = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(box(), material);
+    const during: boolean[] = [];
+    drawn.onBeforeRender = () => during.push(drawsOutsideList());
+    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+
+    const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
+    drawSurface(renderer, scene(mesh), camera(), surface!, drawn);
+
+    expect(during).toEqual([true]);
+  });
+
+  it('stops holding when the before-hook of the surface throws', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(box(), material);
+    mesh.onBeforeRender = () => {
+      throw new Error('hook failed');
+    };
+    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+    const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
+
+    expect(() => drawSurface(renderer, scene(mesh), camera(), surface!, material)).toThrow('hook failed');
+    expect(drawsOutsideList()).toBe(false);
+  });
 });

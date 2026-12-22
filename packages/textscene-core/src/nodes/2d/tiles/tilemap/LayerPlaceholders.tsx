@@ -20,16 +20,26 @@ interface LayerPlaceholdersProps {
   modulate: Rgba;
 }
 
+/** The tiles each layer's cells hold, in tile order. */
+function tilesOfEachLayer(
+  layers: readonly TileMapLayerData[],
+  tiles: readonly SceneTileCell[]
+): (readonly SceneTileCell[])[] {
+  // Most TileMaps have no scene tile, and a layer may hold 100,000 cells.
+  if (tiles.length === 0) return layers.map(() => tiles);
+  const layersOfCell = new Map(tiles.map((tile) => [tile.cell, new Set<number>()]));
+  layers.forEach((layer, index) => {
+    for (const cell of layer.cells ?? []) layersOfCell.get(cell)?.add(index);
+  });
+  const tilesByLayer: SceneTileCell[][] = layers.map(() => []);
+  for (const tile of tiles) {
+    for (const index of layersOfCell.get(tile.cell)!) tilesByLayer[index]!.push(tile);
+  }
+  return tilesByLayer;
+}
+
 export function LayerPlaceholders({ grid, layers, tiles, modulate }: LayerPlaceholdersProps) {
-  const tilesByLayer = useMemo(
-    () =>
-      layers.map((layer) => {
-        if (tiles.length === 0) return tiles;
-        const cells = new Set(layer.cells);
-        return tiles.filter((tile) => cells.has(tile.cell));
-      }),
-    [layers, tiles]
-  );
+  const tilesByLayer = useMemo(() => tilesOfEachLayer(layers, tiles), [layers, tiles]);
   return layers.map((layer, index) => (
     <ScenePlaceholders
       key={index}

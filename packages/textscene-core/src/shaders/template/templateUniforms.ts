@@ -131,6 +131,7 @@ export class TemplateUniforms {
       const knownName = `${prefix}.${known[index]!.name}`;
       const ownName = `${prefix}.${member.name}`;
       if (knownName === ownName) return;
+      // eslint-disable-next-line work/nested-loop-spends-work -- only a second stage renames a block, and Godot's templates alone have one.
       for (const [writerName, writer] of [...this.byName])
         if (writerName === knownName || writerName.startsWith(`${knownName}.`))
           this.byName.set(ownName + writerName.slice(knownName.length), writer);

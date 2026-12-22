@@ -117,9 +117,7 @@ export const bigrams = (codes: readonly number[]): number[][] =>
 export function similarity(codes: readonly number[], other: readonly number[]): number {
   if (codes.length === other.length && codes.every((code, index) => code === other[index])) return 1;
   if (codes.length < 2 || other.length < 2) return 0;
-  const otherPairs = bigrams(other);
-  const shared = bigrams(codes).filter(([first, second]) =>
-    otherPairs.some(([a, b]) => a === first && b === second)
-  ).length;
+  const otherPairs = new Set(bigrams(other).map(([a, b]) => `${a},${b}`));
+  const shared = bigrams(codes).filter(([first, second]) => otherPairs.has(`${first},${second}`)).length;
   return Math.fround((2 * shared) / (codes.length - 1 + other.length - 1));
 }

@@ -13,10 +13,10 @@ import { isGenerated } from '../comments/touchedFindings.mjs';
 import { workspacePackages } from '../workspace.mjs';
 import { WORKSPACE_RENDERER_ALIAS } from '../workspaceRenderer.mjs';
 import { callableExports } from './callableExports.mjs';
+import { countCases } from './caseCounts/countCases.mjs';
 import { EXPORTS_TESTED_ELSEWHERE } from './exportsTestedElsewhere.mjs';
 import { functionShapes } from './functionShapes.mjs';
 import { importerFolders } from './importerFolders.mjs';
-import { untestedExports } from './untestedExports.mjs';
 
 const USAGE = `pnpm exports:check [--base <rev>]... [--head <rev>]
   --base <rev>  check the exports added since <rev>, default the merge base with origin/main;
@@ -36,6 +36,9 @@ const isChecked = (path) => PACKAGE_SOURCE.test(path) && isShareable(path);
 const HELPER_NAME = /^[a-z]/;
 /** A default export has no name to read as camelCase: each importer names it as it likes. */
 const isHelper = (name) => name !== 'default' && HELPER_NAME.test(name);
+
+/** A happy, an error and an edge case, as AGENTS.md asks of each public method. */
+const CASES_PER_EXPORT = 3;
 
 /** A shared helper is one that files in at least this many folders import. */
 const SHARED_FOLDERS = 2;
@@ -93,21 +96,46 @@ function newInEveryBase({ path, text, baseTexts }, namesOf) {
 
 const addedOf = (file) => newInEveryBase(file, callableExports);
 
-function untestedFindings(files, { read, siblings }) {
+/** The modules that add an export, each with the names it adds and the tests beside it. */
+function modulesToCount(files, siblings) {
   const testedElsewhere = new Set(EXPORTS_TESTED_ELSEWHERE);
   return files
     .filter(({ path }) => isChecked(path))
-    .flatMap((file) => {
-      const added = addedOf(file).filter((name) => !testedElsewhere.has(`${file.path}#${name}`));
-      if (added.length === 0) return [];
-      const tests = testsBeside(file.path, siblings(posix.dirname(file.path))).map((test) => ({
-        path: test,
-        text: read(test),
-      }));
-      return untestedExports(file.path, added, tests).map(
-        (name) => `${file.path}: export \`${name}\` has no test beside it that imports it`
-      );
-    });
+    .map((file) => ({
+      path: file.path,
+      names: addedOf(file).filter((name) => !testedElsewhere.has(`${file.path}#${name}`)),
+      tests: testsBeside(file.path, siblings(posix.dirname(file.path))),
+    }))
+    .filter(({ names }) => names.length > 0);
+}
+
+const packageOf = (path) => path.split('/').slice(0, 2).join('/');
+
+function callersFound(tests, count) {
+  if (tests.length === 0) return 'no test beside it';
+  return count === 1 ? '1 test case beside it that calls it' : `${count} test cases beside it that call it`;
+}
+
+const thinFinding = ({ path, tests }, name, count) =>
+  `${path}: export \`${name}\` has ${callersFound(tests, count)}, expected at least ${CASES_PER_EXPORT} cases: ` +
+  'a happy, an error and an edge case';
+
+/** Runs the tests beside each added export, package by package, and finds the exports too few cases call. */
+async function thinlyTestedFindings(files, { siblings }) {
+  const modules = modulesToCount(files, siblings);
+  const byPackage = Map.groupBy(modules, ({ path }) => packageOf(path));
+  const findings = [];
+  for (const [root, inPackage] of byPackage) {
+    const tested = inPackage.filter(({ tests }) => tests.length > 0);
+    const { counts, notRun } = await countCases(join(REPO_ROOT, root), tested, { base: REPO_ROOT });
+    findings.push(...notRun.map((test) => `${relative(REPO_ROOT, test)}: no case of the test file ran`));
+    for (const module of inPackage)
+      for (const name of module.names) {
+        const count = counts.get(`${module.path}#${name}`) ?? 0;
+        if (count < CASES_PER_EXPORT) findings.push(thinFinding(module, name, count));
+      }
+  }
+  return findings;
 }
 
 /** Each package specifier to the source file its `@textscene/source` condition names, from the repo root. */
@@ -197,17 +225,19 @@ function lazySources() {
   };
 }
 
-function check(bases, head) {
+async function check(bases, head) {
   const changes = head === undefined ? workingTree(bases) : commits(bases, head);
+  // The rules run the tests and read the sources on disk, which hold no other commit.
+  if (head !== undefined && !treeHolds(head)) {
+    console.log(`exports:check: the working tree does not hold ${head}, so CI checks its exports.`);
+    return 0;
+  }
   const files = changedFiles(changes, bases);
   const sources = lazySources();
-  // The importer and copy rules read the sources on disk, which hold no other commit.
-  const readsDisk = head === undefined || treeHolds(head);
-  if (!readsDisk)
-    console.log(`exports:check: the working tree does not hold ${head}, so CI checks its shared helpers.`);
   const findings = [
-    ...untestedFindings(files, changes),
-    ...(readsDisk ? [...untaggedSharedFindings(files, sources), ...copyFindings(files, sources)] : []),
+    ...(await thinlyTestedFindings(files, changes)),
+    ...untaggedSharedFindings(files, sources),
+    ...copyFindings(files, sources),
   ];
   for (const finding of findings) console.log(finding);
   if (findings.length === 0) {
@@ -246,6 +276,6 @@ if (options.help) {
     console.error(`exports:check: no origin/main in this clone, so pass --base.\n${USAGE}`);
     process.exitCode = 2;
   } else {
-    process.exitCode = check(bases, options.head);
+    process.exitCode = await check(bases, options.head);
   }
 }

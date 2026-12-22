@@ -20,6 +20,7 @@ export const LIGHTING_SCENES = [
   // The Linear upscale mode, from a Fixture project's project.godot: a bilinear read of each level.
   { name: 'glow-linear-upscale', file: 'glow-linear-upscale/unit-glow-linear-upscale.tscn' },
   // A shadowed spot light outside the view: no slot is drawn, and the scene still draws.
+  // Chapter: how a shadowed light outside the view still draws the scene.
   { name: 'spot-light-3d-shadow-culled', file: 'unit-spot-light-3d-shadow-culled.tscn' },
   // The one variable: an animated caster enters the other half of both positional shadow maps.
   {
@@ -310,6 +311,7 @@ export const LIGHTING_SCENES = [
   // The same environment with the WorldEnvironment instanced one level down. It
   // renders like `stage-ambient-ibl`: an instanced WorldEnvironment still drives
   // tonemap and ambient and makes the editor preview environment yield.
+  // Chapter: how an instanced environment lights the scene, beside its stage twin.
   { name: 'instanced-environment', file: 'unit-instanced-environment.tscn' },
   // The same environment with an unsupported custom-shader sky, which must not
   // collapse it: AgX and flat ambient still apply, the background falls back to

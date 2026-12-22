@@ -108,4 +108,28 @@ describe('rewriteRectangularLines', () => {
     expect(lanes(quads, VERTEX_ID_ATTRIBUTE)).toEqual([0, 0, 1, 1, 1, 1, 2, 2]);
     expect(lanes(quads, LINE_SIDE_ATTRIBUTE)).toEqual([1, -1, 1, -1, 1, -1, 1, -1]);
   });
+
+  it('flags each rewritten attribute for upload', () => {
+    const lines = twoSegments();
+    const quads = rectangularLines(lines);
+    const color = quads.getAttribute('color') as THREE.BufferAttribute;
+    const versionBefore = color.version;
+
+    rewriteRectangularLines(lines, quads);
+
+    expect(color.version).toBe(versionBefore + 1);
+  });
+
+  it('refuses quads that were not built from lines, which have no vertex ids to follow', () => {
+    expect(() => rewriteRectangularLines(twoSegments(), new THREE.BufferGeometry())).toThrow(TypeError);
+  });
+
+  it('leaves the quads of lines with no segments empty', () => {
+    const lines = twoSegments().setIndex([]);
+    const quads = rectangularLines(lines);
+
+    rewriteRectangularLines(lines, quads);
+
+    expect(quads.getAttribute('position').count).toBe(0);
+  });
 });

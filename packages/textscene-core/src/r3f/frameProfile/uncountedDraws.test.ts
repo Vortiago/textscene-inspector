@@ -68,6 +68,25 @@ describe('noteLodSaving', () => {
 });
 
 describe('noteSkippedDraw', () => {
+  it('leaves out a surface of a scene other than the counted one', () => {
+    const geometry = twoSurfaces();
+
+    countUncountedDraws(new THREE.Scene(), null);
+    noteSkippedDraw(drawingInto(null), new THREE.Scene(), new THREE.Mesh(geometry), geometry, null);
+
+    expect(counted()).toEqual({ objects: 10, primitives: 100 });
+  });
+
+  it('leaves out nothing for a surface with no vertex', () => {
+    const scene = new THREE.Scene();
+    const geometry = twoSurfaces();
+
+    countUncountedDraws(scene, null);
+    noteSkippedDraw(drawingInto(null), scene, new THREE.Mesh(geometry), geometry, { start: 0, count: 0 });
+
+    expect(counted()).toEqual({ objects: 10, primitives: 100 });
+  });
+
   it('leaves the skipped surface and its triangles out of the counted scene', () => {
     const scene = new THREE.Scene();
     const geometry = twoSurfaces();
