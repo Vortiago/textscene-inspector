@@ -4,8 +4,11 @@ import * as THREE from 'three';
 import {
   clipTimeOf,
   isMovingBack,
+  isOnReturnPass,
+  standAt,
   startAction,
   seekAction,
+  startBackwardPass,
   startForwardPass,
   switchLoopForward,
 } from './actionHelpers';
@@ -215,5 +218,112 @@ describe('isMovingBack', () => {
     action.paused = true;
     action.getMixer().update(0);
     expect(isMovingBack(action)).toBe(true);
+  });
+});
+
+/** An action whose 1 s clip runs x through `values` at `times`. It stands on 0.5 s and plays backwards. */
+function standBackward(
+  loop: THREE.AnimationActionLoopStyles,
+  times: number[],
+  values: number[],
+  interpolation: THREE.InterpolationModes = THREE.InterpolateLinear
+) {
+  const target = new THREE.Object3D();
+  const track = new THREE.NumberKeyframeTrack('.position[x]', times, values, interpolation);
+  const mixer = new THREE.AnimationMixer(target);
+  const action = mixer.clipAction(new THREE.AnimationClip('c', 1, [track]));
+  action.setLoop(loop, Infinity).play();
+  action.timeScale = -1;
+  action.time = 0.5;
+  return { action, mixer, target };
+}
+
+const LINE: [number[], number[]] = [
+  [0, 1],
+  [0, 10],
+];
+const CURVE: [number[], number[], THREE.InterpolationModes] = [
+  [0, 0.3, 0.6, 1],
+  [0, 2, 9, 10],
+  THREE.InterpolateSmooth,
+];
+
+/** The x a ping-pong of `CURVE` that started forward shows on a seek to `time`. */
+function curveAt(time: number): number {
+  const { action, mixer, target } = standBackward(THREE.LoopPingPong, ...CURVE);
+  action.timeScale = 1;
+  mixer.update(0.01);
+  seekAction(action, time);
+  mixer.update(0);
+  return target.position.x;
+}
+
+describe('startBackwardPass', () => {
+  // The `current_animation_position` of Godot 4.6.3 at `speed_scale` -1, seek 0.5 and `advance(0.1)`.
+  it.each([
+    [1, 0.4, false],
+    [4, 0.1, false],
+    [6, 0.1, true],
+    [9, 0.4, true],
+  ])('after %i frames of 0.1 s back from 0.5 s stands on %f s', (frames, time, isReturn) => {
+    const { action, mixer, target } = standBackward(THREE.LoopPingPong, ...LINE);
+    startBackwardPass(action);
+    for (let frame = 0; frame < frames; frame++) mixer.update(0.1);
+    expect(clipTimeOf(action)).toBeCloseTo(time);
+    expect(target.position.x).toBeCloseTo(time * 10);
+    expect(isOnReturnPass(action)).toBe(isReturn);
+  });
+
+  it('turns at the start on the first frame of a play from 0', () => {
+    const { action, mixer, target } = standBackward(THREE.LoopPingPong, ...LINE);
+    action.time = 0;
+    startBackwardPass(action);
+    mixer.update(0.1);
+    expect(target.position.x).toBeCloseTo(1);
+  });
+
+  it.each([0.4, 0.2, 0.1])('samples a smooth track at %f s as a forward start does', (time) => {
+    const { action, mixer, target } = standBackward(THREE.LoopPingPong, ...CURVE);
+    startBackwardPass(action);
+    mixer.update(0.5 - time);
+    expect(target.position.x).toBeCloseTo(curveAt(time));
+  });
+
+  const passesOf = (action: THREE.AnimationAction) =>
+    (action as unknown as { _loopCount: number })._loopCount;
+
+  it('leaves a ping-pong that plays forward', () => {
+    const { action } = standBackward(THREE.LoopPingPong, ...LINE);
+    action.timeScale = 1;
+    startBackwardPass(action);
+    expect(passesOf(action)).toBe(-1);
+  });
+
+  it.each([
+    ['LoopRepeat', THREE.LoopRepeat],
+    ['LoopOnce', THREE.LoopOnce],
+  ] as const)('leaves a %s, which THREE never mirrors', (_name, loop) => {
+    const { action } = standBackward(loop, ...LINE);
+    startBackwardPass(action);
+    expect(passesOf(action)).toBe(-1);
+  });
+
+  it.each([1, 6])('leaves a pass that has run %i frames', (frames) => {
+    const { action, mixer } = standBackward(THREE.LoopPingPong, ...LINE);
+    startBackwardPass(action);
+    for (let frame = 0; frame < frames; frame++) mixer.update(0.1);
+    const passes = passesOf(action);
+    startBackwardPass(action);
+    expect(passesOf(action)).toBe(passes);
+  });
+});
+
+describe('standAt on the return pass of a LoopPingPong', () => {
+  it('samples a smooth track as the view it takes over from did', () => {
+    const { action, mixer, target } = standBackward(THREE.LoopPingPong, ...CURVE);
+    action.timeScale = 1;
+    standAt(action, { time: 0.2, isOnReturnPass: true });
+    mixer.update(0);
+    expect(target.position.x).toBeCloseTo(curveAt(0.2));
   });
 });

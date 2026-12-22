@@ -78,8 +78,8 @@ afterEach(async () => {
 
 const act = (change: () => void) => ReactThreeTestRenderer.act(async () => change());
 
-/** Mounts the player active, with `autoplay` as the clip the transport starts on, and plays it. */
-async function play(autoplay: string): Promise<Renderer> {
+/** Mounts the player active, with `autoplay` as the clip the transport starts on. */
+async function mount(autoplay: string, speedScale = 1): Promise<Renderer> {
   fadedAlpha = null;
   shownFrame = null;
   const renderer = await ReactThreeTestRenderer.create(
@@ -95,7 +95,9 @@ async function play(autoplay: string): Promise<Renderer> {
               <FaderProbe />
             </NodePathProvider>
             <NodePathProvider path={AP_PATH}>
-              <AnimationPlayer node={animationPlayerNode({ autoplay, libraries: LIB_LIBRARY })} />
+              <AnimationPlayer
+                node={animationPlayerNode({ autoplay, libraries: LIB_LIBRARY, speed_scale: speedScale })}
+              />
             </NodePathProvider>
           </group>
         </AnimationTransportProvider>
@@ -104,14 +106,19 @@ async function play(autoplay: string): Promise<Renderer> {
   );
   mounted.push(renderer);
   await act(() => transport.setActivePath(AP_PATH));
+  return renderer;
+}
+
+async function play(autoplay: string, speedScale?: number): Promise<Renderer> {
+  const renderer = await mount(autoplay, speedScale);
   await act(() => transport.play());
   return renderer;
 }
 
-/** Advances `frames` frames of FRAME_SECONDS. React commits after each, as it does between the frames of a browser. */
-async function advance(renderer: Renderer, frames: number): Promise<void> {
+/** Advances `frames` frames of `seconds`. React commits after each, as between the frames of a browser. */
+async function advance(renderer: Renderer, frames: number, seconds = FRAME_SECONDS): Promise<void> {
   for (let frame = 0; frame < frames; frame++) {
-    await renderer.advanceFrames(1, FRAME_SECONDS);
+    await renderer.advanceFrames(1, seconds);
     await act(() => {});
   }
 }
@@ -209,5 +216,48 @@ describe('AnimationPlayer loop modes', () => {
     await act(() => transport.setLoopOverride('once'));
     await advance(renderer, 5);
     expect(await playheads(renderer)).toEqual(allAt(1));
+  });
+});
+
+// The `current_animation_position` Godot 4.6.3 gives at `speed_scale` -1 after as many `advance(0.1)` calls.
+describe('AnimationPlayer ping-pong loop with a negative speed scale', () => {
+  const STEP_SECONDS = 0.1;
+
+  it.each([
+    [1, 0.4],
+    [6, 0.1],
+  ])('runs back from a paused seek to 0.5 s, over %i frames', async (frames, time) => {
+    const renderer = await mount('bounce', -1);
+    await pause(renderer);
+    await act(() => transport.seek(0.5));
+    await advance(renderer, 1, STEP_SECONDS);
+    await act(() => transport.play());
+    await advance(renderer, frames, STEP_SECONDS);
+    expect(await playheads(renderer)).toEqual(allAt(time));
+  });
+
+  it('turns at the start on a play from 0 s', async () => {
+    const renderer = await play('bounce', -1);
+    await advance(renderer, 3, STEP_SECONDS);
+    expect(await playheads(renderer)).toEqual(allAt(0.3));
+  });
+
+  // animation_player.cpp:509
+  it('runs back again when it resumes from a pause on the pass after its first turn', async () => {
+    const renderer = await play('bounce', -1);
+    await advance(renderer, 4, STEP_SECONDS);
+    await pause(renderer);
+    await act(() => transport.play());
+    await advance(renderer, 1, STEP_SECONDS);
+    expect(await playheads(renderer)).toEqual(allAt(0.3));
+  });
+
+  it('runs back when a ping-pong loop takes over from the Loop override', async () => {
+    const renderer = await play('bounce', -1);
+    await act(() => transport.setLoopOverride('loop'));
+    await advance(renderer, 4, STEP_SECONDS);
+    await act(() => transport.setLoopOverride('auto'));
+    await advance(renderer, 1, STEP_SECONDS);
+    expect(await playheads(renderer)).toEqual(allAt(0.5));
   });
 });

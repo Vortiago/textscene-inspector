@@ -18,6 +18,7 @@ import {
   seekAction,
   standAt,
   startAction,
+  startBackwardPass,
   startForwardPass,
   switchLoopForward,
 } from './actionHelpers';
@@ -165,6 +166,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
           startAction(action, { timeScale });
         }
         if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
+        // A forward pass that starts over leaves the action running, so `startAction` never sees its reset.
+        if (action) startBackwardPass(action);
         updateMixer(delta * Math.abs(speedScale), isPlayheadSet || clipChanged);
         if (action) {
           drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };

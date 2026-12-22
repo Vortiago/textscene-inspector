@@ -68,6 +68,9 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   style goes through `switchLoopForward`, which also drops an odd pass count that the old style
 >   left. A seek to the clip time the action stands on keeps its pass: a pause flushes that time to
 >   the transport, and a paused Godot player holds the key a discrete track last crossed.
+> - A ping-pong at a negative speed runs back from the clip time it stands on and turns at the start
+>   (`animation_player.cpp:190-200`). `startBackwardPass` sets its pass count and its spline end slopes
+>   before the first frame, since THREE mirrors the first pass of a backward start.
 > - A discrete value track that the registry pushes shows, on a return pass, the key the playhead
 >   last crossed, not the key at or before it. Godot sets each key as the playhead crosses it
 >   (`animation_mixer.cpp:1635-1646`). A discrete track that the mixer plays shows the key at or

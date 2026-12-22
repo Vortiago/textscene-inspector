@@ -29,13 +29,7 @@ export function startAction(action: AnimationAction, opts: ActionOpts = {}): voi
   action.setEffectiveWeight(weight);
   action.setEffectiveTimeScale(timeScale);
   action.play();
-  // THREE keeps the count at -1 on a first step back and reads -1 as a return pass (`_updateTime`).
-  if (timeScale < 0) startFirstPass(action);
-}
-
-function startFirstPass(action: AnimationAction): void {
-  const counted = action as unknown as CountsPasses;
-  if (counted._loopCount === -1) counted._loopCount = 0;
+  startBackwardPass(action);
 }
 
 /**
@@ -52,9 +46,10 @@ export function seekAction(action: AnimationAction, time: number, opts: ActionOp
   if (movesPlayhead) action.time = time;
 }
 
-/** The passes an action has finished, -1 before its first frame. THREE counts them in a private field and offers no reader. */
+/** The private fields THREE keeps a loop in. The count of finished passes is -1 before the first frame. */
 interface CountsPasses {
   _loopCount: number;
+  _setEndings(atStart: boolean, atEnd: boolean, pingPong: boolean): void;
 }
 
 /**
@@ -97,6 +92,23 @@ export function startForwardPass(action: AnimationAction): void {
 }
 
 /**
+ * Puts a backwards `LoopPingPong` that has not run on a forward pass (`animation_player.cpp:190-200`).
+ * @perFrame
+ */
+export function startBackwardPass(action: AnimationAction): void {
+  if (action.loop !== LoopPingPong || action.timeScale >= 0) return;
+  // On a first step back THREE keeps the count at -1, whose odd parity mirrors the pose.
+  if ((action as unknown as CountsPasses)._loopCount === -1) setPingPongPass(action, 0);
+}
+
+function setPingPongPass(action: AnimationAction, finishedPasses: number): void {
+  const passes = action as unknown as CountsPasses;
+  passes._loopCount = finishedPasses;
+  // THREE picks a spline's end slopes on the frame that leaves -1, which the write above skips.
+  passes._setEndings(true, true, true);
+}
+
+/**
  * Hands the action to the loop `applyLoop` sets, forward from the clip time it stands on. The pass
  * count outlives the loop that ran it, so an odd count of `LoopRepeat` passes would read as the
  * return pass of a `LoopPingPong`.
@@ -120,7 +132,7 @@ export function standAt(action: AnimationAction, drawn: { time: number; isOnRetu
     action.time = drawn.time;
     return;
   }
-  (action as unknown as CountsPasses)._loopCount = 1;
+  setPingPongPass(action, 1);
   action.time = action.getClip().duration - drawn.time;
 }
 
