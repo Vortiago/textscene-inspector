@@ -8,7 +8,7 @@ const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/ne
 /** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
 export const RECORD_TIMEOUT_MS = 90_000;
 
-/** Short enough to scroll the expanded panel, wide enough for the viewport help pill. */
+/** Short enough that the totals alone need scrolling, wide enough for the viewport help pill. */
 const GATE_VIEWPORT = { width: 1024, height: 480 };
 
 /** As `apps/textscene-web/public/_headers` sends it, so the run samples functions. */
@@ -66,9 +66,29 @@ async function measureAndExpandPanel(panel) {
     bottom: element.getBoundingClientRect().bottom,
     viewportHeight: element.ownerDocument.documentElement.clientHeight,
   }));
+  // Playwright scrolls a button into view for a click. Check the user's wheel before that can happen.
+  const page = panel.page();
+  const cell = await panel.getByTestId(PERFORMANCE_TESTIDS.frameMs).boundingBox();
+  await page.mouse.move(cell.x + cell.width / 2, cell.y + cell.height / 2);
+  await page.mouse.wheel(0, layout.viewportHeight);
+  const record = panel.getByRole('button', { name: 'Record run' });
+  const reachedRecord = await page
+    .waitForFunction(
+      ([overlay, button]) => {
+        const frame = overlay.getBoundingClientRect();
+        const control = button.getBoundingClientRect();
+        return control.top >= frame.top && control.bottom <= frame.bottom;
+      },
+      [await panel.elementHandle(), await record.elementHandle()],
+      { timeout: 5000 }
+    )
+    .then(
+      () => true,
+      () => false
+    );
   await resourceSummary(panel).click();
   await panel.getByRole('region', { name: 'Render resources' }).waitFor();
-  return layout;
+  return { ...layout, reachedRecord };
 }
 
 /** The issue link the panel offers after a recorded run, or the reason it shows instead. */
@@ -84,6 +104,7 @@ async function recordedIssue(panel) {
 
 /** Records the scenario's claims on `gate`. */
 export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics, layout }) {
+  gate.check(layout.reachedRecord, '[performance run] a wheel over the totals cannot reach Record run');
   gate.check(
     layout.contentWidth <= layout.width,
     `[performance run] ${layout.contentWidth}px of totals in a ${layout.width}px panel`

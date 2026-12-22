@@ -39,27 +39,44 @@ interface PerformancePanelProps {
   controls?: ReactNode;
 }
 
+/** Let the canvas take drags through the totals while the panel fits. */
+function scrollIfClipped(content: HTMLDivElement | null) {
+  const panel = content?.parentElement;
+  if (!panel || !content) return;
+  const observer = new ResizeObserver(() => {
+    panel.toggleAttribute(
+      'data-scrollable',
+      panel.scrollHeight > panel.clientHeight || panel.scrollWidth > panel.clientWidth
+    );
+  });
+  observer.observe(panel);
+  observer.observe(content);
+  return () => observer.disconnect();
+}
+
 /** Null `stats` is a profile that has not published its first window, which shows no `controls`. */
 export function PerformancePanel({ stats, loadMs = null, controls }: PerformancePanelProps) {
   return (
     <div className={styles.panel} data-testid={PERFORMANCE_TESTIDS.overlay}>
-      <Suspense fallback="Measuring…">
-        {stats ? <WindowTotals stats={stats} loadMs={loadMs} /> : 'Measuring…'}
-      </Suspense>
-      <Suspense fallback={null}>
-        <JobPanel report={stats?.jobs} />
-      </Suspense>
-      {stats?.resources && (
-        <Suspense fallback={null}>
-          <ResourcePanel resources={stats.resources} />
+      <div className={styles.content} ref={scrollIfClipped}>
+        <Suspense fallback="Measuring…">
+          {stats ? <WindowTotals stats={stats} loadMs={loadMs} /> : 'Measuring…'}
         </Suspense>
-      )}
-      {stats?.timings && (
         <Suspense fallback={null}>
-          <FrameTables steps={stats.timings.steps} />
+          <JobPanel report={stats?.jobs} />
         </Suspense>
-      )}
-      {stats && controls}
+        {stats?.resources && (
+          <Suspense fallback={null}>
+            <ResourcePanel resources={stats.resources} />
+          </Suspense>
+        )}
+        {stats?.timings && (
+          <Suspense fallback={null}>
+            <FrameTables steps={stats.timings.steps} />
+          </Suspense>
+        )}
+        {stats && controls}
+      </div>
     </div>
   );
 }
