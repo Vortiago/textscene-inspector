@@ -64,6 +64,19 @@ describe('warnOfDroppedFeatures', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it('warns again for another build of the same shader, which drops its own features', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const shader = generatedShader();
+    const [staticBuild, skinnedBuild] = [spatialFitting(), spatialFitting()];
+    warnOfDroppedFeatures(shader, staticBuild);
+    warnOfDroppedFeatures(shader, skinnedBuild);
+    fitPast(staticBuild, 1);
+
+    fitPast(skinnedBuild, 3);
+
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
   it('logs nothing for a program that stays past the units with every feature dropped', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const spatial = spatialFitting(() => false);
@@ -74,7 +87,7 @@ describe('warnOfDroppedFeatures', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('keeps the answer of the fit for the nodes handler', () => {
+  it('answers whether the program fits, as the fit it wraps does', () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const spatial = spatialFitting(() => false);
     warnOfDroppedFeatures(generatedShader(), spatial);

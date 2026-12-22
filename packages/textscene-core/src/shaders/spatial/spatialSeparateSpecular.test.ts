@@ -35,11 +35,11 @@ describe('the separate-specular draw of a translated surface', () => {
     expect(draw.material).toBe(draw.material);
   });
 
-  it("fits a program past the device's texture units through the surface's material", () => {
+  it("fits a program past the device's texture units through the surface's fit of the moment", () => {
     const material = materialOf(SCATTERS) as BoundNodeMaterial;
+    const separateSpecular = separateSpecularDrawOf(material)!.material as BoundNodeMaterial;
     const fit = vi.fn(() => true);
     material.onOverTextureUnits = fit;
-    const separateSpecular = separateSpecularDrawOf(material)!.material as BoundNodeMaterial;
     const rebuild = () => 16;
 
     separateSpecular.onOverTextureUnits?.(18, 16, rebuild);
