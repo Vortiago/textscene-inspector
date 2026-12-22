@@ -14,7 +14,7 @@ import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import type { Rgba } from '../../../../godot/math/math';
 import { ZERO_RECT, type Rect2 } from '../../../../godot/math/rect2';
 import type { Vector2 } from '../../../../godot/math/vector';
-import { SIZE_EXPAND_FILL, SizeFlags } from '../../../../godot/scene/control';
+import { SIZE_EXPAND_FILL, SIZE_SHRINK_BEGIN, SizeFlags } from '../../../../godot/scene/control';
 import { ContainerAlignment } from '../../../../godot/scene/container';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
 import type { NativeControlComponent } from '../../../../r3f/controls/ControlComponentRegistry';
@@ -76,10 +76,10 @@ import {
   COLOR_PICKER_PRESET_COLUMN_COUNT,
 } from '../../../../godot/scene/colorPicker';
 
-/** `SIZE_EXPAND_FILL`, `SIZE_SHRINK_CENTER` and `SIZE_SHRINK_BEGIN` (no flag set), as a scene line writes them. */
+/** The size flags the picker sets, as a scene line writes them. */
 const EXPAND_FILL = String(SIZE_EXPAND_FILL);
 const SHRINK_CENTER = String(SizeFlags.SHRINK_CENTER);
-const SHRINK_BEGIN = '0';
+const SHRINK_BEGIN = String(SIZE_SHRINK_BEGIN);
 
 const ICON_CENTRED = { icon_alignment: String(HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER) };
 const TEXT_LEFT = { alignment: String(HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT) };
