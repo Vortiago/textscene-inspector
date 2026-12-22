@@ -1380,7 +1380,7 @@ A **Shading language** function that applies one **Instruction** to a table of i
 _Avoid_: "golden" for a probe: a probe holds values, not an image.
 
 **Random program** (`apps/textscene-three-godot-shaders/tests/random/`):
-A **Probe** function that a seeded generator writes from the signatures of the transpiled **Instruction** rows, correct by type. The fixed-seed set runs on each pull request, and a program that differs from Godot is reduced to a small one that still differs.
+A **Probe** function that a seeded generator writes from the signatures of the transpiled **Instruction** rows, correct by type. The fixed-seed set runs on each pull request that changes code, and a program that differs from Godot is reduced to a small one that still differs.
 _Avoid_: "fuzz case": the programs are correct by type, and Godot accepts each one.
 
 **Corpus shader** (`apps/textscene-three-godot-shaders/tests/corpus/`):

@@ -19,7 +19,8 @@ Follow [Build from source](docs/development.md#build-from-source). `pnpm install
 
 The git hooks check each commit and push. `pnpm check` runs the push checks before a commit. CI
 runs the full gate on the pull request, or the document checks alone where only documents are new
-since code that passed. `pnpm validate` runs the full gate locally.
+since code that passed. "Checks" in [AGENTS.md](AGENTS.md) has the exceptions. `pnpm validate` runs
+the full gate locally.
 
 ## Open the pull request
 

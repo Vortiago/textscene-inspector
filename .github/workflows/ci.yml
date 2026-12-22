@@ -34,6 +34,8 @@ jobs:
           fetch-depth: 2
       # Unquoted paths, so a non-ASCII path still matches its pattern.
       - id: keys
+        env:
+          BASE_BRANCH: ${{ github.base_ref || 'main' }}
         run: git -c core.quotePath=false ls-tree -r HEAD | node scripts/ci/passKeys.mjs >> "$GITHUB_OUTPUT"
       # A fork reads no pass: an earlier commit of its own could edit this file to save a false one.
       - id: code-pass
@@ -41,7 +43,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .code-pass
-          key: code-pass-${{ github.base_ref || 'main' }}-${{ steps.keys.outputs.code-key }}
+          key: code-pass-${{ steps.keys.outputs.code-key }}
           lookup-only: true
       # A failed diff leaves an empty list, which runs every job. A move lists its old path too.
       - id: scope
@@ -751,7 +753,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .code-pass
-          key: code-pass-${{ github.base_ref || 'main' }}-${{ needs.changes.outputs.code-key }}
+          key: code-pass-${{ needs.changes.outputs.code-key }}
 
       - if: needs.visual-regression.result == 'success'
         run: mkdir .visual-pass && touch .visual-pass/passed

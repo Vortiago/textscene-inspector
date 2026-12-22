@@ -44,7 +44,8 @@ jobs:
           fi
           echo "measured=true" >> "$GITHUB_OUTPUT"
 
-      # A fork writes the artifact, so the pull request it names must have this run's head.
+      # A fork writes the artifact, so the pull request it names must have this run's head, or a newer one
+      # that adds documents alone: the CI run of that head builds no bundle to measure.
       - id: pull-request
         if: steps.head.outputs.measured == 'true'
         name: Check the pull request the measures name
@@ -53,10 +54,15 @@ jobs:
           base_sha=$(jq -er '.baseSha | select(test("^[0-9a-f]{40}$"))' head/pull-request.json)
           # The run's base, not the live one: a retargeted pull request was measured against the old base.
           base_ref=$(jq -er '.baseRef | select(test("^[A-Za-z0-9._/-]+$"))' head/pull-request.json)
-          pr=$(gh api "repos/$REPOSITORY/pulls/$number")
-          if [ "$(jq -r .head.sha <<< "$pr")" != "$HEAD_SHA" ]; then
-            echo "Pull request #$number has moved past $HEAD_SHA, so a newer run comments."
-            exit 0
+          live_head=$(gh api "repos/$REPOSITORY/pulls/$number" --jq .head.sha)
+          if [ "$live_head" != "$HEAD_SHA" ]; then
+            newer=$(gh api "repos/$REPOSITORY/compare/$HEAD_SHA...$live_head" \
+              --jq '.files[] | .filename, (.previous_filename // empty)')
+            scope=$(EVENT=pull_request node scripts/ci/changeScope.mjs <<< "$newer")
+            if ! grep -qx docs-only=true <<< "$scope"; then
+              echo "Pull request #$number has moved past $HEAD_SHA, so a newer run comments."
+              exit 0
+            fi
           fi
           {
             echo "number=$number"

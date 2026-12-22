@@ -25,7 +25,7 @@ function outcomeOf(result) {
  * `rerunAll`, when given, is the command the summary offers to rerun the whole plan.
  */
 export function runChecks(tag, plan, rerunAll) {
-  if (plan.length === 0) console.log(`${tag}: no check applies to these files. CI runs the full gate.`);
+  if (plan.length === 0) console.log(`${tag}: no check applies to these files. CI checks them.`);
   for (const [index, command] of plan.entries()) {
     console.log(`${tag}: ${commandLine(command)}`);
     // No shell: a changed path is an argument, and a shell would read its `&` or space as syntax.

@@ -112,6 +112,7 @@ describe.each([
 ])('the record of a %s pass', (_, name, condition) => {
   const lookup = jobs.changes.steps.find((step) => step.id === name);
   const save = jobs['ci-ok'].steps.find((step) => step.with?.key?.startsWith(`${name}-`));
+  const lookupTerms = lookup.if.split('&&').map((term) => term.trim());
 
   it('is saved at the path the lookup reads, which is part of the identity of a cache entry', () => {
     expect(save.with.path).toBe(lookup.with.path);
@@ -131,17 +132,35 @@ describe.each([
   });
 
   it('is read by no manual run, which runs every job', () => {
-    expect(lookup.if).toContain("github.event_name != 'workflow_dispatch'");
+    expect(lookupTerms).toContain("github.event_name != 'workflow_dispatch'");
   });
 
   it('is read by no pull request of a fork, whose earlier commit could save a false one', () => {
-    expect(lookup.if).toContain('!github.event.pull_request.head.repo.fork');
+    expect(lookupTerms).toContain('!github.event.pull_request.head.repo.fork');
   });
 });
 
-it('keeps the code pass of each base branch apart, since a job is ruled out by the diff from the base', () => {
-  const lookup = jobs.changes.steps.find((step) => step.id === 'code-pass');
-  expect(lookup.with.key).toMatch(/^code-pass-\$\{\{ github\.base_ref \|\| 'main' \}\}-/);
+it('keys the passes with the base branch, since a job is ruled out by the diff from the base', () => {
+  const keys = jobs.changes.steps.find((step) => step.id === 'keys');
+  expect(keys.env.BASE_BRANCH).toBe("${{ github.base_ref || 'main' }}");
+});
+
+describe('the changes job', () => {
+  it('gives each scope as its output of the same name, and rules the goldens out after a golden pass', () => {
+    const scopes = Object.keys(changeScope({ event: 'push', changedPaths: [], codePassed: false }));
+    const outputs = Object.fromEntries(scopes.map((name) => [name, jobs.changes.outputs[name]]));
+    expect(outputs).toEqual({
+      ...Object.fromEntries(scopes.map((name) => [name, `\${{ steps.scope.outputs.${name} }}`])),
+      visual: "${{ steps.visual-pass.outputs.cache-hit == 'true' && 'false' || steps.scope.outputs.visual }}",
+    });
+  });
+
+  it('hands the scope script the event and the hit of the code pass', () => {
+    expect(jobs.changes.steps.find((step) => step.id === 'scope').env).toEqual({
+      EVENT: '${{ github.event_name }}',
+      CODE_PASSED: '${{ steps.code-pass.outputs.cache-hit }}',
+    });
+  });
 });
 
 const hasJq = spawnSync('jq', ['--version']).status === 0;

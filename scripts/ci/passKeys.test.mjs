@@ -9,8 +9,8 @@ const TREE = [entry('a1', 'README.md'), entry('b1', RENDERER), entry('c1', 'scri
 
 /** The keys of `TREE` that stay the same after `change` replaces, adds or removes lines. */
 function keptKeys(change) {
-  const before = passKeys(TREE.join('\n'));
-  const after = passKeys(change(TREE).join('\n'));
+  const before = passKeys(TREE.join('\n'), 'main');
+  const after = passKeys(change(TREE).join('\n'), 'main');
   return Object.keys(before).filter((name) => before[name] === after[name]);
 }
 
@@ -34,11 +34,22 @@ describe('passKeys', () => {
     expect(keptKeys(change)).toEqual(kept);
   });
 
-  it('gives each key as a SHA-256 in hex, safe in a cache key', () => {
-    for (const key of Object.values(passKeys(TREE.join('\n')))) expect(key).toMatch(/^[0-9a-f]{64}$/);
+  it('keeps the code pass of each base branch apart, and shares the golden pass', () => {
+    const [main, stacked] = ['main', 'feature/a'].map((branch) => passKeys(TREE.join('\n'), branch));
+    expect(stacked['code-key']).not.toBe(main['code-key']);
+    expect(stacked['visual-key']).toBe(main['visual-key']);
+  });
+
+  it('gives each key as a SHA-256 in hex, safe in a cache key for a branch name with a comma', () => {
+    const keys = Object.values(passKeys(TREE.join('\n'), 'fix/a,b'));
+    for (const key of keys) expect(key).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('refuses an empty listing, whose key every broken checkout would share (edge case)', () => {
-    expect(() => passKeys('')).toThrow('expected the listing of a git tree, got nothing');
+    expect(() => passKeys('', 'main')).toThrow('expected the listing of a git tree, got nothing');
+  });
+
+  it('refuses a missing base branch, for which all branches would share a pass (edge case)', () => {
+    expect(() => passKeys(TREE.join('\n'), undefined)).toThrow('expected the name of the base branch');
   });
 });
