@@ -9,7 +9,7 @@ renders_as: nothing (a transform-only modifier that edits the pose of the Skelet
 
 # CopyTransformModifier3D
 
-Copies a reference bone's or node's transform onto an apply bone, masked per component and per axis by its `settings/<i>/` entries. The Skeleton3D pass runs the copy on the file pose, in child order, and the result feeds the skin only. `active`, `influence`, `amount`, `relative`, `additive`, `invert` and a reference node act as `_process_copy` reads them. The fixture's ribbon bends a second time where b4 takes the turn of b2.
+Copies a reference bone's or node's transform onto an apply bone, masked per component and per axis by its `settings/<i>/` entries. Skeleton3D runs the copy in child order on the file pose and after animation tracks. Skinned meshes and bone attachments follow the result, including in an instanced GLB. `active`, `influence`, `amount`, `relative`, `additive`, `invert` and a reference node act as `_process_copy` reads them. The fixture's ribbon bends a second time where b4 takes the turn of b2.
 
 ## Linting
 
@@ -33,5 +33,4 @@ The parser reads `active`, `influence`, `setting_count` and every `settings/<i>/
 
 ## Known limitations
 
-- **Not drawn** A CopyTransformModifier3D under a Skeleton3D inside an instanced GLB changes nothing, where Godot runs it.
 - **Approximated** A reference below an attachment can read its initial seat or authored transform, where Godot reads the seat from the previous update.

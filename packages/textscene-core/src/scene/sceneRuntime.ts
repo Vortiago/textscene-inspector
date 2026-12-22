@@ -13,6 +13,7 @@ export interface SceneTreeNode {
   readonly name: string;
   /** The Godot class, the sub-scene root's where an instance merged into it. */
   readonly type: string;
+  readonly importedFrame: boolean;
   readonly rawProperties: Readonly<Record<string, string>>;
   readonly childNames: readonly string[];
   /** The resource an `ExtResource` or `SubResource` of the node's own texts names, or null with none. */

@@ -1,3 +1,5 @@
+import type { FrameTimings } from './frameStats.js';
+
 /** A time whose measure has not arrived yet. */
 export const PENDING = '–';
 
@@ -30,4 +32,29 @@ export function formatBytes(bytes: number | null): string {
   if (bytes < 1024) return `${formatCount(bytes)} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+/** @canonical Positional shadows in the Performance panel and a recorded run */
+export function formatPositionalShadows(
+  timings: Pick<
+    FrameTimings,
+    'positionalShadowUpdatesPerFrame' | 'positionalShadowReusesPerFrame' | 'tightShadowUpdatesPerFrame'
+  >
+): string | null {
+  const {
+    positionalShadowUpdatesPerFrame: updates,
+    positionalShadowReusesPerFrame: reused,
+    tightShadowUpdatesPerFrame: tight,
+  } = timings;
+  if (!updates && !reused) return null;
+  const detail = tight ? ' (' + formatCount(tight) + ' tightly culled)' : '';
+  return (
+    'Positional shadows · ' +
+    formatCount(updates) +
+    ' updated' +
+    detail +
+    ', ' +
+    formatCount(reused) +
+    ' reused'
+  );
 }

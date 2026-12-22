@@ -1,3 +1,4 @@
+import { isSkeleton3D } from '../../skeleton3d/isSkeleton3D';
 import { nodePathLiteral } from '../../../../godot/variant/variantParser.js';
 import { parentPathOf, pathBetween } from '../../../../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -114,7 +115,7 @@ class Attachment {
   private skeleton(load?: Load): LiveLink | null {
     if (this.state.useExternalSkeleton) return this.cachedExternal ?? this.updateExternal(load);
     const parent = this.parent(load);
-    return parent?.step.node.type === 'Skeleton3D' ? parent : null;
+    return parent && isSkeleton3D(parent.step) ? parent : null;
   }
 
   private parent(load?: Load): LiveLink | null {
@@ -131,7 +132,7 @@ class Attachment {
         : { depth: 1, exists: (path: string) => !!this.tree.at(path) };
       const path = resolveLiteralOnLiveTree(this.link.path, literal, this.tree, boundary);
       const target = path ? this.tree.at(path) : null;
-      this.cachedExternal = target?.step.node.type === 'Skeleton3D' ? target : null;
+      this.cachedExternal = target && isSkeleton3D(target.step) ? target : null;
     } else {
       const parent = this.parent(load);
       this.cachedExternal = parent ? (this.attachments.get(parent.path)?.updateExternal(load) ?? null) : null;
@@ -179,7 +180,7 @@ export function loadAttachments(
   const pending: { order: readonly number[]; apply(): void }[] = [];
   tree.fold<void, void>(undefined, (link, _, descend) => {
     const type = link.step.node.type;
-    if (type === 'Skeleton3D' || type === 'BoneAttachment3D') entered.set(link.path, entered.size);
+    if (isSkeleton3D(link.step) || type === 'BoneAttachment3D') entered.set(link.path, entered.size);
     if (type === 'BoneAttachment3D') {
       const target = new Attachment(link, tree, rigAt, attachments, connect);
       attachments.set(link.path, target);
@@ -192,7 +193,7 @@ export function loadAttachments(
           },
         });
       }
-    } else if (link.step.node.type === 'Skeleton3D') {
+    } else if (isSkeleton3D(link.step)) {
       const history = (link.step.node.properties as Skeleton3DProperties).poseOverrides;
       for (const layer of history?.layers ?? []) {
         const load = attachmentLoad(link, tree, layer);
@@ -208,7 +209,7 @@ export function loadAttachments(
       if (parent) modified.add(parent);
     }
     descend();
-    if (type === 'Skeleton3D') ready.push(link);
+    if (isSkeleton3D(link.step)) ready.push(link);
   });
   pending.sort((a, b) => compareLoadOrder(a.order, b.order));
   for (const step of pending) step.apply();
@@ -226,29 +227,37 @@ export function loadAttachments(
     driven.add(binding.skeleton.path);
   }
   const readsScene = crossesRigs || modified.size > 0 || !!prepareRelays;
+  const build = (placement: NodePatches) =>
+    writeAttachmentPoses(
+      tree,
+      placement,
+      bindings,
+      rigAt,
+      driven,
+      {
+        entered,
+        ready,
+        modified,
+        readsScene,
+      },
+      prepareRelays
+    );
   const updates =
-    driven.size || (bindings.size && readsScene)
-      ? writeAttachmentPoses(
-          tree,
-          driven.size ? patches : followers,
-          bindings,
-          rigAt,
-          driven,
-          {
-            entered,
-            ready,
-            modified,
-            readsScene,
-          },
-          prepareRelays
-        )
-      : undefined;
+    driven.size || (bindings.size && readsScene) ? build(driven.size ? patches : followers) : undefined;
+  // Without an attachment, only a clip moving a modifier input needs a spatial frame.
+  let playback: typeof updates;
+  const spatialFrame =
+    updates?.spatialFrame ??
+    (modified.size
+      ? (path: string, tracks: ReadonlySet<string>) =>
+          modified.has(path) ? (playback ??= build(patches)).spatialFrame(path, tracks) : undefined
+      : undefined);
   const poses = new Map<string, LoadedPose>();
   for (const [path, rig] of loading) {
     const pose = rig.result();
     if (pose) poses.set(path, pose);
   }
-  return { bindings, poses, updates, hasDriver: driven.size > 0 };
+  return { bindings, poses, updates, spatialFrame, hasDriver: driven.size > 0 };
 }
 
 const bindingsOf = perObject((tree: LiveTree) =>
@@ -256,7 +265,7 @@ const bindingsOf = perObject((tree: LiveTree) =>
     let independent: ReturnType<typeof loadAttachments> | undefined;
     const byPlacement = perObject((patches: NodePatches) => {
       const result = loadAttachments(tree, patches, undefined, followers);
-      if (!result.hasDriver) independent = result;
+      if (!result.hasDriver && (result.updates || !result.spatialFrame)) independent = result;
       return result;
     });
     return (patches: NodePatches) => independent ?? byPlacement(patches);

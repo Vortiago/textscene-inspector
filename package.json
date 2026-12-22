@@ -83,6 +83,7 @@
     "ref:replay": "node scripts/godot-ref/replay.mjs",
     "ref:ours": "node scripts/godot-ref/capture-ours.mjs",
     "ref:diff": "node scripts/godot-ref/diff.mjs",
+    "ref:compare": "node scripts/godot-ref/compare.mjs",
     "showcase:regen": "node scripts/showcase/regenerate.mjs",
     "drive:vscode": "node scripts/vscode/drive-vscode.mjs",
     "drive:vscode:diff": "node scripts/vscode/ink-diff.mjs",

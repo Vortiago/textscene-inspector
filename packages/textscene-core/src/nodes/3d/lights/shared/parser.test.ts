@@ -27,6 +27,16 @@ describe('Base Light Parser', () => {
       expect(parseBaseLightWithNormalBias({ light_bake_mode: 'static' }).light_bake_mode).toBe(2);
     });
 
+    it('keeps high render layers and a zero shadow caster mask distinct', () => {
+      expect(
+        parseBaseLightWithNormalBias({ light_cull_mask: '2147483648', shadow_caster_mask: '0' })
+      ).toMatchObject({
+        light_cull_mask: 0x80000000,
+        shadow_caster_mask: 0,
+      });
+      expect(parseBaseLightWithNormalBias({ shadow_caster_mask: '-1' }).shadow_caster_mask).toBe(0xffffffff);
+    });
+
     it('reads the VisualInstance3D layers, which a ReflectionProbe cull_mask tests', () => {
       expect(parseBaseLightWithNormalBias({ layers: '2' }).layers).toBe(2);
       expect(parseBaseLightWithNormalBias({}).layers).toBe(1);

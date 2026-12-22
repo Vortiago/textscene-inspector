@@ -3,7 +3,7 @@ import { ControlCanvasSpace } from './ControlCanvasSpace.js';
 import { Fragment, memo, useCallback, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { SceneScope, TscnNode } from '../parser/types.js';
-import type { LiveNode } from '../resources/liveNode.js';
+import { instanceHeadingOf, type LiveNode } from '../resources/liveNode.js';
 import { belowRoot, joinPath } from '../utils/nodePath.js';
 import { canvasLayerRanks, ysortsChildren } from './canvasPaintOrder.js';
 import { isCanvasLayerType } from './canvasItemClass.js';
@@ -30,7 +30,6 @@ import {
   childOrders,
   TreeOrderProvider,
   useTreeOrder,
-  type TreeOrder,
 } from './contexts/TreeOrderContext.js';
 import { VisibilityParentScope } from './visibilityRange/VisibilityParentContext.js';
 import {
@@ -48,7 +47,6 @@ import {
 } from './useLiveSceneTree.js';
 import { RelayTarget } from './animation/RelayTarget.js';
 import { useDispatchedNode } from './liveNodePatches.js';
-import { useResourceLoader } from '../resources/ResourceLoaderContext.js';
 import { resolveInstancePath } from '../resources/SubResourceResolver.js';
 import { useInstancedScene } from './hooks/useInstancedScene.js';
 import { SceneResourcesProvider, useSceneResources } from './SceneResourcesContext.js';
@@ -66,11 +64,7 @@ import {
   useParentSpaceFamily,
   WorldRoot,
 } from './parentSpaceScope.js';
-import { GlbInstanceProvider } from './internal/glb-scene-root/GlbInstanceContext.js';
-import { glbHostChildrenInOrder } from './internal/glb-scene-root/glbHierarchy.js';
-import { useGlb } from '../resources/useGlb.js';
-import { GlbRootNode } from './internal/glb-scene-root/GlbRootNode.js';
-import { loneGlbRootPath } from '../resources/glbSceneRoot.js';
+import { isAuthored, type LiveChildGroup } from './liveSceneTree.js';
 import { prefetchCsgModule } from './csg/csgModule.js';
 import { warn } from '@textscene/utils/logger';
 import { usePlaceViewport } from './contexts/ViewportPassRegistryContext.js';
@@ -167,6 +161,7 @@ export const NodeDispatcher = memo(function NodeDispatcher({ nodes }: NodeDispat
 });
 
 interface DispatchedNodeProps {
+  groups?: readonly LiveChildGroup[];
   node: LiveNode;
   path: string;
 }
@@ -175,11 +170,15 @@ interface DispatchedNodeProps {
  * Sends a node with an `instance` ref to `InstancedNode` and every other node to
  * `PlainNode`. It holds no hooks, so the branch is free of rules-of-hooks concerns.
  */
-export const DispatchedNode = memo(function DispatchedNode({ node, path }: DispatchedNodeProps): ReactNode {
+export const DispatchedNode = memo(function DispatchedNode({
+  node,
+  path,
+  groups,
+}: DispatchedNodeProps): ReactNode {
   const dispatched = node.instance ? (
     <InstancedNode node={node} path={path} />
   ) : (
-    <PlainNode node={node} path={path} />
+    <PlainNode node={node} path={path} groups={groups} />
   );
 
   const scoped = node.scope ? (
@@ -213,36 +212,14 @@ function OwnResourceScope({ scope, children }: { scope: SceneScope; children: Re
   );
 }
 
-/**
- * The node without the children `isDropped` names, and the same reference when it names none, so
- * the `useMemo([node])`s in `PlainNode` stay valid. `some` comes before `filter` since most nodes
- * drop nothing.
- */
-function withoutChildrenWhere(node: TscnNode, isDropped: (child: TscnNode) => boolean): TscnNode {
-  if (!node.children.some(isDropped)) return node;
-  return { ...node, children: node.children.filter((child) => !isDropped(child)) };
-}
-
-/**
- * The node without its deep children, whose parent path descends into this
- * instance's content. Here they would take the instance's transform, so they render
- * nowhere. `GlbInstanceProvider` still gets them all, and `GlbAttachedChildren` mounts each
- * typed one under the GLB object its path names.
- */
-function withoutDeepChildren(node: TscnNode): TscnNode {
-  return withoutChildrenWhere(node, (child) => !!child.instanceSubPath);
-}
-
-/** An override adds no node (packed_scene.cpp:280-283). */
-function withoutPropertyOverrides(node: TscnNode): TscnNode {
-  return withoutChildrenWhere(node, (child) => child.overridesExistingNode === true);
+// Overrides add no node, and deep children mount under their GLB targets (packed_scene.cpp:280-283).
+function isDirectChild(child: TscnNode) {
+  return !child.instanceSubPath && !child.overridesExistingNode;
 }
 
 interface PlainNodeProps extends DispatchedNodeProps {
   /** Extra rendered subtree appended after the node's own inline children. */
   children?: ReactNode;
-  /** Where the inline children take their tree order from. The node's own order by default. */
-  inlineChildrenOrder?: TreeOrder;
 }
 
 /**
@@ -250,17 +227,22 @@ interface PlainNodeProps extends DispatchedNodeProps {
  * component, with its inline children and the `extraChildren` of the instance
  * fallback. A merged instance root renders here like an authored node.
  */
-function PlainNode({
-  node: authored,
-  path,
-  children: extraChildren,
-  inlineChildrenOrder,
-}: PlainNodeProps): ReactNode {
+function PlainNode({ node: authored, path, groups, children: extraChildren }: PlainNodeProps): ReactNode {
   // A RemoteTransform target and a path-mode CSGPolygon3D read what the live scene passes bind
   // at their path, since a sub-scene's node is shared by every instance of it (ADR-0060).
-  const { node, followsRelay } = useDispatchedNode(authored, path);
+  const { node: componentNode, followsRelay } = useDispatchedNode(authored, path);
+  // The host heading keeps its parent space and the inline order that index= gives it.
+  const node = useMemo(() => {
+    if (!authored.glbHost || !groups) return componentNode;
+    const children = groups.filter(isAuthored).flatMap((group) => group.children.filter(isDirectChild));
+    return instanceHeadingOf(componentNode, children);
+  }, [componentNode, authored.glbHost, groups]);
   const ownOrder = useTreeOrder();
-  const inlineBase = inlineChildrenOrder ?? ownOrder;
+  const groupOrders = useMemo(
+    () => (authored.glbHost ? childOrders(ownOrder, 2) : null),
+    [ownOrder, authored.glbHost]
+  );
+  const inlineBase = groupOrders?.[INSTANCING_SCENE_NODES] ?? ownOrder;
   const inlineOrders = useMemo(
     () => childEnterOrders(inlineBase, node.children),
     [inlineBase, node.children]
@@ -283,9 +265,9 @@ function PlainNode({
   // A viewport takes its place in the pass order from here: a Control-only one mounts its pass
   // outside this walk.
   usePlaceViewport(isViewportBoundary(node.type) ? path : null);
-  useNoComponentReport(path, node.type);
+  useNoComponentReport(path, componentNode.type);
 
-  if (!drawsInWorkspace(node.type, workspace))
+  if (!drawsInWorkspace(componentNode.type, workspace))
     return <UndrawnNodeChildren node={node} path={path} frames={childFrames} />;
 
   const sortsChildren = ysortsChildren(node);
@@ -308,8 +290,16 @@ function PlainNode({
   if (node.children.length > 0 || sortsChildren) {
     // The world walk sorts the children of any `y_sort_enabled` item, as `CanvasItem` does
     // (`canvas_item.cpp:706-709`), with the rows and children a TileMap or TileMapLayer adds.
+    const inline = sortsChildren ? <YSortDispatcher node={node} /> : inlineChildren;
+    // Direct children take the heading's scope. Imported objects resolve visibility as Node3D.
     children.push(
-      <Fragment key="__inline">{sortsChildren ? <YSortDispatcher node={node} /> : inlineChildren}</Fragment>
+      authored.glbHost ? (
+        <VisibilityParentScope key="__inline" node={node} path={path}>
+          {inline}
+        </VisibilityParentScope>
+      ) : (
+        <Fragment key="__inline">{inline}</Fragment>
+      )
     );
   }
   if (extraChildren) {
@@ -322,8 +312,8 @@ function PlainNode({
     );
   }
 
-  const drawn = (
-    <GuardedNodeComponent node={node}>
+  const component = (
+    <GuardedNodeComponent node={componentNode}>
       {children.length > 0 ? (
         /* Only the immediate SpriteBase3D parent supplies the accumulated tint (sprite_3d.cpp:75). */
         <SpriteBase3DChildAccum node={node}>
@@ -339,12 +329,17 @@ function PlainNode({
       ) : null}
     </GuardedNodeComponent>
   );
+  const drawn = groupOrders ? (
+    <TreeOrderProvider order={[...groupOrders[GLB_OBJECTS]!, 0]}>{component}</TreeOrderProvider>
+  ) : (
+    component
+  );
   // The wrapper is registered both ways: the pointer root resolves a hit mesh to
   // its nearest registered ancestor, and the highlights find a path's Object3D.
   return (
     <ParentSpaceScope node={node}>
       <NodePathProvider path={path}>
-        <VisibilityParentScope node={node} path={path}>
+        <VisibilityParentScope node={componentNode} path={path}>
           {/* paint-order-safe: the selection wrapper, outside the item's own group,
             which `<CanvasItem2D>` renders nearer to every mesh. A type that draws
             without that ritual takes its key from `useCanvasKeyOfNode`. */}
@@ -361,7 +356,7 @@ function PlainNode({
                 <ParentTypeProvider value={node.type}>
                   <ControlCanvasSpace node={node} path={path}>
                     {followsRelay ? (
-                      <RelayTarget path={path} node={node}>
+                      <RelayTarget path={path} node={componentNode}>
                         {drawn}
                       </RelayTarget>
                     ) : (
@@ -408,17 +403,6 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
   const result = useInstancedScene(instanceRef, externalResources, loadPath);
   const loadedScene = result.status === 'loaded' ? (result.value ?? null) : null;
 
-  // The scenes that enclose the content of a `.glb` instance. A stable identity,
-  // since it keys the provider below.
-  const contentScenePaths = useMemo(
-    () => (loadPath ? [...enclosingScenePaths, loadPath] : enclosingScenePaths),
-    [enclosingScenePaths, loadPath]
-  );
-
-  // The same merge the tree, inspector and panels make. `effective !== node`
-  // means a single root `.tscn` merged in. A `.glb` or a refused scene returns `node`.
-  // The live tree hands back the same step until a load changes it, so a hover elsewhere
-  // does not re-merge this subtree.
   const scope = useMemo<SceneScope>(
     () => ({ ...ambientScope, instancedScenePaths: enclosingScenePaths }),
     [ambientScope, enclosingScenePaths]
@@ -431,24 +415,11 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
     if (isRefused) warn(`[NodeDispatcher] "${path}" instances ${scenePath}, which Godot refuses`);
   }, [isRefused, path, scenePath]);
 
-  const glbPath = loneGlbRootPath(loadedScene?.nodes ?? []);
-  // Loaded here, not by the GLB root, for its objects: the host children move to their `index=`
-  // among them (`packed_scene.cpp:541-544`). The root takes this load.
-  const glb = useGlb(glbPath);
-  const loader = useResourceLoader();
-  // Memoized: `PlainNode` memoizes a subtree scan on node identity, and a stripped node is a new
-  // object. The order is read only for a child that states an `index=`, from the loader's template,
-  // whose children every consumer of the GLB shares.
-  const shallow = useMemo(() => {
-    const stripped = withoutDeepChildren(glbPath !== undefined ? withoutPropertyOverrides(node) : node);
-    if (!glb.value || !stripped.children.some((child) => child.index !== undefined)) return stripped;
-    const objects = (glbPath && loader?.glbMeshes.getCached(glbPath)) || glb.value;
-    return { ...stripped, children: glbHostChildrenInOrder(objects, stripped.children) };
-  }, [node, glbPath, glb.value, loader]);
-  // What the node draws while its instanced scene is unknown or missing. Memoized like `shallow`.
-  const held = useMemo(() => withoutDeepChildren(withoutPropertyOverrides(node)), [node]);
-  const order = useTreeOrder();
-  const groupOrders = useMemo(() => childOrders(order, 2), [order]);
+  const held = useMemo(
+    () =>
+      node.children.every(isDirectChild) ? node : { ...node, children: node.children.filter(isDirectChild) },
+    [node]
+  );
   // Unresolvable ref, cycle, refused scene or failed load: keep the node visible with a magenta
   // placeholder child, matching the missing-texture UX. Godot's editor makes a `MissingNode` here
   // (`packed_scene.cpp:267-269`), which the host's own children hang below.
@@ -469,34 +440,12 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
   if (effective !== node) {
     return (
       <InstanceOwnerProvider path={belowRoot(path)} editablePaths={loadedScene.editableInstances}>
-        <DispatchedNode node={effective} path={path} />
+        <DispatchedNode node={effective} path={path} groups={step.groups} />
       </InstanceOwnerProvider>
     );
   }
 
-  // Not merged and not a GLB, so the live tree and the loader disagree on this scene: draw the
-  // node as authored, not a non-GLB root through the GLB mount.
-  if (glbPath === undefined) return <PlainNode node={held} path={path} />;
-
-  // A `.glb` mounts at this node's path.
-  return (
-    <InstanceOwnerProvider path={belowRoot(path)} editablePaths={loadedScene.editableInstances}>
-      <GlbInstanceProvider node={node} path={path} glb={glb}>
-        <PlainNode node={shallow} path={path} inlineChildrenOrder={groupOrders[INSTANCING_SCENE_NODES]!}>
-          <SceneResourcesProvider
-            internalResources={loadedScene.internalResources}
-            externalResources={loadedScene.externalResources}
-          >
-            <InstancedScenePathsProvider paths={contentScenePaths}>
-              <TreeOrderProvider order={[...groupOrders[GLB_OBJECTS]!, 0]}>
-                <GlbRootNode node={loadedScene.nodes[0]!} />
-              </TreeOrderProvider>
-            </InstancedScenePathsProvider>
-          </SceneResourcesProvider>
-        </PlainNode>
-      </GlbInstanceProvider>
-    </InstanceOwnerProvider>
-  );
+  return <PlainNode node={held} path={path} />;
 }
 
 /** `children` in `frame`, or as they are where they read the paint pass themselves. */

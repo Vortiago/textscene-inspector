@@ -1,5 +1,5 @@
 import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { transform3DFromTransform2D } from '../../../../godot/math/transform3d';
 import type * as THREE from 'three';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
@@ -32,6 +32,7 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
   const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, particles && process !== null));
   // A callback ref, not useRef: the emission transform is sampled once the anchor has a world matrix.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
+  const pixelsRef = useRef<THREE.Group>(null);
   const canvasTransform = useCanvasTransform(anchor, node);
   const emissionTransform = useMemo(
     () => canvasTransform && transform3DFromTransform2D(canvasTransform),
@@ -61,6 +62,7 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
   // Godot adds the particles command before any particle shows (`gpu_particles_2d.cpp:728`).
   return (
     <CanvasMeshBody
+      pixelsRef={pixelsRef}
       node={node}
       props={props}
       texture={texture}
@@ -70,8 +72,10 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
     >
       {/* The emitter's own place in its canvas, which the emission transform samples. */}
       <CanvasItemGroup ref={setAnchor} name={`${node.name}_Emitter`} />
-      {emitter && process && emissionTransform && (
+      {emitter && process && emissionTransform && anchor && (
         <emitter.ParticleSettle
+          anchor={anchor}
+          draw={pixelsRef}
           properties={props}
           process={process}
           emissionTransform={emissionTransform}

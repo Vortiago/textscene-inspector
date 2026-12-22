@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  isAuthored,
   liveNodeChain,
   resolveLiveEntry,
   type LiveChildGroup,
@@ -15,10 +16,12 @@ import { collectLiveNodes } from './testing/liveTreeNodes';
 import { liveNodeAt, contextOver, sceneCacheOver, stepOver } from './liveSceneTree.testkit';
 import { NOTHING_CACHED } from './cacheSources';
 import type { TscnNode, TscnScene, TscnExternalResource, TscnInternalResource } from '../parser/types';
+import { synthesiseGLBScene } from '../resources/processors/createSceneProcessor';
 import { subResource } from '../testing/subResource';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
 // The Instance root merge parses a sub-scene root with the Node parser when its type has none.
 import '../nodes/node/index';
+import '../nodes/base/node3d/index';
 
 function makeNode(name: string, type: string, extras: Partial<TscnNode> = {}): TscnNode {
   return { rawProperties: {}, name, type, children: [], properties: {}, ...extras };
@@ -182,7 +185,38 @@ describe('the step node — identity contract', () => {
     expect(stepOver(node, scopeOf(res), NOTHING_CACHED).node).toBe(node);
   });
 
-  it('returns the SAME node reference for a lone GLBSceneRoot sub-scene (fallback)', () => {
+  it.each([false, true])('collapses one GLB root with the host children (inherited %s)', (inherited) => {
+    const path = 'res://m.glb';
+    const scene = 'res://model.tscn';
+    const children = [
+      makeNode('Mesh', 'Node', { overridesExistingNode: true, rawProperties: { visible: 'false' } }),
+      makeNode('Lamp', 'OmniLight3D', { instanceSubPath: 'Mesh' }),
+    ];
+    const base = makeNode('Base', 'Node3D', { instance: 'ExtResource("mesh")', children });
+    const host = makeNode('Model', 'Node', {
+      instance: 'ExtResource("1")',
+      rawProperties: { visible: 'false' },
+      properties: { visible: false },
+      children: inherited ? [] : children,
+    });
+    const ctx = contextOver(scopeOf([ext('1', inherited ? scene : path)]), {
+      [path]: synthesiseGLBScene(path),
+      [scene]: { ...INSTANTIABLE_SCENE, nodes: [base], ...scopeOf([ext('mesh', path)]) },
+    });
+    const entry = resolveLiveEntry('Model', [host], ctx)!;
+    expect(entry.instanceRef).toBe(host.instance);
+    expect(entry.node.instance).toBeUndefined();
+    expect(entry.node).toMatchObject({
+      name: 'Model',
+      type: 'GLBSceneRoot',
+      rawProperties: host.rawProperties,
+      properties: { glbPath: path, visible: false },
+      children,
+    });
+    if (!inherited) expect(entry.node.children).toBe(children);
+  });
+
+  it('keeps the host when the synthetic root has no GLB path', () => {
     const node = makeNode('X', 'Node3D', { instance: 'ExtResource("1")' });
     const res = [ext('1', 'res://m.glb')];
     expect(stepOver(node, scopeOf(res), sceneCacheOver({ 'res://m.glb': single('GLBSceneRoot') })).node).toBe(
@@ -687,5 +721,24 @@ describe("the step — internalResources scope (a sub-scene's own SubResource po
     expect(merged2.scope.internalResources).toBe(bInternal);
     expect(merged2.scope.internalResources).not.toBe(aInternal);
     expect(merged2.scope.internalResources).not.toBe(hostInternal);
+  });
+});
+
+describe('isAuthored', () => {
+  const group = { children: [], scope: NO_POOLS };
+  const glb = new THREE.Group();
+
+  it('includes the merged children of a sub-scene', () => {
+    expect(isAuthored({ ...group, origin: 'merged' })).toBe(true);
+  });
+
+  it('excludes imported objects and internal children', () => {
+    expect(isAuthored({ ...group, origin: 'merged', glb })).toBe(false);
+    expect(isAuthored({ ...group, origin: 'front' })).toBe(false);
+    expect(isAuthored({ ...group, origin: 'tiles' })).toBe(false);
+  });
+
+  it('includes an inline child interleaved with GLB objects (edge case)', () => {
+    expect(isAuthored({ ...group, origin: 'inline', glb })).toBe(true);
   });
 });

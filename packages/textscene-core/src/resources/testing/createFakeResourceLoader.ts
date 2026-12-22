@@ -34,6 +34,7 @@ export interface FakeProcessor<T> {
   // Public ResourceProcessor<T> surface consumed by useResource:
   request(path: string): void;
   getCached(path: string): T | null | undefined;
+  getReloading(path: string): T | undefined;
   isCached(path: string): boolean;
   isLoading(path: string): boolean;
   clearCache(path?: string): void;
@@ -96,6 +97,7 @@ function taggingLoadedGlbs(processor: FakeProcessor<THREE.Object3D>): FakeProces
 function makeFakeProcessor<T>(eventBus: ResourceEventBus, type: ResourceType): FakeProcessor<T> {
   const cache = new Map<string, T | null>();
   const pinCounts = new Map<string, number>();
+  const reloading = new Map<string, T>();
   let requestImpl: (path: string) => void = () => {};
   // The real clear, over an empty in-flight map: loads here settle through
   // `_resolve` and `_fail`, so nothing is ever in flight.
@@ -115,7 +117,15 @@ function makeFakeProcessor<T>(eventBus: ResourceEventBus, type: ResourceType): F
     isLoading(_path: string): boolean {
       return false;
     },
-    clearCache,
+    clearCache(path) {
+      if (path === undefined) reloading.clear();
+      else {
+        const value = cache.get(path);
+        if (value != null && pinCounts.has(path)) reloading.set(path, value);
+      }
+      clearCache(path);
+    },
+    getReloading: (path) => reloading.get(path),
     getCacheSize(): number {
       return cache.size;
     },
@@ -124,20 +134,25 @@ function makeFakeProcessor<T>(eventBus: ResourceEventBus, type: ResourceType): F
     },
     unpin(path: string): void {
       const count = pinCounts.get(path) ?? 0;
-      if (count <= 1) pinCounts.delete(path);
-      else pinCounts.set(path, count - 1);
+      if (count <= 1) {
+        pinCounts.delete(path);
+        reloading.delete(path);
+      } else pinCounts.set(path, count - 1);
     },
     setRequestImpl(impl: (path: string) => void): void {
       requestImpl = impl;
     },
     seed(path: string, value: T | null): void {
+      reloading.delete(path);
       cache.set(path, value);
     },
     _resolve(path: string, value: T): void {
+      reloading.delete(path);
       cache.set(path, value);
       eventBus.emit<T>(type, 'loaded', path, value);
     },
     _fail(path: string, message: string): void {
+      reloading.delete(path);
       cache.set(path, null);
       eventBus.emit<Error>(type, 'failed', path, new Error(message));
     },

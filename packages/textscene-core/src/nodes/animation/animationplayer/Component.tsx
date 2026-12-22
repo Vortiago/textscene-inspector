@@ -5,6 +5,7 @@
  * under the scene's AnimationTransport. It loads stopped, and stopping restores what it captured.
  */
 
+import { isSkeleton3D } from '../../3d/skeleton3d/isSkeleton3D';
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { AnimationClip, Object3D } from 'three';
@@ -18,6 +19,7 @@ import {
 } from '../../../r3f/contexts/AnimationTransportContext';
 import type { BoundClips } from '../../../r3f/contexts/AnimationDriverContext';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
+import { useGlbRegistry } from '../../../r3f/contexts/GlbRegistryContext';
 import { useOptionalSelection } from '../../../r3f/contexts/SelectionContext';
 import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
 import { usePlaybackLoop } from '../../../r3f/animation/usePlaybackLoop';
@@ -42,7 +44,8 @@ import type { ResourceSnapshot } from '../../../resources/reading';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
-import { liveTreeOf, resolveLiveEntry } from '../../../r3f/liveSceneTree';
+import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
+import { liveTreeOf } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
 import { resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
@@ -106,8 +109,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // answer, not the tree, so a scene that loads elsewhere does not rebuild the mixer.
   const candidates = useMemo(() => boneCandidatePaths(animations, scenePathOf), [animations, scenePathOf]);
   const skeletonsIn = useCallback(
-    ({ roots, ctx }: SharedLiveTree) =>
-      candidates.filter((path) => resolveLiveEntry(path, roots, ctx)?.node.type === 'Skeleton3D'),
+    ({ roots, ctx }: SharedLiveTree) => {
+      const tree = poseTree(liveTreeOf(roots, ctx));
+      return candidates.filter((path) => isSkeleton3D(tree.at(path)?.step));
+    },
     [candidates]
   );
   const skeletonPaths = useLiveTreeSelection(skeletonsIn, sameElements) ?? candidates;
@@ -148,26 +153,30 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // `bind` reads the scene as it stands when a driver builds a mixer, this player's or an
   // AnimationTree's (ADR-0019). A target that mounts later makes the binding stale.
   const nodeObjectMap = useOptionalSelection()?.nodeObjectMap ?? null;
+  const registry = useGlbRegistry();
   const boundTargets = useRef<ReadonlyMap<string, Object3D> | null>(null);
   const bind = useCallback((): BoundClips => {
     const nodeObjects = nodeObjectMap ?? new Map<string, Object3D>();
-    const findTarget = trackTargetFinder(nodeObjects);
+    const mounted = nodeObjectMap ? registry : undefined;
+    const findTarget = trackTargetFinder(nodeObjects, mounted);
     const targets = new Map<string, Object3D>();
-    const missing: string[] = [];
-    for (const path of trackTargetPaths(clips)) {
+    const paths = trackTargetPaths(clips);
+    for (const path of paths) {
       const target = findTarget(path);
       if (target) targets.set(path, target);
-      else missing.push(path);
     }
     applyGodotEulerOrder(clips, targets);
     boundTargets.current = targets;
     return {
       clips: clips.map((clip) => bindClip(clip, targets)),
       targets: [...targets.values()],
-      // The registry is live, so a fresh finder sees what has mounted since.
-      isStale: () => missing.some((path) => trackTargetFinder(nodeObjects)(path) !== null),
+      isStale: () => {
+        if (!paths.length) return false;
+        const current = trackTargetFinder(nodeObjects, mounted);
+        return paths.some((path) => current(path) !== (targets.get(path) ?? null));
+      },
     };
-  }, [clips, nodeObjectMap]);
+  }, [clips, nodeObjectMap, registry]);
 
   // Per-driver pose snapshot of the bound targets. GLBSceneRoot snapshots its whole subtree instead.
   const snapshotRef = useRef<PoseSnapshot[]>([]);
@@ -179,6 +188,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
 
   const { mixerRef, actionsRef } = useAnimationDriverMount({
     object: mixerRoot,
+    library: animations,
     clips,
     bind,
     nodePath,

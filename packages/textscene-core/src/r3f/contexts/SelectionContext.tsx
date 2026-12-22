@@ -1,3 +1,5 @@
+import { GlbRegistryContext } from './GlbRegistryContext';
+import { glbRegistryOf } from '../internal/glb-scene-root/glbRegistry';
 import {
   createContext,
   useCallback,
@@ -55,28 +57,34 @@ export function SelectionProvider({ children }: SelectionProviderProps) {
   const nodeObjectMapRef = useRef<Map<string, THREE.Object3D>>(new Map<string, THREE.Object3D>());
   const objectPathMapRef = useRef<WeakMap<THREE.Object3D, string>>(new WeakMap<THREE.Object3D, string>());
 
-  const registerNodeObject = useCallback((path: string, object: THREE.Object3D) => {
-    // A same-path re-registration, such as a duplicate-named sibling, drops the
-    // previous object's reverse entry, which names a path it no longer owns.
-    const previous = nodeObjectMapRef.current.get(path);
-    if (previous && previous !== object) {
-      objectPathMapRef.current.delete(previous);
-    }
-    nodeObjectMapRef.current.set(path, object);
-    objectPathMapRef.current.set(object, path);
-  }, []);
-
-  const registerUnpickableNodeObject = useCallback((path: string, object: THREE.Object3D) => {
-    const previous = nodeObjectMapRef.current.get(path);
-    if (previous) objectPathMapRef.current.delete(previous);
-    nodeObjectMapRef.current.set(path, object);
-  }, []);
-
-  const unregisterNodeObject = useCallback((path: string) => {
+  const removePick = useCallback((path: string) => {
     const object = nodeObjectMapRef.current.get(path);
-    if (object) objectPathMapRef.current.delete(object);
-    nodeObjectMapRef.current.delete(path);
+    if (object && objectPathMapRef.current.get(object) === path) objectPathMapRef.current.delete(object);
   }, []);
+
+  const registerUnpickableNodeObject = useCallback(
+    (path: string, object: THREE.Object3D) => {
+      removePick(path);
+      nodeObjectMapRef.current.set(path, object);
+    },
+    [removePick]
+  );
+
+  const registerNodeObject = useCallback(
+    (path: string, object: THREE.Object3D) => {
+      registerUnpickableNodeObject(path, object);
+      objectPathMapRef.current.set(object, path);
+    },
+    [registerUnpickableNodeObject]
+  );
+
+  const unregisterNodeObject = useCallback(
+    (path: string) => {
+      removePick(path);
+      nodeObjectMapRef.current.delete(path);
+    },
+    [removePick]
+  );
 
   // Not the node objects: a node that stays mounted never registers again, and one that unmounts unregisters.
   const clearSelection = useCallback(() => selectedStore.set(null), [selectedStore]);
@@ -103,7 +111,9 @@ export function SelectionProvider({ children }: SelectionProviderProps) {
   return (
     <SelectionContext.Provider value={value}>
       <SelectedNodePathStoreContext.Provider value={selectedStore}>
-        {children}
+        <GlbRegistryContext.Provider value={glbRegistryOf(value.nodeObjectMap)}>
+          {children}
+        </GlbRegistryContext.Provider>
       </SelectedNodePathStoreContext.Provider>
     </SelectionContext.Provider>
   );

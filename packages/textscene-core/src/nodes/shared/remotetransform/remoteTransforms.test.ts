@@ -6,7 +6,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { liveTreeOfText } from '../../../r3f/liveSceneTree.testkit';
+import { Group } from 'three';
+import { TscnParser } from '../../../parser/TscnParser';
+import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { liveTreeOf } from '../../../r3f/liveSceneTree';
+import { contextOver, liveTreeOfText } from '../../../r3f/liveSceneTree.testkit';
 import { liveGlobalTransform3D } from '../../../r3f/liveGlobalTransform';
 import type { NodePatches } from '../../../r3f/nodePatch';
 import { decomposeTransform3D } from '../../../utils/transform';
@@ -54,6 +58,32 @@ function targetNode2D(placements: NodePatches, path: string): Node2DProperties {
 }
 
 describe('applyRemoteTransforms (3D)', () => {
+  it.each([false, true])('keeps the global transform through a GLB host (inherited %s)', (inherited) => {
+    const path = 'res://model.glb';
+    const model = 'res://model.tscn';
+    const base = new TscnParser().parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="${path}" id="mesh"]
+[node name="Base" instance=ExtResource("mesh")]
+`);
+    const scene = new TscnParser().parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="${inherited ? model : path}" id="1"]
+[node name="Root" type="Node3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
+[node name="Model" parent="." instance=ExtResource("1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+[node name="Relay" type="RemoteTransform3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+remote_path = NodePath("../../Target")
+[node name="Target" type="Node3D" parent="."]
+`);
+    const tree = liveTreeOf(
+      scene.nodes,
+      contextOver(scene, { [path]: synthesiseGLBScene(path), [model]: base }, { [path]: new Group() })
+    );
+    const { placed } = applyRemoteTransforms(tree);
+    expect(liveGlobalTransform3D(tree, 'Root/Target', placed)?.origin.x).toBe(14);
+  });
+
   it('relays through a %UniqueName target', () => {
     // Godot resolves `%TargetCube` through the owner's claim table, so the target lands at +2.
     const content = `[gd_scene format=3]

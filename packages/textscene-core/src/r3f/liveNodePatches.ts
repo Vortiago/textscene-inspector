@@ -6,8 +6,10 @@
  * patches, which also move a mesh that draws behind its node to where Godot draws it.
  */
 
-import { displayPath, poseTree } from './internal/glb-scene-root/glbPoseTree';
+import { isSkeleton3D } from '../nodes/3d/skeleton3d/isSkeleton3D';
+import { poseTree } from './internal/glb-scene-root/glbPoseTree';
 import { useMemo } from 'react';
+import { liveClassOf } from '../resources/liveNode.js';
 import type { TscnNode } from '../parser/types.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import {
@@ -110,12 +112,12 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
   let touches = false;
   tree.fold<boolean, void>(false, (link, parentRides, descend) => {
     if (touches) return;
-    const type = link.step.node.type;
+    const type = liveClassOf(link.step.node);
     const rides = type === 'BoneAttachment3D' || (parentRides && parentMoveCarries(view, link, 'Node3D'));
     touches =
       (rides && ends.has(link.path)) ||
-      ((type === 'BoneAttachment3D' || type === 'Skeleton3D') && targetMoves(link));
-    if (!touches && type === 'Skeleton3D') {
+      ((type === 'BoneAttachment3D' || isSkeleton3D(link.step)) && targetMoves(link));
+    if (!touches && isSkeleton3D(link.step)) {
       for (const { link: modifier, reader } of modifierNodesOf(link, tree)) {
         for (const literal of reader.nodeTargets?.(modifier.step.node) ?? []) {
           const path = resolveModifierTarget(modifier.path, literal, tree);
@@ -127,16 +129,6 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
     if (!touches) descend(rides);
   });
   return touches;
-}
-
-// Attachment readers use importer paths while dispatchers use display paths.
-function withDisplayPaths(tree: LiveTree, patches: NodePatches): NodePatches {
-  let both: Map<string, NodePatch> | undefined;
-  for (const [path, patch] of patches) {
-    const display = displayPath(tree, path);
-    if (display !== path) (both ??= new Map(patches)).set(display, patch);
-  }
-  return both ?? patches;
 }
 
 /** The pose of every path follower of `tree` on its parent's curve, 3D and 2D. */
@@ -179,11 +171,9 @@ const relayPoses: LiveTreeDerivation<
   const seats = attachments?.updates?.affectedSeats;
   const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
   return {
-    placed: withDisplayPaths(tree, placed),
-    drawn: withDisplayPaths(tree, poses.drawn),
-    targets:
-      mixed?.updates?.relayPaths &&
-      new Set([...mixed.updates.relayPaths].map((path) => displayPath(tree, path))),
+    placed,
+    drawn: poses.drawn,
+    targets: mixed?.updates?.relayPaths && new Set(mixed.updates.relayPaths),
     attachments: () =>
       attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
   };
@@ -239,7 +229,8 @@ const canTakeByType = new Map<string, boolean>();
  * RemoteTransform2D a Node2D (`remote_transform_3d.cpp:54`), and the path pass patches a
  * CSGPolygon3D, which is a Node3D.
  */
-function canTakePatch(type: string): boolean {
+function canTakePatch(node: TscnNode): boolean {
+  const type = liveClassOf(node);
   let can = canTakeByType.get(type);
   if (can === undefined) {
     can = descendsFromClass(type, 'Node3D') || descendsFromClass(type, 'Node2D');
@@ -257,7 +248,7 @@ function useNodeThrough<N extends TscnNode | null>(
   node: N,
   path: string | null
 ): N {
-  const patch = useLiveScenePass(pass, node && canTakePatch(node.type) ? path : null);
+  const patch = useLiveScenePass(pass, node && canTakePatch(node) ? path : null);
   return useMemo(() => (node ? patchedNode(node, patch) : node), [node, patch]);
 }
 
@@ -284,7 +275,7 @@ const dispatchPatches: LiveScenePass<NodePatch | RelayedPlacement> = (tree, snap
 };
 
 export function useDispatchedNode(node: TscnNode, path: string) {
-  const placed = useLiveScenePass(dispatchPatches, canTakePatch(node.type) ? path : null);
+  const placed = useLiveScenePass(dispatchPatches, canTakePatch(node) ? path : null);
   const followsRelay = placed instanceof RelayedPlacement;
   const patch = followsRelay ? placed.patch : placed;
   return { node: useMemo(() => patchedNode(node, patch), [node, patch]), followsRelay };

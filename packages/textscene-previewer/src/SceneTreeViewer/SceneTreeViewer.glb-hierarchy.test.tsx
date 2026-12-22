@@ -1,3 +1,4 @@
+import { fireEvent } from '@testing-library/react';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { fileBytes } from '@textscene/dev-kit';
@@ -97,4 +98,27 @@ describe('<SceneTreeViewer> glTF rows', () => {
     consoleError.mockRestore();
     expect(duplicateKeys).toEqual([]);
   });
+});
+
+it('shows a writable eye on an editable imported skeleton', async () => {
+  const files = {
+    'res://skin.glb': fileBytes(
+      join(import.meta.dirname, '../../../../scenes/fixtures/meshes/unit-glb-skeleton.glb')
+    ),
+  };
+  const { scene } = await renderSceneTree(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://skin.glb" id="skin"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("skin")]
+[editable path="Model"]`,
+    { files }
+  );
+  const path = 'Model/Armature/Skeleton3D';
+  await expandAllRows(scene, path);
+  const row = rowAt('Root/' + path)!;
+  expect(row.querySelector('[title="Skeleton3D"]')).not.toBeNull();
+  expect(rowAt('Root/' + path + '/Body')).not.toBeNull();
+  fireEvent.click(row.querySelector('[aria-label="Hide node"]')!);
+  await vi.waitFor(async () => expect(await scene.getNode(path).get('visible')).toBe(false));
 });

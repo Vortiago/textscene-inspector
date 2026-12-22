@@ -84,9 +84,9 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     else stepMixer();
   }, [params, stepMixer]);
   const updateMixer = useCallback(
-    (delta: number) => {
+    (delta: number, restarts = false) => {
       frameRef.current.delta = delta;
-      writePose(params.actionsRef.current, moveSelectedClip);
+      writePose(params.actionsRef.current, moveSelectedClip, restarts ? undefined : delta);
     },
     [params, writePose, moveSelectedClip]
   );
@@ -133,6 +133,12 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
 
     const isPlayheadSet = (params.seeks ?? 0) !== prevSeeksRef.current;
     prevSeeksRef.current = params.seeks ?? 0;
+    // Restore the drawn time and pass before a pause holds the discrete key or a resume starts forward.
+    const carryDrawn = mixerRebuilt && !clipChanged && !isPlayheadSet && prevStateRef.current !== 'stopped';
+    if (action && carryDrawn) {
+      standAt(action, drawnRef.current);
+      action.setEffectiveTimeScale(timeScale);
+    }
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: playState,
@@ -157,11 +163,9 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
         }
         if (action && !action.isRunning()) {
           startAction(action, { timeScale });
-          // The drawn time, not the transport's: a running game's transport holds its last seek.
-          if (mixerRebuilt && !isPlayheadSet && !clipChanged) standAt(action, drawnRef.current);
         }
         if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
-        updateMixer(delta * Math.abs(speedScale));
+        updateMixer(delta * Math.abs(speedScale), isPlayheadSet || clipChanged);
         if (action) {
           drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
           params.reportTime(drawnRef.current.time, { isOnReturnPass: drawnRef.current.isOnReturnPass });
@@ -170,9 +174,11 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       }
       case 'seek': {
         if (action) {
-          seekAction(action, transportTime, { timeScale });
-          updateMixer(0);
-          drawnRef.current = { time: transportTime, isOnReturnPass: false };
+          // On the pause edge the immediate report has not reached the transport yet.
+          const seekTime = carryDrawn && step.flushTime ? clipTimeOf(action) : transportTime;
+          seekAction(action, seekTime, { timeScale });
+          updateMixer(0, true);
+          drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
         }
         break;
       }

@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+; The one variable: an AnimationPlayer moves the caster between a blue omni and an amber spot.
+; positionalUpdates.test.ts checks the two updates and the frames that keep the finished maps.
+; No other golden: none seeks a moving caster after both lights have drawn their initial shadows.
+
+[sub_resource type="Environment" id="Environment_stage"]
+background_mode = 1
+background_color = Color(0.08, 0.09, 0.12, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.25, 0.25, 0.25, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_stage"]
+size = Vector2(9, 7)
+
+[sub_resource type="BoxMesh" id="BoxMesh_caster"]
+size = Vector3(1.1, 1.1, 1.1)
+
+[sub_resource type="Animation" id="Animation_slide"]
+resource_name = "slide"
+length = 2.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Caster")
+tracks/0/keys = PackedFloat32Array(0, 1, -1, 1, 0, 1, 1, 1, 1, 0, 2, 1, -1, 1, 0)
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_slide"]
+_data = {
+&"slide": SubResource("Animation_slide")
+}
+
+[node name="Stage" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_stage")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+visible = false
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_stage")
+
+[node name="Caster" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1, 0)
+mesh = SubResource("BoxMesh_caster")
+
+[node name="Omni" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 4, 1)
+light_color = Color(0.38, 0.7, 1, 1)
+light_energy = 7.0
+shadow_enabled = true
+omni_range = 10.0
+
+[node name="Spot" type="SpotLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 2, 5, -1)
+light_color = Color(1, 0.6, 0.25, 1)
+light_energy = 10.0
+shadow_enabled = true
+spot_range = 10.0
+spot_angle = 55.0
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 8, 0)
+projection = 1
+size = 8.0
+
+[node name="Motion" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("AnimationLibrary_slide")
+}

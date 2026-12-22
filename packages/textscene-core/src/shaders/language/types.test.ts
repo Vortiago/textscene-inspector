@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMultisampleType, matrixName, opaqueTypeInfo } from './types.js';
+import { isMultisampleType, isOpaqueType, matrixName, opaqueTypeInfo } from './types.js';
 
 describe('matrixName', () => {
   it('names a square matrix by its size', () => {
@@ -15,6 +15,18 @@ describe('matrixName', () => {
     expect(matrixName(2, 2, 'f16mat')).toBe('f16mat2');
     expect(matrixName(2, 3, 'f16mat')).toBe('f16mat2x3');
   });
+});
+
+describe('isOpaqueType', () => {
+  it.each(['sampler', 'sampler2D', 'textureCube', 'uimage3D', 'isubpassInput', 'sampler2DArrayShadow'])(
+    'recognises the GLSL binding %s',
+    (type) => expect(isOpaqueType(type)).toBe(true)
+  );
+
+  it.each(['vec4', 'samplerSettings', 'imageData', 'textureInfo'])(
+    'leaves the value or struct %s alone',
+    (type) => expect(isOpaqueType(type)).toBe(false)
+  );
 });
 
 describe('opaqueTypeInfo', () => {

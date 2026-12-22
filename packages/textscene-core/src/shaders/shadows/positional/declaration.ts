@@ -3,6 +3,9 @@ import { userDataDeclaration } from '../userDataDeclaration.js';
 export interface PositionalShadowDeclaration {
   /** `shadow_normal_bias`, in ten texels of the light's slot. */
   normalBias: number;
+  /** Light pairing and caster selection use separate masks (renderer_scene_cull.cpp:181, :2415). */
+  cullMask?: number;
+  casterMask?: number;
   /** The PCF kernel's radius, or minus the penumbra's spread (`softShadowRadius.ts`). */
   softShadowRadius: number;
   /** `shadow_bias`, `shadow_blur` and `shadow_transmittance_bias` of an omni or spot light, for its row. */

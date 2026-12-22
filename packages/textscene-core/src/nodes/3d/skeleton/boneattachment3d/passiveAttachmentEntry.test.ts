@@ -232,6 +232,62 @@ bones/0/name = "b0"
 bones/1/name = "b1"
 ` + observer(name, reference);
 
+function sharedReference() {
+  const rigs = Array.from({ length: 32 }, (_, i) => 'Rig' + i);
+  const tree = liveTreeOfText(
+    root +
+      '[node name="Target" type="Node3D" parent="."]\n' +
+      rigs.map((rig) => observedRig(rig, 'Target')).join('')
+  );
+  const roots = new Set(rigs.map((rig) => 'Root/' + rig));
+  const tracks = rigs.map((rig) => 'Root/Unused' + rig);
+  return { tree, roots, tracks };
+}
+
+it('indexes the track list once when selecting passive frames', () => {
+  const { tree, roots, tracks } = sharedReference();
+  const read = vi.fn(() => 'Root/Target');
+  Object.defineProperty(tracks, tracks.length, { get: read });
+  const playback = playbackFrames(tree, treeSnapshot(tree), roots, tracks);
+  expect([...playback.frames.keys()]).toEqual([...roots]);
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it('visits each frame once for mixer placement, preserving track order, first base and relay precedence', () => {
+  const { tree, roots, tracks } = sharedReference();
+  const target = 'Root/Target';
+  const relay = 'Root/Relay';
+  const other = 'Root/Other';
+  tracks.push(other, relay, target);
+  const { frames } = playbackFrames(tree, treeSnapshot(tree), roots, tracks);
+  let visits = 0;
+  const inputs = new Map(
+    [...frames].map(([path, frame], i) => {
+      const local = frame.spatialLocals().get(target)!;
+      return [
+        path,
+        {
+          ...frame,
+          relayTargets: i === 1 ? [relay] : [],
+          spatialLocals() {
+            visits++;
+            return new Map([
+              [target, local],
+              [relay, local],
+              [other, local],
+            ]);
+          },
+        },
+      ] as const;
+    })
+  );
+  const placement = mixerPlacementInputs({ frames: inputs }, tracks)!;
+  expect([...placement.paths]).toEqual([other, relay, target]);
+  expect([...placement.spatial.keys()]).toEqual([other, target]);
+  expect(placement.spatial.get(target)).toBe(frames.get('Root/Rig0')!.spatialLocals().get(target));
+  expect(visits).toBe(roots.size);
+});
+
 it('dispatches simultaneous tracks in mixer order when a modifier reads a retained rider', () => {
   const base = staleBase.split('[node name="Copy"')[0]! + observer('B', 'A/Seat');
   const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
@@ -365,4 +421,30 @@ it('samples only the tracked external space after a follower and a rig have boun
   expect(read).toHaveBeenCalledTimes(241);
   expect(fold).not.toHaveBeenCalled();
   expect(lookup).not.toHaveBeenCalled();
+});
+
+it('releases the retained rider before another rig samples it without the emitting clip', () => {
+  const base = staleBase.split('[node name="Copy"')[0]! + observer('B', 'A/Seat');
+  const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
+  const seats = runPass(seatBoneAttachments, tree);
+  const clip = attachmentClips(
+    {
+      name: 'blend',
+      sample(time, out) {
+        if (!time) out.set('Root/A', animatedPose('b0', { position: { x: 10, y: 0, z: 0 } }));
+        out.set('Root/B', animatedPose('b0', { position: { x: 24, y: 0, z: 0 } }));
+      },
+    },
+    { blendsBones: true, read: () => undefined, present: () => undefined }
+  )(playbackFrames(tree, treeSnapshot(tree)));
+  for (const time of [0, 1]) {
+    const out = new Map<string, BoneTransport>();
+    clip.sample(time, out, false, { delta: 0.1, restarts: false });
+    for (const path of ['Root/A/Seat', 'Root/B/Tip']) {
+      const seat = seats.get(path)!;
+      const sample = out.get(seat.posePath);
+      if (sample && 'correction' in sample) throw new Error('Expected a bone sample');
+      expect(seat.localUnder(sample ?? null).origin.x).toBe(time ? 4 : 24);
+    }
+  }
 });

@@ -7,13 +7,14 @@ import type {
   ConstantNode,
   Expression,
   OperatorNode,
-  Qualifier,
+  Argument,
   Scalar,
   StructMember,
 } from '../language/shaderTree.js';
-import { writtenArguments } from '../language/outArguments.js';
+import { callQualifiers, writtenArguments } from '../language/outArguments.js';
 import { swizzled } from '../language/swizzle.js';
 import { arraySizeOf, RUNTIME_SIZED, typeName } from '../language/treeWalk.js';
+import { isOpaqueType } from '../language/types.js';
 import {
   glslShapeOf,
   isTypeKeyword,
@@ -24,7 +25,6 @@ import {
   convertsImplicitly,
   isIntegerScalar,
   isSixteenBit,
-  isOpaqueType,
   arrayOf,
   elementOf,
   isSameType,
@@ -66,11 +66,7 @@ export interface TemplateFunction {
   readonly name: string;
   readonly rname: string;
   readonly returns: SizedType;
-  readonly parameters: readonly {
-    readonly type: string;
-    readonly qualifier: Qualifier;
-    readonly arraySize?: number;
-  }[];
+  readonly parameters: readonly Pick<Argument, 'type' | 'qualifier' | 'arraySize' | 'isConst'>[];
 }
 
 /** What glslang's constant index check reads, shared by every expression parser of one stage. */
@@ -732,7 +728,7 @@ export class GlslExpressionParser {
       row: namedRow('OP_CALL'),
       function: chosen.name,
       rname: chosen.rname,
-      qualifiers: chosen.parameters.map((parameter) => parameter.qualifier),
+      ...callQualifiers(chosen.parameters),
       type: chosen.returns.type,
       ...(chosen.returns.arraySize !== undefined ? { arraySize: chosen.returns.arraySize } : {}),
       operands: args.map((arg, index) => this.converted(arg, chosen.parameters[index]!.type)),

@@ -5,15 +5,20 @@
  */
 
 import { animatedPose } from '../testing/animatedPose.testkit';
+import { readFixture } from '../../../linter/testing/fixtureCheck';
+import { skeletonGlb } from '../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
+import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
+import { sceneAttachments, liveNodePatches } from '../../../r3f/liveNodePatches';
+import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
 import { describe, expect, it, vi } from 'vitest';
 import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnScene } from '../../../parser/types';
 import { liveTreeOf } from '../../../r3f/liveSceneTree';
-import { contextOver, runPass } from '../../../r3f/liveSceneTree.testkit';
+import { contextOver, runPass, treeSnapshot } from '../../../r3f/liveSceneTree.testkit';
 import { identityTransform3D, multiplyTransform3D, type Transform3D } from '../../../godot/math/transform3d';
 import type { SkinBind } from '../../../resources/skin/types';
 import * as logger from '@textscene/utils/logger';
-import { bindMeshesToSkeletons, type AutomaticSkin } from './skeletonBindings';
+import { bindMeshesToSkeletons, posedSkeletonOf, type AutomaticSkin } from './skeletonBindings';
 import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
@@ -581,5 +586,79 @@ describe('the skin of a Skeleton3D under the bone poses of an animation', () => 
 
   it('names the live path of the skeleton, which a track of the clip resolves to', () => {
     expect(boundSkinAt(scene(MESH))!.skeletonPath).toBe('Root/Skeleton3D');
+  });
+});
+
+describe('modifiers on an imported Skeleton3D', () => {
+  const fixture = readFixture('unit-glb-skeleton-modifier.tscn');
+  const file = 'res://meshes/unit-glb-skeleton-bones.glb';
+  const path = 'GlbSkeletonModifier/Bones/Skeleton3D';
+
+  async function posed(text: string) {
+    const scene = parse(text);
+    const ctx = contextOver(scene, { [file]: synthesiseGLBScene(file) }, { [file]: await skeletonGlb() });
+    const tree = liveTreeOf(scene.nodes, ctx);
+    const projected = poseTree(tree);
+    return posedSkeletonOf(
+      projected.at(path)!,
+      projected,
+      runPass(liveNodePatches, tree),
+      sceneAttachments(tree, treeSnapshot(tree))
+    );
+  }
+
+  it('copies Hip onto Sword with the same global poses and skin as a scene skeleton', async () => {
+    const rig = await posed(fixture);
+    const twin = await posed(
+      fixture
+        .replace(
+          '[node name="Bones" parent="." instance=ExtResource("1_bones")]',
+          '[node name="Bones" type="Node3D" parent="."]'
+        )
+        .replace(
+          '[node name="Skeleton3D" parent="Bones" index="0"]',
+          `[node name="Skeleton3D" type="Skeleton3D" parent="Bones"]
+bones/0/name = "Armature"
+bones/1/name = "Hip"
+bones/1/parent = 0
+bones/2/name = "Sword"
+bones/2/parent = 1
+bones/2/position = Vector3(1.5, 0.5, 0)
+bones/2/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, 0)`
+        )
+    );
+    expect(rig.posesUnder(null).poseRotation(2)).toEqual({
+      x: 0,
+      y: 0,
+      z: expect.closeTo(0.5, 5),
+      w: expect.closeTo(0.866025, 5),
+    });
+    expectOrigin(rig.globalPose(2), 0.316987, 1.549038, 0);
+    expectSkinClose([0, 1, 2].map(rig.globalPose), [0, 1, 2].map(twin.globalPose));
+    expectSkinClose(rig.skin.matrices, twin.skin.matrices);
+  });
+
+  it.each([
+    ['active = false', 0],
+    ['influence = 0.5', Math.sin(Math.PI / 12)],
+  ] as const)('respects %s', async (property, z) => {
+    const rig = await posed(fixture.replace('setting_count', property + '\nsetting_count'));
+    expect(rig.posesUnder(null).poseRotation(2).z).toBeCloseTo(z, 5);
+  });
+
+  it('runs the next child on the first copy after a bone track', async () => {
+    const rig = await posed(
+      fixture +
+        `
+[node name="Next" type="CopyTransformModifier3D" parent="Bones/Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "Armature"
+settings/0/reference_bone_name = "Sword"
+settings/0/copy = 2
+settings/0/relative = true`
+    );
+    const sample = animatedPose('Hip', { rotation: { x: 0, y: 0, z: -0.5, w: 0.866025 } });
+    expect(rig.posesUnder(sample).poseRotation(0).z).toBeCloseTo(-0.5, 5);
+    expect(rig.posesUnder(null).poseRotation(0).z).toBeCloseTo(0.5, 5);
   });
 });

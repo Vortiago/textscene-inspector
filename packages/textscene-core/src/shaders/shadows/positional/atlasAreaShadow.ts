@@ -9,13 +9,13 @@ import { LightBounds } from '../../../godot/rendering/lights/lightBounds.js';
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { readLightPose, viewToLightPose } from './lightPose.js';
-import { CasterVolume } from '../casterVolume.js';
+import { PositionalCasterVolume } from '../casterVolume.js';
 import { drawIntoAtlasSlot, positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type ParaboloidShadow } from './slotOpacity.js';
 import { ParaboloidCamera } from './paraboloidCamera.js';
 
 /** The casters the paraboloid renders: those in the light's volume (`renderer_scene_cull.cpp:2599-2662`). */
-class AreaShadowVolume extends CasterVolume {
+class AreaShadowVolume extends PositionalCasterVolume {
   /** Sets the planes to the faces of `box`, a box in the space of `pose`. */
   enclose(box: LightBounds, pose: THREE.Matrix4): void {
     for (let axis = 0; axis < 3; axis++) {

@@ -18,9 +18,10 @@ import { decomposeForR3F } from '../../nodeTransform';
 import type { GlbObjectEntry } from './glbHierarchy';
 import { bakedLocal, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { relativeTo } from '../../../utils/nodePath';
-import { warnOnce } from '../../../utils/warnOnce';
 import { findGlbFrame, glbFrames, type GlbFrame } from './glbPathLookup';
-import { firstBy } from '@textscene/utils/byKey';
+import { firstWith } from '../../../utils/keyedLookup';
+
+const jointOfBone = firstWith((joint: { index: number; target: THREE.Object3D }) => joint.index);
 
 // eslint-disable-next-line no-restricted-syntax -- applyGlbSkeletonOverrides stores each edit until resetGlbBonePoses restores and clears it
 const poseRestores = new WeakMap<THREE.Object3D, Array<() => void>>();
@@ -43,29 +44,28 @@ export function applyGlbSkeletonOverrides(
   if (!tables) return;
   resetGlbBonePoses(root);
   const prepared = prepareGlbJoints(entries);
+  prepared.bound.clear();
+  prepared.riders.clear();
   for (const object of prepared.content) resetBoneContent(object);
   if (!scene && !overrides.length) return;
   const { poses, seats } = scene ?? standaloneSeats(root, overrides);
   const restores: Array<() => void> = [];
-  const jointsByPath = new Map<string, ReturnType<typeof bindGlbJoints>>(prepared.bySkeleton);
   for (const [path, rig] of poses) {
     const frame = findGlbFrame(entries, path);
     if (!frame) continue;
     const pose = new BonePoses(rig.bones, rig.showRestOnly);
     const joints = bindGlbJoints(prepared, frame, tables.get(path)!, pose, restores);
     writeGlbBonePoses(joints, pose);
-    jointsByPath.set(path, joints);
+    prepared.bound.set(path, joints);
   }
-  const jointsByBone = new Map(
-    [...jointsByPath].map(([path, joints]) => [path, firstBy(joints, (joint) => joint.index)])
-  );
   for (const [path, seat] of seats) {
     const frame = findGlbFrame(entries, path);
     const group = frame?.group;
     if (!frame || !group) continue;
     const object = frame.entry.object;
     const joint = godotJoint(object)!;
-    const target = jointsByBone.get(joint.skeleton)?.get(seat.bone)?.target;
+    const joints = prepared.bound.get(joint.skeleton) ?? prepared.bySkeleton.get(joint.skeleton);
+    const target = joints && jointOfBone(joints, seat.bone)?.target;
     if (target === group.parent) continue;
     const skeleton = findGlbFrame(entries, joint.skeleton)!;
     // The content of a promoted mesh is a sibling of the empty group until a setter moves the group.
@@ -82,8 +82,13 @@ export function applyGlbSkeletonOverrides(
     const held = group.matrix.clone();
     group.matrixAutoUpdate = false;
     const top = seat.topLevel || skeleton.entry.object === root;
-    group.matrix.copy(transform3DToMatrix(bakedLocal(seat.local, top, bakedBoneScale(root))));
-    group.matrixWorldNeedsUpdate = true;
+    const bake = bakedBoneScale(root);
+    const write = (local: typeof seat.local) => {
+      group.matrix.copy(transform3DToMatrix(bakedLocal(local, top, bake)));
+      group.matrixWorldNeedsUpdate = true;
+    };
+    write(seat.local);
+    if (seat.rider && seat.rider.bone >= 0) prepared.riders.set(seat.rider, write);
     restores.push(() => {
       group.matrixAutoUpdate = auto;
       group.matrix.copy(held);
@@ -93,16 +98,11 @@ export function applyGlbSkeletonOverrides(
   if (restores.length) poseRestores.set(root, restores);
 }
 
-/**
- * Writes the properties of `override` on `frame`, and warns for the ones nothing reads. Returns
- * whether it wrote a transform.
- */
 export function applyGlbFrameOverride(
   entries: readonly GlbObjectEntry[],
   frame: GlbFrame,
   override: TscnNode
 ): boolean {
-  warnUnreadProperties(entries, frame, override);
   if (boolSlotValue(override.rawProperties.visible) === false) {
     for (const object of objectsBelowFrame(entries, frame)) object.visible = false;
   }
@@ -142,13 +142,4 @@ export interface FrameMembers {
  */
 export function frameMembers(entries: readonly GlbObjectEntry[]): FrameMembers[] {
   return glbFrames(entries).map((frame) => ({ frame, below: objectsBelowFrame(entries, frame) }));
-}
-
-function warnUnreadProperties(entries: readonly GlbObjectEntry[], frame: GlbFrame, override: TscnNode): void {
-  if (frame.kind !== 'skeleton' || override.rawProperties.motion_scale === undefined) return;
-  warnOnce(
-    entries,
-    `${frame.path}\0motion_scale`,
-    `[glbFrameOverrides] "${frame.path}" sets motion_scale, which the previewer does not drive yet (#1039 for imported bone tracks, #1035 for native tracks)`
-  );
 }

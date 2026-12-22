@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
+import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { parseBoneAttachment3D } from '../../../nodes/3d/skeleton/boneattachment3d/parser';
 import type { BoneAttachment3DProperties } from '../../../nodes/3d/skeleton/boneattachment3d/types';
@@ -23,16 +24,12 @@ import {
 } from '../../../resources/formats/glb/godotNodes';
 import type { LiveNode } from '../../../resources/liveNode';
 import { insertAtIndex } from '../../../godot/scene/siblingIndex';
-import { parentPathOf, joinPath, pathUnder } from '../../../utils/nodePath';
-import { LiveTree, type LiveLink, type LiveStep } from '../../liveSceneTree';
-import { matrixToTransform3D } from '../../nodeTreeTransforms';
+import { parentPathOf } from '../../../utils/nodePath';
+import { LiveTree, type LiveStep } from '../../liveSceneTree';
+import { objectLocalTransform3D } from '../../nodeTreeTransforms';
 import { flattenGlbObjects } from './glbHierarchy';
 import { indexGlbPaths } from './glbPathLookup';
 import { glbOverridePath, splitAttachedChildren } from './glbNodeOverrides';
-
-function local(object: THREE.Object3D) {
-  return matrixToTransform3D(new THREE.Matrix4().compose(object.position, object.quaternion, object.scale));
-}
 
 export function glbPoseNodes(
   root: THREE.Object3D,
@@ -45,7 +42,7 @@ export function glbPoseNodes(
   const contentLocal = (object: THREE.Object3D, path: string) => {
     // The joint already carries the rest transform of its promoted content.
     if (godotBoneRest(object) || isUnderGodotSkeleton(object)) return identityTransform3D();
-    return bakedLocal(local(object), !parentPathOf(path), sceneScale);
+    return bakedLocal(objectLocalTransform3D(object), !parentPathOf(path), sceneScale);
   };
   const { frames, nodes } = indexGlbPaths(entries);
   const imported = new Map<string, LiveNode>();
@@ -116,7 +113,7 @@ export function glbPoseNodes(
     const merged = overlayPropertyWrites(node.rawProperties, written);
     const held = node.properties;
 
-    if (node.type === 'Skeleton3D') {
+    if (isSkeleton3D({ node })) {
       node.properties = parseSkeleton3D(heading, merged, { ...layer, held: held as Skeleton3DProperties });
     } else if (node.type === 'BoneAttachment3D') {
       node.properties = parseBoneAttachment3D(heading, merged, {
@@ -130,15 +127,20 @@ export function glbPoseNodes(
   return roots;
 }
 
-// A display path can skip both frames. Only the pose pass needs the importer's hierarchy.
+// The pose pass needs actual skeleton and attachment properties on the imported nodes.
 const projectFrames = perObject((step: LiveStep): LiveStep => {
   const glb = step.groups.find((group) => group.glb)?.glb;
   if (!glb || !importedBoneTables(glb)) return step;
   const children = glbPoseNodes(glb, step.node.children, step.node.rawProperties);
   const node = {
     ...step.node,
+    // The projected root represents the imported Node3D, including for an untyped instance.
+    glbHost: undefined,
     type: 'Node3D',
-    properties: { ...step.node.properties, transform: step.node.properties.transform ?? local(glb) },
+    properties: {
+      ...step.node.properties,
+      transform: step.node.properties.transform ?? objectLocalTransform3D(glb),
+    },
     children,
   };
   return { ...step, node, groups: [{ origin: 'inline', glb, scope: step.scope, children }] };
@@ -147,64 +149,4 @@ const projectFrames = perObject((step: LiveStep): LiveStep => {
 const projected = perObject((tree: LiveTree) => new LiveTree(tree.roots, tree.ctx, projectFrames));
 export function poseTree(tree: LiveTree) {
   return tree.ctx.glbCache && tree.projectStep !== projectFrames ? projected(tree) : tree;
-}
-
-// Translate the instance root too, since this GLB may itself hang from an imported frame.
-const displayPaths = perObject((tree: LiveTree) => {
-  const pathOf = perObject((link: LiveLink): string => {
-    const { raw, path } = link;
-    const parent = parentPathOf(path);
-    if (!parent) return path;
-    if (
-      raw.glbTargetRelPath !== undefined &&
-      raw.instanceSubPath &&
-      parent.endsWith('/' + raw.instanceSubPath)
-    ) {
-      const root = parent.slice(0, -raw.instanceSubPath.length - 1);
-      return joinPath(pathUnder(pathOf(tree.at(root)!), raw.glbTargetRelPath), raw.name);
-    }
-    const base = pathOf(tree.at(parent)!);
-    return base === parent ? path : joinPath(base, raw.name);
-  });
-  return pathOf;
-});
-
-export function displayPath(tree: LiveTree, path: string) {
-  const link = tree.projectStep === projectFrames && tree.at(path);
-  return link ? displayPaths(tree)(link) : path;
-}
-
-const identityPath = (path: string) => path;
-const unchanged = {
-  toDisplay: identityPath,
-  toFrame: identityPath,
-  toFrames: (paths: readonly string[]) => paths,
-};
-
-// Build the reverse index only for clips. A live pass can ask for a single display path.
-const indexedPaths = perObject((tree: LiveTree) => {
-  const display = new Map<string, string>();
-  const imported = new Map<string, string>();
-  tree.fold<void, void>(undefined, ({ path }, _, descend) => {
-    const visible = displayPath(tree, path);
-    if (visible !== path) {
-      display.set(path, visible);
-      imported.set(visible, path);
-    }
-    descend();
-  });
-  if (!display.size) return unchanged;
-  const toFrame = (path: string) => imported.get(path) ?? path;
-  return {
-    toDisplay: (path: string) => display.get(path) ?? path,
-    toFrame,
-    toFrames: (paths: readonly string[]) => paths.map(toFrame),
-  };
-});
-
-/** @canonical Translate between imported frame paths and display paths for animation playback */
-export function posePaths(tree?: LiveTree) {
-  if (!tree) return unchanged;
-  const frames = poseTree(tree);
-  return frames.projectStep === projectFrames ? indexedPaths(frames) : unchanged;
 }

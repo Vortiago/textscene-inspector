@@ -5,7 +5,8 @@
  * render inside what the item hands down (`CanvasParentProvider`).
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode, type RefObject } from 'react';
+import type { Group } from 'three';
 import { CanvasItemClipChildrenMode } from '../../godot/scene/canvasItem';
 import { ysortsChildren } from '../canvasPaintOrder';
 import type { TscnNode } from '../../parser/types';
@@ -20,7 +21,7 @@ import type { CanvasItemTexture } from '../canvasItemTexture';
 import { LitCanvasItemPixels, type CanvasItemPixelMaterial } from './LitCanvasItemPixels';
 import { useNodePaint } from '../canvasItemPass/nodePaint';
 import { useAnimatedRgba, useAnimatedValue } from '../contexts/AnimatedValueContext';
-import { CanvasItemProvider } from './CanvasItemGroup';
+import { CanvasItemGroup, CanvasItemProvider } from './CanvasItemGroup';
 import { useResolvedCanvasItemMaterial } from './canvasItemMaterial';
 import { CanvasParentProvider, useDrawnCanvasItem } from '../canvasItemPass/inheritedCanvasState';
 import { useNodePath } from '../contexts/NodePathContext';
@@ -79,6 +80,8 @@ export interface CanvasItem2DProps {
   gizmo?: ReactNode;
   /** Whether Godot gives the item draw commands that the previewer does not draw, false when omitted. */
   hasUndrawnCommands?: boolean;
+  /** A camera can cull the item's own commands while its children stay in view. */
+  pixelsRef?: RefObject<Group | null>;
   children?: ReactNode;
 }
 
@@ -93,6 +96,7 @@ export function CanvasItem2D({
   light,
   gizmo,
   hasUndrawnCommands = false,
+  pixelsRef,
   children,
 }: CanvasItem2DProps) {
   const local = useMemo(() => node2dGroupProps(props), [props]);
@@ -129,6 +133,7 @@ export function CanvasItem2D({
     ),
     sampler,
     lightMask: props.light_mask,
+    visibilityLayer: props.visibility_layer,
     sequence: paint.own,
   });
   const clips = props.clip_children !== CanvasItemClipChildrenMode.DISABLED;
@@ -210,7 +215,7 @@ export function CanvasItem2D({
       <CanvasItemProvider value={key}>
         <OwnCanvasModulateProvider value={tint.canvasModulate}>
           {/* A culled item keeps its group, so a light below it still lights. */}
-          {ownDraw}
+          {pixelsRef && ownDraw ? <CanvasItemGroup ref={pixelsRef}>{ownDraw}</CanvasItemGroup> : ownDraw}
           {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
           {(items || light) && (
             <group renderOrder={key} userData={childItemsTag}>

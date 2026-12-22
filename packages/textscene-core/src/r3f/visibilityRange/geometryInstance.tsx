@@ -196,7 +196,7 @@ function useGeometryInstanceScope(): GeometryInstanceScope {
 }
 
 /** Supplies the instance's placement and any resource-dependent geometry base to the scene cull. */
-export function useGeometryInstance(placement: InstancePlacement, resolvedBase?: boolean): void {
+export function useGeometryInstance(placement: InstancePlacement, resolvedBase?: boolean): CulledInstance {
   const { instance } = useGeometryInstanceScope();
   useLayoutEffect(() => {
     instance.placement = placement;
@@ -206,6 +206,7 @@ export function useGeometryInstance(placement: InstancePlacement, resolvedBase?:
       instance.resolvedBase = undefined;
     };
   }, [instance, placement, resolvedBase]);
+  return instance;
 }
 
 /** What the enclosing node's base hands each draw of its instance. */

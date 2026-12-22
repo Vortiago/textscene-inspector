@@ -16,7 +16,6 @@ import { manualCameraAt, renderScene } from '../../testing/renderScene';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { GLBSceneRoot } from './Component';
 import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
-import { GlbInstanceProvider } from './GlbInstanceContext';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { assignedUsers, LightmapInstance, lightmapsOf } from '../../lightmap/sceneLightmaps';
 import { NodeDispatcher } from '../../NodeDispatcher';
@@ -38,8 +37,6 @@ const GLB_ROOT: TscnNode = {
   children: [],
   properties: { glbPath: GLB_PATH } as Record<string, unknown>,
 };
-
-const LAMP: TscnNode = { rawProperties: {}, name: 'Lamp', type: 'Node3D', children: [], properties: {} };
 
 /** A LightmapGI that names the node at `path`. */
 function lightmapNaming(path: string): LightmapInstance {
@@ -91,11 +88,9 @@ async function singleMaterial(named: string, glb = lampGlb()): Promise<THREE.Mat
   const camera = manualCameraAt({ x: 0.5, y: 0.5, z: 11 });
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack loader={fake.loader} scene={{ internalResources: [] }}>
-      <GlbInstanceProvider node={LAMP} path="Root/Lamp">
-        <NodePathProvider path="Root/Lamp">
-          <GLBSceneRoot node={GLB_ROOT} />
-        </NodePathProvider>
-      </GlbInstanceProvider>
+      <NodePathProvider path="Root/Lamp">
+        <GLBSceneRoot node={GLB_ROOT} />
+      </NodePathProvider>
     </SceneStack>,
     { camera }
   );

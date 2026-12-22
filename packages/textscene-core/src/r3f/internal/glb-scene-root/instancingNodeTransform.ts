@@ -6,13 +6,13 @@
 
 import { useLayoutEffect } from 'react';
 import type * as THREE from 'three';
+import type { TscnNode } from '../../../parser/types';
 
 /** Puts `object`, the GLB root, at the origin while the instancing node writes a `transform`. */
-export function useInstancingNodeTransform(
-  object: THREE.Object3D | undefined,
-  rawProperties: Readonly<Record<string, string>>
-): void {
-  const writesTransform = rawProperties['transform'] !== undefined;
+export function useInstancingNodeTransform(object: THREE.Object3D | undefined, node: TscnNode): void {
+  // A RemoteTransform3D writes the parsed transform without changing the authored properties.
+  const writesTransform =
+    node.properties.transform !== undefined || node.rawProperties.transform !== undefined;
   useLayoutEffect(() => {
     if (!object || !writesTransform) return;
     const position = object.position.clone();

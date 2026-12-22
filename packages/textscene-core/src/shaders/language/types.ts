@@ -54,6 +54,45 @@ export const isTextureType = (type: string): boolean => /^[iu]?texture[A-Z0-9]/.
 /** Whether `type` is a storage image: `image2D`, `uimage3D`. */
 export const isImageType = (type: string): boolean => /^[iu]?image[A-Z0-9]/.test(type);
 
+const DIMENSIONS = [
+  '1D',
+  '2D',
+  '3D',
+  'Cube',
+  '2DRect',
+  '1DArray',
+  '2DArray',
+  'CubeArray',
+  'Buffer',
+  '2DMS',
+  '2DMSArray',
+];
+
+function opaqueTypes(): Set<string> {
+  const types = new Set([
+    'sampler',
+    'samplerShadow',
+    'subpassInput',
+    'isubpassInput',
+    'usubpassInput',
+    'subpassInputMS',
+  ]);
+  for (const prefix of ['', 'i', 'u'])
+    for (const dimension of DIMENSIONS)
+      for (const kind of ['sampler', 'texture', 'image']) types.add(`${prefix}${kind}${dimension}`);
+  for (const dimension of ['1D', '2D', 'Cube', '2DRect', '1DArray', '2DArray', 'CubeArray'])
+    types.add(`sampler${dimension}Shadow`);
+  return types;
+}
+
+const OPAQUE = opaqueTypes();
+
+/**
+ * The exact GLSL names let a struct such as `samplerSettings` keep its value semantics.
+ * @canonical Whether a GLSL type is a sampler, texture, image or subpass input
+ */
+export const isOpaqueType = (type: string): boolean => OPAQUE.has(type);
+
 /** What the name of a sampler, texture or image type says: `uimage2DArray`, `sampler2DMS`, `samplerCube`. */
 export interface OpaqueTypeInfo {
   readonly kind: 'sampler' | 'texture' | 'image';

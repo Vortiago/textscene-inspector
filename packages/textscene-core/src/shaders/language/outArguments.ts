@@ -1,3 +1,18 @@
+import type { Argument, CallNode } from './shaderTree.js';
+
+/**
+ * Input and output qualifiers of a resolved overload, including the parameters read as values.
+ * @canonical The qualifiers a user function call keeps for lowering
+ */
+export function callQualifiers(
+  parameters: readonly Pick<Argument, 'qualifier' | 'isConst'>[]
+): Pick<CallNode, 'qualifiers' | 'constInputs'> {
+  const qualifiers = parameters.map((parameter) => parameter.qualifier);
+  return parameters.some((parameter) => parameter.isConst)
+    ? { qualifiers, constInputs: parameters.map((parameter) => !!parameter.isConst) }
+    : { qualifiers };
+}
+
 /** The arguments each built-in writes, by index (`builtin_func_out_args`). */
 export const OUT_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
   modf: [1],

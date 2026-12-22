@@ -62,6 +62,29 @@ function faultRecordingMaterial(faults: TranslatorFault[]): BoundNodeMaterial {
 type OutputHook = { getOutputCallback: (outputNode: Node) => Node };
 
 describe('installNodesHandler', () => {
+  it('preserves shared particle buffers when building a program adds no attributes', async () => {
+    const { renderer, setNodesHandler } = recordingRenderer();
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0];
+    const geometry = new THREE.InstancedBufferGeometry();
+    const dispose = vi.spyOn(geometry, 'dispose');
+    const shared = new THREE.Float32BufferAttribute([0, 0, 0], 3);
+    geometry.setAttribute('position', shared);
+    handler.updateGeometryAttributes({ bufferAttributes: [] }, geometry);
+    await Promise.resolve();
+    expect(dispose).not.toHaveBeenCalled();
+    expect(geometry.getAttribute('position')).toBe(shared);
+
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
+    handler.updateGeometryAttributes(
+      { bufferAttributes: [{ name: 'custom', node: { attribute } }] },
+      geometry
+    );
+    await Promise.resolve();
+    expect(geometry.getAttribute('custom')).toBe(attribute);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
   it('gives a renderer one handler', () => {
     const { renderer, setNodesHandler } = recordingRenderer();
 

@@ -62,6 +62,11 @@ export const TREE_SCANS = [
     skipsDeleted: true,
     tests: ['scripts/godot-source-decoupling.test.mjs'],
   },
+  {
+    reads: /^(?:(?:packages\/textscene-(?:core|previewer)|apps\/[^/]+)\/src|scripts)\/.*\.(?:tsx?|m?js)$/,
+    readsTests: true,
+    tests: ['packages/textscene-core/src/degreeConversion.test.ts'],
+  },
   { reads: NOTICES_INPUT, readsTests: true, tests: ['scripts/third-party-notices.test.mjs'] },
   { reads: /^scripts\/visual\/(?:scenes|baselines)\//, tests: ['scripts/visual/scenes.test.mjs'] },
 ];

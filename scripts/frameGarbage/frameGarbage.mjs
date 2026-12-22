@@ -384,6 +384,55 @@ function sameReceiver(a, b, sourceCode) {
   );
 }
 
+const noGroupCopy = {
+  meta: {
+    type: 'problem',
+    messages: {
+      groupCopy:
+        'Copying a growing group on every insertion takes quadratic work. Keep one array per key and append to it.',
+    },
+    schema: [],
+  },
+  create(context) {
+    const { sourceCode } = context;
+    return {
+      "CallExpression[callee.computed=false][callee.property.name='set']"(call) {
+        const [key, list] = call.arguments;
+        if (list?.type !== 'ArrayExpression' || list.elements.length < 2) return;
+        const spread = list.elements[0];
+        if (spread?.type !== 'SpreadElement') return;
+        const value = spread.argument;
+        const get =
+          value.type === 'LogicalExpression' && ['??', '||'].includes(value.operator) ? value.left : value;
+        if (
+          get.type !== 'CallExpression' ||
+          get.callee.computed ||
+          nameOf(get.callee) !== 'get' ||
+          get.callee.type !== 'MemberExpression' ||
+          get.arguments.length !== 1 ||
+          !sameReceiver(call.callee.object, get.callee.object, sourceCode) ||
+          !sameReceiver(key, get.arguments[0], sourceCode)
+        )
+          return;
+        for (let parent = call.parent; parent && !isFunction(parent); parent = parent.parent) {
+          if (
+            [
+              'ForOfStatement',
+              'ForInStatement',
+              'ForStatement',
+              'WhileStatement',
+              'DoWhileStatement',
+            ].includes(parent.type)
+          ) {
+            context.report({ node: spread, messageId: 'groupCopy' });
+            break;
+          }
+        }
+      },
+    };
+  },
+};
+
 // A bounded cache can track recency without generating a stream of deleted entries in its map.
 function reinsertedKey(call, sourceCode) {
   const statement = call.parent;
@@ -700,5 +749,5 @@ export const frameGarbagePlugin = {
     name: 'frame',
     version: fileVersion(import.meta.url),
   },
-  rules: { 'no-garbage': noGarbage, 'use-box-transform': useBoxTransform },
+  rules: { 'no-garbage': noGarbage, 'no-group-copy': noGroupCopy, 'use-box-transform': useBoxTransform },
 };

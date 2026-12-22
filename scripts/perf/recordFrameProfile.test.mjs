@@ -1,0 +1,80 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
+import { openTimedFixture } from '../e2e/performanceRunScenario.mjs';
+import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
+import { viewStillOpening } from '../visual/previewServer.mjs';
+import { recordFrameProfile } from './recordFrameProfile.mjs';
+import { STEADY_FRAMES } from './steadyWork.mjs';
+
+vi.mock('../visual/previewServer.mjs', async (original) => ({
+  ...(await original()),
+  viewStillOpening: vi.fn(),
+}));
+vi.mock('../e2e/performanceRunScenario.mjs', async (original) => ({
+  ...(await original()),
+  openTimedFixture: vi.fn(),
+}));
+vi.mock('../e2e/displayMenu.mjs', () => ({ flipDisplayToggle: vi.fn() }));
+
+const browser = { version: () => 'test' };
+const fixture = 'dir/particles.tscn';
+const frames = 90;
+
+function preview(views) {
+  const click = vi.fn();
+  const close = vi.fn();
+  const page = {
+    getByTestId: () => ({ waitFor: vi.fn() }),
+    getByRole: vi.fn(() => ({ click })),
+    evaluate: (read, arg) => read(arg),
+  };
+  const diagnostics = { consoleErrors: [], pageErrors: [], failedRequests: [] };
+  openTimedFixture.mockResolvedValue({ page, context: { close }, diagnostics });
+  const profile = vi
+    .fn()
+    .mockResolvedValueOnce([{ frames: STEADY_FRAMES }])
+    .mockResolvedValue(views);
+  vi.stubGlobal('textscene', { profile });
+  return { click, close, page, profile };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+describe('recordFrameProfile', () => {
+  it('opens In-game before warming, then returns all measured views', async () => {
+    const views = [{ frames, timings: { particleStepsPerFrame: 1 } }, { frames }];
+    const { page, click, profile, close } = preview(views);
+    const options = { fixture, inGame: true, renderThread: 'page', frames };
+    const result = await recordFrameProfile(browser, 'url', options);
+    expect(openTimedFixture).toHaveBeenCalledWith(browser, 'url', {
+      fixture,
+      params: { renderThread: 'page' },
+    });
+    expect(page.getByRole).toHaveBeenCalledWith('button', { name: IN_GAME_BUTTON });
+    expect(click).toHaveBeenCalledBefore(viewStillOpening);
+    expect(flipDisplayToggle).not.toHaveBeenCalled();
+    expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames }]]);
+    expect(result).toEqual({ ...options, views, playShaders: true, browser: 'test', warmup: STEADY_FRAMES });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('plays shaders in the editor when requested', async () => {
+    const { page, click, profile } = preview([{ frames }]);
+    await recordFrameProfile(browser, 'url', { fixture, frames, playShaders: true });
+    expect(click).not.toHaveBeenCalled();
+    expect(flipDisplayToggle).toHaveBeenCalledWith(page, 'Play shaders');
+    expect(flipDisplayToggle).toHaveBeenCalledBefore(profile);
+  });
+
+  it.each([[], [{ frames: 89 }], [{ frames }, { frames, stall: true }]].map((views) => ({ views })))(
+    'closes an incomplete run with $views',
+    async ({ views }) => {
+      const { close } = preview(views);
+      await expect(recordFrameProfile(browser, 'url', { fixture, frames })).rejects.toThrow(/incomplete/);
+      expect(close).toHaveBeenCalledOnce();
+    }
+  );
+});

@@ -1,5 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { compareToBudget, parseWorkCounts, renderCountsOf } from './workCounts.mjs';
+import {
+  compareToBudget,
+  parseWorkCounts,
+  particleWorkMismatch,
+  positionalShadowMismatch,
+  renderCountsOf,
+} from './workCounts.mjs';
+
+describe('positional shadow budgets', () => {
+  const idle = {
+    positionalShadowUpdatesPerFrame: 0,
+    positionalShadowReusesPerFrame: 8,
+    tightShadowUpdatesPerFrame: 0,
+  };
+  const check = (changes = {}) =>
+    positionalShadowMismatch([{ frames: 30, timings: { ...idle, ...changes } }], 30, 8);
+
+  it('allows eight retained maps and catches even one unexpected update', () => {
+    expect(check()).toBeNull();
+    expect(check({ positionalShadowUpdatesPerFrame: 1 / 30 })).toMatch(/positionalShadowUpdates/);
+    expect(check({ tightShadowUpdatesPerFrame: 1 / 30 })).toMatch(/tightShadowUpdates/);
+  });
+
+  it('rejects missing maps and failed recordings', () => {
+    expect(check({ positionalShadowReusesPerFrame: 7 })).toMatch(/positionalShadowReuses/);
+    expect(positionalShadowMismatch([], 30, 8)).toMatch(/incomplete/);
+    expect(positionalShadowMismatch([{ frames: 30 }], 30, 8)).not.toBeNull();
+    expect(positionalShadowMismatch([{ frames: 29, timings: idle }], 30, 8)).toMatch(/incomplete/);
+  });
+});
+
+describe('particle work budgets', () => {
+  const idle = { frames: 30, timings: { particleStepsPerFrame: 0, particleReadbacksPerFrame: 0 } };
+  const active = { frames: 30, timings: { particleStepsPerFrame: 2, particleReadbacksPerFrame: 0.5 } };
+
+  it('requires both simulation and pose reads with a live emitter in view', () => {
+    expect(particleWorkMismatch([idle, active], 30, 'active')).toBeNull();
+    expect(particleWorkMismatch([idle], 30, 'active')).toMatch(/particleSteps/);
+  });
+
+  it.each(['particleStepsPerFrame', 'particleReadbacksPerFrame'])('catches a single stray %s', (key) => {
+    const stray = { ...idle, timings: { ...idle.timings, [key]: 1 / 30 } };
+    expect(particleWorkMismatch([idle], 30, 'idle')).toBeNull();
+    expect(particleWorkMismatch([idle, stray], 30, 'idle')).toContain(key);
+  });
+
+  it('never mistakes missing data or a stalled renderer for idle particles', () => {
+    for (const views of [[], [{ frames: 30 }], [{ ...idle, frames: 29 }], [{ ...idle, stall: true }]]) {
+      expect(particleWorkMismatch(views, 30, 'idle')).toBeTruthy();
+    }
+  });
+});
 
 /** An overlay snapshot: the draws total, then each row's step, CPU ms, GPU ms, draws and runs. */
 const SNAPSHOT = {

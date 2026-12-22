@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { drawableLocalBox, type Drawable } from '../pipeline/drawable.js';
 import { transformBox } from '../pipeline/transformBox.js';
+import { LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
+import { shadowPassHooks } from './shadowPassHooks.js';
+import type { CasterPlanes } from './casterPlanes.js';
 
 /** The owning node knows the bounds of the whole instance, including a custom box and its margin. */
 export interface CasterBounds {
@@ -26,7 +29,22 @@ export function setCasterBounds(hook: CasterHook, source: CasterBounds): void {
   if (source.worldBox) hook[BOUNDS] = { source, pass: 0, slots: 0 };
 }
 
-/** Written only by `CasterVolume.intersectsObject`, and valid only inside that call. */
+/**
+ * True when the box covers the entire instance and can be shared across draws.
+ * @canonical A shadow caster's world bounds, including its custom box and cull margin
+ * @perFrame
+ */
+export function casterWorldBox(object: Drawable, target: THREE.Box3): boolean {
+  const caster = (object.onBeforeShadow as CasterHook)[BOUNDS];
+  if (caster?.source.worldBox) {
+    caster.source.worldBox(target);
+    if (!target.isEmpty()) return true;
+  }
+  transformBox(target.copy(drawableLocalBox(object)), object.matrixWorld);
+  return false;
+}
+
+/** Written only by CasterVolume.intersectsObject. */
 const casterBox = new THREE.Box3();
 
 /** Caster planes tested on the instance's world box (`dynamic_bvh.h:137-177`). */
@@ -39,20 +57,28 @@ export class CasterVolume extends THREE.Frustum {
   }
 
   override intersectsObject(object: THREE.Object3D): boolean {
-    const caster = (object.onBeforeShadow as CasterHook)[BOUNDS];
-    if (caster?.source.worldBox) {
-      const splits = this.splits;
-      if (splits?.pass && caster.pass === splits.pass) return (caster.slots & this.bit) !== 0;
-      caster.source.worldBox(casterBox);
-      if (!casterBox.isEmpty()) {
-        if (!splits?.pass) return this.intersectsBox(casterBox);
-        caster.slots = splits.slotsFor(casterBox);
-        caster.pass = splits.pass;
-        return (caster.slots & this.bit) !== 0;
-      }
-    }
-    // A standalone three surface or a node still waiting for its placement uses the draw's bounds.
-    transformBox(casterBox.copy(drawableLocalBox(object as Drawable)), object.matrixWorld);
-    return this.intersectsBox(casterBox);
+    const splits = this.splits;
+    const caster = splits?.pass && (object.onBeforeShadow as CasterHook)[BOUNDS];
+    if (caster && caster.pass === splits.pass) return (caster.slots & this.bit) !== 0;
+    const shared = casterWorldBox(object as Drawable, casterBox);
+    if (!caster || !shared) return this.intersectsBox(casterBox);
+    caster.slots = splits.slotsFor(casterBox);
+    caster.pass = splits.pass;
+    return (caster.slots & this.bit) !== 0;
+  }
+}
+
+/** renderer_scene_cull.cpp:2405-2410, :2488-2493, :2556-2561 */
+export class PositionalCasterVolume extends CasterVolume {
+  tight: CasterPlanes | null = null;
+  mask: number = LIGHT_3D_DEFAULTS.shadowCasterMask;
+
+  override intersectsObject(object: THREE.Object3D): boolean {
+    const layers = shadowPassHooks().layers?.(object) ?? object.layers.mask;
+    return Boolean(this.mask & layers) && super.intersectsObject(object);
+  }
+
+  override intersectsBox(box: THREE.Box3): boolean {
+    return super.intersectsBox(box) && (!this.tight || this.tight.holds(box));
   }
 }

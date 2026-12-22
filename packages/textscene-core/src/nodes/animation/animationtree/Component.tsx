@@ -192,7 +192,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
         // The global preview speed multiplier applies here too. The loop override does not: a
         // blend program drives N weighted actions with their own timeScale and weight, and Godot
         // has no single loop mode for a blend tree or state machine preview.
-        writePose(actions, advanceMixer);
+        writePose(actions, advanceMixer, delta * Math.abs(transport.playbackSpeed));
         const dominantTime = dominantActionTime(dominant, actions);
         if (dominantTime !== null) transport.reportTime(dominantTime);
         break;

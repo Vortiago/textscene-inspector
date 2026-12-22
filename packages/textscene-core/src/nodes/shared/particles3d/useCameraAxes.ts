@@ -1,5 +1,7 @@
 /** The axes of the camera that renders, which a particle node reads to sort or turn its instances. */
 
+import type { RefObject } from 'react';
+import type { Group } from 'three';
 import { useFrame } from '@react-three/fiber';
 import { sameVector3 } from '../../../godot/math/transform3d';
 import type { Vector3 } from '../../../godot/math/vector';
@@ -12,10 +14,10 @@ export interface CameraAxes {
 }
 
 /** The camera's axes, read each frame while `isRead`, else null. A moved camera gives a new value. */
-export function useCameraAxes(isRead: boolean): CameraAxes | null {
+export function useCameraAxes(isRead: boolean, draw?: RefObject<Group | null>): CameraAxes | null {
   const [axes, setAxes] = useFrameState<CameraAxes | null>(null);
   useFrame(({ camera }) => {
-    if (!isRead) return;
+    if (!isRead || draw?.current?.visible === false) return;
     const e = camera.matrixWorld.elements;
     const axis = { x: e[8]!, y: e[9]!, z: e[10]! };
     const up = { x: e[4]!, y: e[5]!, z: e[6]! };

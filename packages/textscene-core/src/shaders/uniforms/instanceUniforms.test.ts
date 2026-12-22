@@ -31,14 +31,17 @@ describe('InstanceUniforms', () => {
     const instance = finished(storage, 'instance uniform int steps = -3; instance uniform float strength;');
     const renderer = {};
     const before = storage.uploaded(renderer).version;
+    const revision = instance.version;
     instance.set('steps', int(-3));
     instance.materialsFinish();
     expect(storage.uploaded(renderer).version).toBe(before);
+    expect(instance.version).toBe(revision);
     instance.set('strength', real(-0));
     instance.materialsFinish();
     const texture = storage.uploaded(renderer);
     expect(slotFloats(storage, instance.location + 1)[0]).toBe(-0);
     expect(texture.version).toBe(before + 1);
+    expect(instance.version).toBeGreaterThan(revision);
     expect(texture.updateRanges).toEqual([{ start: 4, count: 4 }]);
   });
 

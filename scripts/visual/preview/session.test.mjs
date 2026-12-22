@@ -11,9 +11,8 @@ vi.mock('./paths.mjs', () => ({ REPO_ROOT: mkdtempSync(join(tmpdir(), 'preview-s
 vi.mock('./webBuild.mjs', () => ({ ensureWebBuilt: vi.fn() }));
 vi.mock('./captureContext.mjs', () => ({ warmUpGLContext: vi.fn() }));
 vi.mock('./server.mjs', () => ({
-  assertPortFree: vi.fn(),
-  startPreview: () => ({ proc: {}, baseUrl: 'http://localhost' }),
-  waitForServer: vi.fn(),
+  startPreview: () => ({}),
+  waitForServer: async () => 'http://127.0.0.1:1',
   killPreviewGroup: vi.fn(),
 }));
 

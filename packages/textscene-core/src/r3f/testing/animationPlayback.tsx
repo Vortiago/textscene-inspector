@@ -10,7 +10,11 @@ import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { DispatchedScene } from './DispatchedScene';
 import { useOptionalSelection, type SelectionContextValue } from '../contexts/SelectionContext';
-import { AnimatedValueProvider } from '../contexts/AnimatedValueContext';
+import {
+  AnimatedValueProvider,
+  useAnimatedValueRegistry,
+  type AnimatedValueRegistry,
+} from '../contexts/AnimatedValueContext';
 import { AnimatedBonePosesProvider } from '../contexts/AnimatedBonePosesContext';
 import {
   AnimationTransportProvider,
@@ -37,9 +41,11 @@ afterEach(async () => {
 });
 
 let transport: AnimationTransport;
+let values: AnimatedValueRegistry;
 let selection: SelectionContextValue | null;
 function Capture() {
   transport = useAnimationTransport();
+  values = useAnimatedValueRegistry();
   selection = useOptionalSelection();
   return null;
 }
@@ -81,17 +87,16 @@ export async function mountWithPlayer(
     withTree = false,
   }: { workspace?: '2d' | '3d'; seed?: (fake: FakeResourceLoader) => void; withTree?: boolean } = {}
 ) {
-  const parsed = new TscnParser().parse(tscn);
   const fake = createFakeResourceLoader();
   seed?.(fake);
   const Drivers = withTree ? AnimationDriverProvider : Fragment;
-  const renderer = await ReactThreeTestRenderer.create(
+  const view = (source: string) => (
     <AnimationTransportProvider>
       <Drivers>
         <AnimatedValueProvider>
           <AnimatedBonePosesProvider>
             <DispatchedScene
-              sceneGraph={createSceneGraphFromTscnScene(parsed)}
+              sceneGraph={createSceneGraphFromTscnScene(new TscnParser().parse(source))}
               loader={fake.loader}
               workspace={workspace}
               selectedPath={playerPath}
@@ -107,8 +112,9 @@ export async function mountWithPlayer(
       </Drivers>
     </AnimationTransportProvider>
   );
+  const renderer = await ReactThreeTestRenderer.create(view(tscn));
   mounted.push(renderer);
-  return { renderer, fake };
+  return { renderer, fake, transport, values, update: (source: string) => renderer.update(view(source)) };
 }
 
 /** The root of the three scene `renderer` mounted. */

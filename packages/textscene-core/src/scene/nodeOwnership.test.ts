@@ -1,3 +1,5 @@
+import { fileBytes } from '@textscene/dev-kit';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from './openScene';
@@ -79,3 +81,33 @@ describe('scene_file_path', () => {
     expect(await scene.getNodeOrNull('/root')!.call('get_scene_file_path')).toBe('');
   });
 });
+
+it.each(['model.glb', 'wrapper.tscn'])(
+  'gives an imported frame to the nested %s when only the outer instance is editable',
+  async (file) => {
+    const files: Record<string, string | ArrayBuffer> = {
+      'res://model.glb': fileBytes(
+        join(import.meta.dirname, '../../../../scenes/fixtures/meshes/unit-glb-skeleton.glb')
+      ),
+      'res://wrapper.tscn': `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://model.glb" id="1"]
+[node name="Wrapper" instance=ExtResource("1")]`,
+    };
+    const scene = openScene({
+      source: `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://model.glb" id="1"]
+[ext_resource type="PackedScene" path="res://${file}" id="2"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Inner" parent="Model/Armature/Skeleton3D" instance=ExtResource("2")]
+[editable path="Model"]`,
+      rootScenePath: 'res://main.tscn',
+      provider: { loadResource: async (path) => files[path] ?? null },
+    });
+    const inner = 'Model/Armature/Skeleton3D/Inner';
+    const frame = inner + '/Armature/Skeleton3D';
+    await vi.waitFor(() => expect(scene.getNodeOrNull(frame)).not.toBeNull());
+    expect(await ownerName(scene.getNode(frame))).toBe('Inner');
+    expect(await scene.getNode('.').call('is_editable_instance', scene.getNode(inner))).toBe(false);
+  }
+);

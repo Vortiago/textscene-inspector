@@ -34,6 +34,11 @@ export class WindowSums {
   uniformBufferUploads = 0;
   uniformBufferBytes = 0;
   sceneRenders = 0;
+  positionalShadowUpdates = 0;
+  positionalShadowReuses = 0;
+  tightShadowUpdates = 0;
+  particleSteps = 0;
+  particleReadbacks = 0;
   readonly stepWork = new Map<StepKey, StepWork>();
   gpuFrames = 0;
   gpuNs = 0;
@@ -105,6 +110,11 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): Fra
     uniformBufferUploadsPerFrame: sums.uniformBufferUploads / frames,
     uniformBufferBytesPerFrame: sums.uniformBufferBytes / frames,
     sceneRendersPerFrame: sceneRenders / frames,
+    positionalShadowUpdatesPerFrame: sums.positionalShadowUpdates / frames,
+    positionalShadowReusesPerFrame: sums.positionalShadowReuses / frames,
+    tightShadowUpdatesPerFrame: sums.tightShadowUpdates / frames,
+    particleStepsPerFrame: sums.particleSteps / frames,
+    particleReadbacksPerFrame: sums.particleReadbacks / frames,
     steps,
   };
 }

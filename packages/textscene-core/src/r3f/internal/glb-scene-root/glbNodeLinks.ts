@@ -8,12 +8,17 @@ import type { LiveNode } from '../../../resources/liveNode';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
-import { godotNodePaths } from '../../../resources/formats/glb/godotNodes';
-import { joinPath, parentPathOf } from '../../../utils/nodePath';
+import { parentPathOf, pathUnder } from '../../../utils/nodePath';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
-import { glbObjectName, type GlbObjectEntry } from './glbHierarchy';
-import type { GlbRoot } from './GlbInstanceContext';
-import { isApplicableGlbOverride, resolveGlbOverrideTarget } from './glbNodeOverrides';
+import { glbRows, glbObjectName, type GlbObjectEntry } from './glbHierarchy';
+import { glbOverridePath, isApplicableGlbOverride, resolveGlbOverrideTarget } from './glbNodeOverrides';
+
+export interface GlbRoot {
+  path: string | null;
+  rawProperties: Readonly<Record<string, string>>;
+  overrides: readonly LiveNode[];
+  visibilityParent: string | null;
+}
 
 /**
  * One GLB node as the instancing scene's headings leave it: where it sits, its node data and the
@@ -28,11 +33,6 @@ export interface GlbNodeLink {
   override: LiveNode | undefined;
 }
 
-/** The path below the GLB root. An object without a Godot node keeps its display path. */
-function godotPathBelowRoot(entry: GlbObjectEntry): string {
-  return godotNodePaths(entry.object).at(-1) ?? entry.relPath;
-}
-
 /**
  * Each GLB node below the root in `entries` order, as the instancing scene leaves it. A node
  * without an override of its own is at its Godot path under the root, and takes its parent's
@@ -45,16 +45,18 @@ export function glbNodeLinks(
   uniquePaths: ReadonlyMap<string, string> | undefined
 ): GlbNodeLink[] {
   const overrides = overridesByTarget(object, entries, root.overrides);
+  const paths = new Map<GlbObjectEntry, string>();
+  for (const row of glbRows(entries, root.overrides)) {
+    if (row.kind === 'node' || (!paths.has(row.entry) && (row.kind === 'bone' || row.kind === 'part')))
+      paths.set(row.entry, row.path);
+  }
   const passedOn = new Map<string, string | null>();
   return entries.map((entry) => {
     const override = overrides.get(entry.object);
     const path =
       root.path === null
         ? null
-        : joinPath(
-            root.path,
-            override ? joinPath(override.instanceSubPath ?? '', override.name) : godotPathBelowRoot(entry)
-          );
+        : pathUnder(root.path, override ? glbOverridePath(override) : paths.get(entry)!);
     const properties = parseGeometryInstance3D(
       { type: 'node', attributes: { name: glbObjectName(entry.object) } },
       override?.rawProperties ?? {}

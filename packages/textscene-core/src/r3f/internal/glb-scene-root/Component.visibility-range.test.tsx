@@ -23,7 +23,6 @@ import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { GLBSceneRoot } from './Component';
 import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
-import { GlbInstanceProvider } from './GlbInstanceContext';
 import '../../../nodes/3d/meshinstance3d/index.r3f';
 import '../../../nodes/base/node3d/index.r3f';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
@@ -88,11 +87,11 @@ function hostTree(fake: ReturnType<typeof createFakeResourceLoader>, lines: stri
   return (
     <SceneStack loader={fake.loader} scene={{ internalResources: RESOURCES }}>
       <NodeTree node={root} path="Root" />
-      <GlbInstanceProvider node={lamp} path="Root/Lamp">
-        <NodePathProvider path="Root/Lamp">
-          <GLBSceneRoot node={GLB_ROOT} />
-        </NodePathProvider>
-      </GlbInstanceProvider>
+      <NodePathProvider path="Root/Lamp">
+        <GLBSceneRoot
+          node={{ ...GLB_ROOT, name: lamp.name, rawProperties: lamp.rawProperties, children: lamp.children }}
+        />
+      </NodePathProvider>
     </SceneStack>
   );
 }

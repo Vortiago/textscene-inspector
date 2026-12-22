@@ -56,13 +56,28 @@ describe('recordOptions', () => {
     }
   });
 
-  it('turns Play shaders on only for frame allocations', () => {
+  it('records a fixed window of frame timings without the heap sampler', () => {
+    expect(recordOptions(['a.tscn', '--frames', '60', '--in-game', '--out', 'run.json'])).toEqual({
+      fixture: 'a.tscn',
+      frames: 60,
+      profile: true,
+      inGame: true,
+      out: 'run.json',
+    });
+    expect(
+      recordOptions(['a.tscn', '--frames', '60', '--play-shaders', '--render-thread', 'page'])
+    ).toMatchObject({ profile: true, playShaders: true, renderThread: 'page', inGame: false });
+    for (const args of [[], ['--allocations'], ['--uploads'], ['--frames', '60', '--play-shaders']])
+      expect(() => recordOptions(['a.tscn', '--in-game', ...args])).toThrow(/--in-game/);
+  });
+
+  it('turns Play shaders on for an allocation sample', () => {
     expect(recordOptions(['a.tscn', '--allocations', '--play-shaders']).playShaders).toBe(true);
     expect(recordOptions(['a.tscn', '--allocations']).playShaders).toBeUndefined();
     expect(() => recordOptions(['a.tscn', '--play-shaders'])).toThrow(/--allocations/);
   });
 
-  it('draws on the page thread only for frame allocations', () => {
+  it('draws on the page thread for an allocation sample', () => {
     expect(recordOptions(['a.tscn', '--allocations', '--render-thread', 'page']).renderThread).toBe('page');
     expect(() => recordOptions(['a.tscn', '--render-thread', 'page'])).toThrow(/--allocations/);
     expect(() => recordOptions(['a.tscn', '--allocations', '--render-thread', 'worker'])).toThrow(/page/);

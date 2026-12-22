@@ -73,6 +73,14 @@ export function maxWorkersFor(total: number, free: number, cpus: number): number
   return Math.min(16, cpuCap, memCap);
 }
 
+// Vite bundles project configs separately. Share one worker count across the process.
+const run = globalThis as typeof globalThis & { textsceneVitestWorkers?: number };
+export const maxWorkers = (run.textsceneVitestWorkers ??= maxWorkersFor(
+  totalmem(),
+  freemem(),
+  availableParallelism()
+));
+
 /**
  * Shared Vitest configuration for all packages.
  * This config is used across the monorepo to ensure consistent testing behavior.
@@ -113,7 +121,7 @@ export default defineConfig({
     // (CI failed for a week while local runs stayed green). Memory adds a
     // second cap so a loaded desktop (browser + editor + parallel tsc) does
     // not push 11 workers x ~2 GB past the kernel OOM killer.
-    maxWorkers: maxWorkersFor(totalmem(), freemem(), availableParallelism()),
+    maxWorkers,
     fileParallelism: true,
     maxConcurrency: 15,
     vmMemoryLimit,

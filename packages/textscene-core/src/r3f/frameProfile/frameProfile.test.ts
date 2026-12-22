@@ -1,6 +1,13 @@
 import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { withFrameStep, countSceneRender, innermostStep, startFrameCount } from './frameProfile';
+import {
+  withFrameStep,
+  countSceneRender,
+  countPositionalShadows,
+  countParticleWork,
+  innermostStep,
+  startFrameCount,
+} from './frameProfile';
 import type { FrameStats } from './frameStats';
 import {
   cpuOnlyRenderer,
@@ -230,6 +237,54 @@ describe('startFrameProfile', () => {
       ['Shadows', 1],
       ['Other', 1],
     ]);
+  });
+});
+
+describe('countPositionalShadows', () => {
+  it('counts updates, tightly culled updates and preserved maps across viewport passes', () => {
+    const renderer = cpuOnlyRenderer();
+    let window: FrameStats | null = null;
+    const profile = startFrameProfile(
+      renderer,
+      (stats) => (window ??= stats),
+      () => 0
+    );
+    for (let frame = 0; frame < FRAMES_PER_WINDOW; frame++) {
+      profile.beginFrame(frame * FRAME_INTERVAL_MS);
+      countPositionalShadows(renderer, 2, 4, 1);
+      if (frame % 2 === 0) countPositionalShadows(renderer, 1, 2, 0);
+      profile.endFrame();
+    }
+    expect(timingsOf(window)).toMatchObject({
+      positionalShadowUpdatesPerFrame: 2.5,
+      positionalShadowReusesPerFrame: 5,
+      tightShadowUpdatesPerFrame: 1,
+    });
+    profile.stop();
+  });
+});
+
+describe('countParticleWork', () => {
+  it('includes additional fixed steps and pose reads issued after the frame closes', () => {
+    const renderer = cpuOnlyRenderer();
+    let window: FrameStats | null = null;
+    const profile = startFrameProfile(
+      renderer,
+      (stats) => (window ??= stats),
+      () => 0
+    );
+    for (let index = 0; index < FRAMES_PER_WINDOW; index++) {
+      profile.beginFrame(index * FRAME_INTERVAL_MS);
+      countParticleWork(renderer, 'particleSteps');
+      profile.endFrame();
+      if (index % 2 === 0) {
+        countParticleWork(renderer, 'particleSteps');
+        countParticleWork(renderer, 'particleReadbacks');
+      }
+    }
+    expect(timingsOf(window)).toMatchObject({ particleStepsPerFrame: 1.5, particleReadbacksPerFrame: 0.5 });
+    profile.stop();
+    expect(() => countParticleWork(renderer, 'particleSteps')).not.toThrow();
   });
 });
 

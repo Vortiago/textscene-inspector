@@ -4,6 +4,7 @@ const DUNGEON_ZOOM_NOTCHES = 12;
 /**
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
+ *   particleWork?: 'idle' | 'active', retainedShadows?: number,
  *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
@@ -27,7 +28,7 @@ export const BUDGET_SCENES = [
   // Copying the previous frame or the depth can submit one point per pixel without changing the draws.
   { name: 'ssil', file: 'unit-environment-ssil.tscn', pointSteps: ['Scene draw'] },
   { name: 'ssr', file: 'unit-environment-ssr.tscn', pointSteps: ['Back buffer copy'] },
-  { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn' },
+  { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn', retainedShadows: 8 },
   // Shaders that read no shadow, fog or screen buffer: a pass that runs for one of those fails here.
   { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
   { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },
@@ -73,15 +74,22 @@ export const BUDGET_SCENES = [
     file: 'in-game/unit-in-game-camera3d.tscn',
     inGameFrame: { width: 320, height: 180 },
   },
-  // TIME moves in the In-game view, so every particle emitter steps and reads its pose back each frame.
+  // The two visible emitters keep playing in the In-game view.
   {
     name: 'in-game-particles',
     file: 'in-game/unit-in-game-particles-play.tscn',
+    particleWork: 'active',
     inGameFrame: { width: 320, height: 180 },
   },
   {
     name: 'in-game-hud-over-world',
     file: 'in-game/unit-in-game-hud-over-world.tscn',
+    inGameFrame: { width: 320, height: 180 },
+  },
+  {
+    name: 'in-game-particle-cull',
+    file: 'in-game/perf-gpu-particles-cull.tscn',
+    particleWork: 'idle',
     inGameFrame: { width: 320, height: 180 },
   },
 ];

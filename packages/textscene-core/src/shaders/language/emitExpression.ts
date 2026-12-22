@@ -10,7 +10,6 @@ import {
   isArrayValue,
   isStructValue,
   inVar,
-  type StructOf,
   type Value,
   variablesOf,
 } from './emitValue.js';
@@ -21,7 +20,7 @@ import { GuardFolding } from './guardFolding.js';
 import { isAssignOperator } from './operators.js';
 import { STEPS, writtenTargets } from './assignment.js';
 import { arraySizeOf, isCall } from './treeWalk.js';
-import type { CallNode, Expression, OperatorNode } from './shaderTree.js';
+import type { CallNode, Expression, OperatorNode, StructOf } from './shaderTree.js';
 import { swizzleLanes } from './swizzle.js';
 import { shapeOf } from './types.js';
 

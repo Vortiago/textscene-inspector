@@ -1,0 +1,329 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { castsShadowUserData } from '../../pipeline/castsShadow.js';
+import { sceneLights } from '../directional/lightLists.js';
+import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow.js';
+import { positionalShadowUserData } from './declaration.js';
+import { fitScenePositionalShadows } from './fitScenePositionalShadows.js';
+import { PositionalUpdates } from './positionalUpdates.js';
+import { ViewportShadowAtlas, type PositionalLight } from './viewportShadowAtlas.js';
+
+const atlases: ViewportShadowAtlas[] = [];
+
+function viewport(size = 1024): ViewportShadowAtlas {
+  const atlas = new ViewportShadowAtlas({ size, quadrantShadows: [16, 16, 4, 4] });
+  atlases.push(atlas);
+  return atlas;
+}
+
+afterEach(() => {
+  for (const atlas of atlases) atlas.dispose();
+  atlases.length = 0;
+});
+
+function cast<T extends PositionalLight>(light: T, dual = false): T {
+  light.castShadow = true;
+  light.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2, isDualParaboloid: dual });
+  return light;
+}
+
+const omni = (dual = false) => cast(new THREE.PointLight(0xffffff, 1, 4), dual);
+const spot = () => cast(new THREE.SpotLight(0xffffff, 1, 6));
+
+function area(): AreaShadowLight {
+  const light = new THREE.RectAreaLight() as AreaShadowLight;
+  light.shadow = new AtlasAreaShadow();
+  light.shadow.range = 5;
+  light.shadow.size.set(2, 1);
+  return cast(light);
+}
+
+function stage(...lights: PositionalLight[]) {
+  const scene = new THREE.Scene();
+  const view = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+  view.position.z = 10;
+  const caster = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  caster.castShadow = true;
+  caster.position.z = -2;
+  scene.add(caster, ...lights);
+  const updates = new PositionalUpdates();
+  const first = viewport();
+  let frame = 0;
+
+  function render(atlas = first, camera: THREE.Camera = view, next = true, success = true, tighter = true) {
+    if (next) frame++;
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    fitScenePositionalShadows(sceneLights(scene), camera, atlas, frame * 16, tighter);
+    const visible = lights.filter((light) => light.visible && light.castShadow && light.parent);
+    const selected = updates.select(visible, scene, camera, frame);
+    const draws = selected.map((light) => light.id);
+    const clearsWhole = updates.clearsWhole;
+    updates.completePass(success);
+    return { draws, clearsWhole };
+  }
+
+  function settle() {
+    render();
+    render();
+    expect(render().draws).toEqual([]);
+  }
+
+  return { scene, view, caster, render, settle };
+}
+
+describe('positional shadow slots', () => {
+  it.each([omni(), omni(true), spot(), area()])(
+    'keeps a settled map when only the view moves, case %#',
+    (light) => {
+      const { view, render } = stage(light);
+      expect(render().draws).toEqual([light.id]);
+      expect(render().draws).toEqual([light.id]);
+      view.position.x = 1;
+      view.lookAt(0, 0, 0);
+      expect(render().draws).toEqual([]);
+      light.position.y += 1;
+      expect(render().draws).toEqual([light.id]);
+      expect(render().draws).toEqual([light.id]);
+      expect(render().draws).toEqual([]);
+    }
+  );
+
+  it('separates light pairing from caster layers and invalidates a changed mask', () => {
+    const cone = spot();
+    cone.userData = positionalShadowUserData({
+      normalBias: 1,
+      softShadowRadius: 1,
+      cullMask: 2,
+      casterMask: 2,
+    });
+    const { caster, render, settle } = stage(cone);
+    settle();
+    caster.position.x++;
+    expect(render().draws).toEqual([]);
+    caster.layers.set(1);
+    expect(render().draws).toEqual([cone.id]);
+    settle();
+    caster.layers.set(0);
+    expect(render().draws).toEqual([cone.id]);
+    settle();
+    cone.userData = positionalShadowUserData({
+      normalBias: 1,
+      softShadowRadius: 1,
+      cullMask: 2,
+      casterMask: 1,
+    });
+    expect(render().draws).toEqual([cone.id]);
+  });
+
+  it('admits only whole shadow maps into the 512-view budget and retries the rest', () => {
+    const cubes = Array.from({ length: 86 }, () => omni());
+    const dual = omni(true);
+    const visible = cubes.slice(0, 85).map((light) => light.id);
+    const atlas = new ViewportShadowAtlas({ size: 4096, quadrantShadows: [256, 256, 256, 256] });
+    atlases.push(atlas);
+    const { render } = stage(...cubes, dual);
+    // 85 complete cubes leave room for the two halves, but never a partial cube.
+    expect(render(atlas).draws).toEqual([...visible, dual.id]);
+    expect(render(atlas).draws).toEqual([...visible, dual.id]);
+    expect(render(atlas).draws).toEqual([cubes[85]!.id]);
+    expect(render(atlas).draws).toEqual([cubes[85]!.id]);
+    expect(render(atlas).draws).toEqual([]);
+  });
+
+  it('changes spot angle, range, shadow bias and mode independently of colour and energy', () => {
+    const cone = spot();
+    const bulb = omni();
+    const { render, settle } = stage(cone, bulb);
+    settle();
+    cone.color.set(0xff0000);
+    bulb.intensity++;
+    expect(render().draws).toEqual([]);
+    cone.angle /= 2;
+    expect(render()).toEqual({ draws: [cone.id], clearsWhole: false });
+    settle();
+    bulb.distance++;
+    expect(render().draws).toEqual([bulb.id]);
+    settle();
+    cone.shadow.bias += 0.001;
+    expect(render().draws).toEqual([cone.id]);
+    settle();
+    cast(bulb, true);
+    expect(render().draws).toEqual([bulb.id]);
+  });
+
+  it('leaves a hidden light’s slot intact while drawing its neighbour', () => {
+    const a = omni();
+    const b = spot();
+    const { render, settle } = stage(a, b);
+    settle();
+    a.visible = false;
+    b.rotation.y += 0.1;
+    expect(render()).toEqual({ draws: [b.id], clearsWhole: false });
+    settle();
+    a.visible = true;
+    expect(render().draws).toEqual([a.id]);
+  });
+
+  it('invalidates only lights at the old and new ends of a move', () => {
+    const a = omni();
+    const middle = omni();
+    const b = omni();
+    a.position.x = -9;
+    b.position.x = 9;
+    const { caster, render, settle } = stage(a, middle, b);
+    caster.position.x = -9;
+    settle();
+    caster.position.x = -8;
+    expect(render().draws).toEqual([a.id]);
+    settle();
+    caster.position.x = 9;
+    expect(render().draws).toEqual([a.id, b.id]);
+    settle();
+    caster.position.x = 20;
+    expect(render().draws).toEqual([b.id]);
+    settle();
+    caster.position.x = 25;
+    expect(render().draws).toEqual([]);
+  });
+
+  it('detects removal, addition and visibility through a parent', () => {
+    const light = spot();
+    const { caster, render, scene, settle } = stage(light);
+    const group = new THREE.Group();
+    group.add(caster);
+    scene.add(group);
+    settle();
+    scene.remove(group);
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    scene.add(group);
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    group.visible = false;
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    group.visible = true;
+    expect(render().draws).toEqual([light.id]);
+  });
+
+  it('sees both cast-mode changes and a surface ceasing to draw shadows', () => {
+    const light = omni();
+    const { caster, render, settle } = stage(light);
+    settle();
+    caster.castShadow = false;
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    caster.castShadow = true;
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    caster.material.shadowSide = THREE.DoubleSide;
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    caster.material.userData = castsShadowUserData(false);
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    caster.position.x++;
+    expect(render().draws).toEqual([]);
+  });
+
+  it('keeps a missed change pending when the box grazes the view but the light sphere misses', () => {
+    const light = omni();
+    const { view, render, settle } = stage(light);
+    settle();
+    light.position.x = 16;
+    expect(render().draws).toEqual([]);
+    expect(render().draws).toEqual([]);
+    view.position.x = 10;
+    expect(render().draws).toEqual([light.id]);
+    expect(render().draws).toEqual([light.id]);
+    expect(render().draws).toEqual([]);
+  });
+
+  it('culls a caster outside the camera for one draw, then admits it to the complete spot map', () => {
+    const light = spot();
+    light.position.z = 2;
+    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 100);
+    camera.position.z = 10;
+    const { caster, render } = stage(light);
+    caster.position.x = 4;
+    const acceptsCaster = (tighter = true) => {
+      expect(render(undefined, camera, true, true, tighter).draws).toEqual([light.id]);
+      light.shadow.updateMatrices(light);
+      return light.shadow.getFrustum().intersectsObject(caster);
+    };
+    expect(acceptsCaster()).toBe(false);
+    expect(acceptsCaster()).toBe(true);
+    caster.position.y++;
+    expect(acceptsCaster(false)).toBe(true);
+  });
+
+  it('retains two viewport maps and refreshes both once after the next edit', () => {
+    const light = spot();
+    const { caster, render } = stage(light);
+    const other = viewport(512);
+    expect(render().draws).toEqual([light.id]);
+    const first = light.shadow.map;
+    expect(render(other, undefined, false).draws).toEqual([light.id]);
+    expect(light.shadow.map).not.toBe(first);
+    expect(render().draws).toEqual([light.id]);
+    expect(light.shadow.map).toBe(first);
+    expect(render(other, undefined, false).draws).toEqual([]);
+    expect(render().draws).toEqual([]);
+    caster.position.x++;
+    expect(render().draws).toEqual([light.id]);
+    expect(render(other, undefined, false).draws).toEqual([light.id]);
+    expect(render().draws).toEqual([]);
+    expect(render(other, undefined, false).draws).toEqual([]);
+    expect(render(viewport()).draws).toEqual([light.id]);
+  });
+
+  it('redraws a settled map after another viewport used its target', () => {
+    const main = stage(spot());
+    const root = viewport(4096);
+    main.render(root);
+    main.render(root);
+    expect(main.render(root).draws).toEqual([]);
+    const light = spot();
+    const first = stage(light);
+    const sub = viewport(2048);
+    first.render(sub);
+    first.render(sub);
+    expect(first.render(sub).draws).toEqual([]);
+    const other = spot();
+    stage(other).render(viewport(2048));
+    expect(other.shadow.map).toBe(light.shadow.map);
+    expect(first.render(sub).draws).toEqual([light.id]);
+    expect(first.render(sub).draws).toEqual([]);
+    expect(main.render(root).draws).toEqual([]);
+  });
+
+  it('retains separate clean maps again after a large viewport leaves', () => {
+    const main = stage(spot());
+    const root = viewport(4096);
+    main.render(root);
+    const first = stage(spot());
+    const second = stage(spot());
+    const a = viewport(2048);
+    const b = viewport(1024);
+    for (let tick = 0; tick < 3; tick++) {
+      first.render(a);
+      second.render(b);
+    }
+    root.dispose();
+    first.render(a);
+    second.render(b);
+    expect(first.render(a).draws).toEqual([]);
+    expect(second.render(b).draws).toEqual([]);
+  });
+
+  it('retries a draw which failed partway through the full map', () => {
+    const light = spot();
+    const { render } = stage(light);
+    render();
+    expect(render(undefined, undefined, true, false).draws).toEqual([light.id]);
+    expect(render().draws).toEqual([light.id]);
+    expect(render().draws).toEqual([light.id]);
+    expect(render().draws).toEqual([]);
+  });
+});

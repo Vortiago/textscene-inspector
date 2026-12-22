@@ -7,7 +7,7 @@
 
 import type * as THREE from 'three';
 import { SCENE_ROOT_PATH } from '../../../utils/nodePath';
-import { GLB_ROOT_INDEX, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy.js';
+import { GLB_ROOT_INDEX, type GlbObjectEntry } from './glbHierarchy.js';
 import {
   godotFrames,
   godotNodePaths,
@@ -33,7 +33,6 @@ interface PathTables {
   frames: ReadonlyMap<string, GlbFrame>;
 }
 
-/** Built once for each entries list, which `flattenGlbObjects` builds once for each GLB. */
 export const indexGlbPaths = perObject((entries: readonly GlbObjectEntry[]): PathTables => {
   const nodes = new Map<string, GlbObjectEntry>();
   const frames = new Map<string, GlbFrame>();
@@ -57,14 +56,6 @@ function frameGroup(object: THREE.Object3D, path: string): THREE.Object3D | null
   return object.children.find((child) => frameGroupPath(child) === path) ?? null;
 }
 
-/**
- * The GLB entry whose object is the Godot node at `godotPath`, or `null` when no node of the
- * imported scene has that path, or the node is one the object only stands in for. The scene tree
- * asks through this: the viewport already reports a path that matches nothing.
- *
- * @param entries the GLB flattened by `flattenGlbObjects`
- * @param godotPath the path relative to the GLB root, such as `Skeleton/Skeleton3D/Robot`
- */
 export function findGlbNode(entries: readonly GlbObjectEntry[], godotPath: string): GlbObjectEntry | null {
   return indexGlbPaths(entries).nodes.get(godotPath) ?? null;
 }
@@ -104,16 +95,3 @@ export function findGlbTarget(entries: readonly GlbObjectEntry[], godotPath: str
 
 /** The entry a node attached below a path is placed by, and the object it is added to. */
 export type GlbTarget = Pick<GlbFrame, 'entry' | 'host'>;
-
-/**
- * The object that holds the properties of the Godot node at `godotPath` inside the loaded GLB
- * `root`, or `null`. For a Skeleton3D that is its group. A BoneAttachment3D has none: it takes the
- * pose of its bone (`bone_attachment_3d.cpp:311`), so no write to its transform lasts.
- * @perFrame
- */
-export function findGlbObject(root: THREE.Object3D, godotPath: string): THREE.Object3D | null {
-  const entries = flattenGlbObjects(root);
-  const frame = findGlbFrame(entries, godotPath);
-  if (frame) return frame.kind === 'skeleton' ? frame.group : null;
-  return findGlbNode(entries, godotPath)?.object ?? null;
-}
