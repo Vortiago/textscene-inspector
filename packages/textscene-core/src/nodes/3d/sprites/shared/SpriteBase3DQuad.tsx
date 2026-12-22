@@ -29,7 +29,7 @@ import { BaseMaterialSlot } from '../../../../r3f/materials/BaseMaterialSlot';
 import { albedoValues } from '../../../../r3f/materials/albedoValues';
 import { topDownTexture } from '../../../../resources/textures/topDownTexture';
 import { useSpriteMaterial } from './spriteMaterial';
-import { authoredPlacement, boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
+import { boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
 import {
   spriteQuadAabb,
   spriteQuadGeometry,
@@ -138,7 +138,7 @@ export function SpriteBase3DQuad({
     () => (sampledTexture ? albedoValues(topDownTexture(sampledTexture), reportedSize) : undefined),
     [sampledTexture, reportedSize]
   );
-  const { transform: authoredTransform, axis, billboard } = properties;
+  const { axis, billboard } = properties;
   const aabb = useMemo(() => {
     if (texturePending) return null;
     return sourceTexture && (!drawsNothing || !usesAuthoredFrameBounds)
@@ -154,10 +154,11 @@ export function SpriteBase3DQuad({
     axis,
     billboard,
   ]);
-  const placement = useMemo(() => {
-    if (aabb) return authoredPlacement(spriteRef, authoredTransform, aabb);
-    return usesAuthoredFrameBounds ? boxPlacement(spriteRef, null) : UNPLACED;
-  }, [aabb, authoredTransform, usesAuthoredFrameBounds]);
+  // The shader billboards the quad. The mesh keeps the live transform, including animation tracks.
+  const placement = useMemo(
+    () => (aabb || usesAuthoredFrameBounds ? boxPlacement(spriteRef, aabb) : UNPLACED),
+    [aabb, usesAuthoredFrameBounds]
+  );
   // A missing frame texture clears the geometry base, sprite_3d.cpp:1040-1043.
   useGeometryInstance(placement, retainsGeometryBase && !referenceMissing);
 

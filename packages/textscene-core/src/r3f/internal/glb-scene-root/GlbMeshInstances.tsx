@@ -3,6 +3,7 @@ import { Fragment, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { transformBox } from '../../../shaders/pipeline/transformBox';
 import { godotMatrixWorld, placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { SkinnedBounds } from '../../sceneCull/skinnedBounds';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { parseSurfaceMaterialOverrides } from '../../../nodes/3d/meshinstance3d/parser';
@@ -155,33 +156,40 @@ function useSurfaceOverrides(
   }, [rawProperties, resources, materialOverride]);
 }
 
-/** The node's live pose, and the box of its surfaces in node space, which the import fixes. */
+/** The node's live pose and the union of its rigid and posed surfaces in node space. */
 function glbPlacement(object: THREE.Object3D, surfaces: readonly MeshSurface[]): InstancePlacement {
-  const box = surfacesBox(object, surfaces);
-  return {
-    rigid: placedMeshFrame(object) ? undefined : { node: object, box },
-    nodeMatrixWorld(target) {
-      godotMatrixWorld(object, target);
-      return true;
-    },
-    ownAabb(target) {
-      target.copy(box);
-      return !box.isEmpty();
-    },
-    isVisibleInTree: () => visibleInTree(object),
-  };
-}
-
-function surfacesBox(object: THREE.Object3D, surfaces: readonly MeshSurface[]): THREE.Box3 {
+  let skins: SkinnedBounds[] | undefined;
   const box = new THREE.Box3();
   const surfaceBox = new THREE.Box3();
   for (const surface of surfaces) {
     const { geometry } = surface;
+    if (surface instanceof THREE.SkinnedMesh) {
+      const { skeleton } = surface;
+      skins ??= [];
+      skins.push(
+        new SkinnedBounds(geometry, skeleton, skeleton.bones.length, { mesh: surface, owner: object })
+      );
+      continue;
+    }
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     surfaceBox.copy(geometry.boundingBox!);
     // A primitive of a Group sits under it, at the transform GLTFLoader gives it.
     if (surface !== object) transformBox(surfaceBox, surface.matrix);
     box.union(surfaceBox);
   }
-  return box;
+  return {
+    rigid: skins || placedMeshFrame(object) ? undefined : { node: object, box },
+    nodeMatrixWorld(target) {
+      godotMatrixWorld(object, target);
+      return true;
+    },
+    ownAabb(target) {
+      target.copy(box);
+      if (skins) {
+        for (let i = 0; i < skins.length; i++) target.union(skins[i]!.current());
+      }
+      return !target.isEmpty();
+    },
+    isVisibleInTree: () => visibleInTree(object),
+  };
 }

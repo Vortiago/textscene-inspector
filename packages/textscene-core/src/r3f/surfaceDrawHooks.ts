@@ -87,7 +87,6 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         if (
           bounds?.view === ProjectedObjects.viewId &&
           bounds.isInView !== undefined &&
-          (bounds.hasCustomAabb || !(this as THREE.SkinnedMesh).isSkinnedMesh) &&
           frustum instanceof THREE.Frustum
         )
           return bounds.isInView;

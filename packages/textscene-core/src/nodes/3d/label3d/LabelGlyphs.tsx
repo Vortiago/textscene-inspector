@@ -12,7 +12,7 @@ import { godotTextureFilterState } from '../../../resources/textures/godotTextur
 import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useGeometryInstance, useInstanceDraw } from '../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../r3f/materials/InstancePasses';
-import { authoredPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
+import { boxPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
 import { labelBillboardAabb } from '../../../godot/scene/billboard';
 import { breakLabel3DLines, justifyLabel3DLines, label3DAabb, layoutLabel3DLines } from './glyphLayout';
 import { outlineStrokeWidthPx } from '../../../r3f/controls/native/text/textOutline';
@@ -113,16 +113,8 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
   const placement = useMemo(() => {
     if (!fontMetrics) return UNPLACED;
     const aabb = label3DAabb(placements, layout.lineSpacingPx, properties.pixel_size);
-    return authoredPlacement(nodeRef, properties.transform, labelBillboardAabb(aabb, properties.billboard));
-  }, [
-    fontMetrics,
-    nodeRef,
-    placements,
-    layout.lineSpacingPx,
-    properties.pixel_size,
-    properties.transform,
-    properties.billboard,
-  ]);
+    return boxPlacement(nodeRef, labelBillboardAabb(aabb, properties.billboard));
+  }, [fontMetrics, nodeRef, placements, layout.lineSpacingPx, properties.pixel_size, properties.billboard]);
   useGeometryInstance(placement);
   const { shadow, override, overlay } = useInstanceDraw();
   const isOverridden = override !== undefined;

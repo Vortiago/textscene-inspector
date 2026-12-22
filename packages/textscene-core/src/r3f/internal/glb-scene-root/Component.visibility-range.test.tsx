@@ -3,7 +3,7 @@
  * instancing scene gives it `visibility_range_*`, `transparency`, `cast_shadow` and a visibility
  * parent, and another node can name it as its own. Driven by one scene render from 11 units.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
@@ -339,16 +339,29 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
     const camera = manualCameraAt({ x: 0.5, y: 0.5, z: 11 });
     const lines = `\n[node name="Body" parent="Lamp/Armature/Skeleton3D"]\nvisibility_range_end = ${rangeEnd}\n`;
     const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines, ''), { camera });
+    onTestFinished(() => renderer.unmount());
     await settleLoads();
     await renderScene(renderer, camera);
-    return renderer.scene.instance.getObjectByName('Body') as THREE.Mesh;
+    const mesh = renderer.scene.instance.getObjectByName('Body') as THREE.SkinnedMesh;
+    return { mesh, update: () => renderScene(renderer, camera) };
   }
 
-  it('measures its range from the node Godot places it at, which holds the Armature offset', async () => {
-    expect(drawsColour(await renderRig(20))).toBe(false);
+  it('measures its range from the posed triangle, 11 units from the camera', async () => {
+    expect(drawsColour((await renderRig(10)).mesh)).toBe(false);
+    expect(drawsColour((await renderRig(20)).mesh)).toBe(true);
+    expect(drawsColour((await renderRig(60)).mesh)).toBe(true);
   });
 
-  it('draws within its range', async () => {
-    expect(drawsColour(await renderRig(60))).toBe(true);
+  it('follows the hip out of range and back with the armature stationary', async () => {
+    const { mesh, update } = await renderRig(20);
+    const hip = mesh.skeleton.bones[0]!;
+    const start = hip.position.clone();
+    expect(drawsColour(mesh)).toBe(true);
+    hip.position.z -= 15;
+    await update();
+    expect(drawsColour(mesh)).toBe(false);
+    hip.position.copy(start);
+    await update();
+    expect(drawsColour(mesh)).toBe(true);
   });
 });

@@ -3,9 +3,19 @@
  * surfaces' stored `aabb` (`mesh.cpp:1696-1704`, `mesh_storage.cpp:705-712`).
  */
 
-import { parseNonEmptyAabb } from '../../../parser/valueParsers.js';
+import { parseNonEmptyAabb, parseOptionalAabb } from '../../../parser/valueParsers.js';
+import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.js';
 import { EMPTY_AABB, mergeAabb, type Aabb } from '../../../godot/math/aabb.js';
 import { iterateSurfaceBlocks, readAabb } from './surfaceFields.js';
+
+/** A saved surface keeps its own box when it has no bone boxes (mesh_storage.cpp:725-810). */
+export function storedSkinBounds(block: string) {
+  const raw = /"bone_aabbs"\s*:\s*(?:Array\[AABB\]\(\s*)?\[([^\]]*)\]/.exec(block)?.[1] ?? '';
+  const bones = dropTrailingComma(splitTopLevel(raw)).map(
+    (value) => parseOptionalAabb(value, 'bone_aabbs') ?? EMPTY_AABB
+  );
+  return { surface: surfaceAabb(block), bones };
+}
 
 /** The box of the ArrayMesh whose properties are `properties`. A mesh with no surfaces is `AABB()`. */
 export function arrayMeshAabb(properties: Readonly<Record<string, string>>): Aabb {

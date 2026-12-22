@@ -20,6 +20,7 @@ import { currentVertexData } from './surfaceVersion.js';
 import type { ArrayMeshData, ArrayMeshSurface } from './types.js';
 import { decodeCustomArrays } from './customArrays.js';
 import { decodeSkin } from './skinData.js';
+import { storedSkinBounds } from './meshAabb.js';
 import {
   attributeRecords,
   decodeColors,
@@ -193,7 +194,7 @@ function decodeSurfaces(
       tangents,
       ...(drawnFrame.normals && { drawnFrame }),
       ...(customs.some(Boolean) && { customs }),
-      ...(skin && { bones: skin.bones }),
+      ...(skin && { bones: { ...skin.bones, bounds: storedSkinBounds(block) } }),
       ...(skin?.vertexStageBones && { vertexStageBones: skin.vertexStageBones }),
       indices,
       ...(lods.length > 0 && { lods }),

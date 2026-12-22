@@ -22,7 +22,9 @@ import { useMeshSkin } from './useMeshSkin';
 import { wireGizmoProgram } from '../../../r3f/components/wireGizmoProgram';
 import { FramePoint } from '../../../r3f/components/NodeAabb';
 import { useGeometryInstance } from '../../../r3f/visibilityRange/geometryInstance';
-import { partsPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
+import { boxPlacement, partsPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
+import { SkinnedBounds } from '../../../r3f/sceneCull/skinnedBounds';
+import { EMPTY_AABB } from '../../../godot/math/aabb';
 
 /** What a MeshInstance3D mounts: a mesh draws triangles, a PointMesh draws points. */
 type DrawnMesh = THREE.Mesh | THREE.Points;
@@ -67,26 +69,31 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
 
   // The box covers every part, not the body's alone, as Godot's does.
   const drawnParts = content.kind === 'surfaced' ? content.mesh.parts : NO_SURFACED_PARTS;
-  const placement = useMemo(
-    () =>
-      partsPlacement(
-        meshRef,
-        drawnParts.map((part) => part.geometry)
-      ),
-    [drawnParts]
-  );
-  // The placeholder box is not the mesh's, so the cull cannot measure the instance.
-  useGeometryInstance(content.kind === 'unresolved' ? UNPLACED : placement);
+  const meshBox = content.kind === 'surfaced' ? content.customAabb : null;
 
   const skin = useMeshSkin(properties, useNodePath());
   const bindCount = skin?.matrices.length ?? 0;
-  // The instance has no bounds only where every surface of every part outgrows the skin.
-  const isOutgrown = useMemo(
-    () => drawnParts.length > 0 && drawnParts.every((part) => isOutgrownBySkin(part.geometry, bindCount)),
-    [drawnParts, bindCount]
+  // Every surface skipped by mesh_get_aabb leaves AABB() before the instance grows the margin.
+  const skipsAll = useMemo(
+    () =>
+      !properties.customAabb &&
+      !meshBox &&
+      drawnParts.length > 0 &&
+      drawnParts.every((part) => isOutgrownBySkin(part.geometry, bindCount)),
+    [drawnParts, bindCount, meshBox, properties.customAabb]
   );
+  const isUnplaced = skipsAll && !properties.extraCullMargin;
   // A surface with no bone arrays stays unskinned even when the node is bound.
-  const skeleton = useSkinSkeleton(isOutgrown ? undefined : drawnParts[0]?.geometry, skin);
+  const skeleton = useSkinSkeleton(isUnplaced ? undefined : drawnParts[0]?.geometry, skin);
+  const placement = useMemo(() => {
+    if (meshBox) return boxPlacement(meshRef, meshBox);
+    if (skipsAll) return boxPlacement(meshRef, EMPTY_AABB);
+    const geometries = drawnParts.map((part) => part.geometry);
+    const posed = skeleton ? new SkinnedBounds(geometries[0]!, skeleton, bindCount) : undefined;
+    return partsPlacement(meshRef, geometries, posed);
+  }, [drawnParts, meshBox, skipsAll, skeleton, bindCount]);
+  // The placeholder box is not the mesh's, so the cull cannot measure the instance.
+  useGeometryInstance(content.kind === 'unresolved' ? UNPLACED : placement);
 
   const subtree =
     gizmo && content.kind === 'surfaced' ? (
@@ -109,7 +116,7 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
       body={{ ref: meshRef, name: node.name, transform }}
       skeleton={skeleton}
       // The skin leaves the instance without bounds.
-      isUnplaced={isOutgrown}
+      isUnplaced={isUnplaced}
     >
       {content.kind === 'unresolved' && UNRESOLVED_MESH}
       {/* A node with no mesh, and a mesh Godot builds no surface for, hold `AABB()`: a point to frame on. */}

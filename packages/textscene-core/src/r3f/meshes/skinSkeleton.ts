@@ -16,7 +16,7 @@ import { useAnimatedBonePoses } from '../contexts/AnimatedBonePosesContext.js';
 import { setMatrixFromTransform3D } from '../nodeTreeTransforms.js';
 import { sameData } from '../../utils/sameData.js';
 import { useByValue } from '../hooks/useByValue.js';
-import { surfaceBoneCounts } from '../../resources/meshes/godotSurface.js';
+import { surfaceBoneCounts, surfaceSkinBounds } from '../../resources/meshes/godotSurface.js';
 import { useDisposeOnRelease } from '../useDisposeOnRelease.js';
 
 /**
@@ -37,9 +37,10 @@ function boneCountOf(geometry: THREE.BufferGeometry): number {
  * A skin with no bind keeps the mesh's own bounds (`mesh_storage.cpp:716`), and its vertices collapse.
  */
 export function isOutgrownBySkin(geometry: THREE.BufferGeometry | undefined, bindCount: number): boolean {
-  const boneCounts = geometry && surfaceBoneCounts(geometry);
-  if (!boneCounts || bindCount === 0) return false;
-  return boneCounts.every((boneCount) => boneCount > bindCount);
+  if (!geometry || bindCount === 0) return false;
+  const stored = surfaceSkinBounds(geometry);
+  if (stored) return stored.every(({ bones }) => bones.length > bindCount);
+  return surfaceBoneCounts(geometry)?.every((count) => count > bindCount) ?? false;
 }
 
 function writeBoneMatrix(target: THREE.Matrix4, skinMatrix: Transform3D | undefined): void {

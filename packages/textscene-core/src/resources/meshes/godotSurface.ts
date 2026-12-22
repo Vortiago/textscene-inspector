@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import type { Aabb } from '../../godot/math/aabb.js';
 import { bottomUpV } from '../../godot/math/uv.js';
 import {
   ARRAY_CUSTOM_COUNT,
@@ -26,6 +27,12 @@ import {
 export interface SurfaceBones {
   indices: Uint16Array;
   weights: Float32Array;
+  bounds?: SurfaceSkinBounds;
+}
+
+export interface SurfaceSkinBounds {
+  readonly surface: Aabb;
+  readonly bones: readonly Aabb[];
 }
 
 /** One surface as Godot's mesh arrays hold it: front faces clockwise, UV with V down. */
@@ -70,12 +77,14 @@ const DRAWN_PRIMITIVE = 'godotPrimitive';
 
 /** Set on the geometry of skinned surfaces: the bones each surface addresses, in surface order. */
 const SURFACE_BONE_COUNTS = 'godotSurfaceBoneCounts';
+const SURFACE_SKIN_BOUNDS = 'godotSurfaceSkinBounds';
 
-/**
- * How many bones each surface of `geometry` addresses: the highest bone index of any vertex of the
- * surface array, drawn or not, plus one (`rendering_server.cpp:925`). Undefined for a geometry
- * `godotSurfacesGeometry` built from surfaces with no bones.
- */
+/** ArrayMesh stores these per surface. Generated meshes and GLBs derive them from their vertex arrays. */
+export function surfaceSkinBounds(geometry: THREE.BufferGeometry): readonly SurfaceSkinBounds[] | undefined {
+  return geometry.userData[SURFACE_SKIN_BOUNDS] as readonly SurfaceSkinBounds[] | undefined;
+}
+
+/** Bones addressed by vertices or stored boxes on each surface (rendering_server.cpp:925). */
 export function surfaceBoneCounts(geometry: THREE.BufferGeometry): readonly number[] | undefined {
   return geometry.userData[SURFACE_BONE_COUNTS] as readonly number[] | undefined;
 }
@@ -249,7 +258,11 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
       );
   });
   if (isListed) geometry.userData[DRAWN_PRIMITIVE] = primitive;
-  if (isSkinned) geometry.userData[SURFACE_BONE_COUNTS] = surfaces.map((s) => boneCountOf(s.bones));
+  if (isSkinned) {
+    geometry.userData[SURFACE_BONE_COUNTS] = surfaces.map((s) => boneCountOf(s.bones));
+    if (surfaces.every((s) => s.bones?.bounds))
+      geometry.userData[SURFACE_SKIN_BOUNDS] = surfaces.map((s) => s.bones!.bounds);
+  }
   // After the normals: three derives missing ones from every index, and the LODs' would count twice.
   if (surfaces.some((s) => s.lods?.length))
     appendSurfaceLods(
@@ -271,7 +284,9 @@ function customArrays(
 }
 
 function boneCountOf(bones: SurfaceBones | undefined): number {
-  return bones?.indices.reduce((highest, bone) => Math.max(highest, bone + 1), 0) ?? 0;
+  if (!bones) return 0;
+  const stored = bones.bounds?.bones.length ?? 0;
+  return bones.indices.reduce((highest, bone) => Math.max(highest, bone + 1), stored);
 }
 
 /** Where Godot's corners sit in a triangle the loader swapped, and in one the vertex stage then turned. */

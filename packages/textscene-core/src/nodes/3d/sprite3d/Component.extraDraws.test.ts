@@ -1,12 +1,14 @@
 import { expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { WorldTransforms } from '../../../r3f/sceneCull/worldTransforms.js';
+import { cameraCull } from '../../../r3f/testing/cameraCull.js';
 import { mountScene } from '../../../r3f/testing/framedTarget.js';
 import { drawnMeshes, instanceAs } from '../testing/reactThreeTestInstance.js';
 import { untilTranslated } from '../testing/translatedMaterial.js';
 import './index.r3f.js';
+import '../animatedsprite3d/index.r3f.js';
 
-async function spriteWithPasses(flags: string) {
+async function spriteWithPasses(flags: string, type = 'Sprite3D') {
   const renderer = await mountScene(`[gd_scene format=3]
 
 [sub_resource type="Gradient" id="Ramp"]
@@ -16,6 +18,9 @@ gradient = SubResource("Ramp")
 width = 16
 height = 16
 
+[sub_resource type="SpriteFrames" id="Frames"]
+animations = [{"frames": [{"duration": 1.0, "texture": SubResource("Texture")}], "loop": true, "name": &"default", "speed": 5.0}]
+
 [sub_resource type="StandardMaterial3D" id="Last"]
 albedo_color = Color(0, 1, 0, 1)
 
@@ -23,9 +28,9 @@ albedo_color = Color(0, 1, 0, 1)
 albedo_color = Color(1, 0, 0, 1)
 next_pass = SubResource("Last")
 
-[node name="Sprite" type="Sprite3D"]
+[node name="Sprite" type="${type}"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3, 2, 0)
-texture = SubResource("Texture")
+${type === 'Sprite3D' ? 'texture = SubResource("Texture")' : 'sprite_frames = SubResource("Frames")'}
 material_overlay = SubResource("Overlay")
 ${flags}
 `);
@@ -60,3 +65,22 @@ it('moves every pass with the parent and settles on the new transform', async ()
   }
   expect(transforms.update()).toBe(0);
 });
+
+it.each(['Sprite3D', 'AnimatedSprite3D'])(
+  'follows %s as the mixer moves it into view and back',
+  async (type) => {
+    const { scene, draws } = await spriteWithPasses('billboard = 1\nfixed_size = true', type);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+    camera.position.z = 5;
+    const visible = cameraCull(scene, camera);
+    const mixer = new THREE.AnimationMixer(scene);
+    const track = new THREE.VectorKeyframeTrack('Sprite.position', [0, 1], [3, 2, 0, 0, 0, 0]);
+    const action = mixer.clipAction(new THREE.AnimationClip('Move', 1, [track]));
+    expect(draws.some(visible)).toBe(false);
+    action.play();
+    mixer.update(0.9);
+    expect(draws.every(visible)).toBe(true);
+    action.stop();
+    expect(draws.some(visible)).toBe(false);
+  }
+);

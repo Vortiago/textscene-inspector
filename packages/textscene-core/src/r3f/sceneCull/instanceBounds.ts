@@ -27,10 +27,6 @@ export class InstanceBounds {
     return !this.local.min.equals(this.local.max);
   }
 
-  get hasCustomAabb(): boolean {
-    return this.source.customAabb !== null;
-  }
-
   get currentWorldBox(): THREE.Box3 | null {
     return this.view && this.view === ProjectedObjects.viewId && this.isInView !== undefined
       ? this.world

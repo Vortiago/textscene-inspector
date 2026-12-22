@@ -122,4 +122,16 @@ export const IN_GAME_SCENES = [
       { path: 'AnimationPlayer', method: 'advance', args: ['0.5'] },
     ],
   },
+  // The one variable: a position track moves three initially culled nodes into the camera.
+  {
+    name: 'in-game-call-cull-motion',
+    file: 'in-game/unit-in-game-call-cull-motion.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+    hostCalls: [
+      { settle: true },
+      { path: 'AnimationPlayer', method: 'play', args: ['"cross"'] },
+      { path: 'AnimationPlayer', method: 'advance', args: ['0.5'] },
+    ],
+  },
 ];
