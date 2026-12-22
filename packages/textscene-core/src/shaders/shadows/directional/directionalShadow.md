@@ -305,7 +305,7 @@ A lightmapped draw declares 2 more samplers: the lightmap and its shadowmask. No
 
 three numbers the samplers of both stages in one sequence, and warns on each draw past `maxTextures` (r187 `WebGLTextures.js:572-586`). So the fit counts the samplers of both stages against that limit, and three does not warn for a fitted program. A skinned, blend-shape or MultiMesh draw also reads samplers in its vertex stage, so it can drop a feature that its GPU could draw.
 
-A program that declares more samplers than the device has texture units drops scene features for its material in the order of the table, until it fits. The lightmap, the shadow atlases, the sky radiance, the frame rows, the DFG table and the material's own maps stay, so hard shadows remain. The previewer's warning comes once for each material, which names the features its first fitted program drops and the device's limit. A program that fits drops nothing. ADR-0125 holds the decision.
+A program that declares more samplers than the device has texture units drops scene features for its material in the order of the table, until it fits. The lightmap, the shadow atlases, the sky radiance, the frame rows, the DFG table and the material's own maps stay, so hard shadows remain. The previewer warns once for each set of features that a build of a material drops, and names those features and the device's limit. A program that fits drops nothing. ADR-0125 holds the decision.
 
 `textureUnitFit.contract.test.ts` (`shaders/spatial/`) checks the counts and the table of this section against the samplers of generated programs.
 

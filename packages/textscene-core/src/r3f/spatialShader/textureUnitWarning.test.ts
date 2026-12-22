@@ -53,7 +53,19 @@ describe('warnOfDroppedFeatures', () => {
     ]);
   });
 
-  it('warns once for a material, whatever programs it fits after', () => {
+  it('warns once for the features a build drops, whichever render drops them', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const spatial = spatialFitting();
+    warnOfDroppedFeatures(generatedShader(), spatial);
+    fitPast(spatial, 1);
+    fittedRenderOf(spatial, { ...RENDER, usesLightmap: true });
+
+    fitPast(spatial, 1);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns again when a later fit of the build drops more features', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const spatial = spatialFitting();
     warnOfDroppedFeatures(generatedShader(), spatial);
@@ -61,7 +73,7 @@ describe('warnOfDroppedFeatures', () => {
 
     fitPast(spatial, 1);
 
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.lastCall?.[0]).toContain('without decals and area lights:');
   });
 
   it('warns again for another build of the same shader, which drops its own features', () => {
