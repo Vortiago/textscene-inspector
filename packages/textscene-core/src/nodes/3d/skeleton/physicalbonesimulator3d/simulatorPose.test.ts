@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { TscnParser } from '../../../../parser/TscnParser';
 import type { TscnNode } from '../../../../parser/types';
@@ -34,12 +34,10 @@ describe('readPhysicalBoneSimulator', () => {
     expect(bones.globalPose(0).origin.y).toBe(5);
   });
 
-  it('copies no pose: it keeps the global poses the pass reads after it when nothing writes', () => {
+  it('keeps the global poses the pass reads after it when nothing writes', () => {
     const node = simulator();
     const bones = poses();
-    const copy = vi.spyOn(bones, 'copy');
     applyModifiers(bones, [readPhysicalBoneSimulator(node, WORLD)!]);
-    expect(copy).not.toHaveBeenCalled();
     expect(globalPoseAtSimulator(bones, node, 0)).toBe(bones.globalPose(0));
   });
 

@@ -659,6 +659,25 @@ describe('BonePoses.localPose', () => {
   });
 });
 
+describe('BonePoses.globalPoses', () => {
+  it('holds the global pose of each bone, a child on its parent', () => {
+    const heights = new BonePoses(CHAIN, false).globalPoses().map((pose) => pose.origin.y);
+    expect(heights).toEqual([0.5, 0.3, 0.1].map((height) => expect.closeTo(height, 6)));
+  });
+
+  it('stands a bone whose parent is past the last bone on the skeleton', () => {
+    expectOrigin(new BonePoses([bone('b0', 5, [0, 2, 0])], false).globalPoses()[0], 0, 2, 0);
+  });
+
+  it('leaves the array a reader kept when a write replaces it (edge case)', () => {
+    const poses = new BonePoses(CHAIN, false);
+    const kept = poses.globalPoses();
+    poses.setPosePosition(0, { x: 0, y: 7, z: 0 });
+    expect(poses.globalPoses()).not.toBe(kept);
+    expect(kept[0]!.origin.y).toBe(0.5);
+  });
+});
+
 describe('BonePoses.copy', () => {
   it('reads the global poses its source already holds', () => {
     const poses = new BonePoses(CHAIN, false);

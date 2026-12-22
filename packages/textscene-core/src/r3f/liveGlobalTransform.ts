@@ -25,7 +25,7 @@ export function liveGlobalTransform3D(
   path: string,
   placed: PatchLookup = NO_PATCHES
 ): Transform3D | null {
-  return globalAt(path, nodesOnTheWayTo(tree, path, placed));
+  return globalOfNodes(path, nodesOnTheWayTo(tree, path, placed));
 }
 
 /** The global transforms a scene pass reads more than once, each walked once over `placed`. */
@@ -35,7 +35,10 @@ export interface PassGlobals {
   inverseGlobalAt(path: string): Transform3D;
 }
 
-/** @canonical Global transforms a scene pass reads more than once */
+/**
+ * A path keeps the global its first read gives, so `placed` must not move a path once read.
+ * @canonical Global transforms a scene pass reads more than once
+ */
 export function passGlobals(tree: LiveTree, placed: PatchLookup): PassGlobals {
   const globals = new Map<string, Transform3D>();
   const inverses = new Map<string, Transform3D>();
@@ -55,7 +58,7 @@ export function passGlobals(tree: LiveTree, placed: PatchLookup): PassGlobals {
   };
 }
 
-function globalAt(path: string, nodes: Map<string, TscnNode>) {
+function globalOfNodes(path: string, nodes: Map<string, TscnNode>) {
   const target = nodes.get(path);
   return target && descendsFromClass(liveClassOf(target), 'Node3D')
     ? matrixToTransform3D(globalMatrix3D(path, nodes))
@@ -67,7 +70,7 @@ export function bindLiveGlobalTransform3D(tree: LiveTree, path: string) {
   const authored = nodesOnTheWayTo(tree, path, NO_PATCHES);
   const nodes = new Map(authored);
   const last = new Map<string, NodePatch | undefined>();
-  let global = globalAt(path, nodes);
+  let global = globalOfNodes(path, nodes);
   return (placed: PatchLookup) => {
     let changed = false;
     for (const [prefix, node] of authored) {
@@ -77,7 +80,7 @@ export function bindLiveGlobalTransform3D(tree: LiveTree, path: string) {
       nodes.set(prefix, patchedNode(node, patch));
       changed = true;
     }
-    if (changed) global = globalAt(path, nodes);
+    if (changed) global = globalOfNodes(path, nodes);
     return global;
   };
 }

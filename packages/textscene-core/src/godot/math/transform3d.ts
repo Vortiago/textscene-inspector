@@ -159,7 +159,7 @@ export function affineInverseTransform3D(transform: Transform3D): Transform3D {
 }
 
 /**
- * `Transform3D::orthonormalized` (`transform_3d.cpp:156-160`): the basis made orthonormal, the origin kept.
+ * `transform_3d.cpp:156-160`
  * @canonical A transform made orthonormal, the origin kept
  * @perFrame
  */

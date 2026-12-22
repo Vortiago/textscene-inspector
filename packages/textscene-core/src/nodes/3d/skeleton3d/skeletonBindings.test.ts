@@ -707,8 +707,11 @@ ${child}`);
   it('copies no pose for the file pose when no modifier writes it', () => {
     const tree = treeWith(SIMULATOR);
     const copy = vi.spyOn(BonePoses.prototype, 'copy');
-    posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree)).posesUnder(null);
-    expect(copy).not.toHaveBeenCalled();
-    copy.mockRestore();
+    try {
+      posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree)).posesUnder(null);
+      expect(copy).not.toHaveBeenCalled();
+    } finally {
+      copy.mockRestore();
+    }
   });
 });

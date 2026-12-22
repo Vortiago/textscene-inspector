@@ -47,8 +47,8 @@ async function renderSeated(seat: BoneSeat | undefined, authored = at(9)) {
   );
   const renderer = await ReactThreeTestRenderer.create(scene(seat));
   const group = renderer.scene.children[0]!.instance as THREE.Group;
-  const push = (pose: BoneSample | null) =>
-    ReactThreeTestRenderer.act(async () => bonePoses!.set(SKELETON, pose));
+  const push = (pose: BoneSample | null, skeleton = SKELETON) =>
+    ReactThreeTestRenderer.act(async () => bonePoses!.set(skeleton, pose));
   const reseat = (on: BoneSeat | undefined) => renderer.update(scene(on));
   return { group, push, reseat };
 }
@@ -67,6 +67,12 @@ describe('useSeatedGroup', () => {
     await push(animatedPose('b0', { position: { x: 0, y: 5, z: 0 } }));
     expect(group.position.y).toBeCloseTo(3, 6);
     await push(null);
+    expect(group.position.y).toBeCloseTo(1, 6);
+  });
+
+  it('holds its seat under a pose pushed on another skeleton', async () => {
+    const { group, push } = await renderSeated(seatOn(SKELETON));
+    await push(animatedPose('b0', { position: { x: 0, y: 5, z: 0 } }), 'Root/Other');
     expect(group.position.y).toBeCloseTo(1, 6);
   });
 

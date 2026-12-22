@@ -50,6 +50,19 @@ describe('parseSkeleton3D', () => {
     ).toBe(false);
   });
 
+  // skeleton_3d.cpp:1369-1375 defaults to animating the physical bones.
+  it.each<[string | undefined, boolean]>([
+    ['false', false],
+    [undefined, true],
+    ['maybe', true],
+  ])('reads animate_physical_bones %s as %s, true when absent or malformed', (written, expected) => {
+    const properties: Record<string, string> =
+      written === undefined ? {} : { animate_physical_bones: written };
+    expect(parseSkeleton3D(heading('Skeleton3D', { name: 'S' }), properties).animatePhysicalBones).toBe(
+      expected
+    );
+  });
+
   it.each([
     ['2', 2],
     ['0.5', 0.5],
