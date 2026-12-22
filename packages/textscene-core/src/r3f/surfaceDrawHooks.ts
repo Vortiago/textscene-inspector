@@ -152,8 +152,9 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
     isDrawn: () => drawsColour(rule, instance),
     worldBox: (target) => instance.worldBox(target),
     lodIndex(geometry, group, width) {
-      const lod = colourLodOf(instance, geometry, group, width);
-      return lod ? drawnSurfaceLods(geometry, group)!.indexOf(lod) + 1 : 0;
+      const lods = drawnSurfaceLods(geometry, group);
+      const lod = lods ? instance.pickColourLod(lods, width) : null;
+      return lod ? lods!.indexOf(lod) + 1 : 0;
     },
   };
 }

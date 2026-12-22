@@ -3,7 +3,6 @@ import { perObject } from '@textscene/utils/perObject';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
 import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
-import { repeatMaterialOf } from './repeatSources.js';
 
 /** three's list as its JavaScript has it: `push` takes the camera (r187 `WebGLRenderLists.js:122`). */
 interface RenderList {
@@ -120,12 +119,7 @@ function leaveUnrepeated(draws: readonly RepeatableDraw[]): void {
 function fillRepeats(draws: readonly RepeatableDraw[], view: RepeatView): void {
   for (let index = 0; index < draws.length; index++) {
     const draw = draws[index]!;
-    // A draw whose material never repeats takes no repeat fields.
-    draw.repeat =
-      draw.geometry &&
-      repeatMaterialOf(draw.material) &&
-      fillSurfaceRepeat(repeatOf(draw), draw, draw.geometry, view)
-        ? repeatOf(draw)
-        : null;
+    const repeat = repeatOf(draw);
+    draw.repeat = draw.geometry && fillSurfaceRepeat(repeat, draw, draw.geometry, view) ? repeat : null;
   }
 }

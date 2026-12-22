@@ -1,4 +1,3 @@
-import { perObject } from '@textscene/utils/perObject';
 import * as THREE from 'three';
 import {
   depthLayer,
@@ -10,6 +9,7 @@ import {
   projectionZFar,
   projectionZNear,
 } from '../../../godot/rendering/cameraProjection.js';
+import { surfaceIndexOf } from '../surfaceIndex.js';
 import { transformBox } from '../transformBox.js';
 import { isMirrored } from '../mirrored.js';
 import {
@@ -108,21 +108,6 @@ export function fillSurfaceRepeat(
   key.depthLayer = depthLayer(instanceDepth(repeat.box, view), view.zMax);
   key.lodIndex = instance?.lodIndex(geometry, group, view.width) ?? 0;
   return true;
-}
-
-/** Each group's index, built again when groups are added or removed. */
-const groupIndexes = perObject(
-  (groups: readonly THREE.GeometryGroup[]) => new Map(groups.map((group, index) => [group, index])),
-  /** @perFrame */
-  { stamp: (groups) => groups.length }
-);
-
-/**
- * One lookup, not a scan: a mesh of G surfaces would scan G groups for each of its G draws.
- * @perFrame
- */
-function surfaceIndexOf(groups: readonly THREE.GeometryGroup[], group: THREE.GeometryGroup): number {
-  return groupIndexes(groups).get(group) ?? groups.indexOf(group);
 }
 
 /**
