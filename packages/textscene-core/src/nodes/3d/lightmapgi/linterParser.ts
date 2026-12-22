@@ -92,7 +92,9 @@ validatorRegistry.registerAll('LightmapGI', {
   // Exclusive, as the setter compares a float with the double 0.00001, which float32 rounds below.
   bias: v.float('bias', {
     enforcedMin: { at: 0.00001, exclusive: true },
-    enforced: 'lightmap_gi.cpp:1740',
+    min: 0.00001,
+    enforced: { min: 'lightmap_gi.cpp:1740' },
+    hinted: { min: 'lightmap_gi.cpp:1931' },
   }),
 
   // Two tiers on the floor. set_texel_scale:1749 is `ERR_FAIL_COND(p_multiplier <
