@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLabel } from './parser';
 import { heading } from '../../../../parser/testing/parserKit';
+import { BREAK_TRIM_MASK } from '../../../../godot/text/textServerEnums';
 
 describe('parseLabel', () => {
   it('unquotes text and parses alignment/autowrap/uppercase together', () => {
@@ -93,6 +94,22 @@ describe('parseLabel', () => {
   it('leaves tabStopsPx undefined for a malformed tab_stops literal (lenient)', () => {
     const p = parseLabel(heading('Label', { name: 'T' }), { tab_stops: 'garbage' });
     expect(p.tabStopsPx).toBeUndefined();
+  });
+
+  // Godot 4.6.3 printed the trim bits and the justification of each loaded Label.
+  it.each([
+    ['9007199254740993', 0, 1],
+    ['9223372036854775807', 224, 4294967295],
+    ['9223372036854775808', 0, 0],
+    ['9223372036854775809', 0, 1],
+    ['99999999999999999999', 224, 4294967295],
+  ])('keeps the flag bits of %s, past the integers a double holds', (flags, trimBits, justification) => {
+    const p = parseLabel(heading('Label', { name: 'T' }), {
+      autowrap_trim_flags: flags,
+      justification_flags: flags,
+    });
+    expect(p.autowrapTrimFlags! & BREAK_TRIM_MASK).toBe(trimBits);
+    expect(p.justificationFlags).toBe(justification);
   });
 
   it('parses autowrap_trim_flags as a raw bitmask int', () => {

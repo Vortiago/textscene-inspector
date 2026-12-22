@@ -14,6 +14,7 @@ import {
   slotInt,
   slotComponents,
   slotComponentsAltered,
+  slotFlags,
   storedInt,
   storedVector2i,
 } from './intSlots.js';
@@ -59,6 +60,29 @@ describe('ruleInt and slotInt over a literal the file does not state', () => {
   it('reads a FLOAT outside the width as nothing in both', () => {
     expect(ruleInt('1e10')).toBeNull();
     expect(slotInt('1e10')).toBeNull();
+  });
+});
+
+describe('slotFlags', () => {
+  // Godot 4.6.3 printed each value from `Label.justification_flags`.
+  it.each([
+    ['130', 130],
+    ['true', 1],
+    ['-1', 4294967295],
+    ['4294967297', 1],
+    ['4294967297.0', 1],
+    ['9007199254740993', 1],
+    ['9223372036854775807', 4294967295],
+    ['9223372036854775808', 0],
+    ['9223372036854775809', 1],
+  ])('reads %s as %s', (literal, flags) => {
+    expect(slotFlags(literal)).toBe(flags);
+  });
+
+  it('gives undefined for no value, other text and a FLOAT no int64 holds', () => {
+    expect(slotFlags(undefined)).toBeUndefined();
+    expect(slotFlags('"1"')).toBeUndefined();
+    expect(slotFlags('1e20')).toBeUndefined();
   });
 });
 
@@ -127,6 +151,11 @@ describe('slotComponentsAltered — a composite in a FLOAT slot', () => {
 });
 
 describe('storedVector2i — a Vector2i slot literal', () => {
+  it('wraps each INT component past the integers a double holds', () => {
+    expect(storedVector2i('Vector2i(9223372036854775808, 9223372036854775807)')).toEqual({ x: 0, y: -1 });
+    expect(storedVector2i('Vector2i(99999999999999999999, 9007199254740993)')).toEqual({ x: -1, y: 1 });
+  });
+
   it('stores the pair the canonical spelling states, truncating a float token', () => {
     expect(storedVector2i('Vector2i(600, 400)')).toEqual({ x: 600, y: 400 });
     // `_parse_construct<int32_t>` takes any number token and truncates it.

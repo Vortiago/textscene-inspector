@@ -1,7 +1,7 @@
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import { propertyError } from '../propertyError.js';
 import { parseGodotFloat, TSCN_FLOAT_RE } from '../../../godot/variant/number.js';
-import { statedFromFloat } from '../../../godot/variant/intReader.js';
+import { readerLimitedInt, statedFromFloat } from '../../../godot/variant/intReader.js';
 import {
   packedArrayBody,
   packedArrayForms,
@@ -9,7 +9,7 @@ import {
   packedElementType,
   STRING_ARRAY_FORMS,
 } from '../../../godot/variant/variantParser.js';
-import { readerLimitedInt, type IntWidth } from '../../../godot/variant/intWidth.js';
+import { type IntWidth } from '../../../godot/variant/intWidth.js';
 import { dropTrailingComma, splitTopLevel, stringLiteralBodies } from '../../../godot/string/string.js';
 import { readPackedByteArrayLiteral } from '../../../godot/variant/packedBytes.js';
 import { compositeSpellings } from '../../../godot/variant/variantConversion.js';
@@ -66,7 +66,7 @@ function scanIntElements(body: string | readonly string[], width: IntWidth = 'in
     // `300`, `-1` and `1000000000` to 44, 255 and 0.
     const stored = statedFromFloat(asFloat, text, width);
     if (Number.isNaN(stored)) {
-      const kind = readerLimitedInt(asFloat, width) ? 'beyondReader' : 'unstorable';
+      const kind = readerLimitedInt(asFloat, text, width) ? 'beyondReader' : 'unstorable';
       return { error: { kind, text }, truncated: null };
     }
     if (truncated === null && Number.isFinite(asFloat) && !Number.isInteger(asFloat)) {

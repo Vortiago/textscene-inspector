@@ -7,7 +7,13 @@ import { matchedFloat, slotTupleRegex } from './number.js';
 import { compositeTypeName, isConvertedSpelling } from './variantConversion.js';
 import { INT32_MAX } from './intWidth.js';
 import type { IntWidth } from './intWidth.js';
-import { isAlteredInt, parseSlotInt, statedFromFloat, storedFromFloat } from './intReader.js';
+import {
+  isAlteredInt,
+  parseSlotInt,
+  statedFromFloat,
+  storedFromFloat,
+  storedLow32Bits,
+} from './intReader.js';
 import { scalarSlotValue } from './variantBool.js';
 
 /**
@@ -87,6 +93,17 @@ export function slotInt(
   return parsed === null || Number.isNaN(parsed) ? null : parsed;
 }
 
+/**
+ * Undefined for no value, for text Godot cannot read and for a FLOAT it cannot convert.
+ * @canonical The flags a BitField slot keeps
+ */
+export function slotFlags(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const asFloat = scalarSlotValue(raw);
+  if (asFloat === null) return undefined;
+  return storedLow32Bits(asFloat, raw) ?? undefined;
+}
+
 /** An array count: the engine refuses a negative one, so the array keeps its default. */
 function nonNegativeCount(count: number | null, whenAbsent: number): number | null {
   // `null` still means unreadable, and still travels: phase 1 has already
@@ -124,9 +141,7 @@ export function storedInt(
   /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
   alwaysFloatBranch = false
 ): number | null {
-  const num = matchedFloat(text ?? '');
-  if (!Number.isFinite(num)) return null;
-  const stored = storedFromFloat(num, text ?? '', 'int32', alwaysFloatBranch);
+  const stored = storedFromFloat(matchedFloat(text ?? ''), text ?? '', 'int32', alwaysFloatBranch);
   return Number.isNaN(stored) ? null : stored;
 }
 

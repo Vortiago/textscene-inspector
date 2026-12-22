@@ -5,6 +5,7 @@ import { parseOptionalInt } from '../../../../parser/valueParsers';
 import { parseTextDirectionProperties } from '../../../../parser/textDirectionParser';
 import type { ButtonProperties } from './types';
 import { parseControl } from '../control/parser';
+import { slotFlags } from '../../../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
 
 /**
@@ -52,6 +53,6 @@ function parseButtonWithToggleDefault(
   result.overrunBehavior = parseOptionalInt(properties.text_overrun_behavior);
   if (boolSlotValue(properties.clip_text) === true) result.clipText = true;
   result.autowrapMode = parseOptionalInt(properties.autowrap_mode);
-  result.autowrapTrimFlags = parseOptionalInt(properties.autowrap_trim_flags, 'int64');
+  result.autowrapTrimFlags = slotFlags(properties.autowrap_trim_flags);
   return result;
 }

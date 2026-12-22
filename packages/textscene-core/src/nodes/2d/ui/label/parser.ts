@@ -7,6 +7,7 @@ import { parseStructuredTextOverride } from '../../../../parser/structuredTextOv
 import type { LabelProperties } from './types';
 import { resolveLabelVisibleChars } from '../shared/visibleChars';
 import { parseControl } from '../control/parser';
+import { slotFlags } from '../../../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
 import { packedArrayBody, packedArrayForms } from '../../../../godot/variant/variantParser.js';
 import { floatElements } from '../../../../resources/shapes/packedArray';
@@ -54,11 +55,9 @@ export function parseLabel(heading: ParsedHeading, properties: Record<string, st
   if (properties.ellipsis_char !== undefined) {
     result.ellipsisChar = sliceCodePoints(unquoteStringName(properties.ellipsis_char), 1) || undefined;
   }
-  // int64: a `BitField` slot, as the validator declares it. Otherwise a value past 2^31 reads as a
-  // different number than Godot stores.
-  result.justificationFlags = parseOptionalInt(properties.justification_flags, 'int64');
+  result.justificationFlags = slotFlags(properties.justification_flags);
   result.tabStopsPx = parseTabStops(properties.tab_stops);
-  result.autowrapTrimFlags = parseOptionalInt(properties.autowrap_trim_flags, 'int64');
+  result.autowrapTrimFlags = slotFlags(properties.autowrap_trim_flags);
   // label.cpp:1198-1205: assigned unconditionally. `c_unescape()` is not ported (comparison.md), so a
   // doubly-escaped literal (`"\\n"`) stays literal.
   if (properties.paragraph_separator !== undefined) {

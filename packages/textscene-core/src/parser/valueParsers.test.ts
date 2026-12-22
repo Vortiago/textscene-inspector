@@ -8,6 +8,7 @@ import * as logger from '@textscene/utils/logger';
 import {
   floatOr,
   intOr,
+  flagsOr,
   boolOr,
   vec2iOr,
   parseOptionalVector2i,
@@ -116,6 +117,20 @@ describe('intOr', () => {
   it('warns then falls back when present but invalid', () => {
     expect(intOr('nope', 1)).toBe(1);
     expect(warnSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('flagsOr', () => {
+  it('reads the flags the slot keeps', () => {
+    expect(flagsOr('130', 163, 'justification_flags')).toBe(130);
+  });
+  it('falls back silently when absent', () => {
+    expect(flagsOr(undefined, 163, 'justification_flags')).toBe(163);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+  it('warns then falls back when present but invalid', () => {
+    expect(flagsOr('nope', 163, 'justification_flags')).toBe(163);
+    expect(warnSpy.mock.calls[0]?.[0]).toContain('justification_flags');
   });
 });
 

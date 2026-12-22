@@ -77,6 +77,15 @@ describe('Label3D Parser', () => {
       expect(props.vertical_alignment).toBe(VerticalAlignment.VERTICAL_ALIGNMENT_FILL);
     });
 
+    it('keeps the flag bits of an integer Godot wraps to INT64_MIN', () => {
+      const props = parseLabel3D(heading('Label3D', { name: 'Label' }), {
+        autowrap_trim_flags: '9223372036854775808',
+        justification_flags: '9223372036854775808',
+      });
+      expect(props.autowrap_trim_flags).toBe(0);
+      expect(props.justification_flags).toBe(0);
+    });
+
     it('masks autowrap_trim_flags to BREAK_TRIM_MASK, as the setter does (label_3d.cpp:920)', () => {
       const props = parseLabel3D(heading('Label3D', { name: 'Label' }), { autowrap_trim_flags: '255' });
       expect(props.autowrap_trim_flags).toBe(224);

@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isAlteredInt, parseGodotInt } from './intReader.js';
+import { isAlteredInt, parseGodotInt, readerLimitedInt, storedLow32Bits } from './intReader.js';
 
 describe('an INT-typed literal', () => {
   // `token_text.as_int()` (variant_parser.cpp:489) yields an int64, and
@@ -49,18 +49,29 @@ describe('an INT-typed literal', () => {
   });
 
   it('is stored as-is by an int64 slot', () => {
-    // `BitField<T>` is int64, so a bit field narrowed to int32 reported a
-    // different number from the one the engine holds.
     expect(parseGodotInt('4294967297', 'int64')).toBe(4294967297);
     expect(parseGodotInt('-1', 'int64')).toBe(-1);
   });
 
-  it('is unnameable past the safe-integer range', () => {
-    // A reader limit, not an engine fact: `String::to_int` saturates at
-    // INT64_MAX (ustring.cpp:2650-2658) and the conversion still wraps, but a
-    // JS double past 2^53 is not the int64 the file states, so its low bits
-    // are not ours to name.
-    expect(parseGodotInt('99999999999999999999')).toBeNaN();
+  // Godot 4.6.3 printed each Vector2i component and byte. `to_int` checks for overflow a digit late.
+  it.each([
+    ['9007199254740993', 1, 1, 1],
+    ['9223372036854775807', -1, 4294967295, 255],
+    ['9223372036854775808', 0, 0, 0],
+    ['9223372036854775809', 1, 1, 1],
+    ['99999999999999999999', -1, 4294967295, 255],
+    ['-9223372036854775808', 0, 0, 0],
+    ['-9223372036854775809', -1, 4294967295, 255],
+    ['-99999999999999999999', 0, 0, 0],
+    ['9'.repeat(400), -1, 4294967295, 255],
+  ])('keeps the low bits of %s, past the integers a double holds', (literal, int32, uint32, uint8) => {
+    expect(parseGodotInt(literal)).toBe(int32);
+    expect(parseGodotInt(` ${literal} `, 'uint32')).toBe(uint32);
+    expect(parseGodotInt(literal, 'uint8')).toBe(uint8);
+  });
+
+  it('gives an int64 slot no number past the integers a double holds', () => {
+    expect(parseGodotInt('9007199254740993', 'int64')).toBeNaN();
   });
 });
 
@@ -131,6 +142,46 @@ describe('a byte slot', () => {
     expect(parseGodotInt('300.5', 'uint8')).toBeNaN();
     expect(parseGodotInt('-1.5', 'uint8')).toBeNaN();
     expect(parseGodotInt('2e3', 'uint8')).toBeNaN();
+  });
+});
+
+describe('storedLow32Bits', () => {
+  it('reads an INT token at its exact int64, and a FLOAT through its double', () => {
+    expect(storedLow32Bits(9007199254740992, '9007199254740993')).toBe(1);
+    expect(storedLow32Bits(9.2e18, '9.2e18')).toBe(2643984384);
+    expect(storedLow32Bits(-3.9, '-3.9')).toBe(4294967293);
+  });
+
+  it('gives null for a FLOAT no int64 holds', () => {
+    expect(storedLow32Bits(9223372036854775808, '9223372036854775808.0')).toBeNull();
+    expect(storedLow32Bits(NaN, 'nan')).toBeNull();
+  });
+});
+
+describe('readerLimitedInt', () => {
+  const isLimited = (literal: string, width: 'int64' | 'int32' = 'int64') =>
+    readerLimitedInt(Number(literal), literal, width);
+
+  it.each(['9007199254740993', '9223372036854775807', '-9223372036854775808'])(
+    'is true for the INT %s, which an int64 slot holds as written',
+    (literal) => expect(isLimited(literal)).toBe(true)
+  );
+
+  it.each(['9223372036854775808', '9223372036854775809', '-9223372036854775809', '99999999999999999999'])(
+    'is false for the INT %s, which Godot stores as another number',
+    (literal) => expect(isLimited(literal)).toBe(false)
+  );
+
+  it('ends a FLOAT below 2^63, where the conversion becomes undefined', () => {
+    expect(isLimited('9.2e18')).toBe(true);
+    expect(isLimited('-9223372036854775808.0')).toBe(true);
+    expect(isLimited('9223372036854775808.0')).toBe(false);
+  });
+
+  it('is false for a slot narrower than a double, and for a literal with no number', () => {
+    expect(isLimited('9007199254740993', 'int32')).toBe(false);
+    expect(readerLimitedInt(Infinity, 'inf', 'int64')).toBe(false);
+    expect(readerLimitedInt(NaN, 'nan', 'int64')).toBe(false);
   });
 });
 

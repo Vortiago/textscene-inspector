@@ -389,8 +389,7 @@ describe('resolveAnimations — graceful degradation (B5)', () => {
         length: '1.0',
         'tracks/0/type': '"value"',
         'tracks/0/path': 'NodePath("N:position")',
-        'tracks/0/keys':
-          '{\n"times": PackedFloat32Array(0),\n"values": [Vector3i(99999999999999999999, 0, 0)]\n}',
+        'tracks/0/keys': '{\n"times": PackedFloat32Array(0),\n"values": [Vector3i(1e20, 0, 0)]\n}',
       }),
     ];
     expect(resolveAnimations(DEFAULT_LIB, internal)[0]!.tracks).toEqual([]);

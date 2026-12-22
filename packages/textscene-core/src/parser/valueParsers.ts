@@ -9,7 +9,7 @@ import { warn } from '@textscene/utils/logger';
 // stay in their slice.
 import { parseVector2, parseVector3 } from './vectors';
 import { slotTupleRegex, allFinite } from '../godot/variant/number.js';
-import { slotComponents, slotInt, storedVector2i } from '../godot/variant/intSlots.js';
+import { slotComponents, slotFlags, slotInt, storedVector2i } from '../godot/variant/intSlots.js';
 import { type IntWidth } from '../godot/variant/intWidth.js';
 import { isEmptyAabb, type Aabb } from '../godot/math/aabb.js';
 import { fileFloatArgument, nodePathLiteral } from '../godot/variant/variantParser.js';
@@ -170,6 +170,15 @@ export function intOr(
     return fallback;
   }
   return parsed;
+}
+
+/** @canonical The flags a BitField slot keeps, or a fallback with a warning */
+export function flagsOr(value: string | undefined, fallback: number, context: string): number {
+  if (value === undefined) return fallback;
+  const flags = slotFlags(value);
+  if (flags !== undefined) return flags;
+  warn(`${context}: invalid flags "${value}", using ${fallback}`);
+  return fallback;
 }
 
 export function boolOr(value: string | undefined, fallback: boolean, context = 'value'): boolean {

@@ -45,6 +45,15 @@ describe('parseRichTextLabel', () => {
     expect(p.autowrapTrimFlags).toBe(64);
   });
 
+  it('keeps the flag bits of an integer Godot wraps to INT64_MIN', () => {
+    const p = parseRichTextLabel(h({ name: 'T', type: 'RichTextLabel' }), {
+      autowrap_trim_flags: '9223372036854775808',
+      justification_flags: '9223372036854775808',
+    });
+    expect(p.autowrapTrimFlags).toBe(0);
+    expect(p.justificationFlags).toBe(0);
+  });
+
   // Defaults: `DEFAULT_JUSTIFICATION_FLAGS` (`rich_text_label.h:582`) and the constructor's
   // `set_clip_contents(true)` (`rich_text_label.cpp:8225`).
   it('defaults justification_flags to 163 and clip_contents to true', () => {

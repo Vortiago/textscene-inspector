@@ -8,8 +8,9 @@
 
 import { parseGodotFloat } from './number.js';
 import { scalarSlotValue } from './variantBool.js';
-import { INT32_MIN, REPRESENTABLE, ROUND_TRIPS, toInt32, toUint32, toUint8 } from './intWidth.js';
+import { INT32_MIN, isInInt64, REPRESENTABLE, ROUND_TRIPS, toInt32, toUint32, toUint8 } from './intWidth.js';
 import type { IntWidth } from './intWidth.js';
+import { integerToken64 } from './tokens.js';
 
 /** `T(int64)`, the integral conversion, defined for every input in both directions. */
 function wrapToWidth(value: number, width: IntWidth): number {
@@ -89,16 +90,36 @@ function isFloatBranch(literal: string, alwaysFloatBranch: boolean): boolean {
   return alwaysFloatBranch || FLOAT_TYPED.test(literal);
 }
 
+/** The digits of an INT token, which `inf` and `nan` are not. */
+const INT_TOKEN = /^[+-]?\d+$/;
+
+/** The int64 an INT token holds, or null for other text. */
+function intTokenValue(literal: string): bigint | null {
+  const token = literal.trim();
+  return INT_TOKEN.test(token) ? integerToken64(token) : null;
+}
+
+/** The low 32 bits of an int64, unsigned: every bit a narrower slot keeps. */
+function low32Bits(value: bigint): number {
+  return Number(BigInt.asUintN(32, value));
+}
+
 /**
- * The integer a slot stores, from a float the caller has already read, so a combinator such as
- * `v.int` reads the text once. `literal` picks the `_to_int` branch.
- *
- * An INT literal wraps to the slot's width at any value a double holds exactly: `light_mask =
- * 3000000000` stores -1294967296 and `Vector2i(4294967296, 5)` stores `(0, 5)`. A FLOAT literal
- * converts only inside the width's range, as the C++ conversion is undefined outside it
- * (`seed = 4294967295.0` fits uint32, `-1.0` does not), and `3e9` stores -2147483648 on x86_64 only.
- * Whether the file states this number is {@link isAlteredInt}.
+ * The 32 bits a number read as `asFloat` leaves in an enum (variant.h:501), or null where no int64 holds it.
  */
+export function storedLow32Bits(asFloat: number, literal: string): number | null {
+  const token = intTokenValue(literal);
+  if (token !== null) return low32Bits(token);
+  return isInInt64(asFloat) ? low32Bits(BigInt(Math.trunc(asFloat))) : null;
+}
+
+/** An INT token no double holds, wrapped to the slot's width. NaN for int64, which keeps every bit. */
+function wrapLongIntToken(literal: string, width: IntWidth): number {
+  const token = width === 'int64' ? null : intTokenValue(literal);
+  return token === null ? NaN : wrapToWidth(low32Bits(token), width);
+}
+
+/** The integer a slot stores for a number read as `asFloat`. NaN where Godot's conversion is undefined. */
 export function storedFromFloat(
   asFloat: number,
   literal: string,
@@ -111,8 +132,7 @@ export function storedFromFloat(
   alwaysFloatBranch = false
 ): number {
   const stored = asStoredInt(asFloat);
-  // Past 2^53 a double is no longer the int64 the file states: a reader limit, not the engine's.
-  if (!Number.isSafeInteger(stored)) return NaN;
+  if (!Number.isSafeInteger(stored)) return alwaysFloatBranch ? NaN : wrapLongIntToken(literal, width);
   if (isFloatBranch(literal, alwaysFloatBranch)) {
     const [low, high] = REPRESENTABLE[width];
     if (stored < low || stored > high) return NaN;
@@ -126,13 +146,7 @@ export function narrowFloatToInt32(value: number): number {
   return Number.isNaN(stored) ? INT32_MIN : stored;
 }
 
-/**
- * {@link storedFromFloat} for the linter: NaN when the file does not state the number (ADR-0032),
- * so a bound cannot pass it and the alteration finding is the only one reported. `String::to_int`
- * saturates (`ustring.cpp:2650-2658`) and Godot writes either signedness of a 32-bit pattern, so an
- * INT literal inside `ROUND_TRIPS` is a spelling and one outside it is an alteration. A FLOAT literal
- * is stated only inside the width's range.
- */
+/** {@link storedFromFloat}, or NaN where the file does not state the number (ADR-0032). */
 export function statedFromFloat(
   asFloat: number,
   literal: string,
@@ -155,4 +169,14 @@ export function isAlteredInt(
   alwaysFloatBranch = false
 ): boolean {
   return Number.isNaN(statedFromFloat(asFloat, literal, width, alwaysFloatBranch));
+}
+
+/**
+ * True means that a NaN from {@link statedFromFloat} is the limit of this reader.
+ * @canonical Whether an int64 slot keeps a literal as written
+ */
+export function readerLimitedInt(asFloat: number, literal: string, width: IntWidth): boolean {
+  if (width !== 'int64') return false;
+  const token = intTokenValue(literal);
+  return token === null ? isInInt64(asFloat) : token === BigInt(literal.trim());
 }
