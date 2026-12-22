@@ -1,6 +1,7 @@
 import type { WebGLInfo } from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import type { DrawScope } from './drawScope.js';
+import { StatePerRender } from './statePerRender.js';
 
 /** The parts of three's nodes handler that hold the draw in progress (r187 `WebGLNodesHandler.js`). */
 export interface HandlerDraw {
@@ -11,36 +12,50 @@ export interface HandlerDraw {
 
 type DrawnFrame = Pick<NodeFrame, 'object' | 'material' | 'camera' | 'scene'>;
 
-interface OuterDraw {
-  readonly drawn: DrawnFrame;
-  readonly renderDepth: number;
+interface OuterDraw extends DrawnFrame {
+  renderDepth: number;
 }
 
 /** What the frame holds outside a render. `compile` sets it too, and would keep its scene. */
-const NOTHING_DRAWN: DrawnFrame = { object: null, material: null, camera: null, scene: null };
+const NOTHING_DRAWN: Readonly<DrawnFrame> = { object: null, material: null, camera: null, scene: null };
+
+/** @perFrame */
+function copyDrawn(from: Readonly<DrawnFrame>, to: DrawnFrame): void {
+  to.object = from.object;
+  to.material = from.material;
+  to.camera = from.camera;
+  to.scene = from.scene;
+}
 
 /** Gives a draw its node frame back after a render inside one of its hooks. */
 export class NodeFrameScope implements DrawScope {
-  private readonly outer: OuterDraw[] = [];
+  private readonly outerDraws = new StatePerRender((): OuterDraw => ({ ...NOTHING_DRAWN, renderDepth: 0 }));
 
   constructor(
     private readonly handler: HandlerDraw,
     private readonly info: { readonly render: Pick<WebGLInfo['render'], 'frame'> }
   ) {}
 
+  /** @perFrame */
   leaveDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
-    const { object, material, camera, scene } = nodeFrame;
-    const drawn = renderStack.length > 0 ? { object, material, camera, scene } : NOTHING_DRAWN;
-    this.outer.push({ drawn, renderDepth: renderStack.length });
+    const outer = this.outerDraws.now();
+    if (renderStack.length > 0) copyDrawn(nodeFrame, outer);
+    outer.renderDepth = renderStack.length;
+    this.outerDraws.enter();
   }
 
+  /** @perFrame */
   returnToDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
-    const { drawn, renderDepth } = this.outer.pop()!;
+    this.outerDraws.leave();
+    const outer = this.outerDraws.now();
+    const { renderDepth } = outer;
     // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).
     while (renderStack.length > renderDepth) this.handler.renderEnd();
-    Object.assign(nodeFrame, drawn);
+    copyDrawn(outer, nodeFrame);
+    // The entry stays for the next render, and would keep the scene.
+    copyDrawn(NOTHING_DRAWN, outer);
     if (renderDepth === 0) return;
     // A new count of each: a node that updates once a draw or once a frame wrote the values of a draw inside.
     nodeFrame.renderId++;

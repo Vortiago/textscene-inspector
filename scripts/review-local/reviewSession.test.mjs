@@ -84,6 +84,10 @@ describe('reviewPrompt', () => {
     expect(promptFor(NEW)).toContain('```json');
   });
 
+  it('asks of each changed test for a change of the code that makes it fail', () => {
+    expect(promptFor(NEW)).toContain('name one change to the code it covers that makes it fail');
+  });
+
   it('lifts the limits of REVIEW.md, so that no nit waits for the next review', () => {
     expect(promptFor(NEW)).toContain('Report every nit and every pre-existing fault');
   });

@@ -237,10 +237,13 @@ describe('a filed finding', () => {
     expect(faultsOfRow(`filed | ${proof}`, { comment: { lines: OLD_LINE }, facts })).toEqual([]);
   });
 
-  it('passes with no issue for a legacy or a rare case, whose reason the proof gives', () => {
-    const proof = 'No issue: only a TileMap of format 1, on main at `a/old.ts:67`';
-    expect(faultsOfRow(`filed | ${proof}`, { comment: { isPreExisting: true } })).toEqual([]);
-  });
+  it.each(['no issue', 'No issue'])(
+    'passes with "%s" and the reason, for a legacy or a rare case',
+    (words) => {
+      const proof = `${words}: only a TileMap of format 1, on main at \`a/old.ts:67\``;
+      expect(faultsOfRow(`filed | ${proof}`, { comment: { isPreExisting: true } })).toEqual([]);
+    }
+  );
 
   it('passes for a local finding with no log left, which the proof places on main', () => {
     const findings = [`| 0292412a-11484922-9f86d081 | a scene is kept | memory | filed | ${PROOF} |`];

@@ -62,7 +62,8 @@ review needs none: the report lists it. A nit of the GitHub review has a row, an
   fix came after both. The same finding on a commit that holds the fix is no duplicate, because the fix
   did not hold. A fault that you cannot file is no duplicate of a filed one either.
 - `left` is for a finding that Claude calls a nit, and gives the reason. Do not push for nits alone: each
-  push needs a new review, and each review finds new nits. Fix them with the next important fix.
+  push needs a new review, and each review finds new nits. Fix them with the next important or
+  pre-existing finding.
 
 `Kind` is what a check could find: `merge rule`, `nested render`, `memory`. Give two findings one kind
 when one check would find both. The kind `text` is for the words of a comment or a document. It needs no
@@ -94,6 +95,9 @@ each finished group in `.review-local/`, with git's hashes of each file where it
 reviewed commit. `pr:state` fails while a changed text file that REVIEW.md covers has no finished review
 of its present text. Run `pnpm review:local` after the last commit, before you ask for a Claude or a Codex
 review.
+
+A session also names, for each test that the diff adds or changes, a change of the code that makes the test
+fail. A test with no such change is an important finding.
 
 The first review of a file reads its whole change. After a fix, the next run reads only what changed in
 the file since its last review, and asks what the fix breaks or leaves half fixed. A second review of a

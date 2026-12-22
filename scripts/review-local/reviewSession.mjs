@@ -53,6 +53,10 @@ export function reviewArguments(workflow, branch) {
   ];
 }
 
+/** Asked by name: without this, a review finds fewer such tests, and calls them nits, which need no fix. */
+const TESTS_THAT_CANNOT_FAIL =
+  'For each test that these diffs add or change, name one change to the code it covers that makes it fail, and trace that change through the test. Report a test as important when no such change exists, or when it passes with the fault its name rules out.';
+
 /** A second look at a whole file always finds something new, so the review of a fix reads the fix alone. */
 const fixScope = (base) => [
   'Of a fix, report what it breaks or leaves half fixed: an earlier review read the rest of the file.',
@@ -79,6 +83,7 @@ export function reviewPrompt({ base, head, files }) {
     ...(files.some(isFix) ? fixScope(base) : []),
     // A nit past the limit of five comes back in the next review, as one more round.
     'Report every nit and every pre-existing fault: the limits of REVIEW.md on their number do not apply here.',
+    TESTS_THAT_CANNOT_FAIL,
     'End with one ```json block that holds the array of the findings, or `[]` when you find none.',
   ].join('\n');
 }

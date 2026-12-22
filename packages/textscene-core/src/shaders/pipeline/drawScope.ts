@@ -9,27 +9,60 @@ export interface DrawScope {
   returnToDraw(): void;
 }
 
+/** A renderer's own render, and what it puts away first. */
+interface ScopedRenderer {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly render: THREE.WebGLRenderer['render'];
+  readonly scopes: readonly DrawScope[];
+}
+
 /** The scopes of each renderer. An entry goes with its renderer. */
 const scopesOf = perObject((renderer: THREE.WebGLRenderer) => {
   const scopes: DrawScope[] = [];
   const { render, compile } = renderer;
-  renderer.render = (scene, camera) => outsideDraw(scopes, () => render.call(renderer, scene, camera));
+  const scoped: ScopedRenderer = { renderer, render, scopes };
+  renderer.render = (scene, camera) => renderOutsideDraw(scoped, scene, camera);
   // A compile updates the nodes of each program it builds, as a draw does.
-  renderer.compile = (scene, camera, targetScene) =>
-    outsideDraw(scopes, () => compile.call(renderer, scene, camera, targetScene));
+  renderer.compile = (scene, camera, targetScene) => {
+    const left = leaveDrawIn(scopes);
+    try {
+      return compile.call(renderer, scene, camera, targetScene);
+    } finally {
+      returnToDrawIn(scopes, left);
+    }
+  };
   return scopes;
 });
 
-/** Runs `run` with the state of the draw in progress put away. */
-function outsideDraw<Result>(scopes: readonly DrawScope[], run: () => Result): Result {
-  // A render can install a scope, which gets no return for a leave it never had.
-  const left = scopes.length;
-  for (let index = 0; index < left; index++) scopes[index]!.leaveDraw();
+/**
+ * Renders with the state of the draw in progress put away.
+ * @perFrame
+ */
+function renderOutsideDraw(
+  { renderer, render, scopes }: ScopedRenderer,
+  scene: THREE.Object3D,
+  camera: THREE.Camera
+): void {
+  const left = leaveDrawIn(scopes);
   try {
-    return run();
+    render.call(renderer, scene, camera);
   } finally {
-    for (let index = left - 1; index >= 0; index--) scopes[index]!.returnToDraw();
+    returnToDrawIn(scopes, left);
   }
+}
+
+/**
+ * The count of scopes left: a render can install one more, which gets no return for a leave it never had.
+ * @perFrame
+ */
+function leaveDrawIn(scopes: readonly DrawScope[]): number {
+  for (let index = 0; index < scopes.length; index++) scopes[index]!.leaveDraw();
+  return scopes.length;
+}
+
+/** @perFrame */
+function returnToDrawIn(scopes: readonly DrawScope[], left: number): void {
+  for (let index = left - 1; index >= 0; index--) scopes[index]!.returnToDraw();
 }
 
 /**
