@@ -148,7 +148,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
   return hooks;
 }
 
-/** The draws `hooks` skips, and the LOD each draws, as the repeat rule reads them. */
+/** What the repeat rule reads of `instance`: the draws its hooks skip, its box and each LOD pick. */
 function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
   return {
     /** @perFrame */

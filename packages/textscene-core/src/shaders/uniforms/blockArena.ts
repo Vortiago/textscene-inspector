@@ -14,6 +14,8 @@ export class BlockArena {
   /** Written by `place` and `release`: where the next new range starts, and freed ranges by size. */
   private top = 0;
   private readonly freed = new Map<number, number[]>();
+  /** Written by `place` and `release`: how many ranges hold words. */
+  private held = 0;
   /** The largest block a draw binds past an offset. */
   private tail = 0;
 
@@ -27,6 +29,7 @@ export class BlockArena {
    * @notPerFrame a block's words take a range once
    */
   place(bytes: number): number {
+    this.held++;
     const size = roundUp(bytes, this.alignment);
     const reused = this.freed.get(size)?.pop();
     if (reused !== undefined) return reused;
@@ -36,8 +39,14 @@ export class BlockArena {
     return at;
   }
 
-  /** Gives back the range at `at` that `place` made for `bytes`. */
+  /** Gives back the range at `at` that `place` made for `bytes`. The last frees the space for any size. */
   release(at: number, bytes: number): void {
+    this.held--;
+    if (this.held === 0) {
+      this.top = 0;
+      this.freed.clear();
+      return;
+    }
     const size = roundUp(bytes, this.alignment);
     const ranges = this.freed.get(size);
     if (ranges) ranges.push(at);
@@ -69,13 +78,13 @@ export class BlockArena {
   private fit(): void {
     const needed = this.top + this.tail;
     if (needed <= this.bytes) return;
-    const held = this.bytes;
+    const heldBytes = this.bytes;
     while (this.bytes < needed) this.bytes *= 2;
     const { gl } = this;
     const grown = allocated(gl, this.bytes);
     gl.bindBuffer(gl.COPY_READ_BUFFER, this.buffer);
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, grown);
-    gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, Math.min(this.top, held));
+    gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, Math.min(this.top, heldBytes));
     gl.bindBuffer(gl.COPY_READ_BUFFER, null);
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
     deletionOf(gl, 'deleteBuffer', this.buffer)();

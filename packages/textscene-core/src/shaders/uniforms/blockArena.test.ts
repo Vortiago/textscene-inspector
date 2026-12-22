@@ -58,6 +58,16 @@ describe('BlockArena', () => {
     expect(arena.place(16)).toBe(first);
   });
 
+  it('places a range of any size at the start once every range is released', () => {
+    const arena = new BlockArena(contextOf(64).gl);
+    const [first, second] = [arena.place(16), arena.place(16)];
+
+    arena.release(first, 16);
+    arena.release(second, 16);
+
+    expect([arena.place(100), arena.place(16)]).toEqual([0, 128]);
+  });
+
   it('keeps every range it holds when it grows into a new buffer', () => {
     const { gl, wordsAt, deleted } = contextOf(64);
     const arena = new BlockArena(gl);
