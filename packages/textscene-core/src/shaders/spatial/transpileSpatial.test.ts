@@ -55,6 +55,25 @@ describe('transpileSpatial', () => {
     expect(transpileSpatial(alpha).castsShadow).toBe(false);
   });
 
+  describe('repeats', () => {
+    const plain = 'shader_type spatial;\nrender_mode unshaded;\n';
+
+    it('repeats a Forward+ surface (render_forward_clustered.cpp:866)', () => {
+      expect(transpileSpatial(plain).repeats).toBe(true);
+    });
+
+    it('repeats no Mobile surface, whose list draws each element alone', () => {
+      expect(transpileSpatial(plain, { renderingMethod: 'mobile' }).repeats).toBe(false);
+    });
+
+    it('repeats no surface that reads its own bones or blend shapes', () => {
+      expect([
+        transpileSpatial(plain, { skinned: true }).repeats,
+        transpileSpatial(plain, { blendShapes: true }).repeats,
+      ]).toEqual([false, false]);
+    });
+  });
+
   it('refuses a shader of another type, at its first line', () => {
     expect(errorOf('shader_type sky;\n').position).toEqual({ file: 'user.gdshader', line: 1, column: 1 });
   });

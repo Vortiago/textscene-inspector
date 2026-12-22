@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { onlyRecording, parseArgs, profileCanvas } from './capture-ours.mjs';
+import { onlyRecording, parseArgs, profileCanvas, timedCapture } from './capture-ours.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { formatFrameCpu } from '../perf/frameCpu.mjs';
 
@@ -68,6 +68,11 @@ describe('ref:ours --gpu-time', () => {
     expect(parseArgs(['a.tscn', '--gpu-time', '--cpu'])).toMatchObject({ cpu: true });
     expect(parseArgs(['a.tscn', '--gpu-time'])).not.toHaveProperty('cpu');
     expect(() => parseArgs(['a.tscn', '--cpu'])).toThrow('--cpu needs --gpu-time');
+  });
+
+  it('draws a CPU-profiled run on the page thread, where the profile samples', () => {
+    expect(timedCapture({ fixture: 'a.tscn', cpu: true })).toMatchObject({ renderThread: 'page' });
+    expect(timedCapture({ fixture: 'a.tscn' })).not.toHaveProperty('renderThread');
   });
 
   it('accepts an explicit number of frames per display tick on either side of the scene', () => {

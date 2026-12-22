@@ -1195,6 +1195,14 @@ _Avoid_: "occluder mesh" for a drawn mesh, and "LightOccluder2D", which casts 2D
 One camera's depth of the **occluders**, cast as one ray per pixel at a few thousand pixels, with a mip chain of the farthest depth. A render with occlusion culling on hides each **geometry instance** whose world AABB lies wholly behind it, from the colour pass alone (ADR-0124).
 _Avoid_: "depth buffer", which is the GPU's, and "HZB" alone.
 
+**Repeated draw** (`RepeatedDraw` in `shaders/pipeline/repeats/repeatedDraw.ts`):
+One instanced draw of a run of equal surfaces. A run is consecutive draws in a sorted list with one material, mesh, surface, depth layer, lightmap, projector and soft-shadow flags, LOD and mirror. Godot calls a run's members repeats. The colour pass, the alpha pass and the depth prepass draw them. Each member keeps its own instance record (ADR-0125).
+_Avoid_: "batch" and "joined batch", which name 2D canvas draws, and "MultiMesh", whose instances one node owns.
+
+**Arena range** (`BlockArena` in `shaders/uniforms/blockArena.ts`):
+The place of one uniform block's words in a buffer that a context shares, for words smaller than the block the program declares. A draw binds the whole block from the range's offset (ADR-0125).
+_Avoid_: "pool", "slab".
+
 **Visibility parent**:
 The **geometry instance** whose **visibility range** decides whether another draws. A dependant draws only while the camera is short of its parent's begin, or inside a DEPENDENCIES margin, where it fades in. A Node3D without its own `visibility_parent` takes its Node3D parent's. A parent the scene cull does not index, with no **geometry base** or a flat AABB, is no parent.
 _Avoid_: "LOD parent", "HLOD parent".

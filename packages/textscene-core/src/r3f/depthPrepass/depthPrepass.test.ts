@@ -15,6 +15,7 @@ interface PrepassDraw {
 /** A renderer that records each draw instead of drawing it. */
 function recordingRenderer(draws: PrepassDraw[]): THREE.WebGLRenderer {
   return {
+    domElement: { width: 800 },
     renderBufferDirect(
       _camera: THREE.Camera,
       _scene: THREE.Scene,

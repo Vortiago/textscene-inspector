@@ -12,6 +12,7 @@ import { boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
+import { endDrawnRun, startDrawnRun } from './pipeline/repeats/repeatedDraw.js';
 
 /**
  * What a node material writes. `display` is the handler's own form: the renderer's tone mapping,
@@ -46,11 +47,38 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   const handler = new WebGLNodesHandler();
   if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
   keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
+  noteEachDrawnGeometry(handler as unknown as DrawHook);
   refreshAddedAttributes(handler as unknown as GeometryHook);
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
+}
+
+/** The callback the handler gives each node material's `onBeforeRender` (r187 `WebGLNodesHandler.js:315`). */
+interface DrawHook {
+  onBeforeRenderCallback: THREE.Material['onBeforeRender'];
+}
+
+/** Notes each draw's geometry before its nodes update, so a repeated draw binds its members' instances. */
+function noteEachDrawnGeometry(handler: DrawHook): void {
+  const beforeDraw = handler.onBeforeRenderCallback;
+  handler.onBeforeRenderCallback = function (
+    this: THREE.Material,
+    renderer,
+    scene,
+    camera,
+    geometry,
+    object,
+    group
+  ) {
+    const outer = startDrawnRun(geometry);
+    try {
+      beforeDraw.call(this, renderer, scene, camera, geometry, object, group);
+    } finally {
+      endDrawnRun(outer);
+    }
+  };
 }
 
 // Disposing unchanged geometry frees other draws' shared buffers (WebGLNodesHandler.js:511-525).

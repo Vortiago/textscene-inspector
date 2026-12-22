@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import { allocated } from '../uniforms/uniformBlock.js';
+import { allocated } from '../uniforms/uniformBuffer.js';
 import { deletionOf, restoresOf } from '../contextRestores.js';
 
 type Scalar = number | boolean;

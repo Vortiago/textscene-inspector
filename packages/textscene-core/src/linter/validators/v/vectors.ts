@@ -58,7 +58,8 @@ function componentRule(
         ? [end]
         : [end.min, end.max].filter((c): c is string => !!c);
   const enforced = cites(opts.enforced);
-  const hinted = cites(opts.hinted).filter((c) => !enforced.includes(c));
+  const enforcedCites = new Set(enforced);
+  const hinted = cites(opts.hinted).filter((c) => !enforcedCites.has(c));
   if (enforced.length > 0)
     guarded.grounding = { kind: 'enforced', cite: [...enforced, ...hinted].join(', ') };
   else if (hinted.length > 0) guarded.grounding = { kind: 'hinted', cite: hinted.join(', ') };

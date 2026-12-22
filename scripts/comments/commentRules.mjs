@@ -13,6 +13,29 @@ const TAG_LINE = /^@[a-zA-Z]+(?![\w/.-])/;
 
 const CODE_SPAN = /`[^`]*`/g;
 
+/** A cite of a line of the native, JVM or GLSL source of Godot or a library it ships, as FreeType. */
+const LINE_CITE = /[\w./-]+\.(?:c|cc|cpp|h|hh|hpp|inl|mm|java|kt|glsl|inc):\d+(?:-\d+)?\b/g;
+
+/** A project Godot does not ship, as a driver or a browser: its cite may carry the note that explains it. */
+const OTHER_PROJECT =
+  /\b(?:Mesa|lavapipe|llvmpipe|ANGLE|Chromium|SwiftShader|Dawn|Skia|WebKit|Firefox|three\.js)\b/;
+
+/** A cite that the other project's name opens, as `Mesa lp_bld_sample.c:948`, in one clause without Godot. */
+const OTHER_PROJECT_CITE = new RegExp(
+  `${OTHER_PROJECT.source}(?:(?!\\bGodot\\b)[^.,;()]){0,40}?${LINE_CITE.source}`,
+  'g'
+);
+
+/** A cite is a bare reference: words beside it retell what Godot's code already says. */
+function retellsCite(prose) {
+  const text = prose
+    .map(({ text }) => text)
+    .join(' ')
+    .replace(OTHER_PROJECT_CITE, '');
+  const bare = text.replace(LINE_CITE, '');
+  return bare !== text && /\p{L}/u.test(bare.replace(CODE_SPAN, ''));
+}
+
 function stripMarkers(line) {
   return line
     .trim()
@@ -43,6 +66,12 @@ export function commentFindings(block, printWidth) {
     findings.push({
       rule: 'long-comment',
       message: `${prose.length} prose ${prose.length === 1 ? 'line' : 'lines'}, widest ${widest} columns: a comment is one line of at most ${printWidth} columns`,
+    });
+  }
+  if (retellsCite(prose)) {
+    findings.push({
+      rule: 'retold-cite',
+      message: 'a source line cite with prose: a cite is a bare reference',
     });
   }
   if (block.isFileHeader) {

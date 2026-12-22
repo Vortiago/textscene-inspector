@@ -39,6 +39,7 @@ import { evaluateTree, reachedClips, treeStopReason } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
+import { firstBy } from '@textscene/utils/byKey';
 
 /** @perFrame */
 function pauseAction(action: AnimationAction): void {
@@ -165,9 +166,10 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   // (reportTime → setTime), so avoid re-scanning the clip list then.
   const scrubberDuration = useMemo(() => {
     if (!driver) return 0;
+    const clipsByName = firstBy(driver.clips, (clip) => clip.name);
     let max = 0;
     for (const { clip } of program) {
-      const duration = driver.clips.find((c) => c.name === clip)?.duration ?? 0;
+      const duration = clipsByName.get(clip)?.duration ?? 0;
       if (duration > max) max = duration;
     }
     return max;
@@ -199,8 +201,9 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     const { clips, targets } = bound;
     const mixer = new AnimationMixer(driver.object);
     const actions = new Map<string, AnimationAction>();
+    const clipsByName = firstBy(clips, (each) => each.name);
     for (const { clip } of program) {
-      const found = clips.find((c) => c.name === clip);
+      const found = clipsByName.get(clip);
       if (!found) continue;
       actions.set(clip, mixer.clipAction(found));
     }

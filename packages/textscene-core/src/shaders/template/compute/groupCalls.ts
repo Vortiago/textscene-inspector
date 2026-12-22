@@ -135,7 +135,9 @@ class WrittenNames {
         for (const part of everyExpression(expression)) {
           if (!isCall(part)) continue;
           if (writesMemory(part)) names.add(rootName(part.operands[0]!));
-          for (const callee of this.of(part.function)) names.add(callee);
+          const callees = this.of(part.function);
+          spendCompileWork(callees.size, part.position);
+          for (const callee of callees) names.add(callee);
         }
     return names;
   }

@@ -95,6 +95,7 @@ function grounding({ cite, facts }: PropertyDescriptor, ends: Ends): EndedGround
 // Throws rather than drop a fact in silence.
 function refuseFacts(descriptor: PropertyDescriptor, allowed: readonly (keyof PropertyFacts)[]): void {
   const stated = Object.keys(descriptor.facts ?? {}) as (keyof PropertyFacts)[];
+  // eslint-disable-next-line work/no-nested-scan -- `allowed` is a literal of at most four fact keys at each call site
   const unplaced = stated.filter((fact) => !allowed.includes(fact));
   if (unplaced.length === 0) return;
   const { declaredBy, name } = descriptor.property;
