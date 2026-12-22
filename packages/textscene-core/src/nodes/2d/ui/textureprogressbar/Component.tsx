@@ -17,7 +17,7 @@ import {
   useInheritedTextureSampler,
   type CanvasItemTextureSampler,
 } from '../../../../r3f/canvasItemTextureSampler';
-import { useNodeReference, type ScopedReference } from '../../../../resources/reading';
+import { referenceKey, useNodeReference, type ScopedReference } from '../../../../resources/reading';
 import { drawOnSheet, useRectTexture, useRectTextureView } from '../../../../r3f/controls/native/rectTexture';
 import { retainedImageSize, useDrawnPixelWindow } from '../../../../r3f/useTextureView';
 import { hasChangingBacking } from '../../../../shaders/uniforms/changingBacking';
@@ -124,6 +124,10 @@ function useLayerTexture(
 }
 
 type Layer = ReturnType<typeof useLayerTexture>;
+
+function isSameTexture(a: ScopedReference | null, b: ScopedReference | null): boolean {
+  return !!a && !!b && referenceKey(a) === referenceKey(b);
+}
 
 // texture_progress_bar.cpp:258-263,418-425
 function useNinePatch(
@@ -243,14 +247,17 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
     : null;
   const drawPolygon = radialVal !== null && radialVal > 0 && radialVal < 1;
   const imageMode = ninePatchStretch ? 'patch' : 'image';
-  const under = useLayerTexture(useNodeReference(props.textureUnder, scope), sampler, redraw, imageMode);
+  const underReference = useNodeReference(props.textureUnder, scope);
+  const progressReference = useNodeReference(props.textureProgress, scope);
+  const overReference = useNodeReference(props.textureOver, scope);
+  const under = useLayerTexture(underReference, sampler, redraw, imageMode);
   const progress = useLayerTexture(
-    useNodeReference(props.textureProgress, scope),
+    progressReference,
     sampler,
     redraw,
     drawPolygon ? 'polygon' : ninePatchStretch ? 'patch' : isRadialMode ? 'progress' : 'linear'
   );
-  const over = useLayerTexture(useNodeReference(props.textureOver, scope), sampler, redraw, imageMode);
+  const over = useLayerTexture(overReference, sampler, redraw, imageMode);
   const { texture: progressTexture, size: progressSize, sourceSize } = progress;
 
   const stretchMarginLeft = props.stretchMarginLeft ?? 0;
@@ -297,8 +304,24 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
     [progressOffsetX, progressOffsetY]
   );
 
-  const underNinePatch = useNinePatch(under, ninePatchStretch, stretchMargin, fillMode, 1, controlSize, null);
-  const overNinePatch = useNinePatch(over, ninePatchStretch, stretchMargin, fillMode, 1, controlSize, null);
+  const underNinePatch = useNinePatch(
+    under,
+    ninePatchStretch,
+    stretchMargin,
+    fillMode,
+    1,
+    controlSize,
+    isSameTexture(underReference, progressReference) ? progressOffset : null
+  );
+  const overNinePatch = useNinePatch(
+    over,
+    ninePatchStretch,
+    stretchMargin,
+    fillMode,
+    1,
+    controlSize,
+    isSameTexture(overReference, progressReference) ? progressOffset : null
+  );
   const progressNinePatch = useNinePatch(
     progress,
     ninePatchStretch && !isRadialMode,

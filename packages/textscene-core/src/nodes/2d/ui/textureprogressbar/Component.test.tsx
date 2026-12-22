@@ -598,6 +598,40 @@ describe('<TextureProgressBar>', () => {
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(2);
   });
 
+  // texture_progress_bar.cpp:421 compares the texture, not the layer.
+  it.each([
+    ['ExtResource("2")', [6, -5]],
+    ['ExtResource("4")', [6, -5]],
+    ['ExtResource("1")', [0, 0]],
+  ])(
+    'moves a nine-patch under layer of %s by the progress offset where it shares the texture',
+    async (textureUnder, corner) => {
+      const sameFile = { ...SCOPE.externalResources[1]!, id: '4' };
+      const resources = { ...SCOPE, externalResources: [...SCOPE.externalResources, sameFile] };
+      const properties = {
+        textureUnder,
+        textureProgress: 'ExtResource("2")',
+        textureProgressOffset: { x: 6, y: 5 },
+        ninePatchStretch: true,
+      };
+      const renderer = await ReactThreeTestRenderer.create(
+        <ResourceLoaderProvider loader={seededLoader()}>
+          <TextureProgressBar
+            {...painterEnv()}
+            solveNode={{ ...solveNode(node(properties)), resources }}
+            rect={RECT}
+            renderOrder={0}
+          />
+        </ResourceLoaderProvider>
+      );
+      const under = renderer.scene.findAllByType('Mesh')[0]!.instance as THREE.Mesh;
+      under.updateWorldMatrix(true, false);
+      const { min, max } = new THREE.Box3().setFromObject(under);
+      expect([min.x, max.y]).toEqual(corner);
+      await renderer.unmount();
+    }
+  );
+
   it('draws the progress layer as a radial fan for FILL_CLOCKWISE at a partial ratio', async () => {
     const renderer = await render({ textureProgress: 'ExtResource("2")', fillMode: 4, value: 25 });
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(1);
