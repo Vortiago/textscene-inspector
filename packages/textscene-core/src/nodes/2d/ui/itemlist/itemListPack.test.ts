@@ -305,6 +305,105 @@ describe('packItemListRows', () => {
     expect(result.horizontal).toEqual({ visible: true, min: -60, max: 100, page: 100 });
   });
 
+  describe('int sizes (item_list.cpp:1798,1814-1815)', () => {
+    /** The expected offsets are `get_item_rect(i, false)` of Godot, less the 4 px of the panel. */
+    const iconRows = (count: number, side: number, iconScale: number): Vector2[] =>
+      Array.from({ length: count }, () =>
+        itemMinimumSize(
+          {
+            hasIcon: true,
+            iconSize: itemIconPackedSize(true, { x: side, y: side }, undefined, iconScale),
+            hasText: false,
+            textSize: { x: 0, y: 0 },
+            iconMode: ICON_MODE_LEFT,
+            maxTextLines: 1,
+            fixedColumnWidth: 0,
+          },
+          itemListSpacing(itemListConstantsAt(1))
+        )
+      );
+    const tops = (sizes: readonly Vector2[], maxColumns = 1) =>
+      packItemListRows(packInput({ itemSizes: sizes, maxColumns })).items.map(({ rect }) => rect.y);
+
+    it('places each row at the whole pixels of the rows above', () => {
+      expect(tops(iconRows(4, 16, 1.3))).toEqual([0, 24, 48, 72]);
+    });
+
+    it('gives the items of a full and of a partial row the whole pixels of its height', () => {
+      const packed = packItemListRows(packInput({ itemSizes: iconRows(3, 16, 1.3), maxColumns: 2 }));
+      expect(packed.items.map(({ rect }) => rect.h)).toEqual([24, 24, 24]);
+      expect(packed.separators).toEqual([24]);
+      expect(packed.contentHeight).toBe(48);
+    });
+
+    it('keeps the fraction of each column and drops it from the content width', () => {
+      const packed = packItemListRows(packInput({ itemSizes: iconRows(6, 16, 1.3), maxColumns: 0 }));
+      expect(packed.items[5]!.rect.x).toBe(124);
+      expect(packed.items[1]!.rect.x).toBe(Math.fround(24.8));
+      expect(packed.contentWidth).toBe(148);
+    });
+
+    it.each([
+      [1.15, 119],
+      [0.57, 61],
+    ])('takes the 32-bit product of a 100 px icon at icon_scale %f', (iconScale, height) => {
+      expect(tops(iconRows(2, 100, iconScale))).toEqual([0, height]);
+    });
+
+    it('wraps two 20.4 px items in a 40.9 px list, whose fit_size is 40', () => {
+      const sizes = iconRows(2, 16, 1.025);
+      const packed = packItemListRows(packInput({ itemSizes: sizes, maxColumns: 0, fitSize: 40.9 }));
+      expect(packed.items.map(({ column }) => column)).toEqual([0, 0]);
+    });
+
+    it('takes the whole pixels of the bar width off fit_size (item_list.cpp:1738)', () => {
+      const sizes = Array.from({ length: 3 }, () => ({ x: 40, y: 10 }));
+      const packed = packItemListRows(
+        packInput({ itemSizes: sizes, maxColumns: 0, fitSize: 88, verticalBarMinWidth: 8.5 })
+      );
+      expect(packed.items.map(({ column }) => column)).toEqual([0, 1, 0]);
+    });
+  });
+
+  describe('a pass after an overflow (item_list.cpp:1820-1846)', () => {
+    it('starts from the row heights the pass before it wrote', () => {
+      const icons = [
+        [20, 20],
+        [20, 20],
+        [20, 60],
+        [20, 20],
+        [60, 20],
+        [20, 20],
+        [20, 20],
+      ];
+      const sizes = icons.map(([x, y]) => ({ x: x! + 4, y: y! + 4 }));
+      const packed = packItemListRows(packInput({ itemSizes: sizes, maxColumns: 3, fitSize: 110 }));
+      expect(packed.items.map(({ rect }) => [rect.x, rect.y, rect.h])).toEqual([
+        [0, 0, 64],
+        [24, 0, 64],
+        [0, 64, 64],
+        [24, 64, 64],
+        [0, 128, 24],
+        [64, 128, 24],
+        [0, 152, 24],
+      ]);
+    });
+
+    it('starts from the column widths same_column_width wrote', () => {
+      const sizes = [10, 10, 60, 10, 10].map((width) => ({ x: width + 4, y: 24 }));
+      const packed = packItemListRows(
+        packInput({
+          itemSizes: sizes,
+          maxColumnWidth: 60,
+          sameColumnWidth: true,
+          maxColumns: 0,
+          fitSize: 110,
+        })
+      );
+      expect(packed.items.map(({ rect }) => rect.y)).toEqual([0, 24, 48, 72, 96]);
+    });
+  });
+
   describe('fit_size trim (item_list.cpp:1862-1863)', () => {
     // Five 40 px items at max_columns 0. The first attempt overflows at 85 px and settles on two
     // columns; the second attempt then runs at 85 - 8 = 77 px, where two columns no longer fit.
