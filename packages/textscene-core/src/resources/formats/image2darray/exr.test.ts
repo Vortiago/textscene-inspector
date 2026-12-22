@@ -1,7 +1,7 @@
 /** An OpenEXR image decoded to half-float RGBA, top row first, as Godot's `Image::load_exr` reads it. */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ragdollBytes } from '../../testing/ragdollBake';
+import { ragdollBytes } from '../../testing/ragdollDemo';
 import { smallRedExrBytes } from '../../testing/smallExr';
 import { decodeExr, type HalfFloatPixels } from './exr';
 

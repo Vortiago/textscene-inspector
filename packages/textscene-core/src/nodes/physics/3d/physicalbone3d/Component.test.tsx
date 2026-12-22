@@ -1,6 +1,6 @@
 import { seedGlbInstance } from '../../../../resources/testing/seedGlbInstance';
 import { skeletonGlb } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
-import { ragdollBytes } from '../../../../resources/testing/ragdollBake';
+import { ragdollBytes } from '../../../../resources/testing/ragdollDemo';
 import { realGlobalTransform3D, transform3DToMatrix } from '../../../../r3f/nodeTreeTransforms';
 import { type LineBasicMaterial, type LineSegments, type Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -225,8 +225,15 @@ describe('PhysicalBone3D on imported bones', () => {
     expectClose(vertex(positions, 118 + 81), [-0.457107, -1.207107, -0.5]);
   });
 
-  it('leaves Hip without a joint', async () => {
-    const hip = (await mountSimulator()).getObjectByName('Hip')!;
+  function withPin(scene: string, bone: string) {
+    const binding = `bone_name = "${bone}"`;
+    expect(scene).toContain(binding);
+    return scene.replace(binding, '$&\njoint_type = 1');
+  }
+
+  it('skips the Hip pin because there is no parent body', async () => {
+    const simulator = await mountSimulator(withPin(imported, 'Hip'));
+    const hip = simulator.getObjectByName('Hip')!;
     expect(hip.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
   });
 
@@ -239,20 +246,23 @@ describe('PhysicalBone3D on imported bones', () => {
     expect(sword.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
   });
 
-  async function mountMannequin() {
+  const mannequin = new TextDecoder().decode(ragdollBytes('characters/mannequiny_ragdoll.tscn'));
+
+  async function mountMannequin(header = mannequin) {
     const fake = createFakeResourceLoader();
     const model = await createGLBMesh(ragdollBytes('characters/mannequiny.glb'), NO_SIDECAR);
     seedGlbInstance(fake, 'res://characters/mannequiny.glb', model);
     const renderer = await mountJointScene({
-      header: new TextDecoder().decode(ragdollBytes('characters/mannequiny_ragdoll.tscn')),
+      header,
       nodes: [],
       loader: fake.loader,
     });
     return renderer.scene.instance;
   }
 
-  it('leaves the mannequin pelvis without a parent joint', async () => {
-    const pelvis = (await mountMannequin()).getObjectByName('Physical Bone pelvis')!;
+  it('skips the mannequin pelvis pin because there is no parent body', async () => {
+    const root = await mountMannequin(withPin(mannequin, 'pelvis'));
+    const pelvis = root.getObjectByName('Physical Bone pelvis')!;
     expect(pelvis.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
     expectClose(pelvis.getWorldPosition(new Vector3()).toArray(), [0.041481, 0.952667, 0.239752]);
   });

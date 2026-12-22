@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ragdollBytes } from '../../testing/ragdollBake';
+import { ragdollBytes } from '../../testing/ragdollDemo';
 import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
 import { skinnedRigGlb } from './testing/skinnedRigGlb';
