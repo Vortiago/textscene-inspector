@@ -261,6 +261,20 @@ describe('<TextEdit> — draw_tabs / draw_spaces', () => {
     );
     expect(findPlainQuads(renderer.scene)).toHaveLength(2);
   });
+
+  it.each([0, 4, 5, 30])(
+    'centres the icon on the text of its row under a line_spacing of %i (text_edit.cpp:1713)',
+    async (lineSpacing) => {
+      const n = { ...solveNode({ text: 'a\tb', drawTabs: true }), constants: { line_spacing: lineSpacing } };
+      const renderer = await ReactThreeTestRenderer.create(
+        <TextEdit {...painterEnv()} solveNode={withThemeItems(n)} rect={RECT} renderOrder={0} />
+      );
+      const [icon] = findPlainQuads(renderer.scene);
+      // The 8 px icon in 23 px of text, and `offset.y` of the run is the text top.
+      const textTop = bundledRunMeshes(renderer.scene)[0]!.getWorldPosition(new THREE.Vector3()).y;
+      expect(textTop - icon!.getWorldPosition(new THREE.Vector3()).y).toBe(8 + 8 / 2);
+    }
+  );
 });
 
 describe('<TextEdit> — tint composition', () => {

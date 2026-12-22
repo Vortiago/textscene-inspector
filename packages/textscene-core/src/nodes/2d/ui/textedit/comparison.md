@@ -134,6 +134,10 @@ A row wider than the text band drops each glyph whose advance box crosses `xmarg
 `xmargin_end`. The glyph goes whole, not clipped. The walk stops at the end margin
 (`text_edit.cpp:1724-1738`), so a `draw_tabs` icon past that glyph is not drawn.
 
+A `draw_tabs` or `draw_spaces` icon centres on the text height of its row, without the line spacing. A tab icon
+starts at the pen of its tab, and a space icon centres on its advance (`text_edit.cpp:1713-1718`). Every whitespace
+character takes the space icon, and a tab takes it too while `draw_tabs` is off.
+
 `indent_size` (`CodeEdit` only, `set_tab_size`) re-aligns every tab glyph to a
 repeating stop `indent_size` space-widths wide (`nativeSolver.ts`'s
 `textEditTabStopsPx`). A bare `TextEdit` has no `.tscn` property for it and
@@ -146,9 +150,6 @@ always shapes at the class default of 4.
 - **Not drawn** The minimap's hover and drag alpha (:1153-1160), which need pointer state a `.tscn` cannot carry.
 - **Approximated** The rows of an `indent_wrapped_lines` line in a narrow band break at other words than Godot's.
 - **Approximated** A wrapped row under a right-to-left layout sits about one space width too far right.
-- **Approximated** `draw_tabs`/`draw_spaces` overlay the `tab`/`space` theme icons
-  at a row-centred vertical offset, not Godot's own ascent-relative one
-  (`Component.tsx`'s own doc).
 - **Approximated** Above 20 px a tab stop keeps the unrounded space advance, where Godot
   rounds it to a whole pixel (`text_server_adv.cpp:3282-3283`).
 - **Approximated** At theme scale 2, a line wraps beside the scroll bar its wrapping shows,

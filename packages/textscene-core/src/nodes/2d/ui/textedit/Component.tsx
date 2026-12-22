@@ -58,9 +58,11 @@ import { canvasSubOrder } from '../../../../r3f/canvasItemState';
 import { caretDrawWidthPx } from '../shared/caretWidth';
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
 import type { TextEditRows } from './rows';
-import { scaledIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
+import { scaledIconSizeOf } from '../../../../r3f/controls/native/scaledSvgIcon';
 import { TEXT_EDIT_GLYPH_ICONS } from '../../../../r3f/controls/native/themeIcons';
 import type { TextEditProperties } from './types';
+import { textEditWhitespaceIcons } from './whitespaceIcons';
+import type { Vector2 } from '../../../../godot/math/vector';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import {
   TEXT_EDIT_DEFAULT_TAB_SIZE,
@@ -68,7 +70,7 @@ import {
 } from '../../../../godot/scene/textEdit';
 
 /** `text_edit_tab.svg`/`text_edit_space.svg`'s authored size. The default theme rasterises both at the theme scale. */
-const GLYPH_ICON_AUTHORED_SIZE_PX = 8;
+const GLYPH_ICON_AUTHORED_SIZE: Vector2 = { x: 8, y: 8 };
 
 /** The stand-in row for a buffer line with no shaped rows: an empty line measures no indent. */
 const EMPTY_ROW = { text: '', glyphs: [], widthPx: 0, paragraphIndex: 0, ascentPx: 0, descentPx: 0 };
@@ -108,7 +110,6 @@ export function TextEditBody({
 }: TextEditBodyProps) {
   const props = painterView<TextEditProperties>(solveNode);
   const toItemLinear = useItemLinearColorOf();
-  const glyphIconPx = scaledIconSize(GLYPH_ICON_AUTHORED_SIZE_PX, theme.scale);
   const state = resolveTextEditStyleState(props.editable);
   const styleBox = requiredThemeItem(solveNode.styleBoxes, state);
 
@@ -276,9 +277,6 @@ export function TextEditBody({
   const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
   const { anchorRef, clippingPlanes, clip } = useWorldClipPlanes(ownRect);
 
-  // Godot's `yofs`/`xofs` (`text_edit.cpp:1711-1718`) use a `line_ascent` the row model does
-  // not carry, so each icon centres in its row band. A tab icon sits at its pen x and a space
-  // icon centres on its advance, both as in Godot.
   const tabIcon = useNodeIcon(
     props.drawTabs ? solveNode.icons.tab : undefined,
     props.drawTabs ? TEXT_EDIT_GLYPH_ICONS.tab : null
@@ -287,6 +285,12 @@ export function TextEditBody({
     props.drawSpaces ? solveNode.icons.space : undefined,
     props.drawSpaces ? TEXT_EDIT_GLYPH_ICONS.space : null
   );
+  const whitespaceIcons = { tab: tabIcon, space: spaceIcon };
+  const vendoredIconSize = scaledIconSizeOf(GLYPH_ICON_AUTHORED_SIZE, theme.scale);
+  const whitespaceIconSizes = {
+    tab: tabIcon?.size ?? vendoredIconSize,
+    space: spaceIcon?.size ?? vendoredIconSize,
+  };
 
   return (
     <CanvasItemGroup ref={anchorRef}>
@@ -354,37 +358,32 @@ export function TextEditBody({
                     renderOrder={renderOrder}
                   />
                 ))}
-                {(props.drawTabs || props.drawSpaces) &&
-                  line.glyphs.map((glyph, glyphIndex) => {
-                    // The icons draw before the margin test, but only for a glyph the walk reaches.
-                    if (glyphIndex >= drawn.length) return null;
-                    const isTabIcon = props.drawTabs && glyph.char === '\t';
-                    if (!isTabIcon && !(props.drawSpaces && glyph.char === ' ')) return null;
-                    // The per-glyph highlighted colour tints its icon, not a
-                    // fixed font_color (text_edit.cpp:1674,1714).
-                    const iconColor = multiplyModulate(
-                      childTint.own,
-                      textEditGlyphColorAt(
-                        spans,
-                        textEditGlyphLineIndex(glyph, rowStartIndex, glyphIndex),
-                        baseFontColor
-                      )
-                    );
-                    const icon = isTabIcon ? tabIcon : spaceIcon;
-                    const w = icon?.size?.x ?? glyphIconPx;
-                    const h = icon?.size?.y ?? glyphIconPx;
-                    const x = isTabIcon ? glyph.x : glyph.x + (glyph.advance - w) / 2;
-                    return (
-                      <PositionedIcon
-                        key={glyphIndex}
-                        rect={{ x, y: (rowHeightPx - h) / 2, w, h }}
-                        texture={icon}
-                        color={toItemLinear(iconColor)}
-                        opacity={iconColor.a}
-                        renderOrder={renderOrder}
-                      />
-                    );
-                  })}
+                {textEditWhitespaceIcons(
+                  { line, originXPx: rowOriginXPx, textTopPx: rowTopPx, walkedGlyphCount: drawn.length },
+                  band.xMarginBeginPx,
+                  props,
+                  whitespaceIconSizes
+                ).map(({ name, glyphIndex, rect: iconRect }) => {
+                  // The glyph's own highlight colour tints its icon (text_edit.cpp:1674,1714).
+                  const iconColor = multiplyModulate(
+                    childTint.own,
+                    textEditGlyphColorAt(
+                      spans,
+                      textEditGlyphLineIndex(line.glyphs[glyphIndex]!, rowStartIndex, glyphIndex),
+                      baseFontColor
+                    )
+                  );
+                  return (
+                    <PositionedIcon
+                      key={glyphIndex}
+                      rect={iconRect}
+                      texture={whitespaceIcons[name]}
+                      color={toItemLinear(iconColor)}
+                      opacity={iconColor.a}
+                      renderOrder={renderOrder}
+                    />
+                  );
+                })}
               </CanvasItemGroup>
             );
           });
