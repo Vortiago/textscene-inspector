@@ -30,15 +30,16 @@ export function useSeatedGroup(seat: BoneSeat | undefined, authored: Transform3D
     },
     [seat]
   );
-  // A new seat re-poses from the file first; each push holds its pose and applies it at once.
+  // R3F skips props equal to the last render's, so a new seat re-poses from the file here first.
   useEffect(() => {
     held.current = null;
+    if (group.current) applyNodeTransform(group.current, parts);
     if (!seat?.posePath) return;
     return poses.subscribe(seat.posePath, (pose) => {
       held.current = pose;
       applyPose(pose);
     });
-  }, [seat, poses, applyPose]);
+  }, [seat, parts, poses, applyPose]);
   // After a render's props, the held pose goes back on top of them.
   useEffect(() => {
     if (held.current !== null) applyPose(held.current);

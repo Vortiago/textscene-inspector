@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../../../../parser/TscnParser';
 import { liveTreeOf } from '../../../../r3f/liveSceneTree';
-import { contextOver, runPass } from '../../../../r3f/liveSceneTree.testkit';
+import { contextOver, runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
+import { placedPropertiesOf } from '../../../../r3f/placedProperty';
+import { liveNodePatches } from '../../../../r3f/liveNodePatches';
+import { NO_PATCHES, type NodePatches } from '../../../../r3f/nodePatch';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import { animatedPose } from '../../../3d/testing/animatedPose.testkit';
 import type { BoneSeat } from '../../../3d/skeleton3d/useSeatedGroup';
-import { seatPhysicalBones } from './physicalBoneSeats';
+import { seatPhysicalBones, withPhysicalBoneSeats } from './physicalBoneSeats';
 import './index';
 import '../../../3d/skeleton3d/index';
 import '../../../3d/skeleton/physicalbonesimulator3d/index';
@@ -14,6 +17,7 @@ import '../../../3d/skeleton/copytransformmodifier3d/index';
 import '../../../3d/skeleton/copytransformmodifier3d/index.r3f';
 import '../../../3d/skeleton/boneattachment3d/index';
 import '../../../3d/skeleton/boneattachment3d/index.r3f';
+import '../../../3d/remotetransform3d/index';
 
 /** b0 posed off its rest at (0, 1.5, 0), and b1 a quarter turn about Z under it, global at (0.5, 2.5, 0). */
 const BONES = `bones/0/name = "b0"
@@ -286,5 +290,63 @@ top_level = true
     const main = new TscnParser().parse(CARRIED);
     const seats = runPass(seatPhysicalBones, liveTreeOf(main.nodes, contextOver(main, {})));
     expectLocal(seats.get('Root/Arm/Grip/Skeleton3D/Simulator/Body'), IDENTITY, [0, 5.5, 0]);
+  });
+});
+
+describe('the patches with each seated PhysicalBone3D at its seat', () => {
+  const BODY = 'Root/Skeleton3D/Simulator/Body';
+
+  function seatedPatches(parts: SceneParts, placed: NodePatches = NO_PATCHES): NodePatches {
+    const main = new TscnParser().parse(scene(parts));
+    return withPhysicalBoneSeats(liveTreeOf(main.nodes, contextOver(main, {})), placed);
+  }
+
+  it('lays the seat over the body as its transform', () => {
+    const transform = seatedPatches({ bone: 'bone_name = "b1"\n' }).get(BODY)?.transform as Transform3D;
+    expectTransform(transform, QUARTER_Z, [0.5, 2.5, 0]);
+  });
+
+  it('returns the patches it gets where no simulator seats a body', () => {
+    const placed: NodePatches = new Map([['Root/Skeleton3D', { visible: false }]]);
+    expect(seatedPatches({ simulatorType: 'Node3D' }, placed)).toBe(placed);
+  });
+
+  it('keeps the other values of a patch the body already has (edge case)', () => {
+    const placed: NodePatches = new Map([[BODY, { visible: false }]]);
+    expect(seatedPatches({ bone: 'bone_name = "b1"\n' }, placed).get(BODY)?.visible).toBe(false);
+  });
+});
+
+describe('the placed transform a reader gets for a PhysicalBone3D', () => {
+  const BODY = 'Root/Skeleton3D/Simulator/Body';
+
+  function placedTransformOf(parts: SceneParts) {
+    const main = new TscnParser().parse(scene(parts));
+    const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+    return placedPropertiesOf(tree, treeSnapshot(tree))(tree.at(BODY)!, null, 'transform');
+  }
+
+  it('reads the seat, not the stored transform', () => {
+    const quarterZAtB1 = [...QUARTER_Z.flat(), 0.5, 2.5, 0];
+    expect(placedTransformOf({ bone: 'bone_name = "b1"\n' })).toMatchObject({
+      value: quarterZAtB1.map((value) => expect.closeTo(value, 6)),
+    });
+  });
+
+  it('reads nothing of its own where no simulator seats it (edge case)', () => {
+    expect(placedTransformOf({ simulatorType: 'Node3D' })).toBeUndefined();
+  });
+});
+
+describe('a RemoteTransform3D under a seated PhysicalBone3D', () => {
+  // remote_transform_3d.cpp:118-126 pushes the global transform the body takes on its seat.
+  it('pushes the seat of the body to its remote node', () => {
+    const sibling = `[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Simulator/Body"]
+remote_path = NodePath("../../../../Marker")
+[node name="Marker" type="Node3D" parent="."]
+`;
+    const main = new TscnParser().parse(scene({ bone: 'bone_name = "b1"\n', sibling }));
+    const patches = runPass(liveNodePatches, liveTreeOf(main.nodes, contextOver(main, {})));
+    expectTransform(patches.get('Root/Marker')?.transform as Transform3D, QUARTER_Z, [1.5, 4.5, 3]);
   });
 });

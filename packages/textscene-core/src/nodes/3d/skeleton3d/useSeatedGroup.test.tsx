@@ -37,18 +37,20 @@ function Seated({
   return <group ref={group} {...node3dGroupSpread(parts)} />;
 }
 
-/** The seated group, and a push on the skeleton's store. */
+/** The seated group, a push on the skeleton's store, and a render on another seat. */
 async function renderSeated(seat: BoneSeat | undefined, authored = at(9)) {
   let bonePoses: PushStore<BoneSample> | null = null;
-  const renderer = await ReactThreeTestRenderer.create(
+  const scene = (on: BoneSeat | undefined) => (
     <AnimatedBonePosesProvider>
-      <Seated seat={seat} authored={authored} onStore={(store) => (bonePoses = store)} />
+      <Seated seat={on} authored={authored} onStore={(store) => (bonePoses = store)} />
     </AnimatedBonePosesProvider>
   );
+  const renderer = await ReactThreeTestRenderer.create(scene(seat));
   const group = renderer.scene.children[0]!.instance as THREE.Group;
   const push = (pose: BoneSample | null) =>
     ReactThreeTestRenderer.act(async () => bonePoses!.set(SKELETON, pose));
-  return { group, push };
+  const reseat = (on: BoneSeat | undefined) => renderer.update(scene(on));
+  return { group, push, reseat };
 }
 
 describe('useSeatedGroup', () => {
@@ -71,6 +73,13 @@ describe('useSeatedGroup', () => {
   it('holds a seat with no pose path under a pushed pose', async () => {
     const { group, push } = await renderSeated(seatOn(null));
     await push(animatedPose('b0', { position: { x: 0, y: 5, z: 0 } }));
+    expect(group.position.y).toBeCloseTo(1, 6);
+  });
+
+  it('stands the group back on the file pose when a new seat stops following the pushed pose', async () => {
+    const { group, push, reseat } = await renderSeated(seatOn(SKELETON));
+    await push(animatedPose('b0', { position: { x: 0, y: 5, z: 0 } }));
+    await reseat(seatOn(null));
     expect(group.position.y).toBeCloseTo(1, 6);
   });
 });

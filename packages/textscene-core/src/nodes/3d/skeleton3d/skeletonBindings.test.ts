@@ -19,13 +19,13 @@ import { identityTransform3D, multiplyTransform3D, type Transform3D } from '../.
 import type { SkinBind } from '../../../resources/skin/types';
 import * as logger from '@textscene/utils/logger';
 import { bindMeshesToSkeletons, posedSkeletonOf, type AutomaticSkin } from './skeletonBindings';
+import { BonePoses } from './skeletonPose';
 import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
 import '../skeleton/copytransformmodifier3d/index.r3f';
 import '../skeleton/physicalbonesimulator3d/index';
 import '../skeleton/physicalbonesimulator3d/index.r3f';
-import { poseAtSimulator } from '../skeleton/physicalbonesimulator3d/simulatorPose';
 
 const BONES = `bones/0/name = "b0"
 bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -704,10 +704,11 @@ ${child}`);
     expect(posed.globalPoseBeforeModifiers(1)).toEqual(before);
   });
 
-  it('runs no pass over the file pose when no modifier writes it', () => {
+  it('copies no pose for the file pose when no modifier writes it', () => {
     const tree = treeWith(SIMULATOR);
-    const posed = posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
-    const file = posed.posesUnder(null);
-    expect(poseAtSimulator(file, tree.at('Root/Skeleton3D/Simulator')!.step.node)).toBe(file);
+    const copy = vi.spyOn(BonePoses.prototype, 'copy');
+    posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree)).posesUnder(null);
+    expect(copy).not.toHaveBeenCalled();
+    copy.mockRestore();
   });
 });

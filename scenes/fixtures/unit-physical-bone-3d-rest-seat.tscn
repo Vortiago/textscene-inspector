@@ -1,10 +1,11 @@
-; The one variable: where each PhysicalBone3D seats. Both bodies store a transform off their bones,
-; and Godot seats each at its posed bone times its body_offset (physical_bone_3d.cpp:96-106), with its
-; box and the Leg's cone joint (physicalBoneSeats.test.ts, componentSeat.test.tsx).
+; The variables: where each PhysicalBone3D seats, and the seat a RemoteTransform3D under Hip pushes to
+; Marker. Both bodies store a transform off their bones, and Godot seats each at its posed bone times
+; its body_offset (physical_bone_3d.cpp:96-106), with its box and the Leg's cone joint
+; (physicalBoneSeats.test.ts, componentSeat.test.tsx).
 ; No other golden: in unit-physical-bone-3d-joint.tscn each stored transform is already the seat.
 ; The previewer draws no collision fill, so debug_fill is off to compare the wireframes alone.
 
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [sub_resource type="Environment" id="Clear"]
 background_mode = 1
@@ -13,6 +14,9 @@ tonemap_mode = 0
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(0.2, 0.5, 0.2)
+
+[sub_resource type="BoxShape3D" id="Cube"]
+size = Vector3(0.12, 0.12, 0.12)
 
 [node name="Root" type="Node3D"]
 
@@ -41,6 +45,9 @@ body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 shape = SubResource("Box")
 debug_fill = false
 
+[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Simulator/Hip"]
+remote_path = NodePath("../../../../Marker")
+
 [node name="Leg" type="PhysicalBone3D" parent="Skeleton3D/Simulator"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.4, 0.5)
 bone_name = "leg"
@@ -51,4 +58,11 @@ joint_constraints/twist_span = 90.0
 
 [node name="Shape" type="CollisionShape3D" parent="Skeleton3D/Simulator/Leg"]
 shape = SubResource("Box")
+debug_fill = false
+
+[node name="Marker" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Marker"]
+shape = SubResource("Cube")
+debug_color = Color(0.9, 0.6, 0.2, 1)
 debug_fill = false
