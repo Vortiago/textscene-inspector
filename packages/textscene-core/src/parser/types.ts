@@ -110,6 +110,10 @@ export interface RawNode {
    * against the instanced root's type.
    */
   rawProperties: Record<string, string>;
+  /** The properties the heading's `node_paths=` marks as nodes. Unset on a renderer node. */
+  nodePaths?: readonly string[];
+  /** The heading writes a `node_paths=` that is no list of strings, so `nodePaths` is empty. */
+  hasUnreadableNodePaths?: true;
   /**
    * Whether `rawProperties`' key order is one file's scan order (ADR-0035).
    * `core/NodeRegistry.ts`'s `parseNodeWithRegistry` sets `true`.
