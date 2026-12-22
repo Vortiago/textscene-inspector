@@ -10,7 +10,7 @@ import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import { shapeText, type TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
+import { shapeText } from '../../../../r3f/controls/native/text/textLayout';
 import {
   getFontAscentPx,
   withVariation,
@@ -32,7 +32,10 @@ import {
   shapeRichText,
   richTextContentHeightPx,
   richTextLabelUnderlineAlpha,
+  richTextScrollHeightPx,
+  richTextSeparations,
   runsReadBoxWidth,
+  type RichTextLayout,
 } from './nativeSolver';
 import { type ParsedImageAlignment, type ParsedImgTag } from './bbcode';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
@@ -140,7 +143,7 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
     });
   });
 
-  it("is (1, 0) for empty text even WITH fit_content (get_content_height: to_line===0 short-circuits to 0, unlike Label's font-height-for-empty-text fallback)", () => {
+  it('is (1, 0) for empty text even WITH fit_content: its one line has no height, unlike the line of an empty Label', () => {
     expect(richTextLabelMinimumSize(node({ fitContent: true }), ctx())).toEqual({ x: 1, y: 0 });
     expect(richTextLabelMinimumSize(node({ fitContent: true, text: '' }), ctx())).toEqual({ x: 1, y: 0 });
   });
@@ -909,6 +912,8 @@ describe('richTextLabelTextureSlots (rich_text_label.cpp:4120-4155 _get_image_si
 
 /** The paragraph at `FONT_SIZE`, wrapped at `boxWidthPx` (0 is unwrapped), as the solve and the painter shape it. */
 const FONT_SIZE = 16;
+/** The default theme's separations (`default_theme.cpp:1217-1218`). */
+const NO_SEPARATIONS = { lineSeparationPx: 0, paragraphSeparationPx: 0 };
 const ALL_FACES = resolveRichTextFaces(node({}), richTextStylesInUse(ALL_STYLES));
 
 function shapeRuns(
@@ -918,14 +923,16 @@ function shapeRuns(
     autowrapMode?: EnumValue<typeof AutowrapMode>;
     faces?: ReturnType<typeof resolveRichTextFaces>;
     tabSize?: number;
+    separations?: ReturnType<typeof richTextSeparations>;
   } = {}
-): TextLayoutResult {
+): RichTextLayout {
   const { boxWidthPx = 0, autowrapMode = AutowrapMode.AUTOWRAP_OFF, faces = ALL_FACES } = options;
   return shapeRichText(runs, faces, {
     fontSizePx: FONT_SIZE,
     boxWidthPx,
     autowrapMode,
     tabSize: options.tabSize,
+    ...(options.separations ?? NO_SEPARATIONS),
   });
 }
 
@@ -1108,8 +1115,9 @@ describe('layoutRichTextRuns', () => {
     text: string,
     boxWidthPx = 0,
     autowrapMode: EnumValue<typeof AutowrapMode> = AutowrapMode.AUTOWRAP_OFF
-  ): TextLayoutResult {
-    return shapeText(text, { fontSizePx: FONT_SIZE, boxWidthPx, autowrapMode, lineSpacingPx: 0 });
+  ): RichTextLayout {
+    const layout = shapeText(text, { fontSizePx: FONT_SIZE, boxWidthPx, autowrapMode, lineSpacingPx: 0 });
+    return { ...layout, paragraphSeparationPx: 0 };
   }
 
   it('returns no placements for empty text (one line, zero glyphs, nothing to attribute)', () => {
@@ -1649,7 +1657,7 @@ describe('RichTextLabel paragraph alignment', () => {
       autowrapMode: AutowrapMode.AUTOWRAP_OFF,
       lineSpacingPx: 0,
     });
-    return { runs, layout };
+    return { runs, layout: { ...layout, paragraphSeparationPx: 0 } };
   }
 
   // In Godot, "Hello" in a 300x150 RichTextLabel inks x 1..38, 131..168 and 261..298
@@ -1818,6 +1826,7 @@ describe('RichTextLabel paragraph alignment', () => {
         fontSizePx: 16,
         boxWidthPx: 0,
         autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+        ...NO_SEPARATIONS,
       });
       const GLYPHS_RTL = 4;
       // 5 glyphs at 0.34 allow 1, taken from the back: only "C" shows.
@@ -2100,7 +2109,7 @@ describe('richTextContentHeightPx — a glyph from a fallback face', () => {
       fontMetrics: face,
     });
     // ceil(4096 * 16 / 2048) + ceil(1024 * 16 / 2048) = 32 + 8.
-    expect(richTextContentHeightPx([run], layout)).toBe(40);
+    expect(richTextContentHeightPx([run], { ...layout, paragraphSeparationPx: 0 })).toBe(40);
   });
 });
 
@@ -2128,7 +2137,11 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
       paragraphSeparator: '\n',
       terminateLastParagraph: false,
     });
-    const placements = layoutRichTextRuns([run], layout, { boxWidthPx, boxHeightPx: TALL_BOX_PX });
+    const placements = layoutRichTextRuns(
+      [run],
+      { ...layout, paragraphSeparationPx: 0 },
+      { boxWidthPx, boxHeightPx: TALL_BOX_PX }
+    );
     return placements.map((placement) => placement.lineTopPx);
   }
 
@@ -2139,6 +2152,122 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
 
   it('steps the wrapped lines of one paragraph by the bare 31.5 px, drawn at its floor', () => {
     expect(lineTopsOf('A一 A一', 40)).toEqual([0, 31]);
+  });
+});
+
+/** `line_separation` follows a line, `paragraph_separation` a paragraph (`rich_text_label.h:195-197`). */
+describe('line_separation and paragraph_separation', () => {
+  const OPEN = { lineSeparationPx: 8, paragraphSeparationPx: 12 };
+  const TIGHT = { lineSeparationPx: -6, paragraphSeparationPx: 20 };
+  /** Narrower than two letters, so each letter is a line of its own. */
+  const ONE_LETTER_PX = 12;
+
+  function shapedLetters(text: string, separations: ReturnType<typeof richTextSeparations>) {
+    const runs = [textRun({ text, fontSizePx: FONT_SIZE })];
+    const autowrapMode = AutowrapMode.AUTOWRAP_WORD;
+    return { runs, layout: shapeRuns(runs, { boxWidthPx: ONE_LETTER_PX, autowrapMode, separations }) };
+  }
+
+  function lineTops(
+    text: string,
+    separations: ReturnType<typeof richTextSeparations>,
+    box: { boxHeightPx?: number; verticalAlignment?: number; scrollOffsetPx?: number } = {}
+  ): number[] {
+    const { runs, layout } = shapedLetters(text, separations);
+    const alignment = { boxWidthPx: ONE_LETTER_PX, boxHeightPx: TALL_BOX_PX, ...box };
+    return layoutRichTextRuns(runs, layout, alignment).map((p) => p.lineTopPx);
+  }
+
+  it('reads both theme constants of the label', () => {
+    const label = node({}, { constants: { line_separation: 8, paragraph_separation: 12 } });
+    expect(richTextSeparations(label)).toEqual(OPEN);
+    expect(richTextSeparations(node({}))).toEqual(NO_SEPARATIONS);
+  });
+
+  it('steps a line by line_separation and a paragraph by both (rich_text_label.cpp:970,2656)', () => {
+    expect(lineTops('A A\nB\nC', OPEN)).toEqual([0, 31, 74, 117]);
+    expect(lineTops('A A\nB\nC', TIGHT)).toEqual([0, 17, 54, 91]);
+  });
+
+  it('counts the last separations in the content height (rich_text_label.cpp:7502)', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', OPEN);
+    expect(richTextContentHeightPx(runs, layout)).toBe(117 + 23 + 8 + 12);
+  });
+
+  it('leaves the last separations out of the content height for a negative line_separation (rich_text_label.cpp:7500)', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', TIGHT);
+    expect(richTextContentHeightPx(runs, layout)).toBe(91 + 23);
+  });
+
+  it('counts the last separations in the scroll height, whatever their sign (rich_text_label.cpp:555)', () => {
+    const open = shapedLetters('A A\nB\nC', OPEN);
+    const tight = shapedLetters('A A\nB\nC', TIGHT);
+    expect(richTextScrollHeightPx(open.runs, open.layout)).toBe(117 + 23 + 8 + 12);
+    expect(richTextScrollHeightPx(tight.runs, tight.layout)).toBe(91 + 23 - 6 + 20);
+  });
+
+  it('grows a fit_content label by its theme constants', () => {
+    const height = (constants: Record<string, number>) => {
+      const label = node({ text: 'A\nB\nC', fitContent: true, autowrapMode: 0 }, { constants });
+      return richTextLabelMinimumSize(label, ctx()).y;
+    };
+    expect(height({})).toBe(3 * 23);
+    expect(height({ line_separation: 8, paragraph_separation: 12 })).toBe(3 * 43);
+  });
+
+  // `pnpm ref:godot` draws a PanelContainer around each empty label 20 px and 0 px tall.
+  it.each([
+    [8, 12, 20],
+    [-4, 12, 0],
+  ])('gives an empty fit_content label at %i and %i a height of %i', (line, paragraph, height) => {
+    const constants = { line_separation: line, paragraph_separation: paragraph };
+    const label = node({ text: '', fitContent: true }, { constants });
+    expect(richTextLabelMinimumSize(label, ctx())).toEqual({ x: 1, y: height });
+  });
+
+  it('aligns by the content height (rich_text_label.cpp:2606-2637)', () => {
+    // Slack: 300 - 129 = 171 for OPEN, and 300 - 97 = 203 for TIGHT.
+    const at = (verticalAlignment: number) => ({ boxHeightPx: 300, verticalAlignment });
+    expect(lineTops('A\nB\nC', OPEN, at(1))).toEqual([85, 128, 171]);
+    expect(lineTops('A\nB\nC', OPEN, at(2))).toEqual([171, 214, 257]);
+    expect(lineTops('A\nB\nC', OPEN, at(3))).toEqual([0, 128, 257]);
+    expect(lineTops('A\nB\nC', TIGHT, at(2))).toEqual([203, 240, 277]);
+  });
+
+  it('draws no paragraph whose next one starts above the scroll offset, though its last line reaches past it (rich_text_label.cpp:2007-2019)', () => {
+    // Steps of 11: the second paragraph starts at 11, above the offset, and the first line ends at 23.
+    const overlapping = { lineSeparationPx: -12, paragraphSeparationPx: 0 };
+    const box = { boxHeightPx: 32, scrollOffsetPx: 12 };
+    expect(lineTops('A\nB\nC\nD', overlapping, box)).toEqual([-1, 10, 21]);
+  });
+
+  it('keeps the last paragraph, however far the offset (rich_text_label.cpp:2019)', () => {
+    const overlapping = { lineSeparationPx: -12, paragraphSeparationPx: 0 };
+    expect(lineTops('A\nB', overlapping, { boxHeightPx: 32, scrollOffsetPx: 23 })).toEqual([-12]);
+  });
+
+  it('stops at the first line below the box, though a later one steps back up into it (rich_text_label.cpp:973-975)', () => {
+    // The second paragraph starts at 43 and its lines step up by 7: 43, 36.
+    const rising = { lineSeparationPx: -30, paragraphSeparationPx: 50 };
+    expect(lineTops('A\nB B', rising, { boxHeightPx: 40 })).toEqual([0]);
+    expect(lineTops('A\nB B', rising, { boxHeightPx: 44 })).toEqual([0, 43, 36]);
+  });
+
+  it('drops the lines of a paragraph after one below the box, and draws the paragraph after it (rich_text_label.cpp:973-975)', () => {
+    const rising = { lineSeparationPx: -30, paragraphSeparationPx: 0 };
+    const tall = textRun({ text: 'A ', fontSizePx: 48 });
+    const runs = [tall, textRun({ text: 'B B\nC', fontSizePx: FONT_SIZE })];
+    const layout = shapeRuns(runs, {
+      boxWidthPx: ONE_LETTER_PX,
+      autowrapMode: AutowrapMode.AUTOWRAP_WORD,
+      separations: rising,
+    });
+    const topsIn = (boxHeightPx: number) =>
+      layoutRichTextRuns(runs, layout, { boxWidthPx: ONE_LETTER_PX, boxHeightPx }).map((p) => p.lineTopPx);
+    // The tall first line puts the second one low. Each line after it steps up by 30 - 23.
+    const secondTopPx = layout.lines[0]!.ascentPx + layout.lines[0]!.descentPx - 30;
+    expect(topsIn(TALL_BOX_PX)).toEqual([0, secondTopPx, secondTopPx - 7, secondTopPx - 14]);
+    expect(topsIn(secondTopPx)).toEqual([0, secondTopPx - 14]);
   });
 });
 
@@ -2259,6 +2388,7 @@ describe('RichTextLabel lists and indents', () => {
       autowrapMode: AutowrapMode.AUTOWRAP_WORD_SMART,
       tabSize: props.tabSize,
       localizeNumeralSystem: props.localizeNumeralSystem,
+      ...NO_SEPARATIONS,
     });
     return layoutRichTextRuns(runs, layout, { boxWidthPx: BOX_WIDTH_PX, boxHeightPx: TALL_BOX_PX, reveal });
   }

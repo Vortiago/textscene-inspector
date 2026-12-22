@@ -46,6 +46,10 @@ While `clip_contents` is true, its default for this node (`rich_text_label.cpp:8
 clips every glyph, image and underline (`control.cpp:3948`). `fit_content` grows the control to its text, so
 nothing is cut.
 
+`line_separation` follows each line and `paragraph_separation` each paragraph, the last ones included
+(`rich_text_label.h:195-197`). A negative `line_separation` leaves both out after the last line in the height that
+`fit_content` and `vertical_alignment` read. The scroll range counts them always (`rich_text_label.cpp:555,2606-2612,7498-7503`).
+
 With `scroll_active` true, text taller than the rect shows the vertical scrollbar over the right edge of
 the rect. The text wraps beside the bar (`rich_text_label.cpp:3801-3830`). A right-to-left layout mirrors
 the bar to the left edge and starts every line after it (`:990-996`). `scroll_following` scrolls the text
@@ -150,6 +154,4 @@ string against `true`, so an absent property or any other value silently resolve
 - **Approximated** Only a subset of BBCode tags is styled, and a tag outside it renders as
   plain text.
 - **Approximated** A base drawn with marks shows or hides whole under the glyph budget, where Godot reveals each mark glyph apart.
-- **Approximated** The `line_separation` and `paragraph_separation` theme constants stay 0, so
-  an override of either has no effect.
 - **Not drawn** The loading bar's right-to-left fill (:2580-2588), since the loading bar is not drawn.

@@ -81,11 +81,15 @@ function barMeshesOf(meshes: THREE.Mesh[]): { tracks: THREE.Mesh[]; grabbers: TH
   };
 }
 
-async function render(properties: Record<string, unknown>, rect: Rect2 = { x: 0, y: 0, w: 300, h: 200 }) {
+async function render(
+  properties: Record<string, unknown>,
+  rect: Rect2 = { x: 0, y: 0, w: 300, h: 200 },
+  overrides: Partial<SolveNode> = {}
+) {
   return ReactThreeTestRenderer.create(
     <RichTextLabel
       {...painterEnv()}
-      solveNode={solveNode('RTL', properties)}
+      solveNode={solveNode('RTL', properties, overrides)}
       rect={rect}
       renderOrder={5}
       slot={NODE_SLOT}
@@ -408,6 +412,15 @@ describe('<RichTextLabel> — scene-font (canvas-kind FontMetrics) text path', (
     const ys = meshes.map((m) => (m.parent as THREE.Object3D).position.y);
     expect(ys[0]).toBeCloseTo(0, 10);
     expect(ys[1]).toBeCloseTo(-17, 10);
+  });
+
+  it('steps a paragraph by the line_separation and paragraph_separation of the theme (rich_text_label.cpp:2656)', async () => {
+    vi.spyOn(sceneFontLoader, 'peekSceneFontMetrics').mockReturnValue(TEST_SCENE_FONT_METRICS);
+    const renderer = await render({ text: 'Hi\nHo', bbcodeEnabled: false }, undefined, {
+      constants: { line_separation: 8, paragraph_separation: 12 },
+    });
+    const ys = canvasMeshes(renderer).map((m) => m.parent!.position.y);
+    expect(ys[1]! - ys[0]!).toBeCloseTo(-(17 + 8 + 12), 10);
   });
 
   it("each quad's own top edge is the raster's fixed 4px pad, carrying no font-anchor term of its own", async () => {
