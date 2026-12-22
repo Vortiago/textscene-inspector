@@ -1,4 +1,4 @@
-import type { AnimNode, NamedNode, TransitionInput, TransitionNode } from './treeResources';
+import type { AnimNode, InvalidNode, NamedNode, TransitionInput, TransitionNode } from './treeResources';
 import { unquoteLiteral } from '../../../parser/utils';
 import { clamp } from '../../../godot/math/math.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
@@ -14,8 +14,8 @@ type BlendProgram = ClipWeight[];
 
 const WEIGHT_EPSILON = 1e-4;
 
-/** One clip a path of the tree reaches, at any weight. Its name is null at an `invalid` node. */
-type ReachedClip = { clip: string | null } & Omit<ClipWeight, 'clip'>;
+/** What a path of the tree ends in: a clip at any weight, or a node that stops the tree. */
+type ReachedEnd = ClipWeight | InvalidNode;
 
 /** Where the walk stands. `treePath` leads to what holds the node: empty at the root, else it ends in `/`. */
 interface Place extends Omit<ClipWeight, 'clip'> {
@@ -27,7 +27,7 @@ const AT_ROOT: Place = Object.freeze({ treePath: '', weight: 1, timeScale: 1 });
 /** The clips the tree plays at the saved `parameters/*`, weighed per clip where Godot weighs per bone. */
 export function evaluateTree(root: AnimNode | null, parameters: Record<string, string>): BlendProgram {
   const reached = reach(root, parameters, AT_ROOT);
-  return reached.every(isNamed) ? mergeByClip(reached) : [];
+  return reached.every(isClip) ? mergeByClip(reached) : [];
 }
 
 /** The name of each clip the tree reaches, once. Godot plays nothing where its player lacks one. */
@@ -35,25 +35,31 @@ export function reachedClips(root: AnimNode | null, parameters: Record<string, s
   return [
     ...new Set(
       reach(root, parameters, AT_ROOT)
-        .filter(isNamed)
+        .filter(isClip)
         .map(({ clip }) => clip)
     ),
   ];
 }
 
-function isNamed(reached: ReachedClip): reached is ClipWeight {
-  return reached.clip !== null;
+/** Why Godot refuses to play the tree, whatever its driver holds. Null where it plays. */
+export function invalidReason(root: AnimNode | null, parameters: Record<string, string>): string | null {
+  const stop = reach(root, parameters, AT_ROOT).find((end): end is InvalidNode => !isClip(end));
+  return stop ? stop.reason : null;
 }
 
-function reach(node: AnimNode | null, params: Record<string, string>, place: Place): ReachedClip[] {
+function isClip(end: ReachedEnd): end is ClipWeight {
+  return 'clip' in end;
+}
+
+function reach(node: AnimNode | null, params: Record<string, string>, place: Place): ReachedEnd[] {
   if (!node) return [];
 
   switch (node.kind) {
     case 'invalid':
-      return [reachedAt(place, null)];
+      return [node];
 
     case 'animation':
-      return [reachedAt(place, node.clip)];
+      return [{ clip: node.clip, weight: place.weight, timeScale: place.timeScale }];
 
     case 'blend2': {
       const amount = clamp(numberParam(params, `${pathOf(node, place)}blend_amount`, 0), 0, 1);
@@ -123,10 +129,6 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     case 'passthrough':
       return reach(node.input, params, place);
   }
-}
-
-function reachedAt({ weight, timeScale }: Place, clip: string | null): ReachedClip {
-  return { clip, weight, timeScale };
 }
 
 function weighed(place: Place, factor: number): Place {

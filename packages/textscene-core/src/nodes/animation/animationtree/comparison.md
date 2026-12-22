@@ -11,7 +11,7 @@ renders_as: no geometry of its own, a working blend-tree driver
 
 AnimationTree drives another node's clips through a blend tree and draws no geometry of its own. The previewer evaluates the tree while playing, so two clips from its `AnimationPlayer` are mixed and applied at once (ADR-0019). Each clip plays once, wraps or runs there and back, as its `loop_mode` says. The stills show the rest pose only.
 
-A tree that reaches a clip its `AnimationPlayer` lacks, or an input with nothing connected to it, moves nothing. A clip at weight 0 counts as reached. The states that a `StateMachine` is not in do not count, nor do the inputs that an `AnimationNodeTransition` with `sync` off does not play.
+A tree that reaches a clip its `AnimationPlayer` lacks, or an input with nothing connected to it, moves nothing. The Animation panel then says what stops it. A clip at weight 0 counts as reached. The states that a `StateMachine` is not in do not count, nor do the inputs that an `AnimationNodeTransition` with `sync` off does not play.
 
 ## Linting
 

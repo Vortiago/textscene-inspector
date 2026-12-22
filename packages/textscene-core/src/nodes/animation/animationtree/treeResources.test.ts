@@ -186,7 +186,10 @@ describe('resolveTreeRoot — state machine', () => {
 
 describe('resolveTreeRoot — an input Godot refuses to play', () => {
   const idle = subResource('AnimationNodeAnimation', 'idle', { animation: '&"idle"' });
-  const INVALID = { kind: 'invalid' };
+  const unconnected = (input: string) => ({
+    kind: 'invalid',
+    reason: `reaches ${input}, which nothing is connected to`,
+  });
 
   /** The output `mix` of a BlendTree, a node of `type` with nothing on any port. */
   function outputWithNoInputs(type: string) {
@@ -216,16 +219,20 @@ describe('resolveTreeRoot — an input Godot refuses to play', () => {
   it.each([['&""'], [undefined]])('is an animation node whose animation is %s', (animation) => {
     const data: Record<string, string> = animation === undefined ? {} : { animation };
     const resources = [subResource('AnimationNodeAnimation', 'a', data)];
-    expect(resolveTreeRoot('SubResource("a")', resources)).toEqual(INVALID);
+    expect(resolveTreeRoot('SubResource("a")', resources)).toEqual({
+      kind: 'invalid',
+      reason: 'reaches an animation node that names no clip',
+    });
   });
 
   it('is the output of a BlendTree with nothing connected to it', () => {
-    expect(outputOf(rootWithConnections('[]'))).toEqual(INVALID);
+    expect(outputOf(rootWithConnections('[]'))).toEqual(unconnected('the output of a BlendTree'));
   });
 
   // animation_blend_tree.cpp:1616 refuses the connection.
   it('is an input connected to a node the BlendTree does not hold', () => {
-    expect(outputOf(rootWithConnections('[&"output", 0, &"gone"]'))).toEqual(INVALID);
+    const root = rootWithConnections('[&"output", 0, &"gone"]');
+    expect(outputOf(root)).toEqual(unconnected('the output of a BlendTree'));
   });
 
   it('is not an input connected to a node from a file, which is unread', () => {
@@ -235,7 +242,10 @@ describe('resolveTreeRoot — an input Godot refuses to play', () => {
   it.each([['AnimationNodeOneShot'], ['AnimationNodeTimeSeek']])(
     'is the unconnected input of an %s',
     (type) => {
-      expect(outputWithNoInputs(type)).toMatchObject({ kind: 'passthrough', input: INVALID });
+      expect(outputWithNoInputs(type)).toMatchObject({
+        kind: 'passthrough',
+        input: unconnected('input 0 of "mix"'),
+      });
     }
   );
 
@@ -250,8 +260,8 @@ describe('resolveTreeRoot — an input Godot refuses to play', () => {
     expect(outputWithNoInputs('AnimationNodeSub2')).toEqual({
       kind: 'sub2',
       name: 'mix',
-      base: INVALID,
-      subtracted: INVALID,
+      base: unconnected('input 0 of "mix"'),
+      subtracted: unconnected('input 1 of "mix"'),
     });
   });
 });

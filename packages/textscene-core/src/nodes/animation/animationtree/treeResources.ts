@@ -34,12 +34,22 @@ export interface NamedNode {
 }
 
 /** Stops the whole tree where it is reached: an unconnected input, or an animation node with no clip. */
-interface InvalidNode {
+export interface InvalidNode {
   kind: 'invalid';
+  /** What the tree does that stops it, as a verb phrase without its subject. */
+  reason: string;
 }
 
 // animation_tree.cpp:180
-const INVALID_NODE: InvalidNode = Object.freeze({ kind: 'invalid' });
+function unconnected(input: string): InvalidNode {
+  return { kind: 'invalid', reason: `reaches ${input}, which nothing is connected to` };
+}
+
+// animation_blend_tree.cpp:125
+const UNNAMED_CLIP: InvalidNode = Object.freeze({
+  kind: 'invalid',
+  reason: 'reaches an animation node that names no clip',
+});
 
 /** Plays a single named clip from the resolved AnimationPlayer. */
 interface AnimationLeaf {
@@ -178,7 +188,7 @@ function resolveInnerNode(
   switch (resource.type) {
     case 'AnimationNodeAnimation': {
       const clip = unquoteLiteral((resource.data['animation'] ?? '').trim());
-      return clip.length > 0 ? { kind: 'animation', clip } : INVALID_NODE;
+      return clip.length > 0 ? { kind: 'animation', clip } : UNNAMED_CLIP;
     }
     case 'AnimationNodeBlend2':
       return {
@@ -215,7 +225,12 @@ function resolveInnerNode(
     default: {
       const input = inputs(0);
       // A blend space or a scripted node may have no ports, so an empty one stops nothing.
-      return { kind: 'passthrough', type: resource.type, name, input: input === INVALID_NODE ? null : input };
+      return {
+        kind: 'passthrough',
+        type: resource.type,
+        name,
+        input: input?.kind === 'invalid' ? null : input,
+      };
     }
   }
 }
@@ -246,17 +261,17 @@ function resolveBlendTree(
     if (subId === null) return null;
     const nextSeen = new Set(seen).add(localName);
     return resolveNodeById(subId, resources, visiting, localName, (port) =>
-      resolvePort(`${localName}:${port}`, nextSeen)
+      resolvePort(`${localName}:${port}`, nextSeen, `input ${port} of "${localName}"`)
     );
   };
 
-  const resolvePort = (port: string, seen: Set<string>): AnimNode | null => {
+  const resolvePort = (port: string, seen: Set<string>, label: string): AnimNode | null => {
     const from = connections.get(port);
     // animation_blend_tree.cpp:1616 refuses a connection from a node the tree does not hold.
-    return from === undefined || !nodeIds.has(from) ? INVALID_NODE : resolveLocal(from, seen);
+    return from === undefined || !nodeIds.has(from) ? unconnected(label) : resolveLocal(from, seen);
   };
 
-  const output = resolvePort('output:0', new Set());
+  const output = resolvePort('output:0', new Set(), 'the output of a BlendTree');
   return output && { kind: 'blendtree', name, output };
 }
 

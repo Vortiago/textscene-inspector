@@ -23,6 +23,8 @@ export interface PlayerRegistration {
   loops?: Record<string, boolean>;
   /** The node's `speed_scale`, whose sign with the call's speed says which end a clip runs to. */
   speedScale?: number;
+  /** Why the driver has no clip to play, as a sentence without its full stop. */
+  stopReason?: string;
 }
 
 export interface ReportOptions {
@@ -43,6 +45,8 @@ export interface AnimationTransport {
    * Animation tab, instanced players included.
    */
   hasPlayer: boolean;
+  /** Why the registered driver has no clip to play, where it knows. */
+  stopReason?: string;
   /** A running game drives the playhead independently of the skeleton's process clock. */
   isRuntime?: boolean;
   playState: PlayState;
@@ -162,6 +166,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
 
   const clips = useMemo(() => registration?.clips ?? [], [registration]);
   const hasPlayer = registration !== null;
+  const stopReason = registration?.stopReason;
   const autoplayClip =
     registration?.autoplay && clips.includes(registration.autoplay) ? registration.autoplay : null;
   const duration = (selectedClip ? registration?.durations[selectedClip] : undefined) ?? 0;
@@ -244,6 +249,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       selectedClip,
       autoplayClip,
       hasPlayer,
+      stopReason,
       playState,
       time,
       seeks,
@@ -266,6 +272,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       selectedClip,
       autoplayClip,
       hasPlayer,
+      stopReason,
       playState,
       time,
       duration,

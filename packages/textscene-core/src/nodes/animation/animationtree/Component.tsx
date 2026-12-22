@@ -35,7 +35,7 @@ import {
 import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { snapshotPose, restoreSnapshot } from '../../../r3f/animation/poseSnapshot';
 import { resolveTreeRoot } from './treeResources';
-import { evaluateTree, reachedClips } from './evaluateTree';
+import { evaluateTree, invalidReason, reachedClips } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
@@ -98,6 +98,13 @@ function noteDrawn(this: Map<string, DrawnPlayhead>, action: AnimationAction, cl
   this.set(clip, playhead);
 }
 
+/** Why a tree plays nothing, whatever clips its driver holds. */
+function unplayedReason(treeRoot: string | undefined, invalid: string | null): string {
+  // animation_tree.cpp:719
+  if (!treeRoot) return 'has no tree_root';
+  return invalid ?? 'reaches no clip that the previewer reads';
+}
+
 export function AnimationTree({ node, children }: NodeComponentProps) {
   const properties = node.properties as AnimationTreeProperties;
   const { internalResources } = useSceneResources();
@@ -115,6 +122,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     return {
       program: evaluateTree(root, properties.parameters),
       reached: reachedClips(root, properties.parameters),
+      invalid: invalidReason(root, properties.parameters),
     };
   }, [properties.tree_root, properties.parameters, internalResources]);
 
@@ -133,18 +141,21 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     return evaluated.reached.find((clip) => !held.has(clip)) ?? null;
   }, [driver, evaluated]);
   const program = missingClip === null ? evaluated.program : NOTHING_PLAYED;
+  const stopReason = useMemo(() => {
+    if (program.length > 0) return undefined;
+    const reason = missingClip
+      ? `reaches the clip "${missingClip}", which "${targetPath}" does not hold`
+      : unplayedReason(properties.tree_root, evaluated.invalid);
+    return `"${node.name}" ${reason}, so it plays nothing`;
+  }, [program, missingClip, targetPath, properties.tree_root, evaluated, node.name]);
 
   // Honour `active` (Godot only processes an active tree) and selection-driven
   // transport (ADR-0012): drive only while this is the selected, active node.
   const isActive = properties.active && isDriven;
 
   useEffect(() => {
-    if (!isActive || missingClip === null) return;
-    warn(
-      `[AnimationTree] "${node.name}" reaches the clip "${missingClip}", ` +
-        `which "${targetPath}" does not hold, so it plays nothing`
-    );
-  }, [isActive, missingClip, node.name, targetPath]);
+    if (isActive && stopReason) warn(`[AnimationTree] ${stopReason}`);
+  }, [isActive, stopReason]);
 
   // The Animation tab and scrubber show the dominant clip while selected.
   const dominant = useMemo(() => dominantClip(program), [program]);
@@ -168,8 +179,9 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     return registerPlayer({
       clips: dominant ? [dominant.clip] : [],
       durations: dominant ? { [dominant.clip]: scrubberDuration } : {},
+      stopReason,
     });
-  }, [isActive, dominant, scrubberDuration, registerPlayer]);
+  }, [isActive, dominant, scrubberDuration, stopReason, registerPlayer]);
 
   // Build a mixer rooted on the driver's object with one weighted action per
   // program clip, only while active, so a deselected tree never touches the scene.

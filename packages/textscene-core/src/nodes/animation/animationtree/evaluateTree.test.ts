@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { evaluateTree, reachedClips } from './evaluateTree';
+import { evaluateTree, invalidReason, reachedClips } from './evaluateTree';
 import { resolveTreeRoot, type AnimNode } from './treeResources';
 import type { AnimationTreeProperties } from './types';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -547,12 +547,20 @@ describe('evaluateTree — a node Godot refuses to play', () => {
     name: 'mix',
     filtered: false,
     in0: leaf('left'),
-    in1: { kind: 'invalid' },
+    in1: { kind: 'invalid', reason: 'reaches input 1' },
   };
 
   // animation_tree.cpp:180 clears the state of the whole tree, and :685 then skips the blend.
   it('plays nothing where the tree reaches one, even at no weight', () => {
     expect(evaluateTree(invalidAtZero, {})).toEqual([]);
+  });
+
+  it('gives the reason of the one the tree reaches', () => {
+    expect(invalidReason(invalidAtZero, {})).toBe('reaches input 1');
+  });
+
+  it('gives no reason where the tree reaches none', () => {
+    expect(invalidReason(leaf('left'), {})).toBeNull();
   });
 
   it('plays on where the tree does not reach it', () => {

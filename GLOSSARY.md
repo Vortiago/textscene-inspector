@@ -1520,7 +1520,7 @@ _Avoid_: the `GLBAnimationPlayer` row as a real **AnimationPlayer** Node.
 
 **AnimationTree driver**:
 An **AnimationTree** that owns no clips and drives the driver its `anim_player` names with a blend program evaluated at the authored `parameters/*` state (ADR-0019).
-It plays nothing where the evaluation reaches a clip that driver lacks.
+It plays nothing where the evaluation reaches a clip that driver lacks, and its **Animation transport** entry then holds the reason.
 _Avoid_: **AnimationPlayer** for this driver. A selectable clip list.
 
 **AnimationDriverRegistry** (`AnimationDriverContext`):

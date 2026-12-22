@@ -37,7 +37,12 @@ export function AnimationPanel() {
   const transport = useAnimationTransport();
 
   if (transport.clips.length === 0) {
-    return <div className={styles.empty}>No animations in this scene.</div>;
+    const { stopReason } = transport;
+    return (
+      <div className={styles.empty}>
+        {stopReason ? `${stopReason}.` : 'The selected node has no animations.'}
+      </div>
+    );
   }
 
   const playing = transport.playState === 'playing';

@@ -108,6 +108,16 @@ const RESOURCES: TscnInternalResource[] = [
       node_connections: '[&"output", 0, &"mix", &"mix", 0, &"a", &"mix", 1, &"g"]',
     },
   },
+  // Blend2(in0='left') with nothing on its other input.
+  {
+    id: 'tree_open',
+    type: 'AnimationNodeBlendTree',
+    data: {
+      'nodes/a/node': 'SubResource("left")',
+      'nodes/mix/node': 'SubResource("blend")',
+      node_connections: '[&"output", 0, &"mix", &"mix", 0, &"a"]',
+    },
+  },
   // The Blend2 tree as the node `inner` of another tree.
   {
     id: 'tree_nested',
@@ -384,6 +394,31 @@ describe('AnimationTree — a clip the driver does not hold', () => {
   it('lists no clip in the transport', async () => {
     const renderer = await mountTree(makeDriver(), makeTreeNode({ tree_root: MISSING_IN1 }));
     expect(transport.clips).toEqual([]);
+    await renderer.unmount();
+  });
+
+  it.each([
+    [
+      'the clip its driver lacks',
+      MISSING_IN1,
+      '"Tree" reaches the clip "ghost", which "Root/Player" does not hold',
+    ],
+    [
+      'an input with nothing connected to it',
+      'SubResource("tree_open")',
+      '"Tree" reaches input 1 of "mix", which nothing is connected to',
+    ],
+    ['no root node', undefined, '"Tree" has no tree_root'],
+    ['a root in a file', 'ExtResource("1_file")', '"Tree" reaches no clip that the previewer reads'],
+  ])('tells the transport of %s', async (_what, tree_root, reason) => {
+    const renderer = await mountTree(makeDriver(), makeTreeNode({ tree_root }));
+    expect(transport.stopReason).toBe(`${reason}, so it plays nothing`);
+    await renderer.unmount();
+  });
+
+  it('gives the transport no reason while it has a clip to play', async () => {
+    const renderer = await mountTree(makeDriver(), makeTreeNode());
+    expect(transport.stopReason).toBeUndefined();
     await renderer.unmount();
   });
 
