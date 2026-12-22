@@ -11,6 +11,7 @@ import { warnOnEachFit } from './textureUnitWarning.js';
 /** A render with decals and area lights. */
 const RENDER: SpecialisedRender = {
   drawsDirectionalSoftShadows: false,
+  holdsReflectionProbes: false,
   directionalLights: [],
   holdsDecals: true,
   drawsAreaLights: true,

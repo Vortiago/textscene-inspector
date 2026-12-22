@@ -56,14 +56,10 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 /** What the packed constants read from a render. */
 export interface SpecialisedRender extends Pick<
   SpatialScene,
-  | 'fog'
-  | 'directionalLights'
-  | 'sky'
-  | 'screenSpaceEffects'
-  | 'volumetricFog'
-  | 'holdsDecals'
-  | 'holdsReflectionProbes'
+  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals'
 > {
+  /** Required, unlike `holdsDecals`: left out, a surface that binds probes would silently reflect none. */
+  readonly holdsReflectionProbes: boolean;
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
   /** The project's shader quality, Godot's defaults when left out. */
@@ -113,6 +109,6 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   {
     uniform: DRAWS_REFLECTION_PROBES,
     godot: 'scene_forward_mobile_inc.glsl:193-196',
-    value: ({ holdsReflectionProbes = false }) => holdsReflectionProbes,
+    value: ({ holdsReflectionProbes }) => holdsReflectionProbes,
   },
 ];

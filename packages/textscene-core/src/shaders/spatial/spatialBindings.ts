@@ -357,6 +357,9 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
   if (!Array.isArray(render.directionalLights)) {
     throw new Error(`expected a render with directionalLights, got ${JSON.stringify(render)}`);
   }
+  if (typeof render.holdsReflectionProbes !== 'boolean') {
+    throw new Error(`expected a render with holdsReflectionProbes, got ${JSON.stringify(render)}`);
+  }
   spatial.bindings.specialise?.(spatial, render);
 }
 

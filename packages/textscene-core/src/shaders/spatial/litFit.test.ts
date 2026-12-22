@@ -42,6 +42,7 @@ describe('the lit colour pass of a render with every screen-space effect and vol
   const spatial = transpileSpatial(WHITE_SURFACE);
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: true,
+    holdsReflectionProbes: false,
     directionalLights: [],
     pairedLights: { hasSoftShadows: true, hasProjector: true },
     volumetricFog: VOLUMETRIC_FOG,
@@ -83,6 +84,7 @@ describe('the lit colour pass of a draw paired with a projector and a soft shado
   const spatial = transpileSpatial(WHITE_SURFACE);
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
+    holdsReflectionProbes: false,
     directionalLights: [],
     pairedLights: { hasSoftShadows: true, hasProjector: true },
   });
@@ -111,6 +113,7 @@ describe('the lit colour pass of a scene that holds decals, in a render that sho
   const spatial = transpileSpatial(WHITE_SURFACE);
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
+    holdsReflectionProbes: false,
     directionalLights: [],
     holdsDecals: true,
   });

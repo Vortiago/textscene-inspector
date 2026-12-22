@@ -22,7 +22,11 @@ vi.mock('../directionalShadow/storedDepthRead.js', () => ({
 }));
 
 /** A render whose sun draws a soft shadow, the one feature a fit can drop from it. */
-const SOFT_SUN: SpecialisedRender = { drawsDirectionalSoftShadows: true, directionalLights: [] };
+const SOFT_SUN: SpecialisedRender = {
+  drawsDirectionalSoftShadows: true,
+  holdsReflectionProbes: false,
+  directionalLights: [],
+};
 
 function inputs(isShareable: boolean): SurfaceBuildInputs {
   return {
@@ -63,7 +67,11 @@ describe('useSpatialSurface', () => {
       const dispose = vi.fn();
       material.addEventListener('dispose', dispose);
       await settle();
-      const render = { directionalLights: [], drawsDirectionalSoftShadows: false };
+      const render = {
+        directionalLights: [],
+        drawsDirectionalSoftShadows: false,
+        holdsReflectionProbes: false,
+      };
       specialiseSpatial(spatial, render);
       const version = material.version;
       specialiseSpatial(spatial, { ...render, pairedLights: { hasSoftShadows: true, hasProjector: false } });

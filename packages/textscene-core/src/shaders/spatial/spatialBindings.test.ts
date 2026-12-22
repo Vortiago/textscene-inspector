@@ -257,6 +257,7 @@ function written({
     fog,
     drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
     directionalLights,
+    holdsReflectionProbes: false,
     ...(quality && { quality }),
   });
   const value = (name: string) =>
@@ -354,7 +355,12 @@ describe('the fog bindings', () => {
   it('emits the stages again for the program of a depth fog', () => {
     const spatial = transpileSpatial(UNSHADED);
     const before = spatial.material.fragmentNode;
-    specialiseSpatial(spatial, { fog: DEPTH_FOG, drawsDirectionalSoftShadows: false, directionalLights: [] });
+    specialiseSpatial(spatial, {
+      fog: DEPTH_FOG,
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+    });
     expect(spatial.material.fragmentNode).not.toBe(before);
   });
 
@@ -408,6 +414,7 @@ describe('fitForward', () => {
     const spatial = transpileSpatial(LIT);
     specialiseSpatial(spatial, {
       drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
       directionalLights: [],
       screenSpaceEffects: EVERY_SCREEN_SPACE_EFFECT,
     });
@@ -487,7 +494,11 @@ describe('fitForward', () => {
 
   it('builds nothing again when its fit drops nothing (edge case)', () => {
     const spatial = transpileSpatial(LIT);
-    specialiseSpatial(spatial, { drawsDirectionalSoftShadows: false, directionalLights: [] });
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+    });
     const rebuild = vi.fn(() => 17);
 
     fitForward(spatial, 17, 16, rebuild);
@@ -501,7 +512,11 @@ describe('fitForward', () => {
 
   it('refuses a render that shows no scene feature (edge case)', () => {
     const spatial = transpileSpatial(LIT);
-    specialiseSpatial(spatial, { drawsDirectionalSoftShadows: false, directionalLights: [] });
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+    });
 
     expect(fitForward(spatial, 17, 16, () => 16)).toBe(false);
   });
@@ -823,6 +838,14 @@ describe('the directional soft shadow specialisation', () => {
     >[1];
 
     expect(() => specialiseSpatial(spatial, noLights)).toThrow('expected a render with directionalLights');
+  });
+
+  it('refuses a render that leaves out whether its scene holds a reflection probe, as a bound probe would show nothing (error case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+    const render = { drawsDirectionalSoftShadows: false, directionalLights: [] };
+
+    // @ts-expect-error a render states whether its scene holds a visible reflection probe
+    expect(() => specialiseSpatial(spatial, render)).toThrow('expected a render with holdsReflectionProbes');
   });
 });
 

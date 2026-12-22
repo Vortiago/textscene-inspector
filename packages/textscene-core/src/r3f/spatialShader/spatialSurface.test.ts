@@ -131,7 +131,11 @@ describe('spatialSurfaceOf', () => {
       projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
     });
     if (!('spatial' in surface)) throw new Error(surface.refusal);
-    specialiseSpatial(surface.spatial, { drawsDirectionalSoftShadows: true, directionalLights: [] });
+    specialiseSpatial(surface.spatial, {
+      drawsDirectionalSoftShadows: true,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+    });
 
     surface.spatial.material.onOverTextureUnits?.(MIN_SAMPLERS + 1, MIN_SAMPLERS, () => MIN_SAMPLERS);
     disposeSpatial(surface.spatial);

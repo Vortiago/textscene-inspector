@@ -82,7 +82,7 @@ const DROP_ORDER: readonly DroppableFeature[] = [
     name: 'reflection probes',
     bit: REFLECTION_PROBES,
     units: 1,
-    isShownIn: ({ holdsReflectionProbes }) => holdsReflectionProbes === true,
+    isShownIn: ({ holdsReflectionProbes }) => holdsReflectionProbes,
   },
   {
     // scene_forward_lights_inc.glsl:464-491, 770-789
@@ -181,7 +181,7 @@ function fittedRender(render: SpecialisedRender, dropped: number, into: FittedRe
   fitted.screenSpaceEffects = fittedScreenSpace(render.screenSpaceEffects, dropped, into.screenSpaceEffects);
   fitted.volumetricFog = (dropped & VOLUMETRIC_FOG) === 0 ? render.volumetricFog : undefined;
   fitted.holdsDecals = (dropped & DECALS) === 0 && render.holdsDecals;
-  fitted.holdsReflectionProbes = (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes === true;
+  fitted.holdsReflectionProbes = (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes;
   fitted.drawsDirectionalSoftShadows =
     (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows;
   fitted.quality = render.quality;

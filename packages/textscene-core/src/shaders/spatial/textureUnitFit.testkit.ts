@@ -11,7 +11,11 @@ import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js'
 export const LIT_BUILDS_TIMEOUT_MS = 20_000;
 
 /** A render that shows no feature a lit program can drop. */
-export const BARE: SpecialisedRender = { drawsDirectionalSoftShadows: false, directionalLights: [] };
+export const BARE: SpecialisedRender = {
+  drawsDirectionalSoftShadows: false,
+  holdsReflectionProbes: false,
+  directionalLights: [],
+};
 
 /** A render that shows every feature a lit program can drop. */
 export const EVERY_FEATURE: SpecialisedRender = {

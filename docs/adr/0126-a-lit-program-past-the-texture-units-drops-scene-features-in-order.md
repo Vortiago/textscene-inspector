@@ -27,4 +27,4 @@ A Forward+ program declares samplers for the sky radiance, the frame rows, the D
 - The first program past the limit builds once more for each set of features it drops. The next draw compiles the fitted program under its own key, once for each set of shown features.
 - A skinned, blend-shape or MultiMesh draw also reads samplers in its vertex stage, so it can drop a feature that its GPU could draw.
 - The normal-roughness prepass runs while the Environment turns on SSR, SSIL or SSAO, even when every material drops them.
-- A caller of the shader package that binds reflection probes passes `holdsReflectionProbes: true` to `specialiseSpatial`, as it passes `holdsDecals: true` for decals. Without it, its surfaces reflect no probe.
+- Each render that a caller of the shader package passes to `specialiseSpatial` states `holdsReflectionProbes`. A render without it fails to type-check, and `specialiseSpatial` throws on it, so that a caller that binds probes never loses them with no error.
