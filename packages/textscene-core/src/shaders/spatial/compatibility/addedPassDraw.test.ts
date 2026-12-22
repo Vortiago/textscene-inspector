@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DirectionalLight } from '../directionalLights.js';
 import { specialiseSpatial } from '../spatialBindings.js';
 import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
+import { drawRange, restoreDrawnRange } from '../../pipeline/drawnRange.js';
 import { followWithAddedPasses } from './addedPassDraw.js';
+
+type DrawArgs = Parameters<THREE.WebGLRenderer['renderBufferDirect']>;
 
 const MUL = 'shader_type spatial;\nrender_mode blend_mul;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
 
@@ -59,7 +62,25 @@ describe('followWithAddedPasses', () => {
     expect(addedDrawsAfter(mesh, [recompiled.material])).toEqual([recompiled.addedPassMaterial]);
   });
 
-  it("keeps the mesh's own hook, which runs first", () => {
+  it('draws the added pass in the range of the colour draw, which the own hook of the mesh ends', () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh();
+    mesh.onAfterRender = restoreDrawnRange;
+    followWithAddedPasses(mesh, spatial);
+    const drawnCounts: number[] = [];
+    const renderer = {
+      renderBufferDirect: (...[, , { drawRange: range }]: DrawArgs) => drawnCounts.push(range.count),
+    } as unknown as THREE.WebGLRenderer;
+
+    drawRange(mesh.geometry, null, { start: 3, count: 6 });
+    const { geometry } = mesh;
+    mesh.onAfterRender(renderer, new THREE.Scene(), new THREE.Camera(), geometry, spatial.material, null!);
+
+    expect(drawnCounts).toEqual([6]);
+    expect(geometry.drawRange.count).toBe(Infinity);
+  });
+
+  it("keeps the mesh's own hook, which runs last", () => {
     const spatial = mulUnderTwoSuns();
     const mesh = new THREE.Mesh();
     const own = vi.fn();

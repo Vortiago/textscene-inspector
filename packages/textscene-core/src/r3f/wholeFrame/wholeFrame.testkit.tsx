@@ -168,11 +168,26 @@ function grantLimits(context: WebGL2RenderingContext): void {
   context.getParameter = (name: number) => limits.get(name) ?? getParameter(name);
 }
 
+/** Gives `context` the extension that draws a wireframe in Chrome. */
+function grantPolygonMode(context: WebGL2RenderingContext): void {
+  const getExtension = context.getExtension.bind(context) as (name: string) => unknown;
+  const recorded = Object.assign(context, { polygonModeWEBGL: () => {} });
+  const extension = {
+    LINE_WEBGL: 0x1b01,
+    FILL_WEBGL: 0x1b02,
+    polygonModeWEBGL: (...mode: Parameters<typeof recorded.polygonModeWEBGL>) =>
+      recorded.polygonModeWEBGL(...mode),
+  };
+  context.getExtension = ((name: string) =>
+    name === 'WEBGL_polygon_mode' ? extension : getExtension(name)) as typeof context.getExtension;
+}
+
 /** A root's renderer, and the recorder that follows its context from before three's first call. */
 function recordedRenderer(): { gl: GLProps; recorder: () => GlRecorder } {
   let recorder: GlRecorder | undefined;
   const patch = patchesContext((context) => {
     grantLimits(context);
+    grantPolygonMode(context);
     recorder = new GlRecorder(context);
   });
   const gl: GLProps = (props) => {

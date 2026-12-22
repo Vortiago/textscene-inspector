@@ -5,6 +5,7 @@ import {
   createLastOpaqueSentinel,
   type OpaqueSentinel,
 } from './opaqueSentinel.js';
+import type { DrawScope } from './drawScope.js';
 import { drawSurface, visibleSurfaces, type Surface } from './opaqueSurfaces.js';
 import {
   DEPTH_PREPASS_DISABLED_VENDORS,
@@ -64,19 +65,50 @@ function drawsOwnProgram(material: THREE.Material): boolean {
   return depthFunc === THREE.LessEqualDepth || depthFunc === THREE.LessDepth;
 }
 
+/** A material that draws depth alone, with the writes of its colour pass. */
+interface DepthOnlyDraw {
+  readonly material: THREE.Material;
+  readonly colorWrite: boolean;
+  readonly stencilWrite: boolean;
+}
+
+/** The depth-only draw in progress. Written by `asDepthOnly` and `DEPTH_ONLY_SCOPE`. */
+let depthOnlyDraw: DepthOnlyDraw | null = null;
+
+/** A stencil op would run twice a frame, once here and once in the colour pass. */
+const DEPTH_ONLY = { colorWrite: false, stencilWrite: false };
+
 /** Draws with `material`'s own depth state and no colour, then gives back the state it found. */
 function asDepthOnly(material: THREE.Material): (draw: () => void) => void {
   return (draw) => {
-    // A stencil op would run twice a frame, once here and once in the colour pass.
     const { colorWrite, stencilWrite } = material;
-    Object.assign(material, { colorWrite: false, stencilWrite: false });
+    depthOnlyDraw = { material, colorWrite, stencilWrite };
+    Object.assign(material, DEPTH_ONLY);
     try {
       drawWithOwnDepth(material, draw);
     } finally {
       Object.assign(material, { colorWrite, stencilWrite });
+      depthOnlyDraw = null;
     }
   };
 }
+
+const outerDepthOnlyDraws: (DepthOnlyDraw | null)[] = [];
+
+/** A render inside a depth-only draw draws the material in colour. */
+export const DEPTH_ONLY_SCOPE: DrawScope = {
+  leaveDraw() {
+    outerDepthOnlyDraws.push(depthOnlyDraw);
+    if (!depthOnlyDraw) return;
+    const { material, colorWrite, stencilWrite } = depthOnlyDraw;
+    Object.assign(material, { colorWrite, stencilWrite });
+    depthOnlyDraw = null;
+  },
+  returnToDraw() {
+    depthOnlyDraw = outerDepthOnlyDraws.pop() ?? null;
+    if (depthOnlyDraw) Object.assign(depthOnlyDraw.material, DEPTH_ONLY);
+  },
+};
 
 /**
  * Runs `draw` with `material`'s depth state from before the prepass, for another pass of its own.

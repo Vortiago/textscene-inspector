@@ -145,7 +145,7 @@ describe('uprightCamera', () => {
 });
 
 /** A renderer whose one draw hands the material state the front face three works out for an upright mesh. */
-function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMaterial()) {
+function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMaterial(), onDraw = () => {}) {
   const frontFaces: boolean[] = [];
   const recordingState = () => ({
     setMaterial: (_material: THREE.Material, frontFaceCW: boolean) => frontFaces.push(frontFaceCW),
@@ -154,8 +154,15 @@ function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMat
   const renderer = {
     state: recordingState(),
     domElement,
-    renderBufferDirect: (_camera: THREE.Camera, _scene: unknown, _geometry: unknown, drawn: THREE.Material) =>
-      renderer.state.setMaterial(drawn, false, 0),
+    renderBufferDirect: (
+      _camera: THREE.Camera,
+      _scene: unknown,
+      _geometry: unknown,
+      drawn: THREE.Material
+    ) => {
+      onDraw();
+      renderer.state.setMaterial(drawn, false, 0);
+    },
     render: (scene: THREE.Scene, camera: THREE.Camera) =>
       renderer.renderBufferDirect(camera, scene, new THREE.BufferGeometry(), material, new THREE.Mesh(), {
         start: 0,
@@ -188,6 +195,19 @@ describe('installGodotRowFaces', () => {
     renderInGodotRows(renderer, new THREE.Scene(), perspective());
 
     expect(frontFaces).toEqual([true]);
+  });
+
+  it('turns the front face of a draw around a render inside it, in Godot rows or not', () => {
+    const inside = [
+      () => renderer.render(new THREE.Scene(), perspective()),
+      () => renderInGodotRows(renderer, new THREE.Scene(), perspective()),
+    ];
+    const { renderer, frontFaces } = faceRecordingRenderer(undefined, () => inside.pop()?.());
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([false, true, true]);
   });
 
   it('keeps the front face of a draw through an upright camera', () => {

@@ -208,8 +208,11 @@ class WrappedShadowPass {
     casters.lights = lights;
     casters.scene = scene;
     casters.camera = camera;
-    shadowPassHooks().countDraws(this.renderer, this.drawKeptCasters);
-    emptyArguments(casters);
+    try {
+      shadowPassHooks().countDraws(this.renderer, this.drawKeptCasters);
+    } finally {
+      emptyArguments(casters);
+    }
   };
 
   /**
@@ -226,8 +229,11 @@ class WrappedShadowPass {
     mapsDraw.scene = scene;
     mapsDraw.camera = camera;
     mapsDraw.draws = draws;
-    shadowPassHooks().runStep(this.renderer, isTimed ? 'Shadows' : null, this.drawMaps, mapsDraw);
-    emptyArguments(mapsDraw);
+    try {
+      shadowPassHooks().runStep(this.renderer, isTimed ? 'Shadows' : null, this.drawMaps, mapsDraw);
+    } finally {
+      emptyArguments(mapsDraw);
+    }
     if (this.isReading) {
       readMaps(this.readers, scene, camera);
     } else {
@@ -303,8 +309,11 @@ class WrappedShadowPass {
     const mapsRead = this.mapsRead;
     mapsRead.scene = scene;
     mapsRead.camera = camera;
-    shadowPassHooks().runStep(this.renderer, READ_STEP, this.readTimedMaps, mapsRead);
-    emptyArguments(mapsRead);
+    try {
+      shadowPassHooks().runStep(this.renderer, READ_STEP, this.readTimedMaps, mapsRead);
+    } finally {
+      emptyArguments(mapsRead);
+    }
   }
 
   /** @perFrame */

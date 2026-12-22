@@ -4,7 +4,7 @@ import { installNodesHandler, type NodeOutput } from './nodesHandler.js';
 import { installGodotOpaqueOrder } from './pipeline/opaqueOrder.js';
 import { installGodotPolygonMode } from './pipeline/polygonMode.js';
 import { installGodotRowFaces } from './pipeline/godotRows.js';
-import { installDrawnRange } from './pipeline/drawnRange.js';
+import { installDrawScopes } from './pipeline/drawScopes.js';
 import { installShadowPass } from './shadows/shadowPass.js';
 import type { RenderingMethod } from './preprocessor/renderingMethod.js';
 import { transpileSky, type SkyOptions, type TranspiledSky } from './sky/transpileSky.js';
@@ -36,7 +36,7 @@ export function installGodotShading(
   installGodotOpaqueOrder(renderer);
   installGodotPolygonMode(renderer);
   installGodotRowFaces(renderer);
-  installDrawnRange(renderer);
+  installDrawScopes(renderer);
   installShadowPass(renderer);
   const shaderOptions = rendererShaderOptions(renderer, renderingMethod);
   return {

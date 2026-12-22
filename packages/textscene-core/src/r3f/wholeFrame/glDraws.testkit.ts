@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-/** One draw call and what the context reads for it, so two frames compare by what they draw. */
+/** One draw call, its state and its uniform blocks. The stand-in context lists no uniform, no sampler. */
 export interface GlDraw {
   /** The node whose surface three draws. */
   readonly node: string;
@@ -22,8 +22,10 @@ const SETTERS: Readonly<Record<string, keyof WebGL2RenderingContext | null>> = {
   depthFunc: 'DEPTH_TEST',
   depthMask: 'DEPTH_TEST',
   frontFace: null,
+  polygonModeWEBGL: null,
   useProgram: null,
   viewport: null,
+  blendEquation: 'BLEND',
   blendEquationSeparate: 'BLEND',
   blendFuncSeparate: 'BLEND',
   cullFace: 'CULL_FACE',

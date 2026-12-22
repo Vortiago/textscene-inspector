@@ -30,6 +30,7 @@ function recordingRenderer(context: ReturnType<typeof lineContext>, drawn = () =
   const renderer = {
     domElement: canvas,
     getContext: () => context.gl,
+    render: () => void modes.push(context.state.mode),
     renderBufferDirect: (...[, , , material]: DrawArgs) => {
       modes.push(context.state.mode);
       wireframes.push((material as THREE.MeshBasicMaterial).wireframe);
@@ -68,6 +69,16 @@ describe('Godot’s polygon mode on a WebGL renderer', () => {
     });
     expect(() => renderer.draw(lineMaterial())).toThrow('a draw that fails');
     expect(context.state.mode).toBe(FILL);
+  });
+
+  it('fills in a render inside a line draw, and gives the draw its line mode back', () => {
+    const context = lineContext(true);
+    const line = recordingRenderer(context, () => {
+      line.renderer.render(new THREE.Scene(), new THREE.Camera());
+      line.modes.push(context.state.mode);
+    });
+    line.draw(lineMaterial());
+    expect(line.modes).toEqual([LINE, FILL, LINE]);
   });
 
   it('draws any other material filled', () => {

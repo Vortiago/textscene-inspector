@@ -10,6 +10,7 @@ import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
 import { boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
 import { releaseShaderStages, type BuildHook } from './shaderStageRelease.js';
+import { scopeToDraw, type DrawScope } from './pipeline/drawScope.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -48,9 +49,10 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
   keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
   refreshAddedAttributes(handler as unknown as GeometryHook);
+  updateAgainAfterRender(handler as unknown as NodeUpdateHook);
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   releaseShaderStages(handler as unknown as BuildHook);
-  returnToOuterDraw(handler as unknown as RenderHook);
+  scopeToDraw(renderer, nodeFrameScope((handler as unknown as ProgramKeyHook).nodeFrame));
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
@@ -64,28 +66,41 @@ function refreshAddedAttributes(handler: GeometryHook): void {
   };
 }
 
-/** The handler's hooks around a render, which can start inside a draw's node update. */
-interface RenderHook {
-  renderStart: (...render: unknown[]) => void;
-  renderEnd: () => void;
+/** The handler's update of the nodes of one draw. */
+interface NodeUpdateHook {
+  updateNodes(nodes: ReadonlySet<Node>): void;
   readonly nodeFrame: NodeFrame;
 }
 
-/** three gives the draw around a render its camera and scene back alone (r187 `WebGLNodesHandler.js:444`). */
-function returnToOuterDraw(handler: RenderHook): void {
+/** The update nodes of a program, which a build fixes. */
+const nodesInOrder = perObject((nodes: ReadonlySet<Node>) => [...nodes]);
+
+/** three's own loop (r187 `WebGLNodesHandler.js:594`), whose nodes keep the values of a render inside it. */
+function updateAgainAfterRender(handler: NodeUpdateHook): void {
   const { nodeFrame } = handler;
-  const outerDraws: Pick<NodeFrame, 'object' | 'material'>[] = [];
-  const start = handler.renderStart.bind(handler);
-  handler.renderStart = (...render) => {
-    outerDraws.push({ object: nodeFrame.object, material: nodeFrame.material });
-    start(...render);
+  /** @perFrame */
+  handler.updateNodes = (nodes) => {
+    const ordered = nodesInOrder(nodes);
+    let renderId = ++nodeFrame.renderId;
+    for (let index = 0; index < ordered.length; index++) {
+      nodeFrame.updateNode(ordered[index]!);
+      if (nodeFrame.renderId === renderId) continue;
+      for (let before = 0; before < index; before++) nodeFrame.updateNode(ordered[before]!);
+      renderId = nodeFrame.renderId;
+    }
   };
-  const end = handler.renderEnd.bind(handler);
-  handler.renderEnd = () => {
-    end();
-    Object.assign(nodeFrame, outerDraws.pop());
-    // The id of the last draw inside would tell a block of its material that this draw's words are bound.
-    nodeFrame.renderId++;
+}
+
+/** three gives the draw around a render its camera and scene back alone (r187 `WebGLNodesHandler.js:444`). */
+function nodeFrameScope(nodeFrame: NodeFrame): DrawScope {
+  const outerDraws: Pick<NodeFrame, 'object' | 'material'>[] = [];
+  return {
+    leaveDraw: () => void outerDraws.push({ object: nodeFrame.object, material: nodeFrame.material }),
+    returnToDraw() {
+      Object.assign(nodeFrame, outerDraws.pop());
+      // The id of the last draw inside would tell a block of its material that this draw's words are bound.
+      nodeFrame.renderId++;
+    },
   };
 }
 

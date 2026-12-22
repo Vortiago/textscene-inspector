@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { NodeFrame } from 'three/webgpu';
+import { NodeFrame, type Node } from 'three/webgpu';
 import { beforeAll, expect, it } from 'vitest';
 import { createDepthPrepass } from '../../shaders/pipeline/depthPrepass';
+import { cameraLookingAt } from '../testing/threePasses';
 import type { GlDraw } from './glDraws.testkit';
 import {
   cameraOnScene,
@@ -66,6 +67,20 @@ function noteEachNodeUpdate(_canvas: WholeFrame, note: () => void): () => void {
 
 const DRAW_HOOKS = ['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow'] as const;
 
+/** Runs `note` before the first update of each node, most of them after another node of the same draw. */
+function noteBeforeEachNode(_canvas: WholeFrame, note: () => boolean): () => void {
+  const noted = new WeakSet<Node>();
+  return wrapMethod(
+    NodeFrame.prototype,
+    'updateNode',
+    (update) =>
+      function (this: NodeFrame, node) {
+        if (!noted.has(node) && note()) noted.add(node);
+        update.call(this, node);
+      }
+  );
+}
+
 /** An unlit scene with a prepass of its own, whose meshes share the geometry and materials of `nodes`. */
 function unlitCopyOf(scene: THREE.Scene, nodes: ReadonlySet<string>): THREE.Scene {
   const copy = new THREE.Scene();
@@ -92,6 +107,8 @@ interface NestedFrame {
 /** Draws one scene alone, or with a copy of its surfaces rendered inside its draws. */
 class NestingFrames {
   readonly #camera = cameraOnScene();
+  /** A camera of its own, so that a value the two scenes share differs between them. */
+  readonly #copyCamera = cameraLookingAt({ x: 1, y: 0, z: 10 });
   readonly #copy: THREE.Scene;
 
   constructor(private readonly canvas: WholeFrame) {
@@ -105,18 +122,19 @@ class NestingFrames {
   }
 
   plain(): GlDraw[] {
-    return this.#draws(this.canvas.scene);
+    return this.#draws(this.canvas.scene, this.#camera);
   }
 
-  /** A frame with the copy rendered at each point where `noteEach` calls back. */
-  around(noteEach: (canvas: WholeFrame, note: () => void) => () => void): NestedFrame {
+  /** A frame with the copy rendered at each point where `noteEach` calls back, and not inside itself. */
+  around(noteEach: (canvas: WholeFrame, note: () => boolean) => () => void): NestedFrame {
     const inner: GlDraw[][] = [];
     let isInside = false;
     const restore = noteEach(this.canvas, () => {
-      if (isInside) return;
+      if (isInside) return false;
       isInside = true;
-      inner.push(this.#draws(this.#copy));
+      inner.push(this.#draws(this.#copy, this.#copyCamera));
       isInside = false;
+      return true;
     });
     try {
       return { outer: this.plain(), inner };
@@ -125,9 +143,9 @@ class NestingFrames {
     }
   }
 
-  #draws(scene: THREE.Scene): GlDraw[] {
+  #draws(scene: THREE.Scene, camera: THREE.Camera): GlDraw[] {
     const { recorder, renderer } = this.canvas;
-    return recorder.drawsOf(() => renderer.render(scene, this.#camera));
+    return recorder.drawsOf(() => renderer.render(scene, camera));
   }
 }
 
@@ -140,10 +158,21 @@ function firstChange(expected: readonly GlDraw[], found: readonly GlDraw[]) {
 
 /** The indices `draws` read, each instance counted: the same whether equal surfaces share a draw or not. */
 function elementsOf(draws: readonly GlDraw[]): number {
-  return draws.reduce(
-    (sum, { call: [, , count, , , instances = 1] }) => sum + Number(count) * Number(instances),
-    0
+  return draws.reduce((sum, { call: [name, , count, , , instances = 1] }) => {
+    if (!String(name).startsWith('drawElements')) throw new Error(`expected an indexed draw, got ${name}`);
+    return sum + Number(count) * Number(instances);
+  }, 0);
+}
+
+/** What a render inside a draw takes from the pass around it, or binds for one program. */
+const STATE_OF_PLACE = new Set(['bindFramebuffer', 'bindVertexArray', 'scissor', 'useProgram', 'viewport']);
+
+/** What `draws` put on the screen: how many indices, and each state they read them in. */
+function lookOf(draws: readonly GlDraw[]): string {
+  const states = draws.map(({ state }) =>
+    JSON.stringify(Object.entries(state).filter(([name]) => !STATE_OF_PLACE.has(name)))
   );
+  return JSON.stringify([elementsOf(draws), ...new Set(states.sort())]);
 }
 
 let frames: NestingFrames;
@@ -176,7 +205,20 @@ it(
 
     expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
     expect(firstChange(plain, outer)).toBeNull();
-    expect(new Set(inner.map(elementsOf)).size).toBe(1);
+    expect(new Set(inner.map(lookOf)).size).toBe(1);
+  },
+  WHOLE_FRAME_TIMEOUT
+);
+
+it(
+  'leaves every draw as it is around a render between two of its nodes',
+  () => {
+    const plain = frames.settled();
+
+    const { outer, inner } = frames.around(noteBeforeEachNode);
+
+    expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
+    expect(firstChange(plain, outer)).toBeNull();
   },
   WHOLE_FRAME_TIMEOUT
 );

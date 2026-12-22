@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { scopeToDraw, type DrawScope } from './drawScope.js';
 
 /** A run of indices, as a geometry's draw range and its groups each hold one. */
 type IndexRange = Pick<THREE.GeometryGroup, 'start' | 'count'>;
@@ -106,7 +107,7 @@ export function installDrawnRange(renderer: THREE.WebGLRenderer): void {
   if (installedRenderers.has(renderer)) return;
   installedRenderers.add(renderer);
   passOverSkippedDraws(renderer);
-  scopeRangesToRender(renderer);
+  scopeToDraw(renderer, RANGE_SCOPE);
 }
 
 /**
@@ -122,22 +123,17 @@ function passOverSkippedDraws(renderer: THREE.WebGLRenderer): void {
   };
 }
 
-/**
- * A render inside a draw finds each geometry whole, and leaves the draw its range.
- * @notPerFrame a renderer installs the scope once
- */
-function scopeRangesToRender(renderer: THREE.WebGLRenderer): void {
-  const render = renderer.render.bind(renderer);
-  renderer.render = (scene, camera) => {
+/** A render inside a draw finds each geometry whole. A draw inside that threw had no after-hook. */
+const RANGE_SCOPE: DrawScope = {
+  /** @perFrame */
+  leaveDraw() {
     swapRange(rangeInProgress());
     depth++;
-    try {
-      render(scene, camera);
-    } finally {
-      // A draw that threw had no after-hook.
-      restoreDrawnRange();
-      depth--;
-      swapRange(rangeInProgress());
-    }
-  };
-}
+  },
+  /** @perFrame */
+  returnToDraw() {
+    restoreDrawnRange();
+    depth--;
+    swapRange(rangeInProgress());
+  },
+};

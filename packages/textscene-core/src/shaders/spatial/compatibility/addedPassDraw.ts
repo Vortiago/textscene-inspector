@@ -39,21 +39,28 @@ function installAddedPassHook(object: THREE.Object3D): void {
     material,
     group
   ) {
+    drawAddedPass.call(this, renderer, scene, camera, geometry, material, group);
+    // Last, as it ends the pose, the LOD and the skip that the added pass draws with.
     own.call(this, renderer, scene, camera, geometry, material, group);
-    const drawn = spatialOfMaterial.get(material);
-    const added = drawn?.addedPassMaterial;
-    if (!added || !drawsAddedPasses(drawn.specialisations)) return;
-    setNodeObject(renderer, object, added);
-    added.onBeforeRender(renderer, scene, camera, geometry, object, group);
-    renderer.renderBufferDirect(
-      camera,
-      scene,
-      geometry,
-      added,
-      object,
-      group as unknown as THREE.GeometryGroup
-    );
   };
   installed.add(after);
   object.onAfterRender = after;
 }
+
+/** @perFrame */
+const drawAddedPass: AfterRender = function (
+  this: THREE.Object3D,
+  renderer,
+  scene,
+  camera,
+  geometry,
+  material,
+  group
+) {
+  const drawn = spatialOfMaterial.get(material);
+  const added = drawn?.addedPassMaterial;
+  if (!added || !drawsAddedPasses(drawn.specialisations)) return;
+  setNodeObject(renderer, this, added);
+  added.onBeforeRender(renderer, scene, camera, geometry, this, group);
+  renderer.renderBufferDirect(camera, scene, geometry, added, this, group as unknown as THREE.GeometryGroup);
+};

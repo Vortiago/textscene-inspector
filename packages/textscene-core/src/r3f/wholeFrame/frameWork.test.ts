@@ -61,6 +61,8 @@ it(
     const small = readsOfFrame(await mountWholeFrame(manySurfaces(4)));
     const large = readsOfFrame(await mountWholeFrame(manySurfaces(4 * SCALE)));
 
+    expect(small.mesh).toBeGreaterThan(0);
+    expect(small.group).toBeGreaterThan(0);
     expect(large.mesh).toBeLessThanOrEqual(small.mesh * SCALE);
     expect(large.group).toBeLessThanOrEqual(small.group * SCALE);
   },

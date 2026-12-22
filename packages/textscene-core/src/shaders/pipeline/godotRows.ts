@@ -11,11 +11,12 @@ export function renderInGodotRows(
   camera: THREE.Camera
 ): void {
   turnClipRows(camera);
+  const outer = rendersInGodotRows;
   rendersInGodotRows = true;
   try {
     gl.render(scene, camera);
   } finally {
-    rendersInGodotRows = false;
+    rendersInGodotRows = outer;
     turnClipRows(camera);
   }
 }
@@ -77,11 +78,12 @@ function drawWithRowFaces(
   object: THREE.Object3D,
   group: THREE.GeometryGroup
 ): void {
+  const outer = faces.isTurned;
   faces.isTurned = rendersInGodotRows && drawsGodotRows(camera) && material.name !== CLIP_PLANE_MATERIAL;
   try {
     faces.draw(camera, scene, geometry, material, object, group);
   } finally {
-    faces.isTurned = false;
+    faces.isTurned = outer;
   }
 }
 
