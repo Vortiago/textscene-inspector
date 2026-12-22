@@ -15,7 +15,7 @@ import type { ParsedResource } from '../../parser/parsedResource';
 import { createTresResourceProcessor } from './createTresResourceProcessor';
 import { fixturesDir } from '../../parser/testing/parserKit';
 import '../formats/theoravideo/index';
-import { ragdollBytes } from '../testing/ragdollBake';
+import { ragdollBytes } from '../testing/ragdollDemo';
 
 const TILESET_TRES = `[gd_resource type="TileSet" format=3]
 
