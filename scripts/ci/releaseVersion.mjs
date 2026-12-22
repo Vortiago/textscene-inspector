@@ -9,57 +9,19 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
-/**
- * Each tag prefix, and what its tag releases:
- * - `directory`: the repo-relative directory of the one package.
- * - `kind`: `npm` ships a tarball on GitHub and on npm; `extension` ships a .vsix to the
- *   marketplaces. The release workflow reads the kind, so it names no package.
- * - `inputs`: the workspace directories the package bundles, besides its own. Its release notes
- *   cover them.
- */
+/** By tag prefix. An `npm` target ships a tarball on npm and GitHub, an `extension` a .vsix. */
 const RELEASE_TARGETS = {
-  vscode: {
-    directory: 'apps/textscene-vscode',
-    kind: 'extension',
-    inputs: [
-      'packages/textscene-core',
-      'packages/textscene-utils',
-      'packages/textscene-previewer',
-      'apps/textscene-web',
-    ],
-  },
-  linter: {
-    directory: 'apps/textscene-linter',
-    kind: 'npm',
-    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
-  },
-  lsp: {
-    directory: 'apps/textscene-lsp',
-    kind: 'npm',
-    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
-  },
-  tscn: {
-    directory: 'apps/textscene-tscn',
-    kind: 'npm',
-    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
-  },
-  renderer: {
-    directory: 'apps/textscene-renderer',
-    kind: 'npm',
-    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
-  },
-  shaders: {
-    directory: 'apps/textscene-three-godot-shaders',
-    kind: 'npm',
-    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
-  },
+  vscode: { directory: 'apps/textscene-vscode', kind: 'extension' },
+  linter: { directory: 'apps/textscene-linter', kind: 'npm' },
+  lsp: { directory: 'apps/textscene-lsp', kind: 'npm' },
+  tscn: { directory: 'apps/textscene-tscn', kind: 'npm' },
+  renderer: { directory: 'apps/textscene-renderer', kind: 'npm' },
+  shaders: { directory: 'apps/textscene-three-godot-shaders', kind: 'npm' },
 };
 
-/** One field of `RELEASE_TARGETS`, keyed by tag prefix. */
-const field = (name) => Object.fromEntries(Object.entries(RELEASE_TARGETS).map(([tag, t]) => [tag, t[name]]));
-
-export const RELEASE_PACKAGES = field('directory');
-export const RELEASE_INPUTS = field('inputs');
+export const RELEASE_PACKAGES = Object.fromEntries(
+  Object.entries(RELEASE_TARGETS).map(([tag, { directory }]) => [tag, directory])
+);
 /** The directories of the targets that ship an npm tarball, which the entry-point gate reads. */
 export const RELEASE_NPM_DIRECTORIES = Object.values(RELEASE_TARGETS)
   .filter((target) => target.kind === 'npm')

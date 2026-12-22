@@ -11,13 +11,8 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import {
-  RELEASE_INPUTS,
-  RELEASE_PACKAGES,
-  listTags,
-  parseReleaseTag,
-  releaseHistory,
-} from './releaseVersion.mjs';
+import { releasedPackageDirs } from '../workspace.mjs';
+import { RELEASE_PACKAGES, listTags, parseReleaseTag, releaseHistory } from './releaseVersion.mjs';
 
 /** The sections of the notes, in order. A commit of any other type is not user-facing. */
 const SECTIONS = [
@@ -46,7 +41,7 @@ const RECORD_SEPARATOR = '\x1e';
  * @returns {string[]} the repo-relative directories whose commits belong in its notes.
  */
 export function releaseSources(releasePackage) {
-  return [RELEASE_PACKAGES[releasePackage], ...RELEASE_INPUTS[releasePackage]];
+  return releasedPackageDirs(RELEASE_PACKAGES[releasePackage]);
 }
 
 /**

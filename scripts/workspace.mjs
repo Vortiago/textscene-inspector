@@ -29,10 +29,15 @@ export function workspacePackages() {
 function readWorkspace() {
   return new Map(
     workspacePackages().map((dir) => {
-      const { name, dependencies = {} } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      const { name, dependencies = {}, devDependencies = {} } = manifest;
       return [
         name,
-        { dir: relative(REPO_ROOT, dir).split(sep).join('/'), dependencies: Object.keys(dependencies) },
+        {
+          dir: relative(REPO_ROOT, dir).split(sep).join('/'),
+          dependencies: Object.keys(dependencies),
+          devDependencies: Object.keys(devDependencies),
+        },
       ];
     })
   );
@@ -52,4 +57,21 @@ export function bundledPackageDirs(root, packages = readWorkspace()) {
   };
   visit(root);
   return dirs;
+}
+
+/** The one workspace package that a manifest names for its tests alone. */
+const TEST_KIT = '@textscene/dev-kit';
+
+/**
+ * A published manifest names what its bundle holds under `devDependencies`, so npm installs none of it.
+ *
+ * @canonical The folders whose source a released package ships, its own folder first
+ */
+export function releasedPackageDirs(dir, packages = readWorkspace()) {
+  const [name] = [...packages].find(([, entry]) => entry.dir === dir) ?? [];
+  if (!name) throw new Error(`expected the folder of a workspace package, got ${dir}`);
+  const bundled = packages
+    .get(name)
+    .devDependencies.filter((dependency) => packages.has(dependency) && dependency !== TEST_KIT);
+  return [...new Set([name, ...bundled].flatMap((shipped) => bundledPackageDirs(shipped, packages)))];
 }
