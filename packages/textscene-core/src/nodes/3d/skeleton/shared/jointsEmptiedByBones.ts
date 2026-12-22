@@ -1,4 +1,5 @@
 import { declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
+import { UNSET_CHAIN_BONE } from '../../../../godot/scene/skeletonModifier.js';
 import type { ArrayEmptying } from '../../../../linter/droppedNestedWrites.js';
 import type { RuleArm } from '../../../../linter/types.js';
 
@@ -21,8 +22,7 @@ function boneSlot(path: string): string | null {
 export function emptiedByBones(at: string, arm: RuleArm): ArrayEmptying {
   return {
     slotOf: boneSlot,
-    // ik_modifier_3d.h:50, spring_bone_simulator_3d.h:114, :117
-    initial: -1,
+    initial: UNSET_CHAIN_BONE,
     line: 'a root_bone or end_bone line',
     effect: `Their setters call set_joint_count(p_index, 0) while the node has no Skeleton3D (${at})`,
     arm,

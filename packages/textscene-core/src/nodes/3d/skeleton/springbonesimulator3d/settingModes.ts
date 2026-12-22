@@ -1,6 +1,7 @@
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { declaredLeafResolver, firstSegment, indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
+import { SPRING_BONE_SETTING_FLAGS } from '../../../../godot/scene/skeletonModifier.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
 import { fileBoolArgument } from '../../../../godot/variant/variantParser.js';
@@ -22,8 +23,10 @@ export interface RefusedWrite {
 
 type Properties = Readonly<Record<string, string>>;
 
-// spring_bone_simulator_3d.h:130, :145
-const INITIAL_MODES: SettingModes = { isIndividual: false, takesAllChildren: true };
+const INITIAL_MODES: SettingModes = {
+  isIndividual: SPRING_BONE_SETTING_FLAGS.individualConfig,
+  takesAllChildren: SPRING_BONE_SETTING_FLAGS.enableAllChildCollisions,
+};
 
 const SETTING_KEY_RE = familyKeyRegex(SPRING_BONE_SIMULATOR_3D_SETTINGS, '/(.+)$');
 // `prop = get_slicec('/', 4)` (:123), so `joints/0/radius/extra` reaches set_joint_radius.
