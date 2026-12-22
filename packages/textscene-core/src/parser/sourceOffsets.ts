@@ -1,5 +1,5 @@
 import { isEscapedNewline } from '../godot/variant/tokens.js';
-import { INITIAL_SCAN_STATE, scanValueChunk, stripLineComment } from './utils.js';
+import { INITIAL_SCAN_STATE, scanValueChunk, stripLineComment } from '../godot/variant/valueScan.js';
 
 /** True when line `at` ends on an odd run of backslashes with nothing, not even `\r`, before its `\n`. */
 export function escapesItsNewline(content: string, lineStarts: readonly number[], at: number): boolean {

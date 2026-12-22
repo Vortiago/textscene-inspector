@@ -1,0 +1,44 @@
+/** Carried across the lines of a value, so each line scans once. */
+export interface ValueScanState {
+  inString: boolean;
+  /** A `(` counts too: a nested `Object(…)` ends on a later line (variant_parser.cpp:2234). */
+  depth: number;
+}
+
+export const INITIAL_SCAN_STATE: ValueScanState = { inString: false, depth: 0 };
+
+/** Advances the scan over `chunk` alone. A `\n` changes neither field, so a line scans without it. */
+export function scanValueChunk(chunk: string, state: ValueScanState): ValueScanState {
+  let { inString, depth } = state;
+  for (let i = 0; i < chunk.length; i++) {
+    const c = chunk[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') inString = true;
+    else if (c === '[' || c === '{' || c === '(') depth++;
+    else if (c === ']' || c === '}' || c === ')') depth--;
+  }
+  return { inString, depth };
+}
+
+export function isIncompleteState(state: ValueScanState): boolean {
+  return state.inString || state.depth > 0;
+}
+
+/** The line without its `;` comment (variant_parser.cpp:214). `inString` is the state at the line start. */
+export function stripLineComment(line: string, inString = false): string {
+  // Almost no line holds a `;`, and the loop below costs about 28% of the parse time.
+  if (!line.includes(';')) return line;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === ';') return line.slice(0, i);
+  }
+  return line;
+}

@@ -9,9 +9,9 @@ import {
   INITIAL_SCAN_STATE,
   isIncompleteState,
   scanValueChunk,
-  unquoteLiteral,
   type ValueScanState,
-} from './utils';
+} from '../godot/variant/valueScan.js';
+import { unquoteLiteral } from './utils';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { boolSlotValue } from '../godot/variant/variantBool.js';

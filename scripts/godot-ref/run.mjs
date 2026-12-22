@@ -35,6 +35,7 @@ import {
   parseGpuTime,
 } from './gpuTime.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
+import { gameSettings, readSetting, withoutSettings } from './projectSettings.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
 import { restoreScript } from './viewRestore.mjs';
@@ -161,15 +162,10 @@ export const RENDERING_DRIVERS = {
   opengl3_es: 'gl_compatibility',
 };
 
-/**
- * The method this render asks for: the driver's when `--rendering-driver` names one, else the
- * source project's `renderer/rendering_method` (which `projectConfig` carries forward), else the
- * default.
- */
+/** The method of `--rendering-driver`, else of the source project, else the default. */
 export function requestedRenderingMethod(sourceIni, renderingDriver) {
   if (renderingDriver) return RENDERING_DRIVERS[renderingDriver];
-  const match = /^\s*renderer\/rendering_method\s*=\s*"([^"]+)"/m.exec(sourceIni ?? '');
-  return match ? match[1] : DEFAULT_RENDERING_METHOD;
+  return readSetting(sourceIni, 'rendering/renderer/rendering_method') ?? DEFAULT_RENDERING_METHOD;
 }
 
 /**
@@ -634,9 +630,7 @@ export function projectViewportSizeFromIni(sourceIni) {
 
 /** A `display/window/size/<key>` pixel count, or null when it is unset, not a number or not above 0. */
 function windowSizeSetting(sourceIni, key) {
-  const match = new RegExp(`^\\s*window/size/${key}\\s*=\\s*(\\S+)`, 'm').exec(sourceIni ?? '');
-  const value = Number(match?.[1]);
-  const whole = Math.trunc(value);
+  const whole = Math.trunc(Number(readSetting(sourceIni, `display/window/size/${key}`)));
   return Number.isFinite(whole) && whole > 0 ? whole : null;
 }
 
@@ -649,21 +643,6 @@ export function projectWindowSizeFromIni(sourceIni) {
   };
 }
 
-/** Removes a whole `[name]` section of a Godot ConfigFile, whose keys no pattern can match. */
-function dropSection(ini, name) {
-  const lines = ini.split('\n');
-  const out = [];
-  let inSection = false;
-  for (const line of lines) {
-    const heading = /^\s*\[([^\]]+)\]/.exec(line);
-    if (heading) inSection = heading[1] === name;
-    if (!inSection) out.push(line);
-  }
-  return out.join('\n');
-}
-
-const WINDOW_MODE_SETTING = /^window\/size\/mode\s*=/;
-
 /** The size the project asks for. The root-window arm and a timed run pin the window to it. */
 export function projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }) {
   if (rootWindow) return { ...canvas2DSize, pinWindowToViewport: true };
@@ -671,75 +650,54 @@ export function projectSize({ rootWindow, inGame, onHostGpu, width, height, canv
   return { width, height, pinWindowToViewport: onHostGpu, unstretched: onHostGpu };
 }
 
+const WINDOW_MODE_SETTING = 'display/window/size/mode';
+
 /** The generated `project.godot`. `inGame` keeps the default environment and the window settings. */
 export function projectConfig(
   sourceIni,
   { width, height, pinWindowToViewport = false, unstretched = false, runScripts = true, inGame = false }
 ) {
-  const drop = [
-    /^window\/size\/viewport_width\s*=/,
-    /^window\/size\/viewport_height\s*=/,
-    /^run\/main_scene\s*=/,
-    /^config_version\s*=/,
-    // Low-processor mode redraws only on change, so a settled scene never resumes the bootstrap's
-    // `frame_post_draw` await and ends "produced no image (exit 0)" with an empty stderr. Godot
-    // recommends it for UI projects, which a Control scene often comes from.
-    /^run\/low_processor_mode\s*=/,
-    // Set below, so a source project cannot turn threaded import back on.
-    /^import\/use_multiple_threads\s*=/,
-  ];
+  const pinned = {
+    config_version: 5,
+    'application/run/main_scene': '"res://__ref_main.tscn"',
+    // Godot loads override.cfg over this file, so the settings of a game's one arrive in `sourceIni`.
+    'application/config/disable_project_settings_override': true,
+    'display/window/size/viewport_width': width,
+    'display/window/size/viewport_height': height,
+    // Godot 4.6.3 deadlocks in 5 of 15 imports of `scenes/fixtures` on threads, and in 0 of 20 on one.
+    'editor/import/use_multiple_threads': false,
+  };
+  const dropped = new Set([
+    ...Object.keys(pinned),
+    // It draws only on a change, so a settled scene never ends the bootstrap's `frame_post_draw` await.
+    'application/run/low_processor_mode',
+  ]);
 
   // The previewer has no default-environment channel, so keeping one biases a comparison. The game has it.
-  if (!inGame) {
-    drop.push(
-      /^environment\/defaults\/default_environment\s*=/,
-      /^rendering\/environment\/defaults\/default_environment\s*=/
-    );
-  }
+  if (!inGame) dropped.add('rendering/environment/defaults/default_environment');
 
   // The monitor a fullscreen or maximised window fills is unknown here, so only the sizes stay.
-  if (inGame) drop.push(WINDOW_MODE_SETTING);
+  if (inGame) dropped.add(WINDOW_MODE_SETTING);
 
   // An override or a fullscreen mode rescales the frame. A drop for every arm would move every 3D reference.
   if (pinWindowToViewport) {
-    drop.push(
-      /^window\/size\/window_width_override\s*=/,
-      /^window\/size\/window_height_override\s*=/,
-      WINDOW_MODE_SETTING
-    );
+    dropped.add('display/window/size/window_width_override');
+    dropped.add('display/window/size/window_height_override');
+    dropped.add(WINDOW_MODE_SETTING);
   }
 
+  const droppedFolders = [];
   // A `viewport` stretch with a scale draws the 3D below the window size: 160 x 120 for 320 x 240 at 2.
-  if (unstretched) drop.push(/^window\/stretch\//);
+  if (unstretched) droppedFolders.push('display/window/stretch/');
+  // Only a game runs an autoload (main.cpp:4397). One that sets the root theme themes every widget.
+  if (!runScripts) droppedFolders.push('autoload/', 'autoload_prepend/');
 
-  // An autoload runs before the scene exists, so stripping the scene's scripts misses it. Only a
-  // game runs one (`main/main.cpp:4397`), never the editor this harness mirrors. An autoload that
-  // sets `get_tree().get_root().theme` themes every widget, which no reader of the file reproduces.
-  const kept = (runScripts ? (sourceIni ?? '') : dropSection(sourceIni ?? '', 'autoload'))
-    .split('\n')
-    .filter((line) => !drop.some((re) => re.test(line.trim())))
-    .join('\n')
-    .trim();
-
-  return [
-    'config_version=5',
-    '',
-    '[application]',
-    'run/main_scene="res://__ref_main.tscn"',
-    '',
-    '[display]',
-    `window/size/viewport_width=${width}`,
-    `window/size/viewport_height=${height}`,
-    '',
-    // Godot 4.6.3 imports fonts on worker threads, and about one whole-tree import in five
-    // deadlocks there with a 0-byte `.fontdata` temporary and every thread in a futex wait.
-    // Measured on `scenes/fixtures`: 5 hangs in 15 threaded imports, 0 in 20 single-thread ones.
-    '[editor]',
-    'import/use_multiple_threads=false',
-    '',
-    kept,
-    '',
-  ].join('\n');
+  const kept = withoutSettings(
+    sourceIni,
+    (name) => dropped.has(name) || droppedFolders.some((folder) => name.startsWith(folder))
+  );
+  const pins = Object.entries(pinned).map(([name, value]) => `${name}=${value}`);
+  return [...pins, kept, ''].join('\n');
 }
 
 /**
@@ -2004,6 +1962,10 @@ export async function renderReference({
   }
 }
 
+async function textAt(path) {
+  return existsSync(path) ? readFile(path, 'utf8') : null;
+}
+
 async function renderInto(
   work,
   {
@@ -2042,9 +2004,12 @@ async function renderInto(
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
 
-  const sourceIni = existsSync(join(root, 'project.godot'))
-    ? await readFile(join(root, 'project.godot'), 'utf8')
-    : null;
+  // Only a game loads an override file (main.cpp:2056), so the previewed editor view reads none.
+  const projectIni = await textAt(join(root, 'project.godot'));
+  const sourceIni =
+    previews && !inGame
+      ? projectIni
+      : await gameSettings(projectIni, (path) => textAt(resolve(root, path.replace(/^res:\/\//, ''))));
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
   if (viewCapture && requestedRenderingMethod(sourceIni, renderingDriver) !== 'forward_plus')

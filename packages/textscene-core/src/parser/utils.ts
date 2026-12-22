@@ -2,6 +2,7 @@ import { stringArrayBodies } from '../godot/variant/variantParser';
 import { decodeStringBody } from '../godot/variant/stringBody.js';
 import { readQuotedAssignment } from '../godot/variant/quotedAssignment.js';
 import { isTokenGap } from '../godot/variant/tokenGap.js';
+import { stripLineComment } from '../godot/variant/valueScan.js';
 
 /** Zero-based character offsets on one line, `end` exclusive. */
 export interface ValueSpan {
@@ -124,14 +125,7 @@ function skipToSpace(str: string, pos: number): number {
   return i;
 }
 
-/**
- * Index just past the quote closing the string opened at `pos`, or -1 if it never
- * closes. Godot's escape rule: `\` consumes the next character, and the next unescaped
- * `"` ends the string.
- */
-// {@link scanValueChunk} and {@link stripLineComment} walk the same rule, since each
-// asks a different question: one resumes mid-string, the other finds the first `;`
-// outside a string. A change to the escape convention lands in all three.
+/** Index past the quote that closes the string at `pos`, or -1. `valueScan.ts` reads the same escapes. */
 function scanQuoted(str: string, pos: number): number {
   for (let i = pos + 1; i < str.length; i++) {
     if (str[i] === '\\')
@@ -411,68 +405,6 @@ export function isSectionHeading(line: string): boolean {
  */
 export function splitLines(text: string): string[] {
   return text.split(/\r?\n/);
-}
-
-/**
- * The string/bracket-balance scan state, carried across chunks so a growing
- * multi-line value visits each chunk once instead of rescanning from the start.
- */
-export interface ValueScanState {
-  inString: boolean;
-  // Open `[`/`{`/`(` over closers. Godot's reader takes a newline as whitespace and
-  // its writer ends every nested `Object(…)` with `)\n` (variant_parser.cpp:2234), so
-  // a paren closes on a later line as readily as a bracket.
-  depth: number;
-}
-
-/** The scan state before any characters have been seen. */
-export const INITIAL_SCAN_STATE: ValueScanState = { inString: false, depth: 0 };
-
-/**
- * Advance the balance scan over `chunk` alone, from the previous chunk's state: one
- * call per appended line keeps a multi-line value O(total length). A `\n` separator
- * changes neither field, so each raw line scans without its joining newline.
- */
-export function scanValueChunk(chunk: string, state: ValueScanState): ValueScanState {
-  let { inString, depth } = state;
-  for (let i = 0; i < chunk.length; i++) {
-    const c = chunk[i];
-    if (inString) {
-      if (c === '\\')
-        i++; // skip the escaped character
-      else if (c === '"') inString = false;
-      continue;
-    }
-    if (c === '"') inString = true;
-    else if (c === '[' || c === '{' || c === '(') depth++;
-    else if (c === ']' || c === '}' || c === ')') depth--;
-  }
-  return { inString, depth };
-}
-
-/**
- * The line without its `;` comment: VariantParser skips from an unquoted `;` to the
- * line end (variant_parser.cpp:214). `#` opens a colour literal (`:241`), not a comment.
- * `inString` is the state at the line start, so a `;` inside an open string stays.
- */
-export function stripLineComment(line: string, inString = false): string {
-  // Every parsed line reaches this and almost none holds a `;`: the native pre-scan
-  // skips the loop below, which otherwise costs about 28% of total parse time.
-  if (!line.includes(';')) return line;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (inString) {
-      if (c === '\\') i++;
-      else if (c === '"') inString = false;
-    } else if (c === '"') inString = true;
-    else if (c === ';') return line.slice(0, i);
-  }
-  return line;
-}
-
-/** True when a scan state reflects an unterminated string or unbalanced brackets. */
-export function isIncompleteState(state: ValueScanState): boolean {
-  return state.inString || state.depth > 0;
 }
 
 /**

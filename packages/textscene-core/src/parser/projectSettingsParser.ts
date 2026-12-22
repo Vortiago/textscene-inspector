@@ -51,7 +51,8 @@ import {
   DEFAULT_TIME_ROLLOVER_SECONDS,
 } from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
-import { INITIAL_SCAN_STATE, scanValueChunk, unquoteLiteral } from './utils.js';
+import { INITIAL_SCAN_STATE, scanValueChunk } from '../godot/variant/valueScan.js';
+import { unquoteLiteral } from './utils.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
 import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';

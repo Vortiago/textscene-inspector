@@ -178,6 +178,13 @@ describe('projectConfig — an autoload is a script too', () => {
     expect(ini).toMatch(/config\/name="Tool"/);
   });
 
+  it('drops those that load before the others, which a section of their own holds', () => {
+    const source = '[autoload_prepend]\nFirst="*res://first.gd"\n[application]\nconfig/name="Tool"';
+    const ini = projectConfig(source, { width: 400, height: 300, runScripts: false });
+    expect(ini).not.toMatch(/first\.gd/);
+    expect(ini).toMatch(/config\/name="Tool"/);
+  });
+
   it('keeps them for a runtime render, which is a running game', () => {
     const ini = projectConfig(withAutoloads, { width: 400, height: 300, runScripts: true });
     expect(ini).toMatch(/theme_manager\.gd/);
@@ -516,7 +523,7 @@ describe('projectConfig', () => {
 
   it('imports on one thread, because the parallel font import deadlocks', () => {
     const ini = projectConfig(null, { width: 640, height: 480 });
-    expect(ini).toMatch(/\[editor\]\s+import\/use_multiple_threads=false/);
+    expect(ini).toMatch(/^editor\/import\/use_multiple_threads=false$/m);
   });
 
   it('overrides a source project that turns threaded import on', () => {
@@ -547,6 +554,46 @@ describe('projectConfig', () => {
     const ini = projectConfig(source, { width: 400, height: 300 });
     expect(ini.match(/window\/size\/viewport_width=/g)).toHaveLength(1);
     expect(ini).toMatch(/window\/size\/viewport_width=400/);
+  });
+
+  it('drops the feature overrides of a setting it pins, which beat the pinned value', () => {
+    const source =
+      '[display]\nwindow/size/viewport_height.x86_64=200\n"window/size/viewport_width. pc "=100\nwindow/size/mode.linux=3';
+    const ini = projectConfig(source, { width: 400, height: 300, pinWindowToViewport: true });
+    expect(ini).not.toMatch(/x86_64|pc|mode/);
+    expect(ini).toMatch(/window\/size\/viewport_height=300/);
+  });
+
+  it('drops a pinned setting under every heading that gives its name', () => {
+    const source = '[display/window]\nsize/viewport_height=200\n[application/run]\nlow_processor_mode=true';
+    const ini = projectConfig(source, { width: 400, height: 300 });
+    expect(ini).not.toMatch(/=200|low_processor_mode/);
+  });
+
+  it('keeps the custom features, which turn overrides of other settings on', () => {
+    const source = 'config_version=5\n_custom_features="demo"\n\n[gui]\ntheme/default_theme_scale.demo=2.0';
+    const ini = projectConfig(source, { width: 400, height: 300 });
+    expect(ini.slice(0, ini.indexOf('_custom_features="demo"'))).not.toMatch(/^\[/m);
+    expect(ini).toMatch(/theme\/default_theme_scale\.demo=2\.0/);
+  });
+
+  it('keeps a value over several lines whole, whatever its lines look like', () => {
+    const description = 'config/description="A tool\n[autoload]\nwindow/size/viewport_width=9"';
+    const input = 'jump={\n"deadzone": 0.2,\n"events": []\n}';
+    const ini = projectConfig(`[application]\n${description}\n[input]\n${input}`, {
+      width: 400,
+      height: 300,
+    });
+    expect(ini).toContain(description);
+    expect(ini).toContain(input);
+  });
+
+  it('turns override.cfg off, which Godot loads over the pinned settings', () => {
+    const source = '[application]\nconfig/disable_project_settings_override=false';
+    const ini = projectConfig(source, { width: 400, height: 300 });
+    expect(ini.match(/config\/disable_project_settings_override=\w+/g)).toEqual([
+      'config/disable_project_settings_override=true',
+    ]);
   });
 
   /**
@@ -602,7 +649,7 @@ describe('projectWindowSizeFromIni', () => {
   it('is the viewport size when the project sets no override', () => {
     expect(projectWindowSizeFromIni(null)).toEqual({ width: 1152, height: 648 });
     expect(
-      projectWindowSizeFromIni('window/size/viewport_width=400\nwindow/size/viewport_height=300')
+      projectWindowSizeFromIni('[display]\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300')
     ).toEqual({
       width: 400,
       height: 300,
@@ -610,21 +657,31 @@ describe('projectWindowSizeFromIni', () => {
   });
 
   it('is the override when both axes set one, even a smaller one', () => {
-    const ini = ['window/size/window_width_override=320', 'window/size/window_height_override=200'].join(
-      '\n'
-    );
+    const ini = '[display]\nwindow/size/window_width_override=320\nwindow/size/window_height_override=200';
     expect(projectWindowSizeFromIni(ini)).toEqual({ width: 320, height: 200 });
   });
 
   it('truncates a fractional override, as the engine reads an INT setting', () => {
-    expect(projectWindowSizeFromIni('window/size/window_width_override=800.6')).toEqual({
+    expect(projectWindowSizeFromIni('[display]\nwindow/size/window_width_override=800.6')).toEqual({
       width: 800,
       height: 648,
     });
   });
 
+  it('reads a feature override that is on in the game, and none that is off', () => {
+    const ini = [
+      '_custom_features="demo"',
+      '[display]',
+      'window/size/viewport_width=400',
+      'window/size/viewport_width.web=500',
+      'window/size/viewport_width.demo=600 ; the demo booth',
+      'window/size/viewport_height.x86_64=200',
+    ].join('\n');
+    expect(projectWindowSizeFromIni(ini)).toEqual({ width: 600, height: 200 });
+  });
+
   it('takes an override on one axis alone, as the engine does', () => {
-    expect(projectWindowSizeFromIni('window/size/window_width_override=1920')).toEqual({
+    expect(projectWindowSizeFromIni('[display]\nwindow/size/window_width_override=1920')).toEqual({
       width: 1920,
       height: 648,
     });
@@ -1188,6 +1245,12 @@ describe('a renderer fallback', () => {
 
   it("asks for the source project's method", () => {
     const ini = '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n';
+    expect(requestedRenderingMethod(ini, null)).toBe('gl_compatibility');
+  });
+
+  it('asks for the method of an override that the desktop run reads', () => {
+    const ini =
+      '[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.linuxbsd="gl_compatibility"\n';
     expect(requestedRenderingMethod(ini, null)).toBe('gl_compatibility');
   });
 

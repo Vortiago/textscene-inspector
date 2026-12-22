@@ -29,10 +29,6 @@ import {
   parseProperty,
   isHeading,
   isSectionHeading,
-  scanValueChunk,
-  isIncompleteState,
-  INITIAL_SCAN_STATE,
-  stripLineComment,
   leadingSpace,
   godotIndent,
   headerIndent,
@@ -41,7 +37,14 @@ import {
   isLenientBlank,
   splitLines,
 } from './utils.js';
-import type { ParsedHeading, ValueScanState } from './utils.js';
+import type { ParsedHeading } from './utils.js';
+import {
+  INITIAL_SCAN_STATE,
+  isIncompleteState,
+  scanValueChunk,
+  stripLineComment,
+  type ValueScanState,
+} from '../godot/variant/valueScan.js';
 import {
   HEADER_READING,
   keptField,

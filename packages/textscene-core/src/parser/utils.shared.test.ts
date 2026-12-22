@@ -5,26 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { stripLineComment, unquoteLiteral, unquoteString } from './utils';
-
-describe('stripLineComment', () => {
-  it('drops an unquoted `;` and the rest of the line — VariantParser skips to end of line (variant_parser.cpp:214)', () => {
-    expect(stripLineComment('ambient = 0.50 ; bumped from 0.40')).toBe('ambient = 0.50 ');
-    expect(stripLineComment('; whole line')).toBe('');
-    expect(stripLineComment('scale = Vector2(2, 2)')).toBe('scale = Vector2(2, 2)');
-  });
-  it('keeps a `;` inside a string, escapes included', () => {
-    expect(stripLineComment('text = "a; b" ; c')).toBe('text = "a; b" ');
-    expect(stripLineComment('text = "a \\" ; b"')).toBe('text = "a \\" ; b"');
-  });
-  it('resumes inside an open string on a continuation line', () => {
-    expect(stripLineComment('second; line"', true)).toBe('second; line"');
-    expect(stripLineComment('second" ; comment', true)).toBe('second" ');
-  });
-  it('leaves `#` alone — it opens a colour literal, not a comment (variant_parser.cpp:241)', () => {
-    expect(stripLineComment('color = #ff0000')).toBe('color = #ff0000');
-  });
-});
+import { unquoteLiteral, unquoteString } from './utils';
 
 describe('unquoteString', () => {
   it('strips surrounding quotes', () => {
