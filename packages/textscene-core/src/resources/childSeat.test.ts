@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TscnNode } from '../parser/types';
 import type { LiveNode } from './liveNode';
-import { deepestSeated, mayNameGlbObject, nodesAlong, seatOf } from './childSeat';
+import { deepestSeated, isDirectChild, mayNameGlbObject, nodesAlong, seatOf } from './childSeat';
 
 const child = (name: string, instanceSubPath?: string): LiveNode => ({
   name,
@@ -19,6 +19,16 @@ describe('seatOf', () => {
 
   it('is the path below the instance and the name for a deeper child', () => {
     expect(seatOf(child('Lamp', 'Arm/Hand'))).toEqual(['Arm', 'Hand', 'Lamp']);
+  });
+});
+
+describe('isDirectChild', () => {
+  it.each([
+    ['a node below the instance node', child('Lamp'), true],
+    ['a node below another node', child('Lamp', 'Arm'), false],
+    ['an override', { ...child('Lamp'), overridesExistingNode: true }, false],
+  ])('answers for %s', (_, node, expected) => {
+    expect(isDirectChild(node)).toBe(expected);
   });
 });
 

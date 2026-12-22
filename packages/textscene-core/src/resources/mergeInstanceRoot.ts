@@ -12,7 +12,6 @@ import { WAITING_FOR_SCENES, type FollowTrail } from './sceneTrail.js';
 import { rehomeOverride } from './rehomeOverride.js';
 import { layerInstanceHeading } from './layerRawOverride.js';
 import { cachedUniqueNamesBelowRoot } from '../utils/uniqueNames.js';
-import { SCENE_ROOT_PATH } from '../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
 
 /**
@@ -31,9 +30,8 @@ function mergeProperties(instanceNode: LiveNode, root: LiveNode, scopes: Instanc
 }
 
 /** A GLB root keeps a child whose walk fails, since an object may hold it, so it follows the trail itself. */
-function trailEntryOf(instanceNode: LiveNode, root: LiveNode): string | undefined {
-  if (instanceNode.parent === undefined) return SCENE_ROOT_PATH;
-  return root.glbPath === undefined ? undefined : instanceNode.name;
+function followsTrailFallback(instanceNode: LiveNode, root: LiveNode): boolean {
+  return instanceNode.parent === undefined || root.glbPath !== undefined;
 }
 
 /** What the caller's scene cache lets a collapse do. */
@@ -89,7 +87,7 @@ export function mergeInstanceRoot(
     hasUnloadedBase,
     hasGlbBase: root.glbPath !== undefined,
     followTrail,
-    trailEntry: trailEntryOf(instanceNode, root),
+    followsTrailFallback: followsTrailFallback(instanceNode, root),
   });
 
   const grafted: LiveNode = {

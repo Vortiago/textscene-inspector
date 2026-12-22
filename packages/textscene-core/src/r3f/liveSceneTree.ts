@@ -6,6 +6,8 @@ import type {
   TscnInternalResource,
   TscnScene,
 } from '../parser/types.js';
+import { isDirectChild } from '../resources/childSeat.js';
+import { addAtIndex } from '../godot/scene/siblingIndex.js';
 import { liveInstancePath, scopeOf, withFallbackScope, type LiveNode } from '../resources/liveNode.js';
 import { mergeInstanceRoot } from '../resources/mergeInstanceRoot.js';
 import { failedGlbRoot, glbRootAt, synthesiseGLBScene } from '../resources/glbRoot.js';
@@ -360,9 +362,19 @@ function liveChildGroups(
 ): LiveChildGroup[] {
   const object = node.glbPath && !node.isFailedGlb ? glbCache.getCached(node.glbPath) : undefined;
   if (object) return glbInstanceGroups(object, node.children, scope, merged ? 'merged' : 'glb');
+  const children = node.glbPath ? childrenWithoutGlb(node.children) : node.children;
   // A .tscn graft always carries its name table, even while its inherited GLB has no object.
-  if (merged && node.uniqueNames) return [{ origin: 'merged', children: node.children, scope }];
-  return [inlineGroup(node.children, scope)];
+  if (merged && node.uniqueNames) return [{ origin: 'merged', children, scope }];
+  return [inlineGroup(children, scope)];
+}
+
+/** The children of a GLB root that has no object: each at its `index=`, then those that wait for one. */
+function childrenWithoutGlb(children: readonly LiveNode[]): readonly LiveNode[] {
+  if (children.every(({ index }) => index === undefined)) return children;
+  return [
+    ...addAtIndex([], ...children.filter(isDirectChild)),
+    ...children.filter((child) => !isDirectChild(child)),
+  ];
 }
 
 /**
@@ -618,7 +630,7 @@ export class LiveTree {
     this.rootGroups = [inlineGroup(this.seatedRoots, scope)];
   }
 
-  /** The root nodes of the loaded scene at `scenePath`, or undefined while it is not loaded. */
+  /** The root nodes of the scene at `scenePath`, undefined while it is not loaded. A GLB needs no load. */
   sceneNodes(scenePath: string): readonly TscnNode[] | undefined {
     return this.ownerScenes.getCached(scenePath)?.nodes;
   }
@@ -628,10 +640,7 @@ export class LiveTree {
     return this.ownerScenes.getCached(scenePath)?.editableInstances ?? [];
   }
 
-  /**
-   * Follows `trail` in the loaded scene at `scenePath`, where an instance holds the owner an
-   * `owner_uid_path=` names. A scene that is not loaded yet makes the trail wait.
-   */
+  /** Follows `trail` in the scene at `scenePath`. It waits for a `.tscn` to load. A GLB holds no ids. */
   followTrail(scenePath: string, trail: readonly number[]): TrailWalk {
     const scene = this.ownerScenes.getCached(scenePath);
     return scene

@@ -370,9 +370,20 @@ function rememberTrailFallback<N extends SceneNode<N>>(
   const end = idTrailEnd(origins, index, isPlaced);
   if (end === undefined) return;
   const target = tables.seated.get(origins[end.heading]!.node);
-  const path = target && fileSeatPath(tables, target);
+  if (target === undefined) return;
+  const path = fileSeatPath(tables, target);
   if (path === undefined) return;
-  seat.parentTrailFallback = end.kind === 'lands' ? { path } : { path, contentTrail: end.rest };
+  if (end.kind === 'lands') {
+    seat.parentTrailFallback = { path };
+    return;
+  }
+  // From the end, where the seat was just added.
+  const isOwnInstance = target.children.lastIndexOf(seat) !== -1;
+  seat.parentTrailFallback = {
+    path,
+    contentTrail: end.rest,
+    ...(isOwnInstance ? { entersOwnInstance: true } : {}),
+  };
 }
 
 /**

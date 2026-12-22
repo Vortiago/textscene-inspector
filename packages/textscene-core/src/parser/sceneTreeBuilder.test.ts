@@ -1117,7 +1117,19 @@ describe('seatScene trails that end inside instance content', () => {
     it('keeps the instance its trail would enter, with the rest of the trail', () => {
       const cap = seatScene(trailing([7, 3])).seated.get(nodes[3]!);
 
-      expect(cap?.parentTrailFallback).toEqual({ path: 'Player', contentTrail: [3] });
+      expect(cap?.parentTrailFallback).toEqual({
+        path: 'Player',
+        contentTrail: [3],
+        entersOwnInstance: true,
+      });
+    });
+
+    it('tells a trail into another instance of the same name from one into its own', () => {
+      const twins = [...nodes.slice(0, 3), instance('Player', 'Mid'), node('Cap', 'Player/Gone')];
+      const origins = originsOf(twins).map((origin, i) => (i === 3 ? { ...origin, uniqueId: 9 } : origin));
+      const cap = seatScene(withOrigin(origins, 4, { idTrail: [9, 3] })).seated.get(twins[4]!);
+
+      expect(cap?.parentTrailFallback).toEqual({ path: 'Mid/Player', contentTrail: [3] });
     });
 
     it('keeps no fallback where the trail names no heading', () => {

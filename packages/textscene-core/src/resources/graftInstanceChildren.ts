@@ -133,7 +133,8 @@ class Graft {
     const subPath = child.instanceSubPath!;
     const segments = this.table.walk(subPath, this.grafted);
     const inside = segments?.[0] === OUTSIDE ? null : segments;
-    const next = inside && this.seatedBelow(inside, stamped);
+    // The stamp is a copy, so it names the child that the instance holds (`withoutHostChildren`).
+    const next = inside && this.seatedBelow(inside, { ...stamped, reanchoredFrom: hostChildOf(child) });
     if (!inside || !next) {
       this.seatUnwalked(child, stamped, segments, key);
       return;

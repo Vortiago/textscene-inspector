@@ -7,6 +7,15 @@ export function seatOf(child: TscnNode): string[] {
   return child.instanceSubPath ? [...nodePathNames(child.instanceSubPath), child.name] : [child.name];
 }
 
+/**
+ * An override adds no node (packed_scene.cpp:280-283), and a deep child mounts below another node.
+ *
+ * @canonical Whether a child an instance node holds is a node right below it
+ */
+export function isDirectChild(child: TscnNode): boolean {
+  return !child.instanceSubPath && !child.overridesExistingNode;
+}
+
 /** How many names of `path` reach `child`, or 0 where the path leads elsewhere. */
 function reachOf(child: TscnNode, path: readonly string[]): number {
   if (!child.instanceSubPath) return child.name === path[0] ? 1 : 0;

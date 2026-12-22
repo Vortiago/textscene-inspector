@@ -407,6 +407,15 @@ describe('a heading whose parent= enters an instance and finds nothing there', (
     expect(pathsEnding(playerHost(gone('5', 'Player/Inner/Gone')), 'Cap')).toEqual(['Main/Mid/Cap']);
   });
 
+  it.each([
+    ['the instance that holds the nested one', `${PLAYER_ID}, 1`, 'Main/Player/Cap'],
+    ['the nested instance', `${PLAYER_ID}, ${INNER_ID}`, 'Main/Player/Inner/Cap'],
+    ['a node of the nested instance', `${PLAYER_ID}, ${INNER_ID}, 2`, 'Main/Player/Inner/Box/Cap'],
+    ['no node of the nested instance', `${PLAYER_ID}, ${INNER_ID}, 9999`, 'Main/Player_Inner_Gone#Cap'],
+  ])('ends for a walk that fails in a nested instance, where the trail finds %s', (_, trail, expected) => {
+    expect(pathsEnding(playerHost(gone(trail, 'Player/Inner/Gone')), 'Cap')).toEqual([expected]);
+  });
+
   it('follows the trail in the base of a root that inherits one, where no heading of the file holds the id', () => {
     const base = parseScene(`[gd_scene format=3]
 

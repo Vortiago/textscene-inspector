@@ -126,6 +126,10 @@ function seatFrame(frame: Frame, collapse: CollapseInstance, isFileRoot: boolean
     handOffDecisions.push(...(collapsed.handOffDecisions ?? []));
     const escapes = collapsed.escaped ?? [];
     if (escapes.length === 0) continue;
+    const hostChildren = new Set(escapes.map(({ child }) => hostChildOf(child)));
+    const stripped = withoutHostChildren(pending.node, hostChildren);
+    done.add(stripped);
+    tree = replacedAt(tree, pending.names, () => stripped);
     const placements = new Map<string, string>();
     for (const escape of escapes) {
       const at = seat(escape, pending.names);
@@ -134,12 +138,11 @@ function seatFrame(frame: Frame, collapse: CollapseInstance, isFileRoot: boolean
         placements.set(key, pathFrom(pending.names, at));
       }
     }
-    const hostChildren = new Set(escapes.map(({ child }) => hostChildOf(child)));
     // A seated child may have landed inside this instance, which the next scan then collapses again.
-    const current = nodeAt(tree, pending.names) ?? pending.node;
-    const stripped = withPlacements(withoutHostChildren(current, hostChildren), placements);
-    if (current === pending.node) done.add(stripped);
-    tree = replacedAt(tree, pending.names, () => stripped);
+    const current = nodeAt(tree, pending.names) ?? stripped;
+    const placed = withPlacements(current, placements);
+    if (current === stripped) done.add(placed);
+    tree = replacedAt(tree, pending.names, () => placed);
   }
 
   if (tree === frame.root.children && leftovers.length === 0)

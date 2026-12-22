@@ -73,8 +73,8 @@ export interface InstanceNames {
   readonly nested?: (node: LiveNode) => UniqueNamePaths | undefined;
   /** Follows the rest of an id trail in the sub-scene. */
   readonly followTrail: FollowTrail;
-  /** The last name of the path an id trail enters by. Absent where the file of the host follows the trail. */
-  readonly trailEntry?: string;
+  /** Whether the graft follows a host child's `parentTrailFallback`, and not the file of the host. */
+  readonly followsTrailFallback?: boolean;
 }
 
 /**

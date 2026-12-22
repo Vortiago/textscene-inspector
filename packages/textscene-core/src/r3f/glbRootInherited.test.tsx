@@ -219,6 +219,39 @@ describe('a parent_id_path into a scene whose root instances a GLB', () => {
     );
     expect(x('K')).toBe(13);
   });
+
+  const placesOfK = async (main: string, scenes: Record<string, string> = {}) => {
+    const parse = (text: string) => new TscnParser().parse(text);
+    const cached = Object.entries({ [BASE]: base, ...scenes }).map(([path, text]) => [path, parse(text)]);
+    const opened = parse(main);
+    const ctx = contextOver(opened, Object.fromEntries(cached), { [MODEL]: await modelOf('plain') });
+    return livePathsOf(liveTreeOf(opened.nodes, ctx)).filter((path) => path.endsWith('K'));
+  };
+
+  it('leaves a child at its GLB object where the trail enters another instance of the same name', async () => {
+    const main = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${BASE}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Inst" parent="." instance=ExtResource("1") unique_id=5]
+[node name="Group" type="Node3D" parent="."]
+[node name="Inst" parent="Group" instance=ExtResource("1") unique_id=6]
+${childByTrail('Inst/Part', '6, 77')}`;
+    expect(await placesOfK(main)).toEqual(['Root/Inst/Part/K']);
+  });
+
+  it('leaves a child at its GLB object where the trail enters an outer instance of the same name', async () => {
+    const outer = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${BASE}" id="1"]
+[node name="Outer" type="Node3D"]
+[node name="Inst" parent="." instance=ExtResource("1") unique_id=6]
+`;
+    const main = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${MID}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Inst" parent="." instance=ExtResource("1") unique_id=5]
+${childByTrail('Inst/Inst/Part', '5, 77')}`;
+    expect(await placesOfK(main, { [MID]: outer })).toEqual(['Root/Inst/Inst/Part/K']);
+  });
 });
 
 it.each([
@@ -249,6 +282,36 @@ it('orders the children of the instance among the GLB objects by the index each 
     (path) => /^Root\/Target\/([^/]+)$/.exec(path)?.[1] ?? []
   );
   expect(below).toEqual(['Part', 'K', 'Arm', 'Leg', 'Own', 'Own2']);
+});
+
+describe('the index= of a child of the instance, with no object of the GLB', () => {
+  const added = (name: string, parent: string, index?: number) =>
+    `[node name="${name}" type="Node3D" parent="${parent}"${index === undefined ? '' : ` index="${index}"`}]\n`;
+  const base = inheriting('', added('Own', '.') + added('Own2', '.'));
+  const siblings = added('Deep', 'Target/Part', 0) + added('Last', 'Target') + added('First', 'Target', 0);
+
+  it('orders the live tree while the GLB loads', () => {
+    const parse = (text: string) => new TscnParser().parse(text);
+    const main = parse(hostSource({ siblings, path: BASE }));
+    const ctx = contextOver(main, { [BASE]: parse(base) });
+    const below = livePathsOf(liveTreeOf(main.nodes, ctx)).flatMap(
+      (path) => /^Root\/Target\/([^/]+)$/.exec(path)?.[1] ?? []
+    );
+    expect(below.filter((name) => name !== 'Deep')).toEqual(['First', 'Own', 'Own2', 'Last']);
+  });
+
+  it('orders what the viewport draws where the GLB failed to load', async () => {
+    const { named, failLoad } = await mountHost('plain', { siblings }, base);
+    await failLoad('glbMeshes');
+    const order: string[] = [];
+    named('Target').traverse(({ name }) => order.push(name));
+    expect(order.filter((name) => /^(First|Own2?|Last)$/.test(name))).toEqual([
+      'First',
+      'Own',
+      'Own2',
+      'Last',
+    ]);
+  });
 });
 
 it('seats an override of a GLB object with no warning', async () => {

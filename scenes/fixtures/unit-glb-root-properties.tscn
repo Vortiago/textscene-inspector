@@ -2,6 +2,7 @@
 
 ; The variables: visible, top_level and a RemoteTransform3D, each on the root of an instanced GLB.
 ; glbRootClass.test.tsx checks each of them on a GLB with and without a skeleton.
+; No other golden: no other captured scene hides, detaches or relays the root of an instanced GLB.
 ; The left column stands at x = -1.2 in the world, whatever Moved says. The right column stands where its
 ; relay puts it. A cube or a figure in the middle column is a hidden root that draws. A cube or a figure at
 ; x = 0.6 is a root that its relay did not move.

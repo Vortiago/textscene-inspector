@@ -64,6 +64,7 @@ import {
   useParentSpaceFamily,
   WorldRoot,
 } from './parentSpaceScope.js';
+import { isDirectChild } from '../resources/childSeat.js';
 import { isAuthored, type LiveChildGroup } from './liveSceneTree.js';
 import { prefetchCsgModule } from './csg/csgModule.js';
 import { warn } from '@textscene/utils/logger';
@@ -210,11 +211,6 @@ function OwnResourceScope({ scope, children }: { scope: SceneScope; children: Re
   ) : (
     resources
   );
-}
-
-// Overrides add no node, and deep children mount under their GLB targets (packed_scene.cpp:280-283).
-function isDirectChild(child: TscnNode) {
-  return !child.instanceSubPath && !child.overridesExistingNode;
 }
 
 interface PlainNodeProps extends DispatchedNodeProps {
