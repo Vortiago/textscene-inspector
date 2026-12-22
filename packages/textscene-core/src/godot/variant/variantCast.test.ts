@@ -21,7 +21,7 @@ describe('castVariant', () => {
 
   it('reads an overflowing String as the infinity of its sign (ustring.cpp:2680)', () => {
     expect(castText('"1e400"', T.FLOAT)).toBe('inf');
-    expect(castText('"-1e400"', T.FLOAT)).toBe('-inf');
+    expect(castText('"-1e400"', T.FLOAT)).toBe('inf_neg');
   });
 
   it('booleanises a number and a string', () => {

@@ -47,12 +47,23 @@ export function floatLiteral(value: number): string {
   return withFloatPoint(componentLiteral(value));
 }
 
-/** `rtos_fix` with `p_compat`, as `write_to_string` defaults to it (variant_parser.h:163). */
-function compatComponent(value: number): string {
+/**
+ * `rtos_fix` with `p_compat`, as `write_to_string` defaults to it (variant_parser.h:163).
+ * @perFrame
+ */
+export function compatComponentLiteral(value: number): string {
   return value === -Infinity ? 'inf_neg' : componentLiteral(value);
 }
 
-const components = (values: readonly number[]) => values.map(compatComponent).join(', ');
+/**
+ * {@link floatLiteral} with `p_compat`.
+ * @perFrame
+ */
+export function compatFloatLiteral(value: number): string {
+  return withFloatPoint(compatComponentLiteral(value));
+}
+
+const components = (values: readonly number[]) => values.map(compatComponentLiteral).join(', ');
 const ints = (values: readonly (number | bigint)[]) => values.join(', ');
 const call = (name: string, body: string) => `${name}(${body})`;
 
@@ -105,7 +116,7 @@ function written(value: Variant, depth: number): string {
     case 'INT':
       return `${value.value}`;
     case 'FLOAT':
-      return withFloatPoint(compatComponent(value.value));
+      return compatFloatLiteral(value.value);
     case 'STRING':
       return `"${cEscapeMultiline(value.value)}"`;
     case 'STRING_NAME':

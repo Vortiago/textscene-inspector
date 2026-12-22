@@ -104,6 +104,20 @@ describe('strToVar', () => {
     ]);
   });
 
+  it.each([
+    'inf_neg',
+    'Vector2(inf_neg, inf)',
+    'Color(inf_neg, 0, nan, 1)',
+    'Plane(inf_neg, 0, 0, inf_neg)',
+    'PackedFloat32Array(inf_neg, 1)',
+    'PackedFloat64Array(inf_neg, inf, nan)',
+    'PackedVector2Array(inf_neg, 0)',
+    '[inf_neg]',
+    '{\ninf_neg: inf_neg\n}',
+  ])('writes the negative infinity of %s in the compatible spelling', (written) => {
+    expect(roundTrip(written)).toBe(written);
+  });
+
   it('reads a colour that runs to the end of the text as the end, so the text is not a value', () => {
     expect(readVariant('#ff8000')).toHaveProperty('error');
     expect(strToVar('[#ff8000]')).toEqual({

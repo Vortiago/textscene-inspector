@@ -3,7 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { typedArray } from './construct/typedContainer';
 import { variant } from './value/variant';
-import { componentLiteral, floatLiteral, variantToText } from './variantWriter';
+import {
+  compatComponentLiteral,
+  compatFloatLiteral,
+  componentLiteral,
+  floatLiteral,
+  variantToText,
+} from './variantWriter';
 
 describe('componentLiteral', () => {
   it('writes zero without its sign', () => {
@@ -58,6 +64,26 @@ describe('floatLiteral', () => {
 
   it('appends nothing to a spelling with a point, an exponent or no digits', () => {
     expect([0.5, Math.fround(1e-7), Infinity].map(floatLiteral)).toEqual(['0.5', '1e-07', 'inf']);
+  });
+});
+
+describe('the compatible spelling', () => {
+  // Printed by Godot 4.6.3: `var_to_str(-INF)`, `var_to_str(-0.0)` and the others.
+  it('names negative infinity inf_neg in a component and in a float', () => {
+    expect([-Infinity, Infinity, NaN, -0, 1].map(compatComponentLiteral)).toEqual([
+      'inf_neg',
+      'inf',
+      'nan',
+      '0',
+      '1',
+    ]);
+    expect([-Infinity, Infinity, NaN, -0, 1].map(compatFloatLiteral)).toEqual([
+      'inf_neg',
+      'inf',
+      'nan',
+      '0.0',
+      '1.0',
+    ]);
   });
 });
 
