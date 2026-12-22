@@ -1,8 +1,10 @@
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import { ruleCount } from '../godot/variant/intSlots.js';
+import type { RawNode } from '../parser/types.js';
 import type { ResourceRule } from './ResourceRuleRegistry.js';
 import { listWrittenIndices, writesPastCount } from './reportedIndices.js';
-import { armEmits, pastCountArm, type RuleArms } from './ruleArms.js';
+import { armDiagnostic, armEmits, pastCountArm, type RuleArms } from './ruleArms.js';
+import type { Diagnostic, RuleArm } from './types.js';
 
 type Properties = Readonly<Record<string, string>>;
 
@@ -56,7 +58,47 @@ export function droppedWriteMessages(
   ];
 }
 
-type CountedFamily = IndexedFamily & { readonly countKey: { readonly key: string } };
+/** A family whose length a property of its own object sets. */
+export type CountedFamily = IndexedFamily & { readonly countKey: { readonly key: string } };
+
+const HELPER_REFUSAL =
+  'PropertyListHelper::_get_property returns null for an index at or past the array length (property_list_helper.cpp:58)';
+
+/** @canonical A family that its owner's `PropertyListHelper` drops outside the array */
+export function droppedByHelper<F extends IndexedFamily>(family: F, noun: string): DroppingFamily<F> {
+  return { family, noun, refusal: HELPER_REFUSAL };
+}
+
+/** @canonical The items that a button forwards to its popup, whose `PropertyListHelper` drops them outside the array */
+export function droppedByPopup<F extends IndexedFamily>(family: F, popup: string): DroppingFamily<F> {
+  const refusal = `${family.owner} forwards the write to ${popup}, whose ${HELPER_REFUSAL}`;
+  return { family, noun: 'item', refusal };
+}
+
+/** @canonical A family whose `_set` opens with an index guard on `array`, the engine's name for the list */
+export function droppedByIndexGuard<F extends IndexedFamily>(
+  family: F,
+  noun: string,
+  array: string
+): DroppingFamily<F> {
+  const { owner, outOfBounds } = family;
+  const guard = `ERR_FAIL_INDEX_V(which, ${array}.size(), false)`;
+  return { family, noun, refusal: `${owner}::_set opens with ${guard} (${outOfBounds.at})` };
+}
+
+/** @canonical The diagnostics for the writes a counted family of `node` drops: past its count, or above the count key */
+export function droppedWriteReport(
+  node: RawNode,
+  dropping: DroppingFamily<CountedFamily>,
+  arm: RuleArm
+): Diagnostic[] {
+  const { key } = dropping.family.countKey;
+  const length = ruleCount(node.rawProperties[key]);
+  if (length === null) return [];
+  return droppedWriteMessages(dropping, node.rawProperties, { key, length }).map((message) =>
+    armDiagnostic(arm, node, message)
+  );
+}
 
 /** @canonical The Resource rule of a hand-rolled family that its section counts, reported on the count's line */
 export function droppedWriteRule(dropping: DroppingFamily<CountedFamily>, ruleName: string): ResourceRule {

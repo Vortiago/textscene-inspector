@@ -65,7 +65,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
           ruleName: 'springbonesimulator3d-setting-index-out-of-range',
           severity: 'error',
           nodeType: 'SpringBoneSimulator3D',
-          contains: ['1', 'setting_count (1)', 'spring_bone_simulator_3d.cpp:44'],
+          contains: ['1', 'length 1 that setting_count sets', 'spring_bone_simulator_3d.cpp:44'],
         }
       );
     });

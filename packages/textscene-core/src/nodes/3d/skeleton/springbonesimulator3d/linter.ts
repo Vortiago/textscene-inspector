@@ -12,7 +12,7 @@ import {
 } from '../../../../godot/classdb/indexedKey.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountReport } from '../shared/pastCount.js';
+import { droppedSettingReport } from '../shared/droppedSettings.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
 import { armEmits, pastCountArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
@@ -114,7 +114,11 @@ function readBool(raw: string | undefined, fallback: boolean): boolean {
 
 function checkSpringBoneSimulator3D(context: RuleContext): Diagnostic[] {
   const { node } = context;
-  const diagnostics = pastCountReport(node, SPRING_BONE_SIMULATOR_3D_SETTINGS, arms.settingIndexOutOfRange);
+  const diagnostics = droppedSettingReport(
+    node,
+    SPRING_BONE_SIMULATOR_3D_SETTINGS,
+    arms.settingIndexOutOfRange
+  );
   const rawProps = node.rawProperties;
 
   // Absent means zero: `LocalVector<SpringBone3DSetting *> settings`

@@ -7,7 +7,7 @@ import { listIndices, listWrittenIndices, unsatisfiedIndices } from '../../../..
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
 import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { TWO_BONE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountReport } from '../shared/pastCount.js';
+import { droppedSettingReport } from '../shared/droppedSettings.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { resolveTwoBoneSettingLeaf } from './linterParser.js';
 import { SecondaryDirection } from '../../../../godot/scene/skeletonModifier.js';
@@ -41,7 +41,7 @@ const SETTING_KEY_RE = familyKeyRegex(TWO_BONE_IK_3D_SETTINGS, '/(.*)$');
 
 function checkTwoBoneIK3D(context: RuleContext): Diagnostic[] {
   const { node } = context;
-  const diagnostics = pastCountReport(node, TWO_BONE_IK_3D_SETTINGS, arms.settingIndexOutOfRange);
+  const diagnostics = droppedSettingReport(node, TWO_BONE_IK_3D_SETTINGS, arms.settingIndexOutOfRange);
   const rawProps = node.rawProperties;
 
   // Absent means zero: `LocalVector<IKModifier3DSetting *> settings`

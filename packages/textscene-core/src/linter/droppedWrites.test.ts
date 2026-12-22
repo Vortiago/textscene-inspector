@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { droppedWriteMessages, droppedWriteRule, type DroppingFamily } from './droppedWrites.js';
+import {
+  droppedByHelper,
+  droppedByIndexGuard,
+  droppedByPopup,
+  droppedWriteMessages,
+  droppedWriteReport,
+  droppedWriteRule,
+  type DroppingFamily,
+} from './droppedWrites.js';
 import { SKIN_BINDS } from '../godot/classdb/handRolledFamilies.js';
+import { ITEM_LIST_ITEMS, OPTION_BUTTON_ITEMS } from '../godot/classdb/propertyListFamilies.js';
+import { pastCountArm } from './ruleArms.js';
 
 const BINDS: DroppingFamily<typeof SKIN_BINDS> = {
   family: SKIN_BINDS,
@@ -65,5 +75,76 @@ describe('droppedWriteRule', () => {
 
   it('reports nothing for a count its validator refuses', () => {
     expect(rule.check({ bind_count: '"six"', 'bind/0/bone': '0' })).toEqual([]);
+  });
+});
+
+describe('droppedWriteReport', () => {
+  const arm = pastCountArm(ITEM_LIST_ITEMS, 'test-index-out-of-range');
+  const items = droppedByHelper(ITEM_LIST_ITEMS, 'item');
+  const report = (rawProperties: Record<string, string>) =>
+    droppedWriteReport({ name: 'List', type: 'ItemList', children: [], rawProperties }, items, arm);
+
+  it('reports through the arm, on the node', () => {
+    expect(report({ 'item_0/text': '"a"' })).toEqual([
+      {
+        severity: 'error',
+        message:
+          'ItemList item index(es) 0 fall outside the length 0 that item_count sets. ' +
+          'PropertyListHelper::_get_property returns null for an index at or past the array length ' +
+          '(property_list_helper.cpp:58), so these item_<i>/… values are dropped on load.',
+        nodeName: 'List',
+        nodeType: 'ItemList',
+        ruleName: 'test-index-out-of-range',
+      },
+    ]);
+  });
+
+  it('reports a write past the count and a write above it apart', () => {
+    const found = report({ 'item_0/text': '"a"', item_count: '1', 'item_1/text': '"b"' });
+    expect(found.map(({ message }) => message)).toEqual([
+      expect.stringContaining('index(es) 1 fall outside the length 1'),
+      expect.stringContaining('index(es) 0 stand above item_count in the file'),
+    ]);
+  });
+
+  it('names each spelling once, whatever its leaves', () => {
+    const [found] = report({
+      item_count: '2',
+      'item_2/text': '"a"',
+      'item_2/icon': 'null',
+      'item_+3/icon': 'null',
+    });
+    expect(found?.message).toContain('index(es) 2, +3 fall');
+  });
+
+  // `int index = ….to_int()` (property_list_helper.cpp:57) keeps the low 32 bits.
+  it('measures the index Godot stores, not the number the text spells', () => {
+    expect(report({ item_count: '1', 'item_4294967296/text': '"a"' })).toEqual([]);
+  });
+
+  it('leaves a negative index to the dispatcher that already reports it', () => {
+    expect(report({ item_count: '0', 'item_-4/text': '"a"' })).toEqual([]);
+  });
+
+  it('says nothing for a count its own validator reports', () => {
+    expect(report({ item_count: 'inf', 'item_3/text': '"a"' })).toEqual([]);
+  });
+});
+
+describe('the refusal of a dropping family', () => {
+  it('names the popup a forwarded write reaches', () => {
+    expect(droppedByPopup(OPTION_BUTTON_ITEMS, 'its popup (option_button.cpp:168)').refusal).toBe(
+      'OptionButton forwards the write to its popup (option_button.cpp:168), whose ' +
+        'PropertyListHelper::_get_property returns null for an index at or past the array length ' +
+        '(property_list_helper.cpp:58)'
+    );
+  });
+
+  it('names the guard and the array it measures', () => {
+    expect(droppedByIndexGuard(SKIN_BINDS, 'bind', 'binds')).toEqual({
+      family: SKIN_BINDS,
+      noun: 'bind',
+      refusal: `Skin::_set opens with ERR_FAIL_INDEX_V(which, binds.size(), false) (${SKIN_BINDS.outOfBounds.at})`,
+    });
   });
 });

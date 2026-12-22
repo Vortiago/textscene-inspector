@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
-import { lint, node, scene } from '../../../../linter/testing/testkit';
-import { pastCountReport } from './pastCount.js';
+import { BONE_CONSTRAINT_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { pastCountArm } from '../../../../linter/ruleArms.js';
+import { lint, node, scene } from '../../../../linter/testing/testkit';
+import { droppedSettingReport } from './droppedSettings.js';
 import '../aimmodifier3d/index.linter.js';
 import '../limitangularvelocitymodifier3d/index.linter.js';
 
@@ -9,13 +10,18 @@ const reported = (type: string, ruleName: string, properties: Record<string, str
   lint(scene(node(type, properties))).filter((diagnostic) => diagnostic.ruleName === ruleName);
 
 it('states the engine refusal in the message', () => {
-  const [diagnostic] = reported('AimModifier3D', 'boneconstraint3d-setting-index-out-of-range', {
-    'settings/0/amount': 1,
-  });
+  const arm = pastCountArm(BONE_CONSTRAINT_3D_SETTINGS, 'test-index-out-of-range');
+  const aim = {
+    name: 'Aim',
+    type: 'AimModifier3D',
+    children: [],
+    rawProperties: { 'settings/0/amount': '1' },
+  };
+  const [diagnostic] = droppedSettingReport(aim, BONE_CONSTRAINT_3D_SETTINGS, arm);
   expect(diagnostic?.message).toBe(
-    'BoneConstraint3D setting index(es) 0 fall outside setting_count (0). BoneConstraint3D::_set ' +
-      'opens with ERR_FAIL_INDEX_V(which, settings.size(), false) (bone_constraint_3d.cpp:39), so no ' +
-      'setter runs and these settings/<i>/… values are silently dropped on load.'
+    'BoneConstraint3D setting index(es) 0 fall outside the length 0 that setting_count sets. ' +
+      'BoneConstraint3D::_set opens with ERR_FAIL_INDEX_V(which, settings.size(), false) ' +
+      '(bone_constraint_3d.cpp:39), so these settings/<i>/… values are dropped on load.'
   );
 });
 
@@ -25,7 +31,7 @@ it('names the element and the array of a chains family', () => {
     'limitangularvelocitymodifier3d-chain-index-out-of-range',
     { 'chains/0/root_bone_name': '"Hips"' }
   );
-  expect(diagnostic?.message).toContain('chain index(es) 0 fall outside chain_count (0).');
+  expect(diagnostic?.message).toContain('chain index(es) 0 fall outside the length 0 that chain_count sets.');
   expect(diagnostic?.message).toContain('ERR_FAIL_INDEX_V(which, chains.size(), false)');
 });
 
@@ -38,25 +44,10 @@ it('names each spelling of a past index', () => {
 });
 
 // A key with no leaf sets no value even in range, and the unknown-leaf validator reports it.
-it('reports no past-count write for a key with no leaf', () => {
+it('reports no dropped write for a key with no leaf', () => {
   const diagnostics = reported('AimModifier3D', 'boneconstraint3d-setting-index-out-of-range', {
     setting_count: 1,
     'settings/5/': 1,
   });
   expect(diagnostics).toEqual([]);
-});
-
-it('refuses a family with no count key', () => {
-  const family = {
-    owner: 'SoftBody3D',
-    prefix: 'attachments/',
-    indexParse: 'to_int',
-    countKey: { key: null, cite: 'soft_body_3d.cpp:178' },
-    outOfBounds: { policy: 'dropped', at: 'soft_body_3d.cpp:222' },
-  } as const;
-  const arm = pastCountArm(family, 'softbody3d-attachment-index-out-of-range');
-  const softBody = { name: 'SoftBody3D', type: 'SoftBody3D', children: [], rawProperties: {} };
-  expect(() => pastCountReport(softBody, family, arm)).toThrow(
-    'expected a count key on SoftBody3D attachments/'
-  );
 });

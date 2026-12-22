@@ -1,14 +1,7 @@
-/**
- * The indices of an indexed family that one diagnostic names: which, how many, and how spelled, the
- * error that refuses a negative one, and the diagnostic of a write past the family's count.
- */
 import { IS_VALID_INT_RE, stringToInt } from '../godot/string/string.js';
-import { ruleCount } from '../godot/variant/intSlots.js';
 import { visitIndexedKeys } from '../godot/classdb/indexedKey.js';
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
-import type { Diagnostic, ParseError, RuleArm } from './types.js';
-import type { RawNode } from '../parser/types.js';
-import { armDiagnostic } from './ruleArms.js';
+import type { ParseError } from './types.js';
 import { keyShapeError } from './validators/propertyError.js';
 
 /**
@@ -157,54 +150,6 @@ export function writesPastCount(
     if (index >= count) offending.set(indexText, index);
   });
   return offending.size === 0 ? null : { count, offending };
-}
-
-/** Null too where the family assigns past its length, has no count key, or has a malformed count. */
-function writesPastFamilyCount(
-  properties: Readonly<Record<string, string>>,
-  family: IndexedFamily
-): PastCountWrites | null {
-  const { countKey, outOfBounds } = family;
-  if (countKey.key === null || outOfBounds.policy === 'assigned') return null;
-  const count = ruleCount(properties[countKey.key]);
-  return count === null ? null : writesPastCount(properties, family, count);
-}
-
-const HELPER_DROPS_PAST_LENGTH =
-  'PropertyListHelper::_get_property (property_list_helper.cpp:58) returns null for an index >= the array length';
-
-/** Why `family`'s past-count writes are lost, when its owner's own helper drops them. */
-function droppedPastLength(family: IndexedFamily): string {
-  return (
-    `${HELPER_DROPS_PAST_LENGTH}, so ${family.owner} never calls the matching setter and ` +
-    `these ${family.prefix}<N>/… values are silently dropped on load.`
-  );
-}
-
-/** Why `family`'s past-count writes are lost, when its owner forwards them to `popup`, whose helper drops them. */
-export function droppedByPopup(family: IndexedFamily, popup: string): string {
-  return (
-    `${family.owner} forwards the write to ${popup}, whose ${HELPER_DROPS_PAST_LENGTH}, so no setter runs ` +
-    `and these ${family.prefix}<N>/… values are silently dropped on load.`
-  );
-}
-
-/**
- * The one diagnostic of a past-count rule: the writes `family` makes on `node` past its own count,
- * reported through `arm`. `firstSentence` receives the indices as {@link listWrittenIndices} names
- * them, and the count. `dropReason` follows it. Empty when the family drops no write.
- */
-export function pastCountDiagnostic(
-  node: RawNode,
-  family: IndexedFamily,
-  arm: RuleArm,
-  firstSentence: (indices: string, count: number) => string,
-  dropReason = droppedPastLength(family)
-): Diagnostic[] {
-  const pastCount = writesPastFamilyCount(node.rawProperties, family);
-  if (pastCount === null) return [];
-  const indices = listWrittenIndices(pastCount.offending);
-  return [armDiagnostic(arm, node, `${firstSentence(indices, pastCount.count)} ${dropReason}`)];
 }
 
 /**
