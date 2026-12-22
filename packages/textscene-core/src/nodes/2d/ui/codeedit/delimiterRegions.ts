@@ -179,7 +179,8 @@ export function isLineInDelimiter(
   let inRegion = region !== -1 && delimiters[region]!.type === type;
   const text = lines[line] ?? '';
 
-  for (const [key, value] of cache[line]!) {
+  const entries = cache[line]!;
+  for (const [index, [key, value]] of entries.entries()) {
     if (!inRegion) {
       if (value === -1 || delimiters[value]!.type !== type) break;
       region = value;
@@ -194,7 +195,8 @@ export function isLineInDelimiter(
 
     let endCol = key;
     if (value !== -1) {
-      const next = cache[line]!.find(([k]) => k > key);
+      // The cache line is sorted by column, so the entry after this one is the first past `key`.
+      const next = entries[index + 1];
       if (!next) return region;
       endCol = next[0];
     }

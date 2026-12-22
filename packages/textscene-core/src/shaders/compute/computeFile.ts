@@ -255,7 +255,8 @@ function withVersionDefines(lines: readonly StageLine[], defines: string): Stage
   spendCompileWork(replaced * lineCountOf(defines) * LINE_STEPS, position);
   return lines.flatMap((line) =>
     line.text.includes(VERSION_DEFINES)
-      ? line.text
+      ? // eslint-disable-next-line work/nested-loop-spends-work -- spent above as `replaced` times the lines of `defines`.
+        line.text
           .replaceAll(VERSION_DEFINES, defines)
           .split('\n')
           .map((text) => ({ ...line, text }))

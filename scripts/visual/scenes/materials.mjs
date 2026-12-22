@@ -7,6 +7,7 @@ export const MATERIAL_SCENES = [
   // The variables: live sampler pixels, Sprite3D draw size and frozen decal texels.
   { name: 'material-animated-texture', file: 'unit-material-animated-texture.tscn' },
   // The sky radiance of an AnimatedTexture panorama: the sphere lights from the shown frame.
+  // Chapter: an AnimatedTexture, beside the other animated texture goldens.
   { name: 'sky-animated-panorama', file: 'unit-sky-animated-panorama.tscn' },
   // `uv1_scale` on a clamped texture scales V from the image's top edge, as Godot's top-down V
   // does: the bottom third holds the clamped blue row. Godot 4.6.3: (477,420) rgb(0,0,255).
@@ -345,6 +346,7 @@ export const MATERIAL_SCENES = [
   // `surface_material_override/N` over a baked mesh's surface material. Surface
   // 1 is overridden and surface 0 is not, so a leak onto every surface, a
   // dropped override and a wrong index give three different images.
+  // Chapter: a surface material override, not ArrayMesh geometry.
   { name: 'arraymesh-surface-override', file: 'unit-arraymesh-surface-override.tscn' },
   // The saved format of an albedo ImageTexture: the same greys as Lum8, which has no sRGB view and
   // reads raw, over RGB8, which reads as sRGB. A format read the wrong way darkens or lifts a strip.

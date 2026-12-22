@@ -142,6 +142,7 @@ function substitutesBlueCharacter(
   for (const { characters } of style.blues) {
     for (const character of characters) {
       const glyph = face.glyphIndex(character.codePointAt(0)!);
+      // eslint-disable-next-line work/no-nested-scan -- blue strings are FreeType's fixed per-style tables
       if (lookups.some((lookup) => wouldSubstitute(gsub, lookup, glyph))) return true;
     }
   }

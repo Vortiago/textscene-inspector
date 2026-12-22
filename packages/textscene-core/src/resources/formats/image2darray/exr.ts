@@ -56,6 +56,7 @@ function redOnlyAsLuminance(bytes: ArrayBuffer): ArrayBuffer | null {
 function indexOf(bytes: Uint8Array, pattern: Uint8Array): number {
   const last = bytes.length - pattern.length;
   for (let start = 0; start <= last; start++) {
+    // eslint-disable-next-line work/no-nested-scan -- `pattern` is the 7-byte `chlist` marker, and `every` stops at the first mismatch
     if (pattern.every((byte, offset) => bytes[start + offset] === byte)) return start;
   }
   return -1;

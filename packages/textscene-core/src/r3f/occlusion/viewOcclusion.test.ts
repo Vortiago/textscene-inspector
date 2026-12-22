@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import { occluderMesh } from '../../godot/scene/occluder';
 import { fireSceneRender } from '../testing/fireSceneRender';
 import { manualCameraAt } from '../testing/renderScene';
@@ -150,5 +150,53 @@ describe('the occlusion cull in a frame profile', () => {
     );
 
     expect(stepCpuMs(stats).map(([step]) => step)).toContain('Occlusion culling');
+  });
+});
+
+describe('occludeInstances', () => {
+  let camera: ReturnType<typeof manualCameraAt>;
+  beforeEach(() => {
+    camera = manualCameraAt({ x: 0, y: 0, z: 10 });
+  });
+
+  it('clears the mark of an instance outside any viewport render', async () => {
+    const scene = await walledScene();
+    const marked = cubeAt(-5);
+    marked.isOccluded = true;
+
+    occludeInstances(scene, new Map([[marked, null]]), camera, null, cpuOnlyRenderer());
+
+    expect(marked.isOccluded).toBe(false);
+  });
+
+  it('clears the mark of an instance in a scene with no occluder', () => {
+    const marked = cubeAt(-5);
+    marked.isOccluded = true;
+
+    drawWorld({ viewport: CULLING, shadowAtlas: null, canvasView: null }, () =>
+      occludeInstances(new THREE.Scene(), new Map([[marked, null]]), camera, null, cpuOnlyRenderer())
+    );
+
+    expect(marked.isOccluded).toBe(false);
+  });
+
+  it('occludes an instance behind the occluder of a scene it is given', async () => {
+    const scene = await walledScene();
+    const behind = cubeAt(-5);
+    const target = new THREE.WebGLRenderTarget(256, 144);
+    camera.updateMatrixWorld();
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+
+    drawWorld({ viewport: CULLING, shadowAtlas: null, canvasView: null }, () =>
+      occludeInstances(scene, new Map([[behind, null]]), camera, target, cpuOnlyRenderer())
+    );
+
+    expect(behind.isOccluded).toBe(true);
+  });
+
+  it('occludes nothing from an empty map', async () => {
+    const scene = await walledScene();
+
+    expect(() => occludeInstances(scene, new Map(), camera, null, cpuOnlyRenderer())).not.toThrow();
   });
 });

@@ -80,8 +80,11 @@ function viewportPlaces(passes: readonly ViewportPassDependency[]): Map<string, 
   const places = new Map<string, ViewportPlace>();
   for (const { id } of passes) {
     const chain = [id];
-    for (let up = enclosing.get(id); up && !chain.includes(up.id); up = enclosing.get(up.id))
+    const inChain = new Set(chain);
+    for (let up = enclosing.get(id); up && !inChain.has(up.id); up = enclosing.get(up.id)) {
       chain.push(up.id);
+      inChain.add(up.id);
+    }
     places.set(id, { level: chain.length - 1, treeOrder: placedOrDerived(chain, byId, enclosing) });
   }
   return places;
@@ -125,6 +128,7 @@ function findCycles(passes: readonly ViewportPassDependency[]): ViewportPassCycl
     for (const dep of dependsOn.get(id) ?? []) {
       if (!dependsOn.has(dep)) continue; // A dangling reference has nothing to order against.
       if (state.get(dep) === 'visiting') {
+        // eslint-disable-next-line work/no-nested-scan -- it runs only on a back edge, once for each cycle it reports.
         const cycleStart = stack.indexOf(dep);
         cycles.push({ sampler: id, path: [...stack.slice(cycleStart), dep] });
         continue;
