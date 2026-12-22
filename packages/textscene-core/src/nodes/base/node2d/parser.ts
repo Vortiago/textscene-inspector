@@ -8,7 +8,7 @@
 import { instanceShaderParameters } from '../../../godot/scene/instanceShaderParameters';
 import type { ParsedHeading } from '../../../parser/utils';
 import { parseColor } from '../../../utils/colorParser';
-import { enumOr, floatOr, intOr, vec2Or, parseHeadingIndex } from '../../../parser/valueParsers';
+import { floatOr, intOr, vec2Or, parseHeadingIndex } from '../../../parser/valueParsers';
 import { TRANSFORM2D_SLOT_RE, matchedFloat, allFinite } from '../../../godot/variant/number.js';
 import { degToRad } from '../../../godot/math/math.js';
 import { transform2DDecompose, type Transform2DColumns } from '../../../godot/math/transform2d.js';
@@ -16,13 +16,13 @@ import { warn } from '@textscene/utils/logger';
 import type { Node2DProperties } from './types';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
-import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem.js';
-import { parseClipChildrenMode } from '../../canvasitem/shared/clipChildrenMode';
+import {
+  parseClipChildrenMode,
+  parseTextureFilter,
+  parseTextureRepeat,
+  parseZIndex,
+} from '../../canvasitem/shared/canvasItemSetters';
 import { DEFAULT_VISIBILITY_LAYER } from '../../../godot/rendering/canvasCull';
-
-/** The setters refuse a value past `TEXTURE_FILTER_MAX` or `TEXTURE_REPEAT_MAX` (`canvas_item.cpp`), so it keeps PARENT_NODE. */
-const TEXTURE_FILTERS = Object.values(CanvasItemTextureFilter);
-const TEXTURE_REPEATS = Object.values(CanvasItemTextureRepeat);
 
 export function parseNode2D(heading: ParsedHeading, properties: Record<string, string>): Node2DProperties {
   const name = heading.attributes.name || '';
@@ -61,7 +61,7 @@ export function parseNode2D(heading: ParsedHeading, properties: Record<string, s
     rotation,
     scale,
     skew,
-    z_index: intOr(properties.z_index, 0),
+    z_index: parseZIndex(properties.z_index, `${label}.z_index`),
     z_as_relative:
       properties.z_as_relative === undefined ? true : boolSlotValue(properties.z_as_relative) !== false,
     show_behind_parent: boolSlotValue(properties.show_behind_parent) === true,
@@ -78,18 +78,8 @@ export function parseNode2D(heading: ParsedHeading, properties: Record<string, s
       `${label}.visibility_layer`,
       'uint32'
     ),
-    texture_filter: enumOr(
-      properties.texture_filter,
-      CanvasItemTextureFilter.PARENT_NODE,
-      TEXTURE_FILTERS,
-      `${label}.texture_filter`
-    ),
-    texture_repeat: enumOr(
-      properties.texture_repeat,
-      CanvasItemTextureRepeat.PARENT_NODE,
-      TEXTURE_REPEATS,
-      `${label}.texture_repeat`
-    ),
+    texture_filter: parseTextureFilter(properties.texture_filter, `${label}.texture_filter`),
+    texture_repeat: parseTextureRepeat(properties.texture_repeat, `${label}.texture_repeat`),
     y_sort_enabled: boolSlotValue(properties.y_sort_enabled) === true,
     y_sort_origin: properties.y_sort_origin !== undefined ? floatOr(properties.y_sort_origin, 0) : 0,
     ...(properties.material !== undefined ? { materialPath: properties.material } : {}),

@@ -33,6 +33,14 @@ describe('parseTileMap', () => {
   // `String::is_valid_int()` (property_list_helper.cpp:125), which takes `+` as
   // readily as `-` (ustring.cpp:4752). `_get_property` then refuses a negative
   // index (:58).
+  it('keeps the default z_index of a layer for a value set_z_index refuses (tile_map.cpp:375-377)', () => {
+    const { layers } = parseTileMap(heading('TileMap', { name: 'Map', parent: '.' }), {
+      'layer_0/z_index': '4097',
+      'layer_1/z_index': '-4096',
+    });
+    expect(layers.map((layer) => layer.zIndex)).toEqual([0, -4096]);
+  });
+
   it('resolves a layer index the way is_valid_int does', () => {
     const result = parseTileMap(heading('TileMap', { name: 'Map', parent: '.' }), {
       'layer_0/name': '"Ground"',

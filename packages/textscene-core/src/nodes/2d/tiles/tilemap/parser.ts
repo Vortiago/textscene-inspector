@@ -10,6 +10,7 @@ import { boolOr, intOr } from '../../../../parser/valueParsers';
 import { tileMapLayerVector } from '../shared/layerVector';
 import { parseColor } from '../../../../utils/colorParser';
 import { decodeLegacyTileData } from '../shared/tileData';
+import { parseZIndex } from '../../../canvasitem/shared/canvasItemSetters';
 import { renderingQuadrantSizeOr } from '../shared/renderingQuadrantSize';
 import type { TileMapLayerData, TileMapProperties } from './types';
 import { tileMapLayerNames } from './layerNames';
@@ -57,7 +58,7 @@ function parseLayer(name: string, props: ReadonlyMap<string, string>, format: nu
   const layer: TileMapLayerData = {
     name,
     enabled: boolOr(props.get('enabled'), true),
-    zIndex: intOr(props.get('z_index'), 0),
+    zIndex: parseZIndex(props.get('z_index'), `${name}.z_index`),
     ySortEnabled: boolOr(props.get('y_sort_enabled'), false),
     ySortOrigin: intOr(props.get('y_sort_origin'), 0),
     cells: tileData ? decodeLegacyTileData(tileData, format) : [],
