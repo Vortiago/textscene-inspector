@@ -40,15 +40,16 @@ remote_path = NodePath("../Model")`);
   expect(liveClassOf(model.step.node)).toBe('Node');
 });
 
-// skeleton_3d.cpp:274-285, physical_bone_simulator_3d.cpp:366-380
+const SIMULATOR = '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Model/Skeleton3D"]\n';
+const bodyUnder = (parent: string) =>
+  `[node name="Hip" type="PhysicalBone3D" parent="Model/Skeleton3D${parent}"]\nbone_name = "Hip"\n`;
+
+// physical_bone_simulator_3d.cpp:366-380, skeleton_3d.cpp:274-285
 it.each([
-  ['a simulator', 'Model/Skeleton3D/Simulator'],
-  ["the skeleton's own simulator", 'Model/Skeleton3D'],
-])('runs the pose pass of an imported rig where %s seats a body', async (_, parent) => {
-  const { tree } =
-    await rigScene(`[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Model/Skeleton3D"]
-[node name="Hip" type="PhysicalBone3D" parent="${parent}"]
-bone_name = "Hip"`);
+  ['a simulator', SIMULATOR + bodyUnder('/Simulator')],
+  ["the skeleton's own simulator", bodyUnder('')],
+])('runs the pose pass of an imported rig where %s seats a body', async (_, nodes) => {
+  const { tree } = await rigScene(nodes);
   const projected = poseTree(tree);
   const rig = projected.at('Root/Model/Skeleton3D')!;
   expect(posedSkeletonOf(rig, projected, runPass(liveNodePatches, tree)).hasModifiers).toBe(true);

@@ -24,6 +24,7 @@ function nodeReadOf(reads: readonly NodeRead[], modifierPath: string, target: st
 
 export interface Modifiers {
   edits: PoseModifier[];
+  /** The modifier nodes whose pass may write the pose: a reads-only one is left out. */
   nodes: TscnNode[];
   skeletonGlobal: Transform3D | null;
   reads: NodeRead[];
@@ -48,16 +49,25 @@ interface ModifierNode {
 
 export function modifierNodesOf(skeleton: LiveLink, tree: LiveTree): ModifierNode[] {
   const children: ModifierNode[] = [];
+  let holdsBody = false;
   tree.fold<void, void>(
     undefined,
     (link) => {
       const reader = poseModifierOf(link.step.node.type);
       if (reader) children.push({ link, reader });
+      else holdsBody ||= liveClassOf(link.step.node) === 'PhysicalBone3D';
     },
     skeleton
   );
+  const { animatePhysicalBones } = skeleton.step.node.properties as Skeleton3DProperties;
+  if (holdsBody && animatePhysicalBones) children.push({ link: skeleton, reader: readOwnSimulator });
   return children;
 }
+
+const OWN_SIMULATOR: PoseModifier = { influence: 1, readsOnly: true, edit() {} };
+/** The simulator each Skeleton3D adds as its last child (`skeleton_3d.cpp:274-285`), on its bodies. */
+const readOwnSimulator: PoseModifierReader = () => OWN_SIMULATOR;
+readOwnSimulator.readsOnly = true;
 
 /** @canonical The pose modifiers of a live Skeleton3D and the transforms they read */
 export function modifiersOf(
@@ -88,22 +98,11 @@ export function modifiersOf(
         return global;
       },
     });
-    modifiers.nodes.push(step.node);
+    if (!reader.readsOnly) modifiers.nodes.push(step.node);
     if (edit?.play) edit.source = { path: modifierPath, properties: step.node.properties };
     if (edit) modifiers.edits.push(edit);
   }
-  if (ownSimulatorSeats(skeleton, tree)) modifiers.edits.push(OWN_SIMULATOR);
   return modifiers;
-}
-
-/** The simulator each Skeleton3D adds as its last child (`skeleton_3d.cpp:274-285`): it moves no bone. */
-const OWN_SIMULATOR: PoseModifier = { influence: 1, readsOnly: true, edit() {} };
-
-/** Whether the own simulator is active and holds a body, which reads the pose after every modifier. */
-function ownSimulatorSeats(skeleton: LiveLink, tree: LiveTree): boolean {
-  if (!(skeleton.step.node.properties as Skeleton3DProperties).animatePhysicalBones) return false;
-  const isBody = (link: LiveLink) => liveClassOf(link.step.node) === 'PhysicalBone3D';
-  return tree.fold<void, boolean>(undefined, isBody, skeleton).includes(true);
 }
 
 export function readsHold(

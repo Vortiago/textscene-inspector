@@ -710,6 +710,21 @@ ${child}`);
     expect(posedWith('animate_physical_bones = false\n' + OWN_BODY).hasModifiers).toBe(false);
   });
 
+  it('counts a simulator again once it turns active on a skeleton it posed before (edge case)', () => {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${SIMULATOR}active = false`);
+    const posed = () => {
+      const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+      return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
+    };
+    expect(posed().hasModifiers).toBe(false);
+    (main.nodes[0]!.children[0]!.children[0]!.properties as { active: boolean }).active = true;
+    expect(posed().hasModifiers).toBe(true);
+  });
+
   it('reads a global pose from before the modifiers', () => {
     expect(posedWith(COPY).globalPoseBeforeModifiers(1)).toEqual(posedWith('').globalPose(1));
   });

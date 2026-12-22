@@ -21,6 +21,8 @@ export const readPhysicalBoneSimulator: PoseModifierReader = (node) => {
   };
 };
 
+readPhysicalBoneSimulator.readsOnly = true;
+
 /** The global pose of `bone` at `simulator` in its last pass over `poses`, else the one `poses` holds. */
 export function globalPoseAtSimulator(poses: BonePoses, simulator: TscnNode, bone: number): Transform3D {
   const atSimulator = globalPosesAtSimulator(poses).get(simulator);

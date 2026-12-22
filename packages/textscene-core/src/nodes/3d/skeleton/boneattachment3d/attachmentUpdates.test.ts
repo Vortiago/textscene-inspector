@@ -10,6 +10,8 @@ import { ModifierPlayback } from '../../skeleton3d/skeletonPose';
 import type { BoneSample } from '../../skeleton3d/poseSample';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import '../copytransformmodifier3d/index.r3f';
+import '../physicalbonesimulator3d/index';
+import '../physicalbonesimulator3d/index.r3f';
 
 function driver(name: string, parent: string, bone: number, x: number) {
   return `[node name="${name}" type="BoneAttachment3D" parent="${parent}"]
@@ -163,6 +165,21 @@ bone_idx = 0
     expect([0, 1, 2, 3].map((i) => poses.globalPose(i).origin.x)).toEqual([980, 3, 4, 5]);
     expect(poses.skin.matrices[0]!.origin.x).toBe(980);
     expect(runPass(seatBoneAttachments, tree).get('Root/Rig/Seat0')!.localUnder(null).origin.x).toBe(980);
+  });
+
+  // skeleton_3d.cpp:274-285, 1152-1164: the skeleton's own simulator already holds the restore open.
+  it.each(['true', 'false'])('keeps the self-driven pose beside a simulator with active = %s', (active) => {
+    const simulator = `[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Rig"]\nactive = ${active}\n`;
+    const scene =
+      rigWith(4) +
+      fromRider(0).replace('bone_idx = 1', 'bone_idx = 0') +
+      fromRider(2) +
+      fromRider(1) +
+      driver('Driver', 'Rig', 1, 3) +
+      simulator;
+    const tree = liveTreeOfText(scene);
+    const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
+    expect([0, 1, 2, 3].map((i) => poses.globalPose(i).origin.x)).toEqual([980, 3, 4, 5]);
   });
 
   const ribbon =
