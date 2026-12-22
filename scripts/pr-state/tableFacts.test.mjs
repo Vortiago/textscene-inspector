@@ -211,6 +211,52 @@ describe('gitFacts', () => {
     expect(isChangedSince(reviewed, 'near.test.ts')).toBe(false);
   });
 
+  it('counts a check that only main edits after a rebase as not extended', () => {
+    const { git, commit, factsNow } = pullRequest();
+    const lines = (first, last) => `${first}\n${'the same\n'.repeat(9)}${last}\n`;
+    git('checkout', '-q', 'main');
+    commit('both.test.ts', lines('one', 'two'));
+    git('checkout', '-q', '-B', 'topic');
+    const reviewed = commit('both.test.ts', lines('one', 'the branch'));
+    git('checkout', '-q', 'main');
+    git('update-ref', 'refs/remotes/origin/main', commit('both.test.ts', lines('main', 'two')));
+    git('checkout', '-q', '-B', 'topic', 'main');
+    git('cherry-pick', reviewed);
+    commit('c.ts');
+    git('reset', '-q', '--soft', 'HEAD~1');
+    git('commit', '-q', '--amend', '--no-edit');
+    expect(factsNow().isChangedSince(reviewed, 'both.test.ts')).toBe(false);
+  });
+
+  it('counts no squash of the reviewed commits, and one that holds a fix too', () => {
+    const { git, commit, base, fix: reviewed, factsNow } = pullRequest();
+    git('checkout', '-q', '-B', 'topic', reviewed);
+    git('reset', '-q', '--soft', base);
+    git('commit', '-q', '-m', 'one commit');
+    const squash = git('rev-parse', 'HEAD');
+    expect(factsNow().isLaterCommit(reviewed, squash)).toBe(false);
+    const fix = commit('b.ts', 'export const isFixed = true;\n');
+    expect(factsNow().isLaterCommit(reviewed, fix)).toBe(true);
+  });
+
+  it('counts no squash of the last reviewed commits above one that stays', () => {
+    const { git, commit, fix: kept, factsNow } = pullRequest();
+    commit('b.ts', 'export const isDrawn = true;\n');
+    const reviewed = commit('c.ts');
+    git('checkout', '-q', '-B', 'topic', reviewed);
+    git('reset', '-q', '--soft', kept);
+    git('commit', '-q', '-m', 'one commit');
+    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
+  });
+
+  it('counts no rebased copy of a commit that changes no text', () => {
+    const { git, commit, factsNow } = pullRequest();
+    const reviewed = commit('box.png', '\0one');
+    git('checkout', '-q', '-B', 'topic', 'main');
+    git('cherry-pick', `${reviewed}~2..${reviewed}`);
+    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
+  });
+
   it('counts an amend of the reviewed commit that holds a fix', () => {
     const { git, commit, reviewed, factsNow } = pullRequest();
     git('checkout', '-q', '-B', 'topic', reviewed);

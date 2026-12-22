@@ -1,5 +1,5 @@
 import { git, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
-import { hunksOf, PLAIN_DIFF } from '../gitDiff.mjs';
+import { contentEdits, hunksOf, PLAIN_DIFF } from '../gitDiff.mjs';
 import { readChangedLines } from '../review-local/changedLines.mjs';
 import { testReference } from './namedTests.mjs';
 
@@ -16,6 +16,8 @@ export function testsNamedIn({ family, findings, checks }) {
   ];
   return cells.map(testReference).filter(Boolean);
 }
+
+const linesIn = (text) => text.split('\n').filter(Boolean);
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
 
@@ -56,19 +58,31 @@ function changedRangeTest(base, commit, run) {
   };
 }
 
-const NO_EDIT = JSON.stringify([]);
+/**
+ * The lines each file loses and gets between two commits, wherever they stand, or the hashes of a binary one.
+ *
+ * @returns {Map<string, string>}
+ */
+function editsBetween(from, to, run) {
+  const range = ['--no-renames', from, to];
+  const edits = contentEdits(run('diff', '--raw', '--no-abbrev', ...range));
+  const hunks = Map.groupBy(hunksOf(run('diff', '-U0', ...PLAIN_DIFF, ...range)), ({ path }) => path);
+  for (const [path, ofFile] of hunks) {
+    if (edits.has(path)) edits.set(path, ofFile.flatMap(({ body }) => body).join('\n'));
+  }
+  return edits;
+}
 
-/** The lines that a commit removes and adds, whatever stands around them. A merge has none of its own. */
-const editTextOf = (commit, run) =>
-  JSON.stringify(
-    hunksOf(run('show', '--format=', '-U0', '--no-renames', ...PLAIN_DIFF, commit)).map(({ path, body }) => [
-      path,
-      ...body,
-    ])
-  );
-
-/** The files that each commit edits: of a merge, those it leaves other than git merges them. */
-const OWN_EDITS = ['log', '--no-walk', '--format=', '--name-only', '--no-renames', '--remerge-diff'];
+/** Tells whether a commit of `head` only repeats what the reviewed `commit` held, under another hash. */
+function rewriteTest({ commit, head, base }, run) {
+  const editText = (from, to) => JSON.stringify([...editsBetween(from, to, run)]);
+  const rewritten = linesIn(run('rev-list', commit, `^${head}`, `^${base}`));
+  if (rewritten.length === 0) return () => false;
+  const fork = run('merge-base', commit, head);
+  // A rebase and an amend repeat one commit, and a squash repeats all of them since the fork.
+  const edits = new Set(rewritten.flatMap((old) => [editText(`${old}^`, old), editText(fork, old)]));
+  return (later) => edits.has(editText(`${later}^`, later));
+}
 
 /**
  * What git says about the commits and the files a table names, for the change from `base` to `head`.
@@ -76,33 +90,23 @@ const OWN_EDITS = ['log', '--no-walk', '--format=', '--name-only', '--no-renames
  * @returns {Omit<import('./tableFaults.mjs').Facts, 'passedCases' | 'testFaults' | 'scripts'>}
  */
 export function gitFacts({ base, head }, run = git) {
-  const linesOf = (...args) =>
-    run(...args)
-      .split('\n')
-      .filter(Boolean);
   const isKnownCommit = perCommit((commit) => holdsCommit(commit, run));
-  const editText = perCommit((commit) => editTextOf(commit, run));
+  const editsAt = perCommit((commit) => editsBetween(run('merge-base', base, commit), commit, run));
   const commitsAfter = perCommit((commit) => {
-    if (!isKnownCommit(commit)) return linesOf('rev-list', head, `^${base}`);
-    const rebasedAway = linesOf('rev-list', `^${head}`, commit, `^${base}`).map(editText);
-    // A rebase copies each commit. Git's own test, `--cherry-pick`, compares the lines around an edit too.
-    const isCopy = (later) => editText(later) !== NO_EDIT && rebasedAway.includes(editText(later));
-    const added = linesOf('rev-list', head, `^${commit}`, `^${base}`);
-    return rebasedAway.length > 0 ? added.filter((later) => !isCopy(later)) : added;
-  });
-  const pathsEditedAfter = perCommit((commit) => {
-    const commits = commitsAfter(commit);
-    return new Set(commits.length > 0 ? linesOf(...OWN_EDITS, ...commits) : []);
+    if (!isKnownCommit(commit)) return linesIn(run('rev-list', head, `^${base}`));
+    const isRewrite = rewriteTest({ commit, head, base }, run);
+    return linesIn(run('rev-list', head, `^${commit}`, `^${base}`)).filter((later) => !isRewrite(later));
   });
   const pathsDiffering = perCommit(
-    (commit) => new Set(linesOf('diff', '--name-only', '--no-renames', commit, head))
+    (commit) => new Set(linesIn(run('diff', '--name-only', '--no-renames', commit, head)))
   );
   const isRangeChanged = perCommit((commit) => changedRangeTest(base, commit, run));
   return {
     isKnownCommit,
     isOnChangedLine: ({ commit, lines }) => !lines || !isKnownCommit(commit) || isRangeChanged(commit)(lines),
-    // An amend edits the paths of the whole commit, and a merge of main changes the text of other paths.
-    isChangedSince: (commit, path) => pathsEditedAfter(commit).has(path) && pathsDiffering(commit).has(path),
+    // Main changes the text of a file, and a new base changes the edit of one that nobody touched.
+    isChangedSince: (commit, path) =>
+      pathsDiffering(commit).has(path) && editsAt(commit).get(path) !== editsAt(head).get(path),
     isChangedByPullRequest: (path) => pathsDiffering(base).has(path),
     isLaterCommit: (commit, sha) =>
       COMMIT.test(sha) && commitsAfter(commit).some((later) => later.startsWith(sha)),

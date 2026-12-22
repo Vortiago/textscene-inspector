@@ -38,6 +38,7 @@ describe('staleNameFindings', () => {
   it.each([
     ["@typedef {import('./sceneDrawer.mjs').SceneDrawer} SceneDrawer", ''],
     ["@import { SceneDrawer } from './sceneDrawer.mjs'", ''],
+    ["@import { SceneDrawer as Drawer } from './sceneDrawer.mjs'", ''],
     ["@typedef {import('./sceneDrawer.mjs').SceneDrawer} SceneDrawer", 'export {};\n'],
   ])('passes a moved name that "%s" declares', (tag, rest) => {
     const base = 'class SceneDrawer {}\n';
@@ -53,6 +54,17 @@ describe('staleNameFindings', () => {
     }
   );
 
+  it('passes a name that the type of a parameter declares for a field', () => {
+    const head =
+      '/** @param {{ frameCount: number }} stats */\nexport const draw = (stats) => send(stats);\n';
+    expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toEqual([]);
+  });
+
+  it('fails a removed parameter that a tag still names', () => {
+    const head = '/** @param {number} frameCount */\nexport const draw = () => send();\n';
+    expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toHaveLength(1);
+  });
+
   it('fails the name of a JSDoc type that the change removed', () => {
     const base = '/** @typedef {object} SceneDrawer */\n\nexport const draw = () => {};\n';
     const head = '// Wraps a SceneDrawer.\nexport const draw = () => {};\n';
@@ -67,9 +79,14 @@ describe('staleNameFindings', () => {
     }
   );
 
-  it('fails a removed name at the end of a sentence, or beside another one (edge case)', () => {
-    const head = '// Draws as paintScene.\n\n// Draws as paintScene/drawScene do.\nfunction draw(scene) {}\n';
-    expect(staleNamesIn(head).map(({ line }) => line)).toEqual([1, 3]);
+  it('fails a removed name before a stop, a slash or a method call (edge case)', () => {
+    const comments = [
+      'Draws as paintScene.',
+      'Draws as paintScene/drawScene do.',
+      'Reads paintScene.json() once.',
+    ];
+    const head = `${comments.map((text) => `// ${text}\n\n`).join('')}function draw(scene) {}\n`;
+    expect(staleNamesIn(head).map(({ line }) => line)).toEqual([1, 3, 5]);
   });
 
   it('passes a name the code still holds', () => {

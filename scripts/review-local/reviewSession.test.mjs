@@ -24,10 +24,12 @@ describe('reviewArguments', () => {
   });
 
   it('allows the read-only tools alone, and no server of the host', () => {
-    const tools = valueOf(args, '--allowedTools').split(',');
-    expect(tools).toContain('Read');
-    expect(tools).toContain('Bash(git diff:*)');
-    expect(tools.filter((tool) => /^(?:mcp__|Bash\((?!git )|Edit|Write)/.test(tool))).toEqual([]);
+    const git = ['diff', 'log', 'show', 'merge-base', 'rev-parse', 'status', 'blame'];
+    expect(valueOf(args, '--allowedTools').split(',')).toEqual([
+      ...['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'],
+      ...git.map((command) => `Bash(git ${command}:*)`),
+      'Bash(git fetch origin +HEAD:refs/code-review/origin-head)',
+    ]);
     expect(args).toContain('--strict-mcp-config');
   });
 
@@ -40,9 +42,20 @@ describe('reviewArguments', () => {
       'expected the claude_args of the step "claude" in the review workflow'
     );
   });
+
+  it('names the argument that the workflow lacks', () => {
+    expect(() => reviewArguments(workflow.replace('--model opus', '--model=opus'), 'main')).toThrow(
+      'expected --model in the claude_args of the review workflow'
+    );
+  });
 });
 
 describe('reviewPrompt', () => {
+  it('asks for the level of the GitHub review', () => {
+    const [level] = /\/code-review \w+/.exec(reviewPrompt({ base: 'b1', head: 'h1', files: [] }));
+    expect(workflow).toContain(`prompt: '${level} --comment`);
+  });
+
   it('asks for the small findings too, over the files of one group', () => {
     const prompt = reviewPrompt({ base: 'b1', head: 'h1', files: ['a/one.ts', 'b/two.ts'] });
     expect(prompt.split('\n')[0]).toBe('/code-review high --include-nits --max-findings all b1...h1');
@@ -246,11 +259,18 @@ describe('parseReviewAnswer', () => {
       answer({ result: 'Note: `REVIEW.md` was not followed, as the fetch failed.\n\n[]' }),
       'did not follow REVIEW.md',
     ],
-    [
-      'a review that says so in bold',
-      answer({ result: "**REVIEW.md** wasn't followed.\n\n[]" }),
+    ...['**REVIEW.md**', '**`REVIEW.md`**', '"REVIEW.md"', '_REVIEW.md_'].map((name) => [
+      `a review that says so of ${name}`,
+      answer({ result: `${name} wasn't followed.\n\n[]` }),
       'did not follow REVIEW.md',
-    ],
+    ]),
+    ...['git --no-pager show 11484922:REVIEW.md', `git -C /repo ${FETCH.slice('git '.length)}`].map(
+      (command) => [
+        `a review that was refused "${command}"`,
+        answer({ permission_denials: [refused(command)] }),
+        'REVIEW.md',
+      ]
+    ),
   ])('throws on %s', (_, text, reason) => {
     expect(() => parseReviewAnswer(text)).toThrow(reason);
   });

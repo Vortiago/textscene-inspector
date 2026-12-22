@@ -9,7 +9,7 @@ const REJECTED_NAME = /\bnot `([A-Za-z_$][\w$]*)/g;
 /** The path of a JSDoc type names a file, and the type itself comes before or after it. */
 const TYPE_PATH = /\bimport\((['"])[^'"]*\1\)|@import\b[^'"]*(['"])[^'"]*\2/g;
 /** A path or a file name in a sentence. The extension tells it from two names with a slash between them. */
-const FILE_PATH = /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|md|css|gdshader|tscn)\b/g;
+const FILE_PATH = /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|md|css|gdshader|tscn)\b(?!\()/g;
 const WORD = /[A-Za-z_$][\w$]*/g;
 
 /** Calls `visit` with `node` and with each node below it. */
@@ -18,41 +18,38 @@ function walk(node, visit) {
   ts.forEachChild(node, (child) => walk(child, visit));
 }
 
-const declaresTypes = (tag) =>
-  ts.isJSDocImportTag(tag) || ts.isJSDocTypedefTag(tag) || ts.isJSDocCallbackTag(tag);
-
-/** The JSDoc tags that import a type or declare one: the tree holds them apart from the code. */
-function typeDeclarations(sourceFile) {
-  const tags = [];
-  walk(sourceFile, ({ jsDoc = [] }) => {
-    for (const { tags: ofBlock = [] } of jsDoc) tags.push(...ofBlock.filter(declaresTypes));
-  });
-  return tags;
-}
-
 const isDeclaredName = (node) =>
   ts.isIdentifier(node) && ts.isDeclaration(node.parent) && node.parent.name === node;
 
+/** The names that JSDoc declares or imports. A `@param` only repeats one of the code. */
+function jsDocNames(sourceFile) {
+  const names = [];
+  const visit = (node) => {
+    const isImported = ts.isIdentifier(node) && ts.isImportSpecifier(node.parent);
+    const isNew = isDeclaredName(node) && !ts.isJSDocParameterTag(node.parent);
+    if (isImported || isNew) names.push(node.text);
+  };
+  // The tree holds the blocks of a node apart from the code below it.
+  walk(sourceFile, ({ jsDoc = [] }) => jsDoc.forEach((block) => walk(block, visit)));
+  return names;
+}
+
 /** The names that the code or its JSDoc declares or imports, which a comment may name as this file's own. */
 function declaredNames(sourceFile) {
-  const names = new Set();
-  for (const root of [sourceFile, ...typeDeclarations(sourceFile)])
-    walk(root, (node) => isDeclaredName(node) && names.add(node.text));
+  const names = new Set(jsDocNames(sourceFile));
+  walk(sourceFile, (node) => isDeclaredName(node) && names.add(node.text));
   return names;
 }
 
 /** Every identifier of the code, every word of its strings and every name its JSDoc declares. */
 function codeWords(sourceFile) {
-  const words = new Set();
+  const words = new Set(jsDocNames(sourceFile));
   walk(sourceFile, (node) => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) words.add(node.text.replace(/^#/, ''));
     else if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
       for (const [word] of node.text.matchAll(WORD)) words.add(word);
     }
   });
-  // A type that a tag only refers to is no name of the file.
-  for (const tag of typeDeclarations(sourceFile))
-    walk(tag, (node) => isDeclaredName(node) && words.add(node.text));
   return words;
 }
 

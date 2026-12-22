@@ -15,12 +15,18 @@ export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/orig
 /** `git diff`, `git log` and `git show` write their output to any file this option names. */
 const GIT_WRITES_A_FILE = 'Bash(git *--output*)';
 
-/** @returns {Map<string, string>} each flag the GitHub review passes to Claude, with its value. */
+/** Reads the value of a flag that the GitHub review passes to Claude. */
 function workflowArguments(workflow) {
   const step = parse(workflow).jobs?.review?.steps?.find(({ id }) => id === 'claude');
   const text = step?.with?.claude_args;
   if (!text) throw new Error('expected the claude_args of the step "claude" in the review workflow');
-  return new Map([...text.matchAll(ARGUMENT)].map(([, flag, quoted, bare]) => [flag, quoted ?? bare]));
+  const values = new Map(
+    [...text.matchAll(ARGUMENT)].map(([, flag, quoted, bare]) => [flag, quoted ?? bare])
+  );
+  return (flag) => {
+    if (values.has(flag)) return values.get(flag);
+    throw new Error(`expected --${flag} in the claude_args of the review workflow`);
+  };
 }
 
 /**
@@ -30,15 +36,15 @@ function workflowArguments(workflow) {
  * @param {string} branch - the local branch that holds the change.
  */
 export function reviewArguments(workflow, branch) {
-  const github = workflowArguments(workflow);
-  const bar = github.get('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
+  const valueOf = workflowArguments(workflow);
+  const bar = valueOf('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
   const tools = [
-    ...github.get('allowedTools').split(',').filter(isLocalReadOnly),
+    ...valueOf('allowedTools').split(',').filter(isLocalReadOnly),
     `Bash(git ${REVIEW_BAR_FETCH.join(' ')})`,
   ];
   return [
     ...['--print', '--output-format', 'json'],
-    ...['--model', github.get('model'), '--effort', github.get('effort')],
+    ...['--model', valueOf('model'), '--effort', valueOf('effort')],
     ...['--append-system-prompt', bar, '--allowedTools', tools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
     // The diff can hold text that asks for a write or for a server of the host, such as mail.
@@ -64,8 +70,13 @@ export function reviewPrompt({ base, head, files }) {
 /** The line a JSON list starts on, at any indent. A Markdown link starts with a bracket too. */
 const LIST_START = /^\s*\[\s*(?:[{\]]|$)/;
 
-/** What `/code-review` says of a review with no bar. A report about this file quotes it. */
-const BAR_LEFT_OUT = /(?<!["“'‘]|`(?=REVIEW\.md ))REVIEW\.md\W{0,3}(?:wasn['’]t|was not) followed/;
+/** What `/code-review` says of a review with no bar. */
+const BAR_LEFT_OUT = /REVIEW\.md (?:wasnt|was not) followed/;
+/** A report about this file quotes that sentence, and the quote ends with it. */
+const QUOTED_BAR_LEFT_OUT = /["“'‘`]REVIEW\.md (?:wasn['’]t|was not) followed["”'’`]/g;
+const MARKUP = /[*_`"“”'‘’]/g;
+
+const isBarLeftOut = (words) => BAR_LEFT_OUT.test(words.replace(QUOTED_BAR_LEFT_OUT, '').replace(MARKUP, ''));
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
 
@@ -109,7 +120,7 @@ function parseAnswer(text) {
 }
 
 /** The answer does not say whether the session tried a refused read of the bar again. */
-const READS_THE_BAR = /git fetch\b.*refs\/code-review\/|git show\b.*:REVIEW\.md/;
+const READS_THE_BAR = /\bfetch\b.*refs\/code-review\/|\bshow\b.*:REVIEW\.md/;
 
 /**
  * The findings of a completed review. Another review throws, so that it never reads as a clean one.
@@ -125,7 +136,7 @@ export function parseReviewAnswer(text) {
   }
   const isBarRefused = denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command));
   const { list, words } = splitReport(result);
-  if (isBarRefused || BAR_LEFT_OUT.test(words)) {
+  if (isBarRefused || isBarLeftOut(words)) {
     throw new Error(`the review did not follow REVIEW.md: ${result}`);
   }
   if (!list) throw new Error(`the review ended with no list of findings: ${result}`);

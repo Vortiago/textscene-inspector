@@ -1,4 +1,5 @@
 import { isGenerated } from '../comments/touchedFindings.mjs';
+import { contentEdits } from '../gitDiff.mjs';
 import { git, readAt } from '../githooks/changes.mjs';
 import { isReviewed, parseNumstat } from './fileGroups.mjs';
 
@@ -8,19 +9,6 @@ const PAGE_STAMP =
 
 const isGeneratedFile = (path, text) => (path.endsWith('.md') ? PAGE_STAMP.test(text) : isGenerated(text));
 
-/** One line of `git diff --raw`: the modes, git's hashes of the two contents, the status and the path. */
-const RAW_CHANGE = /^:\d+ \d+ (\w+) (\w+) \w+\t(.*)$/;
-
-/** The hashes of each changed file before and after, which name its edit whatever commits hold it. */
-const editsOf = (raw) =>
-  new Map(
-    raw
-      .split('\n')
-      .map((line) => RAW_CHANGE.exec(line))
-      .filter(Boolean)
-      .map(([, before, after, path]) => [path, `${before}..${after}`])
-  );
-
 /**
  * What a review of the commit `commit` against the commit `base` reads: each text file that REVIEW.md covers.
  *
@@ -28,7 +16,7 @@ const editsOf = (raw) =>
  */
 export function reviewedCode(base, commit, run = git) {
   const diff = run('diff', '--raw', '--numstat', '--no-abbrev', '--no-renames', base, commit);
-  const edits = editsOf(diff);
+  const edits = contentEdits(diff);
   const textOf = (path) => readAt(commit, path, run) ?? readAt(base, path, run) ?? '';
   return {
     code: { tree: run('rev-parse', `${commit}^{tree}`), base, commit },
