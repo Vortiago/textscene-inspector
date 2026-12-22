@@ -7,8 +7,12 @@ import {
   projectRoughnessLimiter,
   projectSampling,
 } from '../../parser/projectSettingsParser';
+import { TRANSFORMS_ALONE } from '../../godot/scene/multiMesh';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
+import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
+import type { SpecialisedRender } from '../../shaders/spatial/packedSpecialisation';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
+import { dropNextFeatures, textureUnitDropOf } from '../../shaders/spatial/textureUnitFit';
 import { type SurfaceBuildInputs, useSpatialSurface } from './sharedSurfaces';
 import * as translator from './spatialSurface';
 import { GODOT_DEFAULT_SOURCE } from './surfaceShader';
@@ -16,6 +20,9 @@ import { GODOT_DEFAULT_SOURCE } from './surfaceShader';
 vi.mock('../directionalShadow/storedDepthRead.js', () => ({
   decideStoredDepthRead: () => 'fetched',
 }));
+
+/** A render whose sun draws a soft shadow, the one feature a fit can drop from it. */
+const SOFT_SUN: SpecialisedRender = { drawsDirectionalSoftShadows: true, directionalLights: [] };
 
 function inputs(isShareable: boolean): SurfaceBuildInputs {
   return {
@@ -87,21 +94,27 @@ describe('useSpatialSurface', () => {
     await settle();
   });
 
-  // Each build fits its own texture units, so a draw's own samplers never drop features from another draw.
   it.each([
     ['skinned', { skinned: true }],
     ['blend-shape', { blendShapes: true }],
-    ['MultiMesh', { multiMesh: { is2D: false, usesColors: false, usesCustomData: false } }],
+    ['MultiMesh', { multiMesh: TRANSFORMS_ALONE }],
   ] as const)(
-    'builds a %s surface apart from a static one of the same material',
+    'drops no feature of a static surface when a %s surface of the same material passes the limit',
     async (_kind, drawOptions) => {
       const input = inputs(true);
       const staticDraw = renderHook(useSpatialSurface, { initialProps: input });
       const ownSamplersDraw = renderHook(useSpatialSurface, {
         initialProps: { ...input, options: { ...input.options, ...drawOptions } },
       });
+      const staticSpatial = compiled(staticDraw.result.current);
+      const ownSamplersSpatial = compiled(ownSamplersDraw.result.current);
+      specialiseSpatial(staticSpatial, SOFT_SUN);
+      specialiseSpatial(ownSamplersSpatial, SOFT_SUN);
 
-      expect(compiled(ownSamplersDraw.result.current)).not.toBe(compiled(staticDraw.result.current));
+      dropNextFeatures(ownSamplersSpatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
+
+      expect(textureUnitDropOf(ownSamplersSpatial)).not.toBeNull();
+      expect(textureUnitDropOf(staticSpatial)).toBeNull();
 
       [staticDraw, ownSamplersDraw].forEach((view) => view.unmount());
       await settle();
