@@ -187,11 +187,11 @@ At equal `render_priority`, the opaque sort draws the lower shader id first, the
 
 ## Texture units
 
-<!-- compare: image=unit-material-every-map-every-feature status=done fixture=unit-material-every-map-every-feature.tscn -->
+<!-- compare: image=unit-material-every-map-every-feature status=limitation fixture=unit-material-every-map-every-feature.tscn -->
 
-A program that declares more samplers than the device has texture units drops scene features for its material, in the order of ADR-0125, until it fits. The fixture's ball reads every map under every scene feature, 33 samplers, so on the 32-unit reference driver it draws without SSR. The floor fits and keeps every feature. The previewer logs one warning for each material that drops a feature.
+A program past the device's texture units drops scene features for its material, in the order of ADR-0125, until it fits. The fixture's ball reads every map but refraction under every Forward+ feature of Godot 4.6.3, so on the 32-unit reference driver it draws without SSR. The floor fits and keeps every feature. The previewer logs one warning for each material that drops a feature.
 
-- **Renderer gap** WebGL 2 promises 16 texture units, and Chrome gives 16 on Direct3D 11 and on Metal. There a material draws without the features it drops, where Godot's Vulkan driver draws them all. A material whose own maps pass the limit has nothing to drop, so its program fails to link.
+- **Renderer gap** WebGL 2 promises 16 texture units, and Chrome gives 16 on Direct3D 11 and on Metal. There a material draws without the features it drops, where Godot's Vulkan driver draws them all. A material whose own maps pass the limit drops every scene feature and still fails to link.
 
 ## Linting
 

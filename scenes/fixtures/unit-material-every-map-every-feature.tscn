@@ -1,6 +1,6 @@
-; The variables: a StandardMaterial3D with every map under every Forward+ scene feature of Godot 4.6.3,
-; whose program declares 33 fragment samplers, one past the harness's 32, so the ball draws without SSR.
-; textureUnitFit.test.ts checks each feature's units and the drop, nodesHandler.test.ts the refit build.
+; The variables: a StandardMaterial3D with every map but refraction under every Forward+ scene feature
+; of Godot 4.6.3, past the harness's 32 texture units, so the ball draws without SSR. Refraction moves a
+; material to the alpha pass (scene_shader_forward_clustered.h:279). textureUnitFit.test.ts checks the drop.
 ; No other golden: none holds a program past the harness's 32 texture units.
 
 [gd_scene format=3]

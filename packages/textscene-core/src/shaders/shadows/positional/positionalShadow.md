@@ -202,7 +202,7 @@ install puts it in `shadowmap_pars_fragment` first, once, ahead of every shadow 
 
 ## Texture units
 
-Any omni, spot or area shadow adds one unit: the atlas depth that the lookups compare. A light that searches for blockers adds the atlas colour too. A program reads the colour only for an instance that pairs with a light of a size, as Godot's `sc_use_light_soft_shadows` folds (`render_forward_clustered.cpp:426-427`). So a program without such a light binds no colour sampler.
+Every lit program reads the atlas depth that the lookups compare, whether a light casts a shadow or not. A light that searches for blockers adds the atlas colour. A program reads the colour only for an instance that pairs with a light of a size, as Godot's `sc_use_light_soft_shadows` folds (`render_forward_clustered.cpp:426-427`). So a program without such a light binds no colour sampler.
 
 `../directional/directionalShadow.md` holds the unit limit, the units of each feature and the order a program drops them in.
 

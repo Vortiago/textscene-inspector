@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
@@ -31,11 +33,39 @@ const EVERY_FEATURE: SpecialisedRender = {
   holdsReflectionProbes: true,
 };
 
+/** Godot 4.6.3's Forward+ renderer draws no area light. */
+const EVERY_GODOT_FEATURE: SpecialisedRender = { ...EVERY_FEATURE, drawsAreaLights: false };
+
 const EVERY_BIT = DROP_ORDER.reduce((bits, feature) => bits | feature.bit, 0);
 
-/** A lit StandardMaterial3D with no map. */
-const litSpatial = (): TranspiledSpatial =>
-  transpileSpatial(baseMaterialSurface('StandardMaterial3D', {}, {}).code);
+/** The lavapipe and SwiftShader `MAX_TEXTURE_IMAGE_UNITS` of the reference harness. */
+const HARNESS_UNITS = 32;
+
+/** A lit StandardMaterial3D with each of `enabledFeatures` on, as a scene's properties set them. */
+const litSpatial = (enabledFeatures: readonly string[] = []): TranspiledSpatial =>
+  transpileSpatial(
+    baseMaterialSurface(
+      'StandardMaterial3D',
+      Object.fromEntries(enabledFeatures.map((feature) => [feature, 'true'])),
+      {}
+    ).code
+  );
+
+/** Every map of a StandardMaterial3D but refraction, as `unit-material-every-map-every-feature.tscn` sets. */
+const EVERY_MAP = [
+  'emission_enabled',
+  'normal_enabled',
+  'bent_normal_enabled',
+  'rim_enabled',
+  'clearcoat_enabled',
+  'anisotropy_enabled',
+  'ao_enabled',
+  'heightmap_enabled',
+  'subsurf_scatter_enabled',
+  'subsurf_scatter_transmittance_enabled',
+  'backlight_enabled',
+  'detail_enabled',
+];
 
 const samplersNow = (spatial: TranspiledSpatial): number =>
   samplersOf(generatedMaterialProgram(spatial.material).fragment);
@@ -47,13 +77,27 @@ function litSamplers(render: SpecialisedRender): number {
   return samplersNow(spatial);
 }
 
-/** `spatial` specialised for `render`, then fitted as the nodes handler asks on a 16-unit device. */
-function fitted(render: SpecialisedRender, spatial = litSpatial()): TranspiledSpatial {
+/** `spatial` specialised for `render`, then fitted as the nodes handler asks on a device of `limit` units. */
+function fitted(render: SpecialisedRender, spatial = litSpatial(), limit = MIN_SAMPLERS): TranspiledSpatial {
   specialiseSpatial(spatial, render);
   const samplers = samplersNow(spatial);
-  if (samplers > MIN_SAMPLERS)
-    spatial.material.onOverTextureUnits?.(samplers, MIN_SAMPLERS, () => samplersNow(spatial));
+  if (samplers > limit) spatial.material.onOverTextureUnits?.(samplers, limit, () => samplersNow(spatial));
   return spatial;
+}
+
+const SHADOW_DOC = readFileSync(
+  join(import.meta.dirname, '../shadows/directional/directionalShadow.md'),
+  'utf8'
+);
+const UNITS_SECTION = SHADOW_DOC.slice(
+  SHADOW_DOC.indexOf('### Texture units'),
+  SHADOW_DOC.indexOf('### The other designs')
+);
+
+/** The count that `pattern` captures in the texture units section of `directionalShadow.md`. */
+function documentedCount(pattern: RegExp): number {
+  const [, count] = UNITS_SECTION.match(pattern) ?? [];
+  return Number(count);
 }
 
 /** A spatial shader whose own 20 maps pass the device's units with no scene feature shown. */
@@ -243,5 +287,50 @@ describe('a lit program past the texture units of a 16-unit device', () => {
     const spatial = transpileSpatial(MANY_MAPS, { renderingMethod: 'gl_compatibility' });
 
     expect(spatial.material.onOverTextureUnits).toBeNull();
+  });
+});
+
+describe('the texture units that directionalShadow.md documents', () => {
+  it('counts the units of a default StandardMaterial3D in a scene that shows no feature', () => {
+    expect(documentedCount(/default StandardMaterial3D reads (\d+) units/)).toBe(litSamplers(BARE));
+  });
+
+  it('lists each feature with its units, in the order a program drops them', () => {
+    const rows = [...UNITS_SECTION.matchAll(/^\| ([^|]+) \| (\d+) \|$/gm)].map(([, name, units]) => [
+      name,
+      Number(units),
+    ]);
+
+    expect(rows).toEqual(DROP_ORDER.map((feature) => [feature.name, feature.units]));
+  });
+
+  it('counts the units that a lightmap adds to a draw', () => {
+    const lightmapUnits = litSamplers({ ...BARE, usesLightmap: true }) - litSamplers(BARE);
+
+    expect(documentedCount(/lightmapped draw reads (\d+) more units/)).toBe(lightmapUnits);
+  });
+});
+
+describe('the fixtures past the texture units of the reference harness', () => {
+  it('draws a ball of every map under every Godot 4.6.3 feature without SSR alone', () => {
+    const spatial = fitted(EVERY_GODOT_FEATURE, litSpatial(EVERY_MAP), HARNESS_UNITS);
+
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  });
+
+  it('draws a default floor under every Godot 4.6.3 feature with every feature', () => {
+    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(), HARNESS_UNITS))).toBeNull();
+  });
+
+  it('draws a ball of a normal, an AO and an emission map under every Godot 4.6.3 feature whole', () => {
+    const maps = ['normal_enabled', 'ao_enabled', 'emission_enabled'];
+
+    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(maps), HARNESS_UNITS))).toBeNull();
+  });
+
+  it('drops features from that ball on a 16-unit device', () => {
+    const maps = ['normal_enabled', 'ao_enabled', 'emission_enabled'];
+
+    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(maps)))).not.toBeNull();
   });
 });
