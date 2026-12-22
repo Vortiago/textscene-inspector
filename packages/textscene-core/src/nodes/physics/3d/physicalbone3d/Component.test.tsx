@@ -1,9 +1,8 @@
 import { seedGlbInstance } from '../../../../resources/testing/seedGlbInstance';
 import { skeletonGlb } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
-import { importedBoneTables } from '../../../../resources/formats/glb/godotNodes';
 import { ragdollBytes } from '../../../../resources/testing/ragdollBake';
 import { realGlobalTransform3D, transform3DToMatrix } from '../../../../r3f/nodeTreeTransforms';
-import { type LineSegments, Vector3 } from 'three';
+import { type LineBasicMaterial, type LineSegments, type Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import {
@@ -62,6 +61,12 @@ function withType(type: number, limits = '') {
   return fixture
     .replace(/^joint_constraints\/.*$/gm, '')
     .replace(joint, 'joint_type = ' + type + '\n' + limits);
+}
+
+function jointLine(body: Object3D) {
+  const lines = body.getObjectsByProperty('type', 'LineSegments');
+  expect(lines).toHaveLength(1);
+  return lines[0] as LineSegments;
 }
 
 describe('PhysicalBone3D joint segments', () => {
@@ -179,10 +184,9 @@ joint_constraints/angular_limit_upper = 60`
     });
     expect(renderer.scene.instance.getObjectByName('UpperBody')).toBeDefined();
     const body = renderer.scene.instance.getObjectByName('LowerBody')!;
-    expect(body.getObjectsByProperty('type', 'LineSegments')).toHaveLength(1);
-    const pin = drawnLines(renderer)[0]!;
-    expect(pin.opacity).toBe(0.3);
-    expect(pin.positions).toHaveLength(18);
+    const pin = jointLine(body);
+    expect((pin.material as LineBasicMaterial).opacity).toBe(0.3);
+    expect(pin.geometry.getAttribute('position').array).toHaveLength(18);
   });
   it.each([
     ['no simulator', fixture.replace('type="PhysicalBoneSimulator3D"', 'type="Node3D"')],
@@ -196,41 +200,65 @@ joint_constraints/angular_limit_upper = 60`
 });
 
 describe('PhysicalBone3D on imported bones', () => {
-  it('draws the selected Sword cone toward Sword and Hip', async () => {
+  const imported = readFixture('unit-physical-bone-3d-glb.tscn');
+
+  async function mountSimulator(header = imported) {
     const fake = createFakeResourceLoader();
     seedGlbInstance(fake, 'res://meshes/unit-glb-skeleton-bones.glb', await skeletonGlb());
     const renderer = await mountJointScene({
-      header: readFixture('unit-physical-bone-3d-glb.tscn'),
+      header,
       nodes: [],
       loader: fake.loader,
       selectedPath: 'Root/Model/Skeleton3D/Simulator/Sword',
     });
-    const { positions, color, opacity } = drawnLines(renderer)[0]!;
-    expect(color).toEqual(EXPECTED_PART_COLOURS.joint);
-    expect(opacity).toBe(1);
+    return renderer.scene.instance.getObjectByName('Simulator')!;
+  }
+
+  it('draws the selected Sword cone toward Sword and Hip', async () => {
+    const simulator = await mountSimulator();
+    const line = jointLine(simulator.getObjectByName('Sword')!);
+    const material = line.material as LineBasicMaterial;
+    expect(material.color.toArray()).toEqual(EXPECTED_PART_COLOURS.joint);
+    expect(material.opacity).toBe(1);
+    const positions = line.geometry.getAttribute('position').array;
     expectClose(vertex(positions, 81), [-0.083333, 0.166667, 0.166667]);
     expectClose(vertex(positions, 118 + 81), [-0.457107, -1.207107, -0.5]);
   });
 
-  it('aims the thigh cones in the rotated mannequin frame and leaves the pelvis bare', async () => {
+  it('leaves Hip without a joint', async () => {
+    const hip = (await mountSimulator()).getObjectByName('Hip')!;
+    expect(hip.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+  });
+
+  it.each([
+    ['unknown', 'bone_name = "missing"'],
+    ['omitted', ''],
+  ])('skips the imported Sword joint with an %s bone_name', async (_, binding) => {
+    const simulator = await mountSimulator(imported.replace('bone_name = "Sword"', binding));
+    const sword = simulator.getObjectByName('Sword')!;
+    expect(sword.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+  });
+
+  async function mountMannequin() {
     const fake = createFakeResourceLoader();
     const model = await createGLBMesh(ragdollBytes('characters/mannequiny.glb'), NO_SIDECAR);
-    const bones = importedBoneTables(model)!.get('root/root_001/Skeleton3D')!;
-    expect(bones).toHaveLength(45);
-    expect(bones.slice(0, 2)).toMatchObject([
-      { name: 'pelvis', parent: -1 },
-      { name: 'thigh.l', parent: 0 },
-    ]);
     seedGlbInstance(fake, 'res://characters/mannequiny.glb', model);
     const renderer = await mountJointScene({
       header: new TextDecoder().decode(ragdollBytes('characters/mannequiny_ragdoll.tscn')),
       nodes: [],
       loader: fake.loader,
     });
-    const root = renderer.scene.instance;
-    const thigh = root.getObjectByName('Physical Bone thigh_l')!;
-    const pelvis = root.getObjectByName('Physical Bone pelvis')!;
+    return renderer.scene.instance;
+  }
+
+  it('leaves the mannequin pelvis without a parent joint', async () => {
+    const pelvis = (await mountMannequin()).getObjectByName('Physical Bone pelvis')!;
     expect(pelvis.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+    expectClose(pelvis.getWorldPosition(new Vector3()).toArray(), [0.041481, 0.952667, 0.239752]);
+  });
+
+  it('aims the thigh cones in the rotated mannequin frame', async () => {
+    const thigh = (await mountMannequin()).getObjectByName('Physical Bone thigh_l')!;
     const world = transform3DToMatrix(realGlobalTransform3D(thigh));
     expectClose(
       world.elements,
@@ -239,8 +267,7 @@ describe('PhysicalBone3D on imported bones', () => {
         0.111954, 0.74422, 0.195756, 1,
       ]
     );
-    expectClose(pelvis.getWorldPosition(new Vector3()).toArray(), [0.041481, 0.952667, 0.239752]);
-    const line = thigh.getObjectByProperty('type', 'LineSegments') as LineSegments;
+    const line = jointLine(thigh);
     const positions = line.geometry.getAttribute('position').array;
     expect(positions).toHaveLength(90 * 2 * 3);
     const origin = vertex(positions, 80);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { ragdollBytes } from '../../testing/ragdollBake';
 import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
 import { skinnedRigGlb } from './testing/skinnedRigGlb';
@@ -145,6 +146,18 @@ describe('godotBoneRest', () => {
   it('gives none for a node that Godot keeps as a node, whose transform is its own', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, NO_SIDECAR), 'Sword');
     expect(godotBoneRest(sword)).toBeUndefined();
+  });
+});
+
+describe('importedBoneTables', () => {
+  it('preserves the mannequin pelvis and thigh indices and parents', async () => {
+    const model = await createGLBMesh(ragdollBytes('characters/mannequiny.glb'), NO_SIDECAR);
+    const bones = importedBoneTables(model)!.get('root/root_001/Skeleton3D')!;
+    expect(bones).toHaveLength(45);
+    expect(bones.slice(0, 2)).toMatchObject([
+      { name: 'pelvis', parent: -1 },
+      { name: 'thigh.l', parent: 0 },
+    ]);
   });
 });
 
