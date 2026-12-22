@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
+import { TscnParser } from '../../../../parser/TscnParser';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
@@ -17,10 +18,24 @@ import {
   solveNode as emptySolveNode,
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
-import { bundledRunMeshes, bundledRuns } from '../../../../r3f/controls/native/testing/bundledRunStub';
-import { emptyIcon, findIconMeshes, oversizedIcon } from '../../../../r3f/controls/native/testing/ownIcon';
+import {
+  bundledRunMeshes,
+  bundledRuns,
+  runGlyphs,
+} from '../../../../r3f/controls/native/testing/bundledRunStub';
+import {
+  emptyIcon,
+  findIconMeshes,
+  oversizedIcon,
+  worldPosition,
+} from '../../../../r3f/controls/native/testing/ownIcon';
+import { createSceneGraphFromTscnScene } from '../../../../core/SceneGraph.testkit';
+import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
+import { DispatchedScene } from '../../../../r3f/testing/DispatchedScene';
 import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
 import { texture2DPlaceholder } from '../../../../resources/textures/texture2DPlaceholder';
+import '../../../../r3f/nodes/index';
+import '../../../../r3f/controls/index';
 
 // A run of the bundled face is a stub mesh that carries its props, so no test decodes the font.
 vi.mock('../../../../r3f/controls/native/text/BundledCanvasRun', async () => ({
@@ -316,5 +331,62 @@ describe('<TabBar> with its tab style flipped (`set_tab_style_v_flip`, tab_bar.c
 
   it('draws the StyleBox mirrored on y', async () => {
     expect(await styleSignY({ tabStyleVFlip: true })).toBe(-(await styleSignY({})));
+  });
+});
+
+describe('<TabBar> with a PlaceholderTexture2D as a tab icon', () => {
+  const tabBar = (tabs: string) =>
+    new TscnParser().parse(`[gd_scene format=3]
+
+[sub_resource type="PlaceholderTexture2D" id="icon"]
+size = Vector2(16, 16)
+
+[node name="Bar" type="TabBar"]
+offset_right = 300.0
+offset_bottom = 32.0
+${tabs}`);
+
+  async function drawn(tabs: string) {
+    const renderer = await ReactThreeTestRenderer.create(
+      <DispatchedScene
+        sceneGraph={createSceneGraphFromTscnScene(tabBar(tabs))}
+        loader={createFakeResourceLoader().loader}
+        workspace="2d"
+        drawsControls
+      />
+    );
+    const [icon] = findIconMeshes(renderer.scene) as THREE.Mesh<
+      THREE.PlaneGeometry,
+      THREE.MeshBasicMaterial
+    >[];
+    return { icon: icon!, title: bundledRunMeshes(renderer.scene)[0]!, runs: bundledRuns(renderer.scene) };
+  }
+
+  it('draws the whole checker at the declared size, with the title after it', async () => {
+    const { icon, title } = await drawn(`tab_count = 1
+tab_0/title = "Map"
+tab_0/icon = SubResource("icon")`);
+
+    expect(icon.material.map!.source).toBe(texture2DPlaceholder().source);
+    expect(icon.material.map!.repeat.toArray()).toEqual([1, 1]);
+    expect(icon.geometry.parameters).toMatchObject({ width: 16, height: 16 });
+    // tab_bar.cpp:658,668-671: the margin of 10, then the icon and an h_separation of 4.
+    expect(worldPosition(icon).x).toBe(10 + 16 / 2);
+    expect(worldPosition(title).x).toBe(10 + 16 + 4);
+  });
+
+  it('trims the title of a capped tab to the room the icon leaves', async () => {
+    const { runs } = await drawn(`max_tab_width = 120
+tab_close_display_policy = 2
+tab_count = 1
+tab_0/title = "Inventory"
+tab_0/icon = SubResource("icon")`);
+
+    // Godot 4.6.3 draws these letters.
+    expect(
+      runGlyphs(runs[0]!)
+        .map(({ char }) => char)
+        .join('')
+    ).toBe('Invent');
   });
 });

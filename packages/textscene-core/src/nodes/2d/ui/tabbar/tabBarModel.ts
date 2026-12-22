@@ -24,6 +24,7 @@ import {
   TAB_BAR_THEME_FONT_KEY,
   fitTabIconSize,
   isCloseButtonVisible,
+  measureTabSize,
   pickTabStyleBox,
   resolveTabDrawState,
   shapeTabLabel,
@@ -169,11 +170,11 @@ export function tabMinimumWidth(bar: TabBarFacts, facts: TabFacts, textWidthPx: 
   return tabWidthAt(bar, facts, left + right, textWidthPx);
 }
 
-function tabWidths(bar: TabBarFacts, facts: TabFacts, textWidthPx: number): TabWidths {
-  return {
-    minimumWidth: tabMinimumWidth(bar, facts, textWidthPx),
-    naturalWidth: tabWidthAt(bar, facts, facts.naturalStyleWidth, textWidthPx),
-  };
+function tabWidths(bar: TabBarFacts, facts: TabFacts, naturalTextWidth: number): TabWidths {
+  const naturalWidth = tabWidthAt(bar, facts, facts.naturalStyleWidth, naturalTextWidth);
+  // `get_minimum_size` adds the `size_text` that `_update_cache` trimmed: tab_bar.cpp:80, tab_bar.cpp:1220.
+  const { textBudgetPx } = measureTabSize({ naturalWidth, naturalTextWidth }, bar.layoutInput.maxTabWidthPx);
+  return { minimumWidth: tabMinimumWidth(bar, facts, textBudgetPx), naturalWidth };
 }
 
 /** The TabBar's tabs, measured, with the theme items its draw reads. */

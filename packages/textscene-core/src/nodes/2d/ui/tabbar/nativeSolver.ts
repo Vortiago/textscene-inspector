@@ -251,18 +251,20 @@ export interface TabBarLayoutInput {
 /** `_update_cache`'s per-tab `size_cache` and `size_text` (`tab_bar.cpp:1211-1223`), truncated by `max_width`. */
 export type TabSize = Pick<TabLayoutItem, 'width' | 'textBudgetPx' | 'truncated'>;
 
-/**
- * `maxTabWidthPx > 0` truncates a wider tab (`:1215-1223`) to
- * `textBudgetPx = max(max(sizeTextless, maxTabWidthPx) - sizeTextless, 1)`.
- */
+type TabTextWidths = Pick<TabLayoutInput, 'naturalWidth' | 'naturalTextWidth'>;
+
+/** `max_width` 0 truncates no tab (`tab_bar.cpp:1215-1223`). */
+export function measureTabSize(tab: TabTextWidths, maxTabWidthPx: number): TabSize {
+  const { naturalWidth, naturalTextWidth } = tab;
+  const truncated = maxTabWidthPx > 0 && naturalWidth > maxTabWidthPx;
+  if (!truncated) return { width: naturalWidth, textBudgetPx: naturalTextWidth, truncated };
+  const sizeTextless = naturalWidth - naturalTextWidth;
+  const textBudgetPx = Math.max(Math.max(sizeTextless, maxTabWidthPx) - sizeTextless, 1);
+  return { width: sizeTextless + textBudgetPx, textBudgetPx, truncated };
+}
+
 export function measureTabSizes(tabs: readonly TabLayoutInput[], maxTabWidthPx: number): TabSize[] {
-  return tabs.map((tab) => {
-    const truncated = maxTabWidthPx > 0 && tab.naturalWidth > maxTabWidthPx;
-    if (!truncated) return { width: tab.naturalWidth, textBudgetPx: tab.naturalTextWidth, truncated };
-    const sizeTextless = tab.naturalWidth - tab.naturalTextWidth;
-    const textBudgetPx = Math.max(Math.max(sizeTextless, maxTabWidthPx) - sizeTextless, 1);
-    return { width: sizeTextless + textBudgetPx, textBudgetPx, truncated };
-  });
+  return tabs.map((tab) => measureTabSize(tab, maxTabWidthPx));
 }
 
 /** `limit_minus_buttons` (`tab_bar.cpp:1203`): the width left beside the two scroll arrows. */
