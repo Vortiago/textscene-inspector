@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { parseNameStatus, planForFiles, readAt, treeHolds } from './changes.mjs';
 import { STATIC_GATE } from './prePushPlan.mjs';
 
+const IMPORT_SWEEP = 'packages/textscene-core/src/linter/baseChainImport.test.ts';
+const REGISTRY_SWEEP = 'packages/textscene-core/src/linter/nonFiniteInts.test.ts';
+const THEME_SWEEP =
+  'packages/textscene-core/src/r3f/controls/native/defaultThemeFallback.conformance.test.ts';
+const REPOSITORY_SWEEP = 'packages/textscene-core/src/r3f/programEdit/shaderTextSpliceConformance.test.ts';
+
+/** The test files the plan's one vitest run takes. */
+const testRunOf = (plan) =>
+  plan.find((command) => command.slice(0, 4).join(' ') === 'pnpm exec vitest run')?.slice(4) ?? [];
+
 describe('parseNameStatus', () => {
   it('splits the added and modified paths from the deleted ones', () => {
     expect(parseNameStatus('A\tsrc/new.ts\nM\tREADME.md\nD\tsrc/old.ts')).toEqual({
@@ -22,8 +32,32 @@ describe('parseNameStatus', () => {
 describe('planForFiles', () => {
   it('runs the tests that sit beside a changed file on disk', () => {
     const plan = planForFiles({ changed: ['scripts/githooks/changes.mjs'], deleted: [] });
-    const run = plan.find((command) => command.slice(0, 4).join(' ') === 'pnpm exec vitest run');
-    expect(run).toContain('scripts/githooks/changes.test.mjs');
+    expect(testRunOf(plan)).toContain('scripts/githooks/changes.test.mjs');
+  });
+
+  it.each([
+    ['a validator module', 'packages/textscene-core/src/resources/sky/linterValidators.ts', IMPORT_SWEEP],
+    ['a validator module', 'packages/textscene-core/src/resources/sky/linterValidators.ts', REGISTRY_SWEEP],
+    ['a Control slice', 'packages/textscene-core/src/nodes/2d/ui/label/Component.tsx', THEME_SWEEP],
+    ['an app source file', 'apps/textscene-web/src/App.tsx', REPOSITORY_SWEEP],
+    ['a script', 'scripts/visual/scenes.mjs', REPOSITORY_SWEEP],
+    ['a script', 'scripts/visual/scenes.mjs', 'scripts/showcase/browser.test.mjs'],
+    ['a core source file', 'packages/textscene-core/src/index.ts', 'scripts/resourceLookups.test.mjs'],
+    [
+      'a test file',
+      'packages/textscene-core/src/packageExports.test.ts',
+      'scripts/coreSourceImports.test.mjs',
+    ],
+  ])('runs each test that reads the whole tree of %s, %s', (_what, path, sweep) => {
+    expect(testRunOf(planForFiles({ changed: [path], deleted: [] }))).toContain(sweep);
+  });
+
+  it('leaves a sweep of core alone for a change to an app or a document (edge case)', () => {
+    const files = {
+      changed: ['apps/textscene-web/src/App.tsx', 'packages/textscene-core/README.md'],
+      deleted: [],
+    };
+    expect(testRunOf(planForFiles(files))).not.toContain(REGISTRY_SWEEP);
   });
 
   it('runs the static checks over the whole repository when the base is unknown', () => {
@@ -31,7 +65,7 @@ describe('planForFiles', () => {
   });
 
   it('runs nothing for files no check reads', () => {
-    expect(planForFiles({ changed: [], deleted: ['docs/gone.md'] })).toEqual([]);
+    expect(planForFiles({ changed: [], deleted: ['.claude/skills/gone.md'] })).toEqual([]);
   });
 });
 

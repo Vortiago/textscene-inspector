@@ -40,7 +40,11 @@ const DECOUPLING_INPUT =
   /^(?!.*\.(?:png|jpe?g|gif|webp|ico|svg|glb|gltf|bin|ttf|woff2?|mp3|ogg|wav|zip|vsix|pdf)$)/i;
 const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${CORE_SOURCE.source}`);
 
-/** A tree scan sits beside no file it reads, so those files pick it. `readsTests`: test files pick it too. */
+/** The scenes and what lints or parses them, for the tests that run over every stored scene. */
+const SCENE_CORPUS_INPUT = new RegExp(`^scenes/.*\\.(?:tscn|tres)$|${CORE_SOURCE.source}`);
+const DOCUMENT = /^(?:docs\/.*|[^/]+)\.md$/;
+
+/** The scans of a tree `readSourceSweeps` cannot tell. `readsTests`: a change to a test file picks it too. */
 export const TREE_SCANS = [
   {
     reads: CORE_SOURCE,
@@ -69,7 +73,26 @@ export const TREE_SCANS = [
     tests: ['packages/textscene-core/src/degreeConversion.test.ts'],
   },
   { reads: NOTICES_INPUT, readsTests: true, tests: ['scripts/third-party-notices.test.mjs'] },
-  { reads: /^scripts\/visual\/(?:scenes|baselines)\//, tests: ['scripts/visual/scenes.test.mjs'] },
+  {
+    reads: /^scripts\/visual\/(?:scenes|baselines)\//,
+    tests: ['scripts/visual/scenes.test.mjs', 'scripts/ci/goldensComment.test.mjs'],
+  },
+  {
+    reads: SCENE_CORPUS_INPUT,
+    tests: [
+      'packages/textscene-core/src/linter/fixtureLint.test.ts',
+      'packages/textscene-core/src/parser/sceneTreeBuilder.corpus.integration.test.ts',
+      'packages/textscene-core/src/r3f/canvasItemPass/paintEquality.test.tsx',
+    ],
+  },
+  {
+    reads: /^scenes\/fixtures\/.*\.glb$/,
+    tests: ['packages/textscene-core/src/r3f/internal/glb-scene-root/glbHierarchy.test.ts'],
+  },
+  { reads: /^scenes\/.*\.import$/, tests: ['scripts/import-sidecar-allowlist.test.mjs'] },
+  { reads: /^docs\/adr\//, tests: ['scripts/adrNumbers.test.mjs'] },
+  { reads: DOCUMENT, tests: ['scripts/scope-cuts/documents.test.mjs'] },
+  { reads: /^\.github\/workflows\//, tests: ['scripts/ci/godotTemplatesWorkflow.test.mjs'] },
 ];
 
 /** The tree scans of `scans` that read any of `paths`. */
@@ -173,7 +196,7 @@ function typeChecksFor(typed) {
  * @param isEngineTestInput tells a file the real-Godot tests read
  * @param isBundleInput tells a file the measured webview bundles
  * @param hasEngine tells whether this host can run them
- * @param treeScans the tree scans to pick from, `TREE_SCANS` unless a test narrows them
+ * @param treeScans the tree scans to pick from, rows of the shape of `TREE_SCANS`
  */
 export function planChecks({
   changed,
@@ -184,7 +207,7 @@ export function planChecks({
   isEngineTestInput,
   isBundleInput,
   hasEngine,
-  treeScans = TREE_SCANS,
+  treeScans,
 }) {
   const all = [...changed, ...deleted];
   const besideChanged = changed.filter((path) => TESTABLE.test(path)).flatMap(testsBeside);

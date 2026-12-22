@@ -16,20 +16,28 @@ on each pull request and on `main`. To run every test that imports a file, run
 `pnpm exec vitest related --run <files>`.
 
 A push also runs each test that scans a whole tree when it changes or deletes a file in that tree.
-`TREE_SCANS` in `scripts/githooks/prePushPlan.mjs` lists them:
+`readSourceSweeps` in `scripts/githooks/sourceSweeps.mjs` finds the scans of the code from the text of
+the tests, so a new one needs no entry. `TREE_SCANS` in `scripts/githooks/prePushPlan.mjs` lists the
+scans of a narrower or another tree:
 
 | A push changes | The hook runs |
 |---|---|
+| Code of a package or an app, or a script | Each test of that package, or of `scripts/`, that walks its files or lists a whole registry |
+| Code under `packages`, `apps` or `scripts` | Each test that does so and names a path outside its package |
 | A source file of core | The export, live-patch, grammar, material, texture and render-contract scans |
 | A comparison sheet, `docs/comparison/` or `README.md`, or a source file of core | `scripts/compare-docs/sheets.test.mjs` |
 | A source file of a package or an app | `scripts/frameGarbage/frameReach.test.mjs` |
 | A tracked file that is not a binary payload | `scripts/godot-source-decoupling.test.mjs` |
 | Code under `src/` of core, the previewer or an app, or under `scripts` | `packages/textscene-core/src/degreeConversion.test.ts` |
 | Code under `packages`, `apps` or `scripts`, or `THIRD-PARTY-NOTICES.md` | `scripts/third-party-notices.test.mjs` |
-| A file in `scripts/visual/scenes/` or `scripts/visual/baselines/` | `scripts/visual/scenes.test.mjs` |
+| A file in `scripts/visual/scenes/` or `scripts/visual/baselines/` | `scripts/visual/scenes.test.mjs` and `scripts/ci/goldensComment.test.mjs` |
+| A `.tscn` or `.tres` file under `scenes/`, or a source file of core | The fixture lint, the parse of every scene and the paint order of the 2D fixtures |
+| A `.glb` fixture, or an `.import` file under `scenes/` | The scan of the GLB node order, or of the import parameters |
+| An ADR, or a document of the root or of `docs/` | The scan of the ADR numbers, and of the scope cuts |
+| A workflow file | `scripts/ci/godotTemplatesWorkflow.test.mjs` |
 
-A change to a test file runs only the decoupling, degree-conversion and notices scans, because only they
-read test files.
+A change to a test file runs the code scans of the first two rows, and the decoupling,
+degree-conversion and notices scans. The other rows leave test files out.
 
 A pushed TypeScript file type-checks its package and every package that depends on it. A change
 in `apps/textscene-web` checks only the web previewer. A change in `packages/textscene-core`

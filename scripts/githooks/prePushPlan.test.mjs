@@ -14,9 +14,22 @@ const SOURCE_DECOUPLING = 'scripts/godot-source-decoupling.test.mjs';
 const DEGREE_CONVERSION = 'packages/textscene-core/src/degreeConversion.test.ts';
 const NOTICES = 'scripts/third-party-notices.test.mjs';
 
-/** The scans that read nearly every file, which the exact plans below leave out. */
-const isRepositoryScan = ({ tests }) =>
-  tests.includes(SOURCE_DECOUPLING) || tests.includes(NOTICES) || tests.includes(DEGREE_CONVERSION);
+const FIXTURE_LINT = 'packages/textscene-core/src/linter/fixtureLint.test.ts';
+const DOCUMENTS = 'scripts/scope-cuts/documents.test.mjs';
+const ADR_NUMBERS = 'scripts/adrNumbers.test.mjs';
+const TEMPLATES_WORKFLOW = 'scripts/ci/godotTemplatesWorkflow.test.mjs';
+
+/** The scans of nearly every file, of the scenes and of the documents, which the exact plans leave out. */
+const LEFT_OUT = [
+  SOURCE_DECOUPLING,
+  NOTICES,
+  DEGREE_CONVERSION,
+  FIXTURE_LINT,
+  DOCUMENTS,
+  ADR_NUMBERS,
+  TEMPLATES_WORKFLOW,
+];
+const isLeftOut = ({ tests }) => tests.some((test) => LEFT_OUT.includes(test));
 
 const plan = (
   changed,
@@ -24,7 +37,7 @@ const plan = (
   isNegativeFixture = () => false,
   testsBeside = () => [],
   hasEngine = false,
-  treeScans = TREE_SCANS.filter((scan) => !isRepositoryScan(scan))
+  treeScans = TREE_SCANS.filter((scan) => !isLeftOut(scan))
 ) =>
   planChecks({
     changed,
@@ -136,11 +149,11 @@ describe('planChecks', () => {
   });
 
   it('runs the scene list test for a change to a visual chapter', () => {
-    expect(testRunOf(plan(['scripts/visual/scenes/lighting.mjs']))).toEqual([SCENE_LIST]);
+    expect(testRunOf(plan(['scripts/visual/scenes/lighting.mjs']))).toContain(SCENE_LIST);
   });
 
   it('runs the scene list test for a baseline added without a chapter change', () => {
-    expect(testRunOf(plan(['scripts/visual/baselines/lighting-omni.png']))).toEqual([SCENE_LIST]);
+    expect(testRunOf(plan(['scripts/visual/baselines/lighting-omni.png']))).toContain(SCENE_LIST);
   });
 
   it('runs the sheet scan for a change to a comparison sheet or the README', () => {
@@ -153,6 +166,25 @@ describe('planChecks', () => {
     for (const path of ['scripts/bake.mjs', 'docs/adr/0001-x.md', 'apps/textscene-web/src/a.test.ts']) {
       expect(testRunOf(planWithEveryScan([path])), path).toContain(SOURCE_DECOUPLING);
     }
+  });
+
+  it.each([
+    ['scenes/fixtures/edge-a.tscn', FIXTURE_LINT],
+    ['scenes/fixtures/unit-a.tres', FIXTURE_LINT],
+    ['packages/textscene-core/src/linter/index.ts', FIXTURE_LINT],
+    ['scenes/fixtures/a.glb', 'packages/textscene-core/src/r3f/internal/glb-scene-root/glbHierarchy.test.ts'],
+    ['scenes/fixtures/a.glb.import', 'scripts/import-sidecar-allowlist.test.mjs'],
+    ['docs/adr/0001-x.md', ADR_NUMBERS],
+    ['docs/adr/0001-x.md', DOCUMENTS],
+    ['RELEASING.md', DOCUMENTS],
+    ['.github/workflows/ci.yml', TEMPLATES_WORKFLOW],
+    ['scripts/visual/baselines/a.png', 'scripts/ci/goldensComment.test.mjs'],
+  ])('runs, for a change to %s, the scan %s of its tree', (path, scan) => {
+    expect(testRunOf(planWithEveryScan([path]))).toContain(scan);
+  });
+
+  it('runs no document scan for a document of a package, which the scan does not read (edge case)', () => {
+    expect(testRunOf(planWithEveryScan(['packages/textscene-core/README.md']))).not.toContain(DOCUMENTS);
   });
 
   it('runs no source decoupling scan for a deleted file, which cannot bring Godot source in', () => {
@@ -336,6 +368,7 @@ describe('planChecks', () => {
       isEngineTestInput,
       isBundleInput,
       hasEngine: () => false,
+      treeScans: [],
     }).map((command) => command.join(' '));
     expect(commands).toContain('pnpm comments:check --base b1 --base m1 --head h1');
     expect(commands).toContain('pnpm exports:check --base b1 --base m1 --head h1');
@@ -352,6 +385,7 @@ describe('planChecks', () => {
       isEngineTestInput,
       isBundleInput,
       hasEngine: () => false,
+      treeScans: [],
     }).map((command) => command.join(' '));
     expect(commands).toContain('pnpm check:bundle-size:push --head h1');
   });
