@@ -8,6 +8,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { LineEditExpandMode } from '../../../../godot/scene/gui';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
@@ -581,6 +582,17 @@ describe('<LineEdit> — right_icon', () => {
     const { min, max } = new THREE.Box3().setFromObject(mesh!);
     // line_edit.cpp:1457: x = width - icon width - right margin (4) = 200 + 48 - 4.
     expect([min.x, max.x, max.y, min.y]).toEqual([244, 292, -18, -50]);
+    await renderer.unmount();
+  });
+
+  it.each([
+    ['no height', { x: 30, y: 0 }],
+    ['no area', { x: 0, y: 0 }],
+  ])('draws neither text nor icon for a fitted icon with %s', async (_name, iconSize) => {
+    const fitted = { text: 'Hi', iconExpandMode: LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT };
+    const renderer = await renderWithIcon(fitted, { ...RECT, w: 512.5, h: 40 }, iconSize);
+    expect(findControlQuadMeshes(renderer.scene)).toEqual([]);
+    expect(inkedGlyphCount(onlyBundledRun(renderer.scene))).toBe(0);
     await renderer.unmount();
   });
 
