@@ -7,6 +7,7 @@ import { positionalShadowUserData } from '../../shaders/shadows/positional/decla
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
 import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow.js';
 import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
+import { PAIRED_SOFT_SHADOWS } from '../../shaders/spatial/positionalLights.js';
 import {
   publishScenePositionalLights,
   releaseScenePositionalLights,
@@ -138,7 +139,7 @@ describe('sceneLightPairs', () => {
     const light = new THREE.PointLight(0xffffff, 1, 2);
     const box = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
     const publish = () => publishScenePositionalLights(scene, [{ light, isVisible: true }]);
-    const paired = () => sceneLightPairs(scene).forBox(box, 1).hasSoftShadows;
+    const paired = () => (sceneLightPairs(scene).flagsForBox(box, 1) & PAIRED_SOFT_SHADOWS) !== 0;
     publish();
     expect(paired()).toBe(false);
     Object.assign(light.userData, lightSizeUserData(0.3));

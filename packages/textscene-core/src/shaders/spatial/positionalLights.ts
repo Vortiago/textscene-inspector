@@ -418,12 +418,7 @@ export class RenderLightPairs {
     return (this.mask & layers) !== 0;
   }
 
-  /** @perFrame */
-  forBox(box: THREE.Box3, layers: number): PairedLights {
-    return pairedLightsOfFlags(this.flagsForBox(box, layers));
-  }
-
-  /** As `forBox`, in the bits of `PAIRED_SOFT_SHADOWS` and `PAIRED_PROJECTOR`, with no allocation. */
+  /** The lights paired in `box` on `layers`, as bits of `PAIRED_SOFT_SHADOWS` and `PAIRED_PROJECTOR`. */
   flagsForBox(box: THREE.Box3, layers: number): number {
     return pairedFlagsIn(this.candidates, box, layers, this.boxes);
   }

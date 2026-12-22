@@ -26,7 +26,16 @@ function surfaceAt(x: number, material: THREE.Material, groupOrder = 0): Surface
   });
   mesh.position.set(x, 0, -5);
   mesh.updateMatrixWorld();
-  return { object: mesh, material, group: null, geometry: GEOMETRY, groupOrder };
+  return {
+    object: mesh,
+    material,
+    group: null,
+    geometry: GEOMETRY,
+    groupOrder,
+    renderOrder: 0,
+    materialVariant: 0,
+    z: x,
+  };
 }
 
 describe('PrepassRepeats', () => {
@@ -57,8 +66,7 @@ describe('PrepassRepeats', () => {
     const late = repeatingMaterial();
     const early = repeatingMaterial();
     Object.assign(early.userData, drawOrderUserData({ priority: 1, shaderRank: 0, materialRank: 0 }));
-    const surfaces = [surfaceAt(0, late), surfaceAt(1, early)];
-    surfaces[0]!.object.renderOrder = 1;
+    const surfaces = [{ ...surfaceAt(0, late), renderOrder: 1 }, surfaceAt(1, early)];
 
     new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
 
@@ -88,6 +96,29 @@ describe('the prepass order', () => {
     new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
 
     expect(surfaces).toEqual([loose, grouped]);
+  });
+
+  it("breaks a tie by depth, as three's list does", () => {
+    const material = new THREE.MeshBasicMaterial();
+    const [far, near] = [surfaceAt(0.9, material), surfaceAt(0.1, material)];
+    const surfaces = [far, near];
+
+    new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+
+    expect(surfaces).toEqual([near, far]);
+  });
+
+  it('keeps the last sentinel after a stencil surface, as the opaque list does', () => {
+    const stencil = repeatingMaterial();
+    stencil.stencilWrite = true;
+    const last = Number.MAX_SAFE_INTEGER;
+    const sentinel = { ...surfaceAt(0, repeatingMaterial()), renderOrder: last };
+    sentinel.object.renderOrder = last;
+    const surfaces = [sentinel, surfaceAt(1, stencil)];
+
+    new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+
+    expect(surfaces[1]).toBe(sentinel);
   });
 });
 

@@ -187,4 +187,26 @@ describe('RepeatView', () => {
 
     expect(view.forward.x).toBeCloseTo(-1);
   });
+
+  it("reads the near and far planes from the projection, not the camera's fields", () => {
+    const camera = new THREE.PerspectiveCamera(60, 1, 2, 42);
+    camera.near = 5;
+    const view = new RepeatView();
+
+    view.lookThrough(camera);
+
+    expect(view.near).toBeCloseTo(2);
+    expect(view.zMax).toBeCloseTo(40);
+  });
+
+  it('reads an orthogonal projection from a camera of no orthographic class', () => {
+    const camera = new THREE.Camera();
+    camera.projectionMatrix.makeOrthographic(-1, 1, 1, -1, 1, 11);
+    const view = new RepeatView();
+
+    view.lookThrough(camera);
+
+    expect(view.isOrthographic).toBe(true);
+    expect(view.zMax).toBeCloseTo(10);
+  });
 });

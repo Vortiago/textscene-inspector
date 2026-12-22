@@ -4,16 +4,24 @@ import { compareOpaqueDraws, type OpaqueDrawKey } from '../../godot/rendering/dr
 import { drawOrderOf } from './drawOrder.js';
 import { isOpaqueSentinelOrder, sentinelStepOrder } from './opaqueSentinel.js';
 import { compareSurfaceKeys } from '../../godot/rendering/surfaceRepeats.js';
-import type { RepeatableDraw } from './repeats/repeatRuns.js';
+import type { SurfaceRepeat } from './repeats/surfaceRepeat.js';
 
-/** An opaque draw with a stencil state, which Godot's opaque pass draws last (`FLAG_USES_STENCIL`). */
-const usesStencil = (item: RenderItem): boolean => item.material.stencilWrite;
+/** What the opaque order reads of a draw: an item of three's list, or a surface a prepass draws. */
+export interface OpaqueDraw {
+  readonly object: THREE.Object3D;
+  readonly material: THREE.Material;
+  readonly groupOrder: number;
+  readonly renderOrder: number;
+  readonly materialVariant: number;
+  readonly z: number;
+  readonly repeat?: SurfaceRepeat | null;
+}
 
 /** A sentinel keeps its end of the list, also against a stencil surface in a Group of the same order. */
-const stencilRank = (a: RenderItem, b: RenderItem): number =>
+const stencilRank = (a: OpaqueDraw, b: OpaqueDraw): number =>
   isOpaqueSentinelOrder(a.renderOrder) || isOpaqueSentinelOrder(b.renderOrder)
     ? 0
-    : Number(usesStencil(a)) - Number(usesStencil(b));
+    : Number(a.material.stencilWrite) - Number(b.material.stencilWrite);
 
 /** Written only by `compareMaterialOrder`, which fills both before each comparison. */
 const keyOfA: OpaqueDrawKey = { priority: 0, shaderRank: 0, materialRank: 0 };
@@ -32,7 +40,7 @@ function fillKey(key: OpaqueDrawKey, material: THREE.Material): OpaqueDrawKey {
  * The priority, shader and material ranks of two materials, as Godot's opaque sort key orders them.
  * @perFrame
  */
-export function compareMaterialOrder(a: THREE.Material, b: THREE.Material): number {
+function compareMaterialOrder(a: THREE.Material, b: THREE.Material): number {
   return compareOpaqueDraws(fillKey(keyOfA, a), fillKey(keyOfB, b));
 }
 
@@ -40,7 +48,7 @@ export function compareMaterialOrder(a: THREE.Material, b: THREE.Material): numb
  * three's `painterSortStable` with Mobile's stencil rule after groups (`render_forward_mobile.h:347`).
  * @perFrame
  */
-function godotOpaqueOrder(a: RenderItem, b: RenderItem): number {
+export function compareOpaqueOrder(a: OpaqueDraw, b: OpaqueDraw): number {
   if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
   const byStencil = stencilRank(a, b);
   if (byStencil !== 0) return byStencil;
@@ -53,20 +61,14 @@ function godotOpaqueOrder(a: RenderItem, b: RenderItem): number {
   }
   if (a.material.id !== b.material.id) return a.material.id - b.material.id;
   if (a.materialVariant !== b.materialVariant) return a.materialVariant - b.materialVariant;
-  const byRepeat = compareRepeats(a, b);
+  const byRepeat = a.repeat && b.repeat ? compareSurfaceKeys(a.repeat.key, b.repeat.key) : 0;
   if (byRepeat !== 0) return byRepeat;
-  if (a.z !== b.z) return a.z - b.z;
-  return a.id - b.id;
+  return a.z - b.z;
 }
 
-/**
- * The mesh, surface, depth layer and LOD of two draws of one material, as Godot's `sort_key1` orders them.
- * @perFrame
- */
-function compareRepeats(a: RenderItem, b: RenderItem): number {
-  const before = (a as RepeatableDraw).repeat;
-  const after = (b as RepeatableDraw).repeat;
-  return before && after ? compareSurfaceKeys(before.key, after.key) : 0;
+/** @perFrame */
+function godotOpaqueOrder(a: RenderItem, b: RenderItem): number {
+  return compareOpaqueOrder(a, b) || a.id - b.id;
 }
 
 /** Replaces any opaque sort, also a host's, and moves any `stencilWrite` material. */

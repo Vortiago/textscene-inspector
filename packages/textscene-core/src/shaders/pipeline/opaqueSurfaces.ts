@@ -15,10 +15,17 @@ export interface Surface {
   repeat?: SurfaceRepeat | null;
   /** three's `groupOrder`: the nearest Group's render order (r187 `WebGLRenderer.js:1872-1882`). */
   readonly groupOrder: number;
+  readonly renderOrder: number;
+  /** three's `materialVariant` (r187 `WebGLRenderLists.js:73`). */
+  readonly materialVariant: number;
+  /** three's `z`: the clip depth of the bounding sphere's centre (r187 `WebGLRenderer.js:1935-1952`). */
+  readonly z: number;
 }
 
 /** Scratch for one walk: three renders one scene at a time. */
 const frustum = new THREE.Frustum();
+const viewProjection = new THREE.Matrix4();
+const clip = new THREE.Vector4();
 
 /** What the walk in progress reads and writes. Written only by `visibleSurfaces`, which sets all of it. */
 const walk = {
@@ -44,6 +51,7 @@ export function visibleSurfaces<Arg = undefined>(
   arg?: Arg
 ): Surface[] {
   cameraFrustum(camera, frustum);
+  viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   walk.camera = camera;
   walk.isDrawn = isDrawn as typeof walk.isDrawn;
   walk.arg = arg;
@@ -82,16 +90,59 @@ function collectSurfaces(child: THREE.Object3D, groupOrder: number): void {
 function collectObjectSurfaces(object: DrawnObject, groupOrder: number): void {
   const { geometry, material } = object;
   if (!Array.isArray(material)) {
-    if (isShown(material)) walk.surfaces.push({ object, material, group: null, geometry, groupOrder });
+    if (isShown(material)) pushSurface(object, material, null, groupOrder);
     return;
   }
   const { groups } = geometry;
   for (let index = 0; index < groups.length; index++) {
     const group = groups[index]!;
     const surface = material[group.materialIndex ?? 0];
-    if (surface && isShown(surface))
-      walk.surfaces.push({ object, material: surface, group, geometry, groupOrder });
+    if (surface && isShown(surface)) pushSurface(object, surface, group, groupOrder);
   }
+}
+
+/**
+ * The variant and depth are read here, past the filter, as a walk keeps few of the surfaces it sees.
+ * @perFrame
+ */
+function pushSurface(
+  object: DrawnObject,
+  material: THREE.Material,
+  group: THREE.GeometryGroup | null,
+  groupOrder: number
+): void {
+  const { geometry, renderOrder } = object;
+  const materialVariant = variantOf(object);
+  const z = depthOf(object);
+  walk.surfaces.push({ object, material, group, geometry, groupOrder, renderOrder, materialVariant, z });
+}
+
+/** @perFrame */
+function variantOf(object: DrawnObject): number {
+  const { isInstancedMesh, isSkinnedMesh } = object as Partial<THREE.InstancedMesh & THREE.SkinnedMesh>;
+  return (isInstancedMesh === true ? 2 : 0) + (isSkinnedMesh === true ? 1 : 0);
+}
+
+/** @perFrame */
+function depthOf(object: DrawnObject): number {
+  const { center } = boundingSphereOf(object);
+  clip.set(center.x, center.y, center.z, 1);
+  return clip.applyMatrix4(object.matrixWorld).applyMatrix4(viewProjection).z;
+}
+
+/**
+ * The object's own sphere where it has one, as an instanced or skinned mesh does, else its geometry's.
+ * @perFrame
+ */
+function boundingSphereOf(object: DrawnObject): THREE.Sphere {
+  const own = object as Partial<Pick<THREE.InstancedMesh, 'boundingSphere' | 'computeBoundingSphere'>>;
+  if (own.boundingSphere === undefined) {
+    const { geometry } = object;
+    if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+    return geometry.boundingSphere!;
+  }
+  if (own.boundingSphere === null) own.computeBoundingSphere!();
+  return own.boundingSphere!;
 }
 
 /** @perFrame */

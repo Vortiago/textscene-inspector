@@ -3,7 +3,7 @@ import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
-import { compareMaterialOrder, installGodotOpaqueOrder } from './opaqueOrder';
+import { compareOpaqueOrder, installGodotOpaqueOrder, type OpaqueDraw } from './opaqueOrder';
 import { drawOrderUserData } from './drawOrder';
 import type { OpaqueDrawKey } from '../../godot/rendering/drawSort';
 import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
@@ -158,27 +158,53 @@ describe('Godot’s opaque order', () => {
   });
 });
 
-describe('compareMaterialOrder', () => {
+describe('compareOpaqueOrder', () => {
+  const material = new THREE.MeshBasicMaterial();
+  const draw = (fields: Partial<OpaqueDraw> = {}): OpaqueDraw => ({
+    object: new THREE.Object3D(),
+    material,
+    groupOrder: 0,
+    renderOrder: 0,
+    materialVariant: 0,
+    z: 0,
+    ...fields,
+  });
+
+  it('draws the nearer of two equal draws first', () => {
+    expect(Math.sign(compareOpaqueOrder(draw({ z: 0.2 }), draw({ z: 0.8 })))).toBe(-1);
+  });
+
+  it('orders by the group order before the stencil state', () => {
+    const stencil = new THREE.MeshBasicMaterial({ stencilWrite: true });
+
+    expect(Math.sign(compareOpaqueOrder(draw({ material: stencil }), draw({ groupOrder: 1 })))).toBe(-1);
+  });
+
   const ranked = (order: OpaqueDrawKey) =>
-    new THREE.MeshBasicMaterial({ userData: drawOrderUserData(order) });
+    draw({ material: new THREE.MeshBasicMaterial({ userData: drawOrderUserData(order) }) });
 
   it('orders by priority before the shader and material ranks', () => {
     const first = ranked({ priority: 0, shaderRank: 2, materialRank: 2 });
     const second = ranked({ priority: 1, shaderRank: 1, materialRank: 1 });
 
-    expect(Math.sign(compareMaterialOrder(first, second))).toBe(-1);
+    expect(Math.sign(compareOpaqueOrder(first, second))).toBe(-1);
   });
 
   it('puts a negative priority after 127, as its unsigned byte does', () => {
     const highest = ranked({ priority: 127, shaderRank: 1, materialRank: 1 });
     const negative = ranked({ priority: -1, shaderRank: 1, materialRank: 1 });
 
-    expect(Math.sign(compareMaterialOrder(highest, negative))).toBe(-1);
+    expect(Math.sign(compareOpaqueOrder(highest, negative))).toBe(-1);
   });
 
-  it('ties two materials with equal ranks, whatever their ids', () => {
+  it('orders two materials of equal ranks by their ids', () => {
     const order = { priority: 0, shaderRank: 1, materialRank: 1 };
+    const [older, newer] = [ranked(order), ranked(order)];
 
-    expect(compareMaterialOrder(ranked(order), ranked(order))).toBe(0);
+    expect(Math.sign(compareOpaqueOrder(newer, older))).toBe(1);
+  });
+
+  it('ties two equal draws at the same depth (edge case)', () => {
+    expect(compareOpaqueOrder(draw(), draw())).toBe(0);
   });
 });

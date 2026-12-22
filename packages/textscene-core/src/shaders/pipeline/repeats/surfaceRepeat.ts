@@ -5,6 +5,11 @@ import {
   type RepeatedSurface,
   type SurfaceKey,
 } from '../../../godot/rendering/surfaceRepeats.js';
+import {
+  isOrthogonalProjection,
+  projectionZFar,
+  projectionZNear,
+} from '../../../godot/rendering/cameraProjection.js';
 import { transformBox } from '../transformBox.js';
 import { isMirrored } from '../mirrored.js';
 import {
@@ -51,7 +56,7 @@ export class RepeatView {
   scene: THREE.Scene | null = null;
   width = 0;
   isOrthographic = false;
-  /** `z_far - z_near` (`render_forward_clustered.cpp:926`). */
+  /** `z_far - z_near` of the projection (`render_forward_clustered.cpp:926`). */
   zMax = 0;
   /** An orthogonal camera measures from its near plane, along the way it looks. */
   near = 0;
@@ -60,9 +65,10 @@ export class RepeatView {
 
   /** @perFrame */
   lookThrough(camera: THREE.Camera): void {
-    const { near, far } = camera as THREE.PerspectiveCamera;
-    this.isOrthographic = (camera as THREE.OrthographicCamera).isOrthographicCamera === true;
-    this.zMax = Math.fround(far - near);
+    const projection = camera.projectionMatrix.elements;
+    const near = projectionZNear(projection);
+    this.isOrthographic = isOrthogonalProjection(projection);
+    this.zMax = Math.fround(projectionZFar(projection) - near);
     this.near = near;
     this.position.setFromMatrixPosition(camera.matrixWorld);
     // Not `getWorldDirection`, which recomposes the camera's world matrix in the middle of a render.
