@@ -722,11 +722,11 @@ export function getFontExtraAdvancePx(embolden: number, fontSizePx: number): num
   return (embolden * fontSizePx) / 64;
 }
 
-/** `getFontGlyphAdvancePx` plus the face's own embolden: the advance `get_char_size` reports for a `FontVariation`. */
+/** `get_char_size`, whole where the face has no subpixel positioning (`text_server_adv.cpp:3282-3283`). */
 export function getFontEmboldenedAdvancePx(metrics: FontMetrics, ch: string, fontSizePx: number): number {
-  return (
-    getFontGlyphAdvancePx(metrics, ch, fontSizePx) + getFontExtraAdvancePx(metrics.embolden ?? 0, fontSizePx)
-  );
+  const advance =
+    getFontGlyphAdvancePx(metrics, ch, fontSizePx) + getFontExtraAdvancePx(metrics.embolden ?? 0, fontSizePx);
+  return fontUsesSubpixelPositioning(fontSizePx, metrics) ? advance : Math.round(advance);
 }
 
 /**

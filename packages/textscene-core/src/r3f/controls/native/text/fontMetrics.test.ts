@@ -14,6 +14,7 @@ import {
   ftMulDiv,
   fontUsesSubpixelPositioning,
   canvasGlyphPenXPx,
+  getFontEmboldenedAdvancePx,
   getFontAscentPx,
   getFontRunGlyphAdvancePx,
   getFontKerningAdjustmentPx,
@@ -27,6 +28,7 @@ import {
   withVariation,
   type FontMetrics,
 } from './fontMetrics';
+import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 
 /** Open Sans SemiBold's scalars with an odd and an even advance, since only an odd one moves under 26.6 quantisation at size 16. */
 const METRICS: FontMetrics = {
@@ -96,6 +98,33 @@ describe('fontUsesSubpixelPositioning', () => {
 
   it("is true for a FRACTIONAL size at any magnitude — Godot's own int64_t size API cannot express one, and `scale != 1.0` is the branch it would take", () => {
     expect(fontUsesSubpixelPositioning(28.5, {})).toBe(true);
+  });
+});
+
+// `get_char_size(ch, size).x` of Godot 4.6.3's fallback font, plain and under a `variation_embolden` of 1.
+const CHAR_WIDTHS = [
+  { ch: ' ', size: 16, plain: 4.15625, emboldened: 4.40625 },
+  { ch: ' ', size: 20, plain: 5.203125, emboldened: 5.515625 },
+  { ch: ' ', size: 21, plain: 5, emboldened: 6 },
+  { ch: ' ', size: 24, plain: 6, emboldened: 7 },
+  { ch: ' ', size: 32, plain: 8, emboldened: 9 },
+  { ch: '…', size: 20, plain: 16.328125, emboldened: 16.640625 },
+  { ch: '…', size: 21, plain: 17, emboldened: 17 },
+  { ch: '…', size: 32, plain: 26, emboldened: 27 },
+];
+
+describe('getFontEmboldenedAdvancePx', () => {
+  it.each(CHAR_WIDTHS)('gives "$ch" at $size px the width Godot gives it', (width) => {
+    const { ch, size, plain, emboldened } = width;
+    const bold = withVariation(OPEN_SANS_FONT_METRICS, { embolden: 1 });
+
+    expect(getFontEmboldenedAdvancePx(OPEN_SANS_FONT_METRICS, ch, size)).toBe(plain);
+    expect(getFontEmboldenedAdvancePx(bold, ch, size)).toBe(emboldened);
+  });
+
+  it('keeps the fraction of a face scaled off its own size (text_server_adv.cpp:3282)', () => {
+    const scaled: FontMetrics = { ...METRICS, getGlyphAdvanceUnits: () => 7, pxPerUnit: () => 1.5 };
+    expect(getFontEmboldenedAdvancePx(scaled, 'A', 24)).toBe(10.5);
   });
 });
 

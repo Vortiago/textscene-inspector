@@ -366,6 +366,10 @@ describe('textEditTabStopsPx (text_edit.cpp:349-351)', () => {
       17.825,
     ]);
   });
+  it('rounds the space to a whole pixel above 20 px, as get_char_size does', () => {
+    // `get_char_size(' ', 32).x` is 8 in Godot 4.6.3.
+    expect(textEditTabStopsPx(4, OPEN_SANS_FONT_METRICS, 32)).toEqual([32]);
+  });
   it('floors the derived stop at 1px', () => {
     expect(textEditTabStopsPx(1, OPEN_SANS_FONT_METRICS, 1)).toEqual([1]);
   });
