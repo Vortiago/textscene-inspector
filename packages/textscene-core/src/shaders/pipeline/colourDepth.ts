@@ -29,7 +29,7 @@ export const colourDepthOf = (material: THREE.Material): ColourDepth =>
   testedMaterials.now().get(material) ?? colourDepthNow(material);
 
 /**
- * The colour pass tests the prepass's depth and writes none (`scene_shader_forward_clustered.cpp:448`).
+ * `scene_shader_forward_clustered.cpp:448`
  * @perFrame
  */
 export function testAgainstPrepass(material: THREE.Material, depthFunc: THREE.DepthModes): void {

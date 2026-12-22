@@ -41,6 +41,18 @@ describe('testAgainstPrepass', () => {
   });
 });
 
+describe('colourDepthOf', () => {
+  it('gives the present state of a material that no pass tests (edge case)', () => {
+    const material = testedMaterial();
+    expect(colourDepthOf(new THREE.MeshBasicMaterial({ depthWrite: false }))).toEqual({
+      ...OWN,
+      depthWrite: false,
+    });
+    restoreColourDepth();
+    expect(colourDepthOf(material)).toEqual(OWN);
+  });
+});
+
 describe('restoreColourDepth', () => {
   it('leaves a material that a later change turned, as it gives each state back once (edge case)', () => {
     const material = testedMaterial();

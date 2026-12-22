@@ -24,4 +24,12 @@ describe('emptyFirstLists', () => {
     current.interaction.push({});
     expect(first.interaction).toEqual([]);
   });
+
+  it('keeps the current lists when a canvas mounts a second time (edge case)', () => {
+    const clickable = {};
+    const { current, state } = sharedLists([clickable]);
+    emptyFirstLists(state);
+    emptyFirstLists(state);
+    expect(current.interaction).toEqual([clickable]);
+  });
 });
