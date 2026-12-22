@@ -736,6 +736,46 @@ const noGarbage = {
   },
 };
 
+const noSceneTraversal = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'A frame pass reuses the camera draw list or a tracked set of objects.' },
+    messages: {
+      sceneTraversal:
+        'This visits the object tree every frame. Use ProjectedObjects for the camera or TrackedObjects for scene membership.',
+    },
+    schema: [],
+  },
+  create(context) {
+    const { sourceCode } = context;
+    if (!sourceCode.text.includes('traverse')) return {};
+    const collector = rootCollector(sourceCode);
+    const walks = [];
+    return {
+      'FunctionDeclaration, FunctionExpression, ArrowFunctionExpression': (fn) => collector.visitFunction(fn),
+      [FRAME_HOOK_SITES]: collector.visitHookSite,
+      'CallExpression[callee.type="MemberExpression"]'(call) {
+        const { callee } = call;
+        const method = callee.computed ? callee.property.value : callee.property.name;
+        if (method === 'traverse' || method === 'traverseVisible') walks.push(call);
+      },
+      'Program:exit'() {
+        if (!walks.length) return;
+        const frames = perFrameFunctions(sourceCode, collector.roots);
+        for (const node of walks) {
+          for (let at = node.parent; at; at = at.parent) {
+            if (!isFunction(at)) continue;
+            if (isColdTagged(at, sourceCode)) break;
+            if (!frames.has(at)) continue;
+            context.report({ node, messageId: 'sceneTraversal' });
+            break;
+          }
+        }
+      },
+    };
+  },
+};
+
 /** A hash of the file at `url`: a rule's version, so ESLint's cache lints again when the rule changes. */
 export function fileVersion(url) {
   return createHash('sha256')
@@ -749,5 +789,10 @@ export const frameGarbagePlugin = {
     name: 'frame',
     version: fileVersion(import.meta.url),
   },
-  rules: { 'no-garbage': noGarbage, 'no-group-copy': noGroupCopy, 'use-box-transform': useBoxTransform },
+  rules: {
+    'no-garbage': noGarbage,
+    'no-group-copy': noGroupCopy,
+    'use-box-transform': useBoxTransform,
+    'no-scene-traversal': noSceneTraversal,
+  },
 };

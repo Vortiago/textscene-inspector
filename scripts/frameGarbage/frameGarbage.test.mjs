@@ -10,7 +10,7 @@ const CONFIG = [
     files: ['**/*.ts'],
     languageOptions: { parser: tsparser },
     plugins: { frame: frameGarbagePlugin },
-    rules: { 'frame/no-garbage': 'error' },
+    rules: { 'frame/no-garbage': 'error', 'frame/no-scene-traversal': 'error' },
   },
 ];
 
@@ -858,16 +858,52 @@ describe('the renderer box transform rule', () => {
   });
 });
 
+describe('the per-frame scene traversal rule', () => {
+  it('flags the former depth and shadow passes, including a helper called by a frame hook', () => {
+    expect(reportedOn(PER_FRAME, 'function depth(scene) { scene.traverseVisible(collect); }')).toEqual([
+      'sceneTraversal',
+    ]);
+    expect(
+      reportedOn(
+        'function wear(scene) { scene.traverse(wearCaster); }',
+        'useFrame(({scene}) => wear(scene));'
+      )
+    ).toEqual(['sceneTraversal']);
+    expect(reportedOn("useFrame(state => state.scene['traverseVisible'](visit));")).toEqual([
+      'sceneTraversal',
+    ]);
+    expect(reportedOn('useFrame(() => views.forEach(view => view.scene.traverse(draw)));')).toContain(
+      'sceneTraversal'
+    );
+  });
+
+  it('allows a tracked list, a one-time walk and a walk on a hierarchy change', () => {
+    expect(
+      reportedOn(
+        'function mount(scene) { scene.traverse(attach); }',
+        '/** @notPerFrame only after a child joins or leaves */',
+        'function rebuild(scene) { scene.traverse(visit); }',
+        'useFrame(({scene}) => { if (changed) rebuild(scene); tracked.current().forEach(draw); });'
+      )
+    ).toEqual([]);
+  });
+});
+
 describe('the repo config', () => {
   it('applies the rule to core sources', async () => {
     const eslint = new ESLint({ cwd: findRepoRoot() });
     const config = await eslint.calculateConfigForFile('packages/textscene-core/src/r3f/sample.ts');
     expect(config.rules?.['frame/no-garbage']?.[0]).toBe(2);
     expect(config.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    expect(config.rules?.['frame/no-scene-traversal']?.[0]).toBe(2);
     const shader = await eslint.calculateConfigForFile('packages/textscene-core/src/shaders/example.ts');
     expect(shader.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    expect(shader.rules?.['frame/no-scene-traversal']?.[0]).toBe(2);
+    const node = await eslint.calculateConfigForFile('packages/textscene-core/src/nodes/example.tsx');
+    expect(node.rules?.['frame/no-scene-traversal']?.[0]).toBe(2);
     const godot = await eslint.calculateConfigForFile('packages/textscene-core/src/godot/example.ts');
     expect(godot.rules?.['frame/use-box-transform']).toBeUndefined();
+    expect(godot.rules?.['frame/no-scene-traversal']).toBeUndefined();
   });
 });
 

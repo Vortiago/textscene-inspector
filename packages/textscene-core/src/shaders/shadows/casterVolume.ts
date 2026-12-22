@@ -30,7 +30,10 @@ export function setCasterBounds(hook: CasterHook, source: CasterBounds): void {
   if (source.worldBox) hook[BOUNDS] = { source, pass: 0, slots: 0 };
 }
 
-/** The scene cull also measures off-camera instances (renderer_scene_cull.cpp:2405-2410). */
+/**
+ * The scene cull also measures off-camera instances (renderer_scene_cull.cpp:2405-2410).
+ * @perFrame
+ */
 export function measuredCasterBox(object: Drawable): THREE.Box3 | null {
   return (object.onBeforeShadow as CasterHook)[BOUNDS]?.source.bounds?.currentWorldBox ?? null;
 }

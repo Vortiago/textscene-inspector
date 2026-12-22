@@ -26,6 +26,7 @@ export class CasterChanges {
   revision = 0;
   previous = 0;
 
+  /** @perFrame */
   update(scene: THREE.Scene, volume: THREE.Box3 | null = null): void {
     this.pass++;
     this.count = 0;
@@ -41,7 +42,10 @@ export class CasterChanges {
         if (box && volume && !volume.intersectsBox(box)) continue;
         if (sources.visibleInTree(object)) this.check(object, box);
       }
-    } else scene.traverseVisible(this.visit);
+    } else {
+      // eslint-disable-next-line frame/no-scene-traversal -- Standalone draws or a changed tree need a fresh walk.
+      scene.traverseVisible(this.visit);
+    }
     let kept = 0;
     for (let index = 0; index < this.present.length; index++) {
       const caster = this.present[index]!;

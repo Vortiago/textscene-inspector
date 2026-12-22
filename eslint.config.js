@@ -940,6 +940,13 @@ export default [
     rules: { 'frame/no-group-copy': 'error' },
   },
 
+  // A draw reuses the camera list or the scene's tracked objects.
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f,shaders}/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    rules: { 'frame/no-scene-traversal': 'error' },
+  },
+
   // The renderer transforms whole batches of bounds both on load and per frame.
   {
     files: ['packages/textscene-core/src/{r3f,shaders}/**/*.{ts,tsx}'],

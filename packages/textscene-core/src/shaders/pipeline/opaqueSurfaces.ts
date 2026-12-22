@@ -48,6 +48,7 @@ export function visibleSurfaces<Arg = undefined>(
     for (let i = 0; i < projected.objects.length; i++) collectObjectSurfaces(projected.objects[i]!);
   } else {
     cameraFrustum(camera, frustum);
+    // eslint-disable-next-line frame/no-scene-traversal -- Standalone shader users supply no camera list.
     scene.traverseVisible(collectSurfaces);
   }
   return walk.surfaces;
