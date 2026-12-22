@@ -16,6 +16,7 @@ import { CODEX_LOGIN } from './prState.mjs';
  * @property {CoveredLines | null} [lines] - of a GitHub comment. Null counts as a changed line.
  * @property {boolean} [isOnChangedLine] - false only where the reviewer named lines the change left alone.
  * @property {boolean} [isPreExisting] - whether the reviewer says that main has the fault too.
+ * @property {boolean} [isNit] - whether the reviewer calls it one, so that the change can leave it.
  * @property {boolean} [needsRow] - whether the table must say what was done with it.
  * @property {string} [url]
  */
@@ -25,6 +26,7 @@ const REVIEWER_BOTS = new Set([CLAUDE_LOGIN, CODEX_LOGIN]);
 
 /** The severity of REVIEW.md that a Claude comment starts with, after an emoji and in bold or not. */
 const PRE_EXISTING = /^\W*Pre-existing\b/;
+const NIT = /^\W*Nit\b/;
 
 /** The repository is public, so a passer-by's comment asks for no row. */
 const isReviewer = ({ user, author_association: association }) =>
@@ -61,13 +63,15 @@ export function parseReviewComments(text, count) {
         original_commit_id: commit,
         html_url: url,
       } = comment;
+      const isClaudes = user.login === CLAUDE_LOGIN;
       return {
         ref: String(id),
         author: user.login,
         place: line ? `${path}:${line}` : path,
         commit,
         isOnGitHub: true,
-        isPreExisting: user.login === CLAUDE_LOGIN && PRE_EXISTING.test(body),
+        isPreExisting: isClaudes && PRE_EXISTING.test(body),
+        isNit: isClaudes && NIT.test(body),
         lines: coveredLines(comment),
         needsRow: true,
         url,

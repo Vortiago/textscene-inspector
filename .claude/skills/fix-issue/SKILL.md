@@ -112,7 +112,8 @@ request. If a hook or a CI job fails, fix the cause and push again.
 4. Push the branch.
 5. If the branch has no pull request, open one with `Closes #<n>` in the body.
 6. If no Claude review of the head started, take the `claude-review` label off and add it again.
-7. If a comment of the Claude review leads to a fix, commit it and go back to step 2.
+7. If the Claude review has an important finding to fix, commit the fix and go back to step 2. Leave a
+   nit for that push, because a push for nits alone needs one more review.
 8. Reply to each comment and resolve it. See the `pr-description` skill.
 9. Run `pnpm pr:state --pr <n> --out <file>` and close what it lists. See `scripts/pr-state/README.md`.
 10. If step 9 leads to a commit, go back to step 2.

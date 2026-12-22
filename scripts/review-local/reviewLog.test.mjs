@@ -75,6 +75,7 @@ describe('localFindings', () => {
         commit: '0292412aba20edaad97f87a4e85ecff6825136b1',
         isOnChangedLine: true,
         isPreExisting: false,
+        isNit: true,
         needsRow: false,
         severity: 'nit',
         summary: 'It counts twice.',
@@ -101,12 +102,15 @@ describe('localFindings', () => {
   });
 
   it.each([
-    ['important', { needsRow: true, isPreExisting: false }],
+    ['important', { needsRow: true, isPreExisting: false, isNit: false }],
     ['pre_existing', { needsRow: true, isPreExisting: true }],
-    ['nit', { needsRow: false, isPreExisting: false }],
-  ])('says of the severity %s whether it needs a row and whether main has the fault', (severity, fields) => {
-    expect(localFindings([review({ findings: [finding({ severity })] })])[0]).toMatchObject(fields);
-  });
+    ['nit', { needsRow: false, isPreExisting: false, isNit: true }],
+  ])(
+    'says of the severity %s whether it needs a row, whether main has the fault and whether it is a nit',
+    (severity, fields) => {
+      expect(localFindings([review({ findings: [finding({ severity })] })])[0]).toMatchObject(fields);
+    }
+  );
 });
 
 describe('lostFindingOf', () => {

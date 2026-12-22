@@ -31,7 +31,8 @@ strategy.
 - Never start the next issue on your own.
 - Reference the issue from the PR with `Closes #<n>`.
 - Reply to each comment of the Claude review on your pull request with the fix commit, the owning
-  issue, or the test or measurement that declines it. Resolve the conversation after the reply.
+  issue, the test or measurement that declines it, or the reason to leave a nit. Resolve the
+  conversation after the reply.
 
 ## Policies
 
@@ -68,7 +69,8 @@ CI job fails, fix the cause.
   review findings and the check of each repeated kind. It fails while one is open. See
   `scripts/pr-state/README.md`.
 - Decline a review finding only with a test that passes or a measurement. File an issue for one only
-  when main has the fault too. Fix a fault that the pull request introduced.
+  when main has the fault too, and none for a legacy format or a rare case. Fix a fault that the pull
+  request introduced. Never push for nits alone: each push needs a new review, which finds new nits.
 - Turn repeated review findings and measured performance regressions into checks. Extend an
   existing check first. When ESLint can distinguish the pattern, test that the rule flags the
   original code and accepts the fix and a similar valid use. Test runtime behaviour directly,

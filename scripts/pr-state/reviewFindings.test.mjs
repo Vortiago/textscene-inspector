@@ -30,6 +30,7 @@ describe('parseReviewComments', () => {
         commit: '0292412aba20',
         isOnGitHub: true,
         isPreExisting: false,
+        isNit: false,
         lines: { path: 'a/repeatedDraw.ts', first: 66, last: 66 },
         needsRow: true,
         url: 'https://github.com/o/r/pull/1#discussion_r4985001866',
@@ -63,6 +64,16 @@ describe('parseReviewComments', () => {
       expect(findingsOf(comment({ body, ...fields }))[0].isPreExisting).toBe(isPreExisting);
     }
   );
+
+  it.each([
+    ['Nit (optional): a long name.', {}, true],
+    ['🟡 **Nit**: a long name.', {}, true],
+    ['Important: it leaks. Nit: a long name.', {}, false],
+    ['Nitrogen is a gas.', {}, false],
+    ['Nit: a long name.', { user: { login: 'o' }, author_association: 'OWNER' }, false],
+  ])('reads from the severity of "%s" whether Claude calls the finding a nit', (body, fields, isNit) => {
+    expect(findingsOf(comment({ body, ...fields }))[0].isNit).toBe(isNit);
+  });
 
   it('places a comment on a whole file on its path (edge case)', () => {
     expect(findingsOf(comment({ original_line: null }))[0].place).toBe('a/repeatedDraw.ts');

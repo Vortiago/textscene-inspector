@@ -24,7 +24,11 @@ function unquotedPath(path) {
 /** Git leaves a count of 1 out of a hunk header. */
 const countOf = (digits) => (digits === undefined ? 1 : Number(digits));
 
-/** Each hunk of a unified diff, by its lines in the new file. An added `+++ ` in a body is no header. */
+/**
+ * Each hunk, by its lines in the new file. An added `+++ ` in a body is no header.
+ *
+ * @canonical Read the hunks of a unified diff
+ */
 export function hunksOf(diff) {
   const hunks = [];
   let path = '';

@@ -32,7 +32,7 @@ with `does not apply:`.
 One row for each comment that Claude, Codex or the owner left on the diff, by the id at the end of its
 link. A finding of `pnpm review:local` takes the reference that its report prints: the commit, the base
 and a hash of the finding. An important finding and a pre-existing one need a row. A nit of a local
-review needs none: the report lists it.
+review needs none: the report lists it. A nit of the GitHub review has a row, and can be `left`.
 
 ```markdown
 ## Review findings
@@ -44,6 +44,7 @@ review needs none: the report lists it.
 | 4985003794 | A block takes short words | block size | declined | `packages/a/src/block.test.ts > refuses short words` |
 | 0292412a-11484922-5e884898 | A map keeps a scene | memory | filed | #12, on main at `packages/a/src/map.ts:67` |
 | 4985002485 | The same LOD fault | merge rule | duplicate | 4985001866 |
+| 4985004410 | A long name | name | left | It is the name that three gives it |
 ```
 
 - `fixed` names a commit that the pull request adds after the one the reviewer read. A fix is a new commit:
@@ -54,10 +55,14 @@ review needs none: the report lists it.
   alone does not decline a finding.
 - `filed` names the issue and the line that holds the fault on main, in the commit of main that the branch
   grows from. Fix a fault on a line that the pull request adds, or next to one that it removes without a
-  new one in its place. Such a fault is filed only when a Claude review calls it pre-existing.
+  new one in its place. Such a fault is filed only when a Claude review calls it pre-existing. A legacy
+  format or a rare case gets no issue. Write `no issue:` and that reason in its place:
+  `` no issue: only a TileMap of format 1, on main at `packages/a/src/map.ts:67` ``.
 - `duplicate` names a finding whose row is `fixed`, `declined` or `filed`. Both are on one commit, or the
   fix came after both. The same finding on a commit that holds the fix is no duplicate, because the fix
   did not hold. A fault that you cannot file is no duplicate of a filed one either.
+- `left` is for a finding that Claude calls a nit, and gives the reason. Do not push for nits alone: each
+  push needs a new review, and each review finds new nits. Fix them with the next important fix.
 
 `Kind` is what a check could find: `merge rule`, `nested render`, `memory`. Give two findings one kind
 when one check would find both. The kind `text` is for the words of a comment or a document. It needs no
@@ -66,7 +71,7 @@ check, because no test reads them.
 ## The checks
 
 One row for each kind with two faults or more, of which the pull request fixes at least one. A declined
-finding and a duplicate are no fault of their own.
+finding, a duplicate and a nit that is left are no fault of their own.
 
 ```markdown
 ## Checks

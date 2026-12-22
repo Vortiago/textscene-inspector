@@ -26,7 +26,8 @@ const TEXT_KIND = 'text';
 
 const DOES_NOT_APPLY = /^does not apply: \S/;
 const ISSUE = /^#\d+$/;
-const FILED_ON_MAIN = /^#\d+, on main at (`?)([^`:]+):(\d+)\1$/;
+/** "No issue:" is for a legacy or a rare case, as in the check of the scope cuts. */
+const FILED_ON_MAIN = /^(?:#\d+|no issue: \S.*), on main at (`?)([^`:]+):(\d+)\1$/;
 
 const EMPTY_FAMILY =
   'The `## Family` table holds no case: write one row for each, or one that "does not apply: <reason>".';
@@ -69,6 +70,9 @@ const isSameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
 const FAULT_OF_THIS_CHANGE = 'the finding is on or beside a line this pull request changes, so fix it here.';
 
+const NO_NIT =
+  'only a finding that Claude calls a nit is left: fix it, decline it with its proof or file it.';
+
 /** A port can carry a fault of main onto a new line, and then the reviewer says so, not the author. */
 const mustBeFixedHere = ({ isOnChangedLine, isPreExisting }) => isOnChangedLine && !isPreExisting;
 
@@ -89,7 +93,7 @@ const PROOF_FAULT_OF = {
     const [, , path, line] = FILED_ON_MAIN.exec(proof) ?? [];
     return path && facts.isLineOnMain(path, Number(line))
       ? null
-      : `a filed finding names its issue and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
+      : `a filed finding names its issue, or "no issue: <reason>", and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
   },
 
   duplicate: ({ proof }, finding, { facts, findingOf, rowOf }) => {
@@ -103,6 +107,9 @@ const PROOF_FAULT_OF = {
       ? null
       : `a duplicate names a finding with a proof of its own, on the same commit or fixed since, found "${proof}".`;
   },
+
+  // Each review finds new nits, so a fix of every nit brings one more push and one more review.
+  left: (_row, { isNit }) => (isNit ? null : NO_NIT),
 };
 
 const unknownCommitFault = ({ commit }) =>
@@ -119,7 +126,7 @@ function rowFault(row, context) {
   if (finding.isOnGitHub && !isKnown) return unknownCommitFault(finding);
   if (isKnown && !context.facts.isInHistory(finding.commit)) return rewrittenFault(finding);
   if (!Object.hasOwn(PROOF_FAULT_OF, row.outcome)) {
-    return `expected the outcome fixed, declined, filed or duplicate, found "${row.outcome}".`;
+    return `expected the outcome fixed, declined, filed, duplicate or left, found "${row.outcome}".`;
   }
   return PROOF_FAULT_OF[row.outcome](row, finding, context);
 }

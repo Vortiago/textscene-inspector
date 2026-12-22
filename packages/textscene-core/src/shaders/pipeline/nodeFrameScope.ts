@@ -41,10 +41,11 @@ export class NodeFrameScope implements DrawScope {
     // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).
     while (renderStack.length > renderDepth) this.handler.renderEnd();
     Object.assign(nodeFrame, drawn);
+    if (renderDepth === 0) return;
     // A new count of each: a node that updates once a draw or once a frame wrote the values of a draw inside.
     nodeFrame.renderId++;
     nodeFrame.frameId++;
     // three uploads a uniform group once in each, and a draw inside did (`WebGLUniformsGroups.js:39`).
-    if (renderDepth > 0) this.info.render.frame++;
+    this.info.render.frame++;
   }
 }

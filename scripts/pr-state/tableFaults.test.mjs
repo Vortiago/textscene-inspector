@@ -163,9 +163,9 @@ describe('the row of a review finding', () => {
     ).toEqual([]);
   });
 
-  it('fails on an outcome outside the four', () => {
+  it('fails on an outcome outside the five', () => {
     expect(faultsOfRow('moot | 46cbf032')).toEqual([
-      '11: expected the outcome fixed, declined, filed or duplicate, found "moot".',
+      '11: expected the outcome fixed, declined, filed, duplicate or left, found "moot".',
     ]);
   });
 });
@@ -237,18 +237,45 @@ describe('a filed finding', () => {
     expect(faultsOfRow(`filed | ${proof}`, { comment: { lines: OLD_LINE }, facts })).toEqual([]);
   });
 
+  it('passes with no issue for a legacy or a rare case, whose reason the proof gives', () => {
+    const proof = 'no issue: only a TileMap of format 1, on main at `a/old.ts:67`';
+    expect(faultsOfRow(`filed | ${proof}`, { comment: { isPreExisting: true } })).toEqual([]);
+  });
+
   it('passes for a local finding with no log left, which the proof places on main', () => {
     const findings = [`| 0292412a-11484922-9f86d081 | a scene is kept | memory | filed | ${PROOF} |`];
     expect(faultsOf({ rows: { findings } })).toEqual([]);
   });
 
-  it.each(['#2653', '#2653, on main at `a/new.ts:3`', '#2653, on main at `a/old.ts:81`'])(
-    'fails with the proof "%s"',
-    (proof) => {
-      const [fault] = faultsOfRow(`filed | ${proof}`, { comment: { lines: OLD_LINE } });
-      expect(fault).toContain('11: a filed finding names its issue and the line on main');
-    }
-  );
+  it.each([
+    '#2653',
+    '#2653, on main at `a/new.ts:3`',
+    '#2653, on main at `a/old.ts:81`',
+    'no issue: , on main at `a/old.ts:67`',
+  ])('fails with the proof "%s"', (proof) => {
+    const [fault] = faultsOfRow(`filed | ${proof}`, { comment: { lines: OLD_LINE } });
+    expect(fault).toContain(
+      '11: a filed finding names its issue, or "no issue: <reason>", and the line on main'
+    );
+  });
+});
+
+describe('a finding that is left', () => {
+  it('passes with a reason when the reviewer calls it a nit', () => {
+    expect(faultsOfRow('left | the name is that of three', { comment: { isNit: true } })).toEqual([]);
+  });
+
+  it('is no fault of its kind, so it asks for no check', () => {
+    const findings = ['11', '12'].map((ref) => `| ${ref} | a long name | name | left | that of three |`);
+    const comments = [finding('11', { isNit: true }), finding('12', { isNit: true })];
+    expect(faultsOf({ rows: { findings }, comments })).toEqual([]);
+  });
+
+  it('fails for a finding that the reviewer does not call a nit', () => {
+    expect(faultsOfRow('left | the case is rare')).toEqual([
+      '11: only a finding that Claude calls a nit is left: fix it, decline it with its proof or file it.',
+    ]);
+  });
 });
 
 describe('a duplicate finding', () => {

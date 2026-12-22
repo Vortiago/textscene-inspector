@@ -97,6 +97,7 @@ const findingsOf = (review) =>
     commit: review.commit,
     isOnChangedLine: finding.isOnChangedLine,
     isPreExisting: finding.severity === 'pre_existing',
+    isNit: finding.severity === 'nit',
     needsRow: finding.severity !== 'nit',
     severity: finding.severity,
     summary: finding.summary,
