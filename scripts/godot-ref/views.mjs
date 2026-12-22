@@ -132,7 +132,7 @@ export async function checkLiveAgainstFresh(fresh, openLive, onMismatch) {
   const view = await openLive();
   try {
     // Resize first: a 2D Fit leaves the view off the one a fresh view opens at.
-    const resizes = await checkResize(view, freshAtSize, onMismatch);
+    const resizes = await checkResize(view, VIEW_SIZES[0], freshAtSize, onMismatch);
     return [await checkNavigation(view, freshAfterReset, onMismatch), ...resizes];
   } finally {
     await view.close();
