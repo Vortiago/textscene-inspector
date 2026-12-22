@@ -25,7 +25,8 @@ export function reviewRecord({ tables, githubFindings, log, files, facts }) {
   };
 }
 
-const nitEntry = ({ ref, place, summary }) => `${ref} \`${place}\` ${summary}`;
+/** A nit asks for no answer, so its line holds the fault, and the log of the review the fix. */
+const nitEntry = ({ ref, place, summary }) => `${ref} \`${place}\` ${summary.split(/(?<=[.!?])\s/)[0]}`;
 
 const kindEntry = ({ kind, count, check }) => `${kind}: ${count} findings, checked by ${check ?? 'nothing'}`;
 

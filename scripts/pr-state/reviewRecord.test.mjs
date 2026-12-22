@@ -63,7 +63,9 @@ describe('reviewRecordReport', () => {
   it('lists what is open, and each repeated kind with its check', () => {
     const report = reviewRecordReport({
       unreviewed: ['b.ts'],
-      nitsWithNoRow: [{ ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'A long name.' }],
+      nitsWithNoRow: [
+        { ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'It reads a.ts twice. Fix: read once.' },
+      ],
       repeated: [
         { kind: 'memory', count: 2, check: '`a.test.ts > a`' },
         { kind: 'text', count: 3 },
@@ -71,7 +73,7 @@ describe('reviewRecordReport', () => {
       faults: ['11: no review finding has this reference.'],
     });
     expect(report).toContain('## Changed files with no local review of their present text (1)\n\n- `b.ts`\n');
-    expect(report).toContain('- 46cbf032-b1-1.2 `a.ts:3` A long name.');
+    expect(report).toContain('- 46cbf032-b1-1.2 `a.ts:3` It reads a.ts twice.\n');
     expect(report).toContain(
       '- memory: 2 findings, checked by `a.test.ts > a`\n- text: 3 findings, checked by nothing'
     );
