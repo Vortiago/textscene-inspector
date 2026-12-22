@@ -15,11 +15,16 @@ const FUNCTION_WRAPPERS = new Set([
   'forwardRef',
 ]);
 
+/** A wrapper's name, called bare as `memo(…)` or through its namespace as `React.memo(…)`. */
+const calledName = (callee) =>
+  ts.isIdentifier(callee)
+    ? callee.text
+    : ts.isPropertyAccessExpression(callee)
+      ? callee.name.text
+      : undefined;
+
 const wrapsFunction = (node) =>
-  !!node &&
-  ts.isCallExpression(node) &&
-  ts.isIdentifier(node.expression) &&
-  FUNCTION_WRAPPERS.has(node.expression.text);
+  !!node && ts.isCallExpression(node) && FUNCTION_WRAPPERS.has(calledName(node.expression));
 
 /** The function and class names a statement declares: a constant holds no behaviour a test runs. */
 function callableNames(statement) {

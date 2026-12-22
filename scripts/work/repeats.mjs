@@ -103,19 +103,29 @@ export function hasFixedLength(target, scope) {
   );
 }
 
-/** A counted loop to a constant runs a fixed number of passes, as in `round < MAX_ROUNDS`. */
-function countsToConstant(test) {
-  if (test?.type !== 'BinaryExpression' || !['<', '<='].includes(test.operator)) return false;
-  const bound = unwrapped(test.right);
+/** A number the source fixes: a literal, a `const` of one, or an import named in capitals. */
+function isFixedNumber(bound, scope) {
+  if (bound.type === 'Literal') return typeof bound.value === 'number';
+  if (bound.type !== 'Identifier') return false;
+  const definition = variableOf(bound, scope)?.defs[0];
+  if (definition?.type === 'ImportBinding') return isConstantTable(bound.name);
   return (
-    (bound.type === 'Literal' && typeof bound.value === 'number') ||
-    (bound.type === 'Identifier' && isConstantTable(bound.name))
+    definition?.type === 'Variable' &&
+    definition.parent.kind === 'const' &&
+    !!definition.node.init &&
+    isFixedNumber(unwrapped(definition.node.init), scope)
   );
+}
+
+/** A counted loop to a constant runs a fixed number of passes, as in `round < MAX_ROUNDS`. */
+function countsToConstant(test, scope) {
+  if (test?.type !== 'BinaryExpression' || !['<', '<='].includes(test.operator)) return false;
+  return isFixedNumber(unwrapped(test.right), scope);
 }
 
 /** A for-of over a fixed list runs a fixed number of passes, so a scan inside it stays linear. */
 function passesOverUserList(loop, scope) {
-  if (loop.type === 'ForStatement') return !countsToConstant(loop.test);
+  if (loop.type === 'ForStatement') return !countsToConstant(loop.test, scope);
   return loop.type !== 'ForOfStatement' || !hasFixedLength(loop.right, scope);
 }
 
@@ -161,46 +171,33 @@ function namesRead(target, found = []) {
   return found;
 }
 
-/** The repeat's own head: a loop's binding, or the parameters of the callback a call runs per element. */
-function headsOf(repeat) {
-  if (repeat.type === 'ForOfStatement' || repeat.type === 'ForInStatement') return [repeat.left];
-  if (repeat.type === 'ForStatement') return [repeat.init, repeat.update].filter(Boolean);
+const declaredIds = (declaration) =>
+  declaration?.type === 'VariableDeclaration' ? declaration.declarations.map(({ id }) => id) : [];
+
+const wholeNames = (ids) => ids.filter((id) => id?.type === 'Identifier');
+
+/** Each part of an `entries()` pair, an index or key and its value, differs each pass as the pair does. */
+const pairParts = (ids) => ids.flatMap((id) => (id.type === 'ArrayPattern' ? id.elements : [id]));
+
+/** The names the repeat binds whole in its head: a loop's binding or counter, or a callback's parameters. */
+function headBindings(repeat) {
+  if (repeat.type === 'ForOfStatement' || repeat.type === 'ForInStatement') {
+    const ids = declaredIds(repeat.left);
+    return wholeNames(methodNameOf(unwrapped(repeat.right)) === 'entries' ? pairParts(ids) : ids);
+  }
+  if (repeat.type === 'ForStatement') return wholeNames(declaredIds(repeat.init));
   if (repeat.type === 'CallExpression')
-    return repeat.arguments.filter(isFunction).flatMap((callback) => callback.params);
+    return wholeNames(repeat.arguments.filter(isFunction).flatMap((callback) => callback.params));
   return [];
 }
 
-/** A node the repeat runs once per pass, not inside a loop or function of its own body. */
-function runsOncePerPass(node, repeat) {
-  for (let at = node.parent; at && at !== repeat; at = at.parent) {
-    if (LOOPS.has(at.type)) return false;
-    if (isFunction(at) && at.parent !== repeat) return false;
-  }
-  return true;
+/** A key the head binds whole differs each pass. A part of it, as `item.kind`, can repeat across passes. */
+function isPassKey(key, repeat, scope) {
+  const bare = unwrapped(key);
+  if (bare.type !== 'Identifier') return false;
+  const definition = variableOf(bare, scope)?.defs[0];
+  return !!definition && headBindings(repeat).includes(definition.name);
 }
-
-/** A name the repeat binds in its head, assigns each pass, or derives each pass from one of those. */
-function isSetEachPass(name, repeat, scope) {
-  if (name.type === 'ThisExpression') return false;
-  const variable = variableOf(name, scope);
-  const definition = variable?.defs[0];
-  if (!definition || !isWithin(definition.name, repeat)) return isWrittenEachPass(variable, repeat);
-  if (headsOf(repeat).some((head) => isWithin(definition.name, head))) return true;
-  const init = definition.type === 'Variable' ? definition.node.init : undefined;
-  return (
-    runsOncePerPass(definition.name, repeat) &&
-    ((!!init && readsSetEachPass(init, repeat, scope)) || isWrittenEachPass(variable, repeat))
-  );
-}
-
-const isWrittenEachPass = (variable, repeat) =>
-  !!variable?.references.some(
-    (reference) =>
-      reference.isWrite() &&
-      !reference.init &&
-      isWithin(reference.identifier, repeat) &&
-      runsOncePerPass(reference.identifier, repeat)
-  );
 
 /** A name set each pass, a function, an import or a global is no list from outside. */
 function isPassLocal(name, repeat, scope) {
@@ -222,18 +219,15 @@ function isDeclaredOrWrittenIn(name, repeat, scope) {
 export const readsPassLocal = (target, repeat, scope) =>
   namesRead(target).some((name) => isPassLocal(name, repeat, scope));
 
-const readsSetEachPass = (target, repeat, scope) =>
-  namesRead(target).some((name) => isSetEachPass(name, repeat, scope));
-
 /** An entry a pass looks up by its own key, as `lists[index]` or `lists.get(name)`, is that pass's list. */
 function isKeyedByPass(target, repeat, scope) {
   const bare = unwrapped(target);
   if (bare.type === 'MemberExpression' && bare.computed)
-    return readsSetEachPass(bare.property, repeat, scope) || isKeyedByPass(bare.object, repeat, scope);
+    return isPassKey(bare.property, repeat, scope) || isKeyedByPass(bare.object, repeat, scope);
   if (methodNameOf(bare) !== 'get') return false;
   const { object } = bare.callee;
   return (
-    bare.arguments.some((argument) => readsSetEachPass(argument, repeat, scope)) ||
+    bare.arguments.some((argument) => isPassKey(argument, repeat, scope)) ||
     isKeyedByPass(object, repeat, scope)
   );
 }

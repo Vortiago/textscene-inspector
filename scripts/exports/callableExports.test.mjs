@@ -31,6 +31,12 @@ describe('callableExports', () => {
     expect(callableExports('file.ts', text)).toEqual(['tableOf']);
   });
 
+  it('lists a component that a wrapper builds through its namespace', () => {
+    const text =
+      'export const Panel = React.memo(() => null);\nexport const Field = React.forwardRef(() => null);\n';
+    expect(callableExports('file.ts', text)).toEqual(['Panel', 'Field']);
+  });
+
   it('leaves out a type, which no test runs', () => {
     expect(callableExports('file.ts', 'export type Scene = {};\nexport interface Node {}\n')).toEqual([]);
   });

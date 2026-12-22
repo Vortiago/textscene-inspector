@@ -124,6 +124,33 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(1);
   });
 
+  it('counts a case that passes a timeout after its body', () => {
+    const text = `import { mix } from './paint';
+      const TIMEOUT = 5000;
+      it('mixes', () => expect(mix(1, 2)).toBe(3), TIMEOUT);`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts a helper body that a timeout follows', () => {
+    const text = `import { mix } from './paint';
+      const mixes = () => expect(mix(1, 2)).toBe(3);
+      it('mixes', mixes, 5000);`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('leaves out a case whose own local shadows a helper of the test file', () => {
+    const text = `import { mix, blend } from './paint';
+      const run = () => mix(1, 2);
+      it('blends', () => { const run = () => blend(1, 2); expect(run()).toBe(3); });`;
+    expect(count(text)).toBe(0);
+  });
+
+  it('leaves out a case whose own local shadows the imported name', () => {
+    const text = `import { mix } from './paint';
+      it('mixes locally', () => { const mix = (a: number) => a; expect(mix(1)).toBe(1); });`;
+    expect(count(text)).toBe(0);
+  });
+
   it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {
     const text = `import { mix } from './paint';
       describe('one', () => { const ROWS = [[1]]; it.each(ROWS)('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a)); });

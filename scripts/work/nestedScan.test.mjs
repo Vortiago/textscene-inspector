@@ -84,13 +84,28 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
-  it('allows a scan of an entry keyed by a body constant made from the pass value', async () => {
+  it('rejects a scan of an entry keyed by a body constant made from the pass value', async () => {
     const code = `
       export function kinds(calls: string[], lists: Map<string, string[]>) {
         for (const call of calls) {
           const key = call.toLowerCase();
           if (lists.get(key)!.includes(call)) return call;
         }
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of an entry keyed by a part of the pass value, which passes can share', async () => {
+    const code = `
+      export const grouped = (items: { kind: string }[], groups: Map<string, string[]>) =>
+        items.filter((item) => groups.get(item.kind)!.includes('x'));`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('allows a scan of the entry a counter selects', async () => {
+    const code = `
+      export function rows(names: string[], lists: string[][]) {
+        for (let row = 0; row < names.length; row++) if (lists[row].includes(names[row])) return row;
       }`;
     expect(await reports(code)).toEqual([]);
   });
@@ -126,6 +141,14 @@ describe('scans of an outer list inside a loop', () => {
     const code = `
       export function lanes(calls: string[], images: string[]) {
         for (const call of calls) for (let lane = 0; lane < 4; lane++) if (images.includes(call + lane)) return call;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan inside a counted loop to a parameter named in capitals', async () => {
+    const code = `
+      export function settled(next: () => string, known: string[], N: number) {
+        for (let round = 0; round < N; round++) if (known.includes(next())) return round;
       }`;
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });

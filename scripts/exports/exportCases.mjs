@@ -47,23 +47,49 @@ const isPropertyName = (node) =>
 /** A name in a type, as `Mixer` in `let mixer: Mixer`, runs nothing. */
 const isBindingRead = (identifier) => !isPropertyName(identifier) && !ts.isTypeNode(identifier.parent);
 
-/** The export a node names: a bound local, or a property read of a namespace import. */
-function exportNamed(node, { locals, namespaces }) {
-  if (ts.isIdentifier(node)) return isBindingRead(node) ? locals.get(node.text) : undefined;
-  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression))
-    return namespaces.has(node.expression.text) ? node.name.text : undefined;
+/** The export a node names: a bound local or a namespace property read, unless `own` shadows the name. */
+function exportNamed(node, { locals, namespaces }, own) {
+  if (ts.isIdentifier(node))
+    return isBindingRead(node) && !own.has(node.text) ? locals.get(node.text) : undefined;
+  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+    const namespace = node.expression.text;
+    return namespaces.has(namespace) && !own.has(namespace) ? node.name.text : undefined;
+  }
   return undefined;
 }
 
+/** Each name a binding declares: a plain name, or every name a destructuring pattern holds. */
+const namesBoundBy = (name) =>
+  ts.isIdentifier(name)
+    ? [name.text]
+    : name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : namesBoundBy(element.name)));
+
+/** The names a node declares within itself, which shadow a helper or an import of the same name. */
+function namesDeclaredIn(root) {
+  const names = new Set();
+  const visit = (node) => {
+    if (
+      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node)) &&
+      node.name
+    )
+      for (const name of namesBoundBy(node.name)) names.add(name);
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return names;
+}
+
 /** The exports a node reaches, directly or through the test file's own helpers in `helpers`. */
-function exportsReached(node, bindings, helpers, found = new Set()) {
-  const named = exportNamed(node, bindings);
-  if (named) found.add(named);
-  if (ts.isIdentifier(node) && isBindingRead(node))
-    for (const name of helperNamed(node, helpers)?.reached ?? []) found.add(name);
-  ts.forEachChild(node, (child) => {
-    exportsReached(child, bindings, helpers, found);
-  });
+function exportsReached(root, bindings, helpers, found = new Set()) {
+  const own = namesDeclaredIn(root);
+  const visit = (node) => {
+    const named = exportNamed(node, bindings, own);
+    if (named) found.add(named);
+    if (ts.isIdentifier(node) && isBindingRead(node) && !own.has(node.text))
+      for (const name of helperNamed(node, helpers)?.reached ?? []) found.add(name);
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
   return found;
 }
 
@@ -175,14 +201,16 @@ function templateTableRows(template) {
   return Math.max(rows, 1);
 }
 
-/** A case's body: a function, or the name of a helper that is one. */
-const isCaseBody = (argument) => ts.isFunctionLike(argument) || ts.isIdentifier(argument);
+/** A case's body: its function, else the helper named second, as `it(name, run, TIMEOUT)` passes. */
+const caseBody = ({ arguments: args }) =>
+  args.findLast((argument) => ts.isFunctionLike(argument)) ??
+  (args[1] && ts.isIdentifier(args[1]) ? args[1] : undefined);
 
 function countCases(sourceFile, bindings, counts) {
   const helpers = helpersOf(sourceFile, bindings);
   const visit = (node) => {
     const cases = ts.isCallExpression(node) ? caseCount(node) : 0;
-    const body = cases ? node.arguments.findLast(isCaseBody) : undefined;
+    const body = cases ? caseBody(node) : undefined;
     if (!body) {
       ts.forEachChild(node, visit);
       return;
