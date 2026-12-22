@@ -1,8 +1,18 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
-import { drawnMaterialsOf, withGodotSurface } from './spatialSurface';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
+import { disposeSpatial, drawnMaterialsOf, spatialSurfaceOf, withGodotSurface } from './spatialSurface';
+import { GODOT_DEFAULT_SOURCE, surfaceShaderOf } from './surfaceShader';
+import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
+import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
+import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
+import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
+
+vi.mock('../directionalShadow/storedDepthRead.js', () => ({
+  decideStoredDepthRead: () => 'fetched',
+}));
 
 /** A triangle whose first UV set holds `v` at each corner, from the bottom row as the previewer stores it. */
 function triangleWithV(...v: number[]): THREE.BufferGeometry {
@@ -86,5 +96,27 @@ describe('drawnMaterialsOf', () => {
     const material = new THREE.MeshBasicMaterial();
 
     expect(drawnMaterialsOf({ material } as unknown as TranspiledSpatial)).toEqual([material]);
+  });
+});
+
+describe('spatialSurfaceOf', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('warns of the features that the fit of its program drops', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const surface = spatialSurfaceOf({} as THREE.WebGLRenderer, surfaceShaderOf(GODOT_DEFAULT_SOURCE), {
+      roughnessLimiter: projectRoughnessLimiter(null),
+      quality: { decalsUseMipmaps: true, projectorsUseMipmaps: true, usesLightmapBicubicFilter: true },
+      projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
+    });
+    if (!('spatial' in surface)) throw new Error(surface.refusal);
+    specialiseSpatial(surface.spatial, { drawsDirectionalSoftShadows: true, directionalLights: [] });
+
+    surface.spatial.material.onOverTextureUnits?.(MIN_SAMPLERS + 1, MIN_SAMPLERS, () => MIN_SAMPLERS);
+    disposeSpatial(surface.spatial);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('without directional soft shadows:'));
   });
 });

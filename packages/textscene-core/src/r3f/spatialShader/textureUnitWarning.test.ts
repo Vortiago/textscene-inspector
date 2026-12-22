@@ -73,7 +73,23 @@ describe('warnOfDroppedFeatures', () => {
 
     fitPast(spatial, 1);
 
-    expect(warn.mock.lastCall?.[0]).toContain('without decals and area lights:');
+    expect(warn.mock.calls.map(([line]) => String(line).match(/without (.+):/)?.[1])).toEqual([
+      'decals',
+      'decals and area lights',
+    ]);
+  });
+
+  it('warns once for the builds of one shader that drop the same features, as lightmapped meshes do', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const shader = generatedShader();
+    const [firstMesh, secondMesh] = [spatialFitting(), spatialFitting()];
+    warnOfDroppedFeatures(shader, firstMesh);
+    warnOfDroppedFeatures(shader, secondMesh);
+    fitPast(firstMesh, 1);
+
+    fitPast(secondMesh, 1);
+
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('warns again for another build of the same shader, which drops its own features', () => {
