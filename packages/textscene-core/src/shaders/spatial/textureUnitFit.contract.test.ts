@@ -1,52 +1,116 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { SpecialisedRender } from './packedSpecialisation.js';
+import { fixturesDir } from '../../parser/testing/parserKit.js';
+import { TscnParserCore } from '../../parser/TscnParserCore.js';
+import type { TscnInternalResource } from '../../parser/types.js';
 import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
+import type { PairedLights, SpecialisedRender } from './packedSpecialisation.js';
 import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
 import { textureUnitDropOf } from './textureUnitFit.js';
 import {
   BARE,
   DROP_TABLE,
-  EVERY_FEATURE,
   fitted,
   LIT_BUILDS_TIMEOUT_MS,
   litSamplers,
   litSpatial,
 } from './textureUnitFit.testkit.js';
 
-/** Godot 4.6.3's Forward+ renderer draws no area light. */
-const EVERY_GODOT_FEATURE: SpecialisedRender = { ...EVERY_FEATURE, drawsAreaLights: false };
+/** A node of a fixture, with its properties as the file writes them. */
+interface FixtureNode {
+  readonly name: string;
+  readonly type: string;
+  readonly properties: Readonly<Record<string, string>>;
+}
 
-/** The features of `unit-standard-material-past-16-units.tscn`: screen-space effects, fog and a decal. */
-const WARP_FIXTURE_FEATURES: SpecialisedRender = {
-  ...BARE,
-  screenSpaceEffects: EVERY_SCREEN_SPACE_EFFECT,
-  volumetricFog: VOLUMETRIC_FOG,
-  holdsDecals: true,
-};
+/** A fixture of `scenes/fixtures`: the features its scene shows, and the material of each mesh. */
+interface SceneFixture {
+  readonly render: SpecialisedRender;
+  /** The raw properties of the `surface_material_override/0` of the mesh `meshName`. */
+  materialOf(meshName: string): Readonly<Record<string, string>>;
+}
+
+/** Reads `file` of `scenes/fixtures`. Every positional light of a fixture reaches each of its meshes. */
+function readFixture(file: string): SceneFixture {
+  const nodes: FixtureNode[] = [];
+  const { scene } = new TscnParserCore().parse(
+    readFileSync(join(fixturesDir(), file), 'utf8'),
+    ({ attributes }, properties) => {
+      nodes.push({ name: attributes.name ?? '', type: attributes.type ?? '', properties });
+      return null;
+    }
+  );
+  const resourceOf = (value: string | undefined): TscnInternalResource => {
+    const resource = scene.internalResources.find(({ id }) => value === `SubResource("${id}")`);
+    if (!resource) throw new Error(`expected a sub-resource of ${file}, got ${value}`);
+    return resource;
+  };
+  const nodeNamed = (name: string): FixtureNode => {
+    const node = nodes.find((each) => each.name === name);
+    if (!node) throw new Error(`expected a node ${name} in ${file}, got none`);
+    return node;
+  };
+  return {
+    render: renderOf(nodes, resourceOf(nodeNamed('WorldEnvironment').properties.environment).data),
+    materialOf: (meshName) => resourceOf(nodeNamed(meshName).properties['surface_material_override/0']).data,
+  };
+}
+
+const isOn = (value: string | undefined): boolean => value === 'true';
+
+/** The features that the nodes and the Environment of a fixture show, as the scene's draws read them. */
+function renderOf(
+  nodes: readonly FixtureNode[],
+  environment: Readonly<Record<string, string>>
+): SpecialisedRender {
+  const ofType = (type: string) => nodes.filter((node) => node.type === type);
+  const showsScreenSpace = ['ssr_enabled', 'ssao_enabled', 'ssil_enabled'].some((key) =>
+    isOn(environment[key])
+  );
+  return {
+    ...BARE,
+    screenSpaceEffects: showsScreenSpace
+      ? {
+          ...EVERY_SCREEN_SPACE_EFFECT,
+          showsOcclusion: isOn(environment.ssao_enabled),
+          indirectLight: isOn(environment.ssil_enabled) ? EVERY_SCREEN_SPACE_EFFECT.indirectLight : null,
+          reflection: isOn(environment.ssr_enabled) ? EVERY_SCREEN_SPACE_EFFECT.reflection : null,
+        }
+      : undefined,
+    volumetricFog: isOn(environment.volumetric_fog_enabled) ? VOLUMETRIC_FOG : undefined,
+    holdsDecals: ofType('Decal').length > 0,
+    holdsReflectionProbes: ofType('ReflectionProbe').length > 0,
+    drawsDirectionalSoftShadows: ofType('DirectionalLight3D').some(castsSoftSunShadow),
+    pairedLights: pairedLightsOf([...ofType('OmniLight3D'), ...ofType('SpotLight3D')]),
+  };
+}
+
+function pairedLightsOf(lights: readonly FixtureNode[]): PairedLights | undefined {
+  if (lights.length === 0) return undefined;
+  return {
+    // `renderer_scene_cull.cpp:1786`: a size alone, with or without a shadow.
+    hasSoftShadows: lights.some(({ properties }) => Number(properties.light_size ?? 0) > 0),
+    hasProjector: lights.some(({ properties }) => properties.light_projector !== undefined),
+  };
+}
+
+// `light_storage.cpp:676-686`: a blur of 0 is hard however wide the sun, and 1 is the default.
+function castsSoftSunShadow({ properties }: FixtureNode): boolean {
+  const blur = Number(properties.shadow_blur ?? 1);
+  return isOn(properties.shadow_enabled) && Number(properties.light_angular_distance ?? 0) > 0 && blur > 0;
+}
 
 /** The lavapipe and SwiftShader `MAX_TEXTURE_IMAGE_UNITS` of the reference harness. */
 const HARNESS_UNITS = 32;
 
-/** Every map of a StandardMaterial3D but refraction, as `unit-material-every-map-every-feature.tscn` sets. */
-const EVERY_MAP = [
-  'emission_enabled',
-  'normal_enabled',
-  'bent_normal_enabled',
-  'rim_enabled',
-  'clearcoat_enabled',
-  'anisotropy_enabled',
-  'ao_enabled',
-  'heightmap_enabled',
-  'subsurf_scatter_enabled',
-  'subsurf_scatter_transmittance_enabled',
-  'backlight_enabled',
-  'detail_enabled',
-];
+const EVERY_MAP_FIXTURE = readFixture('unit-material-every-map-every-feature.tscn');
+const EVERY_FEATURE_FIXTURE = readFixture('unit-standard-material-every-feature.tscn');
+const WARP_FIXTURE = readFixture('unit-standard-material-past-16-units.tscn');
 
-/** The maps of the balls of `unit-standard-material-every-feature.tscn` and the WARP fixture. */
-const THREE_MAPS = ['normal_enabled', 'ao_enabled', 'emission_enabled'];
+/** The program of the mesh `meshName` of `fixture`, fitted to `limit` units. */
+const fittedMesh = (fixture: SceneFixture, meshName: string, limit?: number) =>
+  fitted(fixture.render, litSpatial(fixture.materialOf(meshName)), limit);
 
 // Line endings normalised: a CRLF checkout ends each table row with `\r`.
 const SHADOW_DOC = readFileSync(
@@ -86,30 +150,28 @@ describe('the texture units that directionalShadow.md documents', { timeout: LIT
 });
 
 describe('the fixtures past the texture units of a device', { timeout: LIT_BUILDS_TIMEOUT_MS }, () => {
-  it('draws a ball of every map under every Godot 4.6.3 feature without SSR alone', () => {
-    const spatial = fitted(EVERY_GODOT_FEATURE, litSpatial(EVERY_MAP), HARNESS_UNITS);
-
-    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  it('draws the ball of every map under every Godot 4.6.3 feature without SSR alone', () => {
+    expect(textureUnitDropOf(fittedMesh(EVERY_MAP_FIXTURE, 'Ball', HARNESS_UNITS))?.features).toEqual([
+      'SSR',
+    ]);
   });
 
-  it('draws a default floor under every Godot 4.6.3 feature with every feature', () => {
-    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(), HARNESS_UNITS))).toBeNull();
+  it('draws the default floor of that fixture with every feature', () => {
+    expect(textureUnitDropOf(fittedMesh(EVERY_MAP_FIXTURE, 'Floor', HARNESS_UNITS))).toBeNull();
   });
 
-  it('draws a ball of a normal, an AO and an emission map under every Godot 4.6.3 feature whole', () => {
-    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(THREE_MAPS), HARNESS_UNITS))).toBeNull();
+  it('draws the ball of a normal, an AO and an emission map under every Godot 4.6.3 feature whole', () => {
+    expect(textureUnitDropOf(fittedMesh(EVERY_FEATURE_FIXTURE, 'Ball', HARNESS_UNITS))).toBeNull();
   });
 
   it('drops the first features in their order from that ball on a 16-unit device', () => {
-    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(THREE_MAPS)))).toEqual({
+    expect(textureUnitDropOf(fittedMesh(EVERY_FEATURE_FIXTURE, 'Ball'))).toEqual({
       features: ['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals'],
       limit: MIN_SAMPLERS,
     });
   });
 
   it('draws the ball of the D3D11 WARP fixture without SSR alone on a 16-unit device', () => {
-    expect(textureUnitDropOf(fitted(WARP_FIXTURE_FEATURES, litSpatial(THREE_MAPS)))?.features).toEqual([
-      'SSR',
-    ]);
+    expect(textureUnitDropOf(fittedMesh(WARP_FIXTURE, 'Ball'))?.features).toEqual(['SSR']);
   });
 });

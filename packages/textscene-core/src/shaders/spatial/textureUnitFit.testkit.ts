@@ -25,15 +25,9 @@ export const EVERY_FEATURE: SpecialisedRender = {
   holdsReflectionProbes: true,
 };
 
-/** A lit StandardMaterial3D with each of `enabledProperties` on, as a scene's properties set them. */
-export const litSpatial = (enabledProperties: readonly string[] = []): TranspiledSpatial =>
-  transpileSpatial(
-    baseMaterialSurface(
-      'StandardMaterial3D',
-      Object.fromEntries(enabledProperties.map((property) => [property, 'true'])),
-      {}
-    ).code
-  );
+/** A lit StandardMaterial3D of the raw `properties` a scene sets. */
+export const litSpatial = (properties: Readonly<Record<string, string>> = {}): TranspiledSpatial =>
+  transpileSpatial(baseMaterialSurface('StandardMaterial3D', properties, {}).code);
 
 /** Both stages, as the nodes handler counts them against the device's texture units. */
 export function samplersNow(spatial: TranspiledSpatial): number {
