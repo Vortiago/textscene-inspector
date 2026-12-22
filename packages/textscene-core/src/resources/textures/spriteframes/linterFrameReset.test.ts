@@ -11,7 +11,7 @@ const FRAME = '{ "duration": 1.0, "texture": null }';
 const clip = (name: string, frameCount: number) =>
   `{ "frames": [${Array(frameCount).fill(FRAME).join(', ')}], "loop": true, "name": &"${name}", "speed": 5.0 }`;
 const LACKS_LOOP = '{ "frames": [], "name": &"walk", "speed": 5.0 }';
-const UNREADABLE_NAME = '{ "frames": [], "loop": true, "name": 5, "speed": 5.0 }';
+const NUMBER_NAME = '{ "frames": [], "loop": true, "name": 5, "speed": 5.0 }';
 const spriteFrames = (animations: string): TscnInternalResource => ({
   id: '1',
   type: 'SpriteFrames',
@@ -73,6 +73,16 @@ describe('resetFrameReport', () => {
     }
   );
 
+  it('names a frame above animation where the list holds only a name that is no string', () => {
+    const written = { ...FRAMES, frame: '2', animation: '&"walk"' };
+    expect(reports(written, spriteFrames(`[${NUMBER_NAME}]`))).toHaveLength(1);
+  });
+
+  it('names a frame above animation where the frames stand in a typed array', () => {
+    const typed = `[${clip('default', 1)}, ${clip('walk', 4).replace(/\[(.*)\]/, 'Array[Dictionary]([$1])')}]`;
+    expect(reports({ ...FRAMES, frame: '2', animation: '&"walk"' }, spriteFrames(typed))).toHaveLength(1);
+  });
+
   it('names a frame progress above sprite_frames where it stores no animation', () => {
     expect(reports({ frame_progress: '0.5', ...FRAMES }, spriteFrames('[]'))).toEqual([
       expect.stringMatching(/'frame_progress' is set to 0.5 .* loads with frame_progress 0/),
@@ -94,6 +104,5 @@ describe('resetFrameReport', () => {
     expect(reports({ sprite_frames: 'ExtResource("1")', ...lines })).toEqual([]);
     expect(reports({ sprite_frames: 'SubResource("2")', ...lines })).toEqual([]);
     expect(reports({ ...FRAMES, ...lines }, spriteFrames('nonsense'))).toEqual([]);
-    expect(reports({ ...FRAMES, ...lines }, spriteFrames(`[${UNREADABLE_NAME}]`))).toEqual([]);
   });
 });

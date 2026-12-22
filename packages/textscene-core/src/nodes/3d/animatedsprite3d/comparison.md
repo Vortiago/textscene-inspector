@@ -41,6 +41,7 @@ Strict parsing format-checks these `AnimatedSprite3D` properties, plus 20 inheri
 |  | `animatedsprite3d-animation-no-spriteframes` | error |
 |  | `animatedsprite3d-frame-no-spriteframes` | error |
 |  | `animatedsprite3d-frame-reset` | error |
+|  | `animatedsprite3d-frame-past-end` | error |
 <!-- lint:end -->
 
 The lenient parser uses the Sprite3D defaults for inherited properties, including `pixel_size` 0.01,

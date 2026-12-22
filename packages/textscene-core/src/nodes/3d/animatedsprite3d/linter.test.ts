@@ -139,6 +139,16 @@ describe('AnimatedSprite3D semantic rule', () => {
     });
   });
 
+  it('errors on a frame past the last frame, where Godot 4.6.3 keeps the last one', () => {
+    const diagnostics = lint({ sprite_frames: 'SubResource("frames_1")', frame: '2' });
+    expect(errorsOf(diagnostics)).toEqual([
+      expect.objectContaining({
+        ruleName: 'animatedsprite3d-frame-past-end',
+        message: expect.stringContaining('"default" has 0 frame(s), so the node loads with frame 0'),
+      }),
+    ]);
+  });
+
   it('errors on a frame above the animation that resets it', () => {
     const diagnostics = lint({
       sprite_frames: 'SubResource("frames_1")',

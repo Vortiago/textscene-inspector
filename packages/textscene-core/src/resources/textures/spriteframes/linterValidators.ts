@@ -1,25 +1,17 @@
 import '../../resource/linterValidators.js';
-import {
-  SPRITE_FRAMES_ANIMATION_KEYS,
-  SPRITE_FRAMES_FRAME_KEYS,
-} from '../../../godot/scene/spriteFramesResource.js';
+import { SPRITE_FRAMES_ANIMATION_KEYS } from '../../../godot/scene/spriteFramesResource.js';
 import { dictionaryField, missingKey, type RequiredKey } from '../../../godot/variant/dictionaryKeys.js';
 import { strToVar } from '../../../godot/variant/strToVar.js';
 import { arrayElements } from '../../../godot/variant/variantCast.js';
-import { VARIANT_TYPE } from '../../../godot/variant/variantType.js';
 import { NIL_VALUE, type VariantValue } from '../../../godot/variant/variantValue.js';
 import { validatorRegistry, type PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import { accepts, propertyError, v } from '../../../linter/validators/index.js';
 import { valueCode } from '../../../linter/validators/v/codes.js';
+import { missingFrameKey } from './storedAnimations.js';
 
 interface DroppedElement {
   readonly element: string;
   readonly missing: RequiredKey;
-}
-
-// A resource is a whole frame (sprite_frames.cpp:212-216).
-function missingFrameKey(frame: VariantValue): RequiredKey | undefined {
-  return frame.type === VARIANT_TYPE.OBJECT ? undefined : missingKey(frame, SPRITE_FRAMES_FRAME_KEYS);
 }
 
 function droppedFrom(animation: VariantValue, index: number): DroppedElement | undefined {

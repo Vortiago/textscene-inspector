@@ -6,6 +6,7 @@ import {
   droppedFrameReport,
   missingFramesReport,
 } from '../../../resources/textures/spriteframes/linterEmptySlot.js';
+import { framePastEndReport } from '../../../resources/textures/spriteframes/linterFramePastEnd.js';
 import { resetFrameReport } from '../../../resources/textures/spriteframes/linterFrameReset.js';
 
 const arms = {
@@ -27,6 +28,11 @@ const arms = {
     ruleName: 'animatedsprite3d-frame-reset',
     grounding: { kind: 'engine', at: 'sprite_3d.cpp:1458' },
   },
+  framePastEnd: {
+    severity: 'error',
+    ruleName: 'animatedsprite3d-frame-past-end',
+    grounding: { kind: 'engine', at: 'sprite_3d.cpp:1273' },
+  },
 } as const satisfies RuleArms<string>;
 
 const animatedSprite3DValidationRule: LintRule = {
@@ -43,6 +49,7 @@ const animatedSprite3DValidationRule: LintRule = {
     ...clearedAnimationReport(node, arms.animationWithoutSpriteFrames),
     ...droppedFrameReport(node, arms.frameWithoutSpriteFrames),
     ...resetFrameReport(node, scene.internalResources, arms.frameAboveReset),
+    ...framePastEndReport(node, scene.internalResources, arms.framePastEnd),
   ],
 };
 
