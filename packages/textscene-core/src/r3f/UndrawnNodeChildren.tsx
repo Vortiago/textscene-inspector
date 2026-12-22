@@ -7,6 +7,8 @@ import { childEnterOrders, TreeOrderProvider, useTreeOrder } from './contexts/Tr
 import { useCanvasWorkspace, type CanvasWorkspace } from './contexts/CanvasWorkspaceContext.js';
 import { drawsBelowUndrawnParent } from './nodeWorkspaceVisibility.js';
 import { nodeComponentRegistry } from './NodeComponentRegistry.js';
+import { rendersOwnVisual } from './nodeSupport.js';
+import { useNoComponentReport } from './viewStatus/useNoComponentReport.js';
 import { ParentTypeProvider } from './parentSpaceScope.js';
 import { DispatchedNode, InPaintFrame } from './NodeDispatcher.js';
 import { is2DUIType } from './controls/has2DUIContent.js';
@@ -29,7 +31,7 @@ export function UndrawnNodeChildren({ node, path, frames }: UndrawnChildrenProps
   return (
     <BelowControlContext.Provider value={isBelowControl}>
       {node.children.map((child, i) =>
-        reachesWorkspace(child, workspace) ? (
+        reachesWorkspace(child, workspace) || holdsNoComponent(child) ? (
           <InPaintFrame key={child.name} frame={frames?.children[i]}>
             <TreeOrderProvider order={orders[i]!}>
               <UndrawnChild node={child} path={joinPath(path, child.name)} parentType={node.type} />
@@ -53,12 +55,18 @@ function UndrawnChild({ node, path, parentType }: UndrawnChildrenProps & { paren
   const isBelowControl = useIsBelowControl();
   const isViewport = isViewportBoundary(node.type);
   if (isViewport && isBelowControl) return <ViewportPlacement path={path} />;
-  if (!isViewport && !drawsContent(node, workspace)) return <UndrawnNodeChildren node={node} path={path} />;
+  if (!isViewport && !drawsContent(node, workspace)) return <LeftOutNode node={node} path={path} />;
   return (
     <ParentTypeProvider value={parentType}>
       <DispatchedNode node={node} path={path} />
     </ParentTypeProvider>
   );
+}
+
+/** The dispatcher reports each node it renders, and this one is left out of it. */
+function LeftOutNode({ node, path }: UndrawnChildrenProps): ReactNode {
+  useNoComponentReport(path, node.type);
+  return <UndrawnNodeChildren node={node} path={path} />;
 }
 
 /** A viewport's pass draws elsewhere, so it only takes its place in tree order here. */
@@ -73,6 +81,14 @@ const reaches2D = perObject((node: TscnNode) => reaches(node, '2d'), registrySta
 const reaches3D = perObject((node: TscnNode) => reaches(node, '3d'), registryStamp);
 const content2D = perObject((node: TscnNode) => holdsContent(node, '2d'), registryStamp);
 const content3D = perObject((node: TscnNode) => holdsContent(node, '3d'), registryStamp);
+
+/** Whether a node at or below `node` has a type no view has a component for. */
+const holdsNoComponent: (node: TscnNode) => boolean = perObject(
+  (node: TscnNode) =>
+    rendersOwnVisual(node.type) === 'not-implemented' ||
+    node.children.some((child) => holdsNoComponent(child)),
+  registryStamp
+);
 
 function reachesWorkspace(node: TscnNode, workspace: CanvasWorkspace): boolean {
   return workspace === '2d' ? reaches2D(node) : reaches3D(node);

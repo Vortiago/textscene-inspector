@@ -14,21 +14,27 @@ const hasNoComponentAt = (store: ViewStatusStore, path: string) =>
   store.status().undrawn.find((node) => node.path === `/root/${path}`)?.hasNoComponent ?? false;
 
 describe('useNoComponentReport', () => {
-  it('reports a node whose type has no component', () => {
+  it.each([
+    ['no registered', 'TotallyUnknownType'],
+    ['a pending', 'LightmapProbe'],
+  ])('reports a node of %s type', (_, type) => {
     const store = createViewStatusStore();
     render(
       <ViewStatusProvider store={store}>
-        <Reporter path="Main/Mystery" type="TotallyUnknownType" />
+        <Reporter path="Main/Mystery" type={type} />
       </ViewStatusProvider>
     );
     expect(hasNoComponentAt(store, 'Main/Mystery')).toBe(true);
   });
 
-  it('reports nothing for a type a component draws', () => {
+  it.each([
+    ['a drawn', 'MeshInstance3D'],
+    ['a transform-only', 'Timer'],
+  ])('reports nothing for a node of %s type', (_, type) => {
     const store = createViewStatusStore();
     render(
       <ViewStatusProvider store={store}>
-        <Reporter path="Main/Box" type="MeshInstance3D" />
+        <Reporter path="Main/Box" type={type} />
       </ViewStatusProvider>
     );
     expect(store.status().undrawn).toEqual([]);

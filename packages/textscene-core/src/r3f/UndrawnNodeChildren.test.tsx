@@ -7,6 +7,8 @@ import type { CanvasWorkspace } from './contexts/CanvasWorkspaceContext';
 import { SceneStack } from './testing/SceneStack';
 import { settleLoads } from './testing/settleLoads';
 import { withStubbedGl } from './testing/stubbedGl';
+import { ViewStatusProvider } from './viewStatus/ViewStatusContext';
+import { createViewStatusStore } from './viewStatus/viewStatus';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { ViewportPassStack } from '../nodes/viewport/subviewport/viewportPasses.testkit';
 import './nodes';
@@ -121,5 +123,57 @@ describe('a child below an undrawn node', () => {
     const second = await frameOf(LATE_TYPE_BELOW_NODE3D, '2d', parsed);
     expect(second.renderer.scene.findAll((node) => node.props.name === 'LateMesh')).toHaveLength(1);
     await second.renderer.unmount();
+  });
+});
+
+/** The names of the nodes the view of `workspace` reports with no component. */
+async function namesWithNoComponent(nodes: string, workspace: CanvasWorkspace): Promise<string[]> {
+  const parsed = new TscnParser().parse(`[gd_scene format=3]\n\n${nodes}`);
+  const store = createViewStatusStore();
+  const renderer = await ReactThreeTestRenderer.create(
+    <ViewStatusProvider store={store}>
+      <SceneStack workspace={workspace} loader={createFakeResourceLoader().loader} scene={parsed}>
+        <NodeDispatcher nodes={parsed.nodes} />
+      </SceneStack>
+    </ViewStatusProvider>
+  );
+  await settleLoads();
+  const names = store
+    .status()
+    .undrawn.filter((node) => node.hasNoComponent)
+    .map((node) => node.path.slice(node.path.lastIndexOf('/') + 1));
+  await renderer.unmount();
+  return names;
+}
+
+describe('the no-component report below an undrawn node', () => {
+  it('names each pending or unregistered node of a branch the workspace leaves out', async () => {
+    const nodes = `[node name="Main" type="Node2D"]
+[node name="World" type="Node3D" parent="."]
+[node name="Probe" type="LightmapProbe" parent="World"]
+[node name="Arm" type="Node3D" parent="World"]
+[node name="Mystery" type="TotallyUnknownType" parent="World/Arm"]
+[node name="Clock" type="Timer" parent="World"]
+[node name="Box" type="MeshInstance3D" parent="World"]
+`;
+    expect(await namesWithNoComponent(nodes, '2d')).toEqual(['Mystery', 'Probe']);
+  });
+
+  it('names a pending node between two nodes the workspace leaves out and draws', async () => {
+    const nodes = `[node name="Main" type="Node2D"]
+[node name="World" type="Node3D" parent="."]
+[node name="Probe" type="LightmapProbe" parent="World"]
+[node name="Label" type="Sprite2D" parent="World/Probe"]
+`;
+    expect(await namesWithNoComponent(nodes, '2d')).toEqual(['Probe']);
+  });
+
+  it('names an unregistered node below a CanvasItem in the 3D view', async () => {
+    const nodes = `[node name="Main" type="Node3D"]
+[node name="Hud" type="Control" parent="."]
+[node name="Panel" type="Control" parent="Hud"]
+[node name="Mystery" type="TotallyUnknownType" parent="Hud/Panel"]
+`;
+    expect(await namesWithNoComponent(nodes, '3d')).toEqual(['Mystery']);
   });
 });
