@@ -1,5 +1,9 @@
 import { seedGlbInstance } from '../../../../resources/testing/seedGlbInstance';
-import { lineOpacities } from '../../../../r3f/testing/GizmoScene';
+import { skeletonGlb } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
+import { importedBoneTables } from '../../../../resources/formats/glb/godotNodes';
+import { ragdollBytes } from '../../../../resources/testing/ragdollBake';
+import { realGlobalTransform3D, transform3DToMatrix } from '../../../../r3f/nodeTreeTransforms';
+import { type LineSegments, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import {
@@ -144,7 +148,7 @@ joint_constraints/angular_limit_upper = 60`
     expect(await points(middle)).toEqual(await points(fixture));
     expect(await points(fixture.replaceAll('Skeleton/Simulator', 'Skeleton'))).toEqual(await points(fixture));
   });
-  it('mounts both physical bodies under an imported skeleton without drawing a joint', async () => {
+  it('draws an unselected pin under an imported skeleton', async () => {
     const fake = createFakeResourceLoader();
     const rig = nodesGlb(
       [
@@ -173,9 +177,12 @@ joint_constraints/angular_limit_upper = 60`
         }),
       ],
     });
-    expect(renderer.scene.instance.getObjectByName('LowerBody')).toBeDefined();
     expect(renderer.scene.instance.getObjectByName('UpperBody')).toBeDefined();
-    expect(lineOpacities(renderer)).toEqual([]);
+    const body = renderer.scene.instance.getObjectByName('LowerBody')!;
+    expect(body.getObjectsByProperty('type', 'LineSegments')).toHaveLength(1);
+    const pin = drawnLines(renderer)[0]!;
+    expect(pin.opacity).toBe(0.3);
+    expect(pin.positions).toHaveLength(18);
   });
   it.each([
     ['no simulator', fixture.replace('type="PhysicalBoneSimulator3D"', 'type="Node3D"')],
@@ -186,4 +193,65 @@ joint_constraints/angular_limit_upper = 60`
     ['a refused name', fixture.replace('bones/0/name = "upper"', 'bones/0/name = "a:b"')],
     ['a different simulator', fixture.replace('parent="Skeleton/Simulator"]', 'parent="Skeleton"]')],
   ])('draws nothing with %s', async (_, text) => expect(await lines(text)).toEqual([]));
+});
+
+describe('PhysicalBone3D on imported bones', () => {
+  it('draws the selected Sword cone toward Sword and Hip', async () => {
+    const fake = createFakeResourceLoader();
+    seedGlbInstance(fake, 'res://meshes/unit-glb-skeleton-bones.glb', await skeletonGlb());
+    const renderer = await mountJointScene({
+      header: readFixture('unit-physical-bone-3d-glb.tscn'),
+      nodes: [],
+      loader: fake.loader,
+      selectedPath: 'Root/Model/Skeleton3D/Simulator/Sword',
+    });
+    const { positions, color, opacity } = drawnLines(renderer)[0]!;
+    expect(color).toEqual(EXPECTED_PART_COLOURS.joint);
+    expect(opacity).toBe(1);
+    expectClose(vertex(positions, 81), [-0.083333, 0.166667, 0.166667]);
+    expectClose(vertex(positions, 118 + 81), [-0.457107, -1.207107, -0.5]);
+  });
+
+  it('aims the thigh cones in the rotated mannequin frame and leaves the pelvis bare', async () => {
+    const fake = createFakeResourceLoader();
+    const model = await createGLBMesh(ragdollBytes('characters/mannequiny.glb'), NO_SIDECAR);
+    const bones = importedBoneTables(model)!.get('root/root_001/Skeleton3D')!;
+    expect(bones).toHaveLength(45);
+    expect(bones.slice(0, 2)).toMatchObject([
+      { name: 'pelvis', parent: -1 },
+      { name: 'thigh.l', parent: 0 },
+    ]);
+    seedGlbInstance(fake, 'res://characters/mannequiny.glb', model);
+    const renderer = await mountJointScene({
+      header: new TextDecoder().decode(ragdollBytes('characters/mannequiny_ragdoll.tscn')),
+      nodes: [],
+      loader: fake.loader,
+    });
+    const root = renderer.scene.instance;
+    const thigh = root.getObjectByName('Physical Bone thigh_l')!;
+    const pelvis = root.getObjectByName('Physical Bone pelvis')!;
+    expect(pelvis.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+    const world = transform3DToMatrix(realGlobalTransform3D(thigh));
+    expectClose(
+      world.elements,
+      [
+        0.115132, -0.129402, 0.984886, 0, 0.987564, 0.121772, -0.099446, 0, -0.107063, 0.984087, 0.141813, 0,
+        0.111954, 0.74422, 0.195756, 1,
+      ]
+    );
+    expectClose(pelvis.getWorldPosition(new Vector3()).toArray(), [0.041481, 0.952667, 0.239752]);
+    const line = thigh.getObjectByProperty('type', 'LineSegments') as LineSegments;
+    const positions = line.geometry.getAttribute('position').array;
+    expect(positions).toHaveLength(90 * 2 * 3);
+    const origin = vertex(positions, 80);
+    expectClose(origin, [-0.000001, -0.000358, 0.199961]);
+    expectClose(new Vector3(...origin).applyMatrix4(world).toArray(), [0.090191, 0.940956, 0.224147]);
+    // joint_3d_gizmo_plugin.cpp:45-67,238-279
+    expectClose(vertex(positions, 0), [0.236181, 0.248707, -0.739285]);
+    expectClose(vertex(positions, 81), [0.000005, 0.001433, -0.800037]);
+    expectClose(vertex(positions, 89), [0.003813, 0.008393, 0.172199]);
+    expectClose(vertex(positions, 90), [-0.185144, -0.934739, 0.504354]);
+    expectClose(vertex(positions, 90 + 81), [0.157137, -0.919513, 0.561155]);
+    expectClose(vertex(positions, 90 + 89), [-0.004872, -0.026645, 0.212092]);
+  });
 });
