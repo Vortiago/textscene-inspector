@@ -17,9 +17,9 @@ export function isColorOverbright(color: { r: number; g: number; b: number }): b
   return color.r > 1 || color.g > 1 || color.b > 1;
 }
 
-const AUTHORED_SIZE = { x: COLOR_PICKER_OVERBRIGHT_ICON_SIZE, y: COLOR_PICKER_OVERBRIGHT_ICON_SIZE };
+const OVERBRIGHT_ICON_SIZE = { x: COLOR_PICKER_OVERBRIGHT_ICON_SIZE, y: COLOR_PICKER_OVERBRIGHT_ICON_SIZE };
 
 /** @canonical The size a Control draws `overbright_indicator` at, from its texture slots and the theme scale */
 export function overbrightIndicatorSize(slots: SolveNode['textureSlots'], scale: number): Vector2 {
-  return themedIconSize(slots, 'overbright_indicator', AUTHORED_SIZE, scale);
+  return themedIconSize(slots, 'overbright_indicator', OVERBRIGHT_ICON_SIZE, scale);
 }
