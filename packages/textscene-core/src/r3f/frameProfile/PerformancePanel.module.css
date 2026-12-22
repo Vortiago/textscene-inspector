@@ -5,9 +5,13 @@
 .panel {
   position: absolute;
   top: var(--tsi-performance-top, var(--tsi-space-2, 0.5rem));
+  bottom: var(--tsi-performance-bottom, var(--tsi-space-2, 0.5rem));
   left: var(--tsi-space-2, 0.5rem);
   box-sizing: border-box;
   max-width: calc(100% - 2 * var(--tsi-space-2, 0.5rem));
+  max-height: max-content;
+  overflow: auto;
+  overscroll-behavior: contain;
   z-index: 5;
   pointer-events: none;
   padding: var(--tsi-space-1, 0.25rem) var(--tsi-space-2, 0.5rem);
@@ -26,7 +30,11 @@
   display: grid;
   grid-template-columns: auto auto;
   column-gap: var(--tsi-space-3, 0.75rem);
-  white-space: nowrap;
+}
+
+.work {
+  grid-column: 1 / -1;
+  text-wrap: pretty;
 }
 
 .steps {
@@ -40,13 +48,9 @@
 }
 
 .panel:has(details[open]) {
-  /* Shrink the inventory first. The whole panel can scroll on a very short canvas. */
+  /* Shrink the inventory before scrolling the whole panel. */
   display: flex;
   flex-direction: column;
-  bottom: var(--tsi-performance-bottom, var(--tsi-space-2, 0.5rem));
-  max-height: max-content;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 
 .resources[open] {

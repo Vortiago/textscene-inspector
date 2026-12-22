@@ -24,7 +24,7 @@ export const runPerformanceRunScenario = (browser, baseUrl) =>
     // Chrome gives a render worker no sampling profiler, so only the page fills the function table.
     params: { renderThread: 'page' },
     viewport: GATE_VIEWPORT,
-    expandResources: true,
+    preparePanel: measureAndExpandPanel,
   });
 
 /** Start a measured view before its first draw so the profile can include program builds. */
@@ -43,7 +43,9 @@ export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewp
 export async function recordPerformanceRun(browser, baseUrl, options) {
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
   try {
-    return { ...(await recordedIssue(page, options.expandResources)), diagnostics };
+    const panel = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
+    const layout = await options.preparePanel?.(panel);
+    return { ...(await recordedIssue(panel)), diagnostics, layout };
   } finally {
     await context.close();
   }
@@ -54,13 +56,23 @@ export function resourceSummary(panel) {
   return panel.locator('summary', { hasText: /^Targets\b/ });
 }
 
+// The first timing window can precede the mesh, leaving the long 3D totals absent.
+async function measureAndExpandPanel(panel) {
+  await panel.getByText(/in frustum/).waitFor();
+  await panel.getByTestId(PERFORMANCE_TESTIDS.steps).waitFor();
+  const layout = await panel.evaluate((element) => ({
+    width: element.clientWidth,
+    contentWidth: element.scrollWidth,
+    bottom: element.getBoundingClientRect().bottom,
+    viewportHeight: element.ownerDocument.documentElement.clientHeight,
+  }));
+  await resourceSummary(panel).click();
+  await panel.getByRole('region', { name: 'Render resources' }).waitFor();
+  return layout;
+}
+
 /** The issue link the panel offers after a recorded run, or the reason it shows instead. */
-async function recordedIssue(page, expandResources) {
-  const panel = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
-  if (expandResources) {
-    await resourceSummary(panel).click();
-    await panel.getByRole('region', { name: 'Render resources' }).waitFor();
-  }
+async function recordedIssue(panel) {
   await panel.getByRole('button', { name: 'Record run' }).click();
   const send = panel.getByRole('link', { name: 'Send to GitHub' });
   const failure = panel.getByRole('alert');
@@ -71,7 +83,15 @@ async function recordedIssue(page, expandResources) {
 }
 
 /** Records the scenario's claims on `gate`. */
-export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics }) {
+export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics, layout }) {
+  gate.check(
+    layout.contentWidth <= layout.width,
+    `[performance run] ${layout.contentWidth}px of totals in a ${layout.width}px panel`
+  );
+  gate.check(
+    layout.bottom <= layout.viewportHeight,
+    `[performance run] panel ends at ${layout.bottom}px in a ${layout.viewportHeight}px viewport`
+  );
   gate.check(issueUrl, `[performance run] expected a Send link, got the failure "${reason}"`);
   checkDiagnostics(gate, '[performance run]', diagnostics);
   if (!issueUrl) return;
@@ -83,6 +103,7 @@ export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics }) {
     `[performance run] expected a link to ${NEW_ISSUE_URL}, got ${url.origin}${url.pathname}`
   );
   gate.check(title.startsWith('Performance run: '), `[performance run] expected a run title, got "${title}"`);
+  gate.check(body.includes('in frustum'), '[performance run] the issue is missing the 3D visibility counts');
   gate.check(
     body.includes('| Step | CPU ms | GPU ms | Draws | Runs | Triangles | Lines | Points |') &&
       body.includes('| Draw step | Object | Material |'),
@@ -95,5 +116,5 @@ export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics }) {
   );
 }
 
-export const measurePerformanceRun = ({ issueUrl }) =>
-  `performance run  issue-url-length=${issueUrl?.length ?? 'none'}`;
+export const measurePerformanceRun = ({ issueUrl, layout }) =>
+  `performance run  panel=${layout.contentWidth}/${layout.width}px  issue-url-length=${issueUrl?.length ?? 'none'}`;
