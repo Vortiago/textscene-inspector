@@ -506,6 +506,41 @@ describe('layoutButtonContent: an icon with no area to draw', () => {
     expect(drawableSize.x).toBe(0);
   });
 
+  it.each([
+    [{ x: 0, y: 0 }, 28],
+    [{ x: 0, y: 30 }, 28],
+    [{ x: 6, y: 0 }, 34],
+  ])(
+    'takes a %o icon and the separation off the text box (button.cpp:414-417)',
+    (iconNaturalSize, leftPx) => {
+      const { text, drawableSize } = layoutButtonContent({
+        ...BASE_INPUT,
+        hSeparation: 24,
+        iconNaturalSize,
+      });
+      expect(text!.boxLeftPx).toBe(leftPx);
+      expect(drawableSize.x).toBe(120 - 4 - leftPx);
+    }
+  );
+
+  it('draws no icon without a width (button.cpp:369)', () => {
+    expect(layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 0, y: 30 } }).icon).toBeNull();
+  });
+
+  it.each([
+    [{ x: 0, y: 30 }, 0, 24],
+    [{ x: 30, y: 0 }, 38, 0],
+  ])('fits a %o icon to its box under expand_icon (button.cpp:352-363)', (iconNaturalSize, width, height) => {
+    const { icon, drawableSize } = layoutButtonContent({
+      ...BASE_INPUT,
+      hSeparation: 24,
+      expandIcon: true,
+      iconNaturalSize,
+    });
+    expect(icon?.rect ?? null).toEqual(width > 0 ? { x: 4, y: 16, w: width, h: height } : null);
+    expect(drawableSize.x).toBe(112 - 24 - width);
+  });
+
   it('keeps a 1x0 icon (100x1 clamped by icon_max_width 1) and takes its width and the separation off the text box', () => {
     const { icon, drawableSize } = layoutButtonContent({
       ...input,
@@ -527,6 +562,14 @@ describe('layoutButtonContent: icon_max_width clamps the FINAL icon size', () =>
     });
     // fitIconSize(40x20, 20) = 20x10.
     expect(icon).toEqual({ rect: { x: 4, y: 11, w: 20, h: 10 } });
+  });
+});
+
+describe('layoutButtonContent: no icon at all', () => {
+  it('returns icon: null and leaves text layout exactly as the no-icon case', () => {
+    const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: null });
+    expect(icon).toBeNull();
+    expect(text!.offset.x).toBe(4);
   });
 });
 
@@ -796,6 +839,19 @@ describe('buttonContentMinimumSize: the text and icon terms (button.cpp:492-523)
 
   it('adds a side icon and the separation to the text width and floors the height on the icon', () => {
     expect(contentSize({ iconNaturalSize: { x: 16, y: 24 }, iconAlignment: left })).toEqual({ x: 70, y: 24 });
+  });
+
+  // The sizes Godot 4.6.3 gives a Button with the text "Button", less its 8 px of margins.
+  it.each([
+    [{ x: 0, y: 0 }, VERTICAL_ALIGNMENT_CENTER, { x: 78, y: 23 }],
+    [{ x: 0, y: 0 }, VERTICAL_ALIGNMENT_TOP, { x: 78, y: 46 }],
+    [{ x: 0, y: 30 }, VERTICAL_ALIGNMENT_CENTER, { x: 78, y: 30 }],
+    [{ x: 0, y: 30 }, VERTICAL_ALIGNMENT_TOP, { x: 78, y: 76 }],
+    [{ x: 30, y: 0 }, VERTICAL_ALIGNMENT_CENTER, { x: 108, y: 23 }],
+    [{ x: 30, y: 0 }, VERTICAL_ALIGNMENT_TOP, { x: 108, y: 46 }],
+  ])('counts the separation of a %o icon at vertical alignment %i', (iconNaturalSize, vertical, expected) => {
+    const facts = { iconNaturalSize, verticalIconAlignment: vertical, iconAlignment: left, hSeparation: 24 };
+    expect(contentSize(facts, { x: 54, y: 23 }, 23)).toEqual(expected);
   });
 
   it('takes the wider of the text and a centred icon', () => {

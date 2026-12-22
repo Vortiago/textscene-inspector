@@ -65,19 +65,17 @@ export function useRectTextureView(
 /** @canonical A nine-patch destination and source after the texture's get_rect_region */
 export function ninePatchRegion(
   rect: Rect2,
-  textureSize: Vector2,
   region: Rect2Value | undefined,
   sheetCell: AtlasCell | undefined
 ) {
-  // style_box_texture.cpp:170, nine_patch_rect.cpp:44, renderer_canvas_render_rd.cpp:2567-2575
+  // style_box_texture.cpp:170, nine_patch_rect.cpp:44
   const source = region ? { x: region.x, y: region.y, w: region.width, h: region.height } : ZERO_RECT;
   const placed = sheetCell && atlasRectRegion({ rect, source, clipUv: false }, sheetCell);
   const sampled = placed?.source ?? source;
-  const set = sampled.x !== 0 || sampled.y !== 0 || sampled.w !== 0 || sampled.h !== 0;
   return {
     rect: placed?.rect ?? rect,
     regionOffset: sampled,
-    regionSize: set ? { x: sampled.w, y: sampled.h } : textureSize,
+    regionSize: { x: sampled.w, y: sampled.h },
   };
 }
 

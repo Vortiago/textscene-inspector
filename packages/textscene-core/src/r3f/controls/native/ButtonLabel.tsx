@@ -1,8 +1,3 @@
-/**
- * `<ButtonLabel>`: a Button-family label drawn as `Button::_notification` draws it. Each line sits in
- * the label's paragraph box, trimmed by `text_overrun_behavior`, shifted by its own alignment and cut to
- * the box, as `TextParagraph::draw` does. `ButtonPainter` draws it for every Button class.
- */
 import { useMemo } from 'react';
 import { CanvasItemGroup } from '../../components/CanvasItemGroup';
 import { buttonDrawnLabel, trimButtonLabel, type ButtonLabelBox } from './buttonBase';
@@ -38,11 +33,17 @@ export function ButtonLabel({ layout, box, overrunBehavior, isWrapped, ...runPro
   }, [layout, overrunBehavior, fontSizePx, isWrapped, box.widthPx, box.alignment]);
   return (
     <>
-      {drawnLines.map(({ lineLayout, offsetXPx, topPx }, i) => (
-        <CanvasItemGroup key={i} position={[box.leftPx + offsetXPx, -(box.topPx + topPx), 0]}>
-          <OutlinedTextRun layout={lineLayout} {...runProps} />
-        </CanvasItemGroup>
-      ))}
+      {drawnLines.map(({ lineLayout, offsetXPx, topPx }, i) => {
+        const x = box.leftPx + offsetXPx;
+        const y = box.topPx + topPx;
+        // An expanded icon of 0 x 0 divides 0 by 0, and no glyph shows at a NaN place (button.cpp:355).
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        return (
+          <CanvasItemGroup key={i} position={[x, -y, 0]}>
+            <OutlinedTextRun layout={lineLayout} {...runProps} />
+          </CanvasItemGroup>
+        );
+      })}
     </>
   );
 }

@@ -27,7 +27,7 @@ export interface NinePatchInput {
    * (`scene/resources/texture.cpp:85-89`), so an unset region draws the whole texture.
    */
   regionOffset: { x: number; y: number };
-  /** The source window's size; equals `textureSize` when no region is authored. */
+  /** The source window's size. */
   regionSize: { x: number; y: number };
   margin: NinePatchMargins;
   axisH: EnumValue<typeof AxisStretchMode>;
@@ -164,15 +164,19 @@ function pushQuad(
   buf.indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
 }
 
-/**
- * Builds a nine-patch's draw geometry. Empty buffers for a degenerate dest rect
- * or an empty source window. The caller guards "no texture".
- */
-export function ninePatchGeometry(input: NinePatchInput): NinePatchGeometryBuffers {
+/** `Rect2()` as the source names the whole texture (renderer_canvas_render_rd.cpp:2564-2574). */
+function withWholeTextureForNoSource(input: NinePatchInput): NinePatchInput {
+  const { regionOffset, regionSize, textureSize } = input;
+  const hasSource = regionOffset.x !== 0 || regionOffset.y !== 0 || regionSize.x !== 0 || regionSize.y !== 0;
+  return hasSource ? input : { ...input, regionSize: textureSize };
+}
+
+/** Empty buffers for a destination without an area. The caller guards "no texture". */
+export function ninePatchGeometry(patch: NinePatchInput): NinePatchGeometryBuffers {
   const buffers: NinePatchGeometryBuffers = { positions: [], indices: [], uvs: [] };
+  const input = withWholeTextureForNoSource(patch);
   const { rectSize, textureSize, regionOffset, regionSize, margin, axisH, axisV, drawCenter } = input;
   if (textureSize.x <= 0 || textureSize.y <= 0) return buffers;
-  if (regionSize.x === 0 && regionSize.y === 0) return buffers;
 
   if (rectSize.x <= 0 || rectSize.y <= 0) return buffers;
   if (!drawCenter && !(margin.left || margin.right || margin.top || margin.bottom)) return buffers;

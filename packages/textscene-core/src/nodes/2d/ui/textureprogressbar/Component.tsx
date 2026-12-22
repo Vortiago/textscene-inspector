@@ -93,9 +93,9 @@ function useLayerTexture(
     const size = mode === 'patch' && !isPlaceholder ? sampled : texture && sizeWithArea(natural);
     const polygonRegion =
       polygonAtlas && polygonSheetSize && fractionOfAtlas(polygonAtlas.region, held ?? polygonSheetSize);
-    // A stretched draw can request a zero-size atlas source, texture_progress_bar.cpp:424,479-487.
-    const sourceSize =
-      size ?? (mode === 'patch' && sheetCell ? { x: sheetCell.cell.w, y: sheetCell.cell.h } : null);
+    // A stretched draw takes a source without an area too, texture_progress_bar.cpp:424,479-487.
+    const isEmptySource = mode === 'patch' && texture && natural && !sizeWithArea(natural);
+    const sourceSize = isEmptySource ? { x: natural.width, y: natural.height } : size;
     return {
       texture,
       textureOwner,

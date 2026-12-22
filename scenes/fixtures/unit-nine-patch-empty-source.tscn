@@ -1,0 +1,166 @@
+; A nine patch over a PlaceholderTexture2D that declares (0, 0). Godot then sends `Rect2()` as the source, which
+; names the whole texture, so the margins count the pixels of the stored image
+; (renderer_canvas_render_rd.cpp:2564-2574). Row 1 declares (0, 0) and row 2 declares (24, 24).
+
+[gd_scene format=3]
+
+[sub_resource type="PlaceholderTexture2D" id="P_0_0"]
+size = Vector2(0, 0)
+
+[sub_resource type="PlaceholderTexture2D" id="P_24_24"]
+size = Vector2(24, 24)
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="Bar0x0Under" type="TextureProgressBar" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 140.0
+offset_bottom = 90.0
+nine_patch_stretch = true
+texture_under = SubResource("P_0_0")
+
+[node name="Bar0x0Progress" type="TextureProgressBar" parent="."]
+offset_left = 160.0
+offset_top = 20.0
+offset_right = 280.0
+offset_bottom = 90.0
+nine_patch_stretch = true
+texture_progress = SubResource("P_0_0")
+value = 60.0
+
+[node name="Bar0x0Margins" type="TextureProgressBar" parent="."]
+offset_left = 300.0
+offset_top = 20.0
+offset_right = 420.0
+offset_bottom = 90.0
+nine_patch_stretch = true
+stretch_margin_left = 9
+stretch_margin_top = 7
+stretch_margin_right = 12
+stretch_margin_bottom = 5
+texture_under = SubResource("P_0_0")
+texture_progress = SubResource("P_0_0")
+tint_progress = Color(0.5, 1, 1, 1)
+value = 40.0
+
+[node name="Bar0x0Radial" type="TextureProgressBar" parent="."]
+offset_left = 440.0
+offset_top = 20.0
+offset_right = 560.0
+offset_bottom = 90.0
+fill_mode = 4
+nine_patch_stretch = true
+texture_progress = SubResource("P_0_0")
+value = 60.0
+
+[node name="Bar0x0RadialFull" type="TextureProgressBar" parent="."]
+offset_left = 580.0
+offset_top = 20.0
+offset_right = 700.0
+offset_bottom = 90.0
+fill_mode = 4
+nine_patch_stretch = true
+texture_progress = SubResource("P_0_0")
+value = 100.0
+
+[node name="Bar0x0Plain" type="TextureProgressBar" parent="."]
+offset_left = 720.0
+offset_top = 20.0
+offset_right = 840.0
+offset_bottom = 90.0
+texture_under = SubResource("P_0_0")
+texture_progress = SubResource("P_0_0")
+value = 60.0
+
+[node name="Patch0x0" type="NinePatchRect" parent="."]
+offset_left = 860.0
+offset_top = 20.0
+offset_right = 980.0
+offset_bottom = 90.0
+texture = SubResource("P_0_0")
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+
+[node name="Bar24x24Under" type="TextureProgressBar" parent="."]
+offset_left = 20.0
+offset_top = 120.0
+offset_right = 140.0
+offset_bottom = 190.0
+nine_patch_stretch = true
+texture_under = SubResource("P_24_24")
+
+[node name="Bar24x24Progress" type="TextureProgressBar" parent="."]
+offset_left = 160.0
+offset_top = 120.0
+offset_right = 280.0
+offset_bottom = 190.0
+nine_patch_stretch = true
+texture_progress = SubResource("P_24_24")
+value = 60.0
+
+[node name="Bar24x24Margins" type="TextureProgressBar" parent="."]
+offset_left = 300.0
+offset_top = 120.0
+offset_right = 420.0
+offset_bottom = 190.0
+nine_patch_stretch = true
+stretch_margin_left = 9
+stretch_margin_top = 7
+stretch_margin_right = 12
+stretch_margin_bottom = 5
+texture_under = SubResource("P_24_24")
+texture_progress = SubResource("P_24_24")
+tint_progress = Color(0.5, 1, 1, 1)
+value = 40.0
+
+[node name="Bar24x24Radial" type="TextureProgressBar" parent="."]
+offset_left = 440.0
+offset_top = 120.0
+offset_right = 560.0
+offset_bottom = 190.0
+fill_mode = 4
+nine_patch_stretch = true
+texture_progress = SubResource("P_24_24")
+value = 60.0
+
+[node name="Bar24x24RadialFull" type="TextureProgressBar" parent="."]
+offset_left = 580.0
+offset_top = 120.0
+offset_right = 700.0
+offset_bottom = 190.0
+fill_mode = 4
+nine_patch_stretch = true
+texture_progress = SubResource("P_24_24")
+value = 100.0
+
+[node name="Bar24x24Plain" type="TextureProgressBar" parent="."]
+offset_left = 720.0
+offset_top = 120.0
+offset_right = 840.0
+offset_bottom = 190.0
+texture_under = SubResource("P_24_24")
+texture_progress = SubResource("P_24_24")
+value = 60.0
+
+[node name="Patch24x24" type="NinePatchRect" parent="."]
+offset_left = 860.0
+offset_top = 120.0
+offset_right = 980.0
+offset_bottom = 190.0
+texture = SubResource("P_24_24")
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5

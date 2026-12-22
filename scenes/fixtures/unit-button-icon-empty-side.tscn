@@ -1,0 +1,317 @@
+; A PlaceholderTexture2D with a side of 0 as a Button icon. Godot tests only that the icon is valid, so its
+; `h_separation` stays in the minimum size and before the text (button.cpp:336,411-417,497-509). An expanded
+; icon of 0 x 0 divides 0 by 0 (:355), so its text shows only where no edge depends on the icon.
+
+[gd_scene format=3]
+
+[sub_resource type="PlaceholderTexture2D" id="P_0_0"]
+size = Vector2(0, 0)
+
+[sub_resource type="PlaceholderTexture2D" id="P_0_30"]
+size = Vector2(0, 30)
+
+[sub_resource type="PlaceholderTexture2D" id="P_30_0"]
+size = Vector2(30, 0)
+
+[sub_resource type="PlaceholderTexture2D" id="P_24_24"]
+size = Vector2(24, 24)
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="IconNone" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 28.0
+offset_bottom = 28.0
+theme_override_constants/h_separation = 24
+text = "Button"
+
+[node name="IconNoneRight" type="Button" parent="."]
+offset_left = 170.0
+offset_top = 20.0
+offset_right = 178.0
+offset_bottom = 28.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon_alignment = 2
+
+[node name="IconNoneTop" type="Button" parent="."]
+offset_left = 320.0
+offset_top = 20.0
+offset_right = 328.0
+offset_bottom = 28.0
+theme_override_constants/h_separation = 24
+text = "Button"
+vertical_icon_alignment = 0
+
+[node name="IconNoneExpand" type="Button" parent="."]
+offset_left = 470.0
+offset_top = 20.0
+offset_right = 478.0
+offset_bottom = 28.0
+theme_override_constants/h_separation = 24
+text = "Button"
+expand_icon = true
+
+[node name="IconNoneNoText" type="Button" parent="."]
+offset_left = 620.0
+offset_top = 20.0
+offset_right = 628.0
+offset_bottom = 28.0
+theme_override_constants/h_separation = 24
+
+[node name="Icon0x0" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 80.0
+offset_right = 28.0
+offset_bottom = 88.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_0")
+
+[node name="Icon0x0Right" type="Button" parent="."]
+offset_left = 170.0
+offset_top = 80.0
+offset_right = 178.0
+offset_bottom = 88.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_0")
+icon_alignment = 2
+
+[node name="Icon0x0Top" type="Button" parent="."]
+offset_left = 320.0
+offset_top = 80.0
+offset_right = 328.0
+offset_bottom = 88.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_0")
+vertical_icon_alignment = 0
+
+[node name="Icon0x0Expand" type="Button" parent="."]
+offset_left = 470.0
+offset_top = 80.0
+offset_right = 478.0
+offset_bottom = 88.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_0")
+expand_icon = true
+
+[node name="Icon0x0NoText" type="Button" parent="."]
+offset_left = 620.0
+offset_top = 80.0
+offset_right = 628.0
+offset_bottom = 88.0
+theme_override_constants/h_separation = 24
+icon = SubResource("P_0_0")
+
+[node name="Icon0x30" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 150.0
+offset_right = 28.0
+offset_bottom = 158.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_30")
+
+[node name="Icon0x30Right" type="Button" parent="."]
+offset_left = 170.0
+offset_top = 150.0
+offset_right = 178.0
+offset_bottom = 158.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_30")
+icon_alignment = 2
+
+[node name="Icon0x30Top" type="Button" parent="."]
+offset_left = 320.0
+offset_top = 150.0
+offset_right = 328.0
+offset_bottom = 158.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_30")
+vertical_icon_alignment = 0
+
+[node name="Icon0x30Expand" type="Button" parent="."]
+offset_left = 470.0
+offset_top = 150.0
+offset_right = 478.0
+offset_bottom = 158.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_30")
+expand_icon = true
+
+[node name="Icon0x30NoText" type="Button" parent="."]
+offset_left = 620.0
+offset_top = 150.0
+offset_right = 628.0
+offset_bottom = 158.0
+theme_override_constants/h_separation = 24
+icon = SubResource("P_0_30")
+
+[node name="Icon30x0" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 250.0
+offset_right = 28.0
+offset_bottom = 258.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_30_0")
+
+[node name="Icon30x0Right" type="Button" parent="."]
+offset_left = 170.0
+offset_top = 250.0
+offset_right = 178.0
+offset_bottom = 258.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_30_0")
+icon_alignment = 2
+
+[node name="Icon30x0Top" type="Button" parent="."]
+offset_left = 320.0
+offset_top = 250.0
+offset_right = 328.0
+offset_bottom = 258.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_30_0")
+vertical_icon_alignment = 0
+
+[node name="Icon30x0Expand" type="Button" parent="."]
+offset_left = 470.0
+offset_top = 250.0
+offset_right = 478.0
+offset_bottom = 258.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_30_0")
+expand_icon = true
+
+[node name="Icon30x0NoText" type="Button" parent="."]
+offset_left = 620.0
+offset_top = 250.0
+offset_right = 628.0
+offset_bottom = 258.0
+theme_override_constants/h_separation = 24
+icon = SubResource("P_30_0")
+
+[node name="Icon24x24" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 320.0
+offset_right = 28.0
+offset_bottom = 328.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_24_24")
+
+[node name="Icon24x24Right" type="Button" parent="."]
+offset_left = 170.0
+offset_top = 320.0
+offset_right = 178.0
+offset_bottom = 328.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_24_24")
+icon_alignment = 2
+
+[node name="Icon24x24Top" type="Button" parent="."]
+offset_left = 320.0
+offset_top = 320.0
+offset_right = 328.0
+offset_bottom = 328.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_24_24")
+vertical_icon_alignment = 0
+
+[node name="Icon24x24Expand" type="Button" parent="."]
+offset_left = 470.0
+offset_top = 320.0
+offset_right = 478.0
+offset_bottom = 328.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_24_24")
+expand_icon = true
+
+[node name="Icon24x24NoText" type="Button" parent="."]
+offset_left = 620.0
+offset_top = 320.0
+offset_right = 628.0
+offset_bottom = 328.0
+theme_override_constants/h_separation = 24
+icon = SubResource("P_24_24")
+
+[node name="IconNoneExpandRight" type="Button" parent="."]
+offset_left = 700.0
+offset_top = 20.0
+offset_right = 840.0
+offset_bottom = 51.0
+theme_override_constants/h_separation = 24
+text = "Button"
+alignment = 0
+icon_alignment = 2
+expand_icon = true
+
+[node name="Icon0x0ExpandRight" type="Button" parent="."]
+offset_left = 700.0
+offset_top = 80.0
+offset_right = 840.0
+offset_bottom = 111.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_0")
+alignment = 0
+icon_alignment = 2
+expand_icon = true
+
+[node name="Icon0x30ExpandRight" type="Button" parent="."]
+offset_left = 700.0
+offset_top = 150.0
+offset_right = 840.0
+offset_bottom = 181.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_0_30")
+alignment = 0
+icon_alignment = 2
+expand_icon = true
+
+[node name="Icon30x0ExpandRight" type="Button" parent="."]
+offset_left = 700.0
+offset_top = 250.0
+offset_right = 840.0
+offset_bottom = 281.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_30_0")
+alignment = 0
+icon_alignment = 2
+expand_icon = true
+
+[node name="Icon24x24ExpandRight" type="Button" parent="."]
+offset_left = 700.0
+offset_top = 320.0
+offset_right = 840.0
+offset_bottom = 351.0
+theme_override_constants/h_separation = 24
+text = "Button"
+icon = SubResource("P_24_24")
+alignment = 0
+icon_alignment = 2
+expand_icon = true

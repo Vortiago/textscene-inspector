@@ -216,7 +216,7 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
   const draw = useMemo(() => {
     const textureSize = sizeWithArea(imageSize(rawTexture?.image));
     if (!textureSize) return null;
-    const placed = ninePatchRegion(rect, textureSize, texture.regionRect, sheetCell);
+    const placed = ninePatchRegion(rect, texture.regionRect, sheetCell);
     // style_box_texture.cpp:170-176
     const drawRect = rect2GrowIndividual(placed.rect, texture.expandMargin);
 

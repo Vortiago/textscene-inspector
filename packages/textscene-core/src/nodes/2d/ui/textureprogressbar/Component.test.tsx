@@ -245,6 +245,38 @@ describe.each([false, true])('empty progress texture, nine patch %s', (ninePatch
     await renderer.unmount();
   });
 
+  // renderer_canvas_render_rd.cpp:2564-2574, texture_progress_bar.cpp:258-263
+  const wholeTexture = [0, 1, 1, 1, 1, 0, 0, 0];
+  it.each([
+    ['Vector2(0, 0)', wholeTexture, wholeTexture],
+    ['Vector2(0, 30)', [0, 1, 0, 1, 0, -6.5, 0, -6.5], [0, 1, 0, 1, 0, -6.5, 0, -6.5]],
+    ['Vector2(30, 0)', [0, 1, 7.5, 1, 7.5, 1, 0, 1], [0, 1, 1.875, 1, 1.875, 1, 0, 1]],
+  ])('stretches a PlaceholderTexture2D of %s over the bar', async (size, underUv, quarterUv) => {
+    const texture = 'SubResource("sheet")';
+    const solved = solveNode(
+      node({ textureUnder: texture, textureProgress: texture, value: 25, ninePatchStretch })
+    );
+    const internalResources = [subResource('PlaceholderTexture2D', 'sheet', { size })];
+    const renderer = await ReactThreeTestRenderer.create(
+      <TextureProgressBar
+        {...painterEnv()}
+        solveNode={{ ...solved, resources: { externalResources: [], internalResources } }}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    const layers = renderer.scene
+      .findAllByType('Mesh')
+      .map(({ instance }) => instance as THREE.Mesh<THREE.BufferGeometry>);
+    expect(layers).toHaveLength(ninePatchStretch ? 2 : 0);
+    layers.forEach(({ geometry }, index) => {
+      geometry.computeBoundingBox();
+      expect(geometry.boundingBox!.max.toArray()).toEqual([index === 0 ? RECT.w : RECT.w / 4, RECT.h, 0]);
+      expect(Array.from(geometry.getAttribute('uv').array)).toEqual(index === 0 ? underUv : quarterUv);
+    });
+    await renderer.unmount();
+  });
+
   it.each([
     ['Rect2(0, 0, -0.5, 0)', [0, 1, 0, 1, 0, 0.75, 0, 0.75]],
     ['Rect2(0, 0, 0, -0.5)', [0, 1, 0.25, 1, 0.25, 1, 0, 1]],
@@ -764,10 +796,17 @@ describe('<TextureProgressBar> with layers that report size 0', () => {
     await renderer.unmount();
   });
 
-  it('stretches each nine-patch layer from the placeholder', async () => {
+  it('stretches each nine-patch layer from the whole placeholder, a half-filled one too', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       sizelessBar({ ...ALL_LAYERS, fillMode: 0, ninePatchStretch: true })
     );
-    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(3);
+    const layers = renderer.scene
+      .findAllByType('Mesh')
+      .map(({ instance }) => (instance as THREE.Mesh<THREE.BufferGeometry>).geometry);
+    expect(layers).toHaveLength(3);
+    for (const layer of layers) {
+      expect(Array.from(layer.getAttribute('uv').array)).toEqual([0, 1, 1, 1, 1, 0, 0, 0]);
+    }
+    await renderer.unmount();
   });
 });

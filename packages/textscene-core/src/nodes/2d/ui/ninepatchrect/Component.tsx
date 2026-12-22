@@ -47,12 +47,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
     const textureSize = sizeWithArea(imageSize(rawTexture?.image));
     if (!textureSize) return null;
 
-    const placed = ninePatchRegion(
-      { x: 0, y: 0, w: rect.w, h: rect.h },
-      textureSize,
-      props.regionRect,
-      sheetCell
-    );
+    const placed = ninePatchRegion({ x: 0, y: 0, w: rect.w, h: rect.h }, props.regionRect, sheetCell);
 
     const mesh = ninePatchMesh({
       rectSize: { x: placed.rect.w, y: placed.rect.h },

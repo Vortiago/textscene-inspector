@@ -360,6 +360,18 @@ describe('ninePatchGeometry — degenerate and error inputs', () => {
     expect(buf.uvs).toHaveLength(0);
   });
 
+  // renderer_canvas_render_rd.cpp:2564-2574
+  it('samples the whole texture for an empty source, whose margins count its pixels', () => {
+    const input = {
+      ...BASE,
+      rectSize: { x: 120, y: 70 },
+      textureSize: { x: 4, y: 8 },
+      margin: { left: 1, top: 2, right: 1, bottom: 2 },
+    };
+    expect(ninePatchGeometry(input)).toEqual(ninePatchGeometry({ ...input, regionSize: input.textureSize }));
+    expect(quads(ninePatchGeometry(input))[0]).toMatchObject({ u0: 0, u1: 0.25, v0: 1, v1: 0.75 });
+  });
+
   it('an invalid (zero) texture size draws nothing', () => {
     const buf = ninePatchGeometry({
       ...BASE,

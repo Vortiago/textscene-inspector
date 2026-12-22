@@ -630,7 +630,7 @@ function buttonContentSize(input: ButtonContentSizeInput): Vector2 {
   return { x: width, y: height };
 }
 
-/** The icon that the minimum size counts (`button.cpp:497-499`). The box sizes an `expand_icon`. */
+/** An icon without an area counts too (`button.cpp:497-499`). The box sizes an `expand_icon`. */
 function buttonMinimumIconSize(
   naturalSize: Vector2 | null,
   expandIcon: boolean,
