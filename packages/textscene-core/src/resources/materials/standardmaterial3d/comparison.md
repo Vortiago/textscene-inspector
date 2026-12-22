@@ -185,6 +185,14 @@ At equal `render_priority`, the opaque sort draws the lower shader id first, the
 
 `blend_mode = 3` (multiply) draws the surface colour times the colour behind it, with Godot's attachment: source factor `DST_COLOR`, destination factor `ZERO` (`material_storage.cpp:651-716`). An unshaded and a lit quad each cover an orange quad. Both engines draw the same darkened orange.
 
+## Texture units
+
+<!-- compare: image=unit-material-every-map-every-feature status=done fixture=unit-material-every-map-every-feature.tscn -->
+
+A program that declares more fragment samplers than the device has drops scene features for its material, in the order of ADR-0125, until it fits. The fixture's ball reads every map under every scene feature, 33 samplers, so on the 32-unit reference driver it draws without SSR. The floor fits and keeps every feature. The previewer logs one warning for each material that drops a feature.
+
+- **Renderer gap** WebGL 2 promises 16 texture units, and Chrome gives 16 on Direct3D 11 and on Metal. There a material draws without the features it drops, where Godot's Vulkan driver draws them all. A material whose own maps pass the limit has nothing to drop, so its program fails to link.
+
 ## Linting
 
 <!-- lint:begin StandardMaterial3D -->
@@ -200,14 +208,6 @@ The lenient parser never rejects. Each field falls back to Godot's default throu
 ## Generated shader
 
 The material draws the shader text Godot generates for it (`material.cpp:685`) through the lit scene template. An ORMMaterial3D and a surface with no material draw the same way. The roughness limiter then reads the project's `screen_space_roughness_limiter` settings. `unit-standard-material-lit.tscn` draws an albedo map, a normal map, roughness and metallic under a shadowed sun this way. `unit-material-albedo-atlas-msdf.tscn` draws an MSDF albedo AtlasTexture with a margin, whose own size the shader reads (`material.cpp:2545`).
-
-## Texture units
-
-<!-- compare: image=unit-material-every-map-every-feature status=done fixture=unit-material-every-map-every-feature.tscn -->
-
-A program that declares more fragment samplers than the device has drops scene features for its material, in the order of ADR-0125, until it fits. The fixture's ball reads every map under every scene feature, 33 samplers, so on the 32-unit reference driver it draws without SSR. The floor fits and keeps every feature. The previewer logs one warning for each material that drops a feature.
-
-- **Renderer gap** WebGL 2 promises 16 texture units, and Chrome gives 16 on Direct3D 11 and on Metal. There a material draws without the features it drops, where Godot's Vulkan driver draws them all. A material whose own maps pass the limit fails, as in Godot's Compatibility renderer.
 
 ## Known limitations
 
