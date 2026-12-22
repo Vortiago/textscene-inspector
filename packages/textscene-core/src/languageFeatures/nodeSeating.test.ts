@@ -57,6 +57,29 @@ describe('replacedNodeSections', () => {
       [4, 5],
     ]);
   });
+
+  it('maps nothing for a document whose headings all stay in the tree', () => {
+    expect(replacedNodeSections(NESTED).size).toBe(0);
+  });
+
+  it('maps nothing for a document with no node headings', () => {
+    expect(replacedNodeSections(new LanguageDocument('[gd_scene format=3]')).size).toBe(0);
+  });
+
+  it('maps a heading to the later heading that reuses its name under the same parent', () => {
+    const document = new LanguageDocument(
+      [
+        '[node name="Root" type="Node2D"]',
+        '[node name="A" type="Node2D" parent="."]',
+        '[node name="A" type="Node2D" parent="."]',
+      ].join('\n')
+    );
+    const lines = [...replacedNodeSections(document)].map(([earlier, later]) => [
+      earlier.headingLine,
+      later.headingLine,
+    ]);
+    expect(lines).toEqual([[2, 3]]);
+  });
 });
 
 describe('seatedNodeTree', () => {

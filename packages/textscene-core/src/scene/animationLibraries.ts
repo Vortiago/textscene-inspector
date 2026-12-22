@@ -37,8 +37,10 @@ export async function animationLibrariesOf({
         await add(nameOf(key), library);
     } else if (property.startsWith('libraries/')) {
       const name = property.split('/')[1]!;
+      // eslint-disable-next-line work/no-nested-scan -- one AnimationPlayer's libraries, read once when its scene loads.
       libraries.splice(0, libraries.length, ...libraries.filter((entry) => entry.name !== name));
       await add(name, value);
+      // eslint-disable-next-line work/no-nested-scan -- one AnimationPlayer's libraries, read once when its scene loads.
     } else if (property.startsWith('anims/') && !libraries.some((entry) => entry.name === '')) {
       insertSorted(libraries, { name: '', library: BUILT_LIBRARY });
     }

@@ -188,6 +188,7 @@ export function newGroupBounds(groups: readonly CanvasGroupEntry[]): GroupBounds
     const { window } = group;
     const items: THREE.Box3[] = [];
     drawn.set(group, items);
+    // eslint-disable-next-line work/no-nested-scan -- rows are at most the canvas groups that overlap, built on a group change.
     let row = rows.find((entries) => entries[entries.length - 1]!.window.to <= window.from);
     if (!row) {
       row = [];

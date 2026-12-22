@@ -97,11 +97,38 @@ describe('transformAabbInto', () => {
   });
 });
 
+describe('transformAabbInto edge cases', () => {
+  it('flips a box under a negative scale, keeping the size positive', () => {
+    const target = box(0, 0, 0, 0, 0, 0);
+    transformAabbInto(target, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], 0, box(1, 0, 0, 2, 1, 1));
+    expect(target).toEqual(box(-3, 0, 0, 2, 1, 1));
+  });
+});
+
 describe('mergeAabbInto', () => {
   it('grows the target to hold the other box', () => {
     const target = box(0, 0, 0, 1, 1, 1);
     mergeAabbInto(target, box(2, -1, 0, 1, 1, 3));
     expect(target).toEqual(box(0, -1, 0, 3, 2, 3));
+  });
+});
+
+describe('mergeAabbInto edge cases', () => {
+  it('keeps the target when the other box lies inside it', () => {
+    const target = box(0, 0, 0, 4, 4, 4);
+    mergeAabbInto(target, box(1, 1, 1, 1, 1, 1));
+    expect(target).toEqual(box(0, 0, 0, 4, 4, 4));
+  });
+
+  it('returns the target it grows', () => {
+    const target = box(0, 0, 0, 1, 1, 1);
+    expect(mergeAabbInto(target, box(5, 5, 5, 1, 1, 1))).toBe(target);
+  });
+
+  it('spans the gap between two separate boxes', () => {
+    const target = box(0, 0, 0, 1, 1, 1);
+    mergeAabbInto(target, box(-4, 0, 0, 1, 1, 1));
+    expect(target).toEqual(box(-4, 0, 0, 5, 1, 1));
   });
 });
 
@@ -111,6 +138,25 @@ describe('copyAabbInto', () => {
     const target = copyAabbInto(box(0, 0, 0, 0, 0, 0), source);
     expect(target).toEqual(source);
     expect(target.position).not.toBe(source.position);
+  });
+});
+
+describe('copyAabbInto edge cases', () => {
+  it('returns the target it writes', () => {
+    const target = box(0, 0, 0, 0, 0, 0);
+    expect(copyAabbInto(target, box(1, 1, 1, 1, 1, 1))).toBe(target);
+  });
+
+  it('leaves the source unchanged when the target changes later', () => {
+    const source = box(1, 2, 3, 4, 5, 6);
+    const target = copyAabbInto(box(0, 0, 0, 0, 0, 0), source);
+    target.size.x = 99;
+    expect(source.size.x).toBe(4);
+  });
+
+  it('copies a negative size as it is', () => {
+    const target = copyAabbInto(box(0, 0, 0, 0, 0, 0), box(0, 0, 0, -1, 2, -3));
+    expect(target.size).toEqual({ x: -1, y: 2, z: -3 });
   });
 });
 

@@ -230,6 +230,7 @@ function reachedFrom(starts: readonly string[], flows: ReadonlyMap<string, reado
   const reached = new Set(starts);
   const pending = [...starts];
   while (pending.length)
+    // eslint-disable-next-line work/nested-loop-spends-work -- `reached` lets each name in once, so the walk takes each edge once.
     for (const next of flows.get(pending.pop()!) ?? [])
       if (!reached.has(next)) {
         reached.add(next);

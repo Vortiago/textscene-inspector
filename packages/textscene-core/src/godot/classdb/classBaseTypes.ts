@@ -100,11 +100,14 @@ const directBase = (className: string): string =>
 /** `ClassDB::get_inheritance_chain_nocheck` (class_db.cpp:333): a class no table knows is alone. */
 export function classInheritanceChain(className: string): readonly string[] {
   const chain = [className];
+  const inChain = new Set(chain);
   for (
     let base = directBase(className);
-    base !== '' && !chain.includes(base) && chain.length <= MAX_BASE_CHAIN_HOPS;
+    base !== '' && !inChain.has(base) && chain.length <= MAX_BASE_CHAIN_HOPS;
     base = directBase(base)
-  )
+  ) {
     chain.push(base);
+    inChain.add(base);
+  }
   return chain;
 }

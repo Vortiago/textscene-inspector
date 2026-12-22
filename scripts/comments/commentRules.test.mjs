@@ -150,3 +150,93 @@ describe('commentFindings: message', () => {
     );
   });
 });
+
+describe('commentFindings: a source line cite', () => {
+  const rulesWide = (text) =>
+    commentBlocks('file.ts', `const first = 1;\n${text}\nconst last = 2;\n`).map((block) =>
+      commentFindings(block, 110).map((finding) => finding.rule)
+    );
+
+  it('passes a bare cite', () => {
+    expect(rulesWide('// `label.cpp:272`')).toEqual([[]]);
+  });
+
+  it('passes a cite with the Godot function it names', () => {
+    expect(rulesWide('/** `_find_highest_node` (`skin_tool.cpp:33-48`). */')).toEqual([[]]);
+  });
+
+  it('fails a cite that retells what Godot does', () => {
+    expect(rulesWide('// Godot sums the lines here (label.cpp:272).')).toEqual([['retold-cite']]);
+  });
+
+  it('fails a header cite with prose after it', () => {
+    expect(rulesWide('/** `_draw` (`text_server.h:120`): the least height, the first on a tie. */')).toEqual([
+      ['retold-cite'],
+    ]);
+  });
+
+  it('fails a cite of a library Godot ships with prose, as a FreeType C file', () => {
+    expect(rulesWide('// The driver takes the strike first (`ttgload.c:2385-2490`).')).toEqual([
+      ['retold-cite'],
+    ]);
+  });
+
+  it('fails a HarfBuzz header cite with prose', () => {
+    expect(rulesWide('// The shaper skips it here (`hb-ot-layout.hh:120`).')).toEqual([['retold-cite']]);
+  });
+
+  it('passes a cite of a driver Godot does not ship with the note that explains it', () => {
+    expect(
+      rulesWide('// Mesa `lp_bld_sample.c:948` halves log2(0), so the probe reads one level up.')
+    ).toEqual([[]]);
+  });
+
+  it('fails a retold Godot cite in a comment that names another project elsewhere', () => {
+    expect(rulesWide('// Godot sums the lines here (label.cpp:272), unlike three.js.')).toEqual([
+      ['retold-cite'],
+    ]);
+  });
+
+  it('passes prose that names a source file with no line', () => {
+    expect(rulesWide('// Kept apart from shader_language.cpp, which parses.')).toEqual([[]]);
+  });
+});
+
+/** Each cite form a review raised, and whether `retold-cite` fails it. */
+const CITE_FORMS = [
+  ['a bare Godot cite', '// label.cpp:272', false],
+  ['a cite with its function in backticks', '// `Label::shape` label.cpp:272', false],
+  ['a cite in a code span', '// `label.cpp:272`', false],
+  ['a Godot cite with prose', '// Godot sums the lines here (label.cpp:272).', true],
+  ['a line range with prose', '// The loop at label.cpp:272-290 sums the lines.', true],
+  ['a FreeType C cite with prose', '// The driver takes the strike first (`ttgload.c:2385`).', true],
+  ['a HarfBuzz header cite with prose', '// The shaper skips it here (`hb-ot-layout.hh:120`).', true],
+  ['an Objective-C++ cite with prose', '// Godot asks the font here (font_matcher.mm:40).', true],
+  ['a Java cite with prose', '// Godot reads the insets here (GodotIO.java:120).', true],
+  ['a Kotlin cite with prose', '// The editor starts the game here (GodotEditor.kt:200).', true],
+  ['an inline C++ cite with prose', '// Jolt normalises the axis here (Vec3.inl:80).', true],
+  ['a GLSL cite with prose', '// The shader clamps it (scene_forward_clustered.glsl:900).', true],
+  [
+    'a cite another project names first',
+    '// Mesa `lp_bld_sample.c:948` halves log2(0) on this driver.',
+    false,
+  ],
+  [
+    'a retold Godot cite beside another project',
+    '// Godot sums the lines here (label.cpp:272), unlike three.js.',
+    true,
+  ],
+  ['a Godot cite after another project', '// Unlike Chromium Godot clamps it at label.cpp:272', true],
+  ['a source file named with no line', '// Kept apart from shader_language.cpp, which parses.', false],
+];
+
+describe('retold-cite over every form the reviews raised', () => {
+  const rules = (text) =>
+    commentBlocks('file.ts', `const first = 1;\n${text}\nconst last = 2;\n`).flatMap((block) =>
+      commentFindings(block, 110).map((finding) => finding.rule)
+    );
+
+  it.each(CITE_FORMS)('%s', (_form, comment, isRetold) => {
+    expect(rules(comment).includes('retold-cite')).toBe(isRetold);
+  });
+});

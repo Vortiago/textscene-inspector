@@ -1,9 +1,9 @@
+import { isFunction } from '../eslintAst.mjs';
+import { pluginVersion } from '../pluginVersion.mjs';
 import {
   FRAME_HOOK_SITES,
-  fileVersion,
   findVariable,
   functionOf,
-  isFunction,
   nameOf,
   perFrameFunctions,
   rootCollector,
@@ -172,7 +172,7 @@ const noFrameHandoff = {
 export const stateHandoffPlugin = {
   meta: {
     name: 'state',
-    version: fileVersion(import.meta.url),
+    version: pluginVersion(import.meta.url, new URL('frameGarbage.mjs', import.meta.url)),
   },
   rules: { 'no-frame-handoff': noFrameHandoff },
 };
