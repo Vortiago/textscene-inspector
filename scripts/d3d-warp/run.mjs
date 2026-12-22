@@ -41,7 +41,9 @@ function parseScene(argv) {
 const D3D11_SCENES = [
   // A decal reads its atlas with gradients inside the cluster loop.
   { name: 'decal', file: 'unit-decal.tscn' },
-  // Its programs need more than WARP's 16 texture units until they drop scene features (ADR-0125).
+  // Its ball's program needs WARP's 16 texture units, which past-16 reaches only through its fit.
+  { name: 'standard-material-at-16-units', file: 'unit-standard-material-at-16-units.tscn' },
+  // Its ball's program needs more than WARP's 16 texture units until it drops SSR (ADR-0125).
   {
     name: 'standard-material-past-16-units',
     file: 'unit-standard-material-past-16-units.tscn',
