@@ -72,12 +72,15 @@ export interface AutomaticSkin extends BoundSkin {
  * and the bone tracks a clip writes, so the pose is never computed twice in two ways.
  */
 export interface PosedSkeleton {
+  /** Whether the skeleton runs a modifier pass, which a modifier that only reads the pose also asks for. */
   readonly hasModifiers: boolean;
   posesUnder(pose: BoneSample | null): BonePoses;
   /** `Skeleton3D::find_bone`: the first bone called `name`, else -1. */
   findBone(name: string): number;
   /** `get_bone_global_pose` of `bone` in the file pose, after the modifiers ran. */
   globalPose(bone: number): Transform3D;
+  /** `get_bone_global_pose` of `bone` in the file pose, outside a modifier pass. */
+  globalPoseBeforeModifiers(bone: number): Transform3D;
   /** `get_bone_global_pose` of `bone` under `pose`, where null poses the file again. */
   globalPoseUnder(bone: number, pose: BoneSample | null): Transform3D;
   /** The local transform sampled when the attachment received skeleton_updated. */
@@ -206,10 +209,12 @@ function makePosed(
     frame?.drawn ?? new BonePoses(loaded?.bones ?? bones, showRestOnly, undefined, loaded?.globals);
   // A file read between two readers of the same sample must leave that sample intact.
   const file =
-    frame?.drawn ?? (fileModifiers.edits.length ? poseUnder(poses.copy(), fileModifiers.edits) : poses);
+    frame?.drawn ?? (writesPose(fileModifiers.edits) ? poseUnder(poses.copy(), fileModifiers.edits) : poses);
   let preparedFor: AnimatedPose | null = null;
   let animated: BonePoses | undefined;
   let sample: SampledSkeleton | undefined;
+  // A frame draws its pose after the modifiers, so the pose before them is its own file pose.
+  let beforeModifiers: BonePoses | undefined;
   const prepare = (pose: BoneSample | null): BonePoses => {
     if (!pose) return file;
     if ('drawn' in pose) return pose.drawn;
@@ -218,7 +223,8 @@ function makePosed(
       if (frame) {
         sample = frame.sample(frame.applyTracks(pose), new Map(), pose.playback, pose.step);
       } else {
-        animated ??= file === poses ? poses.copy() : poses;
+        // A copy, so `poses` keeps the pose before the modifiers that `globalPoseBeforeModifiers` reads.
+        animated ??= poses.copy();
         animated.reset();
         boneTrackModifier(skeleton, pose, poses).edit(animated);
         pose.playback.apply(animated, modifiers.edits, pose.step);
@@ -231,6 +237,7 @@ function makePosed(
     posesUnder: prepare,
     findBone: (name) => poses.findBone(name),
     globalPose: (bone) => file.globalPose(bone),
+    globalPoseBeforeModifiers: (bone) => (beforeModifiers ??= frame?.filePose() ?? poses).globalPose(bone),
     globalPoseUnder: (bone, pose) => prepare(pose).globalPose(bone),
     attachmentLocal: (path, pose) => {
       if (pose && 'drawn' in pose) return pose.locals.get(path);
@@ -243,6 +250,10 @@ function makePosed(
     },
     skin: makeSkin(skeleton, loaded, file, prepare, fileModifiers.edits),
   };
+}
+
+function writesPose(edits: readonly PoseModifier[]): boolean {
+  return edits.some((edit) => !edit.readsOnly);
 }
 
 /** The automatic skin over `poses`, from the file pose and under each pose a clip writes. */
@@ -286,7 +297,7 @@ function makeSkin(
     skinsOfBinds.set(binds, bound);
     return bound;
   };
-  const matrices = edits.length === 0 && !loaded ? automaticSkinOf(skeleton.step.node) : poses.skinMatrices();
+  const matrices = !writesPose(edits) && !loaded ? automaticSkinOf(skeleton.step.node) : poses.skinMatrices();
   return {
     skeletonPath,
     matrices,

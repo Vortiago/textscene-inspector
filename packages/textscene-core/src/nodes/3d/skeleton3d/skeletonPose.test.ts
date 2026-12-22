@@ -659,6 +659,27 @@ describe('BonePoses.localPose', () => {
   });
 });
 
+describe('BonePoses.copy', () => {
+  it('reads the global poses its source already holds', () => {
+    const poses = new BonePoses(CHAIN, false);
+    const global = poses.globalPose(1);
+    expect(poses.copy().globalPose(1)).toBe(global);
+  });
+
+  it('composes its own globals once a bone of the copy moves', () => {
+    const copy = new BonePoses(CHAIN, false).copy();
+    copy.setPosePosition(0, { x: 0, y: 7, z: 0 });
+    expect(copy.globalPose(0).origin.y).toBe(7);
+  });
+
+  it('leaves the source globals when a bone of the copy moves (edge case)', () => {
+    const poses = new BonePoses(CHAIN, false);
+    const global = poses.globalPose(0);
+    poses.copy().setPosePosition(0, { x: 0, y: 7, z: 0 });
+    expect(poses.globalPose(0)).toBe(global);
+  });
+});
+
 describe('ModifierPlayback', () => {
   const modifier: PoseModifier = {
     influence: 1,

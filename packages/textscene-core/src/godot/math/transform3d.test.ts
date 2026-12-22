@@ -7,6 +7,7 @@ import {
   sameTransform3D,
   interpolateTransform3D,
   multiplyTransform3D,
+  orthonormalizedTransform3D,
   transform3DFromQuaternionScale,
   transform3DFromTransform2D,
   type Transform3D,
@@ -232,5 +233,23 @@ describe('rotatedLocal', () => {
   });
   it('keeps the transform when the axis is zero', () => {
     expect(rotatedLocal(source, { x: 0, y: 0, z: 0 }, Math.PI)).toEqual(source);
+  });
+});
+
+describe('orthonormalizedTransform3D', () => {
+  const scaled = { ...identityTransform3D(), basis_x: { x: 2, y: 0, z: 0 }, origin: { x: 3, y: 4, z: 5 } };
+
+  it('takes the scale out of the basis', () => {
+    expect(orthonormalizedTransform3D(scaled).basis_x).toEqual({ x: 1, y: 0, z: 0 });
+  });
+
+  it('keeps the origin', () => {
+    expect(orthonormalizedTransform3D(scaled).origin).toEqual(scaled.origin);
+  });
+
+  it('keeps a zero basis zero (edge case)', () => {
+    const zero = { x: 0, y: 0, z: 0 };
+    const collapsed = { basis_x: zero, basis_y: zero, basis_z: zero, origin: zero };
+    expect(sameTransform3D(orthonormalizedTransform3D(collapsed), collapsed)).toBe(true);
   });
 });

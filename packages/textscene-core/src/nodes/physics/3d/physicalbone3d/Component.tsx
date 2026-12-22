@@ -5,7 +5,6 @@ import {
   transform3DXform,
   type Transform3D,
 } from '../../../../godot/math/transform3d';
-import { isSkeleton3D } from '../../../3d/skeleton3d/isSkeleton3D';
 import { PhysicalBoneJointType as Joint } from '../../../../godot/scene/physicsBody';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { useNodePath } from '../../../../r3f/contexts/NodePathContext';
@@ -13,10 +12,12 @@ import { PluginGizmo } from '../../../../r3f/gizmo/PluginGizmo';
 import { useDrawnWorldTransforms } from '../../../../r3f/gizmo/useDrawnWorldTransforms';
 import { isInjected, liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../../r3f/useLiveSceneTree';
-import { joinPath, parentPathOf } from '../../../../utils/nodePath';
+import { joinPath } from '../../../../utils/nodePath';
 import { sameElements } from '../../../../utils/sameElements';
 import type { Skeleton3DProperties } from '../../../3d/skeleton3d/types';
-import { Node3D } from '../../../base/node3d/Component';
+import { useLiveScenePass } from '../../../../r3f/liveScenePass';
+import { node3dGroupSpread } from '../../../../r3f/nodeTransform';
+import { useSeatedGroup } from '../../../3d/skeleton3d/useSeatedGroup';
 import { JointGizmoLines } from '../joint3d/JointGizmoLines';
 import {
   coneTwistBodySegments,
@@ -30,29 +31,27 @@ import {
   sliderBodySegments,
   sliderJointSegments,
 } from '../joint3d/jointGizmoDrawer';
+import { boneSimulationOf } from './boneSimulation';
+import { seatPhysicalBones } from './physicalBoneSeats';
 import type { BoneJoint, PhysicalBone3DProperties } from './types';
 
-// physical_bone_3d.cpp:1040-1055, physical_bone_simulator_3d.cpp:138-189
+// physical_bone_simulator_3d.cpp:138-189
 function bodyPaths({ roots, ctx }: SharedLiveTree, path: string, name: string): string[] {
   const tree = liveTreeOf(roots, ctx);
-  const parent = parentPathOf(path);
-  if (!parent) return [];
-  const simulator = tree.at(parent)?.step;
-  if (!simulator) return [];
-  const skeletonPath = simulator.node.type === 'PhysicalBoneSimulator3D' ? parentPathOf(parent) : parent;
-  const skeleton = skeletonPath ? tree.at(skeletonPath) : null;
-  if (!skeleton || !isSkeleton3D(skeleton.step) || (skeleton.group.glb && isInjected(skeleton.group)))
-    return [];
+  const simulation = boneSimulationOf(tree, path);
+  if (!simulation) return [];
+  const { parent, skeleton } = simulation;
+  if (skeleton.group.glb && isInjected(skeleton.group)) return [];
   const { bones } = skeleton.step.node.properties as Skeleton3DProperties;
   const index = bones?.findIndex((bone) => bone.name === name);
   if (index === undefined || index < 0) return [];
   const bound = new Map<string, string>();
-  for (const group of simulator.groups) {
+  for (const group of parent.step.groups) {
     for (const child of group.children) {
       const node = tree.stepOf(child, group.scope).node;
       if (node.type !== 'PhysicalBone3D') continue;
       const bone = (node.properties as PhysicalBone3DProperties).bone_name;
-      if (!bound.has(bone)) bound.set(bone, joinPath(parent, child.name));
+      if (!bound.has(bone)) bound.set(bone, joinPath(parent.path, child.name));
     }
   }
   const a = bound.get(name);
@@ -138,16 +137,19 @@ function BoneGizmo({ properties }: { properties: PhysicalBone3DProperties }) {
   return positions && paths?.length ? <JointGizmoLines part="joint" positions={positions} /> : null;
 }
 
+/** The bone stands at its seat while it does not simulate, and at its stored transform with no seat. */
 export function PhysicalBone3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as PhysicalBone3DProperties;
+  const seat = useLiveScenePass(seatPhysicalBones, useNodePath());
+  const { group, parts } = useSeatedGroup(seat, properties.transform);
   return (
-    <Node3D node={node}>
+    <group ref={group} name={node.name} {...node3dGroupSpread(parts)}>
       {properties.joint.type !== Joint.NONE && (
         <PluginGizmo drawnFor="every-node">
           <BoneGizmo properties={properties} />
         </PluginGizmo>
       )}
       {children}
-    </Node3D>
+    </group>
   );
 }

@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../parser/TscnParser';
 import { liveTreeOf } from './liveSceneTree';
 import { contextOver } from './liveSceneTree.testkit';
-import { liveGlobalTransform3D } from './liveGlobalTransform';
+import { liveGlobalTransform3D, passGlobals } from './liveGlobalTransform';
+import { identityTransform3D, multiplyTransform3D } from '../godot/math/transform3d';
 import '../nodes/base/node3d/index';
 
 const SCENE = `[gd_scene format=3]
@@ -45,5 +46,27 @@ describe('liveGlobalTransform3D', () => {
 
   it('is null for a node that is not a Node3D', () => {
     expect(globalAt('Root/Plain')).toBeNull();
+  });
+});
+
+describe('passGlobals', () => {
+  function globals() {
+    const main = new TscnParser().parse(SCENE);
+    return passGlobals(liveTreeOf(main.nodes, contextOver(main, {})), new Map());
+  }
+
+  it('reads each global once and hands it out again', () => {
+    const pass = globals();
+    expect(pass.globalAt('Root/Arm/Hand')).toBe(pass.globalAt('Root/Arm/Hand'));
+  });
+
+  it('inverts the global, so the inverse takes it back to the origin', () => {
+    const pass = globals();
+    const back = multiplyTransform3D(pass.inverseGlobalAt('Root/Arm/Hand'), pass.globalAt('Root/Arm/Hand'));
+    expect(Object.values(back.origin).map((value) => value + 0)).toEqual([0, 0, 0]);
+  });
+
+  it('gives the identity for a path that names no Node3D (edge case)', () => {
+    expect(globals().globalAt('Root/Plain')).toEqual(identityTransform3D());
   });
 });

@@ -277,6 +277,8 @@ export interface PoseModifier {
   world?: ModifierWorld;
   /** A played edit returns true while it still needs time to reach a held pose. */
   play?: () => (poses: BonePoses, delta: number, world?: ModifierWorld) => boolean | void;
+  /** The edit reads the pose at its place in the pass and writes none, so it modifies no skeleton. */
+  readsOnly?: true;
 }
 
 /** `_process_modifiers` for one modifier: a full edit, or one blended by `influence` below one. */
@@ -325,6 +327,8 @@ export class BonePoses {
   copy(): BonePoses {
     const copy = new BonePoses(this.bones, this.showRestOnly, this.rig, this.retained);
     copy.didWrite = this.didWrite;
+    // A write replaces the cache and never changes it, so the copy can read the same one.
+    copy.cache = this.cache;
     return copy;
   }
 

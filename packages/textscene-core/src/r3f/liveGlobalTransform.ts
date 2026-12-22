@@ -4,7 +4,11 @@
  */
 
 import type { TscnNode } from '../parser/types.js';
-import type { Transform3D } from '../godot/math/transform3d.js';
+import {
+  affineInverseTransform3D,
+  identityTransform3D,
+  type Transform3D,
+} from '../godot/math/transform3d.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { liveClassOf } from '../resources/liveNode.js';
 import type { LiveTree } from './liveSceneTree.js';
@@ -22,6 +26,33 @@ export function liveGlobalTransform3D(
   placed: PatchLookup = NO_PATCHES
 ): Transform3D | null {
   return globalAt(path, nodesOnTheWayTo(tree, path, placed));
+}
+
+/** The global transforms a scene pass reads more than once, each walked once over `placed`. */
+export interface PassGlobals {
+  /** The global transform at `path`, the identity where it names no Node3D. */
+  globalAt(path: string): Transform3D;
+  inverseGlobalAt(path: string): Transform3D;
+}
+
+/** @canonical Global transforms a scene pass reads more than once */
+export function passGlobals(tree: LiveTree, placed: PatchLookup): PassGlobals {
+  const globals = new Map<string, Transform3D>();
+  const inverses = new Map<string, Transform3D>();
+  const globalAt = (path: string): Transform3D => {
+    let global = globals.get(path);
+    if (!global)
+      globals.set(path, (global = liveGlobalTransform3D(tree, path, placed) ?? identityTransform3D()));
+    return global;
+  };
+  return {
+    globalAt,
+    inverseGlobalAt(path) {
+      let inverse = inverses.get(path);
+      if (!inverse) inverses.set(path, (inverse = affineInverseTransform3D(globalAt(path))));
+      return inverse;
+    },
+  };
 }
 
 function globalAt(path: string, nodes: Map<string, TscnNode>) {

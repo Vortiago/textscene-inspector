@@ -23,6 +23,9 @@ import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
 import '../skeleton/copytransformmodifier3d/index.r3f';
+import '../skeleton/physicalbonesimulator3d/index';
+import '../skeleton/physicalbonesimulator3d/index.r3f';
+import { poseAtSimulator } from '../skeleton/physicalbonesimulator3d/simulatorPose';
 
 const BONES = `bones/0/name = "b0"
 bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -660,5 +663,51 @@ settings/0/relative = true`
     const sample = animatedPose('Hip', { rotation: { x: 0, y: 0, z: -0.5, w: 0.866025 } });
     expect(rig.posesUnder(sample).poseRotation(0).z).toBeCloseTo(-0.5, 5);
     expect(rig.posesUnder(null).poseRotation(0).z).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('the modifiers a posed skeleton counts', () => {
+  const COPY = `[node name="Copy" type="CopyTransformModifier3D" parent="Skeleton3D"]\n${COPY_B2_ROTATION_TO_B1}`;
+  const SIMULATOR = '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Skeleton3D"]\n';
+
+  function treeWith(child: string) {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${child}`);
+    return liveTreeOf(main.nodes, contextOver(main, {}));
+  }
+
+  function posedWith(child: string) {
+    const tree = treeWith(child);
+    return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
+  }
+
+  it('counts a modifier that writes the pose', () => {
+    expect(posedWith(COPY).hasModifiers).toBe(true);
+  });
+
+  // skeleton_3d.cpp:326
+  it('counts a simulator, which reads the pose at its place in the pass', () => {
+    expect(posedWith(SIMULATOR).hasModifiers).toBe(true);
+  });
+
+  it('reads a global pose from before the modifiers', () => {
+    expect(posedWith(COPY).globalPoseBeforeModifiers(1)).toEqual(posedWith('').globalPose(1));
+  });
+
+  it('keeps the global pose from before the modifiers once a clip poses the skeleton (edge case)', () => {
+    const posed = posedWith(COPY);
+    const before = posed.globalPoseBeforeModifiers(1);
+    posed.posesUnder(animatedPose('b0', { position: { x: 0, y: 3, z: 0 } }));
+    expect(posed.globalPoseBeforeModifiers(1)).toEqual(before);
+  });
+
+  it('runs no pass over the file pose when no modifier writes it', () => {
+    const tree = treeWith(SIMULATOR);
+    const posed = posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
+    const file = posed.posesUnder(null);
+    expect(poseAtSimulator(file, tree.at('Root/Skeleton3D/Simulator')!.step.node)).toBe(file);
   });
 });

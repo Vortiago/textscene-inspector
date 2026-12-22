@@ -1,0 +1,54 @@
+; The one variable: where each PhysicalBone3D seats. Both bodies store a transform off their bones,
+; and Godot seats each at its posed bone times its body_offset (physical_bone_3d.cpp:96-106), with its
+; box and the Leg's cone joint (physicalBoneSeats.test.ts, componentSeat.test.tsx).
+; No other golden: in unit-physical-bone-3d-joint.tscn each stored transform is already the seat.
+; The previewer draws no collision fill, so debug_fill is off to compare the wireframes alone.
+
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="Environment" id="Clear"]
+background_mode = 1
+background_color = Color(0.3, 0.3, 0.3, 1)
+tonemap_mode = 0
+
+[sub_resource type="BoxShape3D" id="Box"]
+size = Vector3(0.2, 0.5, 0.2)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Clear")
+
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+bones/0/name = "hip"
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+bones/0/position = Vector3(0, 0.6, 0)
+bones/0/rotation = Quaternion(0, 0, 0.258819, 0.965926)
+bones/1/name = "leg"
+bones/1/parent = 0
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, -0.5, 0)
+bones/1/position = Vector3(0.4, -0.5, 0)
+bones/1/rotation = Quaternion(0.382683, 0, 0, 0.92388)
+
+[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Skeleton3D"]
+
+[node name="Hip" type="PhysicalBone3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.8, -0.6)
+bone_name = "hip"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Skeleton3D/Simulator/Hip"]
+shape = SubResource("Box")
+debug_fill = false
+
+[node name="Leg" type="PhysicalBone3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.4, 0.5)
+bone_name = "leg"
+joint_type = 2
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+joint_constraints/swing_span = 30.0
+joint_constraints/twist_span = 90.0
+
+[node name="Shape" type="CollisionShape3D" parent="Skeleton3D/Simulator/Leg"]
+shape = SubResource("Box")
+debug_fill = false

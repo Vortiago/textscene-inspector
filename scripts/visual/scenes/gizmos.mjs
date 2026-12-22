@@ -49,6 +49,13 @@ export const GIZMO_SCENES = [
   // The one variable: the PhysicalBone3D joint gizmo.
   { name: 'physical-bone-3d-selected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true, select: 'Root/Skeleton/Simulator/lower' },
   { name: 'physical-bone-3d-unselected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true },
+  // The one variable: each PhysicalBone3D seats on its posed bone and body offset, with its box and joint.
+  {
+    name: 'physical-bone-3d-rest-seat',
+    file: 'unit-physical-bone-3d-rest-seat.tscn',
+    gizmos: true,
+    collisions: true,
+  },
   // The SoftBody3D wireframe: the triangle edges of its mesh in the collision debug colour.
   { name: 'softbody3d-selected', file: 'unit-softbody3d.tscn', gizmos: true, select: 'Root/SoftBody3D' },
   { name: 'softbody3d-unselected', file: 'unit-softbody3d.tscn', gizmos: true },
