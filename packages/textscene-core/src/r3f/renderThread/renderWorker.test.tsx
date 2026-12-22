@@ -35,7 +35,12 @@ describe('serveRenderWorker', () => {
 
     logger.warn('[material] a line');
 
-    await expect(logged).resolves.toEqual({ level: 'warn', message: '[material] a line', details: [] });
+    await expect(logged).resolves.toEqual({
+      level: 'warn',
+      message: '[material] a line',
+      details: [],
+      key: expect.any(String),
+    });
   });
 
   it('rejects a capture while no stage is mounted, naming what it expected', async () => {
