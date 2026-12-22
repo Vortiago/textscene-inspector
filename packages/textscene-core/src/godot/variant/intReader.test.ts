@@ -176,6 +176,12 @@ describe('storedLow32Bits', () => {
     expect(storedLow32Bits(9223372036854775808, '9223372036854775808.0')).toBeNull();
     expect(storedLow32Bits(NaN, 'nan')).toBeNull();
   });
+
+  // variant.h:501
+  it('keeps no bit of the lowest int64, and all 32 bits of the highest', () => {
+    expect(storedLow32Bits(-(2 ** 63), '-9223372036854775808')).toBe(0);
+    expect(storedLow32Bits(2 ** 63, '9223372036854775807')).toBe(4294967295);
+  });
 });
 
 describe('readerLimitedInt', () => {

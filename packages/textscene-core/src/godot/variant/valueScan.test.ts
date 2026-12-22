@@ -21,6 +21,21 @@ describe('scanValueChunk', () => {
   });
 });
 
+describe('isIncompleteState', () => {
+  it('is false for a value with nothing open', () => {
+    expect(isIncompleteState(INITIAL_SCAN_STATE)).toBe(false);
+  });
+
+  it('is true in an open string and in an open bracket', () => {
+    expect(isIncompleteState({ inString: true, depth: 0 })).toBe(true);
+    expect(isIncompleteState({ inString: false, depth: 1 })).toBe(true);
+  });
+
+  it('is false after a bracket that closes nothing, so the fault stays on its line', () => {
+    expect(isIncompleteState({ inString: false, depth: -1 })).toBe(false);
+  });
+});
+
 describe('stripLineComment', () => {
   it('drops an unquoted `;` and the rest of the line — VariantParser skips to end of line (variant_parser.cpp:214)', () => {
     expect(stripLineComment('ambient = 0.50 ; bumped from 0.40')).toBe('ambient = 0.50 ');

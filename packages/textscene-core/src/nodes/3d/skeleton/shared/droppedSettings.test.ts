@@ -9,20 +9,29 @@ import '../limitangularvelocitymodifier3d/index.linter.js';
 const reported = (type: string, ruleName: string, properties: Record<string, string | number>) =>
   lint(scene(node(type, properties))).filter((diagnostic) => diagnostic.ruleName === ruleName);
 
+const reportOnAim = (rawProperties: Record<string, string>) =>
+  droppedSettingReport(
+    { name: 'Aim', type: 'AimModifier3D', children: [], rawProperties },
+    BONE_CONSTRAINT_3D_SETTINGS,
+    pastCountArm(BONE_CONSTRAINT_3D_SETTINGS, 'test-index-out-of-range')
+  );
+
 it('states the engine refusal in the message', () => {
-  const arm = pastCountArm(BONE_CONSTRAINT_3D_SETTINGS, 'test-index-out-of-range');
-  const aim = {
-    name: 'Aim',
-    type: 'AimModifier3D',
-    children: [],
-    rawProperties: { 'settings/0/amount': '1' },
-  };
-  const [diagnostic] = droppedSettingReport(aim, BONE_CONSTRAINT_3D_SETTINGS, arm);
+  const [diagnostic] = reportOnAim({ 'settings/0/amount': '1' });
   expect(diagnostic?.message).toBe(
     'BoneConstraint3D setting index(es) 0 fall outside the length 0 that setting_count sets. ' +
       'BoneConstraint3D::_set opens with ERR_FAIL_INDEX_V(which, settings.size(), false) ' +
       '(bone_constraint_3d.cpp:39), so these settings/<i>/… values are dropped on load.'
   );
+});
+
+it('reports nothing for a setting that the count makes', () => {
+  expect(reportOnAim({ setting_count: '1', 'settings/0/amount': '1' })).toEqual([]);
+});
+
+it('reports a setting above the count, where the array is still empty', () => {
+  const [diagnostic] = reportOnAim({ 'settings/0/amount': '1', setting_count: '1' });
+  expect(diagnostic?.message).toContain('setting index(es) 0 stand above setting_count in the file');
 });
 
 it('names the element and the array of a chains family', () => {

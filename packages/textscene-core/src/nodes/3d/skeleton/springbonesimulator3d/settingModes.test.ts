@@ -74,8 +74,12 @@ describe('writesRefusedByMode', () => {
 });
 
 describe('isJointConfigLeaf', () => {
-  it('takes a leaf that the config mode gates, with a tail or without', () => {
+  it('takes a leaf that the config mode gates', () => {
     expect(isJointConfigLeaf('radius')).toBe(true);
+  });
+
+  // spring_bone_simulator_3d.cpp:123
+  it('takes a gated leaf with a tail, which `_set` does not read', () => {
     expect(isJointConfigLeaf('radius/extra')).toBe(true);
   });
 

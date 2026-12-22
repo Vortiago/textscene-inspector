@@ -161,4 +161,10 @@ describe('nodePathsDiagnostics', () => {
     expect(diagnostic!.message).toContain('Remove "remote_path" from node_paths');
     expect(diagnostic!.location?.line).toBe(4);
   });
+
+  it('reports nothing where the heading and the type of each property agree', () => {
+    const listed = { nodePaths: ['shortcut_context'] };
+    expect(diagnosticsOf('Button', { shortcut_context: 'NodePath("..")' }, listed)).toEqual([]);
+    expect(diagnosticsOf('RemoteTransform3D', { remote_path: 'NodePath("../Skel")' })).toEqual([]);
+  });
 });

@@ -26,6 +26,10 @@ describe('missingFramesReport', () => {
   it('reports nothing where the slot holds one', () => {
     expect(missingFramesReport(sprite(FRAMES), ARM)).toEqual([]);
   });
+
+  it('reports a node that names no sprite_frames at all', () => {
+    expect(missingFramesReport(sprite({}), ARM)).toHaveLength(1);
+  });
 });
 
 describe('clearedAnimationReport', () => {

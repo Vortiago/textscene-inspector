@@ -18,11 +18,21 @@ describe('dictionaryField', () => {
   it('finds nothing in a value that is no Dictionary', () => {
     expect(dictionaryField(strToVar('["name"]'), 'name')).toBeUndefined();
   });
+
+  // Godot 4.6.3 reads 2 back.
+  it('takes the last value of a key that stands twice, once as a StringName', () => {
+    const twice = strToVar('{ "name": 1, &"name": 2 }');
+    expect(dictionaryField(twice, 'name')).toEqual({ type: VARIANT_TYPE.INT, value: 2 });
+  });
 });
 
 describe('missingKey', () => {
   it('names the first required key the Dictionary lacks', () => {
     expect(missingKey(strToVar('{ "name": null }'), REQUIRED)).toBe(REQUIRED[1]);
+    expect(missingKey(strToVar('{}'), REQUIRED)).toBe(REQUIRED[0]);
+  });
+
+  it('names the first key for a value that is no Dictionary', () => {
     expect(missingKey(strToVar('5'), REQUIRED)).toBe(REQUIRED[0]);
   });
 

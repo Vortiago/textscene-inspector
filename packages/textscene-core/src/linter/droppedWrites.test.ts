@@ -131,20 +131,50 @@ describe('droppedWriteReport', () => {
   });
 });
 
-describe('the refusal of a dropping family', () => {
+describe('droppedByPopup', () => {
+  const items = droppedByPopup(OPTION_BUTTON_ITEMS, 'its popup (option_button.cpp:168)');
+
   it('names the popup a forwarded write reaches', () => {
-    expect(droppedByPopup(OPTION_BUTTON_ITEMS, 'its popup (option_button.cpp:168)').refusal).toBe(
+    expect(items.refusal).toBe(
       'OptionButton forwards the write to its popup (option_button.cpp:168), whose ' +
         'PropertyListHelper::_get_property returns null for an index at or past the array length ' +
         '(property_list_helper.cpp:58)'
     );
   });
 
+  it('gives its reason to the message of a dropped write', () => {
+    const properties = { item_count: '1', 'popup/item_1/text': '"a"' };
+    expect(droppedWriteMessages(items, properties, { key: 'item_count', length: 1 })).toEqual([
+      expect.stringContaining(items.refusal),
+    ]);
+  });
+
+  it('gives no message for a write that the popup takes', () => {
+    const properties = { item_count: '1', 'popup/item_0/text': '"a"' };
+    expect(droppedWriteMessages(items, properties, { key: 'item_count', length: 1 })).toEqual([]);
+  });
+});
+
+describe('droppedByIndexGuard', () => {
+  const binds = droppedByIndexGuard(SKIN_BINDS, 'bind', 'binds');
+
   it('names the guard and the array it measures', () => {
-    expect(droppedByIndexGuard(SKIN_BINDS, 'bind', 'binds')).toEqual({
+    expect(binds).toEqual({
       family: SKIN_BINDS,
       noun: 'bind',
       refusal: `Skin::_set opens with ERR_FAIL_INDEX_V(which, binds.size(), false) (${SKIN_BINDS.outOfBounds.at})`,
     });
+  });
+
+  it('gives its reason to the message of a dropped write', () => {
+    const properties = { bind_count: '1', 'bind/1/bone': '0' };
+    expect(droppedWriteMessages(binds, properties, { key: 'bind_count', length: 1 })).toEqual([
+      expect.stringContaining(binds.refusal),
+    ]);
+  });
+
+  it('gives no message for a write that the array holds', () => {
+    const properties = { bind_count: '1', 'bind/0/bone': '0' };
+    expect(droppedWriteMessages(binds, properties, { key: 'bind_count', length: 1 })).toEqual([]);
   });
 });

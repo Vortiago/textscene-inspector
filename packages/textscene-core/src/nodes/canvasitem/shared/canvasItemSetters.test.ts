@@ -18,6 +18,16 @@ describe('the CanvasItem setters that refuse a value', () => {
     expect(refused.map((value) => parse(value, property))).toEqual([0, 0]);
   });
 
+  it.each([
+    ['clip_children', parseClipChildrenMode, '1.9', 1],
+    ['texture_filter', parseTextureFilter, '2.9', 2],
+    ['texture_repeat', parseTextureRepeat, '2.9', 2],
+    ['z_index', parseZIndex, '-3.9', -3],
+  ] as const)('casts a float and a long number of %s to an int32', (property, parse, float, stored) => {
+    expect(parse(float, property)).toBe(stored);
+    expect(parse(String(2 ** 32 + 1), property)).toBe(1);
+  });
+
   it('holds the default of an absent value', () => {
     const setters = [parseClipChildrenMode, parseTextureFilter, parseTextureRepeat, parseZIndex];
     expect(setters.map((parse) => parse(undefined, 'N'))).toEqual([0, 0, 0, 0]);

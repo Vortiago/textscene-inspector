@@ -10,6 +10,7 @@ import {
   indexedElements,
   visitIndexedKey,
   visitIndexedKeys,
+  type IndexParse,
 } from './indexedKey.js';
 
 /** A class that declares no leaf, so every leaf keeps its own text. */
@@ -71,9 +72,9 @@ describe('visitIndexedKeys', () => {
 });
 
 describe('visitIndexedKey', () => {
-  const visits = (key: string) => {
+  const visits = (key: string, indexParse: IndexParse = 'is_valid_int') => {
     const seen: unknown[][] = [];
-    visitIndexedKey(key, '1', 'item_', 'is_valid_int', (...visit) => seen.push(visit));
+    visitIndexedKey(key, '1', 'item_', indexParse, (...visit) => seen.push(visit));
     return seen;
   };
 
@@ -84,6 +85,11 @@ describe('visitIndexedKey', () => {
   it('visits no key of another family, and no negative index', () => {
     expect(visits('tab_0/title')).toEqual([]);
     expect(visits('item_-1/text')).toEqual([]);
+  });
+
+  // bone_twist_disperser_3d.cpp:37-38
+  it('ends the index at the first slash under to_int, and leaves the rest to the leaf', () => {
+    expect(visits('item_1/a/b', 'to_int')).toEqual([['item_1/a/b', '1', 1, 'a/b', '1']]);
   });
 });
 

@@ -8,6 +8,10 @@ describe('isInInt64', () => {
     expect(isInInt64(2 ** 63)).toBe(false);
   });
 
+  it('ends at the double below -2^63', () => {
+    expect(isInInt64(-(2 ** 63) - 2048)).toBe(false);
+  });
+
   it('is false for a number that is not finite', () => {
     expect(isInInt64(Infinity)).toBe(false);
     expect(isInInt64(NaN)).toBe(false);

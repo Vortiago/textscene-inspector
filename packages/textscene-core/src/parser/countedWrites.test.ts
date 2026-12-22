@@ -46,12 +46,24 @@ describe('countedElements', () => {
 });
 
 describe('visitCountedWrites', () => {
+  const visits = (properties: Record<string, string>) => {
+    const seen: [string, string, number][] = [];
+    visitCountedWrites(properties, 'count', (...visit) => seen.push(visit));
+    return seen;
+  };
+
   it('visits each other write with the length at its line', () => {
-    const visits: [string, string, number][] = [];
-    visitCountedWrites({ a: '1', count: '2', b: '3' }, 'count', (...visit) => visits.push(visit));
-    expect(visits).toEqual([
+    expect(visits({ a: '1', count: '2', b: '3' })).toEqual([
       ['a', '1', 0],
       ['b', '3', 2],
     ]);
+  });
+
+  it('keeps the length over a negative count, which the setter refuses', () => {
+    expect(visits(overlayPropertyWrites({ count: '2' }, { count: '-1', a: '1' }))).toEqual([['a', '1', 2]]);
+  });
+
+  it('visits nothing where the count stands alone', () => {
+    expect(visits({ count: '2' })).toEqual([]);
   });
 });

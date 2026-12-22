@@ -112,4 +112,17 @@ describe('sendParseWarnings', () => {
     parseHere(noRoot);
     expect(printed).toEqual(['[Parser] no root']);
   });
+
+  it('sends what a parse warned of before it threw (error case)', () => {
+    const { noRoot } = parsesOf('res://thrown.tscn');
+    const send = vi.fn();
+    const stop = sendParseWarnings(send);
+    const parse = () => {
+      warn('[Parser] no root');
+      throw new Error('unreadable');
+    };
+    expect(() => withParseWarnings(noRoot.source, parse)).toThrow('unreadable');
+    stop();
+    expect(send).toHaveBeenCalledExactlyOnceWith(noRoot);
+  });
 });

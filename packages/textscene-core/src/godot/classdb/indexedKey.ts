@@ -51,7 +51,7 @@ export function visitIndexedKeys(
 
 type IndexedKeyVisitor = (key: string, indexText: string, index: number, leaf: string, value: string) => void;
 
-/** {@link visitIndexedKeys} for one key. */
+/** @canonical The element that one key of an indexed family names: {@link visitIndexedKeys} for one key */
 export function visitIndexedKey(
   key: string,
   value: string,

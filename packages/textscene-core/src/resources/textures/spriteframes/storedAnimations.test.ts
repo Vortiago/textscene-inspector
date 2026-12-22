@@ -52,10 +52,17 @@ describe('storedAnimations', () => {
 });
 
 describe('missingFrameKey', () => {
-  it('names the key that a frame lacks, and takes a resource as a whole frame', () => {
+  it('is undefined for a frame with each key', () => {
     expect(missingFrameKey(strToVar(FRAME))).toBeUndefined();
-    expect(missingFrameKey(strToVar('SubResource("1")'))).toBeUndefined();
+  });
+
+  it('names the key that a frame lacks, and the first one for a value that is no Dictionary', () => {
     expect(missingFrameKey(strToVar('{ "texture": null }'))?.key).toBe('duration');
     expect(missingFrameKey(strToVar('null'))?.key).toBe('texture');
+  });
+
+  // sprite_frames.cpp:212-216
+  it('takes a resource as a whole frame', () => {
+    expect(missingFrameKey(strToVar('SubResource("1")'))).toBeUndefined();
   });
 });

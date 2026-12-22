@@ -454,9 +454,19 @@ describe('arrayElementType', () => {
 });
 
 describe('isScriptType', () => {
-  it('is true for a reference call and false for a class name', () => {
+  it('is true for each call that names a resource', () => {
     expect(isScriptType('ExtResource("1")')).toBe(true);
+    expect(isScriptType('SubResource("1")')).toBe(true);
+    expect(isScriptType('Resource("res://item.gd")')).toBe(true);
+  });
+
+  it('is true for a call with a space before its parenthesis', () => {
     expect(isScriptType('SubResource ( "1" )')).toBe(true);
+  });
+
+  // variant_parser.cpp:1361-1365
+  it('is false for a class name, the class Resource included', () => {
+    expect(isScriptType('Texture2D')).toBe(false);
     expect(isScriptType('Resource')).toBe(false);
   });
 });
