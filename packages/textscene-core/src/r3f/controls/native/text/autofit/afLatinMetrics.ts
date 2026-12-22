@@ -232,6 +232,7 @@ function scaleBlues(blues: readonly LatinBlue[], scale: number, delta: number): 
   const isSubTop = (blue: LatinBlue): boolean => (blue.flags & LatinBlueFlag.SUB_TOP) !== 0;
   for (const blue of blues) {
     if (!isSubTop(blue) || !isActive(blue)) continue;
+    // eslint-disable-next-line work/no-nested-scan -- a style's blue zones come from FreeType's fixed tables
     const overlaps = blues.some(
       (other) =>
         !isSubTop(other) &&

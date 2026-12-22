@@ -83,6 +83,7 @@ export class TemplateBlock {
           baseBytes + member.offset
         );
       } else if (struct) {
+        // eslint-disable-next-line work/nested-loop-spends-work -- the fields are this member's own struct.
         for (const field of blockLayout(struct.members, PACKING, this.structOf).members) {
           if (field.arraySize !== undefined)
             throw new Error(`expected a value-type field in the struct array ${name}, got ${field.name}[]`);
@@ -216,6 +217,7 @@ function readMatrix(elements: ArrayLike<number>, columns: number, rows: number):
   if (!Number.isInteger(side)) return readFlat(elements, count, false);
   clearLanes(0, count);
   for (let column = 0; column < Math.min(side, columns); column++)
+    // eslint-disable-next-line work/nested-loop-spends-work -- `Math.min` caps both at a matrix's 4 rows and 4 columns.
     for (let row = 0; row < Math.min(side, rows); row++)
       LANES[column * rows + row] = elements[column * side + row] ?? 0;
 }

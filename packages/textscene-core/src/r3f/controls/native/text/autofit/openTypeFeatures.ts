@@ -14,6 +14,7 @@ import {
   type FeatureSubstitution,
   languageFeatures,
   type LayoutTable,
+  scriptWithTag,
 } from './openTypeLayout';
 
 /** HarfBuzz's feature of the default shaper before `rvrn`'s pause (`hb-ot-shape.cc:329-376`). */
@@ -57,9 +58,11 @@ export function findScript(
   table: LayoutTable,
   scriptTags: readonly string[]
 ): LayoutTable['scripts'][number] | undefined {
-  return [...scriptTags, ...FALLBACK_SCRIPT_TAGS]
-    .map((tag) => table.scripts.find((candidate) => candidate.tag === tag))
-    .find((found) => found !== undefined);
+  for (const tag of [...scriptTags, ...FALLBACK_SCRIPT_TAGS]) {
+    const found = scriptWithTag(table.scripts, tag);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /** The lookups of `features` under the first script of `scriptTags` the table has, in its default language. */

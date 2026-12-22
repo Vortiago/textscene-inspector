@@ -34,11 +34,12 @@ function woffTablesOf(bytes: ArrayBuffer, tags: readonly string[], inflate: Bloc
   const numTables = dv.getUint16(WOFF_NUM_TABLES_OFFSET, false);
   const tables = new Map<string, Uint8Array>();
   const inflated = inflatedTablesOf(bytes);
+  const wanted = new Set(tags);
 
   for (let index = 0; index < numTables; index++) {
     const at = WOFF_HEADER_SIZE + index * WOFF_RECORD_SIZE;
     const tag = readTag(dv, at);
-    if (!tags.includes(tag)) continue;
+    if (!wanted.has(tag)) continue;
     const offset = dv.getUint32(at + 4, false);
     const compressedLength = dv.getUint32(at + 8, false);
     const length = dv.getUint32(at + 12, false);

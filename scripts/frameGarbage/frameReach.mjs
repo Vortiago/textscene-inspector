@@ -3,10 +3,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { SourceCode } from 'eslint';
 import { parseForESLint } from '@typescript-eslint/parser';
+import { isFunction } from '../eslintAst.mjs';
 import {
   FRAME_HOOK_SITES,
   findVariable,
-  isFunction,
   isColdTagged,
   isTagged,
   mayHoldRoots,
@@ -18,8 +18,9 @@ import {
 const HOOK_SITE_TYPES = new Set(FRAME_HOOK_SITES.split(', '));
 const SOURCE_SUFFIXES = ['.ts', '.tsx', '/index.ts', '/index.tsx'];
 
-/** A summary holds what the rules decide, so a change to either file makes every summary stale. */
+/** A summary holds what the rules decide, so a change to any of these files makes every summary stale. */
 const SUMMARY_VERSION = createHash('sha256')
+  .update(readFileSync(new URL('../eslintAst.mjs', import.meta.url)))
   .update(readFileSync(new URL('./frameGarbage.mjs', import.meta.url)))
   .update(readFileSync(new URL(import.meta.url)))
   .digest('hex');

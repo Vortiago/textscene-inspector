@@ -12,4 +12,18 @@ describe('usedVertices', () => {
   it('marks an unused vertex negative', () => {
     expect(usedVertices([1], 2).inputVertexOf[0]).toBeLessThan(0);
   });
+
+  it('keeps no vertex for no indices', () => {
+    const { sources, inputVertexOf } = usedVertices([], 3);
+
+    expect(Array.from(sources)).toEqual([]);
+    expect(inputVertexOf.every((mark) => mark < 0)).toBe(true);
+  });
+
+  it('keeps nothing for a geometry with no vertices', () => {
+    const { sources, inputVertexOf } = usedVertices([], 0);
+
+    expect(sources.length).toBe(0);
+    expect(inputVertexOf.length).toBe(0);
+  });
 });

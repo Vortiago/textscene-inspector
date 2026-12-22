@@ -58,6 +58,7 @@ function checkSection(
   const heading = headingLocation(lines, section.built);
   try {
     for (const { arm, message, property } of rule.check(section.data)) {
+      // eslint-disable-next-line work/no-nested-scan -- a rule's source lists its few arms.
       if (!rule.meta.emits.includes(arm)) {
         throw new Error(`reported '${arm.ruleName}', which its emits does not declare`);
       }

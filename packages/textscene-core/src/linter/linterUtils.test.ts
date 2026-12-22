@@ -98,4 +98,14 @@ describe('loadedNodes', () => {
   it('lists only the tree where no sibling was replaced', () => {
     expect(loadedNodes(scene([node('Root', 'Node')])).map(({ name }) => name)).toEqual(['Root']);
   });
+
+  it('lists nothing for a scene with no nodes', () => {
+    expect(loadedNodes(scene([]))).toEqual([]);
+  });
+
+  it('lists a replaced sibling that has no node in the tree beside it, with its descendants depth-first', () => {
+    const replaced = node('A', 'Node', [node('B', 'Node', [node('C', 'Node')]), node('D', 'Node')]);
+    const names = loadedNodes(scene([], new Set([replaced]))).map(({ name }) => name);
+    expect(names).toEqual(['A', 'B', 'C', 'D']);
+  });
 });

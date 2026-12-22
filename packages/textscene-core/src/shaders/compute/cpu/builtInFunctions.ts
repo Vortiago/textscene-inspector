@@ -442,6 +442,7 @@ function bitwise(
     case 'transpose':
       return (m) => transposed(m as number[], shapeOf(type).rows);
     case 'outerProduct':
+      // eslint-disable-next-line work/nested-loop-spends-work -- a vector has at most 4 lanes.
       return (c, r) => (r as number[]).flatMap((right) => (c as number[]).map((left) => round(left * right)));
     default:
       return undefined;

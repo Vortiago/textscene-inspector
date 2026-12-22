@@ -46,9 +46,11 @@ Prettier config, or a hook) runs the static checks over the whole repository: `f
 runs the tests beside the pushed files. A push that changes code under a package's `src/` or under
 `scripts/` runs `canonical --check`, which fails on a `@canonical` tag that is on no export. A push
 that changes code runs `comments:check`, which fails on a comment the push adds or changes that breaks
-the Comments rules in `AGENTS.md`, and `exports:check`, which fails on a new export with no test
-beside it, a shared helper without a `@canonical` tag, or a copy of a canonical helper. A push that
-changes a chapter file under `scripts/visual/scenes/` or a fixture scene runs `check:goldens`.
+the Comments rules in `AGENTS.md`, and `exports:check`, which fails on a new export that fewer than
+three test cases beside it call, a shared helper without a `@canonical` tag, or a copy of a canonical
+helper. `exports:check` runs the tests on disk, so a push of a commit that is not checked out, or from a
+tree with uncommitted or untracked files, leaves it to CI. A push that changes a chapter file under
+`scripts/visual/scenes/` or a fixture scene runs `check:goldens`.
 
 A push that changes a source of a package the VS Code webview bundles, or the lockfile, runs
 `check:bundle-size:push`. It builds the webview in about 10 seconds, fails over the budget, and prints

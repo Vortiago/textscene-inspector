@@ -114,6 +114,7 @@ class Hoist {
     let keptBefore = 0;
     for (const part of subExpressions(expression)) {
       if (this.isHoisted(part)) {
+        // eslint-disable-next-line work/nested-loop-spends-work -- `keptBefore` moves past each part, so each is kept once.
         for (let index = keptBefore; index < parts.length; index++) parts[index] = this.kept(parts[index]!);
         keptBefore = parts.length;
       }

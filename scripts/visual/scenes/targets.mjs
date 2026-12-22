@@ -138,6 +138,7 @@ export const TILE_AND_TARGET_SCENES = [
   { name: 'remote-transform-3d-instanced', file: 'unit-remote-transform-3d-instanced.tscn' },
   { name: 'remote-transform-2d-instanced', file: 'unit-remote-transform-2d-instanced.tscn', mode: '2d' },
   // A box with a sheared local basis under a scaled parent is a parallelepiped, not a rotated box.
+  // Chapter: a transform beside the RemoteTransform relays that drive one.
   { name: 'node3d-sheared-basis', file: 'unit-node3d-sheared-basis.tscn' },
   // A relay that names its own parent drives nothing: the box stays where the scene puts it.
   { name: 'remote-transform-3d-ancestor', file: 'unit-remote-transform-3d-ancestor.tscn' },
@@ -236,12 +237,14 @@ export const TILE_AND_TARGET_SCENES = [
   { name: 'sub-viewport-debanding', file: 'unit-sub-viewport-debanding.tscn' },
   // A ViewportTexture on a `.glb` surface override: its `viewport_path` resolves from the GLB
   // instance, and the target samples in the glTF's top-down V, so each face shows its own band.
+  // Chapter: content sampled through a SubViewport target, which this chapter holds.
   { name: 'glb-viewport-texture', file: 'unit-glb-viewport-texture.tscn' },
   // An own-world SubViewport's Environment stays in its world: its glow stays off the canvas, and
   // its tone curve leaves the root's LINEAR box untouched.
   { name: 'sub-viewport-own-world-glow', file: 'unit-sub-viewport-own-world-glow.tscn' },
   { name: 'sub-viewport-own-world-tonemap', file: 'unit-sub-viewport-own-world-tonemap.tscn' },
   // The one variable: physical light units in project.godot.
+  // Chapter: the root image's exposure, beside the own-world tonemap goldens, not a PhysicalBone3D.
   { name: 'physical-light-units', file: 'physical-light-units/unit-physical-light-units.tscn' },
   // MSAA, each from the setting that turns it on: the root viewport's msaa_3d and msaa_2d, from a
   // Fixture project's project.godot, and a SubViewport's own msaa_3d and msaa_2d. The headers state
