@@ -42,7 +42,7 @@ import {
 } from './itemListGeometry';
 import { isItemListLabelFillDrawn, itemListDrawnLabel } from './labelDraw';
 import { itemListMirrorX } from './mirrorX';
-import { hasFixedIconSize } from './itemListPack';
+import { hasFixedIconSize, itemIconPackedSize } from './itemListPack';
 import { itemListIconSlotKey, itemListLayout, type ItemListLayout, type ItemListRow } from './nativeSolver';
 import { itemListScrollBars, type ItemListScrollBars } from './scrollBars';
 import type { ItemListRuntimeItem, ItemListRuntimeProperties } from './types';
@@ -192,11 +192,12 @@ function drawnRow(frame: DrawFrame, row: ItemListRow, index: number, rect: Rect2
   const fixedColumnWidth = props.fixedColumnWidth ?? 0;
   // Both centring passes read `rect_cache.size` (`item_list.cpp:1553,1556,1649`), never its position.
   const rowSize: Vector2 = { x: rect.w, y: rect.h };
+  const naturalIconSize = n.textureSlots[itemListIconSlotKey(index)] ?? null;
   const iconDraw = itemIconDraw(
     row.hasIcon,
     textShape.iconMode,
     row.iconSize,
-    n.textureSlots[itemListIconSlotKey(index)] ?? null,
+    naturalIconSize && itemIconPackedSize(true, naturalIconSize, undefined, props.iconScale ?? 1),
     hasFixedIconSize(props.fixedIconSize),
     rowSize,
     hSeparation,

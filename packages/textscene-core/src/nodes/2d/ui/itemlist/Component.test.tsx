@@ -190,6 +190,26 @@ describe('<ItemList> — panel + rows', () => {
     await renderer.unmount();
   });
 
+  it('fits an icon by its own scaled size, which decides the integer side', async () => {
+    const icon = emptyIcon(undefined, 'NoiseTexture2D', [7, 7]);
+    const node = solveNode(
+      { items: [{ icon: icon.ref }], fixedIconSize: { x: 20, y: 20 }, iconScale: 0.7 },
+      false,
+      { item_0: { x: 7, y: 7 } }
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <ItemList
+        {...painterEnv()}
+        solveNode={{ ...node, resources: icon.resources }}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    const { parameters } = findIconMeshes(renderer.scene)[0]!.geometry as THREE.PlaneGeometry;
+    expect(parameters).toMatchObject({ width: 13, height: 14 });
+    await renderer.unmount();
+  });
+
   it('draws exactly one panel chrome mesh', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <ItemList
