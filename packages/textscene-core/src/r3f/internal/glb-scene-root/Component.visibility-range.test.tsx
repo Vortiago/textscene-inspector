@@ -333,23 +333,34 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
   const ARMATURE_OFFSET = [0, 0, -30] as const;
 
   /** The host and the rig, whose Armature is 30 units behind the origin and whose triangle draws at the origin. */
-  async function renderRig(rangeEnd: number) {
+  async function renderRig(rangeEnd: number, unusedVertex = false) {
+    const glb = skinnedRigGlb(ARMATURE_OFFSET, { unusedVertex });
     const fake = createFakeResourceLoader();
-    fake.glbMeshes.seed(GLB_PATH, await createGLBMesh(skinnedRigGlb(ARMATURE_OFFSET), NO_SIDECAR));
+    fake.glbMeshes.seed(GLB_PATH, await createGLBMesh(glb, NO_SIDECAR));
     const camera = manualCameraAt({ x: 0.5, y: 0.5, z: 11 });
     const lines = `\n[node name="Body" parent="Lamp/Armature/Skeleton3D"]\nvisibility_range_end = ${rangeEnd}\n`;
-    const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines, ''), { camera });
+    const rigidLines = unusedVertex
+      ? `\n[node name="Rigid" parent="Lamp"]\nvisibility_range_end = ${rangeEnd}\n`
+      : '';
+    const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines + rigidLines, ''), { camera });
     onTestFinished(() => renderer.unmount());
     await settleLoads();
     await renderScene(renderer, camera);
     const mesh = renderer.scene.instance.getObjectByName('Body') as THREE.SkinnedMesh;
-    return { mesh, update: () => renderScene(renderer, camera) };
+    const rigid = renderer.scene.instance.getObjectByName('Rigid') as THREE.Mesh;
+    return { mesh, rigid, update: () => renderScene(renderer, camera) };
   }
 
   it('measures its range from the posed triangle, 11 units from the camera', async () => {
     expect(drawsColour((await renderRig(10)).mesh)).toBe(false);
     expect(drawsColour((await renderRig(20)).mesh)).toBe(true);
     expect(drawsColour((await renderRig(60)).mesh)).toBe(true);
+  });
+
+  it.each([10, 20])('uses only indexed vertices for both meshes at range %d', async (rangeEnd) => {
+    const { mesh, rigid } = await renderRig(rangeEnd, true);
+    expect(drawsColour(mesh)).toBe(rangeEnd === 20);
+    expect(drawsColour(rigid)).toBe(rangeEnd === 20);
   });
 
   it('follows the hip out of range and back with the armature stationary', async () => {

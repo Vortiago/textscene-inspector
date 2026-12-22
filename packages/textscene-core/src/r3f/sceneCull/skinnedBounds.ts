@@ -3,6 +3,7 @@ import { perObject } from '@textscene/utils/perObject';
 import type { Aabb } from '../../godot/math/aabb.js';
 import { CMP_EPSILON } from '../../godot/math/math.js';
 import { placedMeshFrame } from '../../resources/formats/glb/skinnedMeshSpace.js';
+import { primitiveVertexSubset } from '../../resources/formats/glb/primitiveBounds.js';
 import { surfaceBoneCounts, surfaceSkinBounds } from '../../resources/meshes/godotSurface.js';
 import { surfaceStartsOf, vertexStageBones } from '../../shaders/spatial/meshAttributes.js';
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
@@ -25,14 +26,16 @@ function generatedSurface(
   geometry: THREE.BufferGeometry,
   start: number,
   end: number,
-  count?: number
+  count?: number,
+  subset?: Int32Array
 ): Surface {
   const positions = geometry.getAttribute('position');
   const skin = count === 0 ? undefined : vertexStageBones(geometry);
   const bones: THREE.Box3[] = new Array(count ?? 0);
   const base = new THREE.Box3();
   const point = new THREE.Vector3();
-  for (let i = start; i < end; i++) {
+  for (let at = start; at < end; at++) {
+    const i = subset?.[at] ?? at;
     point.fromBufferAttribute(positions, i);
     base.expandByPoint(point);
     if (skin) {
@@ -68,6 +71,12 @@ const surfacesOf = perObject((geometry: THREE.BufferGeometry): Surface[] => {
       }),
     };
   });
+});
+
+/** One GLB primitive can share a position accessor with others. */
+const importedSurfacesOf = perObject((geometry: THREE.BufferGeometry): Surface[] => {
+  const subset = primitiveVertexSubset(geometry);
+  return subset ? [generatedSurface(geometry, 0, subset.length, undefined, subset)] : surfacesOf(geometry);
 });
 
 /** Restore the mesh's surface order after grouping by primitive and skin. */
@@ -106,7 +115,7 @@ export class SkinnedBounds {
     private readonly bindCount: number,
     glb?: { mesh: THREE.SkinnedMesh; owner: THREE.Object3D }
   ) {
-    this.surfaces = meshSurfaces(source);
+    this.surfaces = glb ? importedSurfacesOf(glb.mesh.geometry) : meshSurfaces(source);
     this.inputs = skeleton.bones.map((bone) => bone.matrixWorld);
     if (glb) {
       const { mesh, owner } = glb;

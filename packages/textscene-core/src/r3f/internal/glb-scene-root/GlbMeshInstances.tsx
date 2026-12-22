@@ -3,6 +3,7 @@ import { Fragment, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { transformBox } from '../../../shaders/pipeline/transformBox';
 import { godotMatrixWorld, placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { primitiveBox } from '../../../resources/formats/glb/primitiveBounds';
 import { SkinnedBounds } from '../../sceneCull/skinnedBounds';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
@@ -171,8 +172,7 @@ function glbPlacement(object: THREE.Object3D, surfaces: readonly MeshSurface[]):
       );
       continue;
     }
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    surfaceBox.copy(geometry.boundingBox!);
+    surfaceBox.copy(primitiveBox(geometry));
     // A primitive of a Group sits under it, at the transform GLTFLoader gives it.
     if (surface !== object) transformBox(surfaceBox, surface.matrix);
     box.union(surfaceBox);

@@ -58,6 +58,27 @@ func _ready():
     states["long"] = await picture() == shown
     rig.free()
 
+    var indexed = GLTFState.new()
+    if doc.append_from_file("res://indexed.glb", indexed) != OK:
+        get_tree().quit(1)
+        return
+    var second = doc.generate_scene(indexed)
+    add_child(second)
+    var triangle = second.find_child("Body", true, false)
+    var rigid = second.find_child("Rigid", true, false)
+    rigid.hide()
+    triangle.material_override = material
+    triangle.visibility_range_end = 20
+    states["indexed"] = await picture() == shown
+    triangle.hide()
+    rigid.show()
+    rigid.material_override = material
+    rigid.visibility_range_end = 20
+    states["rigid"] = await picture() == shown
+    rigid.visibility_range_end = 10
+    states["rigid_short"] = await picture() == empty
+    second.free()
+
     var ribbon = load("res://ribbon.tscn").instantiate()
     var shader = Shader.new()
     shader.code = "shader_type spatial; render_mode unshaded, cull_disabled; void vertex(){ VERTEX.x -= 4.0; }"
@@ -127,6 +148,7 @@ it(
   async () => {
     const files = {
       'rig.glb': new Uint8Array(skinnedRigGlb([0, 0, -30])),
+      'indexed.glb': new Uint8Array(skinnedRigGlb([0, 0, -30], { unusedVertex: true })),
       'ribbon.tscn': ribbonScene(),
       'short.tscn': ribbonScene({ bones: ribbonBonesText(3) }),
       'mixed.tscn': mixedSkinScene(),
@@ -145,6 +167,9 @@ it(
       moved: true,
       returned: true,
       long: true,
+      indexed: true,
+      rigid: true,
+      rigid_short: true,
       outside: true,
       margin: true,
       restored: true,
