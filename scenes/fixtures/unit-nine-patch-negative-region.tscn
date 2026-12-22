@@ -1,0 +1,216 @@
+; A nine patch whose source has a negative side. Godot mirrors the destination of that axis (canvas.glsl:199)
+; and reads the source from its far end (:435-467), so a patch without margins reads forwards and the margins
+; change sides. Each row holds one region, with and without margins, stretched and tiled.
+
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Ramp"]
+colors = PackedColorArray(1, 0, 0, 1, 0, 0, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="Diagonal"]
+gradient = SubResource("Ramp")
+width = 32
+height = 32
+fill_to = Vector2(1, 1)
+
+[sub_resource type="StyleBoxTexture" id="Box"]
+texture = SubResource("Diagonal")
+texture_margin_left = 9.0
+texture_margin_top = 7.0
+texture_margin_right = 12.0
+texture_margin_bottom = 5.0
+region_rect = Rect2(32, 0, -32, 32)
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="Whole" type="NinePatchRect" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 140.0
+offset_bottom = 90.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 0, 32, 32)
+
+[node name="WholeMargins" type="NinePatchRect" parent="."]
+offset_left = 160.0
+offset_top = 20.0
+offset_right = 280.0
+offset_bottom = 90.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 0, 32, 32)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+
+[node name="WholeTile" type="NinePatchRect" parent="."]
+offset_left = 300.0
+offset_top = 20.0
+offset_right = 420.0
+offset_bottom = 90.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 0, 32, 32)
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="WholeTileMargins" type="NinePatchRect" parent="."]
+offset_left = 440.0
+offset_top = 20.0
+offset_right = 560.0
+offset_bottom = 90.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 0, 32, 32)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="Left" type="NinePatchRect" parent="."]
+offset_left = 20.0
+offset_top = 110.0
+offset_right = 140.0
+offset_bottom = 180.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(32, 0, -32, 32)
+
+[node name="LeftMargins" type="NinePatchRect" parent="."]
+offset_left = 160.0
+offset_top = 110.0
+offset_right = 280.0
+offset_bottom = 180.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(32, 0, -32, 32)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+
+[node name="LeftTile" type="NinePatchRect" parent="."]
+offset_left = 300.0
+offset_top = 110.0
+offset_right = 420.0
+offset_bottom = 180.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(32, 0, -32, 32)
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="LeftTileMargins" type="NinePatchRect" parent="."]
+offset_left = 440.0
+offset_top = 110.0
+offset_right = 560.0
+offset_bottom = 180.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(32, 0, -32, 32)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="Up" type="NinePatchRect" parent="."]
+offset_left = 20.0
+offset_top = 200.0
+offset_right = 140.0
+offset_bottom = 270.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 32, 32, -32)
+
+[node name="UpMargins" type="NinePatchRect" parent="."]
+offset_left = 160.0
+offset_top = 200.0
+offset_right = 280.0
+offset_bottom = 270.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 32, 32, -32)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+
+[node name="UpTile" type="NinePatchRect" parent="."]
+offset_left = 300.0
+offset_top = 200.0
+offset_right = 420.0
+offset_bottom = 270.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 32, 32, -32)
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="UpTileMargins" type="NinePatchRect" parent="."]
+offset_left = 440.0
+offset_top = 200.0
+offset_right = 560.0
+offset_bottom = 270.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(0, 32, 32, -32)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="Both" type="NinePatchRect" parent="."]
+offset_left = 20.0
+offset_top = 290.0
+offset_right = 140.0
+offset_bottom = 360.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(30, 30, -20, -20)
+
+[node name="BothMargins" type="NinePatchRect" parent="."]
+offset_left = 160.0
+offset_top = 290.0
+offset_right = 280.0
+offset_bottom = 360.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(30, 30, -20, -20)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+
+[node name="BothTile" type="NinePatchRect" parent="."]
+offset_left = 300.0
+offset_top = 290.0
+offset_right = 420.0
+offset_bottom = 360.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(30, 30, -20, -20)
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="BothTileMargins" type="NinePatchRect" parent="."]
+offset_left = 440.0
+offset_top = 290.0
+offset_right = 560.0
+offset_bottom = 360.0
+texture = SubResource("Diagonal")
+region_rect = Rect2(30, 30, -20, -20)
+patch_margin_left = 9
+patch_margin_top = 7
+patch_margin_right = 12
+patch_margin_bottom = 5
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[node name="LeftBox" type="Panel" parent="."]
+offset_left = 580.0
+offset_top = 110.0
+offset_right = 700.0
+offset_bottom = 180.0
+theme_override_styles/panel = SubResource("Box")

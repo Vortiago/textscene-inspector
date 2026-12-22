@@ -345,6 +345,21 @@ describe('ninePatchGeometry — a negative source size', () => {
     expect(quads(draw)).toMatchObject([{ x0: 100, x1: 0, y0: 80, y1: 0 }]);
     expect(draw.tiled?.regionSize).toEqual({ x: -40, y: -40 });
   });
+
+  it('reads a region that ends at the texture origin forwards', () => {
+    const region = { ...input, textureSize: { x: 32, y: 32 }, regionOffset: { x: 32, y: 0 } };
+    const draw = ninePatchGeometry({ ...region, regionSize: { x: -32, y: 32 } });
+    expect(quads(draw)).toEqual([{ x0: 100, x1: 0, y0: 0, y1: 80, u0: 1, u1: 0, v0: 1, v1: 0 }]);
+  });
+
+  it('swaps the sides that unequal margins stand on', () => {
+    const margin = { left: 9, top: 0, right: 12, bottom: 0 };
+    const region = { ...input, textureSize: { x: 32, y: 32 }, regionOffset: { x: 32, y: 0 }, margin };
+    const [left, middle, right] = quads(ninePatchGeometry({ ...region, regionSize: { x: -32, y: 32 } }));
+    expectQuadCloseTo(left!, { ...left!, x0: 100, x1: 91, u0: 1, u1: 41 / 32 });
+    expectQuadCloseTo(middle!, { ...middle!, x0: 91, x1: 12, u0: 41 / 32, u1: -12 / 32 });
+    expectQuadCloseTo(right!, { ...right!, x0: 12, x1: 0, u0: -12 / 32, u1: 0 });
+  });
 });
 
 describe('ninePatchGeometry — degenerate and error inputs', () => {
