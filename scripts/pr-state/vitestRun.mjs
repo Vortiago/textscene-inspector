@@ -20,14 +20,19 @@ function runVitest({ options, paths }, root) {
     const report = join(directory, 'vitest.json');
     // The JSON reporter alone hides why a setup failed. The default one writes it on stderr.
     const reporters = ['--reporter=default', '--reporter=json', `--outputFile.json=${report}`];
-    const { status, error, stderr } = spawnSync(
+    const { status, signal, error, stderr } = spawnSync(
       process.execPath,
       [VITEST, 'run', ...reporters, ...options, ...paths],
       { cwd: root, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: MAX_ERROR_BYTES }
     );
     const results = testResults(existsSync(report) ? readFileSync(report, 'utf8') : NO_RESULTS, root);
     if (status === 0 || results.testFaults.length > 0) return results;
-    return { ...results, testFaults: [`vitest failed on ${paths.join(', ')}: ${error ?? stderr}`] };
+    return {
+      ...results,
+      testFaults: [
+        `vitest failed on ${paths.join(', ')}: ${error ?? (signal ? `stopped by ${signal}` : stderr)}`,
+      ],
+    };
   } finally {
     rmSync(directory, { recursive: true });
   }

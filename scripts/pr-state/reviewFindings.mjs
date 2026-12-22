@@ -1,13 +1,20 @@
 import { CODEX_LOGIN } from './prState.mjs';
 
 /**
+ * The first and the last line a comment covers, in the commit its reviewer read.
+ *
+ * @typedef {{ path: string, first: number, last: number }} CoveredLines
+ */
+
+/**
  * @typedef {object} Finding
  * @property {string} ref - the `Comment` cell of its row: a GitHub comment's id, or a local reference.
  * @property {string} [author]
  * @property {string} [place]
  * @property {string} commit - the commit the reviewer read.
  * @property {boolean} [isOnGitHub] - whether a comment holds it, so that a fetch finds its commit.
- * @property {boolean} isOnAddedLine - false only where the reviewer named a line the change left alone.
+ * @property {CoveredLines | null} [lines] - of a GitHub comment. Null counts as a changed line.
+ * @property {boolean} [isOnChangedLine] - false only where the reviewer named lines the change left alone.
  * @property {boolean} [needsRow] - whether the table must say what was done with it.
  * @property {string} [url]
  */
@@ -18,36 +25,12 @@ const REVIEWER_BOTS = new Set(['claude[bot]', CODEX_LOGIN]);
 const isReviewer = ({ user, author_association: association }) =>
   REVIEWER_BOTS.has(user?.login) || association === 'OWNER';
 
-const isUntouched = (line) => line.startsWith(' ');
-
-/** The header of a hunk, and git's note on a file with no last newline. */
-const NO_LINE_OF_THE_FILE = /^(?:@@|\\)/;
-
-const countOf = (lines, sign) => lines.filter((line) => line.startsWith(sign)).length;
-
-/** Whether the change right above `lines[start]` removes more than it adds: a line is now missing there. */
-function isBelowGap(lines, start) {
-  const change = lines.slice(
-    lines.findLastIndex((line, index) => index < start && isUntouched(line)) + 1,
-    start
-  );
-  return countOf(change, '-') > countOf(change, '+');
+/** The lines a comment covers in the new file, or null for one on a removed line or on a whole file. */
+function coveredLines(comment) {
+  const { path, side, start_side: startSide, original_line: last, original_start_line: first } = comment;
+  const isOnRemovedLine = side === 'LEFT' || startSide === 'LEFT';
+  return last && !isOnRemovedLine ? { path, first: first ?? last, last } : null;
 }
-
-/** Whether the change left alone the last lines of the hunk, which a comment covers, and the place above. */
-function isLeftAlone({ diff_hunk: hunk, original_line: last, original_start_line: first }) {
-  const lines = hunk.split('\n').filter((line) => !NO_LINE_OF_THE_FILE.test(line));
-  let left = last && first ? last - first + 1 : 1;
-  let start = lines.length;
-  while (left > 0 && start > 0) {
-    start -= 1;
-    if (!lines[start].startsWith('-')) left -= 1;
-  }
-  return lines.slice(start).every(isUntouched) && !isBelowGap(lines, start);
-}
-
-/** From a removed line to an added one, the numbers count lines of two files, with the change between. */
-const isAcrossSides = ({ side, start_side: startSide }) => Boolean(startSide) && startSide !== side;
 
 /**
  * The findings of the reviewers' comments, replies left out. The words of a comment stay on GitHub.
@@ -71,7 +54,7 @@ export function parseReviewComments(text, count) {
         place: line ? `${path}:${line}` : path,
         commit,
         isOnGitHub: true,
-        isOnAddedLine: isAcrossSides(comment) || !isLeftAlone(comment),
+        lines: coveredLines(comment),
         needsRow: true,
         url,
       };

@@ -1,4 +1,5 @@
 import { git, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
+import { readChangedLines } from '../review-local/changedLines.mjs';
 import { testReference } from './namedTests.mjs';
 
 /**
@@ -42,6 +43,16 @@ function lineCountOnMain(path, head, run) {
   return text === undefined ? 0 : text.split('\n').length;
 }
 
+/** Tells whether the change up to a commit touches one of the lines, or has a gap beside them. */
+function changedRangeTest(base, commit, run) {
+  // The base of the commit itself: a later merge of main moves that of the head.
+  const isChanged = readChangedLines(run('merge-base', base, commit), commit, run);
+  return ({ path, first, last }) => {
+    for (let line = first; line <= last; line += 1) if (isChanged({ path, line })) return true;
+    return false;
+  };
+}
+
 /** The files that each commit edits: of a merge, those it leaves other than git merges them. */
 const OWN_EDITS = ['log', '--no-walk', '--format=', '--name-only', '--no-renames', '--remerge-diff'];
 
@@ -69,8 +80,10 @@ export function gitFacts({ base, head }, run = git) {
   const pathsDiffering = perCommit(
     (commit) => new Set(linesOf('diff', '--name-only', '--no-renames', commit, head))
   );
+  const isRangeChanged = perCommit((commit) => changedRangeTest(base, commit, run));
   return {
     isKnownCommit,
+    isOnChangedLine: ({ commit, lines }) => !lines || !isKnownCommit(commit) || isRangeChanged(commit)(lines),
     // An amend edits the paths of the whole commit, and a merge of main changes the text of other paths.
     isChangedSince: (commit, path) => pathsEditedAfter(commit).has(path) && pathsDiffering(commit).has(path),
     isChangedByPullRequest: (path) => pathsDiffering(base).has(path),

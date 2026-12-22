@@ -93,22 +93,26 @@ function isJson(text) {
   }
 }
 
+/** With `verbose` on in a user's own settings, the answer is every message, and its result is the last. */
+const resultOf = (answer) =>
+  Array.isArray(answer) ? (answer.findLast(({ type }) => type === 'result') ?? {}) : answer;
+
 function parseAnswer(text) {
   try {
-    return JSON.parse(text);
+    return resultOf(JSON.parse(text));
   } catch (error) {
     throw new Error(`expected a JSON answer, got: ${text.slice(0, 200)}`, { cause: error });
   }
 }
 
 /** The answer does not say whether the session tried a refused read of the bar again. */
-const READS_THE_BAR = /git fetch\b.*refs\/code-review\/|refs\/code-review\/[\w-]+:REVIEW\.md/;
+const READS_THE_BAR = /git fetch\b.*refs\/code-review\/|git show\b.*:REVIEW\.md/;
 
 /**
  * The findings of a completed review. Another review throws, so that it never reads as a clean one.
  *
  * @param {string} text - what `claude --print --output-format json` writes.
- * @returns {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnAddedLine'>[]}
+ * @returns {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnChangedLine'>[]}
  */
 export function parseReviewAnswer(text) {
   const answer = parseAnswer(text);

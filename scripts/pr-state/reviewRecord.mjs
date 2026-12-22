@@ -1,4 +1,4 @@
-import { localFindings, runsOf, unreviewedFiles } from '../review-local/reviewLog.mjs';
+import { presentFindings, unreviewedFiles } from '../review-local/reviewLog.mjs';
 import { isRefOfBranch } from './prState.mjs';
 import { section } from './section.mjs';
 import { repeatedKinds, tableFaults } from './tableFaults.mjs';
@@ -9,16 +9,15 @@ import { repeatedKinds, tableFaults } from './tableFaults.mjs';
  * @param {object} input
  * @param {import('./tableFaults.mjs').StateTables} input.tables
  * @param {import('./reviewFindings.mjs').Finding[]} input.githubFindings
- * @param {import('../review-local/reviewLog.mjs').ReviewRun[]} input.log
- * @param {ReturnType<typeof import('../review-local/reviewedCode.mjs').reviewedCode>} input.reviewed
+ * @param {import('../review-local/reviewLog.mjs').Review[]} input.log
+ * @param {import('../review-local/reviewLog.mjs').ReadFile[]} input.files - the changed files a review reads.
  * @param {import('./tableFaults.mjs').Facts} input.facts
  */
-export function reviewRecord({ tables, githubFindings, log, reviewed: { code, files }, facts }) {
+export function reviewRecord({ tables, githubFindings, log, files, facts }) {
   const refsWithRow = new Set(tables.findings.rows.map(({ ref }) => ref));
-  const paths = files.map(({ path }) => path);
   return {
-    unreviewed: unreviewedFiles(log, code, paths),
-    nitsWithNoRow: localFindings(runsOf(log, code)).filter(
+    unreviewed: unreviewedFiles(log, files).map(({ path }) => path),
+    nitsWithNoRow: presentFindings(log, files).filter(
       ({ ref, needsRow }) => !needsRow && !refsWithRow.has(ref)
     ),
     repeated: repeatedKinds(tables),
@@ -34,7 +33,7 @@ const kindEntry = ({ kind, count, check }) => `${kind}: ${count} findings, check
 export function reviewRecordReport({ unreviewed, nitsWithNoRow, repeated, faults }) {
   return [
     section(
-      'Changed files with no local review of the head',
+      'Changed files with no local review of their present text',
       unreviewed.map((path) => `\`${path}\``)
     ),
     section('Nits of the local review with no row', nitsWithNoRow.map(nitEntry)),
@@ -61,7 +60,7 @@ export function reviewGaps({ unreviewed, faults }, { head, base, pullRequest, ha
     ],
     [
       unreviewed.length > 0,
-      'No local review read the whole head: run `pnpm review:local` with the same --base.',
+      'No local review read the present text of a changed file: run `pnpm review:local` with the same --base.',
     ],
     [faults.length > 0, 'The tables of the state file leave a finding or a case open: see their faults.'],
     [

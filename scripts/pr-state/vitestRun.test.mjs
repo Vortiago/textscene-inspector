@@ -55,6 +55,14 @@ describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
     ]);
   });
 
+  it('names the signal that stopped vitest, as one for a full memory leaves no words', () => {
+    const config = 'process.kill(process.pid, "SIGKILL");\nexport default {};\n';
+    const root = folderWith({ 'run.test.mjs': SUITE, 'vitest.config.mjs': config });
+    expect(runNamedTests([THE_MERGE_RULE], root).testFaults).toEqual([
+      'vitest failed on run.test.mjs: stopped by SIGKILL',
+    ]);
+  });
+
   it('gives a file that fails after its last case as a fault', () => {
     const suite = `afterAll(() => { throw new Error('a scene is kept'); });\nit('draws', () => {});\n`;
     const root = folderWith({ 'run.test.mjs': suite, 'vitest.config.mjs': PLAIN_CONFIG });

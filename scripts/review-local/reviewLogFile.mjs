@@ -14,7 +14,7 @@ export function logPathOf(branch) {
 
 /**
  * @canonical Read the log of a branch's local reviews
- * @returns {import('./reviewLog.mjs').ReviewRun[]} the log of `branch`, empty before its first review.
+ * @returns {import('./reviewLog.mjs').Review[]} the log of `branch`, empty before its first review.
  */
 export function readReviewLog(branch) {
   const path = logPathOf(branch);

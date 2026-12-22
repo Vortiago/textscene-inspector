@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { gitRepository } from '../githooks/gitRepository.testkit.mjs';
+import { readAt } from '../githooks/changes.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
 
 /** A git that answers `diff` with `numstat`, names the tree it is asked for and holds `texts` by place. */
@@ -35,6 +37,27 @@ describe('reviewedCode', () => {
     };
     const { files } = reviewedCode('b1', 'c1', gitWith('9\t1\tsrc/classes.ts\n3\t1\tsrc/bake.ts', texts));
     expect(files.map(({ path }) => path)).toEqual(['src/bake.ts']);
+  });
+
+  it.each([
+    'apps/textscene-three-godot-shaders/INSTRUCTIONS.md',
+    'apps/textscene-three-godot-shaders/guide/bits.md',
+    'apps/textscene-three-godot-shaders/guide/compute-templates.md',
+  ])('leaves out the generated page %s', (path) => {
+    const texts = { [`c1:${path}`]: readAt('HEAD', path) };
+    expect(reviewedCode('b1', 'c1', gitWith(`9\t1\t${path}`, texts)).files).toEqual([]);
+  });
+
+  it('names the edit of a file by its content before and after, whatever commit holds it', () => {
+    const { git, commit } = gitRepository();
+    const base = commit('a.ts', 'one\n');
+    const change = commit('a.ts', 'two\n');
+    const other = commit('b.ts', 'three\n');
+    const editsSince = (from, to) =>
+      Object.fromEntries(reviewedCode(from, to, git).files.map(({ path, edit }) => [path, edit]));
+    const edit = `${git('rev-parse', `${base}:a.ts`)}..${git('rev-parse', `${change}:a.ts`)}`;
+    expect(editsSince(base, change)).toEqual({ 'a.ts': edit });
+    expect(editsSince(base, other)).toMatchObject({ 'a.ts': edit });
   });
 
   it('leaves out a generated page, and keeps a page that a person writes', () => {

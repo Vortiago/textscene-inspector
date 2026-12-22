@@ -13,12 +13,16 @@ const finding = (ref, fields = {}) => ({
   place: 'a/draw.ts:7',
   commit: 'c1',
   isOnGitHub: true,
-  isOnAddedLine: true,
+  lines: null,
   needsRow: true,
   ...fields,
 });
 
+/** A line that the change left alone. */
+const OLD_LINE = { path: 'a/draw.ts', first: 7, last: 7 };
+
 const FACTS = {
+  isOnChangedLine: ({ lines }) => lines !== OLD_LINE,
   testFaults: [],
   passedCases: new Map([
     ['a/nested.test.ts', ['a render inside a render > keeps a', 'a render inside a render > keeps b']],
@@ -136,8 +140,7 @@ describe('the row of a review finding', () => {
   it('is missing for a finding of the log whose reference the table mistypes', () => {
     const findings = ['| 0292412a-11484922-00000000 | a scene is kept | memory | fixed | 46cbf032 |'];
     const kept = { path: 'a/map.ts', line: 3, severity: 'important', summary: 'It keeps a scene.' };
-    const run = { tree: 't1', base: '1148492273aa', commit: '0292412aba20' };
-    const log = [{ ...run, groups: [{ index: 1, files: ['a/map.ts'], findings: [kept] }] }];
+    const log = [{ base: '1148492273aa', commit: '0292412aba20', files: [], findings: [kept] }];
     expect(faultsOf({ rows: { findings }, log })).toEqual([
       expect.stringMatching(/^No row for 0292412a-11484922-[0-9a-f]{8}, the local review at a\/map\.ts:3\./),
     ]);
@@ -201,19 +204,19 @@ describe('a filed finding', () => {
   const PROOF = '#2653, on main at `a/old.ts:67`';
 
   it('passes for a fault on a line the change left alone, with its place on main', () => {
-    expect(faultsOfRow(`filed | ${PROOF}`, { comment: { isOnAddedLine: false } })).toEqual([]);
+    expect(faultsOfRow(`filed | ${PROOF}`, { comment: { lines: OLD_LINE } })).toEqual([]);
   });
 
   it('fails for a fault on a line the pull request added', () => {
     expect(faultsOfRow(`filed | ${PROOF}`)).toEqual([
-      '11: the finding is on a line this pull request adds, so fix it here.',
+      '11: the finding is on or beside a line this pull request changes, so fix it here.',
     ]);
   });
 
   it('passes with a path of any character that git tracks', () => {
     const proof = '#12, on main at `patches/three@0.187.0 (a).patch:40`';
     const facts = { isLineOnMain: (path, line) => path === 'patches/three@0.187.0 (a).patch' && line === 40 };
-    expect(faultsOfRow(`filed | ${proof}`, { comment: { isOnAddedLine: false }, facts })).toEqual([]);
+    expect(faultsOfRow(`filed | ${proof}`, { comment: { lines: OLD_LINE }, facts })).toEqual([]);
   });
 
   it('passes for a local finding with no log left, which the proof places on main', () => {
@@ -224,7 +227,7 @@ describe('a filed finding', () => {
   it.each(['#2653', '#2653, on main at `a/new.ts:3`', '#2653, on main at `a/old.ts:81`'])(
     'fails with the proof "%s"',
     (proof) => {
-      const [fault] = faultsOfRow(`filed | ${proof}`, { comment: { isOnAddedLine: false } });
+      const [fault] = faultsOfRow(`filed | ${proof}`, { comment: { lines: OLD_LINE } });
       expect(fault).toContain('11: a filed finding names its issue and the line on main');
     }
   );
@@ -242,6 +245,12 @@ describe('a duplicate finding', () => {
     expect(faultsOf({ rows, comments: [finding('11'), finding('12')] })).toEqual([]);
   });
 
+  it('reads the reference in backticks too, as a fixed finding reads its commit', () => {
+    const [first] = rows.findings;
+    const findings = [first, '| 12 | the same | nested render | duplicate | `11` |'];
+    expect(faultsOf({ rows: { findings }, comments: [finding('11'), finding('12')] })).toEqual([]);
+  });
+
   it('fails for a finding of a later commit: the fix did not hold', () => {
     const comments = [finding('11'), finding('12', { commit: 'c2' })];
     expect(faultsOf({ rows, comments })).toEqual([
@@ -254,9 +263,9 @@ describe('a duplicate finding', () => {
       '| 11 | an old draw is lost | nested render | filed | #12, on main at a/old.ts:3 |',
       '| 12 | the same | nested render | duplicate | 11 |',
     ];
-    const comments = [finding('11', { isOnAddedLine: false }), finding('12')];
+    const comments = [finding('11', { lines: OLD_LINE }), finding('12')];
     expect(faultsOf({ rows: { findings }, comments })).toEqual([
-      '12: the finding is on a line this pull request adds, so fix it here.',
+      '12: the finding is on or beside a line this pull request changes, so fix it here.',
     ]);
   });
 
@@ -346,7 +355,7 @@ describe('a kind with two findings', () => {
     const [first] = findings;
     const filed = (ref) =>
       `| ${ref} | an old draw is lost | nested render | filed | #12, on main at a/old.ts:3 |`;
-    const old = ['11', '12'].map((ref) => finding(ref, { isOnAddedLine: false }));
+    const old = ['11', '12'].map((ref) => finding(ref, { lines: OLD_LINE }));
     const checks = ['| nested render | `a/nested.test.ts > a render inside a render > keeps a` |'];
     expect(faultsOf({ rows: { findings: [first, filed(12)], checks }, comments: old })).toEqual([]);
     expect(faultsOf({ rows: { findings: [first, filed(12)] }, comments: old })).toHaveLength(1);

@@ -4,14 +4,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { PLAIN_DIFF } from '../gitDiff.mjs';
-import { git, parseNameStatus, treeHolds } from '../githooks/changes.mjs';
+import { git, treeHolds } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { changedLineTest } from './changedLines.mjs';
+import { readChangedLines } from './changedLines.mjs';
 import { answerOf } from './claudeSession.mjs';
 import { groupFiles } from './fileGroups.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
-import { localFindings, logWith, runsOf, unreviewedFiles } from './reviewLog.mjs';
+import { localFindings, presentFindings, unreviewedFiles } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 import { parseReviewAnswer, REVIEW_BAR_FETCH, reviewArguments, reviewPrompt } from './reviewSession.mjs';
 
@@ -29,43 +28,35 @@ function fetchReviewBar() {
   }
 }
 
-/** @param {import('./reviewLog.mjs').ReviewRun} run - the run that each reference names. */
-function printGroup(run, group) {
-  const { index, files, findings } = group;
-  console.log(`\nGroup ${index}: ${files.length} files, ${findings.length} findings.`);
-  localFindings([{ ...run, groups: [group] }]).forEach(({ ref, place, summary }, position) => {
-    const { severity, scenario } = findings[position];
+/** @param {import('./reviewLog.mjs').LocalFinding[]} findings */
+function print(findings) {
+  for (const { ref, severity, place, summary, scenario } of findings)
     console.log(`- ${ref} ${severity} ${place} ${summary}${scenario ? `\n  ${scenario}` : ''}`);
-  });
 }
 
 /** A new commit message changes no file, so the log still names what the review read. */
 const isTreeAsRead = ({ tree }) => treeHolds('HEAD') && git('rev-parse', 'HEAD^{tree}') === tree;
 
-/** Read again just before the write: another group can have finished since. */
-function logGroup(branch, code, reviewed) {
-  const log = logWith(readReviewLog(branch), code, reviewed);
-  writeReviewLog(branch, log);
-  const [run] = runsOf(log, code);
-  return { run, group: run.groups.at(-1) };
-}
-
-function report(branch, code, reviewed) {
+/** Prints first: a review that no log can hold is not lost. */
+function report(branch, code, review) {
+  const findings = localFindings([review]);
+  console.log(`\n${review.files.length} files, ${findings.length} findings.`);
+  print(findings);
   if (!isTreeAsRead(code)) {
-    printGroup(code, reviewed);
     throw new Error(`the working tree is no longer the one of ${code.commit}, so the log leaves it out`);
   }
-  const { run, group } = logGroup(branch, code, reviewed);
-  printGroup(run, group);
+  // Read again just before the write: another group can have finished since.
+  writeReviewLog(branch, [...readReviewLog(branch), review]);
 }
 
-async function reviewGroup(files, index, { code, args, isOnChangedLine }) {
-  const prompt = reviewPrompt({ base: code.base, head: code.commit, files });
+async function reviewFiles(files, { code: { base, commit }, args, isOnChangedLine }) {
+  const prompt = reviewPrompt({ base, head: commit, files: files.map(({ path }) => path) });
   const findings = parseReviewAnswer(await answerOf({ args, prompt, limitMs: SESSION_LIMIT_MS }));
   return {
-    index,
-    files,
-    findings: findings.map((finding) => ({ ...finding, isOnAddedLine: isOnChangedLine(finding) })),
+    base,
+    commit,
+    files: files.map(({ path, edit }) => ({ path, edit })),
+    findings: findings.map((finding) => ({ ...finding, isOnChangedLine: isOnChangedLine(finding) })),
   };
 }
 
@@ -78,26 +69,24 @@ const { code, files } = reviewedCode(git('merge-base', 'HEAD', values.base), git
 const session = {
   code,
   args: reviewArguments(readFileSync(join(REPO_ROOT, GITHUB_REVIEW), 'utf8'), branch),
-  isOnChangedLine: changedLineTest(
-    parseNameStatus(git('diff', '--name-status', '--no-renames', code.base, code.commit)),
-    git('diff', '-U0', '--no-renames', ...PLAIN_DIFF, code.base, code.commit)
-  ),
+  isOnChangedLine: readChangedLines(code.base, code.commit),
 };
-const groups = groupFiles(files).map((group, position) => ({ group, index: position + 1 }));
 const log = readReviewLog(branch);
-const open = groups.filter(({ group }) => unreviewedFiles(log, code, group).length > 0);
-for (const run of runsOf(log, code)) run.groups.forEach((group) => printGroup(run, group));
+const open = unreviewedFiles(log, files);
+const groups = groupFiles(open);
+print(presentFindings(log, files));
 console.log(
-  `Reviewing ${open.flatMap(({ group }) => group).length} of ${files.length} files of ${code.commit} in ${open.length} of ${groups.length} groups.`
+  `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups.`
 );
 if (open.length > 0) fetchReviewBar();
 
 await Promise.all(
-  open.map(async ({ group, index }) => {
+  groups.map(async (group) => {
     try {
-      report(branch, code, await reviewGroup(group, index, session));
+      report(branch, code, await reviewFiles(group, session));
     } catch (error) {
-      console.error(`\nGroup ${index} is not reviewed, run the command again for it: ${error.message}`);
+      const paths = group.map(({ path }) => path).join(', ');
+      console.error(`\nRun the command again for ${paths}: ${error.message}`);
       process.exitCode = 1;
     }
   })

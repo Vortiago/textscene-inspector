@@ -40,7 +40,7 @@ const linesOf = (files) => files.reduce((sum, { lines }) => sum + lines, 0);
 /** The path with no extension, so `a/b.ts` and `a/b.test.ts` share one review. */
 const stemOf = (path) => posix.join(posix.dirname(path), posix.basename(path).split('.')[0]);
 
-/** The paths of each review: about the same number of lines each, in the order of their paths. */
+/** The files of each review: about the same number of lines each, in the order of their paths. */
 export function groupFiles(files) {
   const total = linesOf(files);
   const reviews = Math.min(MAX_REVIEWS, Math.max(1, Math.ceil(total / LINES_PER_REVIEW)));
@@ -51,7 +51,7 @@ export function groupFiles(files) {
     const lines = linesOf(unit);
     const middle = linesBefore + lines / 2;
     const review = Math.min(reviews - 1, Math.floor((middle * reviews) / (total || 1)));
-    groups.set(review, [...(groups.get(review) ?? []), ...unit.map(({ path }) => path)]);
+    groups.set(review, [...(groups.get(review) ?? []), ...unit]);
     linesBefore += lines;
   }
   return [...groups.values()];

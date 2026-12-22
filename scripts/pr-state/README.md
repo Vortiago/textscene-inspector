@@ -51,10 +51,10 @@ review needs none: the report lists it.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason
   alone does not decline a finding.
 - `filed` names the issue and the line on main that holds the fault. A fault on a line that the pull
-  request adds, or next to one that it only removes, is never filed: fix it.
+  request adds, or next to one that it removes without a new one in its place, is never filed: fix it.
 - `duplicate` names a finding on the same commit whose row is `fixed`, `declined` or `filed`. The same
-  finding on a later commit is no duplicate, because the fix did not hold. A fault on a line that the
-  pull request adds is no duplicate of a filed one either.
+  finding on a later commit is no duplicate, because the fix did not hold. A fault that is never filed
+  is no duplicate of a filed one either.
 
 `Kind` is what a check could find: `merge rule`, `nested render`, `memory`. Give two findings one kind
 when one check would find both. The kind `text` is for the words of a comment or a document. It needs no
@@ -81,9 +81,10 @@ A named test that fails is a fault of the state file, whatever row names it.
 `pnpm review:local` starts one `/code-review` for each group of changed files, with the bar, the model and
 the effort of `.github/workflows/claude-review.yml`. A session has the read-only git and file tools of
 that workflow, and none that reaches GitHub. The command logs each finished group in `.review-local/`,
-against the hash of the code it read. `pr:state` fails while a changed text file that REVIEW.md covers has
-no finished review of the exact head and base. Run `pnpm review:local` after the last commit, before you
-ask for a Claude or a Codex review.
+with git's hashes of each file before and after the change. `pr:state` fails while a changed text file
+that REVIEW.md covers has no finished review of its present text. Run `pnpm review:local` after the last
+commit, before you ask for a Claude or a Codex review.
 
-You are done when each important and each pre-existing finding of the last commit's review is declined
-with its proof or filed. A fix is a new commit, which needs a new review. A nit needs no fix.
+A fix is a new commit. The next run reviews the whole change of each file that the fix touched, and none
+of the others. You are done when each important and each pre-existing finding is fixed, declined with its
+proof or filed, and no file waits for a review. A nit needs no fix.

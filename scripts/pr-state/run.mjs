@@ -90,8 +90,9 @@ function readReviewRecord({ base, head, pullRequest }, handWritten) {
   return reviewRecord({
     tables,
     githubFindings: pullRequest.findings,
-    log: readReviewLog(head.branch),
-    reviewed: reviewedCode(base.sha, head.sha),
+    // A detached HEAD has no log, and the rest of the report still holds.
+    log: head.branch === 'HEAD' ? [] : readReviewLog(head.branch),
+    files: reviewedCode(base.sha, head.sha).files,
     facts: {
       ...gitFacts({ base: base.sha, head: head.sha }),
       ...runNamedTests(testsNamedIn(tables), REPO_ROOT),
@@ -163,6 +164,8 @@ const change = {
 };
 const handWritten = values.out === undefined ? '' : readHandWritten(values.out);
 const record = change.pullRequest && readReviewRecord(change, handWritten);
+// The named tests can run for minutes, and an edit under them changes what they ran on.
+change.hasUncommittedChanges ||= !treeHolds(change.head.sha);
 const report = [prStateReport(change), ...(record ? [reviewRecordReport(record)] : [])].join('\n');
 process.stdout.write(report);
 if (values.out !== undefined) {

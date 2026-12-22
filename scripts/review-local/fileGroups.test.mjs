@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { groupFiles, isReviewed, NOT_REVIEWED, parseNumstat } from './fileGroups.mjs';
 
-const pathsOf = (groups) => groups.map((group) => group.join(' '));
+const pathsOf = (groups) => groups.map((group) => group.map(({ path }) => path).join(' '));
 
 describe('groupFiles', () => {
   it('keeps a small change in one group', () => {
@@ -10,7 +10,7 @@ describe('groupFiles', () => {
       { path: 'b/two.ts', lines: 20 },
       { path: 'a/one.ts', lines: 10 },
     ];
-    expect(groupFiles(files)).toEqual([['a/one.ts', 'b/two.ts']]);
+    expect(pathsOf(groupFiles(files))).toEqual(['a/one.ts b/two.ts']);
   });
 
   it('splits a large change into neighbouring files of about the same size', () => {
@@ -35,8 +35,8 @@ describe('groupFiles', () => {
 
   it('puts a file with no changed line in a group too (edge case)', () => {
     const empty = { path: 'b/empty.ts', lines: 0 };
-    expect(groupFiles([empty])).toEqual([['b/empty.ts']]);
-    expect(groupFiles([{ path: 'a/1.ts', lines: 9 }, empty])).toEqual([['a/1.ts', 'b/empty.ts']]);
+    expect(groupFiles([empty])).toEqual([[empty]]);
+    expect(pathsOf(groupFiles([{ path: 'a/1.ts', lines: 9 }, empty]))).toEqual(['a/1.ts b/empty.ts']);
   });
 
   it('gives no group for no file (edge case)', () => {

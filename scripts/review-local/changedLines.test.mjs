@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changedLineTest } from './changedLines.mjs';
+import { gitRepository } from '../githooks/gitRepository.testkit.mjs';
+import { changedLineTest, readChangedLines } from './changedLines.mjs';
 
 const DIFF = [
   '--- a/a.ts',
@@ -51,5 +52,21 @@ describe('changedLineTest', () => {
 
   it.each([7, null])('counts no place of a file outside the change, at line %s', (line) => {
     expect(isChanged({ path: 'a/caller.ts', line })).toBe(false);
+  });
+});
+
+describe('readChangedLines', () => {
+  it('reads what a commit changes since another one, whatever came later', () => {
+    const { git, commit } = gitRepository();
+    const base = commit('a.ts', 'one\ntwo\nthree\nfour\n');
+    const reviewed = commit('a.ts', 'one\ntwo\nthree\nfourth\n');
+    commit('a.ts', 'first\ntwo\nthree\nfourth\n');
+    const isChanged = readChangedLines(base, reviewed, git);
+    expect([1, 2, 3, 4].map((line) => isChanged({ path: 'a.ts', line }))).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 });

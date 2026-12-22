@@ -112,8 +112,8 @@ request. If a hook or a CI job fails, fix the cause and push again.
 4. Push the branch.
 5. If the branch has no pull request, open one with `Closes #<n>` in the body.
 6. If no Claude review of the head started, take the `claude-review` label off and add it again.
-7. Reply to each comment of the Claude review and resolve it. See the `pr-description` skill.
-8. If a comment leads to a fix, commit it and go back to step 2.
+7. If a comment of the Claude review leads to a fix, commit it and go back to step 2.
+8. Reply to each comment and resolve it. See the `pr-description` skill.
 9. Run `pnpm pr:state --pr <n> --out <file>` and close what it lists. See `scripts/pr-state/README.md`.
 10. If step 9 leads to a commit, go back to step 2.
 11. Report the result to the user: for a rendering change, the measurement against Godot first. Do

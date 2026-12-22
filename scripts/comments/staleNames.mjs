@@ -6,8 +6,8 @@ const BACKTICKED_NAME = /`([A-Za-z_$][\w$]*)(?:\([^`]*\))?`/g;
 const BARE_NAME = /(?<![\w$`.'"-])(?:[a-z]+[A-Z][\w$]*|[A-Z][a-z\d]+[A-Z][\w$]*)(?![\w$`'"-])/g;
 /** The rejected choice in "`X`, not `Y`: reason" names code that is gone on purpose. */
 const REJECTED_NAME = /\bnot `([A-Za-z_$][\w$]*)/g;
-/** The path of a JSDoc type names a file, and the type itself comes after it. */
-const TYPE_PATH = /\bimport\('[^']*'\)/g;
+/** The path of a JSDoc type names a file, and the type itself comes before or after it. */
+const TYPE_PATH = /\bimport\((['"])[^'"]*\1\)|@import\b[^'"]*(['"])[^'"]*\2/g;
 const WORD = /[A-Za-z_$][\w$]*/g;
 
 /** The names the code declares or imports, which a comment may name as this file's own. */

@@ -12,6 +12,7 @@ import { localFindings, lostFindingOf } from '../review-local/reviewLog.mjs';
  * @property {string[]} testFaults - a sentence for each named file that failed, and for a run that did.
  * @property {(commit: string) => boolean} isKnownCommit - whether this clone holds it.
  * @property {(path: string) => boolean} isChangedByPullRequest
+ * @property {(finding: Finding) => boolean} isOnChangedLine - for a finding of GitHub.
  * @property {(commit: string, path: string) => boolean} isChangedSince - for a commit this clone holds.
  * @property {(commit: string, sha: string) => boolean} isLaterCommit - whether the change adds `sha` after
  *   `commit`, or at all where this clone does not hold `commit`.
@@ -63,7 +64,7 @@ function familyFaults({ rows, faults }, facts) {
 /** GitHub gives a whole hash, and a local reference holds the start of one. */
 const isSameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
-const FAULT_OF_THIS_CHANGE = 'the finding is on a line this pull request adds, so fix it here.';
+const FAULT_OF_THIS_CHANGE = 'the finding is on or beside a line this pull request changes, so fix it here.';
 
 /** The fault of a row by its outcome, or null for one whose proof holds. */
 const PROOF_FAULT_OF = {
@@ -77,18 +78,19 @@ const PROOF_FAULT_OF = {
       ? null
       : `a declined finding names a passed test, or a measurement as "\`pnpm <script>\`: <number>", found "${proof}".`,
 
-  filed: ({ proof }, { isOnAddedLine }, { facts }) => {
-    if (isOnAddedLine) return FAULT_OF_THIS_CHANGE;
+  filed: ({ proof }, { isOnChangedLine }, { facts }) => {
+    if (isOnChangedLine) return FAULT_OF_THIS_CHANGE;
     const [, , path, line] = FILED_ON_MAIN.exec(proof) ?? [];
     return path && facts.isLineOnMain(path, Number(line))
       ? null
       : `a filed finding names its issue and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
   },
 
-  duplicate: ({ proof }, { commit, isOnAddedLine }, { findingOf, rowOf }) => {
-    const { outcome } = rowOf(proof) ?? {};
-    if (outcome === 'filed' && isOnAddedLine) return FAULT_OF_THIS_CHANGE;
-    const original = PROVEN.includes(outcome) ? findingOf(proof) : undefined;
+  duplicate: ({ proof }, { commit, isOnChangedLine }, { findingOf, rowOf }) => {
+    const ref = proof.replaceAll('`', '');
+    const { outcome } = rowOf(ref) ?? {};
+    if (outcome === 'filed' && isOnChangedLine) return FAULT_OF_THIS_CHANGE;
+    const original = PROVEN.includes(outcome) ? findingOf(ref) : undefined;
     return original && isSameCommit(original.commit, commit)
       ? null
       : `a duplicate names a finding of the same commit that is fixed, declined or filed, found "${proof}".`;
@@ -171,12 +173,16 @@ function checkFault({ kind, count, fixedRefs, check }, { findingOf, facts }) {
  * @param {object} input
  * @param {StateTables} input.tables
  * @param {Finding[]} input.githubFindings
- * @param {import('../review-local/reviewLog.mjs').ReviewRun[]} input.log
+ * @param {import('../review-local/reviewLog.mjs').Review[]} input.log
  * @param {Facts} input.facts
  * @returns {string[]}
  */
 export function tableFaults({ tables, githubFindings, log, facts }) {
-  const reviewFindings = [...githubFindings, ...localFindings(log)];
+  const onGitHub = githubFindings.map((finding) => ({
+    ...finding,
+    isOnChangedLine: facts.isOnChangedLine(finding),
+  }));
+  const reviewFindings = [...onGitHub, ...localFindings(log)];
   const byRef = new Map(reviewFindings.map((finding) => [finding.ref, finding]));
   const { family, findings, checks } = tables;
   const context = {

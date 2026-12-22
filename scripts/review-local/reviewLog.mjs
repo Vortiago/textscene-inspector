@@ -3,13 +3,19 @@ import { createHash } from 'node:crypto';
 const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
 
 /**
- * The code one local review reads, and the groups of files it has finished.
+ * One finished session of a local review, and the findings it reported.
  *
- * @typedef {object} ReviewRun
- * @property {string} tree - git's hash of every file of the reviewed commit.
+ * @typedef {object} Review
  * @property {string} base - the commit the diff starts from.
  * @property {string} commit
- * @property {{ index: number, files: string[], findings: LoggedFinding[] }[]} groups
+ * @property {ReadFile[]} files
+ * @property {LoggedFinding[]} findings
+ */
+
+/**
+ * @typedef {object} ReadFile
+ * @property {string} path
+ * @property {string} edit - git's hashes of the file's content before and after the change.
  */
 
 /**
@@ -19,39 +25,22 @@ const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
  * @property {'important' | 'nit' | 'pre_existing'} severity
  * @property {string} summary
  * @property {string} [scenario] - the input that shows the fault, with its result.
- * @property {boolean} isOnAddedLine
+ * @property {boolean} isOnChangedLine
  */
 
-/**
- * The run of `log` that read this exact code, or none. A new commit message starts no new run.
- *
- * @canonical The local review of one exact change
- * @param {ReviewRun[]} log
- * @param {Omit<ReviewRun, 'groups'>} code
- */
-export const runsOf = (log, { tree, base }) => log.filter((run) => run.tree === tree && run.base === base);
+/** A fix of one file, or a merge that leaves a file alone, keeps the reviews of every other edit. */
+const hasRead = ({ files }, { path, edit }) => files.some((read) => read.path === path && read.edit === edit);
 
 /**
- * @param {ReviewRun[]} log
- * @param {Omit<ReviewRun, 'groups'>} code
- * @param {ReviewRun['groups'][number]} group - a group whose review completed.
- * @returns {ReviewRun[]}
- */
-export function logWith(log, code, group) {
-  const [run = { ...code, groups: [] }] = runsOf(log, code);
-  const grown = { ...run, groups: [...run.groups, group] };
-  return log.includes(run) ? log.with(log.indexOf(run), grown) : [...log, grown];
-}
-
-/**
- * The files of `files` no completed review of this exact code has read.
+ * The files of `files` whose exact edit no finished review has read.
  *
  * @canonical The files a branch's local reviews have not read
+ * @template {ReadFile} File
+ * @param {Review[]} log
+ * @param {File[]} files
  */
-export function unreviewedFiles(log, code, files) {
-  const read = new Set(runsOf(log, code).flatMap(({ groups }) => groups.flatMap((group) => group.files)));
-  return files.filter((file) => !read.has(file));
-}
+export const unreviewedFiles = (log, files) =>
+  files.filter((file) => !log.some((review) => hasRead(review, file)));
 
 /** Not the place in the log: after a lost log that place names another finding, and an old row answers it. */
 const contentHash = ({ path, line, summary }) =>
@@ -74,25 +63,46 @@ export function lostFindingOf(ref) {
   return commit && { ref, commit };
 }
 
+/** @typedef {import('../pr-state/reviewFindings.mjs').Finding & { summary: string }} LocalFinding */
+
 /**
- * Every finding of the log. A review always finds more nits, so a nit needs no row.
+ * The findings of one review. A review always finds more nits, so a nit needs no row.
+ *
+ * @param {Pick<Review, 'base' | 'commit' | 'findings'>} review
+ * @returns {LocalFinding[]}
+ */
+const findingsOf = (review) =>
+  review.findings.map((finding) => ({
+    ref: localReference(review, finding),
+    author: 'the local review',
+    place: finding.line ? `${finding.path}:${finding.line}` : finding.path,
+    commit: review.commit,
+    isOnChangedLine: finding.isOnChangedLine,
+    needsRow: finding.severity !== 'nit',
+    severity: finding.severity,
+    summary: finding.summary,
+    scenario: finding.scenario,
+  }));
+
+/**
+ * Every finding of the log, also those of a file that has changed since.
  *
  * @canonical The findings of a branch's local reviews
- * @param {ReviewRun[]} log
- * @returns {(import('../pr-state/reviewFindings.mjs').Finding & { summary: string })[]}
+ * @param {Review[]} log
  */
-export function localFindings(log) {
-  return log.flatMap((run) =>
-    run.groups.flatMap(({ findings }) =>
-      findings.map((finding) => ({
-        ref: localReference(run, finding),
-        author: 'the local review',
-        place: finding.line ? `${finding.path}:${finding.line}` : finding.path,
-        commit: run.commit,
-        isOnAddedLine: finding.isOnAddedLine,
-        needsRow: finding.severity !== 'nit',
-        summary: finding.summary,
-      }))
-    )
+export const localFindings = (log) => log.flatMap(findingsOf);
+
+/**
+ * The findings in the present text of `files`.
+ *
+ * @canonical The local review findings on the present text of a change
+ * @param {Review[]} log
+ * @param {ReadFile[]} files
+ */
+export function presentFindings(log, files) {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const isPresent = (review, { path }) => byPath.has(path) && hasRead(review, byPath.get(path));
+  return log.flatMap((review) =>
+    findingsOf({ ...review, findings: review.findings.filter((finding) => isPresent(review, finding)) })
   );
 }

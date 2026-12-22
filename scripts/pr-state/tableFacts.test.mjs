@@ -63,6 +63,45 @@ describe('gitFacts', () => {
     expect(['a.test.ts', 'b.ts'].map((path) => isChangedSince(reviewed, path))).toEqual([false, true]);
   });
 
+  describe('isOnChangedLine', () => {
+    /** A change that deletes line 2 of four, adds one at the end, and then goes on past a merge of main. */
+    function changeWithAGap() {
+      const change = pullRequest();
+      const { git, commit } = change;
+      git('checkout', '-q', '-B', 'topic', 'main');
+      const lines = (...kept) => kept.map((line) => `${line}\n`).join('');
+      git('update-ref', 'refs/remotes/origin/main', commit('gap.ts', lines('draw', 'guard', 'a', 'b', 'c')));
+      const reviewed = commit('gap.ts', lines('draw', 'a', 'b', 'c', 'd'));
+      git('checkout', '-q', '-B', 'main', 'origin/main');
+      git('checkout', '-q', 'topic');
+      mergeMainWith('late.ts', change);
+      const on = (first, last) => ({ commit: reviewed, lines: { path: 'gap.ts', first, last } });
+      return { isOnChangedLine: change.factsNow().isOnChangedLine, on };
+    }
+
+    it('counts the line above a removed one and the line below it, whatever the comment shows', () => {
+      const { isOnChangedLine, on } = changeWithAGap();
+      expect([1, 2, 3, 4, 5].map((line) => isOnChangedLine(on(line, line)))).toEqual([
+        true,
+        true,
+        false,
+        false,
+        true,
+      ]);
+    });
+
+    it('counts a range that holds a changed line, and none that the change left alone', () => {
+      const { isOnChangedLine, on } = changeWithAGap();
+      expect([isOnChangedLine(on(3, 4)), isOnChangedLine(on(3, 5))]).toEqual([false, true]);
+    });
+
+    it('counts a comment with no lines, and one on a commit this clone lacks (edge case)', () => {
+      const { isOnChangedLine, on } = changeWithAGap();
+      expect(isOnChangedLine({ ...on(3, 3), lines: null })).toBe(true);
+      expect(isOnChangedLine({ ...on(3, 3), commit: '0'.repeat(40) })).toBe(true);
+    });
+  });
+
   it('counts no edit that a merge of main brings', () => {
     const change = pullRequest();
     mergeMainWith('old.ts', change);

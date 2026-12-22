@@ -27,10 +27,12 @@ describe('staleNameFindings', () => {
     expect(staleNamesIn(head, base).map(({ line }) => line)).toEqual([1]);
   });
 
-  it('passes the path of a JSDoc type, which names a file (edge case)', () => {
-    const head =
-      "/** @param {import('./paintScene.mjs').Scene} scene */\nexport const draw = (scene) => scene;\n";
-    expect(staleNamesIn(head)).toEqual([]);
+  it.each([
+    "@param {import('./paintScene.mjs').Scene} scene",
+    '@param {import("./paintScene.mjs").Scene} scene',
+    "@import { Scene } from './paintScene.mjs'",
+  ])('passes the path of a JSDoc type in "%s", which names a file (edge case)', (tag) => {
+    expect(staleNamesIn(`/** ${tag} */\nexport const draw = (scene) => scene;\n`)).toEqual([]);
   });
 
   it('passes a name the code still holds', () => {

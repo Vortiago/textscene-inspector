@@ -1,53 +1,60 @@
 import { describe, expect, it } from 'vitest';
-import { localFindings, logWith } from '../review-local/reviewLog.mjs';
+import { localFindings } from '../review-local/reviewLog.mjs';
 import { reviewGaps, reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
 import { stateTables } from './stateTables.mjs';
 import { stateText } from './stateText.testkit.mjs';
 
-const CODE = { tree: 't2', base: 'b1', commit: '46cbf032aaaa' };
+const A = { path: 'a.ts', edit: '1..2' };
+const B = { path: 'b.ts', edit: '1..2' };
+/** `a.ts` as a review read it before the last commit changed it. */
+const OLD_A = { ...A, edit: '1..1' };
 
-const nit = (summary) => ({ path: 'a.ts', line: 3, severity: 'nit', summary, isOnAddedLine: true });
+const nit = (summary) => ({ path: 'a.ts', line: 3, severity: 'nit', summary, isOnChangedLine: true });
 const important = { ...nit('It leaks.'), severity: 'important' };
 
-/** A log of one review of `code` that read `a.ts`. */
-const logOf = (code, findings) => logWith([], code, { index: 1, files: ['a.ts'], findings });
+/** A log of one review that read `file`. */
+const logOf = (file, findings) => [{ base: 'b1', commit: '46cbf032aaaa', files: [file], findings }];
 
 const FAMILY = ['| a | a.cpp:1 | does not apply: a |'];
+
+const FACTS = {
+  passedCases: new Map(),
+  testFaults: [],
+  isKnownCommit: () => true,
+  isLaterCommit: () => true,
+  isOnChangedLine: () => true,
+};
 
 const recordOf = ({ rows, log, githubFindings = [] }) =>
   reviewRecord({
     tables: stateTables(stateText({ family: FAMILY, findings: rows })),
     githubFindings,
     log,
-    reviewed: { code: CODE, files: [{ path: 'a.ts' }, { path: 'b.ts' }] },
-    facts: { passedCases: new Map(), testFaults: [], isKnownCommit: () => true, isLaterCommit: () => true },
+    files: [A, B],
+    facts: FACTS,
   });
 
 describe('reviewRecord', () => {
-  it('gives the changed files that no local review of the head read', () => {
-    expect(recordOf({ log: logOf(CODE, []) }).unreviewed).toEqual(['b.ts']);
-    expect(recordOf({ log: logOf({ ...CODE, tree: 't1' }, []) }).unreviewed).toEqual(['a.ts', 'b.ts']);
+  it('gives the changed files whose present text no local review read', () => {
+    expect(recordOf({ log: logOf(A, []) }).unreviewed).toEqual(['b.ts']);
+    expect(recordOf({ log: logOf(OLD_A, []) }).unreviewed).toEqual(['a.ts', 'b.ts']);
   });
 
   it('asks a row for the findings of GitHub and for the important ones of every local review', () => {
     const githubFindings = [{ ref: '11', author: 'claude[bot]', place: 'a.ts:1', needsRow: true }];
-    const log = logOf({ ...CODE, tree: 't1' }, [important, nit('A typo.')]);
+    const log = logOf(OLD_A, [important, nit('A typo.')]);
     expect(recordOf({ log, githubFindings }).faults).toEqual([
       'No row for 11, claude[bot] at a.ts:1.',
       `No row for ${localFindings(log)[0].ref}, the local review at a.ts:3.`,
     ]);
   });
 
-  it('gives the nits of the head that have no row, and none of an older commit', () => {
-    const log = logOf(CODE, [nit('A typo.'), nit('A long name.')]);
+  it('gives the nits of the present text that have no row, and none of a text before it', () => {
+    const log = logOf(A, [nit('A typo.'), nit('A long name.')]);
     const rows = [`| ${localFindings(log)[0].ref} | A typo. | text | fixed | 46cbf032 |`];
     const { nitsWithNoRow } = recordOf({ rows, log });
     expect(nitsWithNoRow.map(({ summary }) => summary)).toEqual(['A long name.']);
-    expect(recordOf({ log: logOf({ ...CODE, tree: 't1' }, [nit('A typo.')]) }).nitsWithNoRow).toEqual([]);
-  });
-
-  it('gives none of a review against another base, which read another diff (edge case)', () => {
-    expect(recordOf({ log: logOf({ ...CODE, base: 'b2' }, [nit('A typo.')]) }).nitsWithNoRow).toEqual([]);
+    expect(recordOf({ log: logOf(OLD_A, [nit('A typo.')]) }).nitsWithNoRow).toEqual([]);
   });
 });
 
@@ -62,7 +69,7 @@ describe('reviewRecordReport', () => {
       ],
       faults: ['11: no review finding has this reference.'],
     });
-    expect(report).toContain('## Changed files with no local review of the head (1)\n\n- `b.ts`\n');
+    expect(report).toContain('## Changed files with no local review of their present text (1)\n\n- `b.ts`\n');
     expect(report).toContain('- 46cbf032-b1-1.2 `a.ts:3` A long name.');
     expect(report).toContain(
       '- memory: 2 findings, checked by `a.test.ts > a`\n- text: 3 findings, checked by nothing'

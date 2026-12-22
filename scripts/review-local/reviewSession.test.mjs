@@ -149,8 +149,13 @@ describe('parseReviewAnswer', () => {
 
   it('reads a review that was refused another command on the fetched commit', () => {
     const command = 'git show refs/code-review/origin-head:AGENTS.md > /tmp/agents.md';
-    const denials = [{ tool_name: 'Bash', tool_input: { command } }];
-    expect(parseReviewAnswer(answer({ permission_denials: denials }))).toHaveLength(1);
+    expect(parseReviewAnswer(answer({ permission_denials: [refused(command)] }))).toHaveLength(1);
+  });
+
+  it('reads the result out of the messages that a verbose session writes', () => {
+    const messages = [{ type: 'system' }, { type: 'result', ...JSON.parse(answer({})) }];
+    expect(parseReviewAnswer(JSON.stringify(messages))).toHaveLength(1);
+    expect(() => parseReviewAnswer('[{ "type": "system" }]')).toThrow('the review did not complete');
   });
 
   it.each([`${REPO_ROOT}/a/one.ts`, './a/one.ts'])('gives the file %s its path in the repository', (file) => {
@@ -170,10 +175,8 @@ describe('parseReviewAnswer', () => {
     expect(parseReviewAnswer(answer({ result }))).toHaveLength(1);
   });
 
-  const refusedFetch = {
-    tool_name: 'Bash',
-    tool_input: { command: 'git fetch origin +HEAD:refs/code-review/origin-head' },
-  };
+  const FETCH = 'git fetch origin +HEAD:refs/code-review/origin-head';
+  const refused = (command) => ({ tool_name: 'Bash', tool_input: { command } });
   it.each([
     ['a review that stopped', answer({ is_error: true, result: 'usage limit' }), 'usage limit'],
     [
@@ -199,7 +202,12 @@ describe('parseReviewAnswer', () => {
       'expected a finding with a file, a summary',
     ],
     ['no answer', '', 'expected a JSON answer'],
-    ['a review that could not read its bar', answer({ permission_denials: [refusedFetch] }), 'REVIEW.md'],
+    ['a review that could not fetch its bar', answer({ permission_denials: [refused(FETCH)] }), 'REVIEW.md'],
+    [
+      'a review that could not read its bar at the base',
+      answer({ permission_denials: [refused('git show 11484922:REVIEW.md')] }),
+      'REVIEW.md',
+    ],
     [
       'a review that left out its bar',
       answer({ result: "REVIEW.md wasn't followed: this session didn't start in this repository.\n\n[]" }),

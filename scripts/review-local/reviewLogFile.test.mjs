@@ -5,11 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 
 const branch = `test/review-log-${process.pid}`;
-const run = (tree) => ({
-  tree,
+const review = (commit) => ({
   base: 'b1',
-  commit: 'c1',
-  groups: [{ index: 1, files: ['a.ts'], findings: [] }],
+  commit,
+  files: [{ path: 'a.ts', edit: '1..2' }],
+  findings: [],
 });
 
 afterEach(() => rmSync(logPathOf(branch), { force: true }));
@@ -20,27 +20,27 @@ describe('the review log of a branch', () => {
   });
 
   it('reads back what a review wrote', () => {
-    writeReviewLog(branch, [run('t1')]);
-    expect(readReviewLog(branch)).toEqual([run('t1')]);
+    writeReviewLog(branch, [review('c1')]);
+    expect(readReviewLog(branch)).toEqual([review('c1')]);
   });
 
   it('names the file of a log that does not read', () => {
     writeReviewLog(branch, []);
-    writeFileSync(logPathOf(branch), '[{ "tree":');
+    writeFileSync(logPathOf(branch), '[{ "base":');
     expect(() => readReviewLog(branch)).toThrow(logPathOf(branch));
   });
 
   it('leaves no other file beside the log', () => {
-    writeReviewLog(branch, [run('t1')]);
+    writeReviewLog(branch, [review('c1')]);
     const log = logPathOf(branch);
     const written = readdirSync(dirname(log)).filter((name) => name.startsWith(basename(log)));
     expect(written).toEqual([basename(log)]);
   });
 
   it('holds the last write alone', () => {
-    writeReviewLog(branch, [run('t1'), run('t2')]);
-    writeReviewLog(branch, [run('t3')]);
-    expect(readReviewLog(branch)).toEqual([run('t3')]);
+    writeReviewLog(branch, [review('c1'), review('c2')]);
+    writeReviewLog(branch, [review('c3')]);
+    expect(readReviewLog(branch)).toEqual([review('c3')]);
   });
 });
 
