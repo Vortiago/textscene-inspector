@@ -38,7 +38,9 @@ function fakeView({ canvas = START, keepsPoses = false, keepsBufferSize = false,
   };
 }
 
-const fresh = { at: (canvas) => fakeView({ canvas }).capture() };
+function freshAt(canvas) {
+  return fakeView({ canvas }).capture();
+}
 
 async function freshAfterReset() {
   const view = fakeView();
@@ -69,14 +71,18 @@ describe('checkNavigation', () => {
 
 describe('checkResize', () => {
   it('passes a view that draws each size as a fresh view of that size does', async () => {
-    expect(await checkResize(fakeView(), OTHER, fresh)).toEqual([
+    expect(await checkResize(fakeView(), OTHER, await freshAt(OTHER))).toEqual([
       { check: `resize to ${OTHER.width}x${OTHER.height}`, changedPixels: 0 },
       { check: `resize back to ${START.width}x${START.height}`, changedPixels: 0 },
     ]);
   });
 
   it('fails a view whose buffer keeps the size it opened at', async () => {
-    const [toOther, back] = await checkResize(fakeView({ keepsBufferSize: true }), OTHER, fresh);
+    const [toOther, back] = await checkResize(
+      fakeView({ keepsBufferSize: true }),
+      OTHER,
+      await freshAt(OTHER)
+    );
     expect(toOther.changedPixels).toBe(1);
     expect(back.changedPixels).toBe(0);
   });
@@ -84,11 +90,11 @@ describe('checkResize', () => {
   it('gives the recorder only the mismatched pair and its pixel diff', async () => {
     const pairs = [];
     const record = (pair) => pairs.push(pair);
-    await checkResize(fakeView({ keepsBufferSize: true }), OTHER, fresh, record);
+    await checkResize(fakeView({ keepsBufferSize: true }), OTHER, await freshAt(OTHER), record);
     expect(pairs).toHaveLength(1);
     const { check, fresh: expected, live: actual, diff, sizes } = pairs[0];
     expect(check).toBe('resize to 2x5');
-    expect(expected).toEqual(await fresh.at(OTHER));
+    expect(expected).toEqual(await freshAt(OTHER));
     expect(actual).not.toEqual(expected);
     expect(diff.width).toBe(OTHER.width);
     expect(diff.height).toBe(OTHER.height);
@@ -102,7 +108,7 @@ describe('checkResize', () => {
       if (size.width !== START.width) await resize(size);
     };
     const pairs = [];
-    await checkResize(view, OTHER, fresh, (pair) => pairs.push(pair));
+    await checkResize(view, OTHER, await freshAt(OTHER), (pair) => pairs.push(pair));
     expect(pairs).toHaveLength(1);
     expect(pairs[0].sizes).toEqual([START, OTHER, START]);
     expect(pairs[0].diff).toBeUndefined();
