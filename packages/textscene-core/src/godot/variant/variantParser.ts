@@ -22,7 +22,7 @@ import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
-import { canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
+import { assignedArray, canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE, variantTypeOfName } from './variantType.js';
 import type { VariantValue } from './variantValue.js';
@@ -264,6 +264,15 @@ export function fileInt32Argument(raw: string): number | undefined {
   if (parsed.value.type === VARIANT_TYPE.STRING) return stringToInt(parsed.value.value);
   if (parsed.value.type === VARIANT_TYPE.INT || parsed.value.type === VARIANT_TYPE.FLOAT) return undefined;
   return 0;
+}
+
+/** @canonical The PackedFloat32Array argument a file's Variant passes to a setter (variant.cpp:2167-2173). */
+export function fileFloat32ArrayArgument(raw: string | undefined): number[] | undefined {
+  if (raw === undefined) return undefined;
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const floats = castVariant(assignedArray(parsed.value), VARIANT_TYPE.PACKED_FLOAT32_ARRAY);
+  return floats.type === VARIANT_TYPE.PACKED_FLOAT32_ARRAY ? [...floats.value] : [];
 }
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */

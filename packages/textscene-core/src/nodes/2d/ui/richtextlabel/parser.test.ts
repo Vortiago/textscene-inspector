@@ -34,6 +34,14 @@ describe('parseRichTextLabel', () => {
     expect(parseRichTextLabel(h({ name: 'T', type: 'RichTextLabel' }), {}).autowrapMode).toBeUndefined();
   });
 
+  it.each(['PackedFloat32Array(10, 20.5)', '[10.0, 20.5]', 'Array[float]([10.0, 20.5])'])(
+    'parses tab_stops from %s, as Godot 4.6.3 stores it',
+    (tab_stops) => {
+      const p = parseRichTextLabel(h({ name: 'T', type: 'RichTextLabel' }), { tab_stops });
+      expect(p.tabStopsPx).toEqual([10, 20.5]);
+    }
+  );
+
   it('parses tab_stops, tab_size and autowrap_trim_flags', () => {
     const p = parseRichTextLabel(h({ name: 'T', type: 'RichTextLabel' }), {
       tab_stops: 'PackedFloat32Array(20, 40)',

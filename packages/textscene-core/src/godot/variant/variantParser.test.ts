@@ -15,6 +15,7 @@ import {
   dictKey,
   dictNumberEntries,
   dictStringField,
+  fileFloat32ArrayArgument,
   fileFloatArgument,
   isNilLiteral,
   nodePathLiteral,
@@ -23,6 +24,36 @@ import {
   variantShape,
 } from './variantParser.js';
 import { LINEAR_SCAN_CEILING_MS, msToRead, unclosedCalls } from '../testing/unclosedCalls.js';
+
+// Each array is what Godot 4.6.3 prints for `Label.tab_stops` after it loads the text.
+describe('fileFloat32ArrayArgument', () => {
+  it.each([
+    ['PackedFloat32Array(10, 20.5)', [10, 20.5]],
+    ['[10.0, 20.5]', [10, 20.5]],
+    ['Array[float]([10.0, 20.5])', [10, 20.5]],
+    ['[10, 20,]', [10, 20]],
+    ['[10, "20.5", true, null, Vector2(1, 2)]', [10, 20.5, 1, 0, 0]],
+    ['Array[String](["10", "20"])', [10, 20]],
+    ['PackedInt32Array(10, 20)', [10, 20]],
+    ['PackedStringArray("10")', [10]],
+    ['[0.1]', [Math.fround(0.1)]],
+    ['[inf, inf_neg, nan]', [Infinity, -Infinity, NaN]],
+  ])('reads %s as the floats the setter receives', (written, floats) => {
+    expect(fileFloat32ArrayArgument(written)).toEqual(floats);
+  });
+
+  it.each(['[]', 'PackedFloat32Array()', 'Vector2(1, 2)', '"10"', '30', '{ "a": 1 }'])(
+    'reads %s as an empty array',
+    (written) => {
+      expect(fileFloat32ArrayArgument(written)).toEqual([]);
+    }
+  );
+
+  it('is undefined for an absent value and for text Godot cannot parse', () => {
+    expect(fileFloat32ArrayArgument(undefined)).toBeUndefined();
+    expect(fileFloat32ArrayArgument('PackedFloat32Array(10, oops)')).toBeUndefined();
+  });
+});
 
 describe('fileFloatArgument', () => {
   it('narrows a valid single-precision setter argument', () => {

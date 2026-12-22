@@ -35,7 +35,7 @@ function packedTupleType(typeName: string, groupSize: number): PackedTupleType {
  * the writer emits (`rtos_fix`) and still throws: callers catch and draw nothing,
  * where 0 would put an unasked-for vertex at the origin.
  */
-export function floatElements(inner: string, wrapper: string, value: string): number[] {
+function floatElements(inner: string, wrapper: string, value: string): number[] {
   return inner.split(',').map((s) => {
     const num = parseGodotFloat(s);
     if (num === null || !Number.isFinite(num)) {

@@ -182,8 +182,9 @@ The lenient parser reads these properties:
 
 An out-of-range `text_direction` becomes AUTO. An out-of-range or unparseable alignment becomes
 `undefined` with no warning. `uppercase` turns on only for a value
-that reads as `true`. `ellipsis_char` keeps only its first character, and a malformed
-`tab_stops` literal leaves tab stops unset.
+that reads as `true`. `ellipsis_char` keeps only its first character. `tab_stops` takes a
+packed array or an Array, such as `[10, 20.5]`, and each element casts to a float. Text that
+Godot cannot parse leaves the tab stops unset.
 
 `visible_characters` and `visible_ratio` derive each other as
 `Label::set_visible_characters`/`set_visible_ratio` do (label.cpp:1285-1327). Whichever

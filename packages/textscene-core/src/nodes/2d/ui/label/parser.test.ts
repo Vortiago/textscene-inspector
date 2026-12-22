@@ -86,10 +86,12 @@ describe('parseLabel', () => {
     expect(p.justificationFlags).toBe(130);
   });
 
-  it('parses tab_stops as a flat PackedFloat32Array literal', () => {
-    const p = parseLabel(heading('Label', { name: 'T' }), { tab_stops: 'PackedFloat32Array(10, 20, 30)' });
-    expect(p.tabStopsPx).toEqual([10, 20, 30]);
-  });
+  it.each(['PackedFloat32Array(10, 20.5)', '[10.0, 20.5]', 'Array[float]([10.0, 20.5])'])(
+    'parses tab_stops from %s, as Godot 4.6.3 stores it',
+    (tab_stops) => {
+      expect(parseLabel(heading('Label', { name: 'T' }), { tab_stops }).tabStopsPx).toEqual([10, 20.5]);
+    }
+  );
 
   it('leaves tabStopsPx undefined for a malformed tab_stops literal (lenient)', () => {
     const p = parseLabel(heading('Label', { name: 'T' }), { tab_stops: 'garbage' });
