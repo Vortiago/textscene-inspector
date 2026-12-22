@@ -36,9 +36,9 @@ function contextOf(dropped: readonly string[] = []) {
     deleteBuffer: vi.fn(),
     bindBuffer: vi.fn(),
     bufferData: vi.fn(),
-    bufferSubData: vi.fn((_target: number, _at: number, data: Uint32Array, from: number, length: number) =>
-      uploads.push([...data.subarray(from, from + length)])
-    ),
+    bufferSubData: vi.fn((_target: number, _at: number, data: Uint32Array, from: number, length: number) => {
+      uploads.push([...data.subarray(from, from + length)]);
+    }),
     bindBufferBase: vi.fn(),
     bindBufferRange: vi.fn(),
     copyBufferSubData: vi.fn(),
@@ -144,6 +144,25 @@ describe('UniformBlockNode', () => {
     const everyIndex = surfaces.map((_, index) => index + 1);
     expect(firstFrame).toEqual(everyIndex);
     expect(nextFrame).toEqual(everyIndex);
+  });
+
+  it('binds words of a page from their place for a later block they fill', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const [first, second] = [new BlockWords(1), new BlockWords(1)];
+    const larger = nodeIn(program, ['NodeBuffer_object_0'], first, 4);
+    larger.takesShortWords = true;
+    const filled = nodeIn(program, ['NodeBuffer_object_1'], second);
+    const renderer = rendererOf(gl, material, program);
+
+    draw(larger, renderer, material);
+    larger.wordsOf = () => second;
+    draw(larger, renderer, material);
+    draw(filled, renderer, material);
+
+    const page = gl.bindBufferRange.mock.calls[0]![2];
+    expect(gl.bindBufferRange).toHaveBeenLastCalledWith(gl.UNIFORM_BUFFER, 22, page, 24, 16);
+    expect(gl.bindBufferBase).not.toHaveBeenCalled();
   });
 
   it('uploads its words once for every draw of one version, and again after a write', () => {

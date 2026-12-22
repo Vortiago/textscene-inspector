@@ -22,63 +22,73 @@ function contextOf(alignment = 256) {
 
 const PAGE_BYTES = 65_536;
 
+/** Ranges of one surface's record each, more than one page holds. */
+const placedInPages = (arena: BlockArena) => Array.from({ length: 1000 }, () => placed(arena, 176));
+
+const placed = (arena: BlockArena, bytes: number) => arena.place(bytes, LEAST_UNIFORM_BLOCK_BYTES);
+
 describe('BlockArena', () => {
   it('places each range at the next offset the alignment allows', () => {
     const arena = new BlockArena(contextOf(64).gl);
 
-    expect([arena.place(16), arena.place(100), arena.place(16)].map(({ at }) => at)).toEqual([0, 64, 192]);
+    expect([placed(arena, 16), placed(arena, 100), placed(arena, 16)].map(({ at }) => at)).toEqual([
+      0, 64, 192,
+    ]);
   });
 
   it('keeps a whole block past every range inside a page, however many ranges it holds', () => {
     const { gl, stores } = contextOf();
-    const arena = new BlockArena(gl);
 
-    const ranges = Array.from({ length: 1000 }, () => arena.place(176));
+    const ranges = placedInPages(new BlockArena(gl));
 
     for (const { buffer, at } of ranges)
       expect(at + LEAST_UNIFORM_BLOCK_BYTES).toBeLessThanOrEqual(stores.get(buffer)!);
     expect(new Set(stores.values())).toEqual(new Set([PAGE_BYTES]));
   });
 
-  it('gives no two ranges the same bytes', () => {
+  it('refuses a block larger than the room a page keeps past its last range', () => {
     const arena = new BlockArena(contextOf().gl);
-    const pages = new Map<WebGLBuffer, Set<number>>();
 
-    for (let count = 0; count < 1000; count++) {
-      const { buffer, at } = arena.place(176);
-      const starts = pages.get(buffer) ?? new Set();
-      pages.set(buffer, starts.add(at));
-    }
+    expect(() => arena.place(176, LEAST_UNIFORM_BLOCK_BYTES + 16)).toThrow(
+      'expected a block of at most 16384 bytes, got 16400'
+    );
+  });
 
-    expect([...pages.values()].reduce((sum, starts) => sum + starts.size, 0)).toBe(1000);
+  it('gives no two ranges the same bytes', () => {
+    const { gl, stores } = contextOf();
+
+    const ranges = placedInPages(new BlockArena(gl));
+
+    const pages = [...stores.keys()];
+    const places = ranges.map(({ buffer, at }) => `${pages.indexOf(buffer)}:${at}`);
+    expect(new Set(places).size).toBe(ranges.length);
   });
 
   it('deletes no page while the arena holds ranges, as an earlier draw of the frame may read it', () => {
     const { gl, deleted } = contextOf();
-    const arena = new BlockArena(gl);
 
-    for (let count = 0; count < 1000; count++) arena.place(176);
+    placedInPages(new BlockArena(gl));
 
     expect(deleted).not.toHaveBeenCalled();
   });
 
-  it('places a released range again for the next range of its size', () => {
+  it('places a removed range again for the next range of its size', () => {
     const arena = new BlockArena(contextOf(64).gl);
-    const first = arena.place(16);
-    arena.place(16);
+    const first = placed(arena, 16);
+    placed(arena, 16);
 
-    arena.release(first, 16);
+    first.remove();
 
-    expect(arena.place(16)).toEqual(first);
+    const { buffer, at } = placed(arena, 16);
+    expect({ buffer, at }).toEqual({ buffer: first.buffer, at: first.at });
   });
 
-  it('places a range of any size at the start of a page once every range of it is released', () => {
+  it('places a range of any size at the start of a page once every range of it is removed', () => {
     const arena = new BlockArena(contextOf(64).gl);
-    const [first, second] = [arena.place(16), arena.place(16)];
+    const ranges = [placed(arena, 16), placed(arena, 16)];
 
-    arena.release(first, 16);
-    arena.release(second, 16);
+    for (const range of ranges) range.remove();
 
-    expect([arena.place(100), arena.place(16)].map(({ at }) => at)).toEqual([0, 128]);
+    expect([placed(arena, 100), placed(arena, 16)].map(({ at }) => at)).toEqual([0, 128]);
   });
 });

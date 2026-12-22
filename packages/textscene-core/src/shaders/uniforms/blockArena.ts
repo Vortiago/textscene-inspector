@@ -7,10 +7,11 @@ const PAGE_BYTES = 64 * 1024;
 /** A draw binds a whole block from a range's offset, so each page keeps one past its last range. */
 const RANGE_BYTES = PAGE_BYTES - LEAST_UNIFORM_BLOCK_BYTES;
 
-/** Part of a page: the buffer that holds it, and the byte it starts at. */
+/** The bytes that hold a block's words: a buffer, the byte they start at, and how to give them back. */
 export interface ArenaRange {
   readonly buffer: WebGLBuffer;
   readonly at: number;
+  readonly remove: () => void;
 }
 
 /** Holds the words of blocks a draw fills in part, in pages that keep their place and size. */
@@ -23,27 +24,20 @@ export class BlockArena {
   }
 
   /**
-   * A range of `bytes`, undefined until an upload: a reused range keeps its old words.
+   * A range of `bytes` for a block of `blockBytes`, undefined until an upload: a reused one keeps its words.
    * @notPerFrame a block's words take a range once
    */
-  place(bytes: number): ArenaRange {
+  place(bytes: number, blockBytes: number): ArenaRange {
+    if (blockBytes > LEAST_UNIFORM_BLOCK_BYTES)
+      throw new Error(`expected a block of at most ${LEAST_UNIFORM_BLOCK_BYTES} bytes, got ${blockBytes}`);
     const size = roundUp(bytes, this.alignment);
     for (const page of this.pages) {
-      const at = page.take(size);
-      if (at !== undefined) return { buffer: page.buffer, at };
+      const range = page.take(size);
+      if (range) return range;
     }
-    if (size > RANGE_BYTES) throw new Error(`expected a range of at most ${RANGE_BYTES} bytes, got ${bytes}`);
     const page = new ArenaPage(allocated(this.gl, PAGE_BYTES));
     this.pages.push(page);
-    return { buffer: page.buffer, at: page.take(size)! };
-  }
-
-  /**
-   * Gives back `range`, which `place` made for `bytes`.
-   * @notPerFrame a block's words give their range back once
-   */
-  release({ buffer, at }: ArenaRange, bytes: number): void {
-    this.pages.find((page) => page.buffer === buffer)?.give(at, roundUp(bytes, this.alignment));
+    return page.take(size)!;
   }
 }
 
@@ -55,13 +49,14 @@ class ArenaPage {
   /** Written by `take` and `give`: how many ranges hold words. */
   private held = 0;
 
-  constructor(readonly buffer: WebGLBuffer) {}
+  constructor(private readonly buffer: WebGLBuffer) {}
 
-  /** The start of a free range of `size`, or nothing when the page has no room. */
-  take(size: number): number | undefined {
+  /** A free range of `size`, or nothing when the page has no room. */
+  take(size: number): ArenaRange | undefined {
     const at = this.freed.get(size)?.pop() ?? this.next(size);
-    if (at !== undefined) this.held++;
-    return at;
+    if (at === undefined) return undefined;
+    this.held++;
+    return { buffer: this.buffer, at, remove: () => this.give(at, size) };
   }
 
   private next(size: number): number | undefined {
@@ -72,7 +67,7 @@ class ArenaPage {
   }
 
   /** The last range given back frees the page for any size. */
-  give(at: number, size: number): void {
+  private give(at: number, size: number): void {
     this.held--;
     if (this.held === 0) {
       this.top = 0;

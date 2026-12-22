@@ -197,7 +197,7 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     for (let index = 0; index < points.length; index++) {
       const point = points[index]!;
       if (context.bound[point] === buffer && context.boundAt[point] === at) continue;
-      if (words.slots < this.slots) gl.bindBufferRange(gl.UNIFORM_BUFFER, point, buffer, at, blockBytes);
+      if (held.isInPage) gl.bindBufferRange(gl.UNIFORM_BUFFER, point, buffer, at, blockBytes);
       else gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
       context.bound[point] = buffer;
       context.boundAt[point] = at;
@@ -353,7 +353,8 @@ const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>()
 
 /** A block's words on one context: their buffer or an arena range, and each binding material's release. */
 interface HeldBuffer extends ArenaRange {
-  readonly remove: () => void;
+  /** Where the words were placed, not how much of a block they fill: a later block may differ in size. */
+  readonly isInPage: boolean;
   version: number;
   /** Weak: `collected` holds this record while the words live, and a material can reach its words. */
   readonly materials: Set<WeakRef<THREE.Material>>;
@@ -409,33 +410,27 @@ function upload(
  */
 function hold(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords, blockBytes: number) {
   const bytes = words.words.byteLength;
-  const held =
-    bytes < blockBytes ? holdRange((blocks.arena ??= new BlockArena(gl)), bytes) : holdBuffer(gl, bytes);
+  const isInPage = bytes < blockBytes;
+  const range = isInPage
+    ? (blocks.arena ??= new BlockArena(gl)).place(bytes, blockBytes)
+    : ownBuffer(gl, bytes);
+  const held: HeldBuffer = {
+    ...range,
+    isInPage,
+    version: Number.NaN,
+    materials: new Set(),
+    releases: new WeakMap(),
+  };
   blocks.buffers.set(words, held);
   blocks.collected.register(words, held, held);
   return held;
 }
 
 /** @notPerFrame a block's words take their buffer once */
-function holdBuffer(gl: WebGL2RenderingContext, bytes: number): HeldBuffer {
+function ownBuffer(gl: WebGL2RenderingContext, bytes: number): ArenaRange {
   const buffer = allocated(gl, bytes);
-  return heldAt({ buffer, at: 0 }, deletionOf(gl, 'deleteBuffer', buffer));
+  return { buffer, at: 0, remove: deletionOf(gl, 'deleteBuffer', buffer) };
 }
-
-/** @notPerFrame a block's words take their range once */
-function holdRange(arena: BlockArena, bytes: number): HeldBuffer {
-  const range = arena.place(bytes);
-  return heldAt(range, () => arena.release(range, bytes));
-}
-
-const heldAt = ({ buffer, at }: ArenaRange, remove: () => void): HeldBuffer => ({
-  buffer,
-  at,
-  remove,
-  version: Number.NaN,
-  materials: new Set(),
-  releases: new WeakMap(),
-});
 
 /**
  * Deletes the buffer when the last material that binds it is disposed: one block may serve many.
