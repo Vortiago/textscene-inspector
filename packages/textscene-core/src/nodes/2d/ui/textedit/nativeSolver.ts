@@ -192,6 +192,8 @@ export function shapeTextEditLines(
       fontSizePx,
       boxWidthPx: mode === AutowrapMode.AUTOWRAP_OFF ? 0 : wrapWidthPx,
       autowrapMode: mode,
+      // No BREAK_TRIM_*_EDGE_SPACES flag (text_edit.cpp:8550-8564).
+      autowrapTrimFlags: 0,
       lineSpacingPx: 0,
       fontMetrics,
       tabStopsPx,

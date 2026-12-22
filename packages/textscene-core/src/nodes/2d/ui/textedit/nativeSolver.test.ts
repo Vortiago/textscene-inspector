@@ -179,6 +179,21 @@ describe('shapeTextEditLines', () => {
     expect(result.map((l) => l.startRow)).toEqual([0, 1, 2]);
     expect(result[1]!.layout.lines[0]!.glyphs).toHaveLength(0);
   });
+  it.each([1, 2, 3])(
+    'keeps the spaces at a soft wrap under autowrap %i (text_edit.cpp:8550-8564)',
+    (mode) => {
+      const [entry] = shapeTextEditLines(['Hello,  World! Again'], {
+        fontSizePx: 16,
+        fontMetrics: OPEN_SANS_FONT_METRICS,
+        wrapMode: 1,
+        autowrapMode: mode,
+        wrapWidthPx: 70,
+      });
+      const rows = entry!.layout.lines.map((line) => line.text);
+      expect(rows.length).toBeGreaterThan(1);
+      expect(rows.join('')).toBe('Hello,  World! Again');
+    }
+  );
   it('wraps a long line into multiple rows only when wrap_mode is BOUNDARY(1)', () => {
     const longLine = 'a repeated word wrap word wrap word wrap word wrap';
     const unwrapped = shapeTextEditLines([longLine], {
