@@ -17,7 +17,7 @@ import type { SurfaceLod } from '../resources/meshes/surfaceLods';
 import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 
-/** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
+/** Pass each `Object3D` hook as a separate prop because the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
   intersectsFrustum: THREE.Object3D['intersectsFrustum'];
   onBeforeRender: THREE.Object3D['onBeforeRender'];

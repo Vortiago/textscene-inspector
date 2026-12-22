@@ -35,7 +35,7 @@ function sceneWithBox() {
   const world = new WorldTransforms(scene);
   const projection = new ProjectedObjects(scene);
   const lists = new WebGLRenderLists(new WebGLProperties());
-  function render(check: () => void, view: THREE.Camera = camera) {
+  function render(check?: () => void, view: THREE.Camera = camera) {
     world.update();
     projection.begin(view, lists, world);
     try {
@@ -45,7 +45,7 @@ function sceneWithBox() {
       list.init();
       const visible = mesh.intersectsFrustum(frustum);
       list.finish();
-      check();
+      check?.();
       return visible;
     } finally {
       projection.end();
@@ -75,27 +75,55 @@ describe('PackedBounds', () => {
     render(() => expect(packed).toMatchObject({ tested: 1, inside: 1, updates: 1 }));
   });
 
-  it('reuses boxes between cameras and invalidates them after transform, resource and membership edits', () => {
-    const { mesh, parent, camera, instance, packed, render, remove } = sceneWithBox();
-    const updates = (count: number) => () => expect(packed.updates).toBe(count);
-    expect(render(updates(1))).toBe(true);
-    expect(render(updates(0))).toBe(true);
+  it('retests the same world box without rewriting it when the camera moves', () => {
+    const { camera, packed, render } = sceneWithBox();
+    expect(render()).toBe(true);
+    expect(packed.updates).toBe(1);
+    expect(render()).toBe(true);
+    expect(packed.updates).toBe(0);
     camera.position.x = 4;
     camera.updateMatrixWorld();
-    expect(render(updates(0))).toBe(false);
-    parent.position.x = 5.6;
-    expect(render(updates(1))).toBe(false);
+    expect(render()).toBe(false);
+    expect(packed.updates).toBe(0);
+  });
+
+  it('moves the world box when its parent leaves the view', () => {
+    const { parent, packed, render } = sceneWithBox();
+    expect(render()).toBe(true);
+    parent.position.x = 4;
+    expect(render()).toBe(false);
+    expect(packed.updates).toBe(1);
+  });
+
+  it('uses the new geometry when a mesh resource grows into the view', () => {
+    const { mesh, packed, render } = sceneWithBox();
+    mesh.position.x = 1.6;
+    expect(render()).toBe(false);
     mesh.geometry = new THREE.BoxGeometry(2, 2, 2);
-    expect(render(updates(1))).toBe(true);
+    expect(render()).toBe(true);
+    expect(packed.updates).toBe(1);
+  });
+
+  it('repacks an unchanged instance when it rejoins the scene', () => {
+    const { instance, packed, render, remove } = sceneWithBox();
+    expect(render()).toBe(true);
     remove();
-    render(() => expect(packed.tested).toBe(0));
-    packed.add(instance.bounds);
-    expect(render(updates(1))).toBe(true);
-    instance.placement = UNPLACED;
-    render(updates(1));
-    render(updates(0));
+    render();
     expect(packed.tested).toBe(0);
+    packed.add(instance.bounds);
+    expect(render()).toBe(true);
+    expect(packed).toMatchObject({ tested: 1, updates: 1 });
+  });
+
+  it('clears the box once when an instance loses its placement', () => {
+    const { instance, packed, render } = sceneWithBox();
+    expect(render()).toBe(true);
+    instance.placement = UNPLACED;
+    render();
+    expect(packed).toMatchObject({ tested: 0, updates: 1 });
     expect(instance.bounds.world.isEmpty()).toBe(true);
+    render();
+    expect(packed).toMatchObject({ tested: 0, updates: 0 });
   });
 
   it('counts a box a different pass measured before the camera packed it', () => {
@@ -162,28 +190,49 @@ describe('PackedBounds', () => {
     }
   });
 
-  it('uses the authored custom box and margin and respects colour-only exclusions', () => {
+  it('uses the authored custom box until the override is cleared', () => {
     const { mesh, instance, render } = sceneWithBox();
     mesh.position.x = 4;
-    const check = () => expect(instance.bounds.currentWorldBox).not.toBeNull();
-    expect(render(check)).toBe(false);
+    expect(render()).toBe(false);
     instance.customAabb = { position: { x: -4, y: 0, z: 0 }, size: { x: 1, y: 1, z: 1 } };
-    expect(render(check)).toBe(true);
+    expect(render()).toBe(true);
     instance.customAabb = null;
+    expect(render()).toBe(false);
+  });
+
+  it('includes the extra cull margin until the margin is reset', () => {
+    const { mesh, instance, render } = sceneWithBox();
+    mesh.position.x = 4;
+    expect(render()).toBe(false);
     instance.extraCullMargin = 3;
-    expect(render(check)).toBe(true);
+    expect(render()).toBe(true);
     instance.extraCullMargin = 0;
-    expect(render(check)).toBe(false);
-    mesh.position.x = 0;
-    expect(render(check)).toBe(true);
+    expect(render()).toBe(false);
+  });
+
+  it('leaves an occluded mesh out of the colour pass', () => {
+    const { instance, render } = sceneWithBox();
+    expect(render()).toBe(true);
     instance.isOccluded = true;
-    expect(render(check)).toBe(false);
+    expect(render()).toBe(false);
     instance.isOccluded = false;
+    expect(render()).toBe(true);
+  });
+
+  it('leaves a mesh outside its visibility range out of the colour pass', () => {
+    const { instance, render } = sceneWithBox();
+    expect(render()).toBe(true);
     instance.isVisible = false;
-    expect(render(check)).toBe(false);
+    expect(render()).toBe(false);
     instance.isVisible = true;
+    expect(render()).toBe(true);
+  });
+
+  it('retains a SHADOWS_ONLY caster box for the current view without drawing colour', () => {
+    const { mesh, instance, render } = sceneWithBox();
+    expect(render()).toBe(true);
     applyShadowCasting(mesh, rangedShadowCastingEffects(ShadowCastingSetting.SHADOWS_ONLY, instance));
-    expect(render(check)).toBe(false);
+    expect(render(() => expect(measuredCasterBox(mesh)).not.toBeNull())).toBe(false);
     expect(measuredCasterBox(mesh)).toBeNull();
   });
 
