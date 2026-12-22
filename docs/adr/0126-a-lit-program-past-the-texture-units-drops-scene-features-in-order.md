@@ -25,6 +25,7 @@ A Forward+ program declares samplers for the sky radiance, the frame rows, the D
 - A device with the units a program needs draws every feature. At 32 units, the harness drops SSR only from a material that reads nearly every map under every Forward+ feature of Godot 4.6.3.
 - On a 16-unit device, a heavy scene draws each material lit, without the features that material dropped. A material that fits keeps every feature.
 - The first program past the limit builds once more for each set of features it drops. The next draw compiles the fitted program under its own key, once for each set of shown features.
+- When the scene's first visible reflection probe shows or its last one hides, each lit program compiles again under its new key, as it does for the scene's first decal.
 - A skinned, blend-shape or MultiMesh draw also reads samplers in its vertex stage, so it can drop a feature that its GPU could draw.
 - The normal-roughness prepass runs while the Environment turns on SSR, SSIL or SSAO, even when every material drops them.
 - Each render that a caller of the shader package passes to `specialiseSpatial` states `holdsReflectionProbes`. A render without it fails to type-check, and `specialiseSpatial` throws on it, so that a caller that binds probes never loses them with no error.

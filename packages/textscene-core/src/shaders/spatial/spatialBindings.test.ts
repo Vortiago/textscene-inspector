@@ -847,6 +847,17 @@ describe('the directional soft shadow specialisation', () => {
     // @ts-expect-error a render states whether its scene holds a visible reflection probe
     expect(() => specialiseSpatial(spatial, render)).toThrow('expected a render with holdsReflectionProbes');
   });
+
+  it('names the fields of a refused render, not their values, as a texture would write its whole image (edge case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+    const volume = { toJSON: () => 'every voxel' };
+    const render = { drawsDirectionalSoftShadows: false, directionalLights: [], volumetricFog: volume };
+
+    // @ts-expect-error a render states whether its scene holds a visible reflection probe
+    expect(() => specialiseSpatial(spatial, render)).toThrow(
+      'expected a render with holdsReflectionProbes, got the fields drawsDirectionalSoftShadows, directionalLights, volumetricFog'
+    );
+  });
 });
 
 describe('the shadow quality specialisation', () => {

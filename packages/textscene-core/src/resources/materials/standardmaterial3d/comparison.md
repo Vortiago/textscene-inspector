@@ -193,6 +193,7 @@ A program past the device's texture units drops scene features for its material,
 
 - **Approximated** On a 16-unit device, as Chrome is on Direct3D 11 and on Metal, a material draws without the scene features it drops.
 - **Not drawn** A material whose program passes the device's texture units in one stage with every scene feature dropped draws nothing, where Godot's Forward+ renderer draws it.
+- **Approximated** The sun's soft shadow leaves a few scattered pixels of the floor a little lighter or darker than Godot's.
 
 ## Linting
 

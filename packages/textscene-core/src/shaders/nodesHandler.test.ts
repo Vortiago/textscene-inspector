@@ -8,7 +8,8 @@ import { builtProgram } from './generatedShader.testkit';
 import { installNodesHandler } from './nodesHandler';
 import { specialiseSpatial } from './spatial/spatialBindings';
 import { EVERY_FEATURE, litSpatial } from './spatial/textureUnitFit.testkit';
-import { HARNESS_UNITS, MIN_SAMPLERS, samplersOf } from './template/programLimits.testkit';
+import { HARNESS_UNITS, MIN_SAMPLERS, unitsOf } from './template/programLimits.testkit';
+import { transpileSpatial, type TranspiledSpatial } from './spatial/transpileSpatial';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
 import { drawnRepeatOf, RepeatedDraw } from './pipeline/repeats/repeatedDraw';
@@ -392,6 +393,29 @@ function materialRebuilding(rebuilds: number): BoundNodeMaterial {
 const countsHandedTo = (material: BoundNodeMaterial) =>
   vi.mocked(material.onOverTextureUnits!).mock.calls.map(([samplers, limit]) => [samplers, limit]);
 
+/** A spatial shader that reads one sampler in its vertex and its fragment stage. */
+const SAMPLED_IN_BOTH_STAGES = `shader_type spatial;
+uniform sampler2D height;
+void vertex() { VERTEX.y += texture(height, UV).r; }
+void fragment() { ALBEDO = texture(height, UV).rgb; }`;
+
+/** The units that the nodes handler hands `spatial` under every feature, on a 16-unit device. */
+function unitsHandedFor(spatial: TranspiledSpatial): number {
+  specialiseSpatial(spatial, EVERY_FEATURE);
+  spatial.material.onOverTextureUnits = vi.fn(() => true);
+  vi.spyOn(WebGLNodesHandler.prototype, 'build').mockImplementation((built) => {
+    Object.assign(built, { _latestBuilder: builtProgram(built) });
+  });
+  buildOnDevice(spatial.material);
+  return vi.mocked(spatial.material.onOverTextureUnits).mock.calls[0]![0];
+}
+
+/** The units the program of `spatial` takes when it links, from its GLSL. */
+function unitsLinkedFor(spatial: TranspiledSpatial): number {
+  const builder = builtProgram(spatial.material);
+  return unitsOf(builder.vertexShader ?? '', builder.fragmentShader ?? '');
+}
+
 describe('a program past the texture units of the device', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -464,20 +488,16 @@ describe('a program past the texture units of the device', () => {
     expect(countsHandedTo(material)).toEqual([[18, MIN_SAMPLERS]]);
   });
 
-  it('counts the samplers that the GLSL of a transpiled lit program declares', () => {
+  it('counts the units that the GLSL of a transpiled lit program takes', () => {
     const spatial = litSpatial();
-    specialiseSpatial(spatial, EVERY_FEATURE);
-    spatial.material.onOverTextureUnits = vi.fn(() => true);
-    let declared = 0;
-    vi.spyOn(WebGLNodesHandler.prototype, 'build').mockImplementation((built) => {
-      const builder = builtProgram(built);
-      declared = samplersOf(builder.vertexShader ?? '') + samplersOf(builder.fragmentShader ?? '');
-      Object.assign(built, { _latestBuilder: builder });
-    });
 
-    buildOnDevice(spatial.material);
+    expect(unitsHandedFor(spatial)).toEqual(unitsLinkedFor(spatial));
+  });
 
-    expect(countsHandedTo(spatial.material)).toEqual([[declared, MIN_SAMPLERS]]);
+  it('counts a sampler that both stages read as one unit, as the link makes it one uniform', () => {
+    const spatial = transpileSpatial(SAMPLED_IN_BOTH_STAGES);
+
+    expect(unitsHandedFor(spatial)).toEqual(unitsLinkedFor(spatial));
   });
 
   it('builds a transpiled material with nothing to drop once (edge case)', () => {

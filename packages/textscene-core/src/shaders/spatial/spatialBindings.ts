@@ -345,6 +345,14 @@ export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialS
   spatial.bindings.write(spatial, scene);
 }
 
+// Names, not values: JSON of a texture in the render would hold its whole image.
+function fieldsOf(render: unknown): string {
+  if (typeof render !== 'object' || render === null) return String(render);
+  let fields = '';
+  for (const field in render) fields += fields ? `, ${field}` : field;
+  return `the fields ${fields}`;
+}
+
 /**
  * Writes the specialisations of `spatial`, which pick the colour pass's program.
  * @perFrame
@@ -352,13 +360,13 @@ export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialS
 export function specialiseSpatial(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   // A JavaScript caller that passes the fog alone would drop the fog bit with no type error.
   if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
-    throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${JSON.stringify(render)}`);
+    throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${fieldsOf(render)}`);
   }
   if (!Array.isArray(render.directionalLights)) {
-    throw new Error(`expected a render with directionalLights, got ${JSON.stringify(render)}`);
+    throw new Error(`expected a render with directionalLights, got ${fieldsOf(render)}`);
   }
   if (typeof render.holdsReflectionProbes !== 'boolean') {
-    throw new Error(`expected a render with holdsReflectionProbes, got ${JSON.stringify(render)}`);
+    throw new Error(`expected a render with holdsReflectionProbes, got ${fieldsOf(render)}`);
   }
   spatial.bindings.specialise?.(spatial, render);
 }
