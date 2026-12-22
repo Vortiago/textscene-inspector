@@ -22,7 +22,8 @@ import { fixtureUrl } from './fixtureUrl.mjs';
 import { findCanvas2DFrame } from './viewportProbes.mjs';
 import { targetShooter } from './targetShot.mjs';
 import { workerFrameGate } from './workerFrames.mjs';
-import { writeFileSync } from 'node:fs';
+import { compareImages } from '../imageDelta.mjs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 
 /**
@@ -261,5 +262,11 @@ export function writeCaptureImage(path, buffer, what) {
         'capture; a node that draws nothing belongs on a `visual: false` sheet.'
     );
   }
+  writeChangedImage(path, buffer);
+}
+
+/** Writes `buffer` unless `path` holds the same pixels, as two PNG encoders give one picture other bytes. */
+export function writeChangedImage(path, buffer) {
+  if (existsSync(path) && compareImages(readFileSync(path), buffer).changedPixels === 0) return;
   writeFileSync(path, buffer);
 }

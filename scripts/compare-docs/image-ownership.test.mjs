@@ -67,6 +67,15 @@ describe('every published image goes through the guarded writer', () => {
     expect(raw).toEqual([]);
   });
 
+  it.each(['recapture/godotSide.mjs', 'capture-complex.mjs'])(
+    '%s never lets Godot write over a published image, whose pixels may be the same',
+    (file) => {
+      const source = readFileSync(join(here, file), 'utf8');
+      expect(source).toContain('renderReferenceImage(');
+      expect(source).not.toMatch(/\brenderReference\(/);
+    }
+  );
+
   /**
    * The cause: the first WebGL context in a fresh SwiftShader process can die
    * under load, so it is spent on a throwaway page. `withPreviewBrowser` spends

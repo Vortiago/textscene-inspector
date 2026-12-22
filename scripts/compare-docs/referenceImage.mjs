@@ -1,0 +1,18 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { renderReference } from '../godot-ref/run.mjs';
+import { writeChangedImage } from '../visual/preview/capture.mjs';
+
+/** `renderReference` into a scratch folder, so the file at `out` changes only when its pixels do. */
+export async function renderReferenceImage({ out, ...options }) {
+  const scratch = await mkdtemp(join(tmpdir(), 'reference-image-'));
+  try {
+    const drawn = join(scratch, basename(out));
+    const { mode } = await renderReference({ ...options, out: drawn });
+    writeChangedImage(out, await readFile(drawn));
+    return { mode };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}

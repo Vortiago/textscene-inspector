@@ -535,6 +535,25 @@ describe('a dead GL context cannot be written as a capture', () => {
     expect(readFileSync(out).equals(buffer)).toBe(true);
   });
 
+  it('leaves a file with the same pixels alone, whose bytes another encoder wrote', () => {
+    const out = join(scratch, 'kept.png');
+    const committed = PNG.sync.write(PNG.sync.read(inkedPng()), { deflateLevel: 0 });
+    writeFileSync(out, committed);
+    writeCaptureImage(out, inkedPng(), 'unit-thing ours');
+    expect(readFileSync(out).equals(committed)).toBe(true);
+  });
+
+  it('replaces a file whose capture moved one channel by one step, or changed size', () => {
+    const out = join(scratch, 'moved.png');
+    const moved = PNG.sync.read(inkedPng());
+    moved.data[1] += 1;
+    for (const buffer of [PNG.sync.write(moved), inkedPng(64, 64)]) {
+      writeFileSync(out, inkedPng());
+      writeCaptureImage(out, buffer, 'unit-thing ours');
+      expect(readFileSync(out).equals(buffer)).toBe(true);
+    }
+  });
+
   it('treats a single differing pixel as ink — the guard is for dead frames, not sparse ones', () => {
     expect(isUniformImage(inkedPng(64, 64))).toBe(false);
     expect(isUniformImage(uniformPng(64, 64))).toBe(true);

@@ -66,6 +66,8 @@ so the driver picks the byte. In float32, 0.3 × 255 is exactly 76.5, a tie.
 
 `pnpm ref:godot` renders on lavapipe, Mesa's software Vulkan driver, and every capture that measures against Godot renders on it too: Chromium runs ANGLE's Vulkan backend over lavapipe (`launchGodotComparisonBrowser`). The visual goldens keep SwiftShader, so their baselines are equal on every host.
 
+A comparison picture can change with the Mesa version. Between 25.2.8 and 26.1.5, a lit 2D canvas moves by at most 2/255 in Godot, and the previewer moves with it. `pnpm recapture` leaves an image alone when its pixels stay the same.
+
 The two drivers rasterise differently. SwiftShader snaps each vertex to 1/16 px and lavapipe to 1/256 px, so a quad edge within 1/32 px of a pixel centre covers that pixel on one and not on the other. That gap shows as lone edge pixels, for example on a CPUParticles2D quad. The launch fails when WebGL does not report an llvmpipe renderer, and never falls back to SwiftShader.
 
 ## Why a sampled sRGB texture can read one step off in Godot

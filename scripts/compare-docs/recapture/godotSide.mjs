@@ -1,7 +1,7 @@
 /** The reference side: real Godot, one sheet image at a time. */
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { renderReference } from '../../godot-ref/run.mjs';
+import { renderReferenceImage } from '../referenceImage.mjs';
 import { IMAGES_DIR as IMAGES } from '../sheetSources.mjs';
 import { godotScenePath, imgPath, modePath } from './targets.mjs';
 
@@ -12,7 +12,7 @@ export async function captureGodot(targets) {
   for (const [i, t] of targets.entries()) {
     process.stdout.write(`[godot] ${i + 1}/${targets.length} ${t.image} … `);
     try {
-      const { mode } = await renderReference({
+      const { mode } = await renderReferenceImage({
         scene: godotScenePath(t.fixture),
         out: imgPath(t.image, 'godot'),
         sceneCamera: Boolean(t.camera),
