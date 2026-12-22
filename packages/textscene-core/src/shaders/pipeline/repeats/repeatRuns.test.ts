@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns';
 import { repeatedDrawOf, RepeatedDraws } from './repeatedDraw';
-import { setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
+import { repeatMaterialOf, setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat';
 
 const GEOMETRY = new THREE.BoxGeometry();
@@ -42,7 +42,9 @@ function drawsOf(meshes: readonly THREE.Mesh[]): RepeatableDraw[] {
       geometry: mesh.geometry,
     };
     const repeat = new SurfaceRepeat();
-    draw.repeat = fillSurfaceRepeat(repeat, draw, mesh.geometry, VIEW) ? repeat : null;
+    const rule = repeatMaterialOf(draw.material);
+    if (rule) fillSurfaceRepeat(repeat, rule, draw, mesh.geometry, VIEW);
+    draw.repeat = rule ? repeat : null;
     return draw;
   });
 }

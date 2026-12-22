@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
+import { repeatMaterialOf } from './repeatSources.js';
 import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
 
 /** three's list as its JavaScript has it: `push` takes the camera (r187 `WebGLRenderLists.js:122`). */
@@ -30,6 +31,7 @@ interface ListRepeats {
   readonly repeated: RepeatedDraws;
 }
 
+/** Written only by `installListRepeats`. An entry goes with its renderer. */
 const installed = new WeakSet<THREE.WebGLRenderer>();
 
 /** Each draw's repeat fields, kept with the item three reuses from render to render. */
@@ -122,7 +124,12 @@ function leaveUnrepeated(draws: readonly RepeatableDraw[]): void {
 function fillRepeats(draws: readonly RepeatableDraw[], view: RepeatView): void {
   for (let index = 0; index < draws.length; index++) {
     const draw = draws[index]!;
-    const repeat = repeatOf(draw);
-    draw.repeat = draw.geometry && fillSurfaceRepeat(repeat, draw, draw.geometry, view) ? repeat : null;
+    const rule = repeatMaterialOf(draw.material);
+    if (!rule || !draw.geometry) {
+      draw.repeat = null;
+      continue;
+    }
+    draw.repeat = repeatOf(draw);
+    fillSurfaceRepeat(draw.repeat, rule, draw, draw.geometry, view);
   }
 }

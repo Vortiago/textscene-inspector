@@ -133,6 +133,17 @@ describe('installListRepeats', () => {
     expect(run.members).toEqual([first, second]);
   });
 
+  it('fills no repeat fields for a draw whose material never repeats, on a reused item too', () => {
+    const [renderer, scene] = [rendererWithLists(), new THREE.Scene()];
+    const material = new THREE.MeshBasicMaterial();
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    sortedList(renderer, scene, [instanceAt(0, material)]);
+
+    const list = sortedList(renderer, scene, [instanceAt(0, new THREE.MeshBasicMaterial())]);
+
+    expect((list.opaque[0] as unknown as RepeatableDraw).repeat).toBeNull();
+  });
+
   it('clears the repeat fields a pooled item kept when it draws a transmissive surface next', () => {
     const renderer = rendererWithLists();
     const scene = new THREE.Scene();

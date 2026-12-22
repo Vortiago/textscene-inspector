@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
+import { repeatMaterialOf, setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import {
   fillSurfaceRepeat,
   REPEAT_LIGHTMAP,
@@ -8,6 +8,7 @@ import {
   REPEAT_SOFT_SHADOW,
   RepeatView,
   SurfaceRepeat,
+  type SurfaceDraw,
 } from './surfaceRepeat';
 
 const GEOMETRY = new THREE.BoxGeometry(2, 2, 2);
@@ -35,10 +36,16 @@ function instanceAt(z: number, drawn: THREE.Material, instance?: RepeatInstance)
   return mesh;
 }
 
-function filled(mesh: THREE.Mesh, view: RepeatView): SurfaceRepeat | null {
+/** Fills `repeat` by the rule of the draw's own material. */
+function fill(repeat: SurfaceRepeat, draw: SurfaceDraw, view: RepeatView): void {
+  const { geometry } = draw.object as THREE.Mesh;
+  fillSurfaceRepeat(repeat, repeatMaterialOf(draw.material)!, draw, geometry, view);
+}
+
+function filled(mesh: THREE.Mesh, view: RepeatView): SurfaceRepeat {
   const repeat = new SurfaceRepeat();
-  const draw = { object: mesh, material: mesh.material as THREE.Material, group: null };
-  return fillSurfaceRepeat(repeat, draw, mesh.geometry, view) ? repeat : null;
+  fill(repeat, { object: mesh, material: mesh.material as THREE.Material, group: null }, view);
+  return repeat;
 }
 
 function viewThrough(camera: THREE.Camera): RepeatView {
@@ -53,17 +60,13 @@ function viewThrough(camera: THREE.Camera): RepeatView {
 const PERSPECTIVE = viewThrough(new THREE.PerspectiveCamera(70, 1, 1, 161));
 
 describe('fillSurfaceRepeat', () => {
-  it('fills nothing for a material whose draws never repeat', () => {
-    expect(filled(instanceAt(-5, new THREE.MeshBasicMaterial()), PERSPECTIVE)).toBeNull();
-  });
-
   it.each([
     [-9, 0],
     [-11, 1],
     [-79, 7],
     [-500, 15],
   ])('puts an instance %d units ahead in depth layer %d of 16 over the far minus near', (z, layer) => {
-    expect(filled(instanceAt(z, material()), PERSPECTIVE)!.key.depthLayer).toBe(layer);
+    expect(filled(instanceAt(z, material()), PERSPECTIVE).key.depthLayer).toBe(layer);
   });
 
   it("measures depth from the instance's own box where it has one, as a custom AABB sets", () => {
@@ -74,25 +77,25 @@ describe('fillSurfaceRepeat', () => {
       worldBox: (box) => void box.copy(farBox),
     };
 
-    expect(filled(instanceAt(-9, material(), instance), PERSPECTIVE)!.key.depthLayer).toBe(7);
+    expect(filled(instanceAt(-9, material(), instance), PERSPECTIVE).key.depthLayer).toBe(7);
   });
 
   it('measures an orthogonal depth from the near plane to the box point nearest it', () => {
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 161);
 
     // The box's near face is 9 units ahead, 8 past the near plane: 8 * 16 / 160 is layer 0.
-    expect(filled(instanceAt(-10, material()), viewThrough(camera))!.key.depthLayer).toBe(0);
-    expect(filled(instanceAt(-12, material()), viewThrough(camera))!.key.depthLayer).toBe(1);
+    expect(filled(instanceAt(-10, material()), viewThrough(camera)).key.depthLayer).toBe(0);
+    expect(filled(instanceAt(-12, material()), viewThrough(camera)).key.depthLayer).toBe(1);
   });
 
   it('reads the flags the material gives the draw', () => {
-    const key = filled(instanceAt(-5, material(REPEAT_PROJECTOR | REPEAT_LIGHTMAP)), PERSPECTIVE)!.key;
+    const key = filled(instanceAt(-5, material(REPEAT_PROJECTOR | REPEAT_LIGHTMAP)), PERSPECTIVE).key;
 
     expect([key.usesProjector, key.usesLightmap, key.usesSoftShadow]).toEqual([true, true, false]);
   });
 
   it('reads the soft shadow flag', () => {
-    expect(filled(instanceAt(-5, material(REPEAT_SOFT_SHADOW)), PERSPECTIVE)!.key.usesSoftShadow).toBe(true);
+    expect(filled(instanceAt(-5, material(REPEAT_SOFT_SHADOW)), PERSPECTIVE).key.usesSoftShadow).toBe(true);
   });
 
   it("reads the instance's LOD and cull", () => {
@@ -101,7 +104,7 @@ describe('fillSurfaceRepeat', () => {
       lodIndex: () => 2,
       worldBox: (box: THREE.Box3) => void box.makeEmpty(),
     };
-    const repeat = filled(instanceAt(-5, material(), instance), PERSPECTIVE)!;
+    const repeat = filled(instanceAt(-5, material(), instance), PERSPECTIVE);
 
     expect([repeat.isDrawn, repeat.key.lodIndex]).toEqual([false, 2]);
   });
@@ -116,7 +119,7 @@ describe('fillSurfaceRepeat', () => {
       group: geometry.groups[3]!,
     };
 
-    fillSurfaceRepeat(repeat, draw, geometry, PERSPECTIVE);
+    fill(repeat, draw, PERSPECTIVE);
 
     expect(repeat.key.surfaceIndex).toBe(3);
   });
@@ -128,7 +131,7 @@ describe('fillSurfaceRepeat', () => {
 
     const indexes = geometry.groups.map((group) => {
       const repeat = new SurfaceRepeat();
-      fillSurfaceRepeat(repeat, { object: mesh, material: material(), group }, geometry, PERSPECTIVE);
+      fill(repeat, { object: mesh, material: material(), group }, PERSPECTIVE);
       return repeat.key.surfaceIndex;
     });
 
@@ -140,7 +143,7 @@ describe('fillSurfaceRepeat', () => {
     const mesh = new THREE.Mesh(geometry, [material(), material()]);
     const indexOfGroup = (group: THREE.GeometryGroup) => {
       const repeat = new SurfaceRepeat();
-      fillSurfaceRepeat(repeat, { object: mesh, material: material(), group }, geometry, PERSPECTIVE);
+      fill(repeat, { object: mesh, material: material(), group }, PERSPECTIVE);
       return repeat.key.surfaceIndex;
     };
     indexOfGroup(geometry.groups[0]!);
@@ -156,7 +159,7 @@ describe('fillSurfaceRepeat', () => {
     const mesh = new THREE.Mesh(geometry, material());
     const repeat = new SurfaceRepeat();
 
-    fillSurfaceRepeat(repeat, { object: mesh, material: mesh.material, group: null }, geometry, PERSPECTIVE);
+    fill(repeat, { object: mesh, material: mesh.material, group: null }, PERSPECTIVE);
 
     expect(repeat.key.surfaceIndex).not.toBe(0);
   });

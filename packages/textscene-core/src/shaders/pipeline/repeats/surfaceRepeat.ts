@@ -14,9 +14,9 @@ import { transformBox } from '../transformBox.js';
 import { isMirrored } from '../mirrored.js';
 import {
   repeatInstanceOf,
-  repeatMaterialOf,
   type RepeatFlags,
   type RepeatInstance,
+  type RepeatMaterial,
 } from './repeatSources.js';
 
 /** `RepeatFlags` bits, in `sort_key1` order (`render_forward_clustered.h:507-510`). */
@@ -99,22 +99,21 @@ const WHOLE_GEOMETRY = -1;
 const center = new THREE.Vector3();
 
 /**
- * False for a draw whose material never repeats.
+ * Fills a draw's repeat fields by the rule of its material.
  * @perFrame
  */
 export function fillSurfaceRepeat(
   repeat: SurfaceRepeat,
+  rule: RepeatMaterial,
   draw: SurfaceDraw,
   geometry: THREE.BufferGeometry,
   view: RepeatView
-): boolean {
-  const material = repeatMaterialOf(draw.material);
-  if (!material) return false;
+): void {
   const { object, group } = draw;
   const instance = repeatInstanceOf(object);
   const { key } = repeat;
-  repeat.capacity = material.capacity;
-  fillFlags(key, material.flagsOf(object, view.scene!));
+  repeat.capacity = rule.capacity;
+  fillFlags(key, rule.flagsOf(object, view.scene!));
   repeat.canRepeat = instance !== undefined && hasNoOwnBuffers(object, geometry);
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
@@ -123,7 +122,6 @@ export function fillSurfaceRepeat(
   repeat.isDrawn = instance?.isDrawn() ?? true;
   key.depthLayer = depthLayer(instanceDepth(repeat.box, view), view.zMax);
   key.lodIndex = instance?.lodIndex(geometry, group, view.width) ?? 0;
-  return true;
 }
 
 /**

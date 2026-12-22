@@ -48,6 +48,14 @@ describe('PrepassRepeats', () => {
     expect(surfaces.map((surface) => repeatedDrawOf(surface.geometry)?.members.length)).toEqual([2, 2]);
   });
 
+  it('fills no repeat fields for a surface whose material never repeats', () => {
+    const surfaces = [surfaceAt(0, new THREE.MeshBasicMaterial())];
+
+    new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
+
+    expect(surfaces[0]!.repeat).toBeNull();
+  });
+
   it('draws in the opaque order: priority, then shader and material rank, then the material', () => {
     const ranked = (priority: number, shaderRank: number, materialRank: number) => {
       const material = repeatingMaterial();

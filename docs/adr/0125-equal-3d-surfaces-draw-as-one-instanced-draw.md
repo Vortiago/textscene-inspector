@@ -9,7 +9,7 @@ Godot's Forward+ renderer sorts each render list by its keys. `_fill_instance_da
 
 Each element keeps its own record in the `instances` buffer, which the shader reads at `draw_call.instance_index + INSTANCE_INDEX`. The colour, alpha and shadow lists repeat (`:2799-2802`). So does the depth prepass, which draws the opaque list.
 
-Godot's occlusion demo draws 135 times a frame. The previewer drew 11,225 times, one draw for each surface of each instance, and each draw costs CPU time.
+Without repeats, the previewer draws once for each surface of each instance, and each draw costs CPU time.
 
 ## Decision
 
@@ -26,8 +26,7 @@ Godot's occlusion demo draws 135 times a frame. The previewer drew 11,225 times,
 
 ## Consequences
 
-- Every value-check scene is byte-identical before and after, and so are the occlusion demo cut and the `platformer-game` golden.
-- The draws fall towards Godot's counts. The occlusion demo cut draws 265 times where it drew 309, and its CPU time falls from 44 ms to 24 ms a frame.
-- Two departures change the draw count only. A run past 93 members draws again. Between equal keys the previewer orders by distance, where Godot's order is not fixed. So a mix of mirrored and unmirrored instances can draw a different number of times. A scene of 22 boxes draws 18 times, where Godot draws it 21 times.
+- Repeats change no pixel. The draw counts fall towards Godot's, and so does the CPU time of a frame with many equal surfaces.
+- Two departures change the draw count only. A run past 93 members draws again. Between equal keys the previewer orders by distance, where Godot's order is not fixed. So a mix of mirrored and unmirrored instances can draw a different number of times.
 - Shadow casters draw once each where Godot repeats them.
 - `sorting_offset` does not move a draw's depth layer, as the previewer reads it nowhere yet (#2634).

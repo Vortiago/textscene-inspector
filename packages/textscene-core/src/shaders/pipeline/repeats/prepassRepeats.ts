@@ -4,6 +4,7 @@ import type { Surface } from '../opaqueSurfaces.js';
 import { fillSortFields } from '../surfaceSortFields.js';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats } from './repeatRuns.js';
+import { repeatMaterialOf } from './repeatSources.js';
 import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js';
 
 /** Godot repeats in the prepass too (render_forward_clustered.cpp:1884). */
@@ -23,8 +24,13 @@ export class PrepassRepeats {
     view.width = renderer.domElement?.width ?? 0;
     for (let index = 0; index < surfaces.length; index++) {
       const surface = surfaces[index]!;
-      const repeat = (repeats[index] ??= new SurfaceRepeat());
-      surface.repeat = fillSurfaceRepeat(repeat, surface, surface.geometry, view) ? repeat : null;
+      const rule = repeatMaterialOf(surface.material);
+      if (!rule) {
+        surface.repeat = null;
+        continue;
+      }
+      surface.repeat = repeats[index] ??= new SurfaceRepeat();
+      fillSurfaceRepeat(surface.repeat, rule, surface, surface.geometry, view);
     }
     fillSortFields(surfaces, camera);
     surfaces.sort(compareOpaqueOrder);
