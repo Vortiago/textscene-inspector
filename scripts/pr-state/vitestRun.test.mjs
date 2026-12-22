@@ -63,6 +63,16 @@ describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
     ]);
   });
 
+  it('gives the words of vitest for a file whose worker stops, as its result holds no reason', () => {
+    const root = folderWith({
+      'run.test.mjs': `it('draws', () => { process.kill(process.pid, 'SIGKILL'); });\n`,
+      'vitest.config.mjs': configWith(`pool: 'forks'`),
+    });
+    expect(runNamedTests([{ path: 'run.test.mjs', name: 'draws' }], root).testFaults).toEqual([
+      expect.stringMatching(/^run\.test\.mjs failed: [^]*Worker/),
+    ]);
+  });
+
   it('gives a file that fails after its last case as a fault', () => {
     const suite = `afterAll(() => { throw new Error('a scene is kept'); });\nit('draws', () => {});\n`;
     const root = folderWith({ 'run.test.mjs': suite, 'vitest.config.mjs': PLAIN_CONFIG });

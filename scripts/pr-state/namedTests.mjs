@@ -49,10 +49,13 @@ const fullNamesOf = (assertions, wanted) =>
 /**
  * What a vitest run says of each file: the cases that passed, and a fault for a file that failed.
  *
- * @param {string} json - what `vitest run --reporter=json` writes.
+ * @param {object} run
+ * @param {string} run.json - what `vitest run --reporter=json` writes.
+ * @param {string} run.words - what the run writes on stderr: the reason of a file whose worker stopped.
+ * @param {string} run.root
  * @returns {{ passedCases: Map<string, string[]>, testFaults: string[] }}
  */
-export function testResults(json, root) {
+export function testResults({ json, words, root }) {
   const files = JSON.parse(json).testResults.map(({ name, ...file }) => ({
     path: relative(root, name).split(sep).join('/'),
     ...file,
@@ -66,7 +69,7 @@ export function testResults(json, root) {
       .filter(({ status }) => status === 'failed')
       .map(({ path, assertionResults, message }) => {
         const failed = fullNamesOf(assertionResults, 'failed');
-        return `${path} failed: ${failed.length > 0 ? failed.join(', ') : message}`;
+        return `${path} failed: ${failed.join(', ') || message || words}`;
       }),
   };
 }

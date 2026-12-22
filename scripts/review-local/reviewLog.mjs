@@ -78,6 +78,7 @@ const findingsOf = (review) =>
     place: finding.line ? `${finding.path}:${finding.line}` : finding.path,
     commit: review.commit,
     isOnChangedLine: finding.isOnChangedLine,
+    isPreExisting: finding.severity === 'pre_existing',
     needsRow: finding.severity !== 'nit',
     severity: finding.severity,
     summary: finding.summary,

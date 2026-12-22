@@ -29,6 +29,7 @@ describe('parseReviewComments', () => {
         place: 'a/repeatedDraw.ts:66',
         commit: '0292412aba20',
         isOnGitHub: true,
+        isPreExisting: false,
         lines: { path: 'a/repeatedDraw.ts', first: 66, last: 66 },
         needsRow: true,
         url: 'https://github.com/o/r/pull/1#discussion_r4985001866',
@@ -50,6 +51,18 @@ describe('parseReviewComments', () => {
   ])('gives no lines for a comment on %s, whose numbers are not of the new file', (_, fields) => {
     expect(findingsOf(comment(fields))[0].lines).toBeNull();
   });
+
+  it.each([
+    ['Pre-existing: main keeps the scene too.', {}, true],
+    ['🟣 **Pre-existing**: main keeps the scene too.', {}, true],
+    ['Important: this is no pre-existing fault.', {}, false],
+    ['Pre-existing: main has it.', { user: { login: 'o' }, author_association: 'OWNER' }, false],
+  ])(
+    'reads from the severity of "%s" whether Claude found the fault on main',
+    (body, fields, isPreExisting) => {
+      expect(findingsOf(comment({ body, ...fields }))[0].isPreExisting).toBe(isPreExisting);
+    }
+  );
 
   it('places a comment on a whole file on its path (edge case)', () => {
     expect(findingsOf(comment({ original_line: null }))[0].place).toBe('a/repeatedDraw.ts');

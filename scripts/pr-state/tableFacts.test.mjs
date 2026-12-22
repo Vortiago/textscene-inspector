@@ -95,6 +95,21 @@ describe('gitFacts', () => {
       expect([isOnChangedLine(on(3, 4)), isOnChangedLine(on(3, 5))]).toEqual([false, true]);
     });
 
+    it('counts no line of a parent pull request that main took as one squashed commit', () => {
+      const { git, commit, factsNow } = pullRequest();
+      const parent = commit('parent.ts', 'draw\nguard\n');
+      const reviewed = commit('child.ts', 'mesh\n');
+      git('checkout', '-q', 'main');
+      git('merge', '-q', '--squash', parent);
+      git('commit', '-q', '-m', 'the parent');
+      git('update-ref', 'refs/remotes/origin/main', 'main');
+      git('checkout', '-q', 'topic');
+      git('merge', '-q', '--no-edit', 'main');
+      const isChanged = (path) =>
+        factsNow().isOnChangedLine({ commit: reviewed, lines: { path, first: 1, last: 1 } });
+      expect(['parent.ts', 'child.ts'].map(isChanged)).toEqual([false, true]);
+    });
+
     it('counts a comment with no lines, and one on a commit this clone lacks (edge case)', () => {
       const { isOnChangedLine, on } = changeWithAGap();
       expect(isOnChangedLine({ ...on(3, 3), lines: null })).toBe(true);

@@ -35,6 +35,21 @@ describe('staleNameFindings', () => {
     expect(staleNamesIn(`/** ${tag} */\nexport const draw = (scene) => scene;\n`)).toEqual([]);
   });
 
+  it.each([
+    ["@typedef {import('./sceneDrawer.mjs').SceneDrawer} SceneDrawer", ''],
+    ["@import { SceneDrawer } from './sceneDrawer.mjs'", ''],
+    ["@typedef {import('./sceneDrawer.mjs').SceneDrawer} SceneDrawer", 'export {};\n'],
+  ])('passes a moved name that "%s" declares', (tag, rest) => {
+    const base = 'class SceneDrawer {}\n';
+    const head = `/** ${tag} */\n\n/** @param {SceneDrawer} drawer */\nexport const draw = (drawer) => drawer;\n${rest}`;
+    expect(staleNameFindings('file.mjs', base, head)).toEqual([]);
+  });
+
+  it('fails a moved name that a parameter type alone still names', () => {
+    const head = '/** @param {SceneDrawer} drawer */\nexport const draw = (drawer) => drawer;\n';
+    expect(staleNameFindings('file.mjs', 'class SceneDrawer {}\n', head)).toHaveLength(1);
+  });
+
   it('passes a name the code still holds', () => {
     const head =
       '// `paintScene` draws the scene.\nfunction draw(scene) {\n  return paintScene(scene, 1);\n}\n';

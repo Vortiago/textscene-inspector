@@ -36,10 +36,12 @@ const PROVEN = ['fixed', 'declined', 'filed'];
 /** The root scripts whose output is a measurement. */
 const MEASURES = /^(?:ref|perf):|^(?:test:perf|check:bundle-size)$/;
 
-/** A command, then its number: a digit further on can be that of `2D` or of an issue. */
-const MEASUREMENT = /^`pnpm ([\w:-]+)[^`]*`: \d/;
+/** A command, then its number: `2D` is a word, and a digit further on can be that of an issue. */
+const MEASUREMENT = /^`pnpm (?:-\S+ |run )*([\w:-]+)[^`]*`: \d+(?!\d|D\b)/;
 
-const kindOf = ({ kind }) => kind.toLowerCase();
+const plain = (cell) => cell.replaceAll('`', '');
+
+const kindOf = ({ kind }) => plain(kind).toLowerCase();
 
 const passedCasesOf = (cell, { passedCases }) => {
   const reference = testReference(cell);
@@ -66,10 +68,13 @@ const isSameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
 const FAULT_OF_THIS_CHANGE = 'the finding is on or beside a line this pull request changes, so fix it here.';
 
+/** A port can carry a fault of main onto a new line, and then the reviewer says so, not the author. */
+const mustBeFixedHere = ({ isOnChangedLine, isPreExisting }) => isOnChangedLine && !isPreExisting;
+
 /** The fault of a row by its outcome, or null for one whose proof holds. */
 const PROOF_FAULT_OF = {
   fixed: ({ proof }, { commit }, { facts }) =>
-    facts.isLaterCommit(commit, proof.replaceAll('`', ''))
+    facts.isLaterCommit(commit, plain(proof))
       ? null
       : `a fixed finding names a commit the pull request adds after ${commit.slice(0, 8)}, found "${proof}".`,
 
@@ -78,22 +83,24 @@ const PROOF_FAULT_OF = {
       ? null
       : `a declined finding names a passed test, or a measurement as "\`pnpm <script>\`: <number>", found "${proof}".`,
 
-  filed: ({ proof }, { isOnChangedLine }, { facts }) => {
-    if (isOnChangedLine) return FAULT_OF_THIS_CHANGE;
+  filed: ({ proof }, finding, { facts }) => {
+    if (mustBeFixedHere(finding)) return FAULT_OF_THIS_CHANGE;
     const [, , path, line] = FILED_ON_MAIN.exec(proof) ?? [];
     return path && facts.isLineOnMain(path, Number(line))
       ? null
       : `a filed finding names its issue and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
   },
 
-  duplicate: ({ proof }, { commit, isOnChangedLine }, { findingOf, rowOf }) => {
-    const ref = proof.replaceAll('`', '');
-    const { outcome } = rowOf(ref) ?? {};
-    if (outcome === 'filed' && isOnChangedLine) return FAULT_OF_THIS_CHANGE;
-    const original = PROVEN.includes(outcome) ? findingOf(ref) : undefined;
-    return original && isSameCommit(original.commit, commit)
+  duplicate: ({ proof }, finding, { facts, findingOf, rowOf }) => {
+    const ref = plain(proof);
+    const row = rowOf(ref);
+    if (row?.outcome === 'filed' && mustBeFixedHere(finding)) return FAULT_OF_THIS_CHANGE;
+    const original = PROVEN.includes(row?.outcome) ? findingOf(ref) : undefined;
+    const isFixedSince = () =>
+      row.outcome === 'fixed' && facts.isLaterCommit(finding.commit, plain(row.proof));
+    return original && (isSameCommit(original.commit, finding.commit) || isFixedSince())
       ? null
-      : `a duplicate names a finding of the same commit that is fixed, declined or filed, found "${proof}".`;
+      : `a duplicate names a finding with a proof of its own, on the same commit or fixed since, found "${proof}".`;
   },
 };
 
@@ -150,11 +157,13 @@ function secondCheckFaults(rows) {
     .map(([kind]) => `"${kind}" has two rows under \`## Checks\`: name one suite that holds each case.`);
 }
 
+const counted = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
 function checkFault({ kind, count, fixedRefs, check }, { findingOf, facts }) {
   if (check === undefined) return `"${kind}" has ${count} findings and no row under \`## Checks\`.`;
   const cases = passedCasesOf(check, facts).length;
   if (cases < fixedRefs.length) {
-    return `The check of "${kind}" has ${cases} passed ${cases === 1 ? 'case' : 'cases'} for ${fixedRefs.length} fixed findings.`;
+    return `The check of "${kind}" has ${counted(cases, 'passed case')} for ${counted(fixedRefs.length, 'fixed finding')}.`;
   }
   const { path } = testReference(check);
   if (!facts.isChangedByPullRequest(path)) {

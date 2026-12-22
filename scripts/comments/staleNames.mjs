@@ -23,6 +23,12 @@ function declaredNames(sourceFile) {
   return names;
 }
 
+const declaresTypes = (tag) =>
+  ts.isJSDocImportTag(tag) || ts.isJSDocTypedefTag(tag) || ts.isJSDocCallbackTag(tag);
+
+/** The JSDoc tags of a node that import a type or declare one, which the tree holds apart from the code. */
+const typeDeclarationsOf = ({ jsDoc = [] }) => jsDoc.flatMap(({ tags = [] }) => tags.filter(declaresTypes));
+
 /** Every identifier of the code, and every word of its strings, which name code too. */
 function codeWords(sourceFile) {
   const words = new Set();
@@ -31,6 +37,7 @@ function codeWords(sourceFile) {
     else if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
       for (const [word] of node.text.matchAll(WORD)) words.add(word);
     }
+    typeDeclarationsOf(node).forEach(visit);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);

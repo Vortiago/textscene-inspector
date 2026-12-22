@@ -80,7 +80,12 @@ describe('casesNamed', () => {
 
 describe('testResults', () => {
   const assertion = (ancestorTitles, title, status) => ({ ancestorTitles, title, status });
-  const resultsOf = (...files) => testResults(JSON.stringify({ testResults: files }), '/repo');
+  const resultsOf = (...files) =>
+    testResults({
+      json: JSON.stringify({ testResults: files }),
+      words: 'the words of vitest',
+      root: '/repo',
+    });
   const FILE = {
     name: '/repo/a/b.test.ts',
     status: 'passed',
@@ -115,11 +120,16 @@ describe('testResults', () => {
     });
   });
 
+  it('gives the words of vitest for a file that fails with no failed case and no message', () => {
+    const file = { ...FILE, status: 'failed', assertionResults: [] };
+    expect(resultsOf(file).testFaults).toEqual(['a/b.test.ts failed: the words of vitest']);
+  });
+
   it('gives a file that ran no case an empty list (edge case)', () => {
     expect(resultsOf({ ...FILE, assertionResults: [] }).passedCases.get('a/b.test.ts')).toEqual([]);
   });
 
   it('throws on a report that does not read', () => {
-    expect(() => testResults('', '/repo')).toThrow(SyntaxError);
+    expect(() => testResults({ json: '', words: '', root: '/repo' })).toThrow(SyntaxError);
   });
 });

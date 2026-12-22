@@ -50,11 +50,12 @@ review needs none: the report lists it.
   `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason
   alone does not decline a finding.
-- `filed` names the issue and the line on main that holds the fault. A fault on a line that the pull
-  request adds, or next to one that it removes without a new one in its place, is never filed: fix it.
-- `duplicate` names a finding on the same commit whose row is `fixed`, `declined` or `filed`. The same
-  finding on a later commit is no duplicate, because the fix did not hold. A fault that is never filed
-  is no duplicate of a filed one either.
+- `filed` names the issue and the line on main that holds the fault. Fix a fault on a line that the pull
+  request adds, or next to one that it removes without a new one in its place. Such a fault is filed only
+  when the reviewer calls it pre-existing.
+- `duplicate` names a finding whose row is `fixed`, `declined` or `filed`. Both are on one commit, or the
+  fix came after both. The same finding on a commit that holds the fix is no duplicate, because the fix
+  did not hold. A fault that you cannot file is no duplicate of a filed one either.
 
 `Kind` is what a check could find: `merge rule`, `nested render`, `memory`. Give two findings one kind
 when one check would find both. The kind `text` is for the words of a comment or a document. It needs no

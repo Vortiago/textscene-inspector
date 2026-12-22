@@ -52,6 +52,7 @@ describe('localFindings', () => {
         place: 'a/one.ts:7',
         commit: '0292412aba20edaad97f87a4e85ecff6825136b1',
         isOnChangedLine: true,
+        isPreExisting: false,
         needsRow: false,
         severity: 'nit',
         summary: 'It counts twice.',
@@ -78,11 +79,11 @@ describe('localFindings', () => {
   });
 
   it.each([
-    ['important', true],
-    ['pre_existing', true],
-    ['nit', false],
-  ])('says whether a finding needs a row: %s, %s', (severity, needsRow) => {
-    expect(localFindings([review({ findings: [finding({ severity })] })])[0].needsRow).toBe(needsRow);
+    ['important', { needsRow: true, isPreExisting: false }],
+    ['pre_existing', { needsRow: true, isPreExisting: true }],
+    ['nit', { needsRow: false, isPreExisting: false }],
+  ])('says of the severity %s whether it needs a row and whether main has the fault', (severity, fields) => {
+    expect(localFindings([review({ findings: [finding({ severity })] })])[0]).toMatchObject(fields);
   });
 });
 

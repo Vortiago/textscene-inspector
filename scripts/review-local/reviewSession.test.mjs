@@ -136,6 +136,15 @@ describe('parseReviewAnswer', () => {
     expect(() => parseReviewAnswer(answer({ result }))).toThrow('It counts twice. Fix: count once.');
   });
 
+  it('reads the indented list of a bullet, not one that the report quotes before it', () => {
+    const list = report([reported])
+      .split('\n')
+      .map((line) => `  ${line}`)
+      .join('\n');
+    const result = `It gives\n\`\`\`json\n[]\n\`\`\`\n- Findings:\n${list}`;
+    expect(parseReviewAnswer(answer({ result }))).toHaveLength(1);
+  });
+
   it.each([
     ['on an indented line', `[\n  ${JSON.stringify(reported)}]\n\nRead every file.`],
     ['before a space', `[\n  ${JSON.stringify(reported)}\n] \n\nRead every file.`],
@@ -184,7 +193,11 @@ describe('parseReviewAnswer', () => {
       answer({ subtype: 'error_max_turns', result: undefined, errors: ['Reached maximum number of turns'] }),
       'Reached maximum number of turns',
     ],
-    ['a review with no list of findings', answer({ result: 'Looks good.' }), 'no list of findings'],
+    [
+      'a review with no list of findings, with its last words',
+      answer({ result: `${'A long report. '.repeat(20)}It counts twice.` }),
+      'It counts twice.',
+    ],
     [
       'a last list that does not read, whatever list comes before it',
       answer({ result: '[]\n\n[\n  { "file": "a.ts",\n]' }),

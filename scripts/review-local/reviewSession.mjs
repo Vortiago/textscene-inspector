@@ -61,8 +61,8 @@ export function reviewPrompt({ base, head, files }) {
   ].join('\n');
 }
 
-/** The line a JSON list starts on, in a block or alone. A Markdown link starts with a bracket too. */
-const LIST_START = /^\[\s*(?:[{\]]|$)/;
+/** The line a JSON list starts on, at any indent. A Markdown link starts with a bracket too. */
+const LIST_START = /^\s*\[\s*(?:[{\]]|$)/;
 
 /** What `/code-review` says of a review with no bar. A report about this file quotes it. */
 const BAR_LEFT_OUT = /(?<!["“]|`(?=REVIEW\.md ))REVIEW\.md\W{0,3}(?:wasn['’]t|was not) followed/;
@@ -101,7 +101,7 @@ function parseAnswer(text) {
   try {
     return resultOf(JSON.parse(text));
   } catch (error) {
-    throw new Error(`expected a JSON answer, got: ${text.slice(0, 200)}`, { cause: error });
+    throw new Error(`expected a JSON answer, got: ${text}`, { cause: error });
   }
 }
 
@@ -125,7 +125,7 @@ export function parseReviewAnswer(text) {
   if (isBarRefused || BAR_LEFT_OUT.test(words)) {
     throw new Error(`the review did not follow REVIEW.md: ${result}`);
   }
-  if (!list) throw new Error(`the review ended with no list of findings: ${result.slice(0, 200)}`);
+  if (!list) throw new Error(`the review ended with no list of findings: ${result}`);
   return findingsOf(list);
 }
 

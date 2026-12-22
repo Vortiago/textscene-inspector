@@ -45,8 +45,10 @@ function lineCountOnMain(path, head, run) {
 
 /** Tells whether the change up to a commit touches one of the lines, or has a gap beside them. */
 function changedRangeTest(base, commit, run) {
-  // The base of the commit itself: a later merge of main moves that of the head.
-  const isChanged = readChangedLines(run('merge-base', base, commit), commit, run);
+  // The first alone counts the lines of a squash-merged parent, and the second those that main changed since.
+  const starts = new Set([run('merge-base', base, commit), base]);
+  const tests = [...starts].map((start) => readChangedLines(start, commit, run));
+  const isChanged = (place) => tests.every((test) => test(place));
   return ({ path, first, last }) => {
     for (let line = first; line <= last; line += 1) if (isChanged({ path, line })) return true;
     return false;

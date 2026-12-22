@@ -183,6 +183,7 @@ describe('a declined finding', () => {
     ['a measurement', '`pnpm ref:diff scenes/a.tscn`: 0 px over 2/255'],
     ['a work budget', '`pnpm test:perf --scene glow`: 12 draws before and after'],
     ['a number with its unit', '`pnpm perf:record glow`: 1.1ms, and 2.4ms before'],
+    ['an option of pnpm before the script', '`pnpm -s run ref:diff scenes/a.tscn`: 0 px over 2/255'],
   ])('passes with %s', (_, proof) => {
     expect(faultsOfRow(`declined | ${proof}`)).toEqual([]);
   });
@@ -193,6 +194,7 @@ describe('a declined finding', () => {
     ['a command that measures nothing', '`pnpm build`: 0 errors'],
     ['a command the repository does not have', '`pnpm perf:guess`: 3 ms'],
     ['a command with no number', '`pnpm ref:diff scenes/a.tscn`: no difference'],
+    ['a word that starts with a digit', '`pnpm ref:diff scenes/a.tscn`: 2D scenes look the same'],
     ['a number that is not the result', '`pnpm ref:diff scenes/a.tscn` is not run, see #2650'],
   ])('fails with %s', (_, proof) => {
     const [fault] = faultsOfRow(`declined | ${proof}`);
@@ -211,6 +213,10 @@ describe('a filed finding', () => {
     expect(faultsOfRow(`filed | ${PROOF}`)).toEqual([
       '11: the finding is on or beside a line this pull request changes, so fix it here.',
     ]);
+  });
+
+  it('passes on a line the pull request added when the reviewer says that main has the fault', () => {
+    expect(faultsOfRow(`filed | ${PROOF}`, { comment: { isPreExisting: true } })).toEqual([]);
   });
 
   it('passes with a path of any character that git tracks', () => {
@@ -251,11 +257,17 @@ describe('a duplicate finding', () => {
     expect(faultsOf({ rows: { findings }, comments: [finding('11'), finding('12')] })).toEqual([]);
   });
 
-  it('fails for a finding of a later commit: the fix did not hold', () => {
+  it('fails for a finding of a commit that holds the fix: the fix did not hold', () => {
     const comments = [finding('11'), finding('12', { commit: 'c2' })];
-    expect(faultsOf({ rows, comments })).toEqual([
-      '12: a duplicate names a finding of the same commit that is fixed, declined or filed, found "11".',
+    const facts = { isLaterCommit: (commit) => commit === 'c1' };
+    expect(faultsOf({ rows, comments, facts })).toEqual([
+      '12: a duplicate names a finding with a proof of its own, on the same commit or fixed since, found "11".',
     ]);
+  });
+
+  it('passes for a finding of a later commit that the fix came after', () => {
+    const comments = [finding('11'), finding('12', { commit: 'c2' })];
+    expect(faultsOf({ rows, comments })).toEqual([]);
   });
 
   it('fails beside a filed finding for a fault on a line the pull request added', () => {
@@ -267,6 +279,15 @@ describe('a duplicate finding', () => {
     expect(faultsOf({ rows: { findings }, comments })).toEqual([
       '12: the finding is on or beside a line this pull request changes, so fix it here.',
     ]);
+  });
+
+  it('passes beside a filed finding when the reviewer says that main has the fault', () => {
+    const findings = [
+      '| 11 | an old draw is lost | nested render | filed | #12, on main at a/old.ts:3 |',
+      '| 12 | the same | nested render | duplicate | 11 |',
+    ];
+    const comments = [finding('11', { lines: OLD_LINE }), finding('12', { isPreExisting: true })];
+    expect(faultsOf({ rows: { findings }, comments })).toEqual([]);
   });
 
   it('fails when it names another duplicate, which proves nothing', () => {
@@ -309,6 +330,15 @@ describe('a kind with two findings', () => {
     const checks = ['| nested render | `a/nested.test.ts > a render inside a render > keeps a` |'];
     expect(faultsOf({ rows: { findings, checks }, comments })).toEqual([
       'The check of "nested render" has 1 passed case for 2 fixed findings.',
+    ]);
+  });
+
+  it('counts one kind for a cell with backticks and one without', () => {
+    const quoted = findings.map((row, at) =>
+      at === 0 ? row.replace('nested render', '`nested render`') : row
+    );
+    expect(faultsOf({ rows: { findings: quoted }, comments })).toEqual([
+      '"nested render" has 2 findings and no row under `## Checks`.',
     ]);
   });
 
@@ -358,6 +388,10 @@ describe('a kind with two findings', () => {
     const old = ['11', '12'].map((ref) => finding(ref, { lines: OLD_LINE }));
     const checks = ['| nested render | `a/nested.test.ts > a render inside a render > keeps a` |'];
     expect(faultsOf({ rows: { findings: [first, filed(12)], checks }, comments: old })).toEqual([]);
+    const lost = [`| nested render | \`a/nested.test.ts > another suite\` |`];
+    expect(faultsOf({ rows: { findings: [first, filed(12)], checks: lost }, comments: old })).toEqual([
+      'The check of "nested render" has 0 passed cases for 1 fixed finding.',
+    ]);
     expect(faultsOf({ rows: { findings: [first, filed(12)] }, comments: old })).toHaveLength(1);
     expect(faultsOf({ rows: { findings: [filed(11), filed(12)] }, comments: old })).toEqual([]);
   });

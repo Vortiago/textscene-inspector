@@ -15,11 +15,16 @@ import { CODEX_LOGIN } from './prState.mjs';
  * @property {boolean} [isOnGitHub] - whether a comment holds it, so that a fetch finds its commit.
  * @property {CoveredLines | null} [lines] - of a GitHub comment. Null counts as a changed line.
  * @property {boolean} [isOnChangedLine] - false only where the reviewer named lines the change left alone.
+ * @property {boolean} [isPreExisting] - whether the reviewer says that main has the fault too.
  * @property {boolean} [needsRow] - whether the table must say what was done with it.
  * @property {string} [url]
  */
 
-const REVIEWER_BOTS = new Set(['claude[bot]', CODEX_LOGIN]);
+const CLAUDE_LOGIN = 'claude[bot]';
+const REVIEWER_BOTS = new Set([CLAUDE_LOGIN, CODEX_LOGIN]);
+
+/** The severity of REVIEW.md that a Claude comment starts with, after an emoji and in bold or not. */
+const PRE_EXISTING = /^\W*Pre-existing\b/;
 
 /** The repository is public, so a passer-by's comment asks for no row. */
 const isReviewer = ({ user, author_association: association }) =>
@@ -33,7 +38,7 @@ function coveredLines(comment) {
 }
 
 /**
- * The findings of the reviewers' comments, replies left out. The words of a comment stay on GitHub.
+ * The findings of the reviewers' comments, replies left out: of a comment's words, its severity alone.
  *
  * @param {string} text - the comments, as `gh api --paginate --slurp` gives them.
  * @param {number} count - how many GitHub says there are: a page that does not arrive gives no error.
@@ -47,13 +52,22 @@ export function parseReviewComments(text, count) {
   return comments
     .filter((comment) => !comment.in_reply_to_id && isReviewer(comment))
     .map((comment) => {
-      const { id, user, path, original_line: line, original_commit_id: commit, html_url: url } = comment;
+      const {
+        id,
+        user,
+        body,
+        path,
+        original_line: line,
+        original_commit_id: commit,
+        html_url: url,
+      } = comment;
       return {
         ref: String(id),
         author: user.login,
         place: line ? `${path}:${line}` : path,
         commit,
         isOnGitHub: true,
+        isPreExisting: user.login === CLAUDE_LOGIN && PRE_EXISTING.test(body),
         lines: coveredLines(comment),
         needsRow: true,
         url,
