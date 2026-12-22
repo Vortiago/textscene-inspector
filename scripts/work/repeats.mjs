@@ -193,19 +193,21 @@ export function hasFixedLength(target, scope) {
   );
 }
 
-/** A number the source fixes: a literal, a `const` of one, or an import named in capitals. */
-function isFixedNumber(bound, scope) {
-  if (bound.type === 'Literal') return typeof bound.value === 'number';
-  if (bound.type !== 'Identifier') return false;
-  const definition = variableOf(bound, scope)?.defs[0];
-  if (definition?.type === 'ImportBinding') return isConstantTable(bound.name);
-  return (
-    definition?.type === 'Variable' &&
-    definition.parent.kind === 'const' &&
-    !!definition.node.init &&
-    isFixedNumber(unwrapped(definition.node.init), scope)
-  );
+/** The number the source fixes, or undefined. An import in capitals has an unknown size, read as Infinity. */
+function fixedNumberOf(node, scope) {
+  if (node.type === 'Literal') return typeof node.value === 'number' ? node.value : undefined;
+  if (node.type === 'UnaryExpression' && node.operator === '-') {
+    const negated = fixedNumberOf(unwrapped(node.argument), scope);
+    return negated === undefined ? undefined : -negated;
+  }
+  if (node.type !== 'Identifier') return undefined;
+  const definition = variableOf(node, scope)?.defs[0];
+  if (definition?.type === 'ImportBinding') return isConstantTable(node.name) ? Infinity : undefined;
+  const isConst = definition?.type === 'Variable' && definition.parent.kind === 'const';
+  return isConst && definition.node.init ? fixedNumberOf(unwrapped(definition.node.init), scope) : undefined;
 }
+
+const isFixedNumber = (node, scope) => fixedNumberOf(node, scope) !== undefined;
 
 /** The count in the `{ length: 4 }` that `Array.from` takes. */
 export const lengthKeyOf = (object) =>
@@ -216,14 +218,16 @@ function hasFixedLengthKey(object, scope) {
   return !!count && isFixedNumber(unwrapped(count), scope);
 }
 
-/** A step of a fixed size: `i++`, `++i`, or `i += <a fixed number>`. */
-function stepsByFixedAmount(update, scope) {
-  if (update?.type === 'UpdateExpression') return update.operator === '++';
-  return (
-    update?.type === 'AssignmentExpression' &&
-    update.operator === '+=' &&
-    isFixedNumber(unwrapped(update.right), scope)
-  );
+/** The steps that move a counter towards the bound of each test, as `i--` does for `i >= 0`. */
+const STEPS_UP = new Set(['++', '+=']);
+const STEPS_DOWN = new Set(['--', '-=']);
+const STEPS_TOWARDS_BOUND = { '<': STEPS_UP, '<=': STEPS_UP, '>': STEPS_DOWN, '>=': STEPS_DOWN };
+
+/** A step of a fixed size with an operator of `steps`. `i += -1` moves away from the bound of `i < 4`. */
+function stepsByFixedAmount(update, steps, scope) {
+  if (!steps.has(update?.operator)) return false;
+  if (update.type === 'UpdateExpression') return true;
+  return fixedNumberOf(unwrapped(update.right), scope) > 0;
 }
 
 /** The number each counter of a `for` head starts at must be fixed too, or the user sets the pass count. */
@@ -238,11 +242,12 @@ function startsAtFixedNumber(init, scope) {
 /** A counted loop from a fixed number to a constant by a fixed step, as in `round < MAX_ROUNDS`. */
 function countsToConstant(loop, scope) {
   const { test } = loop;
-  if (test?.type !== 'BinaryExpression' || !['<', '<='].includes(test.operator)) return false;
+  const steps = test?.type === 'BinaryExpression' ? STEPS_TOWARDS_BOUND[test.operator] : undefined;
   return (
+    !!steps &&
     isFixedNumber(unwrapped(test.right), scope) &&
     startsAtFixedNumber(loop.init, scope) &&
-    stepsByFixedAmount(loop.update, scope)
+    stepsByFixedAmount(loop.update, steps, scope)
   );
 }
 

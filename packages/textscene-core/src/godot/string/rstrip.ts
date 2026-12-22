@@ -3,14 +3,14 @@
  * @canonical Trim a trailing run of characters, without a backtracking regex
  */
 export function rstrip(text: string, chars: string): string {
-  const stripped = new Set(Array.from(chars, (char) => char.codePointAt(0)));
+  // A Set of a string holds its code points, so half a surrogate pair never matches a listed character.
+  const stripped = new Set(chars);
   let end = text.length;
   while (end > 0) {
     // Godot compares code points, so a surrogate pair is stripped whole or kept.
-    const pair = end > 1 ? text.codePointAt(end - 2)! : 0;
-    const isPair = pair > 0xffff;
-    if (!stripped.has(isPair ? pair : text.charCodeAt(end - 1))) break;
-    end -= isPair ? 2 : 1;
+    const start = end > 1 && text.codePointAt(end - 2)! > 0xffff ? end - 2 : end - 1;
+    if (!stripped.has(text.slice(start, end))) break;
+    end = start;
   }
   return text.slice(0, end);
 }

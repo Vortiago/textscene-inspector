@@ -22,6 +22,10 @@ describe('rstrip', () => {
     expect(rstrip('a🐀', '𝐀')).toBe('a🐀');
   });
 
+  it('keeps a lone surrogate that is half of a listed character', () => {
+    expect(rstrip('a\ude00', '😀')).toBe('a\ude00');
+  });
+
   it('takes linear time on a long run that does not end the text', () => {
     const text = `${'/'.repeat(200_000)}x`;
     expect(rstrip(text, '/')).toBe(text);

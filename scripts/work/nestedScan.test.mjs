@@ -371,6 +371,42 @@ const FORMS = [
     'for (let i = 0; i < N; i++) if (list.includes(xs[i])) n++;',
     REPORTED,
   ],
+  ['loop: counted down to a literal', 'for (let i = 3; i >= 0; i--) if (list.includes(xs[i])) n++;', ALLOWED],
+  [
+    'loop: counted down to a negative bound',
+    'for (let i = 8; i > -1; i -= 2) if (list.includes(xs[i])) n++;',
+    ALLOWED,
+  ],
+  [
+    'loop: counted down from a user length',
+    'for (let i = xs.length - 1; i >= 0; i--) if (list.includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted away from its bound',
+    'for (let i = 0; i < 4; i--) if (list.includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted away from its bound by a negative step',
+    'for (let i = 0; i < 4; i += -1) if (list.includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted away from its bound by a negative const',
+    'const STEP = -1; for (let i = 0; i < 4; i += STEP) if (list.includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted away from its bound by a negated import',
+    'for (let i = 0; i < 4; i += -KIND) if (list.includes(xs[i])) n++;',
+    REPORTED,
+  ],
+  [
+    'loop: counted by an imported step',
+    'for (let i = 0; i < 4; i += KIND) if (list.includes(xs[i])) n++;',
+    ALLOWED,
+  ],
   [
     'loop: counted from a user start',
     'for (let i = -count; i < 0; i++) if (list.includes(xs[i])) n++;',
