@@ -81,7 +81,7 @@ A named test that fails is a fault of the state file, whatever row names it.
 
 `pnpm review:local` starts one `/code-review` for each group of changed files, with the bar, the model and
 the effort of `.github/workflows/claude-review.yml`. A session has the read-only git and file tools of
-that workflow, and none that reaches GitHub. The command logs each finished group in `.review-local/`,
+that workflow, and the one fetch that brings it `REVIEW.md`. It writes nothing on GitHub. The command logs each finished group in `.review-local/`,
 with git's hashes of each file before and after the change. `pr:state` fails while a changed text file
 that REVIEW.md covers has no finished review of its present text. Run `pnpm review:local` after the last
 commit, before you ask for a Claude or a Codex review.

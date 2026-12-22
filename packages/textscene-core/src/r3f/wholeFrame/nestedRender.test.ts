@@ -117,15 +117,14 @@ class NestingFrames {
   }
 
   /** A frame with the copy rendered at each point where `noteEach` calls back, and not inside itself. */
-  around(noteEach: (canvas: WholeFrame, note: () => boolean) => () => void): NestedFrame {
+  around(noteEach: (canvas: WholeFrame, note: () => void) => () => void): NestedFrame {
     const inner: GlDraw[][] = [];
     let isInside = false;
     const restore = noteEach(this.canvas, () => {
-      if (isInside) return false;
+      if (isInside) return;
       isInside = true;
       inner.push(this.copy());
       isInside = false;
-      return true;
     });
     try {
       return { outer: this.plain(), inner };

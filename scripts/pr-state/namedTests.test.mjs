@@ -76,6 +76,11 @@ describe('casesNamed', () => {
   it('gives the one case a whole name names', () => {
     expect(casesNamed('hooks > keeps b', cases)).toEqual(['hooks > keeps b']);
   });
+
+  it('gives none for a name that no case holds, and none of no cases (edge case)', () => {
+    expect(casesNamed('keeps a', cases)).toEqual([]);
+    expect(casesNamed('hooks', [])).toEqual([]);
+  });
 });
 
 describe('testResults', () => {

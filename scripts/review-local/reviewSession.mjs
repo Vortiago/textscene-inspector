@@ -65,9 +65,12 @@ export function reviewPrompt({ base, head, files }) {
 const LIST_START = /^\s*\[\s*(?:[{\]]|$)/;
 
 /** What `/code-review` says of a review with no bar. A report about this file quotes it. */
-const BAR_LEFT_OUT = /(?<!["“]|`(?=REVIEW\.md ))REVIEW\.md\W{0,3}(?:wasn['’]t|was not) followed/;
+const BAR_LEFT_OUT = /(?<!["“'‘]|`(?=REVIEW\.md ))REVIEW\.md\W{0,3}(?:wasn['’]t|was not) followed/;
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
+
+/** The field that each finding has, in a list that reads or not. */
+const HOLDS_A_FINDING = /"severity"\s*:/;
 
 /** The last list of a report, which can quote another one before it, and the words around it. */
 function splitReport(report) {
@@ -126,6 +129,9 @@ export function parseReviewAnswer(text) {
     throw new Error(`the review did not follow REVIEW.md: ${result}`);
   }
   if (!list) throw new Error(`the review ended with no list of findings: ${result}`);
+  if (HOLDS_A_FINDING.test(words)) {
+    throw new Error(`expected every finding in the last list, found others before it: ${result}`);
+  }
   return findingsOf(list);
 }
 

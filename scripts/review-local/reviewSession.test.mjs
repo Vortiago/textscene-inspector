@@ -113,7 +113,7 @@ describe('parseReviewAnswer', () => {
     expect(parseReviewAnswer(answer({ result: report([{ ...reported, summary }]) }))).toHaveLength(1);
   });
 
-  it.each([`"REVIEW.md wasn't followed"`, "`REVIEW.md wasn't followed`"])(
+  it.each([`"REVIEW.md wasn't followed"`, `'REVIEW.md wasn't followed'`, "`REVIEW.md wasn't followed`"])(
     'reads a report that quotes the sentence in its words, as %s (edge case)',
     (quote) => {
       const result = `The parser looks for ${quote}.\n${report([])}`;
@@ -213,6 +213,11 @@ describe('parseReviewAnswer', () => {
       'a finding with no summary',
       answer({ result: report([{ file: 'a.ts', severity: 'nit' }]) }),
       'expected a finding with a file, a summary',
+    ],
+    [
+      'a report with findings before its last list, which holds none',
+      answer({ result: `${report([reported])}\n\nNo other finding:\n\n[]` }),
+      'It counts twice.',
     ],
     ['no answer', '', 'expected a JSON answer'],
     ['a review that could not fetch its bar', answer({ permission_denials: [refused(FETCH)] }), 'REVIEW.md'],

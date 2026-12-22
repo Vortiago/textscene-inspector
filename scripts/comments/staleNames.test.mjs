@@ -45,9 +45,18 @@ describe('staleNameFindings', () => {
     expect(staleNameFindings('file.mjs', base, head)).toEqual([]);
   });
 
-  it('fails a moved name that a parameter type alone still names', () => {
-    const head = '/** @param {SceneDrawer} drawer */\nexport const draw = (drawer) => drawer;\n';
-    expect(staleNameFindings('file.mjs', 'class SceneDrawer {}\n', head)).toHaveLength(1);
+  it.each(['@param {SceneDrawer} drawer', '@typedef {object} Frame\n * @property {SceneDrawer} drawer\n'])(
+    'fails a moved name that only the type in "%s" still names',
+    (tag) => {
+      const head = `/** ${tag} */\nexport const draw = (drawer) => drawer;\n`;
+      expect(staleNameFindings('file.mjs', 'class SceneDrawer {}\n', head)).toHaveLength(1);
+    }
+  );
+
+  it('fails the name of a JSDoc type that the change removed', () => {
+    const base = '/** @typedef {object} SceneDrawer */\n\nexport const draw = () => {};\n';
+    const head = '// Wraps a SceneDrawer.\nexport const draw = () => {};\n';
+    expect(staleNameFindings('file.mjs', base, head)).toHaveLength(1);
   });
 
   it('passes a name the code still holds', () => {

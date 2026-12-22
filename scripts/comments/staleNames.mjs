@@ -10,37 +10,47 @@ const REJECTED_NAME = /\bnot `([A-Za-z_$][\w$]*)/g;
 const TYPE_PATH = /\bimport\((['"])[^'"]*\1\)|@import\b[^'"]*(['"])[^'"]*\2/g;
 const WORD = /[A-Za-z_$][\w$]*/g;
 
-/** The names the code declares or imports, which a comment may name as this file's own. */
-function declaredNames(sourceFile) {
-  const names = new Set();
-  const visit = (node) => {
-    if (ts.isIdentifier(node) && ts.isDeclaration(node.parent) && node.parent.name === node) {
-      names.add(node.text);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return names;
+/** Calls `visit` with `node` and with each node below it. */
+function walk(node, visit) {
+  visit(node);
+  ts.forEachChild(node, (child) => walk(child, visit));
 }
 
 const declaresTypes = (tag) =>
   ts.isJSDocImportTag(tag) || ts.isJSDocTypedefTag(tag) || ts.isJSDocCallbackTag(tag);
 
-/** The JSDoc tags of a node that import a type or declare one, which the tree holds apart from the code. */
-const typeDeclarationsOf = ({ jsDoc = [] }) => jsDoc.flatMap(({ tags = [] }) => tags.filter(declaresTypes));
+/** The JSDoc tags that import a type or declare one: the tree holds them apart from the code. */
+function typeDeclarations(sourceFile) {
+  const tags = [];
+  walk(sourceFile, ({ jsDoc = [] }) => {
+    for (const { tags: ofBlock = [] } of jsDoc) tags.push(...ofBlock.filter(declaresTypes));
+  });
+  return tags;
+}
 
-/** Every identifier of the code, and every word of its strings, which name code too. */
+const isDeclaredName = (node) =>
+  ts.isIdentifier(node) && ts.isDeclaration(node.parent) && node.parent.name === node;
+
+/** The names that the code or its JSDoc declares or imports, which a comment may name as this file's own. */
+function declaredNames(sourceFile) {
+  const names = new Set();
+  for (const root of [sourceFile, ...typeDeclarations(sourceFile)])
+    walk(root, (node) => isDeclaredName(node) && names.add(node.text));
+  return names;
+}
+
+/** Every identifier of the code, every word of its strings and every name its JSDoc declares. */
 function codeWords(sourceFile) {
   const words = new Set();
-  const visit = (node) => {
+  walk(sourceFile, (node) => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) words.add(node.text.replace(/^#/, ''));
     else if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
       for (const [word] of node.text.matchAll(WORD)) words.add(word);
     }
-    typeDeclarationsOf(node).forEach(visit);
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
+  });
+  // A type that a tag only refers to is no name of the file.
+  for (const tag of typeDeclarations(sourceFile))
+    walk(tag, (node) => isDeclaredName(node) && words.add(node.text));
   return words;
 }
 
