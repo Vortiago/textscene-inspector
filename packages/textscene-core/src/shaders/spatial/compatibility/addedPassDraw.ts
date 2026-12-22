@@ -40,7 +40,7 @@ function installAddedPassHook(object: THREE.Object3D): void {
     group
   ) {
     drawAddedPass.call(this, renderer, scene, camera, geometry, material, group);
-    // Last, as it ends the pose, the LOD and the skip that the added pass draws with.
+    // Last, as it ends the LOD and the skip that the added pass draws with.
     own.call(this, renderer, scene, camera, geometry, material, group);
   };
   installed.add(after);

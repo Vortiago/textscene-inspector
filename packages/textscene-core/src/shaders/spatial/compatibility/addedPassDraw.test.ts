@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { DirectionalLight } from '../directionalLights.js';
 import { specialiseSpatial } from '../spatialBindings.js';
 import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
@@ -83,12 +83,14 @@ describe('followWithAddedPasses', () => {
   it("keeps the mesh's own hook, which runs last", () => {
     const spatial = mulUnderTwoSuns();
     const mesh = new THREE.Mesh();
-    const own = vi.fn();
-    mesh.onAfterRender = own;
+    const calls: string[] = [];
+    mesh.onAfterRender = () => calls.push('own hook');
     followWithAddedPasses(mesh, spatial);
-    addedDrawsAfter(mesh, [spatial.material]);
+    const renderer = { renderBufferDirect: () => calls.push('added draw') } as unknown as THREE.WebGLRenderer;
+    const { geometry } = mesh;
+    mesh.onAfterRender(renderer, new THREE.Scene(), new THREE.Camera(), geometry, spatial.material, null!);
 
-    expect(own).toHaveBeenCalledOnce();
+    expect(calls).toEqual(['added draw', 'own hook']);
   });
 
   it('draws nothing after a draw of another material, such as a depth draw (edge case)', () => {

@@ -45,8 +45,8 @@ function readsOfFrame({ renderer, scene }: WholeFrame): FrameReads {
     const { isPointLight } = object as Partial<THREE.PointLight>;
     if (isPointLight) noteReads(object, ['decay'], () => reads.light++);
     if (!object.name.startsWith('Mesh')) return;
-    noteReads(object, DRAW_FIELDS, () => reads.mesh++);
     const { groups } = (object as THREE.Mesh).geometry;
+    noteReads(object, DRAW_FIELDS, () => reads.mesh++);
     noteReads(groups, Object.keys(groups), () => reads.group++);
   });
   renderer.render(scene, camera);

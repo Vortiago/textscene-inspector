@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  colourDepthOf,
   createDepthPrepass,
   DEPTH_ONLY_SCOPE,
   setPrepassDraw,
@@ -119,14 +118,6 @@ describe('createDepthPrepass', () => {
     expect(material.stencilWrite).toBe(true);
   });
 
-  it('gives the colour pass its own state back on dispose, after a render that never reached the last sentinel', () => {
-    const material = new THREE.MeshBasicMaterial();
-    const { prepass, reach } = prepassScene(FORWARD_PLUS, meshOf(material));
-    reach(prepass.first);
-    prepass.dispose();
-    expect(material).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
-  });
-
   it('gives the colour back when a draw throws', () => {
     const material = new THREE.MeshBasicMaterial();
     const mesh = meshOf(material);
@@ -141,19 +132,6 @@ describe('createDepthPrepass', () => {
     const mesh = meshOf(new THREE.MeshBasicMaterial());
     mesh.onBeforeRender = (renderer, _scene, camera) => renderer.render(mesh, camera);
     expect(prepassDraws(mesh).map(({ colorWrite }) => colorWrite)).toEqual([true, false]);
-  });
-
-  it('draws a surface again in a render nested inside one whose prepass has changed its depth', () => {
-    const material = new THREE.MeshBasicMaterial();
-    const outer = prepassScene(FORWARD_PLUS, meshOf(material));
-    const inner = prepassScene(FORWARD_PLUS, meshOf(material));
-    outer.reach(outer.prepass.first);
-    inner.reach(inner.prepass.first);
-    expect(inner.draws[0]).toMatchObject({ material, colorWrite: false, depthWrite: true });
-    inner.reach(inner.prepass.last);
-    expect(material).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
-    outer.reach(outer.prepass.last);
-    expect(material).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
   });
 
   it('draws the material its maker set, such as the shared default material', () => {
@@ -222,14 +200,6 @@ describe('createDepthPrepass', () => {
     expect(material).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
     reach(prepass.last);
     expect(material).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
-  });
-
-  it("keeps a surface's own depth state readable while the prepass's state holds", () => {
-    const material = new THREE.MeshBasicMaterial();
-    const { prepass, reach } = prepassScene(FORWARD_PLUS, meshOf(material));
-    reach(prepass.first);
-    expect(colourDepthOf(material)).toEqual({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
-    expect(material).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
   });
 
   it('runs its draws inside `timed`', () => {

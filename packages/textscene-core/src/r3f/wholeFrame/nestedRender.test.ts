@@ -67,18 +67,24 @@ function noteEachNodeUpdate(_canvas: WholeFrame, note: () => void): () => void {
 
 const DRAW_HOOKS = ['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow'] as const;
 
-/** Runs `note` before the first update of each node, most of them after another node of the same draw. */
-function noteBeforeEachNode(_canvas: WholeFrame, note: () => boolean): () => void {
-  const noted = new WeakSet<Node>();
-  return wrapMethod(
-    NodeFrame.prototype,
-    'updateNode',
-    (update) =>
-      function (this: NodeFrame, node) {
-        if (!noted.has(node) && note()) noted.add(node);
-        update.call(this, node);
-      }
-  );
+/** Runs `note` before one node of each draw, which most draws have updated others before, and none twice. */
+function notingBeforeANode(noted: WeakSet<Node>) {
+  return (_canvas: WholeFrame, note: () => boolean): (() => void) => {
+    let notedDraw = Number.NaN;
+    return wrapMethod(
+      NodeFrame.prototype,
+      'updateNode',
+      (update) =>
+        function (this: NodeFrame, node) {
+          const draw = this.renderId;
+          if (draw !== notedDraw && !noted.has(node) && note()) {
+            noted.add(node);
+            notedDraw = draw;
+          }
+          update.call(this, node);
+        }
+    );
+  };
 }
 
 /** An unlit scene with a prepass of its own, whose meshes share the geometry and materials of `nodes`. */
@@ -214,11 +220,14 @@ it(
   'leaves every draw as it is around a render between two of its nodes',
   () => {
     const plain = frames.settled();
+    const noteEach = notingBeforeANode(new WeakSet());
 
-    const { outer, inner } = frames.around(noteBeforeEachNode);
-
-    expect(inner.length).toBeGreaterThan(SURFACE_NODES.size);
-    expect(firstChange(plain, outer)).toBeNull();
+    let renders = 0;
+    for (let frame = frames.around(noteEach); frame.inner.length > 0; frame = frames.around(noteEach)) {
+      expect(firstChange(plain, frame.outer)).toBeNull();
+      renders += frame.inner.length;
+    }
+    expect(renders).toBeGreaterThan(SURFACE_NODES.size);
   },
   WHOLE_FRAME_TIMEOUT
 );

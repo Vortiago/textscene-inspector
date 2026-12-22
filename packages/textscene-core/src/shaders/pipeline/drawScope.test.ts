@@ -11,7 +11,7 @@ function scopedRenderer(during: () => void = () => {}) {
       leaveDraw: () => void calls.push(`leave ${name}`),
       returnToDraw: () => void calls.push(`return ${name}`),
     });
-  return { calls, render: () => renderer.render(new THREE.Scene(), new THREE.Camera()) };
+  return { calls, renderer, render: () => renderer.render(new THREE.Scene(), new THREE.Camera()) };
 }
 
 const ONE_RENDER = ['leave range', 'leave mode', 'return mode', 'return range'];
@@ -29,6 +29,23 @@ describe('scopeToDraw', () => {
     });
     expect(render).toThrow('a render that fails');
     expect(calls).toEqual(ONE_RENDER);
+  });
+
+  it('resumes a draw once every scope has its state back', () => {
+    const { calls, renderer } = scopedRenderer();
+    scopeToDraw(renderer, {
+      leaveDraw: () => {},
+      returnToDraw: () => void calls.push('return nodes'),
+      resumeDraw: () => void calls.push('resume nodes'),
+    });
+    renderer.render(new THREE.Scene(), new THREE.Camera());
+    expect(calls).toEqual([
+      'leave range',
+      'leave mode',
+      'return nodes',
+      ...ONE_RENDER.slice(2),
+      'resume nodes',
+    ]);
   });
 
   it('puts a state away once when its scope is given twice', () => {

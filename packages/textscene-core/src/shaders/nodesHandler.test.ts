@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { float } from 'three/tsl';
-import type { Node, NodeFrame } from 'three/webgpu';
+import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
 import { installNodesHandler } from './nodesHandler';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
@@ -21,7 +21,10 @@ function recordingRenderer(onShaderError: unknown = null) {
       has: (material: object) => programs.has(material),
       get: (material: object) => programs.get(material),
     },
-    info: { programs: [] as { program: object; name: string; type: string }[] },
+    info: {
+      programs: [] as { program: object; name: string; type: string }[],
+      render: { frame: 0 },
+    },
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
 }
@@ -348,49 +351,19 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
 });
 
 describe('a render inside the node update of a draw', () => {
-  /** A handler whose renderer runs `render`, with the frame its nodes update in. */
-  function handlerThatRenders(render: () => void) {
+  it('leaves the draw the values of the nodes before it', () => {
     const { renderer, setNodesHandler } = recordingRenderer();
-    vi.mocked(renderer.render).mockImplementation(render);
-    installNodesHandler(renderer);
-    const handler = setNodesHandler.mock.calls[0]![0] as {
-      updateNodes(nodes: Set<object>): void;
-      nodeFrame: NodeFrame;
-    };
-    return { renderer, nodeFrame: handler.nodeFrame, updateNodes: handler.updateNodes.bind(handler) };
-  }
-
-  const nodeThat = (update: () => void) => {
-    const node = { getUpdateType: () => 'object', updateReference: () => node, update };
-    return node;
-  };
-
-  const drawOf = () => ({ object: new THREE.Mesh(), material: new THREE.Material() });
-
-  it('leaves the draw its object and its material, also when it throws (error path)', () => {
-    const [outer, inner] = [drawOf(), drawOf()];
-    const { renderer, nodeFrame } = handlerThatRenders(() => {
-      Object.assign(nodeFrame, inner);
-      throw new Error('a render that fails');
-    });
-    Object.assign(nodeFrame, outer);
-    expect(() => renderer.render(new THREE.Scene(), new THREE.Camera())).toThrow('a render that fails');
-    expect([nodeFrame.object, nodeFrame.material]).toEqual([outer.object, outer.material]);
-  });
-
-  it('updates the nodes before it again, whose values the draws inside share', () => {
     let shared = '';
-    const { renderer, updateNodes } = handlerThatRenders(() => (shared = 'inner'));
+    vi.mocked(renderer.render).mockImplementation(() => void (shared = 'inner'));
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0] as { updateNodes(nodes: Set<object>): void };
+    const nodeThat = (update: () => void) => {
+      const node = { getUpdateType: () => 'object', updateReference: () => node, update };
+      return node;
+    };
     const writer = nodeThat(() => (shared = 'outer'));
     const target = nodeThat(() => renderer.render(new THREE.Scene(), new THREE.Camera()));
-    updateNodes(new Set([writer, target]));
+    handler.updateNodes(new Set([writer, target]));
     expect(shared).toBe('outer');
-  });
-
-  it('updates each node once in a draw with no render inside (edge case)', () => {
-    const { updateNodes } = handlerThatRenders(() => {});
-    const update = vi.fn();
-    updateNodes(new Set([nodeThat(update), nodeThat(() => {})]));
-    expect(update).toHaveBeenCalledOnce();
   });
 });

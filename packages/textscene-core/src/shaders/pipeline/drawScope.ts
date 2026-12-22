@@ -7,6 +7,8 @@ export interface DrawScope {
   leaveDraw(): void;
   /** Gives the draw its state back after the render, which can have thrown. */
   returnToDraw(): void;
+  /** Runs once every scope has its state back, for what reads the state of another one. */
+  resumeDraw?(): void;
 }
 
 /** The scopes of each renderer. An entry goes with its renderer. */
@@ -19,6 +21,7 @@ const scopesOf = perObject((renderer: THREE.WebGLRenderer) => {
       render(scene, camera);
     } finally {
       for (let index = scopes.length - 1; index >= 0; index--) scopes[index]!.returnToDraw();
+      for (let index = 0; index < scopes.length; index++) scopes[index]!.resumeDraw?.();
     }
   };
   return scopes;

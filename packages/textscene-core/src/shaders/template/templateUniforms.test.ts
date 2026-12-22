@@ -73,4 +73,42 @@ describe('DrawHooks', () => {
 
     expect(hook).toHaveBeenCalledTimes(2);
   });
+
+  it('runs the hooks before one that draws the same program again, and none of them for a second block', () => {
+    const hooks = new DrawHooks();
+    const frame = { renderId: 1 } as NodeFrame;
+    let written = 0;
+    hooks.add(({ renderId }) => (written = renderId));
+    const rendering = vi.fn(() => {
+      if (frame.renderId === 2) return;
+      frame.renderId = 2;
+      hooks.run(frame);
+      frame.renderId = 1;
+    });
+    hooks.add(rendering);
+
+    hooks.run(frame);
+    hooks.run(frame);
+
+    expect(written).toBe(1);
+    expect(rendering).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the values of a hook before two that render (edge case)', () => {
+    const hooks = new DrawHooks();
+    const frame = { renderId: 1 } as NodeFrame;
+    let written = 0;
+    const render = () => {
+      if (frame.renderId === 2) return;
+      frame.renderId = 2;
+      hooks.run(frame);
+      frame.renderId = 1;
+    };
+    for (const hook of [({ renderId }: NodeFrame) => void (written = renderId), render, () => render()])
+      hooks.add(hook);
+
+    hooks.run(frame);
+
+    expect(written).toBe(1);
+  });
 });

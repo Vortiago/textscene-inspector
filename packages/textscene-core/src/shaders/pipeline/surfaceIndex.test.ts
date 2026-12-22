@@ -23,6 +23,14 @@ describe('surfaceIndexOf', () => {
     expect(surfaceIndexOf(groups, groups[2]!)).toBe(2);
   });
 
+  it('finds a group that another took the place of, in as many groups (edge case)', () => {
+    const groups = groupsOf(3);
+    surfaceIndexOf(groups, groups[2]!);
+    groups.push(groups.shift()!);
+
+    expect(groups.map((group) => surfaceIndexOf(groups, group))).toEqual([0, 1, 2]);
+  });
+
   it('gives -1 for a group the geometry does not hold (edge case)', () => {
     expect(surfaceIndexOf(groupsOf(2), { start: 0, count: 3 })).toBe(-1);
   });

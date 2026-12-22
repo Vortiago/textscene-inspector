@@ -25,7 +25,7 @@ const SETTERS: Readonly<Record<string, keyof WebGL2RenderingContext | null>> = {
   polygonModeWEBGL: null,
   useProgram: null,
   viewport: null,
-  blendEquation: 'BLEND',
+  blendColor: 'BLEND',
   blendEquationSeparate: 'BLEND',
   blendFuncSeparate: 'BLEND',
   cullFace: 'CULL_FACE',
@@ -34,6 +34,12 @@ const SETTERS: Readonly<Record<string, keyof WebGL2RenderingContext | null>> = {
   stencilFunc: 'STENCIL_TEST',
   stencilMask: 'STENCIL_TEST',
   stencilOp: 'STENCIL_TEST',
+};
+
+/** Setters that write the state of another one. */
+const SAME_STATE: Readonly<Record<string, string>> = {
+  blendEquation: 'blendEquationSeparate',
+  blendFunc: 'blendFuncSeparate',
 };
 
 /** Follows a context from its creation, as a buffer's words are known only from its uploads. */
@@ -49,10 +55,10 @@ export class GlRecorder {
   constructor(private readonly context: WebGL2RenderingContext) {
     const calls = context as unknown as Context;
     this.#blocks = new UniformBlocks(calls, context.UNIFORM_BUFFER);
-    for (const name of Object.keys(SETTERS)) {
+    for (const name of [...Object.keys(SETTERS), ...Object.keys(SAME_STATE)]) {
       watch(calls, name, (...args) =>
         this.#values.set(
-          name,
+          SAME_STATE[name] ?? name,
           args.map((arg) => this.#readable(arg))
         )
       );
@@ -96,11 +102,11 @@ export class GlRecorder {
   #stateRead(): Record<string, unknown> {
     const isRead = ([, capability]: [string, keyof WebGL2RenderingContext | null]) =>
       capability === null || this.#enabled.has(this.context[capability]);
-    return Object.fromEntries(
-      Object.entries(SETTERS)
-        .filter(isRead)
-        .map(([name]) => [name, this.#values.get(name)])
-    );
+    const state = Object.entries(SETTERS)
+      .filter(isRead)
+      .map(([name]) => [name, this.#values.get(name)] as const);
+    const coversByAlpha = this.#enabled.has(this.context.SAMPLE_ALPHA_TO_COVERAGE);
+    return { ...Object.fromEntries(state), coversByAlpha };
   }
 
   /** A handle as the order it was first bound in: two handles of one kind print alike. */

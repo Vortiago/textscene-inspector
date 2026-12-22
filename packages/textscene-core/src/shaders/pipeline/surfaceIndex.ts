@@ -15,5 +15,6 @@ const groupIndexes = perObject(
  * @perFrame
  */
 export function surfaceIndexOf(groups: readonly THREE.GeometryGroup[], group: THREE.GeometryGroup): number {
-  return groupIndexes(groups).get(group) ?? groups.indexOf(group);
+  const index = groupIndexes(groups).get(group) ?? -1;
+  return groups[index] === group ? index : groups.indexOf(group);
 }

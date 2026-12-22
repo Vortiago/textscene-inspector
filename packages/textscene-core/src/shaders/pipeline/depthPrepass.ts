@@ -5,6 +5,7 @@ import {
   createLastOpaqueSentinel,
   type OpaqueSentinel,
 } from './opaqueSentinel.js';
+import { colourDepthNow, colourDepthOf, restoreColourDepth, testAgainstPrepass } from './colourDepth.js';
 import type { DrawScope } from './drawScope.js';
 import { drawSurface, visibleSurfaces, type Surface } from './opaqueSurfaces.js';
 import {
@@ -190,33 +191,10 @@ function glRendererOf(webgl: THREE.WebGLRenderer): string {
 export interface DepthPrepass {
   readonly first: OpaqueSentinel;
   readonly last: OpaqueSentinel;
-  /** Disposes both sentinels, and gives back any state a render that threw left changed. */
   readonly dispose: () => void;
 }
 
-/** The depth state of an opaque material's colour pass. */
-interface ColourDepth {
-  readonly depthFunc: THREE.DepthModes;
-  readonly depthWrite: boolean;
-}
-
-/** Written only by `testAgainstPrepass`, and emptied by the prepass that wrote an entry, at its end. */
-// eslint-disable-next-line no-restricted-syntax -- A prepass writes and deletes its entries, which perObject does not do.
-const depthBeforePrepass = new WeakMap<THREE.Material, ColourDepth>();
-
-const colourDepthNow = ({ depthFunc, depthWrite }: THREE.Material): ColourDepth => ({
-  depthFunc,
-  depthWrite,
-});
-
-/**
- * Its own depth state, also inside a render nested in one whose prepass has changed it.
- * @perFrame
- */
-export const colourDepthOf = (material: THREE.Material): ColourDepth =>
-  depthBeforePrepass.get(material) ?? colourDepthNow(material);
-
-/** What one scene's prepass keeps between its two sentinels, and the pass in progress. */
+/** What one scene's prepass keeps between its frames, and the pass in progress. */
 interface PrepassState {
   readonly renderer: Renderer;
   readonly colourDepthFunc: THREE.DepthModes | null;
@@ -224,8 +202,6 @@ interface PrepassState {
   readonly disabledVendors: string;
   readonly unset: PrepassDrawOf;
   readonly timed: (renderer: THREE.WebGLRenderer, draw: () => void) => void;
-  /** Written by the first sentinel and emptied by the last, inside one render. */
-  readonly changed: THREE.Material[];
   /** Written only by `prepassDrawIn`, and emptied at the start of each prepass. */
   readonly draws: Map<THREE.Material, PrepassDraw | null>;
   /** The draw `timed` runs: it reads the pass in progress below. */
@@ -260,7 +236,6 @@ export function createDepthPrepass({
     disabledVendors,
     unset,
     timed,
-    changed: [],
     draws: new Map(),
     drawSurfaces: () => drawPrepassSurfaces(state),
     webgl: null,
@@ -271,11 +246,12 @@ export function createDepthPrepass({
   const first = createFirstOpaqueSentinel('DepthPrepass', (webgl, scene, camera) =>
     drawPrepassOf(state, webgl, scene, camera)
   );
-  const last = createLastOpaqueSentinel('DepthPrepassEnd', LAST_OPAQUE_STEP.colourDepthRestore, () =>
-    restoreColourDepth(state.changed)
+  const last = createLastOpaqueSentinel(
+    'DepthPrepassEnd',
+    LAST_OPAQUE_STEP.colourDepthRestore,
+    restoreColourDepth
   );
   const dispose = (): void => {
-    restoreColourDepth(state.changed);
     first.dispose();
     last.dispose();
   };
@@ -300,7 +276,7 @@ function drawPrepassOf(
   scene: THREE.Scene,
   camera: THREE.Camera
 ): void {
-  const { colourDepthFunc, changed } = state;
+  const { colourDepthFunc } = state;
   if (colourDepthFunc === null) return;
   state.draws.clear();
   const isDrawn = projectDrawsPrepass(state.renderer, webgl, state);
@@ -315,7 +291,7 @@ function drawPrepassOf(
   if (!isDrawn) return;
   for (let index = 0; index < surfaces.length; index++) {
     const { material } = surfaces[index]!;
-    if (!material.transparent) testAgainstPrepass(material, colourDepthFunc, changed);
+    if (!material.transparent) testAgainstPrepass(material, colourDepthFunc);
   }
 }
 
@@ -370,27 +346,4 @@ export function drawPrepass(
 function drawPendingSurface(): void {
   const { renderer, scene, camera, surface, drawnMaterial } = pendingSurface;
   drawSurface(renderer!, scene!, camera!, surface!, drawnMaterial!);
-}
-
-/**
- * The colour pass tests the prepass's depth and writes none (`scene_shader_forward_clustered.cpp:448`).
- * @perFrame
- */
-function testAgainstPrepass(
-  material: THREE.Material,
-  depthFunc: THREE.DepthModes,
-  changed: THREE.Material[]
-): void {
-  if (depthBeforePrepass.has(material)) return;
-  depthBeforePrepass.set(material, colourDepthNow(material));
-  changed.push(material);
-  Object.assign(material, { depthFunc, depthWrite: false });
-}
-
-/** @perFrame */
-function restoreColourDepth(changed: THREE.Material[]): void {
-  for (let material = changed.pop(); material; material = changed.pop()) {
-    Object.assign(material, depthBeforePrepass.get(material));
-    depthBeforePrepass.delete(material);
-  }
 }

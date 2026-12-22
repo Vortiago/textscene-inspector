@@ -47,6 +47,22 @@ describe('renderInGodotRows', () => {
     expect(drawn[0]!.clipRowScale * drawn[0]!.inverseRowScale).toBeCloseTo(1, 6);
   });
 
+  it('keeps the camera turned around a render in Godot rows inside it, through the same camera', () => {
+    const camera = perspective();
+    const turned: boolean[] = [];
+    const gl = {
+      render: () => {
+        if (turned.push(drawsGodotRows(camera)) === 1) renderInGodotRows(gl, new THREE.Scene(), camera);
+        turned.push(drawsGodotRows(camera));
+      },
+    } as unknown as THREE.WebGLRenderer;
+
+    renderInGodotRows(gl, new THREE.Scene(), camera);
+
+    expect(turned).toEqual([true, true, true, true]);
+    expect(drawsGodotRows(camera)).toBe(false);
+  });
+
   it('gives the camera back upright, even when the render throws', () => {
     const camera = perspective();
     const upright = camera.projectionMatrix.clone();
@@ -208,6 +224,18 @@ describe('installGodotRowFaces', () => {
     renderInGodotRows(renderer, new THREE.Scene(), perspective());
 
     expect(frontFaces).toEqual([false, true, true]);
+  });
+
+  it("keeps the front face of a 2D frame's camera inside a render in Godot rows", () => {
+    const canvasCamera = perspective();
+    canvasCamera.projectionMatrix.elements[5] = -canvasCamera.projectionMatrix.elements[5]!;
+    const inside = [() => renderer.render(new THREE.Scene(), canvasCamera)];
+    const { renderer, frontFaces } = faceRecordingRenderer(undefined, () => inside.pop()?.());
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([false, true]);
   });
 
   it('keeps the front face of a draw through an upright camera', () => {
