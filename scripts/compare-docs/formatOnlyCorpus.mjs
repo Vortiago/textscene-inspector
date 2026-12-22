@@ -19,6 +19,14 @@ function holdsFor(entry, row) {
   return entry.slot.hint_string === undefined || entry.slot.hint_string === row.hint_string;
 }
 
+/** `literal` with a line break at each bracket and comma outside a string, which the tokenizer skips. */
+export function overSeveralLines(literal) {
+  return literal.replaceAll(/"(?:[^"\\]|\\.)*"|[([{,]|[)\]}]/g, (part) => {
+    if (part.startsWith('"')) return part;
+    return ')]}'.includes(part) ? `\n${part}` : `${part}\n`;
+  });
+}
+
 /** The corpus entries a property of this Variant type and hint must accept. */
 export function applicableEntries(row, corpus) {
   return corpus.filter((entry) => entry.type === row.type && holdsFor(entry, row));

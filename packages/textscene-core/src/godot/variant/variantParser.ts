@@ -54,22 +54,15 @@ const PADDED_ARRAY_LITERAL_RE = new RegExp(`^${WS}\\[([\\s\\S]*)\\]${WS}$`);
  * (variant_parser.cpp:2341-2344), that is when the `ADD_PROPERTY` carries `PROPERTY_HINT_ARRAY_TYPE`. So which spelling a
  * validator accepts is a per-property fact its call site states.
  */
-const TYPED_OR_BARE_ARRAY_RE = /^(?:\[[\s\S]*\]|Array\[[^[\]]+\]\(\[[\s\S]*\]\))$/;
+const TYPED_OR_BARE_ARRAY_RE = /^(?:\[[\s\S]*\]|Array\s*\[[^[\]]+\]\s*\(\s*\[[\s\S]*\]\s*\))$/;
 
-/** A typed `Array[T]([…])` wrapper alone; `[1]` is the element type `T`. */
-export const TYPED_WRAPPER_RE = /^Array\[([^[\]]+)\]\(\[[\s\S]*\]\)$/;
+/** A typed `Array[T]([…])` wrapper alone, capturing the element type `T` and the elements. */
+export const TYPED_WRAPPER_RE = /^Array\s*\[([^[\]]+)\]\s*\(\s*\[([\s\S]*)\]\s*\)$/;
 
-/**
- * The text between the brackets of a bare `[…]` or a typed `Array[T]([…])` value, or null when it is neither.
- * Positional, never a second grammar: the caller vets the shape. `value.trim().slice(1, -1)` would read `rray[int]([0, 4`
- * out of `Array[int]([0, 4])`, so every reader of this body shares this one.
- */
+/** The text between the brackets of a bare `[…]` or a typed `Array[T]([…])` value, or null for neither. */
 export function arrayLiteralBody(value: string): string | null {
   const text = value.trim();
-  const wrapped = TYPED_WRAPPER_RE.exec(text);
-  // `Array[` + the captured element type + `](`, then the bare literal, then `)`.
-  const bare = wrapped ? text.slice('Array['.length + wrapped[1]!.length + ']('.length, -1).trim() : text;
-  return ARRAY_LITERAL_RE.exec(bare)?.[1] ?? null;
+  return TYPED_WRAPPER_RE.exec(text)?.[2] ?? ARRAY_LITERAL_RE.exec(text)?.[1] ?? null;
 }
 
 // variant_parser.cpp:1347

@@ -12,8 +12,7 @@ import { isNilLiteral } from '../../godot/variant/variantParser.js';
 /** The refusal for one property, or null where no validator claims it or the value passes. */
 export function propertyRefusal(property: ParsedProperty): ParseError | null {
   const { ownerType, key, value, valueStart, stored } = property;
-  // A value over several lines (shader code, label text) or with no typed owner goes unvalidated.
-  if (value.includes('\n') || !ownerType) return null;
+  if (!ownerType) return null;
 
   // The key as written first. Where nothing claims that spelling, the pair the engine applies
   // (`godot/classdb/deprecated.ts` resolves the alias and transforms the value), and the diagnostic names both,

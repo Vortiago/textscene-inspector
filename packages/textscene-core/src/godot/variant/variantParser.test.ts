@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrayElementType,
+  arrayLiteralBody,
   isScriptType,
   NODE_PATH_LITERAL_RE,
   dictBoolField,
@@ -391,6 +392,23 @@ describe('dictNumberEntries', () => {
     expect(dictNumberEntries('{}')).toEqual([]);
     expect(dictNumberEntries('{ 1: 2, }')).toEqual([[1, 2]]);
     expect(dictNumberEntries('[1, 2]')).toBeNull();
+  });
+});
+
+describe('arrayLiteralBody', () => {
+  it.each([
+    ['[1, 2]', '1, 2'],
+    ['Array[int]([1, 2])', '1, 2'],
+    ['Array [\nint\n] (\n[1, 2]\n)', '1, 2'],
+    ['Array[ExtResource("1")]([[]])', '[]'],
+    ['[]', ''],
+  ])('reads the elements of %j', (literal, body) => {
+    expect(arrayLiteralBody(literal)).toBe(body);
+  });
+
+  it('is null for a value that is no array', () => {
+    expect(arrayLiteralBody('Vector2(1, 2)')).toBeNull();
+    expect(arrayLiteralBody('Array[int](1, 2)')).toBeNull();
   });
 });
 

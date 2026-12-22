@@ -86,6 +86,11 @@ describe('STRING_LITERAL_SOURCE', () => {
     expect(firstLiteral('"a\\\nb"')).toBe('"a\\\nb"');
   });
 
+  it('matches a string of ten million characters', () => {
+    const literal = `"${'x'.repeat(10_000_000)}"`;
+    expect(firstLiteral(literal)?.length).toBe(literal.length);
+  });
+
   it('matches nothing in a string that never closes', () => {
     expect(firstLiteral('"never closes')).toBeUndefined();
     expect(firstLiteral('"a\\"')).toBeUndefined();
