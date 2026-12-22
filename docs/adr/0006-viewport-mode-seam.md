@@ -47,6 +47,8 @@ component.
 - The view clears the **editor hint** for its subtree (`RunningGameScope`). Every editor-only drawer
   reads that one intent: the view's `show` reads as the game draws, whatever the
   toolbar holds, and the dispatcher binds no pointer handler, so a click selects nothing.
+- The view reads the project's settings under its override files (`GameSettingsProvider`), as a game
+  does. The 3D and 2D modes read `project.godot` alone, as the editor does (`main.cpp:2056`).
 - Auto-select never picks In-game and never leaves it. In-game hides the gizmos and the navigation
   that a user needs to edit a new scene, so a user picks it by hand. The choice persists as the
   other modes do.

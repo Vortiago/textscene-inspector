@@ -4,16 +4,25 @@
  * closes over per-render values and is rebuilt on every render.
  */
 
+import { overrideFilePaths, type SettingsFiles } from '@textscene/core';
 import { extResourcePathIn } from '@textscene/core/resources/resPath';
 import { fixtureFileToRes } from './corpusRoot';
 import { info, warn } from '@textscene/utils/logger';
-import { pickRootMostTscn, matchResourceFiles, extResourcePaths, type MatchResult } from './multiFileUpload';
+import {
+  extResourcePaths,
+  fileNamedAs,
+  matchResourceFiles,
+  pickRootMostTscn,
+  type MatchResult,
+} from './multiFileUpload';
 
 export interface FileIngestDeps {
   /** The corpus root of the scene on screen. */
   resourceRoot: string;
   /** The files the scene asked for and did not get, as the scene says now. */
   missingFiles: () => ReadonlySet<string>;
+  /** The active corpus's settings files. */
+  settingsFiles: SettingsFiles;
   confirmDiscardEdits: () => boolean;
   tearDownIfCrossingCorpus: (nextRoot: string) => void;
   onTscnUpload: (file: File, text: string) => void;
@@ -22,17 +31,12 @@ export interface FileIngestDeps {
   clearUploadError: () => void;
 }
 
-/**
- * The Multi-file matching contract, for a drop and the file input alike. The .tscn
- * no other dropped .tscn references becomes the scene, the first on a tie or cycle.
- * Other files match its ExtResources and the shell's missing paths, each with its import
- * sidecar, and `project.godot`, so repeated drops bring a sub-scene's dependencies. With
- * no .tscn, files fill missing paths and `project.godot`.
- */
+/** The one **Multi-file matching** (GLOSSARY.md) of a drop and the file input. */
 export function createFileIngest(deps: FileIngestDeps): (files: readonly File[]) => Promise<void> {
   const {
     resourceRoot,
     missingFiles,
+    settingsFiles,
     confirmDiscardEdits,
     tearDownIfCrossingCorpus,
     onTscnUpload,
@@ -59,6 +63,18 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
     }
   }
 
+  /** The settings are read only for a file that nothing else names: they can name it as an override file. */
+  async function matchBatch(
+    declaredPaths: readonly string[],
+    files: readonly File[],
+    missingPaths: ReadonlySet<string>
+  ): Promise<MatchResult> {
+    const result = matchResourceFiles(declaredPaths, files, missingPaths);
+    if (result.unmatched.length === 0) return result;
+    const overridePaths = await overrideFilePaths(settingsOfBatch(files, settingsFiles));
+    return matchResourceFiles([...declaredPaths, ...overridePaths], files, missingPaths);
+  }
+
   return async function handleFilesUpload(files: readonly File[]) {
     // Nothing arrived, so nothing failed: an empty batch is a no-op, not the
     // "no .tscn among them" error the resource-only branch below would raise.
@@ -82,7 +98,7 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
 
     if (tscnFiles.length === 0) {
       // With no .tscn, the drop can still fill missing res:// rows.
-      const result = matchResourceFiles([], files, missingPaths);
+      const result = await matchBatch([], files, missingPaths);
       if (result.matches.length === 0) {
         reportUploadError('No .tscn file found among the dropped/selected files.');
         return;
@@ -120,7 +136,17 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
       const scenePath = fixtureFileToRes(picked.file.name, '');
       const declared = picked.extResourcePaths ?? extResourcePaths(picked.text);
       const paths = declared.map((path) => extResourcePathIn(scenePath, path));
-      applyMatchResult(matchResourceFiles(paths, others, replaceMissingPaths));
+      applyMatchResult(await matchBatch(paths, others, replaceMissingPaths));
     }
+  };
+}
+
+/** The settings files of a batch, over the ones the corpus holds. */
+function settingsOfBatch(batch: readonly File[], held: SettingsFiles): SettingsFiles {
+  return {
+    async tryLoad(path, type) {
+      const file = fileNamedAs(path, batch);
+      return file ? file.text() : held.tryLoad(path, type);
+    },
   };
 }

@@ -188,7 +188,12 @@ The LightmapGI a node takes its light from, with the node's entry in that bake: 
 `project.godot` at a project's `res://` root, read under the names `ProjectSettings.get_setting()` uses.
 Only settings the previewer honours get a typed reader, and a scene without the file renders at Godot's defaults.
 A reader takes a setting through its feature overrides (`projectSetting`), such as `rendering_method.pc`. The features are those of a game that the desktop editor runs, in the web previewer too.
+The **In-game mode** reads them under the project's **override files**, and the editor's modes do not.
 _Avoid_: "config file" for a `.tscn`. A general settings store.
+
+**Override file** (`godot/project/overrideFiles.ts`):
+A settings file that a game loads over `project.godot`: `res://override.cfg`, then the file that `application/config/project_settings_override` names. Godot's editor loads neither. A missing one is no **Missing resource**.
+_Avoid_: "feature override" for it, which is one setting under a feature's suffix.
 
 **Project default font** (`resources/fonts/font/projectFonts.ts`):
 The font that the **Project settings** name in `gui/theme/custom_font`. A font lookup that no theme answers ends at it, before the bundled Open Sans. A path that does not load keeps the bundled font and is a **Missing resource**.
@@ -1440,7 +1445,7 @@ A user file that fulfils one `res://` reference, added from a **Missing resource
 _Avoid_: **Uploaded scene** for this.
 
 **Multi-file matching**:
-The one-gesture drop or select contract: the root-most `.tscn` becomes the **Uploaded scene**, and every other file, an **Import sidecar** or `project.godot` included, fulfils a `res://` reference by case-insensitive basename.
+The one-gesture drop or select contract: the root-most `.tscn` becomes the **Uploaded scene**, and every other file fulfils a `res://` reference by case-insensitive basename. An **Import sidecar**, `project.godot` and an **override file** count as references.
 _Avoid_: "import wizard".
 
 **Load outcome** (`resources/loadFailure/`):

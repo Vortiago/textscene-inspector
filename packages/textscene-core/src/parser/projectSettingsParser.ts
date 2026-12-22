@@ -32,6 +32,7 @@ import type { RenderingMethod } from '../shaders/preprocessor/renderingMethod.js
 import {
   dataDirectoryPath,
   extensionListPath,
+  PROJECT_FILE_PATH,
   PROJECT_DEFAULT_VIEWPORT_WIDTH,
   PROJECT_DEFAULT_VIEWPORT_HEIGHT,
 } from '../godot/project/project.js';
@@ -52,7 +53,7 @@ import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
-import { storedSettings } from '../godot/project/features.js';
+import { storedSettings, type SettingWrite } from '../godot/project/features.js';
 import { projectSetting } from './projectSetting.js';
 import { enumOr, parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../godot/rendering/roughnessLimiter.js';
@@ -107,16 +108,31 @@ import {
 /** Each written setting by its full name, a string decoded. `projectSetting` reads one with its overrides. */
 export type ProjectSettings = Readonly<Record<string, string>>;
 
-/** A `project.godot`'s settings up to the text Godot refuses (project_settings.cpp:970), or null for none. */
-export function parseProjectSettings(content: string): ProjectSettings | null {
-  const { assignments, refusal } = readConfigFile(content);
-  if (refusal) logger.warn(`[ProjectSettings] Godot stops at line ${refusal.line}: ${refusal.message}`);
-  if (assignments.length === 0) return null;
+/** What a settings file writes in file order, and where Godot refuses it (project_settings.cpp:970). */
+export interface SettingsFile {
+  readonly writes: readonly SettingWrite[];
+  readonly refusal?: string;
+}
 
+export function parseSettingsFile(content: string): SettingsFile {
+  const { assignments, refusal } = readConfigFile(content);
   // Godot splits a name across heading and key, and `get_setting` takes it whole.
-  return storedSettings(
-    assignments.map(({ section, key, value }) => [section ? `${section}/${key}` : key, value])
-  );
+  const writes = assignments.map(({ section, key, value }): SettingWrite => [
+    section ? `${section}/${key}` : key,
+    value,
+  ]);
+  return refusal ? { writes, refusal: `line ${refusal.line}: ${refusal.message}` } : { writes };
+}
+
+/** A `project.godot`'s settings up to the text Godot refuses, or null for none. */
+export function parseProjectSettings(content: string): ProjectSettings | null {
+  const { writes, refusal } = parseSettingsFile(content);
+  if (refusal) warnOfRefusedSettings(PROJECT_FILE_PATH, refusal);
+  return writes.length === 0 ? null : storedSettings(writes);
+}
+
+export function warnOfRefusedSettings(path: string, refusal: string): void {
+  logger.warn(`[ProjectSettings] Godot stops reading ${path} at ${refusal}`);
 }
 
 /** Godot's default when the project does not set the scale. */

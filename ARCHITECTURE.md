@@ -246,7 +246,7 @@ flowchart TD
   processor of Godot text takes a `SectionLoaderFn` (`resources/resourceSection.ts`). It reads
   that cached `ParsedResource` and returns the section an address names, of a type the
   processor accepts.
-- **Imports.** `.import` sidecars and `project.godot` load through `tryLoad` (ADR-0028).
+- **Optional files.** `.import` sidecars, `project.godot` and its override files load through `tryLoad` (ADR-0028).
 - **Clones.** A cached Object3D is cloned per consumer. Textures and materials are shared.
 - **Materials.** `nodeMaterial` and `useSurfaceMaterial` give every material one path to a
   surface: the reference reads with the `MATERIAL` kind, every texture binds, and the two bags come out. `SurfaceMaterialSlot`

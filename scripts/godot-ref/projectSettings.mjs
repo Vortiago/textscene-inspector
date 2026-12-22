@@ -2,6 +2,7 @@ import {
   featureOverrides,
   storedSettings,
 } from '../../packages/textscene-core/src/godot/project/features.ts';
+import { underOverrideFiles } from '../../packages/textscene-core/src/godot/project/overrideFiles.ts';
 import {
   INITIAL_SCAN_STATE,
   isIncompleteState,
@@ -14,9 +15,6 @@ const HEADING = /^\[((?:[^\]]|(?<=\\)\])*)\]/;
 const ASSIGNMENT = /^(?:"((?:[^"\\]|\\.)*)"|([^\s="]+))\s*=(.*)$/;
 /** A name the engine reads without quotes (ustring.cpp:5061). */
 const BARE_NAME = /^(?:(?!["=;[\]])[!-~])+$/;
-
-const DISABLE_OVERRIDE_FILES = 'application/config/disable_project_settings_override';
-const NAMED_OVERRIDE_FILE = 'application/config/project_settings_override';
 
 /** In file order, each heading and key joined to one name (project_settings.cpp:982). */
 function writtenSettings(ini) {
@@ -55,21 +53,27 @@ function settingValue(value) {
   return value === 'null' || value === 'nil' ? null : value.replace(/^"([\s\S]*)"$/, '$1');
 }
 
+/** Any number but zero is true (variant_op.cpp:1120). */
+function isSettingOn(ini, name) {
+  const value = readSetting(ini, name);
+  return value !== undefined && value !== 'false' && Number(value) !== 0;
+}
+
 /** `ini` with no heading and without the settings `isDropped` names, each with all its feature overrides. */
 export function withoutSettings(ini, isDropped) {
   return settingLines(writtenSettings(ini).filter(({ name }) => !isDropped(name.split('.')[0])));
 }
 
-/** `ini` under the override files, which a game loads and the editor not (project_settings.cpp:773, :872). */
-export async function gameSettings(ini, readFileText) {
-  const loaded = await loadOver(ini, 'res://override.cfg', readFileText);
-  return loadOver(loaded, readSetting(loaded, NAMED_OVERRIDE_FILE), readFileText);
-}
-
-async function loadOver(ini, path, readFileText) {
-  if (!path || readSetting(ini, DISABLE_OVERRIDE_FILES) === 'true') return ini;
-  const override = await readFileText(path);
-  return override === null ? ini : settingLines([ini, override].flatMap(writtenSettings));
+/** `ini` under the override files that a game loads. `readFileText` gives null for no file. */
+export function gameSettings(ini, readFileText) {
+  return underOverrideFiles(ini, {
+    read: readSetting,
+    isOn: isSettingOn,
+    loadOver: async (loaded, path) => {
+      const override = await readFileText(path);
+      return override === null ? loaded : settingLines([loaded, override].flatMap(writtenSettings));
+    },
+  });
 }
 
 function settingLines(written) {

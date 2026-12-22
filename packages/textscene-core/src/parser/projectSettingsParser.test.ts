@@ -19,6 +19,8 @@ import {
   declaredAutoloads,
   enabledEditorPlugins,
   parseProjectSettings,
+  parseSettingsFile,
+  warnOfRefusedSettings,
   type ProjectSettings,
   projectExtensionListPath,
   projectLayoutDirectionEnv,
@@ -186,7 +188,9 @@ describe('parseProjectSettings', () => {
   ])('keeps the settings before %s, none after it, and warns', (_case, refused, warning) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     expect(parseProjectSettings(`[t]\na=1\n${refused}\nc=2\n`)).toEqual({ 't/a': '1' });
-    expect(warn.mock.calls).toEqual([[`[ProjectSettings] Godot stops at ${warning}`]]);
+    expect(warn.mock.calls).toEqual([
+      [`[ProjectSettings] Godot stops reading res://project.godot at ${warning}`],
+    ]);
     warn.mockRestore();
   });
 
@@ -245,6 +249,41 @@ describe('parseProjectSettings', () => {
     expect(parseProjectSettings('not an ini file at all')).toBeNull();
     // Headings alone are not settings.
     expect(parseProjectSettings('[gui]\n[rendering]\n')).toBeNull();
+  });
+});
+
+describe('parseSettingsFile', () => {
+  it('keeps each write in file order, an erasure and a second write of a name included', () => {
+    expect(parseSettingsFile('v=5\n[t]\na=1\na=null\na="x"\n')).toEqual({
+      writes: [
+        ['v', '5'],
+        ['t/a', '1'],
+        ['t/a', null],
+        ['t/a', 'x'],
+      ],
+    });
+  });
+
+  it('gives the writes before the text Godot refuses, and where that is', () => {
+    expect(parseSettingsFile('[t]\na=1\nb=]\nc=2\n')).toEqual({
+      writes: [['t/a', '1']],
+      refusal: expect.stringMatching(/^line 3: /),
+    });
+  });
+
+  it('writes nothing for an empty file', () => {
+    expect(parseSettingsFile('')).toEqual({ writes: [] });
+  });
+});
+
+describe('warnOfRefusedSettings', () => {
+  it('names the file and where Godot stops', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    warnOfRefusedSettings('res://override.cfg', 'line 2: x');
+    expect(warn).toHaveBeenCalledWith(
+      '[ProjectSettings] Godot stops reading res://override.cfg at line 2: x'
+    );
+    warn.mockRestore();
   });
 });
 

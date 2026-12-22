@@ -58,8 +58,14 @@ describe('gameSettings', () => {
     expect(['a/b', 'a/c', 'a/d'].map((name) => readSetting(settings, name))).toEqual(['1', '2', '3']);
   });
 
-  it('reads no override file when the project turns them off', async () => {
-    const ini = '[application]\nconfig/disable_project_settings_override=true\n[a]\nb=1';
+  it.each(['true', '1'])('reads no override file when the project turns them off with %s', async (off) => {
+    const ini = `[application]\nconfig/disable_project_settings_override=${off}\n[a]\nb=1`;
     expect(await gameSettings(ini, projectWith({ 'res://override.cfg': '[a]\nb=2' }))).toBe(ini);
+  });
+
+  it.each(['false', '0', '0.0'])('reads the override files of a project that sets %s', async (off) => {
+    const ini = `[application]\nconfig/disable_project_settings_override=${off}\n[a]\nb=1`;
+    const settings = await gameSettings(ini, projectWith({ 'res://override.cfg': '[a]\nb=2' }));
+    expect(readSetting(settings, 'a/b')).toBe('2');
   });
 });

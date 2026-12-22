@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useSyncExternalStore } from 'react';
 import { GameCanvasContents } from './GameView';
@@ -6,8 +6,12 @@ import { ViewStatusProvider, useViewStatusStore } from '../viewStatus/ViewStatus
 import type { ViewSettled } from '../viewStatus/viewStatus';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
+import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { settleLoads } from '../testing/settleLoads';
+import { presentRootTarget } from './presentRootTarget';
 import '../nodes';
+
+vi.mock('./presentRootTarget', { spy: true });
 
 /** Enough frames for work that a frame advances, such as a texture upload, to finish. */
 const FRAMES_TO_SETTLE = 10;
@@ -33,9 +37,11 @@ function Host() {
   return null;
 }
 
-async function mountGame(source: string) {
+const NO_FILES: ResourceProvider = { loadResource: async () => null };
+
+async function mountGame(source: string, provider = NO_FILES) {
   seen = null;
-  const scene = openScene({ source, provider: { loadResource: async () => null } });
+  const scene = openScene({ source, provider });
   const renderer = await ReactThreeTestRenderer.create(
     <TscnSceneProvider scene={scene}>
       <ViewStatusProvider>
@@ -62,6 +68,18 @@ describe('GameCanvasContents', () => {
     const renderer = await mountGame(EMPTY);
 
     expect(seen).toMatchObject({ hasCurrentCamera: false });
+    await renderer.unmount();
+  });
+
+  it('opens the window that override.cfg sets, as a game does', async () => {
+    const files: Record<string, string> = {
+      'res://project.godot': '[display]\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300\n',
+      'res://override.cfg': '[display]\nwindow/size/viewport_height=200\n',
+    };
+    const renderer = await mountGame(WITH_CAMERA, { loadResource: async (path) => files[path] ?? null });
+
+    const [, , window] = vi.mocked(presentRootTarget).mock.lastCall!;
+    expect(window.size).toEqual({ x: 400, y: 200 });
     await renderer.unmount();
   });
 });

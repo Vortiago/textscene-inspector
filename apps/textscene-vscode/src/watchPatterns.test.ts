@@ -9,7 +9,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { globSync } from 'glob';
-import { ANY_PATH_PATTERN, RESOURCE_FILES_PATTERN, SCAN_STOP_FILES_PATTERN } from './watchPatterns';
+import type { Uri } from 'vscode';
+import {
+  ANY_PATH_PATTERN,
+  isResourceFile,
+  RESOURCE_FILES_PATTERN,
+  SCAN_STOP_FILES_PATTERN,
+} from './watchPatterns';
 import { LOADED_FILE_EXTENSIONS } from '@textscene/core/resources/resourceProviderUtils';
 
 let root: string;
@@ -33,6 +39,22 @@ function matched(pattern: string, files: readonly string[], { dot = false } = {}
   }
   return globSync(pattern, { cwd: root, posix: true, dot }).sort();
 }
+
+describe('isResourceFile', () => {
+  it('is true for the files RESOURCE_FILES_PATTERN matches, and for no other', () => {
+    const files = [
+      'a/tree.Glb',
+      'a/icon.png.import',
+      'a/tree.glbx',
+      'a/override.cfg',
+      'a/project.godot',
+      'glb',
+    ];
+    const isMatch = (file: string) => isResourceFile({ path: `/workspace/${file}` } as Uri);
+
+    expect(files.filter(isMatch).sort()).toEqual(matched(RESOURCE_FILES_PATTERN, files));
+  });
+});
 
 describe('RESOURCE_FILES_PATTERN', () => {
   it('matches a glTF file in any case, mixed case included', () => {
