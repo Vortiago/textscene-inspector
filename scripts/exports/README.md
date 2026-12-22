@@ -1,21 +1,29 @@
 # Exports check
 
 `pnpm exports:check` fails a new export under a package's `src/` that fewer than three test cases
-beside it call. `exportCases.mjs` counts the cases, and `exportCases.test.mjs` holds one table of the
-syntax forms it decides: the case call, its body, its table and the names it reads.
+beside it call. `caseCounts/` runs those tests with Vitest and counts the cases:
 
-## Forms the check counts as enough
+- `countedExportsPlugin.mjs` gives the tests beside a module a copy whose added exports are counted.
+  Every other importer keeps the real module, so a mock of it in another test reaches production code.
+- `countedExport.mjs` records a call, a construction, a static call or an `instanceof` on the running case.
+- `countCases.mjs` runs the tests of one package and adds up the cases.
 
-A count too low would fail a tested export, so a case whose runs only a run knows meets the floor:
+A failed case counts, since the test gate reports the failure. A skipped case does not run, so it
+does not count. A test file that runs no case because of an error is a finding of its own.
 
-- An `it.each` or `describe.each` table that is not an array literal, holds a spread, or that the
-  file grows.
-- Cases that a loop, a `forEach` or a helper function of the test file declares.
+A push whose commits are not in the working tree leaves the check to CI, because the tests on disk
+belong to another commit.
 
-## Forms the check does not credit
+## What the check credits to every case
 
-- A case in a test file outside the export's folder, and a case that reaches the export only through
-  another module, such as a shared testkit. List such an export in `exportsTestedElsewhere.mjs`.
-- A case whose body is a call that returns a function, as `it('a', makeCase(mix))`.
-- A name that a declaration in a scope above it hides, even when the declaration is a mock of the
-  same export.
+Vitest runs a call outside a case before the cases that read its result. Such a call, as in a
+`beforeAll` or a table of rows, counts for each later case of its file. A case that does not read the
+result counts too.
+
+Concurrent cases share the thread. A call from one counts for each case that runs at that moment.
+
+## What the check does not credit
+
+- A case in a test file with another name, and a case that reaches the export only through another
+  module, such as a shared testkit. List such an export in `exportsTestedElsewhere.mjs`.
+- A case that names an export and does not call it.

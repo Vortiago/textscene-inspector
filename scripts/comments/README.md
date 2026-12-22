@@ -12,3 +12,4 @@ the cite forms that `retold-cite` decides.
 - Prose in a separate comment above or below a bare cite.
 - A cite that the name of a project Godot does not ship opens in one clause, as
   `Mesa lp_bld_sample.c:948`. Its note may stay.
+- Prose inside a code span beside a cite. The rule reads a code span as code.

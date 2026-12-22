@@ -7,6 +7,11 @@ describe('callableExports', () => {
     expect(callableExports('file.ts', text)).toEqual(['draw', 'paint', 'Painter']);
   });
 
+  it('lists an overloaded function once', () => {
+    const overloads = 'export function draw(a: string): void;\nexport function draw(a: number): void;\n';
+    expect(callableExports('file.ts', `${overloads}export function draw(a: unknown) {}\n`)).toEqual(['draw']);
+  });
+
   it('names a default function export default', () => {
     const head = 'export function draw() {}\nexport default function paint() {}\n';
     expect(callableExports('file.ts', head)).toEqual(['draw', 'default']);

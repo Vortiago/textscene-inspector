@@ -222,6 +222,7 @@ const CITE_FORMS = [
     '// Godot sums the lines here (label.cpp:272), unlike three.js.',
     true,
   ],
+  ['a Godot cite after another project', '// Unlike Chromium Godot clamps it at label.cpp:272', true],
   ['a source file named with no line', '// Kept apart from shader_language.cpp, which parses.', false],
 ];
 

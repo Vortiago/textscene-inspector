@@ -65,9 +65,9 @@ function exportedNames(statement, callables) {
   return ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) ? ['default'] : [];
 }
 
-/** The functions and classes a file declares and exports itself, in source order. */
+/** The functions and classes a file declares and exports itself, in source order, an overloaded one once. */
 export function callableExports(path, text) {
   const statements = sourceFileOf(path, text).statements;
   const callables = new Set(statements.flatMap(callableNames));
-  return statements.flatMap((statement) => exportedNames(statement, callables));
+  return [...new Set(statements.flatMap((statement) => exportedNames(statement, callables)))];
 }
