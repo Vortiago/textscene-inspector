@@ -149,6 +149,17 @@ describe('logWorkerLines', () => {
     expect(page.warn).toHaveBeenCalledTimes(2);
   });
 
+  it('forgets the oldest line a worker logged past the lines it keeps (edge case)', async () => {
+    const { page, worker, logger, LINE_KEYS_KEPT } = await relayed();
+    worker.warn('[Parser] Orphaned node');
+    for (let line = 0; line < LINE_KEYS_KEPT; line++) worker.info(`[TextureProcessor] Loaded: ${line}.png`);
+    await delivered(worker, page);
+
+    logger.warn('[Parser] Orphaned node');
+
+    expect(page.warn).toHaveBeenCalledTimes(2);
+  });
+
   it('logs again only the page lines past the lines it keeps, as the worker copies them (edge case)', async () => {
     const { page, worker, logger, LINE_KEYS_KEPT } = await relayed();
     const lines = Array.from({ length: LINE_KEYS_KEPT + 1 }, (_, line) => `[Parser] Orphaned node ${line}`);
