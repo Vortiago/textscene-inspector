@@ -294,6 +294,9 @@ export class TscnParserCore {
       return { line: end.line + 1, column: end.column };
     };
 
+    // A first-tag refusal ends Godot's load, but the strict observer still checks the recovered source.
+    const observerForLoadStop = () => (headings.hasHeaderRefusal() ? undefined : observer);
+
     // An empty key ends the body, and the loader reads its tag again (resource_format_text.cpp:306).
     const readTagAgain = (godotLine: number) => {
       const heading = currentHeading!;
@@ -327,7 +330,7 @@ export class TscnParserCore {
 
       const stop = lineAndColumnOf(lineStarts, tokens.tokenStart.offset, at.line - 1);
       headings.refuse({ error: refusal.message, code: refusal.code, line: tokens.line });
-      observer?.onError?.({
+      observerForLoadStop()?.onError?.({
         message: refusal.message,
         line: stop.line + 1,
         column: stop.column + 1,
@@ -431,8 +434,6 @@ export class TscnParserCore {
       observer?.onSectionStart?.(heading, currentSection, line, columns);
     };
 
-    // A first-tag refusal ends Godot's load; the strict observer still checks the recovered source.
-    const observerForLoadStop = () => (headings.hasHeaderRefusal() ? undefined : observer);
     const reportMissingField = (type: string, field: string, line: number, columns: HeadingColumns) =>
       observerForLoadStop()?.onError?.({
         message: `Godot stops the load at a [${type}] heading with no '${field}' field`,

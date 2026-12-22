@@ -75,6 +75,7 @@ describe('StrictTscnParser', () => {
       ['foo = 1\n[node name="Root" type="Node2D"]', 'Godot reads no body'],
       ['[ext_resource type="Texture2D" path="res://texture.png"]', 'Godot stops the load'],
       ['[node name="Root" type="Node2D"]\nvisible =', 'and Godot stops at the end of the file'],
+      ['[node name="Root" type="Node2D"]\n= Broken(((', "Unexpected identifier 'Broken'"],
     ])('reports the header refusal before loader diagnostics for %j', (body, stopMessage) => {
       const refused = parser.parse(`[gd_scene format=5]\n${body}`);
       const supported = parser.parse(`[gd_scene format=3]\n${body}`);
