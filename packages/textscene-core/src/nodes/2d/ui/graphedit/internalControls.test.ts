@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { internalBackSlotOf, internalControlsOf } from '../../../../r3f/controls/native/internalControls';
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
+import { TRANSFORM2D_IDENTITY } from '../../../../godot/math/transform2d';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
@@ -199,6 +200,21 @@ describe('where the toolbar sits', () => {
     const g = graphEdit({ offsetRight: 600, offsetBottom: 400 }, true);
     const rect = solvedPanel(g);
     expect(rect.x + rect.w).toBe(590);
+  });
+
+  // Measured in Godot 4.6.3 on a GraphEdit with no Theme.
+  it('lays the row out in a GraphEdit below a Node2D', () => {
+    const g = {
+      ...graphEdit({ offsetRight: 600, offsetBottom: 400 }),
+      skippedTransform: TRANSFORM2D_IDENTITY,
+    };
+    const solved = solveControlTree(
+      [g],
+      { x: 0, y: 0, w: 600, h: 400 },
+      createSolveContext(THEME, measureText)
+    );
+    const shown = menuPanel(g).children[0]!.children.filter(isShown);
+    expect(shown.map((c) => solved.get(c.path)!.rect.x)).toEqual([0, 28, 56, 84, 112, 140, 230, 258]);
   });
 
   it('draws the toolbar between the scroll bars and the minimap of top_layer (:3211-3329)', () => {

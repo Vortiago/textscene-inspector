@@ -111,6 +111,17 @@ describe('internalControlsOf', () => {
     expect(row!.node.path).toBe('Root/Host/@Row');
     expect(row!.node.children.map((child) => child.path)).toEqual(['Root/Host/@Row/@Ok']);
   });
+
+  // canvas_item.cpp:565-571
+  it('gives each its own parent as parent item, below a parent the walk promoted past a Node2D', () => {
+    const promoted = { ...host('HostWithInternals'), skippedTransform: TRANSFORM2D_IDENTITY };
+    const [front, row] = internalControlsOf(promoted, THEME).map(({ node }) => node);
+    expect([front, row, row!.children[0]].map((built) => built!.skippedTransform)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
 });
 
 describe('a built internal Control', () => {

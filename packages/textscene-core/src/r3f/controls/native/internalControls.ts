@@ -238,6 +238,8 @@ function buildUnder(owner: SolveNode, spec: InternalControlSpec, parentPath: str
     path,
     node,
     children: (spec.children ?? []).map((child) => buildUnder(owner, child, path)),
+    // Its parent item is the Control that builds it, whatever the owner's own is (canvas_item.cpp:565-571).
+    skippedTransform: null,
     styleBoxes: { ...items.styleBoxes, ...pushed.styleBoxes },
     colors: { ...items.colors, ...pushed.colors },
     constants: { ...items.constants, ...pushed.constants },
