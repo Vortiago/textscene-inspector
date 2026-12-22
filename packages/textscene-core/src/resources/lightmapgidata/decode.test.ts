@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { ParsedResource } from '../../parser/parsedResource';
 import { parseBinaryResource } from '../formats/binaryresource/parse';
 import '../formats/binaryresource/index';
-import { ragdollBytes } from '../testing/ragdollBake';
+import { ragdollBytes } from '../testing/ragdollDemo';
 import { EMPTY_AABB } from '../../godot/math/aabb';
 import { snapshotOver } from '../reading';
 import { loadedValue, sceneTables } from '../reading/reading.testkit';

@@ -10,7 +10,7 @@ renders_as: a transform group with a joint gizmo
 
 # PhysicalBone3D
 
-A physical bone connects a skeleton bone to its nearest ancestor with a physical body in the same simulator. The previewer draws the joint at the stored body transform with the joint offset applied.
+A physical bone connects a skeleton bone to its nearest ancestor with a physical body in the same simulator. It resolves bone names and parents from the scene’s Skeleton3D or from the skeleton imported with a GLB. The previewer draws the joint at the stored body transform with the joint offset applied.
 
 ## Linting
 

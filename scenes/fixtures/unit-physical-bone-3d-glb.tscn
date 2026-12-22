@@ -1,0 +1,50 @@
+[gd_scene load_steps=4 format=3]
+
+; The one variable: the PhysicalBone3D joint under an imported Skeleton3D.
+; physicalbone3d/Component.test.tsx checks the binding and both cone directions.
+; No other golden: the other physical bones bind to a skeleton stored in the scene file.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-skeleton-bones.glb" id="Rig"]
+
+[sub_resource type="Environment" id="Clear"]
+background_mode = 1
+background_color = Color(0.3, 0.3, 0.3, 1)
+tonemap_mode = 0
+
+[sub_resource type="SphereShape3D" id="Shape"]
+radius = 0.15
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Clear")
+
+[node name="Model" parent="." instance=ExtResource("Rig")]
+
+[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Model/Skeleton3D"]
+
+[node name="Hip" type="PhysicalBone3D" parent="Model/Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, -0.5, 0)
+bone_name = "Hip"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Model/Skeleton3D/Simulator/Hip"]
+shape = SubResource("Shape")
+
+[node name="Sword" type="PhysicalBone3D" parent="Model/Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 1, 0.5)
+bone_name = "Sword"
+joint_type = 2
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0.5, 0.5)
+joint_constraints/swing_span = 30.0
+joint_constraints/twist_span = 90.0
+
+[node name="Shape" type="CollisionShape3D" parent="Model/Skeleton3D/Simulator/Sword"]
+shape = SubResource("Shape")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.75, 0.25, 5)
+projection = 1
+size = 3.5
+
+[editable path="Model"]
