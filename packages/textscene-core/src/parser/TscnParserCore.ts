@@ -692,9 +692,8 @@ export class TscnParserCore {
           column: errorColumn,
           code: 'INVALID_HEADING_FORMAT',
         });
-      // A header refused past its line still names its type, so the file reads as a resource.
-      if (tag?.name === 'gd_resource' && !isHeading(line))
-        headerResourceType = typeField(content, tag.fields);
+      // A refused header still names its type, so the file reads as a resource.
+      if (tag?.name === 'gd_resource') headerResourceType ??= typeField(content, tag.fields);
       const stop = tag && lineAndColumnOf(lineStarts, tag.stop, i);
       // The lenient tree reads a heading the tag stopped at, from its `[`, wherever it opens.
       if (tag && stop && content[tag.stop] === '[' && (stop.line > i || stop.column > column + indent)) {

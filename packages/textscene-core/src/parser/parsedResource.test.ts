@@ -71,6 +71,27 @@ sources/01 = SubResource("small")
       ['sources/01', 'SubResource("small")'],
     ]);
   });
+
+  it('keeps the type of the first header where Godot refuses a later one', () => {
+    const text = '[gd_resource type="Gradient" format=3]\n[resource]\n[gd_resource x=\n[resource]\n';
+    expect(parseTresFile(text).resourceType).toBe('Gradient');
+  });
+
+  // Godot 4.6.3 prints the same error for each of these headers.
+  it.each([
+    ['[gd_resource x=[1 2] type="Resource"\n[resource]\n', "Expected ',' at line 1"],
+    ['[gd_resource format=3 x=[1]\n[resource]\n', 'Expected identifier at line 2'],
+    ['[gd_resource type="Resource\n[resource]\n', "Expected value, got 'ERROR' at line 3"],
+  ])('names why Godot refuses a header it reads no type from: %j', (text, cause) => {
+    expect(() => parseTresFile(text)).toThrow(`Invalid .tres file: ${cause}`);
+  });
+
+  it.each(['', '[gd_resource format=3]\n[resource]\n', '[gd_scene format=3]\n[node name="A" x=]\n'])(
+    'names the missing type of a file with no refused header: %j',
+    (text) => {
+      expect(() => parseTresFile(text)).toThrow('Invalid .tres file: missing [gd_resource] header type');
+    }
+  );
 });
 
 describe('parseShaderFile', () => {
