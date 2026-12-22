@@ -706,8 +706,22 @@ the image taken before profiling. It cannot verify later frames or establish God
 parity. Compare the same scene with `pnpm ref:diff` separately. For each report,
 check the sample counts and busy share before interpreting a change in milliseconds.
 Each step and optional draw reports its mean GPU time and calls per frame. A draw
-row names the step, object and material. Reports without matching rows or with no
-GPU samples cannot be compared.
+row names the step, object and material. The default comparison requires matching
+rows. Both modes require at least one GPU sample per report.
+
+When a build splits a timing step, compare whole frames with the same capture
+settings. For example, recording world transforms and camera culling separately
+changes what the scene draw step measures.
+
+```sh
+pnpm perf:compare --frame-only before1.json after1.json before2.json after2.json --out frames.json
+```
+
+This option accepts GPU reports from `pnpm ref:ours --gpu-time`. It checks each
+step and draw for valid measurements, then compares only the GPU and CPU frame
+rows. The opening image, device and workload must still match. The report sets
+`setup.frameOnly` and includes FPS, draw calls per frame and scene work counts
+when all inputs recorded them. Use the default comparison for individual steps.
 
 `recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed
 in time. `ref:ours --gpu-time` uses `textscene.profile({ waitForGpu: true })`. After

@@ -14,6 +14,10 @@ const shader = (change = {}) => ({
 });
 
 describe('compareReports', () => {
+  it('reserves the frame-only option for GPU recordings', () => {
+    expect(() => compareReports([light(), light()], { frameOnly: true })).toThrow(/GPU/);
+  });
+
   it('pairs live frame counts by view, including an idle view and missing GPU timers', () => {
     const view = (steps) => ({
       device: { gpu: 'test', canvas: { width: 640, height: 360 }, url: 'http://localhost:4351/' },

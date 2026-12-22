@@ -147,6 +147,28 @@ describe('CPU frames in GPU reports', () => {
 });
 
 describe('GPU recordings in perf:compare', () => {
+  it('can compare whole frames across a change to the timing steps and draw list', () => {
+    const before = profile(8);
+    const after = profile(6);
+    Object.assign(before.recording, { fps: 90, cpuMs: 10, drawCallsPerFrame: 4 });
+    Object.assign(after.recording, { fps: 120, cpuMs: 7, drawCallsPerFrame: 3 });
+    after.recording.timings.steps.push({ step: 'Camera cull', gpuMs: 0, drawCallsPerFrame: 0 });
+    after.recording.draws[0].object = 'Shadow caster';
+    const reports = [before, after];
+    expect(() => compareReports(reports)).toThrow(/different cases/);
+    const { setup, results } = compareReports(reports, { frameOnly: true });
+    expect(setup.frameOnly).toBe(true);
+    expect(results.every((row) => row.label === 'GPU frame' || row.label === 'CPU frame')).toBe(true);
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metric: 'fps', before: 90, after: 120 }),
+        expect.objectContaining({ metric: 'cpuMs', before: 10, after: 7 }),
+        expect.objectContaining({ metric: 'medianMs', before: 8, after: 6 }),
+        expect.objectContaining({ metric: 'drawCallsPerFrame', before: 4, after: 3 }),
+      ])
+    );
+  });
+
   it('distinguishes a step’s high percentile from its cost in the slow frames of the whole view', () => {
     const before = profile(8);
     const after = profile(6);
@@ -299,7 +321,8 @@ describe('GPU recordings in perf:compare', () => {
   ])('rejects a different %s', (_, edit) => {
     const b = profile(6);
     edit(b);
-    expect(() => compareReports([profile(8), b])).toThrow(/differs|different|Invalid GPU/);
+    for (const frameOnly of [false, true])
+      expect(() => compareReports([profile(8), b], { frameOnly })).toThrow(/differs|different|Invalid GPU/);
   });
 
   it.each([
@@ -314,10 +337,12 @@ describe('GPU recordings in perf:compare', () => {
     (r) => r.recording.frames++,
     (r) => delete r.recording.openingSha256,
     (r) => delete r.recording.draws,
+    (r) => r.recording.draws.push({ ...r.recording.draws[0] }),
     (r) => (r.recording.draws[0].callsPerFrame = -1),
   ])('rejects invalid timings even when both reports agree (case %#)', (breakReport) => {
     const a = profile(9);
     breakReport(a);
-    expect(() => compareReports([a, a])).toThrow(/Invalid GPU recording 1/);
+    for (const frameOnly of [false, true])
+      expect(() => compareReports([a, a], { frameOnly })).toThrow(/Invalid GPU recording 1/);
   });
 });
