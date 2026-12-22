@@ -124,7 +124,7 @@ function checkFreshFrames(browser, baseUrl, scene, onMismatch) {
   );
 }
 
-/** Checks the view `openLive` opens against the frames of `fresh` after an orbit and a resize. */
+/** Checks the view `openLive` opens against the frames of `fresh` after a move of the editor and a resize. */
 export async function checkLiveAgainstFresh(fresh, openLive, onMismatch) {
   // Before the live view opens: a visible view draws every frame, so a heavy scene beside it loads 5x slower.
   const freshAfterReset = await fresh.afterReset();
@@ -132,7 +132,7 @@ export async function checkLiveAgainstFresh(fresh, openLive, onMismatch) {
   const view = await openLive();
   try {
     // Resize first: a 2D Fit leaves the view off the one a fresh view opens at.
-    const resizes = await checkResize(view, VIEW_SIZES[0], freshAtSize, onMismatch);
+    const resizes = await checkResize(view, freshAtSize, onMismatch);
     return [await checkNavigation(view, freshAfterReset, onMismatch), ...resizes];
   } finally {
     await view.close();

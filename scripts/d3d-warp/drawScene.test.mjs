@@ -77,3 +77,22 @@ it('keeps the page failure first if it arrives before the native crash', async (
     'first native: pw:browser GPU process crashed',
   ]);
 });
+
+it('fails a draw that logs no line its scene expects', async () => {
+  openScene.mockImplementationOnce(() => ({ target: {} }));
+  const scene = { name: 'fitted', file: 'fitted.tscn', expectedLog: /texture units this device has/ };
+
+  expect((await drawScene({}, 'http://localhost', scene)).faults).toEqual([
+    'not drawn as expected: no console line matched /texture units this device has/',
+  ]);
+});
+
+it('accepts a draw that logs the line its scene expects', async () => {
+  openScene.mockImplementationOnce((page) => {
+    page.emit('console', { type: () => 'warning', text: () => 'the 16 texture units this device has.' });
+    return { target: {} };
+  });
+  const scene = { name: 'fitted', file: 'fitted.tscn', expectedLog: /texture units this device has/ };
+
+  expect((await drawScene({}, 'http://localhost', scene)).faults).toEqual([]);
+});

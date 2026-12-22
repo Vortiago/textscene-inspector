@@ -10,10 +10,11 @@ export async function checkNavigation(view, freshAfterReset, onMismatch) {
   return difference(view.navigation, expected, await view.capture(), onMismatch);
 }
 
-/** Compares the live view at `size` with a fresh frame of that size, then at the size it opened at. */
-export async function checkResize(view, size, freshAtSize, onMismatch) {
+/** Compares the live view at the size of `freshAtSize` with that frame, then at the size it opened at. */
+export async function checkResize(view, freshAtSize, onMismatch) {
   const first = drawnFrame(await view.capture());
   const start = sizeOf(first);
+  const size = sizeOf(freshAtSize);
   await view.resize(size);
   const resized = await difference(
     `resize to ${sizeText(size)}`,

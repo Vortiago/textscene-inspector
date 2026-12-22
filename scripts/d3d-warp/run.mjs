@@ -37,9 +37,13 @@ function parseScene(argv) {
   process.exit(2);
 }
 
-/** Scenes whose programs pass WARP's 16 texture units unless they drop scene features (ADR-0125). */
+/** Scenes whose programs need more than WARP's 16 texture units until they drop scene features (ADR-0125). */
 const UNIT_LIMIT_SCENES = [
-  { name: 'standard-material-every-feature', file: 'unit-standard-material-every-feature.tscn' },
+  {
+    name: 'standard-material-every-feature',
+    file: 'unit-standard-material-every-feature.tscn',
+    expectedLog: /texture units this device has/,
+  },
 ];
 
 /** One scene per file and window: a gesture or a per-frame write draws the programs it already drew. */
