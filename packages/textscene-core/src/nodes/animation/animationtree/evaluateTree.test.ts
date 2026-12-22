@@ -8,6 +8,8 @@
 import { describe, it, expect } from 'vitest';
 import { evaluateTree, reachedClips } from './evaluateTree';
 import { resolveTreeRoot, type AnimNode } from './treeResources';
+import type { AnimationTreeProperties } from './types';
+import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnInternalResource } from '../../../parser/types';
 import { subResource } from '../../../testing/subResource';
 
@@ -201,13 +203,264 @@ describe('evaluateTree — StateMachine', () => {
         { name: 'walk', node: leaf('walk') },
       ],
     };
-    // Godot writes `parameters/sm/current_state`; the bare key must not match.
     expect(evaluateTree(nested, { 'sm/current_state': '&"walk"' })).toEqual([
       { clip: 'walk', weight: 1, timeScale: 1 },
     ]);
     expect(evaluateTree(nested, { current_state: '&"walk"' })).toEqual([
       { clip: 'idle', weight: 1, timeScale: 1 }, // falls back to startState
     ]);
+  });
+});
+
+describe('evaluateTree — the parameters of a nested tree', () => {
+  /** How far each clip moves x in 0.1 s, so a case states what Godot 4.6.3 measures. */
+  const X_PER_STEP: Record<string, number> = { left: -1, still: 0, right: 1 };
+  const CLIP_NODES = Object.keys(X_PER_STEP).map((clip) =>
+    subResource('AnimationNodeAnimation', clip, { animation: `&"${clip}"` })
+  );
+
+  function xPerStep(root: AnimNode | null, parameters: Record<string, string>): number {
+    return evaluateTree(root, parameters).reduce(
+      (x, { clip, weight, timeScale }) => x + weight * timeScale * X_PER_STEP[clip]!,
+      0
+    );
+  }
+
+  function resolved(rootId: string, resources: TscnInternalResource[]): AnimNode | null {
+    return resolveTreeRoot(`SubResource("${rootId}")`, [...CLIP_NODES, ...resources]);
+  }
+
+  /** A BlendTree of `nodes`, sub-resource id by name. `wires` holds the source of each `node:port`. */
+  function blendTree(
+    id: string,
+    nodes: Record<string, string>,
+    wires: Record<string, string>
+  ): TscnInternalResource {
+    const connections = Object.entries(wires).map(([to, from]) => {
+      const [node, port] = to.split(':');
+      return `&"${node}", ${port}, &"${from}"`;
+    });
+    return subResource('AnimationNodeBlendTree', id, {
+      ...Object.fromEntries(
+        Object.entries(nodes).map(([name, nodeId]) => [`nodes/${name}/node`, `SubResource("${nodeId}")`])
+      ),
+      node_connections: `[${connections.join(', ')}]`,
+    });
+  }
+
+  /** The BlendTree `id`, whose output is `mix`: a node of `type` over `clips`, in port order. */
+  function mixTree(id: string, type: string, clips: string[]): TscnInternalResource[] {
+    // Only a Transition reads a name for its inputs.
+    const inputNames = Object.fromEntries(
+      clips.map((_clip, port) => [`input_${port}/name`, `"state_${port}"`])
+    );
+    return [
+      subResource(type, `${id}_mix`, inputNames),
+      blendTree(
+        id,
+        { mix: `${id}_mix`, ...Object.fromEntries(clips.map((clip) => [clip, clip])) },
+        { 'output:0': 'mix', ...Object.fromEntries(clips.map((clip, port) => [`mix:${port}`, clip])) }
+      ),
+    ];
+  }
+
+  /** The BlendTree `id`, whose output is `name`, the sub-resource `nodeId`. */
+  function treeHolding(id: string, name: string, nodeId: string): TscnInternalResource {
+    return blendTree(id, { [name]: nodeId }, { 'output:0': name });
+  }
+
+  /** A StateMachine that starts at the first of `states`, sub-resource id by name. */
+  function machine(id: string, states: Record<string, string>): TscnInternalResource {
+    return subResource('AnimationNodeStateMachine', id, {
+      ...Object.fromEntries(
+        Object.entries(states).map(([name, nodeId]) => [`states/${name}/node`, `SubResource("${nodeId}")`])
+      ),
+      transitions: `[&"Start", &"${Object.keys(states)[0]}", SubResource("auto")]`,
+    });
+  }
+
+  const LEFT_RIGHT = mixTree('pair', 'AnimationNodeBlend2', ['left', 'right']);
+
+  describe.each([
+    ['AnimationNodeBlend2', 'blend_amount', '0.75', ['left', 'right'], -1, 0.5],
+    ['AnimationNodeAdd2', 'add_amount', '0.75', ['still', 'right'], 0, 0.75],
+    ['AnimationNodeAdd3', 'add_amount', '-0.5', ['left', 'still', 'right'], 0, -0.5],
+    ['AnimationNodeBlend3', 'blend_amount', '-0.5', ['left', 'still', 'right'], 0, -0.5],
+    ['AnimationNodeTransition', 'current_index', '1', ['left', 'right'], -1, 1],
+    ['AnimationNodeTransition', 'transition_request', '"state_1"', ['left', 'right'], -1, 1],
+    ['AnimationNodeTimeScale', 'scale', '2.0', ['right'], 1, 2],
+  ])('the %s parameter %s', (type, parameter, value, clips, unset, set) => {
+    const root = resolved('root', [
+      ...mixTree('nested', type, clips),
+      treeHolding('root', 'inner', 'nested'),
+    ]);
+
+    // animation_tree.cpp:304
+    it('is read by its whole path', () => {
+      expect(xPerStep(root, { [`inner/mix/${parameter}`]: value })).toBeCloseTo(set);
+    });
+
+    it('is not read by the name of its node alone', () => {
+      expect(xPerStep(root, { [`mix/${parameter}`]: value })).toBeCloseTo(unset);
+    });
+  });
+
+  it.each([
+    [{ 'mix/blend_amount': '1.0' }, -1],
+    [{ 'mix/blend_amount': '1.0', 'inner/mix/blend_amount': '0.75' }, 0.5],
+    [{ 'mix/blend_amount': '0.5', 'inner/mix/blend_amount': '1.0' }, 0.5],
+    [{ 'inner/mix/blend_amount': '1.0' }, 0],
+  ])('keeps two nodes named `mix` apart by their trees at %o', (parameters, x) => {
+    const root = resolved('root', [
+      ...LEFT_RIGHT,
+      subResource('AnimationNodeBlend2', 'outer', {}),
+      blendTree(
+        'root',
+        { still: 'still', inner: 'pair', mix: 'outer' },
+        { 'mix:0': 'still', 'mix:1': 'inner', 'output:0': 'mix' }
+      ),
+    ]);
+    expect(xPerStep(root, parameters)).toBeCloseTo(x);
+  });
+
+  const TWO_PLACES: Array<[Record<string, string>, number]> = [
+    [{ 'p/mix/blend_amount': '1.0', 'q/mix/blend_amount': '0.0', 'sum/add_amount': '0.5' }, 0.5],
+    [{ 'p/mix/blend_amount': '0.0', 'q/mix/blend_amount': '1.0', 'sum/add_amount': '0.5' }, -0.5],
+    [{ 'p/mix/blend_amount': '0.75' }, 0.5],
+  ];
+
+  it.each(TWO_PLACES)('gives one sub-resource at two places a path for each at %o', (parameters, x) => {
+    const root = resolved('root', [
+      ...LEFT_RIGHT,
+      subResource('AnimationNodeAdd2', 'sum', {}),
+      blendTree(
+        'root',
+        { p: 'pair', q: 'pair', sum: 'sum' },
+        { 'sum:0': 'p', 'sum:1': 'q', 'output:0': 'sum' }
+      ),
+    ]);
+    expect(xPerStep(root, parameters)).toBeCloseTo(x);
+  });
+
+  it.each(TWO_PLACES)('gives one resolved node at two places a path for each at %o', (parameters, x) => {
+    const mix: AnimNode = {
+      kind: 'blend2',
+      name: 'mix',
+      filtered: false,
+      in0: leaf('left'),
+      in1: leaf('right'),
+    };
+    const root: AnimNode = {
+      kind: 'add2',
+      name: 'sum',
+      base: { kind: 'blendtree', name: 'p', output: mix },
+      add: { kind: 'blendtree', name: 'q', output: mix },
+    };
+    expect(xPerStep(root, parameters)).toBeCloseTo(x);
+  });
+
+  it.each([
+    ['inner/b/mix/blend_amount', 0.5],
+    ['b/mix/blend_amount', -1],
+  ])('reads %s of a tree two levels down as x %s', (key, x) => {
+    const root = resolved('root', [
+      ...LEFT_RIGHT,
+      treeHolding('middle', 'b', 'pair'),
+      treeHolding('root', 'inner', 'middle'),
+    ]);
+    expect(xPerStep(root, { [key]: '0.75' })).toBeCloseTo(x);
+  });
+
+  // animation_node_state_machine.cpp:876
+  describe('a BlendTree that is a state', () => {
+    it.each([
+      ['walk/mix/blend_amount', 0.5],
+      ['mix/blend_amount', -1],
+    ])('reads %s under a root machine as x %s', (key, x) => {
+      const root = resolved('root', [...LEFT_RIGHT, machine('root', { walk: 'pair' })]);
+      expect(xPerStep(root, { [key]: '0.75' })).toBeCloseTo(x);
+    });
+
+    it.each([
+      ['inner/walk/mix/blend_amount', 0.5],
+      ['walk/mix/blend_amount', -1],
+      ['inner/mix/blend_amount', -1],
+    ])('reads %s under a machine in a BlendTree as x %s', (key, x) => {
+      const root = resolved('root', [
+        ...LEFT_RIGHT,
+        machine('sm', { walk: 'pair' }),
+        treeHolding('root', 'inner', 'sm'),
+      ]);
+      expect(xPerStep(root, { [key]: '0.75' })).toBeCloseTo(x);
+    });
+
+    it('is read under both states where a machine is a state', () => {
+      const root = resolved('root', [
+        ...LEFT_RIGHT,
+        machine('sm', { walk: 'pair' }),
+        machine('root', { go: 'sm' }),
+      ]);
+      expect(xPerStep(root, { 'go/walk/mix/blend_amount': '0.75' })).toBeCloseTo(0.5);
+    });
+
+    it('is read under the state the machine is in, where two states share it', () => {
+      const root = resolved('root', [...LEFT_RIGHT, machine('root', { run: 'pair', walk: 'pair' })]);
+      const parameters = { 'walk/mix/blend_amount': '0.75', 'run/mix/blend_amount': '0.25' };
+      expect(xPerStep(root, parameters)).toBeCloseTo(-0.5);
+    });
+  });
+
+  // animation_tree.cpp:308
+  it.each([
+    ['AnimationNodeTimeScale', { 'over/scale': '2.0' }, 1],
+    ['AnimationNodeOneShot', {}, 0.5],
+  ])('adds nothing to the path for an %s above the nested tree', (type, parameters, x) => {
+    const root = resolved('root', [
+      ...LEFT_RIGHT,
+      subResource(type, 'over', {}),
+      blendTree('root', { inner: 'pair', over: 'over' }, { 'over:0': 'inner', 'output:0': 'over' }),
+    ]);
+    expect(xPerStep(root, { ...parameters, 'inner/mix/blend_amount': '0.75' })).toBeCloseTo(x);
+  });
+
+  it.each([
+    ['inner/mix/current_index', 'right'],
+    ['mix/current_index', 'left'],
+  ])('reaches the input that %s names in a nested Transition', (key, clip) => {
+    const root = resolved('root', [
+      ...mixTree('nested', 'AnimationNodeTransition', ['left', 'right']),
+      treeHolding('root', 'inner', 'nested'),
+    ]);
+    expect(reachedClips(root, { [key]: '1' })).toEqual([clip]);
+  });
+
+  it('reads a key that the scene stores in quotes', () => {
+    const { internalResources, nodes } = new TscnParser().parse(`[gd_scene format=3]
+
+[sub_resource type="AnimationNodeAnimation" id="left"]
+animation = &"left"
+
+[sub_resource type="AnimationNodeAnimation" id="right"]
+animation = &"right"
+
+[sub_resource type="AnimationNodeBlend2" id="mix"]
+
+[sub_resource type="AnimationNodeBlendTree" id="nested"]
+nodes/left/node = SubResource("left")
+nodes/right/node = SubResource("right")
+"nodes/Blend2 2/node" = SubResource("mix")
+node_connections = [&"output", 0, &"Blend2 2", &"Blend2 2", 0, &"left", &"Blend2 2", 1, &"right"]
+
+[sub_resource type="AnimationNodeBlendTree" id="root"]
+"nodes/Upper body/node" = SubResource("nested")
+node_connections = [&"output", 0, &"Upper body"]
+
+[node name="Tree" type="AnimationTree"]
+tree_root = SubResource("root")
+"parameters/Upper body/Blend2 2/blend_amount" = 0.75
+`);
+    const { tree_root, parameters } = nodes[0]!.properties as AnimationTreeProperties;
+    expect(xPerStep(resolveTreeRoot(tree_root, internalResources), parameters)).toBeCloseTo(0.5);
   });
 });
 

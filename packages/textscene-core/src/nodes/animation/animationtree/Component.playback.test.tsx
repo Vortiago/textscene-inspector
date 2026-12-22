@@ -108,6 +108,15 @@ const RESOURCES: TscnInternalResource[] = [
       node_connections: '[&"output", 0, &"mix", &"mix", 0, &"a", &"mix", 1, &"g"]',
     },
   },
+  // The Blend2 tree as the node `inner` of another tree.
+  {
+    id: 'tree_nested',
+    type: 'AnimationNodeBlendTree',
+    data: {
+      'nodes/inner/node': 'SubResource("tree")',
+      node_connections: '[&"output", 0, &"inner"]',
+    },
+  },
   // A timescale variant feeding the 'right' clip, wired output -> scale -> right.
   {
     id: 'tree_ts',
@@ -260,6 +269,19 @@ describe('AnimationTree — weighted blend playback', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(1, 0.5); // t=0.5 -> left x=-5
     expect(moverX(driver.object)).toBeCloseTo(-5, 0);
+    await renderer.unmount();
+  });
+
+  it('blends the clips of a nested tree by the parameter at its whole path', async () => {
+    const driver = makeDriver();
+    const parameters = { 'inner/mix/blend_amount': '0.75' };
+    const renderer = await mountTree(
+      driver,
+      makeTreeNode({ tree_root: 'SubResource("tree_nested")', parameters })
+    );
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.25);
+    expect(moverX(driver.object)).toBeCloseTo(1.25); // 0.25 * -2.5 + 0.75 * 2.5
     await renderer.unmount();
   });
 

@@ -25,7 +25,13 @@ export type AnimNode =
   | TransitionNode
   | TimeScaleNode
   | StateMachineNode
+  | BlendTreeNode
   | PassthroughNode;
+
+export interface NamedNode {
+  /** Its name in the BlendTree that holds it. Empty for the root and for the node of a state. */
+  name: string;
+}
 
 /** Stops the whole tree where it is reached: an unconnected input, or an animation node with no clip. */
 interface InvalidNode {
@@ -43,10 +49,8 @@ interface AnimationLeaf {
 }
 
 /** Linear blend: `out = in0·(1−amount) + in1·amount` (Godot `AnimationNodeBlend2`). */
-interface Blend2Node {
+interface Blend2Node extends NamedNode {
   kind: 'blend2';
-  /** BlendTree-local node name, used for `parameters/<name>/blend_amount`. */
-  name: string;
   in0: AnimNode | null;
   in1: AnimNode | null;
   /** `filter_enabled`: recorded, but the clip-weight approximation does not model it per bone. */
@@ -54,35 +58,30 @@ interface Blend2Node {
 }
 
 /** Additive blend: `out = base + add·amount` (Godot `AnimationNodeAdd2`). */
-interface Add2Node {
+interface Add2Node extends NamedNode {
   kind: 'add2';
-  /** BlendTree-local node name, used for `parameters/<name>/add_amount`. */
-  name: string;
   base: AnimNode | null;
   add: AnimNode | null;
 }
 
 /** Takes `subtracted` away from `base` (`AnimationNodeSub2`). */
-interface Sub2Node {
+interface Sub2Node extends NamedNode {
   kind: 'sub2';
-  name: string;
   base: AnimNode | null;
   subtracted: AnimNode | null;
 }
 
 /** The sign of the amount picks which input joins `base` (`AnimationNodeAdd3`, `AnimationNodeBlend3`). */
-interface ThreeWayNode {
+interface ThreeWayNode extends NamedNode {
   kind: 'add3' | 'blend3';
-  name: string;
   minus: AnimNode | null;
   base: AnimNode | null;
   plus: AnimNode | null;
 }
 
 /** Plays one of its inputs (`AnimationNodeTransition`). */
-export interface TransitionNode {
+export interface TransitionNode extends NamedNode {
   kind: 'transition';
-  name: string;
   /** Whether it also processes the inputs it does not play (`sync`). */
   isSynced: boolean;
   /** In port order. */
@@ -95,31 +94,31 @@ export interface TransitionInput {
 }
 
 /** Scales the playback rate of its input (Godot `AnimationNodeTimeScale`). */
-interface TimeScaleNode {
+interface TimeScaleNode extends NamedNode {
   kind: 'timescale';
-  /** BlendTree-local node name, used for `parameters/<name>/scale`. */
-  name: string;
   input: AnimNode | null;
 }
 
 /** A state machine: the active state's node plays at full weight. */
-interface StateMachineNode {
+interface StateMachineNode extends NamedNode {
   kind: 'statemachine';
-  /** BlendTree-local node name (`''` when this is the `tree_root` itself), used
-   *  to scope the `parameters/<name>/current_state` lookup. */
-  name: string;
   /** State name → resolved node, in authored order. */
   states: Array<{ name: string; node: AnimNode | null }>;
   /** State to enter when no `current_state` parameter is set (start node). */
   startState: string | null;
 }
 
+/** Plays the node on its output (`AnimationNodeBlendTree`). */
+interface BlendTreeNode extends NamedNode {
+  kind: 'blendtree';
+  output: AnimNode;
+}
+
 /** A node this does not model, such as a OneShot, which plays its first input until it fires. */
-interface PassthroughNode {
+interface PassthroughNode extends NamedNode {
   kind: 'passthrough';
   /** Original Godot type, for debugging / linting. */
   type: string;
-  name: string;
   input: AnimNode | null;
 }
 
@@ -207,7 +206,7 @@ function resolveInnerNode(
     case 'AnimationNodeTimeScale':
       return { kind: 'timescale', name, input: inputs(0) };
     case 'AnimationNodeBlendTree':
-      return resolveBlendTree(resource, resources, visiting);
+      return resolveBlendTree(resource, name, resources, visiting);
     case 'AnimationNodeStateMachine':
       return resolveStateMachine(resource, name, resources, visiting);
     case 'AnimationNodeOneShot':
@@ -231,13 +230,10 @@ function transitionInputs(data: Readonly<Record<string, string>>, inputs: InputP
   }
 }
 
-/**
- * Resolve an `AnimationNodeBlendTree`: read its `nodes/<name>/node`
- * sub-resource map and `node_connections` wiring, then resolve the node feeding
- * the implicit `output` sink (port 0).
- */
+/** Null where the node on the output is one this cannot resolve. */
 function resolveBlendTree(
   blendTree: TscnInternalResource,
+  name: string,
   resources: readonly TscnInternalResource[],
   visiting: Set<string>
 ): AnimNode | null {
@@ -260,7 +256,8 @@ function resolveBlendTree(
     return from === undefined || !nodeIds.has(from) ? INVALID_NODE : resolveLocal(from, seen);
   };
 
-  return resolvePort('output:0', new Set());
+  const output = resolvePort('output:0', new Set());
+  return output && { kind: 'blendtree', name, output };
 }
 
 /** Each node's sub-resource id by its name, or null for a node in a file. */
