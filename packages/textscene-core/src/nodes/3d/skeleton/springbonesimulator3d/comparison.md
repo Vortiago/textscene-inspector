@@ -35,6 +35,7 @@ Strict parsing format-checks these `SpringBoneSimulator3D` properties, plus 2 in
 |  | `springbonesimulator3d-collision-list-ignored` | error |
 |  | `springbonesimulator3d-joint-index-out-of-range` | error |
 |  | `springbonesimulator3d-collision-index-out-of-range` | error |
+|  | `springbonesimulator3d-joints-emptied` | error |
 <!-- lint:end -->
 
 The lenient parser reuses `parseNode3D` and keeps only the transform, so every `settings/<i>/` key stays as a raw string in the property bag. Where strict rejects `settings/0/gravity/direction = Vector3(0, 0, 0)` or an index past `setting_count`, the lenient side falls back to nothing and draws the same empty group.

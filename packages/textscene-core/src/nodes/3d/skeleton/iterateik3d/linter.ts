@@ -8,6 +8,7 @@ import { listIndices, unsatisfiedIndices } from '../../../../linter/reportedIndi
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
 import { ITERATE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { droppedNestedWriteReport, type NestedArray } from '../../../../linter/droppedNestedWrites.js';
+import { emptiedByBones } from '../shared/jointsEmptiedByBones.js';
 import { resolveIterateJointLeaf, resolveIterateSettingLeaf } from './linterParser.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
@@ -20,6 +21,11 @@ const arms = {
     ruleName: 'iterateik3d-joint-index-out-of-range',
     grounding: { kind: 'engine', at: 'iterate_ik_3d.cpp:219' },
   },
+  jointsEmptied: {
+    severity: 'error',
+    ruleName: 'iterateik3d-joints-emptied',
+    grounding: { kind: 'engine', at: 'chain_ik_3d.cpp:422' },
+  },
 } as const satisfies RuleArms<string>;
 
 const JOINTS: NestedArray = {
@@ -28,6 +34,7 @@ const JOINTS: NestedArray = {
   countLeaf: 'joint_count',
   refusal: 'Each joint setter tests ERR_FAIL_INDEX(p_joint, joint_settings.size()) (iterate_ik_3d.cpp:219)',
   reachesTest: (leaf) => resolveIterateJointLeaf(leaf) !== null,
+  emptying: emptiedByBones('chain_ik_3d.cpp:421-422', arms.jointsEmptied),
 };
 
 /** `get_configuration_warnings()`, which no descendant overrides (iterate_ik_3d.cpp:158-167). */

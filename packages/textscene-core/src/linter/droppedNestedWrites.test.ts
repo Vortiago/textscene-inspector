@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BONE_TWIST_DISPERSER_3D_SETTINGS } from '../godot/classdb/skeletonModifierFamilies.js';
 import { droppedNestedWriteReport, type NestedArray } from './droppedNestedWrites.js';
-import { pastCountArm } from './ruleArms.js';
+import { groundedArm, pastCountArm } from './ruleArms.js';
 
 const JOINTS: NestedArray = {
   family: BONE_TWIST_DISPERSER_3D_SETTINGS,
@@ -14,10 +14,12 @@ const LOST =
   'The setter refuses the index (x.cpp:1), so these settings/<i>/joints/<j>/… values are dropped on load.';
 const arm = pastCountArm(BONE_TWIST_DISPERSER_3D_SETTINGS, 'test-index-out-of-range');
 
-function messages(rawProperties: Record<string, string>): string[] {
+function report(rawProperties: Record<string, string>, nested = JOINTS) {
   const node = { name: 'N', type: 'BoneTwistDisperser3D', children: [], rawProperties };
-  return droppedNestedWriteReport(node, JOINTS, arm).map(({ message }) => message);
+  return droppedNestedWriteReport(node, nested, arm);
 }
+const messages = (rawProperties: Record<string, string>, nested = JOINTS): string[] =>
+  report(rawProperties, nested).map(({ message }) => message);
 
 describe('droppedNestedWriteReport', () => {
   it('names each write past the count of its own element', () => {
@@ -48,6 +50,16 @@ describe('droppedNestedWriteReport', () => {
     expect(messages({ setting_count: '1', 'settings/0/joints/0/amount': '1' })).toHaveLength(1);
   });
 
+  it('keeps the length where a later count is negative, which the setter refuses', () => {
+    const properties = {
+      setting_count: '1',
+      'settings/0/joint_count': '3',
+      'settings/0/joints/1/amount': '1',
+      'settings/0/joint_count/x': '-1',
+    };
+    expect(messages(properties)).toEqual([]);
+  });
+
   it('reads a key with no index as element 0, as to_int does', () => {
     expect(messages({ setting_count: '1', 'settings/0/joints': '1' })).toEqual([
       expect.stringContaining('joint(s) 0/ (stored as 0/0)'),
@@ -65,5 +77,77 @@ describe('droppedNestedWriteReport', () => {
 
   it('says nothing where the validator refuses the outer count', () => {
     expect(messages({ setting_count: 'many', 'settings/0/joints/0/amount': '1' })).toEqual([]);
+  });
+});
+
+describe('droppedNestedWriteReport on an array that a sibling empties', () => {
+  const EMPTIED: NestedArray = {
+    ...JOINTS,
+    emptying: {
+      slotOf: (path) => (path === 'root' || path === 'end' ? path : null),
+      initial: -1,
+      line: 'a root line',
+      effect: 'The root setter empties the array (x.cpp:2)',
+      arm: groundedArm('test-emptied', { kind: 'configuration-warning' }),
+    },
+  };
+  const SIZED = { setting_count: '2', 'settings/0/joint_count': '3' };
+  const JOINT = { 'settings/0/joints/1/amount': '1' };
+  const ROOT = { 'settings/0/root': '0' };
+
+  it('names each write that a line below it empties, under the arm of the emptying', () => {
+    const [found, ...others] = report({ ...SIZED, ...JOINT, ...ROOT }, EMPTIED);
+    expect(others).toEqual([]);
+    expect(found?.ruleName).toBe('test-emptied');
+    expect(found?.message).toBe(
+      'BoneTwistDisperser3D joint(s) 0/1 (setting/joint) stand in an array that a root line below joint_count empties. ' +
+        'The root setter empties the array (x.cpp:2), so these settings/<i>/joints/<j>/… values are dropped on load.'
+    );
+  });
+
+  it('names a write between the line that empties the array and the end', () => {
+    expect(messages({ ...SIZED, ...ROOT, ...JOINT }, EMPTIED)).toHaveLength(1);
+  });
+
+  it('takes a write below a count that sizes the array again', () => {
+    expect(messages({ ...SIZED, ...ROOT, 'settings/0/joint_count/x': '3', ...JOINT }, EMPTIED)).toEqual([]);
+  });
+
+  it('takes a write below a count that stands below each such line', () => {
+    expect(
+      messages({ setting_count: '1', ...ROOT, 'settings/0/joint_count': '3', ...JOINT }, EMPTIED)
+    ).toEqual([]);
+  });
+
+  it.each(['-1', '-1.0', '4294967295'])('takes a line that sets the held value again, as %s', (value) => {
+    expect(messages({ ...SIZED, ...JOINT, 'settings/0/root': value }, EMPTIED)).toEqual([]);
+  });
+
+  it('sets no value from a line above the count of the elements', () => {
+    const properties = { ...ROOT, ...SIZED, ...JOINT, 'settings/00/root': '0' };
+    expect(messages(properties, EMPTIED)).toEqual([expect.stringContaining('a root line below joint_count')]);
+  });
+
+  it('blames the count for a write that a later count makes room for', () => {
+    const grown = {
+      setting_count: '1',
+      'settings/0/joint_count': '1',
+      ...JOINT,
+      'settings/0/joint_count/x': '3',
+    };
+    expect(messages({ ...grown, ...ROOT }, EMPTIED)).toEqual([
+      expect.stringContaining('above the joint_count that sizes their array'),
+    ]);
+  });
+
+  it('empties only the array of its own element', () => {
+    expect(messages({ ...SIZED, ...JOINT, 'settings/1/root': '0' }, EMPTIED)).toEqual([]);
+  });
+
+  it('gives a write past the count, or above it, one report', () => {
+    const past = { ...SIZED, 'settings/0/joints/3/amount': '1', ...ROOT };
+    expect(messages(past, EMPTIED)).toEqual([expect.stringContaining('past their own joint_count')]);
+    const early = { setting_count: '1', ...JOINT, 'settings/0/joint_count': '3', ...ROOT };
+    expect(messages(early, EMPTIED)).toEqual([expect.stringContaining('above the joint_count')]);
   });
 });

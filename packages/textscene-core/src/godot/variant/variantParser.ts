@@ -227,6 +227,15 @@ export function fileBoolArgument(
   return converted.type === VARIANT_TYPE.BOOL && converted.value;
 }
 
+/** @canonical The int argument a file's Variant passes to a setter (variant.h:361-377), undefined where Godot cannot read it */
+export function fileIntArgument(raw: string): number | undefined {
+  const parsed = readVariant(raw, { classExists, ...SECTION_READING });
+  if ('error' in parsed) return undefined;
+  const converted = castVariant(parsed.value, VARIANT_TYPE.INT);
+  if (converted.type !== VARIANT_TYPE.INT) return undefined;
+  return Number(BigInt.asIntN(32, BigInt(converted.exactInteger ?? converted.value)));
+}
+
 // The reader leaves only an unverified script side unassigned. This takes the script as valid.
 function hasAssignedElements(value: VariantValue, reading: VariantReading): boolean {
   if (value.type === VARIANT_TYPE.ARRAY && value.elementType) {

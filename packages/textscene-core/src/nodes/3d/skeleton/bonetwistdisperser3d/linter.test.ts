@@ -63,6 +63,14 @@ describe('BoneTwistDisperser3D semantic rules', () => {
     );
   });
 
+  it.each(['root_bone', 'end_bone'])(
+    'takes a joint above %s, where Godot 4.6.3 keeps its twist_amount',
+    (bone) => {
+      const { [`settings/0/${bone}`]: index, ...above } = CUSTOM_SETTING as Record<string, string | number>;
+      expectClean(scene(node('BoneTwistDisperser3D', { ...above, [`settings/0/${bone}`]: index! })));
+    }
+  );
+
   it('treats an absent setting_count as zero, which is its default', () => {
     // `LocalVector<BoneTwistDisperser3DSetting *> settings` starts empty
     // (bone_twist_disperser_3d.h:86), so nothing is addressable.

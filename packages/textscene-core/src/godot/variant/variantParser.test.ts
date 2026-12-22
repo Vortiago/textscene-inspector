@@ -18,6 +18,7 @@ import {
   dictStringField,
   fileFloat32ArrayArgument,
   fileFloatArgument,
+  fileIntArgument,
   isNilLiteral,
   nodePathLiteral,
   packedArrayCallAnywhere,
@@ -72,6 +73,27 @@ describe('fileFloatArgument', () => {
 
   it('uses the file tokenizer’s whitespace rules when reading a first Variant', () => {
     expect(fileFloatArgument('\u00a00.5', 'firstVariantFloat32')).toBeUndefined();
+  });
+});
+
+describe('fileIntArgument', () => {
+  // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.
+  it.each([
+    ['1', 1],
+    ['"1"', 1],
+    ['true', 1],
+    ['1.9', 1],
+    ['-1.9', -1],
+    ['"abc"', 0],
+    ['[1]', 0],
+    ['null', 0],
+    ['4294967295', -1],
+  ])('casts %s to %i', (text, expected) => {
+    expect(fileIntArgument(text)).toBe(expected);
+  });
+
+  it('gives undefined for a value that Godot cannot read (error case)', () => {
+    expect(fileIntArgument('Vector3(')).toBeUndefined();
   });
 });
 

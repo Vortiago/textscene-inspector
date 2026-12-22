@@ -6,6 +6,7 @@ import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { ruleCount } from '../../../../godot/variant/intSlots.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { droppedSettingReport } from '../shared/droppedSettings.js';
+import { emptiedByBones } from '../shared/jointsEmptiedByBones.js';
 import { droppedNestedWriteReport, type NestedArray } from '../../../../linter/droppedNestedWrites.js';
 import { isJointConfigLeaf, writesRefusedByMode, type ModeBlock, type RefusedWrite } from './settingModes.js';
 import { armDiagnostic, armEmits, pastCountArm, type RuleArms } from '../../../../linter/ruleArms.js';
@@ -39,6 +40,11 @@ const arms = {
     severity: 'error',
     ruleName: 'springbonesimulator3d-collision-index-out-of-range',
     grounding: { kind: 'engine', at: 'spring_bone_simulator_3d.cpp:1154' },
+  },
+  jointsEmptied: {
+    severity: 'error',
+    ruleName: 'springbonesimulator3d-joints-emptied',
+    grounding: { kind: 'engine', at: 'spring_bone_simulator_3d.cpp:1527' },
   },
 } as const satisfies RuleArms<string>;
 
@@ -111,6 +117,7 @@ function droppedArrayWrites(node: RawNode, refused: RefusedWrites): Diagnostic[]
     refusal:
       'set_joint_radius and its siblings test ERR_FAIL_INDEX(p_joint, joints.size()) (spring_bone_simulator_3d.cpp:918)',
     reachesTest: (leaf, key) => isJointConfigLeaf(leaf) && !refused.has(key),
+    emptying: emptiedByBones('spring_bone_simulator_3d.cpp:1526-1527', arms.jointsEmptied),
   };
   const collisions: NestedArray = {
     family,

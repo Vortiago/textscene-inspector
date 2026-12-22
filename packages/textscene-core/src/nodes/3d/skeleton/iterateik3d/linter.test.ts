@@ -147,6 +147,28 @@ describe('IterateIK3D joints against joint_count', () => {
     expect(joints('CCDIK3D', properties)).toEqual([]);
   });
 
+  // Godot 4.6.3 loads each of these files with joint_count 0 and the class default for the joint.
+  describe.each(REACHED_TYPES)('on a %s with a bone below the joints', (type) => {
+    const JOINT = 'settings/0/joint_count = 3\nsettings/0/joints/1/rotation_axis = 1\n';
+
+    it.each([
+      ['root_bone', 'settings/0/end_bone = 2\n', 'settings/0/root_bone = 0\n'],
+      ['end_bone', 'settings/0/root_bone = 0\n', 'settings/0/end_bone = 2\n'],
+    ])('errors on the joint above %s', (_bone, above, below) => {
+      const content = scene(type, `setting_count = 1\n${above}${JOINT}${below}`);
+      const [found] = reportsOf(new Linter().lint(content), 'iterateik3d-joints-emptied', 'error');
+      expect(found?.message).toContain(
+        'joint(s) 0/1 (setting/joint) stand in an array that a root_bone or end_bone'
+      );
+    });
+
+    it('takes the order that Godot writes, and a bone name below the joints', () => {
+      const bones = 'settings/0/root_bone = 0\nsettings/0/end_bone = 2\n';
+      const content = scene(type, `setting_count = 1\n${bones}${JOINT}settings/0/root_bone_name = "A"\n`);
+      expect(reportsOf(new Linter().lint(content), 'iterateik3d-joints-emptied', 'error')).toEqual([]);
+    });
+  });
+
   it('leaves the derived bone of a joint to the validator that refuses it', () => {
     expect(joints('CCDIK3D', 'settings/0/joints/0/bone = 1\n')).toEqual([]);
   });

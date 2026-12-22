@@ -25,6 +25,7 @@ Strict parsing format-checks the inherited set (6 inherited from IterateIK3D, 1 
 | `valid-chainik3d-setting-indices` (type-family match) | `chainik3d-setting-index-out-of-range` | error |
 | `valid-iterateik3d-settings` (type-family match) | `iterateik3d-setting-missing-target-node` | warning |
 |  | `iterateik3d-joint-index-out-of-range` | error |
+|  | `iterateik3d-joints-emptied` | error |
 <!-- lint:end -->
 
 JacobianIK3D declares no validator of its own, and the slice registers `parseNode3D` directly, so only the Node3D keys are read. An `angular_delta_limit` above PI is a warning strict reports through the inherited set and lenient drops.

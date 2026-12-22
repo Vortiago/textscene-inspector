@@ -583,6 +583,22 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
     expect(nestedErrors(properties)).toEqual([]);
   });
 
+  // Godot 4.6.3 loads each of these files with joint_count 0.
+  it.each([
+    ['root_bone', { 'settings/0/end_bone': 2 }, { 'settings/0/root_bone': 0 }],
+    ['end_bone', { 'settings/0/root_bone': 0 }, { 'settings/0/end_bone': 2 }],
+  ])('errors on a joint above %s, whose setter empties the joints', (_bone, above, below) => {
+    const joint = { 'settings/0/joint_count': 3, 'settings/0/joints/1/radius': 0.5 };
+    expectDiagnostic(
+      scene(node('SpringBoneSimulator3D', { setting_count: 1, ...INDIVIDUAL, ...above, ...joint, ...below })),
+      {
+        ruleName: 'springbonesimulator3d-joints-emptied',
+        severity: 'error',
+        contains: ['joint(s) 0/1 (setting/joint)', 'spring_bone_simulator_3d.cpp:1526-1527'],
+      }
+    );
+  });
+
   it('leaves a collision whose count the mode drops to the report on the mode', () => {
     const properties = {
       'settings/0/collision_count': 1,
