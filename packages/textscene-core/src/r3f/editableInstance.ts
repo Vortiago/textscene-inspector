@@ -17,6 +17,7 @@ export function isEditableInstanceAt(
 /** Godot sets the flag from any enclosing file that lists the instance (`packed_scene.cpp:691-695`). */
 function isEditableInstance(instance: ClaimOwner, rootEditablePaths: readonly string[]): boolean {
   for (let file = instance.parent; file; file = file.parent) {
+    // eslint-disable-next-line work/no-nested-scan -- each file in the chain lists its own paths, scanned once
     if (editablePathsOf(file, rootEditablePaths).includes(pathBetween(file.path, instance.path))) return true;
   }
   return false;

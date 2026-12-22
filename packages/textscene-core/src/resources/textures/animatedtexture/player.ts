@@ -242,15 +242,21 @@ export class AnimatedTexturePlayer {
     }
     const atlasReady = this.atlasViews.prepare(renderer, this.copied, uploads, true);
     if (atlasReady) this.atlasViews.publish(renderer, this.copied, true);
+    this.releaseReplaced();
+    return !ready || !atlasReady ? 0 : this.started && this.hasFrameChanges ? this.nextFrame : Infinity;
+  }
+
+  /** Disposes each replaced texture nothing shows. One a frame still uses leaves the set undisposed. */
+  private releaseReplaced(): void {
+    if (this.replaced.size === 0) return;
+    let framesInUse: Set<THREE.Texture> | undefined;
     for (const old of this.replaced) {
       if (old === this.shown || old === this.copied || this.views.shows(old) || this.atlasViews.shows(old))
         continue;
+      // eslint-disable-next-line work/no-nested-scan -- `shows` tests a pair, so the held crops have no key to index.
       if (Array.from(this.heldCrops.keys()).some((crop) => crop.shows(old))) continue;
-      if (
-        this.images.some(
-          (image) => image?.rid && (this.revisions.get(image.rid)?.pixels ?? image.rid) === old
-        )
-      ) {
+      // Built only past the cheap checks: a texture a view still shows keeps `replaced` full for many frames.
+      if ((framesInUse ??= this.framePixelsInUse()).has(old)) {
         this.replaced.delete(old);
         continue;
       }
@@ -259,7 +265,14 @@ export class AnimatedTexturePlayer {
       if (this.ownedRevisions.delete(old)) old.dispose();
       this.replaced.delete(old);
     }
-    return !ready || !atlasReady ? 0 : this.started && this.hasFrameChanges ? this.nextFrame : Infinity;
+  }
+
+  private framePixelsInUse(): Set<THREE.Texture> {
+    const pixels = new Set<THREE.Texture>();
+    for (const image of this.images) {
+      if (image?.rid) pixels.add(this.revisions.get(image.rid)?.pixels ?? image.rid);
+    }
+    return pixels;
   }
 
   resetRenderer(): void {
