@@ -25,6 +25,7 @@ import {
 } from '../visual/previewServer.mjs';
 import { canvas2DCanvasFor } from '../visual/preview/appContract.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
+import { xvfbSupportsAutoDisplay } from './engineTools.mjs';
 import {
   formatGpuTime,
   GPU_TIME_DEFAULT_FRAMES,
@@ -1786,14 +1787,23 @@ export const SPAWN_BACKSTOP_MS = (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S + 30) *
  */
 export function godotSpawnPlan(
   args,
-  { display, screen = null, groupTimeout = true, firstServer = null, onHostGpu = false, hasDisplay = false }
+  {
+    display,
+    screen = null,
+    groupTimeout = true,
+    firstServer = null,
+    autoDisplay = false,
+    onHostGpu = false,
+    hasDisplay = false,
+  }
 ) {
   // Only the root-window arm and the game size the X screen, as a smaller one clips the window they capture.
   const screenArgs = screen ? ['-s', `-screen 0 ${screen.width}x${screen.height}x24`] : [];
-  // Two runs that look at once could take the same free display, so each starts its search apart.
-  const serverArgs = firstServer === null ? [] : ['-n', String(firstServer)];
-  // Fedora's xvfb-run selects the free number as it reads -a, so the starting number must come first.
-  const xvfb = ['xvfb-run', ...serverArgs, '-a', ...screenArgs];
+  // With -a, two workers can pick the same display before either X server starts.
+  const start = firstServer === null ? [] : ['-n', String(firstServer)];
+  // Some Fedora releases advertise --auto-display but accept only its short spelling.
+  const serverArgs = autoDisplay ? ['-d'] : [...start, '-a'];
+  const xvfb = ['xvfb-run', ...serverArgs, ...screenArgs];
   // A GPU timing opens its window on the host's screen, where the GPU and its vsync live.
   const virtualDisplay = display && !(onHostGpu && hasDisplay);
   const engine = virtualDisplay ? [...xvfb, 'godot', ...args] : ['godot', ...args];
@@ -1855,12 +1865,14 @@ function stallReason(result) {
 
 /** Run one engine pass with the reference harness's display, driver and timeout handling. */
 export function runGodot(args, { display, screen = null, onHostGpu = false }) {
+  const hasDisplay = hasHostDisplay(process.env, process.platform);
   const plan = godotSpawnPlan(args, {
     display,
     screen,
     groupTimeout: hasGroupTimeout(),
     onHostGpu,
-    hasDisplay: hasHostDisplay(process.env, process.platform),
+    hasDisplay,
+    autoDisplay: display && !(onHostGpu && hasDisplay) && xvfbSupportsAutoDisplay(),
   });
   const result = spawnSync(plan.command, plan.argv, {
     encoding: 'utf8',
