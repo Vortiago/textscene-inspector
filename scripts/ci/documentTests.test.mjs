@@ -1,48 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { documentNames, documentTests, readDocumentTests } from './documentTests.mjs';
-
-const TRACKED = [
-  'GLOSSARY.md',
-  'docs/adr/0001-a.md',
-  'docs/adr/0002-b.md',
-  'packages/core/src/index.ts',
-  'packages/core/src/nodes/line2d/comparison.md',
-];
-const NAMES = documentNames(TRACKED);
+import { documentTests, readDocumentTests, vitestCommand } from './documentTests.mjs';
 
 /** The document tests of a tree that holds `sources`, path to text. */
-const testsOf = (sources) => documentTests(new Map(Object.entries(sources)), NAMES);
-
-describe('documentNames', () => {
-  it('names each document and each folder that holds documents alone', () => {
-    expect([...NAMES].sort()).toEqual([
-      'GLOSSARY.md',
-      'docs',
-      'docs/adr',
-      'docs/adr/0001-a.md',
-      'docs/adr/0002-b.md',
-      'packages/core/src/nodes',
-      'packages/core/src/nodes/line2d',
-      'packages/core/src/nodes/line2d/comparison.md',
-    ]);
-  });
-});
+const testsOf = (sources) => documentTests(new Map(Object.entries(sources)));
 
 describe('documentTests', () => {
   it.each([
-    ['a path', "read('GLOSSARY.md')"],
-    ['a path from its own folder', "new URL('../../docs/adr/0001-a.md', import.meta.url)"],
-    ['a folder', "readdirSync(join(ROOT, 'docs/adr'))"],
+    ['a document', "read('GLOSSARY.md')"],
+    ['a document from its own folder', "new URL('../../docs/adr/0001-a.md', import.meta.url)"],
+    ['a sheet beside the code', "read('packages/core/src/nodes/line2d/comparison.md')"],
+    ['a folder of documents', "readdirSync(join(ROOT, 'docs/adr'))"],
     ['a folder with a slash at its end', 'list("docs/adr/")'],
     ['a path in a template', '`${ROOT}/docs/adr/${name}`'],
-  ])('picks a test that names %s', (_, source) => {
+  ])('picks a test that names %s, in the tree or not', (_, source) => {
     expect(testsOf({ 'scripts/a.test.mjs': source })).toEqual(['scripts/a.test.mjs']);
   });
 
   it.each([
     ['a folder that holds code too', "walk('packages/core/src')"],
     ['a file that is no document', "read('packages/core/src/index.ts')"],
-    ['a document inside a longer name', "read('OLD-GLOSSARY.md')"],
+    ['a folder of the same name inside another', "readdirSync('scenes/docs/adr')"],
+    ['a file beside its reader', "read('notes.md')"],
   ])('leaves out a test that names %s', (_, source) => {
     expect(testsOf({ 'scripts/a.test.mjs': source })).toEqual([]);
   });
@@ -60,12 +38,13 @@ describe('documentTests', () => {
     ).toEqual(['packages/core/src/words.test.ts', 'scripts/gallery/build.test.mjs']);
   });
 
-  it('picks a test that runs a module with the name in a process of its own', () => {
+  it.each([
+    ['by its URL', "spawnSync('node', [new URL('./build.mjs', import.meta.url).pathname]);"],
+    ['beside the test', "execFileSync('node', [join(HERE, 'build.mjs')]);"],
+    ['from the root', "execFileSync('node', ['scripts/build.mjs'], { cwd: ROOT });"],
+  ])('picks a test that runs a module with the name in a process of its own, named %s', (_, source) => {
     expect(
-      testsOf({
-        'scripts/build.mjs': "read('GLOSSARY.md');",
-        'scripts/build.test.mjs': "spawnSync('node', [new URL('./build.mjs', import.meta.url).pathname]);",
-      })
+      testsOf({ 'scripts/build.mjs': "read('GLOSSARY.md');", 'scripts/build.test.mjs': source })
     ).toEqual(['scripts/build.test.mjs']);
   });
 
@@ -77,6 +56,16 @@ describe('documentTests', () => {
         'scripts/b.test.mjs': "import './b.mjs';",
       })
     ).toEqual(['scripts/b.test.mjs']);
+  });
+});
+
+describe('vitestCommand', () => {
+  it('runs the tests by their paths', () => {
+    expect(vitestCommand(['a.test.mjs'])).toEqual(['pnpm', 'exec', 'vitest', 'run', 'a.test.mjs']);
+  });
+
+  it('refuses an empty list, for which Vitest would run every test (edge case)', () => {
+    expect(() => vitestCommand([])).toThrow('expected a test that reads a document, found none');
   });
 });
 

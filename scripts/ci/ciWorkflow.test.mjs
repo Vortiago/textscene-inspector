@@ -27,8 +27,11 @@ function holds(term, needs) {
 }
 
 /** The `needs` context of the CI gate when each job that runs passes. */
-function needsAfter(event, changedPaths) {
-  const scope = Object.entries(changeScope(event, changedPaths)).map(([name, value]) => [name, `${value}`]);
+function needsAfter(event, changedPaths, codePassed = false) {
+  const scope = Object.entries(changeScope({ event, changedPaths, codePassed })).map(([name, value]) => [
+    name,
+    `${value}`,
+  ]);
   const results = { changes: { result: 'success', outputs: Object.fromEntries(scope) } };
   const visit = (name) => {
     if (results[name]) return;
@@ -47,8 +50,8 @@ function needsAfter(event, changedPaths) {
 }
 
 /** The jobs that run for a change, in the order of the workflow. */
-function jobsFor(event, changedPaths) {
-  const results = needsAfter(event, changedPaths);
+function jobsFor(event, changedPaths, codePassed) {
+  const results = needsAfter(event, changedPaths, codePassed);
   return EVERY_JOB.filter((name) => results[name].result === 'success');
 }
 
@@ -64,6 +67,13 @@ describe('the jobs of a CI run', () => {
   it('are the document jobs for a pull request that changes documents alone', () => {
     expect(jobsFor('pull_request', [DOCUMENT, 'GLOSSARY.md'])).toEqual(DOCUMENT_JOBS);
   });
+
+  it.each(['pull_request', 'push'])(
+    'are the document jobs for a %s whose code passed before, beside other documents',
+    (event) => {
+      expect(jobsFor(event, [DOCUMENT, RENDERER], true)).toEqual(DOCUMENT_JOBS);
+    }
+  );
 
   it('are every job but the real-Godot tests for a renderer change, with or without a document', () => {
     const codeJobs = EVERY_JOB.filter((name) => name !== 'godot-ref');
@@ -94,6 +104,44 @@ describe('the jobs of a CI run', () => {
       'pnpm test:documents',
     ]);
   });
+});
+
+describe.each([
+  ['code', 'code-pass', "needs.changes.outputs.docs-only != 'true'"],
+  ['golden', 'visual-pass', "needs.visual-regression.result == 'success'"],
+])('the record of a %s pass', (_, name, condition) => {
+  const lookup = jobs.changes.steps.find((step) => step.id === name);
+  const save = jobs['ci-ok'].steps.find((step) => step.with?.key?.startsWith(`${name}-`));
+
+  it('is saved at the path the lookup reads, which is part of the identity of a cache entry', () => {
+    expect(save.with.path).toBe(lookup.with.path);
+  });
+
+  it('is saved under the key the lookup reads', () => {
+    const savedKey = save.with.key.replace(
+      /\$\{\{ needs\.changes\.outputs\.([\w-]+) \}\}/,
+      (_, output) => jobs.changes.outputs[output]
+    );
+    expect(savedKey).toBe(lookup.with.key);
+  });
+
+  it('is saved only after the gate passed a run that proved it', () => {
+    expect(save.if).toBe(condition);
+    expect(jobs['ci-ok'].steps.indexOf(save)).toBeGreaterThan(0);
+  });
+
+  it('is read by no manual run, which runs every job', () => {
+    expect(lookup.if).toContain("github.event_name != 'workflow_dispatch'");
+  });
+
+  it('is read by no pull request of a fork, whose earlier commit could save a false one', () => {
+    expect(lookup.if).toContain('!github.event.pull_request.head.repo.fork');
+  });
+});
+
+it('keeps the code pass of each base branch apart, since a job is ruled out by the diff from the base', () => {
+  const lookup = jobs.changes.steps.find((step) => step.id === 'code-pass');
+  expect(lookup.with.key).toMatch(/^code-pass-\$\{\{ github\.base_ref \|\| 'main' \}\}-/);
 });
 
 const hasJq = spawnSync('jq', ['--version']).status === 0;

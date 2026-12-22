@@ -54,13 +54,15 @@ strategy.
 ## Checks
 
 The git hooks and CI run the checks. `githooks/README.md` lists what each hook runs. CI runs the
-full suite, the builds, the packaging and the area tests on each pull request that changes more than
-documents. When a hook or a CI job fails, fix the cause.
+full suite, the builds, the packaging and the area tests on each pull request and push to `main`,
+unless a rule below skips them. When a hook or a CI job fails, fix the cause.
 
 - CI runs only the static job for a pull request that changes documents alone, with the tests that
-  read a document (`pnpm test:documents`). `scripts/ci/docScope.mjs` lists the documents. Never list
-  a file there that a package ships, or that a job other than the static one checks. The web build
-  copies the comparison sheets and images, and the static job checks them with `docs:gallery --check`.
+  read a document (`pnpm test:documents`). It does the same for a push or pull request whose other
+  files already passed CI. A fork's pull request reads no earlier pass. A manual run of the workflow
+  runs every job. `scripts/ci/docScope.mjs` lists the documents. Never list a file there that a package
+  ships, or that a job other than the static one checks. The web build copies the comparison sheets
+  and images, and the static job checks them with `docs:gallery --check`.
 - Every package that ships tests defines `type-check:tests`.
 - Before pushing, check past review findings in the area you changed. Check the whole diff
   for other instances of each confirmed problem.

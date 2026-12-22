@@ -52,7 +52,7 @@ A budget is the measured size when the owner sets it, plus the planned growth of
 planned growth is the number of planned changes times the median growth of one change. On
 2 December 2026 the budgets cover the 25 planned shader slices to T23 and two weeks of `main`, at the rates below.
 
-| Bundle | `main` | `feature/shader-translator` |
+| Bundle | `main` | `feature/shader-translator`, before it merged |
 | --- | ---: | ---: |
 | Webview script, measured | 1,821,423 B | 2,458,514 B |
 | Webview script, budget | 1,883,000 B | 2,631,000 B |

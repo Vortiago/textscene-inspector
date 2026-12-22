@@ -31,6 +31,7 @@ describe('isDocument', () => {
     ['agent configuration', '.claude/settings.json'],
     ['code beside the documents', 'docs/comparison/build.mjs'],
     ['a file no pattern names', 'tools/notes.txt'],
+    ['a root file that is no document by its name', 'notes.md'],
   ])('is false for %s: %s', (_, path) => {
     expect(isDocument(path)).toBe(false);
   });

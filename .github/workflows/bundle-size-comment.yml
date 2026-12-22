@@ -44,7 +44,8 @@ jobs:
           fi
           echo "measured=true" >> "$GITHUB_OUTPUT"
 
-      # A fork writes the artifact, so the pull request it names must have this run's head.
+      # A fork writes the artifact, so the pull request it names must hold this run's head. A newer head
+      # that changes documents alone measures nothing, so this run comments for it too.
       - id: pull-request
         if: steps.head.outputs.measured == 'true'
         name: Check the pull request the measures name
@@ -53,9 +54,9 @@ jobs:
           base_sha=$(jq -er '.baseSha | select(test("^[0-9a-f]{40}$"))' head/pull-request.json)
           # The run's base, not the live one: a retargeted pull request was measured against the old base.
           base_ref=$(jq -er '.baseRef | select(test("^[A-Za-z0-9._/-]+$"))' head/pull-request.json)
-          pr=$(gh api "repos/$REPOSITORY/pulls/$number")
-          if [ "$(jq -r .head.sha <<< "$pr")" != "$HEAD_SHA" ]; then
-            echo "Pull request #$number has moved past $HEAD_SHA, so a newer run comments."
+          commits=$(gh api --paginate "repos/$REPOSITORY/pulls/$number/commits" --jq '.[].sha')
+          if ! grep -qx "$HEAD_SHA" <<< "$commits"; then
+            echo "Pull request #$number does not hold $HEAD_SHA."
             exit 0
           fi
           {

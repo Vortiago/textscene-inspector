@@ -16,19 +16,20 @@ concurrency:
 
 jobs:
   # Decides which jobs a run needs (changeScope.mjs). A pull request that changes documents alone
-  # (docScope.mjs) runs the static job, which reads them, and what that job needs. A pull request
-  # skips the golden run when it changes no file a golden scene renders through, and the real-Godot
-  # tests when it changes no file they read. A push or pull request whose rendering files already
-  # passed the golden run skips it too (renderInputsKey.mjs), and one that changes no input of the
-  # material sweep compares the committed smoke materials instead of recording all of them in Godot.
-  # A manual run runs everything.
+  # (docScope.mjs) runs the static job, which reads them, and what that job needs. So does a push or
+  # pull request whose other files already passed CI (passKeys.mjs). A pull request skips the golden
+  # run when it changes no file a golden scene renders through, and the real-Godot tests when it
+  # changes no file they read. A push or pull request whose rendering files already passed the golden
+  # run skips it too, and one that changes no input of the material sweep compares the committed smoke
+  # materials instead of recording all of them in Godot. A manual run runs everything.
   changes:
     name: Changed files
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      visual: ${{ steps.passed.outputs.cache-hit == 'true' && 'false' || steps.scope.outputs.visual }}
-      visual-key: ${{ steps.inputs.outputs.key }}
+      visual: ${{ steps.visual-pass.outputs.cache-hit == 'true' && 'false' || steps.scope.outputs.visual }}
+      visual-key: ${{ steps.keys.outputs.visual-key }}
+      code-key: ${{ steps.keys.outputs.code-key }}
       godot-ref: ${{ steps.scope.outputs.godot-ref }}
       docs-only: ${{ steps.scope.outputs.docs-only }}
       material-sweep: ${{ steps.scope.outputs.material-sweep }}
@@ -37,23 +38,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+      # Unquoted paths, so a non-ASCII path still matches its pattern.
+      - id: keys
+        run: git -c core.quotePath=false ls-tree -r HEAD | node scripts/ci/passKeys.mjs >> "$GITHUB_OUTPUT"
+      # A pull request reads the passes of its own earlier runs and of main, never another branch's.
+      # A fork reads none, as an earlier commit of its own could edit this file to save a false one.
+      # The key names the base, since a pull request leaves out jobs by its diff from that branch.
+      - id: code-pass
+        if: github.event_name != 'workflow_dispatch' && !github.event.pull_request.head.repo.fork
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .code-pass
+          key: code-pass-${{ github.base_ref || 'main' }}-${{ steps.keys.outputs.code-key }}
+          lookup-only: true
       # A push to main is one squash commit, so its first parent is main before the merge. A failed
       # diff leaves an empty list, which runs every job. `--no-renames` lists the old path of a move too.
       - id: scope
         env:
           EVENT: ${{ github.event_name }}
+          CODE_PASSED: ${{ steps.code-pass.outputs.cache-hit }}
         run: git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD | node scripts/ci/changeScope.mjs >> "$GITHUB_OUTPUT"
-      - id: inputs
-        if: steps.scope.outputs.visual == 'true'
-        # Unquoted paths, so a non-ASCII path still matches its NON_RENDERING_PATHS pattern.
-        run: git -c core.quotePath=false ls-tree -r HEAD | node scripts/ci/renderInputsKey.mjs >> "$GITHUB_OUTPUT"
-      # A pull request reads the passes of its own earlier runs and of main, never another branch's.
-      - id: passed
-        if: steps.scope.outputs.visual == 'true' && github.event_name != 'workflow_dispatch'
+      - id: visual-pass
+        if: >-
+          steps.scope.outputs.visual == 'true' && github.event_name != 'workflow_dispatch' &&
+          !github.event.pull_request.head.repo.fork
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .visual-pass
-          key: visual-pass-${{ steps.inputs.outputs.key }}
+          key: visual-pass-${{ steps.keys.outputs.visual-key }}
           lookup-only: true
 
   # Names the image the browser jobs run in (.github/ci-image), and builds and publishes it when no
@@ -113,7 +125,7 @@ jobs:
       - run: pnpm docs:index --check
       # After the sheets, which the gallery is assembled from.
       - run: pnpm docs:gallery --check
-      # The unit shards run these tests for every other change.
+      # The unit shards run these tests where the code runs too.
       - if: needs.changes.outputs.docs-only == 'true'
         run: pnpm test:documents
       - run: pnpm fonts:bake --check
@@ -691,7 +703,7 @@ jobs:
 
   # The one check that branch protection requires, so a new or renamed job needs no settings change.
   # Every job it needs must succeed. The allowed skips are the golden run and the real-Godot tests
-  # when the changes job ruled them out, and all but the static job when it saw documents alone.
+  # when the changes job ruled them out, and all but the static job when documents alone are new.
   # This job checks that itself, so the gate costs no queued job of its own.
   ci-ok:
     name: CI passed
@@ -741,8 +753,17 @@ jobs:
             exit 1
           fi
 
-      # Records that this tree's rendering files passed every golden shard, so a later run on the
-      # same files skips the golden run. The cache entry is the record: its file holds nothing.
+      # Records that this tree passed CI, so a later run with other documents alone skips its jobs.
+      # The cache entry is the record: its file holds nothing.
+      - if: needs.changes.outputs.docs-only != 'true'
+        run: mkdir .code-pass && touch .code-pass/passed
+      - if: needs.changes.outputs.docs-only != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .code-pass
+          key: code-pass-${{ github.base_ref || 'main' }}-${{ needs.changes.outputs.code-key }}
+
+      # The same record for the rendering files and every golden shard.
       - if: needs.visual-regression.result == 'success'
         run: mkdir .visual-pass && touch .visual-pass/passed
       - if: needs.visual-regression.result == 'success'
