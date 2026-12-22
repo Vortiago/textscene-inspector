@@ -89,6 +89,78 @@ describe('StrictTscnParser', () => {
     });
   });
 
+  // Godot 4.6.3 printed each reason when it loaded the file.
+  describe('misplaced heading', () => {
+    const NODE = '[node name="Root" type="Node3D"]';
+    const CONNECTION = '[connection signal="ready" from="." to="." method="m"]';
+    const SUB_RESOURCE = '[sub_resource type="BoxMesh" id="b"]';
+    const EXT_RESOURCE = '[ext_resource type="Texture2D" path="res://a.png" id="1"]';
+
+    it.each([
+      ['gd_scene', `[editable path="A"]\n${NODE}`, 2, 'editable', "Unknown tag 'editable' in file"],
+      ['gd_scene', `${CONNECTION}\n${NODE}`, 2, 'connection', "Unknown tag 'connection' in file"],
+      ['gd_scene', `[resource]\n${NODE}`, 2, 'resource', "Unexpected 'resource' tag in a scene file"],
+      ['gd_scene', `${NODE}\n[resource]`, 3, 'resource', "Unknown tag 'resource' in file"],
+      ['gd_scene', `${NODE}\n[foo bar=1]`, 3, 'foo', "Unknown tag 'foo' in file"],
+      ['gd_scene', `${NODE}\n${SUB_RESOURCE}`, 3, 'sub_resource', "Unknown tag 'sub_resource' in file"],
+      [
+        'gd_scene',
+        `${SUB_RESOURCE}\n${EXT_RESOURCE}\n${NODE}`,
+        3,
+        'ext_resource',
+        "Unknown tag 'ext_resource' in file",
+      ],
+      ['gd_resource type="BoxMesh"', NODE, 2, 'node', "Unexpected 'node' tag in a resource file"],
+      [
+        'gd_resource type="BoxMesh"',
+        `[resource]\n${SUB_RESOURCE}`,
+        3,
+        'sub_resource',
+        'Extra tag found when parsing main resource file',
+      ],
+    ])('reports where a [%s] file stops the load in %j', (header, body, line, type, reason) => {
+      const { errors } = parser.parse(`[${header} format=3]\n${body}\n`);
+
+      expect(errors).toEqual([
+        expect.objectContaining({
+          code: 'MISPLACED_HEADING',
+          line,
+          column: 1,
+          message: `Godot stops the load at this [${type}] heading: ${reason}`,
+        }),
+      ]);
+      expect(errors[0]).toBeAtTier('error');
+    });
+
+    it('reports the first of two misplaced headings, where Godot stops', () => {
+      const { errors } = parser.parse(`[gd_scene format=3]\n[foo]\n[bar]\n${NODE}\n`);
+
+      expect(errors.map(({ code, line }) => [code, line])).toEqual([['MISPLACED_HEADING', 2]]);
+    });
+
+    it('reports an empty key in the main resource, where Godot reads its tag again', () => {
+      const { errors } = parser.parse('[gd_resource type="BoxMesh" format=3]\n\n[resource]\n = 1\n');
+
+      expect(errors).toEqual([
+        expect.objectContaining({
+          code: 'MISPLACED_HEADING',
+          line: 4,
+          message:
+            'Godot stops the load at this [resource] heading: Extra tag found when parsing main resource file',
+        }),
+      ]);
+    });
+
+    it.each([
+      `${NODE}\n[editable path="A"]`,
+      `${NODE}\n${CONNECTION}\n[node name="B" type="Node" parent="."]`,
+    ])('accepts the headings of %j, which Godot loads', (body) => {
+      const { errors } = parser.parse(`[gd_scene format=3]\n${body}\n`);
+
+      expect(errors.filter(({ code }) => code === 'MISPLACED_HEADING')).toEqual([]);
+    });
+  });
+
   describe('Invalid Heading Format', () => {
     it('reports no property error for the line a refused heading stops on', () => {
       const result = parser.parse('[gd_scene format=3]\n\n[node name="Root" type="Node3D"\n@\n');

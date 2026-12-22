@@ -21,12 +21,15 @@ facts below are true of every node, so this file states them once.
 substitutes a documented default and continues. Each sheet's prose describes
 that substitution.
 
-**The lenient parser reports three structural errors only to its observer**:
-`INVALID_HEADING_FORMAT`, `INVALID_PROPERTY_FORMAT` and `MISSING_HEADING_FIELD`.
-The strict parser adds `MISSING_NODE_NAME`, `MISSING_NODE_IDENTIFIER` and
+**The lenient parser reports four structural errors only to its observer**:
+`INVALID_HEADING_FORMAT`, `INVALID_PROPERTY_FORMAT`, `MISSING_HEADING_FIELD` and
+`MISPLACED_HEADING`. The last one marks a heading that Godot takes elsewhere or
+not at all, such as an `[editable]` heading before the first node. The strict
+parser adds `MISSING_NODE_NAME`, `MISSING_NODE_IDENTIFIER` and
 `INSTANCE_PLACEHOLDER_ROOT`. Where Godot stops the load, such as at a refused
 heading, the scene records the stop as `headingStop`. The lenient parser still
-builds the nodes it reads, and the load failure names Godot's error from the stop.
+builds the nodes it reads, and the load failure names Godot's error from the
+stop.
 
 **Two classes of property are never format-checked, even by strict.**
 `propertyRefusal` skips validation for a value whose text runs over several

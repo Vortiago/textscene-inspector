@@ -5,7 +5,12 @@
  * the lenient skip-and-continue recovery.
  */
 
-import { headerRefusalMessage, headingOrder } from './headingOrder.js';
+import {
+  headerRefusalMessage,
+  headingOrder,
+  misplacedMessage,
+  type MisplacedHeading,
+} from './headingOrder.js';
 import {
   FORMAT_VERSION,
   hasBody,
@@ -147,7 +152,7 @@ export interface HeadingColumns {
 }
 
 export interface ParseObserver {
-  /** A line Godot refuses: INVALID_HEADING_FORMAT, INVALID_PROPERTY_FORMAT or MISSING_HEADING_FIELD. */
+  /** A line where Godot stops the load, under one of the four codes of `docs/comparison/README.md`. */
   onError?(error: { message: string; line: number; column: number; code: string }): void;
   /** A heading parsed successfully and a new section begins. `columns` spans its text on its first line. */
   onSectionStart?(heading: ParsedHeading, section: SectionType, line: number, columns: HeadingColumns): void;
@@ -310,10 +315,14 @@ export class TscnParserCore {
     const observerForLoadStop = () => (headings.hasHeaderRefusal() ? undefined : observer);
 
     // An empty key ends the body, and the loader reads its tag again (resource_format_text.cpp:306).
-    const readTagAgain = (godotLine: number) => {
+    const readTagAgain = (godotLine: number, at: { line: number; column: number }) => {
       const heading = currentHeading!;
       // The main resource refuses it (resource_format_text.cpp:838), and the lenient scan keeps one body.
-      if (headings.read(heading.type, godotLine)) return;
+      const stop = headings.read(heading.type, godotLine);
+      if (stop) {
+        if ('reason' in stop) reportMisplacedHeading(stop, at.line, at.column);
+        return;
+      }
       finalizeSection();
       currentHeading = heading;
       observer?.onSectionStart?.(heading, currentSection, currentHeadingLine, currentHeadingColumns);
@@ -336,7 +345,7 @@ export class TscnParserCore {
         addBodyValue(text, godotLine, escapedNewlinesIn(text));
       }
       if (!refusal) {
-        readTagAgain(tokens.line);
+        readTagAgain(tokens.line, at);
         return;
       }
 
@@ -442,10 +451,19 @@ export class TscnParserCore {
         openingValues ??= fileValues.slice();
         reportInvalidHeader(headerRefusalMessage(stop.type, stop.headerReason), line, columns.start + 1);
       }
+      if (stop && 'reason' in stop) reportMisplacedHeading(stop, line, columns.start);
       if (stop && 'missing' in stop && !RULE_REPORTED.has(heading.type))
         reportMissingField(heading.type, stop.missing, line, columns);
       observer?.onSectionStart?.(heading, currentSection, line, columns);
     };
+
+    const reportMisplacedHeading = (stop: MisplacedHeading, line: number, column: number) =>
+      observerForLoadStop()?.onError?.({
+        message: `Godot stops the load at this [${stop.type}] heading: ${misplacedMessage(stop)}`,
+        line,
+        column: column + 1,
+        code: 'MISPLACED_HEADING',
+      });
 
     const reportMissingField = (type: string, field: string, line: number, columns: HeadingColumns) =>
       observerForLoadStop()?.onError?.({
