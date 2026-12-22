@@ -1,6 +1,9 @@
 import { seedGlbInstance } from '../../../../resources/testing/seedGlbInstance';
-import { lineOpacities } from '../../../../r3f/testing/GizmoScene';
-import { describe, expect, it } from 'vitest';
+import { skeletonGlb } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
+import { ragdollBytes } from '../../../../resources/testing/ragdollDemo';
+import { realGlobalTransform3D, transform3DToMatrix } from '../../../../r3f/nodeTreeTransforms';
+import { type LineBasicMaterial, type LineSegments, type Object3D, Vector3 } from 'three';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import {
   describeGizmoToggle,
@@ -58,6 +61,18 @@ function withType(type: number, limits = '') {
   return fixture
     .replace(/^joint_constraints\/.*$/gm, '')
     .replace(joint, 'joint_type = ' + type + '\n' + limits);
+}
+
+function namedObject(root: Object3D, name: string): Object3D {
+  const object = root.getObjectByName(name);
+  if (!object) throw new Error(`Expected a mounted object named "${name}"`);
+  return object;
+}
+
+function jointLine(body: Object3D) {
+  const lines = body.getObjectsByProperty('type', 'LineSegments');
+  expect(lines, `Joint lines on ${body.name}`).toHaveLength(1);
+  return lines[0] as LineSegments;
 }
 
 describe('PhysicalBone3D joint segments', () => {
@@ -145,7 +160,7 @@ joint_constraints/angular_limit_upper = 60`
     expect(await points(middle)).toEqual(await points(fixture));
     expect(await points(fixture.replaceAll('Skeleton/Simulator', 'Skeleton'))).toEqual(await points(fixture));
   });
-  it('mounts both physical bodies under an imported skeleton without drawing a joint', async () => {
+  it('draws an unselected pin only on the lower imported body', async () => {
     const fake = createFakeResourceLoader();
     const rig = nodesGlb(
       [
@@ -167,16 +182,23 @@ joint_constraints/angular_limit_upper = 60`
 `,
       nodes: [
         nodeText('Simulator', 'PhysicalBoneSimulator3D', parent),
-        nodeText('UpperBody', 'PhysicalBone3D', parent + '/Simulator', { bone_name: '"upper"' }),
+        nodeText('UpperBody', 'PhysicalBone3D', parent + '/Simulator', {
+          bone_name: '"upper"',
+          joint_type: '1',
+        }),
         nodeText('LowerBody', 'PhysicalBone3D', parent + '/Simulator', {
           bone_name: '"lower"',
           joint_type: '1',
         }),
       ],
     });
-    expect(renderer.scene.instance.getObjectByName('LowerBody')).toBeDefined();
-    expect(renderer.scene.instance.getObjectByName('UpperBody')).toBeDefined();
-    expect(lineOpacities(renderer)).toEqual([]);
+    onTestFinished(() => renderer.unmount());
+    const upper = namedObject(renderer.scene.instance, 'UpperBody');
+    const lower = namedObject(renderer.scene.instance, 'LowerBody');
+    expect(upper.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+    const pin = jointLine(lower);
+    expect((pin.material as LineBasicMaterial).opacity).toBe(0.3);
+    expect(pin.geometry.getAttribute('position').array).toHaveLength(18);
   });
   it.each([
     ['no simulator', fixture.replace('type="PhysicalBoneSimulator3D"', 'type="Node3D"')],
@@ -187,4 +209,120 @@ joint_constraints/angular_limit_upper = 60`
     ['a refused name', fixture.replace('bones/0/name = "upper"', 'bones/0/name = "a:b"')],
     ['a different simulator', fixture.replace('parent="Skeleton/Simulator"]', 'parent="Skeleton"]')],
   ])('draws nothing with %s', async (_, text) => expect(await lines(text)).toEqual([]));
+});
+
+describe('PhysicalBone3D on imported bones', () => {
+  const imported = readFixture('unit-physical-bone-3d-glb.tscn');
+
+  async function mountSimulator(header = imported) {
+    const fake = createFakeResourceLoader();
+    seedGlbInstance(fake, 'res://meshes/unit-glb-skeleton-bones.glb', await skeletonGlb());
+    const renderer = await mountJointScene({
+      header,
+      nodes: [],
+      loader: fake.loader,
+      selectedPath: 'Root/Model/Skeleton3D/Simulator/Sword',
+    });
+    onTestFinished(() => renderer.unmount());
+    return namedObject(renderer.scene.instance, 'Simulator');
+  }
+
+  it('uses the joint colour at full opacity on the selected Sword', async () => {
+    const simulator = await mountSimulator();
+    const line = jointLine(namedObject(simulator, 'Sword'));
+    const material = line.material as LineBasicMaterial;
+    expect(material.color.toArray()).toEqual(EXPECTED_PART_COLOURS.joint);
+    expect(material.opacity).toBe(1);
+  });
+
+  it('aims the selected Sword cones toward Sword and Hip', async () => {
+    const simulator = await mountSimulator();
+    const line = jointLine(namedObject(simulator, 'Sword'));
+    const positions = line.geometry.getAttribute('position').array;
+    expectClose(vertex(positions, 81), [-0.083333, 0.166667, 0.166667]);
+    expectClose(vertex(positions, 118 + 81), [-0.457107, -1.207107, -0.5]);
+  });
+
+  function withPin(scene: string, bone: string) {
+    const binding = `bone_name = "${bone}"`;
+    expect(scene).toContain(binding);
+    return scene.replace(binding, '$&\njoint_type = 1');
+  }
+
+  it('skips the Hip pin because there is no parent body', async () => {
+    const simulator = await mountSimulator(withPin(imported, 'Hip'));
+    const hip = namedObject(simulator, 'Hip');
+    expect(hip.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+  });
+
+  it.each([
+    ['unknown', 'bone_name = "missing"'],
+    ['omitted', ''],
+  ])('skips the imported Sword joint with an %s bone_name', async (_, binding) => {
+    const simulator = await mountSimulator(imported.replace('bone_name = "Sword"', binding));
+    const sword = namedObject(simulator, 'Sword');
+    expect(sword.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+  });
+
+  describe('mannequin with a pelvis pin', () => {
+    let root: Object3D;
+
+    beforeAll(async () => {
+      const scene = new TextDecoder().decode(ragdollBytes('characters/mannequiny_ragdoll.tscn'));
+      const fake = createFakeResourceLoader();
+      const model = await createGLBMesh(ragdollBytes('characters/mannequiny.glb'), NO_SIDECAR);
+      seedGlbInstance(fake, 'res://characters/mannequiny.glb', model);
+      const renderer = await mountJointScene({
+        header: withPin(scene, 'pelvis'),
+        nodes: [],
+        loader: fake.loader,
+      });
+      root = renderer.scene.instance;
+      return () => renderer.unmount();
+    });
+
+    it('skips the pelvis pin because there is no parent body', () => {
+      const pelvis = namedObject(root, 'Physical Bone pelvis');
+      expect(pelvis.getObjectsByProperty('type', 'LineSegments')).toHaveLength(0);
+    });
+
+    it('places the pelvis at its world position', () => {
+      const pelvis = namedObject(root, 'Physical Bone pelvis');
+      expectClose(pelvis.getWorldPosition(new Vector3()).toArray(), [0.041481, 0.952667, 0.239752]);
+    });
+
+    it('transforms the left thigh into the rotated mannequin frame', () => {
+      const thigh = namedObject(root, 'Physical Bone thigh_l');
+      const world = transform3DToMatrix(realGlobalTransform3D(thigh));
+      expectClose(
+        world.elements,
+        [
+          0.115132, -0.129402, 0.984886, 0, 0.987564, 0.121772, -0.099446, 0, -0.107063, 0.984087, 0.141813,
+          0, 0.111954, 0.74422, 0.195756, 1,
+        ]
+      );
+    });
+
+    it('centres the thigh joint at the inverse body offset in local and world space', () => {
+      const thigh = namedObject(root, 'Physical Bone thigh_l');
+      const world = transform3DToMatrix(realGlobalTransform3D(thigh));
+      const positions = jointLine(thigh).geometry.getAttribute('position').array;
+      const origin = vertex(positions, 80);
+      expectClose(origin, [-0.000001, -0.000358, 0.199961]);
+      expectClose(new Vector3(...origin).applyMatrix4(world).toArray(), [0.090191, 0.940956, 0.224147]);
+    });
+
+    it('aims the two cones toward the thigh and pelvis', () => {
+      const thigh = namedObject(root, 'Physical Bone thigh_l');
+      const positions = jointLine(thigh).geometry.getAttribute('position').array;
+      expect(positions).toHaveLength(90 * 2 * 3);
+      // joint_3d_gizmo_plugin.cpp:45-67,238-279
+      expectClose(vertex(positions, 0), [0.236181, 0.248707, -0.739285]);
+      expectClose(vertex(positions, 81), [0.000005, 0.001433, -0.800037]);
+      expectClose(vertex(positions, 89), [0.003813, 0.008393, 0.172199]);
+      expectClose(vertex(positions, 90), [-0.185144, -0.934739, 0.504354]);
+      expectClose(vertex(positions, 90 + 81), [0.157137, -0.919513, 0.561155]);
+      expectClose(vertex(positions, 90 + 89), [-0.004872, -0.026645, 0.212092]);
+    });
+  });
 });

@@ -49,6 +49,10 @@ export const GIZMO_SCENES = [
   // The one variable: the PhysicalBone3D joint gizmo.
   { name: 'physical-bone-3d-selected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true, select: 'Root/Skeleton/Simulator/lower' },
   { name: 'physical-bone-3d-unselected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true },
+  // The one variable: the PhysicalBone3D joint under an imported Skeleton3D.
+  { name: 'physical-bone-3d-glb-selected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Model/Skeleton3D/Simulator/Sword' },
+  // The one variable: the PhysicalBone3D joint under an imported Skeleton3D.
+  { name: 'physical-bone-3d-glb-unselected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true },
   // The variables: each PhysicalBone3D seats on its posed bone and body offset, with its box and joint, and a
   // RemoteTransform3D under a body pushes the seat.
   {

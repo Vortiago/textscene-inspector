@@ -10,7 +10,7 @@ renders_as: a transform group with a joint gizmo
 
 # PhysicalBone3D
 
-A physical bone connects a skeleton bone to its nearest ancestor with a physical body in the same simulator. The previewer seats each body at its bone's global pose times its `body_offset`, with the scale and shear taken out, as Godot does on load. The joint draws at that seat with the joint offset applied.
+A physical bone connects a skeleton bone to its nearest ancestor with a physical body in the same simulator. It resolves bone names and parents from the scene's Skeleton3D or from the skeleton imported with a GLB. The previewer seats each body at its bone's global pose times its `body_offset`, with the scale and shear taken out, as Godot does on load. The joint draws at that seat with the joint offset applied.
 
 The seat reads the pose at the simulator's place among the skeleton's modifiers, so a modifier after the simulator does not move the body. Under an active simulator, the body follows the pose a clip writes. The body seats once, on the pose before any modifier, under an inactive simulator or a skeleton with `animate_physical_bones` off. A second body on a bone does the same, as the simulator binds only the first body of each bone. A body whose parent is no simulator of a skeleton keeps its stored transform. A node that reads the body, such as a RemoteTransform3D beneath it, reads the seat.
 

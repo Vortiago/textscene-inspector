@@ -10,7 +10,8 @@ import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { useNodePath } from '../../../../r3f/contexts/NodePathContext';
 import { PluginGizmo } from '../../../../r3f/gizmo/PluginGizmo';
 import { useDrawnWorldTransforms } from '../../../../r3f/gizmo/useDrawnWorldTransforms';
-import { isInjected, liveTreeOf } from '../../../../r3f/liveSceneTree';
+import { poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree';
+import { liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../../r3f/useLiveSceneTree';
 import { joinPath } from '../../../../utils/nodePath';
 import { sameElements } from '../../../../utils/sameElements';
@@ -37,11 +38,10 @@ import type { BoneJoint, PhysicalBone3DProperties } from './types';
 
 // physical_bone_simulator_3d.cpp:138-189
 function bodyPaths({ roots, ctx }: SharedLiveTree, path: string, name: string): string[] {
-  const tree = liveTreeOf(roots, ctx);
+  const tree = poseTree(liveTreeOf(roots, ctx));
   const simulation = boneSimulationOf(tree, path);
   if (!simulation) return [];
   const { parent, skeleton } = simulation;
-  if (skeleton.group.glb && isInjected(skeleton.group)) return [];
   const { bones } = skeleton.step.node.properties as Skeleton3DProperties;
   const index = bones?.findIndex((bone) => bone.name === name);
   if (index === undefined || index < 0) return [];
