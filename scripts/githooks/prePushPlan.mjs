@@ -1,4 +1,5 @@
 import { ENGINE_TEST_FILE } from '../godot-ref/engineTools.mjs';
+import { importClosure } from '../importClosure.mjs';
 
 /**
  * A file whose change can break any static check, so the push runs them over the whole
@@ -79,12 +80,7 @@ const treeScansOf = (scans, changed, all) =>
       : []
   );
 
-const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
-  'scripts/visual/preview/paths.mjs',
-  'scripts/newestMtime.mjs',
-  'scripts/repoRoot.mjs',
-  'scripts/workspace.mjs',
-]);
+const WEB_BUILD_MODULES = importClosure(['scripts/visual/preview/webBuild.mjs']);
 
 /** Takes about 6 minutes on 4 cores, so it runs last and only for a change it can catch. */
 const ENGINE_TESTS = ['pnpm', 'test:godot-ref'];
@@ -196,7 +192,7 @@ export function planChecks({
     all.includes('packages/textscene-core/src/r3f/renderer.ts') || all.includes('eslint.config.js')
       ? ['scripts/eslintRendererEntry.test.mjs']
       : [];
-  const webBuildTest = all.some((path) => WEB_BUILD_FRESHNESS_IMPORTS.has(path))
+  const webBuildTest = all.some((path) => WEB_BUILD_MODULES.has(path))
     ? ['scripts/visual/preview/webBuild.test.mjs']
     : [];
   const tests = [

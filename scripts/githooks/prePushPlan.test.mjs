@@ -211,6 +211,7 @@ describe('planChecks', () => {
 
   it.each([
     'scripts/visual/preview/paths.mjs',
+    'scripts/importClosure.mjs',
     'scripts/newestMtime.mjs',
     'scripts/repoRoot.mjs',
     'scripts/workspace.mjs',

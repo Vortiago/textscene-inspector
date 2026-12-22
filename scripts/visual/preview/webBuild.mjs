@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { importClosure } from '../../importClosure.mjs';
 import { newestMtime } from '../../newestMtime.mjs';
 import { bundledPackageDirs } from '../../workspace.mjs';
 import { REPO_ROOT, WEB_DIST_INDEX } from './paths.mjs';
@@ -48,14 +49,13 @@ const bundledTrees = () => [
   { dir: 'scenes', keep: isCorpusInput, enterDir: (name) => name !== 'games' },
 ];
 
-/**
- * Single-file inputs: vite's entry document, the build config, and the script that decides which
- * of `scenes/` reaches `public/`.
- */
-const BUNDLED_FILES = [
+/** What the build starts from outside `src/`, the two `prebuild` scripts that write its inputs included. */
+const BUILD_ENTRIES = [
   'apps/textscene-web/index.html',
+  'apps/textscene-web/styles.css',
   'apps/textscene-web/vite.config.ts',
   'apps/textscene-web/scripts/copy-fixtures.js',
+  'scripts/generate-fixtures.js',
 ];
 
 /** Refuses the capture, naming the input the bundle predates. */
@@ -90,12 +90,13 @@ export function assertWebBuildFresh() {
     }
     if (at > builtAt) refuseStale(file);
   }
-  for (const rel of BUNDLED_FILES) {
-    const file = join(REPO_ROOT, rel);
-    if (!existsSync(file)) {
-      console.error(`[preview] ${rel} is missing; freshness is unproven`);
-      process.exit(1);
-    }
+  const missing = BUILD_ENTRIES.find((entry) => !existsSync(join(REPO_ROOT, entry)));
+  if (missing) {
+    console.error(`[preview] ${missing} is missing; freshness is unproven`);
+    process.exit(1);
+  }
+  for (const path of importClosure(BUILD_ENTRIES)) {
+    const file = join(REPO_ROOT, path);
     if (statSync(file).mtimeMs > builtAt) refuseStale(file);
   }
 }
