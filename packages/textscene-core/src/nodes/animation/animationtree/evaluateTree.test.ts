@@ -60,6 +60,106 @@ describe('evaluateTree — Add2', () => {
   });
 });
 
+describe('evaluateTree — Add3', () => {
+  const tree: AnimNode = {
+    kind: 'add3',
+    name: 'lean',
+    minus: leaf('left'),
+    base: leaf('idle'),
+    plus: leaf('right'),
+  };
+
+  // animation_blend_tree.cpp:861-872
+  it('plays its second input alone at the default add_amount of 0', () => {
+    expect(evaluateTree(tree, {})).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
+  });
+
+  it('adds its third input for an amount above 0', () => {
+    expect(evaluateTree(tree, { 'lean/add_amount': '0.25' })).toEqual([
+      { clip: 'idle', weight: 1, timeScale: 1 },
+      { clip: 'right', weight: 0.25, timeScale: 1 },
+    ]);
+  });
+
+  it('adds its first input for an amount below 0', () => {
+    expect(evaluateTree(tree, { 'lean/add_amount': '-0.25' })).toEqual([
+      { clip: 'left', weight: 0.25, timeScale: 1 },
+      { clip: 'idle', weight: 1, timeScale: 1 },
+    ]);
+  });
+});
+
+describe('evaluateTree — Blend3', () => {
+  const tree: AnimNode = {
+    kind: 'blend3',
+    name: 'turn',
+    minus: leaf('left'),
+    base: leaf('idle'),
+    plus: leaf('right'),
+  };
+
+  // animation_blend_tree.cpp:942-955
+  it('plays its second input alone at the default blend_amount of 0', () => {
+    expect(evaluateTree(tree, {})).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
+  });
+
+  it('blends from its second input to its third above 0', () => {
+    expect(evaluateTree(tree, { 'turn/blend_amount': '0.25' })).toEqual([
+      { clip: 'idle', weight: 0.75, timeScale: 1 },
+      { clip: 'right', weight: 0.25, timeScale: 1 },
+    ]);
+  });
+
+  it('blends from its second input to its first below 0', () => {
+    expect(evaluateTree(tree, { 'turn/blend_amount': '-0.25' })).toEqual([
+      { clip: 'left', weight: 0.25, timeScale: 1 },
+      { clip: 'idle', weight: 0.75, timeScale: 1 },
+    ]);
+  });
+});
+
+describe('evaluateTree — Transition', () => {
+  const tree: AnimNode = {
+    kind: 'transition',
+    name: 'state',
+    inputs: [
+      { name: 'stand', node: leaf('idle') },
+      { name: 'go', node: leaf('walk') },
+      { name: 'fly', node: leaf('fly') },
+    ],
+  };
+
+  function playedClips(parameters: Record<string, string>): string[] {
+    return evaluateTree(tree, parameters).map(({ clip }) => clip);
+  }
+
+  // animation_blend_tree.cpp:1304-1350
+  it.each([
+    ['no saved index', {}, 'idle'],
+    ['a saved index', { 'state/current_index': '1' }, 'walk'],
+    ['an index the inputs do not reach', { 'state/current_index': '7' }, 'idle'],
+    ['a negative index', { 'state/current_index': '-1' }, 'idle'],
+    [
+      'a saved name against a saved index',
+      { 'state/current_state': '"go"', 'state/current_index': '2' },
+      'fly',
+    ],
+    ['a request that names an input', { 'state/transition_request': '"go"' }, 'walk'],
+    [
+      'a request that names no input',
+      { 'state/transition_request': '"swim"', 'state/current_index': '2' },
+      'fly',
+    ],
+    ['an empty request', { 'state/transition_request': '""', 'state/current_index': '1' }, 'walk'],
+  ])('plays one input for %s', (_case, parameters, clip) => {
+    expect(playedClips(parameters)).toEqual([clip]);
+  });
+
+  it('plays nothing with no inputs', () => {
+    expect(evaluateTree({ ...tree, inputs: [] }, {})).toEqual([]);
+  });
+});
+
 describe('evaluateTree — TimeScale', () => {
   it('multiplies the time scale of its input', () => {
     const node: AnimNode = { kind: 'timescale', name: 'scale', input: leaf('run') };

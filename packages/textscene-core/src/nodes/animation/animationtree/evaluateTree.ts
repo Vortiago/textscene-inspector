@@ -5,9 +5,10 @@
  * a clip on several paths sums their weights, and a clip whose weight rounds to zero is dropped.
  */
 
-import type { AnimNode } from './treeResources';
+import type { AnimNode, TransitionInput, TransitionNode } from './treeResources';
 import { unquoteLiteral } from '../../../parser/utils';
 import { clamp } from '../../../godot/math/math.js';
+import { slotInt } from '../../../godot/variant/intSlots.js';
 import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
 
 interface ClipWeight {
@@ -61,6 +62,29 @@ function evaluate(
       ];
     }
 
+    case 'add3': {
+      const amount = numberParam(params, `${node.name}/add_amount`, 0);
+      return [
+        ...evaluate(node.minus, params, weight * Math.max(0, -amount), timeScale),
+        ...evaluate(node.base, params, weight, timeScale),
+        ...evaluate(node.plus, params, weight * Math.max(0, amount), timeScale),
+      ];
+    }
+
+    case 'blend3': {
+      const amount = clamp(numberParam(params, `${node.name}/blend_amount`, 0), -1, 1);
+      return [
+        ...evaluate(node.minus, params, weight * Math.max(0, -amount), timeScale),
+        ...evaluate(node.base, params, weight * (1 - Math.abs(amount)), timeScale),
+        ...evaluate(node.plus, params, weight * Math.max(0, amount), timeScale),
+      ];
+    }
+
+    case 'transition': {
+      const current = currentInput(node, params);
+      return current ? evaluate(current.node, params, weight, timeScale) : [];
+    }
+
     case 'timescale': {
       const scale = numberParam(params, `${node.name}/scale`, 1);
       return evaluate(node.input, params, weight, timeScale * scale);
@@ -78,6 +102,16 @@ function evaluate(
     case 'passthrough':
       return evaluate(node.input, params, weight, timeScale);
   }
+}
+
+/** animation_blend_tree.cpp:1304-1350 */
+function currentInput(
+  { name, inputs }: TransitionNode,
+  params: Record<string, string>
+): TransitionInput | undefined {
+  const request = stringParam(params, `${name}/transition_request`);
+  const requested = request ? inputs.find((input) => input.name === request) : undefined;
+  return requested ?? inputs[slotInt(params[`${name}/current_index`]) ?? 0] ?? inputs[0];
 }
 
 /** Sum weights of identical clips; the higher-weight path's timeScale wins. */

@@ -64,6 +64,53 @@ describe('resolveTreeRoot — blend tree', () => {
   });
 });
 
+describe('resolveTreeRoot — blend tree nodes with three inputs', () => {
+  const clips = ['a', 'b', 'c'].map((clip) =>
+    subResource('AnimationNodeAnimation', clip, { animation: `&"${clip}"` })
+  );
+
+  /** A BlendTree whose output is `mix`, a node of `type` with `clips` on its first three ports. */
+  function rootWithInputs(type: string, data: Record<string, string> = {}) {
+    return resolveTreeRoot('SubResource("tree")', [
+      ...clips,
+      subResource(type, 'mix', data),
+      subResource('AnimationNodeBlendTree', 'tree', {
+        'nodes/mix/node': 'SubResource("mix")',
+        'nodes/a/node': 'SubResource("a")',
+        'nodes/b/node': 'SubResource("b")',
+        'nodes/c/node': 'SubResource("c")',
+        node_connections: '[&"output", 0, &"mix", &"mix", 0, &"a", &"mix", 1, &"b", &"mix", 2, &"c"]',
+      }),
+    ]);
+  }
+
+  it.each([
+    ['AnimationNodeAdd3', 'add3'],
+    ['AnimationNodeBlend3', 'blend3'],
+  ])('wires the three ports of an %s', (type, kind) => {
+    expect(rootWithInputs(type)).toEqual({
+      kind,
+      name: 'mix',
+      minus: { kind: 'animation', clip: 'a' },
+      base: { kind: 'animation', clip: 'b' },
+      plus: { kind: 'animation', clip: 'c' },
+    });
+  });
+
+  it('wires the inputs of a Transition in port order, each with its name', () => {
+    const names = { 'input_0/name': '"stand"', 'input_1/name': '"go"', 'input_2/name': '"fly"' };
+    expect(rootWithInputs('AnimationNodeTransition', names)).toMatchObject({
+      kind: 'transition',
+      name: 'mix',
+      inputs: [
+        { name: 'stand', node: { kind: 'animation', clip: 'a' } },
+        { name: 'go', node: { kind: 'animation', clip: 'b' } },
+        { name: 'fly', node: { kind: 'animation', clip: 'c' } },
+      ],
+    });
+  });
+});
+
 describe('resolveTreeRoot — state machine', () => {
   it('resolves states and picks the Start-transition target as the start state', () => {
     const resources = [

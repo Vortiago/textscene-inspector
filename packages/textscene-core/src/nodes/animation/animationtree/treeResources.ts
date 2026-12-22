@@ -16,7 +16,14 @@ import { subResourceRefAnywhere } from '../../../godot/variant/resourceRef.js';
 
 /** One node of a resolved AnimationTree. */
 export type AnimNode =
-  AnimationLeaf | Blend2Node | Add2Node | TimeScaleNode | StateMachineNode | PassthroughNode;
+  | AnimationLeaf
+  | Blend2Node
+  | Add2Node
+  | ThreeWayNode
+  | TransitionNode
+  | TimeScaleNode
+  | StateMachineNode
+  | PassthroughNode;
 
 /** Plays a single named clip from the resolved AnimationPlayer. */
 interface AnimationLeaf {
@@ -45,6 +52,28 @@ interface Add2Node {
   add: AnimNode | null;
 }
 
+/** The sign of the amount picks which input joins `base` (`AnimationNodeAdd3`, `AnimationNodeBlend3`). */
+interface ThreeWayNode {
+  kind: 'add3' | 'blend3';
+  name: string;
+  minus: AnimNode | null;
+  base: AnimNode | null;
+  plus: AnimNode | null;
+}
+
+/** Plays one of its inputs (`AnimationNodeTransition`). */
+export interface TransitionNode {
+  kind: 'transition';
+  name: string;
+  /** In port order. */
+  inputs: TransitionInput[];
+}
+
+export interface TransitionInput {
+  name: string;
+  node: AnimNode | null;
+}
+
 /** Scales the playback rate of its input (Godot `AnimationNodeTimeScale`). */
 interface TimeScaleNode {
   kind: 'timescale';
@@ -65,10 +94,7 @@ interface StateMachineNode {
   startState: string | null;
 }
 
-/**
- * A single-input AnimationNode this does not model precisely (OneShot, Transition, BlendSpace,
- * nested unknown). Evaluation passes its input through unchanged, so the tree does not go blank.
- */
+/** A node this does not model, such as a OneShot, which plays its first input until it fires. */
 interface PassthroughNode {
   kind: 'passthrough';
   /** Original Godot type, for debugging / linting. */
@@ -139,6 +165,12 @@ function resolveInnerNode(
       };
     case 'AnimationNodeAdd2':
       return { kind: 'add2', name, base: inputs(0), add: inputs(1) };
+    case 'AnimationNodeAdd3':
+      return { kind: 'add3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
+    case 'AnimationNodeBlend3':
+      return { kind: 'blend3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
+    case 'AnimationNodeTransition':
+      return { kind: 'transition', name, inputs: transitionInputs(resource.data, inputs) };
     case 'AnimationNodeTimeScale':
       return { kind: 'timescale', name, input: inputs(0) };
     case 'AnimationNodeBlendTree':
@@ -147,6 +179,19 @@ function resolveInnerNode(
       return resolveStateMachine(resource, name, resources, visiting);
     default:
       return { kind: 'passthrough', type: resource.type, name, input: inputs(0) };
+  }
+}
+
+function transitionInputs(
+  data: Readonly<Record<string, string>>,
+  inputs: (port: number) => AnimNode | null
+): TransitionInput[] {
+  const named: TransitionInput[] = [];
+  // animation_blend_tree.cpp:1104: only the next free port takes a name.
+  for (let port = 0; ; port++) {
+    const name = data[`input_${port}/name`];
+    if (name === undefined) return named;
+    named.push({ name: unquoteLiteral(name.trim()), node: inputs(port) });
   }
 }
 
