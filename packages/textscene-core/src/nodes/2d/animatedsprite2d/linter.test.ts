@@ -63,44 +63,39 @@ describe('AnimatedSprite2D Linter', () => {
       });
     });
 
-    runPropertyValidation(
-      { nodeType: 'AnimatedSprite2D', acceptChild: spriteFrames, baseProps: withFrames },
-      [
-        { prop: 'animation', valid: ['"walk"', '""', '"default"'] },
-        {
-          prop: 'frame',
-          valid: [5, 0],
-          // A reject node carries no `sprite_frames`, so the dropped-write rule
-          // fires beside the validator and a `frame` lookup finds it first.
-          // Naming the phase pins each case to the diagnostic it is about.
-          invalid: [
-            { value: -1, ruleName: 'format:frame', contains: ['frame', 'non-negative'] },
-            { value: 1.5, ruleName: 'format:frame', contains: ['frame', 'integer'] },
-          ],
-        },
-        {
-          prop: 'centered',
-          valid: [true, false],
-          invalid: [{ value: 1, severity: 'warning', contains: ['centered', 'converts'] }],
-        },
-        {
-          prop: 'offset',
-          valid: ['Vector2(10, 20)', 'Vector2(-10, -20)', 'Vector2(10.5, 20.75)'],
-          invalid: [{ value: '"10, 20"', contains: ['offset', 'Vector2'] }],
-        },
-        {
-          prop: 'flip_h',
-          valid: [true],
-          invalid: [{ value: 1, severity: 'warning', contains: ['flip_h', 'converts'] }],
-        },
-        {
-          prop: 'flip_v',
-          valid: [false],
-          invalid: [{ value: 'yes', contains: ['flip_v', 'boolean'] }],
-        },
-        { prop: 'autoplay', valid: ['"idle"', '""'] },
-      ]
-    );
+    runPropertyValidation({ nodeType: 'AnimatedSprite2D', prefix: [spriteFrames], baseProps: withFrames }, [
+      { prop: 'animation', valid: ['"walk"', '""', '"default"'] },
+      {
+        prop: 'frame',
+        valid: [5, 0],
+        // A reject node names no `sprite_frames`, so the dropped-write rule reports `frame` too.
+        invalid: [
+          { value: -1, ruleName: 'format:frame', contains: ['frame', 'non-negative'] },
+          { value: 1.5, ruleName: 'format:frame', contains: ['frame', 'integer'] },
+        ],
+      },
+      {
+        prop: 'centered',
+        valid: [true, false],
+        invalid: [{ value: 1, severity: 'warning', contains: ['centered', 'converts'] }],
+      },
+      {
+        prop: 'offset',
+        valid: ['Vector2(10, 20)', 'Vector2(-10, -20)', 'Vector2(10.5, 20.75)'],
+        invalid: [{ value: '"10, 20"', contains: ['offset', 'Vector2'] }],
+      },
+      {
+        prop: 'flip_h',
+        valid: [true],
+        invalid: [{ value: 1, severity: 'warning', contains: ['flip_h', 'converts'] }],
+      },
+      {
+        prop: 'flip_v',
+        valid: [false],
+        invalid: [{ value: 'yes', contains: ['flip_v', 'boolean'] }],
+      },
+      { prop: 'autoplay', valid: ['"idle"', '""'] },
+    ]);
 
     describe('speed_scale validation', () => {
       it('should accept positive speed_scale', () => {
