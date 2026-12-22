@@ -79,7 +79,7 @@ const DRAWN_PRIMITIVE = 'godotPrimitive';
 const SURFACE_BONE_COUNTS = 'godotSurfaceBoneCounts';
 const SURFACE_SKIN_BOUNDS = 'godotSurfaceSkinBounds';
 
-/** ArrayMesh stores these per surface. Generated meshes and GLBs derive them from their vertex arrays. */
+/** @canonical Read the stored surface and bone boxes from a skinned geometry in draw order */
 export function surfaceSkinBounds(geometry: THREE.BufferGeometry): readonly SurfaceSkinBounds[] | undefined {
   return geometry.userData[SURFACE_SKIN_BOUNDS] as readonly SurfaceSkinBounds[] | undefined;
 }

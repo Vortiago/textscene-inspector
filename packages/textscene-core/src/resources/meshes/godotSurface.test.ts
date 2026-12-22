@@ -11,6 +11,7 @@ import {
   godotSurfaceParts,
   godotSurfacesGeometry,
   godotTriangleVertices,
+  surfaceSkinBounds,
   type GodotSurface,
 } from './godotSurface';
 import { headlightsSurface, wallQuadSurfaces } from '../testing/arrayMeshSurfaces';
@@ -59,6 +60,28 @@ function triangle(overrides: Partial<ArrayMeshData['surfaces'][number] & GodotSu
 }
 
 describe('godotSurfacesGeometry', () => {
+  it('retains the independent surface and bone boxes in draw order', () => {
+    const left = { position: { x: -1, y: 0, z: 0 }, size: { x: 1, y: 1, z: 1 } };
+    const right = { position: { x: 2, y: 0, z: 0 }, size: { x: 3, y: 1, z: 1 } };
+    const stored = [
+      { surface: left, bones: [left, right] },
+      { surface: right, bones: [] },
+    ];
+    const geometry = godotSurfacesGeometry(
+      stored.map((bounds) =>
+        triangle({ bones: { indices: new Uint16Array(12), weights: new Float32Array(12), bounds } })
+      )
+    );
+    expect(surfaceSkinBounds(geometry)).toEqual(stored);
+  });
+
+  it('leaves generated and unskinned meshes without stored boxes', () => {
+    const skinned = triangle({ bones: { indices: new Uint16Array(12), weights: new Float32Array(12) } });
+    expect(surfaceSkinBounds(godotSurfacesGeometry([skinned]))).toBeUndefined();
+    expect(surfaceSkinBounds(godotSurfacesGeometry([triangle()]))).toBeUndefined();
+    expect(surfaceSkinBounds(new THREE.BufferGeometry())).toBeUndefined();
+  });
+
   it('builds a BufferGeometry with position, uv, index and Godot normals', () => {
     const geo = godotSurfacesGeometry(decodeArrayMeshTres(WALL_TRES, 'res://mesh.tres').surfaces);
 
