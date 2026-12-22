@@ -65,12 +65,18 @@ describe('isReviewed', () => {
     expect(isReviewed(path)).toBe(false);
   });
 
+  it('leaves out a generated file, and keeps the script that writes it', () => {
+    expect(isReviewed('packages/a/src/classList.generated.ts')).toBe(false);
+    expect(isReviewed('packages/a/tests/skyMaterials.generated.json')).toBe(false);
+    expect(isReviewed('scripts/generatedFile.mjs')).toBe(true);
+  });
+
   it('leaves out each file of a skipped folder', () => {
     expect(isReviewed('scripts/vendor-godot-demos/text-resources/a/b.tres')).toBe(false);
   });
 
   it('keeps a file whose path only starts the same (edge case)', () => {
-    expect(isReviewed('packages/a/pnpm-lock.yaml.test.ts')).toBe(true);
+    expect(isReviewed('pnpm-lock.yaml.test.ts')).toBe(true);
     expect(isReviewed('.claude/rules.md')).toBe(true);
   });
 });

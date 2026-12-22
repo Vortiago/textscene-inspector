@@ -6,6 +6,7 @@ describe('testReference', () => {
     ['`a/b.test.ts > keeps the outer draw`', { path: 'a/b.test.ts', name: 'keeps the outer draw' }],
     ['`a/b.test.ts > keeps `group` 0`', { path: 'a/b.test.ts', name: 'keeps `group` 0' }],
     ['a/b.test.mjs > hooks > in a > b', { path: 'a/b.test.mjs', name: 'hooks > in a > b' }],
+    ['`a/[id]/b@2.test.ts > keeps it`', { path: 'a/[id]/b@2.test.ts', name: 'keeps it' }],
   ])('reads %s', (cell, reference) => {
     expect(testReference(cell)).toEqual(reference);
   });
@@ -14,6 +15,7 @@ describe('testReference', () => {
     ['a file with no title', '`a/b.test.ts`'],
     ['a production file', '`a/b.ts > keeps it`'],
     ['a sentence', 'the test in a/b.test.ts > keeps it'],
+    ['a file outside the repository', '`/tmp/a.test.ts > keeps it`'],
     ['an option of a command', '`--config=a.test.ts > keeps it`'],
   ])('refuses %s', (_, cell) => {
     expect(testReference(cell)).toBeNull();
@@ -26,8 +28,9 @@ describe('vitestRuns', () => {
 
   it('runs the tests that need Godot with their own configuration', () => {
     const [plain, engine] = vitestRuns([reference('a.test.ts', 'a'), ENGINE]);
-    expect(plain.at(-1)).toBe('a.test.ts');
-    expect(engine.slice(-3)).toEqual(['--config', 'scripts/godot-ref/vitest.config.ts', ENGINE.path]);
+    expect(plain).toEqual({ options: ['--testNamePattern', RegExp.escape('a')], paths: ['a.test.ts'] });
+    expect(engine.options.slice(-2)).toEqual(['--config', 'scripts/godot-ref/vitest.config.ts']);
+    expect(engine.paths).toEqual([ENGINE.path]);
   });
 
   it('starts no run with no file, which would run every test', () => {
@@ -36,14 +39,18 @@ describe('vitestRuns', () => {
   });
 
   it('runs a file once, and only the cases that the names match', () => {
-    const [run] = vitestRuns([
+    const [{ options, paths }] = vitestRuns([
       reference('a.test.ts', 'hooks > keeps (a)'),
       reference('a.test.ts', 'hooks > keeps b'),
     ]);
-    const pattern = new RegExp(run[run.indexOf('--testNamePattern') + 1]);
+    const pattern = new RegExp(options[1]);
     const isRun = (fullName) => pattern.test(fullName);
-    expect(['hooks keeps (a)', 'hooks keeps b', 'hooks keeps a'].map(isRun)).toEqual([true, true, false]);
-    expect(run.filter((argument) => argument === 'a.test.ts')).toHaveLength(1);
+    expect(['hooks > keeps (a)', 'hooks > keeps b', 'hooks > keeps a'].map(isRun)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(paths).toEqual(['a.test.ts']);
   });
 
   it('starts none for no file at all (edge case)', () => {
@@ -87,6 +94,11 @@ describe('passedCases', () => {
 
   it('gives a file that ran no case an empty list (edge case)', () => {
     expect(passedCases(run, '/repo').get('a/c.test.ts')).toEqual([]);
+  });
+
+  it('leaves out a file that did not load', () => {
+    const file = { name: '/repo/a.test.ts', assertionResults: [], message: 'Cannot find module' };
+    expect(passedCases(JSON.stringify({ testResults: [file] }), '/repo')).toEqual(new Map());
   });
 
   it('throws on a run that wrote no result', () => {

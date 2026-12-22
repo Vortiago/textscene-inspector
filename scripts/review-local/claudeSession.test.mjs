@@ -30,7 +30,25 @@ describe('answerOf', () => {
     );
   });
 
-  it('throws when the command does not start', async () => {
-    await expect(sessionOf('', { command: 'no-such-claude' })).rejects.toThrow('ENOENT');
+  it.each([
+    ['takes no signal to end', `process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)`],
+    [
+      'has a child that holds its output open',
+      `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10_000)'], { stdio: 'inherit' })`,
+    ],
+  ])('ends the wait for a session that %s', async (_, script) => {
+    await expect(sessionOf(script, { limitMs: 300 })).rejects.toThrow('claude passed its limit');
+  });
+
+  it('names the signal that ended a session from outside', async () => {
+    await expect(sessionOf(`process.kill(process.pid, 'SIGKILL')`)).rejects.toThrow(
+      'claude ended with SIGKILL'
+    );
+  });
+
+  it('says which program it needs when the command does not start', async () => {
+    await expect(sessionOf('', { command: 'no-such-claude' })).rejects.toThrow(
+      /^expected `claude` on the PATH.*ENOENT/
+    );
   });
 });

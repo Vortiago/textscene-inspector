@@ -1,4 +1,4 @@
-const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-\d+\.\d+$/;
+const LOCAL_REFERENCE = /^(([0-9a-f]{8})-[0-9a-f]{8})-\d+\.\d+$/;
 
 /**
  * The code one local review reads, and the groups of files it has finished.
@@ -29,15 +29,19 @@ const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-\d+\.\d+$/;
  */
 export const runsOf = (log, { tree, base }) => log.filter((run) => run.tree === tree && run.base === base);
 
+/** Two commands at the same time can review one group, and a reference names one finding. */
+const freeIndex = (groups, wanted) =>
+  groups.some(({ index }) => index === wanted) ? Math.max(...groups.map(({ index }) => index)) + 1 : wanted;
+
 /**
  * @param {ReviewRun[]} log
  * @param {Omit<ReviewRun, 'groups'>} code
- * @param {ReviewRun['groups'][number]} group - a group whose review completed.
+ * @param {ReviewRun['groups'][number]} group - a group whose review completed. It takes a free index.
  * @returns {ReviewRun[]}
  */
 export function logWith(log, code, group) {
   const [run = { ...code, groups: [] }] = runsOf(log, code);
-  const grown = { ...run, groups: [...run.groups, group] };
+  const grown = { ...run, groups: [...run.groups, { ...group, index: freeIndex(run.groups, group.index) }] };
   return log.includes(run) ? log.with(log.indexOf(run), grown) : [...log, grown];
 }
 
@@ -51,19 +55,21 @@ export function unreviewedFiles(log, code, files) {
   return files.filter((file) => !read.has(file));
 }
 
+const runName = ({ commit, base }) => `${commit.slice(0, 8)}-${base.slice(0, 8)}`;
+
 /** What the tables of a state file call a finding of a local review: see `LOCAL_REFERENCE`. */
-const localReference = ({ commit, base }, index, position) =>
-  `${commit.slice(0, 8)}-${base.slice(0, 8)}-${index}.${position + 1}`;
+const localReference = (run, index, position) => `${runName(run)}-${index}.${position + 1}`;
 
 /**
  * What a local reference says of its finding, for a row whose log went with its container.
  *
- * @canonical The commit behind a local reference
+ * @canonical The finding behind a local reference with no log
+ * @param {ReviewRun[]} log
  * @returns {import('../pr-state/reviewFindings.mjs').Finding | undefined}
  */
-export function localFindingOf(ref) {
-  const commit = LOCAL_REFERENCE.exec(ref)?.[1];
-  return commit && { ref, commit };
+export function lostFindingOf(log, ref) {
+  const [, name, commit] = LOCAL_REFERENCE.exec(ref) ?? [];
+  return name && !log.some((run) => runName(run) === name) ? { ref, commit } : undefined;
 }
 
 /**

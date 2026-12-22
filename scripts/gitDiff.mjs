@@ -24,36 +24,45 @@ function unquotedPath(path) {
 /** Git leaves a count of 1 out of a hunk header. */
 const countOf = (digits) => (digits === undefined ? 1 : Number(digits));
 
-/**
- * Each `{ path, line, text }` a diff adds. Hunk counts bound a body, so an added `+++ ` is no header.
- *
- * @canonical Read the lines a unified diff adds
- */
-export function addedLines(diff) {
-  const added = [];
+/** Each hunk of a unified diff, by its lines in the new file. An added `+++ ` in a body is no header. */
+export function hunksOf(diff) {
+  const hunks = [];
   let path = '';
-  let line = 0;
   let oldLeft = 0;
   let newLeft = 0;
   for (const text of diff.split('\n')) {
-    if (oldLeft + newLeft === 0) {
-      const hunk = HUNK_HEADER.exec(text);
-      if (hunk) {
-        oldLeft = countOf(hunk[1]);
-        line = Number(hunk[2]);
-        newLeft = countOf(hunk[3]);
-      } else if (text.startsWith('+++ ')) {
-        path = unquotedPath(text.slice('+++ '.length).replace(PATH_SPACE_TAB, '')).slice('b/'.length);
-      }
+    if (oldLeft + newLeft > 0) {
+      hunks.at(-1).body.push(text);
+      const sign = text[0];
+      if (sign === '-' || sign === ' ') oldLeft -= 1;
+      if (sign === '+' || sign === ' ') newLeft -= 1;
       continue;
     }
-    const sign = text[0];
-    if (sign === '+') added.push({ path, line, text: text.slice(1) });
-    if (sign === '-' || sign === ' ') oldLeft -= 1;
-    if (sign === '+' || sign === ' ') {
-      newLeft -= 1;
-      line += 1;
+    const header = HUNK_HEADER.exec(text);
+    if (header) {
+      oldLeft = countOf(header[1]);
+      newLeft = countOf(header[3]);
+      hunks.push({ path, start: Number(header[2]), count: newLeft, body: [] });
+    } else if (text.startsWith('+++ ')) {
+      path = unquotedPath(text.slice('+++ '.length).replace(PATH_SPACE_TAB, '')).slice('b/'.length);
     }
+  }
+  return hunks;
+}
+
+function addedIn({ path, start, body }) {
+  const added = [];
+  let line = start;
+  for (const text of body) {
+    if (text.startsWith('+')) added.push({ path, line, text: text.slice(1) });
+    if (!text.startsWith('-') && !text.startsWith('\\')) line += 1;
   }
   return added;
 }
+
+/**
+ * Each `{ path, line, text }` a diff adds.
+ *
+ * @canonical Read the lines a unified diff adds
+ */
+export const addedLines = (diff) => hunksOf(diff).flatMap(addedIn);

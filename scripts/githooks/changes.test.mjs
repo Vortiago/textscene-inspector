@@ -44,6 +44,10 @@ describe('git', () => {
     expect(git('diff', 'HEAD', 'HEAD')).toBe('');
   });
 
+  it('prints a path as it is, whatever its characters', () => {
+    expect(git('config', '--get', 'core.quotePath')).toBe('false');
+  });
+
   it('throws on a failed command', () => {
     expect(() => git('rev-parse', '--verify', 'no-such-revision')).toThrow('no-such-revision');
   });
@@ -52,7 +56,11 @@ describe('git', () => {
 describe('readAt', () => {
   it('reads a file at a revision', () => {
     const run = (...args) => `text of ${args.join(' ')}`;
-    expect(readAt('abc', 'src/a.ts', run)).toBe('text of show abc:src/a.ts');
+    expect(readAt('abc', 'src/a.ts', run)).toBe('text of cat-file blob abc:src/a.ts');
+  });
+
+  it('gives nothing for a folder, which has no text (edge case)', () => {
+    expect(readAt('HEAD', 'scripts')).toBeUndefined();
   });
 
   it('gives nothing for a file the revision does not hold', () => {

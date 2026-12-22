@@ -12,6 +12,7 @@ const finding = (ref, fields = {}) => ({
   author: 'claude[bot]',
   place: 'a/draw.ts:7',
   commit: 'c1',
+  isOnGitHub: true,
   isOnAddedLine: true,
   needsRow: true,
   ...fields,
@@ -29,10 +30,11 @@ const FACTS = {
   scripts: ['ref:diff', 'test:perf', 'perf:record', 'build'],
 };
 
-function faultsOf({ rows, comments = [], facts = {} }) {
+function faultsOf({ rows, comments = [], log = [], facts = {} }) {
   return tableFaults({
     tables: stateTables(stateText({ family: [FAMILY_ROW], ...rows })),
-    reviewFindings: comments,
+    githubFindings: comments,
+    log,
     facts: { ...FACTS, ...facts },
   });
 }
@@ -58,7 +60,7 @@ describe('the family table', () => {
 
   it('fails when the state file has none', () => {
     const tables = stateTables(stateText({}).replace('## Family', '## Cases'));
-    const faults = tableFaults({ tables, reviewFindings: [], facts: FACTS });
+    const faults = tableFaults({ tables, githubFindings: [], log: [], facts: FACTS });
     expect(faults).toEqual(['No `## Family` table with the columns Case, Source, Covered by.']);
   });
 
@@ -125,6 +127,21 @@ describe('the row of a review finding', () => {
     ]);
   });
 
+  it('fails on a local reference that its log does not hold', () => {
+    const findings = ['| 0292412a-11484922-2.9 | a scene is kept | memory | fixed | 46cbf032 |'];
+    const log = [{ tree: 't1', base: '1148492273aa', commit: '0292412aba20', groups: [] }];
+    expect(faultsOf({ rows: { findings }, log })).toEqual([
+      '0292412a-11484922-2.9: no review finding has this reference.',
+    ]);
+  });
+
+  it('reads a local reference whose commit an amend took away', () => {
+    const findings = [
+      '| 0292412a-11484922-1.2 | the outer draw is lost | nested render | fixed | 46cbf032 |',
+    ];
+    expect(faultsOf({ rows: { findings }, facts: { isKnownCommit: () => false } })).toEqual([]);
+  });
+
   it('fails on an outcome outside the four', () => {
     expect(faultsOfRow('moot | 46cbf032')).toEqual([
       '11: expected the outcome fixed, declined, filed or duplicate, found "moot".',
@@ -154,6 +171,8 @@ describe('a declined finding', () => {
     ['a test that passed', NESTED],
     ['a measurement', '`pnpm ref:diff scenes/a.tscn`: 0 px over 2/255'],
     ['a work budget', '`pnpm test:perf --scene glow`: 12 draws before and after'],
+    ['a number with its unit', '`pnpm perf:record glow`: from 2.4ms to 1.1ms'],
+    ['a share', '`pnpm ref:diff scenes/a.tscn`: 0% of the pixels'],
   ])('passes with %s', (_, proof) => {
     expect(faultsOfRow(`declined | ${proof}`)).toEqual([]);
   });
@@ -164,6 +183,8 @@ describe('a declined finding', () => {
     ['a command that measures nothing', '`pnpm build`: 0 errors'],
     ['a command the repository does not have', '`pnpm perf:guess`: 3 ms'],
     ['a command with no number', '`pnpm ref:diff scenes/a.tscn` shows no difference'],
+    ['the digit of a word', '`pnpm ref:diff scenes/a.tscn` shows no difference in 2D, nor in r3f'],
+    ['the number of an issue', '`pnpm ref:diff scenes/a.tscn` is not run, see #2650'],
   ])('fails with %s', (_, proof) => {
     const [fault] = faultsOfRow(`declined | ${proof}`);
     expect(fault).toContain('11: a declined finding names a passed test');
@@ -181,6 +202,12 @@ describe('a filed finding', () => {
     expect(faultsOfRow(`filed | ${PROOF}`)).toEqual([
       '11: the finding is on a line this pull request adds, so fix it here.',
     ]);
+  });
+
+  it('passes with a path of any character that git tracks', () => {
+    const proof = '#12, on main at `patches/three@0.187.0 (a).patch:40`';
+    const facts = { isLineOnMain: (path, line) => path === 'patches/three@0.187.0 (a).patch' && line === 40 };
+    expect(faultsOfRow(`filed | ${proof}`, { comment: { isOnAddedLine: false }, facts })).toEqual([]);
   });
 
   it('passes for a local finding with no log left, which the proof places on main', () => {
@@ -255,7 +282,7 @@ describe('a kind with two findings', () => {
   it('fails with a check that holds fewer cases than the kind has findings', () => {
     const checks = ['| nested render | `a/nested.test.ts > a render inside a render > keeps a` |'];
     expect(faultsOf({ rows: { findings, checks }, comments })).toEqual([
-      'The check of "nested render" has 1 passed case for 2 findings.',
+      'The check of "nested render" has 1 passed case for 2 fixed findings.',
     ]);
   });
 
@@ -298,6 +325,17 @@ describe('a kind with two findings', () => {
     expect(faultsOf({ rows: { findings: [first, declined] }, comments })).toEqual([]);
   });
 
+  it('asks no case for a filed finding, whose fault stays, and no check for a kind with no other', () => {
+    const [first] = findings;
+    const filed = (ref) =>
+      `| ${ref} | an old draw is lost | nested render | filed | #12, on main at a/old.ts:3 |`;
+    const old = ['11', '12'].map((ref) => finding(ref, { isOnAddedLine: false }));
+    const checks = ['| nested render | `a/nested.test.ts > a render inside a render > keeps a` |'];
+    expect(faultsOf({ rows: { findings: [first, filed(12)], checks }, comments: old })).toEqual([]);
+    expect(faultsOf({ rows: { findings: [first, filed(12)] }, comments: old })).toHaveLength(1);
+    expect(faultsOf({ rows: { findings: [filed(11), filed(12)] }, comments: old })).toEqual([]);
+  });
+
   it('asks no check of the words of a comment or a document', () => {
     const words = [
       '| 11 | wrong count | text | fixed | 46cbf032 |',
@@ -318,8 +356,8 @@ describe('repeatedKinds', () => {
     ];
     const tables = stateTables(stateText({ findings, checks: [`| nested render | ${NESTED} |`] }));
     expect(repeatedKinds(tables)).toEqual([
-      { kind: 'nested render', refs: ['11', '13'], check: NESTED },
-      { kind: 'text', refs: ['12', '15'], check: undefined },
+      { kind: 'nested render', count: 2, fixedRefs: ['11', '13'], check: NESTED },
+      { kind: 'text', count: 2, fixedRefs: ['12', '15'], check: undefined },
     ]);
   });
 

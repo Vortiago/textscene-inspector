@@ -1,5 +1,5 @@
 import { casesNamed, testReference } from './namedTests.mjs';
-import { localFindingOf } from '../review-local/reviewLog.mjs';
+import { localFindings, lostFindingOf } from '../review-local/reviewLog.mjs';
 
 /** @typedef {import('./reviewFindings.mjs').Finding} Finding */
 /** @typedef {ReturnType<typeof import('./stateTables.mjs').stateTables>} StateTables */
@@ -12,7 +12,8 @@ import { localFindingOf } from '../review-local/reviewLog.mjs';
  * @property {(commit: string) => boolean} isKnownCommit - whether this clone holds it.
  * @property {(path: string) => boolean} isChangedByPullRequest
  * @property {(commit: string, path: string) => boolean} isChangedSince
- * @property {(commit: string, sha: string) => boolean} isLaterCommit - whether the change adds `sha` later.
+ * @property {(commit: string, sha: string) => boolean} isLaterCommit - whether the change adds `sha` after
+ *   `commit`, or at all where this clone does not hold `commit`.
  * @property {(path: string, line: number) => boolean} isLineOnMain
  * @property {string[]} scripts - the names of the root scripts.
  */
@@ -22,7 +23,7 @@ const TEXT_KIND = 'text';
 
 const DOES_NOT_APPLY = /^does not apply: \S/;
 const ISSUE = /^#\d+$/;
-const FILED_ON_MAIN = /^#\d+, on main at `?([\w./-]+):(\d+)`?$/;
+const FILED_ON_MAIN = /^#\d+, on main at (`?)([^`:]+):(\d+)\1$/;
 
 const EMPTY_FAMILY =
   'The `## Family` table holds no case: write one row for each, or one that "does not apply: <reason>".';
@@ -32,7 +33,9 @@ const PROVEN = ['fixed', 'declined', 'filed'];
 
 /** The root scripts whose output is a measurement. */
 const MEASURES = /^(?:ref|perf):|^(?:test:perf|check:bundle-size)$/;
-const MEASUREMENT = /^`pnpm ([\w:-]+)[^`]*`.*\d/;
+
+/** A command, then a number alone or with a unit: the digit of `2D` or of `#12` measures nothing. */
+const MEASUREMENT = /^`pnpm ([\w:-]+)[^`]*`.*(?<![\w#.])\d[\d.,/]*(?:%|(?:px|ms|s|fps|B|kB|MB)?\b)/;
 
 const kindOf = ({ kind }) => kind.toLowerCase();
 
@@ -73,7 +76,7 @@ const PROOF_FAULT_OF = {
 
   filed: ({ proof }, { isOnAddedLine }, { facts }) => {
     if (isOnAddedLine) return 'the finding is on a line this pull request adds, so fix it here.';
-    const [, path, line] = FILED_ON_MAIN.exec(proof) ?? [];
+    const [, , path, line] = FILED_ON_MAIN.exec(proof) ?? [];
     return path && facts.isLineOnMain(path, Number(line))
       ? null
       : `a filed finding names its issue and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
@@ -93,7 +96,8 @@ const unknownCommitFault = ({ commit }) =>
 function rowFault(row, context) {
   const finding = context.findingOf(row.ref);
   if (!finding) return 'no review finding has this reference.';
-  if (!context.facts.isKnownCommit(finding.commit)) return unknownCommitFault(finding);
+  // An amend can take the commit of a local review away before the push, so no fetch finds it.
+  if (finding.isOnGitHub && !context.facts.isKnownCommit(finding.commit)) return unknownCommitFault(finding);
   if (!Object.hasOwn(PROOF_FAULT_OF, row.outcome)) {
     return `expected the outcome fixed, declined, filed or duplicate, found "${row.outcome}".`;
   }
@@ -117,7 +121,7 @@ function missingRowFaults(rows, reviewFindings) {
 }
 
 /**
- * Each kind with two faults or more, with its check. A declined finding is no fault.
+ * Each kind with two faults or more, with its check. A declined finding is no fault, and a filed one stays.
  *
  * @param {StateTables} tables
  */
@@ -127,7 +131,8 @@ export function repeatedKinds({ findings, checks }) {
     .filter(([, rows]) => rows.length > 1)
     .map(([kind, rows]) => ({
       kind,
-      refs: rows.map(({ ref }) => ref),
+      count: rows.length,
+      fixedRefs: rows.filter(({ outcome }) => outcome === 'fixed').map(({ ref }) => ref),
       check: checks.rows.find((row) => kindOf(row) === kind)?.check,
     }));
 }
@@ -138,17 +143,17 @@ function secondCheckFaults(rows) {
     .map(([kind]) => `"${kind}" has two rows under \`## Checks\`: name one suite that holds each case.`);
 }
 
-function checkFault({ kind, refs, check }, { findingOf, facts }) {
-  if (check === undefined) return `"${kind}" has ${refs.length} findings and no row under \`## Checks\`.`;
+function checkFault({ kind, count, fixedRefs, check }, { findingOf, facts }) {
+  if (check === undefined) return `"${kind}" has ${count} findings and no row under \`## Checks\`.`;
   const cases = passedCasesOf(check, facts).length;
-  if (cases < refs.length) {
-    return `The check of "${kind}" has ${cases} passed ${cases === 1 ? 'case' : 'cases'} for ${refs.length} findings.`;
+  if (cases < fixedRefs.length) {
+    return `The check of "${kind}" has ${cases} passed ${cases === 1 ? 'case' : 'cases'} for ${fixedRefs.length} fixed findings.`;
   }
   const { path } = testReference(check);
   if (!facts.isChangedByPullRequest(path)) {
     return `The check of "${kind}" is ${path}, which this pull request does not change.`;
   }
-  const missed = refs.find((ref) => {
+  const missed = fixedRefs.find((ref) => {
     const commit = findingOf(ref)?.commit;
     return commit && facts.isKnownCommit(commit) && !facts.isChangedSince(commit, path);
   });
@@ -158,15 +163,20 @@ function checkFault({ kind, refs, check }, { findingOf, facts }) {
 /**
  * What the tables leave open. Empty: each finding has its proof, each kind its check, each case its test.
  *
- * @param {{ tables: StateTables, reviewFindings: Finding[], facts: Facts }} input
+ * @param {object} input
+ * @param {StateTables} input.tables
+ * @param {Finding[]} input.githubFindings
+ * @param {import('../review-local/reviewLog.mjs').ReviewRun[]} input.log
+ * @param {Facts} input.facts
  * @returns {string[]}
  */
-export function tableFaults({ tables, reviewFindings, facts }) {
+export function tableFaults({ tables, githubFindings, log, facts }) {
+  const reviewFindings = [...githubFindings, ...localFindings(log)];
   const byRef = new Map(reviewFindings.map((finding) => [finding.ref, finding]));
   const { family, findings, checks } = tables;
   const context = {
     facts,
-    findingOf: (ref) => byRef.get(ref) ?? localFindingOf(ref),
+    findingOf: (ref) => byRef.get(ref) ?? lostFindingOf(log, ref),
     rowOf: (ref) => findings.rows.find((row) => row.ref === ref),
   };
   return [
@@ -177,7 +187,7 @@ export function tableFaults({ tables, reviewFindings, facts }) {
     ...checks.faults,
     ...secondCheckFaults(checks.rows),
     ...repeatedKinds(tables)
-      .filter(({ kind }) => kind !== TEXT_KIND)
+      .filter(({ kind, fixedRefs }) => kind !== TEXT_KIND && fixedRefs.length > 0)
       .map((repeated) => checkFault(repeated, context))
       .filter(Boolean),
   ];

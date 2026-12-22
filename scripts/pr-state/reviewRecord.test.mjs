@@ -56,8 +56,8 @@ describe('reviewRecordReport', () => {
       unreviewed: ['b.ts'],
       nitsWithNoRow: [{ ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'A long name.' }],
       repeated: [
-        { kind: 'memory', refs: ['1', '2'], check: '`a.test.ts > a`' },
-        { kind: 'text', refs: ['3', '4', '5'] },
+        { kind: 'memory', count: 2, check: '`a.test.ts > a`' },
+        { kind: 'text', count: 3 },
       ],
       faults: ['11: no review finding has this reference.'],
     });
@@ -76,8 +76,9 @@ describe('reviewGaps', () => {
   const RECORD = { unreviewed: [], faults: [] };
   const CHANGE = {
     head: { sha: '46cbf032' },
+    base: { ref: 'origin/main' },
     hasUncommittedChanges: false,
-    pullRequest: { headSha: '46cbf032' },
+    pullRequest: { headSha: '46cbf032', baseBranch: 'main' },
   };
 
   it('gives none for a head that is pushed, reviewed and answered', () => {
@@ -88,7 +89,8 @@ describe('reviewGaps', () => {
     ['a file no local review read', { unreviewed: ['a.ts'] }, {}, 'run `pnpm review:local`'],
     ['a fault of a table', { faults: ['11: no row.'] }, {}, 'The tables of the state file'],
     ['an edit in the working tree', {}, { hasUncommittedChanges: true }, 'commit or stash first'],
-    ['a fix that is not on GitHub', {}, { pullRequest: { headSha: 'c1' } }, 'Push or pull first'],
+    ['a fix that is not on GitHub', {}, { head: { sha: 'c1' } }, 'Push or pull first'],
+    ['a review of another diff', {}, { base: { ref: 'origin/parent' } }, 'pass its branch as --base'],
   ])('gives %s', (_, record, change, text) => {
     expect(reviewGaps({ ...RECORD, ...record }, { ...CHANGE, ...change })).toEqual([
       expect.stringContaining(text),

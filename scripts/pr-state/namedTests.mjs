@@ -1,8 +1,8 @@
 import { relative, sep } from 'node:path';
 import { isTestSuite } from '../sourceTree.mjs';
 
-/** `<path of a test file> > <name of a suite or a case>`, as vitest prints it. A path starts on no `-`. */
-const REFERENCE = /^(`?)([\w.][\w./-]*) > (.+)\1$/;
+/** `<path of a test file> > <name of a suite or a case>`, as vitest prints it, inside the repository. */
+const REFERENCE = /^(`?)((?![-/])[^\s`>]+) > (.+)\1$/;
 
 /** The test a cell names, or null for a cell that names none. */
 export function testReference(cell) {
@@ -12,22 +12,24 @@ export function testReference(cell) {
 
 const isEngineTest = ({ path }) => path.endsWith('.engine.test.mjs');
 
-/** Vitest tests a pattern against the titles of a case with one space between them. */
-const patternOf = ({ name }) => RegExp.escape(name.replaceAll(' > ', ' '));
+/** Vitest tests a pattern against the full name of a case, in the form that a table writes it. */
+const patternOf = ({ name }) => RegExp.escape(name);
 
-function runArguments(references, options) {
-  const paths = new Set(references.map(({ path }) => path));
-  return ['--testNamePattern', references.map(patternOf).join('|'), ...options, ...paths];
+function runOf(references, options) {
+  return {
+    options: ['--testNamePattern', references.map(patternOf).join('|'), ...options],
+    paths: [...new Set(references.map(({ path }) => path))],
+  };
 }
 
-/** The arguments of each vitest run for `references`. The unit run leaves out the tests that start Godot. */
+/** Each vitest run for `references`: the unit run leaves out the tests that start Godot. */
 export function vitestRuns(references) {
   const { engine = [], unit = [] } = Object.groupBy(references, (reference) =>
     isEngineTest(reference) ? 'engine' : 'unit'
   );
   return [
-    ...(unit.length > 0 ? [runArguments(unit, [])] : []),
-    ...(engine.length > 0 ? [runArguments(engine, ['--config', 'scripts/godot-ref/vitest.config.ts'])] : []),
+    ...(unit.length > 0 ? [runOf(unit, [])] : []),
+    ...(engine.length > 0 ? [runOf(engine, ['--config', 'scripts/godot-ref/vitest.config.ts'])] : []),
   ];
 }
 
@@ -36,8 +38,11 @@ export function casesNamed(name, cases) {
   return cases.filter((fullName) => fullName === name || fullName.startsWith(`${name} > `));
 }
 
+/** A file whose import fails holds no case, and its report has a message in their place. */
+const hasLoaded = ({ assertionResults, message }) => assertionResults.length > 0 || !message;
+
 /**
- * The full name of each case that passed, by the path of its file from `root`.
+ * The full name of each case that passed, by the path from `root` of each file that loaded.
  *
  * @param {string} json - what `vitest run --reporter=json` writes.
  * @returns {Map<string, string[]>}
@@ -45,11 +50,13 @@ export function casesNamed(name, cases) {
 export function passedCases(json, root) {
   if (json === '') throw new Error('expected the JSON report of a vitest run, got an empty file');
   return new Map(
-    JSON.parse(json).testResults.map(({ name, assertionResults }) => [
-      relative(root, name).split(sep).join('/'),
-      assertionResults
-        .filter(({ status }) => status === 'passed')
-        .map(({ ancestorTitles, title }) => [...ancestorTitles, title].join(' > ')),
-    ])
+    JSON.parse(json)
+      .testResults.filter(hasLoaded)
+      .map(({ name, assertionResults }) => [
+        relative(root, name).split(sep).join('/'),
+        assertionResults
+          .filter(({ status }) => status === 'passed')
+          .map(({ ancestorTitles, title }) => [...ancestorTitles, title].join(' > ')),
+      ])
   );
 }

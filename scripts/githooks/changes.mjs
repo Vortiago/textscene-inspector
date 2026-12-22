@@ -18,9 +18,12 @@ import { planChecks, STATIC_GATE } from './prePushPlan.mjs';
  */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
+/** A path prints as it is, not in quotes with octal bytes. */
+const PLAIN_PATHS = ['-c', 'core.quotePath=false'];
+
 /** The stdout of `git <args>`, its end trimmed. A failed command throws, and its stderr stays hidden. */
 export function git(...args) {
-  return execFileSync('git', args, {
+  return execFileSync('git', [...PLAIN_PATHS, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     maxBuffer: MAX_OUTPUT_BYTES,
@@ -34,7 +37,7 @@ export function git(...args) {
  */
 export function readAt(revision, path, run = git) {
   try {
-    return run('show', `${revision}:${path}`);
+    return run('cat-file', 'blob', `${revision}:${path}`);
   } catch {
     // A file the change adds or renames has no text there.
     return undefined;

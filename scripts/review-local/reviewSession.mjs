@@ -1,4 +1,6 @@
+import { relative, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
+import { REPO_ROOT } from '../repoRoot.mjs';
 
 /** `--flag value` and `--flag "a value"`, the two forms in the workflow's `claude_args`. */
 const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
@@ -8,6 +10,9 @@ const isLocalReadOnly = (tool) => !tool.startsWith('mcp__') && !tool.startsWith(
 
 /** What `/code-review` fetches REVIEW.md with. It goes on without the bar when the fetch is refused. */
 export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
+
+/** `git diff`, `git log` and `git show` write their output to any file this option names. */
+const GIT_WRITES_A_FILE = 'Bash(git * --output*)';
 
 /** @returns {Map<string, string>} each flag the GitHub review passes to Claude, with its value. */
 function workflowArguments(workflow) {
@@ -34,6 +39,7 @@ export function reviewArguments(workflow, branch) {
     ...['--print', '--output-format', 'json'],
     ...['--model', github.get('model'), '--effort', github.get('effort')],
     ...['--append-system-prompt', bar, '--allowedTools', tools.join(',')],
+    ...['--disallowedTools', GIT_WRITES_A_FILE],
     // The diff can hold text that asks for a write or for a server of the host, such as mail.
     ...['--permission-mode', 'dontAsk', '--setting-sources', 'project', '--strict-mcp-config'],
   ];
@@ -54,12 +60,23 @@ export function reviewPrompt({ base, head, files }) {
   ].join('\n');
 }
 
-const JSON_BLOCK = /```json\n([^]*?)\n```/g;
+/** The line a JSON list starts on, in a block or alone. A Markdown link starts with a bracket too. */
+const LIST_START = /^\[\s*(?:[{\]]|$)/;
 
-/** A list with no block around it, from a line that starts with a bracket to one that ends with one. */
-const BARE_LIST = /^\[[^]*\]$/m;
+/** What `/code-review` says of a review with no bar. A report about this file quotes it. */
+const BAR_LEFT_OUT = /(?<!["“])REVIEW\.md\W{0,2}(?:wasn['’]t|was not) followed/;
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
+
+/** The last list of a report, which can quote another one before it, and the words around it. */
+function splitReport(report) {
+  const lines = report.split('\n');
+  const start = lines.findLastIndex((line) => LIST_START.test(line));
+  if (start === -1) return { words: report };
+  const length = lines.slice(start).findIndex((line) => line.endsWith(']') && !line.startsWith(' ')) + 1;
+  const list = lines.splice(start, length).join('\n');
+  return { list, words: lines.join('\n') };
+}
 
 function parseJson(text, what) {
   try {
@@ -83,15 +100,16 @@ export function parseReviewAnswer(text) {
     permission_denials: denials = [],
   } = parseJson(text, 'a JSON answer');
   if (isError || subtype !== 'success') throw new Error(`the review did not complete: ${result ?? subtype}`);
+  // The answer does not say whether the session tried the refused fetch again, so its group runs again.
   const isBarRefused = denials.some(({ tool_input: input }) => input?.command?.includes('refs/code-review/'));
-  const list = [...result.matchAll(JSON_BLOCK)].at(-1)?.[1] ?? BARE_LIST.exec(result)?.[0];
-  const words = result.replace(list ?? '', '');
-  if (isBarRefused || /REVIEW\.md wasn['’]t followed/.test(words)) {
-    throw new Error('the review did not follow REVIEW.md');
-  }
+  const { list, words } = splitReport(result);
+  if (isBarRefused || BAR_LEFT_OUT.test(words)) throw new Error('the review did not follow REVIEW.md');
   if (!list) throw new Error(`the review ended with no list of findings: ${result.slice(0, 200)}`);
   return parseJson(list, 'a JSON array of findings').map(findingOf);
 }
+
+/** A session reads files by their whole path, and can name one that way. */
+const repositoryPath = (file) => relative(REPO_ROOT, resolve(REPO_ROOT, file)).split(sep).join('/');
 
 function findingOf(reported) {
   const { file, line, severity, summary, failure_scenario: scenario } = reported;
@@ -100,5 +118,11 @@ function findingOf(reported) {
       `expected a finding with a file and one severity of ${SEVERITIES.join(', ')}, got ${JSON.stringify(reported)}`
     );
   }
-  return { path: file, line: Number.isInteger(line) && line > 0 ? line : null, severity, summary, scenario };
+  return {
+    path: repositoryPath(file),
+    line: Number.isInteger(line) && line > 0 ? line : null,
+    severity,
+    summary,
+    scenario,
+  };
 }

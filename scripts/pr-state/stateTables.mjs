@@ -16,11 +16,20 @@ const linesOf = (text) => text.split('\n').map((line) => line.trim());
 
 const REPORT_HEADING = '# Pull request state\n';
 
+/** The first heading of a hand-written table, and the text below it. */
+const FROM_FIRST_TABLE = new RegExp(
+  `^(?:${Object.values(TABLES)
+    .map(({ heading }) => heading)
+    .join('|')})\\s*$[^]*`,
+  'm'
+);
+
 /** The text of a state file below its report. A file with no report is all written by hand. */
 export function handWrittenPart(stateFile) {
   const end = stateFile.indexOf(END_OF_REPORT);
   if (end !== -1) return stateFile.slice(end + END_OF_REPORT.length).trimStart();
-  return stateFile.startsWith(REPORT_HEADING) ? '' : stateFile;
+  if (!stateFile.startsWith(REPORT_HEADING)) return stateFile;
+  return FROM_FIRST_TABLE.exec(stateFile)?.[0] ?? '';
 }
 
 const emptyTable = ({ heading, columns }) =>

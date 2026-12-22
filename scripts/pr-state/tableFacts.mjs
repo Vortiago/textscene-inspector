@@ -42,27 +42,33 @@ function lineCountOnMain(path, head, run) {
   return text === undefined ? 0 : text.split('\n').length;
 }
 
+/** The files that each commit edits: of a merge, those it leaves other than git merges them. */
+const OWN_EDITS = ['log', '--no-walk', '--format=', '--name-only', '--no-renames', '--remerge-diff'];
+
 /**
  * What git says about the commits and the files a table names, for the change from `base` to `head`.
  *
  * @returns {Omit<import('./tableFaults.mjs').Facts, 'passedCases' | 'scripts'>}
  */
 export function gitFacts({ base, head }, run = git) {
-  const linesOf = (...args) => run('-c', 'core.quotePath=false', ...args).split('\n');
-  // `--cc` names the files that a merge itself edits, and none that it takes from main.
-  const pathsEditedAfter = perCommit(
-    (commit) =>
-      new Set(
-        linesOf('log', '--format=', '--name-only', '--no-renames', '--cc', head, `^${base}`, `^${commit}`)
-      )
-  );
+  const linesOf = (...args) =>
+    run(...args)
+      .split('\n')
+      .filter(Boolean);
+  const isKnownCommit = perCommit((commit) => holdsCommit(commit, run));
   // A rebase gives the reviewed commit a new hash, and `--cherry-pick` leaves that copy out.
   const commitsAfter = perCommit((commit) =>
-    linesOf('rev-list', '--cherry-pick', '--right-only', `${commit}...${head}`, `^${base}`)
+    isKnownCommit(commit)
+      ? linesOf('rev-list', '--cherry-pick', '--right-only', `${commit}...${head}`, `^${base}`)
+      : linesOf('rev-list', head, `^${base}`)
   );
+  const pathsEditedAfter = perCommit((commit) => {
+    const commits = commitsAfter(commit);
+    return new Set(commits.length > 0 ? linesOf(...OWN_EDITS, ...commits) : []);
+  });
   const changedPaths = new Set(linesOf('diff', '--name-only', '--no-renames', base, head));
   return {
-    isKnownCommit: perCommit((commit) => holdsCommit(commit, run)),
+    isKnownCommit,
     isChangedSince: (commit, path) => pathsEditedAfter(commit).has(path),
     isChangedByPullRequest: (path) => changedPaths.has(path),
     isLaterCommit: (commit, sha) =>

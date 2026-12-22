@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localFindingOf, localFindings, logWith, runsOf, unreviewedFiles } from './reviewLog.mjs';
+import { localFindings, logWith, lostFindingOf, runsOf, unreviewedFiles } from './reviewLog.mjs';
 
 const RUN = {
   tree: 't1',
@@ -22,6 +22,14 @@ describe('logWith', () => {
     const both = logWith(first, RUN, group(2, ['b/two.ts']));
     expect(both).toEqual([{ ...RUN, groups: [group(1, ['a/one.ts']), group(2, ['b/two.ts'])] }]);
     expect(logWith(both, { ...RUN, tree: 't2' }, group(1, ['a/one.ts']))).toHaveLength(2);
+  });
+
+  it('gives a group that two commands reviewed at the same time a reference of its own each', () => {
+    const twice = [1, 2, 1].reduce(
+      (log, index) => logWith(log, RUN, group(index, ['a/one.ts'], [finding()])),
+      []
+    );
+    expect(localFindings(twice).map(({ ref }) => ref.split('-')[2])).toEqual(['1.1', '2.1', '3.1']);
   });
 
   it('starts a run for the same code against another base: its diff is another one (edge case)', () => {
@@ -106,15 +114,21 @@ describe('localFindings', () => {
   });
 });
 
-describe('localFindingOf', () => {
+describe('lostFindingOf', () => {
   it('reads the commit a local review read from the reference of its finding', () => {
-    expect(localFindingOf('0292412a-11484922-2.3')).toEqual({
+    expect(lostFindingOf([], '0292412a-11484922-2.3')).toEqual({
       ref: '0292412a-11484922-2.3',
       commit: '0292412a',
     });
   });
 
+  it('gives none for a run the log holds, which has each finding itself', () => {
+    const log = logWith([], RUN, group(2, ['a/one.ts'], [finding()]));
+    expect(lostFindingOf(log, '0292412a-11484922-2.9')).toBeUndefined();
+    expect(lostFindingOf(log, '0292412a-b2b2b2b2-2.9')).toBeDefined();
+  });
+
   it.each(['4985001866', '0292412a', '0292412a-2.3', 'local'])('refuses %s', (ref) => {
-    expect(localFindingOf(ref)).toBeUndefined();
+    expect(lostFindingOf([], ref)).toBeUndefined();
   });
 });

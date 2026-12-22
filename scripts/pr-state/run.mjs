@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { git, parseNameStatus, treeHolds } from '../githooks/changes.mjs';
+import { git, parseNameStatus, readAt, treeHolds } from '../githooks/changes.mjs';
 import { PLAIN_DIFF } from '../gitDiff.mjs';
 import { readGitHub } from '../readGitHub.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
@@ -15,7 +13,6 @@ import { readReviewLog } from '../review-local/reviewLogFile.mjs';
 import { readIssue } from '../scope-cuts/readIssues.mjs';
 import { UNOWNED_CUT_HINT } from '../scope-cuts/scopeCuts.mjs';
 import { coreTestOnlyExports, KEPT_TEST_ONLY_EXPORTS } from '../testOnlyExports.core.mjs';
-import { passedCases, vitestRuns } from './namedTests.mjs';
 import {
   closedIssueNumbers,
   EXEMPTION_TABLES,
@@ -32,6 +29,7 @@ import { parseReviewComments } from './reviewFindings.mjs';
 import { reviewGaps, reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
 import { handWrittenPart, stateFile, stateTables, withEveryTable } from './stateTables.mjs';
 import { gitFacts, testsNamedIn } from './tableFacts.mjs';
+import { runNamedTests } from './vitestRun.mjs';
 
 /** A pull request into a feature branch passes that branch as `--base`. */
 const DEFAULT_BASE = 'origin/main';
@@ -71,38 +69,20 @@ function readStartupFailures(headSha) {
   return parseStartupFailures(text);
 }
 
-/** Each Markdown file the change adds or edits, read from the working tree. */
-function readChangedDocuments(nameStatus) {
+/** Each Markdown file the change adds or edits, as `headSha` holds it. */
+function readChangedDocuments(nameStatus, headSha) {
   return parseNameStatus(nameStatus)
     .changed.filter((path) => path.endsWith('.md'))
-    .map((path) => ({ path, text: readFileSync(resolve(REPO_ROOT, path), 'utf8') }));
+    .map((path) => ({ path, text: readAt(headSha, path) }));
 }
+
+/** The tables of `file`, with the edits that a person made since the last read. */
+const readHandWritten = (file) =>
+  withEveryTable(handWrittenPart(existsSync(file) ? readFileSync(file, 'utf8') : ''));
 
 function writeState(text, file) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
-}
-
-/** Started with node, since a shell of Windows would read the bars of a name pattern as pipes. */
-const VITEST = join(REPO_ROOT, 'node_modules/vitest/vitest.mjs');
-
-function runVitest(args) {
-  const directory = mkdtempSync(join(tmpdir(), 'pr-state-'));
-  try {
-    const results = join(directory, 'vitest.json');
-    const command = [VITEST, 'run', '--reporter=json', `--outputFile=${results}`, ...args];
-    const { error, stderr } = spawnSync(process.execPath, command, { cwd: REPO_ROOT, encoding: 'utf8' });
-    if (!existsSync(results)) throw new Error(`run the tests the tables name: ${error?.message ?? stderr}`);
-    return passedCases(readFileSync(results, 'utf8'), REPO_ROOT);
-  } finally {
-    rmSync(directory, { recursive: true });
-  }
-}
-
-/** The cases of `references` that pass, read from vitest: a title in the source proves no pass. */
-function runNamedTests(references) {
-  const present = references.filter(({ path }) => existsSync(resolve(REPO_ROOT, path)));
-  return new Map(vitestRuns(present).flatMap((args) => [...runVitest(args)]));
 }
 
 function readReviewRecord({ base, head, pullRequest }, handWritten) {
@@ -114,7 +94,7 @@ function readReviewRecord({ base, head, pullRequest }, handWritten) {
     reviewed: reviewedCode(base.sha, head.sha),
     facts: {
       ...gitFacts({ base: base.sha, head: head.sha }),
-      passedCases: runNamedTests(testsNamedIn(tables)),
+      passedCases: runNamedTests(testsNamedIn(tables), REPO_ROOT),
       scripts: Object.keys(JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8')).scripts),
     },
   });
@@ -138,7 +118,7 @@ function readBranchChange(baseRef) {
     head: { sha: headSha, branch: git('rev-parse', '--abbrev-ref', 'HEAD') },
     base: { ref: baseRef, sha: baseSha },
     nameStatus,
-    documents: readChangedDocuments(nameStatus),
+    documents: readChangedDocuments(nameStatus, headSha),
     diff: git('diff', '-U0', ...PLAIN_DIFF, baseSha, headSha),
     hasUncommittedChanges: !treeHolds('HEAD'),
   };
@@ -181,12 +161,15 @@ const change = {
   unkeptTestOnlyExports: unkeptTestOnlyExports(),
   pullRequest: values.pr === undefined ? undefined : readPullRequest(values.pr),
 };
-const written = values.out !== undefined && existsSync(values.out) ? readFileSync(values.out, 'utf8') : '';
-const handWritten = withEveryTable(handWrittenPart(written));
+const handWritten = values.out === undefined ? '' : readHandWritten(values.out);
 const record = change.pullRequest && readReviewRecord(change, handWritten);
 const report = [prStateReport(change), ...(record ? [reviewRecordReport(record)] : [])].join('\n');
 process.stdout.write(report);
-if (values.out !== undefined) writeState(stateFile(report, handWritten), values.out);
+if (values.out !== undefined) {
+  const tablesNow = readHandWritten(values.out);
+  writeState(stateFile(report, tablesNow), values.out);
+  if (tablesNow !== handWritten) fail('The tables changed while their tests ran: run the command again.');
+}
 if (change.pullRequest) {
   failOnPullRequestGaps(change);
   reviewGaps(record, change).forEach(fail);

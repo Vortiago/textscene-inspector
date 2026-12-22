@@ -1,4 +1,5 @@
 import { localFindings, runsOf, unreviewedFiles } from '../review-local/reviewLog.mjs';
+import { isRefOfBranch } from './prState.mjs';
 import { section } from './section.mjs';
 import { repeatedKinds, tableFaults } from './tableFaults.mjs';
 
@@ -21,14 +22,13 @@ export function reviewRecord({ tables, githubFindings, log, reviewed: { code, fi
       ({ ref, needsRow }) => !needsRow && !refsWithRow.has(ref)
     ),
     repeated: repeatedKinds(tables),
-    faults: tableFaults({ tables, reviewFindings: [...githubFindings, ...localFindings(log)], facts }),
+    faults: tableFaults({ tables, githubFindings, log, facts }),
   };
 }
 
 const nitEntry = ({ ref, place, summary }) => `${ref} \`${place}\` ${summary}`;
 
-const kindEntry = ({ kind, refs, check }) =>
-  `${kind}: ${refs.length} findings, checked by ${check ?? 'nothing'}`;
+const kindEntry = ({ kind, count, check }) => `${kind}: ${count} findings, checked by ${check ?? 'nothing'}`;
 
 /** @param {ReturnType<typeof reviewRecord>} record */
 export function reviewRecordReport({ unreviewed, nitsWithNoRow, repeated, faults }) {
@@ -47,13 +47,17 @@ export function reviewRecordReport({ unreviewed, nitsWithNoRow, repeated, faults
  * What keeps a pull request from being ready in the reviews of its head, one sentence each.
  *
  * @param {Pick<ReturnType<typeof reviewRecord>, 'unreviewed' | 'faults'>} record
- * @param {{ head: { sha: string }, pullRequest: { headSha: string }, hasUncommittedChanges: boolean }} change
+ * @param {Pick<import('./prState.mjs').BranchChange, 'head' | 'base' | 'pullRequest' | 'hasUncommittedChanges'>} change
  */
-export function reviewGaps({ unreviewed, faults }, { head, pullRequest, hasUncommittedChanges }) {
+export function reviewGaps({ unreviewed, faults }, { head, base, pullRequest, hasUncommittedChanges }) {
   return [
     [
       pullRequest.headSha !== head.sha,
       `The head on GitHub is ${pullRequest.headSha}, and the tables were checked on ${head.sha}. Push or pull first.`,
+    ],
+    [
+      !isRefOfBranch(base.ref, pullRequest.baseBranch),
+      `The pull request goes into ${pullRequest.baseBranch}, and the reviews were checked against ${base.ref}: pass its branch as --base.`,
     ],
     [
       unreviewed.length > 0,

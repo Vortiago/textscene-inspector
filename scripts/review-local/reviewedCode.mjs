@@ -7,7 +7,7 @@ import { isReviewed, parseNumstat } from './fileGroups.mjs';
  * @canonical The code a local review reads, with the name its log keeps
  */
 export function reviewedCode(base, commit, run = git) {
-  const numstat = run('-c', 'core.quotePath=false', 'diff', '--numstat', '--no-renames', base, commit);
+  const numstat = run('diff', '--numstat', '--no-renames', base, commit);
   return {
     code: { tree: run('rev-parse', `${commit}^{tree}`), base, commit },
     files: parseNumstat(numstat).filter(({ path }) => isReviewed(path)),

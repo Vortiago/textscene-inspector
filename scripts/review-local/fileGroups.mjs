@@ -6,7 +6,7 @@ const LINES_PER_REVIEW = 800;
 /** Each review starts agents of its own, so a very large change gets larger groups. */
 const MAX_REVIEWS = 6;
 
-/** What REVIEW.md tells a review to skip: files that another repository or a tool writes. */
+/** What REVIEW.md tells a review to skip by name: files that another repository or a tool writes. */
 export const NOT_REVIEWED = [
   'pnpm-lock.yaml',
   'scripts/vendor-godot-demos/text-resources/',
@@ -15,7 +15,11 @@ export const NOT_REVIEWED = [
   '.claude/agents/ste-review.md',
 ];
 
+/** The name of a file that a script of this repository writes. */
+const GENERATED = /\.generated\.\w+$/;
+
 export const isReviewed = (path) =>
+  !GENERATED.test(path) &&
   !NOT_REVIEWED.some((skipped) => (skipped.endsWith('/') ? path.startsWith(skipped) : path === skipped));
 
 /**

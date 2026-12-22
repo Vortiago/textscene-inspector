@@ -6,6 +6,7 @@ import { CODEX_LOGIN } from './prState.mjs';
  * @property {string} [author]
  * @property {string} [place]
  * @property {string} commit - the commit the reviewer read.
+ * @property {boolean} [isOnGitHub] - whether a comment holds it, so that a fetch finds its commit.
  * @property {boolean} isOnAddedLine - false only where the reviewer named a line the change left alone.
  * @property {boolean} [needsRow] - whether the table must say what was done with it.
  * @property {string} [url]
@@ -34,6 +35,9 @@ function coveredLines({ diff_hunk: hunk, original_line: last, original_start_lin
 
 const isUntouched = (line) => line.startsWith(' ');
 
+/** From a removed line to an added one, the numbers count lines of two files, with the change between. */
+const isAcrossSides = ({ side, start_side: startSide }) => Boolean(startSide) && startSide !== side;
+
 /**
  * The findings of the reviewers' comments, replies left out. The words of a comment stay on GitHub.
  *
@@ -55,7 +59,8 @@ export function parseReviewComments(text, count) {
         author: user.login,
         place: line ? `${path}:${line}` : path,
         commit,
-        isOnAddedLine: !coveredLines(comment).every(isUntouched),
+        isOnGitHub: true,
+        isOnAddedLine: isAcrossSides(comment) || !coveredLines(comment).every(isUntouched),
         needsRow: true,
         url,
       };

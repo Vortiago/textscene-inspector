@@ -24,6 +24,11 @@ describe('handWrittenPart', () => {
     expect(handWrittenPart(byHand)).toBe(byHand);
   });
 
+  it('gives the tables of a file that lost the line above them', () => {
+    const written = `${REPORT}\n## Review findings (0)\n\nNone.\n\n${FAMILY}\n\n## Checks\n`;
+    expect(handWrittenPart(written)).toBe(`${FAMILY}\n\n## Checks\n`);
+  });
+
   it('gives nothing of a file that holds a report alone (edge case)', () => {
     expect(handWrittenPart(REPORT)).toBe('');
   });

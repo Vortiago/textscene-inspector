@@ -28,6 +28,7 @@ describe('parseReviewComments', () => {
         author: 'claude[bot]',
         place: 'a/repeatedDraw.ts:66',
         commit: '0292412aba20',
+        isOnGitHub: true,
         isOnAddedLine: true,
         needsRow: true,
         url: 'https://github.com/o/r/pull/1#discussion_r4985001866',
@@ -49,6 +50,12 @@ describe('parseReviewComments', () => {
     ['a range that starts on an added line', { original_start_line: 1, original_line: 4 }, true],
   ])('reads every line a comment covers: %s', (_, lines, isOnAddedLine) => {
     expect(findingsOf(comment({ diff_hunk: HUNK, ...lines }))[0].isOnAddedLine).toBe(isOnAddedLine);
+  });
+
+  it('counts a range from a removed line to an added one as one on an added line', () => {
+    const hunk = '@@ -150,2 +60,2 @@\n-  removed();\n+  added();\n   untouched();';
+    const range = { original_start_line: 150, start_side: 'LEFT', original_line: 61, side: 'RIGHT' };
+    expect(findingsOf(comment({ diff_hunk: hunk, ...range }))[0].isOnAddedLine).toBe(true);
   });
 
   it('reads past the note of git on a file with no last newline (edge case)', () => {

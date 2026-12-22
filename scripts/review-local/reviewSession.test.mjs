@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { REPO_ROOT } from '../repoRoot.mjs';
 import { parseReviewAnswer, reviewArguments, reviewPrompt } from './reviewSession.mjs';
 
 const workflow = readFileSync(new URL('../../.github/workflows/claude-review.yml', import.meta.url), 'utf8');
@@ -28,6 +29,10 @@ describe('reviewArguments', () => {
     expect(tools).toContain('Bash(git diff:*)');
     expect(tools.filter((tool) => /^(?:mcp__|Bash\((?!git )|Edit|Write)/.test(tool))).toEqual([]);
     expect(args).toContain('--strict-mcp-config');
+  });
+
+  it('refuses the option that lets git write a file on the host', () => {
+    expect(valueOf(args, '--disallowedTools')).toBe('Bash(git * --output*)');
   });
 
   it('throws on a workflow with no review step', () => {
@@ -108,12 +113,25 @@ describe('parseReviewAnswer', () => {
     expect(parseReviewAnswer(answer({ result: report([{ ...reported, summary }]) }))).toHaveLength(1);
   });
 
+  it('reads a report that quotes the sentence in its words (edge case)', () => {
+    const result = `The parser looks for "REVIEW.md wasn't followed".\n${report([])}`;
+    expect(parseReviewAnswer(answer({ result }))).toEqual([]);
+  });
+
+  it.each([`${REPO_ROOT}/a/one.ts`, './a/one.ts'])('gives the file %s its path in the repository', (file) => {
+    expect(parseReviewAnswer(answer({ result: report([{ ...reported, file }]) }))[0].path).toBe('a/one.ts');
+  });
+
   it('gives no finding for a clean review (edge case)', () => {
     expect(parseReviewAnswer(answer({ result: report([]) }))).toEqual([]);
   });
 
-  it('reads the last block, not one the report quotes (edge case)', () => {
-    const result = `The config is\n\`\`\`json\n{ "a": 1 }\n\`\`\`\n${report([reported])}`;
+  it.each([
+    ['a config', '```json\n{ "a": 1 }\n```', report([reported])],
+    ['an empty list', '```json\n[]\n```', JSON.stringify([reported])],
+    ['a list on many lines', '```json\n[\n  1\n]\n```', JSON.stringify([reported], null, 2)],
+  ])('reads the last list, not %s that the report quotes (edge case)', (_, quoted, list) => {
+    const result = `It gives\n${quoted}\nand then\n${list}\n\n[REVIEW.md](REVIEW.md) is the bar.`;
     expect(parseReviewAnswer(answer({ result }))).toHaveLength(1);
   });
 
@@ -125,6 +143,11 @@ describe('parseReviewAnswer', () => {
     ['a review that stopped', answer({ is_error: true, result: 'usage limit' }), 'usage limit'],
     ['a review with no list of findings', answer({ result: 'Looks good.' }), 'no list of findings'],
     [
+      'a last list that does not read, whatever list comes before it',
+      answer({ result: '[]\n\n[\n  { "file": "a.ts",\n]' }),
+      'expected a JSON array of findings',
+    ],
+    [
       'a severity outside the three',
       answer({ result: report([{ ...reported, severity: 'high' }]) }),
       '"severity":"high"',
@@ -134,8 +157,13 @@ describe('parseReviewAnswer', () => {
     ['a review that could not read its bar', answer({ permission_denials: [refusedFetch] }), 'REVIEW.md'],
     [
       'a review that left out its bar',
-      answer({ result: "REVIEW.md wasn't followed: this session didn't start in this repository." }),
-      'REVIEW.md',
+      answer({ result: "REVIEW.md wasn't followed: this session didn't start in this repository.\n\n[]" }),
+      'did not follow REVIEW.md',
+    ],
+    [
+      'a review that says so in the full form of the verb',
+      answer({ result: 'Note: `REVIEW.md` was not followed, as the fetch failed.\n\n[]' }),
+      'did not follow REVIEW.md',
     ],
   ])('throws on %s', (_, text, reason) => {
     expect(() => parseReviewAnswer(text)).toThrow(reason);

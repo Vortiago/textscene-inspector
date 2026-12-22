@@ -44,7 +44,8 @@ the group and the number. An important finding and a pre-existing one need a row
 ```
 
 - `fixed` names a commit that the pull request adds after the one the reviewer read.
-- `declined` names a test that passes, or a measurement: `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
+- `declined` names a test that passes, or a measurement with its number:
+  `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason
   alone does not decline a finding.
 - `filed` names the issue and the line on main that holds the fault. A fault on a line that the pull
@@ -58,7 +59,7 @@ check, because no test reads them.
 
 ## The checks
 
-One row for each kind with two faults or more.
+One row for each kind with two faults or more, of which the pull request fixes at least one.
 
 ```markdown
 ## Checks
@@ -68,14 +69,16 @@ One row for each kind with two faults or more.
 | merge rule | `packages/a/src/run.test.ts > the merge rule` |
 ```
 
-The check is a suite with at least one passed case for each fault of its kind. The pull request adds or
-extends it after the last fault that it did not find. For a lint rule or a script, name its test.
+The check is a suite with at least one passed case for each fixed fault of its kind. The pull request
+adds or extends it after the last fault that it did not find. For a lint rule or a script, name its test.
 
 ## The local review
 
 `pnpm review:local` starts one `/code-review` for each group of changed files, with the bar, the model and
-the tools of `.github/workflows/claude-review.yml`. It logs each finished group in `.review-local/`,
-against the hash of the code it read. `pr:state` fails while a changed file has no finished review of the
-exact head and base, so run it after the last commit, and before you ask for a Claude or a Codex review.
+the effort of `.github/workflows/claude-review.yml`. A session has the read-only git and file tools of
+that workflow, and none that reaches GitHub. The command logs each finished group in `.review-local/`,
+against the hash of the code it read. `pr:state` fails while a changed text file that REVIEW.md covers has
+no finished review of the exact head and base, so run it after the last commit, and before you ask for a
+Claude or a Codex review.
 You are done when a review of the last commit finds no important and no pre-existing fault: a nit needs
 no fix and no new review.

@@ -3,22 +3,39 @@ import { once } from 'node:events';
 import { text } from 'node:stream/consumers';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
+/** On Windows an npm install writes a script, and Node starts none without a shell. */
+const NOT_FOUND = 'expected `claude` on the PATH, on Windows the `claude.exe` of the native install';
+
+/** What `session` writes. A child of it can hold its output open, so the limit also ends the wait. */
+async function outputOf(session, limitMs) {
+  const limit = AbortSignal.timeout(limitMs);
+  try {
+    const [answer, [code, signal]] = await Promise.all([
+      text(session.stdout),
+      once(session, 'close', { signal: limit }),
+    ]);
+    if (code !== 0) throw new Error(`claude ended with ${signal ?? code}: ${answer.slice(0, 300)}`);
+    return answer;
+  } catch (error) {
+    if (limit.aborted)
+      throw new Error(`claude passed its limit of ${limitMs / 1000} seconds`, { cause: error });
+    if (error.code === 'ENOENT') throw new Error(`${NOT_FOUND}: ${error.message}`, { cause: error });
+    throw error;
+  } finally {
+    session.kill('SIGKILL');
+    session.stdout.destroy();
+  }
+}
+
 /**
  * What one session writes. It starts in the repository root, where `/code-review` finds REVIEW.md.
  *
  * @param {{ command?: string, args: string[], prompt: string, limitMs: number }} session
  */
 export async function answerOf({ command = 'claude', args, prompt, limitMs }) {
-  const session = spawn(command, args, {
-    cwd: REPO_ROOT,
-    stdio: ['pipe', 'pipe', 'inherit'],
-    timeout: limitMs,
-  });
+  const session = spawn(command, args, { cwd: REPO_ROOT, stdio: ['pipe', 'pipe', 'inherit'] });
   // A session that ends early breaks the pipe of its prompt. Its exit code says why it ended.
   session.stdin.on('error', () => {});
   session.stdin.end(prompt);
-  const [answer, [code]] = await Promise.all([text(session.stdout), once(session, 'close')]);
-  if (session.killed) throw new Error(`claude passed its limit of ${limitMs / 1000} seconds`);
-  if (code !== 0) throw new Error(`claude ended with ${code}: ${answer.slice(0, 300)}`);
-  return answer;
+  return outputOf(session, limitMs);
 }

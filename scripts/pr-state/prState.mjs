@@ -105,6 +105,7 @@ export const EXEMPTION_TABLES = new Map([
  * @property {Check[]} checks - the latest run of each check on `headSha`.
  * @property {{ number: number, body: string }[]} closedIssues - each issue the body closes.
  * @property {CodexReview | null} codexReview - the latest Codex review of the pull request, on any commit.
+ * @property {import('./reviewFindings.mjs').Finding[]} findings - what its reviewers found on lines of the diff.
  */
 
 /**
@@ -358,7 +359,7 @@ function pullRequestLines({ number, draft, mergeableState, headSha, baseBranch, 
 }
 
 /** Whether `ref` names `branch`, as the local branch or as the branch of a remote. */
-const isRefOfBranch = (ref, branch) => ref === branch || ref.endsWith(`/${branch}`);
+export const isRefOfBranch = (ref, branch) => ref === branch || ref.endsWith(`/${branch}`);
 
 /** The count of checks for each result, in the order the results first appear. */
 function checksLine(checks) {

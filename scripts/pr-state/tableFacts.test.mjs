@@ -69,6 +69,35 @@ describe('gitFacts', () => {
     expect(change.factsNow().isChangedSince(change.reviewed, 'old.ts')).toBe(false);
   });
 
+  it('counts no edit of a merge of main in a file that both sides changed', () => {
+    const { git, commit, factsNow } = pullRequest();
+    const lines = (first, last) => `${first}\n${'the same\n'.repeat(9)}${last}\n`;
+    git('checkout', '-q', 'main');
+    git('update-ref', 'refs/remotes/origin/main', commit('both.ts', lines('one', 'two')));
+    git('checkout', '-q', '-B', 'topic', 'main');
+    const reviewed = commit('both.ts', lines('one', 'the branch'));
+    git('checkout', '-q', 'main');
+    git('update-ref', 'refs/remotes/origin/main', commit('both.ts', lines('main', 'two')));
+    git('checkout', '-q', 'topic');
+    git('merge', '-q', '--no-edit', 'main');
+
+    expect(factsNow().isChangedSince(reviewed, 'both.ts')).toBe(false);
+  });
+
+  it('counts no edit of the reviewed commit itself after a rebase', () => {
+    const { git, commit, reviewed, factsNow } = pullRequest();
+    git('checkout', '-q', '-B', 'topic', 'main');
+    commit('c.ts');
+    git('cherry-pick', reviewed);
+    const { isChangedSince } = factsNow();
+    expect(['a.test.ts', 'c.ts'].map((path) => isChangedSince(reviewed, path))).toEqual([false, true]);
+  });
+
+  it('counts none when the reviewer read the head (edge case)', () => {
+    const { fix, factsNow } = pullRequest();
+    expect(factsNow().isChangedSince(fix, 'b.ts')).toBe(false);
+  });
+
   it('counts a file that the merge itself edits (edge case)', () => {
     const change = pullRequest();
     mergeMainWith('old.ts', change);
@@ -85,6 +114,12 @@ describe('gitFacts', () => {
     expect(isLaterCommit(reviewed, fix.slice(0, 8))).toBe(true);
     expect(isLaterCommit(reviewed, reviewed)).toBe(false);
     expect(isLaterCommit(reviewed, '--all')).toBe(false);
+  });
+
+  it('counts each commit of the change as later than one that an amend took away', () => {
+    const { base, reviewed, factsNow } = pullRequest();
+    const { isLaterCommit } = factsNow();
+    expect([reviewed, base].map((sha) => isLaterCommit('0292412a', sha))).toEqual([true, false]);
   });
 
   it('counts no commit that holds the reviewed change under a new hash', () => {
@@ -106,6 +141,12 @@ describe('gitFacts', () => {
     const { isLineOnMain } = pullRequest().factsNow();
     expect([0, 4, 5].map((line) => isLineOnMain('old.ts', line))).toEqual([false, true, false]);
     expect(isLineOnMain('a.test.ts', 1)).toBe(false);
+  });
+
+  it('finds no line of a folder on main, whose listing is no code (edge case)', () => {
+    const { git, factsNow } = pullRequest();
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    expect(factsNow().isLineOnMain('', 1)).toBe(false);
   });
 
   it('reads main, not the feature branch that a pull request goes into', () => {
