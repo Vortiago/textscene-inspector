@@ -60,6 +60,15 @@ describe('documentTests', () => {
     ).toEqual(['packages/core/src/words.test.ts', 'scripts/gallery/build.test.mjs']);
   });
 
+  it('picks a test that runs a module with the name in a process of its own', () => {
+    expect(
+      testsOf({
+        'scripts/build.mjs': "read('GLOSSARY.md');",
+        'scripts/build.test.mjs': "spawnSync('node', [new URL('./build.mjs', import.meta.url).pathname]);",
+      })
+    ).toEqual(['scripts/build.test.mjs']);
+  });
+
   it('ends on two modules that import each other (edge case)', () => {
     expect(
       testsOf({
@@ -77,6 +86,7 @@ describe('readDocumentTests', () => {
       expect.arrayContaining([
         'packages/textscene-core/src/parser/valueDecoderGrammar.contract.test.ts',
         'scripts/adrNumbers.test.mjs',
+        'scripts/compare-docs/buildGallery.test.mjs',
         'scripts/compare-docs/collectTargets.test.mjs',
         'scripts/compare-docs/gallery/markdown.test.mjs',
         'scripts/compare-docs/parseSections.test.mjs',

@@ -13,6 +13,9 @@ import { isDocument } from './docScope.mjs';
 /** A path in a string or a template, without the `../` or the expression in front of it. */
 const PATH_LITERAL = /['"`}](?:\.{0,2}\/)*([\w.-]+(?:\/[\w.-]+)*)\/?(?=['"`$])/g;
 
+/** The file a module names by its URL, as a test does to run a script in a process of its own. */
+const FILE_URL = /\bnew URL\(\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+
 /** Each folder above `path`, from the nearest. */
 function foldersOf(path) {
   const folders = [];
@@ -28,11 +31,16 @@ export function documentNames(tracked) {
   return new Set([...documents, ...folders]);
 }
 
-/** The modules of `sources` that import each module, by the path of the module they import. */
+/** The relative paths of the files `source` imports or names by URL. */
+function referencesIn(source) {
+  return [...relativeSpecifiers(source), ...[...source.matchAll(FILE_URL)].map(([, path]) => path)];
+}
+
+/** The modules of `sources` that import or run each module, by the path of that module. */
 function importersIn(sources) {
   const importers = new Map();
   for (const [path, source] of sources) {
-    for (const specifier of relativeSpecifiers(source)) {
+    for (const specifier of referencesIn(source)) {
       const imported = resolveTreePath(sources, posix.join(posix.dirname(path), specifier));
       if (imported !== undefined) importers.set(imported, [...(importers.get(imported) ?? []), path]);
     }

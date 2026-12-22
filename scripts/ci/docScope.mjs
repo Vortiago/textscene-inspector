@@ -1,4 +1,4 @@
-/** What no job builds, packs, lints or renders. A path left out runs every job. */
+/** What no package ships and only the static job checks. A path left out runs every job. */
 const DOCUMENT_PATHS = [
   // The packages ship the notices.
   /^(?!THIRD-PARTY-NOTICES\.md$)[^/]+\.md$/,

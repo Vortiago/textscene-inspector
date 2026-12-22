@@ -447,7 +447,8 @@ const RAW_SEVERITY_ASSERTION = {
 
 /** Any import of `node:process` opens stdin without blocking, and a read before the writer throws EAGAIN. */
 const SYNC_STDIN_READ = {
-  selector: "CallExpression[callee.name='readFileSync'][arguments.0.value=0]",
+  selector:
+    "CallExpression:matches([callee.name='readFileSync'], [callee.property.name='readFileSync'])[arguments.0.value=0]",
   message: "Read stdin with `await text(process.stdin)` from 'node:stream/consumers'.",
 };
 
