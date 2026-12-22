@@ -16,8 +16,7 @@ const BOX_OFFSET_Y = 24;
 
 // Navigation that moves nothing draws no frame, so it waits a fixed time, as `editorViewScenarios.mjs` does.
 const NAVIGATION_SETTLE_MS = 400;
-// Each camera switch draws a new view in a frame or two. A switch that never draws one
-// times out here, and the check below reports the unchanged matrix.
+// Each camera switch draws a new view in a frame or two.
 const SWITCH_TIMEOUT_MS = 5000;
 
 async function readViewMatrix(page) {
@@ -27,14 +26,19 @@ async function readViewMatrix(page) {
 // A read of the probe in the page and in its render worker.
 const SWITCH_POLL_MS = 50;
 
-/** Runs `step`, then waits until the GPU receives a view matrix other than the one before it. */
-async function switchView(page, step) {
+/** Runs `step`, and answers the first view matrix the GPU then receives other than the one before it. */
+export async function switchView(page, step, stepName) {
   const before = JSON.stringify(await readViewMatrix(page));
   await step();
   const deadline = Date.now() + SWITCH_TIMEOUT_MS;
-  while (Date.now() < deadline && JSON.stringify(await readViewMatrix(page)) === before)
+  while (Date.now() < deadline) {
+    const matrix = await readViewMatrix(page);
+    if (matrix && JSON.stringify(matrix) !== before) return matrix;
     await page.waitForTimeout(SWITCH_POLL_MS);
-  return readViewMatrix(page);
+  }
+  throw new Error(
+    `${stepName}: expected a view matrix other than the one before it within ${SWITCH_TIMEOUT_MS} ms, got none`
+  );
 }
 
 export function clickCameraRow(page, name) {
@@ -77,17 +81,20 @@ export async function runCameraPreviewScenario(browser, baseUrl) {
   await selectOutlinerNode(page, SELECTED_NODE);
 
   await page.getByRole('tab', { name: 'Cameras' }).click();
-  const preview = await switchView(page, () => clickCameraRow(page, PREVIEWED_CAMERA));
+  const showCamera = (name) => switchView(page, () => clickCameraRow(page, name), name);
+  const resetCamera = () =>
+    switchView(page, () => page.getByTestId('reset-camera-button').click(), 'Reset Camera');
+  const preview = await showCamera(PREVIEWED_CAMERA);
   await navigate(page, canvas);
   const previewAfterNavigation = await readViewMatrix(page);
   const selectedInPreview = await clickBox(page, canvas);
 
-  const editorAfterPreview = await switchView(page, () => clickCameraRow(page, EDITOR_CAMERA_ROW));
+  const editorAfterPreview = await showCamera(EDITOR_CAMERA_ROW);
   const selectedAfterPreview = await clickBox(page, canvas);
-  const previewAgain = await switchView(page, () => clickCameraRow(page, PREVIEWED_CAMERA));
-  const editorAfterReset = await switchView(page, () => page.getByTestId('reset-camera-button').click());
+  const previewAgain = await showCamera(PREVIEWED_CAMERA);
+  const editorAfterReset = await resetCamera();
   await navigate(page, canvas);
-  const editorAfterOrbitReset = await switchView(page, () => page.getByTestId('reset-camera-button').click());
+  const editorAfterOrbitReset = await resetCamera();
   const freelook = await pressFreelook(page);
 
   await context.close();
@@ -125,13 +132,8 @@ function waitForPressed(button, pressed) {
 export function checkCameraPreview(gate, result) {
   const label = '[camera preview]';
   gate.check(
-    !!result.editor && !!result.preview,
+    !!result.editor,
     `${label} the viewMatrix probe never captured an upload, so no comparison below proves anything`
-  );
-  gate.check(
-    !matricesEqual(result.editor, result.preview),
-    `${label} previewing ${PREVIEWED_CAMERA} left the view on the editor camera\n` +
-      `    editor:  ${formatMatrix(result.editor)}`
   );
   const sameView = (expected, found, claim) =>
     gate.check(

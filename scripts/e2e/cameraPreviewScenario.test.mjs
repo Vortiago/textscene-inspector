@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLEAN_LOAD, fakeGate } from './gate.testkit.mjs';
-import { checkCameraPreview } from './cameraPreviewScenario.mjs';
+import { checkCameraPreview, switchView } from './cameraPreviewScenario.mjs';
 
 const EDITOR = Array.from({ length: 16 }, (_, i) => (i % 5 === 0 ? 1 : 0));
 const PREVIEW = Array.from({ length: 16 }, (_, i) => (i % 5 === 0 ? 1 : 0.5));
@@ -36,12 +36,6 @@ describe('checkCameraPreview', () => {
 
   it('fails when the probe captured nothing', () => {
     expect(failuresOf({ ...passingRun(), editor: null }).join('\n')).toMatch(/never captured an upload/);
-  });
-
-  it('fails when the preview never left the editor camera', () => {
-    expect(failuresOf({ ...passingRun(), preview: EDITOR }).join('\n')).toMatch(
-      /left the view on the editor camera/
-    );
   });
 
   it('fails when navigation moves the previewed camera', () => {
@@ -96,5 +90,34 @@ describe('checkCameraPreview', () => {
     expect(failuresOf({ ...passingRun(), freelook })).toEqual([
       '[camera preview] Escape left Freelook pressed',
     ]);
+  });
+});
+
+/** A page whose probe reads `matrixAt(ms)`, on a clock that only `waitForTimeout` moves. */
+function pageShowing(matrixAt) {
+  vi.useFakeTimers();
+  const start = Date.now();
+  return {
+    evaluate: async () => ({ matrix: matrixAt(Date.now() - start) }),
+    workers: () => [],
+    waitForTimeout: async (ms) => vi.setSystemTime(Date.now() + ms),
+  };
+}
+
+describe('switchView', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('answers the first view that differs from the one before the step', async () => {
+    const page = pageShowing((ms) => (ms < 200 ? EDITOR : PREVIEW));
+
+    expect(await switchView(page, async () => {}, 'the preview')).toEqual(PREVIEW);
+  });
+
+  it('throws when the step draws no other view, which an equal view after it would hide', async () => {
+    const page = pageShowing(() => EDITOR);
+
+    await expect(switchView(page, async () => {}, 'Reset Camera')).rejects.toThrow(
+      'Reset Camera: expected a view matrix other than the one before it within 5000 ms, got none'
+    );
   });
 });
