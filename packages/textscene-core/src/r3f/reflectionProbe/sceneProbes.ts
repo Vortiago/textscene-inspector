@@ -210,14 +210,12 @@ export class SceneProbes {
   }
 
   /**
-   * Whether the scene holds a visible probe, captured and shown in this render or not.
+   * Whether the last `update` saw a visible probe, captured and shown in this render or not.
    * @perFrame
    */
   holdsProbes(): boolean {
-    const probes = this.probes.current();
     // A hidden probe pairs with no surface (`render_forward_mobile.cpp:2369`).
-    for (let index = 0; index < probes.length; index++) if (visibleInTree(probes[index]!)) return true;
-    return false;
+    return this.visibleProbes.length > 0;
   }
 
   /**

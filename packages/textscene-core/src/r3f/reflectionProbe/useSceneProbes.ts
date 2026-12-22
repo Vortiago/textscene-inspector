@@ -34,7 +34,7 @@ export function sceneReflectionProbes(scene: THREE.Scene): ReflectionProbes | un
 }
 
 /**
- * Whether `scene` holds a visible probe, shown or not: a capture, which shows none, keeps its views' program.
+ * Whether `scene` held a visible probe at its last update, shown or not: a capture keeps its views' program.
  * @perFrame
  */
 export function sceneHoldsReflectionProbes(scene: THREE.Scene): boolean {

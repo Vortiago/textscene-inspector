@@ -264,17 +264,20 @@ describe('SceneProbes.update', () => {
 
 describe('SceneProbes.holdsProbes', () => {
   it('holds a probe that no render shows yet, so each render of the scene picks one program', async () => {
-    const { sceneProbes } = await sceneWith(probeObject());
+    const { sceneProbes, facesDrawn } = await sceneWith(probeObject());
+
+    facesDrawn();
 
     expect(sceneProbes.holdsProbes()).toBe(true);
   });
 
   it('holds no probe once its last probe leaves the scene', async () => {
     const probe = probeObject();
-    const { scene, sceneProbes } = await sceneWith(probe);
-    sceneProbes.holdsProbes();
+    const { scene, sceneProbes, facesDrawn } = await sceneWith(probe);
+    facesDrawn();
 
     scene.remove(probe);
+    facesDrawn();
 
     expect(sceneProbes.holdsProbes()).toBe(false);
   });
@@ -282,13 +285,17 @@ describe('SceneProbes.holdsProbes', () => {
   it('holds no hidden probe, as Godot pairs none with a surface (edge case)', async () => {
     const probe = probeObject();
     probe.visible = false;
-    const { sceneProbes } = await sceneWith(probe);
+    const { sceneProbes, facesDrawn } = await sceneWith(probe);
+
+    facesDrawn();
 
     expect(sceneProbes.holdsProbes()).toBe(false);
   });
 
   it('holds no probe in a scene that never held one (edge case)', async () => {
-    const { sceneProbes } = await sceneWith();
+    const { sceneProbes, facesDrawn } = await sceneWith();
+
+    facesDrawn();
 
     expect(sceneProbes.holdsProbes()).toBe(false);
   });
