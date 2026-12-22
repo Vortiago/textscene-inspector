@@ -452,6 +452,30 @@ describe('fitForward', () => {
     expect(specialised()).toEqual(before);
   });
 
+  it('builds the program for its features again when no program the fit builds fits', () => {
+    const spatial = spatialShowingEffects();
+    const specialised = () => [...spatial.specialisations].map(([name, { value }]) => [name, value]);
+    const before = specialised();
+    const builtFor: ReturnType<typeof specialised>[] = [];
+
+    fitForward(spatial, 30, 16, () => {
+      builtFor.push(specialised());
+      return 30;
+    });
+
+    expect(builtFor.at(-1)).toEqual(before);
+  });
+
+  it('builds nothing again when its fit drops nothing (edge case)', () => {
+    const spatial = transpileSpatial(LIT);
+    specialiseSpatial(spatial, { drawsDirectionalSoftShadows: false, directionalLights: [] });
+    const rebuild = vi.fn(() => 17);
+
+    fitForward(spatial, 17, 16, rebuild);
+
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+
   it('refuses a spatial with no render yet', () => {
     expect(fitForward(transpileSpatial(LIT), 17, 16, () => 16)).toBe(false);
   });

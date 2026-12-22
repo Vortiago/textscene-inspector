@@ -189,7 +189,7 @@ const LIGHTMAP_KEY = 1 << DROP_ORDER.length;
 
 /** What one spatial's colour programs drop to fit the device's texture units. */
 interface TextureUnitFit {
-  /** Written only by `dropNextFeatures`, never cleared: the features dropped for each render key. */
+  /** Written by `dropNextFeatures` and by the call `dropsToRestore` answers: the drops of each render key. */
   readonly dropped: Map<number, number>;
   /** Written only by `fittedRenderOf`: the render the spatial's next program builds for. */
   render: SpecialisedRender | null;

@@ -411,14 +411,21 @@ export function fitForward(
   for (let built = samplers; built > limit; built = rebuild()) {
     const render = dropNextFeatures(spatial, built, limit);
     if (render) specialiseForward(spatial, render);
-    else return failFit(spatial, restoreDrops());
+    else return failFit(spatial, restoreDrops(), rebuild);
   }
   return true;
 }
 
 // A separate-specular program shares the colour program's drops, so a failed fit of it keeps none of them.
-function failFit(spatial: TranspiledSpatial, restored: SpecialisedRender | null): false {
+function failFit(
+  spatial: TranspiledSpatial,
+  restored: SpecialisedRender | null,
+  rebuild: () => number
+): false {
+  const { version } = spatial.material;
   if (restored) specialiseForward(spatial, restored);
+  // three caches the last build under the key of the first (r187 `WebGLRenderer.js:2222-2275`).
+  if (spatial.material.version !== version) rebuild();
   return false;
 }
 
