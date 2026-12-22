@@ -871,15 +871,11 @@ function richTextLineTopsPx(
   return { topsPx, paragraphEndsPx };
 }
 
-/**
- * The paragraph indexes (counted by `\n`) of the lines of no height: each `zeroHeightBreak` run ends
- * one, and so does a final `\n`, which leaves a line that holds no item (`a\n` is one line tall,
- * measured in Godot 4.6.3).
- */
+/** The paragraphs with no item, whose line has no height: an empty text is one (measured in Godot 4.6.3). */
 function zeroHeightParagraphsOf(styledRuns: readonly StyledTextRun[]): ReadonlySet<number> {
   const paragraphs = new Set<number>();
-  const endsInBreak = styledRuns.at(-1)?.text.endsWith('\n') ?? false;
-  if (!endsInBreak && !styledRuns.some((run) => run.zeroHeightBreak)) return paragraphs;
+  const isLastLineEmpty = styledRuns.at(-1)?.text.endsWith('\n') ?? true;
+  if (!isLastLineEmpty && !styledRuns.some((run) => run.zeroHeightBreak)) return paragraphs;
   let paragraphIndex = 0;
   for (const run of styledRuns) {
     for (let at = run.text.indexOf('\n'); at >= 0; at = run.text.indexOf('\n', at + 1)) {
@@ -887,7 +883,7 @@ function zeroHeightParagraphsOf(styledRuns: readonly StyledTextRun[]): ReadonlyS
       paragraphIndex++;
     }
   }
-  if (endsInBreak) paragraphs.add(paragraphIndex);
+  if (isLastLineEmpty) paragraphs.add(paragraphIndex);
   return paragraphs;
 }
 

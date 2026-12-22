@@ -188,6 +188,37 @@ describe('shapeBesideScrollBar with separations', () => {
     expect(shaped.scrollOffsetPx).toBe(11);
     expect(shaped.contentHeightPx).toBe(57);
   });
+
+  // Measured in Godot 4.6.3: an empty text holds one line of no height, which still adds its separations.
+  it.each([
+    { name: 'the default separations', separations: NO_SEPARATIONS, h: 8, showsBar: false },
+    {
+      name: 'separations as tall as the rect',
+      separations: { lineSeparationPx: 8, paragraphSeparationPx: 12 },
+      h: 20,
+      showsBar: false,
+    },
+    {
+      name: 'separations taller than the rect',
+      separations: { lineSeparationPx: 8, paragraphSeparationPx: 12 },
+      h: 19,
+      showsBar: true,
+    },
+  ])('gives a label with no text a bar only for its separations: $name', ({ separations, h, showsBar }) => {
+    const { scrollBar } = shapeBesideScrollBar(
+      shapingOf('', separations),
+      {
+        w: 140,
+        h,
+        scrollActive: true,
+        rtl: false,
+        scrollFollowing: false,
+        scrollFollowingVisibleCharacters: false,
+      },
+      BAR
+    );
+    expect(scrollBar !== null).toBe(showsBar);
+  });
 });
 
 // `scroll_following_visible_characters` runs `_update_follow_vc` (`rich_text_label.cpp:5209-5221`) when

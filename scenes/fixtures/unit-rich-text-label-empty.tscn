@@ -1,0 +1,103 @@
+; A RichTextLabel with no text holds one line of no height. The line still adds `line_separation` and
+; `paragraph_separation` (rich_text_label.h:195-197), so the scroll bar shows only on a label shorter than
+; those two. The second row sets them to 8 and 12.
+
+[gd_scene format=3]
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="NoTextBox" type="ColorRect" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 160.0
+offset_bottom = 32.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="NoText" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 160.0
+offset_bottom = 32.0
+
+[node name="TagsOnlyBox" type="ColorRect" parent="."]
+offset_left = 180.0
+offset_top = 20.0
+offset_right = 320.0
+offset_bottom = 32.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="TagsOnly" type="RichTextLabel" parent="."]
+offset_left = 180.0
+offset_top = 20.0
+offset_right = 320.0
+offset_bottom = 32.0
+bbcode_enabled = true
+text = "[b][/b]"
+
+[node name="SpaceBox" type="ColorRect" parent="."]
+offset_left = 340.0
+offset_top = 20.0
+offset_right = 480.0
+offset_bottom = 32.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Space" type="RichTextLabel" parent="."]
+offset_left = 340.0
+offset_top = 20.0
+offset_right = 480.0
+offset_bottom = 32.0
+text = " "
+
+[node name="ShorterBox" type="ColorRect" parent="."]
+offset_left = 20.0
+offset_top = 60.0
+offset_right = 160.0
+offset_bottom = 79.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Shorter" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 60.0
+offset_right = 160.0
+offset_bottom = 79.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+
+[node name="EqualBox" type="ColorRect" parent="."]
+offset_left = 180.0
+offset_top = 60.0
+offset_right = 320.0
+offset_bottom = 80.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Equal" type="RichTextLabel" parent="."]
+offset_left = 180.0
+offset_top = 60.0
+offset_right = 320.0
+offset_bottom = 80.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+
+[node name="TallerBox" type="ColorRect" parent="."]
+offset_left = 340.0
+offset_top = 60.0
+offset_right = 480.0
+offset_bottom = 100.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Taller" type="RichTextLabel" parent="."]
+offset_left = 340.0
+offset_top = 60.0
+offset_right = 480.0
+offset_bottom = 100.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
