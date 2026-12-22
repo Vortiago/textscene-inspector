@@ -19,11 +19,12 @@ import {
   withPreviewBrowser,
   writeCaptureImage,
 } from '../../../../../scripts/visual/previewServer.mjs';
+import { installWorkerFrameCount } from '../../../../../scripts/visual/preview/workerFrames.mjs';
 import { inkStats } from '../../../../../scripts/vscode/pixels.mjs';
 import {
+  awaitInputShown,
   expandAllTreeRows,
   readOutlinerPaths,
-  SELECT_SETTLE_MS,
   selectOutlinerNode,
 } from '../../../../../scripts/e2e/outliner.mjs';
 import { readInspectorPanel } from '../../../../../scripts/e2e/inspector.mjs';
@@ -73,7 +74,7 @@ async function inspectSelections(page, nodePaths, out) {
   const selections = [];
   for (const [index, nodePath] of nodePaths.entries()) {
     await selectOutlinerNode(page, nodePath);
-    await page.waitForTimeout(SELECT_SETTLE_MS);
+    await awaitInputShown(page);
     const shot = `select-${index + 1}.png`;
     await page.screenshot({ path: join(out, shot) });
     selections.push({ nodePath, screenshot: shot, inspector: await readInspectorPanel(page) });
@@ -83,6 +84,7 @@ async function inspectSelections(page, nodePaths, out) {
 
 async function drive(browser, baseUrl, cli) {
   const context = await browser.newContext({ viewport: VIEWPORT });
+  await installWorkerFrameCount(context);
   const page = await context.newPage();
   const diagnostics = attachDiagnostics(page);
   try {
