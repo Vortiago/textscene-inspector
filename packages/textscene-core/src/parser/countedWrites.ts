@@ -5,7 +5,7 @@ import {
   type IndexParse,
   type LeafResolver,
 } from '../godot/classdb/indexedKey.js';
-import { slotCount } from '../godot/variant/intSlots.js';
+import { fileInt32Argument } from '../godot/variant/variantParser.js';
 import { propertyWrites } from './overridePropertyWrites.js';
 
 /** @canonical Visit each write with the length that a count property gives its array at that line, 0 above the count */
@@ -16,9 +16,15 @@ export function visitCountedWrites(
 ): void {
   let length = 0;
   for (const [key, value] of propertyWrites(properties)) {
-    if (key === countKey) length = slotCount(value, length) ?? length;
+    if (key === countKey) length = lengthAfter(value, length);
     else visit(key, value, length);
   }
+}
+
+// item_list.cpp:527
+function lengthAfter(countText: string, length: number): number {
+  const count = fileInt32Argument(countText);
+  return count === undefined || count < 0 ? length : count;
 }
 
 /** @canonical The elements a counted family holds: a write lands only where its array is long enough at that line */

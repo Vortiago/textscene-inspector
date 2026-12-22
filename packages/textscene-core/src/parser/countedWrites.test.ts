@@ -25,12 +25,20 @@ describe('countedElements', () => {
     expect(held({ 'item_0/text': '"a"' })).toEqual({});
   });
 
-  it('keeps the length for a negative count and a count the slot refuses', () => {
+  it('keeps the length for a negative count', () => {
     const base = { item_count: '1', 'item_0/text': '"a"' };
-    for (const count of ['-1', '"six"']) {
-      const overridden = overlayPropertyWrites(base, { item_count: count, 'item_0/text': '"b"' });
-      expect(held(overridden)).toEqual({ 0: '"b"' });
-    }
+    const overridden = overlayPropertyWrites(base, { item_count: '-1', 'item_0/text': '"b"' });
+    expect(held(overridden)).toEqual({ 0: '"b"' });
+  });
+
+  it.each([
+    ['"six"', {}],
+    ['Vector2(1, 2)', {}],
+    ['"1"', { 0: '"b"' }],
+  ])('holds the length that Godot converts the count %s to', (count, elements) => {
+    const base = { item_count: '2', 'item_0/text': '"a"' };
+    const overridden = overlayPropertyWrites(base, { item_count: count, 'item_0/text': '"b"' });
+    expect(held(overridden)).toEqual(elements);
   });
 
   it('measures each write of an instance override against the length at its own line', () => {
