@@ -210,6 +210,30 @@ describe('a typed ARRAY and a node slot', () => {
   });
 });
 
+describe('an ARRAY with no element type in its hint', () => {
+  const polygons = descriptorOf('NavigationPolygon', 'polygons');
+
+  it('stays untyped with no hand row: the getter alone does not bound the setter', () => {
+    expectAccepted(descriptorValidator(polygons)!('polygons', '[5]', 1));
+  });
+
+  it('takes the element type of the getter when the hand row states a refusing setter', () => {
+    const validator = descriptorValidator({
+      ...polygons,
+      facts: { setter: { cite: 'navigation_polygon.cpp:98' } },
+    })!;
+    expectError(validator('polygons', '[5]', 1), 'PackedInt32Array', 'navigation_polygon.cpp:98');
+    expectAccepted(validator('polygons', '[PackedInt32Array(0, 1, 2)]', 1));
+  });
+
+  it('refuses a setter fact where no capture names an element type', () => {
+    const animations = descriptorOf('SpriteFrames', 'animations');
+    expect(() =>
+      descriptorValidator({ ...animations, facts: { setter: { cite: 'sprite_frames.cpp:200' } } })
+    ).toThrow('SpriteFrames.animations');
+  });
+});
+
 describe('the hand row folds into the same check', () => {
   const base = descriptorOf('AnimatedTexture', 'frames');
 

@@ -16,7 +16,8 @@ import { compositeSpellings } from '../../../godot/variant/variantConversion.js'
 import type { ParseError } from '../../types.js';
 import { markIntSlot } from '../intSlot.js';
 import { formatCode, valueCode } from './codes.js';
-import { shape } from './grounding.js';
+import { accepts, shape } from './grounding.js';
+import { arrayLiteralElements, scalarCombinators } from './scalars.js';
 
 /** What is wrong with one element of a packed INT array, and which element. */
 interface BadIntElement {
@@ -312,6 +313,23 @@ export const packedArrayCombinators = {
   // variant_parser.cpp:1430
   packedInt32Array(name: string): PropertyValidator {
     return packedIntArray(name, 'PackedInt32Array', 'int32');
+  },
+
+  // `enforced` cites a `TypedArray<PackedInt32Array>` setter, whose elements each hold int32.
+  packedInt32Arrays(name: string, opts: { enforced: string }): PropertyValidator {
+    const list = scalarCombinators.arrayLiteral(name, { typedAs: 'PackedInt32Array', ...opts });
+    const ints = packedIntArray(name, 'PackedInt32Array', 'int32');
+    const validator: PropertyValidator = (key, value, line) => {
+      const refused = list(key, value, line);
+      if (refused) return refused;
+      const elements = dropTrailingComma(splitTopLevel(arrayLiteralElements(value)));
+      const reports = elements.map((element) => ints(key, element, line)).filter((report) => report !== null);
+      return reports.find(({ severity }) => severity === 'error') ?? reports[0] ?? null;
+    };
+    validator.grounding = list.grounding;
+    return markIntSlot(
+      accepts(validator, 'Array of PackedInt32Array(i0, i1, …) or bare [i0, i1, …] index lists')
+    );
   },
 
   // variant_parser.cpp:1448

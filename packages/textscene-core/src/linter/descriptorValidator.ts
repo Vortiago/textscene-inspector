@@ -7,6 +7,7 @@ import { parseHintEnum, parseHintFlags } from '../godot/classdb/enumHint.js';
 import { PROPERTY_HINT } from '../godot/classdb/propertyHint.js';
 import { valueTypeOf } from '../godot/classdb/classProperty.js';
 import { parseRangeHint, type RangeHintBounds } from '../godot/classdb/rangeHint.js';
+import { typedCollectionPrefix } from '../godot/classdb/typedCollection.js';
 import { isRuntimeHandle, VARIANT_TYPE, variantTypeName } from '../godot/variant/variantType.js';
 import type { IntWidth } from '../godot/variant/intWidth.js';
 import type { PropertyValidator } from './propertyValidator.js';
@@ -203,16 +204,24 @@ function arrayElementType(hintString: string): string {
   return variantTypeName(type!) ?? hintString;
 }
 
+// The getter's `TypedArray<T>` names the element type of a refusing setter whose property states no hint.
+function typedElementOf({ property, facts }: PropertyDescriptor): string | undefined {
+  const { name, hint, hintString, declaredBy } = property;
+  if (hint === PROPERTY_HINT.ARRAY_TYPE && hintString.length > 0) return arrayElementType(hintString);
+  return facts?.setter && typedCollectionPrefix(declaredBy, name)?.slice('Array['.length, -1);
+}
+
 function arrayValidator(descriptor: PropertyDescriptor): PropertyValidator {
-  const { name, hint, hintString } = descriptor.property;
-  const isTyped = hint === PROPERTY_HINT.ARRAY_TYPE && hintString.length > 0;
-  refuseFacts(descriptor, isTyped ? ['setter'] : []);
-  if (!isTyped) return v.arrayLiteral(name);
-  const typedAs = arrayElementType(hintString);
+  const name = descriptor.property.name;
+  const typedAs = typedElementOf(descriptor);
+  refuseFacts(descriptor, typedAs === undefined ? [] : ['setter']);
+  if (typedAs === undefined) return v.arrayLiteral(name);
   const setter = descriptor.facts?.setter;
+  if (!setter) return v.arrayLiteral(name, { typedAs, hinted: descriptor.cite });
+  const enforced = setter.cite;
+  if (typedAs === 'PackedInt32Array') return v.packedInt32Arrays(name, { enforced });
   // A `TypedArray<T>` setter's `Array::assign` fails on another element type (array.cpp:245, :276).
-  if (setter) return v.arrayLiteral(name, { typedAs, enforced: setter.cite });
-  return v.arrayLiteral(name, { typedAs, hinted: descriptor.cite });
+  return v.arrayLiteral(name, { typedAs, enforced });
 }
 
 function objectValidator(descriptor: PropertyDescriptor): PropertyValidator {

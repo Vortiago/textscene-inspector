@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { v, arrayLiteralElements } from './v.js';
-import { expectWarning } from '../testing/validatorCheck.js';
+import { expectAccepted, expectError, expectWarning } from '../testing/validatorCheck.js';
 
 const untyped = v.arrayLiteral('st_args');
 const enforced = v.arrayLiteral('connections', { typedAs: 'Dictionary', enforced: 'array.cpp:275-277' });
@@ -67,6 +67,24 @@ describe('v.arrayLiteral (typed, enforced by the setter)', () => {
     expect(error!.message).toContain('array.cpp:275-277');
   });
 
+  it('errors on an element of the bare form that converts to no Dictionary (array.cpp:260-261)', () => {
+    expectError(enforced('connections', '[{}, 5]', 1), 'got int at index 1', 'array.cpp:275-277');
+    expectError(enforced('connections', '[null]', 1), 'got Nil at index 0');
+    expectAccepted(enforced('connections', '[{}, { "from_port": 0 }]', 1));
+  });
+
+  it('takes any resource reference as an object element, and null (array.cpp:237)', () => {
+    const images = v.arrayLiteral('_images', { typedAs: 'Image', enforced: 'image_texture.cpp:278' });
+    expectAccepted(images('_images', '[SubResource("1"), ExtResource("2"), null]', 1));
+    expectError(images('_images', '[SubResource("1"), "a"]', 1), 'got String at index 1');
+  });
+
+  it('takes a wrapper that converts strictly to the builtin element type (array.cpp:267)', () => {
+    const floats = v.arrayLiteral('weights', { typedAs: 'float', enforced: 'array.cpp:267' });
+    expectAccepted(floats('weights', 'Array[int]([1])', 1));
+    expectError(floats('weights', 'Array[String](["1"])', 1), 'Array[String]');
+  });
+
   it('still errors on a value that is no array at all, as a format error', () => {
     expect(enforced('connections', '{}', 1)?.code).toBe('INVALID_CONNECTIONS_FORMAT');
   });
@@ -82,6 +100,10 @@ describe('v.arrayLiteral (typed, stated by the hint only)', () => {
   it('warns on a wrapper naming a different element type, which the bare setter stores', () => {
     const report = hinted('custom_effects', 'Array[Dictionary]([])', 1);
     expectWarning(report, 'rich_text_label.cpp:7773');
+  });
+
+  it('says nothing on a bare element of another type, which the bare setter stores', () => {
+    expectAccepted(hinted('custom_effects', '[5]', 1));
   });
 
   it('accepts its own element type', () => {
