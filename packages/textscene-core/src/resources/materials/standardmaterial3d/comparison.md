@@ -191,7 +191,8 @@ At equal `render_priority`, the opaque sort draws the lower shader id first, the
 
 A program past the device's texture units drops scene features for its material, in the order of ADR-0125, until it fits. The fixture's ball reads every map but refraction under every Forward+ feature of Godot 4.6.3, so on the 32-unit reference driver it draws without SSR. The floor fits and keeps every feature. The previewer logs one warning for each material that drops a feature.
 
-- **Renderer gap** WebGL 2 promises 16 texture units, and Chrome gives 16 on Direct3D 11 and on Metal. There a material draws without the features it drops, where Godot's Vulkan driver draws them all. A material whose own maps pass the limit drops every scene feature and still fails to link.
+- **Approximated** On a 16-unit device, as Chrome is on Direct3D 11 and on Metal, a material draws without the scene features it drops.
+- **Not drawn** A material whose own maps pass the device's texture units draws nothing, where Godot's Forward+ renderer draws it.
 
 ## Linting
 

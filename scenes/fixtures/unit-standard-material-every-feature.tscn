@@ -1,6 +1,6 @@
 ; A StandardMaterial3D with a normal, an AO and an emission map under every Forward+ scene feature of
 ; Godot 4.6.3. Its program passes 16 texture units, so a 16-unit device draws it without the features
-; ADR-0125 drops first. textureUnitFit.test.ts checks the drop. The D3D11 WARP job draws it on 16 units.
+; ADR-0125 drops first, as textureUnitFit.contract.test.ts checks. The D3D11 WARP job draws it on 16 units.
 
 [gd_scene format=3]
 

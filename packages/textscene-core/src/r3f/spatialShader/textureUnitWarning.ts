@@ -18,12 +18,12 @@ export function warnOfDroppedFeatures(shader: SurfaceShader, spatial: Transpiled
   };
 }
 
-const FEATURE_LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+const FEATURE_LIST_FORMAT = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
 function warnOfDrop(shader: SurfaceShader, spatial: TranspiledSpatial): void {
   const drop = textureUnitDropOf(spatial);
   if (!drop) return;
-  const features = FEATURE_LIST.format(drop.features);
+  const features = FEATURE_LIST_FORMAT.format(drop.features);
   warnOnce(
     shader,
     'texture units',

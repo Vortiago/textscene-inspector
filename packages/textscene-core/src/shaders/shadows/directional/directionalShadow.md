@@ -286,7 +286,7 @@ binding (`light_storage.cpp:2572-2621`, `scene_forward_clustered_inc.glsl:374`).
 
 WebGL 2 promises only 16 texture units in a fragment program (`MAX_TEXTURE_IMAGE_UNITS`), and Chrome gives 16 on Direct3D 11 and on Metal. So the suns share the one unit of the sun shadow atlas, and the omni and spot shadows share the one unit of the positional shadow atlas (`../positional/positionalShadow.md`). A sampler for each sun would pass 16 units with few suns.
 
-A Forward+ program of a default StandardMaterial3D reads 8 units in a scene that shows no feature: the sky radiance, the frame rows, the DFG table, the two shadow atlases, and the albedo, metallic and roughness samplers that Godot's generated shader always declares (`material.cpp:969`, `:1024`, `:1030-1042`). Each feature the render shows adds units. The warning names each feature as the table does:
+A Forward+ program of a default StandardMaterial3D reads 8 units in a scene that shows no feature. They hold the sky radiance, the frame rows, the DFG table and the two shadow atlases. They also hold the albedo, metallic and roughness samplers that Godot's generated shader always declares (`material.cpp:969`, `:1024`, `:1030-1042`). Each feature the render shows adds units. The warning names each feature as the table does:
 
 | Feature | Units |
 |---|--:|

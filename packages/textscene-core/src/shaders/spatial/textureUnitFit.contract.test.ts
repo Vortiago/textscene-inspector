@@ -1,0 +1,88 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { SpecialisedRender } from './packedSpecialisation.js';
+import { DROP_ORDER, textureUnitDropOf } from './textureUnitFit.js';
+import { BARE, EVERY_FEATURE, fitted, litSamplers, litSpatial } from './textureUnitFit.testkit.js';
+
+/** Godot 4.6.3's Forward+ renderer draws no area light. */
+const EVERY_GODOT_FEATURE: SpecialisedRender = { ...EVERY_FEATURE, drawsAreaLights: false };
+
+/** The lavapipe and SwiftShader `MAX_TEXTURE_IMAGE_UNITS` of the reference harness. */
+const HARNESS_UNITS = 32;
+
+/** Every map of a StandardMaterial3D but refraction, as `unit-material-every-map-every-feature.tscn` sets. */
+const EVERY_MAP = [
+  'emission_enabled',
+  'normal_enabled',
+  'bent_normal_enabled',
+  'rim_enabled',
+  'clearcoat_enabled',
+  'anisotropy_enabled',
+  'ao_enabled',
+  'heightmap_enabled',
+  'subsurf_scatter_enabled',
+  'subsurf_scatter_transmittance_enabled',
+  'backlight_enabled',
+  'detail_enabled',
+];
+
+/** The maps of `unit-standard-material-every-feature.tscn`, which the D3D11 WARP job draws on 16 units. */
+const THREE_MAPS = ['normal_enabled', 'ao_enabled', 'emission_enabled'];
+
+// Line endings normalised: a CRLF checkout ends each table row with `\r`.
+const SHADOW_DOC = readFileSync(
+  join(import.meta.dirname, '../shadows/directional/directionalShadow.md'),
+  'utf8'
+).replaceAll('\r\n', '\n');
+const UNITS_SECTION = SHADOW_DOC.slice(
+  SHADOW_DOC.indexOf('### Texture units'),
+  SHADOW_DOC.indexOf('### The other designs')
+);
+
+/** The count that `pattern` captures in the texture units section of `directionalShadow.md`. */
+function documentedCount(pattern: RegExp): number {
+  const [, count] = UNITS_SECTION.match(pattern) ?? [];
+  return Number(count);
+}
+
+describe('the texture units that directionalShadow.md documents', () => {
+  it('counts the units of a default StandardMaterial3D in a scene that shows no feature', () => {
+    expect(documentedCount(/default StandardMaterial3D reads (\d+) units/)).toBe(litSamplers(BARE));
+  });
+
+  it('lists each feature with its units, in the order a program drops them', () => {
+    const rows = [...UNITS_SECTION.matchAll(/^\| ([^|]+) \| (\d+) \|$/gm)].map(([, name, units]) => [
+      name,
+      Number(units),
+    ]);
+
+    expect(rows).toEqual(DROP_ORDER.map((feature) => [feature.name, feature.units]));
+  });
+
+  it('counts the units that a lightmap adds to a draw', () => {
+    const lightmapUnits = litSamplers({ ...BARE, usesLightmap: true }) - litSamplers(BARE);
+
+    expect(documentedCount(/lightmapped draw reads (\d+) more units/)).toBe(lightmapUnits);
+  });
+});
+
+describe('the fixtures past the texture units of the reference harness', () => {
+  it('draws a ball of every map under every Godot 4.6.3 feature without SSR alone', () => {
+    const spatial = fitted(EVERY_GODOT_FEATURE, litSpatial(EVERY_MAP), HARNESS_UNITS);
+
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  });
+
+  it('draws a default floor under every Godot 4.6.3 feature with every feature', () => {
+    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(), HARNESS_UNITS))).toBeNull();
+  });
+
+  it('draws a ball of a normal, an AO and an emission map under every Godot 4.6.3 feature whole', () => {
+    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(THREE_MAPS), HARNESS_UNITS))).toBeNull();
+  });
+
+  it('drops features from that ball on a 16-unit device', () => {
+    expect(textureUnitDropOf(fitted(EVERY_GODOT_FEATURE, litSpatial(THREE_MAPS)))).not.toBeNull();
+  });
+});
