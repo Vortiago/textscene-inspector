@@ -1,3 +1,4 @@
+import { spendCompileWork } from './compileWork.js';
 import { ShadingLanguageError } from './shadingLanguageError.js';
 import { isBackBufferHint, type CallNode, type FunctionNode, type ShaderNode } from './shaderTree.js';
 import { everyExpressionIn, isCall } from './treeWalk.js';
@@ -30,7 +31,9 @@ function backBufferNamesByFunction(shader: ShaderNode): ReadonlyMap<string, Set<
   while (isGrowing) {
     isGrowing = false;
     for (const fn of shader.functions)
-      for (const call of callsIn(fn))
+      for (const call of callsIn(fn)) {
+        spendCompileWork(1, call.position);
+        // eslint-disable-next-line work/nested-loop-spends-work -- the parameters are this call's own arguments.
         for (const parameter of parametersPassedBuffers(
           call,
           byName.get(call.function),
@@ -41,6 +44,7 @@ function backBufferNamesByFunction(shader: ShaderNode): ReadonlyMap<string, Set<
           calleeNames.add(parameter);
           isGrowing = true;
         }
+      }
   }
   return names;
 }

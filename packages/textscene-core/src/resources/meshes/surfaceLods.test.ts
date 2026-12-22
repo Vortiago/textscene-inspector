@@ -86,4 +86,21 @@ describe('keepSurfaceLods', () => {
 
     expect(surfaceLods(geometry)).toBeUndefined();
   });
+
+  it('leaves a geometry with no LODs without any', () => {
+    const geometry = quads(4);
+
+    keepSurfaceLods(geometry, 0);
+
+    expect(surfaceLods(geometry)).toBeUndefined();
+  });
+
+  it('keeps the empty table of a surface that has no LODs while others do', () => {
+    const geometry = quads(8);
+    appendSurfaceLods(geometry, [[], [{ edgeLength: 1, indices: [0, 1, 2] }]], [0, 4]);
+
+    keepSurfaceLods(geometry, 0);
+
+    expect(surfaceLods(geometry)).toEqual([[]]);
+  });
 });

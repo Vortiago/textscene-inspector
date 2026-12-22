@@ -64,13 +64,28 @@ export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) 
   return errors;
 }
 
-/** The first line of the comment block above the line at `index`, past an entry's lone `{`. */
-function commentAbove(lines, index) {
+/** The trimmed lines of the comment block above the line at `index`, past an entry's lone `{`. */
+function commentLinesAbove(lines, index) {
   let end = index;
   if (lines[end - 1]?.trim() === '{') end -= 1;
   let start = end;
   while (start > 0 && lines[start - 1].trim().startsWith('//')) start -= 1;
-  return start < end ? lines[start].trim() : undefined;
+  return lines.slice(start, end).map((line) => line.trim());
+}
+
+/** Whether an entry's comment opens with its variables, or with a `// Chapter: …` note and then them. */
+function opensWithVariables(comment) {
+  const [first = ''] = comment;
+  return first.startsWith('// Chapter:')
+    ? comment.some((line) => ENTRY_VARIABLE_LINE.test(line))
+    : ENTRY_VARIABLE_LINE.test(first);
+}
+
+/** An entry filed away from the goldens its first word names says why on a `// Chapter: …` line. */
+function hasChapterNote(text, name) {
+  const lines = text.split('\n');
+  const index = lines.findIndex((line) => line.includes(`name: '${name}'`));
+  return commentLinesAbove(lines, index).some((line) => line.startsWith('// Chapter:'));
 }
 
 /** Each new entry, by `names`, in the chapter texts by path that does not open with its variables. */
@@ -81,7 +96,7 @@ export function chapterEntryErrors(names, chapters) {
       const lines = text.split('\n');
       const index = lines.findIndex((line) => line.includes(`name: '${name}'`));
       if (index === -1) continue;
-      if (!ENTRY_VARIABLE_LINE.test(commentAbove(lines, index) ?? '')) {
+      if (!opensWithVariables(commentLinesAbove(lines, index))) {
         errors.push(
           `${name}: its entry in ${path} must open with "// The one variable: …" or "// The variables: …"`
         );
@@ -89,6 +104,31 @@ export function chapterEntryErrors(names, chapters) {
     }
   }
   return errors;
+}
+
+const ENTRY_NAME = /name: '([^']+)'/g;
+
+const firstWord = (name) => name.split('-')[0];
+
+/** Enough goldens to show the chapter, few enough for one line. */
+const KIN_SHOWN = 3;
+
+/** Each golden of the chapter texts by path whose first word only goldens of other chapters share. */
+export function chapterPrefixErrors(chapters) {
+  const chapterOf = new Map();
+  for (const [path, text] of chapters)
+    for (const [, name] of text.matchAll(ENTRY_NAME)) chapterOf.set(name, path);
+  const byFirstWord = Map.groupBy(chapterOf.keys(), firstWord);
+  return [...chapterOf].flatMap(([name, path]) => {
+    const kin = byFirstWord.get(firstWord(name)).filter((other) => other !== name);
+    const kinChapters = new Set(kin.map((other) => chapterOf.get(other)));
+    if (kin.length === 0 || kinChapters.has(path) || hasChapterNote(chapters.get(path), name)) return [];
+    const chapterList = [...kinChapters].join(' or ');
+    return [
+      `${name}: its entry in ${path} belongs in ${chapterList}, beside ${kin.slice(0, KIN_SHOWN).join(', ')}, ` +
+        'or says why its chapter holds it on a "// Chapter: …" line',
+    ];
+  });
 }
 
 function readChapters() {
@@ -106,20 +146,23 @@ export function checkLocalGoldenHeaders(scenes, root = REPO_ROOT, ci = process.e
   checkGoldenHeaders(scenes);
 }
 
-export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? 'HEAD') {
+export function checkGoldenHeaders(
+  scenes,
+  base = mergeBaseWithMain('HEAD') ?? 'HEAD',
+  chapters = readChapters()
+) {
   if (base.startsWith('-')) throw new Error('Expected a base revision, got ' + base);
+  const errors = chapterPrefixErrors(chapters);
   // scenes.test.mjs enforces one baseline per registration, even when several share one fixture.
   const previous = git('ls-tree', '-r', '--name-only', base, '--', BASELINE_DIR);
   const existing = new Set(previous.split('\n').map(goldenNameOf));
-  if (scenes.every(({ name }) => existing.has(name))) return;
-  const tracked = git('ls-files', '-z', '--', '*.test.*', '*.spec.*')
-    .split('\0')
-    .filter((path) => path && existsSync(join(REPO_ROOT, path)));
   const added = scenes.filter(({ name }) => !existing.has(name)).map(({ name }) => name);
-  const errors = [
-    ...goldenHeaderErrors(scenes, existing, tracked),
-    ...chapterEntryErrors(added, readChapters()),
-  ];
+  if (added.length > 0) {
+    const tracked = git('ls-files', '-z', '--', '*.test.*', '*.spec.*')
+      .split('\0')
+      .filter((path) => path && existsSync(join(REPO_ROOT, path)));
+    errors.push(...goldenHeaderErrors(scenes, existing, tracked), ...chapterEntryErrors(added, chapters));
+  }
   if (errors.length) throw new Error(`[visual] Invalid golden headers\n${errors.join('\n')}`);
 }
 

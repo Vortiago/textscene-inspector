@@ -156,6 +156,19 @@ describe('a projected read of a back buffer', () => {
     expect(() => transpileSpatial(source)).toThrow(/textureProjLod/);
   });
 
+  it('is refused through the overload a call reaches, before one with fewer parameters', () => {
+    const functions =
+      'vec4 read(sampler2D plain, sampler2D source) {\n\treturn textureProj(source, vec3(1.0));\n}\n' +
+      'vec4 read(sampler2D plain) {\n\treturn textureProj(plain, vec3(1.0));\n}\n';
+    const source = projecting(
+      'uniform sampler2D other;\nuniform sampler2D buffer : hint_screen_texture;',
+      functions,
+      'read(other, buffer)'
+    );
+
+    expect(() => transpileSpatial(source)).toThrow(/for 'source'/);
+  });
+
   it('transpiles on a plain sampler', () => {
     expect(() => transpileSpatial(projecting('uniform sampler2D buffer;'))).not.toThrow();
   });

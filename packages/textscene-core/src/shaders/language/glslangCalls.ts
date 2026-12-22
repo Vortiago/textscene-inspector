@@ -146,6 +146,7 @@ function componentwiseCall(name: string, args: readonly Lanes[], shapes: readonl
   const lane = componentwiseLane(name, shapes);
   if (!lane) return undefined;
   return Array.from({ length: componentwiseLanes(name, shapes) }, (_, at) =>
+    // eslint-disable-next-line work/nested-loop-spends-work -- a call has at most 3 arguments and 4 lanes.
     lane(args.map((arg) => arg[Math.min(at, arg.length - 1)]!))
   );
 }
@@ -175,6 +176,7 @@ function wholeVectorCall(name: string, args: readonly Lanes[]): Lanes | undefine
     case 'refract':
       return refracted(a!, b!, c![0]!);
     case 'outerProduct':
+      // eslint-disable-next-line work/nested-loop-spends-work -- a vector has at most 4 lanes.
       return b!.flatMap((column) => a!.map((row) => row * column));
   }
   return undefined;

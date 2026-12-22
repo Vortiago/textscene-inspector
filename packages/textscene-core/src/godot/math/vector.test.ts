@@ -53,6 +53,14 @@ describe('normalizeVector2Into', () => {
   });
 });
 
+describe('normalizeVector2Into edge cases', () => {
+  it('keeps the sign of each component', () => {
+    const out = { x: 0, y: 0 };
+    normalizeVector2Into(out, -2, 0);
+    expect(out).toEqual({ x: -1, y: 0 });
+  });
+});
+
 describe('normalizedVector3', () => {
   it('scales a vector to unit length', () => {
     expect(normalizedVector3(3, 0, 4)).toEqual([Math.fround(0.6), 0, Math.fround(0.8)]);

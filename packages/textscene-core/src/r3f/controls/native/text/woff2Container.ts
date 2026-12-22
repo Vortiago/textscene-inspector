@@ -179,8 +179,9 @@ function plainTablesOf(
   tags: readonly string[]
 ): Map<string, Uint8Array> {
   const tables = new Map<string, Uint8Array>();
+  const wanted = new Set(tags);
   for (const [tag, { bytes, isTransformed }] of stored)
-    if (!isTransformed && tags.includes(tag)) tables.set(tag, bytes);
+    if (!isTransformed && wanted.has(tag)) tables.set(tag, bytes);
   return tables;
 }
 

@@ -143,6 +143,7 @@ export function radialFillGeometry(
   for (const f of angles) {
     const uv = unitValToUv(f, center);
     // `Vector<Point2>::has`: exact per-component equality, not approximate.
+    // eslint-disable-next-line work/no-nested-scan -- `angles` holds at most 6 entries: the ends and 4 corners.
     if (uvs.some((u) => u.x === uv.x && u.y === uv.y)) continue;
     points.push({ x: offset.x + uv.x * size.x, y: offset.y + uv.y * size.y });
     uvs.push(uv);

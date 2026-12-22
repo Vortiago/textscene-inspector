@@ -33,6 +33,7 @@ export function dictPackedField(key: string, packedTypeName: string): (text: str
       packedOpener.lastIndex = valueStart;
       if (packedOpener.test(text)) {
         const bodyStart = packedOpener.lastIndex;
+        // eslint-disable-next-line work/no-nested-scan -- the scan runs once, then the walk returns.
         if (bodyStart <= lastClose) return text.slice(valueStart, text.indexOf(')', bodyStart) + 1);
         continue;
       }

@@ -1,4 +1,6 @@
-import { fileVersion, findVariable, isFunction, nameOf } from './frameGarbage.mjs';
+import { isFunction } from '../eslintAst.mjs';
+import { pluginVersion } from '../pluginVersion.mjs';
+import { findVariable, nameOf } from './frameGarbage.mjs';
 
 const EFFECTS = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect']);
 const WRAPPERS = new Set(['ChainExpression', 'TSNonNullExpression', 'TSAsExpression', 'TSTypeAssertion']);
@@ -85,6 +87,9 @@ const noMemoDispose = {
 };
 
 export const lifetimePlugin = {
-  meta: { name: 'lifetime', version: fileVersion(import.meta.url) },
+  meta: {
+    name: 'lifetime',
+    version: pluginVersion(import.meta.url, new URL('frameGarbage.mjs', import.meta.url)),
+  },
   rules: { 'no-memo-dispose': noMemoDispose },
 };

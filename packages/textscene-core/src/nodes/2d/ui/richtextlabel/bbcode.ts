@@ -618,7 +618,9 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
       lineFirstItemTags ??= [...stack];
       if (!lineHasCharacter) {
         const firstItemTags = lineFirstItemTags;
-        const leavesOutFrame = stack.some((tag) => INDENT_TAGS.has(tag.name) && !firstItemTags.includes(tag));
+        const firstItemSet = new Set(firstItemTags);
+        // eslint-disable-next-line work/no-nested-scan -- each line already copies `stack`, so one more pass adds no order.
+        const leavesOutFrame = stack.some((tag) => INDENT_TAGS.has(tag.name) && !firstItemSet.has(tag));
         if (pending === '' && leavesOutFrame) pendingStartTags = firstItemTags;
         lineHasCharacter = true;
       }
