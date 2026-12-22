@@ -139,6 +139,15 @@ describe('AnimatedSprite3D semantic rule', () => {
     });
   });
 
+  it('errors on a frame above the animation that resets it', () => {
+    const diagnostics = lint({
+      sprite_frames: 'SubResource("frames_1")',
+      frame: '2',
+      animation: '&"walk"',
+    });
+    expect(errorsOf(diagnostics).map((d) => d.ruleName)).toEqual(['animatedsprite3d-frame-reset']);
+  });
+
   describe('frame-no-spriteframes', () => {
     const frameErrors = (properties: Record<string, string>) =>
       reportsOf(lint(properties), 'animatedsprite3d-frame-no-spriteframes', 'error');

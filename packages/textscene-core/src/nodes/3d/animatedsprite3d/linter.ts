@@ -6,6 +6,7 @@ import {
   droppedFrameReport,
   missingFramesReport,
 } from '../../../resources/textures/spriteframes/linterEmptySlot.js';
+import { resetFrameReport } from '../../../resources/textures/spriteframes/linterFrameReset.js';
 
 const arms = {
   missingSpriteFrames: groundedArm('animatedsprite3d-requires-spriteframes', {
@@ -21,21 +22,27 @@ const arms = {
     ruleName: 'animatedsprite3d-frame-no-spriteframes',
     grounding: { kind: 'engine', at: 'sprite_3d.cpp:1263' },
   },
+  frameAboveReset: {
+    severity: 'error',
+    ruleName: 'animatedsprite3d-frame-reset',
+    grounding: { kind: 'engine', at: 'sprite_3d.cpp:1458' },
+  },
 } as const satisfies RuleArms<string>;
 
 const animatedSprite3DValidationRule: LintRule = {
   meta: {
     name: 'valid-animatedsprite3d-properties',
     description:
-      'Reports a missing SpriteFrames, and the animation and frame an AnimatedSprite3D loses to it',
+      'Reports a missing SpriteFrames, and the animation and frame an AnimatedSprite3D loses to the file order',
     category: 'validation',
     applicableNodeTypes: ['AnimatedSprite3D'],
     emits: armEmits(arms),
   },
-  check: ({ node }) => [
+  check: ({ node, scene }) => [
     ...missingFramesReport(node, arms.missingSpriteFrames),
     ...clearedAnimationReport(node, arms.animationWithoutSpriteFrames),
     ...droppedFrameReport(node, arms.frameWithoutSpriteFrames),
+    ...resetFrameReport(node, scene.internalResources, arms.frameAboveReset),
   ],
 };
 

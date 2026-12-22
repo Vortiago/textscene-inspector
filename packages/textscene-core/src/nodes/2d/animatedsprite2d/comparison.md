@@ -63,6 +63,7 @@ Strict parsing format-checks these `AnimatedSprite2D` properties, plus 12 inheri
 | `valid-animatedsprite2d-resources` | `animatedsprite2d-requires-spriteframes` | warning |
 |  | `animatedsprite2d-animation-no-spriteframes` | error |
 |  | `animatedsprite2d-frame-no-spriteframes` | error |
+|  | `animatedsprite2d-frame-reset` | error |
 <!-- lint:end -->
 
 `frame` falls back to `0` on a non-numeric value, but a negative frame passes through

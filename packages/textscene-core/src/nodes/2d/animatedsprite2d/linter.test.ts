@@ -271,6 +271,13 @@ describe('AnimatedSprite2D Linter', () => {
     });
   });
 
+  it('errors on a frame above the animation that resets it', () => {
+    expectDiagnostic(
+      scene(spriteFrames, node('AnimatedSprite2D', { ...withFrames, frame: 2, animation: '&"walk"' })),
+      { ruleName: 'animatedsprite2d-frame-reset', severity: 'error', contains: ['frame', "'animation'"] }
+    );
+  });
+
   describe('Edge Cases', () => {
     it('should handle multiple validation errors', () => {
       const diagnostics = lint(
