@@ -1,4 +1,3 @@
-import type { IntWidth } from '../variant/intWidth.js';
 import { findInClassChain } from './classBaseTypes.js';
 import { findClassProperty, isUncatalogued, type ClassProperty } from './classProperty.js';
 import { CLASSDB_CAPTURE_VERSION } from './classProperties.generated.js';
@@ -19,7 +18,6 @@ export interface SetterFact {
 /** Only what ClassDB cannot report. */
 export interface PropertyFacts {
   readonly setter?: SetterFact;
-  readonly width?: IntWidth;
   readonly message?: string;
   /** `KEEP_WIDTH`, where the capture holds only `Keep Width`. */
   readonly labels?: Readonly<Record<number, string>>;

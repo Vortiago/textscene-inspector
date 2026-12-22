@@ -8,6 +8,7 @@ import {
   CATALOG_OUT,
   CLASSES_OUT,
   DOUBLE_PROPERTIES_OUT,
+  INT_WIDTHS_OUT,
   NODE_DEFAULTS_OUT,
   PROPERTY_METHODS_OUT,
   PROPS_OUT,
@@ -31,6 +32,7 @@ export const CLASS_LIST_OUT = classdbModule('classList.generated.ts');
 export const NODE_DEFAULTS_MODULE_OUT = classdbModule('nodeDefaults.generated.ts');
 export const PROPERTY_METHODS_MODULE_OUT = classdbModule('propertyMethods.generated.ts');
 export const DOUBLE_PROPERTIES_MODULE_OUT = classdbModule('doubleProperties.generated.ts');
+export const INT_WIDTHS_MODULE_OUT = classdbModule('intWidths.generated.ts');
 
 /**
  * Refuses to write a table a walk cannot leave. Every consumer (`descendsFromClass`, `classBaseChain`,
@@ -384,6 +386,20 @@ ${renderNamesTable(table)}
 `;
 }
 
+/** The module source for the integer properties that are not int32. */
+function renderIntWidthsModule(table, version) {
+  return `/**
+ * The Node and Resource properties whose setter takes another integer width than int32, from Godot ${version}'s
+ * \`--dump-extension-api\`. A \`BitField<T>\` keeps the 32 bits of its enum.
+ * AUTO-GENERATED - Do not edit manually. Run: pnpm nodes:base-types
+ */
+
+export const INT_WIDTHS: Readonly<Record<string, Readonly<Record<string, 'uint32' | 'int64'>>>> = Object.freeze({
+${renderTextTable(table)}
+});
+`;
+}
+
 /** One `class: { property: text }` table, as module source. */
 function renderTextTable(table) {
   return Object.entries(table)
@@ -533,6 +549,12 @@ export function renderFromDoublePropertyCaptures() {
   return renderDoublePropertiesModule(readJson(DOUBLE_PROPERTIES_OUT), godotVersionOf(catalog));
 }
 
+/** The integer width module the committed artifact must equal. */
+export function renderFromIntWidthCaptures() {
+  const catalog = readJson(CATALOG_OUT);
+  return renderIntWidthsModule(readJson(INT_WIDTHS_OUT), godotVersionOf(catalog));
+}
+
 /** The module source the committed artifact must equal. */
 export function renderFromCatalog() {
   const catalog = readJson(CATALOG_OUT);
@@ -611,6 +633,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       renderFromDoublePropertyCaptures(),
       describeNestedRows('double properties'),
     ],
+    [INT_WIDTHS_MODULE_OUT, renderFromIntWidthCaptures(), describeNestedRows('integer widths')],
   ];
   for (const [path, source, describe] of artifacts) {
     writeFileSync(path, source);

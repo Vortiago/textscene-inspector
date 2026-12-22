@@ -7,10 +7,10 @@ import { parseHintEnum, parseHintFlags } from '../godot/classdb/enumHint.js';
 import { PROPERTY_HINT } from '../godot/classdb/propertyHint.js';
 import { valueTypeOf } from '../godot/classdb/classProperty.js';
 import { propertyFloatWidth } from '../godot/classdb/propertyFloatWidth.js';
+import { propertyIntWidth } from '../godot/classdb/propertyIntWidth.js';
 import { parseRangeHint, type RangeHintBounds } from '../godot/classdb/rangeHint.js';
 import { typedCollectionPrefix } from '../godot/classdb/typedCollection.js';
 import { isRuntimeHandle, VARIANT_TYPE, variantTypeName } from '../godot/variant/variantType.js';
-import type { IntWidth } from '../godot/variant/intWidth.js';
 import type { PropertyValidator } from './propertyValidator.js';
 import { v, type Grounding } from './validators/v.js';
 import { layerBitmask } from './validators/layerBitmask.js';
@@ -18,9 +18,6 @@ import { hintedBitField } from './validators/maskedBitField.js';
 import { RADIAN_ROUNDTRIP_EPSILON } from './validators/v/floats.js';
 import type { EndedGrounding } from './validators/v/grounding.js';
 import { degToRad } from '../godot/math/math.js';
-
-// 32 layers: `-1` and `4294967295` are both the full mask.
-const LAYER_MASK_WIDTH: IntWidth = 'uint32';
 
 const PACKED_FLOAT_EXAMPLE = '0, 1';
 const PACKED_STRING_EXAMPLE = '"a", "b"';
@@ -132,19 +129,19 @@ function flagLabelsOf(hintString: string): Record<number, string> {
 }
 
 function intValidator(descriptor: PropertyDescriptor): PropertyValidator {
-  const { name, hint, hintString } = descriptor.property;
-  const width = descriptor.facts?.width;
+  const { name, declaredBy, hint, hintString } = descriptor.property;
   // An empty enum hint is filled at run time (audio_stream_interactive.cpp:430, :494).
   if (hint === PROPERTY_HINT.ENUM && hintString.length > 0) return enumValidator(descriptor);
   if (hint === PROPERTY_HINT.FLAGS) {
     refuseFacts(descriptor, []);
     return hintedBitField(name, { hinted: descriptor.cite, labels: flagLabelsOf(hintString) });
   }
+  const width = propertyIntWidth(declaredBy, name);
   if (LAYER_HINTS.has(hint)) {
-    refuseFacts(descriptor, ['width']);
-    return layerBitmask(name, { hinted: descriptor.cite, width: width ?? LAYER_MASK_WIDTH });
+    refuseFacts(descriptor, []);
+    return layerBitmask(name, { hinted: descriptor.cite, width });
   }
-  refuseFacts(descriptor, ['setter', 'width', 'message']);
+  refuseFacts(descriptor, ['setter', 'message']);
   const { min, max } = rangeOf(descriptor.property) ?? {};
   return v.int(name, {
     min,

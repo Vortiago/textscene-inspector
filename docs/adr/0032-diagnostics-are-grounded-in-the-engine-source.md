@@ -215,7 +215,9 @@ its range. It also records the slot's `width`, because the refusable set depends
 `4294967296` is unstorable in an int32 slot and stored exactly in an int64 one. The setter's
 signature dictates the width. A `BitField<T>` keeps the bits of its enum (`variant.h:501`), so a
 32-bit enum reads at `'uint32'`, though `BitField<T>` itself holds 64 bits. No property has a
-`BitField<T>` of a 64-bit enum such as `Mesh.ArrayFormat`.
+`BitField<T>` of a 64-bit enum such as `Mesh.ArrayFormat`. ClassDB's property list has no width, so
+`intWidths.generated.ts` holds the widths other than int32 from `--dump-extension-api`.
+`intWidths.guard.test.ts` holds each integer slot of a ClassDB property to that table.
 
 **A float bound compares at the width of the setter's argument.** An official build passes a
 `float` or a `real_t`, so Godot rounds the literal to float32 before the guard reads it. The

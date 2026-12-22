@@ -11,6 +11,7 @@ import {
   dumpExtensionApi,
   enumerateGodotNodes,
   godotVersion,
+  intWidthsFromApi,
   propertyMethodsFromApi,
   supportedTypes,
 } from './build-node-catalog/classdb.mjs';
@@ -21,6 +22,7 @@ import {
   CATALOG_OUT,
   CLASSES_OUT,
   DOUBLE_PROPERTIES_OUT,
+  INT_WIDTHS_OUT,
   NODE_DEFAULTS_OUT,
   PROPERTY_METHODS_OUT,
   PROPS_OUT,
@@ -82,6 +84,16 @@ function writeEngineTables(enumerated) {
   const api = dumpExtensionApi();
   writePropertyMethods(propertyMethodsFromApi(api));
   writeDoubleProperties(doublePropertiesFromApi(api));
+  writeIntWidths(intWidthsFromApi(api));
+}
+
+/** Each class's properties sorted by name. */
+function writeIntWidths(table) {
+  const sorted = Object.fromEntries(
+    Object.entries(sortedByKey(table)).map(([className, widths]) => [className, sortedByKey(widths)])
+  );
+  writeJson(INT_WIDTHS_OUT, sorted);
+  console.log(`Wrote ${INT_WIDTHS_OUT} - ${Object.keys(sorted).length} classes.`);
 }
 
 /** Each class's names sorted. */

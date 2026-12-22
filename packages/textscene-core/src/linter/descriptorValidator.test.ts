@@ -270,13 +270,6 @@ describe('the hand row folds into the same check', () => {
     expectWarning(validator('default_slot', '9', 1), '-1=DOCK_SLOT_NONE');
   });
 
-  it('reads the slot at the width the hand row states', () => {
-    const loopBegin = descriptorOf('AudioStreamWAV', 'loop_begin');
-    expect(check('AudioStreamWAV', 'loop_begin', '4294967296')).toBeAtTier('error');
-    const validator = descriptorValidator({ ...loopBegin, facts: { width: 'int64' } })!;
-    expectAccepted(validator('loop_begin', '4294967296', 1));
-  });
-
   it('bounds each component of a vector at the end the setter states', () => {
     const cite = 'rectangle_shape_2d.cpp:61';
     const validator = descriptorValidator({

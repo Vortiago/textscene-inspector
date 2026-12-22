@@ -13,6 +13,7 @@ const BIT_FIELD_SLOTS = [
   ['Control', 'size_flags_vertical'],
   ['EditorDock', 'available_layouts'],
   ['FontFile', 'font_style'],
+  ['InputEventMouse', 'button_mask'],
   ['Label', 'autowrap_trim_flags'],
   ['Label', 'justification_flags'],
   ['Label3D', 'autowrap_trim_flags'],
