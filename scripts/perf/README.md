@@ -368,7 +368,8 @@ size and quality settings without turning Performance on. The replay asks for th
 after the last timed save. A recording from an older render worker can lack this name.
 Record both builds with device reporting before comparing their timings.
 With `--jobs`, the replay uses `await textscene.sampleJobs()` to read a fresh trace
-on the page's clock, even when the scene has stopped drawing between edits.
+and the drawing thread's scene revision, even when the scene has stopped drawing
+between edits. Both threads report times on the page's clock.
 
 ### Consecutive saves to the same file
 

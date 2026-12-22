@@ -41,24 +41,29 @@ export async function readJobSample(mode) {
   const preview = globalThis.textscene;
   const scene = preview?.scene;
   const atMs = performance.now();
-  const revision = scene?.revision?.();
-  const trace =
+  const pageRevision = scene?.revision?.();
+  const { revision, trace } =
     mode !== 'off' && preview?.sampleJobs
       ? await preview.sampleJobs(mode === 'events')
-      : (scene?.jobs?.(mode === 'events') ?? null);
+      : { revision: pageRevision, trace: scene?.jobs?.(mode === 'events') ?? null };
   if (
-    !Number.isSafeInteger(revision) ||
+    !Number.isSafeInteger(pageRevision) ||
     scene !== globalThis.textscene?.scene ||
-    scene.revision() !== revision ||
-    (mode === 'off'
-      ? trace !== null
-      : trace?.version !== 1 ||
-        trace.revision !== revision ||
-        !Array.isArray(trace.jobs) ||
-        trace.summary?.jobs !== trace.jobs.length ||
-        (mode === 'events' && !Array.isArray(trace.uploads)))
+    scene.revision() !== pageRevision
   )
-    throw new Error('Expected a working job recorder matching the selected mode and scene revision');
+    throw new Error('Job recorder needs the same live scene throughout the sample');
+  if (mode === 'off') {
+    if (trace !== null) throw new Error('Job recorder is active during an unprofiled sample');
+  } else {
+    if (trace?.version !== 1)
+      throw new Error(`No active v1 job recorder for ${mode} at revision ${revision}`);
+    if (!Number.isSafeInteger(revision) || revision < 0 || trace.revision !== revision)
+      throw new Error(`Job recorder returned revision ${trace.revision} for scene revision ${revision}`);
+    if (!Array.isArray(trace.jobs) || trace.summary?.jobs !== trace.jobs.length)
+      throw new Error('Job recorder returned an incomplete job list');
+    if (mode === 'events' && !Array.isArray(trace.uploads))
+      throw new Error('Job recorder returned a summary without the requested upload events');
+  }
   return { atMs, revision, trace };
 }
 

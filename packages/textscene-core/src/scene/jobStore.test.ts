@@ -37,12 +37,12 @@ describe('requesting a job report', () => {
     const previous = jobScene().scene;
     const next = jobScene().scene;
     await next.recordJobs();
-    const stop = registerJobReader(scene, async (events) => previous.jobs(events));
-    const detach = registerJobReader(scene, async (events) => next.jobs(events));
+    const stop = registerJobReader(scene, (events) => sampleSceneJobs(previous, events));
+    const detach = registerJobReader(scene, (events) => sampleSceneJobs(next, events));
     stop();
-    expect(await sampleSceneJobs(scene, true)).toMatchObject({ jobs: [], uploads: [] });
+    expect((await sampleSceneJobs(scene, true)).trace).toMatchObject({ jobs: [], uploads: [] });
     detach();
-    expect(await sampleSceneJobs(scene)).toBeNull();
+    expect((await sampleSceneJobs(scene)).trace).toBeNull();
   });
 
   it('rejects a sample if the recording stops before it arrives', async () => {
@@ -50,7 +50,7 @@ describe('requesting a job report', () => {
     const drawn = jobScene().scene;
     await scene.recordJobs();
     await drawn.recordJobs();
-    const detach = registerJobReader(scene, async (events) => drawn.jobs(events));
+    const detach = registerJobReader(scene, (events) => sampleSceneJobs(drawn, events));
     const snapshot = sampleSceneJobs(scene);
     void scene.recordJobs(false);
     await expect(snapshot).rejects.toThrow(/scene changed/);

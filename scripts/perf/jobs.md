@@ -352,9 +352,12 @@ and machine.
 ## Read the same records in code
 
 In the browser console or the VS Code preview's webview console, run
-`await textscene.scene.recordJobs()`, make edits, then read `await textscene.sampleJobs(true)`.
+`await textscene.scene.recordJobs()`, make edits, then run
+`const { revision, trace } = await textscene.sampleJobs(true)`.
 The argument requests individual upload events. Each call returns a detached snapshot
-from the thread drawing the scene. Worker timestamps use the page's clock so a replay
+and the revision of the scene that drew it. The trace is null when recording is off.
+The page and worker count changes to their own loaded trees independently. Compare
+job revisions to the returned revision. Worker timestamps use the page's clock so a replay
 can compare them with the start of a save. The synchronous `textscene.scene.jobs(true)`
 can return an older report published on the worker's last update.
 A second start begins an empty trace. It skips cached results and jobs already in flight,

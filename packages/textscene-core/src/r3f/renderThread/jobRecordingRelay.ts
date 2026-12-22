@@ -1,6 +1,12 @@
 import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../../scene/openScene.js';
-import { jobStoreOf, registerJobReader, showWorkerJobs } from '../../scene/jobStore.js';
+import {
+  jobStoreOf,
+  registerJobReader,
+  sampleSceneJobs,
+  showWorkerJobs,
+  type JobSample,
+} from '../../scene/jobStore.js';
 import { configureJobWorkers, pageJobPolicy, type JobWidth } from '../../workers/jobPolicy.js';
 import type { JobReport } from '../frameProfile/jobRecorder.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
@@ -23,7 +29,7 @@ export interface JobRecordingProtocol {
   };
   worker: {
     events: { jobs: WorkerJobsMessage };
-    serves: { sampleJobs(scene: number, events: boolean): Promise<JobReport | null> };
+    serves: { sampleJobs(scene: number, events: boolean): Promise<JobSample> };
   };
 }
 
@@ -92,7 +98,7 @@ export function serveWorkerJobRecording(
   channel.serve('sampleJobs', async (id, events) => {
     await inOrder();
     if (!scene || id !== opened) throw new Error('The rendered scene changed during job sampling');
-    return scene.jobs(events);
+    return sampleSceneJobs(scene, events);
   });
   return {
     sceneOpened(next) {

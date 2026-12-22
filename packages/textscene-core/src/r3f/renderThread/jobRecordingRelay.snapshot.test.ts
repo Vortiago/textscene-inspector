@@ -28,16 +28,26 @@ describe('reading jobs between rendered frames', () => {
   it('waits for recording to start and sees jobs the worker has yet to publish', async () => {
     const { scene, drawn } = recording();
     await scene.recordJobs();
-    expect(await sampleSceneJobs(scene)).toMatchObject({ jobs: [] });
+    expect((await sampleSceneJobs(scene)).trace).toMatchObject({ jobs: [] });
     const { drop } = noiseSheet(drawn.view());
     onTestFinished(drop);
     expect(scene.jobs()?.jobs).toHaveLength(0);
-    const snapshot = await sampleSceneJobs(scene, true);
-    expect(snapshot?.jobs).toHaveLength(1);
-    expect(snapshot?.uploads).toEqual([]);
-    expect(await sampleSceneJobs(scene)).not.toHaveProperty('uploads');
+    const { trace } = await sampleSceneJobs(scene, true);
+    expect(trace?.jobs).toHaveLength(1);
+    expect(trace?.uploads).toEqual([]);
+    expect((await sampleSceneJobs(scene)).trace).not.toHaveProperty('uploads');
     await scene.recordJobs(false);
-    expect(await sampleSceneJobs(scene)).toBeNull();
+    expect((await sampleSceneJobs(scene)).trace).toBeNull();
+  });
+
+  it('pairs jobs with the revision of the scene that rendered them', async () => {
+    const { scene, drawn } = recording();
+    await scene.recordJobs();
+    drawn.scene.setSource('[gd_scene format=3]\n[node name="Room" type="Node3D"]');
+    expect(drawn.scene.revision()).not.toBe(scene.revision());
+    const { revision, trace } = await sampleSceneJobs(scene);
+    expect(revision).toBe(drawn.scene.revision());
+    expect(trace?.revision).toBe(revision);
   });
 
   it('rejects a response that crosses a scene edit or replacement', async () => {
@@ -56,6 +66,9 @@ describe('reading jobs between rendered frames', () => {
     const pending = sampleSceneJobs(scene);
     reader.dispose();
     await expect(pending).rejects.toThrow(/scene changed/);
-    expect(await sampleSceneJobs(scene, true)).toMatchObject({ jobs: [], uploads: [] });
+    expect(await sampleSceneJobs(scene, true)).toMatchObject({
+      revision: scene.revision(),
+      trace: { jobs: [], uploads: [] },
+    });
   });
 });
