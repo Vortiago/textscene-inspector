@@ -14,9 +14,6 @@ const LIGHT3D_RENDER_GAP_KEYS = [
   // The sun angular diameter, PARAM_SIZE under its directional name
   // (light_3d.cpp:395), which only DirectionalLight3D's parser reads.
   'light_angular_distance',
-  // Which render layers cast into this light's shadow, distinct from
-  // light_cull_mask's "what this light illuminates".
-  'shadow_caster_mask',
 ] as const;
 
 export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {

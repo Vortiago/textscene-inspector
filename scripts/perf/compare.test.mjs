@@ -35,6 +35,26 @@ describe('compareReports', () => {
       views: [view(1), view(5)],
     };
     const next = { ...live, views: [view(1), view(0)] };
+    const withShadows = (updates) => ({
+      ...live,
+      views: live.views.map((v) => ({
+        ...v,
+        timings: {
+          ...v.timings,
+          positionalShadowUpdatesPerFrame: updates,
+          positionalShadowReusesPerFrame: 8 - updates,
+          tightShadowUpdatesPerFrame: 0,
+        },
+      })),
+    });
+    const maps = compareReports([withShadows(8), withShadows(0)]).results;
+    expect(maps.find((row) => row.metric === 'positionalShadowUpdatesPerFrame')?.percent).toBe(-100);
+    expect(maps.find((row) => row.metric === 'positionalShadowReusesPerFrame')?.after).toBe(8);
+    expect(
+      compareReports([live, withShadows(0)]).results.some(
+        (row) => row.metric === 'tightShadowUpdatesPerFrame'
+      )
+    ).toBe(false);
     const { results } = compareReports([live, next]);
     expect(results.filter((r) => r.metric === 'particleStepsPerFrame').map((r) => r.percent)).toEqual([
       0, -100,

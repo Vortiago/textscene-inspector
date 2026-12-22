@@ -13,6 +13,7 @@ import { BlockWords, SLOT_BYTES, UniformBlockNode } from './uniformBlock.js';
 export interface UniformValue {
   /** The value a function reads, a node or an array of nodes. */
   readonly value: Value;
+  readonly version: number;
   write(lanes: Lanes): void;
 }
 
@@ -90,6 +91,9 @@ function bitsUniform(
   const slots = Math.max(1, arraySize) * columns;
   return {
     value,
+    get version() {
+      return words.version;
+    },
     /** @perFrame */
     write: (values) => {
       for (let slot = 0; slot < slots; slot++)

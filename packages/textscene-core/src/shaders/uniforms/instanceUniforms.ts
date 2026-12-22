@@ -25,6 +25,7 @@ interface Item {
 export class InstanceUniforms implements InstanceSlots {
   private readonly items = new Map<string, Item>();
   private ownLocation = -1;
+  version = 0;
 
   constructor(private readonly storage: GlobalShaderUniforms = defaultGlobalShaderUniforms()) {}
 
@@ -102,7 +103,7 @@ export class InstanceUniforms implements InstanceSlots {
     // Instances always use linear colour in this renderer (`material_storage.cpp:1918`).
     const lanes = valueLanes(type, 0, value, true);
     const { scalar } = shapeOf(type)!;
-    this.storage.write(slot, scalar, lanes);
+    if (this.storage.write(slot, scalar, lanes)) this.version++;
   }
 }
 

@@ -25,11 +25,14 @@ describe('GlobalParameters', () => {
     const { parameters } = buffer;
     parameters.add('gain', 'float', variant('FLOAT', 1));
     const before = buffer.uploaded(renderer).version;
+    const revision = parameters.versionOf('gain');
     parameters.set('gain', variant('FLOAT', 1 + Number.EPSILON));
     parameters.setOverride('gain', variant('FLOAT', 1));
     parameters.set('gain', variant('FLOAT', 2));
     expect(buffer.uploaded(renderer).version).toBe(before);
+    expect(parameters.versionOf('gain')).toBe(revision);
     parameters.setOverride('gain', NIL);
+    expect(parameters.versionOf('gain')).toBeGreaterThan(revision);
     expect(buffer.uploaded(renderer).version).toBe(before + 1);
     expect(floatsAt(buffer, 0)[0]).toBe(2);
   });

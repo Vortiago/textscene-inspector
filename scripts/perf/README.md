@@ -499,6 +499,14 @@ On any fixture, `--frames N` records each active view with `textscene.profile()`
 to repeat the run on the main thread. The report keeps the browser version, settings and
 the device for each view. Check the actual driver before comparing frame times.
 
+In `views[].timings`, `positionalShadowUpdatesPerFrame` counts omni, spot and area
+maps drawn per frame. A cube with six faces counts as one update. `tightShadowUpdatesPerFrame`
+counts the subset culled to the camera on the first dirty frame. `positionalShadowReusesPerFrame`
+counts visible maps already current in the viewport. The Performance panel shows these
+counts alongside the Shadows step, whose draw calls also include the directional sun.
+`pnpm test:perf --scene omni-spot-lights` requires all eight maps reused at rest, even
+when updating budgets. `pnpm perf:compare` compares these counters when both recordings include them.
+
 In `views[].timings`, `particleStepsPerFrame` counts GPU simulation steps, including
 preprocessing and fixed steps. `particleReadbacksPerFrame` counts requests to read a
 particle pose. One read can cover several steps. Both include work between render frames,

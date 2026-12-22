@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatGpuShare } from './formatTimes.js';
+import { formatPositionalShadows, formatBytes, formatGpuShare } from './formatTimes.js';
 
 describe('formatGpuShare', () => {
   it.each([
@@ -25,5 +25,19 @@ describe('formatBytes', () => {
 
   it('distinguishes missing storage estimates from zero', () => {
     expect(formatBytes(null)).toBe('unknown');
+  });
+});
+
+describe('formatPositionalShadows', () => {
+  it('distinguishes scenes without positional maps from views reusing all their shadows', () => {
+    const idle = {
+      positionalShadowUpdatesPerFrame: 0,
+      positionalShadowReusesPerFrame: 0,
+      tightShadowUpdatesPerFrame: 0,
+    };
+    expect(formatPositionalShadows(idle)).toBeNull();
+    expect(formatPositionalShadows({ ...idle, positionalShadowReusesPerFrame: 8 })).toBe(
+      'Positional shadows · 0 updated, 8 reused'
+    );
   });
 });

@@ -32,7 +32,13 @@ import { commitsPerFrame, countReactCommits, readReactCommits } from './reactCom
 import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
 import { profiledViews } from './recordFrameProfile.mjs';
 import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
-import { compareToBudget, parseWorkCounts, particleWorkMismatch, renderCountsOf } from './workCounts.mjs';
+import {
+  compareToBudget,
+  parseWorkCounts,
+  particleWorkMismatch,
+  positionalShadowMismatch,
+  renderCountsOf,
+} from './workCounts.mjs';
 
 const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 
@@ -169,6 +175,12 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
+  if (scene.retainedShadows) {
+    const views = await profiledViews(page, STEADY_FRAMES);
+    const mismatch = positionalShadowMismatch(views, STEADY_FRAMES, scene.retainedShadows);
+    if (mismatch) return { work: null, reason: mismatch };
+    console.log(`[perf]   Reused ${scene.retainedShadows} positional shadows for ${STEADY_FRAMES} frames`);
+  }
   if (scene.particleWork) {
     const views = await profiledViews(page, STEADY_FRAMES);
     const mismatch = particleWorkMismatch(views, STEADY_FRAMES, scene.particleWork);

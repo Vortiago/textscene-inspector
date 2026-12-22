@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   withFrameStep,
   countSceneRender,
+  countPositionalShadows,
   countParticleWork,
   innermostStep,
   startFrameCount,
@@ -236,6 +237,30 @@ describe('startFrameProfile', () => {
       ['Shadows', 1],
       ['Other', 1],
     ]);
+  });
+});
+
+describe('countPositionalShadows', () => {
+  it('counts updates, tightly culled updates and preserved maps across viewport passes', () => {
+    const renderer = cpuOnlyRenderer();
+    let window: FrameStats | null = null;
+    const profile = startFrameProfile(
+      renderer,
+      (stats) => (window ??= stats),
+      () => 0
+    );
+    for (let frame = 0; frame < FRAMES_PER_WINDOW; frame++) {
+      profile.beginFrame(frame * FRAME_INTERVAL_MS);
+      countPositionalShadows(renderer, 2, 4, 1);
+      if (frame % 2 === 0) countPositionalShadows(renderer, 1, 2, 0);
+      profile.endFrame();
+    }
+    expect(timingsOf(window)).toMatchObject({
+      positionalShadowUpdatesPerFrame: 2.5,
+      positionalShadowReusesPerFrame: 5,
+      tightShadowUpdatesPerFrame: 1,
+    });
+    profile.stop();
   });
 });
 

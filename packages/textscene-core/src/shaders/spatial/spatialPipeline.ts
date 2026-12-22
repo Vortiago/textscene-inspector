@@ -18,7 +18,7 @@ import {
 } from '../../godot/rendering/materials/stencil.js';
 import { isBackBufferHint, type BackBufferHint, type ShaderNode } from '../language/shaderTree.js';
 import { writtenNames } from '../language/assignment.js';
-import { someIn, everyStatement, variablesRead } from '../language/treeWalk.js';
+import { someIn, everyExpressionIn, everyStatement, variablesRead } from '../language/treeWalk.js';
 import {
   ALPHA_TO_COVERAGE_MODES,
   BLEND_MODES,
@@ -71,6 +71,7 @@ export interface SpatialPipeline {
   readonly usesScattering: boolean;
   /** Each flag that is set of those that keep a surface off the shared depth material. */
   readonly depthFlags: ReadonlySet<DepthFlag>;
+  readonly animatedShadow?: boolean;
   /** Null without a reference, as Godot's `stencil_enabled` (`scene_shader_forward_clustered.cpp:208`). */
   readonly stencil: StencilTest | null;
   /** Null for the surface's own primitive. Godot draws points whenever `uses_point_size` holds. */
@@ -152,9 +153,12 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
   };
   const usesPointSize = reads('POINT_SIZE', 'POINT_COORD');
   const stencil = stencilTest(tree);
+  const flags = depthFlags(tree, modes, { ...pipeline, usesPointSize, usesStencil: stencil !== null });
+  const animatedShadow = reads('TIME') && animatesShadow(tree, flags);
   return {
     ...pipeline,
-    depthFlags: depthFlags(tree, modes, { ...pipeline, usesPointSize, usesStencil: stencil !== null }),
+    depthFlags: flags,
+    ...(animatedShadow && { animatedShadow }),
     stencil,
     pointDraw: sizesPoints(names) ? 'emulated' : usesPointSize ? 'native' : null,
     usesWireframe: modes.includes('wireframe'),
@@ -186,6 +190,24 @@ function depthFlags(
     ...[...written].flatMap((name) => SCENE_SHADER_FORWARD_CLUSTERED_WRITE_FLAGS[name] ?? []),
     ...DEPTH_MATERIAL_EXCLUDED_FLAGS.filter((flag) => isSet[flag]),
   ]);
+}
+
+/** shader_compiler.cpp:770-772, :969-976, scene_shader_forward_clustered.cpp:94-96, :246-247 */
+function animatesShadow(tree: ShaderNode, flags: ReadonlySet<DepthFlag>): boolean {
+  // Godot records TIME only in the entry point itself, including its call arguments.
+  for (const { name, body } of tree.functions) {
+    const vertex = name === 'vertex' && flags.has('uses_vertex');
+    const fragment = (name === 'fragment' || name === 'light') && flags.has('uses_discard');
+    if (
+      (vertex || fragment) &&
+      someIn(
+        everyExpressionIn(body),
+        (expr) => expr.kind === 'variable' && expr.name === 'TIME' && expr.builtIn !== undefined
+      )
+    )
+      return true;
+  }
+  return false;
 }
 
 function usesDiscard(tree: ShaderNode): boolean {

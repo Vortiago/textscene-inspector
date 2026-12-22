@@ -18,13 +18,14 @@ interface Variable {
   override: GlobalParameterValue;
   /** The first slot, or -1 for a texture. */
   readonly bufferIndex: number;
+  version: number;
 }
 
 /** The slots the parameters write, which `GlobalShaderUniforms` holds. */
 export interface ParameterBuffer {
   allocate(elements: number): number;
   free(index: number): void;
-  write(index: number, scalar: ScalarKind, lanes: readonly number[]): void;
+  write(index: number, scalar: ScalarKind, lanes: readonly number[]): boolean;
 }
 
 const isVariant = (value: GlobalParameterValue): value is Variant =>
@@ -39,6 +40,7 @@ const asTexture = (value: GlobalParameterValue): Texture | null => (isVariant(va
 export class GlobalParameters {
   /** Written by `add`, `set`, `setOverride` and `remove`. */
   private readonly variables = new Map<string, Variable>();
+  private revision = 0;
   /** Written by `onChange`, and pruned of each collected reader as `changed` runs. */
   private readonly readers = new Map<string, Set<WeakRef<() => void>>>();
 
@@ -51,7 +53,7 @@ export class GlobalParameters {
     const bufferIndex = isTexture ? -1 : this.buffer.allocate(globalSlotCount(type));
     // A full buffer adds nothing, as Godot fails the add, so a reader reads slot 0, not slot -1.
     if (!isTexture && bufferIndex < 0) return;
-    const variable: Variable = { type, value, override: NIL, bufferIndex };
+    const variable: Variable = { type, value, override: NIL, bufferIndex, version: ++this.revision };
     this.variables.set(name, variable);
     this.store(variable);
     this.changed(name);
@@ -103,12 +105,18 @@ export class GlobalParameters {
     readers.add(new WeakRef(changed));
   }
 
-  private store({ type, value, override, bufferIndex }: Variable): void {
+  /** Removing and adding the same name can reuse its slot. */
+  versionOf(name: string): number {
+    return this.variables.get(name)?.version ?? 0;
+  }
+
+  private store(variable: Variable): void {
+    const { type, value, override, bufferIndex } = variable;
     if (bufferIndex < 0) return;
     const stored = isNil(override) ? value : override;
     if (!isVariant(stored)) return;
     const { scalar, lanes } = globalSlots(type, stored);
-    this.buffer.write(bufferIndex, scalar, lanes);
+    if (this.buffer.write(bufferIndex, scalar, lanes)) variable.version = ++this.revision;
   }
 
   private changed(name: string): void {

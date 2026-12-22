@@ -24,6 +24,22 @@ export function renderCountsOf({ sceneRenders }) {
   return { sceneRenders };
 }
 
+/** A skipped pass also draws nothing. Require the visible maps to be present on every frame. */
+export function positionalShadowMismatch(views, frames, expected) {
+  if (!views.length || views.some((view) => view.stall || view.frames !== frames)) {
+    return 'incomplete positional shadow recording';
+  }
+  for (const [key, wanted] of [
+    ['positionalShadowUpdatesPerFrame', 0],
+    ['tightShadowUpdatesPerFrame', 0],
+    ['positionalShadowReusesPerFrame', expected],
+  ]) {
+    const total = views.reduce((sum, view) => sum + view.timings?.[key], 0);
+    if (total !== wanted) return `expected ${key} = ${wanted}, got ${total}`;
+  }
+  return null;
+}
+
 // Async advances can fall between timed steps. Check the unrounded counts even on a budget update.
 export function particleWorkMismatch(views, frames, expected) {
   if (!views.length || views.some((view) => view.stall || view.frames !== frames)) {

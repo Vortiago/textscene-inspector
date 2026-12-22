@@ -4,7 +4,7 @@ const DUNGEON_ZOOM_NOTCHES = 12;
 /**
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
- *   particleWork?: 'idle' | 'active',
+ *   particleWork?: 'idle' | 'active', retainedShadows?: number,
  *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
@@ -28,7 +28,7 @@ export const BUDGET_SCENES = [
   // Copying the previous frame or the depth can submit one point per pixel without changing the draws.
   { name: 'ssil', file: 'unit-environment-ssil.tscn', pointSteps: ['Scene draw'] },
   { name: 'ssr', file: 'unit-environment-ssr.tscn', pointSteps: ['Back buffer copy'] },
-  { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn' },
+  { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn', retainedShadows: 8 },
   // Shaders that read no shadow, fog or screen buffer: a pass that runs for one of those fails here.
   { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
   { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },

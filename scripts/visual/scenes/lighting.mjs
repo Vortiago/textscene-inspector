@@ -21,6 +21,14 @@ export const LIGHTING_SCENES = [
   { name: 'glow-linear-upscale', file: 'glow-linear-upscale/unit-glow-linear-upscale.tscn' },
   // A shadowed spot light outside the view: no slot is drawn, and the scene still draws.
   { name: 'spot-light-3d-shadow-culled', file: 'unit-spot-light-3d-shadow-culled.tscn' },
+  // The one variable: an animated caster enters the other half of both positional shadow maps.
+  {
+    name: 'positional-shadow-motion',
+    file: 'unit-positional-shadow-motion.tscn',
+    camera: 'Stage/Camera3D',
+    select: 'Stage/Motion',
+    animationTime: 1.0,
+  },
   // The project's positional shadow atlas at 512: a coarser spot shadow.
   { name: 'positional-shadow-atlas-size', file: 'positional-shadow-atlas-size/unit-positional-shadow-atlas-size.tscn' },
   // The root's debanding, from a Fixture project's project.godot: Godot's dither on the sky.

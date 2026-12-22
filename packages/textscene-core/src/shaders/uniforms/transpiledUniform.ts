@@ -21,6 +21,7 @@ export type ParameterValue = Variant | SamplerValue | null;
 /** A uniform of a transpiled shader, which takes the material's value. */
 export interface TranspiledUniform {
   readonly declaration: UniformNode;
+  readonly version?: number;
   readonly textureNodes?: readonly TextureNode[];
   readonly formatReaders?: Set<() => void>;
   /** False while Godot cannot build the material's uniform set, so it does not draw the material. */
@@ -53,6 +54,10 @@ class UniformBinding implements TranspiledUniform {
     private readonly usesLinearColors: boolean
   ) {
     this.set(NIL);
+  }
+
+  get version(): number {
+    return this.node.version;
   }
 
   /** What a function of the shader reads. */
@@ -103,11 +108,15 @@ class GlobalIndexBinding implements TranspiledUniform {
   constructor(
     readonly declaration: UniformNode,
     private readonly node: UniformValue,
-    globals: GlobalParameters
+    private readonly globals: GlobalParameters
   ) {
     this.read = () => node.write([globals.indexOf(declaration.name)]);
     this.read();
     globals.onChange(declaration.name, this.read);
+  }
+
+  get version(): number {
+    return this.globals.versionOf(this.declaration.name);
   }
 
   get value(): Value {

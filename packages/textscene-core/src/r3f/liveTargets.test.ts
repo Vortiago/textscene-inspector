@@ -15,6 +15,8 @@ import {
   publishLiveTargets,
   unrenderedTexel,
 } from './liveTargets';
+import { casterVersionOf } from '../shaders/shadows/casterInputs.js';
+import { setShadowPassHooks, shadowPassHooks } from '../shaders/shadows/shadowPassHooks.js';
 import { ownedTextureView, textureView } from '../resources/textures/textureView';
 import { createCanvasTarget, createSceneTarget } from './offscreen/targets';
 import { copiesFilledFrom, recordingRenderer } from './liveTargets.testkit';
@@ -327,6 +329,28 @@ describe('liveTargetDrawCount', () => {
     noteLiveTargetDrawn(target.texture);
     noteLiveTargetDrawn(target.texture);
     expect(liveTargetDrawCount(target.texture)).toBe(2);
+  });
+
+  it('reuses a shadow until the viewport supplying its alpha mask draws again', () => {
+    const previous = shadowPassHooks();
+    const target = liveCanvasTarget();
+    const map = held(liveTargetCopy(target.texture));
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(),
+      new THREE.MeshStandardMaterial({ map, alphaTest: 0.5 })
+    );
+    mesh.castShadow = true;
+    setShadowPassHooks({ ...previous, targetDraws: liveTargetDrawCount });
+    try {
+      const initial = casterVersionOf(mesh);
+      expect(casterVersionOf(mesh)).toBe(initial);
+      noteLiveTargetDrawn(target.texture);
+      const updated = casterVersionOf(mesh);
+      expect(updated).toBeGreaterThan(initial);
+      expect(casterVersionOf(mesh)).toBe(updated);
+    } finally {
+      setShadowPassHooks(previous);
+    }
   });
 
   it('counts the draws of the target a crop of a copy cuts from', () => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
+import { transpileSpatial } from '../spatial/transpileSpatial.js';
 import {
   castCullOf,
   casterScreenNow,
@@ -7,6 +8,7 @@ import {
   drawShadowCaster,
   drawsInGodotRows,
   setPassCast,
+  shadowInputsOf,
   type ShadowCast,
 } from './shadowCasters.js';
 
@@ -29,6 +31,15 @@ function drawCaster(renderer: THREE.WebGLRenderer): void {
   const group = null as unknown as THREE.GeometryGroup;
   drawShadowCaster(renderer, new THREE.Camera(), geometry, caster, new THREE.Mesh(geometry), group);
 }
+
+describe('shadowInputsOf', () => {
+  it('tracks the shader that draws a deformed surface and ignores shared depth draws', () => {
+    const moving = transpileSpatial('shader_type spatial; void vertex(){ VERTEX.x += sin(TIME); }');
+    const colour = transpileSpatial('shader_type spatial; void fragment(){ ALBEDO.r = sin(TIME); }');
+    expect(shadowInputsOf(moving.material)?.animated).toBe(true);
+    expect(shadowInputsOf(colour.material)?.drawsOwnDepth).toBe(false);
+  });
+});
 
 describe('casterViewportNow', () => {
   it('is the size of the viewport three set before the caster draw', () => {
