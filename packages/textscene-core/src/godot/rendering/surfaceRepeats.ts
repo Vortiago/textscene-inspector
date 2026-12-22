@@ -27,7 +27,7 @@ export interface SurfaceKey {
 /** One element of a render list, as `_fill_instance_data` reads it to count repeats. */
 export interface RepeatedSurface {
   readonly key: SurfaceKey;
-  /** False for a MultiMesh and for an instance with its own buffers, such as a skinned mesh (`:866`). */
+  /** False for a MultiMesh or an instance with its own buffers (render_forward_clustered.cpp:866). */
   readonly canRepeat: boolean;
   readonly isMirrored: boolean;
 }

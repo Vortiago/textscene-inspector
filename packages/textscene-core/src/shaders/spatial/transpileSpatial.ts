@@ -324,7 +324,7 @@ function colourDefinesOf(
   return template.colour.defines + template.colourDefines(resources.uniforms.specialisations, pipeline);
 }
 
-// Mobile repeats nothing (render_forward_mobile.cpp:2555), Forward+ no deformed instance (:866).
+// Not Mobile (render_forward_mobile.cpp:2555), nor deformed (render_forward_clustered.cpp:866).
 function repeatsDraws(renderer: Renderer, { skinned, blendShapes, multiMesh }: SpatialOptions): boolean {
   return renderer === 'forward_plus' && !skinned && !blendShapes && multiMesh === undefined;
 }

@@ -150,7 +150,7 @@ function fillFlags(key: SurfaceKey, flags: RepeatFlags): void {
 }
 
 /**
- * Whether `object` draws `geometry` from shared buffers alone, as a mesh without `mesh_instance` (`:866`).
+ * Whether `object` draws `geometry` from shared buffers alone (render_forward_clustered.cpp:866).
  * @perFrame
  */
 function hasNoOwnBuffers(object: THREE.Object3D, geometry: THREE.BufferGeometry): boolean {
