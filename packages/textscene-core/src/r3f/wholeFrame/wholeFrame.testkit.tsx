@@ -139,8 +139,19 @@ export interface WholeFrame {
 /** The translator, the sky and each LOD arrive in commits of their own, each a load after the one before. */
 const LOAD_ROUNDS = 6;
 
-/** The smallest count WebGL 2 allows, which the stand-in context leaves out. */
-const UNIFORM_BUFFER_BINDINGS = 24;
+/** What every WebGL 2 context grants of the limits which the stand-in context leaves out. */
+const GRANTED_LIMITS = { MAX_UNIFORM_BUFFER_BINDINGS: 24, UNIFORM_BUFFER_OFFSET_ALIGNMENT: 256 } as const;
+
+function grantLimits(context: WebGL2RenderingContext): void {
+  const getParameter = context.getParameter.bind(context);
+  const limits = new Map<number, number>(
+    Object.entries(GRANTED_LIMITS).map(([name, limit]) => [
+      context[name as keyof typeof GRANTED_LIMITS],
+      limit,
+    ])
+  );
+  context.getParameter = (name: number) => limits.get(name) ?? getParameter(name);
+}
 
 /** A root's renderer, and the recorder that follows its context from before three's first call. */
 function recordedRenderer(): { gl: GLProps; recorder: () => GlRecorder } {
@@ -150,9 +161,7 @@ function recordedRenderer(): { gl: GLProps; recorder: () => GlRecorder } {
     const getContext = canvas.getContext.bind(canvas) as (id: string) => WebGL2RenderingContext;
     canvas.getContext = ((id: string) => {
       const context = getContext(id);
-      const getParameter = context.getParameter.bind(context);
-      context.getParameter = (name: number) =>
-        name === context.MAX_UNIFORM_BUFFER_BINDINGS ? UNIFORM_BUFFER_BINDINGS : getParameter(name);
+      grantLimits(context);
       recorder = new GlRecorder(context);
       return context;
     }) as HTMLCanvasElement['getContext'];
