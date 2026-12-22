@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { nodeRegistry } from '../../../../core/NodeRegistry';
+import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes';
 import { nodeDefaultText } from '../../../../godot/classdb/nodeDefault';
 import { DEFAULT_SIZE_FLAGS } from '../../../../godot/scene/control';
 import { TscnParser } from '../../../../parser/TscnParser';
@@ -22,9 +24,9 @@ const flagsOf = (type: string, raw: Record<string, string> = {}) => {
   };
 };
 
-const TYPES = ['HScrollBar', 'VScrollBar', 'HSlider', 'VSlider', 'ProgressBar', 'TextureProgressBar'];
+const TYPES = nodeRegistry.getAllTypeNames().filter((type) => descendsFromClass(type, 'Control'));
 
-describe('the size flags of a Range that its scene leaves unset', () => {
+describe('the size flags of a Control that its scene leaves unset', () => {
   it.each(TYPES)('are the defaults ClassDB gives %s', (type) => {
     expect(flagsOf(type)).toEqual({
       horizontal: Number(nodeDefaultText(type, 'size_flags_horizontal')),

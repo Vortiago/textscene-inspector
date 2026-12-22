@@ -16,8 +16,6 @@ export const UNSWEPT_SLICES: readonly string[] = [
   '2d/ui/basebutton',
   '2d/ui/hflowcontainer',
   '2d/ui/hseparator',
-  '2d/ui/openxrbindingmodifiereditor',
-  '2d/ui/openxrinteractionprofileeditor',
   '2d/ui/range',
   '2d/ui/scrollbar',
   '2d/ui/slider',
