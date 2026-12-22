@@ -10,6 +10,7 @@ import {
   internalControlsOf,
   registerInternalControls,
 } from './internalControls';
+import { controlSolverRegistry, themedSlotRequests } from './solverRegistry';
 
 const THEME = nativeTheme(1);
 
@@ -131,13 +132,18 @@ describe('internalControlsOf', () => {
 
 describe('the theme icons of a Control the class builds', () => {
   const labelIcons: Record<string, ThemedIconRef> = { tick: THEMED_GRABBER, unread: THEMED_GRABBER };
-  const requests = builtIconRequests('Label', ['tick', 'dot'], (type) =>
-    type === 'Label' ? labelIcons : {}
-  );
+  controlSolverRegistry.registerTextureSlots('Label', (_node, icons = {}) => [
+    { key: 'unthemed', ref: '' },
+    ...themedSlotRequests(['tick', 'dot'], icons),
+  ]);
+  const requests = builtIconRequests(['Label', 'Panel'], (type) => (type === 'Label' ? labelIcons : {}));
 
-  it('asks for each icon the theme gives, by name', () => {
+  it('asks for each icon the theme gives that the type itself asks for', () => {
     expect(requests.map(({ key }) => key)).toEqual(['built:Label:tick']);
-    expect(builtIconRequests('Label', ['tick'])).toEqual([]);
+  });
+
+  it('asks for nothing without a theme', () => {
+    expect(builtIconRequests(['Label'])).toEqual([]);
   });
 
   it('gives the Control the sizes by icon name, and those the spec sets over them', () => {

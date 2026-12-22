@@ -22,7 +22,7 @@ import { sortableView, type SolveNode, type ThemedIconRef } from './solveTree';
 import type { SealedHandoff } from './solveHandoff';
 import type { CanvasSlot } from '../../canvasItemState';
 import {
-  themedSlotRequests,
+  controlSolverRegistry,
   type BuiltIconsFn,
   type SolveContext,
   type TextureSlotRequest,
@@ -291,25 +291,13 @@ function builtIconKey(type: string, name: string): string {
   return `built:${type}:${name}`;
 }
 
-/** The requests for those of `names` that the owner's theme chain gives a Control of `type` it builds. */
-export function builtIconRequests(
-  type: string,
-  names: readonly string[],
-  builtIcons?: BuiltIconsFn
-): TextureSlotRequest[] {
-  const themed = builtIcons?.(type) ?? {};
-  return themedSlotRequests(names, themed).map((request) => ({
-    ...request,
-    key: builtIconKey(type, request.key),
-  }));
-}
-
-/** The requests for the theme icon `icon` of each Button class in `types`. */
-export function builtButtonIconRequests(
-  types: readonly string[],
-  builtIcons?: BuiltIconsFn
-): TextureSlotRequest[] {
-  return types.flatMap((type) => builtIconRequests(type, ['icon'], builtIcons));
+/** @canonical The slots of the theme icons that the Controls of `types` built by a Control ask for themselves */
+export function builtIconRequests(types: readonly string[], builtIcons?: BuiltIconsFn): TextureSlotRequest[] {
+  return types.flatMap((type) => {
+    const bare: TscnNode = { name: type, type, children: [], properties: {}, rawProperties: {} };
+    const slots = controlSolverRegistry.textureSlots(type)?.(bare, builtIcons?.(type)) ?? [];
+    return slots.filter(({ ref }) => ref).map((slot) => ({ ...slot, key: builtIconKey(type, slot.key) }));
+  });
 }
 
 /** The sizes of the icons `builtIconRequests` asked for, by name. It asks for none of a variation. */

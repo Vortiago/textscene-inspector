@@ -17,7 +17,7 @@ import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import type { NativeTheme } from '../../../r3f/controls/native/nativeTheme';
 import type { TextureSlotsFn } from '../../../r3f/controls/native/solverRegistry';
 import {
-  builtButtonIconRequests,
+  builtIconRequests,
   internalControlNode,
   internalControlsOf,
   type InternalControl,
@@ -65,7 +65,7 @@ export function registerDialogBody(typeName: string, body: DialogBody): void {
 
 /** The slots a dialog needs for its own OK and Cancel buttons: both are plain Buttons (`dialogs.cpp:339-340,489`). */
 export const dialogTextureSlots: TextureSlotsFn = (_node, _themedIcons, builtIcons) =>
-  builtButtonIconRequests(['Button'], builtIcons);
+  builtIconRequests(['Button'], builtIcons);
 
 /** The name of `buttons_hbox`. */
 const BUTTON_ROW = 'ButtonsHBox';

@@ -33,10 +33,7 @@ import { themedIconSize } from '../../../r3f/controls/native/scaledSvgIcon';
 import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../r3f/controls/native/themeItems';
 import { themedSlotRequests, type TextureSlotsFn } from '../../../r3f/controls/native/solverRegistry';
-import {
-  builtButtonIconRequests,
-  type InternalControlSpec,
-} from '../../../r3f/controls/native/internalControls';
+import { builtIconRequests, type InternalControlSpec } from '../../../r3f/controls/native/internalControls';
 import type { DialogBody } from '../acceptdialog/dialogParts';
 import type { FileDialogOption, FileDialogProperties } from './parser';
 import { FLAT_BUTTON_VARIATION } from '../../../godot/scene/button';
@@ -353,13 +350,20 @@ function iconSizeOf(
   return themedIconSize(dialog.textureSlots, name, FILE_DIALOG_ICON_SIZE, scale);
 }
 
-/** The Button classes the body builds without an icon, so each takes the theme icon `icon` of its class. */
-const BUILT_BUTTON_TYPES = ['Button', 'OptionButton', 'CheckBox'];
+/** The Controls the dialog builds that draw a theme icon. */
+const BUILT_TYPES = [
+  'Button',
+  'CheckBox',
+  'HSplitContainer',
+  'ItemList',
+  'LineEdit',
+  'OptionButton',
+  'VSplitContainer',
+];
 
-/** One slot for each toolbar icon a Theme gives the dialog, so `iconSizeOf` reads its size, then the slots of the buttons the body builds. */
 export const fileDialogTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
   ...themedSlotRequests([...FILE_DIALOG_THEME_ICONS, ...FILE_DIALOG_LIST_ICONS], themedIcons),
-  ...builtButtonIconRequests(BUILT_BUTTON_TYPES, builtIcons),
+  ...builtIconRequests(BUILT_TYPES, builtIcons),
 ];
 
 function build(dialog: SolveNode, spec: Widget, scale: number): InternalControlSpec {

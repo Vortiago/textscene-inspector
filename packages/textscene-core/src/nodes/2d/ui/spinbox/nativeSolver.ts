@@ -11,17 +11,11 @@
  */
 import { stringNum } from '../../../../godot/string/stringNumber';
 import { formatControlNumber } from '../../../../godot/text/numberFormat';
-import type {
-  BuiltIconsFn,
-  MinimumSizeFn,
-  TextureSlotRequest,
-  TextureSlotsFn,
-} from '../../../../r3f/controls/native/solverRegistry';
+import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
 import { themedSlotRequests } from '../../../../r3f/controls/native/solverRegistry';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { controlLayoutOrder, type SolveNode } from '../../../../r3f/controls/native/solveTree';
 import {
-  builtIconRequests,
   internalControlsOf,
   registerInternalControls,
   type InternalControlsFn,
@@ -71,10 +65,6 @@ const SPIN_BOX_ICON_NAMES = ['updown', ...ARROW_ICON_NAMES] as const;
 
 export const spinBoxTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
   themedSlotRequests(SPIN_BOX_ICON_NAMES, themedIcons);
-
-/** @canonical The icon slots of each SpinBox that a Control builds, for the `TextureSlotsFn` of that Control */
-export const builtSpinBoxIconRequests = (builtIcons?: BuiltIconsFn): TextureSlotRequest[] =>
-  builtIconRequests('SpinBox', SPIN_BOX_ICON_NAMES, builtIcons);
 
 /** The theme item of the arrow a button draws (spin_box.cpp:446-449,460-463). */
 export function spinBoxArrowIcon(direction: SpinBoxDirection, state: SpinBoxButtonState): SpinBoxArrowIcon {

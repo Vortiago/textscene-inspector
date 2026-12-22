@@ -19,7 +19,7 @@ import { ContainerAlignment } from '../../../../godot/scene/container';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
 import type { NativeControlComponent } from '../../../../r3f/controls/ControlComponentRegistry';
 import {
-  builtButtonIconRequests,
+  builtIconRequests,
   internalControlsOf,
   type InternalControlSpec,
   type InternalControlsFn,
@@ -49,7 +49,6 @@ import {
 import { parseColor } from '../../../../utils/colorParser';
 import { boxContainerMinimumSize, makeBoxContainerLayout } from '../shared/boxContainerSolver';
 import { isSortableControl } from '../shared/fitChildInRect';
-import { builtSpinBoxIconRequests } from '../spinbox/nativeSolver';
 import {
   alphaGradient,
   channelGradient,
@@ -586,9 +585,10 @@ export const colorPickerMinimumSize: MinimumSizeFn = (picker, ctx) =>
       .map(({ minSize }) => minSize)
   );
 
-/** The icons a Theme gives the picker, then those it gives the Buttons and SpinBoxes the picker builds. */
+/** The Controls the picker builds that draw a theme icon. */
+const BUILT_TYPES = ['Button', 'HSlider', 'LineEdit', 'SpinBox'];
+
 export const colorPickerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
   ...themedSlotRequests([...Object.keys(BUTTON_ICON_URLS), 'bar_arrow', ...SIZED_DRAWN_ICONS], themedIcons),
-  ...builtButtonIconRequests(['Button'], builtIcons),
-  ...builtSpinBoxIconRequests(builtIcons),
+  ...builtIconRequests(BUILT_TYPES, builtIcons),
 ];

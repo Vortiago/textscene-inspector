@@ -5,7 +5,7 @@
  * `core/string/ustring.cpp:1405-1481`).
  */
 import { describe, expect, it } from 'vitest';
-import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
+import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { createSolveContext } from '../../../../r3f/controls/native/controlRectSolver';
@@ -13,7 +13,6 @@ import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import type { SpinBoxProperties } from './types';
 import {
-  builtSpinBoxIconRequests,
   spinBoxArrowIcon,
   spinBoxArrowSize,
   spinBoxIconRect,
@@ -160,22 +159,6 @@ describe('spinBoxTextureSlots', () => {
     const icons = { up_hover: themed, down_disabled: themed, updown: themed, not_an_icon: themed };
     const keys = spinBoxTextureSlots(node().node, icons).map(({ key }) => key);
     expect(new Set(keys)).toEqual(new Set(['up_hover', 'down_disabled', 'updown']));
-  });
-});
-
-describe('builtSpinBoxIconRequests', () => {
-  it('asks for each icon the theme gives a SpinBox that a Control builds', () => {
-    const icon = { ref: 'SubResource("i")', resources: solveNode().resources, isHeldLocally: true };
-    const spinBoxIcons: Record<string, ThemedIconRef> = { updown: icon, down_hover: icon };
-    const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
-    expect(builtSpinBoxIconRequests(builtIcons).map((slot) => slot.key)).toEqual([
-      'built:SpinBox:updown',
-      'built:SpinBox:down_hover',
-    ]);
-  });
-
-  it('asks for nothing without a theme', () => {
-    expect(builtSpinBoxIconRequests()).toEqual([]);
   });
 });
 

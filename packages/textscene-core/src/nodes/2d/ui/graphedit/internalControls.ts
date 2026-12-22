@@ -16,10 +16,11 @@ import type { Vector2 } from '../../../../godot/math/vector';
 import { SizeFlags } from '../../../../godot/scene/control';
 import type { CanvasSlot } from '../../../../r3f/canvasItemState';
 import { canvasSubOrders } from '../../../../r3f/canvasItemState';
-import type {
-  InternalControlSpec,
-  InternalControlsFn,
-  InternalLayoutFn,
+import {
+  builtIconRequests,
+  type InternalControlSpec,
+  type InternalControlsFn,
+  type InternalLayoutFn,
 } from '../../../../r3f/controls/native/internalControls';
 import { mirrorX } from '../../../../r3f/controls/native/controlRectSolver';
 import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
@@ -27,7 +28,6 @@ import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { themedSlotRequests, type TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { GRAPH_EDIT_ICON_SIZE, GRAPH_EDIT_ICONS } from '../../../../r3f/controls/native/themeIcons';
-import { builtSpinBoxIconRequests } from '../spinbox/nativeSolver';
 import { isMinimapEnabled } from './minimap';
 import type { GraphEditProperties } from './types';
 
@@ -190,5 +190,5 @@ export const graphEditInternalLayout: InternalLayoutFn = (graph, internals, rect
 /** No toolbar Button reads the `icon` of its class: each sets its own icon and the `FlatButton` variation. */
 export const graphEditTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
   ...themedSlotRequests(Object.keys(BUTTON_ICON_URLS), themedIcons),
-  ...builtSpinBoxIconRequests(builtIcons),
+  ...builtIconRequests(['SpinBox'], builtIcons),
 ];
