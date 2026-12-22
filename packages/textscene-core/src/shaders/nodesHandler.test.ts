@@ -10,7 +10,7 @@ import { builtProgram } from './generatedShader.testkit';
 import { installNodesHandler } from './nodesHandler';
 import { specialiseSpatial } from './spatial/spatialBindings';
 import { EVERY_FEATURE, litSpatial } from './spatial/textureUnitFit.testkit';
-import { MIN_SAMPLERS, samplersOf } from './template/programLimits.testkit';
+import { HARNESS_UNITS, MIN_SAMPLERS, samplersOf } from './template/programLimits.testkit';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
 
@@ -388,9 +388,6 @@ function materialRebuilding(rebuilds: number): BoundNodeMaterial {
   });
   return material;
 }
-
-/** The texture units of the reference harness, past the 16 WebGL 2 promises. */
-const HARNESS_UNITS = 32;
 
 /** The samplers and the units the nodes handler handed `material`, without the rebuild. */
 const countsHandedTo = (material: BoundNodeMaterial) =>

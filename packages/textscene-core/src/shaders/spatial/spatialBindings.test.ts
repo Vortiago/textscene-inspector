@@ -416,12 +416,24 @@ describe('fitForward', () => {
     return spatial;
   }
 
-  it('specialises a program past the limit again, without its first scene feature', () => {
+  it('answers that a program past the limit fits once it drops a feature', () => {
+    expect(fitForward(spatialShowingEffects(), 17, 16, () => 16)).toBe(true);
+  });
+
+  it('specialises a program past the limit again', () => {
     const spatial = spatialShowingEffects();
     const before = spatial.material.fragmentNode;
 
-    expect(fitForward(spatial, 17, 16, () => 16)).toBe(true);
+    fitForward(spatial, 17, 16, () => 16);
+
     expect(spatial.material.fragmentNode).not.toBe(before);
+  });
+
+  it('drops the first scene feature from a program one sampler past the limit', () => {
+    const spatial = spatialShowingEffects();
+
+    fitForward(spatial, 17, 16, () => 16);
+
     expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
   });
 
@@ -434,11 +446,16 @@ describe('fitForward', () => {
     expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR', 'SSIL']);
   });
 
+  it('answers that no program fits when every drop stays past the limit', () => {
+    expect(fitForward(spatialShowingEffects(), 30, 16, () => 30)).toBe(false);
+  });
+
   it('keeps what an earlier fit dropped when a later fit finds no program that fits', () => {
     const spatial = spatialShowingEffects();
     fitForward(spatial, 17, 16, () => 16);
 
-    expect(fitForward(spatial, 30, 16, () => 30)).toBe(false);
+    fitForward(spatial, 30, 16, () => 30);
+
     expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
   });
 

@@ -16,7 +16,7 @@ const RENDER: SpecialisedRender = {
   drawsAreaLights: true,
 };
 
-/** A spatial whose last render is `RENDER`, and whose fit drops the next features while `fits` says no. */
+/** A spatial of last render `RENDER`, whose fit drops the next features on each call and answers `fits`. */
 function spatialFitting(fits = () => true): TranspiledSpatial {
   const spatial = { material: new BoundNodeMaterial() } as TranspiledSpatial;
   fittedRenderOf(spatial, RENDER);

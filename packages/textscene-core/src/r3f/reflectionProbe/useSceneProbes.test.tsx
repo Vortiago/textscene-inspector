@@ -18,7 +18,7 @@ import type { ProbeFrame } from './sceneProbes';
 
 const updates = vi.hoisted(() => [] as number[]);
 const frames = vi.hoisted(() => [] as ProbeFrame[]);
-/** Whether the mocked probes hold a probe. Each test that reads it sets it, and `afterEach` clears it. */
+/** Whether the mocked probes hold a probe. A test that needs one sets it, and `afterEach` clears it. */
 const probes = vi.hoisted(() => ({ areHeld: false }));
 
 vi.mock('./sceneProbes', () => ({

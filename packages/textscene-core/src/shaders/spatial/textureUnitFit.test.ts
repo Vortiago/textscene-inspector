@@ -11,6 +11,7 @@ import {
   fitted,
   LIT_BUILDS_TIMEOUT_MS,
   litSamplers,
+  litSpatial,
   samplersAfterEachDrop,
   samplersNow,
 } from './textureUnitFit.testkit.js';
@@ -63,10 +64,17 @@ describe('the features a lit program drops', () => {
     samplersAfter = samplersAfterEachDrop();
   }, 60_000);
 
-  it('drops one feature in their order for each build one sampler over the limit', () => {
-    const overByOne = DROP_TABLE.map(() => 1);
+  it('drops the next feature in their order for each build one sampler over the limit', () => {
+    const spatial = droppedFor(EVERY_FEATURE);
 
-    expect(textureUnitDropOf(droppedFor(EVERY_FEATURE, ...overByOne))?.features).toEqual(DROP_ORDER_NAMES);
+    const dropsAfterEachBuild = DROP_TABLE.map(() => {
+      dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
+      return textureUnitDropOf(spatial)?.features;
+    });
+
+    expect(dropsAfterEachBuild).toEqual(
+      DROP_ORDER_NAMES.map((_, index) => DROP_ORDER_NAMES.slice(0, index + 1))
+    );
   });
 
   it.each(DROP_TABLE.map(([name, units], index) => [name, units, index] as const))(
@@ -210,6 +218,7 @@ describe('fittedRenderOf', () => {
 
   it("writes each kept field of a later draw's render, not the earlier draw's", () => {
     const spatial = droppedFor(renderOfDraw(1), 2);
+    fittedRenderOf(spatial, renderOfDraw(1));
     const render = renderOfDraw(2);
 
     const kept = fittedRenderOf(spatial, render);
@@ -220,7 +229,7 @@ describe('fittedRenderOf', () => {
     });
   });
 
-  it('rewrites one fitted render of a spatial in place for each draw, so a fitted draw makes no garbage', () => {
+  it('rewrites one fitted render of a spatial in place for each draw, so a fit adds no object to a draw', () => {
     const spatial = droppedFor(renderOfDraw(1), 24);
     const first = fittedRenderOf(spatial, renderOfDraw(1));
     const parts = [first, first.screenSpaceEffects, first.pairedLights];
@@ -255,8 +264,14 @@ describe(
       });
     });
 
-    it('drops nothing from a program that fits', () => {
-      expect(textureUnitDropOf(fitted(BARE))).toBeNull();
+    it('drops nothing from a program at the limit (edge case)', () => {
+      const spatial = litSpatial();
+      specialiseSpatial(spatial, EVERY_FEATURE);
+      const samplers = samplersNow(spatial);
+
+      spatial.material.onOverTextureUnits?.(samplers, samplers, () => samplersNow(spatial));
+
+      expect(textureUnitDropOf(spatial)).toBeNull();
     });
 
     it('builds the next program of the same render without the features it dropped', () => {

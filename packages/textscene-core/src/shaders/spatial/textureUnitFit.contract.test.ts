@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { fixturesDir } from '../../parser/testing/parserKit.js';
 import { TscnParserCore } from '../../parser/TscnParserCore.js';
 import type { TscnInternalResource } from '../../parser/types.js';
-import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
+import { HARNESS_UNITS, MIN_SAMPLERS } from '../template/programLimits.testkit.js';
 import type { PairedLights, SpecialisedRender } from './packedSpecialisation.js';
 import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
 import { textureUnitDropOf } from './textureUnitFit.js';
@@ -76,6 +76,8 @@ function renderOf(
           showsOcclusion: isOn(environment.ssao_enabled),
           indirectLight: isOn(environment.ssil_enabled) ? EVERY_SCREEN_SPACE_EFFECT.indirectLight : null,
           reflection: isOn(environment.ssr_enabled) ? EVERY_SCREEN_SPACE_EFFECT.reflection : null,
+          // A default half-size trace leaves the colour pass no resolve (`rendering_server.cpp:3812`).
+          resolvesReflection: false,
         }
       : undefined,
     volumetricFog: isOn(environment.volumetric_fog_enabled) ? VOLUMETRIC_FOG : undefined,
@@ -100,9 +102,6 @@ function castsSoftSunShadow({ properties }: FixtureNode): boolean {
   const blur = Number(properties.shadow_blur ?? 1);
   return isOn(properties.shadow_enabled) && Number(properties.light_angular_distance ?? 0) > 0 && blur > 0;
 }
-
-/** The lavapipe and SwiftShader `MAX_TEXTURE_IMAGE_UNITS` of the reference harness. */
-const HARNESS_UNITS = 32;
 
 const EVERY_MAP_FIXTURE = readFixture('unit-material-every-map-every-feature.tscn');
 const EVERY_FEATURE_FIXTURE = readFixture('unit-standard-material-every-feature.tscn');
