@@ -28,6 +28,8 @@ albedo_color = Color(0.28, 0.28, 0.28, 1)
 [sub_resource type="QuadMesh" id="q"]
 material = SubResource("m")
 size = Vector2(200, 200)
+
+[node name="Root" type="Node3D"]
 `;
     expect(errorsOf(linter.lint(content))).toEqual([]);
   });

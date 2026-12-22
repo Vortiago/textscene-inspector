@@ -47,6 +47,7 @@ import {
   keptField,
   readTag,
   SECTION_READING,
+  type ReadTag,
   type TagField,
 } from '../godot/variant/tagReader.js';
 import { firstTokenRefusal, readVariant, strToVar, ValueReader } from '../godot/variant/strToVar.js';
@@ -504,6 +505,24 @@ export class TscnParserCore {
       });
     };
 
+    // A loader that wants another heading stops here (resource_format_text.cpp:531, :645, :1182).
+    const refuseMissingHeading = (godotLine: number) => {
+      if (headings.stop()) return;
+      headings.refuse({ error: '', code: GodotError.FileEof, line: godotLine });
+      observerForLoadStop()?.onError?.({
+        message: `Godot reads another heading after [${headings.previous()}] and stops at the end of the file`,
+        line: currentHeadingLine,
+        column: currentHeadingColumns.start + 1,
+        code: 'INVALID_HEADING_FORMAT',
+      });
+    };
+
+    const refuseEndAfterHeading = ({ name, end, endLine }: ReadTag) => {
+      if (!isTextResourceHeader(name) && name !== 'ext_resource') return;
+      const tokens = new Tokens(content, end, endLine);
+      if (tokens.next().kind === 'eof') refuseMissingHeading(tokens.line);
+    };
+
     let i = 0;
 
     // The next pass reads any text still on the line the token ended on.
@@ -606,6 +625,7 @@ export class TscnParserCore {
           sectionTag?.fields ?? [],
           readsHeader ? { name: tag.name, format: readTagFormat(content, tag.fields) } : undefined
         );
+        refuseEndAfterHeading(tag);
         resumeAfterToken(end, tag.endLine);
         return;
       }
@@ -808,6 +828,9 @@ export class TscnParserCore {
     }
 
     if (pendingMultiline?.lines.length === 0 && !headings.isStopped()) refuseValueAtEnd(pendingMultiline);
+    // The body of a [sub_resource] comes before its next heading, so only the end of the scan decides it.
+    if (!pendingMultiline && headings.previous() === 'sub_resource')
+      refuseMissingHeading(lines.length - skippedLines);
     storePending(); // flush a string that ran to EOF unclosed
     finalizeSection();
     if (headings.previous() === null && headings.stop() === null) {
