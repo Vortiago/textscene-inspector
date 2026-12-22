@@ -21,6 +21,11 @@ describe('reviewedCode', () => {
     expect(files.map(({ path }) => path)).toEqual(['src/a.ts']);
   });
 
+  it('leaves out a file that REVIEW.md tells a review to skip', () => {
+    const { files } = reviewedCode('b1', 'c1', gitWith('900\t100\tpnpm-lock.yaml\n3\t1\tsrc/a.ts'));
+    expect(files.map(({ path }) => path)).toEqual(['src/a.ts']);
+  });
+
   it('has no file for a change with no lines', () => {
     expect(reviewedCode('b1', 'c1', gitWith('')).files).toEqual([]);
   });

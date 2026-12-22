@@ -44,6 +44,10 @@ describe('reviewPrompt', () => {
     expect(prompt).toContain('- a/one.ts\n- b/two.ts');
   });
 
+  it('asks for the block that the answer is read from', () => {
+    expect(reviewPrompt({ base: 'b1', head: 'h1', files: [] })).toContain('```json');
+  });
+
   it('lifts the limits of REVIEW.md, so that no nit waits for the next review', () => {
     expect(reviewPrompt({ base: 'b1', head: 'h1', files: ['a.ts'] })).toContain(
       'Report every nit and every pre-existing fault'
@@ -73,8 +77,35 @@ describe('parseReviewAnswer', () => {
 
   it('gives the findings of a completed review', () => {
     expect(parseReviewAnswer(answer())).toEqual([
-      { path: 'a/one.ts', line: 7, severity: 'nit', summary: 'It counts twice. Fix: count once.' },
+      {
+        path: 'a/one.ts',
+        line: 7,
+        severity: 'nit',
+        summary: 'It counts twice. Fix: count once.',
+        scenario: 'Two draws of one mesh.',
+      },
     ]);
+  });
+
+  it.each([undefined, 0, '7'])('gives a finding on the whole file no line, for the line %s', (line) => {
+    const result = report([{ ...reported, line }]);
+    expect(parseReviewAnswer(answer({ result }))[0].line).toBeNull();
+  });
+
+  it.each([
+    ['an empty list', 'I read both files.\n\n[]', 0],
+    [
+      'a list on many lines',
+      `Two.\n\n${JSON.stringify([reported, reported], null, 2)}\n\nRead every file.`,
+      2,
+    ],
+  ])('reads %s with no block around it', (_, result, count) => {
+    expect(parseReviewAnswer(answer({ result }))).toHaveLength(count);
+  });
+
+  it('reads a finding about the sentence that names a missing bar (edge case)', () => {
+    const summary = "It never prints that REVIEW.md wasn't followed.";
+    expect(parseReviewAnswer(answer({ result: report([{ ...reported, summary }]) }))).toHaveLength(1);
   });
 
   it('gives no finding for a clean review (edge case)', () => {
@@ -96,8 +127,9 @@ describe('parseReviewAnswer', () => {
     [
       'a severity outside the three',
       answer({ result: report([{ ...reported, severity: 'high' }]) }),
-      'got "high"',
+      '"severity":"high"',
     ],
+    ['a finding with no file', answer({ result: report([{ severity: 'nit' }]) }), 'got {"severity":"nit"}'],
     ['no answer', '', 'expected a JSON answer'],
     ['a review that could not read its bar', answer({ permission_denials: [refusedFetch] }), 'REVIEW.md'],
     [

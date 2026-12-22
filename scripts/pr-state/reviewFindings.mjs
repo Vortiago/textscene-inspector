@@ -17,6 +17,23 @@ const REVIEWER_BOTS = new Set(['claude[bot]', CODEX_LOGIN]);
 const isReviewer = ({ user, author_association: association }) =>
   REVIEWER_BOTS.has(user?.login) || association === 'OWNER';
 
+/** The header of a hunk, and git's note on a file with no last newline. */
+const NO_LINE_OF_THE_FILE = /^(?:@@|\\)/;
+
+/** The lines a comment covers: the last ones of its hunk, with each line the change removed between them. */
+function coveredLines({ diff_hunk: hunk, original_line: last, original_start_line: first }) {
+  const lines = hunk.split('\n').filter((line) => !NO_LINE_OF_THE_FILE.test(line));
+  let left = last && first ? last - first + 1 : 1;
+  let start = lines.length;
+  while (left > 0 && start > 0) {
+    start -= 1;
+    if (!lines[start].startsWith('-')) left -= 1;
+  }
+  return lines.slice(start);
+}
+
+const isUntouched = (line) => line.startsWith(' ');
+
 /**
  * The findings of the reviewers' comments, replies left out. The words of a comment stay on GitHub.
  *
@@ -31,15 +48,16 @@ export function parseReviewComments(text, count) {
   }
   return comments
     .filter((comment) => !comment.in_reply_to_id && isReviewer(comment))
-    .map(
-      ({ id, user, path, original_line: line, original_commit_id: commit, diff_hunk: hunk, html_url }) => ({
+    .map((comment) => {
+      const { id, user, path, original_line: line, original_commit_id: commit, html_url: url } = comment;
+      return {
         ref: String(id),
         author: user.login,
         place: line ? `${path}:${line}` : path,
         commit,
-        isOnAddedLine: !hunk.split('\n').at(-1).startsWith(' '),
+        isOnAddedLine: !coveredLines(comment).every(isUntouched),
         needsRow: true,
-        url: html_url,
-      })
-    );
+        url,
+      };
+    });
 }

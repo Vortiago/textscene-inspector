@@ -40,6 +40,22 @@ describe('parseReviewComments', () => {
     expect(finding.isOnAddedLine).toBe(false);
   });
 
+  const HUNK = '@@ -1,3 +1,4 @@\n+  added();\n   first();\n-  removed();\n   second();\n   third();';
+
+  it.each([
+    ['its last line alone', { original_line: 4 }, false],
+    ['two lines the change left alone', { original_start_line: 3, original_line: 4 }, false],
+    ['a range the change removed a line from', { original_start_line: 2, original_line: 4 }, true],
+    ['a range that starts on an added line', { original_start_line: 1, original_line: 4 }, true],
+  ])('reads every line a comment covers: %s', (_, lines, isOnAddedLine) => {
+    expect(findingsOf(comment({ diff_hunk: HUNK, ...lines }))[0].isOnAddedLine).toBe(isOnAddedLine);
+  });
+
+  it('reads past the note of git on a file with no last newline (edge case)', () => {
+    const hunk = '@@ -1,2 +1,2 @@\n+  added();\n   last();\n\\ No newline at end of file';
+    expect(findingsOf(comment({ diff_hunk: hunk }))[0].isOnAddedLine).toBe(false);
+  });
+
   it('counts a comment on a whole file as one on an added line (edge case)', () => {
     const [finding] = findingsOf(comment({ diff_hunk: '', original_line: null }));
     expect(finding).toMatchObject({ isOnAddedLine: true, place: 'a/repeatedDraw.ts' });

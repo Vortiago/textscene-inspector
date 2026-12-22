@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { logWith } from '../review-local/reviewLog.mjs';
-import { reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
+import { reviewGaps, reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
 import { stateTables } from './stateTables.mjs';
 import { stateText } from './stateText.testkit.mjs';
 
@@ -20,7 +20,7 @@ const recordOf = ({ rows, log, githubFindings = [] }) =>
     githubFindings,
     log,
     reviewed: { code: CODE, files: [{ path: 'a.ts' }, { path: 'b.ts' }] },
-    facts: { passedCases: new Map(), isLaterCommit: () => true },
+    facts: { passedCases: new Map(), isKnownCommit: () => true, isLaterCommit: () => true },
   });
 
 describe('reviewRecord', () => {
@@ -34,15 +34,19 @@ describe('reviewRecord', () => {
     const log = logOf({ ...CODE, tree: 't1' }, [important, nit('A typo.')]);
     expect(recordOf({ log, githubFindings }).faults).toEqual([
       'No row for 11, claude[bot] at a.ts:1.',
-      'No row for 46cbf032-1.1, the local review at a.ts:3.',
+      'No row for 46cbf032-b1-1.1, the local review at a.ts:3.',
     ]);
   });
 
   it('gives the nits of the head that have no row, and none of an older commit', () => {
-    const rows = ['| 46cbf032-1.1 | A typo. | text | fixed | 46cbf032 |'];
+    const rows = ['| 46cbf032-b1-1.1 | A typo. | text | fixed | 46cbf032 |'];
     const { nitsWithNoRow } = recordOf({ rows, log: logOf(CODE, [nit('A typo.'), nit('A long name.')]) });
     expect(nitsWithNoRow.map(({ summary }) => summary)).toEqual(['A long name.']);
     expect(recordOf({ log: logOf({ ...CODE, tree: 't1' }, [nit('A typo.')]) }).nitsWithNoRow).toEqual([]);
+  });
+
+  it('gives none of a review against another base, which read another diff (edge case)', () => {
+    expect(recordOf({ log: logOf({ ...CODE, base: 'b2' }, [nit('A typo.')]) }).nitsWithNoRow).toEqual([]);
   });
 });
 
@@ -50,7 +54,7 @@ describe('reviewRecordReport', () => {
   it('lists what is open, and each repeated kind with its check', () => {
     const report = reviewRecordReport({
       unreviewed: ['b.ts'],
-      nitsWithNoRow: [{ ref: '46cbf032-1.2', place: 'a.ts:3', summary: 'A long name.' }],
+      nitsWithNoRow: [{ ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'A long name.' }],
       repeated: [
         { kind: 'memory', refs: ['1', '2'], check: '`a.test.ts > a`' },
         { kind: 'text', refs: ['3', '4', '5'] },
@@ -58,12 +62,44 @@ describe('reviewRecordReport', () => {
       faults: ['11: no review finding has this reference.'],
     });
     expect(report).toContain('## Changed files with no local review of the head (1)\n\n- `b.ts`\n');
-    expect(report).toContain('- 46cbf032-1.2 `a.ts:3` A long name.');
+    expect(report).toContain('- 46cbf032-b1-1.2 `a.ts:3` A long name.');
     expect(report).toContain(
       '- memory: 2 findings, checked by `a.test.ts > a`\n- text: 3 findings, checked by nothing'
     );
     expect(report).toContain(
       '## Faults of the tables below (1)\n\n- 11: no review finding has this reference.'
     );
+  });
+});
+
+describe('reviewGaps', () => {
+  const RECORD = { unreviewed: [], faults: [] };
+  const CHANGE = {
+    head: { sha: '46cbf032' },
+    hasUncommittedChanges: false,
+    pullRequest: { headSha: '46cbf032' },
+  };
+
+  it('gives none for a head that is pushed, reviewed and answered', () => {
+    expect(reviewGaps(RECORD, CHANGE)).toEqual([]);
+  });
+
+  it.each([
+    ['a file no local review read', { unreviewed: ['a.ts'] }, {}, 'run `pnpm review:local`'],
+    ['a fault of a table', { faults: ['11: no row.'] }, {}, 'The tables of the state file'],
+    ['an edit in the working tree', {}, { hasUncommittedChanges: true }, 'commit or stash first'],
+    ['a fix that is not on GitHub', {}, { pullRequest: { headSha: 'c1' } }, 'Push or pull first'],
+  ])('gives %s', (_, record, change, text) => {
+    expect(reviewGaps({ ...RECORD, ...record }, { ...CHANGE, ...change })).toEqual([
+      expect.stringContaining(text),
+    ]);
+  });
+
+  it('gives every gap at once', () => {
+    const gaps = reviewGaps(
+      { unreviewed: ['a.ts'], faults: ['11'] },
+      { ...CHANGE, hasUncommittedChanges: true }
+    );
+    expect(gaps).toHaveLength(3);
   });
 });

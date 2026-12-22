@@ -6,6 +6,18 @@ const LINES_PER_REVIEW = 800;
 /** Each review starts agents of its own, so a very large change gets larger groups. */
 const MAX_REVIEWS = 6;
 
+/** What REVIEW.md tells a review to skip: files that another repository or a tool writes. */
+export const NOT_REVIEWED = [
+  'pnpm-lock.yaml',
+  'scripts/vendor-godot-demos/text-resources/',
+  '.claude/rules/',
+  '.claude/skills/conventional-commits/',
+  '.claude/agents/ste-review.md',
+];
+
+export const isReviewed = (path) =>
+  !NOT_REVIEWED.some((skipped) => (skipped.endsWith('/') ? path.startsWith(skipped) : path === skipped));
+
 /**
  * The changed text files of a diff, each with how many lines it adds and removes.
  *

@@ -1,0 +1,36 @@
+import process from 'node:process';
+import { describe, expect, it } from 'vitest';
+import { answerOf } from './claudeSession.mjs';
+
+/** A program in the place of `claude`. */
+const sessionOf = (script, fields) =>
+  answerOf({
+    command: process.execPath,
+    args: ['-e', script],
+    prompt: 'review a.ts',
+    limitMs: 60_000,
+    ...fields,
+  });
+
+describe('answerOf', () => {
+  it('gives what the session writes after it reads its prompt', async () => {
+    await expect(sessionOf('process.stdin.pipe(process.stdout)')).resolves.toBe('review a.ts');
+  });
+
+  it('says how a session ended that reads no prompt, however large (edge case)', async () => {
+    const prompt = 'a'.repeat(1_000_000);
+    await expect(sessionOf('console.log("usage limit"); process.exitCode = 3', { prompt })).rejects.toThrow(
+      'claude ended with 3: usage limit'
+    );
+  });
+
+  it('says that a session passed its limit', async () => {
+    await expect(sessionOf('setInterval(() => {}, 1000)', { limitMs: 100 })).rejects.toThrow(
+      'claude passed its limit of 0.1 seconds'
+    );
+  });
+
+  it('throws when the command does not start', async () => {
+    await expect(sessionOf('', { command: 'no-such-claude' })).rejects.toThrow('ENOENT');
+  });
+});

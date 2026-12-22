@@ -6,8 +6,8 @@ const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
 /** A local review reads git and files, and writes no comment on GitHub. */
 const isLocalReadOnly = (tool) => !tool.startsWith('mcp__') && !tool.startsWith('Bash(gh ');
 
-/** `/code-review` fetches REVIEW.md with this command, and goes on without the bar when it is refused. */
-const FETCH_REVIEW_BAR = 'git fetch origin +HEAD:refs/code-review/origin-head';
+/** What `/code-review` fetches REVIEW.md with. It goes on without the bar when the fetch is refused. */
+export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
 
 /** @returns {Map<string, string>} each flag the GitHub review passes to Claude, with its value. */
 function workflowArguments(workflow) {
@@ -28,7 +28,7 @@ export function reviewArguments(workflow, branch) {
   const bar = github.get('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
   const tools = [
     ...github.get('allowedTools').split(',').filter(isLocalReadOnly),
-    `Bash(${FETCH_REVIEW_BAR})`,
+    `Bash(git ${REVIEW_BAR_FETCH.join(' ')})`,
   ];
   return [
     ...['--print', '--output-format', 'json'],
@@ -50,11 +50,14 @@ export function reviewPrompt({ base, head, files }) {
     '',
     // A nit past the limit of five comes back in the next review, as one more round.
     'Report every nit and every pre-existing fault: the limits of REVIEW.md on their number do not apply here.',
-    'End with the JSON array of the findings. End with `[]` when you find none.',
+    'End with one ```json block that holds the array of the findings, or `[]` when you find none.',
   ].join('\n');
 }
 
 const JSON_BLOCK = /```json\n([^]*?)\n```/g;
+
+/** A list with no block around it, from a line that starts with a bracket to one that ends with one. */
+const BARE_LIST = /^\[[^]*\]$/m;
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
 
@@ -70,7 +73,7 @@ function parseJson(text, what) {
  * The findings of a completed review. Another review throws, so that it never reads as a clean one.
  *
  * @param {string} text - what `claude --print --output-format json` writes.
- * @returns {{ path: string, line: number, severity: 'important' | 'nit' | 'pre_existing', summary: string }[]}
+ * @returns {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnAddedLine'>[]}
  */
 export function parseReviewAnswer(text) {
   const {
@@ -81,19 +84,21 @@ export function parseReviewAnswer(text) {
   } = parseJson(text, 'a JSON answer');
   if (isError || subtype !== 'success') throw new Error(`the review did not complete: ${result ?? subtype}`);
   const isBarRefused = denials.some(({ tool_input: input }) => input?.command?.includes('refs/code-review/'));
-  if (isBarRefused || /REVIEW\.md wasn['’]t followed/.test(result)) {
+  const list = [...result.matchAll(JSON_BLOCK)].at(-1)?.[1] ?? BARE_LIST.exec(result)?.[0];
+  const words = result.replace(list ?? '', '');
+  if (isBarRefused || /REVIEW\.md wasn['’]t followed/.test(words)) {
     throw new Error('the review did not follow REVIEW.md');
   }
-  const report = [...result.matchAll(JSON_BLOCK)].at(-1);
-  if (!report) throw new Error(`the review ended with no list of findings: ${result.slice(0, 200)}`);
-  return parseJson(report[1], 'a JSON array of findings').map(findingOf);
+  if (!list) throw new Error(`the review ended with no list of findings: ${result.slice(0, 200)}`);
+  return parseJson(list, 'a JSON array of findings').map(findingOf);
 }
 
-function findingOf({ file, line, summary, severity }) {
+function findingOf(reported) {
+  const { file, line, severity, summary, failure_scenario: scenario } = reported;
   if (!file || !SEVERITIES.includes(severity)) {
     throw new Error(
-      `expected a finding with a file and one severity of ${SEVERITIES.join(', ')}, got "${severity}"`
+      `expected a finding with a file and one severity of ${SEVERITIES.join(', ')}, got ${JSON.stringify(reported)}`
     );
   }
-  return { path: file, line, severity, summary };
+  return { path: file, line: Number.isInteger(line) && line > 0 ? line : null, severity, summary, scenario };
 }

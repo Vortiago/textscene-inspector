@@ -1,4 +1,4 @@
-import { localFindings, unreviewedFiles } from '../review-local/reviewLog.mjs';
+import { localFindings, runsOf, unreviewedFiles } from '../review-local/reviewLog.mjs';
 import { section } from './section.mjs';
 import { repeatedKinds, tableFaults } from './tableFaults.mjs';
 
@@ -13,16 +13,15 @@ import { repeatedKinds, tableFaults } from './tableFaults.mjs';
  * @param {import('./tableFaults.mjs').Facts} input.facts
  */
 export function reviewRecord({ tables, githubFindings, log, reviewed: { code, files }, facts }) {
-  const local = localFindings(log);
   const refsWithRow = new Set(tables.findings.rows.map(({ ref }) => ref));
   const paths = files.map(({ path }) => path);
   return {
     unreviewed: unreviewedFiles(log, code, paths),
-    nitsWithNoRow: local.filter(
-      ({ ref, tree, needsRow }) => tree === code.tree && !needsRow && !refsWithRow.has(ref)
+    nitsWithNoRow: localFindings(runsOf(log, code)).filter(
+      ({ ref, needsRow }) => !needsRow && !refsWithRow.has(ref)
     ),
     repeated: repeatedKinds(tables),
-    faults: tableFaults({ tables, reviewFindings: [...githubFindings, ...local], facts }),
+    faults: tableFaults({ tables, reviewFindings: [...githubFindings, ...localFindings(log)], facts }),
   };
 }
 
@@ -42,4 +41,30 @@ export function reviewRecordReport({ unreviewed, nitsWithNoRow, repeated, faults
     section('Kinds of fault found more than once', repeated.map(kindEntry)),
     section('Faults of the tables below', faults),
   ].join('\n');
+}
+
+/**
+ * What keeps a pull request from being ready in the reviews of its head, one sentence each.
+ *
+ * @param {Pick<ReturnType<typeof reviewRecord>, 'unreviewed' | 'faults'>} record
+ * @param {{ head: { sha: string }, pullRequest: { headSha: string }, hasUncommittedChanges: boolean }} change
+ */
+export function reviewGaps({ unreviewed, faults }, { head, pullRequest, hasUncommittedChanges }) {
+  return [
+    [
+      pullRequest.headSha !== head.sha,
+      `The head on GitHub is ${pullRequest.headSha}, and the tables were checked on ${head.sha}. Push or pull first.`,
+    ],
+    [
+      unreviewed.length > 0,
+      'No local review read the whole head: run `pnpm review:local` with the same --base.',
+    ],
+    [faults.length > 0, 'The tables of the state file leave a finding or a case open: see their faults.'],
+    [
+      hasUncommittedChanges,
+      'The tests the tables name ran on uncommitted changes, not on the head: commit or stash first, and keep the --out file outside the repository.',
+    ],
+  ]
+    .filter(([isOpen]) => isOpen)
+    .map(([, gap]) => gap);
 }

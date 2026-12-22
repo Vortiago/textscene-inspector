@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { casesNamed, passedCases, testReference } from './namedTests.mjs';
+import { casesNamed, passedCases, testReference, vitestRuns } from './namedTests.mjs';
 
 describe('testReference', () => {
   it.each([
@@ -17,6 +17,37 @@ describe('testReference', () => {
     ['an option of a command', '`--config=a.test.ts > keeps it`'],
   ])('refuses %s', (_, cell) => {
     expect(testReference(cell)).toBeNull();
+  });
+});
+
+describe('vitestRuns', () => {
+  const reference = (path, name) => ({ path, name });
+  const ENGINE = reference('scripts/godot-ref/run.engine.test.mjs', 'sky');
+
+  it('runs the tests that need Godot with their own configuration', () => {
+    const [plain, engine] = vitestRuns([reference('a.test.ts', 'a'), ENGINE]);
+    expect(plain.at(-1)).toBe('a.test.ts');
+    expect(engine.slice(-3)).toEqual(['--config', 'scripts/godot-ref/vitest.config.ts', ENGINE.path]);
+  });
+
+  it('starts no run with no file, which would run every test', () => {
+    expect(vitestRuns([ENGINE])).toHaveLength(1);
+    expect(vitestRuns([reference('a.test.ts', 'a')])).toHaveLength(1);
+  });
+
+  it('runs a file once, and only the cases that the names match', () => {
+    const [run] = vitestRuns([
+      reference('a.test.ts', 'hooks > keeps (a)'),
+      reference('a.test.ts', 'hooks > keeps b'),
+    ]);
+    const pattern = new RegExp(run[run.indexOf('--testNamePattern') + 1]);
+    const isRun = (fullName) => pattern.test(fullName);
+    expect(['hooks keeps (a)', 'hooks keeps b', 'hooks keeps a'].map(isRun)).toEqual([true, true, false]);
+    expect(run.filter((argument) => argument === 'a.test.ts')).toHaveLength(1);
+  });
+
+  it('starts none for no file at all (edge case)', () => {
+    expect(vitestRuns([])).toEqual([]);
   });
 });
 

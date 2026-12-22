@@ -18,13 +18,13 @@ import { planChecks, STATIC_GATE } from './prePushPlan.mjs';
  */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-/** The trimmed stdout of `git <args>`. A failed command throws, and its stderr stays hidden. */
+/** The stdout of `git <args>`, its end trimmed. A failed command throws, and its stderr stays hidden. */
 export function git(...args) {
   return execFileSync('git', args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     maxBuffer: MAX_OUTPUT_BYTES,
-  }).trim();
+  }).trimEnd();
 }
 
 /**

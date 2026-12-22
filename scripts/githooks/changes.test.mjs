@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNameStatus, planForFiles, readAt, treeHolds } from './changes.mjs';
+import { git, parseNameStatus, planForFiles, readAt, treeHolds } from './changes.mjs';
 import { STATIC_GATE } from './prePushPlan.mjs';
 
 describe('parseNameStatus', () => {
@@ -32,6 +32,20 @@ describe('planForFiles', () => {
 
   it('runs nothing for files no check reads', () => {
     expect(planForFiles({ changed: [], deleted: ['docs/gone.md'] })).toEqual([]);
+  });
+});
+
+describe('git', () => {
+  it('keeps the space before the first word, which is part of a file', () => {
+    expect(git('log', '-1', '--format=%n  a%n')).toBe('\n  a');
+  });
+
+  it('gives an empty string for a command that prints nothing (edge case)', () => {
+    expect(git('diff', 'HEAD', 'HEAD')).toBe('');
+  });
+
+  it('throws on a failed command', () => {
+    expect(() => git('rev-parse', '--verify', 'no-such-revision')).toThrow('no-such-revision');
   });
 });
 

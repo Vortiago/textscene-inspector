@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { groupFiles, parseNumstat } from './fileGroups.mjs';
+import { groupFiles, isReviewed, NOT_REVIEWED, parseNumstat } from './fileGroups.mjs';
 
 const pathsOf = (groups) => groups.map((group) => group.join(' '));
 
@@ -53,5 +54,23 @@ describe('parseNumstat', () => {
 
   it('gives no file for an empty diff (edge case)', () => {
     expect(parseNumstat('')).toEqual([]);
+  });
+});
+
+describe('isReviewed', () => {
+  const bar = readFileSync(new URL('../../REVIEW.md', import.meta.url), 'utf8');
+
+  it.each(NOT_REVIEWED)('leaves out %s, which REVIEW.md names as one to skip', (path) => {
+    expect(bar.split('## What to skip')[1].split('\n## ')[0]).toContain(`\`${path}\``);
+    expect(isReviewed(path)).toBe(false);
+  });
+
+  it('leaves out each file of a skipped folder', () => {
+    expect(isReviewed('scripts/vendor-godot-demos/text-resources/a/b.tres')).toBe(false);
+  });
+
+  it('keeps a file whose path only starts the same (edge case)', () => {
+    expect(isReviewed('packages/a/pnpm-lock.yaml.test.ts')).toBe(true);
+    expect(isReviewed('.claude/rules.md')).toBe(true);
   });
 });

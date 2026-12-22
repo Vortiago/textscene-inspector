@@ -1,4 +1,5 @@
 import { rmSync } from 'node:fs';
+import { dirname } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
@@ -32,6 +33,10 @@ describe('the review log of a branch', () => {
 
 describe('logPathOf', () => {
   it('gives each branch a file of its own', () => {
-    expect(logPathOf('claude/draws')).toMatch(/\.review-local[\\/]claude-draws\.json$/);
+    expect(logPathOf('claude/draws')).not.toBe(logPathOf('claude-draws'));
+  });
+
+  it('puts the file of a branch with a slash in the folder itself (edge case)', () => {
+    expect(dirname(logPathOf('claude/draws'))).toBe(dirname(logPathOf('main')));
   });
 });

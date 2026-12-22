@@ -3,8 +3,7 @@ import { dirname, join } from 'node:path';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
 /** The log of a branch, which git ignores. */
-export const logPathOf = (branch) =>
-  join(REPO_ROOT, '.review-local', `${branch.replaceAll(/[^\w.-]/g, '-')}.json`);
+export const logPathOf = (branch) => join(REPO_ROOT, '.review-local', `${encodeURIComponent(branch)}.json`);
 
 /**
  * @canonical Read the log of a branch's local reviews

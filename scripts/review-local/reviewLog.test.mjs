@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { localFindingOf, localFindings, localReference, logWith, unreviewedFiles } from './reviewLog.mjs';
+import { localFindingOf, localFindings, logWith, runsOf, unreviewedFiles } from './reviewLog.mjs';
 
-const RUN = { tree: 't1', base: 'b1', commit: '0292412aba20edaad97f87a4e85ecff6825136b1' };
+const RUN = {
+  tree: 't1',
+  base: '1148492273aa98b9b7e29a0cc4be45e21fa7f7d5',
+  commit: '0292412aba20edaad97f87a4e85ecff6825136b1',
+};
 const finding = (fields) => ({
   path: 'a/one.ts',
   line: 7,
@@ -42,6 +46,22 @@ describe('unreviewedFiles', () => {
   });
 });
 
+describe('runsOf', () => {
+  const log = logWith([], RUN, group(1, ['a/one.ts'], [finding()]));
+
+  it('gives the run of this exact code, under the commit of its first review', () => {
+    expect(runsOf(log, { ...RUN, commit: 'amended' })).toEqual(log);
+  });
+
+  it('gives none for the same tree against another base', () => {
+    expect(runsOf(log, { ...RUN, base: 'b2' })).toEqual([]);
+  });
+
+  it('gives none for an empty log (edge case)', () => {
+    expect(runsOf([], RUN)).toEqual([]);
+  });
+});
+
 describe('localFindings', () => {
   const findings = [finding(), finding({ line: 9, severity: 'important', isOnAddedLine: false })];
 
@@ -53,17 +73,27 @@ describe('localFindings', () => {
     );
     expect(localFindings(log)).toEqual([
       {
-        ref: '0292412a-2.1',
+        ref: '0292412a-11484922-2.1',
         author: 'the local review',
         place: 'a/one.ts:7',
         commit: RUN.commit,
-        tree: 't1',
         isOnAddedLine: true,
         needsRow: false,
         summary: 'It counts twice.',
       },
-      expect.objectContaining({ ref: '0292412a-2.2', place: 'a/one.ts:9', isOnAddedLine: false }),
+      expect.objectContaining({ ref: '0292412a-11484922-2.2', place: 'a/one.ts:9', isOnAddedLine: false }),
     ]);
+  });
+
+  it('gives two reviews of one commit against two bases references of their own', () => {
+    const other = { ...RUN, base: 'b2b2b2b2b2' };
+    const log = [RUN, other].reduce((runs, code) => logWith(runs, code, group(1, [], [finding()])), []);
+    expect(new Set(localFindings(log).map(({ ref }) => ref)).size).toBe(2);
+  });
+
+  it('places a finding with no line on its file (edge case)', () => {
+    const log = logWith([], RUN, group(1, ['a/one.ts'], [finding({ line: null })]));
+    expect(localFindings(log)[0].place).toBe('a/one.ts');
   });
 
   it.each([
@@ -78,14 +108,13 @@ describe('localFindings', () => {
 
 describe('localFindingOf', () => {
   it('reads the commit a local review read from the reference of its finding', () => {
-    expect(localFindingOf(localReference(RUN.commit, 2, 2))).toEqual({
-      ref: '0292412a-2.3',
+    expect(localFindingOf('0292412a-11484922-2.3')).toEqual({
+      ref: '0292412a-11484922-2.3',
       commit: '0292412a',
-      isOnAddedLine: true,
     });
   });
 
-  it.each(['4985001866', '0292412a', '0292412a-2', 'local'])('refuses %s', (ref) => {
+  it.each(['4985001866', '0292412a', '0292412a-2.3', 'local'])('refuses %s', (ref) => {
     expect(localFindingOf(ref)).toBeUndefined();
   });
 });

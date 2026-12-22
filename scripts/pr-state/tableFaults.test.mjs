@@ -21,10 +21,11 @@ const FACTS = {
   passedCases: new Map([
     ['a/nested.test.ts', ['a render inside a render > keeps a', 'a render inside a render > keeps b']],
   ]),
+  isKnownCommit: () => true,
   isChangedByPullRequest: () => true,
   isChangedSince: () => true,
   isLaterCommit: (commit, sha) => commit !== '46cbf032' && sha === '46cbf032',
-  isLineOnBase: (path, line) => path === 'a/old.ts' && line <= 80,
+  isLineOnMain: (path, line) => path === 'a/old.ts' && line <= 80,
   scripts: ['ref:diff', 'test:perf', 'perf:record', 'build'],
 };
 
@@ -61,8 +62,18 @@ describe('the family table', () => {
     expect(faults).toEqual(['No `## Family` table with the columns Case, Source, Covered by.']);
   });
 
-  it('fails when it holds no case', () => {
-    expect(faultsOf({ rows: { family: [] } })).toEqual(['The `## Family` table holds no case.']);
+  it('fails when it holds no case, and says what a change with no engine code writes', () => {
+    const [fault] = faultsOf({ rows: { family: [] } });
+    expect(fault).toContain('The `## Family` table holds no case');
+    expect(fault).toContain('"does not apply: <reason>"');
+  });
+
+  it('gives the faults of the other rows beside one that does not read', () => {
+    const family = ['| a sky | sky.cpp:12 |', '| a decal | d.cpp:3 | tested later |'];
+    expect(faultsOf({ rows: { family } })).toEqual([
+      expect.stringContaining('Expected 3 filled cells under `## Family`'),
+      expect.stringContaining('"a decal" names no passed test'),
+    ]);
   });
 
   it.each([
@@ -84,7 +95,9 @@ describe('the row of a review finding', () => {
   });
 
   it('is not asked for a small finding of a local review', () => {
-    expect(faultsOf({ rows: {}, comments: [finding('0292412a-1.2', { needsRow: false })] })).toEqual([]);
+    expect(faultsOf({ rows: {}, comments: [finding('0292412a-11484922-1.2', { needsRow: false })] })).toEqual(
+      []
+    );
   });
 
   it('fails when it names no finding of the pull request', () => {
@@ -99,8 +112,17 @@ describe('the row of a review finding', () => {
   });
 
   it('reads a local reference with no log left', () => {
-    const findings = ['| 0292412a-1.2 | the outer draw is lost | nested render | fixed | 46cbf032 |'];
+    const findings = [
+      '| 0292412a-11484922-1.2 | the outer draw is lost | nested render | fixed | 46cbf032 |',
+    ];
     expect(faultsOf({ rows: { findings } })).toEqual([]);
+  });
+
+  it('fails when this clone does not hold the commit the reviewer read, and names it', () => {
+    const facts = { isKnownCommit: () => false };
+    expect(faultsOfRow('fixed | 46cbf032', { facts })).toEqual([
+      '11: this clone does not hold c1, which the reviewer read: run `git fetch origin c1`.',
+    ]);
   });
 
   it('fails on an outcome outside the four', () => {
@@ -161,6 +183,11 @@ describe('a filed finding', () => {
     ]);
   });
 
+  it('passes for a local finding with no log left, which the proof places on main', () => {
+    const findings = [`| 0292412a-11484922-1.2 | a scene is kept | memory | filed | ${PROOF} |`];
+    expect(faultsOf({ rows: { findings } })).toEqual([]);
+  });
+
   it.each(['#2653', '#2653, on main at `a/new.ts:3`', '#2653, on main at `a/old.ts:81`'])(
     'fails with the proof "%s"',
     (proof) => {
@@ -185,8 +212,25 @@ describe('a duplicate finding', () => {
   it('fails for a finding of a later commit: the fix did not hold', () => {
     const comments = [finding('11'), finding('12', { commit: 'c2' })];
     expect(faultsOf({ rows, comments })).toEqual([
-      '12: a duplicate names another finding of the same commit, found "11".',
+      '12: a duplicate names a finding of the same commit that is fixed, declined or filed, found "11".',
     ]);
+  });
+
+  it('fails when it names another duplicate, which proves nothing', () => {
+    const findings = [
+      '| 11 | the outer draw is lost | nested render | duplicate | 12 |',
+      '| 12 | the same | nested render | duplicate | 11 |',
+    ];
+    expect(faultsOf({ rows: { findings }, comments: [finding('11'), finding('12')] })).toHaveLength(2);
+  });
+
+  it('knows the commit of GitHub by the short hash of a local reference (edge case)', () => {
+    const findings = [
+      '| 0292412a-11484922-1.2 | the outer draw is lost | nested render | fixed | 46cbf032 |',
+      '| 12 | the same | nested render | duplicate | 0292412a-11484922-1.2 |',
+    ];
+    const comments = [finding('12', { commit: '0292412aba20edaad97f87a4e85ecff6825136b1' })];
+    expect(faultsOf({ rows: { findings }, comments })).toEqual([]);
   });
 });
 
@@ -229,6 +273,25 @@ describe('a kind with two findings', () => {
     ]);
   });
 
+  it('fails when the kind has two rows, of which only one would count', () => {
+    expect(faultsOf({ rows: { findings, checks: [check, check] }, comments })).toEqual([
+      '"nested render" has two rows under `## Checks`: name one suite that holds each case.',
+    ]);
+  });
+
+  it('asks the check of no commit that this clone does not hold', () => {
+    const facts = {
+      isKnownCommit: (commit) => commit === 'c1',
+      isChangedSince: (commit) => {
+        if (commit !== 'c1') throw new Error(`fatal: bad object ${commit}`);
+        return true;
+      },
+    };
+    expect(faultsOf({ rows: { findings, checks: [check] }, comments, facts })).toEqual([
+      expect.stringContaining('12: this clone does not hold c2'),
+    ]);
+  });
+
   it('leaves out a declined finding, which is no fault', () => {
     const [first] = findings;
     const declined = `| 12 | a nested draw clears it | nested render | declined | ${NESTED} |`;
@@ -258,5 +321,14 @@ describe('repeatedKinds', () => {
       { kind: 'nested render', refs: ['11', '13'], check: NESTED },
       { kind: 'text', refs: ['12', '15'], check: undefined },
     ]);
+  });
+
+  it('gives no kind for a table with no row (edge case)', () => {
+    expect(repeatedKinds(stateTables(stateText({})))).toEqual([]);
+  });
+
+  it('leaves out a row that does not read, which is a fault of its own', () => {
+    const findings = ['| 11 | a | memory | fixed | 46cbf032 |', '| 12 | b | memory | fixed |'];
+    expect(repeatedKinds(stateTables(stateText({ findings })))).toEqual([]);
   });
 });

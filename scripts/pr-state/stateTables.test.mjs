@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handWrittenPart, stateFile, stateTables } from './stateTables.mjs';
+import { handWrittenPart, stateFile, stateTables, withEveryTable } from './stateTables.mjs';
 
 const REPORT = '# Pull request state\n\n- Head: `55a649fd`\n';
 
@@ -12,11 +12,6 @@ const FAMILY = [
 ].join('\n');
 
 describe('handWrittenPart', () => {
-  it('gives the three empty tables before the first report', () => {
-    const { family, findings, checks } = stateTables(handWrittenPart(undefined));
-    expect([family, findings, checks]).toEqual(Array(3).fill({ rows: [], faults: [] }));
-  });
-
   it('gives every word below the report of a state file', () => {
     const notes = `${FAMILY}\n\n## Value check\n\n12 scenes, 0 px over 2/255.\n`;
     const written = stateFile(REPORT, notes);
@@ -27,6 +22,28 @@ describe('handWrittenPart', () => {
   it('gives the whole of a file written by hand before the first report (edge case)', () => {
     const byHand = `# Notes\n\n${FAMILY}\n`;
     expect(handWrittenPart(byHand)).toBe(byHand);
+  });
+
+  it('gives nothing of a file that holds a report alone (edge case)', () => {
+    expect(handWrittenPart(REPORT)).toBe('');
+  });
+});
+
+describe('withEveryTable', () => {
+  it('gives the three empty tables for a file with no word', () => {
+    const { family, findings, checks } = stateTables(withEveryTable(''));
+    expect([family, findings, checks]).toEqual(Array(3).fill({ rows: [], faults: [] }));
+  });
+
+  it('adds the tables that are missing below the words of the file', () => {
+    const text = withEveryTable(`${FAMILY}\n`);
+    expect(text.startsWith(`${FAMILY}\n\n## Review findings\n`)).toBe(true);
+    expect(stateTables(text).checks).toEqual({ rows: [], faults: [] });
+  });
+
+  it('changes no word of a file that holds the three (edge case)', () => {
+    const text = `${withEveryTable(FAMILY)}\n## Value check\n`;
+    expect(withEveryTable(text)).toBe(text);
   });
 });
 
@@ -66,6 +83,26 @@ describe('stateTables', () => {
       'Expected 2 filled cells under `## Checks`, found 2 with 1 filled: | memory |  |',
       'Expected 2 filled cells under `## Checks`, found 3 with 3 filled: | work | `a.test.ts > b` | c |',
     ]);
+  });
+
+  it.each([
+    ['a row of empty cells', '|  |  |'],
+    ['a line with no cell', 'memory: a.test.ts'],
+  ])('gives %s as a fault', (_, row) => {
+    const { checks } = stateTables(['## Checks', '| Kind | Check |', '| --- | --- |', row].join('\n'));
+    expect(checks).toMatchObject({ rows: [], faults: [expect.stringContaining(row)] });
+  });
+
+  it('gives a table with no line below its header as a fault, since Markdown draws no such table', () => {
+    const { checks } = stateTables('## Checks\n| Kind | Check |\n| memory | `a.test.ts > b` |');
+    expect(checks.faults).toEqual(['No `## Checks` table with the columns Kind, Check.']);
+  });
+
+  it('leaves out the words around a table (edge case)', () => {
+    const { checks } = stateTables(
+      '## Checks\n\nOne row each.\n\n| Kind | Check |\n| --- | --- |\n| a | b |\n\nNo more.'
+    );
+    expect(checks).toEqual({ rows: [{ kind: 'a', check: 'b' }], faults: [] });
   });
 
   it('ends a table at the next heading (edge case)', () => {

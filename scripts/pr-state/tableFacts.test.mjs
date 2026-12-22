@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { gitRepository } from '../githooks/gitRepository.testkit.mjs';
 import { stateTables } from './stateTables.mjs';
 import { stateText } from './stateText.testkit.mjs';
-import { gitFacts, namedTestFiles } from './tableFacts.mjs';
+import { gitFacts, testsNamedIn } from './tableFacts.mjs';
 
-describe('namedTestFiles', () => {
-  it('gives the test files of the three tables, once each', () => {
+describe('testsNamedIn', () => {
+  it('gives the tests of the three tables, and none for a cell that names no test', () => {
     const tables = stateTables(
       stateText({
         family: ['| a | a.cpp:1 | `a.test.ts > a` |', '| b | a.cpp:2 | does not apply: b |'],
@@ -12,54 +13,114 @@ describe('namedTestFiles', () => {
         checks: ['| b | `a.test.ts > b` |'],
       })
     );
-    expect(namedTestFiles(tables)).toEqual(['a.test.ts', 'b.test.ts']);
+    expect(testsNamedIn(tables)).toEqual([
+      { path: 'a.test.ts', name: 'a' },
+      { path: 'b.test.ts', name: 'b' },
+      { path: 'a.test.ts', name: 'b' },
+    ]);
+  });
+
+  it('gives none for three empty tables (edge case)', () => {
+    expect(testsNamedIn(stateTables(stateText({})))).toEqual([]);
+  });
+
+  it('gives the tests of the tables that read, when one does not', () => {
+    const text = stateText({ checks: ['| b | `a.test.ts > b` |'] }).replace('## Family', '## Cases');
+    expect(testsNamedIn(stateTables(text))).toEqual([{ path: 'a.test.ts', name: 'b' }]);
   });
 });
 
 describe('gitFacts', () => {
-  /** A git that answers these commands and fails on every other one, as git does for a missing file. */
-  function factsWith(answers) {
-    return gitFacts({ base: 'b1', head: 'h1' }, (...args) => {
-      const answer = answers[args.join(' ')];
-      if (answer === undefined) throw new Error(`git ${args.join(' ')}`);
-      return answer;
-    });
+  /** A pull request of two commits on a main that holds `old.ts`: a reviewer read the first commit. */
+  function pullRequest() {
+    const { git, commit } = gitRepository();
+    const base = commit('old.ts', '\n\none\ntwo\n');
+    git('update-ref', 'refs/remotes/origin/main', base);
+    git('checkout', '-q', '-b', 'topic');
+    const reviewed = commit('a.test.ts');
+    const fix = commit('b.ts');
+    const factsNow = () =>
+      gitFacts({ base: git('merge-base', 'HEAD', 'origin/main'), head: git('rev-parse', 'HEAD') }, git);
+    return { git, commit, base, reviewed, fix, factsNow };
   }
 
-  const changedPathsSince = (commit) => `-c core.quotePath=false diff --name-only --no-renames ${commit} h1`;
+  /** Main moves on by one commit to `file`, and the branch merges it. */
+  function mergeMainWith(file, { git, commit }) {
+    git('checkout', '-q', 'main');
+    git('update-ref', 'refs/remotes/origin/main', commit(file, 'export const isFromMain = true;\n'));
+    git('checkout', '-q', 'topic');
+    git('merge', '-q', '--no-edit', 'main');
+  }
 
-  it('tells a file the change touches from one it leaves alone, from the base or a later commit', () => {
-    const facts = factsWith({
-      [changedPathsSince('b1')]: 'a.ts\nb/ø.ts',
-      [changedPathsSince('c1')]: 'b/ø.ts',
-    });
-    expect(facts.isChangedByPullRequest('a.ts')).toBe(true);
-    expect(facts.isChangedSince('c1', 'a.ts')).toBe(false);
+  it('tells a file the change touches from one it leaves alone', () => {
+    const facts = pullRequest().factsNow();
+    expect(['a.test.ts', 'b.ts', 'old.ts'].map(facts.isChangedByPullRequest)).toEqual([true, true, false]);
+  });
+
+  it('tells a file changed since the finding from one changed before it', () => {
+    const { reviewed, factsNow } = pullRequest();
+    const { isChangedSince } = factsNow();
+    expect(['a.test.ts', 'b.ts'].map((path) => isChangedSince(reviewed, path))).toEqual([false, true]);
+  });
+
+  it('counts no edit that a merge of main brings', () => {
+    const change = pullRequest();
+    mergeMainWith('old.ts', change);
+    expect(change.factsNow().isChangedSince(change.reviewed, 'old.ts')).toBe(false);
+  });
+
+  it('counts a file that the merge itself edits (edge case)', () => {
+    const change = pullRequest();
+    mergeMainWith('old.ts', change);
+    const { git, commit, reviewed, factsNow } = change;
+    commit('a.test.ts', 'export const isResolved = true;\n');
+    git('reset', '-q', '--soft', 'HEAD~1');
+    git('commit', '-q', '--amend', '--no-edit');
+    expect(factsNow().isChangedSince(reviewed, 'a.test.ts')).toBe(true);
   });
 
   it('finds a commit by its short hash among those the change adds after the finding', () => {
-    const facts = factsWith({ 'rev-list h1 ^b1 ^c1': '46cbf0321\n89a96e021' });
-    expect(facts.isLaterCommit('c1', '89a96e02')).toBe(true);
-    expect(facts.isLaterCommit('c1', 'c1c1c1c1')).toBe(false);
+    const { reviewed, fix, factsNow } = pullRequest();
+    const { isLaterCommit } = factsNow();
+    expect(isLaterCommit(reviewed, fix.slice(0, 8))).toBe(true);
+    expect(isLaterCommit(reviewed, reviewed)).toBe(false);
+    expect(isLaterCommit(reviewed, '--all')).toBe(false);
+  });
+
+  it('counts no commit that holds the reviewed change under a new hash', () => {
+    const { git, commit, reviewed, factsNow } = pullRequest();
+    git('checkout', '-q', '-B', 'topic', 'main');
+    commit('c.ts');
+    git('cherry-pick', reviewed);
+    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD'))).toBe(false);
+    expect(factsNow().isLaterCommit(reviewed, git('rev-parse', 'HEAD~1'))).toBe(true);
+  });
+
+  it('knows a commit of this clone by its short hash, and none it does not hold', () => {
+    const { reviewed, factsNow } = pullRequest();
+    expect(factsNow().isKnownCommit(reviewed.slice(0, 8))).toBe(true);
+    expect(factsNow().isKnownCommit('0'.repeat(40))).toBe(false);
+  });
+
+  it('finds each line of a file on main, and none past its end or in a file main lacks', () => {
+    const { isLineOnMain } = pullRequest().factsNow();
+    expect([0, 4, 5].map((line) => isLineOnMain('old.ts', line))).toEqual([false, true, false]);
+    expect(isLineOnMain('a.test.ts', 1)).toBe(false);
+  });
+
+  it('reads main, not the feature branch that a pull request goes into', () => {
+    const { git, reviewed, fix } = pullRequest();
+    const { isLineOnMain } = gitFacts({ base: reviewed, head: fix }, git);
+    expect(isLineOnMain('a.test.ts', 1)).toBe(false);
   });
 
   it('asks git once for the findings of one commit', () => {
-    let asked = 0;
-    const facts = gitFacts({ base: 'b1', head: 'h1' }, () => {
-      asked += 1;
+    const asked = [];
+    const facts = gitFacts({ base: 'b1', head: 'h1' }, (...args) => {
+      asked.push(args);
       return '46cbf0321';
     });
     for (const sha of ['46cbf032', '89a96e02']) facts.isLaterCommit('c1', sha);
-    expect(asked).toBe(1);
-  });
-
-  it('takes no word for a commit (error path)', () => {
-    expect(factsWith({}).isLaterCommit('c1', '--all')).toBe(false);
-  });
-
-  it('finds a line of a file at the base, and none past its end or in a file the base lacks', () => {
-    const facts = factsWith({ 'show b1:a.ts': 'one\ntwo' });
-    expect([0, 2, 3].map((line) => facts.isLineOnBase('a.ts', line))).toEqual([false, true, false]);
-    expect(facts.isLineOnBase('new.ts', 1)).toBe(false);
+    expect(asked.filter((args) => args.includes('rev-list'))).toHaveLength(1);
   });
 });

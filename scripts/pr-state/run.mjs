@@ -15,7 +15,7 @@ import { readReviewLog } from '../review-local/reviewLogFile.mjs';
 import { readIssue } from '../scope-cuts/readIssues.mjs';
 import { UNOWNED_CUT_HINT } from '../scope-cuts/scopeCuts.mjs';
 import { coreTestOnlyExports, KEPT_TEST_ONLY_EXPORTS } from '../testOnlyExports.core.mjs';
-import { passedCases } from './namedTests.mjs';
+import { passedCases, vitestRuns } from './namedTests.mjs';
 import {
   closedIssueNumbers,
   EXEMPTION_TABLES,
@@ -29,9 +29,9 @@ import {
   unownedScopeCutsOf,
 } from './prState.mjs';
 import { parseReviewComments } from './reviewFindings.mjs';
-import { reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
-import { handWrittenPart, stateFile, stateTables } from './stateTables.mjs';
-import { gitFacts, namedTestFiles } from './tableFacts.mjs';
+import { reviewGaps, reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
+import { handWrittenPart, stateFile, stateTables, withEveryTable } from './stateTables.mjs';
+import { gitFacts, testsNamedIn } from './tableFacts.mjs';
 
 /** A pull request into a feature branch passes that branch as `--base`. */
 const DEFAULT_BASE = 'origin/main';
@@ -83,20 +83,26 @@ function writeState(text, file) {
   writeFileSync(file, text);
 }
 
-/** The cases of `files` that pass, read from vitest: a title in the source proves no pass. */
-function runNamedTests(files) {
-  const present = files.filter((path) => existsSync(resolve(REPO_ROOT, path)));
-  if (present.length === 0) return new Map();
+/** Started with node, since a shell of Windows would read the bars of a name pattern as pipes. */
+const VITEST = join(REPO_ROOT, 'node_modules/vitest/vitest.mjs');
+
+function runVitest(args) {
   const directory = mkdtempSync(join(tmpdir(), 'pr-state-'));
   try {
     const results = join(directory, 'vitest.json');
-    const args = ['exec', 'vitest', 'run', '--reporter=json', `--outputFile=${results}`, ...present];
-    const { stderr } = spawnSync('pnpm', args, { cwd: REPO_ROOT, encoding: 'utf8' });
-    if (!existsSync(results)) throw new Error(`run the tests the tables name: ${stderr}`);
+    const command = [VITEST, 'run', '--reporter=json', `--outputFile=${results}`, ...args];
+    const { error, stderr } = spawnSync(process.execPath, command, { cwd: REPO_ROOT, encoding: 'utf8' });
+    if (!existsSync(results)) throw new Error(`run the tests the tables name: ${error?.message ?? stderr}`);
     return passedCases(readFileSync(results, 'utf8'), REPO_ROOT);
   } finally {
     rmSync(directory, { recursive: true });
   }
+}
+
+/** The cases of `references` that pass, read from vitest: a title in the source proves no pass. */
+function runNamedTests(references) {
+  const present = references.filter(({ path }) => existsSync(resolve(REPO_ROOT, path)));
+  return new Map(vitestRuns(present).flatMap((args) => [...runVitest(args)]));
 }
 
 function readReviewRecord({ base, head, pullRequest }, handWritten) {
@@ -108,7 +114,7 @@ function readReviewRecord({ base, head, pullRequest }, handWritten) {
     reviewed: reviewedCode(base.sha, head.sha),
     facts: {
       ...gitFacts({ base: base.sha, head: head.sha }),
-      passedCases: runNamedTests(namedTestFiles(tables)),
+      passedCases: runNamedTests(testsNamedIn(tables)),
       scripts: Object.keys(JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8')).scripts),
     },
   });
@@ -153,17 +159,6 @@ function failOnPullRequestGaps(change) {
   if (unownedScopeCutsOf(change).length > 0) fail(UNOWNED_CUT_HINT);
 }
 
-function failOnReviewGaps({ unreviewed, faults }, { hasUncommittedChanges }) {
-  if (unreviewed.length > 0) {
-    fail('No local review read the whole head: run `pnpm review:local` with the same --base.');
-  }
-  if (faults.length > 0)
-    fail('The tables of the state file leave a finding or a case open: see their faults.');
-  if (hasUncommittedChanges) {
-    fail('The tests the tables name ran on uncommitted changes, not on the head: commit or stash first.');
-  }
-}
-
 function unkeptTestOnlyExports() {
   return coreTestOnlyExports().filter((id) => !KEPT_TEST_ONLY_EXPORTS.includes(id));
 }
@@ -186,14 +181,13 @@ const change = {
   unkeptTestOnlyExports: unkeptTestOnlyExports(),
   pullRequest: values.pr === undefined ? undefined : readPullRequest(values.pr),
 };
-const handWritten = handWrittenPart(
-  values.out !== undefined && existsSync(values.out) ? readFileSync(values.out, 'utf8') : undefined
-);
+const written = values.out !== undefined && existsSync(values.out) ? readFileSync(values.out, 'utf8') : '';
+const handWritten = withEveryTable(handWrittenPart(written));
 const record = change.pullRequest && readReviewRecord(change, handWritten);
 const report = [prStateReport(change), ...(record ? [reviewRecordReport(record)] : [])].join('\n');
 process.stdout.write(report);
 if (values.out !== undefined) writeState(stateFile(report, handWritten), values.out);
 if (change.pullRequest) {
   failOnPullRequestGaps(change);
-  failOnReviewGaps(record, change);
+  reviewGaps(record, change).forEach(fail);
 }

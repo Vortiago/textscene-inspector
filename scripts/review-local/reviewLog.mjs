@@ -1,3 +1,5 @@
+const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-\d+\.\d+$/;
+
 /**
  * The code one local review reads, and the groups of files it has finished.
  *
@@ -11,16 +13,21 @@
 /**
  * @typedef {object} LoggedFinding
  * @property {string} path
- * @property {number} line
+ * @property {number | null} line - null for a finding on the whole file.
  * @property {'important' | 'nit' | 'pre_existing'} severity
  * @property {string} summary
+ * @property {string} [scenario] - the input that shows the fault, with its result.
  * @property {boolean} isOnAddedLine
  */
 
-const readsCodeOf =
-  ({ tree, base }) =>
-  (run) =>
-    run.tree === tree && run.base === base;
+/**
+ * The run of `log` that read this exact code, or none. A new commit message starts no new run.
+ *
+ * @canonical The local review of one exact change
+ * @param {ReviewRun[]} log
+ * @param {Omit<ReviewRun, 'groups'>} code
+ */
+export const runsOf = (log, { tree, base }) => log.filter((run) => run.tree === tree && run.base === base);
 
 /**
  * @param {ReviewRun[]} log
@@ -29,7 +36,7 @@ const readsCodeOf =
  * @returns {ReviewRun[]}
  */
 export function logWith(log, code, group) {
-  const run = log.find(readsCodeOf(code)) ?? { ...code, groups: [] };
+  const [run = { ...code, groups: [] }] = runsOf(log, code);
   const grown = { ...run, groups: [...run.groups, group] };
   return log.includes(run) ? log.with(log.indexOf(run), grown) : [...log, grown];
 }
@@ -40,24 +47,23 @@ export function logWith(log, code, group) {
  * @canonical The files a branch's local reviews have not read
  */
 export function unreviewedFiles(log, code, files) {
-  const read = new Set(log.find(readsCodeOf(code))?.groups.flatMap((group) => group.files));
+  const read = new Set(runsOf(log, code).flatMap(({ groups }) => groups.flatMap((group) => group.files)));
   return files.filter((file) => !read.has(file));
 }
 
-/** `<commit>-<group>.<number>`, what the tables of a state file call a finding of a local review. */
-export const localReference = (commit, index, position) => `${commit.slice(0, 8)}-${index}.${position + 1}`;
-
-const LOCAL_REFERENCE = /^([0-9a-f]{8})-\d+\.\d+$/;
+/** What the tables of a state file call a finding of a local review: see `LOCAL_REFERENCE`. */
+const localReference = ({ commit, base }, index, position) =>
+  `${commit.slice(0, 8)}-${base.slice(0, 8)}-${index}.${position + 1}`;
 
 /**
- * The finding a local reference names, for a row whose log went with its container.
+ * What a local reference says of its finding, for a row whose log went with its container.
  *
  * @canonical The commit behind a local reference
  * @returns {import('../pr-state/reviewFindings.mjs').Finding | undefined}
  */
 export function localFindingOf(ref) {
   const commit = LOCAL_REFERENCE.exec(ref)?.[1];
-  return commit && { ref, commit, isOnAddedLine: true };
+  return commit && { ref, commit };
 }
 
 /**
@@ -65,17 +71,16 @@ export function localFindingOf(ref) {
  *
  * @canonical The findings of a branch's local reviews
  * @param {ReviewRun[]} log
- * @returns {(import('../pr-state/reviewFindings.mjs').Finding & { tree: string, summary: string })[]}
+ * @returns {(import('../pr-state/reviewFindings.mjs').Finding & { summary: string })[]}
  */
 export function localFindings(log) {
-  return log.flatMap(({ commit, tree, groups }) =>
-    groups.flatMap(({ index, findings }) =>
+  return log.flatMap((run) =>
+    run.groups.flatMap(({ index, findings }) =>
       findings.map(({ path, line, severity, summary, isOnAddedLine }, position) => ({
-        ref: localReference(commit, index, position),
+        ref: localReference(run, index, position),
         author: 'the local review',
-        place: `${path}:${line}`,
-        commit,
-        tree,
+        place: line ? `${path}:${line}` : path,
+        commit: run.commit,
         isOnAddedLine,
         needsRow: severity !== 'nit',
         summary,

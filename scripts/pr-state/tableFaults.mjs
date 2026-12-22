@@ -9,10 +9,11 @@ import { localFindingOf } from '../review-local/reviewLog.mjs';
  *
  * @typedef {object} Facts
  * @property {Map<string, string[]>} passedCases - the full name of each passed case, by file.
+ * @property {(commit: string) => boolean} isKnownCommit - whether this clone holds it.
  * @property {(path: string) => boolean} isChangedByPullRequest
  * @property {(commit: string, path: string) => boolean} isChangedSince
  * @property {(commit: string, sha: string) => boolean} isLaterCommit - whether the change adds `sha` later.
- * @property {(path: string, line: number) => boolean} isLineOnBase
+ * @property {(path: string, line: number) => boolean} isLineOnMain
  * @property {string[]} scripts - the names of the root scripts.
  */
 
@@ -22,6 +23,12 @@ const TEXT_KIND = 'text';
 const DOES_NOT_APPLY = /^does not apply: \S/;
 const ISSUE = /^#\d+$/;
 const FILED_ON_MAIN = /^#\d+, on main at `?([\w./-]+):(\d+)`?$/;
+
+const EMPTY_FAMILY =
+  'The `## Family` table holds no case: write one row for each, or one that "does not apply: <reason>".';
+
+/** The outcomes with a proof of their own. A duplicate takes the proof of another row. */
+const PROVEN = ['fixed', 'declined', 'filed'];
 
 /** The root scripts whose output is a measurement. */
 const MEASURES = /^(?:ref|perf):|^(?:test:perf|check:bundle-size)$/;
@@ -40,14 +47,17 @@ const isMeasurement = (proof, { scripts }) => {
 };
 
 function familyFaults({ rows, faults }, facts) {
-  if (faults.length > 0) return faults;
-  if (rows.length === 0) return ['The `## Family` table holds no case.'];
+  if (rows.length + faults.length === 0) return [EMPTY_FAMILY];
   const isCovered = ({ coveredBy }) =>
     DOES_NOT_APPLY.test(coveredBy) || ISSUE.test(coveredBy) || passedCasesOf(coveredBy, facts).length > 0;
-  return rows
+  const uncovered = rows
     .filter((row) => !isCovered(row))
     .map((row) => `"${row.case}" names no passed test, no issue and no "does not apply: <reason>".`);
+  return [...faults, ...uncovered];
 }
+
+/** GitHub gives a whole hash, and a local reference holds the start of one. */
+const isSameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
 /** The fault of a row by its outcome, or null for one whose proof holds. */
 const PROOF_FAULT_OF = {
@@ -64,20 +74,26 @@ const PROOF_FAULT_OF = {
   filed: ({ proof }, { isOnAddedLine }, { facts }) => {
     if (isOnAddedLine) return 'the finding is on a line this pull request adds, so fix it here.';
     const [, path, line] = FILED_ON_MAIN.exec(proof) ?? [];
-    return path && facts.isLineOnBase(path, Number(line))
+    return path && facts.isLineOnMain(path, Number(line))
       ? null
       : `a filed finding names its issue and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
   },
 
-  duplicate: ({ ref, proof }, { commit }, { findingOf }) =>
-    proof !== ref && findingOf(proof)?.commit === commit
+  duplicate: ({ proof }, { commit }, { findingOf, rowOf }) => {
+    const original = PROVEN.includes(rowOf(proof)?.outcome) ? findingOf(proof) : undefined;
+    return original && isSameCommit(original.commit, commit)
       ? null
-      : `a duplicate names another finding of the same commit, found "${proof}".`,
+      : `a duplicate names a finding of the same commit that is fixed, declined or filed, found "${proof}".`;
+  },
 };
+
+const unknownCommitFault = ({ commit }) =>
+  `this clone does not hold ${commit}, which the reviewer read: run \`git fetch origin ${commit}\`.`;
 
 function rowFault(row, context) {
   const finding = context.findingOf(row.ref);
   if (!finding) return 'no review finding has this reference.';
+  if (!context.facts.isKnownCommit(finding.commit)) return unknownCommitFault(finding);
   if (!Object.hasOwn(PROOF_FAULT_OF, row.outcome)) {
     return `expected the outcome fixed, declined, filed or duplicate, found "${row.outcome}".`;
   }
@@ -116,6 +132,12 @@ export function repeatedKinds({ findings, checks }) {
     }));
 }
 
+function secondCheckFaults(rows) {
+  return [...Map.groupBy(rows, kindOf)]
+    .filter(([, checks]) => checks.length > 1)
+    .map(([kind]) => `"${kind}" has two rows under \`## Checks\`: name one suite that holds each case.`);
+}
+
 function checkFault({ kind, refs, check }, { findingOf, facts }) {
   if (check === undefined) return `"${kind}" has ${refs.length} findings and no row under \`## Checks\`.`;
   const cases = passedCasesOf(check, facts).length;
@@ -126,7 +148,10 @@ function checkFault({ kind, refs, check }, { findingOf, facts }) {
   if (!facts.isChangedByPullRequest(path)) {
     return `The check of "${kind}" is ${path}, which this pull request does not change.`;
   }
-  const missed = refs.find((ref) => findingOf(ref) && !facts.isChangedSince(findingOf(ref).commit, path));
+  const missed = refs.find((ref) => {
+    const commit = findingOf(ref)?.commit;
+    return commit && facts.isKnownCommit(commit) && !facts.isChangedSince(commit, path);
+  });
   return missed ? `The check of "${kind}" did not find ${missed}, and ${path} has no change since.` : null;
 }
 
@@ -138,14 +163,19 @@ function checkFault({ kind, refs, check }, { findingOf, facts }) {
  */
 export function tableFaults({ tables, reviewFindings, facts }) {
   const byRef = new Map(reviewFindings.map((finding) => [finding.ref, finding]));
-  const context = { facts, findingOf: (ref) => byRef.get(ref) ?? localFindingOf(ref) };
   const { family, findings, checks } = tables;
+  const context = {
+    facts,
+    findingOf: (ref) => byRef.get(ref) ?? localFindingOf(ref),
+    rowOf: (ref) => findings.rows.find((row) => row.ref === ref),
+  };
   return [
     ...familyFaults(family, facts),
     ...findings.faults,
     ...missingRowFaults(findings.rows, reviewFindings),
     ...findingRowFaults(findings.rows, context),
     ...checks.faults,
+    ...secondCheckFaults(checks.rows),
     ...repeatedKinds(tables)
       .filter(({ kind }) => kind !== TEXT_KIND)
       .map((repeated) => checkFault(repeated, context))

@@ -12,34 +12,49 @@ const TABLES = {
 const END_OF_REPORT =
   '<!-- `pnpm pr:state --out` writes the text above this line again on each run, and keeps the text below it. -->';
 
-const EMPTY_TABLES = Object.values(TABLES)
-  .map(({ heading, columns }) => [heading, '', ...tableLines(Object.values(columns), []), ''].join('\n'))
-  .join('\n');
+const linesOf = (text) => text.split('\n').map((line) => line.trim());
+
+const REPORT_HEADING = '# Pull request state\n';
 
 /** The text of a state file below its report. A file with no report is all written by hand. */
-export function handWrittenPart(stateFile = EMPTY_TABLES) {
+export function handWrittenPart(stateFile) {
   const end = stateFile.indexOf(END_OF_REPORT);
-  return end === -1 ? stateFile : stateFile.slice(end + END_OF_REPORT.length).trimStart();
+  if (end !== -1) return stateFile.slice(end + END_OF_REPORT.length).trimStart();
+  return stateFile.startsWith(REPORT_HEADING) ? '' : stateFile;
+}
+
+const emptyTable = ({ heading, columns }) =>
+  [heading, '', ...tableLines(Object.values(columns), []), ''].join('\n');
+
+/** The hand-written part with an empty table for each one it lacks. */
+export function withEveryTable(handWritten) {
+  const lines = linesOf(handWritten);
+  const missing = Object.values(TABLES).filter(({ heading }) => !lines.includes(heading));
+  return [...(handWritten ? [handWritten] : []), ...missing.map(emptyTable)].join('\n');
 }
 
 /** The text of a state file: the report that each run writes again, then the part that no run changes. */
 export const stateFile = (report, handWritten) => `${report}\n${END_OF_REPORT}\n\n${handWritten}`;
 
-/** The table rows below `heading`, up to the next heading of its level. */
-function rowsBelow(lines, heading) {
+const upTo = (lines, isEnd) => {
+  const end = lines.findIndex(isEnd);
+  return end === -1 ? lines : lines.slice(0, end);
+};
+
+/** The lines of the first table below `heading`, before the next heading of its level. */
+function tableBelow(lines, heading) {
   const start = lines.indexOf(heading);
   if (start === -1) return [];
-  const length = lines.slice(start + 1).findIndex((line) => line.startsWith('## '));
-  return lines
-    .slice(start + 1, length === -1 ? undefined : start + 1 + length)
-    .filter((line) => line.startsWith('|') && !isDivider(line));
+  const words = upTo(lines.slice(start + 1), (line) => line.startsWith('## '));
+  const top = words.findIndex((line) => line.startsWith('|'));
+  return top === -1 ? [] : upTo(words.slice(top), (line) => line === '');
 }
 
 function readTable(lines, { heading, columns }) {
   const names = Object.keys(columns);
   const titles = Object.values(columns).join(', ');
-  const [header, ...body] = rowsBelow(lines, heading);
-  if (!header || splitRow(header).join(', ') !== titles) {
+  const [header = '', divider = '', ...body] = tableBelow(lines, heading);
+  if (splitRow(header).join(', ') !== titles || !isDivider(divider)) {
     return { rows: [], faults: [`No \`${heading}\` table with the columns ${titles}.`] };
   }
   const rows = [];
@@ -64,7 +79,7 @@ function readTable(lines, { heading, columns }) {
  * @param {string} handWritten
  */
 export function stateTables(handWritten) {
-  const lines = handWritten.split('\n').map((line) => line.trim());
+  const lines = linesOf(handWritten);
   return {
     family: readTable(lines, TABLES.family),
     findings: readTable(lines, TABLES.findings),
