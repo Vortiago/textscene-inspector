@@ -70,7 +70,7 @@ const DECALS_WHEN_DRAWN: TemplateEdit = {
   edited: '\tif (sc_draws_decals) {\n\n\t\tuint cluster_decal_offset =',
 };
 
-/** Folds the probe loop as Godot's mobile `sc_reflection_probes` does (`scene_forward_mobile.glsl:1770`). */
+/** Folds the probe loop as the `sc_reflection_probes` of Godot's Mobile renderer does. */
 const PROBES_WHEN_HELD: TemplateEdit = {
   godot: '\t{\n\n\t\tvec4 reflection_accum =',
   edited: '\tif (sc_draws_reflection_probes) {\n\n\t\tvec4 reflection_accum =',

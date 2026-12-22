@@ -214,7 +214,7 @@ export class SceneProbes {
    * @perFrame
    */
   holdsProbes(): boolean {
-    // A hidden probe pairs with no surface (`renderer_scene_cull.cpp:1052`).
+    // `renderer_scene_cull.cpp:1052`
     return this.visibleProbes.length > 0;
   }
 

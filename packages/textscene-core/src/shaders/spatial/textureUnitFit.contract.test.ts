@@ -76,7 +76,7 @@ function renderOf(
           showsOcclusion: isOn(environment.ssao_enabled),
           indirectLight: isOn(environment.ssil_enabled) ? EVERY_SCREEN_SPACE_EFFECT.indirectLight : null,
           reflection: isOn(environment.ssr_enabled) ? EVERY_SCREEN_SPACE_EFFECT.reflection : null,
-          // A default half-size trace leaves the colour pass no resolve (`rendering_server.cpp:3812`).
+          // `rendering_server.cpp:3812`
           resolvesReflection: false,
         }
       : undefined,
@@ -91,13 +91,13 @@ function renderOf(
 function pairedLightsOf(lights: readonly FixtureNode[]): PairedLights | undefined {
   if (lights.length === 0) return undefined;
   return {
-    // `renderer_scene_cull.cpp:1786`: a size alone, with or without a shadow.
+    // `renderer_scene_cull.cpp:1786`
     hasSoftShadows: lights.some(({ properties }) => Number(properties.light_size ?? 0) > 0),
     hasProjector: lights.some(({ properties }) => properties.light_projector !== undefined),
   };
 }
 
-// `light_storage.cpp:676-686`: a blur of 0 is hard however wide the sun, and 1 is the default.
+// `light_storage.cpp:676-686`
 function castsSoftSunShadow({ properties }: FixtureNode): boolean {
   const blur = Number(properties.shadow_blur ?? 1);
   return isOn(properties.shadow_enabled) && Number(properties.light_angular_distance ?? 0) > 0 && blur > 0;
