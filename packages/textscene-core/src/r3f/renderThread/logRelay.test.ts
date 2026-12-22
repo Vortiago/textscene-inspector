@@ -5,13 +5,13 @@ import { logWorkerLines, pageLogAdapter, type LogRelayProtocol } from './logRela
 
 const delivered = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-/** The page's logger, which records each line, and the adapter a worker's logger takes. */
+/** The page's logger, which records each line, the adapter a worker's logger takes, and their channel. */
 function relayed() {
   const page: LogAdapter = { trace: vi.fn(), debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   setLogAdapter(page);
   const channel = channelPair<LogRelayProtocol>();
   logWorkerLines(channel.page);
-  return { page, worker: pageLogAdapter(channel.worker) };
+  return { page, worker: pageLogAdapter(channel.worker), channel };
 }
 
 afterEach(() => setLogAdapter(null));
@@ -29,12 +29,23 @@ describe('the log relay', () => {
     }
   );
 
-  it('sends an Error as its message, and a value with a function as text, as neither need clone', async () => {
+  it('sends an Error as its stack, and a value with a function as text, as neither need clone', async () => {
     const { page, worker } = relayed();
+    const refused = new Error('refused');
 
-    worker.warn('[material] a line', new Error('refused'), { run: () => {} });
+    worker.warn('[material] a line', refused, { run: () => {} });
     await delivered();
 
-    expect(page.warn).toHaveBeenCalledWith('[material] a line', 'refused', '[object Object]');
+    expect(page.warn).toHaveBeenCalledWith('[material] a line', refused.stack, '[object Object]');
+  });
+
+  it('drops a line the worker logs after its channel closes (edge case)', async () => {
+    const { page, worker, channel } = relayed();
+    channel.worker.close();
+
+    worker.warn('[material] a line');
+    await delivered();
+
+    expect(page.warn).not.toHaveBeenCalled();
   });
 });

@@ -14,13 +14,12 @@ export interface LogRelayProtocol {
   worker: { events: { log: LoggedLine }; serves: Record<never, never> };
 }
 
-/** The worker's adapter: only the page sets one, so the page logs each line where it logs its own. */
+/** The worker's adapter: it sends each line to the page, which logs it with its own adapter. */
 export function pageLogAdapter(channel: WorkerChannel<LogRelayProtocol>): LogAdapter {
-  // Text, not the value: a value that holds a function or a node of three throws DataCloneError on the way.
   const relay =
     (level: LogLevel) =>
     (message: string, ...details: unknown[]): void =>
-      channel.send('log', { level, message, details: details.map(logger.messageOf) });
+      channel.send('log', { level, message, details: details.map(detailText) });
   return {
     trace: relay('trace'),
     debug: relay('debug'),
@@ -28,6 +27,11 @@ export function pageLogAdapter(channel: WorkerChannel<LogRelayProtocol>): LogAda
     warn: relay('warn'),
     error: relay('error'),
   };
+}
+
+// Text, not the value: a value that holds a function or a node of three throws DataCloneError on the way.
+function detailText(detail: unknown): string {
+  return detail instanceof Error ? (detail.stack ?? detail.message) : String(detail);
 }
 
 /** Logs each line the worker sends with the page's logger. */
