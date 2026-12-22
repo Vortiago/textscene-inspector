@@ -51,7 +51,7 @@ import {
   DEFAULT_TIME_ROLLOVER_SECONDS,
 } from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
-import { INITIAL_SCAN_STATE, scanValueChunk } from '../godot/variant/valueScan.js';
+import { INITIAL_SCAN_STATE, scanValueChunk, stripLineComment } from '../godot/variant/valueScan.js';
 import { unquoteLiteral } from './utils.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
 import type { ContentScale } from '../nodes/windows/window/contentScale.js';
@@ -143,12 +143,12 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
     const pair = KEY_VALUE.exec(line);
     if (!pair) continue;
     const [, rawKey, firstLine] = pair;
-    const valueLines = [firstLine!.trim()];
+    const valueLines = [stripLineComment(firstLine!).trim()];
     for (
       let state = scanValueChunk(valueLines[0]!, INITIAL_SCAN_STATE);
       state.depth > 0 && at + 1 < lines.length;
     ) {
-      const next = lines[++at]!.trim();
+      const next = stripLineComment(lines[++at]!, state.inString).trim();
       valueLines.push(next);
       state = scanValueChunk(next, state);
     }

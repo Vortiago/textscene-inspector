@@ -207,6 +207,11 @@ describe('parseProjectSettings', () => {
     expect(settings).toEqual({ 'gui/foo': '1' });
   });
 
+  it('reads a value without the comment after it', () => {
+    const settings = parseProjectSettings('[a]\nb=500 ; the booth\nc="x;y";z\nd=[ ; ]\n1]\ne=2');
+    expect(settings).toEqual({ 'a/b': '500', 'a/c': 'x;y', 'a/d': '[\n1]', 'a/e': '2' });
+  });
+
   it('returns null for text that carries no setting at all', () => {
     expect(parseProjectSettings('')).toBeNull();
     expect(parseProjectSettings('not an ini file at all')).toBeNull();
