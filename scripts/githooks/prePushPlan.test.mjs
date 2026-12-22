@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { planChecks, TREE_SCANS } from './prePushPlan.mjs';
 import { findRepoRoot } from '../repoRoot.mjs';
 
@@ -196,6 +196,13 @@ describe('planChecks', () => {
   it.each(TREE_SCANS.flatMap(({ tests }) => tests))('names the tree scan %s, which exists', (test) => {
     expect(existsSync(`${findRepoRoot()}/${test}`)).toBe(true);
   });
+
+  it.each(TREE_SCANS.filter(({ readsTests }) => readsTests).flatMap(({ tests }) => tests))(
+    'has a row in the hook guide for %s, which a change to a test file runs too',
+    (test) => {
+      expect(readFileSync(`${findRepoRoot()}/githooks/README.md`, 'utf8')).toContain(`| \`${test}\` |`);
+    }
+  );
 
   it('runs no tree scan for a change outside the trees they read (edge case)', () => {
     expect(testRunOf(plan(['packages/textscene-core/README.md']))).toEqual([]);

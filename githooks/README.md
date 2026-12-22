@@ -24,10 +24,12 @@ A push also runs each test that scans a whole tree when it changes or deletes a 
 | A comparison sheet, `docs/comparison/` or `README.md`, or a source file of core | `scripts/compare-docs/sheets.test.mjs` |
 | A source file of a package or an app | `scripts/frameGarbage/frameReach.test.mjs` |
 | A tracked file that is not a binary payload | `scripts/godot-source-decoupling.test.mjs` |
+| Code under `src/` of core, the previewer or an app, or under `scripts` | `packages/textscene-core/src/degreeConversion.test.ts` |
 | Code under `packages`, `apps` or `scripts`, or `THIRD-PARTY-NOTICES.md` | `scripts/third-party-notices.test.mjs` |
 | A file in `scripts/visual/scenes/` or `scripts/visual/baselines/` | `scripts/visual/scenes.test.mjs` |
 
-A change to a test file runs only the decoupling and notices scans, because only they read test files.
+A change to a test file runs only the decoupling, degree-conversion and notices scans, because only they
+read test files.
 
 A pushed TypeScript file type-checks its package and every package that depends on it. A change
 in `apps/textscene-web` checks only the web previewer. A change in `packages/textscene-core`
