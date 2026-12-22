@@ -13,8 +13,8 @@ const TAG_LINE = /^@[a-zA-Z]+(?![\w/.-])/;
 
 const CODE_SPAN = /`[^`]*`/g;
 
-/** A cite of a line of the C, C++ or GLSL source of Godot or a library it ships, as FreeType or HarfBuzz. */
-const LINE_CITE = /[\w./-]+\.(?:c|cc|cpp|h|hh|hpp|glsl|inc):\d+(?:-\d+)?\b/g;
+/** A cite of a line of the native, JVM or GLSL source of Godot or a library it ships, as FreeType. */
+const LINE_CITE = /[\w./-]+\.(?:c|cc|cpp|h|hh|hpp|inl|mm|java|kt|glsl|inc):\d+(?:-\d+)?\b/g;
 
 /** A project Godot does not ship, as a driver or a browser: its cite may carry the note that explains it. */
 const OTHER_PROJECT =

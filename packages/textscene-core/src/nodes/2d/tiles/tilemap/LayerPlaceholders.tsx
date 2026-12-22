@@ -8,7 +8,6 @@ import { multiplyModulate } from '../../../../r3f/canvasItemModulate';
 import type { Rgba } from '../../../../godot/math/math';
 import type { SceneTileCell } from '../../../../resources/tileset/sceneTileCells';
 import type { TileSetModel } from '../../../../resources/tileset/types';
-import { groupedBy } from '@textscene/utils/byKey';
 import { ScenePlaceholders } from '../shared/ScenePlaceholders';
 import type { TileMapLayerData } from './types';
 
@@ -21,20 +20,20 @@ interface LayerPlaceholdersProps {
   modulate: Rgba;
 }
 
-/** One pass over the tiles: each tile joins every layer whose cells hold its cell, in tile order. */
+/** The tiles each layer's cells hold, in tile order. */
 function tilesOfEachLayer(
   layers: readonly TileMapLayerData[],
   tiles: readonly SceneTileCell[]
 ): (readonly SceneTileCell[])[] {
-  // Most TileMaps have no scene tile: an index of 100,000 cells takes about 60 ms.
+  // Most TileMaps have no scene tile, and a layer may hold 100,000 cells.
   if (tiles.length === 0) return layers.map(() => tiles);
-  const holdings = layers.flatMap((layer, index) =>
-    [...new Set(layer.cells)].map((cell) => ({ cell, index }))
-  );
-  const layersOfCell = groupedBy(holdings, (holding) => holding.cell);
+  const layersOfCell = new Map(tiles.map((tile) => [tile.cell, new Set<number>()]));
+  layers.forEach((layer, index) => {
+    for (const cell of layer.cells ?? []) layersOfCell.get(cell)?.add(index);
+  });
   const tilesByLayer: SceneTileCell[][] = layers.map(() => []);
   for (const tile of tiles) {
-    for (const { index } of layersOfCell.get(tile.cell) ?? []) tilesByLayer[index]!.push(tile);
+    for (const index of layersOfCell.get(tile.cell)!) tilesByLayer[index]!.push(tile);
   }
   return tilesByLayer;
 }

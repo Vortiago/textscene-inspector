@@ -211,6 +211,10 @@ const CITE_FORMS = [
   ['a line range with prose', '// The loop at label.cpp:272-290 sums the lines.', true],
   ['a FreeType C cite with prose', '// The driver takes the strike first (`ttgload.c:2385`).', true],
   ['a HarfBuzz header cite with prose', '// The shaper skips it here (`hb-ot-layout.hh:120`).', true],
+  ['an Objective-C++ cite with prose', '// Godot asks the font here (font_matcher.mm:40).', true],
+  ['a Java cite with prose', '// Godot reads the insets here (GodotIO.java:120).', true],
+  ['a Kotlin cite with prose', '// The editor starts the game here (GodotEditor.kt:200).', true],
+  ['an inline C++ cite with prose', '// Jolt normalises the axis here (Vec3.inl:80).', true],
   ['a GLSL cite with prose', '// The shader clamps it (scene_forward_clustered.glsl:900).', true],
   [
     'a cite another project names first',

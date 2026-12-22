@@ -26,8 +26,8 @@ Each rule reads one function. These forms pass, by design:
 - A scan whose start a pass assigns to any computed place, as `start = start + step`, counts as a
   resumed scan that walks its text once.
 - A recursion that scans once per call.
-- A scan whose callback is a parameter, or a constant that another call returns, as
-  `list.filter(isWanted)` inside `function f(list, isWanted)`. The rule reads it as a `find` by value.
+- A scan whose callback is a parameter, or that another call returns, as `list.filter(isWanted)`
+  inside `function f(list, isWanted)`, or `list.find(byName(name))`. The rule reads it as a `find` by value.
 - A scan whose callback is a member of a declared name or of `this`, as `list.filter(checks.isWanted)`.
   A member of a global, as `Number.isNaN`, counts as a callback.
 - `work/nested-loop-spends-work` reads a loop's bound from `.length` reads in the bound, its start,
