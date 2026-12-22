@@ -8,7 +8,7 @@ import type { SkeletonModifier3DProperties } from '../skeletonmodifier3d/types';
 /** Written only by the edit of {@link readPhysicalBoneSimulator}. An entry clears with its poses. */
 const globalPosesAtSimulator = perObject((_: BonePoses) => new Map<TscnNode, readonly Transform3D[]>());
 
-/** Its place in the modifier pass, where its bodies read the pose (`physical_bone_simulator_3d.cpp:366`). */
+/** `PhysicalBoneSimulator3D::_process_modification`, `physical_bone_simulator_3d.cpp:366-380` */
 export const readPhysicalBoneSimulator: PoseModifierReader = (node) => {
   if (!(node.properties as SkeletonModifier3DProperties).active) return null;
   return {
@@ -16,7 +16,7 @@ export const readPhysicalBoneSimulator: PoseModifierReader = (node) => {
     // No body simulates here, so the simulator writes no pose back (ADR-0005).
     readsOnly: true,
     edit(poses) {
-      // Every bone, as `_pose_updated` copies each global pose (`physical_bone_simulator_3d.cpp:71-90`).
+      // `_pose_updated`, `physical_bone_simulator_3d.cpp:71-90`
       globalPosesAtSimulator(poses).set(node, poses.globalPoses());
     },
   };

@@ -17,7 +17,7 @@ export function CollisionShape3D({ node, children }: NodeComponentProps) {
 
   const shape = useNodeResource(properties.shape, SHAPE_3D).value;
   const debugColor = properties.debugColor ?? DEFAULT_COLLISION_DEBUG_COLOR;
-  // The literal is sRGB, and the lines blend at its alpha (shape_3d.cpp:112, scene_tree.cpp:1028).
+  // `shape_3d.cpp:112`, `scene_tree.cpp:1028`
   const lineColor = useGodotLinearColor(debugColor);
 
   return (

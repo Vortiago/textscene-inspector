@@ -66,7 +66,7 @@ export function modifierNodesOf(skeleton: LiveLink, tree: LiveTree): ModifierNod
 }
 
 const OWN_SIMULATOR: PoseModifier = { influence: 1, readsOnly: true, edit() {} };
-/** The simulator each Skeleton3D adds as its last child (`skeleton_3d.cpp:274-285`, `:1369-1375`). */
+/** `Skeleton3D::setup_simulator`, `skeleton_3d.cpp:274-285`, `skeleton_3d.cpp:1369-1375` */
 const readOwnSimulator: PoseModifierReader = (skeleton) =>
   (skeleton.properties as Skeleton3DProperties).animatePhysicalBones ? OWN_SIMULATOR : null;
 readOwnSimulator.readsOnly = true;

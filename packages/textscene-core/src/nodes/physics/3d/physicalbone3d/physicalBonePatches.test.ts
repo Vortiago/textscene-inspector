@@ -44,7 +44,7 @@ describe('the placed transform a reader gets for a PhysicalBone3D', () => {
 });
 
 describe('a RemoteTransform3D under a seated PhysicalBone3D', () => {
-  // remote_transform_3d.cpp:118-126 pushes the global transform the body takes on its seat.
+  // `remote_transform_3d.cpp:118-126`
   it('pushes the seat of the body to its remote node', () => {
     const sibling = `[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Simulator/Body"]
 remote_path = NodePath("../../../../Marker")
@@ -55,7 +55,7 @@ remote_path = NodePath("../../../../Marker")
 });
 
 describe('a RemoteTransform3D that targets a PhysicalBone3D', () => {
-  // The body seats on entry, and the relay's push comes after it (remote_transform_3d.cpp:118-126).
+  // `physical_bone_3d.cpp:757-760`, `remote_transform_3d.cpp:118-126`
   it('moves a body that no simulator resets', () => {
     const parts = { simulator: 'active = false\n', bone: B1, sibling: relayTo('Skeleton3D/Simulator/Body') };
     expectPlaced(parts, IDENTITY, [6, -2, -3]);

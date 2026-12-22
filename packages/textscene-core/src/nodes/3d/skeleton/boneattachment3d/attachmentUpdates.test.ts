@@ -167,7 +167,7 @@ bone_idx = 0
     expect(runPass(seatBoneAttachments, tree).get('Root/Rig/Seat0')!.localUnder(null).origin.x).toBe(980);
   });
 
-  // skeleton_3d.cpp:274-285, 1152-1164: the skeleton's own simulator already holds the restore open.
+  // `Skeleton3D::setup_simulator`, `skeleton_3d.cpp:274-285`, `skeleton_3d.cpp:1152-1164`
   it.each(['true', 'false'])('keeps the self-driven pose beside a simulator with active = %s', (active) => {
     const simulator = `[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Rig"]\nactive = ${active}\n`;
     const scene =

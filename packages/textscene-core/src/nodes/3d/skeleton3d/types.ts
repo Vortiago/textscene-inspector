@@ -16,6 +16,6 @@ export interface Skeleton3DProperties extends Node3DProperties {
   showRestOnly: boolean;
   /** Multiplies a bone position that an animation writes (`animation_mixer.cpp:1020-1023`). */
   motionScale: number;
-  /** Activates the simulator a PhysicalBone3D child binds to (`skeleton_3d.cpp:1369-1375`). */
+  /** `Skeleton3D::set_animate_physical_bones`, `skeleton_3d.cpp:1369-1375` */
   animatePhysicalBones: boolean;
 }

@@ -31,7 +31,7 @@ describe('modifiersOf', () => {
     expect(modifiersOf(skeleton, tree, NO_PATCHES).hasPoseWriter).toBe(true);
   });
 
-  // skeleton_3d.cpp:274-285, 1152-1164: the own simulator already keeps the pose backup in Godot.
+  // `Skeleton3D::setup_simulator`, `skeleton_3d.cpp:274-285`, `skeleton_3d.cpp:1152-1164`
   it('counts a simulator as a node in pass order but not as a pose writer', () => {
     const { tree, skeleton } = skeletonWith(
       '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Skeleton3D"]\n'
@@ -67,7 +67,7 @@ describe('modifierNodesOf', () => {
     expect(paths).toEqual(['Root/Skeleton3D/Copy', 'Root/Skeleton3D']);
   });
 
-  // skeleton_3d.cpp:274-285 adds the simulator on entry, and animate_physical_bones only turns it off.
+  // `Skeleton3D::setup_simulator`, `skeleton_3d.cpp:274-285`, `skeleton_3d.cpp:1369-1375`
   it('keeps the own simulator in pass order while animate_physical_bones is off', () => {
     const { tree, skeleton } = skeletonWith(BODY, 'animate_physical_bones = false');
     expect(modifierNodesOf(skeleton, tree).map(({ link }) => link.path)).toEqual(['Root/Skeleton3D']);

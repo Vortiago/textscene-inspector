@@ -157,7 +157,7 @@ const relayPoses: LiveTreeDerivation<
   const solved = () =>
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
   const inventory = relayInventory(tree);
-  // A body seats as it enters the tree, before a relay or attachment reads it (physical_bone_3d.cpp:757-760).
+  // `NOTIFICATION_POST_ENTER_TREE`, `physical_bone_3d.cpp:757-760`
   const followers = withPhysicalBoneEntrySeats(tree, followersOf(inventory, snapshot));
   const mixed = sharesAttachmentTransforms(tree)
     ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)

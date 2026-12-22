@@ -244,7 +244,7 @@ describe('the patches with each PhysicalBone3D at its entry seat', () => {
   });
 });
 
-// physical_bone_simulator_3d.cpp:366-380 resets each bound body on every pass of an active simulator.
+// `PhysicalBoneSimulator3D::_process_modification`, `physical_bone_simulator_3d.cpp:366-380`
 describe('the patches with each body that an active simulator resets', () => {
   function resetPatches(parts: SceneParts, placed: NodePatches): NodePatches {
     const tree = treeOf(scene(parts));

@@ -10,12 +10,13 @@ export interface BoneSimulation {
   /** The bone's parent: a PhysicalBoneSimulator3D, or the Skeleton3D whose own simulator it reaches. */
   parent: LiveLink;
   skeleton: LiveLink;
-  /** An inactive simulator runs no modifier pass (`skeleton_modifier_3d.cpp:119-121`). */
+  /** `SkeletonModifier3D::process_modification`, `skeleton_modifier_3d.cpp:119-121` */
   isActive: boolean;
 }
 
-/** Null where the bone reaches no skeleton (`physical_bone_3d.cpp:1040-1068`, `skeleton_3d.cpp:274-285`). */
+/** Null where the bone reaches no skeleton. */
 export function boneSimulationOf(tree: LiveTree, path: string): BoneSimulation | null {
+  // `PhysicalBone3D::_update_simulator_path`, `physical_bone_3d.cpp:1040-1068`
   const parentPath = parentPathOf(path);
   const parent = parentPath ? tree.at(parentPath) : null;
   if (!parent) return null;

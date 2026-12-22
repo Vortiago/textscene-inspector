@@ -30,7 +30,7 @@ interface PlacedSeat extends BoneSeat {
 
 type AttachmentBindings = ReturnType<typeof attachmentBindings>;
 
-/** A body an active simulator resets each pass, so a clip moves it (`physical_bone_simulator_3d.cpp:366`). */
+/** `PhysicalBoneSimulator3D::_process_modification`, `physical_bone_simulator_3d.cpp:366-380` */
 const follows = (seat: BoneSeat): boolean => seat.posePath !== null;
 
 /** Each PhysicalBone3D seat a clip moves, by live path. Any other body stands where its patch puts it. */
@@ -42,7 +42,7 @@ export const seatPhysicalBones: LiveScenePass<BoneSeat> = (tree, snapshot) => {
   return seats;
 };
 
-/** `placed` with each PhysicalBone3D at the seat it takes on entry (`physical_bone_3d.cpp:757-760`). */
+/** `NOTIFICATION_POST_ENTER_TREE`, `physical_bone_3d.cpp:757-760` */
 export const withPhysicalBoneEntrySeats = (tree: LiveTree, placed: NodePatches): NodePatches =>
   withSeats(
     tree,
@@ -107,7 +107,7 @@ function seatsOver(
       posedByPath.set(skeleton.path, (posed = posedSkeletonOf(skeleton, tree, placed, attachments())));
     return posed;
   };
-  // A simulator binds the first body of each bone in child order (physical_bone_simulator_3d.cpp:138-145).
+  // `physical_bone_simulator_3d.cpp:138-145`
   const boundBones = new Set<string>();
   const binds = (parentPath: string, bone: number): boolean => {
     const key = `${parentPath}\0${bone}`;
@@ -158,7 +158,7 @@ function seatOf(
   // Under a Skeleton3D, the slot is the skeleton's own simulator, the last modifier, so the final pose.
   const atSlot = (pose: BoneSample | null) =>
     globalPoseAtSimulator(posed.posesUnder(pose), parent.step.node, bone);
-  // physical_bone_simulator_3d.cpp:366-380 resets only a bound body, so an unbound one holds its entry seat.
+  // `PhysicalBoneSimulator3D::_process_modification`, `physical_bone_simulator_3d.cpp:366-380`
   const isBound = binds(parent.path, bone);
   const isFollowing = isActive && isBound;
   const entry = localOn(isFollowing ? atSlot(null) : posed.globalPoseBeforeModifiers(bone));

@@ -50,7 +50,7 @@ describe('parseSkeleton3D', () => {
     ).toBe(false);
   });
 
-  // skeleton_3d.cpp:1369-1375 defaults to animating the physical bones.
+  // `Skeleton3D::set_animate_physical_bones`, `skeleton_3d.cpp:1369-1375`
   it.each<[string | undefined, boolean]>([
     ['false', false],
     [undefined, true],
