@@ -3,18 +3,19 @@ import { sourceFileOf } from '../comments/commentBlocks.mjs';
 import { dynamicImportSpecifier, namesModule } from './untestedExports.mjs';
 
 const CASE_CALLS = new Set(['it', 'test']);
+const SUITE_CALLS = new Set(['describe', 'suite']);
 const SKIPPED_CASES = new Set(['skip', 'todo']);
 
-/** For each export of the module at `path`, the local names a test binds it to, and its namespaces. */
+/** The names and namespaces a test binds the module's exports to, and its dynamic imports of it. */
 function bindingsOf(sourceFile, isModule) {
-  const bindings = { locals: new Map(), namespaces: new Set() };
+  const bindings = { locals: new Map(), namespaces: new Set(), imports: new Set() };
   for (const statement of sourceFile.statements) {
     if (ts.isImportDeclaration(statement) && isModule(statement.moduleSpecifier.text))
       bindStaticImport(statement.importClause, bindings);
   }
   const visit = (node) => {
     const specifier = dynamicImportSpecifier(node);
-    if (specifier !== undefined && isModule(specifier)) bindDynamicImport(node.name, bindings);
+    if (specifier !== undefined && isModule(specifier)) bindDynamicImport(node, bindings);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
@@ -31,7 +32,9 @@ function bindStaticImport(clause, { locals, namespaces }) {
 }
 
 /** `const paints = await import(…)` binds a namespace, and `const { mix } = await import(…)` a local. */
-function bindDynamicImport(name, { locals, namespaces }) {
+function bindDynamicImport(declaration, { locals, namespaces, imports }) {
+  const { name } = declaration;
+  imports.add(declaration);
   if (ts.isIdentifier(name)) namespaces.add(name.text);
   if (!ts.isObjectBindingPattern(name)) return;
   for (const element of name.elements)
@@ -44,17 +47,30 @@ const isPropertyName = (node) =>
   (ts.isPropertyAccessExpression(node.parent) || ts.isPropertyAssignment(node.parent)) &&
   node.parent.name === node;
 
-/** A name in a type, as `Mixer` in `let mixer: Mixer`, runs nothing. */
-const isBindingRead = (identifier) => !isPropertyName(identifier) && !ts.isTypeNode(identifier.parent);
+/** A class's `extends` clause, which TypeScript models as a type node, runs its base class. */
+const isClassExtends = (node) =>
+  ts.isExpressionWithTypeArguments(node) &&
+  node.parent.token === ts.SyntaxKind.ExtendsKeyword &&
+  ts.isClassLike(node.parent.parent);
 
-/** The export a node names: a bound local or a namespace property read, unless `own` shadows the name. */
-function exportNamed(node, { locals, namespaces }, own) {
-  if (ts.isIdentifier(node))
-    return isBindingRead(node) && !own.has(node.text) ? locals.get(node.text) : undefined;
-  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
-    const namespace = node.expression.text;
-    return namespaces.has(namespace) && !own.has(namespace) ? node.name.text : undefined;
-  }
+/** A name in a type, as `Mixer` in `let mixer: Mixer`, runs nothing. */
+const isTypePosition = (identifier) => ts.isTypeNode(identifier.parent) && !isClassExtends(identifier.parent);
+
+/** A name a declaration binds, as `mix` in `const { mix } = await import(…)`, reads nothing. */
+const isDeclaredName = (identifier) =>
+  (ts.isVariableDeclaration(identifier.parent) ||
+    ts.isBindingElement(identifier.parent) ||
+    ts.isParameter(identifier.parent)) &&
+  identifier.parent.name === identifier;
+
+const isBindingRead = (identifier) =>
+  !isPropertyName(identifier) && !isDeclaredName(identifier) && !isTypePosition(identifier);
+
+/** The export a node names: a bound local, or a property read of a namespace import. */
+function exportNamed(node, { locals, namespaces }) {
+  if (ts.isIdentifier(node)) return locals.get(node.text);
+  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression))
+    return namespaces.has(node.expression.text) ? node.name.text : undefined;
   return undefined;
 }
 
@@ -64,29 +80,50 @@ const namesBoundBy = (name) =>
     ? [name.text]
     : name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : namesBoundBy(element.name)));
 
-/** The names a node declares within itself, which shadow a helper or an import of the same name. */
-function namesDeclaredIn(root) {
-  const names = new Set();
-  const visit = (node) => {
-    if (
-      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node)) &&
-      node.name
-    )
-      for (const name of namesBoundBy(node.name)) names.add(name);
-    ts.forEachChild(node, visit);
-  };
-  visit(root);
-  return names;
+const declarationsIn = (list) => (list && ts.isVariableDeclarationList(list) ? list.declarations : []);
+
+/** The variables and functions a scope node declares itself: its parameters, statements or loop head. */
+function scopeDeclarations(node) {
+  if (ts.isFunctionLike(node)) return node.parameters;
+  if (ts.isBlock(node))
+    return node.statements.flatMap((statement) =>
+      ts.isVariableStatement(statement)
+        ? declarationsIn(statement.declarationList)
+        : ts.isFunctionDeclaration(statement)
+          ? [statement]
+          : []
+    );
+  if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node))
+    return declarationsIn(node.initializer);
+  if (ts.isCatchClause(node)) return node.variableDeclaration ? [node.variableDeclaration] : [];
+  return [];
+}
+
+/** A name a scope inside `root` declares again, unless a dynamic import in `imports` binds the export. */
+function isShadowed(identifier, root, imports) {
+  // Only the scopes up to `root`: a root that is the name itself, as `it(name, run)`, has none.
+  for (let at = identifier; at !== root;) {
+    at = at.parent;
+    const declarations = scopeDeclarations(at).filter((declaration) => !imports.has(declaration));
+    if (declarations.some(({ name }) => name && namesBoundBy(name).includes(identifier.text))) return true;
+  }
+  return false;
 }
 
 /** The exports a node reaches, directly or through the test file's own helpers in `helpers`. */
 function exportsReached(root, bindings, helpers, found = new Set()) {
-  const own = namesDeclaredIn(root);
   const visit = (node) => {
-    const named = exportNamed(node, bindings, own);
+    const name = ts.isIdentifier(node)
+      ? node
+      : ts.isPropertyAccessExpression(node)
+        ? node.expression
+        : undefined;
+    const isRead =
+      !!name && ts.isIdentifier(name) && isBindingRead(name) && !isShadowed(name, root, bindings.imports);
+    const named = isRead ? exportNamed(node, bindings) : undefined;
     if (named) found.add(named);
-    if (ts.isIdentifier(node) && isBindingRead(node) && !own.has(node.text))
-      for (const name of helperNamed(node, helpers)?.reached ?? []) found.add(name);
+    if (isRead && ts.isIdentifier(node))
+      for (const reached of helperNamed(node, helpers)?.reached ?? []) found.add(reached);
     ts.forEachChild(node, visit);
   };
   visit(root);
@@ -113,7 +150,7 @@ const isAssignment = (node) =>
   node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
   ts.isIdentifier(node.left);
 
-/** Each function or variable the test file declares outside its cases, with the exports its values reach. */
+/** Each function, class or variable a test file declares outside its cases, and the exports it reaches. */
 function helpersOf(sourceFile, bindings) {
   const helpers = new Map();
   const assignments = [];
@@ -122,12 +159,12 @@ function helpersOf(sourceFile, bindings) {
     if (ts.isCallExpression(node) && caseCount(node) > 0) return;
     if (isAssignment(node)) assignments.push(node);
     if (
-      (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) &&
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isVariableDeclaration(node)) &&
       node.name &&
       ts.isIdentifier(node.name)
     ) {
       const named = helpers.get(node.name.text) ?? [];
-      const value = node.body ?? node.initializer;
+      const value = ts.isClassDeclaration(node) ? node : (node.body ?? node.initializer);
       named.push({ scope: scopeOf(node.parent), sources: value ? [value] : [], reached: new Set() });
       helpers.set(node.name.text, named);
     }
@@ -149,24 +186,37 @@ function helpersOf(sourceFile, bindings) {
   return helpers;
 }
 
-/** The `it` or `test` a callee such as `it.only.each` names, unless it skips its cases. */
-function isLiveCaseCall(callee) {
-  let at = callee;
-  while (ts.isPropertyAccessExpression(at)) {
-    if (SKIPPED_CASES.has(at.name.text)) return false;
-    at = at.expression;
-  }
-  return ts.isIdentifier(at) && CASE_CALLS.has(at.text);
+/** The function a call such as `it.only.each([…])(…)` or ``it.each`…`(…)`` names, past its table. */
+function calleeOf({ expression }) {
+  if (ts.isTaggedTemplateExpression(expression)) return expression.tag;
+  return ts.isCallExpression(expression) ? expression.expression : expression;
 }
 
-/** How many cases a call to `it` or `test` declares: each row of its `.each` table, else one. */
-function caseCount(call) {
-  const { expression } = call;
-  if (ts.isTaggedTemplateExpression(expression))
-    return isLiveCaseCall(expression.tag) ? templateTableRows(expression.template) : 0;
-  if (!ts.isCallExpression(expression)) return isLiveCaseCall(expression) ? 1 : 0;
-  return isLiveCaseCall(expression.expression) ? tableRows(expression.arguments[0]) : 0;
+/** Whether `callee`, as `it.only.each`, calls one of `names` with any modifiers. */
+function callsOneOf(callee, names) {
+  let at = callee;
+  while (ts.isPropertyAccessExpression(at)) at = at.expression;
+  return ts.isIdentifier(at) && names.has(at.text);
 }
+
+function isSkipped(callee) {
+  for (let at = callee; ts.isPropertyAccessExpression(at); at = at.expression)
+    if (SKIPPED_CASES.has(at.name.text)) return true;
+  return false;
+}
+
+/** How many times a call to `it` or `describe` runs its body: each row of its `.each` table, else one. */
+function runCount(call) {
+  const { expression } = call;
+  if (isSkipped(calleeOf(call))) return 0;
+  if (ts.isTaggedTemplateExpression(expression)) return templateTableRows(expression.template);
+  return ts.isCallExpression(expression) ? tableRows(expression.arguments[0]) : 1;
+}
+
+const caseCount = (call) => (callsOneOf(calleeOf(call), CASE_CALLS) ? runCount(call) : 0);
+
+const suiteRuns = (node) =>
+  ts.isCallExpression(node) && callsOneOf(calleeOf(node), SUITE_CALLS) ? runCount(node) : 1;
 
 const withoutTypes = (node) =>
   ts.isAsExpression(node) || ts.isSatisfiesExpression(node) ? node.expression : node;
@@ -206,19 +256,21 @@ const caseBody = ({ arguments: args }) =>
   args.findLast((argument) => ts.isFunctionLike(argument)) ??
   (args[1] && ts.isIdentifier(args[1]) ? args[1] : undefined);
 
+/** Each case counts once for each run of the `describe` blocks around it, as `describe.each` repeats. */
 function countCases(sourceFile, bindings, counts) {
   const helpers = helpersOf(sourceFile, bindings);
-  const visit = (node) => {
+  const visit = (node, runs) => {
     const cases = ts.isCallExpression(node) ? caseCount(node) : 0;
     const body = cases ? caseBody(node) : undefined;
     if (!body) {
-      ts.forEachChild(node, visit);
+      const innerRuns = runs * suiteRuns(node);
+      ts.forEachChild(node, (child) => visit(child, innerRuns));
       return;
     }
     for (const name of exportsReached(body, bindings, helpers))
-      if (counts.has(name)) counts.set(name, counts.get(name) + cases);
+      if (counts.has(name)) counts.set(name, counts.get(name) + cases * runs);
   };
-  visit(sourceFile);
+  visit(sourceFile, 1);
 }
 
 /** For each of `exports` of the module at `path`, the cases among `tests` that call it. */

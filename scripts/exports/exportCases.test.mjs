@@ -102,6 +102,21 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(3);
   });
 
+  it('counts a case once for each row of the describe.each table around it', () => {
+    const text = `import { mix } from './paint';
+      describe.each([[1], [2], [3]])('with %s', (a) => {
+        it('mixes', () => expect(mix(a, a)).toBe(2 * a));
+      });`;
+    expect(count(text)).toBe(3);
+  });
+
+  it('counts no case in a skipped describe block', () => {
+    const text = `import { mix } from './paint';
+      describe.skip('mixing', () => { it('mixes', () => expect(mix(1, 2)).toBe(3)); });
+      it('keeps zero', () => expect(mix(0, 0)).toBe(0));`;
+    expect(count(text)).toBe(1);
+  });
+
   it('counts a case whose value a beforeEach assigns from the export', () => {
     const text = `import { mix } from './paint';
       let mixed: number;
@@ -149,6 +164,51 @@ describe('casesCalling', () => {
     const text = `import { mix } from './paint';
       it('mixes locally', () => { const mix = (a: number) => a; expect(mix(1)).toBe(1); });`;
     expect(count(text)).toBe(0);
+  });
+
+  it('counts a case that imports the export dynamically in its own body', () => {
+    const text = `it('mixes', async () => {
+        const { mix } = await import('./paint');
+        expect(mix(1, 2)).toBe(3);
+      });
+      it('mixes fresh', async () => {
+        const fresh = await import('./paint');
+        expect(fresh.mix(1, 2)).toBe(3);
+      });`;
+    expect(count(text)).toBe(2);
+  });
+
+  it('leaves out a case that imports the export dynamically but does not call it', () => {
+    const text = `it('loads', async () => {
+        const { mix } = await import('./paint');
+        expect(1).toBe(1);
+      });`;
+    expect(count(text)).toBe(0);
+  });
+
+  it('counts a case whose body is a helper its describe block declares', () => {
+    const text = `import { mix } from './paint';
+      describe('mixing', () => {
+        const mixes = () => expect(mix(1, 2)).toBe(3);
+        it('mixes', mixes);
+      });`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts a call beside an inner callback whose parameter shares the export name', () => {
+    const text = `import { mix } from './paint';
+      it('mixes', () => {
+        [1].forEach((mix) => expect(mix).toBe(1));
+        expect(mix(1, 2)).toBe(3);
+      });`;
+    expect(count(text)).toBe(1);
+  });
+
+  it('counts a case that subclasses the exported class', () => {
+    const text = `import { Mixer } from './paint';
+      class FakeMixer extends Mixer {}
+      it('mixes', () => expect(new FakeMixer()).toBeDefined());`;
+    expect(count(text, 'Mixer')).toBe(1);
   });
 
   it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {

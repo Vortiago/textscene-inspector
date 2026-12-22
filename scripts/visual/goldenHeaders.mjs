@@ -64,7 +64,7 @@ export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) 
   return errors;
 }
 
-/** The first line of the comment block above the line at `index`, past an entry's lone `{`. */
+/** The trimmed lines of the comment block above the line at `index`, past an entry's lone `{`. */
 function commentLinesAbove(lines, index) {
   let end = index;
   if (lines[end - 1]?.trim() === '{') end -= 1;
