@@ -10,9 +10,9 @@ import * as THREE from 'three';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
-import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
+import { drawRange, restoreDrawnRange, skipDraw } from '../shaders/pipeline/drawnRange';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
-import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
+import { drawnSurfaceLods } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
@@ -75,12 +75,6 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
   return material[(group as ShadowHookGroup)?.materialIndex ?? 0];
 }
 
-/** The skip first: it holds the range the LOD set. */
-function restoreDraw(): void {
-  restoreSkippedDraw();
-  restoreLodDraw();
-}
-
 /**
  * The hooks for one `cast_shadow` rule of one instance. A culled instance draws no colour and
  * casts into no directional shadow (`renderer_scene_cull.cpp:2852,3140`). It still casts into an
@@ -103,10 +97,10 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
-        drawLod(geometry, drawnGroup, lod);
+        drawRange(renderer, geometry, drawnGroup, lod);
       }
     },
-    onAfterRender: restoreDraw,
+    onAfterRender: restoreDrawnRange,
     /** @perFrame */
     onBeforeShadow(renderer, object, _camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
@@ -126,7 +120,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       const drawnGroup = group as unknown as THREE.GeometryGroup;
       const lods = drawnSurfaceLods(geometry, drawnGroup);
       const lod = lods ? instance.pickShadowLod(lods, renderer.domElement.width) : null;
-      if (lod) drawLod(geometry, drawnGroup, lod);
+      if (lod) drawRange(renderer, geometry, drawnGroup, lod);
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
       if (
@@ -136,7 +130,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         return;
       }
     },
-    onAfterShadow: restoreDraw,
+    onAfterShadow: restoreDrawnRange,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
   return hooks;

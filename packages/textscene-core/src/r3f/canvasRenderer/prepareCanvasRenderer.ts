@@ -1,5 +1,3 @@
-/** The one `onCreated` of every canvas: what its renderer needs before its first frame. */
-
 import type { RootState } from '@react-three/fiber';
 import { installTargetCopies } from '../../shaders/uniforms/textureCopies.js';
 import { heldLiveTargetCopy } from '../liveTargets.js';

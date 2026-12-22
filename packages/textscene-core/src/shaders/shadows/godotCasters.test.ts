@@ -6,7 +6,7 @@ import { castGodotShadows } from './godotCasters';
 /** A renderer whose own draw records each call, as three's shadow map makes it after the hook. */
 function recordingRenderer() {
   const ownDraw = vi.fn();
-  const renderer = { renderBufferDirect: ownDraw } as unknown as THREE.WebGLRenderer;
+  const renderer = { render: () => {}, renderBufferDirect: ownDraw } as unknown as THREE.WebGLRenderer;
   return { renderer, ownDraw };
 }
 

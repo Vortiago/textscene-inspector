@@ -9,6 +9,7 @@ import type { Node, NodeFrame } from 'three/webgpu';
 import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
 import { boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
+import { releaseShaderStages, type BuildHook } from './shaderStageRelease.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -48,6 +49,7 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
   refreshAddedAttributes(handler as unknown as GeometryHook);
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
+  releaseShaderStages(handler as unknown as BuildHook);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);

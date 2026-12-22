@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { appendSurfaceLods } from '../../resources/meshes/surfaceLods';
-import { drawLod, drawnSurfaceLods, restoreLodDraw } from './lodDraw';
+import { drawnSurfaceLods } from './lodDraw';
 
 /** Two quads as two surfaces, each with one LOD of one triangle. */
 function twoSurfaces(): THREE.BufferGeometry {
@@ -28,29 +28,5 @@ describe('drawnSurfaceLods', () => {
 
   it('gives none for a geometry with no LODs', () => {
     expect(drawnSurfaceLods(new THREE.BufferGeometry(), null)).toBeUndefined();
-  });
-});
-
-describe('drawLod', () => {
-  it('points the draw range and the group at the LOD until restoreLodDraw', () => {
-    const geometry = twoSurfaces();
-    const group = geometry.groups[0]!;
-
-    drawLod(geometry, group, { edgeLength: 1, start: 12, count: 3 });
-    const drawn = [geometry.drawRange.start, geometry.drawRange.count, group.start, group.count];
-    restoreLodDraw();
-
-    expect(drawn).toEqual([12, 3, 12, 3]);
-    expect([geometry.drawRange.start, geometry.drawRange.count, group.start, group.count]).toEqual([
-      0, 12, 0, 6,
-    ]);
-  });
-
-  it('leaves the geometry alone when no LOD was drawn', () => {
-    const geometry = twoSurfaces();
-
-    restoreLodDraw();
-
-    expect(geometry.drawRange).toEqual({ start: 0, count: 12 });
   });
 });

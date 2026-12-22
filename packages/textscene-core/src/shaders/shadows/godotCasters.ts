@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { castCullOf, drawShadowCaster, shadowCasterOf, surfaceCasterOf } from '../pipeline/shadowCasters.js';
 import { transpiledCasterOf, type CasterLookup } from './transpiledCaster.js';
 import { castsShadowOf } from '../pipeline/castsShadow.js';
-import { restoreSkippedDraw, skipDraw } from '../pipeline/skippedDraw.js';
+import { restoreDrawnRange, skipDraw } from '../pipeline/drawnRange.js';
 
 /** three passes the object and group to a shadow hook, typed as a scene and a group (r187 `:548`). */
 type ShadowHook = NonNullable<THREE.Object3D['onBeforeShadow']>;
@@ -69,5 +69,5 @@ const castGodotShadow: ShadowHook = (
 /** Makes `object`'s transpiled surfaces cast their shadows with their depth variants, as Godot's do. */
 export function castGodotShadows(object: THREE.Object3D): void {
   object.onBeforeShadow = castGodotShadow;
-  object.onAfterShadow = restoreSkippedDraw;
+  object.onAfterShadow = restoreDrawnRange;
 }

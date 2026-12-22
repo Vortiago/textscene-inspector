@@ -52,7 +52,10 @@ function snapshot(mesh: THREE.Mesh, material: THREE.Material, drawn: THREE.Mater
 }
 
 /** The renderer a colour hook skips a draw on: the kit makes three's draw itself. */
-const COLOUR_RENDERER = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+const COLOUR_RENDERER = {
+  render: () => {},
+  renderBufferDirect: () => {},
+} as unknown as THREE.WebGLRenderer;
 
 /** three passes the drawn scene to a colour hook, never null. */
 const COLOUR_SCENE = new THREE.Scene();
@@ -98,6 +101,7 @@ interface OwnDraw {
 function recordingRenderer(draws: OwnDraw[]): THREE.WebGLRenderer {
   const state = new WeakMap<object, Record<string, unknown>>();
   return {
+    render: () => {},
     renderBufferDirect(
       _camera: THREE.Camera,
       _scene: THREE.Scene,

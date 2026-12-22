@@ -296,7 +296,7 @@ function drawPrepassSurfaces(state: PrepassState): void {
   }
 }
 
-/** The surface `drawPrepass` draws, for `drawPendingSurface`. Written only by `drawPrepass`. */
+/** The surface `drawPendingSurface` draws. Written only by `drawPrepass`, which empties it. */
 const pendingSurface = {
   renderer: null as THREE.WebGLRenderer | null,
   scene: null as THREE.Scene | null,
@@ -323,7 +323,15 @@ export function drawPrepass(
   pendingSurface.camera = camera;
   pendingSurface.surface = surface;
   pendingSurface.drawnMaterial = material;
-  around(drawPendingSurface);
+  try {
+    around(drawPendingSurface);
+  } finally {
+    pendingSurface.renderer = null;
+    pendingSurface.scene = null;
+    pendingSurface.camera = null;
+    pendingSurface.surface = null;
+    pendingSurface.drawnMaterial = null;
+  }
 }
 
 /** @perFrame */

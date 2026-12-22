@@ -145,6 +145,16 @@ interface MapsRead {
 
 type ShadowRenderArgs = Parameters<THREE.WebGLShadowMap['render']>;
 
+/**
+ * Empties an argument a pass keeps for its next step, so that it holds no closed scene.
+ * @perFrame
+ */
+function emptyArguments(kept: { lights?: unknown; scene: unknown; camera: unknown }): void {
+  if (kept.lights) kept.lights = undefined;
+  kept.scene = undefined;
+  kept.camera = undefined;
+}
+
 /** The wrap of one renderer's shadow pass: three's pass, then the slot draws, the copies and the readers. */
 class WrappedShadowPass {
   /** True while the readers run: a reader's own render runs this pass again, as part of its step. */
@@ -199,6 +209,7 @@ class WrappedShadowPass {
     casters.scene = scene;
     casters.camera = camera;
     shadowPassHooks().countDraws(this.renderer, this.drawKeptCasters);
+    emptyArguments(casters);
   };
 
   /**
@@ -216,6 +227,7 @@ class WrappedShadowPass {
     mapsDraw.camera = camera;
     mapsDraw.draws = draws;
     shadowPassHooks().runStep(this.renderer, isTimed ? 'Shadows' : null, this.drawMaps, mapsDraw);
+    emptyArguments(mapsDraw);
     if (this.isReading) {
       readMaps(this.readers, scene, camera);
     } else {
@@ -292,6 +304,7 @@ class WrappedShadowPass {
     mapsRead.scene = scene;
     mapsRead.camera = camera;
     shadowPassHooks().runStep(this.renderer, READ_STEP, this.readTimedMaps, mapsRead);
+    emptyArguments(mapsRead);
   }
 
   /** @perFrame */
