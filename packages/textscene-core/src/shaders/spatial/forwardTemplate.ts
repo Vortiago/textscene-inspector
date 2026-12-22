@@ -13,6 +13,7 @@ import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { writeInstanceWords, type DrawnInstance } from './instanceData.js';
 import { drawnRepeatOf } from '../pipeline/repeats/repeatedDraw.js';
+import { MemberRecords } from './memberRecords.js';
 import { multiMeshBits, PACKED_1, readEachDrawnRows } from './multiMesh.js';
 import { NO_GI, prepareLightmapTextures } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
@@ -116,7 +117,11 @@ function readEachDrawnInstance(
       const members = drawnRepeatOf(object);
       if (members) {
         records.start(frame);
-        return writeRepeated(repeatedWordsOf(members), members, records.wordsOf);
+        try {
+          return writeRepeated(repeatedWordsOf(members), members, records.wordsOf);
+        } finally {
+          records.end();
+        }
       }
       writeInstanceWords(drawnWords, instanceOf(object, frame));
       const words = wordsOf(object);
@@ -124,29 +129,6 @@ function readEachDrawnInstance(
       return words;
     }
   );
-}
-
-/** Each member's record of a repeated draw, read through the frame of the draw under way. */
-class MemberRecords {
-  /** The draw's frame with the member as its object. Written only by `start` and `wordsOf`. */
-  private readonly frame = {} as NodeFrame;
-
-  constructor(
-    private readonly drawn: BlockWords,
-    private readonly instanceOf: (object: THREE.Object3D, frame: NodeFrame) => DrawnInstance
-  ) {}
-
-  /** @perFrame */
-  start(frame: NodeFrame): void {
-    Object.assign(this.frame, frame);
-  }
-
-  /** @perFrame */
-  readonly wordsOf = (member: THREE.Object3D): Uint32Array => {
-    this.frame.object = member;
-    writeInstanceWords(this.drawn, this.instanceOf(member, this.frame));
-    return this.drawn.words;
-  };
 }
 
 /**
