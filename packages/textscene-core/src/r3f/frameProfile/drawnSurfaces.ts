@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { isEngineDraw } from '../../shaders/pipeline/engineDraw.js';
+import { repeatedDrawOf } from '../../shaders/pipeline/repeats/repeatedDraw.js';
 
 /** A geometry group: three's typings name it a `Group` (r187 `WebGLRenderLists.d.ts`). */
 export interface DrawGroup {
@@ -30,7 +31,8 @@ function countItems(items: readonly THREE.RenderItem[], counts: DrawnSurfaces): 
     if (!geometry || isEngineDraw(object)) continue;
     const vertices = drawnCount(geometry, group as DrawGroup | null);
     if (vertices <= 0) continue;
-    counts.objects += 1;
+    // Each member of a repeated draw counts (render_forward_clustered.cpp:816).
+    counts.objects += repeatedDrawOf(geometry)?.members.length ?? 1;
     counts.primitives += primitivesOf(object, vertices) * instancesOf(object, geometry);
   }
 }

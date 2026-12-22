@@ -15,6 +15,7 @@ interface RecordedDraw {
 function recordingRenderer(draws: RecordedDraw[], gpu: () => string | null): THREE.WebGLRenderer {
   const gl = { RENDERER: 0x1f01, getParameter: gpu };
   return {
+    domElement: { width: 800 },
     getContext: () => gl,
     renderBufferDirect(
       _camera: THREE.Camera,

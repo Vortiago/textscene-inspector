@@ -418,9 +418,12 @@ export class RenderLightPairs {
     return (this.mask & layers) !== 0;
   }
 
-  /** @perFrame */
-  forBox(box: THREE.Box3, layers: number): PairedLights {
-    return pairedIn(this.candidates, box, layers, this.boxes);
+  /**
+   * The lights paired in `box` on `layers`, as bits of `PAIRED_SOFT_SHADOWS` and `PAIRED_PROJECTOR`.
+   * @perFrame
+   */
+  flagsForBox(box: THREE.Box3, layers: number): number {
+    return pairedFlagsIn(this.candidates, box, layers, this.boxes);
   }
 }
 
@@ -433,28 +436,41 @@ export function pairedLightsOf(
   box: THREE.Box3,
   layers: number
 ): PairedLights {
-  return pairedIn(lights, box, layers);
+  return pairedLightsOfFlags(pairedFlagsIn(lights, box, layers));
+}
+
+/** A paired light with a size. */
+export const PAIRED_SOFT_SHADOWS = 1;
+/** A paired light with a projector. */
+export const PAIRED_PROJECTOR = 2;
+const PAIRED_ALL = PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR;
+
+/** @perFrame */
+export function pairedLightsOfFlags(flags: number): PairedLights {
+  return {
+    hasSoftShadows: (flags & PAIRED_SOFT_SHADOWS) !== 0,
+    hasProjector: (flags & PAIRED_PROJECTOR) !== 0,
+  };
 }
 
 /** @perFrame renderer_scene_cull.cpp:166-185,1786 */
-function pairedIn(
+function pairedFlagsIn(
   lights: readonly PositionalLight[],
   box: THREE.Box3,
   layers: number,
   boxes?: readonly THREE.Box3[]
-): PairedLights {
-  let hasSoftShadows = false;
-  let hasProjector = false;
+): number {
+  let flags = 0;
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
-    const addsSoftShadows: boolean = !hasSoftShadows && light.size > CMP_EPSILON;
-    const addsProjector: boolean = !hasProjector && light.projectorRect !== undefined;
-    if (!(addsSoftShadows || addsProjector) || !(light.cullMask & layers)) continue;
+    const adds =
+      (light.size > CMP_EPSILON ? PAIRED_SOFT_SHADOWS : 0) |
+      (light.projectorRect !== undefined ? PAIRED_PROJECTOR : 0);
+    if (!(adds & ~flags) || !(light.cullMask & layers)) continue;
     const world = boxes ? boxes[index]! : lightBox(light, localBox);
     if (!world.intersectsBox(box)) continue;
-    hasSoftShadows ||= addsSoftShadows;
-    hasProjector ||= addsProjector;
-    if (hasSoftShadows && hasProjector) break;
+    flags |= adds;
+    if (flags === PAIRED_ALL) break;
   }
-  return { hasSoftShadows, hasProjector };
+  return flags;
 }

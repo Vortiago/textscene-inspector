@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { countDrawnSurfaces, primitivesOf, type DrawnSurfaces } from './drawnSurfaces';
 import { ENGINE_DRAW_FLAG } from '../../shaders/pipeline/engineDraw';
+import { RepeatedDraws } from '../../shaders/pipeline/repeats/repeatedDraw';
 
 /** A render list whose opaque part holds `objects` of one scene, each drawn whole, as three pushes them. */
 function listOf(...objects: THREE.Object3D[]): THREE.WebGLRenderList {
@@ -44,6 +45,20 @@ describe('countDrawnSurfaces', () => {
     const opaque = mesh.geometry.groups.map((group) => ({ object: mesh, geometry: mesh.geometry, group }));
     const list = { opaque, transmissive: [], transparent: [] } as unknown as THREE.WebGLRenderList;
     expect(counted(list)).toEqual({ objects: 6, primitives: 12 });
+  });
+
+  it('counts each member of a repeated draw as an object (render_forward_clustered.cpp:816)', () => {
+    const [first, second] = [box(), box()];
+    const run = new RepeatedDraws().take(first.geometry, new THREE.MeshBasicMaterial());
+    run.start(first, 0);
+    run.add(second);
+    const list = {
+      opaque: [{ object: first, geometry: run.geometry, group: null }],
+      transmissive: [],
+      transparent: [],
+    } as unknown as THREE.WebGLRenderList;
+
+    expect(counted(list)).toEqual({ objects: 2, primitives: 24 });
   });
 
   it('counts the transmissive and transparent surfaces too', () => {

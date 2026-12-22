@@ -36,4 +36,10 @@ export class UniformBufferBlock {
   readEachDraw(wordsOf: BlockWordsOf): void {
     this.node.wordsOf = wordsOf;
   }
+
+  /** As `readEachDraw`, where a run of fewer draws than the array holds fills it in part. */
+  readEachRun(wordsOf: BlockWordsOf): void {
+    this.readEachDraw(wordsOf);
+    this.node.takesShortWords = true;
+  }
 }
