@@ -49,7 +49,7 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   // The step tests start a step at the root scene's scope, which the live tree builds once inside.
   'r3f/liveSceneTree.ts#rootScope',
   // No caller reads how many line keys the log relay keeps, and the tests log one line past it.
-  'r3f/renderThread/logRelay.ts#LINE_KEYS_KEPT',
+  'r3f/renderThread/logWorkerLines.ts#LINE_KEYS_KEPT',
   // A host's scene loads through the loader of its provider. Only a test hands a scene a loader it built.
   'r3f/sceneResourcePipeline.ts#adoptLoader',
   // A GLB test tags a material it built with the import it stands for, with no glTF document.

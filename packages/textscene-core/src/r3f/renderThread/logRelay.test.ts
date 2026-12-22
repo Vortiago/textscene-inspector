@@ -1,39 +1,41 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '@textscene/utils/logger';
-import { setLogAdapter, type LogAdapter, type LogLevel } from '@textscene/utils/logger';
-import { channelPair } from './portChannel.testkit';
-import { logWorkerLines, LINE_KEYS_KEPT, pageLogAdapter, type LogRelayProtocol } from './logRelay.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { LogLevel } from '@textscene/utils/logger';
+import { delivered, pageOf } from './logRelay.testkit';
+import { lineKey } from './logRelay.js';
 
-const delivered = () => new Promise((resolve) => setTimeout(resolve, 10));
-
-/** The page's logger, which records each line, and a worker's relayed to it. */
-function relayed() {
-  const page: LogAdapter = { trace: vi.fn(), debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  setLogAdapter(page);
-  return { page, ...workerRelayed() };
+/** The page's logger, which records each line, and a worker relayed to it, each module fresh. */
+async function relayed() {
+  vi.resetModules();
+  const logger = await import('@textscene/utils/logger');
+  const { logWorkerLines } = await import('./logWorkerLines.js');
+  const { pageLogAdapter } = await import('./logRelay.js');
+  const { page, relayWorker } = pageOf({ logger, logWorkerLines, pageLogAdapter });
+  return { page, ...relayWorker() };
 }
 
-/** The adapter a worker's logger takes, its channel to the page, and the stop of its relay. */
-function workerRelayed() {
-  const channel = channelPair<LogRelayProtocol>();
-  const stop = logWorkerLines(channel.page);
-  stops.push(stop);
-  return { worker: pageLogAdapter(channel.worker), channel, stop };
-}
+const failedAt = (stack: string) => Object.assign(new Error('no context'), { stack });
 
-const failedWith = (stack: string) => Object.assign(new Error('no context'), { stack });
+describe('lineKey', () => {
+  it('keys a line on its level, its text and each detail', () => {
+    expect(lineKey('warn', '[material] a line', [16])).not.toBe(lineKey('warn', '[material] a line', [32]));
+  });
 
-const stops: (() => void)[] = [];
-afterEach(() => {
-  stops.splice(0).forEach((stop) => stop());
-  setLogAdapter(null);
+  it('keys an Error by its name and message, as its stack differs between bundles', () => {
+    expect(lineKey('error', '[View] failed', [failedAt('at page.js:1:1')])).toBe(
+      lineKey('error', '[View] failed', [failedAt('at worker.js:1:1')])
+    );
+  });
+
+  it('keys a line apart from a line of another level (edge case)', () => {
+    expect(lineKey('info', '[material] a line', [])).not.toBe(lineKey('warn', '[material] a line', []));
+  });
 });
 
 describe('the log relay', () => {
   it.each<LogLevel>(['trace', 'debug', 'info', 'warn', 'error'])(
     "logs a %s line of the worker at its level with the page's logger",
     async (level) => {
-      const { page, worker } = relayed();
+      const { page, worker } = await relayed();
 
       worker[level]('[material] a line', 'a detail');
       await delivered();
@@ -55,7 +57,7 @@ describe('the log relay', () => {
     ],
     ['no stack (edge case)', undefined, 'Error: refused'],
   ])("sends an Error's name, message and stack for %s", async (_case, stack, sent) => {
-    const { page, worker } = relayed();
+    const { page, worker } = await relayed();
     const refused = Object.assign(new Error('refused'), { stack });
 
     worker.warn('[material] a line', refused);
@@ -65,7 +67,7 @@ describe('the log relay', () => {
   });
 
   it('sends an array or a plain object as JSON, as a clone refuses one that holds a function', async () => {
-    const { page, worker } = relayed();
+    const { page, worker } = await relayed();
 
     worker.warn('[material] a line', [1, 'two'], { units: 16, run: () => {} });
     await delivered();
@@ -74,7 +76,7 @@ describe('the log relay', () => {
   });
 
   it('sends a value that JSON or String refuses as its type, so the line still reaches the page (edge case)', async () => {
-    const { page, worker } = relayed();
+    const { page, worker } = await relayed();
     const cycle: Record<string, unknown> = {};
     cycle.self = cycle;
     const refusesText = new (class {
@@ -90,164 +92,8 @@ describe('the log relay', () => {
   });
 
   it('drops a line the worker logs after its channel closes (edge case)', async () => {
-    const { page, worker, channel } = relayed();
+    const { page, worker, channel } = await relayed();
     channel.worker.close();
-
-    worker.warn('[material] a line');
-    await delivered();
-
-    expect(page.warn).not.toHaveBeenCalled();
-  });
-
-  it("logs no copy of a line the page logged, as the worker's scene runs the page's scene code again", async () => {
-    const { page, worker } = relayed();
-    logger.warn('[Parser] Orphaned node');
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledOnce();
-  });
-
-  it('logs each copy past the lines of that text the page logged', async () => {
-    const { page, worker } = relayed();
-    logger.warn('[Parser] Orphaned node');
-
-    worker.warn('[Parser] Orphaned node');
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledTimes(2);
-  });
-
-  it('logs each line the worker logs twice, when the page logged none of that text', async () => {
-    const { page, worker } = relayed();
-
-    worker.warn('[material] a line');
-    worker.warn('[material] a line');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledTimes(2);
-  });
-
-  it('logs a worker line whose detail differs from a page line of the same text', async () => {
-    const { page, worker } = relayed();
-    logger.error('[ErrorBoundary] render crashed:', new Error('a panel failed'));
-
-    worker.error('[ErrorBoundary] render crashed:', new Error('the scene failed'));
-    await delivered();
-
-    expect(page.error).toHaveBeenCalledTimes(2);
-  });
-
-  it('logs no copy of a page line whose Error has another stack, as each bundle has its own', async () => {
-    const { page, worker } = relayed();
-    logger.error('[View] the view failed to mount', failedWith('Error: no context\n    at page.js:1:1'));
-
-    worker.error('[View] the view failed to mount', failedWith('Error: no context\n    at worker.js:1:1'));
-    await delivered();
-
-    expect(page.error).toHaveBeenCalledOnce();
-  });
-
-  it("logs a line of each worker of the page, though another worker's line of that text came first", async () => {
-    const { page, worker } = relayed();
-    const other = workerRelayed();
-
-    worker.warn('[material] a line');
-    await delivered();
-    other.worker.warn('[material] a line');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledTimes(2);
-  });
-
-  it("lets one worker take a page line, so that another worker's line of that text is logged", async () => {
-    const { page, worker } = relayed();
-    const other = workerRelayed();
-    logger.warn('[Parser] Orphaned node');
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-    other.worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps the page's lines while another relay runs (edge case)", async () => {
-    const { page, worker } = relayed();
-    workerRelayed().stop();
-    logger.warn('[Parser] Orphaned node');
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the page's lines for a later relay when a stop is called twice (edge case)", async () => {
-    const { page, stop } = relayed();
-    stop();
-    stop();
-    const { worker } = workerRelayed();
-    logger.warn('[Parser] Orphaned node');
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledOnce();
-  });
-
-  it("logs the next worker line of a text whose page copy came after the worker's line", async () => {
-    const { page, worker } = relayed();
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-    logger.warn('[Parser] Orphaned node');
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledTimes(3);
-  });
-
-  it('logs a worker line the page logged at another level', async () => {
-    const { page, worker } = relayed();
-    logger.info('[Parser] Orphaned node');
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledOnce();
-  });
-
-  it('forgets the oldest line the page logged past the lines it keeps (edge case)', async () => {
-    const { page, worker } = relayed();
-    logger.warn('[Parser] Orphaned node');
-    for (let line = 0; line < LINE_KEYS_KEPT; line++) logger.info(`[Panel] line ${line}`);
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps a line the page logged again past the lines it logged since the first (edge case)', async () => {
-    const { page, worker } = relayed();
-    logger.warn('[Parser] Orphaned node');
-    for (let line = 1; line < LINE_KEYS_KEPT; line++) logger.info(`[Panel] line ${line}`);
-    logger.warn('[Parser] Orphaned node');
-    logger.info('[Panel] one line more');
-
-    worker.warn('[Parser] Orphaned node');
-    await delivered();
-
-    expect(page.warn).toHaveBeenCalledTimes(2);
-  });
-
-  it('logs nothing the worker sends after its stop (edge case)', async () => {
-    const { page, worker, stop } = relayed();
-    stop();
 
     worker.warn('[material] a line');
     await delivered();
