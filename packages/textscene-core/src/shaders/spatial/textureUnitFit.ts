@@ -132,7 +132,7 @@ function featuresToDrop(render: SpecialisedRender, dropped: number, unitsOver: n
 
 type Writable<T> = { -readonly [Field in keyof T]: T[Field] };
 
-/** The render a spatial's fitted draws write in place, so a fitted draw makes no garbage. */
+/** The render a spatial's fitted draws write in place, so a fit adds no object to a draw. */
 interface FittedRender {
   readonly render: Writable<EverySpecialisedField>;
   readonly screenSpaceEffects: Writable<ScreenSpaceEffects>;
@@ -235,7 +235,7 @@ interface TextureUnitFit {
   render: SpecialisedRender | null;
   /** Written only by `dropNextFeatures`: the texture units of the device that refused a program. */
   limit: number;
-  /** Written only by `fittedRender`, and read before the next draw of the spatial writes it again. */
+  /** Written only by `fittedRender`, and read before the next `fittedRenderOf` of the spatial. */
   readonly fitted: FittedRender;
 }
 
@@ -251,7 +251,7 @@ const renderKeyOf = (render: SpecialisedRender): number =>
   shownFeatures(render) | (render.usesLightmap === true ? LIGHTMAP_KEY : 0);
 
 /**
- * `render` without the features dropped for it, kept as the render the next program of `spatial` builds for.
+ * `render` without its dropped features, which the next call for `spatial` writes over: read it at once.
  * @perFrame
  */
 export function fittedRenderOf(spatial: TranspiledSpatial, render: SpecialisedRender): SpecialisedRender {

@@ -192,7 +192,7 @@ At equal `render_priority`, the opaque sort draws the lower shader id first, the
 A program past the device's texture units drops scene features for its material, in the order of ADR-0125, until it fits. The fixture's ball reads every map but refraction under every Forward+ feature of Godot 4.6.3. So on the 32-unit reference harness, it draws without screen-space reflection (SSR). The floor fits and keeps every feature. The previewer warns once for each set of features that a material drops to fit.
 
 - **Approximated** On a 16-unit device, as Chrome is on Direct3D 11 and on Metal, a material draws without the scene features it drops.
-- **Not drawn** A material draws nothing where one stage of its program, with every feature dropped, needs more units than that stage has. Godot's Forward+ renderer draws it.
+- **Not drawn** Where no drop brings a material's program within the device's units, the fit keeps the features the program had before. The material then draws nothing where one stage of that program passes its own limit. Godot's Forward+ renderer draws it.
 
 ## Linting
 
