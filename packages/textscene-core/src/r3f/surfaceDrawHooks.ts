@@ -1,11 +1,3 @@
-/**
- * Godot surface state that three holds per object, applied per draw group: a billboard's
- * cameras, the node's pose a program reads, the layers a probe's mask meets, shadow-pass membership,
- * the shadow's alpha cut and SHADOWS_ONLY. three calls each before-hook and its
- * after-hook around one group's draw, with that group's material (r187 `WebGLRenderer.js:2171-2196`,
- * `WebGLShadowMap.js:548-566`), so one mesh can mix surfaces the way Godot does.
- */
-
 import * as THREE from 'three';
 import { ProjectedObjects } from '../shaders/pipeline/projectedObjects';
 import type { InstanceBounds } from './sceneCull/instanceBounds';
@@ -44,22 +36,16 @@ export interface DrawnInstance extends CasterBounds {
   /** Whether an occluder hides it from the render in progress, which skips its colour pass alone. */
   readonly isOccluded: boolean;
   readonly bounds?: InstanceBounds;
-  /**
-   * Writes the node's world transform as Godot holds it, which a billboard or `fixed_size` on the
-   * node never moves. False where the object's own pose is the node's.
-   */
-  nodeMatrixWorld(target: THREE.Matrix4): boolean;
   /** The LOD of `lods` this render's colour pass draws, or null for the full surface. */
   pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
   /** The LOD of `lods` this render's shadow passes draw, or null for the full surface. */
   pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
 }
 
-/** An instance with no visibility range, posed by its object alone. */
+/** A standalone object draws without an instance cull. */
 export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   isVisible: true,
   isOccluded: false,
-  nodeMatrixWorld: () => false,
   pickColourLod: () => null,
   pickShadowLod: () => null,
 });

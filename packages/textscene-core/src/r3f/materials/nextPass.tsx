@@ -23,7 +23,8 @@ import {
 import * as THREE from 'three';
 import type { ScopedReference } from '../../resources/reading';
 import { NOTHING_DRAWN, nextPassStep, shadedPassOf } from './nextPassWalk';
-import { extraDrawProps, useExtraDrawRef } from './extraDraw';
+import { extraDrawProps } from './extraDraw';
+import { orderByPass } from './passOrder';
 import { useDrawnGeometry } from './drawnGeometry';
 import { drawnTag } from '../meshes/meshContent';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
@@ -61,6 +62,8 @@ interface ChainDrawBase {
   skeleton?: THREE.Skeleton | null;
   /** The base blends shapes, so a chain draw blends them at the base's weights. */
   blendShapes?: boolean;
+  /** The alpha sort draws this surface after the ones that follow it in the mesh. */
+  laterSurfaces?: number;
   /**
    * The node's `layers` mask, which a decal's and a reflection probe's masks filter on:
    * the chain draw carries the base's own, as Godot draws the same surface again.
@@ -83,6 +86,7 @@ function ChainDraw({
   primitive,
   skeleton,
   blendShapes,
+  laterSurfaces,
   godotLayers,
   shadow,
 }: {
@@ -96,13 +100,12 @@ function ChainDraw({
 } & ChainDrawBase) {
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
   const instanceUniforms = useInstanceUniformsOrNull();
-  const extraDrawRef = useExtraDrawRef();
   const drawRef = useCallback(
     (object: THREE.Object3D | null) => {
       if (object && blendShapes) blendAtParentWeights(object);
-      return extraDrawRef(object);
+      orderByPass(object, laterSurfaces);
     },
-    [extraDrawRef, blendShapes]
+    [laterSurfaces, blendShapes]
   );
   const { Drawn, skin } = drawnElementOf(primitive, skeleton);
   return (
@@ -206,6 +209,7 @@ function NextPassLink(props: PassProps) {
     primitive: props.primitive,
     skeleton: props.skeleton,
     blendShapes: props.blendShapes,
+    laterSurfaces: props.laterSurfaces,
     godotLayers: props.godotLayers,
     shadow: props.shadow,
   };
@@ -254,6 +258,7 @@ export function NextPassChain({
   primitive,
   skeleton,
   blendShapes,
+  laterSurfaces,
   godotLayers,
   shadow,
 }: {
@@ -271,16 +276,7 @@ export function NextPassChain({
   overlayGeometry?: THREE.BufferGeometry;
   /** Renders each pass's own draw when the owner's object is instanced or placed. */
   draw?: ChainDrawFactory;
-  /** The base draws points, so the chain draws do too. */
-  primitive: SurfacePrimitive;
-  /** The skeleton that skins a skinned base's chain links, or null for an unskinned draw. */
-  skeleton?: THREE.Skeleton | null;
-  /** The base blends shapes, so its chain draws blend them too. */
-  blendShapes?: boolean;
-  /** The node's `layers` mask, which its chain draws carry for the decals and probes. */
-  godotLayers: number;
-  shadow: ShadowCastingEffects;
-}) {
+} & ChainDrawBase) {
   // Owners that hold their geometry directly leave the read-back nothing to read: a
   // stable ref keeps the hook whole without one.
   const readBackRef = useRef<THREE.Object3D | null>(null);
@@ -312,6 +308,7 @@ export function NextPassChain({
             primitive={primitive}
             skeleton={skeleton}
             blendShapes={blendShapes}
+            laterSurfaces={laterSurfaces}
             godotLayers={godotLayers}
             shadow={shadow}
           />
@@ -329,6 +326,7 @@ export function NextPassChain({
             primitive,
             skeleton,
             blendShapes,
+            laterSurfaces,
             godotLayers,
             shadow,
           }}

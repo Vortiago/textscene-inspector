@@ -5,12 +5,11 @@
  * them over (`useInstanceDraw`), so a leaf passes only what it draws.
  */
 
-import { useEffect, useLayoutEffect, useMemo, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import type * as THREE from 'three';
 import { useInstanceDraw } from '../visibilityRange/geometryInstance';
 import type { ScopedReference } from '../../resources/reading';
 import { drawnElementOf, NextPassChain } from './nextPass';
-import { ExtraDrawSiteContext } from './extraDraw';
 import { orderByPass } from './passOrder';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
@@ -30,11 +29,6 @@ interface BaseDraw {
    * sorts every draw of this surface after (`orderByPass`). Zero by default.
    */
   laterSurfaces?: number;
-  /**
-   * The object a node billboard or `fixed_size` of the leaf moves, at or above the base draw. The
-   * extra draws then stay at the node's own pose (`extraDraw.ts`). Omitted, nothing moves it.
-   */
-  posedRef?: RefObject<THREE.Object3D | null>;
   /**
    * The geometry `material_overlay` fills, where the base draw holds another: the mesh Godot holds
    * for a leaf whose own material draws a stand-in. Omitted, the overlay shares the base draw's.
@@ -65,16 +59,11 @@ export function InstancePasses(props: InstancePassesProps) {
     skeleton,
     blendShapes,
     laterSurfaces = 0,
-    posedRef,
     ownMaterial,
     overlayGeometry,
     surfaceIndices,
   } = props;
-  const { override, overlay, shadow, layers, instance } = useInstanceDraw();
-  const site = useMemo(
-    () => ({ nodePose: posedRef ? { instance, posedRef } : null, laterSurfaces }),
-    [instance, posedRef, laterSurfaces]
-  );
+  const { override, overlay, shadow, layers } = useInstanceDraw();
   // No dependencies: a rebuilt base draw is a new object. The layout pass sorts it before paint,
   // and the passive pass sorts the first one, whose ref lands after this layout pass.
   const sortBase = () => {
@@ -86,7 +75,7 @@ export function InstancePasses(props: InstancePassesProps) {
   if (drawsOwnMaterial && !overlay) return ownMaterial;
   const sources = overriddenSources(props.sources ?? ONE_SURFACE, override);
   return (
-    <ExtraDrawSiteContext.Provider value={site}>
+    <>
       {drawsOwnMaterial ? (
         ownMaterial
       ) : (
@@ -104,11 +93,12 @@ export function InstancePasses(props: InstancePassesProps) {
         primitive={primitive}
         skeleton={skeleton}
         blendShapes={blendShapes}
+        laterSurfaces={laterSurfaces}
         godotLayers={layers}
         shadow={shadow}
         overlay={overlay}
         overlayGeometry={overlayGeometry}
       />
-    </ExtraDrawSiteContext.Provider>
+    </>
   );
 }

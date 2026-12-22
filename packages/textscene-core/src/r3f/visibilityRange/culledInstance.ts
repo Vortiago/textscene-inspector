@@ -33,7 +33,7 @@ type CulledProperties = Pick<
   | 'ignoresOcclusionCulling'
 >;
 
-/** Scratch for one `isPlaced`, `worldBox` or `isIndexed` call: the cull measures one instance at a time. */
+/** `isPlaced` and `hasIndexableBounds` share scratch space as the cull measures one instance at a time. */
 const nodeMatrix = new THREE.Matrix4();
 const ownBox = new THREE.Box3();
 const ownSize = new THREE.Vector3();
