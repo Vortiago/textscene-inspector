@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import type { UniformNode } from 'three/webgpu';
+import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial } from '../transpileSpatial.js';
 import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
+import type { PositionalLight } from '../positionalLights.js';
+import { lightAt } from '../positionalLights.testkit.js';
 import type { EnvironmentFog } from '../../pipeline/environmentFog.js';
 import type { SceneSky } from '../sceneSky.js';
 import { generatedMaterialProgram } from '../../generatedShader.testkit.js';
@@ -61,10 +63,20 @@ const ORTHOGONAL_SUN: DirectionalLight = {
   shadow: { ...SHADOW, blendSplits: false, splitEnds: [10, 10, 10, 10] },
 };
 
+const OMNI = lightAt(1, 2, 0, {
+  energy: 2,
+  color: new THREE.Color(1, 0.5, 0.25),
+  range: 4,
+  attenuation: 1.5,
+  size: 0.25,
+  specular: 0.75,
+});
+
 function written(
   directionalLights: readonly DirectionalLight[],
   hasEnvironment = true,
-  fog?: EnvironmentFog
+  fog?: EnvironmentFog,
+  positionalLights: readonly PositionalLight[] = []
 ) {
   const spatial = transpileSpatial(LIT, { renderingMethod: 'gl_compatibility' });
   const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
@@ -77,6 +89,7 @@ function written(
     ambientLight: new THREE.Color(0.1, 0.2, 0.3),
     emissiveExposure: 1,
     directionalLights,
+    positionalLights,
     hasEnvironment,
     fog,
   };
@@ -174,6 +187,24 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     const rowMatrix = array('DirectionalShadows.directional_shadows.shadow_matrix1')[6] as THREE.Matrix4;
 
     expect(ownMatrix.elements).toEqual(rowMatrix.elements);
+  });
+
+  it('gives the draw one omni row and an omni_light_count of 1', () => {
+    const { spatial, value, array } = written([], true, undefined, [OMNI]);
+    const { floats, ints } = spatial.blocks.get('OmniLightData')!.node.wordsOf({} as NodeFrame)!;
+
+    expect(value('omni_light_count')).toBe(1);
+    expect(array('omni_light_indices')[0]).toBe(0);
+    expect(value('spot_light_count')).toBe(0);
+    // View space: the camera stands at (0, 1, 3).
+    expect([...floats.slice(0, 4)]).toEqual([1, 1, -3, 1 / 4]);
+    expect([...floats.slice(8, 12)].map((lane) => lane / Math.PI)).toEqual([
+      expect.closeTo(2),
+      expect.closeTo(1),
+      expect.closeTo(0.5),
+      expect.closeTo(1.5 / Math.PI),
+    ]);
+    expect([floats[7], floats[14], ints[19]]).toEqual([0.25, 1.5, 2]);
   });
 
   it('turns every light pass off with no shadowed sun', () => {

@@ -170,9 +170,10 @@ function RootEnvironment({ children }: { children: ReactNode }) {
         {draws3D && <Compositor />}
         <RootEnvironmentLayer authored={authored} />
         <DrawnEnvironments shown={shown} own={own} />
+        {/* First, so the scene's lights pair in the order of a game, which has no preview sun. */}
+        {preview?.sun && <PreviewSun />}
         {children}
         {world === physicalResolution && <PhysicalPreviewAttributes />}
-        {preview?.sun && <PreviewSun />}
       </PassToneMapProvider>
     </WorldOwnEnvironmentContext.Provider>
   );

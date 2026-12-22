@@ -21,6 +21,7 @@ import {
   releaseSceneSuns,
   renderedSuns,
   sceneSuns,
+  surfaceLightEnergy,
   surfaceLightUserData,
 } from './surfaceLight';
 
@@ -288,5 +289,14 @@ describe('renderedSuns', () => {
 
   it('reads no sun outside a render (edge case)', () => {
     expect(renderedSuns()).toEqual([]);
+  });
+});
+
+describe('surfaceLightEnergy', () => {
+  it('reads the declared light_energy, and nothing for a light without one', () => {
+    const light = new THREE.PointLight(0xffffff, 5);
+    expect(surfaceLightEnergy(light)).toBeUndefined();
+    Object.assign(light.userData, surfaceLightUserData({ ...OWN, lightEnergy: -2 }));
+    expect(surfaceLightEnergy(light)).toBe(-2);
   });
 });

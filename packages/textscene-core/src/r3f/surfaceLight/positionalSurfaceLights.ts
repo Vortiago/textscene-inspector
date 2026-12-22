@@ -6,16 +6,19 @@ import {
   type AreaLightShape,
   type PositionalLight,
 } from '../../shaders/spatial/positionalLights.js';
+import { MAX_LIGHTS_PER_OBJECT } from '../../godot/rendering/forwardLimits.js';
 import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { perObject } from '@textscene/utils/perObject';
-import type { SceneLight } from '../../shaders/shadows/directional/lightLists.js';
+import type { HeldLights } from '../../shaders/spatial/packedSpecialisation.js';
+import { isDirectionalLight, type SceneLight } from '../../shaders/shadows/directional/lightLists.js';
 import { readFogLightDeclaration } from '../fog/fogLightDeclaration.js';
 import { readLightSpecularDeclaration } from '../lightSpecular/lightSpecular.js';
 import { readLightSizeDeclaration } from '../lightSize/lightSize.js';
 import { readLightBakeModeDeclaration } from '../lightBakeMode/lightBakeMode.js';
 import { positionalShadowOf } from '../../shaders/shadows/positional/positionalShadowRow.js';
-import { surfaceLightCullMask } from './surfaceLight.js';
+import { countBefore, rankRows } from './pairingOrder.js';
+import { surfaceLightCullMask, surfaceLightEnergy } from './surfaceLight.js';
 import type { Writable } from '../../utils/writable.js';
 import { lightProjectorRect, lightProjectorPlacement } from '../lightProjector/lightProjector.js';
 import { isPointLight, isSpotLight } from '../../shaders/shadows/isLight.js';
@@ -57,6 +60,7 @@ function positionalLightOf(light: OmniOrSpot): SurfaceLightRow {
     isSpot: isSpotLight(light),
     transform: light.matrixWorld.clone(),
     energy: godotEnergyOfIntensity(light.intensity),
+    lightEnergy: surfaceLightEnergy(light),
     color: light.color.clone(),
     range: light.distance,
     // three's decay holds Godot's distance attenuation exponent (`OmniLight3D`, `SpotLight3D`).
@@ -99,30 +103,49 @@ function areaLightOf(light: THREE.RectAreaLight): SurfaceLightRow {
   };
 }
 
-// Publish sets the lights, and each reader below sets its own cache from them. Release clears all.
-const publishedOf = perObject((_scene: THREE.Scene) => ({
-  lights: [] as SurfaceLight[],
+/** Publish sets the lights, and each reader below sets its own cache from them. Release clears all. */
+class PublishedLights {
+  readonly lights: SurfaceLight[] = [];
+  /** `lights` with the visible suns among them, in scene order. */
+  readonly withSuns: THREE.Light[] = [];
+  readonly held: Writable<HeldLights> = { omni: false, spot: false };
   /** The rows as the list sort pairs them. The first draw adds each shadow slot and makes them `rows`. */
-  unplaced: null as SurfaceLightRow[] | null,
-  rows: null as readonly PositionalLight[] | null,
-  pairs: new RenderLightPairs(),
-  sortPairs: new RenderLightPairs(),
-}));
+  unplaced: SurfaceLightRow[] | null = null;
+  rows: readonly PositionalLight[] | null = null;
+  readonly pairs = new RenderLightPairs();
+  readonly sortPairs = new RenderLightPairs();
+  /** How many of `lights` precede each object, written as `sceneLightsBefore` ranks the rows. */
+  readonly lightsBefore = new WeakMap<THREE.Object3D, number>();
+
+  /** @perFrame */
+  hold(lights: readonly SceneLight[]): void {
+    let count = 0;
+    let countWithSuns = 0;
+    this.held.omni = this.held.spot = false;
+    for (let index = 0; index < lights.length; index++) {
+      const { light, isVisible } = lights[index]!;
+      this.held.omni ||= isPointLight(light);
+      this.held.spot ||= isSpotLight(light);
+      if (!isVisible) continue;
+      if (isDirectionalLight(light)) this.withSuns[countWithSuns++] = light;
+      if (!isSurfaceLight(light)) continue;
+      this.withSuns[countWithSuns++] = light;
+      this.lights[count++] = light;
+    }
+    truncate(this.lights, count);
+    truncate(this.withSuns, countWithSuns);
+    this.unplaced = this.rows = null;
+  }
+}
+
+const publishedOf = perObject((_scene: THREE.Scene) => new PublishedLights());
 
 /**
  * The visible omni, spot and area lights of a light pass, which the next render's translated surfaces read.
  * @perFrame
  */
 export function publishScenePositionalLights(scene: THREE.Scene, lights: readonly SceneLight[]): void {
-  const published = publishedOf(scene);
-  let count = 0;
-  for (let index = 0; index < lights.length; index++) {
-    const { light, isVisible } = lights[index]!;
-    if (isVisible && isSurfaceLight(light)) published.lights[count++] = light;
-  }
-  truncate(published.lights, count);
-  published.unplaced = null;
-  published.rows = null;
+  publishedOf(scene).hold(lights);
 }
 
 /**
@@ -140,6 +163,25 @@ export function scenePositionalLights(
   const jobs = gl && jobUploadsOf(gl);
   if (jobs) sourceTextures(rows, published.lights, jobs);
   return (published.rows = rows);
+}
+
+/** @perFrame */
+export function sceneHeldLights(scene: THREE.Scene): HeldLights {
+  return publishedOf(scene).held;
+}
+
+/**
+ * How many rows of `scene` precede `object`, once each has its rank. Zero while every object takes all.
+ * @perFrame
+ */
+export function sceneLightsBefore(scene: THREE.Scene, object: THREE.Object3D): number {
+  const { unplaced, lights, withSuns, lightsBefore } = publishedOf(scene);
+  if (!unplaced || unplaced.length <= MAX_LIGHTS_PER_OBJECT) return 0;
+  if (unplaced[0]!.pairingRank === undefined) {
+    rankRows(unplaced, withSuns);
+    countBefore(lights, scene, lightsBefore);
+  }
+  return lightsBefore.get(object) ?? 0;
 }
 
 /** @perFrame */
@@ -195,7 +237,7 @@ export function sortLightPairs(scene: THREE.Scene): RenderLightPairs {
 /** Clears the lights of `scene` when its light pass stops. */
 export function releaseScenePositionalLights(scene: THREE.Scene): void {
   const published = publishedOf(scene);
-  published.lights = [];
+  published.hold([]);
   published.unplaced = [];
   published.rows = published.unplaced;
   published.pairs.update(published.rows);

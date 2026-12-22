@@ -4,6 +4,15 @@ import type { Node } from 'three/webgpu';
 /** The TSL literal of each type a specialisation constant can have (GLSL 4.60 §4.11). */
 const LITERALS: Record<string, (value: number | boolean) => unknown> = { bool, float, int, uint } as never;
 
+/** The `#define` of a template's `#ifdef` that the constant `name` turns on. */
+export function defineWhile(
+  specialisations: ReadonlyMap<string, Specialisation>,
+  name: string,
+  define: string
+): string {
+  return specialisations.get(name)?.value === true ? `#define ${define}\n` : '';
+}
+
 /** A specialisation constant, folded as a literal: as a uniform, SwiftShader takes minutes (ADR-0088). */
 export class Specialisation {
   /** Each material that reads the constant, told when a binding writes a new value. */

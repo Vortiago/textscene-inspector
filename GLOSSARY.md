@@ -1153,8 +1153,11 @@ Godot's `cluster_buffer`: for each 32-pixel tile, a bit per element that touches
 _Avoid_: "Cluster", which is a run of text characters.
 
 **Light pairing** (`shaders/spatial/positionalLights.ts`):
-The omni and spot lights whose box touches an instance's world box and whose cull mask holds its layers (`renderer_scene_cull.cpp:166-211`). A paired light with a size or a projector turns on that branch of the instance's program.
+The omni and spot lights whose box touches an instance's world box and whose cull mask holds its layers (`renderer_scene_cull.cpp:166-211`). A paired light with a size or a projector turns on that branch of the instance's program. In a gl_compatibility project an instance pairs with at most 8 lights of each type, picked by score and then by **Pairing rank**.
 _Avoid_: "Light culling", which is the cluster's work per fragment.
+
+**Pairing rank** (`r3f/surfaceLight/pairingOrder.ts`):
+The place of a light in the order Godot pairs lights with an object, from the leaf order of its bounding volume tree (`dynamic_bvh.cpp:61-98`).
 
 **Lightmap capture** (`r3f/lightmap/lightmapCaptures.ts`):
 The spherical harmonics a dynamic GeometryInstance3D takes from a LightmapGI's probes at its centre, blended towards each frame's target at `probe_capture_update_speed`.

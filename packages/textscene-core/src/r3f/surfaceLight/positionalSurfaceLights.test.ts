@@ -7,14 +7,18 @@ import { positionalShadowUserData } from '../../shaders/shadows/positional/decla
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
 import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow.js';
 import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
 import { PAIRED_SOFT_SHADOWS } from '../../shaders/spatial/positionalLights.js';
 import {
   publishScenePositionalLights,
   releaseScenePositionalLights,
-  scenePositionalLights,
+  sceneHeldLights,
   sceneLightPairs,
+  sceneLightsBefore,
+  scenePositionalLights,
   sortLightPairs,
 } from './positionalSurfaceLights.js';
+import { surfaceLightUserData } from './surfaceLight.js';
 import { areaLightUserData } from '../areaLight/areaLightFalloff.js';
 
 holdPositionalShadowAtlas({}, 4096);
@@ -75,6 +79,17 @@ describe('scenePositionalLights', () => {
     expect(rowsOf(light)[0]!.specular).toBe(1.5);
   });
 
+  it('reads the declared light_energy beside the energy the intensity holds', () => {
+    const light = new THREE.PointLight(0xffffff, 0);
+    Object.assign(
+      light.userData,
+      surfaceLightUserData({ cullMask: 1, lightsSurfaces: true, lightEnergy: 3 })
+    );
+    const [row] = rowsOf(light);
+
+    expect([row!.energy, row!.lightEnergy]).toEqual([0, 3]);
+  });
+
   it('gives a light with no specular declaration the Light3D default', () => {
     expect(rowsOf(new THREE.PointLight())[0]!.specular).toBe(LIGHT_3D_DEFAULTS.specular);
   });
@@ -102,6 +117,78 @@ describe('scenePositionalLights', () => {
     light.shadow = new AtlasSpotShadow();
 
     expect(rowsOf(slottedShadowLight(light))[0]!.shadow).toBeUndefined();
+  });
+});
+
+describe('sceneHeldLights', () => {
+  it('names the omni and spot lights of the scene', () => {
+    const scene = new THREE.Scene();
+    const heldWith = (...lights: THREE.Light[]) => {
+      publishScenePositionalLights(
+        scene,
+        lights.map((light) => ({ light, isVisible: true }))
+      );
+      return { ...sceneHeldLights(scene) };
+    };
+
+    expect(heldWith(new THREE.PointLight())).toEqual({ omni: true, spot: false });
+    expect(heldWith(new THREE.SpotLight())).toEqual({ omni: false, spot: true });
+    expect(heldWith(new THREE.DirectionalLight())).toEqual({ omni: false, spot: false });
+  });
+
+  it('counts a hidden light, so showing it compiles no program (edge case)', () => {
+    const scene = new THREE.Scene();
+    publishScenePositionalLights(scene, [{ light: new THREE.PointLight(), isVisible: false }]);
+
+    expect(sceneHeldLights(scene)).toEqual({ omni: true, spot: false });
+  });
+});
+
+describe('sceneLightsBefore', () => {
+  /** A scene of `count` lamps in a row, with `object` after the first `before` of them. */
+  function sceneOfLamps(count: number, before: number) {
+    const scene = new THREE.Scene();
+    const object = new THREE.Mesh();
+    const lamps = Array.from({ length: count }, (_, index) => {
+      const lamp = new THREE.PointLight(0xffffff, 1, 5);
+      lamp.position.x = index;
+      return lamp;
+    });
+    scene.add(...lamps.slice(0, before), object, ...lamps.slice(before));
+    return { scene, object };
+  }
+
+  /** What a draw of `object` reads in the next render of `scene`. */
+  function drawnIn(scene: THREE.Scene, object: THREE.Object3D) {
+    scene.updateMatrixWorld(true);
+    publishScenePositionalLights(scene, sceneLights(scene));
+    const rows = scenePositionalLights(scene);
+    return { before: sceneLightsBefore(scene, object), ranks: rows.map((row) => row.pairingRank) };
+  }
+
+  it('counts the lamps before the object, and ranks every lamp', () => {
+    const { scene, object } = sceneOfLamps(9, 4);
+    const { before, ranks } = drawnIn(scene, object);
+
+    expect(before).toBe(4);
+    expect([...ranks].sort((a, b) => a! - b!)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('counts again once the object moves past a lamp that keeps its place among the lamps', () => {
+    const { scene, object } = sceneOfLamps(9, 4);
+    drawnIn(scene, object);
+    scene.children.splice(4, 1);
+    scene.children.splice(5, 0, object);
+
+    expect(drawnIn(scene, object).before).toBe(5);
+  });
+
+  it('ranks no lamp while an object takes them all (edge case)', () => {
+    const { scene, object } = sceneOfLamps(8, 4);
+    const { before, ranks } = drawnIn(scene, object);
+
+    expect(before).toBe(0);
+    expect(ranks).toEqual(Array.from({ length: 8 }, () => undefined));
   });
 });
 

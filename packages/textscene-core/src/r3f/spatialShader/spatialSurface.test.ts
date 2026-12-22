@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { drawnMaterialsOf, surfaceAtlasInputs, withGodotSurface } from './spatialSurface';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
@@ -117,6 +118,30 @@ describe('surfaceAtlasInputs', () => {
     const box = readWhileDrawing([0, 10], ([first]) => surfaceAtlasInputs.bounds(first!)!.clone());
 
     expect([box.min.x, box.max.x]).toEqual([-0.5, 10.5]);
+  });
+
+  /** A unit box drawn by an instance that covers `instanceBox`. */
+  function drawnByInstance(instanceBox: THREE.Box3): THREE.Mesh {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+    mesh.onBeforeRender = () => {};
+    setRepeatInstance(mesh.onBeforeRender, {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (target) => void target.copy(instanceBox),
+    });
+    return mesh;
+  }
+
+  it('bounds a draw by its whole instance, which can draw more than one surface', () => {
+    const instanceBox = new THREE.Box3(new THREE.Vector3(-3, 0, -1), new THREE.Vector3(5, 2, 1));
+
+    expect(surfaceAtlasInputs.bounds(drawnByInstance(instanceBox))).toEqual(instanceBox);
+  });
+
+  it('bounds a draw by its own geometry while its instance has no box', () => {
+    const box = surfaceAtlasInputs.bounds(drawnByInstance(new THREE.Box3()))!;
+
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 0.5]);
   });
 
   it("gives a repeated draw every member's layers", () => {

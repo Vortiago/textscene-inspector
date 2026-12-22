@@ -53,7 +53,7 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 /** What the packed constants read from a render. */
 export interface SpecialisedRender extends Pick<
   SpatialScene,
-  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals'
+  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals' | 'heldLights'
 > {
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
@@ -71,6 +71,12 @@ export interface SpecialisedRender extends Pick<
 export type EverySpecialisedField = {
   [Field in keyof Required<SpecialisedRender>]: SpecialisedRender[Field];
 };
+
+/** The light types a scene holds, shown in the render or not, so a flickering light changes no program. */
+export interface HeldLights {
+  readonly omni: boolean;
+  readonly spot: boolean;
+}
 
 /** Whether a light an instance pairs with has a size or a projector (`renderer_scene_cull.cpp:198-211`). */
 export interface PairedLights {

@@ -9,7 +9,7 @@ import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import { bindVolumetricFog, FOG_BINDINGS, VOLUMETRIC_FOG_BINDINGS } from './fogBindings.js';
 import type { SkyVolumetricFog } from '../sky/skyBindings.js';
-import { PACKED_SPECIALISATIONS, type SpecialisedRender } from './packedSpecialisation.js';
+import { PACKED_SPECIALISATIONS, type HeldLights, type SpecialisedRender } from './packedSpecialisation.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 import {
   DEPTH_PREPASS_OPAQUE_THRESHOLD,
@@ -46,6 +46,15 @@ import {
   type PositionalShadowAtlasTextures,
 } from './positionalShadows.js';
 
+/** What decides which lights light an object in Compatibility. Read in a lit colour draw alone. */
+export interface PairedObject {
+  /** The world box of its whole instance. */
+  readonly box: THREE.Box3;
+  readonly layers: number;
+  /** How many of `positionalLights` precede it in the scene. */
+  readonly lightsBefore: number;
+}
+
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
   readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
@@ -76,6 +85,10 @@ export interface SpatialScene {
   readonly backBuffers?: BackBufferTextures;
   /** The omni, spot and area lights the render shows, a new array for each render, none when left out. */
   readonly positionalLights?: readonly PositionalLight[];
+  /** The omni and spot lights the scene holds, which Compatibility folds. Both types when left out. */
+  readonly heldLights?: HeldLights;
+  /** The drawn object, for Compatibility's light pairing. One that every light reaches when left out. */
+  readonly pairedObject?: PairedObject;
   /** The textures the area lights read, left out when the render shows no area light. */
   readonly areaLightTextures?: AreaLightTextures;
   /** The atlas every positional shadow's slot lies in, left out when no light has a shadow. */

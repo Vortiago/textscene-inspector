@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { variant } from '../../../godot/variant/value/variant.js';
 import { generatedMaterialProgram } from '../../generatedShader.testkit.js';
+import { GlobalShaderUniforms } from '../../uniforms/globalShaderUniforms.js';
+import { MIN_UNIFORM_BLOCKS, uniformBlocksOf } from '../../template/programLimits.testkit.js';
 import { Specialisation } from '../../template/specialisation.js';
 import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
 import { FogMode } from '../../../godot/rendering/environment/depthFog.js';
@@ -127,6 +130,8 @@ describe("a gl_compatibility material's program key", () => {
         directionalLights: [{ ...SHADOWED_SUN, shadow: undefined }],
       },
     ],
+    ['no omni light', { ...NO_SUN, heldLights: { omni: false, spot: true } }],
+    ['no spot light', { ...NO_SUN, heldLights: { omni: true, spot: false } }],
   ])('takes %s from the render it keys for, before any draw', (_name, render) => {
     const spatial = compatibility();
     const keyFor = (specialised: Parameters<typeof specialiseSpatial>[1]) => {
@@ -136,6 +141,33 @@ describe("a gl_compatibility material's program key", () => {
     const plain = keyFor(NO_SUN);
     expect(keyFor(render)).not.toBe(plain);
     expect(keyFor(NO_SUN)).toBe(plain);
+  });
+});
+
+describe('the fullest lit program of a gl_compatibility project', () => {
+  const { parameters } = new GlobalShaderUniforms(4096);
+  parameters.add('wind', 'color', variant('COLOR', { r: 1, g: 1, b: 1, a: 1 }));
+  const spatial = transpileSpatial(
+    `shader_type spatial;
+global uniform vec4 wind;
+instance uniform vec4 tint;
+uniform vec4 colour;
+void vertex() { VERTEX += wind.xyz * tint.xyz * colour.xyz; }
+void fragment() { ALBEDO = (wind * tint * colour).rgb; }
+`,
+    { renderingMethod: 'gl_compatibility', globals: parameters }
+  );
+  specialiseSpatial(spatial, {
+    drawsDirectionalSoftShadows: false,
+    directionalLights: [SHADOWED_SUN, SHADOWED_SUN],
+    fog: { ...FOG, mode: FogMode.DEPTH },
+    sky: { radianceCube: new THREE.WebGLCubeRenderTarget(4).texture } as SceneSky,
+    heldLights: { omni: true, spot: true },
+  });
+  const program = generatedMaterialProgram(spatial.material);
+
+  it.each(['vertex', 'fragment'] as const)('reads at most 12 uniform blocks in the %s stage', (stage) => {
+    expect(uniformBlocksOf(program[stage])).toBeLessThanOrEqual(MIN_UNIFORM_BLOCKS);
   });
 });
 

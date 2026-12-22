@@ -20,6 +20,7 @@ import {
   spatialDrawOf,
   specialiseSpatial,
   writeSpatialBindings,
+  type PairedObject,
   type SpatialDraw,
   type SpatialScene,
 } from '../../shaders/spatial/spatialBindings.js';
@@ -37,7 +38,9 @@ import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
 import {
+  sceneHeldLights,
   sceneLightPairs,
+  sceneLightsBefore,
   scenePositionalLights,
   sortLightPairs,
 } from '../surfaceLight/positionalSurfaceLights.js';
@@ -46,7 +49,11 @@ import {
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
 } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
-import type { EverySpecialisedField, PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
+import type {
+  EverySpecialisedField,
+  HeldLights,
+  PairedLights,
+} from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
@@ -71,7 +78,11 @@ import { sceneHoldsDecals, sceneShownDecals } from '../decal/useSceneDecals.js';
 import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf, drawsGi } from '../lightmap/drawnGi.js';
-import { setRepeatMaterial, type RepeatMaterial } from '../../shaders/pipeline/repeats/repeatSources.js';
+import {
+  instanceWorldBox,
+  setRepeatMaterial,
+  type RepeatMaterial,
+} from '../../shaders/pipeline/repeats/repeatSources.js';
 import { drawnRepeatOf } from '../../shaders/pipeline/repeats/repeatedDraw.js';
 import {
   REPEAT_LIGHTMAP,
@@ -86,6 +97,7 @@ import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../godot/rendering/forwardLim
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { decalExtents } from '../../shaders/spatial/decalOrder.js';
 import {
+  EVERYWHERE,
   lightBox,
   PAIRED_PROJECTOR,
   PAIRED_SOFT_SHADOWS,
@@ -115,6 +127,29 @@ export interface SurfaceOptions extends SpatialOptions {
   readonly projectorFilter: TextureFilterState;
 }
 
+/** The object of the draw under way. Its getters run only where a template pairs lights with it. */
+class DrawnObject implements PairedObject {
+  private draw!: SpatialDraw;
+
+  /** @perFrame */
+  of(draw: SpatialDraw): this {
+    this.draw = draw;
+    return this;
+  }
+
+  get box(): THREE.Box3 {
+    return pairingBox(this.draw.object) ?? EVERYWHERE;
+  }
+
+  get layers(): number {
+    return visualLayersOf(this.draw.object);
+  }
+
+  get lightsBefore(): number {
+    return sceneLightsBefore(this.draw.scene, this.draw.object);
+  }
+}
+
 /** What one surface's draws share: the render's inputs, and what its colour draw wrote for the program. */
 interface SurfaceDrawState {
   readonly gl: THREE.WebGLRenderer;
@@ -129,6 +164,8 @@ interface SurfaceDrawState {
   pairedLights: PairedLights | undefined;
   drawsAreaLights: boolean;
   holdsDecals: boolean;
+  heldLights: HeldLights | undefined;
+  readonly pairedObject: DrawnObject;
 }
 
 /**
@@ -166,6 +203,8 @@ export function spatialSurfaceOf(
     pairedLights: undefined,
     drawsAreaLights: false,
     holdsDecals: false,
+    heldLights: undefined,
+    pairedObject: new DrawnObject(),
   };
   spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
   setRepeatMaterial(spatial.material, repeatOf(spatial));
@@ -208,6 +247,7 @@ function specialiseSurface(state: SurfaceDrawState): void {
     pairedLights: state.pairedLights,
     drawsAreaLights: state.drawsAreaLights,
     holdsDecals: state.holdsDecals,
+    heldLights: state.heldLights,
   };
   specialiseSpatial(state.spatial, render);
 }
@@ -271,6 +311,7 @@ function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene
   state.pairedLights = pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object);
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
   state.holdsDecals = scene.holdsDecals === true;
+  state.heldLights = scene.heldLights;
   specialiseSurface(state);
 }
 
@@ -307,7 +348,7 @@ function hasShadow(lights: readonly { readonly shadow?: unknown }[]): boolean {
  * @perFrame
  */
 function sceneOf(
-  { gl, roughnessLimiter, projectorFilter, spatial }: SurfaceDrawState,
+  { gl, roughnessLimiter, projectorFilter, spatial, pairedObject }: SurfaceDrawState,
   draw: SpatialDraw
 ): SpatialScene {
   const { camera, scene, renderId } = draw;
@@ -332,6 +373,8 @@ function sceneOf(
     volumetricFog: renderedVolumetricFog(),
     directionalLights,
     positionalLights,
+    heldLights: sceneHeldLights(scene),
+    pairedObject: pairedObject.of(draw),
     roughnessLimiter,
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
@@ -366,15 +409,13 @@ function sceneOf(
 /** Scratch for the world box of one draw's object, overwritten by the next. */
 const worldBox = new THREE.Box3();
 
-/** Meets every light's box: a draw of instances without a known box pairs as a MultiMesh with no AABB. */
-const EVERYWHERE = new THREE.Box3(
-  new THREE.Vector3(-Infinity, -Infinity, -Infinity),
-  new THREE.Vector3(Infinity, Infinity, Infinity)
-);
-
-/** @perFrame */
+/**
+ * The world box of the whole instance `object` draws a surface of, as each surface pairs by it.
+ * @perFrame
+ */
 function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   if (!(object as Partial<THREE.Mesh>).geometry) return undefined;
+  if (instanceWorldBox(object, worldBox)) return worldBox;
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
 }
 
